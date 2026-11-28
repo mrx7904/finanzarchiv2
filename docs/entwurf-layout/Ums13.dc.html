@@ -1,0 +1,86 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<title>Umsätze auf dem MacBook Air 13</title>
+<link rel="stylesheet" href="./mock.css">
+</head>
+<body>
+<x-dc>
+<helmet>
+<style>
+body{margin:0}
+</style>
+</helmet>
+<div class="win" style="width: 1280px; height: 832px">
+<aside class="side">
+<div class="top"><span class="light"></span><span class="light"></span><span class="light"></span></div>
+<div class="search"><span>Suchen</span><span class="kbd">⌘K</span></div>
+<nav class="nav" aria-label="Ansichten">
+<a href="#"><i></i>Start</a>
+<a href="#"><i></i>Prüfen<span class="count">2</span></a>
+</nav>
+<nav class="nav" aria-label="Archiv">
+<a href="#"><i></i>Dokumente</a>
+<a href="#" class="on"><i></i>Konten</a>
+</nav>
+<nav class="nav" aria-label="Verstehen" style="flex: 1">
+<a href="#"><i></i>Auswertungen</a>
+<a href="#"><i></i>Steuern</a>
+<a href="#"><i></i>Chat</a>
+</nav>
+<nav class="nav" aria-label="Einstellungen"><a href="#"><i></i>Einstellungen</a></nav>
+</aside>
+<div class="main">
+<header class="bar"><span class="crumb">Konten ›</span><span>Alle Umsätze</span><span class="sp"></span><button class="btn">Detail</button></header>
+<div class="content" style="padding: 12px 16px 16px; gap: 12px">
+<section class="panel" style="flex: 1">
+<div class="filters">
+<div class="f grow"><span class="small">Suchen</span><div class="field">Partner oder Zweck</div></div>
+<div class="f" style="width: 150px"><span class="small">Kategorie</span><div class="field">Jede</div></div>
+<div class="f" style="width: 120px"><span class="small">Zeitraum</span><div class="field">Jede Zeit</div></div>
+</div>
+<div class="small" style="padding: 0 16px 8px">2.331 Buchungen · +84.210,40 € · 71.482,13 €</div>
+<sc-for list="{{months}}" as="mo" hint-placeholder-count="2">
+<div class="mhead" style="margin-top: 4px; border-top: 1px solid var(--line)"><div style="display: flex; align-items: baseline; justify-content: space-between"><span class="h">{{mo.name}}</span><span class="small">Ein <span class="num" style="color: var(--fg)">+2.594,40 €</span> · Aus <span class="num" style="color: var(--fg)">{{mo.out}}</span></span></div><div style="display: flex; height: 6px; gap: 1px; border-radius: 3px; overflow: hidden"><span style="flex: 46; background: #52525b"></span><span style="flex: 20; background: #71717a"></span><span style="flex: 11; background: #8e8e96"></span><span style="flex: 7; background: #b0b0b8"></span><span style="flex: 9; background: #d4d4d8"></span><span style="flex: 7; background: #f4f4f5"></span></div></div>
+<sc-for list="{{mo.rows}}" as="r" hint-placeholder-count="8">
+<div class="{{r.cls}}" style="height: 36px"><span class="day num">{{r.day}}</span><span class="who">{{r.who}}</span><span class="why">· {{r.why}}</span><span class="amt num">{{r.amt}}</span></div>
+</sc-for>
+</sc-for>
+</section>
+<section class="panel pad" style="width: 340px; flex: none; gap: 4px">
+<span class="h">Stadtwerke Musterstadt</span>
+<span class="small">12.11.2026 · Girokonto</span>
+<span class="big num" style="margin: 12px 0 8px">85,00 €</span>
+<div class="kv"><span>Zweck</span><span>Abschlag Strom</span></div>
+<div class="kv"><span>Art</span><span>Basislastschrift</span></div>
+<div class="kv"><span>Kategorie</span><span>Wohnen</span></div>
+<div class="kv"><span>Wiederkehrend</span><span>monatlich</span></div>
+<div class="kv"><span>Beleg</span><span>Rechnung 2026-11</span></div>
+<div class="kv"><span>Kontoauszug</span><span>Nr. 11/2026, S. 2</span></div>
+</section>
+</div>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1280,"height":832}}'>
+class Component extends DCLogic {
+renderVals() {
+const base = [
+["28.", "Beispiel Software GmbH", "Gehalt", "+2.594,40 €"],
+["25.", "Beispiel Markt", "Lebensmittel Filiale 12", "34,12 €"],
+["21.", "Beispiel Musik", "Abo", "11,99 €"],
+["18.", "Tankstelle Musterstadt", "Kartenzahlung", "62,40 €"],
+["12.", "Stadtwerke Musterstadt", "Abschlag Strom", "85,00 €"],
+["09.", "Beispiel Mobilfunk", "Rechnung Mobilfunk", "24,99 €"],
+["05.", "Beispiel Markt", "Lebensmittel Filiale 12", "88,12 €"],
+["03.", "Wohnbau Musterstadt eG", "Miete Wohnung 3", "780,00 €"]
+];
+const names = [["November 2026", "11."], ["Oktober 2026", "10."]];
+const months = names.map(([name, m], at) => ({ name, out: at === 0 ? "1.087,52 €" : "1.141,90 €", rows: base.map(([d, who, why, amt], i) => ({ day: d + m, who, why, amt, cls: at === 0 && i === 4 ? "row on" : "row" })) }));
+return { months };
+}
+}
+</script>
+</body>
+</html>

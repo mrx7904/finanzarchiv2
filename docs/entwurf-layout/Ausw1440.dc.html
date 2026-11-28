@@ -1,0 +1,136 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<title>Auswertungen auf 1440p</title>
+<link rel="stylesheet" href="./mock.css">
+</head>
+<body>
+<x-dc>
+<helmet>
+<style>
+body{margin:0}
+</style>
+</helmet>
+<div class="win" style="width: 2560px; height: 1440px">
+<aside class="side">
+<div class="top"><span class="light"></span><span class="light"></span><span class="light"></span></div>
+<div class="search"><span>Suchen</span><span class="kbd">⌘K</span></div>
+<nav class="nav" aria-label="Ansichten">
+<a href="#"><i></i>Start</a>
+<a href="#"><i></i>Prüfen<span class="count">2</span></a>
+</nav>
+<nav class="nav" aria-label="Archiv">
+<a href="#"><i></i>Dokumente</a>
+<a href="#"><i></i>Konten</a>
+</nav>
+<nav class="nav" aria-label="Verstehen" style="flex: 1">
+<a href="#" class="on"><i></i>Auswertungen</a>
+<a href="#"><i></i>Steuern</a>
+<a href="#"><i></i>Chat</a>
+</nav>
+<nav class="nav" aria-label="Einstellungen"><a href="#"><i></i>Einstellungen</a></nav>
+</aside>
+<div class="main">
+<header class="bar"><span>Auswertungen</span><span class="crumb" style="font-size: 14px; letter-spacing: 0">Januar bis Oktober</span><span class="sp"></span><button class="btn pri">2026</button><button class="btn">2025</button></header>
+<div class="content" style="flex-direction: column; padding: 20px 24px 24px; gap: 20px">
+<section class="panel" style="flex: none; flex-direction: row">
+<sc-for list="{{kpis}}" as="k" hint-placeholder-count="5">
+<div style="flex: 1; padding: 18px 24px; border-left: 1px solid {{k.edge}}; display: flex; align-items: flex-end; justify-content: space-between; gap: 16px">
+<div><div class="small">{{k.name}}</div><div class="big num" style="margin: 2px 0 6px">{{k.val}}</div><span class="{{k.cls}}">{{k.d}}</span> <span class="small">{{k.note}}</span></div>
+<span class="spark" style="width: 96px; height: 34px"><sc-for list="{{k.spark}}" as="s" hint-placeholder-count="10"><span style="height: {{s.h}}; background: #52525b"></span></sc-for></span>
+</div>
+</sc-for>
+</section>
+<div style="display: flex; gap: 20px; flex: 1.2; min-height: 0">
+<section class="panel" style="flex: 1; padding: 20px 24px; gap: 16px">
+<div style="display: flex; justify-content: space-between; align-items: center"><span class="h">Ausgaben je Monat, nach Kategorie</span>
+<span class="legend"><sc-for list="{{legend}}" as="l" hint-placeholder-count="6"><span><i style="background: {{l.c}}"></i>{{l.n}}</span></sc-for><span><i style="background: #4ade80; height: 3px; width: 16px; vertical-align: middle"></i>Einnahmen</span></span></div>
+<div class="chart">
+<div class="gl" style="bottom: 100%"><span>3.000 €</span></div>
+<div class="gl" style="bottom: 66.6%"><span>2.000 €</span></div>
+<div class="gl" style="bottom: 33.3%"><span>1.000 €</span></div>
+<div class="gl" style="bottom: 0; border-color: var(--line-strong)"><span>0 €</span></div>
+<div class="plot">
+<sc-for list="{{months}}" as="m" hint-placeholder-count="12">
+<div class="st" style="width: 56px"><sc-for list="{{m.segs}}" as="s" hint-placeholder-count="6"><span style="height: {{s.h}}; background: {{s.c}}"></span></sc-for><i style="bottom: {{m.inc}}; opacity: {{m.o}}; width: 40px; margin-left: -20px"></i></div>
+</sc-for>
+</div>
+</div>
+<div class="xl"><sc-for list="{{months}}" as="m" hint-placeholder-count="12"><span style="width: 56px">{{m.n}}</span></sc-for></div>
+<div class="small" style="border-top: 1px solid var(--line); padding-top: 12px; display: flex; gap: 32px"><span>Im Schnitt <span class="num" style="color: var(--fg)">1.674,64 €</span> im Monat</span><span>Teuerster Monat: <span style="color: var(--fg)">Juli</span>, vor allem Auto und Freizeit</span><span>Günstigster Monat: <span style="color: var(--fg)">Juni</span></span><span>Mai mit Einmalzahlung beim Gehalt</span></div>
+</section>
+<section class="panel" style="width: 780px; flex: none; padding: 20px 24px">
+<div style="display: flex; justify-content: space-between; align-items: baseline; margin-bottom: 12px"><span class="h">Wofür</span><span class="small">9 Kategorien · 16.746,40 €</span></div>
+<div class="th"><span style="flex: 1">Kategorie</span><span style="width: 44px; text-align: right">Anteil</span><span style="width: 96px; text-align: right">2026</span><span style="width: 72px; text-align: right">zu 2025</span><span style="width: 84px">je Monat</span></div>
+<sc-for list="{{cats}}" as="c" hint-placeholder-count="9">
+<div class="tr" style="height: 38px"><span class="sw" style="background: {{c.c}}"></span><span style="width: 170px">{{c.name}}</span><span style="flex: 1"><span style="display: block; height: 4px; border-radius: 2px; background: #a1a1aa; width: {{c.w}}"></span></span><span class="num muted" style="width: 44px; text-align: right">{{c.p}}</span><span class="num" style="width: 96px; text-align: right">{{c.amt}}</span><span style="width: 72px; text-align: right"><span class="{{c.cls}}">{{c.d}}</span></span><span class="spark"><sc-for list="{{c.spark}}" as="s" hint-placeholder-count="10"><span style="height: {{s.h}}; background: #52525b"></span></sc-for></span></div>
+</sc-for>
+<div class="h" style="margin: 22px 0 4px">Auffällig</div>
+<a class="more" href="#"><span>Restaurant und Café liegen 18 % über dem Vorjahr</span><span>›</span></a>
+<a class="more" href="#"><span>Der Strom-Abschlag ist seit Juli um 5,00 € gestiegen</span><span>›</span></a>
+<a class="more" href="#"><span>11 Buchungen haben keine Kategorie</span><span>›</span></a>
+</section>
+</div>
+<div style="display: flex; gap: 20px; flex: 1; min-height: 0">
+<section class="panel" style="flex: 1; padding: 20px 24px; gap: 14px">
+<div style="display: flex; justify-content: space-between; align-items: baseline"><span class="h">Kontostand, Woche für Woche</span><span><span class="num" style="font-weight: 600; margin-right: 10px">12.313,00 €</span><span class="delta good">+8.190,00 € seit Januar</span></span></div>
+<div class="chart">
+<div class="gl" style="bottom: 100%"><span>15.000 €</span></div>
+<div class="gl" style="bottom: 66.6%"><span>10.000 €</span></div>
+<div class="gl" style="bottom: 33.3%"><span>5.000 €</span></div>
+<div class="gl" style="bottom: 0; border-color: var(--line-strong)"><span>0 €</span></div>
+<svg class="ln" viewBox="0 0 1000 300" preserveAspectRatio="none" role="img" aria-label="Kontostand steigt von 4.123 auf 12.313 Euro"><path d="{{area}}" fill="rgb(244 244 245 / 0.07)"></path><path d="{{line}}" fill="none" stroke="#f4f4f5" stroke-width="1.5" vector-effect="non-scaling-stroke"></path></svg>
+</div>
+<div class="xl" style="justify-content: space-between"><span style="width: auto">Januar</span><span style="width: auto">März</span><span style="width: auto">Mai</span><span style="width: auto">Juli</span><span style="width: auto">September</span><span style="width: auto">Oktober</span></div>
+</section>
+<section class="panel" style="width: 500px; flex: none; padding: 20px 24px; gap: 14px">
+<div style="display: flex; justify-content: space-between; align-items: center"><span class="h">Gehalt</span><span class="legend"><span><i style="background: #d4d4d8"></i>Netto</span><span><i style="background: #52525b"></i>Abzüge</span></span></div>
+<div class="chart">
+<div class="gl" style="bottom: 100%"><span>5.000 €</span></div>
+<div class="gl" style="bottom: 50%"><span>2.500 €</span></div>
+<div class="gl" style="bottom: 0; border-color: var(--line-strong)"><span>0 €</span></div>
+<div class="plot"><sc-for list="{{pay}}" as="m" hint-placeholder-count="12"><div class="st" style="width: 20px"><span style="height: {{m.n}}; background: #d4d4d8"></span><span style="height: {{m.a}}; background: #52525b"></span></div></sc-for></div>
+</div>
+<div class="small" style="display: flex; justify-content: space-between"><span>Netto <span class="num" style="color: var(--fg)">25.944,00 €</span></span><span>Brutto <span class="num" style="color: var(--fg)">40.000,00 €</span></span><span class="delta bad">August fehlt</span></div>
+</section>
+<section class="panel" style="width: 700px; flex: none; padding: 20px 24px">
+<div style="display: flex; justify-content: space-between; align-items: baseline; margin-bottom: 10px"><span class="h">Wiederkehrend</span><span class="small"><span class="num" style="color: var(--fg)">1.035,77 €</span> im Monat · 9 laufend</span></div>
+<div class="tl" style="border-top: 0; height: 22px"><span class="n"></span><span class="d small"><sc-for list="{{ml}}" as="m" hint-placeholder-count="12"><span style="width: 8px; text-align: center">{{m.n}}</span></sc-for></span><span style="width: 80px"></span></div>
+<sc-for list="{{rec}}" as="r" hint-placeholder-count="9">
+<div class="tl"><span class="n">{{r.name}}</span><span class="d"><sc-for list="{{r.dots}}" as="d" hint-placeholder-count="12"><i class="{{d.c}}"></i></sc-for></span><span class="num" style="width: 80px; text-align: right">{{r.amt}}</span></div>
+</sc-for>
+<div class="legend" style="margin-top: 12px"><span><i style="background: #787881; border-radius: 50%"></i>gebucht</span><span><i style="background: #facc15; border-radius: 50%"></i>Betrag geändert</span><span><i style="box-shadow: inset 0 0 0 1px #3f3f46; border-radius: 50%"></i>noch offen</span></div>
+</section>
+</div>
+</div>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":2560,"height":1440}}'>
+class Component extends DCLogic {
+renderVals() {
+let s = 7;
+const R = () => (s = (s * 16807) % 2147483647) / 2147483647;
+const C = ["#52525b", "#71717a", "#8e8e96", "#b0b0b8", "#d4d4d8", "#f4f4f5"];
+const names = ["Wohnen", "Lebensmittel", "Auto", "Versicherungen", "Freizeit", "Sonstiges"];
+const W = [26, 11.4, 6, 4, 2.1, 1.5];
+const spark = () => Array.from({ length: 10 }, () => ({ h: Math.round(35 + R() * 65) + "%" }));
+const mn = ["Jan", "Feb", "Mär", "Apr", "Mai", "Jun", "Jul", "Aug", "Sep", "Okt", "Nov", "Dez"];
+const boost = [1, 0.9, 1.05, 0.95, 1.1, 0.8, 1.6, 0.95, 1, 1.05];
+const months = mn.map((n, i) => ({ n, o: i < 10 ? 1 : 0, inc: (i === 4 ? 97 : 86.5) + "%", segs: i < 10 ? W.map((w, k) => ({ h: (w * (k === 0 ? 1 : boost[i] * (0.8 + R() * 0.4))).toFixed(1) + "%", c: C[k] })) : [] }));
+const legend = names.map((n, i) => ({ n, c: C[i] }));
+const kpis = [["Einnahmen", "+26.138,60 €", "+5,1 %", "zu 2025", "good"], ["Ausgaben", "16.746,40 €", "−2,1 %", "zu 2025", "good"], ["Bleibt übrig", "+9.392,20 €", "36 %", "der Einnahmen", ""], ["Fixkosten", "10.357,70 €", "62 %", "der Ausgaben", ""], ["Kontostand", "12.313,00 €", "+8.190 €", "seit Januar", "good"]].map(([name, val, d, note, g], i) => ({ name, val, d, note, cls: "delta " + g, edge: i === 0 ? "transparent" : "var(--line)", spark: spark() }));
+const cats = [["Wohnen", "100%", "47 %", "7.800,00 €", "+2,4 %", 0], ["Lebensmittel", "44%", "20 %", "3.412,20 €", "+6,8 %", 1], ["Auto und Tanken", "23%", "11 %", "1.820,40 €", "−11,0 %", 2], ["Versicherungen", "15%", "7 %", "1.180,00 €", "+1,2 %", 3], ["Restaurant und Café", "13%", "6 %", "987,60 €", "+18,3 %", 4], ["Freizeit", "8%", "4 %", "640,30 €", "−4,0 %", 4], ["Telefon und Internet", "6%", "3 %", "449,80 €", "0,0 %", 5], ["Gesundheit", "3%", "1 %", "230,60 €", "−22,5 %", 5], ["Ohne Kategorie", "3%", "1 %", "225,50 €", "", 5]].map(([name, w, p, amt, d, c]) => ({ name, w, p, amt, d, c: C[c], cls: "num " + (d.startsWith("+") ? "up" : d.startsWith("−") ? "down" : "muted"), spark: spark() }));
+let b = 218;
+const ys = Array.from({ length: 44 }, (_, i) => { b -= (i % 4 === 3 ? 26 : -4.2) + R() * 3; return Math.max(20, Math.min(280, b)); });
+const pts = ys.map((y, i) => (i === 0 ? "M" : "L") + Math.round((i / 43) * 1000) + "," + y.toFixed(0)).join(" ");
+const pay = mn.map((_, i) => (i === 7 || i > 9 ? { n: "0%", a: "0%" } : { n: (i === 4 ? 60 : 52) + "%", a: (i === 4 ? 36 : 28) + "%" }));
+const ml = ["J", "F", "M", "A", "M", "J", "J", "A", "S", "O", "N", "D"].map((n) => ({ n }));
+const rec = [["Miete", "780,00 €", -1], ["Strom", "85,00 €", 6], ["Internet", "39,99 €", -1], ["Kfz-Versicherung", "30,10 €", -1], ["Fitness", "29,90 €", -1], ["Mobilfunk", "24,99 €", -1], ["Haftpflicht", "18,90 €", -1], ["Zeitung", "14,90 €", 8], ["Musik", "11,99 €", 2]].map(([name, amt, up]) => ({ name, amt, dots: mn.map((_, i) => ({ c: i > 9 ? "no" : i === up ? "up" : "" })) }));
+return { months, legend, kpis, cats, line: pts, area: pts + " L1000,300 L0,300 Z", pay, ml, rec };
+}
+}
+</script>
+</body>
+</html>

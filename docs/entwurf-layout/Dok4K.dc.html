@@ -1,0 +1,145 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<title>Dokumente auf 4K</title>
+<link rel="stylesheet" href="./mock.css">
+</head>
+<body>
+<x-dc>
+<helmet>
+<style>
+body{margin:0}
+</style>
+</helmet>
+<div class="win" style="width: 3840px; height: 2160px">
+<aside class="side">
+<div class="top"><span class="light"></span><span class="light"></span><span class="light"></span></div>
+<div class="search"><span>Suchen</span><span class="kbd">⌘K</span></div>
+<nav class="nav" aria-label="Ansichten">
+<a href="#"><i></i>Start</a>
+<a href="#"><i></i>Prüfen<span class="count">2</span></a>
+</nav>
+<nav class="nav" aria-label="Archiv">
+<a href="#" class="on"><i></i>Dokumente</a>
+<a href="#"><i></i>Konten</a>
+</nav>
+<nav class="nav" aria-label="Verstehen" style="flex: 1">
+<a href="#"><i></i>Auswertungen</a>
+<a href="#"><i></i>Steuern</a>
+<a href="#"><i></i>Chat</a>
+</nav>
+<nav class="nav" aria-label="Einstellungen"><a href="#"><i></i>Einstellungen</a></nav>
+</aside>
+<div class="main">
+<header class="bar"><span>Dokumente</span><span class="crumb" style="font-size: 14px; letter-spacing: 0">136 · 2 prüfen</span><span class="sp"></span><button class="btn">Angaben</button><button class="btn pri">+ Importieren</button></header>
+<div class="content" style="flex-direction: column; padding: 20px 24px 24px; gap: 20px">
+<section class="panel" style="flex: none; flex-direction: row; align-items: stretch; height: 150px">
+<div style="width: 1140px; flex: none; padding: 16px 18px; display: flex; flex-direction: column; gap: 10px; border-right: 1px solid var(--line)">
+<div style="display: flex; gap: 10px"><div class="field" style="flex: 1">Name, Absender, Nummer, Betrag oder ein Wort aus dem Text</div><div class="field" style="width: 160px">Jede Art</div><div class="field" style="width: 160px">Jeder Zustand</div></div>
+<div class="legend"><sc-for list="{{legend}}" as="l" hint-placeholder-count="5"><span><i style="background: {{l.c}}"></i>{{l.n}}</span></sc-for></div>
+<div class="small">Eingang je Monat, nach Art · der helle Monat ist der des gewählten Dokuments</div>
+</div>
+<div class="cols" style="justify-content: space-around; padding: 16px 22px 12px">
+<sc-for list="{{inflow}}" as="m" hint-placeholder-count="24"><div class="st" style="opacity: {{m.o}}; flex: none; width: 30px"><sc-for list="{{m.segs}}" as="s" hint-placeholder-count="5"><span style="height: {{s.h}}; background: {{s.c}}; margin-top: 2px; border-radius: 2px"></span></sc-for></div></sc-for>
+</div>
+</section>
+<div style="display: flex; gap: 20px; flex: 1; min-height: 0">
+<section class="panel" style="width: 1140px; flex: none; padding-top: 14px">
+<div class="dhead"><span style="width: 24px"></span><span style="flex: 1">Dokument</span><span style="width: 190px">Absender</span><span style="width: 130px">Art</span><span style="width: 78px">Datum</span><span style="width: 96px; text-align: right">Betrag</span><span style="width: 96px">Bezahlt</span><span style="width: 84px">Zustand</span></div>
+<sc-for list="{{docs}}" as="d" hint-placeholder-count="40">
+<div class="{{d.cls}}"><span class="th2"></span><span class="nm">{{d.name}}</span><span class="c" style="width: 190px">{{d.from}}</span><span class="c" style="width: 130px">{{d.kind}}</span><span class="c num" style="width: 78px">{{d.day}}</span><span class="num" style="width: 96px; text-align: right; flex: none">{{d.amt}}</span><span class="c num" style="width: 96px">{{d.paid}}</span><span class="state" style="width: 84px"><i class="{{d.dot}}"></i>{{d.state}}</span></div>
+</sc-for>
+</section>
+<section class="panel" style="flex: 1; padding: 20px; gap: 14px; flex-direction: row">
+<div style="width: 132px; flex: none; display: flex; flex-direction: column; gap: 12px">
+<div class="paper" style="width: 100%; padding: 12px; gap: 5px; outline: 2px solid #f4f4f5; outline-offset: 3px"><s style="width: 60%; height: 4px"></s><s style="width: 90%; height: 4px; margin-top: 10px"></s><s style="width: 80%; height: 4px"></s><s style="width: 40%; height: 4px; margin-left: auto; margin-top: 12px"></s></div>
+<div class="small" style="text-align: center">Seite 1</div>
+<div class="paper" style="width: 100%; padding: 12px; gap: 5px"><s style="width: 50%; height: 4px"></s><s style="width: 90%; height: 4px"></s><s style="width: 86%; height: 4px"></s><s style="width: 70%; height: 4px"></s></div>
+<div class="small" style="text-align: center">Seite 2</div>
+</div>
+<div style="flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 14px; align-items: center">
+<div style="flex: 1; min-height: 0; display: flex; align-items: center; justify-content: center; width: 100%">
+<div class="paper" style="width: 100%; max-height: 100%">
+<b style="font-size: 30px; line-height: 38px">Stadtwerke Musterstadt</b>
+<s style="width: 55%; height: 12px"></s><s style="width: 40%; height: 12px"></s>
+<s style="width: 30%; height: 12px; margin-top: 8%"></s>
+<s style="width: 92%; height: 12px"></s><s style="width: 88%; height: 12px"></s><s style="width: 90%; height: 12px"></s><s style="width: 70%; height: 12px"></s>
+<s style="width: 92%; height: 12px; margin-top: 6%"></s><s style="width: 84%; height: 12px"></s><s style="width: 60%; height: 12px"></s>
+<s style="width: 35%; height: 12px; margin-top: 8%; margin-left: auto"></s><s style="width: 35%; height: 12px; margin-left: auto"></s><s class="hit" style="width: 35%; height: 12px; margin-left: auto"></s>
+</div>
+</div>
+<div class="tools"><span>1 von 2</span><span>−</span><span>Ganze Breite</span><span>+</span><span>Groß lesen</span></div>
+</div>
+</section>
+<div style="width: 600px; flex: none; display: flex; flex-direction: column; gap: 20px">
+<section class="panel" style="flex: none; padding: 18px 22px 10px">
+<span class="h">Rechnung Stadtwerke Musterstadt 2026-11</span>
+<span class="small" style="margin-bottom: 10px">SW-2026-1104.pdf · 2 Seiten · aus dem Postfach · <span class="state" style="display: inline-flex"><i></i>bestätigt</span></span>
+<div class="th" style="padding: 0 0 4px"><span style="flex: 1">Wert</span><span style="width: 120px; text-align: right">gelesen von</span><span style="width: 44px; text-align: right">Seite</span></div>
+<sc-for list="{{vals}}" as="v" hint-placeholder-count="9">
+<div class="kv" style="padding: 8px 0"><span>{{v.k}}</span><span style="display: flex"><span class="num" style="font-weight: {{v.w}}">{{v.v}}</span><span class="small" style="width: 120px; text-align: right">{{v.src}}</span><span class="small num" style="width: 44px; text-align: right">{{v.pg}}</span></span></div>
+</sc-for>
+</section>
+<section class="panel" style="flex: none; padding: 18px 22px">
+<div class="h" style="margin-bottom: 10px">Gehört zusammen</div>
+<sc-for list="{{chain}}" as="n" hint-placeholder-count="5">
+<div class="{{n.cls}}"><span><span style="display: block">{{n.t}}</span><span class="small">{{n.s}}</span></span><span class="num" style="font-weight: 600">{{n.a}}</span></div>
+<div class="link" style="display: {{n.show}}">{{n.why}}</div>
+</sc-for>
+</section>
+<section class="panel" style="flex: 1; padding: 18px 22px 10px">
+<div style="display: flex; justify-content: space-between; align-items: baseline; margin-bottom: 4px"><span class="h">Warum abgelegt?</span><span class="small">von selbst am 04.11.2026 · Rückgängig</span></div>
+<sc-for list="{{checks}}" as="c" hint-placeholder-count="6"><div class="chk"><i></i><span><span style="display: block">{{c.t}}</span><span class="small">{{c.d}}</span></span></div></sc-for>
+</section>
+</div>
+<div style="width: 640px; flex: none; display: flex; flex-direction: column; gap: 20px">
+<section class="panel" style="flex: none; height: 520px; padding: 18px 22px; gap: 12px">
+<div style="display: flex; justify-content: space-between; align-items: baseline"><span class="h">Stadtwerke Musterstadt über die Zeit</span><span class="small">32 Rechnungen seit 03.2024</span></div>
+<div class="chart">
+<div class="gl" style="bottom: 100%"><span>100 €</span></div>
+<div class="gl" style="bottom: 50%"><span>50 €</span></div>
+<div class="gl" style="bottom: 0; border-color: var(--line-strong)"><span>0 €</span></div>
+<div class="plot"><sc-for list="{{hist}}" as="h" hint-placeholder-count="32"><div class="st" style="width: 9px"><span style="height: {{h.h}}; background: {{h.c}}"></span></div></sc-for></div>
+</div>
+<div class="xl" style="justify-content: space-between"><span style="width: auto">März 2024</span><span style="width: auto">Januar 2025: 80 €</span><span style="width: auto">Juli 2026: 85 €</span></div>
+</section>
+<section class="panel" style="flex: none; padding: 18px 22px 8px">
+<div class="h" style="margin-bottom: 8px">Die letzten Rechnungen</div>
+<div class="th" style="padding: 0 0 4px"><span style="flex: 1">Nummer</span><span style="width: 90px">Datum</span><span style="width: 80px; text-align: right">Brutto</span><span style="width: 110px; text-align: right">bezahlt</span></div>
+<sc-for list="{{last}}" as="l" hint-placeholder-count="10">
+<div class="tr"><span style="flex: 1">{{l.no}}</span><span class="num muted" style="width: 90px">{{l.day}}</span><span class="num" style="width: 80px; text-align: right">{{l.amt}}</span><span class="num muted" style="width: 110px; text-align: right">{{l.paid}}</span></div>
+</sc-for>
+</section>
+<section class="panel" style="flex: 1; padding: 18px 22px; gap: 10px">
+<div style="display: flex; justify-content: space-between; align-items: baseline"><span class="h">Im Text</span><span class="small">Seite 1 · 38 Zeilen</span></div>
+<sc-for list="{{text}}" as="t" hint-placeholder-count="12"><div class="{{t.cls}}" style="white-space: nowrap; overflow: hidden; text-overflow: ellipsis">{{t.t}}</div></sc-for>
+</section>
+</div>
+</div>
+</div>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":3840,"height":2160}}'>
+class Component extends DCLogic {
+renderVals() {
+let s = 3;
+const R = () => (s = (s * 16807) % 2147483647) / 2147483647;
+const K = [["Rechnung", "#f4f4f5"], ["Kontoauszug", "#b0b0b8"], ["Gehaltsabrechnung", "#8e8e96"], ["Zahlungsbeleg", "#71717a"], ["Sonstiges", "#52525b"]];
+const legend = K.map(([n, c]) => ({ n, c }));
+const inflow = Array.from({ length: 24 }, (_, i) => ({ o: i === 22 ? 1 : 0.55, segs: [18 + R() * 30, 12, 6, R() * 22, R() * 10].map((h, k) => ({ h: (i === 23 && k > 0 ? h * 0.4 : h).toFixed(0) + "%", c: K[k][1] })) }));
+const base = [["Rechnung Stadtwerke Musterstadt 2026-11", "Stadtwerke Musterstadt", "Rechnung", "04.11.26", "85,00 €", "12.11.26", "", "bestätigt"], ["Kontoauszug Girokonto 2026-10", "Beispielbank", "Kontoauszug", "02.11.26", "", "", "", "stimmt"], ["Gehaltsabrechnung 2026-10", "Beispiel Software GmbH", "Gehaltsabrechnung", "28.10.26", "2.594,40 €", "28.10.26", "", "bestätigt"], ["Rechnung Beispiel Mobilfunk 2026-10", "Beispiel Mobilfunk", "Rechnung", "09.10.26", "24,99 €", "09.10.26", "", "bestätigt"], ["Quittung Beispiel Markt 2026-10-05", "Beispiel Markt", "Zahlungsbeleg", "05.10.26", "88,12 €", "05.10.26", "w", "prüfen"], ["Rechnung Beispiel Versicherung 2026", "Beispiel Versicherung AG", "Rechnung", "01.10.26", "226,80 €", "offen", "", "bestätigt"], ["Kontoauszug Girokonto 2026-09", "Beispielbank", "Kontoauszug", "02.10.26", "", "", "", "stimmt"], ["Gehaltsabrechnung 2026-09", "Beispiel Software GmbH", "Gehaltsabrechnung", "28.09.26", "2.594,40 €", "28.09.26", "", "bestätigt"], ["Rechnung Beispiel Werkstatt 2026-09", "Beispiel Werkstatt", "Rechnung", "17.09.26", "412,30 €", "überfällig", "w", "prüfen"], ["Bestellung Beispiel Versand", "Beispiel Versand", "Bestellung", "30.08.26", "49,95 €", "", "g", "gelesen"]];
+const docs = Array.from({ length: 40 }, (_, i) => { const [name, from, kind, day, amt, paid, dot, state] = base[i % base.length]; return { name, from, kind, day, amt, paid, dot, state, cls: i === 0 ? "dt on" : "dt" }; });
+const vals = [["Absender", "Stadtwerke Musterstadt", "Code", "1"], ["Kundennummer", "40 118 207", "Modell", "1"], ["Nummer", "SW-2026-1104", "Code", "1"], ["Datum", "04.11.2026", "Code", "1"], ["Zeitraum", "November 2026", "Modell", "1"], ["Fällig", "12.11.2026", "Modell", "2"], ["Netto", "71,43 €", "Code", "1"], ["Umsatzsteuer 19 %", "13,57 €", "Code", "1"], ["Brutto", "85,00 €", "Code + Modell", "1"]].map(([k, v, src, pg], i) => ({ k, v, src, pg, w: i === 8 ? 600 : 400 }));
+const chain = [["Mail vom 04.11.2026", "Postfach · Ihre Abschlagsrechnung", "", "PDF im Anhang der Mail", ""], ["Diese Rechnung", "SW-2026-1104 · fällig 12.11.2026", "85,00 €", "Betrag, Absender und Fälligkeit passen", "on"], ["Buchung vom 12.11.2026", "Girokonto · Basislastschrift", "85,00 €", "steht auf Seite 2 des Auszugs", ""], ["Kontoauszug 11/2026", "Girokonto · Saldo stimmt mit der Bank", "", "dieselbe Gegenseite jeden Monat", ""], ["Wiederkehrend: Strom", "monatlich seit 03.2024", "85,00 €", "", ""]].map(([t, sub, a, why, on]) => ({ t, s: sub, a, why, cls: "node " + on, show: why ? "block" : "none" }));
+const checks = [["Netto und Umsatzsteuer ergeben das Brutto", "71,43 € + 13,57 € = 85,00 €"], ["Zwei Leser nennen dasselbe Brutto", "Code und Modell, beide aus Zeile 31 der Seite 1"], ["Kein Dokument mit derselben Nummer im Archiv", "geprüft gegen 97 Rechnungen"], ["Der Absender ist bekannt", "32 frühere Rechnungen, gleiche IBAN"], ["Die Buchung vom 12.11. passt auf den Cent", "Regel link.invoice:1, 8 Tage nach dem Rechnungsdatum"], ["Der Name folgt der Vorlage", "Rechnung Absender Jahr-Monat"]].map(([t, d]) => ({ t, d }));
+const hist = Array.from({ length: 32 }, (_, i) => ({ h: (i < 10 ? 74 : i < 28 ? 80 : 85) + "%", c: i === 31 ? "#f4f4f5" : i > 27 ? "#8e8e96" : "#52525b" }));
+const last = ["11", "10", "09", "08", "07", "06", "05", "04", "03", "02"].map((m, i) => ({ no: "SW-2026-" + m + "04", day: "04." + m + ".26", amt: i < 5 ? "85,00 €" : "80,00 €", paid: "12." + m + ".26" }));
+const text = [["Stadtwerke Musterstadt GmbH · Musterstraße 1", 0], ["Kundennummer 40 118 207", 1], ["Rechnung SW-2026-1104 vom 04.11.2026", 1], ["Abschlag Strom für November 2026", 0], ["Zählernummer 1 EMH 00 4471 2290", 0], ["Verbrauchsstelle Musterweg 3", 0], ["Abschlag netto 71,43 €", 1], ["Umsatzsteuer 19 % 13,57 €", 1], ["Zu zahlen 85,00 €", 1], ["Wir buchen den Betrag am 12.11.2026 ab", 0], ["von Ihrem Konto bei der Beispielbank", 0], ["Gläubiger-ID DE00 ZZZ 0000 0000 000", 0]].map(([t, hit]) => ({ t, cls: hit ? "" : "muted" }));
+return { legend, inflow, docs, vals, chain, checks, hist, last, text };
+}
+}
+</script>
+</body>
+</html>

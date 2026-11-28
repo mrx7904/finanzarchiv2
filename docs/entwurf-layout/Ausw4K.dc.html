@@ -1,0 +1,168 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<title>Auswertungen auf 4K</title>
+<link rel="stylesheet" href="./mock.css">
+</head>
+<body>
+<x-dc>
+<helmet>
+<style>
+body{margin:0}
+</style>
+</helmet>
+<div class="win" style="width: 3840px; height: 2160px">
+<aside class="side">
+<div class="top"><span class="light"></span><span class="light"></span><span class="light"></span></div>
+<div class="search"><span>Suchen</span><span class="kbd">⌘K</span></div>
+<nav class="nav" aria-label="Ansichten">
+<a href="#"><i></i>Start</a>
+<a href="#"><i></i>Prüfen<span class="count">2</span></a>
+</nav>
+<nav class="nav" aria-label="Archiv">
+<a href="#"><i></i>Dokumente</a>
+<a href="#"><i></i>Konten</a>
+</nav>
+<nav class="nav" aria-label="Verstehen" style="flex: 1">
+<a href="#" class="on"><i></i>Auswertungen</a>
+<a href="#"><i></i>Steuern</a>
+<a href="#"><i></i>Chat</a>
+</nav>
+<nav class="nav" aria-label="Einstellungen"><a href="#"><i></i>Einstellungen</a></nav>
+</aside>
+<div class="main">
+<header class="bar"><span>Auswertungen</span><span class="sp"></span><button class="btn pri">2026</button><button class="btn">2025</button></header>
+<div class="content" style="flex-direction: column; padding: 20px 24px 24px; gap: 20px">
+<section class="panel" style="flex: none; flex-direction: row">
+<sc-for list="{{kpis}}" as="k" hint-placeholder-count="6">
+<div style="flex: 1; padding: 18px 24px; border-left: 1px solid {{k.edge}}; display: flex; align-items: flex-end; justify-content: space-between; gap: 16px">
+<div><div class="small">{{k.name}}</div><div class="big num" style="margin: 2px 0 6px">{{k.val}}</div><span class="{{k.cls}}">{{k.d}}</span> <span class="small">{{k.note}}</span></div>
+<span class="spark" style="width: 130px; height: 36px"><sc-for list="{{k.spark}}" as="s" hint-placeholder-count="12"><span style="height: {{s.h}}; background: #52525b"></span></sc-for></span>
+</div>
+</sc-for>
+</section>
+<div style="display: flex; gap: 20px; flex: 1.2; min-height: 0">
+<section class="panel pad" style="flex: 1; gap: 12px">
+<div style="display: flex; justify-content: space-between; align-items: center"><span class="h">Ausgaben je Woche, nach Kategorie</span>
+<span class="legend"><sc-for list="{{legend}}" as="l" hint-placeholder-count="6"><span><i style="background: {{l.c}}"></i>{{l.n}}</span></sc-for><span><i style="background: #4ade80; height: 3px; width: 16px; vertical-align: middle"></i>Woche mit Gehalt</span></span></div>
+<div class="chart">
+<div class="gl" style="bottom: 100%"><span>1.500 €</span></div>
+<div class="gl" style="bottom: 66.6%"><span>1.000 €</span></div>
+<div class="gl" style="bottom: 33.3%"><span>500 €</span></div>
+<div class="gl" style="bottom: 0; border-color: var(--line-strong)"><span>0 €</span></div>
+<div class="plot">
+<sc-for list="{{weeks}}" as="m" hint-placeholder-count="52">
+<div class="st" style="width: 22px"><sc-for list="{{m.segs}}" as="s" hint-placeholder-count="6"><span style="height: {{s.h}}; background: {{s.c}}"></span></sc-for><i style="bottom: {{m.inc}}; opacity: {{m.o}}; width: 22px; margin-left: -11px"></i></div>
+</sc-for>
+</div>
+</div>
+<div class="xl"><sc-for list="{{mn}}" as="m" hint-placeholder-count="12"><span style="width: auto">{{m.n}}</span></sc-for></div>
+</section>
+<section class="panel pad" style="width: 1180px; flex: none; gap: 10px">
+<div style="display: flex; justify-content: space-between"><span class="h">Kategorie mal Monat</span><span class="small">je heller, desto mehr ausgegeben · Betrag in Euro</span></div>
+<div style="display: flex; gap: 12px; flex: 1; min-height: 0">
+<div style="width: 170px; display: grid; grid-template-rows: repeat(10, minmax(0, 1fr)); gap: 3px"><sc-for list="{{heatNames}}" as="n" hint-placeholder-count="10"><span style="display: flex; align-items: center">{{n.n}}</span></sc-for></div>
+<div class="heat" style="grid-template-columns: repeat(12, minmax(0, 1fr)); grid-template-rows: repeat(10, minmax(0, 1fr))">
+<sc-for list="{{heat}}" as="c" hint-placeholder-count="120"><span class="num" style="background: rgb(244 244 245 / {{c.o}}); color: {{c.fg}}; font-size: 12px; display: flex; align-items: center; justify-content: center">{{c.v}}</span></sc-for>
+</div>
+</div>
+<div class="lab" style="padding-left: 182px; gap: 3px"><sc-for list="{{mn}}" as="m" hint-placeholder-count="12"><span>{{m.n}}</span></sc-for></div>
+</section>
+</div>
+<div style="display: flex; gap: 20px; flex: 1; min-height: 0">
+<section class="panel pad" style="flex: 1; gap: 10px">
+<div style="display: flex; justify-content: space-between"><span class="h">Vom Kontostand zum Kontostand</span><span class="small">1. Januar bis 31. Oktober</span></div>
+<div class="wf"><sc-for list="{{wf}}" as="w" hint-placeholder-count="10"><div class="c"><span style="bottom: {{w.b}}; height: {{w.h}}; background: {{w.c}}"></span></div></sc-for></div>
+<div class="lab"><sc-for list="{{wf}}" as="w" hint-placeholder-count="10"><span>{{w.n}}</span></sc-for></div>
+<div class="lab"><sc-for list="{{wf}}" as="w" hint-placeholder-count="10"><span class="num" style="color: var(--fg)">{{w.v}}</span></sc-for></div>
+</section>
+<section class="panel pad" style="width: 900px; flex: none">
+<div class="h" style="margin-bottom: 10px">Kategorien im Jahr</div>
+<div class="th"><span style="flex: 1">Kategorie</span><span style="width: 70px; text-align: right">Buchungen</span><span style="width: 96px; text-align: right">2026</span><span style="width: 96px; text-align: right">2025</span><span style="width: 78px; text-align: right">Änderung</span><span style="width: 84px">Verlauf</span></div>
+<sc-for list="{{cats}}" as="c" hint-placeholder-count="10">
+<div class="tr"><span style="width: 180px">{{c.name}}</span><span style="flex: 1"><span class="hbar" style="display: block; width: {{c.w}}"></span></span><span class="num muted" style="width: 70px; text-align: right">{{c.n}}</span><span class="num" style="width: 96px; text-align: right">{{c.amt}}</span><span class="num muted" style="width: 96px; text-align: right">{{c.prev}}</span><span class="{{c.cls}}" style="width: 78px; text-align: right">{{c.d}}</span><span class="spark"><sc-for list="{{c.spark}}" as="s" hint-placeholder-count="12"><span style="height: {{s.h}}"></span></sc-for></span></div>
+</sc-for>
+</section>
+<section class="panel pad" style="width: 780px; flex: none">
+<div class="h" style="margin-bottom: 10px">Größte Empfänger</div>
+<div class="th"><span style="flex: 1">Partner</span><span style="width: 70px; text-align: right">Buchungen</span><span style="width: 96px; text-align: right">Summe</span><span style="width: 90px; text-align: right">im Schnitt</span><span style="width: 84px">Verlauf</span></div>
+<sc-for list="{{parties}}" as="p" hint-placeholder-count="10">
+<div class="tr"><span style="flex: 1">{{p.name}}</span><span class="num muted" style="width: 70px; text-align: right">{{p.n}}</span><span class="num" style="width: 96px; text-align: right; font-weight: 600">{{p.amt}}</span><span class="num muted" style="width: 90px; text-align: right">{{p.avg}}</span><span class="spark"><sc-for list="{{p.spark}}" as="s" hint-placeholder-count="12"><span style="height: {{s.h}}"></span></sc-for></span></div>
+</sc-for>
+</section>
+</div>
+<div style="display: flex; gap: 20px; flex: 0.9; min-height: 0">
+<section class="panel pad" style="flex: 1; gap: 10px">
+<div style="display: flex; justify-content: space-between"><span class="h">Kontostand, Tag für Tag</span><span class="legend"><span>Girokonto 8.412,00 €</span><span>Tagesgeld 3.500,00 €</span><span>Zweitkonto 401,00 €</span></span></div>
+<div class="chart">
+<div class="gl" style="bottom: 100%"><span>15.000 €</span></div>
+<div class="gl" style="bottom: 66.6%"><span>10.000 €</span></div>
+<div class="gl" style="bottom: 33.3%"><span>5.000 €</span></div>
+<div class="gl" style="bottom: 0; border-color: var(--line-strong)"><span>0 €</span></div>
+<svg class="ln" viewBox="0 0 1000 300" preserveAspectRatio="none" role="img" aria-label="Verlauf des Kontostands"><path d="{{area}}" fill="rgb(244 244 245 / 0.07)"></path><path d="{{line}}" fill="none" stroke="#f4f4f5" stroke-width="1.5" vector-effect="non-scaling-stroke"></path></svg>
+</div>
+<div class="small" style="display: flex; justify-content: space-between"><span>01.01. · 4.123,00 €</span><span>tiefster Stand 26.02. · 3.540,12 €</span><span>höchster Stand 28.10. · 12.907,40 €</span><span>31.10. · 12.313,00 €</span></div>
+</section>
+<section class="panel pad" style="width: 620px; flex: none; gap: 10px">
+<div style="display: flex; justify-content: space-between"><span class="h">Gehalt</span><span class="legend"><span><i style="background: #d4d4d8"></i>Netto</span><span><i style="background: #8e8e96"></i>Steuern</span><span><i style="background: #52525b"></i>Sozialversicherung</span></span></div>
+<div class="chart">
+<div class="gl" style="bottom: 100%"><span>5.000 €</span></div>
+<div class="gl" style="bottom: 50%"><span>2.500 €</span></div>
+<div class="gl" style="bottom: 0; border-color: var(--line-strong)"><span>0 €</span></div>
+<div class="plot"><sc-for list="{{pay}}" as="m" hint-placeholder-count="12"><div class="st" style="width: 24px"><span style="height: {{m.n}}; background: #d4d4d8"></span><span style="height: {{m.t}}; background: #8e8e96"></span><span style="height: {{m.s}}; background: #52525b"></span></div></sc-for></div>
+</div>
+<div class="small">Brutto 40.000,00 € · Steuern 5.616,00 € · Sozialversicherung 8.440,00 € · Netto 25.944,00 € · August fehlt · Mai mit Einmalzahlung</div>
+</section>
+<section class="panel pad" style="width: 800px; flex: none">
+<div style="display: flex; justify-content: space-between; margin-bottom: 8px"><span class="h">Wiederkehrend, Monat für Monat</span><span class="small num">1.035,77 € im Monat</span></div>
+<sc-for list="{{rec}}" as="r" hint-placeholder-count="9">
+<div class="tl"><span class="n">{{r.name}}</span><span class="d"><sc-for list="{{r.dots}}" as="d" hint-placeholder-count="12"><i class="{{d.c}}"></i></sc-for></span><span class="num" style="width: 80px; text-align: right">{{r.amt}}</span></div>
+</sc-for>
+</section>
+<section class="panel pad" style="width: 520px; flex: none; gap: 12px">
+<div style="display: flex; justify-content: space-between"><span class="h">Spartipps</span><span class="small">Alle 5</span></div>
+<div><div>Der Strom-Abschlag ist seit Juli um 5,00 € gestiegen.</div><div class="small">Stadtwerke Musterstadt · 85,00 € im Monat</div></div>
+<div><div>Zwei Abos für Musik laufen gleichzeitig.</div><div class="small">23,98 € im Monat</div></div>
+<div><div>Der Mobilfunkvertrag läuft seit 26 Monaten unverändert.</div><div class="small">24,99 € im Monat</div></div>
+<div><div>Restaurant und Café liegen 18 % über dem Vorjahr.</div><div class="small">987,60 € bis Oktober</div></div>
+<div class="small" style="margin-top: auto">Keine Finanz- oder Anlageberatung.</div>
+</section>
+</div>
+</div>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":3840,"height":2160}}'>
+class Component extends DCLogic {
+renderVals() {
+let s = 7;
+const R = () => (s = (s * 16807) % 2147483647) / 2147483647;
+const C = ["#52525b", "#71717a", "#8e8e96", "#b0b0b8", "#d4d4d8", "#f4f4f5"];
+const names = ["Wohnen", "Lebensmittel", "Auto", "Versicherungen", "Freizeit", "Sonstiges"];
+const spark = () => Array.from({ length: 12 }, () => ({ h: Math.round(30 + R() * 70) + "%" }));
+const mn = ["Jan", "Feb", "Mär", "Apr", "Mai", "Jun", "Jul", "Aug", "Sep", "Okt", "Nov", "Dez"].map((n) => ({ n }));
+const weeks = Array.from({ length: 52 }, (_, i) => i > 43 ? { segs: [], inc: "0%", o: 0 } : ({ inc: "97%", o: i % 4 === 3 ? 1 : 0, segs: [i % 4 === 0 ? 46 : 0, 9 + R() * 8, R() < 0.5 ? 4 + R() * 9 : 0, i % 13 === 2 ? 14 : 0, R() * 7, R() * 6].map((h, k) => ({ h: h.toFixed(1) + "%", c: C[k] })) }));
+const legend = names.map((n, i) => ({ n, c: C[i] }));
+const kpis = [["Einnahmen", "+26.138,60 €", "+5,1 %", "zu 2025", "good"], ["Ausgaben", "16.746,40 €", "−2,1 %", "zu 2025", "good"], ["Bleibt übrig", "+9.392,20 €", "36 %", "der Einnahmen", ""], ["Fixkosten", "10.357,70 €", "62 %", "der Ausgaben", ""], ["Kontostand", "12.313,00 €", "+8.190 €", "seit Januar", "good"], ["Ohne Beleg", "412,30 €", "14", "Ausgaben ohne Dokument", "bad"]].map(([name, val, d, note, g], i) => ({ name, val, d, note, cls: "delta " + g, edge: i === 0 ? "transparent" : "var(--line)", spark: spark() }));
+const hn = ["Wohnen", "Lebensmittel", "Auto und Tanken", "Versicherungen", "Restaurant und Café", "Freizeit", "Telefon und Internet", "Gesundheit", "Kleidung", "Ohne Kategorie"];
+const base = [780, 340, 180, 118, 99, 64, 45, 23, 40, 22];
+const heat = [];
+hn.forEach((_, r) => { for (let m = 0; m < 12; m++) { const v = m > 9 ? 0 : Math.round(base[r] * (r === 0 ? 1 : 0.4 + R() * 1.3)); const o = v === 0 ? 0.03 : Math.min(0.95, 0.08 + Math.pow(v / 780, 0.55) * 0.87); heat.push({ v: v === 0 ? "" : String(v), o: o.toFixed(2), fg: o > 0.55 ? "#18181b" : "#a1a1aa" }); } });
+const heatNames = hn.map((n) => ({ n }));
+const wf = [["Stand 1.1.", "4.123", 0, 25, "#3f3f46"], ["Einnahmen", "+26.139", 25, 68, "#4ade80"], ["Wohnen", "−7.800", 73, 20, "#52525b"], ["Lebensmittel", "−3.412", 64, 9, "#71717a"], ["Auto", "−1.820", 59, 5, "#8e8e96"], ["Versicherungen", "−1.180", 56, 3, "#b0b0b8"], ["Freizeit", "−1.628", 52, 4, "#d4d4d8"], ["Sonstiges", "−906", 50, 2, "#f4f4f5"], ["Umbuchungen", "−1.203", 47, 3, "#3c3c43"], ["Stand 31.10.", "12.313", 0, 47, "#3f3f46"]].map(([n, v, b, h, c]) => ({ n, v, b: b + "%", h: h + "%", c }));
+const cats = [["Wohnen", "100%", "7.800,00 €", "7.617,00 €", "+2,4 %", 20], ["Lebensmittel", "44%", "3.412,20 €", "3.195,10 €", "+6,8 %", 148], ["Auto und Tanken", "23%", "1.820,40 €", "2.045,60 €", "−11,0 %", 31], ["Versicherungen", "15%", "1.180,00 €", "1.166,00 €", "+1,2 %", 14], ["Restaurant und Café", "13%", "987,60 €", "834,80 €", "+18,3 %", 42], ["Freizeit", "8%", "640,30 €", "667,00 €", "−4,0 %", 36], ["Telefon und Internet", "6%", "449,80 €", "449,80 €", "0,0 %", 20], ["Gesundheit", "3%", "230,60 €", "297,50 €", "−22,5 %", 6], ["Kleidung", "5%", "401,00 €", "512,40 €", "−21,7 %", 9], ["Ohne Kategorie", "3%", "225,50 €", "", "", 11]].map(([name, w, amt, prev, d, n]) => ({ name, w, amt, prev, d, n, cls: "num " + (d.startsWith("+") ? "up" : d.startsWith("−") ? "down" : "muted"), spark: spark() }));
+const parties = [["Wohnbau Musterstadt eG", 10, "7.800,00 €", "780,00 €"], ["Beispiel Markt", 96, "2.904,10 €", "30,25 €"], ["Tankstelle Musterstadt", 24, "1.540,20 €", "64,18 €"], ["Stadtwerke Musterstadt", 10, "825,00 €", "82,50 €"], ["Beispiel Versicherung AG", 12, "680,00 €", "56,67 €"], ["Beispiel Bäckerei", 52, "412,60 €", "7,93 €"], ["Beispiel Fitness", 10, "299,00 €", "29,90 €"], ["Beispiel Mobilfunk", 10, "249,90 €", "24,99 €"], ["Beispiel Apotheke", 6, "230,60 €", "38,43 €"], ["Beispiel Musik", 10, "119,90 €", "11,99 €"]].map(([name, n, amt, avg]) => ({ name, n, amt, avg, spark: spark() }));
+let b = 30;
+const days = Array.from({ length: 304 }, (_, i) => { b += (i % 30 === 27 ? 20 : i % 30 === 2 ? -7 : -0.42) + (R() - 0.5) * 0.8; return { h: Math.max(6, Math.min(98, b)).toFixed(1) + "%" }; });
+const pay = mn.map((_, i) => (i === 7 || i > 9 ? { n: "0%", t: "0%", s: "0%" } : { n: (i === 4 ? 60 : 52) + "%", t: (i === 4 ? 16 : 11) + "%", s: (i === 4 ? 20 : 17) + "%" }));
+const rec = [["Miete", "780,00 €", -1], ["Strom", "85,00 €", 6], ["Haftpflicht", "18,90 €", -1], ["Fitness", "29,90 €", -1], ["Mobilfunk", "24,99 €", -1], ["Musik", "11,99 €", 2], ["Internet", "39,99 €", -1], ["Zeitung", "14,90 €", 8], ["Kfz-Versicherung", "30,10 €", -1]].map(([name, amt, up]) => ({ name, amt, dots: mn.map((_, i) => ({ c: i > 9 ? "no" : i === up ? "up" : "" })) }));
+const ys = days.map((d) => 300 - parseFloat(d.h) * 3);
+const pts = ys.map((y, i) => (i === 0 ? "M" : "L") + Math.round((i / (ys.length - 1)) * 1000) + "," + y.toFixed(0)).join(" ");
+const line = pts, area = pts + " L1000,300 L0,300 Z";
+return { line, area, weeks, legend, kpis, heat, heatNames, mn, wf, cats, parties, days, pay, rec };
+}
+}
+</script>
+</body>
+</html>

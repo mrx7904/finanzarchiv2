@@ -526,9 +526,9 @@ Issue: #83
 
 Asked on 2026-11-28.
 
-### FA-84 A layout for every screen
+### FA-84 A larger screen shows more
 
-Every view keeps its arrangement and uses its room well from 1280 × 832 to 5120 × 1440: no row longer than the eye reads, no view lost in empty room, nothing cramped, and the check of the views proves it.
+A view has four steps by the room it has, from 1280 × 832 to 5120 × 1440, and each step shows what the step below shows and more: a finer grain, a further dimension or a longer span. One vocabulary of charts draws them, no row grows beyond what the eye reads, and the check of the views proves the steps.
 
 Issue: #84
 
@@ -537,3 +537,21 @@ Issue: #84
 A payslip is read with its month, Brutto, each deduction, Netto and the amount paid out whatever its layout, a corrected one counts once, a payment once a year is named, and the salary of a year is measured right on the owner's payslips.
 
 Issue: #85
+
+### FA-86 Evaluations in four steps
+
+"Auswertungen" shows a year at a glance at the smallest step and adds the weeks, the days, category by month, the way from balance to balance and five years side by side at the larger ones, every figure from the core and leading to its bookings.
+
+Issue: #86
+
+### FA-87 Bookings in four steps
+
+"Umsätze" is one list at the smallest step and shows as many months side by side as fit at the larger ones, under a strip of the days, with the sums of each month from the core.
+
+Issue: #87
+
+### FA-88 Documents in four steps
+
+Dokumente shows list, page and values at the smallest step and adds at the larger ones what the document belongs to, why it was filed, the sender over time and the text of the page.
+
+Issue: #88

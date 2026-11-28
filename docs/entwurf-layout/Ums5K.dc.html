@@ -1,0 +1,107 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<title>Umsätze auf 5K breit</title>
+<link rel="stylesheet" href="./mock.css">
+</head>
+<body>
+<x-dc>
+<helmet>
+<style>
+body{margin:0}
+</style>
+</helmet>
+<div class="win" style="width: 5120px; height: 1440px">
+<aside class="side">
+<div class="top"><span class="light"></span><span class="light"></span><span class="light"></span></div>
+<div class="search"><span>Suchen</span><span class="kbd">⌘K</span></div>
+<nav class="nav" aria-label="Ansichten">
+<a href="#"><i></i>Start</a>
+<a href="#"><i></i>Prüfen<span class="count">2</span></a>
+</nav>
+<nav class="nav" aria-label="Archiv">
+<a href="#"><i></i>Dokumente</a>
+<a href="#" class="on"><i></i>Konten</a>
+</nav>
+<nav class="nav" aria-label="Verstehen" style="flex: 1">
+<a href="#"><i></i>Auswertungen</a>
+<a href="#"><i></i>Steuern</a>
+<a href="#"><i></i>Chat</a>
+</nav>
+<nav class="nav" aria-label="Einstellungen"><a href="#"><i></i>Einstellungen</a></nav>
+</aside>
+<div class="main">
+<header class="bar"><span class="crumb">Konten ›</span><span>Alle Umsätze</span><span class="crumb">Juni bis November 2026</span><span class="sp"></span><button class="btn">‹ Früher</button><button class="btn">Später ›</button><button class="btn">Detail</button></header>
+<div class="content" style="flex-direction: column">
+<section class="panel" style="flex: none; flex-direction: row; align-items: stretch; height: 132px">
+<div style="width: 620px; flex: none; padding: 12px 16px; display: flex; flex-direction: column; gap: 8px; border-right: 1px solid var(--line)">
+<div style="display: flex; gap: 10px"><div class="field" style="flex: 1">Partner, Zweck oder Betrag</div><div class="field" style="width: 170px">Jede Kategorie</div></div>
+<div class="small">2.331 Buchungen im Archiv · 412 in diesen sechs Monaten · +15.566,40 € · 9.812,55 €</div>
+<div class="legend"><span><i style="background: #787881"></i>Ausgaben je Tag</span><span><i style="background: #4ade80"></i>Einnahmen je Tag</span></div>
+</div>
+<div class="cols" style="gap: 3px; padding: 12px 16px">
+<sc-for list="{{days}}" as="d" hint-placeholder-count="180"><div class="st"><span style="height: {{d.h}}; background: {{d.c}}"></span></div></sc-for>
+</div>
+</section>
+<div style="display: flex; gap: 16px; flex: 1; min-height: 0">
+<section class="panel" style="flex: 1; flex-direction: row">
+<sc-for list="{{months}}" as="mo" hint-placeholder-count="6">
+<div class="mcol">
+<div class="mhead">
+<div style="display: flex; align-items: baseline; justify-content: space-between"><span class="h">{{mo.name}}</span><span class="small">{{mo.count}} Buchungen</span></div>
+<div style="display: flex; gap: 20px"><span class="small">Ein <span class="num" style="color: var(--fg)">{{mo.inc}}</span></span><span class="small">Aus <span class="num" style="color: var(--fg)">{{mo.out}}</span></span><span class="small">Saldo <span class="num" style="color: var(--fg)">{{mo.sal}}</span></span></div>
+<div style="display: flex; height: 6px; gap: 1px; border-radius: 3px; overflow: hidden"><sc-for list="{{mo.mix}}" as="x" hint-placeholder-count="6"><span style="flex: {{x.f}}; background: {{x.c}}"></span></sc-for></div>
+</div>
+<sc-for list="{{mo.rows}}" as="r" hint-placeholder-count="28">
+<div class="{{r.cls}}" style="height: 36px; padding: 0 12px"><span class="day num" style="width: 28px">{{r.day}}</span><span class="who">{{r.who}}</span><span class="why">· {{r.why}}</span><span class="amt num">{{r.amt}}</span></div>
+</sc-for>
+</div>
+</sc-for>
+</section>
+<section class="panel pad" style="width: 560px; flex: none; gap: 4px">
+<span class="h">Stadtwerke Musterstadt</span>
+<span class="small">12.11.2026 · Girokonto</span>
+<span class="big num" style="margin: 14px 0 10px">85,00 €</span>
+<div class="kv"><span>Zweck</span><span>Abschlag Strom November</span></div>
+<div class="kv"><span>Kategorie</span><span>Wohnen und Nebenkosten</span></div>
+<div class="kv"><span>Wiederkehrend</span><span>monatlich, seit 03.2024</span></div>
+<div class="kv"><span>In diesen sechs Monaten</span><span class="num">6 Buchungen · 505,00 €</span></div>
+<div class="kv"><span>Kontoauszug</span><span>Nr. 11/2026, Seite 2</span></div>
+<div class="h" style="margin-top: 18px">Beleg</div>
+<div style="display: flex; gap: 14px; align-items: flex-start; margin-top: 8px">
+<div class="paper" style="width: 220px; flex: none; padding: 16px"><s style="width: 60%"></s><s style="width: 40%"></s><s style="width: 90%; margin-top: 14px"></s><s style="width: 86%"></s><s style="width: 70%"></s><s style="width: 40%; margin-top: 14px; margin-left: auto"></s></div>
+<div><div>Rechnung Stadtwerke 2026-11</div><div class="small">04.11.2026 · 85,00 € · bestätigt</div><div class="small" style="margin-top: 8px">Der Betrag ist seit Juli um 5,00 € höher.</div></div>
+</div>
+</section>
+</div>
+</div>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":5120,"height":1440}}'>
+class Component extends DCLogic {
+renderVals() {
+let s = 5;
+const R = () => (s = (s * 16807) % 2147483647) / 2147483647;
+const C = ["#52525b", "#71717a", "#8e8e96", "#b0b0b8", "#d4d4d8", "#f4f4f5"];
+const P = [["Beispiel Markt", "Lebensmittel Filiale 12", 20, 90], ["Beispiel Bäckerei", "Kartenzahlung", 3, 12], ["Tankstelle Musterstadt", "Kartenzahlung", 40, 80], ["Beispiel Café", "Kartenzahlung", 6, 28], ["Beispiel Apotheke", "Kartenzahlung", 8, 40], ["Beispiel Drogerie", "Kartenzahlung", 9, 45], ["Beispiel Buchhandlung", "Kartenzahlung", 12, 40]];
+const F = { 1: ["Beispiel Fitness", "Mitgliedsbeitrag", "29,90 €"], 3: ["Wohnbau Musterstadt eG", "Miete Wohnung 3", "780,00 €"], 9: ["Beispiel Mobilfunk", "Rechnung Mobilfunk", "24,99 €"], 12: ["Stadtwerke Musterstadt", "Abschlag Strom", "85,00 €"], 15: ["Beispiel Versicherung AG", "Haftpflicht", "18,90 €"], 21: ["Beispiel Musik", "Abo", "11,99 €"], 28: ["Beispiel Software GmbH", "Gehalt", "+2.594,40 €"] };
+const eur = (v) => v.toFixed(2).replace(".", ",") + " €";
+const N = 6, ROWS = 28;
+const names = ["November 2026", "Oktober 2026", "September 2026", "August 2026", "Juli 2026", "Juni 2026"];
+const months = names.slice(0, N).map((name, mi) => {
+const rows = [];
+for (let d = 28; d >= 1 && rows.length < ROWS; d--) {
+if (F[d]) rows.push({ day: d + ".", who: F[d][0], why: F[d][1], amt: F[d][2], cls: mi === 0 && d === 12 ? "row on" : "row" });
+if (R() < 0.82) { const p = P[Math.floor(R() * P.length)]; rows.push({ day: d + ".", who: p[0], why: p[1], amt: eur(p[2] + R() * (p[3] - p[2])), cls: "row" }); }
+}
+return { name, count: 62 + Math.floor(R() * 14), inc: "+2.594,40 €", out: eur(1500 + R() * 300), sal: "+" + eur(800 + R() * 300), mix: [46, 20, 11, 7, 9, 7].map((f, i) => ({ f: (f * (0.8 + R() * 0.4)).toFixed(1), c: C[i] })), rows };
+});
+const days = Array.from({ length: N * 30 }, (_, i) => { const d = i % 30; return d === 27 ? { h: "100%", c: "#4ade80" } : { h: (d === 2 ? 62 : R() < 0.25 ? 0 : 4 + R() * 22).toFixed(0) + "%", c: "#787881" }; });
+return { months, days };
+}
+}
+</script>
+</body>
+</html>

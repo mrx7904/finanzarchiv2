@@ -1,0 +1,39 @@
+# Entwurf: das Layout von 13 Zoll bis 5K
+
+**Stand:** 2026-11-28 · mit dem Besitzer an Bildern in echter Größe erarbeitet. Gebaut wird nach den Issues #84, #86, #87 und #88 ([`issues/README.md`](../../issues/README.md)). Was am Ende gilt, steht nach #84 in [`knowledge/decision-views.md`](../../knowledge/decision-views.md).
+
+## Der Gedanke
+
+Ein größerer Bildschirm zeigt nicht dasselbe in größer, sondern mehr. Der Besitzer am 2026-11-28: „Ich möchte nicht einfach etwas, was gerade gut aussieht, in größer skaliert haben, sondern mehr Informationen, sinnvoll natürlich, gut skaliert auf die verschiedenen Anzeigegrößen.“
+
+Jede Ansicht hat deshalb vier Stufen. Was eine kleinere Stufe zeigt, zeigt jede größere auch.
+
+| Stufe | Bezugsgröße | Auswertungen | Umsätze | Dokumente |
+|---|---|---|---|---|
+| S | MacBook Air 13, 1280 × 832 | Kennzahlen, Ausgaben je Monat nach Kategorie, Kategorien, Kontostand je Woche, die größten wiederkehrenden Zahlungen | eine Liste, Monate untereinander, Detail daneben | kompakte Liste, eine Seite, Werte |
+| M | 1440p, 2560 × 1440 | dazu Vergleich zum Vorjahr je Kategorie mit Verlauf, Gehalt, alle wiederkehrenden Zahlungen Monat für Monat | drei Monate nebeneinander, darüber die Tage als Leiste | Liste als Tabelle, wer jeden Wert gelesen hat, was zusammengehört, warum abgelegt, Verlauf des Absenders |
+| L | 4K, 3840 × 2160 | Ausgaben je Woche, Kategorie mal Monat, vom Kontostand zum Kontostand, größte Empfänger, Kontostand je Tag | vier Monate, jede Zeile mit Kategorie, der Beleg in voller Breite | Eingang je Monat, die ganze Kette von der Mail bis zur wiederkehrenden Zahlung, die letzten Rechnungen, der Text der Seite |
+| XL | 5K breit, 5120 × 1440 | fünf Jahre nebeneinander, Kontostand über fünf Jahre | sechs Monate nebeneinander | beide Seiten nebeneinander, alles Weitere als eigene Spalten |
+
+## Die Bilder ansehen
+
+Die zwölf Dateien `*.dc.html` sind die Entwürfe, mit erfundenen Daten und ohne den Kern. `ansehen.html` zeigt eine davon:
+
+1. `npx vite docs/entwurf-layout --port 1421` starten.
+2. `http://localhost:1421/ansehen.html?f=Ausw4K.dc.html` öffnen.
+3. Das Fenster auf die Größe der Datei stellen, sie steht in der Tabelle darunter.
+
+| Datei | Größe |
+|---|---|
+| `Ausw13`, `Ums13`, `Dok13` | 1280 × 832 |
+| `Ausw1440`, `Ums1440`, `Dok1440` | 2560 × 1440 |
+| `Ausw4K`, `Ums4K`, `Dok4K` | 3840 × 2160 |
+| `Ausw5K`, `Ums5K`, `Dok5K` | 5120 × 1440 |
+
+## Was die Bilder sind und was nicht
+
+- Sie zeigen, **was** in welcher Stufe steht, **wie** die Grafiken aussehen und wie dicht eine Ansicht ist. Farben, Abstände und Schrift folgen den Tokens von „Graphit“ in dunkel.
+- Sie sind kein Code der App. `mock.css` ist eine Zeichenhilfe, keine Vorlage für `src/ui/`.
+- Die Seitenleiste ist nur angedeutet, sie bleibt, wie sie gebaut ist.
+- Hell ist nicht gezeichnet. Die Issues verlangen beide Schemata.
+- Einige Bausteine brauchen Funktionen, die eigene Issues haben: was zusammengehört (#73), die Suche im Text (#62), bezahlt und offen (#63), das ganze Gehalt (#65).

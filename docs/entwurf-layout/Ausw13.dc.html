@@ -1,0 +1,126 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<title>Auswertungen auf dem MacBook Air 13</title>
+<link rel="stylesheet" href="./mock.css">
+</head>
+<body>
+<x-dc>
+<helmet>
+<style>
+body{margin:0}
+</style>
+</helmet>
+<div class="win" style="width: 1280px; height: 832px">
+<aside class="side">
+<div class="top"><span class="light"></span><span class="light"></span><span class="light"></span></div>
+<div class="search"><span>Suchen</span><span class="kbd">⌘K</span></div>
+<nav class="nav" aria-label="Ansichten">
+<a href="#"><i></i>Start</a>
+<a href="#"><i></i>Prüfen<span class="count">2</span></a>
+</nav>
+<nav class="nav" aria-label="Archiv">
+<a href="#"><i></i>Dokumente</a>
+<a href="#"><i></i>Konten</a>
+</nav>
+<nav class="nav" aria-label="Verstehen" style="flex: 1">
+<a href="#" class="on"><i></i>Auswertungen</a>
+<a href="#"><i></i>Steuern</a>
+<a href="#"><i></i>Chat</a>
+</nav>
+<nav class="nav" aria-label="Einstellungen"><a href="#"><i></i>Einstellungen</a></nav>
+</aside>
+<div class="main">
+<header class="bar"><span>Auswertungen</span><span class="crumb" style="font-size: 14px; letter-spacing: 0">Januar bis Oktober</span><span class="sp"></span><button class="btn pri">2026</button><button class="btn">2025</button></header>
+<div class="content" style="padding: 14px 16px 16px; gap: 14px">
+<div style="flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 14px">
+<section class="panel" style="flex: none; flex-direction: row">
+<sc-for list="{{kpis}}" as="k" hint-placeholder-count="4">
+<div style="flex: 1; padding: 12px 16px; border-left: 1px solid {{k.edge}}"><div class="small">{{k.name}}</div><div class="num" style="font-size: 21px; line-height: 28px; font-weight: 600; letter-spacing: -0.02em; margin: 1px 0 5px">{{k.val}}</div><span class="{{k.cls}}">{{k.d}}</span> <span class="small">{{k.note}}</span></div>
+</sc-for>
+</section>
+<section class="panel" style="flex: 1.25; padding: 14px 18px 12px; gap: 12px">
+<div style="display: flex; justify-content: space-between; align-items: center"><span class="h">Ausgaben je Monat, nach Kategorie</span><span class="legend"><span><i style="background: #4ade80; height: 3px; width: 16px; vertical-align: middle"></i>Einnahmen</span><span>Farben wie rechts</span></span></div>
+<div class="chart">
+<div class="gl" style="bottom: 100%"><span>3.000 €</span></div>
+<div class="gl" style="bottom: 66.6%"><span>2.000 €</span></div>
+<div class="gl" style="bottom: 33.3%"><span>1.000 €</span></div>
+<div class="gl" style="bottom: 0; border-color: var(--line-strong)"><span>0 €</span></div>
+<div class="plot">
+<sc-for list="{{months}}" as="m" hint-placeholder-count="12">
+<div class="st" style="width: 30px"><sc-for list="{{m.segs}}" as="s" hint-placeholder-count="6"><span style="height: {{s.h}}; background: {{s.c}}"></span></sc-for><i style="bottom: {{m.inc}}; opacity: {{m.o}}; width: 30px; margin-left: -15px"></i></div>
+</sc-for>
+</div>
+</div>
+<div class="xl"><sc-for list="{{months}}" as="m" hint-placeholder-count="12"><span style="width: 30px">{{m.n}}</span></sc-for></div>
+</section>
+<div style="display: flex; gap: 14px; flex: 1; min-height: 0">
+<section class="panel" style="flex: 1; padding: 14px 18px; gap: 10px">
+<div style="display: flex; justify-content: space-between; align-items: baseline"><span class="h">Kontostand</span><span class="small">Woche für Woche</span></div>
+<div class="chart">
+<div class="gl" style="bottom: 100%"><span>15.000 €</span></div>
+<div class="gl" style="bottom: 50%"><span>7.500 €</span></div>
+<div class="gl" style="bottom: 0; border-color: var(--line-strong)"><span>0 €</span></div>
+<svg class="ln" viewBox="0 0 1000 300" preserveAspectRatio="none" role="img" aria-label="Kontostand steigt von 4.123 auf 12.313 Euro"><path d="{{area}}" fill="rgb(244 244 245 / 0.07)"></path><path d="{{line}}" fill="none" stroke="#f4f4f5" stroke-width="1.5" vector-effect="non-scaling-stroke"></path></svg>
+</div>
+<div class="xl" style="justify-content: space-between"><span style="width: auto">Jan</span><span style="width: auto">Apr</span><span style="width: auto">Jul</span><span style="width: auto">Okt</span></div>
+</section>
+<section class="panel" style="flex: 1; padding: 14px 18px 8px">
+<div style="display: flex; justify-content: space-between; align-items: baseline; margin-bottom: 6px"><span class="h">Wiederkehrend</span><span class="small"><span class="num" style="color: var(--fg)">1.035,77 €</span> im Monat</span></div>
+<sc-for list="{{rec}}" as="r" hint-placeholder-count="5">
+<div class="tl" style="height: 28px"><span class="n" style="width: 84px">{{r.name}}</span><span class="d"><sc-for list="{{r.dots}}" as="d" hint-placeholder-count="12"><i class="{{d.c}}" style="width: 6px; height: 6px"></i></sc-for></span><span class="num" style="width: 66px; text-align: right">{{r.amt}}</span></div>
+</sc-for>
+<a class="more" href="#" style="height: 34px; border-top: 1px solid var(--line)"><span class="small" style="color: var(--muted)">Gelb: Betrag geändert</span><span>Alle 9 ›</span></a>
+</section>
+</div>
+</div>
+<div style="width: 340px; flex: none; display: flex; flex-direction: column; gap: 14px">
+<section class="panel" style="flex: 1; padding: 14px 18px 4px">
+<div style="display: flex; justify-content: space-between; align-items: baseline; margin-bottom: 8px"><span class="h">Wofür</span><span class="small">zu 2025</span></div>
+<sc-for list="{{cats}}" as="c" hint-placeholder-count="9">
+<div class="tr" style="height: 33px; gap: 9px"><span class="sw" style="background: {{c.c}}"></span><span style="flex: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis">{{c.name}}</span><span class="num" style="width: 62px; text-align: right">{{c.amt}}</span><span class="{{c.cls}}" style="width: 52px; text-align: right; font-size: 12px">{{c.d}}</span></div>
+</sc-for>
+<div style="margin-top: auto; padding: 12px 0 12px; border-top: 1px solid var(--line)">
+<div style="display: flex; height: 8px; gap: 2px; border-radius: 4px; overflow: hidden"><sc-for list="{{share}}" as="x" hint-placeholder-count="6"><span style="flex: {{x.f}}; background: {{x.c}}"></span></sc-for></div>
+<div class="small" style="display: flex; justify-content: space-between; margin-top: 8px"><span>62 % davon wiederkehrend</span><span class="num" style="color: var(--fg)">16.746,40 €</span></div>
+</div>
+</section>
+<section class="panel" style="flex: none; padding: 12px 18px 2px">
+<div class="h" style="margin-bottom: 2px">Auffällig</div>
+<a class="more" href="#" style="height: 38px; border-top: 0"><span>Restaurant 18 % über Vorjahr</span><span>›</span></a>
+<a class="more" href="#" style="height: 38px"><span>Strom seit Juli 5,00 € teurer</span><span>›</span></a>
+<a class="more" href="#" style="height: 38px"><span>11 Buchungen ohne Kategorie</span><span>›</span></a>
+</section>
+<section class="panel" style="flex: none; padding: 0 18px">
+<a class="more" href="#" style="height: 40px"><span>Gehalt</span><span class="num">25.944,00 € netto ›</span></a>
+<a class="more" href="#" style="height: 40px"><span>Spartipps</span><span>5 ›</span></a>
+</section>
+</div>
+</div>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1280,"height":832}}'>
+class Component extends DCLogic {
+renderVals() {
+let s = 7;
+const R = () => (s = (s * 16807) % 2147483647) / 2147483647;
+const C = ["#52525b", "#71717a", "#8e8e96", "#b0b0b8", "#d4d4d8", "#f4f4f5"];
+const W = [26, 11.4, 6, 4, 2.1, 1.5];
+const mn = ["Jan", "Feb", "Mär", "Apr", "Mai", "Jun", "Jul", "Aug", "Sep", "Okt", "Nov", "Dez"];
+const boost = [1, 0.9, 1.05, 0.95, 1.1, 0.8, 1.6, 0.95, 1, 1.05];
+const months = mn.map((n, i) => ({ n, o: i < 10 ? 1 : 0, inc: (i === 4 ? 97 : 86.5) + "%", segs: i < 10 ? W.map((w, k) => ({ h: (w * (k === 0 ? 1 : boost[i] * (0.8 + R() * 0.4))).toFixed(1) + "%", c: C[k] })) : [] }));
+const kpis = [["Einnahmen", "+26.138,60 €", "+5,1 %", "zu 2025", "good"], ["Ausgaben", "16.746,40 €", "−2,1 %", "zu 2025", "good"], ["Bleibt übrig", "+9.392,20 €", "36 %", "bleiben", ""], ["Kontostand", "12.313,00 €", "+8.190 €", "seit Jan", "good"]].map(([name, val, d, note, g], i) => ({ name, val, d, note, cls: "delta " + g, edge: i === 0 ? "transparent" : "var(--line)" }));
+const cats = [["Wohnen", "7.800 €", "+2,4 %", 0], ["Lebensmittel", "3.412 €", "+6,8 %", 1], ["Auto und Tanken", "1.820 €", "−11,0 %", 2], ["Versicherungen", "1.180 €", "+1,2 %", 3], ["Restaurant und Café", "988 €", "+18,3 %", 4], ["Freizeit", "640 €", "−4,0 %", 4], ["Telefon und Internet", "450 €", "0,0 %", 5], ["Gesundheit", "231 €", "−22,5 %", 5], ["Ohne Kategorie", "226 €", "", 5]].map(([name, amt, d, c]) => ({ name, amt, d, c: C[c], cls: "num " + (d.startsWith("+") ? "up" : d.startsWith("−") ? "down" : "muted") }));
+let b = 218;
+const ys = Array.from({ length: 44 }, (_, i) => { b -= (i % 4 === 3 ? 26 : -4.2) + R() * 3; return Math.max(20, Math.min(280, b)); });
+const pts = ys.map((y, i) => (i === 0 ? "M" : "L") + Math.round((i / 43) * 1000) + "," + y.toFixed(0)).join(" ");
+const share = [47, 20, 11, 7, 10, 5].map((f, i) => ({ f, c: C[i] }));
+const rec = [["Miete", "780,00 €", -1], ["Strom", "85,00 €", 6], ["Internet", "39,99 €", -1], ["Kfz-Vers.", "30,10 €", -1], ["Fitness", "29,90 €", -1]].map(([name, amt, up]) => ({ name, amt, dots: mn.map((_, i) => ({ c: i > 9 ? "no" : i === up ? "up" : "" })) }));
+return { months, kpis, cats, share, line: pts, area: pts + " L1000,300 L0,300 Z", rec };
+}
+}
+</script>
+</body>
+</html>

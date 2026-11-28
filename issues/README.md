@@ -183,14 +183,17 @@ Order of work: #83 first, since every other change has to pass the check on the 
 
 | # | Title | Requirements | Depends on | Status |
 |---|---|---|---|---|
-| [#84](084-layout-from-13-inches-to-5k.md) | The layout holds from 13 inches to a wide 5K screen | FA-84 | #44, #45, #53, #74 | open |
+| [#84](084-layout-from-13-inches-to-5k.md) | A larger screen shows more: the four steps of a view and the pieces they are drawn with | FA-84 | #44, #45, #53, #74 | open |
 | [#85](085-payslips-read-and-evaluated-right.md) | Payslips are read and evaluated right | FA-85 | #13, #35 | open |
+| [#86](086-evaluations-in-four-steps.md) | "Auswertungen" in four steps | FA-86 | #84, #64, #65 | open |
+| [#87](087-bookings-in-four-steps.md) | "Umsätze" in four steps | FA-87 | #84, #58, #64 | open |
+| [#88](088-documents-in-four-steps.md) | Dokumente in four steps | FA-88 | #84, #56, #61, #62, #63, #73 | open |
 
-**This block is done when the owner works in every view on the MacBook Air and on the wide screen without a view that is cramped or lost in empty room, and the salary of the last full year stands right in "Auswertungen" with at most one payslip in ten waiting.**
+**This block is done when the owner opens "Auswertungen", "Umsätze" and Dokumente on the MacBook Air, the 1440p screen, the 4K screen and the wide 5K screen and finds on each what its draft shows, with every figure leading to its bookings, and the salary of the last full year stands right in "Auswertungen" with at most one payslip in ten waiting.**
 
-**Status:** Cut on 2026-11-28 on the owner's word ("Layout overhaul", "optimiertere Erfassung von Gehaltsabrechnungen", "Bitte lege dafür auch Issues an"). #84 keeps the arrangement of `knowledge/decision-views.md` and is done with the skills `frontend-design` and `ui-libraries`, as the owner asked. It was looked at with the stand-in of the core at 1470 × 956 and 5120 × 1440. #85 begins by collecting with the owner which payslips went wrong, since none is in an archive that was measured.
+**Status:** Cut on 2026-11-28 on the owner's word ("Layout overhaul", "optimiertere Erfassung von Gehaltsabrechnungen", "Bitte lege dafür auch Issues an"). #84 was cut anew on the same day after the owner saw drafts at real size and asked for more than wider views ("mehr Informationen, sinnvoll, gut skaliert auf die verschiedenen Anzeigegrößen", "denk vielleicht sogar nochmal neu"): a view now has four steps, S, M, L and XL, and shows more with each. The twelve drafts the owner went through lie in `docs/entwurf-layout/`. #84 builds the steps, the chart pieces and the check, #86, #87 and #88 the three views. #85 begins by collecting with the owner which payslips went wrong, since none is in an archive that was measured.
 
-Order of work: #85 after #76 on the Mac, so the payslips are read at all, and before #65 draws the page "Gehalt". #84 after #74 and after the views of #61 to #66 that change what a view holds, so the layout is fitted once.
+Order of work: #85 after #76 on the Mac, so the payslips are read at all, and before #65 draws the page "Gehalt". #84 after #74. Then #87 after #58 and #64, then #86 after #65, and #88 last, after #56, #61, #62, #63 and #73, since its larger steps show what those build.
 
 ## Later stages
 

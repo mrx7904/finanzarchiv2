@@ -1,0 +1,35 @@
+<!doctype html>
+<meta charset="utf-8">
+<link rel="stylesheet" href="mock.css">
+<style>body{margin:0;background:#000}</style>
+<body>
+<script>
+// A local stand-in for the canvas runtime, only to look at an artboard: expands sc-for and {{holes}}.
+const file = new URLSearchParams(location.search).get("f");
+const look = (scope, path) => path.trim().split(".").reduce((v, k) => (v == null ? v : v[k]), scope);
+const fill = (text, scope) => text.replace(/\{\{([^}]+)\}\}/g, (_, p) => { const v = look(scope, p); return v == null ? "" : v; });
+function expand(node, scope, out) {
+  if (node.nodeType === 3) { out.append(fill(node.textContent, scope)); return; }
+  if (node.nodeType !== 1) return;
+  const tag = node.tagName.toLowerCase();
+  if (tag === "helmet") return;
+  if (tag === "sc-for") {
+    const list = look(scope, node.getAttribute("list").replace(/[{}]/g, "")) || [];
+    const as = node.getAttribute("as");
+    list.forEach((item, i) => node.childNodes.forEach((child) => expand(child, { ...scope, [as]: item, $index: i }, out)));
+    return;
+  }
+  const el = document.createElementNS(node.namespaceURI, node.tagName.toLowerCase());
+  for (const a of node.attributes) el.setAttribute(a.name, fill(a.value, scope));
+  node.childNodes.forEach((child) => expand(child, scope, el));
+  out.append(el);
+}
+fetch(file).then((r) => r.text()).then((text) => {
+  const doc = new DOMParser().parseFromString(text, "text/html");
+  const code = doc.querySelector("script[data-dc-script]").textContent;
+  const Component = new Function("DCLogic", code + "; return Component")(class { constructor() { this.props = {}; this.state = {}; } });
+  const vals = new Component().renderVals();
+  doc.querySelector("x-dc").childNodes.forEach((child) => expand(child, vals, document.body));
+});
+</script>
+</body>
