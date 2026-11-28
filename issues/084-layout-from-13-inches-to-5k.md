@@ -1,6 +1,6 @@
 # #84 A larger screen shows more: the four steps of a view and the pieces they are drawn with
 
-**Goal:** A view knows how much room it has and shows more with more room, in four steps from a MacBook Air 13 to a wide 5K screen, drawn with one set of chart pieces. This issue builds the steps, the pieces and the check. The views follow in #86 to #90.
+**Goal:** A view knows how much room it has and shows more with more room, in four steps from a MacBook Air 13 to a wide 5K screen, drawn with one set of chart pieces. This issue builds the steps, the pieces and the check. The views follow in #86 to #92.
 **Requirements**: FA-84 · **Depends on**: #44, #45, #53, #74
 
 ## What the owner asked for
@@ -16,7 +16,7 @@ So this is no longer the fitting of widths the first cut of this issue described
 
 ## The draft
 
-The twelve drafts lie in [`docs/entwurf-layout/`](../docs/entwurf-layout/README.md), three views at four sizes, with invented data, in dark. They are the reference of this issue and of #86, #87 and #88. The eight drafts of Start and the chat in the same folder belong to #89 and #90. A session that builds one of them opens the draft first, at its real size, as the README there says. Where an issue and a draft differ, the issue holds and the draft is put right in the same change.
+The twelve drafts lie in [`docs/entwurf-layout/`](../docs/entwurf-layout/README.md), three views at four sizes, with invented data, in dark. They are the reference of this issue and of #86, #87 and #88. The drafts of Start, the chat, Konten and Steuern in the same folder belong to #89 to #92. A session that builds one of them opens the draft first, at its real size, as the README there says. Where an issue and a draft differ, the issue holds and the draft is put right in the same change.
 
 Seen before the drafts, on 2026-11-28 in Chromium with the stand-in of the core: at 1470 × 956 Dokumente and "Umsätze" read well. At 5120 × 1440 "Auswertungen" and "Start" are a column of about 1,100 px in the middle with about 2,000 px of nothing at each side, a row of "Umsätze" is about 4,500 px long, and the page of a document stands alone in about 3,200 px. `npm run check:views` opens no window wider than 2,560 px (`scripts/check-views.mjs`, `SIZES`).
 
@@ -64,7 +64,7 @@ As drawn in the drafts (`docs/entwurf-layout/mock.css` is the drawing aid, not t
 - [ ] `knowledge/decision-views.md` says what holds now: the four steps with their thresholds, the vocabulary of charts, that an overview is no longer one column of about 1,120 px from M on, and that rule 4 ("Nothing is centered but an empty state") holds at every step. `docs/entwurf-ansichten.md` points to the new draft.
 - [ ] `npm run check:views` opens every view at 1280 × 832, 1470 × 956, 1710 × 1112, 1920 × 1080, 2560 × 1440, 3440 × 1440, 3840 × 2160 and 5120 × 1440, in light and dark, and fails on: a step other than the one the table gives, a row of a list or table beyond its greatest width, a view that leaves more than a third of its width empty at its reference size, a chart with an amount and no axis, a color outside the ramp and the three states inside a chart. Each rule has its probe that proves it can fail.
 - [ ] Dragging the window from 1,280 px to 5,120 px and back, in the check of the views: no view loses its chosen row or period, and nothing runs out sideways at any width in steps of 40 px.
-- [ ] The views not drawn in the draft (Prüfen, Konten, Wiederkehrend, Bestellungen, Steuern, Einstellungen), and Start and the chat until #89 and #90 are built, hold rule 4 of this issue at every size: their rows and columns stop at their greatest width. Their own steps are not part of this issue.
+- [ ] The views not drawn in the draft (Prüfen, Wiederkehrend, Bestellungen, Einstellungen), and Start, the chat, Konten and Steuern until #89 to #92 are built, hold rule 4 of this issue at every size: their rows and columns stop at their greatest width. Their own steps are not part of this issue.
 - [ ] Seen by the owner in the showcase on the MacBook Air and on the largest screen, in light and dark.
 
 ## Out of scope
@@ -72,6 +72,6 @@ As drawn in the drafts (`docs/entwurf-layout/mock.css` is the drawing aid, not t
 - "Auswertungen" in its four steps: #86.
 - "Umsätze" in its four steps: #87.
 - Dokumente in its four steps: #88.
-- Start in its four steps: #89. The chat in its four steps: #90.
-- Steps of their own for Prüfen, Konten and Steuern: cut after the owner has used the views above.
+- Start in its four steps: #89. The chat: #90. Konten: #91. Steuern: #92.
+- Steps of their own for "Prüfen": cut after the owner has used the views above.
 - A window narrower than 960 px, and touch.

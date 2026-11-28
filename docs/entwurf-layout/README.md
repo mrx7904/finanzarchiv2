@@ -1,6 +1,6 @@
 # Entwurf: das Layout von 13 Zoll bis 5K
 
-**Stand:** 2026-11-28 · mit dem Besitzer an Bildern in echter Größe erarbeitet. Gebaut wird nach den Issues #84 und #86 bis #90 ([`issues/README.md`](../../issues/README.md)). Was am Ende gilt, steht nach #84 in [`knowledge/decision-views.md`](../../knowledge/decision-views.md).
+**Stand:** 2026-11-28 · mit dem Besitzer an Bildern in echter Größe erarbeitet. Gebaut wird nach den Issues #84 und #86 bis #92 ([`issues/README.md`](../../issues/README.md)). Was am Ende gilt, steht nach #84 in [`knowledge/decision-views.md`](../../knowledge/decision-views.md).
 
 ## Der Gedanke
 
@@ -24,9 +24,18 @@ Start und Chat kamen am selben Tag dazu. Sie sind nicht aus den Bausteinen der d
 | L | 31 Tage zurück und 45 voraus, dazu Ausgaben je Tag nach Kategorie und zu jedem Eintrag, was geschah | das Fenster mit Übersicht und Buchungen zugleich, dazu die Quellen |
 | XL | 45 Tage zurück und 66 voraus, was wartet als Spalte links | zwei Aufstellungen nebeneinander, dazu die Quellen |
 
+Konten und Steuern folgten als Letzte. Der Besitzer dazu: „mir gefallen die Lücken am unteren Bildschirm nicht“ und „bei 13 Zoll musst du bitte nochmal schärfer nachschleifen“. In diesen acht Entwürfen reicht deshalb jede Spalte bis zum unteren Rand, und die Zeilen einer Tabelle teilen sich den Platz.
+
+| Stufe | Konten | Steuern |
+|---|---|---|
+| S | die Summe, je Konto zwölf Monate als Felder mit dem Saldo darüber, daneben das gewählte Konto Auszug für Auszug | die Abschnitte nach Anlage, daneben der gewählte Abschnitt und wie der gewählte Beleg zählt |
+| M | 24 Monate, die Auszüge als volle Tabelle, was den Konten fehlt | alle Abschnitte untereinander, der Beleg mit seiner Seite, das Steuerprofil, wann bezahlt wurde |
+| L | fünf Jahre, warum ein Auszug nicht stimmt, mit der Seite, und die Umbuchungen zwischen den eigenen Konten | alle Abschnitte in zwei Spalten, dieselben Belege nach dem Tag der Zahlung, das Jahr neben dem nächsten |
+| XL | dasselbe als vier Spalten | dasselbe als fünf Spalten |
+
 ## Die Bilder ansehen
 
-Die zwanzig Dateien `*.dc.html` sind die Entwürfe, mit erfundenen Daten und ohne den Kern. `ansehen.html` zeigt eine davon:
+Die 28 Dateien `*.dc.html` sind die Entwürfe, mit erfundenen Daten und ohne den Kern. `ansehen.html` zeigt eine davon:
 
 1. `npx vite docs/entwurf-layout --port 1421` starten.
 2. `http://localhost:1421/ansehen.html?f=Ausw4K.dc.html` öffnen.
@@ -34,10 +43,10 @@ Die zwanzig Dateien `*.dc.html` sind die Entwürfe, mit erfundenen Daten und ohn
 
 | Datei | Größe |
 |---|---|
-| `Ausw13`, `Ums13`, `Dok13`, `Start13`, `Chat13` | 1280 × 832 |
-| `Ausw1440`, `Ums1440`, `Dok1440`, `Start1440`, `Chat1440` | 2560 × 1440 |
-| `Ausw4K`, `Ums4K`, `Dok4K`, `Start4K`, `Chat4K` | 3840 × 2160 |
-| `Ausw5K`, `Ums5K`, `Dok5K`, `Start5K`, `Chat5K` | 5120 × 1440 |
+| `Ausw13`, `Ums13`, `Dok13`, `Start13`, `Chat13`, `Konten13`, `Steuern13` | 1280 × 832 |
+| `Ausw1440`, `Ums1440`, `Dok1440`, `Start1440`, `Chat1440`, `Konten1440`, `Steuern1440` | 2560 × 1440 |
+| `Ausw4K`, `Ums4K`, `Dok4K`, `Start4K`, `Chat4K`, `Konten4K`, `Steuern4K` | 3840 × 2160 |
+| `Ausw5K`, `Ums5K`, `Dok5K`, `Start5K`, `Chat5K`, `Konten5K`, `Steuern5K` | 5120 × 1440 |
 
 ## Was die Bilder sind und was nicht
 

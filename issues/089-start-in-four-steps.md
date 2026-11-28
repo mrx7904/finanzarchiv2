@@ -63,4 +63,4 @@ A step shows what the step below shows. The reach of the line is the room divide
 - Guessing spending that does not recur, or a forecast of the balance beyond the recurring payments: not planned.
 - A reminder or a notice of the system for a payment due or an invoice overdue: an issue of its own if the owner asks.
 - The chat in its four steps: #90.
-- Steps of their own for "Prüfen", Konten and Steuern: cut after the owner has used Start and the chat.
+- Konten in its four steps: #91. Steuern: #92.

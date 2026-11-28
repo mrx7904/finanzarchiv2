@@ -567,3 +567,15 @@ Issue: #89
 The chat works after the model of Claude Desktop in what it does: the chats at the left, the talk as one column, the lookups of an answer to unfold, its sources as marks in the sentence, and what an answer worked out as a thing of its own, written by the core, that opens beside the talk. With more room it stands open with its bookings, its sources and a second one to compare. The rules of FA-45 hold.
 
 Issue: #90
+
+### FA-91 Konten in four steps
+
+Konten shows for every account, month by month, whether its statement is there and agrees with the bank, with the balance at the end of each statement above the months. With more room the months reach further back, and the view says why a statement does not agree and what moved between the owner's own accounts. A month is called missing only where the account's own rhythm expects a statement. At a reference size no column of the view ends above its lower edge.
+
+Issue: #91
+
+### FA-92 Steuern in four steps
+
+Steuern shows the year as the forms of the return, each section with its documents and for each the reckoning of what counts, written from the parts the core gives. With more room every section stands open beside the document, the tax profile, the months of payment and the next year. The rules of FA-44 hold: sums and no tax, never presented as settled.
+
+Issue: #92
