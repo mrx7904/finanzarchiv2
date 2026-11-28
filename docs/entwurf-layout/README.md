@@ -1,6 +1,6 @@
 # Entwurf: das Layout von 13 Zoll bis 5K
 
-**Stand:** 2026-11-28 · mit dem Besitzer an Bildern in echter Größe erarbeitet. Gebaut wird nach den Issues #84, #86, #87 und #88 ([`issues/README.md`](../../issues/README.md)). Was am Ende gilt, steht nach #84 in [`knowledge/decision-views.md`](../../knowledge/decision-views.md).
+**Stand:** 2026-11-28 · mit dem Besitzer an Bildern in echter Größe erarbeitet. Gebaut wird nach den Issues #84 und #86 bis #90 ([`issues/README.md`](../../issues/README.md)). Was am Ende gilt, steht nach #84 in [`knowledge/decision-views.md`](../../knowledge/decision-views.md).
 
 ## Der Gedanke
 
@@ -15,9 +15,18 @@ Jede Ansicht hat deshalb vier Stufen. Was eine kleinere Stufe zeigt, zeigt jede 
 | L | 4K, 3840 × 2160 | Ausgaben je Woche, Kategorie mal Monat, vom Kontostand zum Kontostand, größte Empfänger, Kontostand je Tag | vier Monate, jede Zeile mit Kategorie, der Beleg in voller Breite | Eingang je Monat, die ganze Kette von der Mail bis zur wiederkehrenden Zahlung, die letzten Rechnungen, der Text der Seite |
 | XL | 5K breit, 5120 × 1440 | fünf Jahre nebeneinander, Kontostand über fünf Jahre | sechs Monate nebeneinander | beide Seiten nebeneinander, alles Weitere als eigene Spalten |
 
+Start und Chat kamen am selben Tag dazu. Sie sind nicht aus den Bausteinen der drei Ansichten oben gesetzt, sondern jede aus ihrer eigenen Aufgabe. Der Besitzer: „Das sollte schon zur jeweiligen Page passen“ und, zum Chat, „Orientiere dich bitte an Claude Desktop Features und Funktionen“.
+
+| Stufe | Start | Chat |
+|---|---|---|
+| S | der Satz, was wartet, der Kontostand 7 Tage zurück und 16 voraus, daneben „Die Tage um heute“ als Liste | Chatliste und Gespräch, die Aufstellung einer Antwort als Karte |
+| M | ein Zeitstrahl 14 Tage zurück und 31 voraus, darunter Zahlungen und Dokumente an ihrem Tag | daneben die Aufstellung als Fenster |
+| L | 31 Tage zurück und 45 voraus, dazu Ausgaben je Tag nach Kategorie und zu jedem Eintrag, was geschah | das Fenster mit Übersicht und Buchungen zugleich, dazu die Quellen |
+| XL | 45 Tage zurück und 66 voraus, was wartet als Spalte links | zwei Aufstellungen nebeneinander, dazu die Quellen |
+
 ## Die Bilder ansehen
 
-Die zwölf Dateien `*.dc.html` sind die Entwürfe, mit erfundenen Daten und ohne den Kern. `ansehen.html` zeigt eine davon:
+Die zwanzig Dateien `*.dc.html` sind die Entwürfe, mit erfundenen Daten und ohne den Kern. `ansehen.html` zeigt eine davon:
 
 1. `npx vite docs/entwurf-layout --port 1421` starten.
 2. `http://localhost:1421/ansehen.html?f=Ausw4K.dc.html` öffnen.
@@ -25,10 +34,10 @@ Die zwölf Dateien `*.dc.html` sind die Entwürfe, mit erfundenen Daten und ohne
 
 | Datei | Größe |
 |---|---|
-| `Ausw13`, `Ums13`, `Dok13` | 1280 × 832 |
-| `Ausw1440`, `Ums1440`, `Dok1440` | 2560 × 1440 |
-| `Ausw4K`, `Ums4K`, `Dok4K` | 3840 × 2160 |
-| `Ausw5K`, `Ums5K`, `Dok5K` | 5120 × 1440 |
+| `Ausw13`, `Ums13`, `Dok13`, `Start13`, `Chat13` | 1280 × 832 |
+| `Ausw1440`, `Ums1440`, `Dok1440`, `Start1440`, `Chat1440` | 2560 × 1440 |
+| `Ausw4K`, `Ums4K`, `Dok4K`, `Start4K`, `Chat4K` | 3840 × 2160 |
+| `Ausw5K`, `Ums5K`, `Dok5K`, `Start5K`, `Chat5K` | 5120 × 1440 |
 
 ## Was die Bilder sind und was nicht
 
@@ -36,4 +45,5 @@ Die zwölf Dateien `*.dc.html` sind die Entwürfe, mit erfundenen Daten und ohne
 - Sie sind kein Code der App. `mock.css` ist eine Zeichenhilfe, keine Vorlage für `src/ui/`.
 - Die Seitenleiste ist nur angedeutet, sie bleibt, wie sie gebaut ist.
 - Hell ist nicht gezeichnet. Die Issues verlangen beide Schemata.
+- Der Chat nimmt von Claude Desktop die Funktionen, nicht das Aussehen. Farben, Schrift und Bausteine bleiben die von „Graphit“.
 - Einige Bausteine brauchen Funktionen, die eigene Issues haben: was zusammengehört (#73), die Suche im Text (#62), bezahlt und offen (#63), das ganze Gehalt (#65).

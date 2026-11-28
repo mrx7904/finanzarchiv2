@@ -266,7 +266,7 @@ Issue: #39
 
 ### FA-43 The start view
 
-A view "Start" says in a sentence what waits and lists the next steps, each with one button that does it: documents in "Prüfen", orders without an invoice, a mailbox or a folder with a problem, a statement missing in an account, the local model out of reach. A few key figures of the running year stand beside them.
+A view "Start" says in a sentence what waits and lists the next steps, each with one button that does it: documents in "Prüfen", orders without an invoice, a mailbox or a folder with a problem, a statement missing in an account, the local model out of reach. A few key figures of the running year stand beside them, until FA-89 puts the figures of today in their place.
 
 Issue: #40
 
@@ -555,3 +555,15 @@ Issue: #87
 Dokumente shows list, page and values at the smallest step and adds at the larger ones what the document belongs to, why it was filed, the sender over time and the text of the page.
 
 Issue: #88
+
+### FA-89 Start in four steps
+
+Start says what waits and shows the days around today on one line of time: the balance that was booked, the balance expected from the recurring payments alone, and the payments and documents on their day. With more room the line reaches further back and ahead and says more about each day. What is expected is never taken for what is booked, and Start repeats no other view.
+
+Issue: #89
+
+### FA-90 The chat in four steps
+
+The chat works after the model of Claude Desktop in what it does: the chats at the left, the talk as one column, the lookups of an answer to unfold, its sources as marks in the sentence, and what an answer worked out as a thing of its own, written by the core, that opens beside the talk. With more room it stands open with its bookings, its sources and a second one to compare. The rules of FA-45 hold.
+
+Issue: #90

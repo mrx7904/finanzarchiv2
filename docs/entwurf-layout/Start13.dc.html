@@ -1,0 +1,126 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<title>Start auf dem MacBook Air 13</title>
+<link rel="stylesheet" href="./mock.css">
+</head>
+<body>
+<x-dc>
+<helmet>
+<style>
+body{margin:0}
+</style>
+</helmet>
+<div class="win" style="width: 1280px; height: 832px">
+<aside class="side">
+<div class="top"><span class="light"></span><span class="light"></span><span class="light"></span></div>
+<div class="search"><span>Suchen</span><span class="kbd">⌘K</span></div>
+<nav class="nav" aria-label="Ansichten">
+<a href="#" class="on"><i></i>Start</a>
+<a href="#"><i></i>Prüfen<span class="count">2</span></a>
+</nav>
+<nav class="nav" aria-label="Archiv">
+<a href="#"><i></i>Dokumente</a>
+<a href="#"><i></i>Konten</a>
+</nav>
+<nav class="nav" aria-label="Verstehen" style="flex: 1">
+<a href="#"><i></i>Auswertungen</a>
+<a href="#"><i></i>Steuern</a>
+<a href="#"><i></i>Chat</a>
+</nav>
+<nav class="nav" aria-label="Einstellungen"><a href="#"><i></i>Einstellungen</a></nav>
+</aside>
+<div class="main">
+<header class="bar"><span>Start</span><span class="sp"></span><button class="btn">Dokument hinzufügen</button></header>
+<div class="content" style="padding: 20px 20px 20px 24px; gap: 20px">
+<div style="display: flex; flex-direction: column; min-width: 0; min-height: 0; flex: 1; gap: 18px">
+<div style="flex: none"><div style="font-size: 22px; line-height: 1.25; font-weight: 600; letter-spacing: -0.02em">2 Dokumente warten auf dich, eine Rechnung ist überfällig.</div><div class="small" style="margin-top: 4px; font-size: 13px">Mittwoch, 28. Oktober · 7 neue Dokumente seit dem 26.10.</div></div>
+<section class="panel" style="flex: none">
+<sc-for list="{{steps}}" as="s" hint-placeholder-count="4">
+<div class="step" style="min-height: 56px"><i class="{{s.dot}}"></i><div class="tx"><div class="t">{{s.title}}</div><div class="small">{{s.sub}}</div></div><button class="btn {{s.pri}}">{{s.btn}} ›</button></div>
+</sc-for>
+</section>
+<section class="panel" style="flex: 1">
+<div class="tl2">
+<div class="tdays"><sc-for list="{{cells}}" as="d" hint-placeholder-count="30"><div class="{{d.cls}}"></div></sc-for></div>
+<div class="tnow" style="left: {{nowX}}"></div>
+<div class="lane" style="flex: 1; border-top: 0; min-height: 0">
+<span class="ll" style="left: 14px">Kontostand aller Konten · gestrichelt: erwartet</span>
+<div class="chart" style="position: absolute; inset: 46px 0 14px 0">
+<sc-for list="{{grid}}" as="g" hint-placeholder-count="3"><div class="gl" style="bottom: {{g.b}}; border-color: {{g.c}}"><span style="left: 14px; background: none">{{g.t}}</span></div></sc-for>
+<svg class="ln" style="left: 0; width: 100%" viewBox="0 0 1000 300" preserveAspectRatio="none" role="img" aria-label="Kontostand aller Konten bis heute und erwartet für die kommenden Tage"><path d="{{pastArea}}" fill="rgb(244 244 245 / 0.06)"></path><path d="{{past}}" fill="none" stroke="#f4f4f5" stroke-width="1.5" vector-effect="non-scaling-stroke"></path><path d="{{fut}}" fill="none" stroke="#a1a1aa" stroke-width="1.5" stroke-dasharray="5 4" vector-effect="non-scaling-stroke"></path></svg>
+<sc-for list="{{marks}}" as="m" hint-placeholder-count="3"><i class="pd" style="left: {{m.x}}; bottom: {{m.y}}"></i><span class="mk" style="left: {{m.x}}; bottom: {{m.y}}; font-weight: {{m.w}}; transform: {{m.tr}}">{{m.t}}</span></sc-for>
+</div>
+</div>
+<div class="tax"><sc-for list="{{cells}}" as="d" hint-placeholder-count="30"><span class="{{d.now}}">{{d.w}}<b>{{d.n}}</b></span></sc-for></div>
+</div>
+</section>
+</div>
+<section class="panel" style="width: 372px; flex: none">
+<div style="display: flex; justify-content: space-between; align-items: baseline; gap: 12px; padding: 14px 18px 8px"><span class="h" style="white-space: nowrap">Die Tage um heute</span><span class="small" style="white-space: nowrap; overflow: hidden; text-overflow: ellipsis"></span></div>
+<div style="padding: 0 18px 8px; overflow: hidden">
+<sc-for list="{{agenda}}" as="a" hint-placeholder-count="8">
+<div class="agd {{a.on}}"><div class="d"><div>{{a.lab}}</div><div class="small num">{{a.bal}}</div></div><div style="flex: 1; min-width: 0"><sc-for list="{{a.items}}" as="i" hint-placeholder-count="2"><div class="agi"><span style="white-space: nowrap; overflow: hidden; text-overflow: ellipsis"><span class="sw" style="background: {{i.c}}; border-radius: 50%; width: 7px; height: 7px; margin-right: 8px; vertical-align: 1px"></span>{{i.t}}</span><span class="num muted">{{i.a}}</span></div></sc-for></div></div>
+</sc-for>
+</div>
+</section>
+</div>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1280,"height":832}}'>
+class Component extends DCLogic {
+renderVals() {
+let s = 11;
+const R = () => (s = (s * 16807) % 2147483647) / 2147483647;
+const C = ["#52525b", "#71717a", "#8e8e96", "#b0b0b8", "#d4d4d8", "#f4f4f5"];
+const eur = (v, sign) => (v < 0 ? "−" : sign ? "+" : "") + Math.abs(v).toFixed(2).replace(".", ",").replace(/\B(?=(\d{3})+(?!\d))/g, ".") + " €";
+const P = (ys, W, H, n) => ys.map((y, i) => (i ? "L" : "M") + ((i / ((n || ys.length) - 1)) * W).toFixed(0) + "," + (H - y * H).toFixed(1)).join(" ");
+const BACK = 7, AHEAD = 16, N = BACK + AHEAD + 1, COLW = 612 / N, DETAIL = false, MAXP = 3, MAXD = 3, TWO = false, CALM = true, PITCH = TWO ? 46 : 27;
+const wd = ["So", "Mo", "Di", "Mi", "Do", "Fr", "Sa"], mon = ["Jan", "Feb", "Mär", "Apr", "Mai", "Jun", "Jul", "Aug", "Sep", "Okt", "Nov", "Dez"];
+const rules = [[29, "Fitness", -29.9], [30, "Internet", -39.99], [1, "Miete", -780], [1, "Kfz-Versicherung", -30.1], [3, "Strom", -85], [5, "Mobilfunk", -14.99], [10, "Streaming", -12.99], [15, "Haftpflicht", -6.2], [15, "Zeitung", -24.9], [27, "Gehalt", 2594.4]];
+const p2 = (n) => String(n).padStart(2, "0");
+const days = [];
+for (let i = -BACK; i <= AHEAD; i++) { const d = new Date(2026, 9, 28 + i), dom = d.getDate(); days.push({ i, dom, mo: d.getMonth(), dow: d.getDay(), date: p2(dom) + "." + p2(d.getMonth() + 1) + ".", rec: rules.filter((r) => r[0] === dom), other: i < 0 && d.getDay() !== 0 && R() < 0.55 ? -(8 + R() * 70) : 0 }); }
+const sum = (d) => d.rec.reduce((a, r) => a + r[2], 0) + d.other;
+const bal = new Array(N); bal[BACK] = 12313;
+for (let k = BACK; k > 0; k--) bal[k - 1] = bal[k] - sum(days[k]);
+for (let k = BACK + 1; k < N; k++) bal[k] = bal[k - 1] + sum(days[k]);
+const lo = Math.floor(Math.min(...bal) / 500) * 500, hi = lo + Math.ceil((Math.max(...bal) - lo) / 1000) * 1000;
+const Y = (v) => (v - lo) / (hi - lo), X = (k) => ((k + 0.5) / N) * 1000, pct = (k) => (((k + 0.5) / N) * 100).toFixed(2) + "%";
+const pt = (k, v) => X(k).toFixed(1) + "," + (300 - Y(v) * 300).toFixed(1);
+const step = (a, b) => { let p = "M" + pt(a, bal[a]); for (let k = a + 1; k <= b; k++) p += " L" + pt(k, bal[k - 1]) + " L" + pt(k, bal[k]); return p; };
+const past = step(0, BACK), fut = step(BACK, N - 1);
+const int = (v) => String(Math.round(v)).replace(/\B(?=(\d{3})+(?!\d))/g, ".") + " €";
+const grid = (CALM ? [0, 2, 4] : [0, 1, 2, 3, 4]).map((k) => [k, lo + ((hi - lo) * k) / 4]).map(([k, v]) => ({ b: k * 25 + "%", t: int(v), c: k === 0 ? "var(--line-strong)" : "var(--line)" }));
+const gridOld = [0, 1, 2, 3, 4].map((k) => lo + ((hi - lo) * k) / 4).map((v, k) => ({ b: k * 25 + "%", t: int(v), c: k === 0 ? "var(--line-strong)" : "var(--line)" }));
+let low = BACK + 1; for (let k = BACK + 1; k < N; k++) if (bal[k] < bal[low]) low = k;
+const marks = [{ k: BACK, t: (CALM ? "" : "heute ") + eur(bal[BACK]), w: 600 }, { k: low, t: "tiefster Stand " + eur(bal[low]) + (CALM ? "" : " am " + days[low].date), w: 400 }, ...(CALM ? [] : days).map((d, k) => ({ k, d })).filter(({ k, d }) => k > BACK && d.dom === 27).map(({ k }) => ({ k, t: "Gehalt, danach " + eur(bal[k]), w: 400 }))].map((m) => ({ x: pct(m.k), y: (Y(bal[m.k]) * 100).toFixed(1) + "%", t: m.t, w: m.w, tr: (m.k + 0.5) * COLW + m.t.length * 6.6 + 16 > COLW * N || m.t.indexOf("Gehalt") === 0 ? "translate(calc(-100% - 10px), -8px)" : m.t.indexOf("tiefster") === 0 ? "translate(10px, calc(100% + 8px))" : "translate(10px, -8px)" }));
+const full = ["Januar", "Februar", "März", "April", "Mai", "Juni", "Juli", "August", "September", "Oktober", "November", "Dezember"];
+const mband = []; days.forEach((d) => { const last = mband[mband.length - 1]; if (last && last.mo === d.mo) last.f++; else mband.push({ mo: d.mo, f: 1, n: full[d.mo] }); }); mband.forEach((m) => { if (m.f * COLW < 70) m.n = ""; });
+const cells = days.map((d, k) => ({ cls: CALM ? (k === BACK ? "td" : "") : (d.dow === 0 || d.dow === 6 ? "we " : "") + (k === BACK ? "td " : k > BACK ? "fu " : "") + (d.dom === 1 ? "m1" : ""), now: k === BACK ? "now" : "", w: COLW >= 40 ? wd[d.dow] : d.dow === 1 || k === BACK ? wd[d.dow] : " ", n: COLW >= 40 ? (d.dom === 1 || k === 0 ? d.dom + ". " + mon[d.mo] : d.dom + ".") : d.dow === 1 ? d.dom + ". " + mon[d.mo] : k === BACK ? d.dom + "." : "" }));
+const place = (items, max) => { const ends = []; let rows = 1; items.sort((a, b) => a.k - b.k); items.forEach((it) => { const w = (TWO ? Math.max(it.n.length, it.s.length) : it.n.length + it.s.length + 1) * 6.5 + 24; let x = it.k * COLW + COLW / 2 - 3; if (x + w > COLW * N) x = COLW * N - w - 6; let r = ends.findIndex((e) => e + 8 <= x); if (r < 0) { if (ends.length < max) { r = ends.length; ends.push(0); } else r = ends.indexOf(Math.min(...ends)); } ends[r] = x + w; it.x = ((x / (COLW * N)) * 100).toFixed(2) + "%"; it.y = 30 + r * PITCH + "px"; rows = Math.max(rows, r + 1); }); return 30 + rows * PITCH + 8 + "px"; };
+const pays = [];
+days.forEach((d, k) => d.rec.forEach(([_, name, v]) => { if (k >= BACK || Math.abs(v) >= 80) pays.push({ k, n: name, s: eur(v, v > 0) + (TWO ? " · " + (k > BACK ? "in " + (k - BACK) + (k - BACK === 1 ? " Tag" : " Tagen") : "am " + days[k].date) : ""), cls: (v > 0 ? "in" : "") + (k > BACK ? " fu" : "") + (TWO ? " two" : "") }); }));
+if (BACK >= 4) pays.push({ k: BACK - 4, n: "Zahnarzt fällig", s: "186,40 €" + (TWO ? " · seit dem 24.10." : ""), cls: "r" + (TWO ? " two" : "") });
+const payH = place(pays, MAXP);
+const docs = [[-1, "Rechnung Stadtwerke", "y", "Betrag unsicher"], [-1, "Kontoauszug Giro Oktober", "y", "Saldo weicht ab"], [-2, "Gehaltsabrechnung Oktober", "", "zum Gehalt gelegt"], [-3, "Rechnung Internet", "", "wird am 30.10. abgebucht"], [-4, "Kassenbon Supermarkt Nord", "", "mit der Kartenzahlung verbunden"], [-6, "Rechnung Mobilfunk", "", "bezahlt am 05.10."], [-7, "Bescheid Haftpflicht", "", "für die Steuern vorgemerkt"], [-8, "Rechnung Zahnarzt", "r", "keine Zahlung gefunden"], [-10, "Rechnung Werkstatt", "", "mit der Überweisung verbunden"], [-11, "Bestellung Bürobedarf", "", "mit der PayPal-Zahlung zusammengelegt"], [-13, "Kontoauszug Kreditkarte", "", "21 Buchungen, Saldo stimmt"], [-16, "Rechnung Schornsteinfeger", "", "bezahlt am 14.10."], [-17, "Kassenbon Baumarkt", "", "mit der Kartenzahlung verbunden"], [-20, "Rechnung Zeitung", "", "bezahlt am 15.10."], [-22, "Kassenbon Biomarkt", "", "mit der Kartenzahlung verbunden"], [-27, "Rechnung Fitness", "", "bezahlt am 29.09."], [-30, "Kontoauszug Giro September", "", "41 Buchungen, Saldo stimmt"], [-32, "Gehaltsabrechnung September", "", "zum Gehalt gelegt"], [-34, "Rechnung Internet", "", "bezahlt am 30.09."], [-37, "Rechnung Mobilfunk", "", "bezahlt am 05.10."], [-41, "Kassenbon Supermarkt Nord", "", "mit der Kartenzahlung verbunden"], [-44, "Kontoauszug Kreditkarte", "", "18 Buchungen, Saldo stimmt"], [28, "Rechnung Internet", "fu", "kommt meist um den 25."], [29, "Gehaltsabrechnung", "fu", "kommt meist um den 26."], [36, "Kontoauszug Giro November", "fu", "kommt meist bis zum 03."], [58, "Rechnung Internet", "fu", "kommt meist um den 25."]].filter(([o]) => o >= -BACK && o <= AHEAD).map(([o, name, c, did]) => ({ k: o + BACK, n: name, s: c === "fu" ? (TWO ? did : "erwartet") : DETAIL ? did : "", cls: c + (TWO ? " two" : "") }));
+const docH = place(docs, MAXD);
+const spend = days.map((d, k) => ({ h: k > BACK ? "0" : Math.min(100, (-(d.other + d.rec.filter((r) => r[2] < 0).reduce((a, r) => a + r[2], 0)) / 160) * 100).toFixed(0) + "%" }));
+const stack = days.map((d, k) => { if (k > BACK) return { segs: [] }; const home = -d.rec.filter((r) => r[1] === "Miete" || r[1] === "Strom").reduce((a, r) => a + r[2], 0), fix = -d.rec.filter((r) => r[2] < 0).reduce((a, r) => a + r[2], 0) - home, o = -d.other; let left = 100; return { segs: [[home, C[0]], [o * 0.6, C[1]], [fix, C[2]], [o * 0.4, C[4]]].filter(([v]) => v > 0).map(([v, c]) => { const h = Math.min(left, (v / 250) * 100); left -= h; return { h: h.toFixed(1) + "%", c }; }) }; });
+const steps = [
+["y", "2 Dokumente prüfen", "Bei einer Rechnung ist der Betrag unsicher, bei einem Kontoauszug weicht der Saldo ab.", "Rechnung Stadtwerke: 85,00 € oder 80,00 €?", "Kontoauszug Oktober: 12,00 € neben der Bank", "Prüfen", "pri"],
+["r", "Rechnung Zahnarzt ist überfällig", "186,40 €, fällig seit dem 24.10. Keine Zahlung dazu gefunden.", "Rechnung vom 20.10.", "Auf keinem Konto steht dieser Betrag", "Ansehen", ""],
+["", "Beim Tagesgeld fehlt ein Auszug", "Der letzte ist vom 30.06., der Kontostand dort ist vier Monate alt.", "Letzter Stand: 7.500,00 €", "Es fehlen Juli, August, September", "Auszug holen", ""],
+["", "11 Buchungen ohne Kategorie", "226,00 € in diesem Jahr, 3 davon im Oktober.", "3 im Oktober, 8 davor", "Die größte: 48,90 € am 17.10.", "Zuordnen", ""],
+["y", "Strom ist teurer geworden", "Seit Juli 85,00 € statt 80,00 € im Monat.", "Geändert mit der Rechnung vom 02.07.", "Im Jahr 60,00 € mehr", "Ansehen", ""],
+].slice(0, 4).map(([dot, title, sub, m1, m2, btn, pri]) => ({ dot, title, sub, why: m1, m1, m2, btn, pri }));
+const agenda = [];
+for (let i = CALM ? -1 : -3; i <= (CALM ? 16 : 9); i++) { const k = i + BACK; if (k < 0 || k >= N) continue; const d = days[k]; const items = [...docs.filter((x) => x.k === k).map((x) => ({ t: x.n + (x.cls.indexOf("fu") >= 0 ? " erwartet" : ""), a: x.cls.indexOf("fu") >= 0 ? "" : "abgelegt", c: x.cls.indexOf("y") === 0 ? "#facc15" : "transparent" })), ...d.rec.map(([_, name, v]) => ({ t: name, a: eur(v, v > 0), c: v > 0 ? "#4ade80" : "transparent" }))]; if (i === 0) items.unshift({ t: "2 Dokumente warten, 1 Rechnung überfällig", a: "", c: "#f87171" }); if (items.length) agenda.push({ lab: i === 0 ? "Heute" : i === -1 ? "Gestern" : i === 1 ? "Morgen" : wd[d.dow] + ", " + d.date, on: i === 0 ? "on" : "", bal: CALM && i !== 0 ? "" : eur(bal[k]), items: items.map((it) => ({ ...it, a: it.a === "abgelegt" && i >= -1 ? "wartet" : it.a })) }); }
+return { mband, cells, grid, past, pastArea: past + " L" + X(BACK).toFixed(1) + ",300 L" + X(0).toFixed(1) + ",300 Z", fut, marks, pays, payH, docs, docH, spend, stack, nowX: pct(BACK), steps, agenda };
+}
+}
+</script>
+</body>
+</html>

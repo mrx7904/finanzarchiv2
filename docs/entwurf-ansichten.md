@@ -2,7 +2,7 @@
 
 **Stand:** 2026-11-27 · **Entschieden vom Besitzer am 2026-11-27** an den Bildern in echter Größe ("Gefällt mir sehr gut"). Was gilt, steht in [`knowledge/decision-views.md`](../knowledge/decision-views.md), gebaut wird nach den Issues #44 bis #54 ([`issues/README.md`](../issues/README.md)). Dieses Dokument bleibt als der Entwurf, an dem entschieden wurde.
 
-**Ergänzt am 2026-11-28:** Wie die Ansichten mit dem Bildschirm wachsen, zeigt der Entwurf in [`entwurf-layout/`](entwurf-layout/README.md) (Issues #84, #86, #87, #88).
+**Ergänzt am 2026-11-28:** Wie die Ansichten mit dem Bildschirm wachsen, zeigt der Entwurf in [`entwurf-layout/`](entwurf-layout/README.md) (Issues #84 und #86 bis #90).
 
 Der Entwurf hat zwei Teile. Die Landkarte sagt, welche Ansichten es gibt, was in welche gehört und wie man von einer zur anderen kommt. Die Regeln sagen, was in jeder Ansicht gleich ist.
 
