@@ -463,3 +463,61 @@ Issue: #73
 The opened list of a filter or a choosing field is a piece of the design system, in light and dark, with the keys and the roles of a native field.
 
 Issue: #74
+
+## The first look on the Mac
+
+Faults and gaps found when 0.7.0 was built, started and read on the Mac (2026-11-28).
+
+### FA-75 The menu bar and the keys of the Mac
+
+On the Mac the app has a German menu bar with Einstellungen, the keys of the Mac beside those of Windows, a pinch that zooms a page, and no key of the app takes a key of a text field.
+
+Issue: #75
+
+### FA-76 A model that fits the machine
+
+The default model is measured per size of memory, a document reaches the owner also where no model answers, and the window tells what waits for the model from what is read.
+
+Issue: #76
+
+### FA-77 A whole archive file at the end
+
+After a normal end the one database file holds every row, a database that refuses makes no worker spin, and a worker that breaks does not end the commands.
+
+Issue: #77
+
+### FA-78 Watched folders without noise
+
+A file of a type the archive does not take makes no job in a watched folder, a large folder is asked about before it is watched, and reading the folders does not delay the window.
+
+Issue: #78
+
+### FA-79 Permissions of macOS that stay
+
+What macOS asks for is explained in German, a refused folder says so, and the signature of the app is chosen so that an update asks again as rarely as the owner's choice allows.
+
+Issue: #79
+
+### FA-80 A quick search over the whole archive
+
+The quick search asks the core, finds every party and booking whatever its age, and loads nothing when it opens.
+
+Issue: #80
+
+### FA-81 A README that is current
+
+The README says what the installed version can do, and the check fails when it names another version or misses a view.
+
+Issue: #81
+
+### FA-82 A release of the Mac that reads PDFs
+
+The app installed from the dmg binds PDFium, the release script proves it with one PDF before it names an installer, and a binding that fails is told with its reason.
+
+Issue: #82
+
+### FA-83 A check that holds on the Mac
+
+The check gives the same answer at every run on the Mac, and the watcher takes a settled file on macOS whatever the system reports meanwhile.
+
+Issue: #83

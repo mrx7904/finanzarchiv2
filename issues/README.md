@@ -157,6 +157,28 @@ Faults and gaps found when 0.7.0 was read against the requirements, the concept 
 
 Order of work: #55 first, then #56, #57 and #59, then #58 and #60. After the faults: #74 (reported by the owner on 2026-11-27, before #64 uses the piece), then #70, then #61, #62 and #64, then #63, #65, #66 and #67, then #69 and #72, then #73, and #68 and #71 once the owner decided. #73 and the dragging of a page in #56 were added on 2026-11-27 on the owner's question about a canvas.
 
+## The first look on the Mac
+
+Faults and gaps found when 0.7.0 was built, started and read on the Mac, against the open issues and what 1.0 could do.
+
+| # | Title | Requirements | Depends on | Status |
+|---|---|---|---|---|
+| [#75](075-menu-and-keys-of-the-mac.md) | The menu bar and the keys of the Mac | FA-75 | #44, #56 | open |
+| [#76](076-a-model-that-fits-the-machine.md) | A model that fits the machine, and reading without one | FA-76 | #67 | open |
+| [#77](077-archive-whole-at-the-end.md) | The archive file is whole when the app ends | FA-77 | none | open |
+| [#78](078-folders-take-what-the-archive-reads.md) | A watched folder gives only what the archive reads | FA-78 | #27 | open |
+| [#79](079-permissions-of-macos.md) | The permissions of macOS, and a signature that stays | FA-79 | #08 | open, needs the owner's word |
+| [#80](080-quick-search-asks-the-core.md) | The quick search asks the core | FA-80 | #58, #62 | open |
+| [#81](081-readme-says-what-the-app-can.md) | The README says what the app can do | FA-81 | none | open |
+| [#82](082-mac-release-reads-pdfs.md) | The release of the Mac reads PDFs | FA-82 | #06, #08 | open |
+| [#83](083-check-holds-on-the-mac.md) | The check holds on the Mac | FA-83 | #27 | open |
+
+**This block is done when the owner installs a release on the Mac, reads the real archive there with a model that fits the Mac, works through a week of documents with the menu and the keys of the Mac, and an update asks for no permission again.**
+
+**Status:** Cut on 2026-11-28 on the owner's word ("Bitte analysiere Finanzarchiv auf dem Mac", then "Lege danach weitere Issues an"). On that day the check passed on the Mac once (242 tests of the core, 167 of the window) and failed at later runs on two tests of the watcher, which is #83, the app read the generated corpus in an archive of its own, and the owner's archive of the Mac was read as counts only. A release was built on the Mac for the first time (a dmg of 11.6 MB), and the app in it refused every PDF, which is #82. #76, #77, #82 and #83 were seen on the Mac, the others were found by reading the code and are to be seen in the window by their issue. The window itself could not be looked at by the session, so the Mac parts of #01, #06 and #08 stay open for the owner. #79 waits for the owner's word on the signature.
+
+Order of work: #83 first, since every other change has to pass the check on the Mac, then #82, since no release of the Mac is of use without it, then #77, then #76 after #67, then #78 and #81, then #75 after #56, then #80 after #58 and #62, and #79 with the next release built on the Mac.
+
 ## Later stages
 
 Stage 6 of `spec/concept.md` is cut into issues when its turn comes.
