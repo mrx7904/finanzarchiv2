@@ -179,6 +179,19 @@ Faults and gaps found when 0.7.0 was built, started and read on the Mac, against
 
 Order of work: #83 first, since every other change has to pass the check on the Mac, then #82, since no release of the Mac is of use without it, then #77, then #76 after #67, then #78 and #81, then #75 after #56, then #80 after #58 and #62, and #79 with the next release built on the Mac.
 
+## Asked by the owner after the first look on the Mac
+
+| # | Title | Requirements | Depends on | Status |
+|---|---|---|---|---|
+| [#84](084-layout-from-13-inches-to-5k.md) | The layout holds from 13 inches to a wide 5K screen | FA-84 | #44, #45, #53, #74 | open |
+| [#85](085-payslips-read-and-evaluated-right.md) | Payslips are read and evaluated right | FA-85 | #13, #35 | open |
+
+**This block is done when the owner works in every view on the MacBook Air and on the wide screen without a view that is cramped or lost in empty room, and the salary of the last full year stands right in "Auswertungen" with at most one payslip in ten waiting.**
+
+**Status:** Cut on 2026-11-28 on the owner's word ("Layout overhaul", "optimiertere Erfassung von Gehaltsabrechnungen", "Bitte lege dafür auch Issues an"). #84 keeps the arrangement of `knowledge/decision-views.md` and is done with the skills `frontend-design` and `ui-libraries`, as the owner asked. It was looked at with the stand-in of the core at 1470 × 956 and 5120 × 1440. #85 begins by collecting with the owner which payslips went wrong, since none is in an archive that was measured.
+
+Order of work: #85 after #76 on the Mac, so the payslips are read at all, and before #65 draws the page "Gehalt". #84 after #74 and after the views of #61 to #66 that change what a view holds, so the layout is fitted once.
+
 ## Later stages
 
 Stage 6 of `spec/concept.md` is cut into issues when its turn comes.

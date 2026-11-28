@@ -521,3 +521,19 @@ Issue: #82
 The check gives the same answer at every run on the Mac, and the watcher takes a settled file on macOS whatever the system reports meanwhile.
 
 Issue: #83
+
+## Asked by the owner after the first look on the Mac
+
+Asked on 2026-11-28.
+
+### FA-84 A layout for every screen
+
+Every view keeps its arrangement and uses its room well from 1280 × 832 to 5120 × 1440: no row longer than the eye reads, no view lost in empty room, nothing cramped, and the check of the views proves it.
+
+Issue: #84
+
+### FA-85 Payslips read and evaluated right
+
+A payslip is read with its month, Brutto, each deduction, Netto and the amount paid out whatever its layout, a corrected one counts once, a payment once a year is named, and the salary of a year is measured right on the owner's payslips.
+
+Issue: #85

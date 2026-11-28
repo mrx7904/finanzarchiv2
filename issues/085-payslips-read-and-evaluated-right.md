@@ -1,0 +1,36 @@
+# #85 Payslips are read and evaluated right
+
+**Goal:** Every payslip of the owner is read with the right month, Brutto, deductions, Netto and the amount paid out, is filed without a question where its numbers add up, and the salary of a year stands right in "Auswertungen".
+**Requirements**: FA-85 · **Depends on**: #13, #35
+
+Asked by the owner on 2026-11-28 ("da gab es noch ein paar Probleme mit Erfassung und Auswertung"). Which payslips went wrong and how is not written down yet, so the work begins by collecting it. The salary was never measured on real payslips: `knowledge/decision-salary.md` says "no payslip is in the archive yet", and the archive of the Mac holds none either. On the Mac the 12 payslips of the generated corpus did not get past the stage `model` (#76).
+
+Read in the code on the same day, each a supposed cause to be held against the real payslips:
+
+- The corpus has 12 payslips of one layout, a label and its amount in one line. `readers/payslip.rs` takes the last amount of the first line that carries the label. A payslip set as a table often prints the rate, the amount of the month and the sum of the year in one line, or the label and the amount in different lines.
+- "Auszahlungsbetrag" and "Netto" are one field (`AMOUNTS`, "netto"). They differ whenever something is taken off or added after the Netto, such as savings paid by the employer, a company pension or an advance.
+- The check `payslip_sum` holds Brutto less the deductions against the Netto. A benefit in kind, a tax-free part or a deduction after the Netto breaks that sum, and the payslip then waits each month.
+- Two payslips of one month are summed as two employers (`knowledge/decision-salary.md`). A corrected payslip of the same employer for the same month would count twice.
+- A payment once a year stands in its month like any other, so the month looks like a jump of the salary.
+- The values of a payslip do not reach "Steuern", and the yearly certificate of the wage tax is no kind of its own.
+
+## Done when
+
+- [ ] Collected first, with the owner: every payslip that was read or evaluated wrong, with what was expected and what stood there. It stands in `measurements/private/` outside the repository, and in this file as counts per fault, without a name or an amount.
+- [ ] The owner's payslips with their right values are part of the private corpus (`CORPUS_PRIVATE`, `knowledge/decision-corpus.md`), at least one per employer and layout, a month with a payment once a year and a corrected one where the owner has them.
+- [ ] Measured before any change with `npm run measure` on them: per field how many are right by code alone and with the model, and how many payslips are filed without a question. The numbers stand in `knowledge/decision-reading.md`.
+- [ ] The generated corpus gains at least three more layouts of payslips that carry the faults found, with invented values: a table with the sum of the year in the line, the label and the amount in different lines, a deduction after the Netto, a payment once a year, a corrected payslip.
+- [ ] To decide from the measurement and record in `knowledge/decision-reading.md` and `knowledge/decision-salary.md` before the reader changes: Netto and the amount paid out as two fields, what the check of the sum holds against what, how a corrected payslip replaces the earlier one of its month, and how a payment once a year is marked.
+- [ ] The reader by code reads a payslip set as a table by the columns of its lines (the places of the words are in the archive since #06), and never takes a rate, a base or a sum of the year for the amount of the month. Each case has a test with invented lines.
+- [ ] The check of the sum passes for a payslip with a deduction after the Netto and with a benefit in kind, and still fails when an amount is read wrong. A property test proves both.
+- [ ] The booking that paid a month is held against the amount paid out, not against the Netto, in the link (`links::RULE_PAYSLIP`) and in the salary.
+- [ ] In "Auswertungen" a month with a corrected payslip counts once, a payment once a year is named as one, and the sums of the year equal the last payslip's sums of the year where it prints them. A difference shows as a note at the year, never as a silent number.
+- [ ] To decide with the owner and record in `knowledge/decision-taxes.md`: whether "Steuern" takes the wage tax, the solidarity surcharge, the church tax and the social insurances of a year from the payslips, and whether the yearly certificate becomes a kind of its own.
+- [ ] Measured again after the change, on the private corpus: every field of every payslip right, at most one payslip in ten waits for the owner, and no payslip filed by itself carries a wrong value.
+- [ ] Seen by the owner on the real archive: the salary of the last full year.
+
+## Out of scope
+
+- The page "Gehalt" under "Auswertungen" with every deduction per month: #65, which shows what this issue gets right.
+- A model that fits the computer: #76.
+- Correcting a single value at the payslip: #61.
