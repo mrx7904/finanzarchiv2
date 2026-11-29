@@ -74,7 +74,7 @@ fn templates(conn: &rusqlite::Connection) -> Result<NameTemplates, CommandError>
 }
 
 /// The templates of the names with their placeholders.
-#[tauri::command]
+#[tauri::command(async)]
 #[specta::specta]
 pub fn name_templates(
     archive: State<'_, Arc<Mutex<Opened>>>,
@@ -84,7 +84,7 @@ pub fn name_templates(
 
 /// Stores the owner's template of a kind (empty restores the default) and names the filed
 /// documents of that kind again, those the owner named excepted.
-#[tauri::command]
+#[tauri::command(async)]
 #[specta::specta]
 pub fn set_name_template(
     archive: State<'_, Arc<Mutex<Opened>>>,
@@ -111,7 +111,7 @@ pub fn set_name_template(
 }
 
 /// The owner's name of a document, kept from now on. Empty gives it back to its template.
-#[tauri::command]
+#[tauri::command(async)]
 #[specta::specta]
 pub fn rename_document(
     archive: State<'_, Arc<Mutex<Opened>>>,

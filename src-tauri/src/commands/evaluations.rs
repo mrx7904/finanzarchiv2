@@ -68,14 +68,15 @@ pub struct YearRow {
     pub previous_spending: SumRow,
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 #[specta::specta]
-pub fn evaluation_years(archive: State<'_, Arc<Mutex<Opened>>>) -> Result<Vec<i32>, CommandError> {
-    let opened = archive.lock().map_err(|_| CommandError::internal())?;
-    let Opened::Ready(ready) = &*opened else {
-        return Err(CommandError::archive_not_ready());
-    };
-    evaluations::years(ready.connection()).map_err(|_| CommandError::internal())
+pub fn evaluation_years(
+    archive: State<'_, Arc<Mutex<Opened>>>,
+    reading: State<'_, super::Reading>,
+) -> Result<Vec<i32>, CommandError> {
+    super::read(&reading, &archive, |conn| {
+        evaluations::years(conn).map_err(|_| CommandError::internal())
+    })
 }
 
 pub fn year_row(conn: &rusqlite::Connection, year: i32) -> Result<YearRow, CommandError> {
@@ -116,15 +117,12 @@ pub fn year_row(conn: &rusqlite::Connection, year: i32) -> Result<YearRow, Comma
     })
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 #[specta::specta]
 pub fn evaluation_year(
     archive: State<'_, Arc<Mutex<Opened>>>,
+    reading: State<'_, super::Reading>,
     year: i32,
 ) -> Result<YearRow, CommandError> {
-    let opened = archive.lock().map_err(|_| CommandError::internal())?;
-    let Opened::Ready(ready) = &*opened else {
-        return Err(CommandError::archive_not_ready());
-    };
-    year_row(ready.connection(), year)
+    super::read(&reading, &archive, |conn| year_row(conn, year))
 }

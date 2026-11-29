@@ -20,12 +20,13 @@ export const commands = {
 	dismissFailed: (options?: InvokeOptions) => typedError<null, CommandError>(__TAURI_INVOKE("dismiss_failed", undefined, options)),
 	/**  The documents of the archive, newest first. */
 	listDocuments: (options?: InvokeOptions) => typedError<DocumentRow_Serialize[], CommandError>(__TAURI_INVOKE("list_documents", undefined, options)),
-	pageImage: (document: number, page: number, width: number, options?: InvokeOptions) => typedError<string, CommandError>(__TAURI_INVOKE("page_image", { document, page, width }, options)),
+	filedSummary: (since: string, options?: InvokeOptions) => typedError<FiledSummary, CommandError>(__TAURI_INVOKE("filed_summary", { since }, options)),
 	/**
-	 *  A page of a document as an image for the window, as a data URL. The width is rounded up to
-	 *  one of `previews::WIDTHS` (160 to 2560 px).
-	 *  The text of a mail kept as its text (#31), for the preview: its head and text, without the mark.
+	 *  A page of a document as an image for the window: the path of the cached PNG for the asset protocol, or a data URL
+	 *  when the cache could not be written. The width is rounded up to one of `previews::WIDTHS` (160 to 2560 px).
 	 */
+	pageImage: (document: number, page: number, width: number, options?: InvokeOptions) => typedError<string, CommandError>(__TAURI_INVOKE("page_image", { document, page, width }, options)),
+	/**  The text of a mail kept as its text (#31), for the preview: its head and text, without the mark. */
 	mailText: (document: number, options?: InvokeOptions) => typedError<string, CommandError>(__TAURI_INVOKE("mail_text", { document }, options)),
 	/**  The checks of a document for "Warum?" (#16). */
 	documentChecks: (document: number, options?: InvokeOptions) => typedError<DocumentChecks_Serialize, CommandError>(__TAURI_INVOKE("document_checks", { document }, options)),
@@ -662,6 +663,22 @@ export type ErrorKind =
 "notFound" | 
 /**  The owner's answer was not taken, the message says why (#17). */
 "refused";
+
+/**  A document as Start names it. */
+export type FiledDocument = {
+	id: number,
+	name: string,
+};
+
+/**
+ *  What Start and the empty "Prüfen" show of the filed documents: their count and the newest since a day, without the
+ *  whole list of Dokumente (#60).
+ */
+export type FiledSummary = {
+	filed: number,
+	/**  Filed and imported since the day asked for, newest first, at most 20. */
+	recent: FiledDocument[],
+};
 
 /**  A watched folder as "Ordner" shows it. */
 export type FolderRow = FolderRow_Serialize | FolderRow_Deserialize;

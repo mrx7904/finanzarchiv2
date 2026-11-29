@@ -137,17 +137,20 @@ fn with_ready<T>(
     run(ready.connection())
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 #[specta::specta]
 pub fn tax_categories() -> Vec<TaxCategoryRow> {
     taxes::CATEGORIES.iter().map(category_row).collect()
 }
 
 /// The years with an entry, newest first.
-#[tauri::command]
+#[tauri::command(async)]
 #[specta::specta]
-pub fn tax_years(archive: State<'_, Arc<Mutex<Opened>>>) -> Result<Vec<i32>, CommandError> {
-    with_ready(&archive, |conn| {
+pub fn tax_years(
+    archive: State<'_, Arc<Mutex<Opened>>>,
+    reading: State<'_, super::Reading>,
+) -> Result<Vec<i32>, CommandError> {
+    super::read(&reading, &archive, |conn| {
         taxes::years(conn).map_err(|_| CommandError::internal())
     })
 }
@@ -220,17 +223,18 @@ pub fn year_row(conn: &rusqlite::Connection, year: i32) -> Result<TaxYearRow, Co
 }
 
 /// What a tax year collects.
-#[tauri::command]
+#[tauri::command(async)]
 #[specta::specta]
 pub fn tax_year(
     archive: State<'_, Arc<Mutex<Opened>>>,
+    reading: State<'_, super::Reading>,
     year: i32,
 ) -> Result<TaxYearRow, CommandError> {
-    with_ready(&archive, |conn| year_row(conn, year))
+    super::read(&reading, &archive, |conn| year_row(conn, year))
 }
 
 /// Assigns a document or a booking, or changes its assignment.
-#[tauri::command]
+#[tauri::command(async)]
 #[specta::specta]
 pub fn assign_tax(
     archive: State<'_, Arc<Mutex<Opened>>>,
@@ -248,7 +252,7 @@ pub fn assign_tax(
     })
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 #[specta::specta]
 pub fn unassign_tax(
     archive: State<'_, Arc<Mutex<Opened>>>,
@@ -261,7 +265,7 @@ pub fn unassign_tax(
     })
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 #[specta::specta]
 pub fn set_tax_profile(
     archive: State<'_, Arc<Mutex<Opened>>>,

@@ -119,6 +119,13 @@ fn the_seller_invoice_makes_the_paypal_mail_its_receipt_and_takes_its_booking() 
     assert_eq!(pair(conn, testing::t0()).unwrap(), 1);
     assert_eq!(pair_of(conn, receipt).unwrap(), Some((invoice, true)));
     assert_eq!(pair_of(conn, invoice).unwrap(), Some((receipt, false)));
+    let all = pairs(conn).unwrap();
+    assert_eq!(
+        all.get(&receipt),
+        Some(&(invoice, true)),
+        "one query gives what pair_of gives"
+    );
+    assert_eq!(all.get(&invoice), Some(&(receipt, false)));
     let linked: (i64, String) = conn
         .query_row(
             "SELECT booking_id, rule FROM links WHERE document_id = ?1",

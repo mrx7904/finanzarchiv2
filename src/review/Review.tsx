@@ -87,8 +87,8 @@ export function Review({ at, onAt, onAnswered, focusing = false, onFocus }: Revi
   useEffect(() => {
     if (groups.length > 0) return;
     // failure: without the count the empty state says only "Nichts zu prüfen".
-    void commands.listDocuments().then((result) => {
-      if (result.status === "ok") setFiled(result.data.filter((row) => row.state === "filed").length);
+    void commands.filedSummary(new Date().toISOString()).then((result) => {
+      if (result.status === "ok") setFiled(result.data.filed);
     });
   }, [groups.length]);
   const startSequence = async () => {

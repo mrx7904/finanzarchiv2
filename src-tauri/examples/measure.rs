@@ -15,6 +15,8 @@
 //! `checked` on a writable copy of the archive and counts what is filed and why the rest waits.
 //! `--reader mail --archive <copy> --days <n>` runs one round through each mailbox of the copy over
 //! the last days, read only, with the app passwords of the keychain, and counts the verdicts.
+//! `--reader commands --archive <copy> [--files <folder of PDFs> --count 200]` times the commands the views call at
+//! start on the reading connection, and with `--files` the longest wait for the lock while that many copies are imported.
 
 use std::collections::BTreeMap;
 use std::fs;
@@ -2150,6 +2152,152 @@ fn report(name: &str, tallies: &BTreeMap<String, Tally>) -> Value {
     json!({ "corpus": name, "fields": fields })
 }
 
+/// The time each command takes that the views call at start (#60), on the reading connection of the window, and with
+/// `files` the longest wait for the lock of the archive and for a list while that many files are imported. Times and
+/// counts only.
+fn measure_commands(database: &Path, files: Option<&Path>, count: usize, out: &Path) {
+    use finanzarchiv2_lib::commands::{self as c, money::BookingFilter};
+    use std::sync::{Arc, Mutex};
+    use std::time::{Duration, Instant};
+    let Ok(opened) = finanzarchiv2_lib::archive::open(database, jiff::Timestamp::now()) else {
+        eprintln!("Die Kopie des Archivs ließ sich nicht öffnen");
+        std::process::exit(1);
+    };
+    let Ok(reader) = finanzarchiv2_lib::archive::open_reader(database) else {
+        eprintln!("Die lesende Verbindung ließ sich nicht öffnen");
+        std::process::exit(1);
+    };
+    let filter = BookingFilter {
+        account: None,
+        from: None,
+        to: None,
+        category: None,
+        text: None,
+        offset: 0,
+        limit: 200,
+        around: None,
+    };
+    let year = finanzarchiv2_lib::evaluations::years(&reader)
+        .ok()
+        .and_then(|years| years.first().copied())
+        .unwrap_or(2026);
+    let time = |run: &dyn Fn() -> bool| -> f64 {
+        let mut best = f64::MAX;
+        for _ in 0..3 {
+            let started = Instant::now();
+            if !run() {
+                return -1.0;
+            }
+            best = best.min(started.elapsed().as_secs_f64() * 1000.0);
+        }
+        best
+    };
+    let mut times = BTreeMap::new();
+    times.insert(
+        "list_documents",
+        time(&|| c::documents::document_rows(&reader).is_ok()),
+    );
+    times.insert(
+        "filed_summary",
+        time(&|| c::documents::filed_of(&reader, "").is_ok()),
+    );
+    times.insert(
+        "list_bookings",
+        time(&|| c::money::bookings_page(&reader, &filter).is_ok()),
+    );
+    times.insert(
+        "review_groups",
+        time(&|| finanzarchiv2_lib::review::groups(&reader).is_ok()),
+    );
+    times.insert(
+        "list_accounts",
+        time(&|| {
+            finanzarchiv2_lib::accounts::list(&reader, jiff::civil::date(9999, 12, 31)).is_ok()
+        }),
+    );
+    times.insert(
+        "balances_by_month",
+        time(&|| c::balances::balances_row(&reader).is_ok()),
+    );
+    times.insert(
+        "evaluation_year",
+        time(&|| c::evaluations::year_row(&reader, year).is_ok()),
+    );
+    times.insert(
+        "tax_year",
+        time(&|| c::taxes::year_row(&reader, year).is_ok()),
+    );
+    for (name, ms) in &times {
+        println!("  {name}: {ms:.1} ms");
+    }
+    let mut result = json!({ "commands_ms": times });
+    if let Some(folder) = files {
+        let mut found: Vec<PathBuf> = fs::read_dir(folder)
+            .map(|entries| {
+                entries
+                    .filter_map(|entry| entry.ok().map(|entry| entry.path()))
+                    .filter(|path| path.extension().is_some_and(|ext| ext == "pdf"))
+                    .collect()
+            })
+            .unwrap_or_default();
+        found.sort();
+        if found.is_empty() {
+            eprintln!("Keine PDFs in {}", folder.display());
+            std::process::exit(1);
+        }
+        // Copies that differ in a comment after the end of the file, so none is a double.
+        let copies = tempfile::tempdir().unwrap_or_else(|_| std::process::exit(1));
+        let mut paths = Vec::new();
+        for at in 0..count {
+            let source = &found[at % found.len()];
+            let mut bytes = fs::read(source).unwrap_or_default();
+            bytes.extend_from_slice(format!("\n%measure {at}\n").as_bytes());
+            let path = copies.path().join(format!("datei-{at:04}.pdf"));
+            if fs::write(&path, bytes).is_ok() {
+                paths.push(path);
+            }
+        }
+        let archive = Arc::new(Mutex::new(opened));
+        let intake = finanzarchiv2_lib::intake::Intake::new(Arc::clone(&archive), Box::new(|| {}));
+        intake.start(2, finanzarchiv2_lib::pdf::engine().ok());
+        let started = Instant::now();
+        let _ = intake.enqueue(&paths, finanzarchiv2_lib::documents::Source::Dialog);
+        let (mut lock_wait, mut list_time, mut probes) = (0.0_f64, 0.0_f64, 0_u32);
+        let done = |archive: &Mutex<finanzarchiv2_lib::archive::Opened>| -> bool {
+            let Ok(guard) = archive.lock() else {
+                return true;
+            };
+            let finanzarchiv2_lib::archive::Opened::Ready(ready) = &*guard else {
+                return true;
+            };
+            ready
+                .connection()
+                .query_row("SELECT count(*) FROM intake_jobs WHERE stage NOT IN ('filed', 'waiting', 'failed')", [], |row| row.get::<_, i64>(0))
+                .map_or(true, |open| open == 0)
+        };
+        while started.elapsed() < Duration::from_secs(1200) {
+            let waited = Instant::now();
+            drop(archive.lock());
+            lock_wait = lock_wait.max(waited.elapsed().as_secs_f64() * 1000.0);
+            let listed = Instant::now();
+            let _ = c::documents::document_rows(&reader);
+            list_time = list_time.max(listed.elapsed().as_secs_f64() * 1000.0);
+            probes += 1;
+            if probes % 20 == 0 && done(&archive) {
+                break;
+            }
+            std::thread::sleep(Duration::from_millis(25));
+        }
+        let seconds = started.elapsed().as_secs_f64();
+        println!(
+            "  Import von {} Dateien in {seconds:.0} s: längstes Warten auf die Sperre {lock_wait:.1} ms, längste Liste auf der lesenden Verbindung {list_time:.1} ms, {probes} Proben",
+            paths.len()
+        );
+        result["import"] = json!({ "files": paths.len(), "seconds": seconds.round(), "lock_wait_ms": lock_wait, "list_ms_while_importing": list_time, "probes": probes });
+    }
+    write(&out.join("private").join("commands.json"), &result);
+}
+
 fn write(path: &Path, result: &Value) {
     if let Some(dir) = path.parent() {
         let _ = fs::create_dir_all(dir);
@@ -2191,6 +2339,18 @@ fn main() {
         };
         let files = value("--files").map(PathBuf::from);
         measure_page_timing(pdfium, Path::new(&database), files.as_deref(), &out);
+        return;
+    }
+    if reader == "commands" {
+        let Some(database) = value("--archive") else {
+            eprintln!("--reader commands braucht --archive <Kopie der Datenbank>");
+            std::process::exit(1);
+        };
+        let files = value("--files").map(PathBuf::from);
+        let count = value("--count")
+            .and_then(|count| count.parse().ok())
+            .unwrap_or(200);
+        measure_commands(Path::new(&database), files.as_deref(), count, &out);
         return;
     }
     if reader == "documents-list" {

@@ -80,7 +80,7 @@ fn month_row(month: &Month) -> Result<SalaryMonthRow, CommandError> {
 }
 
 /// The years of the payslips, newest first.
-#[tauri::command]
+#[tauri::command(async)]
 #[specta::specta]
 pub fn salary_years(
     archive: State<'_, Arc<Mutex<Opened>>>,

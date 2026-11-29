@@ -60,7 +60,7 @@ fn refused(error: MailboxError) -> CommandError {
     }
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 #[specta::specta]
 pub fn list_mailboxes(
     archive: State<'_, Arc<Mutex<Opened>>>,
@@ -130,7 +130,7 @@ pub async fn test_mailbox(
     rows(&archive)
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 #[specta::specta]
 pub fn remove_mailbox(
     archive: State<'_, Arc<Mutex<Opened>>>,

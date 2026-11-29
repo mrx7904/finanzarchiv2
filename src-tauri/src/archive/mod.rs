@@ -57,6 +57,19 @@ pub enum ArchiveError {
 }
 
 /// Opens the archive at `path`: checks it, migrates it and keeps its snapshots.
+/// A connection that only reads, for the commands of the window (#60). In WAL mode it reads beside a writer, so a list
+/// never waits for the intake that writes the next document. It cannot write: a command that tries fails.
+pub fn open_reader(path: &Path) -> rusqlite::Result<Connection> {
+    let conn = Connection::open_with_flags(
+        path,
+        OpenFlags::SQLITE_OPEN_READ_ONLY | OpenFlags::SQLITE_OPEN_NO_MUTEX,
+    )?;
+    conn.pragma_update(None, "query_only", "ON")?;
+    // A checkpoint may hold the file for a moment.
+    conn.busy_timeout(std::time::Duration::from_secs(2))?;
+    Ok(conn)
+}
+
 pub fn open(path: &Path, now: Timestamp) -> Result<Opened, ArchiveError> {
     open_with(path, now, migrations::MIGRATIONS)
 }

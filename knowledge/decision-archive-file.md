@@ -26,3 +26,9 @@ On 2026-11-25: 17 tests of the core, among them a truncated file that is reporte
 ## Not decided here
 
 - How the UI shows a damaged or missing archive and restores a snapshot. The state is held in the app (`Mutex<Opened>`), #03 brings it to the window.
+
+## The reading connection (#60)
+
+**Decided:** 2026-11-29. The window reads on a connection of its own (`archive::open_reader`, read only, `query_only`, a busy timeout of 2 s), held in the state `commands::Reading` behind its own lock. Under WAL it reads beside a writer: a list never waits for the intake, the watcher, the mail reader or the categories that hold the one `Mutex<Opened>` while they write. It sees what was committed, never a half transaction. Without a ready archive there is none, and `commands::read` falls back to the archive.
+
+The commands that use it: `list_documents`, `filed_summary`, `list_bookings`, `booking_detail`, `list_accounts`, `review_groups`, `review_questions`, `balances_by_month`, `evaluation_years`, `evaluation_year`, `tax_years`, `tax_year`. A command that writes keeps the archive. `commands::tests::the_reading_commands_write_nothing` runs each of their queries on a reading connection, which refuses a write, and `a_reading_command_does_not_wait_for_a_writer` reads while another thread holds the archive in a transaction.

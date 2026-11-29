@@ -59,6 +59,14 @@ pub fn run() -> ExitCode {
             }
             let path = app.path().app_data_dir()?.join(archive::FILE_NAME);
             let opened = archive::open(&path, jiff::Timestamp::now())?;
+            // The window may load the cached pages and nothing else of the disk (#60).
+            if app
+                .asset_protocol_scope()
+                .allow_directory(previews::folder_of(&path), false)
+                .is_err()
+            {
+                eprintln!("Der Ordner der Vorschau ließ sich nicht freigeben");
+            }
             let (workers, model) = match &opened {
                 archive::Opened::Ready(ready) => {
                     if documents::classify_missing(ready.connection()).is_err() {
@@ -172,6 +180,16 @@ pub fn run() -> ExitCode {
             {
                 categorize::start(Arc::clone(&archive), model);
             }
+            // The window reads on a connection of its own, beside the writers of the intake (#60).
+            let ready = archive
+                .lock()
+                .is_ok_and(|opened| matches!(&*opened, archive::Opened::Ready(_)));
+            let reader = if ready {
+                archive::open_reader(&path).ok()
+            } else {
+                None
+            };
+            app.manage(commands::Reading(Mutex::new(reader)));
             app.manage(archive);
             app.manage(intake);
             app.manage(watcher);

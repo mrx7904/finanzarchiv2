@@ -98,14 +98,11 @@ pub fn balances_row(conn: &rusqlite::Connection) -> Result<BalancesRow, CommandE
 }
 
 /// Each account and the sum of all at the end of each month.
-#[tauri::command]
+#[tauri::command(async)]
 #[specta::specta]
 pub fn balances_by_month(
     archive: State<'_, Arc<Mutex<Opened>>>,
+    reading: State<'_, super::Reading>,
 ) -> Result<BalancesRow, CommandError> {
-    let opened = archive.lock().map_err(|_| CommandError::internal())?;
-    let Opened::Ready(ready) = &*opened else {
-        return Err(CommandError::archive_not_ready());
-    };
-    balances_row(ready.connection())
+    super::read(&reading, &archive, balances_row)
 }

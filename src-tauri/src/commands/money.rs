@@ -49,12 +49,13 @@ pub struct AccountRow {
     pub missing_statement: bool,
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 #[specta::specta]
 pub fn list_accounts(
     archive: State<'_, Arc<Mutex<Opened>>>,
+    reading: State<'_, super::Reading>,
 ) -> Result<Vec<AccountRow>, CommandError> {
-    with_ready(&archive, |conn| {
+    super::read(&reading, &archive, |conn| {
         // After every booking read, whatever day it is.
         let listed =
             crate::accounts::list(conn, jiff::civil::date(9999, 12, 31)).map_err(database)?;
@@ -191,13 +192,14 @@ fn why(rule: &str) -> String {
     .to_owned()
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 #[specta::specta]
 pub fn list_bookings(
     archive: State<'_, Arc<Mutex<Opened>>>,
+    reading: State<'_, super::Reading>,
     filter: BookingFilter,
 ) -> Result<BookingPage, CommandError> {
-    with_ready(&archive, |conn| bookings_page(conn, &filter))
+    super::read(&reading, &archive, |conn| bookings_page(conn, &filter))
 }
 
 /// A booking as a source or an entry names it (#58): its party, or the other side, and its day, "Beispiel Markt · 03.11.2026".
@@ -407,7 +409,7 @@ pub struct OrderRow {
     pub no_invoice: bool,
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 #[specta::specta]
 pub fn list_orders(archive: State<'_, Arc<Mutex<Opened>>>) -> Result<Vec<OrderRow>, CommandError> {
     with_ready(&archive, |conn| {
@@ -711,17 +713,20 @@ pub fn detail_of(conn: &rusqlite::Connection, booking: i64) -> Result<BookingDet
     })
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 #[specta::specta]
 pub fn booking_detail(
     archive: State<'_, Arc<Mutex<Opened>>>,
+    reading: State<'_, super::Reading>,
     booking: u32,
 ) -> Result<BookingDetail, CommandError> {
-    with_ready(&archive, |conn| detail_of(conn, i64::from(booking)))
+    super::read(&reading, &archive, |conn| {
+        detail_of(conn, i64::from(booking))
+    })
 }
 
 /// The owner links a candidate document to the booking, as the answer of its question in "Prüfen".
-#[tauri::command]
+#[tauri::command(async)]
 #[specta::specta]
 pub fn link_to_booking(
     archive: State<'_, Arc<Mutex<Opened>>>,
@@ -774,7 +779,7 @@ fn refused(error: crate::parties::CategoryError) -> CommandError {
     }
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 #[specta::specta]
 pub fn list_categories(
     archive: State<'_, Arc<Mutex<Opened>>>,
@@ -782,7 +787,7 @@ pub fn list_categories(
     with_ready(&archive, categories_of)
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 #[specta::specta]
 pub fn add_category(
     archive: State<'_, Arc<Mutex<Opened>>>,
@@ -795,7 +800,7 @@ pub fn add_category(
     })
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 #[specta::specta]
 pub fn rename_category(
     archive: State<'_, Arc<Mutex<Opened>>>,
@@ -808,7 +813,7 @@ pub fn rename_category(
     })
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 #[specta::specta]
 pub fn remove_category(
     archive: State<'_, Arc<Mutex<Opened>>>,
@@ -821,7 +826,7 @@ pub fn remove_category(
 }
 
 /// The owner's category for a booking, or with `for_party` for all of its party ("Für alle von …").
-#[tauri::command]
+#[tauri::command(async)]
 #[specta::specta]
 pub fn choose_category(
     archive: State<'_, Arc<Mutex<Opened>>>,
@@ -842,7 +847,7 @@ pub fn choose_category(
 }
 
 /// "Rückgängig" for a link of a document to a booking.
-#[tauri::command]
+#[tauri::command(async)]
 #[specta::specta]
 pub fn undo_link(archive: State<'_, Arc<Mutex<Opened>>>, link: u32) -> Result<(), CommandError> {
     with_ready(&archive, |conn| {
@@ -853,7 +858,7 @@ pub fn undo_link(archive: State<'_, Arc<Mutex<Opened>>>, link: u32) -> Result<()
 }
 
 /// "Rückgängig" for a move between own accounts.
-#[tauri::command]
+#[tauri::command(async)]
 #[specta::specta]
 pub fn undo_move(archive: State<'_, Arc<Mutex<Opened>>>, pair: u32) -> Result<(), CommandError> {
     with_ready(&archive, |conn| {
@@ -867,7 +872,7 @@ pub fn undo_move(archive: State<'_, Arc<Mutex<Opened>>>, pair: u32) -> Result<()
 mod tests;
 
 /// "Konto umbenennen …" (#48).
-#[tauri::command]
+#[tauri::command(async)]
 #[specta::specta]
 pub fn rename_account(
     archive: State<'_, Arc<Mutex<Opened>>>,

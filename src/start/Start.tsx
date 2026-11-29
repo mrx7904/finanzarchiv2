@@ -46,12 +46,11 @@ export function Start({ onTarget, onOpenDocument }: { onTarget: (target: StepTar
         hints: hints.status === "ok" ? hints.data : [],
       }),
     );
+    // The core counts, the window does not load every document for it (#60).
+    const week = new Date(Date.now() - 7 * 24 * 60 * 60 * 1000).toISOString();
     // failure: the list of what was filed this week stays empty, the steps above say what failed.
-    const documents = await commands.listDocuments();
-    if (documents.status === "ok") {
-      const week = Date.now() - 7 * 24 * 60 * 60 * 1000;
-      setFiled(documents.data.filter((row) => row.state === "filed" && Date.parse(row.importedAt) >= week).map((row) => ({ id: row.id, name: row.name })));
-    }
+    const summary = await commands.filedSummary(week);
+    if (summary.status === "ok") setFiled(summary.data.recent);
     // failure: without the year the key figures do not show, "Auswertungen" says what failed.
     const years = await commands.evaluationYears();
     const year = years.status === "ok" ? years.data[0] : undefined;

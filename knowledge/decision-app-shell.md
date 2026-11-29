@@ -65,3 +65,9 @@ The capability of the main window granted `core:event:allow-listen` and `core:ev
 | `core:webview:allow-set-webview-zoom` | #53 | the sizes Klein, Mittel and Groß as the zoom of the webview |
 
 - **Kept on the computer, not in the archive.** Column widths, the rail, the folded columns and the size are kept in the webview's storage under `finanzarchiv.layout.<key>`, one key per thing and per view (`documents.list`, `bookings.detail`, `rail`, `size`, …), and read with their default when nothing or something broken is stored. A value equal to the default is removed, not stored.
+
+## Pages through the asset protocol (#60)
+
+**Read:** 2026-11-29 at v2.tauri.app/reference/javascript/api/namespacecore (`convertFileSrc`) and v2.tauri.app/security/csp: the asset protocol must be enabled, a file must lie inside its scope, and the CSP must allow `asset:` and `http://asset.localhost`.
+
+**Decided:** 2026-11-29. The feature `protocol-asset` of `tauri` is on, `app.security.assetProtocol` is enabled with an empty scope, and the setup allows the one folder `Vorschau` beside the archive at run time (`asset_protocol_scope().allow_directory`, not recursive). No capability is needed for it, the CSP already allowed `asset:` and `http://asset.localhost` for images. `page_image` answers with the path of the cached PNG, the window loads it with `convertFileSrc`, so a page no longer travels as base64 inside JSON. A page whose cache could not be written still comes as a data URL.

@@ -1,8 +1,8 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { type DocumentDetail, type DocumentRow_Serialize as DocumentRow, commands } from "../bindings";
 import { queuedLine } from "../intake/describe";
 import { useIntakeChanged } from "../intake/useIntakeChanged";
-import { BarActions, Button, columnStyle, Consequences, readFlag, useColumn, writeLayout, Dialog, EmptyState, Failure, Icon, List, ListRow, LoadingRows, Menu, SelectField, TextField, ValueRow, type ValueSource } from "../ui";
+import { BarActions, Button, columnStyle, Consequences, readFlag, useColumn, writeLayout, Dialog, EmptyState, Failure, Icon, List, ListRow, LoadingRows, Menu, SelectField, TextField, ValueRow, useWindow, type ValueSource } from "../ui";
 import { countsLine, filterRows, kindLabel, rowDetail, rowState } from "./describe";
 import { Filing } from "./Filing";
 import { MailMark, MailText } from "./MailText";
@@ -159,42 +159,13 @@ export function Documents({ focus = null, onChoose, onJump, onOpenBooking, onOrd
             </div>
             <span className="text-small text-fg-muted tabular-nums">{queued ?? (rows ? countsLine(shown) : "")}</span>
           </div>
-          <div className="min-h-0 flex-1 overflow-y-auto">
-            {rows === null ? (
+          {rows === null ? (
+            <div className="min-h-0 flex-1 overflow-y-auto">
               <LoadingRows loading rows={8} />
-            ) : (
-              <List label="Dokumente">
-                {shown.map((row) => (
-                  <div
-                    key={row.id}
-                    className="contents"
-                    onKeyDown={(event) => {
-                      // The space bar on the chosen row reads it large.
-                      if (event.key === " " && chosen === row.id) {
-                        event.preventDefault();
-                        setLarge(true);
-                      }
-                    }}
-                  >
-                  <ListRow
-                    title={row.name}
-                    detail={rowDetail(row)}
-                    leading={
-                      row.fileType === "mail" ? (
-                        <MailMark className="h-10 w-8 rounded-[3px] shadow-panel" />
-                      ) : (
-                        <PageImage document={row.id} width={160} label={`Erste Seite von ${row.name}`} className="h-10 w-8 rounded-[3px] shadow-panel" />
-                      )
-                    }
-                    state={state === "hide" ? undefined : rowState(row.state)}
-                    selected={chosen === row.id}
-                    onSelect={() => setChosen(row.id)}
-                  />
-                  </div>
-                ))}
-              </List>
-            )}
-          </div>
+            </div>
+          ) : (
+            <DocumentRows rows={shown} chosen={chosen} states={state !== "hide"} onChoose={setChosen} onLarge={() => setLarge(true)} />
+          )}
         </section>
 
         <section
@@ -229,6 +200,69 @@ export function Documents({ focus = null, onChoose, onJump, onOpenBooking, onOrd
         </section>
       </div>
     </>
+  );
+}
+
+/**
+ * The rows of Dokumente, drawn only where they are in view (#60): 5,000 documents open and scroll like fifty. A row
+ * chosen from outside, such as by a jump, is scrolled into view.
+ */
+function DocumentRows({ rows, chosen, states, onChoose, onLarge }: { rows: DocumentRow[]; chosen: number | null; states: boolean; onChoose: (document: number) => void; onLarge: () => void }) {
+  const view = useRef<HTMLDivElement>(null);
+  const at = useWindow(view, rows.length);
+  const index = chosen === null ? -1 : rows.findIndex((row) => row.id === chosen);
+  useEffect(() => {
+    const element = view.current;
+    if (!element || index < 0 || at.row <= 0) return;
+    const top = index * at.row;
+    if (top < element.scrollTop || top + at.row > element.scrollTop + element.clientHeight) element.scrollTop = top - element.clientHeight / 2;
+    // Only a new choice scrolls, not every move of the window.
+  }, [index, at.row > 0]);
+  // Home and End lead to the first and the last of all rows, not of the rows drawn.
+  const onKeyDownCapture = (event: React.KeyboardEvent) => {
+    const target = event.key === "Home" ? rows[0] : event.key === "End" ? rows.at(-1) : undefined;
+    if (!target || !(event.target instanceof HTMLElement) || event.target.getAttribute("role") !== "option") return;
+    event.preventDefault();
+    event.stopPropagation();
+    onChoose(target.id);
+    const focus = () => view.current?.querySelector<HTMLElement>('[aria-selected="true"]')?.focus();
+    requestAnimationFrame(() => requestAnimationFrame(focus));
+  };
+  return (
+    <div ref={view} className="min-h-0 flex-1 overflow-y-auto" onKeyDownCapture={onKeyDownCapture}>
+      <List label="Dokumente">
+        {at.above > 0 && <div aria-hidden style={{ height: at.above }} />}
+        {rows.slice(at.start, at.end).map((row) => (
+          <div
+            key={row.id}
+            className="contents"
+            onKeyDown={(event) => {
+              // The space bar on the chosen row reads it large.
+              if (event.key === " " && chosen === row.id) {
+                event.preventDefault();
+                onLarge();
+              }
+            }}
+          >
+            <ListRow
+              title={row.name}
+              detail={rowDetail(row)}
+              leading={
+                row.fileType === "mail" ? (
+                  <MailMark className="h-10 w-8 rounded-[3px] shadow-panel" />
+                ) : (
+                  <PageImage document={row.id} width={160} label={`Erste Seite von ${row.name}`} className="h-10 w-8 rounded-[3px] shadow-panel" />
+                )
+              }
+              state={states ? rowState(row.state) : undefined}
+              selected={chosen === row.id}
+              onSelect={() => onChoose(row.id)}
+            />
+          </div>
+        ))}
+        {at.below > 0 && <div aria-hidden style={{ height: at.below }} />}
+      </List>
+    </div>
   );
 }
 
