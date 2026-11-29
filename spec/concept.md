@@ -12,7 +12,7 @@ A desktop app on the owner's computers, Windows and macOS first and Linux later,
 
 It keeps
 
-- **accounts** and their **bookings**, the only source of money. Cash and accounts without statements get bookings too
+- **accounts** and their **bookings**, the only source of money. Cash and accounts without statements are to get bookings too, which waits for the owner's word (#68)
 - **documents** as unchanged originals under their hash: invoices, payslips, receipts, bank statements, orders and others
 - the **values** read from each document, each with the reader it came from, the place in the document and the checks it passed
 - **links** between bookings and documents, so every booking shows its evidence and every invoice shows whether it was paid
@@ -33,7 +33,7 @@ It keeps
 - **The source stays.** Every value points to its original file and its place there.
 - **Code decides what it can verify, the owner decides the rest.** The model is never asked how sure it is.
 - **Exact numbers.** Amounts are exact to the cent.
-- **One open stage.** A stage is built, then the owner uses it on real documents and accepts it, then the next begins. Version 1.0 built 18 stages and almost none was accepted. The owner may open the next stage while a part of the previous one waits for a machine (2026-11-25: stage 2 began with the Mac part of stage 1 open, everything else of stage 1 accepted on Windows).
+- **One open stage.** A stage is built, then the owner uses it on real documents and accepts it, then the next begins. Version 1.0 built 18 stages and almost none was accepted. The owner may open the next stage while a part of the previous one waits for a machine (2026-11-25: stage 2 began with the Mac part of stage 1 open, everything else of stage 1 accepted on Windows). From 2026-11-26 the owner opened stages 3 to 5 by word while the stages before waited for the owner's look, and after 0.7.0 the faults and gaps of the blocks "After the first look" and "The first look on the Mac" come before stage 6.
 - **Measured, not believed.** Every reader is measured on a generated corpus in the repository and on the owner's private corpus outside it.
 
 ## What comes when
@@ -41,7 +41,7 @@ It keeps
 1. **Foundation.** Shell on Windows and macOS, the check, the database and money, the typed boundary, the document store, the intake queue, PDF text and pages, the design system, local releases, the corpus.
 2. **Reading and review.** Fixed readers, the model, the checks, automatic filing, the review as questions, naming by template.
 3. **Money.** Accounts, bank statements as PDF and CSV, bookings, links, transfers, the balance against the bank, categories per party.
-4. **Coming in by itself.** Watched folders, the downloads, mailboxes (Gmail, Microsoft 365) read-only in the background, invoice links, PayPal and Amazon.
+4. **Coming in by itself.** Watched folders, the downloads, mailboxes read-only in the background (Gmail built, Microsoft 365 deferred with #30), invoice links, PayPal and Amazon.
 5. **Understanding.** Start with the next steps, evaluations, savings hints (the owner, 2026-11-26), taxes for the return, the chat over the archive.
 6. **Around the archive.** Snapshots and restore, moving the archive, updates, profiles, achievements, styles, feedback and ideas.
 

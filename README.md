@@ -6,15 +6,20 @@ Finanzarchiv 2.0 ist der Neuanfang von Finanzarchiv 1.0 (Electron) auf Basis von
 
 ## Stand
 
-Version 0.7.0, gebaut und getestet unter Windows, der Mac steht noch aus. Die Stufen 1 bis 5 des Konzepts sind gebaut:
+Version 0.7.0. Die Stufen 1 bis 5 des Konzepts sind gebaut. Was die App kann, nach den Ansichten der Seitenleiste:
 
-- **Fundament.** Dateien und Ordner kommen per Dialog oder durch Ziehen ins Fenster in den „Eingang“, eine Warteschlange, die einen Absturz übersteht. Die Originale liegen unverändert im Archiv.
-- **Lesen und Prüfen.** Feste Leser und ein lokales Modell lesen die Werte, der Code prüft sie, Eindeutiges wird von selbst abgelegt, der Rest wartet in „Prüfen“ als Frage mit der markierten Stelle auf der richtigen Seite.
-- **Geld.** Konten, Kontoauszüge als PDF und CSV, Buchungen, Verknüpfungen mit Belegen, Umbuchungen, Kategorien je Partner.
-- **Von selbst.** Überwachte Ordner, der Download-Ordner, Gmail nur lesend, PayPal und Amazon.
-- **Verstehen.** Start mit den nächsten Schritten, Auswertungen, Spartipps, Steuern und der Chat über das Archiv.
+- **Start** sagt in einem Satz, was wartet, nennt die nächsten Schritte und die Kennzahlen des Jahres. Eine Abfrage, die nicht ging, steht als eigener Schritt da.
+- **Prüfen** zeigt jede Frage zu einem Dokument mit der markierten Stelle auf ihrer Seite, nach Gründen oder der Reihe nach, mit Fokus und Tasten.
+- **Dokumente** listet alle Dokumente mit Suche und Filtern, zeigt die Seiten untereinander wie ein PDF-Leser (Mausrad, Strg mit dem Mausrad zoomt, eine vergrößerte Seite lässt sich ziehen) und die gelesenen Werte. Darunter liegen die Bestellungen. Dateien und Ordner kommen per Dialog, durch Ziehen ins Fenster, aus überwachten Ordnern, dem Download-Ordner und Gmail (nur lesend).
+- **Konten** zeigt jedes Konto gegen den Stand der Bank, die Umsätze mit Suche, Kategorie und Zeitraum, die wiederkehrenden Zahlungen. Ein Sprung aus dem Chat, den Steuern oder einem Dokument führt zu genau der einen Buchung.
+- **Auswertungen** zeigt Einnahmen und Ausgaben, Kategorien, Gehalt, Salden und Spartipps eines Jahres. Jede Zahl führt zu ihren Buchungen.
+- **Steuern** sammelt, was im Steuerjahr zählt, nach Formular und Abschnitt.
+- **Chat** beantwortet Fragen über das Archiv mit einem lokalen Modell. Jede Quelle unter einer Antwort öffnet ihr Dokument oder ihre Buchung.
+- **Einstellungen** verwaltet Ordner, Postfächer, Namen, Kategorien, das Modell, das Archiv (mit „Protokoll im Ordner zeigen“) und die Darstellung.
 
-Ein Dokument liest sich wie in einem PDF-Leser: die Seiten stehen untereinander und laufen mit dem Mausrad, bei „Ganze Seite“ blättert eine Raste eine Seite um, Strg mit dem Mausrad zoomt an der Stelle des Zeigers, und eine vergrößerte Seite lässt sich mit gedrückter Maustaste verschieben. Was nach dem ersten Blick auf 0.7.0 noch fehlt oder klemmt, steht im Block „After the first look“ der Issues.
+Die App läuft in einer Instanz, schreibt ein Protokoll ohne Werte des Archivs neben das Archiv und schließt die Archivdatei beim Beenden ganz ab. Ein Fehler des Kerns steht dort, wo man gehandelt hat.
+
+Unter Windows ist alles gebaut und getestet, gesehen im Fenster noch nicht jede Änderung nach 0.7.0. Auf dem Mac läuft die Prüfung nicht durchgehend (#83) und das Release liest keine PDFs (#82). Offen sind die Blöcke „After the first look“, „The first look on the Mac“ und „Asked by the owner after the first look on the Mac“ in [`issues/README.md`](issues/README.md).
 
 - Konzept: [`spec/concept.md`](spec/concept.md)
 - Anforderungen: [`spec/requirements.md`](spec/requirements.md)
