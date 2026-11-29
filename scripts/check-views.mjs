@@ -302,6 +302,21 @@ async function main() {
       if (typeof frame !== "number" || frame < 0 || frame > FLUID.frameMs) found.push(`documents ${FLUID.rows} rows: a frame of ${frame} ms while scrolling, at most ${FLUID.frameMs}`);
       return found;
     };
+    /** The probe of #64: "Umsätze" loads its next rows as the list scrolls to its end, until all show. */
+    const endless = async () => {
+      await open("mock&view=accounts&bookings=all", [1440, 900], "light", 1500);
+      const line = await evaluate(`(async () => {
+        const section = document.querySelector('section[aria-label="Umsätze"]');
+        const list = section?.querySelector('[role=listbox][aria-label="Umsätze"]')?.parentElement;
+        for (let step = 0; step < 30 && list; step += 1) {
+          list.scrollTop = list.scrollHeight;
+          await new Promise((r) => setTimeout(r, 120));
+        }
+        return [...(section?.querySelectorAll("span") ?? [])].find((s) => /Buchungen/.test(s.textContent))?.textContent ?? "";
+      })()`);
+      console.log(`endless: "${line}"`);
+      return String(line).startsWith("306 Buchungen") ? [] : [`bookings: scrolled to the end, the count reads "${line}"`];
+    };
     const rules = async () => (await page.send("Runtime.evaluate", { expression: RULES, returnByValue: true })).result.value ?? ["the rules did not run"];
 
     if (selfTest) {
@@ -323,6 +338,7 @@ async function main() {
       findings.push(...(await still()));
       findings.push(...(await scrolling()));
       findings.push(...(await fluid()));
+      findings.push(...(await endless()));
       if (process.argv.includes("--still")) {
         // Only the probe of #55, for measuring.
       } else {

@@ -358,6 +358,13 @@ export type BookingFilter_Deserialize = {
 	limit: number,
 	/**  A booking a jump leads to (#58): the page starts a little before it, wherever it stands, and `offset` is ignored. */
 	around?: number | null,
+	/**
+	 *  "in" and "out" as "Auswertungen" counts them (a refund lowers the spending), "moves" for the moves between own
+	 *  accounts (#64).
+	 */
+	direction?: string | null,
+	/**  Only the bookings without a category, their own or their party's. */
+	withoutCategory?: boolean | null,
 };
 
 /**  What "Umsätze" asks for: one account or all, a period, a category, a text in party or purpose. */
@@ -372,6 +379,13 @@ export type BookingFilter_Serialize = {
 	limit: number,
 	/**  A booking a jump leads to (#58): the page starts a little before it, wherever it stands, and `offset` is ignored. */
 	around: number | null,
+	/**
+	 *  "in" and "out" as "Auswertungen" counts them (a refund lowers the spending), "moves" for the moves between own
+	 *  accounts (#64).
+	 */
+	direction: string | null,
+	/**  Only the bookings without a category, their own or their party's. */
+	withoutCategory: boolean | null,
 };
 
 export type BookingPage = BookingPage_Serialize | BookingPage_Deserialize;

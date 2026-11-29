@@ -355,6 +355,8 @@ mod tests {
             offset: 0,
             limit: 50,
             around: Some(1),
+            direction: None,
+            without_category: None,
         };
         assert_eq!(money::bookings_page(&reader, &filter).unwrap().total, 1);
         money::detail_of(&reader, 1).unwrap();

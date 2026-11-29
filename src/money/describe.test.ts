@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { accountState, amountText, bankLine, bookingFilter, bookingWho, cardLine, centsOf, formatIsoDay, monthGroups, moneyPath, partyYearLine } from "./describe";
+import { periodChoices, periodLabel, periodRange, shownLine, accountState, amountText, bankLine, bookingFilter, bookingWho, cardLine, centsOf, formatIsoDay, monthGroups, moneyPath, partyYearLine } from "./describe";
 
 describe("Konten and Umsätze", () => {
   it("says the bank's last balance with its day", () => {
@@ -15,7 +15,8 @@ describe("Konten and Umsätze", () => {
   });
 
   it("leaves empty fields out of the filter", () => {
-    expect(bookingFilter(3, "", "2026-02-28", "", "  ", 200)).toEqual({ account: 3, from: null, to: "2026-02-28", category: null, text: null, offset: 200, limit: 200 });
+    expect(bookingFilter(3, "", "2026-02-28", "", "  ", 200)).toEqual({ account: 3, from: null, to: "2026-02-28", category: null, withoutCategory: null, direction: null, text: null, offset: 200, limit: 200 });
+    expect(bookingFilter(null, "", "", "none", "", 0, 200, "out")).toMatchObject({ category: null, withoutCategory: true, direction: "out" });
     expect(bookingFilter(null, "2026-01-01", "", "7", "Miete", 0)).toMatchObject({ account: null, from: "2026-01-01", category: 7, text: "Miete" });
   });
 
@@ -66,5 +67,29 @@ describe("Konten and Umsätze as designed (#48)", () => {
     expect(accountState({ findings: [], bankBalance: "1,00 €" }).label).toBe("stimmt");
     expect(accountState({ findings: ["Am 01.03. …"], bankBalance: "1,00 €" }).label).toBe("prüfen");
     expect(accountState({ findings: [], bankBalance: null }).label).toBe("ohne Bank");
+  });
+});
+
+describe("the filters of Umsätze (#64)", () => {
+  it("offer every year, the months of the chosen one, and from and to", () => {
+    expect(periodChoices([2026, 2025], "").map((one) => one.value)).toEqual(["", "2026", "2025", "range"]);
+    const chosen = periodChoices([2026, 2025], "2025-03");
+    expect(chosen.length).toBe(1 + 2 + 12 + 1);
+    expect(chosen[3]).toEqual({ value: "2025-01", label: "Januar 2025" });
+  });
+
+  it("turn a period into its first and last day", () => {
+    expect(periodRange("2026", "", "")).toEqual({ from: "2026-01-01", to: "2026-12-31" });
+    expect(periodRange("2024-02", "", "")).toEqual({ from: "2024-02-01", to: "2024-02-29" });
+    expect(periodRange("2026-11", "", "")).toEqual({ from: "2026-11-01", to: "2026-11-30" });
+    expect(periodRange("range", "2026-03-05", "2026-04-01")).toEqual({ from: "2026-03-05", to: "2026-04-01" });
+    expect(periodRange("", "", "")).toEqual({ from: "", to: "" });
+    expect(periodLabel("2026-03", "", "")).toBe("März 2026");
+    expect(periodLabel("range", "2026-03-05", "")).toBe("05.03.2026 bis …");
+  });
+
+  it("count how many show of how many were found", () => {
+    expect(shownLine(200, 2331)).toBe("200 von 2.331 Buchungen");
+    expect(shownLine(6, 6)).toBe("6 Buchungen");
   });
 });

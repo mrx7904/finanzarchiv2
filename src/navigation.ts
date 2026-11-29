@@ -6,7 +6,7 @@ import type { ReviewAt } from "./review/Review";
 import type { SettingsPageId } from "./settings/Settings";
 
 /** A filter a jump from a figure sets on Umsätze (#38): a period, a category, and the words of its mark. */
-export type BookingJump = { from?: string; to?: string; category?: number; label: string };
+export type BookingJump = { from?: string; to?: string; category?: number; label: string; direction?: "in" | "out" | "moves"; withoutCategory?: boolean };
 
 /** The place inside each view that is built. A view that is not built yet has none and is not shown. */
 export type Places = {
