@@ -1,9 +1,13 @@
 // The pieces of #45 in the showcase, each at real size, before a view uses it: the dense rows of Umsätze with the head
 // of a month, a row's actions on hover, the filter set by a jump, the switch and the segments, the gray rows of a
 // load, the rows of read values, a menu with a long entry opened by a Button, and a dialog that lists what goes and
-// what stays. Invented data only.
+// what stays, and the field that chooses from a list (#74) closed, open with a line, counts and an entry that cannot be
+// chosen, and with 40 entries. Invented data only.
 import { useState } from "react";
 import {
+  ChoiceRows,
+  type ChoiceOption,
+  SelectField,
   Button,
   Consequences,
   DenseRow,
@@ -17,6 +21,25 @@ import {
   Switch,
   ValueRow,
 } from "../ui";
+
+const states: ChoiceOption[] = [
+  { value: "", label: "Jeder Zustand" },
+  { divider: true },
+  { value: "pruefen", label: "prüfen", count: 12 },
+  { value: "doppelt", label: "doppelt?", count: 2 },
+  { value: "gelesen", label: "gelesen", count: 1284 },
+  { value: "laeuft", label: "läuft", count: 0, disabled: true },
+  { divider: true },
+  { value: "hide", label: "Zustand ausblenden" },
+];
+
+const categories: ChoiceOption[] = [
+  { value: "", label: "Keine Kategorie" },
+  { group: "Ausgaben" },
+  ...["Lebensmittel", "Miete und Wohnen", "Strom und Heizung", "Auto und Tanken", "Abos und Medien", "Restaurant und Café", "Versicherungen", "Gesundheit", "Kleidung", "Reisen", "Geschenke", "Haushalt", "Garten", "Bildung", "Spenden", "Gebühren", "Steuern", "Telefon und Internet", "Sport", "Hobby"].map((label) => ({ value: label, label })),
+  { group: "Einnahmen" },
+  ...["Gehalt", "Erstattung", "Zinsen", "Verkauf", "Geschenk erhalten", "Miete erhalten", "Bonus", "Kindergeld", "Rente", "Dividende", "Rückzahlung", "Sonstiges", "Nebenjob", "Steuererstattung", "Prämie", "Gutschrift", "Kaution zurück", "Pfand", "Cashback"].map((label) => ({ value: "in:" + label, label })),
+];
 
 const bookings = [
   { id: "b1", day: "28.11.", title: "Beispiel Software GmbH", detail: "Gehalt November", figure: "+2.594,40 €" },
@@ -37,6 +60,8 @@ export function Pieces() {
   const [size, setSize] = useState<"s" | "m" | "l">("m");
   const [loading, setLoading] = useState(false);
   const [removing, setRemoving] = useState(false);
+  const [state, setState] = useState("pruefen");
+  const [category, setCategory] = useState("Strom und Heizung");
 
   return (
     <div className="grid min-h-0 flex-1 grid-cols-[minmax(360px,520px)_minmax(320px,1fr)] gap-4 overflow-y-auto px-6 pt-4 pb-6">
@@ -100,6 +125,21 @@ export function Pieces() {
                 </Button>
               )}
             />
+          </div>
+        </section>
+
+        <section aria-label="Auswahl" className="flex flex-col gap-3 rounded-panel bg-surface p-4 shadow-panel">
+          <div className="grid grid-cols-2 gap-3">
+            <SelectField label="Zustand" value={state} onChange={setState} options={states} />
+            <SelectField label="Kategorie" value={category} onChange={setCategory} options={categories} />
+          </div>
+          <div className="grid grid-cols-2 gap-3">
+            <div role="presentation" className="rounded-panel bg-raised p-1 text-fg shadow-raised">
+              <ChoiceRows id="pieces-states" options={states} value={state} active={3} />
+            </div>
+            <div role="presentation" className="max-h-80 overflow-y-auto rounded-panel bg-raised p-1 text-fg shadow-raised">
+              <ChoiceRows id="pieces-categories" options={categories} value={category} active={-1} />
+            </div>
           </div>
         </section>
 

@@ -110,3 +110,11 @@ Versions checked on 2026-11-25 at `registry.npmjs.org/<name>/latest`, pinned exa
 - **Sonner, recharts, Virtuoso, cva, zustand, next-themes:** no piece of #07 needs them. The variants of a button are four class strings.
 - From the sources: the blur of Blur Fade (it smears text), the timed demo sequences and staggered entries of Task Rows, the 3D tilt of the Animated Modal, the neumorphic and glass looks of RareUI.
 - The three variants not picked. They were overrides of the tokens in a file of the showcase and were removed with the pick. The table under "The look: Graphit" describes them, the Apple values are those of 1.0 (`decision-app-layout.md` there).
+
+## The field that chooses from a list (#74)
+
+**Decided:** 2026-11-29 by the owner, who picked "Variante 1 Menü" of two variants at real size in the showcase, in light and dark, after reporting on 2026-11-27 "die Dropdowns sehen aktuell noch schrecklich aus bei den Filtern". The other variant, "Gefüllt", filled the chosen row with the accent.
+
+- Built on the native popover of `Menu.tsx`, no package: `ChooseField` (`src/ui/Choose.tsx`) with its logic in `chooseLogic.ts`. The opened list has the surface, the corners, the shadow, the type and the row height of the menu, a check mark in front of the chosen entry, the hover of a row under the pointer or the keys, counts in tabular figures at the right, a real dividing line and group titles.
+- It is a "Select-Only Combobox" of the ARIA Authoring Practices: the focus stays on the field, the list follows by `aria-activedescendant`. Enter, the space bar and the arrows open it, typed letters find the entry that begins with them, Esc closes without a change, Tab closes and moves on.
+- `SelectField` draws it for every call, so no call changed. `npm run check:views` fails on a native `select` and opens a filter of Dokumente and of "Umsätze" in light and dark.

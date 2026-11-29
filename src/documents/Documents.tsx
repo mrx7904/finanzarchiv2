@@ -188,8 +188,8 @@ export function Documents({ focus = null, onChoose, onJump, onOpenBooking, onOrd
                 onChange={setState}
                 options={[
                   { value: "", label: "Jeder Zustand" },
-                  ...states.map((value) => ({ value, label: `${value} · ${(rows ?? []).filter((row) => rowState(row.state).label === value).length}` })),
-                  { value: "line", label: "──────────", disabled: true },
+                  ...states.map((value) => ({ value, label: value, count: (rows ?? []).filter((row) => rowState(row.state).label === value).length })),
+                  { divider: true },
                   { value: "hide", label: state === "hide" ? "Ausgeblendet" : "Zustand ausblenden" },
                 ]}
               />

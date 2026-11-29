@@ -2,14 +2,12 @@
 // box of a text field with the chosen entry; the opened list is a native popover in the top layer, with the surface,
 // the corners, the shadow and the type of the menu (`Menu.tsx`). It is a "Select-Only Combobox" of the ARIA Authoring
 // Practices: the focus stays on the field, the list follows with `aria-activedescendant`.
-// Two looks were built for the owner to pick from (`look`): "menu", the rows of the menu with a check mark in front,
-// and "filled", the chosen row filled with the accent.
+// The owner picked the look "Menü" of two at real size on 2026-11-29 (knowledge/decision-ui-libraries.md): the rows of
+// the menu with a check mark in front, the row under the pointer or the keys tinted.
 import { useEffect, useId, useRef, useState, type KeyboardEvent } from "react";
 import { type Choice, type ChoiceOption, choices, edge, isChoice, place, step, typed } from "./chooseLogic";
 import { Icon } from "./icons";
 import { cn } from "./motion";
-
-export type ChooseLook = "menu" | "filled";
 
 type ChooseFieldProps = {
   label: string;
@@ -20,12 +18,11 @@ type ChooseFieldProps = {
   error?: string;
   className?: string;
   disabled?: boolean;
-  look?: ChooseLook;
 };
 
 const box = "flex h-(--control-height) w-full items-center gap-2 rounded-control bg-field px-3 text-left text-body text-fg shadow-[inset_0_0_0_1px_var(--line)] transition-quick outline-none hover:shadow-[inset_0_0_0_1px_var(--line-strong)] focus-visible:shadow-[inset_0_0_0_2px_var(--fg)] disabled:opacity-50";
 
-export function ChooseField({ label, value, onChange, options, hint, error, className, disabled = false, look = "menu" }: ChooseFieldProps) {
+export function ChooseField({ label, value, onChange, options, hint, error, className, disabled = false }: ChooseFieldProps) {
   const id = useId();
   const field = useRef<HTMLButtonElement>(null);
   const list = useRef<HTMLDivElement>(null);
@@ -141,14 +138,14 @@ export function ChooseField({ label, value, onChange, options, hint, error, clas
         </span>
       ) : null}
       <div ref={list} id={`${id}-list`} popover="auto" role="listbox" aria-labelledby={`${id}-label`} className="fa-menu fixed inset-auto m-0 overflow-y-auto overscroll-contain rounded-panel bg-raised p-1 text-fg shadow-raised">
-        <ChoiceRows id={id} options={options} value={value} active={open ? active : -1} look={look} onHover={setActive} onTake={take} />
+        <ChoiceRows id={id} options={options} value={value} active={open ? active : -1} onHover={setActive} onTake={take} />
       </div>
     </div>
   );
 }
 
 /** The rows of the opened list, also drawn in place by the showcase. */
-export function ChoiceRows({ id, options, value, active, look, onHover, onTake }: { id: string; options: ChoiceOption[]; value: string; active: number; look: ChooseLook; onHover?: (at: number) => void; onTake?: (at: number) => void }) {
+export function ChoiceRows({ id, options, value, active, onHover, onTake }: { id: string; options: ChoiceOption[]; value: string; active: number; onHover?: (at: number) => void; onTake?: (at: number) => void }) {
   let index = -1;
   return (
     <>
@@ -164,14 +161,13 @@ export function ChoiceRows({ id, options, value, active, look, onHover, onTake }
         }
         index += 1;
         const mine = index;
-        return <Row key={option.value} id={`${id}-${mine}`} index={mine} entry={option} chosen={option.value === value} active={active === mine} look={look} onHover={onHover} onTake={onTake} />;
+        return <Row key={option.value} id={`${id}-${mine}`} index={mine} entry={option} chosen={option.value === value} active={active === mine} onHover={onHover} onTake={onTake} />;
       })}
     </>
   );
 }
 
-function Row({ id, index, entry, chosen, active, look, onHover, onTake }: { id: string; index: number; entry: Choice; chosen: boolean; active: boolean; look: ChooseLook; onHover?: (at: number) => void; onTake?: (at: number) => void }) {
-  const filled = look === "filled" && chosen;
+function Row({ id, index, entry, chosen, active, onHover, onTake }: { id: string; index: number; entry: Choice; chosen: boolean; active: boolean; onHover?: (at: number) => void; onTake?: (at: number) => void }) {
   return (
     <div
       id={id}
@@ -184,15 +180,14 @@ function Row({ id, index, entry, chosen, active, look, onHover, onTake }: { id: 
       onClick={() => !entry.disabled && onTake?.(index)}
       className={cn(
         "flex w-full cursor-default items-center gap-2 rounded-row text-body whitespace-nowrap select-none",
-        look === "menu" ? "h-8 pr-3 pl-2" : "h-9 px-3",
+        "h-8 pr-3 pl-2",
         entry.disabled ? "text-fg-muted opacity-50" : "text-fg",
-        filled ? "bg-accent text-on-accent" : active && !entry.disabled ? (look === "menu" ? "bg-selected" : "bg-hover") : "",
+        active && !entry.disabled && "bg-selected",
       )}
     >
-      {look === "menu" && <span className="flex w-4 shrink-0 justify-center">{chosen ? <Icon name="check" size={14} /> : null}</span>}
+      <span className="flex w-4 shrink-0 justify-center">{chosen ? <Icon name="check" size={14} /> : null}</span>
       <span className="min-w-0 flex-1 truncate">{entry.label}</span>
-      {entry.count !== undefined && <span className={cn("shrink-0 pl-4 text-small tabular-nums", filled ? "opacity-80" : "text-fg-muted")}>{typeof entry.count === "number" ? entry.count.toLocaleString("de-DE") : entry.count}</span>}
-      {look === "filled" && chosen && <Icon name="check" size={14} className="shrink-0" />}
+      {entry.count !== undefined && <span className="shrink-0 pl-4 text-small text-fg-muted tabular-nums">{typeof entry.count === "number" ? entry.count.toLocaleString("de-DE") : entry.count}</span>}
     </div>
   );
 }

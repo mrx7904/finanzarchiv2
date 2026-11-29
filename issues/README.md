@@ -149,7 +149,7 @@ Faults and gaps found when 0.7.0 was read against the requirements, the concept 
 | [#71](071-running-in-the-background.md) | The archive fills while the window is closed | FA-71 | #70 | open, needs the owner's word |
 | [#72](072-handling-documents.md) | Handling documents: the drop, the keys, several at once | FA-72 | #46, #48, #61 | open |
 | [#73](073-what-belongs-together.md) | What belongs together, as one picture | FA-73 | #58, #66 | open |
-| [#74](074-choosing-from-a-list.md) | A field that chooses from a list looks like the app | FA-74 | #45 | the two variants stand in the showcase ("Auswahl"), waiting for the owner's pick |
+| [#74](074-choosing-from-a-list.md) | A field that chooses from a list looks like the app | FA-74 | #45 | built, the owner looks |
 
 **This block is done when the owner works through a week of real documents in the installed app without one of the faults of #55 to #60, and finds each function of #61 to #73 that was built where its issue puts it.**
 
