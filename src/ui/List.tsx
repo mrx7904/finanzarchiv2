@@ -50,7 +50,8 @@ export function List({ label, children, className }: { label: string; children: 
 
 type ListRowProps = {
   title: string;
-  detail?: string;
+  /** One line below the title, such as the line of a page a search found with its words marked. */
+  detail?: ReactNode;
   /** Before the title: an icon or an initial. */
   leading?: ReactNode;
   /** The figure before the state, set in tabular digits. An empty string keeps the column for a row without one. */

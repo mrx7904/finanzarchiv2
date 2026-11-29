@@ -36,3 +36,9 @@ The commands that use it: `list_documents`, `filed_summary`, `list_bookings`, `b
 ## One file at the end (#77)
 
 **Decided:** 2026-11-29. The archive is "one SQLite file" also for whoever copies it: at the end of the app `archive::close` runs `wal_checkpoint(TRUNCATE)` and closes the connection, and every snapshot is followed by the same checkpoint, so a long session carries nothing outside the file. A lock poisoned by a panic is taken on (`archive::lock`), since SQLite rolls back the transaction the panic left open: before, every later command answered "internal" until the next start. A worker that could not write rests 10 s before it tries again (`DATABASE_REST`), so a full disk does not make it spin.
+
+## The search of Dokumente (#62)
+
+**Read:** 2026-11-29 in `libsqlite3-sys` 0.40.0, the bundled SQLite of `rusqlite` 0.43.0 with the feature `bundled`: its `build.rs` compiles with `-DSQLITE_ENABLE_FTS5`.
+
+**Decided:** 2026-11-29. FTS5, not a plain `LIKE` over every line: `page_lines_fts` (migration 28) is an index with the external content `page_lines`, tokenized by `unicode61 remove_diacritics 2`, so "Müller" and "muller" find each other; three triggers keep it in step with every line written, changed or deleted, and the migration builds it once for the lines already there. `search::documents` looks at the name, the sender, the numbers, the amount as typed (through `Cents::parse_de`) and then the words of the text, each a prefix, all of them needed, and gives each document once with the first line that matched. It runs on the reading connection of #60. To measure on a copy of the owner's archive: a search in under 100 ms, open with the question of #60.

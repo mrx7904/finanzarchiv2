@@ -1,10 +1,10 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { type DocumentDetail, type DocumentRow_Serialize as DocumentRow, type FieldChoice, commands } from "../bindings";
+import { type DocumentDetail, type DocumentRow_Serialize as DocumentRow, type FieldChoice, type SearchHit, commands } from "../bindings";
 import type { ReviewAt } from "../review/Review";
 import { queuedLine } from "../intake/describe";
 import { useIntakeChanged } from "../intake/useIntakeChanged";
-import { BarActions, Button, columnStyle, Consequences, readFlag, useColumn, writeLayout, Dialog, EmptyState, Failure, Icon, List, ListRow, LoadingRows, Menu, SelectField, TextField, ValueRow, useWindow, type ValueSource } from "../ui";
-import { countsLine, filterRows, kindLabel, rowDetail, rowState } from "./describe";
+import { BarActions, Button, columnStyle, Consequences, readFlag, useColumn, writeLayout, Dialog, EmptyState, Failure, Icon, List, ListRow, LoadingRows, Menu, SelectField, TextField, ValueRow, readChoice, useWindow, type ValueSource } from "../ui";
+import { ORDERS, ORDER_LABELS, type Order, countsLine, filterRows, inPeriod, kindLabel, kindsOf, marked, periodOptions, rowDetail, rowState, sortRows } from "./describe";
 import { Filing } from "./Filing";
 import { MailMark, MailText } from "./MailText";
 import { AssignTax } from "../taxes/Taxes";
@@ -30,7 +30,6 @@ type DocumentsProps = {
   onOrders?: () => void;
 };
 
-const kinds = ["invoice", "receipt", "statement", "payslip", "other"];
 const states = ["prüfen", "bestätigt", "läuft"];
 
 export function Documents({ focus = null, onChoose, onJump, onOpenBooking, onOrders, onQuestion }: DocumentsProps) {
@@ -40,6 +39,39 @@ export function Documents({ focus = null, onChoose, onJump, onOpenBooking, onOrd
   const [search, setSearch] = useState("");
   const [kind, setKind] = useState("");
   const [state, setState] = useState("");
+  /** What the core found for the search (#62), by document; null while nothing is searched. */
+  const [hits, setHits] = useState<Map<number, SearchHit> | null>(null);
+  const [searchFailure, setSearchFailure] = useState<string | null>(null);
+  const [period, setPeriod] = useState("");
+  const [order, setOrderHere] = useState<Order>(() => readChoice("documents.order", ORDERS, "new"));
+  const setOrder = (next: string) => {
+    const chosen = ORDERS.find((one) => one === next) ?? "new";
+    setOrderHere(chosen);
+    writeLayout("documents.order", chosen === "new" ? null : chosen);
+  };
+  // The core searches the text, the window waits 200 ms after the last key and keeps only the newest answer.
+  useEffect(() => {
+    const text = search.trim();
+    if (!text) {
+      setHits(null);
+      setSearchFailure(null);
+      return;
+    }
+    let current = true;
+    const timer = window.setTimeout(() => {
+      void commands.searchDocuments(text).then((result) => {
+        if (!current) return;
+        if (result.status === "ok") {
+          setHits(new Map(result.data.map((hit) => [hit.document, hit])));
+          setSearchFailure(null);
+        } else setSearchFailure(result.error.message);
+      });
+    }, 200);
+    return () => {
+      current = false;
+      window.clearTimeout(timer);
+    };
+  }, [search]);
   const [queued, setQueued] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [large, setLarge] = useState(false);
@@ -132,7 +164,8 @@ export function Documents({ focus = null, onChoose, onJump, onOpenBooking, onOrd
   }
 
   // "Zustand ausblenden" filters nothing, it only hides the states (rule 25).
-  const shown = rows ? filterRows(rows, search, kind, state === "hide" ? "" : state) : [];
+  const found = rows ? rows.filter((row) => (hits === null ? search.trim() === "" : hits.has(row.id)) && inPeriod(row, period)) : [];
+  const shown = sortRows(filterRows(found, "", kind === "unknown" ? "" : kind, state === "hide" ? "" : state).filter((row) => kind !== "unknown" || !["invoice", "receipt", "statement", "payslip", "other"].includes(row.kind)), order);
   const selected = rows?.find((row) => row.id === chosen) ?? null;
   return (
     <>
@@ -145,9 +178,10 @@ export function Documents({ focus = null, onChoose, onJump, onOpenBooking, onOrd
         <section aria-label="Dokumente" className={`relative flex min-h-0 flex-col rounded-panel bg-surface shadow-panel min-[1300px]:row-span-1 ${valuesShown ? "row-span-2" : ""}`}>
           {listDivider}
           <div className="flex flex-col gap-2 border-b border-line p-3">
-            <TextField label="Suchen" value={search} onChange={setSearch} icon="search" clearable placeholder="Name" />
+            <TextField label="Suchen" value={search} onChange={setSearch} icon="search" clearable placeholder="Text, Absender, Nummer, Betrag" />
+            <Failure text={searchFailure} />
             <div className="grid grid-cols-2 gap-2">
-              <SelectField label="Art" value={kind} onChange={setKind} options={[{ value: "", label: "Jede Art" }, ...kinds.map((value) => ({ value, label: kindLabel(value) }))]} />
+              <SelectField label="Art" value={kind} onChange={setKind} options={[{ value: "", label: "Jede Art" }, ...kindsOf(rows ?? []).map((value) => ({ value, label: kindLabel(value) }))]} />
               <SelectField
                 label="Zustand"
                 value={state}
@@ -159,6 +193,8 @@ export function Documents({ focus = null, onChoose, onJump, onOpenBooking, onOrd
                   { value: "hide", label: state === "hide" ? "Ausgeblendet" : "Zustand ausblenden" },
                 ]}
               />
+              <SelectField label="Zeitraum" value={period} onChange={setPeriod} options={[{ value: "", label: "Jede Zeit" }, ...periodOptions(rows ?? [])]} />
+              <SelectField label="Reihenfolge" value={order} onChange={setOrder} options={ORDERS.map((value) => ({ value, label: ORDER_LABELS[value] }))} />
             </div>
             <span className="text-small text-fg-muted tabular-nums">{queued ?? (rows ? countsLine(shown) : "")}</span>
           </div>
@@ -167,7 +203,7 @@ export function Documents({ focus = null, onChoose, onJump, onOpenBooking, onOrd
               <LoadingRows loading rows={8} />
             </div>
           ) : (
-            <DocumentRows rows={shown} chosen={chosen} states={state !== "hide"} onChoose={setChosen} onLarge={() => setLarge(true)} />
+            <DocumentRows rows={shown} chosen={chosen} states={state !== "hide"} hits={hits} search={search} onChoose={setChosen} onLarge={() => setLarge(true)} />
           )}
         </section>
 
@@ -179,7 +215,7 @@ export function Documents({ focus = null, onChoose, onJump, onOpenBooking, onOrd
             selected.fileType === "mail" ? (
               <MailText key={selected.id} document={selected.id} />
             ) : (
-              <PageView key={selected.id} document={selected.id} name={selected.name} pages={selected.pages ?? 1} onLarge={() => setLarge(true)} />
+              <PageView key={selected.id} document={selected.id} name={selected.name} pages={selected.pages ?? 1} page={hits?.get(selected.id)?.page ?? 1} onLarge={() => setLarge(true)} />
             )
           ) : (
             <p className="self-center text-fg-muted">Kein Dokument gewählt</p>
@@ -211,7 +247,7 @@ export function Documents({ focus = null, onChoose, onJump, onOpenBooking, onOrd
  * The rows of Dokumente, drawn only where they are in view (#60): 5,000 documents open and scroll like fifty. A row
  * chosen from outside, such as by a jump, is scrolled into view.
  */
-function DocumentRows({ rows, chosen, states, onChoose, onLarge }: { rows: DocumentRow[]; chosen: number | null; states: boolean; onChoose: (document: number) => void; onLarge: () => void }) {
+function DocumentRows({ rows, chosen, states, hits, search, onChoose, onLarge }: { rows: DocumentRow[]; chosen: number | null; states: boolean; hits: Map<number, SearchHit> | null; search: string; onChoose: (document: number) => void; onLarge: () => void }) {
   const view = useRef<HTMLDivElement>(null);
   const at = useWindow(view, rows.length);
   const index = chosen === null ? -1 : rows.findIndex((row) => row.id === chosen);
@@ -250,7 +286,11 @@ function DocumentRows({ rows, chosen, states, onChoose, onLarge }: { rows: Docum
           >
             <ListRow
               title={row.name}
-              detail={rowDetail(row)}
+              detail={(() => {
+                // A row found by its text shows the line that matched, its words marked (#62).
+                const line = hits?.get(row.id)?.line;
+                return line ? marked(line, search).map((part, at) => (part.hit ? <mark key={at} className="rounded-[3px] bg-selected px-0.5 text-fg">{part.text}</mark> : <span key={at}>{part.text}</span>)) : rowDetail(row);
+              })()}
               leading={
                 row.fileType === "mail" ? (
                   <MailMark className="h-10 w-8 rounded-[3px] shadow-panel" />

@@ -185,6 +185,7 @@ pub fn builder() -> tauri_specta::Builder<tauri::Wry> {
             documents::dismiss_failed,
             documents::list_documents,
             documents::filed_summary,
+            documents::search_documents,
             documents::page_image,
             documents::mail_text,
             documents::document_checks,

@@ -76,6 +76,68 @@ pub struct DocumentRow {
     pub arrival: Option<String>,
     /// The other document of a pair of an invoice and its PayPal receipt (#32).
     pub paired: Option<PairedDocument>,
+    /// The day of the document, ISO: the date of an invoice or the first of the month of a payslip (#62).
+    pub day: Option<String>,
+    /// Its amount in cents, the gross or the netto, for sorting by amount.
+    pub cents: Option<i32>,
+    /// Who sent it and its number, for the quick search.
+    pub sender: Option<String>,
+    pub number: Option<String>,
+}
+
+/// A document found by the search of Dokumente (#62), with the line of a page that matched.
+#[derive(Debug, Clone, Serialize, Type, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct SearchHit {
+    pub document: u32,
+    pub page: Option<u32>,
+    pub line: Option<String>,
+}
+
+/// The search of Dokumente: by name, sender, number, amount and the text of the pages.
+#[tauri::command(async)]
+#[specta::specta]
+pub fn search_documents(
+    archive: State<'_, Arc<Mutex<Opened>>>,
+    reading: State<'_, super::Reading>,
+    text: String,
+) -> Result<Vec<SearchHit>, CommandError> {
+    super::read(&reading, &archive, |conn| {
+        crate::search::documents(conn, &text, crate::search::MOST)
+            .map_err(|_| CommandError::internal())?
+            .into_iter()
+            .map(|hit| {
+                Ok(SearchHit {
+                    document: u32::try_from(hit.document).map_err(|_| CommandError::internal())?,
+                    page: hit.page,
+                    line: hit.line,
+                })
+            })
+            .collect()
+    })
+}
+
+/// The day, amount, sender and number of every document in one query: the owner's value first, else the first read.
+fn row_facts(
+    conn: &rusqlite::Connection,
+) -> Result<std::collections::HashMap<(i64, String), String>, CommandError> {
+    let mut facts = std::collections::HashMap::new();
+    let rows: Vec<(i64, String, String)> = conn
+        .prepare(
+            "SELECT document_id, field, value FROM field_values
+             WHERE field IN ('sender', 'employer', 'invoice_number', 'invoice_date', 'period', 'gross', 'netto')
+             ORDER BY reader = 'owner' DESC, id",
+        )
+        .and_then(|mut statement| {
+            statement
+                .query_map([], |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)))?
+                .collect::<rusqlite::Result<_>>()
+        })
+        .map_err(|_| CommandError::internal())?;
+    for (document, field, value) in rows {
+        facts.entry((document, field)).or_insert(value);
+    }
+    Ok(facts)
 }
 
 /// The invoice of a PayPal receipt, or the PayPal receipt of an invoice.
@@ -379,6 +441,8 @@ pub fn document_rows(conn: &rusqlite::Connection) -> Result<Vec<DocumentRow>, Co
     let names: std::collections::HashMap<i64, String> =
         rows.iter().map(|row| (row.id, row.name.clone())).collect();
     let pairs = crate::payments::pairs(conn).map_err(|_| CommandError::internal())?;
+    let facts = row_facts(conn)?;
+    let fact = |document: i64, field: &str| facts.get(&(document, field.to_owned())).cloned();
     rows.into_iter()
         .map(|row| {
             let paired = pairs.get(&row.id).copied().and_then(|(other, is_receipt)| {
@@ -401,6 +465,14 @@ pub fn document_rows(conn: &rusqlite::Connection) -> Result<Vec<DocumentRow>, Co
                 name_by_owner: row.name_by_owner,
                 arrival: row.arrival,
                 paired,
+                day: fact(row.id, "invoice_date")
+                    .or_else(|| fact(row.id, "period").map(|month| format!("{month}-01"))),
+                cents: fact(row.id, "gross")
+                    .or_else(|| fact(row.id, "netto"))
+                    .and_then(|cents| cents.parse::<i64>().ok())
+                    .and_then(|cents| i32::try_from(cents).ok()),
+                sender: fact(row.id, "sender").or_else(|| fact(row.id, "employer")),
+                number: fact(row.id, "invoice_number"),
             })
         })
         .collect()

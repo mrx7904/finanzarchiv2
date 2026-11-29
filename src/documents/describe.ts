@@ -147,3 +147,68 @@ export function orderCountsLine(orders: { invoice: number | null; noInvoice: boo
   const shown = `${orders.length} ${orders.length === 1 ? "Bestellung" : "Bestellungen"}`;
   return missing > 0 ? `${shown} · ${missing} fehlt` : shown;
 }
+
+/** The day a document is filed under in time (#62): its own date, else the day it came. */
+export function dayOf(row: { day?: string | null; importedAt: string }): string {
+  return row.day ?? row.importedAt.slice(0, 10);
+}
+
+const MONTHS = ["Januar", "Februar", "März", "April", "Mai", "Juni", "Juli", "August", "September", "Oktober", "November", "Dezember"];
+
+/** The periods the documents fall into, newest first: each year and below it each of its months ("2026", "2026-03"). */
+export function periodOptions(rows: { day?: string | null; importedAt: string }[]): { value: string; label: string }[] {
+  const months = [...new Set(rows.map((row) => dayOf(row).slice(0, 7)))].sort().reverse();
+  const options: { value: string; label: string }[] = [];
+  for (const month of months) {
+    const year = month.slice(0, 4);
+    if (!options.some((option) => option.value === year)) options.push({ value: year, label: year });
+    options.push({ value: month, label: `${MONTHS[Number(month.slice(5, 7)) - 1] ?? month} ${year}` });
+  }
+  return options;
+}
+
+/** Whether a document falls into the period: a year, a month, or none chosen. */
+export function inPeriod(row: { day?: string | null; importedAt: string }, period: string): boolean {
+  return period === "" || dayOf(row).startsWith(period);
+}
+
+export const ORDERS = ["new", "day", "name", "amount"] as const;
+export type Order = (typeof ORDERS)[number];
+export const ORDER_LABELS: Record<Order, string> = { new: "Neueste zuerst", day: "Datum des Dokuments", name: "Name", amount: "Betrag" };
+
+/** The list in the order chosen; a document without an amount stands after those with one. */
+export function sortRows<T extends { name: string; importedAt: string; day?: string | null; cents?: number | null }>(rows: T[], order: Order): T[] {
+  const sorted = [...rows];
+  if (order === "day") sorted.sort((a, b) => dayOf(b).localeCompare(dayOf(a)));
+  else if (order === "name") sorted.sort((a, b) => a.name.localeCompare(b.name, "de"));
+  else if (order === "amount") sorted.sort((a, b) => (b.cents ?? Number.NEGATIVE_INFINITY) - (a.cents ?? Number.NEGATIVE_INFINITY));
+  else sorted.sort((a, b) => b.importedAt.localeCompare(a.importedAt));
+  return sorted;
+}
+
+/** Every kind the archive holds, in a fixed order, "Art offen" for a document whose kind is not known. */
+export function kindsOf(rows: { kind: string }[]): string[] {
+  const order = ["invoice", "receipt", "statement", "payslip", "other", "unknown"];
+  const held = new Set(rows.map((row) => (order.includes(row.kind) ? row.kind : "unknown")));
+  return order.filter((kind) => held.has(kind));
+}
+
+/** A line of a page split where the words of the search stand in it, umlauts folded, for marking them. */
+export function marked(line: string, search: string): { text: string; hit: boolean }[] {
+  const fold = (text: string) => text.toLocaleLowerCase("de-DE").normalize("NFD").replace(/[̀-ͯ]/g, "");
+  const words = fold(search).split(/[^\p{L}\p{N}]+/u).filter(Boolean);
+  // Folding keeps the length of every letter but "ß", which is not folded, so the places stand in the line as well.
+  const folded = fold(line);
+  const hits = Array.from({ length: line.length }, () => false);
+  for (const word of words) {
+    for (let at = folded.indexOf(word); at >= 0; at = folded.indexOf(word, at + 1)) hits.fill(true, at, at + word.length);
+  }
+  const parts: { text: string; hit: boolean }[] = [];
+  for (let at = 0; at < line.length; at += 1) {
+    const hit = hits[at] ?? false;
+    const last = parts.at(-1);
+    if (last && last.hit === hit) last.text += line[at];
+    else parts.push({ text: line[at] ?? "", hit });
+  }
+  return parts;
+}

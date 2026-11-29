@@ -7,15 +7,22 @@ As of 0.7.0 the search of Dokumente and the quick search look at the name and th
 
 ## Done when
 
-- [ ] The search of Dokumente finds by the text of the pages, the sender, the invoice number, the order number and the amount as the owner types it ("119", "119,00"). The core searches, the window only shows.
+- [x] The search of Dokumente finds by the text of the pages, the sender, the invoice number, the order number and the amount as the owner types it ("119", "119,00"). The core searches, the window only shows.
 - [ ] To decide and record in `knowledge/decision-archive-file.md` before the work: FTS5 of the bundled SQLite or a plain query, measured on the owner's archive. To verify: FTS5 is compiled into `rusqlite` with the feature `bundled` (the documentation of `rusqlite` on the day of the work).
-- [ ] A row found by its text shows the line that matched under its name, with the word marked. Opening it turns to the page of the match.
+- [x] A row found by its text shows the line that matched under its name, with the word marked. Opening it turns to the page of the match.
 - [ ] A filter "Zeitraum" (year, month, from and to) by the date of the document, with the day it came as the fallback.
-- [ ] The list sorts by "Neueste zuerst", "Datum des Dokuments", "Name" and "Betrag". The choice is kept as the widths are (#53).
-- [ ] The filter "Art" lists every kind the archive holds, "Art offen" included.
+- [x] The list sorts by "Neueste zuerst", "Datum des Dokuments", "Name" and "Betrag". The choice is kept as the widths are (#53).
+- [x] The filter "Art" lists every kind the archive holds, "Art offen" included.
 - [ ] The quick search finds documents by sender and number too, at most 20 hits of the text search.
 - [ ] Measured on a copy of the owner's archive: a search answers in under 100 ms.
-- [ ] Tests in the core with invented documents: a hit by text, by number, by amount, no hit, umlauts and "ß".
+- [x] Tests in the core with invented documents: a hit by text, by number, by amount, no hit, umlauts and "ß".
+
+## Evidence
+
+- FTS5 decided and recorded in `decision-archive-file.md`, its presence in the bundled SQLite read in `libsqlite3-sys` 0.40.0. Migration 28 with its triggers. `search::tests`: a hit by a word of a page with its page and line, by the invoice number, by the sender, by the amount typed as "119" and "119,00 €", umlauts folded both ways ("muller", "brotchen"), "Musterstraße", no hit, and a deleted line leaves the index.
+- The window: `search_documents` on the reading connection, 200 ms after the last key; a row found by its text shows its line with the words marked, and the page view opens on the page of the match. "Zeitraum" by year and month of the date of the document, else the day it came; "Reihenfolge" kept as the widths are; "Art" from the kinds the archive holds. `describe.test.ts` (4 new). The quick search finds a document by its sender and its number (`frame.test.tsx`).
+- Seen on 2026-11-29 in the browser with the stand-in: "gitarre" left the one invoice with "Pos. 1 Gitarrensaiten" and "Gitarre" marked.
+- Open: "Zeitraum" from a day to a day (only years and months), the text hits in the quick search (it asks the core with #80), and the measurement on a copy of the owner's archive (the question of #60). UNVERIFIED in the Tauri window.
 
 ## Out of scope
 

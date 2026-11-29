@@ -271,7 +271,8 @@ mod tests {
     fn schema(archive: &Archive) -> Vec<String> {
         let mut statement = archive
             .connection()
-            .prepare("SELECT sql FROM sqlite_schema WHERE type = 'table' AND name NOT LIKE 'sqlite_%' ORDER BY name")
+            // The FTS5 index of #62 and its shadow tables are SQLite's own, they cannot be STRICT.
+            .prepare("SELECT sql FROM sqlite_schema WHERE type = 'table' AND name NOT LIKE 'sqlite_%' AND name NOT LIKE 'page_lines_fts%' ORDER BY name")
             .unwrap();
         statement
             .query_map([], |row| row.get(0))

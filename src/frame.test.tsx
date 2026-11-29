@@ -34,7 +34,7 @@ describe("the frame", () => {
     const openBooking = vi.fn();
     const entries = searchEntries({
       findings: {
-        documents: [{ id: 4, name: "Rechnung Beispiel Musik", originalName: "r.pdf" } as never],
+        documents: [{ id: 4, name: "Rechnung Beispiel Musik", originalName: "r.pdf", sender: "Beispiel Musik GmbH", number: "R-0815" } as never],
         accounts: [{ id: 2, name: "Girokonto" }],
         parties: ["Beispiel Markt"],
         bookings: [{ id: 9, party: "Beispiel Markt", detail: "03.11.2026 · 34,12 €" }],
@@ -47,6 +47,8 @@ describe("the frame", () => {
       back: () => undefined,
     });
     expect(entries.map((entry) => entry.group)).toEqual(expect.arrayContaining(["Ansichten", "Aktionen", "Dokumente", "Konten", "Partner", "Buchungen"]));
+    // Found by its sender and its number too (#62).
+    expect(entries.find((entry) => entry.id === "document:4")?.keywords).toEqual(["Beispiel Musik GmbH", "R-0815"]);
     entries.find((entry) => entry.id === "document:4")?.onSelect();
     expect(openDocument).toHaveBeenCalledWith(4);
     entries.find((entry) => entry.id === "party:Beispiel Markt")?.onSelect();

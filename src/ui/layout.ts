@@ -47,3 +47,9 @@ export function sizeStep(size: Size, key: "+" | "-" | "0"): Size {
   const at = order.indexOf(size) + (key === "+" ? 1 : -1);
   return order[Math.min(order.length - 1, Math.max(0, at))] ?? "mittel";
 }
+
+/** One of a few words, such as the order of a list (#62), or the fallback when nothing or something else is stored. */
+export function readChoice<T extends string>(key: string, allowed: readonly T[], fallback: T, store: Store | null = storage()): T {
+  const value = store?.getItem(PREFIX + key);
+  return allowed.find((one) => one === value) ?? fallback;
+}
