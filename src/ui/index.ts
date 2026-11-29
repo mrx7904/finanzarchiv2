@@ -20,3 +20,4 @@ export { PathNav, collapsePath, type PathItem, type PathSegment } from "./Path";
 export { closeWindow, isWindowMaximized, minimizeWindow, toggleMaximizeWindow, windowSystem, type WindowSystem } from "./window";
 export { Kbd, QuickSearch, isMac, useQuickSearchKey, type SearchEntry } from "./QuickSearch";
 export { fold, matchScore } from "./search";
+export { useWindow, windowOf } from "./virtual";

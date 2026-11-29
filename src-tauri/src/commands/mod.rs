@@ -25,6 +25,28 @@ use tauri::State;
 
 use crate::archive::{Opened, Snapshot};
 
+/// The reading connection of the window (#60), `None` while the archive is not ready. Its own lock is held only by
+/// readers, so a list does not wait for a writer that holds the archive.
+pub struct Reading(pub Mutex<Option<rusqlite::Connection>>);
+
+/// Runs a command that only reads on the reading connection, or on the archive when there is none.
+pub fn read<T>(
+    reading: &Reading,
+    archive: &Mutex<Opened>,
+    run: impl FnOnce(&rusqlite::Connection) -> Result<T, CommandError>,
+) -> Result<T, CommandError> {
+    if let Ok(guard) = reading.0.lock()
+        && let Some(conn) = guard.as_ref()
+    {
+        return run(conn);
+    }
+    let opened = archive.lock().map_err(|_| CommandError::internal())?;
+    let Opened::Ready(ready) = &*opened else {
+        return Err(CommandError::archive_not_ready());
+    };
+    run(ready.connection())
+}
+
 /// What went wrong, as a kind the window can act on and a German sentence for the owner.
 /// It never carries the text of a library, which could quote a document.
 #[derive(Debug, Clone, Serialize, Type, PartialEq, Eq)]
@@ -129,7 +151,7 @@ impl From<&Opened> for ArchiveStatus {
 }
 
 /// The version of the app and the state of its archive.
-#[tauri::command]
+#[tauri::command(async)]
 #[specta::specta]
 pub fn app_status(
     app: tauri::AppHandle,
@@ -153,6 +175,7 @@ pub fn builder() -> tauri_specta::Builder<tauri::Wry> {
             documents::set_intake_paused,
             documents::dismiss_failed,
             documents::list_documents,
+            documents::filed_summary,
             documents::page_image,
             documents::mail_text,
             documents::document_checks,
@@ -248,6 +271,138 @@ mod tests {
 
     fn committed_path() -> PathBuf {
         PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../src/bindings.ts")
+    }
+
+    /// A command without `async` runs on the main thread of Tauri 2 and holds the window while it works (#60, read at
+    /// v2.tauri.app/develop/calling-rust on 2026-11-29). Every command is `async` or runs in the thread pool.
+    #[test]
+    fn no_command_runs_on_the_main_thread() {
+        let dir = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("src");
+        let mut found = Vec::new();
+        let mut stack = vec![dir];
+        while let Some(at) = stack.pop() {
+            for entry in std::fs::read_dir(&at).unwrap() {
+                let path = entry.unwrap().path();
+                if path.is_dir() {
+                    stack.push(path);
+                } else if path.extension().is_some_and(|ext| ext == "rs") {
+                    let text = std::fs::read_to_string(&path).unwrap();
+                    let lines: Vec<&str> = text.lines().collect();
+                    for (at, line) in lines.iter().enumerate() {
+                        if line.trim() != "#[tauri::command]" {
+                            continue;
+                        }
+                        let signature = lines[at + 1..(at + 4).min(lines.len())]
+                            .iter()
+                            .find(|next| next.trim_start().starts_with("pub "));
+                        if signature.is_some_and(|next| !next.contains("async fn")) {
+                            found.push(format!("{}:{}", path.display(), at + 1));
+                        }
+                    }
+                }
+            }
+        }
+        assert!(found.is_empty(), "commands on the main thread: {found:?}");
+    }
+
+    /// Every query the reading connection runs reads only: a hidden write would fail there (#60).
+    #[test]
+    fn the_reading_commands_write_nothing() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join(crate::archive::FILE_NAME);
+        let crate::archive::Opened::Ready(ready) =
+            crate::archive::open(&path, crate::testing::t0()).unwrap()
+        else {
+            panic!("not ready")
+        };
+        let account = crate::statements::account_of(
+            ready.connection(),
+            "DE89370400440532013000",
+            Some("Beispielbank eG"),
+            crate::testing::t0(),
+        )
+        .unwrap();
+        ready
+            .connection()
+            .execute(
+                "INSERT INTO bookings (account_id, position, day, amount_cents, kind, other_side, purpose) VALUES (?1, 0, '2026-03-02', -1250, 'Lastschrift', 'Beispiel Markt', 'Einkauf')",
+                [account],
+            )
+            .unwrap();
+        let reader = crate::archive::open_reader(&path).unwrap();
+        let filter = money::BookingFilter {
+            account: None,
+            from: None,
+            to: None,
+            category: None,
+            text: Some("Markt".into()),
+            offset: 0,
+            limit: 50,
+            around: Some(1),
+        };
+        assert_eq!(money::bookings_page(&reader, &filter).unwrap().total, 1);
+        money::detail_of(&reader, 1).unwrap();
+        documents::document_rows(&reader).unwrap();
+        documents::filed_of(&reader, "").unwrap();
+        balances::balances_row(&reader).unwrap();
+        evaluations::year_row(&reader, 2026).unwrap();
+        taxes::year_row(&reader, 2026).unwrap();
+        for (key, _) in crate::review::groups(&reader).unwrap() {
+            crate::review::questions(&reader, &key).unwrap();
+        }
+        crate::accounts::list(&reader, jiff::civil::date(9999, 12, 31)).unwrap();
+        crate::evaluations::years(&reader).unwrap();
+        crate::taxes::years(&reader).unwrap();
+    }
+
+    /// A writer holds the archive, and the window still reads (#60).
+    #[test]
+    fn a_reading_command_does_not_wait_for_a_writer() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join(crate::archive::FILE_NAME);
+        let opened = crate::archive::open(&path, crate::testing::t0()).unwrap();
+        let archive = Arc::new(Mutex::new(opened));
+        let reading = Reading(Mutex::new(Some(
+            crate::archive::open_reader(&path).unwrap(),
+        )));
+        let held = archive.lock().unwrap();
+        let crate::archive::Opened::Ready(ready) = &*held else {
+            panic!("not ready")
+        };
+        // The writer is in the middle of a transaction.
+        ready.connection().execute_batch("BEGIN IMMEDIATE").unwrap();
+        ready
+            .connection()
+            .execute(
+                "INSERT INTO documents (sha256, file_type, kind, original_name, size_bytes, source, imported_at, state)
+                 VALUES (?1, 'pdf', 'invoice', 'a.pdf', 1, 'dialog', 'x', 'filed')",
+                [format!("{:064x}", 1)],
+            )
+            .unwrap();
+        let (sender, receiver) = std::sync::mpsc::channel();
+        let other = Arc::clone(&archive);
+        std::thread::scope(|scope| {
+            scope.spawn(|| {
+                let summary = read(&reading, &other, |conn| documents::filed_of(conn, "")).unwrap();
+                sender.send(summary.filed).unwrap();
+            });
+            let read_while_held = receiver.recv_timeout(std::time::Duration::from_secs(2));
+            assert_eq!(
+                read_while_held,
+                Ok(0),
+                "the reader sees what was committed, at once"
+            );
+        });
+        ready.connection().execute_batch("COMMIT").unwrap();
+        drop(held);
+        let after = read(&reading, &archive, |conn| documents::filed_of(conn, "")).unwrap();
+        assert_eq!(after.filed, 1);
+        // The reading connection refuses to write.
+        let refused = read(&reading, &archive, |conn| {
+            conn.execute("DELETE FROM documents", [])
+                .map_err(|_| CommandError::internal())
+        });
+        assert!(refused.is_err());
     }
 
     #[test]

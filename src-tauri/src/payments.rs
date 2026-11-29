@@ -147,6 +147,23 @@ pub fn pair_of(conn: &Connection, document: i64) -> rusqlite::Result<Option<(i64
     .optional()
 }
 
+/// The pair of every document at once, as `pair_of` gives it for one: the other document and whether the document is
+/// the receipt. One query for the whole list of Dokumente instead of one per row (#60).
+pub fn pairs(conn: &Connection) -> rusqlite::Result<std::collections::HashMap<i64, (i64, bool)>> {
+    let mut found = std::collections::HashMap::new();
+    let rows: Vec<(i64, i64)> = conn
+        .prepare(
+            "SELECT receipt_id, invoice_id FROM receipts_of WHERE undone_at IS NULL ORDER BY rowid",
+        )?
+        .query_map([], |row| Ok((row.get(0)?, row.get(1)?)))?
+        .collect::<rusqlite::Result<_>>()?;
+    for (receipt, invoice) in rows {
+        found.entry(receipt).or_insert((invoice, true));
+        found.entry(invoice).or_insert((receipt, false));
+    }
+    Ok(found)
+}
+
 /// Two mails of one PayPal payment are one: of the documents with the same transaction code, the
 /// first stays and the others go to the Papierkorb, unless the owner did something with them.
 /// The one that stays is decided again. Returns how many went.

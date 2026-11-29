@@ -180,7 +180,7 @@ fn job_row(job: jobs::Listed) -> Result<JobRow, CommandError> {
 }
 
 /// The state of the queue for "Eingang".
-#[tauri::command]
+#[tauri::command(async)]
 #[specta::specta]
 pub fn intake_overview(intake: State<'_, Arc<Intake>>) -> Result<IntakeOverview, CommandError> {
     let guard = intake
@@ -211,14 +211,14 @@ pub fn intake_overview(intake: State<'_, Arc<Intake>>) -> Result<IntakeOverview,
 }
 
 /// Pauses the queue or lets it go on. A running job finishes its stage and keeps it.
-#[tauri::command]
+#[tauri::command(async)]
 #[specta::specta]
 pub fn set_intake_paused(intake: State<'_, Arc<Intake>>, paused: bool) {
     intake.set_paused(paused);
 }
 
 /// Takes the failed files off the list under "Eingang".
-#[tauri::command]
+#[tauri::command(async)]
 #[specta::specta]
 pub fn dismiss_failed(intake: State<'_, Arc<Intake>>) -> Result<(), CommandError> {
     {
@@ -235,10 +235,8 @@ pub fn dismiss_failed(intake: State<'_, Arc<Intake>>) -> Result<(), CommandError
     Ok(())
 }
 
-/// A page of a document as an image for the window, as a data URL. The width is rounded up to
-/// one of `previews::WIDTHS` (160 to 2560 px).
 /// The text of a mail kept as its text (#31), for the preview: its head and text, without the mark.
-#[tauri::command]
+#[tauri::command(async)]
 #[specta::specta]
 pub fn mail_text(
     archive: State<'_, Arc<Mutex<Opened>>>,
@@ -262,7 +260,9 @@ pub fn mail_text(
     Ok(text.lines().skip(1).collect::<Vec<_>>().join("\n"))
 }
 
-#[tauri::command]
+/// A page of a document as an image for the window: the path of the cached PNG for the asset protocol, or a data URL
+/// when the cache could not be written. The width is rounded up to one of `previews::WIDTHS` (160 to 2560 px).
+#[tauri::command(async)]
 #[specta::specta]
 pub fn page_image(
     archive: State<'_, Arc<Mutex<Opened>>>,
@@ -291,23 +291,86 @@ pub fn page_image(
         width,
     )
     .map_err(|_| CommandError::not_found())?;
-    Ok(format!(
-        "data:image/png;base64,{}",
-        base64::engine::general_purpose::STANDARD.encode(png)
-    ))
+    // The window loads the cached file through the asset protocol, so no image travels as base64 inside JSON (#60).
+    // Only a page whose cache could not be written comes as data.
+    match previews::cached_path(&cache, &original, page, width).filter(|path| path.is_file()) {
+        Some(path) => Ok(path.to_string_lossy().into_owned()),
+        None => Ok(format!(
+            "data:image/png;base64,{}",
+            base64::engine::general_purpose::STANDARD.encode(png)
+        )),
+    }
+}
+
+/// A document as Start names it.
+#[derive(Debug, Clone, Serialize, Type, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct FiledDocument {
+    pub id: u32,
+    pub name: String,
+}
+
+/// What Start and the empty "Prüfen" show of the filed documents: their count and the newest since a day, without the
+/// whole list of Dokumente (#60).
+#[derive(Debug, Clone, Serialize, Type, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct FiledSummary {
+    pub filed: u32,
+    /// Filed and imported since the day asked for, newest first, at most 20.
+    pub recent: Vec<FiledDocument>,
+}
+
+#[tauri::command(async)]
+#[specta::specta]
+pub fn filed_summary(
+    archive: State<'_, Arc<Mutex<Opened>>>,
+    reading: State<'_, super::Reading>,
+    since: String,
+) -> Result<FiledSummary, CommandError> {
+    super::read(&reading, &archive, |conn| filed_of(conn, &since))
+}
+
+pub fn filed_of(conn: &rusqlite::Connection, since: &str) -> Result<FiledSummary, CommandError> {
+    let filed: u32 = conn
+        .query_row(
+            "SELECT count(*) FROM documents WHERE state = 'filed'",
+            [],
+            |row| row.get(0),
+        )
+        .map_err(|_| CommandError::internal())?;
+    let recent = conn
+        .prepare(
+            "SELECT id, coalesce(name, original_name) FROM documents WHERE state = 'filed' AND imported_at >= ?1
+             ORDER BY imported_at DESC, id DESC LIMIT 20",
+        )
+        .and_then(|mut statement| {
+            statement
+                .query_map([since], |row| Ok((row.get::<_, i64>(0)?, row.get::<_, String>(1)?)))?
+                .collect::<rusqlite::Result<Vec<_>>>()
+        })
+        .map_err(|_| CommandError::internal())?
+        .into_iter()
+        .map(|(id, name)| {
+            Ok(FiledDocument {
+                id: u32::try_from(id).map_err(|_| CommandError::internal())?,
+                name,
+            })
+        })
+        .collect::<Result<_, CommandError>>()?;
+    Ok(FiledSummary { filed, recent })
 }
 
 /// The documents of the archive, newest first.
-#[tauri::command]
+#[tauri::command(async)]
 #[specta::specta]
 pub fn list_documents(
     archive: State<'_, Arc<Mutex<Opened>>>,
+    reading: State<'_, super::Reading>,
 ) -> Result<Vec<DocumentRow>, CommandError> {
-    let opened = archive.lock().map_err(|_| CommandError::internal())?;
-    let Opened::Ready(ready) = &*opened else {
-        return Ok(Vec::new());
-    };
-    document_rows(ready.connection())
+    match super::read(&reading, &archive, document_rows) {
+        Err(error) if error.kind == super::ErrorKind::ArchiveNotReady => Ok(Vec::new()),
+        other => other,
+    }
 }
 
 /// The rows of Dokumente, each with its pair (#32). Measured on the owner's archive (#46).
@@ -315,17 +378,16 @@ pub fn document_rows(conn: &rusqlite::Connection) -> Result<Vec<DocumentRow>, Co
     let rows = documents::list(conn).map_err(|_| CommandError::internal())?;
     let names: std::collections::HashMap<i64, String> =
         rows.iter().map(|row| (row.id, row.name.clone())).collect();
+    let pairs = crate::payments::pairs(conn).map_err(|_| CommandError::internal())?;
     rows.into_iter()
         .map(|row| {
-            let paired = crate::payments::pair_of(conn, row.id)
-                .map_err(|_| CommandError::internal())?
-                .and_then(|(other, is_receipt)| {
-                    Some(PairedDocument {
-                        document: u32::try_from(other).ok()?,
-                        name: names.get(&other)?.clone(),
-                        invoice: is_receipt,
-                    })
-                });
+            let paired = pairs.get(&row.id).copied().and_then(|(other, is_receipt)| {
+                Some(PairedDocument {
+                    document: u32::try_from(other).ok()?,
+                    name: names.get(&other)?.clone(),
+                    invoice: is_receipt,
+                })
+            });
             Ok(DocumentRow {
                 id: u32::try_from(row.id).map_err(|_| CommandError::internal())?,
                 name: row.name,
@@ -347,6 +409,42 @@ pub fn document_rows(conn: &rusqlite::Connection) -> Result<Vec<DocumentRow>, Co
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn start_gets_the_count_and_the_newest_filed_without_the_list() {
+        let dir = tempfile::tempdir().unwrap();
+        let crate::archive::Opened::Ready(ready) = crate::archive::open(
+            &dir.path().join(crate::archive::FILE_NAME),
+            crate::testing::t0(),
+        )
+        .unwrap() else {
+            panic!("not ready")
+        };
+        let conn = ready.connection();
+        for (number, state, day) in [
+            (1, "filed", "2026-11-01"),
+            (2, "filed", "2026-11-25"),
+            (3, "waiting", "2026-11-26"),
+            (4, "filed", "2026-11-27"),
+        ] {
+            conn.execute(
+                "INSERT INTO documents (sha256, file_type, kind, original_name, size_bytes, source, imported_at, state)
+                 VALUES (?1, 'pdf', 'invoice', ?2, 1, 'dialog', ?3, ?4)",
+                rusqlite::params![format!("{number:064x}"), format!("d{number}.pdf"), day, state],
+            )
+            .unwrap();
+        }
+        let summary = filed_of(conn, "2026-11-20").unwrap();
+        assert_eq!(summary.filed, 3);
+        assert_eq!(
+            summary
+                .recent
+                .iter()
+                .map(|one| one.name.as_str())
+                .collect::<Vec<_>>(),
+            ["d4.pdf", "d2.pdf"]
+        );
+    }
 
     #[test]
     fn nothing_is_queued_into_an_archive_that_is_not_ready() {
@@ -394,7 +492,7 @@ fn checks_of(conn: &rusqlite::Connection, document: i64) -> Result<DocumentCheck
 }
 
 /// The checks of a document for "Warum?" (#16).
-#[tauri::command]
+#[tauri::command(async)]
 #[specta::specta]
 pub fn document_checks(
     archive: State<'_, Arc<Mutex<Opened>>>,
@@ -408,7 +506,7 @@ pub fn document_checks(
 }
 
 /// "Rückgängig": the document that was filed by itself waits for the owner again.
-#[tauri::command]
+#[tauri::command(async)]
 #[specta::specta]
 pub fn undo_filing(
     archive: State<'_, Arc<Mutex<Opened>>>,

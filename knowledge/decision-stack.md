@@ -99,3 +99,9 @@ As soon as the core used a type of the Tauri runtime, the test binary of the lib
 - `ollama-rs` 0.3.6 covers `format`, `keep_alive` and `think`, but only async, so it brings `tokio` into the workers, which are plain threads, and `reqwest` with TLS by default. A thin client on `ureq` 3.5.2 (synchronous, `default-features = false`, only `json`) needs about 150 lines and calls exactly two paths (`/api/chat`, `/api/generate` to unload), plus `/api/ps` for the measurement.
 - The client is built without TLS, so it cannot reach an `https` host. It follows no redirect (`max_redirects(0)`) and uses no proxy (`proxy(None)`), so the only host it reaches is the one in `OLLAMA_HOST`. `0.0.0.0` in `OLLAMA_HOST`, the address Ollama is told to listen on, is reached as `127.0.0.1`.
 - The trait `LocalModel` (`name`, `ask`) stands between the readers and Ollama.
+
+## Commands and the main thread (#60)
+
+**Read:** 2026-11-29 at v2.tauri.app/develop/calling-rust: a command without `async` runs on the main thread unless it is declared `#[tauri::command(async)]`; async commands run as a task of `async_runtime`, and one with a borrowed argument such as `State<'_, T>` must return a `Result`. In `tauri-macros` 2.7.6 a plain `fn` with `(async)` runs in the thread pool ("sync_threadpool").
+
+**Decided:** 2026-11-29. Every command is `async fn` or `#[tauri::command(async)]`, none runs on the main thread, so a command that reads a file, renders a page or waits for the archive never holds the window. The test `commands::tests::no_command_runs_on_the_main_thread` fails on a plain `#[tauri::command]` over a plain `fn`.

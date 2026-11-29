@@ -123,7 +123,7 @@ fn today() -> jiff::civil::Date {
 }
 
 /// The recurring payments, the running first.
-#[tauri::command]
+#[tauri::command(async)]
 #[specta::specta]
 pub fn list_recurring(
     archive: State<'_, Arc<Mutex<Opened>>>,
@@ -139,7 +139,7 @@ pub fn list_recurring(
 
 /// "Ist keine": the owner says a found payment is none. Named by party, direction, rhythm and the
 /// day of its first payment, as `list_recurring` gave them.
-#[tauri::command]
+#[tauri::command(async)]
 #[specta::specta]
 pub fn not_recurring(
     archive: State<'_, Arc<Mutex<Opened>>>,

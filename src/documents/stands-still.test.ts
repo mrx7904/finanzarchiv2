@@ -15,7 +15,7 @@ async function simulateSecond() {
   let requests = 0;
   const ask = (document: number, page: number, width: number) => {
     calls += 1;
-    return new Promise<{ status: "ok"; data: string }>((resolve) => setTimeout(() => resolve({ status: "ok", data: `page ${document}/${page}@${width}` }), ANSWER_MS));
+    return new Promise<{ status: "ok"; data: string }>((resolve) => setTimeout(() => resolve({ status: "ok", data: `data:page ${document}/${page}@${width}` }), ANSWER_MS));
   };
   let shown: string | null = null;
   let asked: number | null = null;
@@ -58,7 +58,7 @@ describe("a page stands still (#55)", () => {
     let calls = 0;
     const ok = () => {
       calls += 1;
-      return Promise.resolve({ status: "ok" as const, data: "page" });
+      return Promise.resolve({ status: "ok" as const, data: "data:page" });
     };
     await Promise.all([loadPage(1, 1, 640, ok), loadPage(1, 1, 640, ok)]);
     expect(calls).toBe(1);
@@ -69,5 +69,15 @@ describe("a page stands still (#55)", () => {
     expect(await loadPage(1, 2, 640, failing)).toBeNull();
     expect(await loadPage(1, 2, 640, failing)).toBeNull();
     expect(calls).toBe(3);
+  });
+});
+
+describe("a page travels as a file (#60)", () => {
+  it("is loaded through the asset protocol unless the core sent it as data", async () => {
+    const { source } = await import("./pageCache");
+    expect(source("data:image/png;base64,AAAA")).toBe("data:image/png;base64,AAAA");
+    (globalThis as { window?: unknown }).window = { __TAURI_INTERNALS__: { convertFileSrc: (path: string, protocol: string) => `${protocol}://localhost/${encodeURIComponent(path)}` } };
+    expect(source("C:/Archiv/Vorschau/abc-1-640.png")).toBe(`asset://localhost/${encodeURIComponent("C:/Archiv/Vorschau/abc-1-640.png")}`);
+    delete (globalThis as { window?: unknown }).window;
   });
 });

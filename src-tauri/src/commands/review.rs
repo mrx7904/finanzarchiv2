@@ -74,12 +74,13 @@ fn with_ready<T>(
 }
 
 /// The groups of "Prüfen" with their counts.
-#[tauri::command]
+#[tauri::command(async)]
 #[specta::specta]
 pub fn review_groups(
     archive: State<'_, Arc<Mutex<Opened>>>,
+    reading: State<'_, super::Reading>,
 ) -> Result<Vec<ReviewGroup>, CommandError> {
-    with_ready(&archive, |conn| {
+    super::read(&reading, &archive, |conn| {
         review::groups(conn)
             .map_err(|_| CommandError::internal())?
             .into_iter()
@@ -106,13 +107,14 @@ fn shown(field: Option<&str>, value: &str) -> String {
 }
 
 /// The questions of a group.
-#[tauri::command]
+#[tauri::command(async)]
 #[specta::specta]
 pub fn review_questions(
     archive: State<'_, Arc<Mutex<Opened>>>,
+    reading: State<'_, super::Reading>,
     key: String,
 ) -> Result<Vec<ReviewQuestion>, CommandError> {
-    with_ready(&archive, |conn| {
+    super::read(&reading, &archive, |conn| {
         let questions = review::questions(conn, &key).map_err(|_| CommandError::internal())?;
         questions
             .into_iter()
@@ -157,7 +159,7 @@ pub fn review_questions(
 }
 
 /// Takes the owner's answer and returns the document's new state, `filed` or `waiting`.
-#[tauri::command]
+#[tauri::command(async)]
 #[specta::specta]
 pub fn answer_question(
     archive: State<'_, Arc<Mutex<Opened>>>,
@@ -191,7 +193,7 @@ pub fn answer_question(
 
 /// "Nein, das ist ein Doppel": deletes the document, its original goes to the `Papierkorb` beside
 /// the archive. The documents that waited as its duplicate are checked again.
-#[tauri::command]
+#[tauri::command(async)]
 #[specta::specta]
 pub fn delete_duplicate(
     archive: State<'_, Arc<Mutex<Opened>>>,

@@ -106,6 +106,8 @@ const STILL = { size: [1600, 900], seconds: 3, most: 2 };
 const SCROLLING = { pages: 32, most: 4 };
 /** The fault the self-test plants for it: a page asked twice at one width. */
 const TWICE = "window.__asked.push(window.__asked.find((key) => key.startsWith(\"6:\")))";
+/** The probe of #60: Dokumente with 5,000 invented rows opens within `openMs` and scrolls without a frame over `frameMs`. */
+const FLUID = { rows: 5000, openMs: 300, frameMs: 50 };
 const FLICKER = `setInterval(() => window.__TAURI_INTERNALS__.invoke("page_image", { document: 2, page: 1, width: 640 }), 50)`;
 
 function browserPath() {
@@ -252,6 +254,49 @@ async function main() {
       if (last !== `${SCROLLING.pages} von ${SCROLLING.pages}`) found.push(`documents 32 pages: the count reads "${last}" at the last page`);
       return found;
     };
+    const fluid = async () => {
+      await open(`mock&rows=${FLUID.rows}&view=start`, [1440, 900], "light", 1500);
+      const opened = await evaluate(`(async () => {
+        const go = [...document.querySelectorAll("button, a")].find((e) => e.textContent.trim() === "Dokumente");
+        const started = performance.now();
+        go?.click();
+        while (!document.querySelector("[data-content] [role=listbox][aria-label=Dokumente] [role=option]") && performance.now() - started < 10000) await new Promise((r) => requestAnimationFrame(r));
+        await new Promise((r) => requestAnimationFrame(r));
+        return Math.round(performance.now() - started);
+      })()`);
+      const frame = await evaluate(`(async () => {
+        const list = document.querySelector("[data-content] [role=option]")?.closest(".overflow-y-auto");
+        if (!list) return -1;
+        let last = performance.now(), worst = 0;
+        for (let step = 0; step < 90; step += 1) {
+          list.scrollTop += 600;
+          await new Promise((r) => requestAnimationFrame(r));
+          const now = performance.now();
+          worst = Math.max(worst, now - last);
+          last = now;
+        }
+        list.scrollTop = list.scrollHeight;
+        await new Promise((r) => setTimeout(r, 200));
+        const end = [...list.querySelectorAll("[role=option]")].at(-1)?.textContent ?? "";
+        return end.includes("5000") ? Math.round(worst) : -1;
+      })()`);
+      // End leads to the last of all rows, not to the last row drawn.
+      const end = await evaluate(`(async () => {
+        const first = document.querySelector("[data-content] [role=listbox][aria-label=Dokumente] [role=option]");
+        first?.click();
+        first?.focus();
+        await new Promise((r) => setTimeout(r, 100));
+        document.activeElement?.dispatchEvent(new KeyboardEvent("keydown", { key: "End", bubbles: true }));
+        await new Promise((r) => setTimeout(r, 400));
+        return document.querySelector("[data-content] [aria-selected=true]")?.textContent ?? "";
+      })()`);
+      if (!String(end).includes("5000")) findings.push(`documents ${FLUID.rows} rows: End chose "${String(end).slice(0, 40)}", not the last row`);
+      console.log(`fluid: Dokumente with ${FLUID.rows} rows opened in ${opened} ms, at most ${FLUID.openMs}, the longest frame while scrolling ${frame} ms, at most ${FLUID.frameMs}`);
+      const found = [];
+      if (opened > FLUID.openMs) found.push(`documents ${FLUID.rows} rows: opened in ${opened} ms, at most ${FLUID.openMs}`);
+      if (typeof frame !== "number" || frame < 0 || frame > FLUID.frameMs) found.push(`documents ${FLUID.rows} rows: a frame of ${frame} ms while scrolling, at most ${FLUID.frameMs}`);
+      return found;
+    };
     const rules = async () => (await page.send("Runtime.evaluate", { expression: RULES, returnByValue: true })).result.value ?? ["the rules did not run"];
 
     if (selfTest) {
@@ -272,6 +317,7 @@ async function main() {
     } else {
       findings.push(...(await still()));
       findings.push(...(await scrolling()));
+      findings.push(...(await fluid()));
       if (process.argv.includes("--still")) {
         // Only the probe of #55, for measuring.
       } else {

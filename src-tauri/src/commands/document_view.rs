@@ -158,7 +158,7 @@ pub fn detail(conn: &rusqlite::Connection, document: i64) -> Result<DocumentDeta
 }
 
 /// The read values of a document and the bookings that paid it.
-#[tauri::command]
+#[tauri::command(async)]
 #[specta::specta]
 pub fn document_detail(
     archive: State<'_, Arc<Mutex<Opened>>>,
@@ -171,7 +171,7 @@ pub fn document_detail(
 
 /// "Löschen …": the document and every row about it go, a statement with its bookings. The file
 /// goes to the Papierkorb of the archive.
-#[tauri::command]
+#[tauri::command(async)]
 #[specta::specta]
 pub fn delete_document(
     archive: State<'_, Arc<Mutex<Opened>>>,
@@ -201,7 +201,7 @@ pub fn delete_document(
 }
 
 /// "Datei im Ordner zeigen": the file manager of the system opens with the file chosen.
-#[tauri::command]
+#[tauri::command(async)]
 #[specta::specta]
 pub fn reveal_document(
     archive: State<'_, Arc<Mutex<Opened>>>,
@@ -235,7 +235,7 @@ pub fn reveal_document(
 }
 
 /// "Braucht keine Rechnung" (`needs` false) and its undoing (`needs` true).
-#[tauri::command]
+#[tauri::command(async)]
 #[specta::specta]
 pub fn set_order_needs_invoice(
     archive: State<'_, Arc<Mutex<Opened>>>,
@@ -266,7 +266,7 @@ pub struct InvoiceCandidate {
 }
 
 /// The invoices no order holds, the likeliest for this order first.
-#[tauri::command]
+#[tauri::command(async)]
 #[specta::specta]
 pub fn order_invoice_candidates(
     archive: State<'_, Arc<Mutex<Opened>>>,
@@ -289,7 +289,7 @@ pub fn order_invoice_candidates(
 }
 
 /// "Rechnung zuordnen …".
-#[tauri::command]
+#[tauri::command(async)]
 #[specta::specta]
 pub fn assign_order_invoice(
     archive: State<'_, Arc<Mutex<Opened>>>,

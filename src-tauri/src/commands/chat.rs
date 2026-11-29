@@ -93,7 +93,7 @@ fn with_ready<T>(
     run(ready)
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 #[specta::specta]
 pub fn list_chats(archive: State<'_, Arc<Mutex<Opened>>>) -> Result<Vec<ChatRow>, CommandError> {
     with_ready(&archive, |ready| {
@@ -111,7 +111,7 @@ pub fn list_chats(archive: State<'_, Arc<Mutex<Opened>>>) -> Result<Vec<ChatRow>
     })
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 #[specta::specta]
 pub fn chat_messages(
     archive: State<'_, Arc<Mutex<Opened>>>,
@@ -127,7 +127,7 @@ pub fn chat_messages(
     })
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 #[specta::specta]
 pub fn delete_chat(archive: State<'_, Arc<Mutex<Opened>>>, chat: u32) -> Result<(), CommandError> {
     with_ready(&archive, |ready| {

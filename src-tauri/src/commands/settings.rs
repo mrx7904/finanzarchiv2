@@ -41,7 +41,7 @@ pub fn reason_of(name: &str) -> &'static str {
     }
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 #[specta::specta]
 pub fn archive_info(archive: State<'_, Arc<Mutex<Opened>>>) -> Result<ArchiveInfo, CommandError> {
     let opened = archive.lock().map_err(|_| CommandError::internal())?;

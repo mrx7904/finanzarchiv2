@@ -59,7 +59,7 @@ fn with_ready<T>(
 }
 
 /// The savings hints the owner did not dismiss.
-#[tauri::command]
+#[tauri::command(async)]
 #[specta::specta]
 pub fn list_hints(archive: State<'_, Arc<Mutex<Opened>>>) -> Result<Vec<HintRow>, CommandError> {
     let today = jiff::tz::Offset::UTC
@@ -75,7 +75,7 @@ pub fn list_hints(archive: State<'_, Arc<Mutex<Opened>>>) -> Result<Vec<HintRow>
 }
 
 /// "Ausblenden": the hint stays away until its numbers change.
-#[tauri::command]
+#[tauri::command(async)]
 #[specta::specta]
 pub fn dismiss_hint(
     archive: State<'_, Arc<Mutex<Opened>>>,

@@ -74,7 +74,7 @@ fn pick(app: &AppHandle, title: &str) -> Option<PathBuf> {
         .and_then(|folder| folder.into_path().ok())
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 #[specta::specta]
 pub fn list_folders(
     archive: State<'_, Arc<Mutex<Opened>>>,
@@ -98,7 +98,7 @@ pub async fn add_folder(
     })
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 #[specta::specta]
 pub fn remove_folder(
     archive: State<'_, Arc<Mutex<Opened>>>,
@@ -128,7 +128,7 @@ pub async fn move_inbox(
 
 /// Opens a watched folder in the file manager of the system. It takes the id, so the window can
 /// open no other path.
-#[tauri::command]
+#[tauri::command(async)]
 #[specta::specta]
 pub fn open_folder(
     archive: State<'_, Arc<Mutex<Opened>>>,
@@ -180,7 +180,7 @@ fn downloads_state_of(archive: &Mutex<Opened>) -> Result<DownloadsState, Command
     })
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 #[specta::specta]
 pub fn downloads_state(
     archive: State<'_, Arc<Mutex<Opened>>>,
@@ -189,7 +189,7 @@ pub fn downloads_state(
 }
 
 /// "Downloads beobachten": on watches the downloads of the system and leaves what lies there.
-#[tauri::command]
+#[tauri::command(async)]
 #[specta::specta]
 pub fn set_downloads(
     app: AppHandle,
@@ -220,7 +220,7 @@ pub fn set_downloads(
 }
 
 /// "Vorhandene prüfen": the files that lay in the downloads are looked at with the same rule.
-#[tauri::command]
+#[tauri::command(async)]
 #[specta::specta]
 pub fn recheck_downloads(
     archive: State<'_, Arc<Mutex<Opened>>>,

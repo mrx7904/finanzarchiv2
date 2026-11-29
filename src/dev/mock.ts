@@ -19,6 +19,8 @@ const documents = [
   { id: 4, name: "Rechnung Stadtwerke Musterstadt 2026-02", kind: "invoice", state: "filed", importedAt: "2026-02-20T10:00:00Z", originalName: "SW-2026-0413.pdf" },
   { id: 5, name: "Gehaltsabrechnung 2026-02", kind: "payslip", state: "open", importedAt: "2026-03-01T07:00:00Z", originalName: "lohn_02.pdf" },
   { id: 6, name: "Jahresauszug Depot 2025", kind: "statement", state: "filed", importedAt: "2026-01-10T09:00:00Z", originalName: "depot_2025.pdf" },
+  // `&rows=5000`: as many invented documents more, for the measurement of #60.
+  ...Array.from({ length: Number(new URLSearchParams(window.location.search).get("rows") ?? 0) }, (_, at) => ({ id: 1000 + at, name: `Rechnung Beispiel Handel ${String(at + 1).padStart(4, "0")}`, kind: "invoice", state: "filed", importedAt: new Date(Date.UTC(2025, 0, 1) - at * 3600000).toISOString(), originalName: `rechnung-${at + 1}.pdf` })),
 ].map((row) => ({ ...row, fileType: "pdf", pages: row.id === 6 ? 32 : row.kind === "statement" ? 3 : 1, textState: "text", nameByOwner: false, arrival: null, paired: null }));
 
 const booking = (id: number, day: string, party: string, purpose: string, amount: string, incoming: boolean) => ({
@@ -53,6 +55,7 @@ const answers: Record<string, (args: Args) => unknown> = {
       : [{ document: 2, key: "check:agree", name: "Quittung Beispiel Markt 2026-03-11", text: "Ist das Brutto 34,12 €?", page: 1, pages: 2, readings: [{ reader: "Code", printed: "34,12", shown: "34,12 €", page: 1, mark: [0.08, 0.46, 0.5, 0.03] }, { reader: "Modell", printed: "34,21", shown: "34,21 €", page: 2, mark: [0.08, 0.2, 0.5, 0.03] }] }],
   intake_overview: () => ({ paused: false, open: 2, running: [{ id: 9, name: "Rechnung_Nov.pdf", stage: "text", error: null }, { id: 10, name: "Scan_0032.pdf", stage: "queued", error: null }], failed: [], addedToday: 3 }),
   list_documents: () => documents,
+  filed_summary: () => ({ filed: documents.filter((row) => row.state === "filed").length, recent: documents.filter((row) => row.state === "filed").slice(0, 2).map((row) => ({ id: row.id, name: row.name })) }),
   page_image: (args) => {
     const row = documents.find((document) => document.id === args?.document);
     return page(`${row?.name ?? "Dokument"} · Seite ${String(args?.page ?? 1)}`, ["Beispiel GmbH · Musterstraße 1 · 12345 Musterstadt", "", "Pos. 1  Gitarrensaiten          10,00 €", "Pos. 2  Versand                 0,00 €", "", "Netto                           100,00 €", "Umsatzsteuer 19 %                19,00 €", "Brutto                          119,00 €"]);

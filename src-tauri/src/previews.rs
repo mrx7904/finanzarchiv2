@@ -26,6 +26,12 @@ pub fn snap_width(width: u32) -> u32 {
         .unwrap_or(WIDTHS[WIDTHS.len() - 1])
 }
 
+/// Where the page at a width is kept in the cache, rendered or not.
+pub fn cached_path(cache: &Path, original: &Path, page: u32, width: u32) -> Option<PathBuf> {
+    let hash = original.file_stem().and_then(|stem| stem.to_str())?;
+    Some(cache.join(format!("{hash}-{page}-{}.png", snap_width(width))))
+}
+
 /// The page as a PNG, from the cache or rendered and then cached.
 pub fn page_png(
     cache: &Path,
@@ -35,12 +41,8 @@ pub fn page_png(
     page: u32,
     width: u32,
 ) -> Result<Vec<u8>, PageError> {
+    let cached = cached_path(cache, original, page, width).ok_or(PageError::Unreadable)?;
     let width = snap_width(width);
-    let hash = original
-        .file_stem()
-        .and_then(|stem| stem.to_str())
-        .ok_or(PageError::Unreadable)?;
-    let cached = cache.join(format!("{hash}-{page}-{width}.png"));
     if let Ok(bytes) = fs::read(&cached) {
         return Ok(bytes);
     }
