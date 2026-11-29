@@ -357,7 +357,8 @@ export function searchEntries({ findings, go, openDocument, openBookings, openBo
   if (Showcase) entries.push({ id: "action:showcase", group: "Aktionen", label: "Gestaltung ansehen", icon: "more", onSelect: () => (window.location.hash = "gestaltung") });
   if (!findings) return entries;
   for (const document of findings.documents) {
-    entries.push({ id: `document:${document.id}`, group: "Dokumente", label: document.name, detail: document.originalName, icon: "document", onSelect: () => openDocument(document.id) });
+    // A document is found by its sender and its number too (#62).
+    entries.push({ id: `document:${document.id}`, group: "Dokumente", label: document.name, detail: document.originalName, keywords: [document.sender, document.number].filter((word): word is string => Boolean(word)), icon: "document", onSelect: () => openDocument(document.id) });
   }
   for (const account of findings.accounts) {
     entries.push({ id: `account:${account.id}`, group: "Konten", label: account.name, icon: "card", onSelect: () => openBookings(account, "") });

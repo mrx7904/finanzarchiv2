@@ -137,7 +137,7 @@ Faults and gaps found when 0.7.0 was read against the requirements, the concept 
 | [#59](059-failures-show.md) | Failures show, and an answer that is overtaken does not count | FA-59 | #46, #48 | built, the owner looks |
 | [#60](060-window-stays-fluid.md) | The window stays fluid while the archive works | FA-60 | #55 | in part: the measurement on the owner's archive and the start time open |
 | [#61](061-correcting-at-the-document.md) | Correcting a value and the kind at the document | FA-61 | #46, #47 | built, the owner looks |
-| [#62](062-finding-documents.md) | Finding a document by what stands in it | FA-62 | #46 | open |
+| [#62](062-finding-documents.md) | Finding a document by what stands in it | FA-62 | #46 | in part: from and to, the quick search by text and the measurement open |
 | [#63](063-open-invoices-and-missing-documents.md) | Invoices open and paid, bookings without a document | FA-63 | #24, #46, #48 | open |
 | [#64](064-filters-of-bookings.md) | The filters of "Umsätze": a month, a range, the direction, an amount | FA-64 | #48 | open |
 | [#65](065-evaluations-complete.md) | "Auswertungen" shows what the core already knows | FA-65 | #38, #39 | open |

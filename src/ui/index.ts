@@ -16,7 +16,7 @@ export { AnimatePresence, MotionRoot, cn, m, quick, spring } from "./motion";
 export { AppShell, BarActions, TopBar } from "./AppShell";
 export { columnStyle, useColumn } from "./Columns";
 export { applySize } from "./size";
-export { SIZES, readFlag, readSize, sizeStep, write as writeLayout, type Size } from "./layout";
+export { SIZES, readChoice, readFlag, readSize, sizeStep, write as writeLayout, type Size } from "./layout";
 export { SidebarRow } from "./Sidebar";
 export { PathNav, collapsePath, type PathItem, type PathSegment } from "./Path";
 export { closeWindow, isWindowMaximized, minimizeWindow, toggleMaximizeWindow, windowSystem, type WindowSystem } from "./window";

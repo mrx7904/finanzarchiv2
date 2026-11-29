@@ -21,6 +21,8 @@ export const commands = {
 	/**  The documents of the archive, newest first. */
 	listDocuments: (options?: InvokeOptions) => typedError<DocumentRow_Serialize[], CommandError>(__TAURI_INVOKE("list_documents", undefined, options)),
 	filedSummary: (since: string, options?: InvokeOptions) => typedError<FiledSummary, CommandError>(__TAURI_INVOKE("filed_summary", { since }, options)),
+	/**  The search of Dokumente: by name, sender, number, amount and the text of the pages. */
+	searchDocuments: (text: string, options?: InvokeOptions) => typedError<SearchHit_Serialize[], CommandError>(__TAURI_INVOKE("search_documents", { text }, options)),
 	/**
 	 *  A page of a document as an image for the window: the path of the cached PNG for the asset protocol, or a data URL
 	 *  when the cache could not be written. The width is rounded up to one of `previews::WIDTHS` (160 to 2560 px).
@@ -628,6 +630,13 @@ export type DocumentRow_Deserialize = {
 	arrival?: string | null,
 	/**  The other document of a pair of an invoice and its PayPal receipt (#32). */
 	paired?: PairedDocument | null,
+	/**  The day of the document, ISO: the date of an invoice or the first of the month of a payslip (#62). */
+	day?: string | null,
+	/**  Its amount in cents, the gross or the netto, for sorting by amount. */
+	cents?: number | null,
+	/**  Who sent it and its number, for the quick search. */
+	sender?: string | null,
+	number?: string | null,
 };
 
 export type DocumentRow_Serialize = {
@@ -650,6 +659,13 @@ export type DocumentRow_Serialize = {
 	arrival: string | null,
 	/**  The other document of a pair of an invoice and its PayPal receipt (#32). */
 	paired: PairedDocument | null,
+	/**  The day of the document, ISO: the date of an invoice or the first of the month of a payslip (#62). */
+	day: string | null,
+	/**  Its amount in cents, the gross or the netto, for sorting by amount. */
+	cents: number | null,
+	/**  Who sent it and its number, for the quick search. */
+	sender: string | null,
+	number: string | null,
 };
 
 /**  A read value: its name, the value as the window shows it, and where it stands. */
@@ -1175,6 +1191,23 @@ export type SalaryYearRow_Serialize = {
 	months: SalaryMonthRow_Serialize[],
 	totals: SalaryAmount[],
 	missing: number,
+};
+
+/**  A document found by the search of Dokumente (#62), with the line of a page that matched. */
+export type SearchHit = SearchHit_Serialize | SearchHit_Deserialize;
+
+/**  A document found by the search of Dokumente (#62), with the line of a page that matched. */
+export type SearchHit_Deserialize = {
+	document: number,
+	page?: number | null,
+	line?: string | null,
+};
+
+/**  A document found by the search of Dokumente (#62), with the line of a page that matched. */
+export type SearchHit_Serialize = {
+	document: number,
+	page: number | null,
+	line: string | null,
 };
 
 export type SnapshotInfo = {

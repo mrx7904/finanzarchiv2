@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { countsLine, downloadsLine, filterRows, formatDay, mailParts, mailboxLine, orderCountsLine, orderState, ordersLine, kindLabel, rowDetail, rowState, textStateLabel, filingLine, stateLabel } from "./describe";
+import { countsLine, dayOf, inPeriod, kindsOf, marked, periodOptions, sortRows, downloadsLine, filterRows, formatDay, mailParts, mailboxLine, orderCountsLine, orderState, ordersLine, kindLabel, rowDetail, rowState, textStateLabel, filingLine, stateLabel } from "./describe";
 
 describe("the list of documents", () => {
   it("names every kind in German", () => {
@@ -107,5 +107,37 @@ describe("a row of Dokumente (#46)", () => {
     expect(orderState({ invoice: null, noInvoice: true }).label).toBe("vollständig");
     expect(orderState({ invoice: null, noInvoice: false })).toEqual({ tone: "danger", label: "fehlt" });
     expect(orderCountsLine([{ invoice: null, noInvoice: false }, { invoice: 1, noInvoice: false }])).toBe("2 Bestellungen · 1 fehlt");
+  });
+});
+
+describe("finding and ordering documents (#62)", () => {
+  const rows = [
+    { name: "Rechnung Beispiel Musik", importedAt: "2026-03-05T08:00:00Z", day: "2026-03-02", cents: 11900, kind: "invoice" },
+    { name: "Quittung Bäckerei", importedAt: "2026-03-09T08:00:00Z", day: null, cents: 320, kind: "receipt" },
+    { name: "Abrechnung", importedAt: "2025-12-01T08:00:00Z", day: "2025-11-01", cents: null, kind: "mystery" },
+  ];
+
+  it("files a document under its own date, else the day it came, by year and month", () => {
+    expect(dayOf(rows[1]!)).toBe("2026-03-09");
+    expect(periodOptions(rows).map((option) => option.label)).toEqual(["2026", "März 2026", "2025", "November 2025"]);
+    expect(rows.filter((row) => inPeriod(row, "2026-03")).length).toBe(2);
+    expect(rows.filter((row) => inPeriod(row, "2025")).length).toBe(1);
+    expect(rows.filter((row) => inPeriod(row, "")).length).toBe(3);
+  });
+
+  it("sorts by the newest, the date of the document, the name and the amount", () => {
+    expect(sortRows(rows, "new").map((row) => row.name)).toEqual(["Quittung Bäckerei", "Rechnung Beispiel Musik", "Abrechnung"]);
+    expect(sortRows(rows, "day").map((row) => row.name)).toEqual(["Quittung Bäckerei", "Rechnung Beispiel Musik", "Abrechnung"]);
+    expect(sortRows(rows, "name").map((row) => row.name)).toEqual(["Abrechnung", "Quittung Bäckerei", "Rechnung Beispiel Musik"]);
+    expect(sortRows(rows, "amount").map((row) => row.name)).toEqual(["Rechnung Beispiel Musik", "Quittung Bäckerei", "Abrechnung"]);
+  });
+
+  it("lists every kind the archive holds, an unknown one as Art offen", () => {
+    expect(kindsOf(rows)).toEqual(["invoice", "receipt", "unknown"]);
+  });
+
+  it("marks the words of the search in the line, umlauts folded", () => {
+    expect(marked("Bäckerei Müller", "muller")).toEqual([{ text: "Bäckerei ", hit: false }, { text: "Müller", hit: true }]);
+    expect(marked("Pos. 1 Gitarrensaiten", "gitarre").filter((part) => part.hit).map((part) => part.text)).toEqual(["Gitarre"]);
   });
 });

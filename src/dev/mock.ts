@@ -56,6 +56,12 @@ const answers: Record<string, (args: Args) => unknown> = {
   intake_overview: () => ({ paused: false, open: 2, running: [{ id: 9, name: "Rechnung_Nov.pdf", stage: "text", error: null }, { id: 10, name: "Scan_0032.pdf", stage: "queued", error: null }], failed: [], addedToday: 3 }),
   list_documents: () => documents,
   reveal_log: () => null,
+  search_documents: (args) => {
+    const text = String(args?.text ?? "").toLowerCase();
+    const named = documents.filter((row) => row.name.toLowerCase().includes(text)).map((row) => ({ document: row.id, page: null, line: null }));
+    const lines = "gitarrensaiten".includes(text) || text.startsWith("gitarre") ? [{ document: 1, page: 1, line: "Pos. 1  Gitarrensaiten          10,00 €" }] : [];
+    return [...named, ...lines.filter((hit) => !named.some((one) => one.document === hit.document))];
+  },
   document_fields: () => [{ field: "sender", name: "Absender" }, { field: "invoice_date", name: "Datum" }, { field: "due_date", name: "Fällig" }, { field: "net", name: "Netto" }, { field: "gross", name: "Brutto" }],
   correct_value: (args) => {
     if (args?.field === "gross" && !/^[0-9.]+(,[0-9]{2})? ?€?$/.test(String(args?.text ?? "").trim())) throw { kind: "refused", message: "„" + String(args?.text) + "“ ist kein Betrag." };
