@@ -7,7 +7,8 @@
  *
  * Steps: relative Markdown links, traceability between spec/requirements.md and issues/,
  * no personal data in a tracked file (FA-03), then cargo fmt, clippy and test in src-tauri/
- * and typecheck, lint and test of the UI (#01), and that every call of a command reads its failure (#59). The
+ * and typecheck, lint and test of the UI (#01), that every call of a command reads its failure (#59) and that the
+ * README names the version and every view (#81). The
  * self-test plants one fault per step.
  * Nothing here needs GitHub Actions.
  */
@@ -209,6 +210,11 @@ const CODE_STEPS = [
     // Every call of a command in the window reads its failure (#59).
     name: "errors", needs: "scripts/check-errors.mjs", cwd: ".", command: "node", args: ["scripts/check-errors.mjs"],
     probe: { file: TS_PROBE, write: 'import { commands } from "./bindings";\n\nexport async function probe(): Promise<number> {\n  const result = await commands.listChats();\n  return result.status === "ok" ? result.data.length : 0;\n}\n' },
+  },
+  {
+    // The README names the version and every view of the sidebar (#81).
+    name: "readme", needs: "scripts/check-readme.mjs", cwd: ".", command: "node", args: ["scripts/check-readme.mjs"],
+    probe: { file: "src/App.tsx", append: '\nexport const probeView = { id: "probe", label: "Probeansicht", icon: "check" };\n' },
   },
   {
     name: "test", needs: "package.json", cwd: ".", command: "npm", args: ["test"],

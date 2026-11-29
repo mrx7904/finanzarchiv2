@@ -76,7 +76,7 @@ The command an AgentOS session must pass before it may end. The backend reads th
 
 Check: `node scripts/check.mjs`
 
-It checks the links of the Markdown files, the traceability between requirements and issues and that no personal data stands in a tracked file, then runs `cargo fmt --check`, `cargo clippy --all-targets -- -D warnings` and `cargo test` in `src-tauri/` and `npm run typecheck`, `npm run lint` and `npm test`, and that every call of a command in the window reads its failure (`scripts/check-errors.mjs`, #59). `node scripts/check.mjs --self-test` proves that each step passes on the clean tree and fails on a planted fault, and gives the tree back as it was. A new step gets its probe in `CODE_STEPS` in the same change.
+It checks the links of the Markdown files, the traceability between requirements and issues and that no personal data stands in a tracked file, then runs `cargo fmt --check`, `cargo clippy --all-targets -- -D warnings` and `cargo test` in `src-tauri/` and `npm run typecheck`, `npm run lint` and `npm test`, and that every call of a command in the window reads its failure (`scripts/check-errors.mjs`, #59), and that "Stand" of `README.md` names the version and every view of the sidebar (`scripts/check-readme.mjs`, #81). `node scripts/check.mjs --self-test` proves that each step passes on the clean tree and fails on a planted fault, and gives the tree back as it was. A new step gets its probe in `CODE_STEPS` in the same change.
 
 Prerequisites of a machine: Node 24 or newer, Rust through rustup (the toolchain of `rust-toolchain.toml` installs itself), on Windows the workload "Desktop development with C++" of Visual Studio, on macOS the Xcode command line tools (`decision-stack.md`, "The shell of #01").
 

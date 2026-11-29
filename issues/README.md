@@ -169,7 +169,7 @@ Faults and gaps found when 0.7.0 was built, started and read on the Mac, against
 | [#78](078-folders-take-what-the-archive-reads.md) | A watched folder gives only what the archive reads | FA-78 | #27 | open |
 | [#79](079-permissions-of-macos.md) | The permissions of macOS, and a signature that stays | FA-79 | #08 | open, needs the owner's word |
 | [#80](080-quick-search-asks-the-core.md) | The quick search asks the core | FA-80 | #58, #62 | open |
-| [#81](081-readme-says-what-the-app-can.md) | The README says what the app can do | FA-81 | none | open |
+| [#81](081-readme-says-what-the-app-can.md) | The README says what the app can do | FA-81 | none | done |
 | [#82](082-mac-release-reads-pdfs.md) | The release of the Mac reads PDFs | FA-82 | #06, #08 | open |
 | [#83](083-check-holds-on-the-mac.md) | The check holds on the Mac | FA-83 | #27 | open |
 
