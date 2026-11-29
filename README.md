@@ -6,7 +6,15 @@ Finanzarchiv 2.0 ist der Neuanfang von Finanzarchiv 1.0 (Electron) auf Basis von
 
 ## Stand
 
-Erste Stufe „Fundament“ in Arbeit. Die App öffnet ihr Fenster unter Windows, der Mac steht noch aus. Die obere Leiste der App ist zugleich die Titelleiste des Fensters, mit dem Pfad der Seite (jede frühere Seite führt per Klick zurück), Knöpfen und unter Windows Minimieren, Maximieren und Schließen. Dateien und Ordner kommen per Dialog oder durch Ziehen ins Fenster in den „Eingang“, eine Warteschlange, die einen Absturz oder Neustart übersteht. Die Originale liegen unverändert im Archiv, beschädigte oder passwortgeschützte PDFs werden mit Grund abgelehnt. Die Gestaltung ist gewählt: „Graphit“, ruhig und ohne Farbakzent, gleich auf Windows und Mac. Im Entwicklungsbuild zeigt „Gestaltung ansehen“ alle Bausteine in Hell und Dunkel. Lesen und Prüfen folgen in Stufe 2:
+Version 0.7.0, gebaut und getestet unter Windows, der Mac steht noch aus. Die Stufen 1 bis 5 des Konzepts sind gebaut:
+
+- **Fundament.** Dateien und Ordner kommen per Dialog oder durch Ziehen ins Fenster in den „Eingang“, eine Warteschlange, die einen Absturz übersteht. Die Originale liegen unverändert im Archiv.
+- **Lesen und Prüfen.** Feste Leser und ein lokales Modell lesen die Werte, der Code prüft sie, Eindeutiges wird von selbst abgelegt, der Rest wartet in „Prüfen“ als Frage mit der markierten Stelle auf der richtigen Seite.
+- **Geld.** Konten, Kontoauszüge als PDF und CSV, Buchungen, Verknüpfungen mit Belegen, Umbuchungen, Kategorien je Partner.
+- **Von selbst.** Überwachte Ordner, der Download-Ordner, Gmail nur lesend, PayPal und Amazon.
+- **Verstehen.** Start mit den nächsten Schritten, Auswertungen, Spartipps, Steuern und der Chat über das Archiv.
+
+Ein Dokument liest sich wie in einem PDF-Leser: die Seiten stehen untereinander und laufen mit dem Mausrad, bei „Ganze Seite“ blättert eine Raste eine Seite um, Strg mit dem Mausrad zoomt an der Stelle des Zeigers, und eine vergrößerte Seite lässt sich mit gedrückter Maustaste verschieben. Was nach dem ersten Blick auf 0.7.0 noch fehlt oder klemmt, steht im Block „After the first look“ der Issues.
 
 - Konzept: [`spec/concept.md`](spec/concept.md)
 - Anforderungen: [`spec/requirements.md`](spec/requirements.md)

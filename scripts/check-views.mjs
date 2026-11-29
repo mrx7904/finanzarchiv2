@@ -7,7 +7,7 @@
 //
 //   npm run check:views
 //   npm run check:views -- --self-test
-//   npm run check:views -- --still        only the probe of #55
+//   npm run check:views -- --still        only the probes of #55 and #56
 import { spawn } from "node:child_process";
 import { existsSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -102,6 +102,10 @@ const PLANTS = {
  */
 const STILL = { size: [1600, 900], seconds: 3, most: 2 };
 /** The fault the self-test plants for the probe: a page that asks every 50 ms. */
+/** The probe of #56: a document of 32 pages at 100 %, the pages asked after opening and while scrolling to the last. */
+const SCROLLING = { pages: 32, most: 4 };
+/** The fault the self-test plants for it: a page asked twice at one width. */
+const TWICE = "window.__asked.push(window.__asked.find((key) => key.startsWith(\"6:\")))";
 const FLICKER = `setInterval(() => window.__TAURI_INTERNALS__.invoke("page_image", { document: 2, page: 1, width: 640 }), 50)`;
 
 function browserPath() {
@@ -227,6 +231,27 @@ async function main() {
       if (!(await evaluate(`[...document.querySelectorAll("[data-content] span")].some((e) => e.textContent === "Keine Vorschau" && e.getBoundingClientRect().width > 40)`))) found.push("view=documents nopage: no \"Keine Vorschau\" for a page that cannot be rendered");
       return found;
     };
+    const scrolling = async (plant) => {
+      await open("mock&view=documents", STILL.size, "light");
+      await evaluate(`[...document.querySelectorAll("[role=option]")].find((e) => e.textContent.includes("Jahresauszug"))?.click()`);
+      await sleep(400);
+      await evaluate("window.__asked.length = 0");
+      for (let step = 0; step < 3; step += 1) {
+        await evaluate(click("Größer"));
+        await sleep(300);
+      }
+      await sleep(600);
+      const opened = await evaluate("window.__asked.filter((key) => key.startsWith(\"6:\")).length");
+      const last = await evaluate(`(async () => { const view = document.querySelector("[data-pages]"); for (let top = 0; top <= view.scrollHeight; top += 300) { view.scrollTop = top; await new Promise((r) => setTimeout(r, 40)); } await new Promise((r) => setTimeout(r, 400)); return [...document.querySelectorAll("span")].find((e) => e.textContent.trim().endsWith(" von ${SCROLLING.pages}"))?.textContent.trim(); })()`);
+      if (plant) await evaluate(plant);
+      const twice = await evaluate("window.__asked.filter((key, at, all) => key.startsWith(\"6:\") && all.indexOf(key) !== at).length");
+      console.log(`scrolling: ${opened} page(s) asked after opening at 100 %, at most ${SCROLLING.most}, ${twice} asked twice, the count at the end "${last}"`);
+      const found = [];
+      if (opened > SCROLLING.most) found.push(`documents 32 pages: ${opened} pages asked after opening, at most ${SCROLLING.most}`);
+      if (twice > 0) found.push(`documents 32 pages: ${twice} pages asked twice at one width while scrolling`);
+      if (last !== `${SCROLLING.pages} von ${SCROLLING.pages}`) found.push(`documents 32 pages: the count reads "${last}" at the last page`);
+      return found;
+    };
     const rules = async () => (await page.send("Runtime.evaluate", { expression: RULES, returnByValue: true })).result.value ?? ["the rules did not run"];
 
     if (selfTest) {
@@ -241,8 +266,12 @@ async function main() {
       const found = await still(FLICKER);
       console.log(`${found.length > 0 ? "ok  " : "FAIL"} still${found.length > 0 ? `: ${found[0]}` : " was not found"}`);
       if (found.length === 0) findings.push("still");
+      const scrolled = await scrolling(TWICE);
+      console.log(`${scrolled.length > 0 ? "ok  " : "FAIL"} scrolling${scrolled.length > 0 ? `: ${scrolled[0]}` : " was not found"}`);
+      if (scrolled.length === 0) findings.push("scrolling");
     } else {
       findings.push(...(await still()));
+      findings.push(...(await scrolling()));
       if (process.argv.includes("--still")) {
         // Only the probe of #55, for measuring.
       } else {
