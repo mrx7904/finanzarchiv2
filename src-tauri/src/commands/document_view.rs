@@ -214,6 +214,23 @@ pub fn reveal_document(
             .map(|(path, _)| path)
             .ok_or_else(CommandError::not_found)
     })?;
+    show_in_folder(&path)
+}
+
+/// "Protokoll im Ordner zeigen" of Einstellungen › Archiv (#70): the log of the core, chosen in its folder.
+#[tauri::command(async)]
+#[specta::specta]
+pub fn reveal_log() -> Result<(), CommandError> {
+    let path = crate::log::file().ok_or_else(CommandError::not_found)?;
+    if !path.exists() {
+        // An empty log is a good sign; the folder opens with nothing chosen.
+        return show_in_folder(path.parent().unwrap_or(&path));
+    }
+    show_in_folder(&path)
+}
+
+/// The file manager of the system with `path` chosen.
+fn show_in_folder(path: &std::path::Path) -> Result<(), CommandError> {
     let mut command = match std::env::consts::OS {
         "windows" => {
             let mut command = std::process::Command::new("explorer");
@@ -222,12 +239,12 @@ pub fn reveal_document(
         }
         "macos" => {
             let mut command = std::process::Command::new("open");
-            command.arg("-R").arg(&path);
+            command.arg("-R").arg(path);
             command
         }
         _ => {
             let mut command = std::process::Command::new("xdg-open");
-            command.arg(path.parent().unwrap_or(&path));
+            command.arg(path.parent().unwrap_or(path));
             command
         }
     };

@@ -18,6 +18,9 @@
 //! `--reader commands --archive <copy> [--files <folder of PDFs> --count 200]` times the commands the views call at
 //! start on the reading connection, and with `--files` the longest wait for the lock while that many copies are imported.
 
+// An example speaks on the console, the app does not (#70).
+#![allow(clippy::print_stdout, clippy::print_stderr)]
+
 use std::collections::BTreeMap;
 use std::fs;
 use std::path::{Path, PathBuf};

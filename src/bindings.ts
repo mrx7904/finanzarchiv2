@@ -103,6 +103,8 @@ export const commands = {
 	deleteDocument: (document: number, options?: InvokeOptions) => typedError<null, CommandError>(__TAURI_INVOKE("delete_document", { document }, options)),
 	/**  "Datei im Ordner zeigen": the file manager of the system opens with the file chosen. */
 	revealDocument: (document: number, options?: InvokeOptions) => typedError<null, CommandError>(__TAURI_INVOKE("reveal_document", { document }, options)),
+	/**  "Protokoll im Ordner zeigen" of Einstellungen › Archiv (#70): the log of the core, chosen in its folder. */
+	revealLog: (options?: InvokeOptions) => typedError<null, CommandError>(__TAURI_INVOKE("reveal_log", undefined, options)),
 	/**  "Braucht keine Rechnung" (`needs` false) and its undoing (`needs` true). */
 	setOrderNeedsInvoice: (order: number, needs: boolean, options?: InvokeOptions) => typedError<null, CommandError>(__TAURI_INVOKE("set_order_needs_invoice", { order, needs }, options)),
 	/**  The invoices no order holds, the likeliest for this order first. */

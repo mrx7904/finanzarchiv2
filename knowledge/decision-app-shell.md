@@ -71,3 +71,9 @@ The capability of the main window granted `core:event:allow-listen` and `core:ev
 **Read:** 2026-11-29 at v2.tauri.app/reference/javascript/api/namespacecore (`convertFileSrc`) and v2.tauri.app/security/csp: the asset protocol must be enabled, a file must lie inside its scope, and the CSP must allow `asset:` and `http://asset.localhost`.
 
 **Decided:** 2026-11-29. The feature `protocol-asset` of `tauri` is on, `app.security.assetProtocol` is enabled with an empty scope, and the setup allows the one folder `Vorschau` beside the archive at run time (`asset_protocol_scope().allow_directory`, not recursive). No capability is needed for it, the CSP already allowed `asset:` and `http://asset.localhost` for images. `page_image` answers with the path of the cached PNG, the window loads it with `convertFileSrc`, so a page no longer travels as base64 inside JSON. A page whose cache could not be written still comes as a data URL.
+
+## One instance (#70)
+
+**Read:** 2026-11-29 at v2.tauri.app/plugin/single-instance: the plugin must be the first one registered, it has no JavaScript API and needs no capability; its callback gets the arguments of the new start and its working folder. crates.io: `tauri-plugin-single-instance` 2.5.5 of 2026-10-28, the newest stable 2.x.
+
+**Decided:** 2026-11-29. `tauri-plugin-single-instance` `=2.5.5`, for the desktop targets only, registered first. A second start brings the window of the first forward (unminimize, show, focus) and ends; every argument that is a file, the program itself left out (`handed_files`), goes into the intake of the first, as a drop does. Whether a file dropped on the icon arrives as an argument on Windows and on the Mac is UNVERIFIED until it is seen in the installed app.

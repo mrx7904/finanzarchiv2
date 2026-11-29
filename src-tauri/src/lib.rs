@@ -15,6 +15,7 @@ pub mod hints;
 pub mod intake;
 pub mod kinds;
 pub mod links;
+pub mod log;
 pub mod mail;
 pub mod money;
 pub mod moves;
@@ -49,15 +50,33 @@ use intake::Intake;
 pub fn run() -> ExitCode {
     let commands = commands::builder();
     let result = tauri::Builder::default()
+        // First of all plugins, as its documentation asks (v2.tauri.app/plugin/single-instance, read 2026-11-29).
+        .plugin(tauri_plugin_single_instance::init(|app, args, _cwd| {
+            if let Some(window) = app.get_webview_window("main") {
+                let _ = window.unminimize();
+                let _ = window.show();
+                let _ = window.set_focus();
+            }
+            let files = handed_files(&args, std::env::current_exe().ok().as_deref());
+            if !files.is_empty()
+                && let Some(intake) = app.try_state::<Arc<Intake>>()
+            {
+                commands::documents::enqueue_dropped(&intake, &files);
+            }
+        }))
         .plugin(tauri_plugin_dialog::init())
         .invoke_handler(commands.invoke_handler())
         .setup(move |app| {
             commands.mount_events(app);
             let pdfium = pdf::init(&pdfium_folders(app.handle())).ok();
             if pdfium.is_none() {
-                eprintln!("PDFium fehlt, PDFs werden nicht angenommen");
+                log::problem("PDFium fehlt, PDFs werden nicht angenommen");
             }
-            let path = app.path().app_data_dir()?.join(archive::FILE_NAME);
+            let folder = app.path().app_data_dir()?;
+            // The log beside the archive, before anything can fail (#70).
+            log::to_file(&folder);
+            log::on_panic();
+            let path = folder.join(archive::FILE_NAME);
             let opened = archive::open(&path, jiff::Timestamp::now())?;
             // The window may load the cached pages and nothing else of the disk (#60).
             if app
@@ -65,53 +84,55 @@ pub fn run() -> ExitCode {
                 .allow_directory(previews::folder_of(&path), false)
                 .is_err()
             {
-                eprintln!("Der Ordner der Vorschau ließ sich nicht freigeben");
+                log::problem("Der Ordner der Vorschau ließ sich nicht freigeben");
             }
             let (workers, model) = match &opened {
                 archive::Opened::Ready(ready) => {
                     if documents::classify_missing(ready.connection()).is_err() {
-                        eprintln!("Die Art älterer Dokumente ließ sich nicht bestimmen");
+                        log::problem("Die Art älterer Dokumente ließ sich nicht bestimmen");
                     }
                     if let Some(pdfium) = pdfium {
                         let root = documents::archive_root(ready.path());
                         if readers::e_invoice::extract_missing(ready.connection(), &root, pdfium)
                             .is_err()
                         {
-                            eprintln!("E-Rechnungen älterer Dokumente ließen sich nicht suchen");
+                            log::problem("E-Rechnungen älterer Dokumente ließen sich nicht suchen");
                         }
                     }
                     if readers::read_outdated(ready.connection(), jiff::Timestamp::now()).is_err() {
-                        eprintln!("Ältere Dokumente ließen sich nicht neu lesen");
+                        log::problem("Ältere Dokumente ließen sich nicht neu lesen");
                     }
                     if checks::supersede_statement_rule(ready.connection(), jiff::Timestamp::now())
                         .is_err()
                     {
-                        eprintln!("Die Kontoauszüge ließen sich nicht neu prüfen");
+                        log::problem("Die Kontoauszüge ließen sich nicht neu prüfen");
                     }
                     let root = documents::archive_root(ready.path());
                     if checks::requeue_unchecked(ready.connection(), &root, jiff::Timestamp::now())
                         .is_err()
                     {
-                        eprintln!("Ungeprüfte Dokumente ließen sich nicht in den Eingang legen");
+                        log::problem("Ungeprüfte Dokumente ließen sich nicht in den Eingang legen");
                     }
                     // #31: mails taken as a PDF are taken again as their text, files of mails get
                     // the kind of their mail where code could not tell.
                     if mail::reader::replace_mail_pdfs(ready.connection(), &root).is_err() {
-                        eprintln!("Die PDFs von Mails ließen sich nicht ersetzen");
+                        log::problem("Die PDFs von Mails ließen sich nicht ersetzen");
                     }
                     if mail::reader::apply_hints(ready.connection(), jiff::Timestamp::now())
                         .is_err()
                     {
-                        eprintln!("Dokumente aus Mails ließen sich nicht neu einordnen");
+                        log::problem("Dokumente aus Mails ließen sich nicht neu einordnen");
                     }
                     if checks::recheck_missing_tax(ready.connection(), jiff::Timestamp::now())
                         .is_err()
                     {
-                        eprintln!("Wartende Belege ließen sich nicht neu prüfen");
+                        log::problem("Wartende Belege ließen sich nicht neu prüfen");
                     }
                     // #43: a booking of PayPal and the like belongs to its payee.
                     if parties::payees(ready.connection(), jiff::Timestamp::now()).is_err() {
-                        eprintln!("Die Empfänger von PayPal-Buchungen ließen sich nicht zuordnen");
+                        log::problem(
+                            "Die Empfänger von PayPal-Buchungen ließen sich nicht zuordnen",
+                        );
                     }
                     // #32: two mails of one PayPal payment are one, a PayPal mail finds its seller's
                     // invoice, an invoice its order.
@@ -121,7 +142,7 @@ pub fn run() -> ExitCode {
                         || payments::pair(ready.connection(), jiff::Timestamp::now()).is_err()
                         || orders::match_invoices(ready.connection()).is_err()
                     {
-                        eprintln!("PayPal und Bestellungen ließen sich nicht abgleichen");
+                        log::problem("PayPal und Bestellungen ließen sich nicht abgleichen");
                     }
                     (
                         intake::jobs::workers(ready.connection()),
@@ -141,7 +162,7 @@ pub fn run() -> ExitCode {
             );
             match ollama::Ollama::from_env(&model) {
                 Ok(ollama) => intake.set_model(Arc::new(ollama)),
-                Err(error) => eprintln!("{error}"),
+                Err(_) => log::problem("Das lokale Modell ließ sich nicht einrichten"),
             }
             if workers > 0 {
                 intake.start(workers, pdfium);
@@ -153,7 +174,7 @@ pub fn run() -> ExitCode {
                 && folders::ensure_inbox(ready.connection(), &documents_dir, jiff::Timestamp::now())
                     .is_err()
             {
-                eprintln!("Der Eingangsordner ließ sich nicht anlegen");
+                log::problem("Der Eingangsordner ließ sich nicht anlegen");
             }
             let watcher = folders::Watcher::new(
                 Arc::clone(&archive),
@@ -206,8 +227,13 @@ pub fn run() -> ExitCode {
     match result {
         Ok(()) => ExitCode::SUCCESS,
         Err(error) => {
-            // Only the kind of the failure, never a value of the archive (knowledge/conventions.md).
-            eprintln!("Finanzarchiv konnte nicht starten: {error}");
+            // Only the kind of the failure, never a value of the archive (knowledge/conventions.md). Without a window
+            // the log may not be set yet, so the line goes to the console too.
+            log::problem("Finanzarchiv konnte nicht starten");
+            #[allow(clippy::print_stderr)]
+            {
+                eprintln!("Finanzarchiv konnte nicht starten: {error}");
+            }
             ExitCode::FAILURE
         }
     }
@@ -215,6 +241,23 @@ pub fn run() -> ExitCode {
 
 /// The library ships as a resource of the app. A debug build also finds it where
 /// `scripts/fetch-pdfium.mjs` unpacked it.
+/// The files a second start was handed, such as files dropped on the icon of the app: every argument that is a file,
+/// the program itself left out.
+pub fn handed_files(args: &[String], program: Option<&std::path::Path>) -> Vec<PathBuf> {
+    args.iter()
+        .map(PathBuf::from)
+        .filter(|path| path.is_file())
+        .filter(|path| program.is_none_or(|program| !same_file(path, program)))
+        .collect()
+}
+
+fn same_file(one: &std::path::Path, other: &std::path::Path) -> bool {
+    match (one.canonicalize(), other.canonicalize()) {
+        (Ok(one), Ok(other)) => one == other,
+        _ => one == other,
+    }
+}
+
 fn pdfium_folders(app: &tauri::AppHandle) -> Vec<PathBuf> {
     let bundled = app
         .path()
@@ -227,4 +270,31 @@ fn pdfium_folders(app: &tauri::AppHandle) -> Vec<PathBuf> {
         &PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("pdfium"),
     )));
     bundled.collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_second_start_hands_over_its_files_and_not_the_program_or_a_flag() {
+        let dir = tempfile::tempdir().unwrap();
+        let program = dir.path().join("finanzarchiv2.exe");
+        let invoice = dir.path().join("rechnung.pdf");
+        std::fs::write(&program, b"x").unwrap();
+        std::fs::write(&invoice, b"%PDF").unwrap();
+        let args = [
+            program.display().to_string(),
+            "--flag".to_owned(),
+            invoice.display().to_string(),
+            dir.path().join("fehlt.pdf").display().to_string(),
+            dir.path().display().to_string(),
+        ];
+        assert_eq!(handed_files(&args, Some(&program)), [invoice]);
+        assert_eq!(
+            handed_files(&args, None).len(),
+            2,
+            "without the program known it counts as a file"
+        );
+    }
 }

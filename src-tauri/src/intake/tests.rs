@@ -453,6 +453,59 @@ fn several_workers_drain_the_queue_and_report_each_change() {
     }
 }
 
+/// The name of a file whose job panics in the test of #70.
+pub(super) const PANICS: &str = "panik-im-test.png";
+
+#[test]
+fn a_job_that_panics_fails_and_the_queue_goes_on_with_the_rest_once_each() {
+    let dir = tempfile::tempdir().unwrap();
+    let archive = Arc::new(open(&dir.path().join(archive::FILE_NAME)));
+    let intake = Intake::new(Arc::clone(&archive), Box::new(|| {}));
+    let source = tempfile::tempdir().unwrap();
+    let mut paths = files(source.path(), 6);
+    let broken = source.path().join(PANICS);
+    let mut png = testing::PNG.to_vec();
+    png.extend_from_slice(b"bricht ab");
+    std::fs::write(&broken, png).unwrap();
+    paths.insert(3, broken);
+    intake.start(1, Some(testing::pdfium()));
+    assert_eq!(intake.enqueue(&paths, Source::Dialog).unwrap(), 7);
+    let deadline = Instant::now() + Duration::from_secs(60);
+    while count(
+        &archive,
+        "SELECT count(*) FROM intake_jobs WHERE stage IN ('filed', 'waiting', 'failed')",
+    ) < 7
+    {
+        assert!(
+            Instant::now() < deadline,
+            "the queue stopped after the panic"
+        );
+        std::thread::sleep(Duration::from_millis(20));
+    }
+    assert_eq!(
+        count(&archive, "SELECT count(*) FROM documents"),
+        6,
+        "the rest, once each"
+    );
+    assert_eq!(
+        count(
+            &archive,
+            "SELECT count(*) FROM intake_jobs WHERE stage = 'failed'"
+        ),
+        1
+    );
+    let reason: String = with_ready(&archive, |conn| {
+        conn.query_row(
+            "SELECT error FROM intake_jobs WHERE stage = 'failed'",
+            [],
+            |row| row.get(0),
+        )
+        .unwrap()
+    });
+    assert_eq!(reason, BROKEN);
+    assert!(!archive.is_poisoned());
+}
+
 const CHILD_ARCHIVE: &str = "FINANZARCHIV2_KILL_TEST_ARCHIVE";
 
 /// The worker process of `the_process_killed_at_random_moments_loses_nothing`. It does nothing
