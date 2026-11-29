@@ -58,6 +58,11 @@ pub fn process(
     if job.name == tests::PANICS {
         panic!("a step that breaks, for the test of #70");
     }
+    #[cfg(test)]
+    if job.name == tests::PANICS_LOCKED {
+        let _held = crate::archive::lock(archive);
+        panic!("a step that breaks while it holds the archive, for the test of #77");
+    }
     let mut stage = job.stage;
     while !stage.is_final() && !paused.load(Ordering::SeqCst) {
         stage = match stage {
@@ -92,7 +97,7 @@ fn store(
     if kill(Point::Prepared) {
         return Err(Stopped::Killed);
     }
-    let guard = archive.lock().map_err(|_| Stopped::Database)?;
+    let guard = crate::archive::lock(archive);
     let Opened::Ready(ready) = &*guard else {
         return Err(Stopped::NotReady);
     };
@@ -129,7 +134,7 @@ fn read_text(
     kill: &mut dyn FnMut(Point) -> bool,
 ) -> Result<Stage, Stopped> {
     let located = {
-        let guard = archive.lock().map_err(|_| Stopped::Database)?;
+        let guard = crate::archive::lock(archive);
         let Opened::Ready(ready) = &*guard else {
             return Err(Stopped::NotReady);
         };
@@ -186,7 +191,7 @@ fn read_text(
     if kill(Point::Prepared) {
         return Err(Stopped::Killed);
     }
-    let guard = archive.lock().map_err(|_| Stopped::Database)?;
+    let guard = crate::archive::lock(archive);
     let Opened::Ready(ready) = &*guard else {
         return Err(Stopped::NotReady);
     };
@@ -218,7 +223,7 @@ fn classify(
     kill: &mut dyn FnMut(Point) -> bool,
 ) -> Result<Stage, Stopped> {
     {
-        let guard = archive.lock().map_err(|_| Stopped::Database)?;
+        let guard = crate::archive::lock(archive);
         let Opened::Ready(ready) = &*guard else {
             return Err(Stopped::NotReady);
         };
@@ -291,7 +296,7 @@ fn read_values(
     kill: &mut dyn FnMut(Point) -> bool,
 ) -> Result<Stage, Stopped> {
     {
-        let guard = archive.lock().map_err(|_| Stopped::Database)?;
+        let guard = crate::archive::lock(archive);
         let Opened::Ready(ready) = &*guard else {
             return Err(Stopped::NotReady);
         };
@@ -329,7 +334,7 @@ fn advance(
 ) -> Result<Stage, Stopped> {
     let next = stage.next();
     {
-        let guard = archive.lock().map_err(|_| Stopped::Database)?;
+        let guard = crate::archive::lock(archive);
         let Opened::Ready(ready) = &*guard else {
             return Err(Stopped::NotReady);
         };
@@ -400,7 +405,7 @@ fn read_by_model(
     kill: &mut dyn FnMut(Point) -> bool,
 ) -> Result<Stage, Stopped> {
     let asked = {
-        let guard = archive.lock().map_err(|_| Stopped::Database)?;
+        let guard = crate::archive::lock(archive);
         let Opened::Ready(ready) = &*guard else {
             return Err(Stopped::NotReady);
         };
@@ -468,7 +473,7 @@ fn read_by_model(
     if kill(Point::Prepared) {
         return Err(Stopped::Killed);
     }
-    let guard = archive.lock().map_err(|_| Stopped::Database)?;
+    let guard = crate::archive::lock(archive);
     let Opened::Ready(ready) = &*guard else {
         return Err(Stopped::NotReady);
     };
@@ -506,7 +511,7 @@ fn check(
     kill: &mut dyn FnMut(Point) -> bool,
 ) -> Result<Stage, Stopped> {
     let next = {
-        let guard = archive.lock().map_err(|_| Stopped::Database)?;
+        let guard = crate::archive::lock(archive);
         let Opened::Ready(ready) = &*guard else {
             return Err(Stopped::NotReady);
         };
@@ -541,7 +546,7 @@ fn check(
 
 /// Holds the job in the stage `model` with the German reason the model gave none.
 fn hold_for_model(archive: &Mutex<Opened>, job: &Job, reason: &str) -> Result<Stage, Stopped> {
-    let guard = archive.lock().map_err(|_| Stopped::Database)?;
+    let guard = crate::archive::lock(archive);
     let Opened::Ready(ready) = &*guard else {
         return Err(Stopped::NotReady);
     };
@@ -564,7 +569,14 @@ pub struct Intake {
     on_change: Box<dyn Fn() + Send + Sync>,
     model: OnceLock<Arc<dyn LocalModel>>,
     model_rests_until: Mutex<Option<Instant>>,
+    /// How long a worker rests after the archive refused a write, so a full disk does not make it spin (#77).
+    rest: Mutex<Duration>,
+    /// How often a worker took a job, for the test of the rest.
+    attempts: std::sync::atomic::AtomicUsize,
 }
+
+/// The rest after a refused write.
+pub const DATABASE_REST: Duration = Duration::from_secs(10);
 
 #[derive(Debug, thiserror::Error)]
 #[error("Eingang: Datenbank")]
@@ -580,7 +592,39 @@ impl Intake {
             on_change,
             model: OnceLock::new(),
             model_rests_until: Mutex::new(None),
+            rest: Mutex::new(DATABASE_REST),
+            attempts: std::sync::atomic::AtomicUsize::new(0),
         })
+    }
+
+    /// For the tests: a shorter rest after a refused write.
+    pub fn set_rest(&self, rest: Duration) {
+        if let Ok(mut set) = self.rest.lock() {
+            *set = rest;
+        }
+    }
+
+    /// How often a worker took a job.
+    pub fn attempts(&self) -> usize {
+        self.attempts.load(Ordering::SeqCst)
+    }
+
+    /// The end of the app (#77): no worker takes a new job, the step that runs ends or stops at its stage, waited for at
+    /// most `wait`. Returns whether every worker was free in time.
+    pub fn end(&self, wait: Duration) -> bool {
+        self.paused.store(true, Ordering::SeqCst);
+        let deadline = Instant::now() + wait;
+        while Instant::now() < deadline {
+            if self
+                .claimed
+                .lock()
+                .map_or(true, |claimed| claimed.is_empty())
+            {
+                return true;
+            }
+            std::thread::sleep(Duration::from_millis(20));
+        }
+        false
     }
 
     /// The local model, when one was set.
@@ -621,7 +665,7 @@ impl Intake {
 
     pub fn enqueue(&self, paths: &[PathBuf], source: Source) -> Result<u32, IntakeError> {
         let count = {
-            let guard = self.archive.lock().map_err(|_| IntakeError)?;
+            let guard = crate::archive::lock(&self.archive);
             let Opened::Ready(ready) = &*guard else {
                 return Err(IntakeError);
             };
@@ -648,6 +692,7 @@ impl Intake {
             match self.claim() {
                 Some(job) if !self.is_paused() => {
                     // A stop for the database or a closed archive leaves the job where it was.
+                    self.attempts.fetch_add(1, Ordering::SeqCst);
                     let model = self.model.get().map(|model| model.as_ref());
                     // A panic of one job ends that job, not the worker (#70): it is logged by the hook of the
                     // panic, the job fails, the lock it may have poisoned is cleared, and the queue goes on.
@@ -670,11 +715,17 @@ impl Intake {
                     if ended == Ok(Stage::Model) {
                         self.rest_model();
                     }
+                    let refused = ended == Err(Stopped::Database);
                     if let Ok(mut claimed) = self.claimed.lock() {
                         claimed.remove(&job.id);
                     }
                     self.snapshot_when_done();
                     (self.on_change)();
+                    if refused {
+                        crate::log::problem("Der Eingang konnte nicht schreiben und ruht");
+                        let rest = self.rest.lock().map_or(DATABASE_REST, |rest| *rest);
+                        std::thread::sleep(rest);
+                    }
                 }
                 claimed => {
                     if let (Some(job), Ok(mut set)) = (claimed, self.claimed.lock()) {
@@ -724,7 +775,7 @@ impl Intake {
     /// The oldest open job no other worker holds.
     fn claim(&self) -> Option<Job> {
         let open = {
-            let guard = self.archive.lock().ok()?;
+            let guard = crate::archive::lock(&self.archive);
             let Opened::Ready(ready) = &*guard else {
                 return None;
             };

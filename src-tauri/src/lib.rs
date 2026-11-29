@@ -223,9 +223,16 @@ pub fn run() -> ExitCode {
                 commands::documents::enqueue_dropped(&intake, paths);
             }
         })
-        .run(tauri::generate_context!());
+        .build(tauri::generate_context!());
     match result {
-        Ok(()) => ExitCode::SUCCESS,
+        Ok(app) => {
+            app.run(|handle, event| {
+                if let tauri::RunEvent::Exit = event {
+                    end_in_order(handle);
+                }
+            });
+            ExitCode::SUCCESS
+        }
         Err(error) => {
             // Only the kind of the failure, never a value of the archive (knowledge/conventions.md). Without a window
             // the log may not be set yet, so the line goes to the console too.
@@ -241,6 +248,26 @@ pub fn run() -> ExitCode {
 
 /// The library ships as a resource of the app. A debug build also finds it where
 /// `scripts/fetch-pdfium.mjs` unpacked it.
+/// The end of the app (#77, `RunEvent::Exit`, read at docs.rs/tauri on 2026-11-29): the workers take no new job, the
+/// reading connection is closed, and the archive writes its log into the file and closes.
+fn end_in_order(handle: &tauri::AppHandle) {
+    if let Some(intake) = handle.try_state::<Arc<Intake>>()
+        && !intake.end(std::time::Duration::from_secs(5))
+    {
+        log::problem("Ein Auftrag des Eingangs lief beim Ende noch");
+    }
+    if let Some(reading) = handle.try_state::<commands::Reading>()
+        && let Ok(mut reader) = reading.0.lock()
+    {
+        reader.take();
+    }
+    if let Some(archive) = handle.try_state::<Arc<Mutex<archive::Opened>>>()
+        && archive::close(&mut archive::lock(&archive)).is_err()
+    {
+        log::problem("Das Archiv ließ sich beim Ende nicht abschließen");
+    }
+}
+
 /// The files a second start was handed, such as files dropped on the icon of the app: every argument that is a file,
 /// the program itself left out.
 pub fn handed_files(args: &[String], program: Option<&std::path::Path>) -> Vec<PathBuf> {

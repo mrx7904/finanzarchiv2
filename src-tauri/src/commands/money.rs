@@ -16,7 +16,7 @@ fn with_ready<T>(
     archive: &Mutex<Opened>,
     run: impl FnOnce(&rusqlite::Connection) -> Result<T, CommandError>,
 ) -> Result<T, CommandError> {
-    let opened = archive.lock().map_err(|_| CommandError::internal())?;
+    let opened = crate::archive::lock(archive);
     let Opened::Ready(ready) = &*opened else {
         return Err(CommandError::archive_not_ready());
     };

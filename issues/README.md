@@ -165,7 +165,7 @@ Faults and gaps found when 0.7.0 was built, started and read on the Mac, against
 |---|---|---|---|---|
 | [#75](075-menu-and-keys-of-the-mac.md) | The menu bar and the keys of the Mac | FA-75 | #44, #56 | open |
 | [#76](076-a-model-that-fits-the-machine.md) | A model that fits the machine, and reading without one | FA-76 | #67 | open |
-| [#77](077-archive-whole-at-the-end.md) | The archive file is whole when the app ends | FA-77 | none | open |
+| [#77](077-archive-whole-at-the-end.md) | The archive file is whole when the app ends | FA-77 | none | built, the end in the installed app to be seen, UNVERIFIED on the Mac |
 | [#78](078-folders-take-what-the-archive-reads.md) | A watched folder gives only what the archive reads | FA-78 | #27 | open |
 | [#79](079-permissions-of-macos.md) | The permissions of macOS, and a signature that stays | FA-79 | #08 | open, needs the owner's word |
 | [#80](080-quick-search-asks-the-core.md) | The quick search asks the core | FA-80 | #58, #62 | open |

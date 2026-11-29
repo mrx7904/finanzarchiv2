@@ -8,12 +8,19 @@ Found on the Mac on 2026-11-28. After the app had ended, the archive of the Mac 
 ## Done when
 
 - [ ] To verify first and record in `knowledge/decision-app-shell.md`: the event of Tauri 2 at which the app ends on Windows and on macOS (the last window closed, ⌘Q, the end of the session), at v2.tauri.app on the day of the work.
-- [ ] At a normal end the workers take no new job, the step that runs is finished or left at its stage, and the connection is closed after `wal_checkpoint(TRUNCATE)`. A test opens an archive, writes, ends it this way and reads every row from a copy of `finanzarchiv.db` alone.
-- [ ] After a snapshot is written the log is checkpointed too, so a long session does not carry megabytes outside the file.
-- [ ] Einstellungen › Archiv says in one line what the archive consists of: the file, the folder of the originals and the folder of the snapshots.
-- [ ] A worker that could not write rests before it tries again. A test with a database that refuses every write counts at most one attempt per rest.
-- [ ] A panic while the lock of the archive is held does not end the commands: a test makes a worker panic under the lock and expects the next command to answer. It is logged as #70 asks.
+- [x] At a normal end the workers take no new job, the step that runs is finished or left at its stage, and the connection is closed after `wal_checkpoint(TRUNCATE)`. A test opens an archive, writes, ends it this way and reads every row from a copy of `finanzarchiv.db` alone.
+- [x] After a snapshot is written the log is checkpointed too, so a long session does not carry megabytes outside the file.
+- [x] Einstellungen › Archiv says in one line what the archive consists of: the file, the folder of the originals and the folder of the snapshots.
+- [x] A worker that could not write rests before it tries again. A test with a database that refuses every write counts at most one attempt per rest.
+- [x] A panic while the lock of the archive is held does not end the commands: a test makes a worker panic under the lock and expects the next command to answer. It is logged as #70 asks.
 - [ ] The process kill test of #05 still passes: every file once.
+
+## Evidence
+
+- `archive::end_tests`: 40 documents written, a copy of `finanzarchiv.db` alone before the end holds not even the tables (all stood in the log, as on the Mac), after `archive::close` it holds all 40 and the log is empty; a snapshot leaves the log empty and the file whole.
+- `intake::tests`: a job that panics while it holds the archive fails, and a command after it answers; a lock poisoned by a thread nobody caught is taken on. With every write refused and a rest of 300 ms the worker tried at most 6 times in 1.5 s.
+- Einstellungen › Archiv reads "Besteht aus: finanzarchiv.db, Ordner „Archiv“ und „Sicherungen“".
+- The event of the end is recorded in `decision-app-shell.md` as far as the documentation tells it. Which end of Windows and of the Mac reaches `RunEvent::Exit` is not stated there: UNVERIFIED until the size of `finanzarchiv.db-wal` is seen after the end of the installed app, on Windows and UNVERIFIED on the Mac. The first item stays open for that.
 
 ## Out of scope
 

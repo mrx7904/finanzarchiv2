@@ -89,6 +89,8 @@ pub fn take(
     let partial = target.with_extension("db.part");
     conn.backup(MAIN_DB, &partial, NO_PROGRESS)?;
     fs::rename(&partial, &target)?;
+    // A long session does not carry megabytes outside the file (#77). A checkpoint that cannot run now runs later.
+    let _ = super::checkpoint(conn);
     Ok(target)
 }
 

@@ -24,7 +24,7 @@ pub struct FolderRow {
 }
 
 fn rows(archive: &Mutex<Opened>) -> Result<Vec<FolderRow>, CommandError> {
-    let opened = archive.lock().map_err(|_| CommandError::internal())?;
+    let opened = crate::archive::lock(archive);
     let Opened::Ready(ready) = &*opened else {
         return Err(CommandError::archive_not_ready());
     };
@@ -55,7 +55,7 @@ fn change(
     run: impl FnOnce(&rusqlite::Connection, &std::path::Path) -> Result<(), FolderError>,
 ) -> Result<Vec<FolderRow>, CommandError> {
     {
-        let opened = archive.lock().map_err(|_| CommandError::internal())?;
+        let opened = crate::archive::lock(archive);
         let Opened::Ready(ready) = &*opened else {
             return Err(CommandError::archive_not_ready());
         };
@@ -164,7 +164,7 @@ pub struct DownloadsState {
 }
 
 fn downloads_state_of(archive: &Mutex<Opened>) -> Result<DownloadsState, CommandError> {
-    let opened = archive.lock().map_err(|_| CommandError::internal())?;
+    let opened = crate::archive::lock(archive);
     let Opened::Ready(ready) = &*opened else {
         return Err(CommandError::archive_not_ready());
     };
@@ -199,7 +199,7 @@ pub fn set_downloads(
 ) -> Result<DownloadsState, CommandError> {
     use tauri::Manager;
     {
-        let opened = archive.lock().map_err(|_| CommandError::internal())?;
+        let opened = crate::archive::lock(&archive);
         let Opened::Ready(ready) = &*opened else {
             return Err(CommandError::archive_not_ready());
         };
@@ -227,7 +227,7 @@ pub fn recheck_downloads(
     watcher: State<'_, Arc<Watcher>>,
 ) -> Result<DownloadsState, CommandError> {
     {
-        let opened = archive.lock().map_err(|_| CommandError::internal())?;
+        let opened = crate::archive::lock(&archive);
         let Opened::Ready(ready) = &*opened else {
             return Err(CommandError::archive_not_ready());
         };

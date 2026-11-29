@@ -243,7 +243,7 @@ pub fn mail_text(
     document: u32,
 ) -> Result<String, CommandError> {
     let original = {
-        let opened = archive.lock().map_err(|_| CommandError::internal())?;
+        let opened = crate::archive::lock(&archive);
         let Opened::Ready(ready) = &*opened else {
             return Err(CommandError::archive_not_ready());
         };
@@ -272,7 +272,7 @@ pub fn page_image(
 ) -> Result<String, CommandError> {
     use base64::Engine;
     let (original, file_type, cache) = {
-        let opened = archive.lock().map_err(|_| CommandError::internal())?;
+        let opened = crate::archive::lock(&archive);
         let Opened::Ready(ready) = &*opened else {
             return Err(CommandError::archive_not_ready());
         };
@@ -498,7 +498,7 @@ pub fn document_checks(
     archive: State<'_, Arc<Mutex<Opened>>>,
     document: u32,
 ) -> Result<DocumentChecks, CommandError> {
-    let opened = archive.lock().map_err(|_| CommandError::internal())?;
+    let opened = crate::archive::lock(&archive);
     let Opened::Ready(ready) = &*opened else {
         return Err(CommandError::archive_not_ready());
     };
@@ -512,7 +512,7 @@ pub fn undo_filing(
     archive: State<'_, Arc<Mutex<Opened>>>,
     document: u32,
 ) -> Result<DocumentChecks, CommandError> {
-    let opened = archive.lock().map_err(|_| CommandError::internal())?;
+    let opened = crate::archive::lock(&archive);
     let Opened::Ready(ready) = &*opened else {
         return Err(CommandError::archive_not_ready());
     };

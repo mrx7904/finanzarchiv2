@@ -290,7 +290,7 @@ fn with<T>(
     archive: &Mutex<Opened>,
     run: impl FnOnce(&Connection) -> rusqlite::Result<T>,
 ) -> Option<T> {
-    let guard = archive.lock().ok()?;
+    let guard = crate::archive::lock(archive);
     let Opened::Ready(ready) = &*guard else {
         return None;
     };
