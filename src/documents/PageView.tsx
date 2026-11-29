@@ -1,25 +1,163 @@
-import { type ReactNode, useEffect, useRef, useState } from "react";
+import { type ReactNode, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Button, Icon, cn } from "../ui";
 import { PageImage } from "./PageImage";
-import { type Zoom, pageStep, requestWidth, zoomLabel, zoomStep } from "./pages";
+import { WHEEL_START, type Zoom, currentPage, dragScroll, pageStep, requestWidth, wheelTurn, zoomAnchor, zoomLabel, zoomStep, zoomWidth } from "./pages";
 
 // The page of a document with its tools under it (#54): the page and the count with back and forward, smaller and
 // larger from "Ganze Seite", and "Groß lesen". A document of one page shows no paging. The page is asked from the core
 // at the width it is shown, so it stays sharp at 200 %. The column keeps the room of its scroll bar, so a page that
 // grows higher than its box does not narrow it and ask again (#55). `overlay` draws on the image of a page, such as the
 // marked place of a question in Prüfen, and is asked per page, so a mark shows only on its own page (#57).
+//
+// Read as in a PDF reader (#56): zoomed, the pages stand under each other and scroll by the wheel, the count follows
+// the page that fills most of the view, and a page is moved by dragging it. At "Ganze Seite" one turn of the wheel is
+// one page. Strg (⌘ on the Mac) with the wheel zooms and keeps the point under the pointer.
 
-function useWidth() {
-  const ref = useRef<HTMLDivElement>(null);
-  const [width, setWidth] = useState(640);
+/** The room between two pages and above the first, in pixels. */
+const GAP = 12;
+
+/** Pages, zoom, wheel and drag of one reading place, shared by the page column and "Groß lesen". */
+function useReader({ document, pages, start, startZoom, inset = 0 }: { document: number; pages: number; start: number; startZoom: Zoom; inset?: number }) {
+  const [page, setPage] = useState(start);
+  const [zoom, setZoom] = useState<Zoom>(startZoom);
+  // Unknown until measured, so no page is asked at a width it is not shown at.
+  const [width, setWidth] = useState<number | null>(null);
+  const [dragging, setDragging] = useState(false);
+  const view = useRef<HTMLDivElement>(null);
+  const column = width === null ? null : Math.max(0, width - inset);
+  // What the next render scrolls to: a page, or the point under the pointer after a zoom.
+  const pending = useRef<{ page: number } | { anchor: { x: number; y: number }; ratio: number } | null>({ page: start });
+  const state = useRef({ page, zoom, column, wheel: WHEEL_START });
+  state.current = { ...state.current, page, zoom, column };
+
   useEffect(() => {
-    const element = ref.current;
+    const element = view.current;
     if (!element) return;
-    const observer = new ResizeObserver(([entry]) => setWidth(Math.round(entry?.contentRect.width ?? 640)));
+    const observer = new ResizeObserver(([entry]) => {
+      if (entry) setWidth(Math.round(entry.contentRect.width));
+    });
     observer.observe(element);
     return () => observer.disconnect();
   }, []);
-  return [ref, width] as const;
+
+  const goTo = useCallback(
+    (target: number) => {
+      const next = pageStep(target, pages, 0);
+      setPage(next);
+      pending.current = { page: next };
+      setScrollTick((tick) => tick + 1);
+    },
+    [pages],
+  );
+  const [scrollTick, setScrollTick] = useState(0);
+
+  useEffect(() => goTo(start), [document, start, goTo]);
+  // Turning to the page of another reading keeps the zoom, another document starts at its own.
+  useEffect(() => setZoom(startZoom), [document, startZoom]);
+
+  // Scrolls after the pages of the new zoom or the new page stand.
+  useLayoutEffect(() => {
+    const element = view.current;
+    const wanted = pending.current;
+    if (!element || !wanted || zoom === "fit") return;
+    pending.current = null;
+    if ("page" in wanted) {
+      const target = element.querySelector<HTMLElement>(`[data-page="${wanted.page}"]`);
+      if (target) element.scrollTop = target.getBoundingClientRect().top - element.getBoundingClientRect().top + element.scrollTop - GAP;
+    } else {
+      const to = zoomAnchor({ left: element.scrollLeft, top: element.scrollTop }, wanted.anchor, wanted.ratio);
+      element.scrollLeft = to.left;
+      element.scrollTop = to.top;
+    }
+  }, [zoom, scrollTick, column]);
+
+  // The count follows the page that fills most of the view.
+  const onScroll = () => {
+    const element = view.current;
+    if (!element || state.current.zoom === "fit") return;
+    const box = element.getBoundingClientRect();
+    const boxes = [...element.querySelectorAll<HTMLElement>("[data-page]")].map((at) => {
+      const rect = at.getBoundingClientRect();
+      return { page: Number(at.dataset.page), top: rect.top, bottom: rect.bottom };
+    });
+    const now = currentPage(boxes, box.top, box.bottom);
+    if (now !== state.current.page) setPage(now);
+  };
+
+  // The wheel needs a listener that may prevent the zoom of the whole window, which React's passive one may not.
+  useEffect(() => {
+    const element = view.current;
+    if (!element) return;
+    const onWheel = (event: WheelEvent) => {
+      const { zoom: was, column: wide, page: at } = state.current;
+      if (event.ctrlKey || event.metaKey) {
+        event.preventDefault();
+        const next = zoomStep(was, event.deltaY < 0 ? 1 : -1);
+        if (next === was) return;
+        const box = element.getBoundingClientRect();
+        pending.current = was === "fit" || wide === null ? { page: at } : { anchor: { x: event.clientX - box.left, y: event.clientY - box.top }, ratio: zoomWidth(wide, next) / zoomWidth(wide, was) };
+        setZoom(next);
+        return;
+      }
+      if (was !== "fit") return;
+      event.preventDefault();
+      const turned = wheelTurn(at, pages, event.deltaY, event.timeStamp, state.current.wheel);
+      state.current.wheel = turned.state;
+      if (turned.page !== at) setPage(turned.page);
+    };
+    element.addEventListener("wheel", onWheel, { passive: false });
+    return () => element.removeEventListener("wheel", onWheel);
+  }, [pages]);
+
+  // A zoomed page is moved by dragging it; a click without a move stays a click.
+  const drag = useRef<{ x: number; y: number; left: number; top: number; moved: boolean } | null>(null);
+  const onPointerDown = (event: React.PointerEvent<HTMLDivElement>) => {
+    const element = view.current;
+    if (!element || zoom === "fit" || event.button !== 0 || event.pointerType !== "mouse") return;
+    drag.current = { x: event.clientX, y: event.clientY, left: element.scrollLeft, top: element.scrollTop, moved: false };
+  };
+  const onPointerMove = (event: React.PointerEvent<HTMLDivElement>) => {
+    const element = view.current;
+    const from = drag.current;
+    if (!element || !from) return;
+    const moved = { x: event.clientX - from.x, y: event.clientY - from.y };
+    if (!from.moved && Math.hypot(moved.x, moved.y) < 4) return;
+    if (!from.moved) {
+      from.moved = true;
+      element.setPointerCapture(event.pointerId);
+      setDragging(true);
+    }
+    const to = dragScroll(from, moved, { left: element.scrollWidth - element.clientWidth, top: element.scrollHeight - element.clientHeight });
+    element.scrollLeft = to.left;
+    element.scrollTop = to.top;
+  };
+  const onPointerUp = (event: React.PointerEvent<HTMLDivElement>) => {
+    const from = drag.current;
+    drag.current = null;
+    if (!from?.moved) return;
+    view.current?.releasePointerCapture(event.pointerId);
+    setDragging(false);
+    // The click that ends a drag is not a click. It follows the release at once, if at all, so a later click stays one.
+    const swallow = (click: MouseEvent) => click.stopPropagation();
+    window.addEventListener("click", swallow, { capture: true, once: true });
+    setTimeout(() => window.removeEventListener("click", swallow, { capture: true }), 0);
+  };
+
+  const zoomTo = (next: Zoom) => {
+    pending.current = { page };
+    setZoom(next);
+  };
+
+  return {
+    page,
+    zoom,
+    column,
+    goTo,
+    zoomTo,
+    view,
+    dragging,
+    handlers: { onScroll, onPointerDown, onPointerMove, onPointerUp, onPointerCancel: onPointerUp, onDragStart: (event: React.DragEvent) => event.preventDefault() },
+  };
 }
 
 type PageViewProps = {
@@ -34,35 +172,45 @@ type PageViewProps = {
 };
 
 export function PageView({ document, name, pages, page: start = 1, onLarge, overlay, startZoom = "fit" }: PageViewProps) {
-  const [page, setPage] = useState(start);
-  const [zoom, setZoom] = useState<Zoom>(startZoom);
-  const [ref, width] = useWidth();
-  useEffect(() => setPage(start), [document, start]);
-  // Turning to the page of another reading keeps the zoom, another document starts at its own.
-  useEffect(() => setZoom(startZoom), [document, startZoom]);
+  const reader = useReader({ document, pages, start, startZoom });
   return (
     <div className="flex min-h-0 w-full flex-1 flex-col items-center gap-2">
-      <div ref={ref} className={cn("relative min-h-0 w-full flex-1", zoom === "fit" ? "flex items-center justify-center overflow-hidden" : "overflow-auto [scrollbar-gutter:stable]")}>
-        <Page document={document} name={name} page={page} zoom={zoom} column={width} overlay={overlay} />
-      </div>
-      <PageTools page={page} pages={pages} zoom={zoom} onPage={setPage} onZoom={setZoom} onLarge={onLarge} />
+      <Pages reader={reader} document={document} name={name} pages={pages} overlay={overlay} className="w-full flex-1" />
+      <PageTools page={reader.page} pages={pages} zoom={reader.zoom} onPage={reader.goTo} onZoom={reader.zoomTo} onLarge={onLarge} />
     </div>
   );
 }
 
-function Page({ document, name, page, zoom, column, overlay }: { document: number; name: string; page: number; zoom: Zoom; column: number; overlay?: (page: number) => ReactNode }) {
+/** The pages: one fitted page at "Ganze Seite", else all pages under each other, asked only near the view. */
+function Pages({ reader, document, name, pages, overlay, className }: { reader: ReturnType<typeof useReader>; document: number; name: string; pages: number; overlay?: (page: number) => ReactNode; className?: string }) {
+  const { view, zoom, page, column, dragging, handlers } = reader;
   const ratio = typeof window === "undefined" ? 1 : window.devicePixelRatio;
-  const request = requestWidth(column, zoom, ratio);
-  if (zoom === "fit") {
-    return (
-      <div className="relative flex h-full max-h-full items-center justify-center">
-        <PageImage document={document} page={page} width={request} label={`Seite ${page} von ${name}`} fit overlay={overlay?.(page)} />
-      </div>
-    );
-  }
+  const request = column === null ? 0 : requestWidth(column, zoom, ratio);
   return (
-    <div className="relative mx-auto" style={{ width: (column * zoom) / 100 }}>
-      <PageImage document={document} page={page} width={request} label={`Seite ${page} von ${name}`} className="rounded-control shadow-panel" overlay={overlay?.(page)} />
+    <div
+      ref={view}
+      data-pages
+      {...handlers}
+      className={cn(
+        "relative min-h-0",
+        zoom === "fit" ? "flex items-center justify-center overflow-hidden" : "overflow-auto [scrollbar-gutter:stable] select-none",
+        zoom !== "fit" && (dragging ? "cursor-grabbing" : "cursor-grab"),
+        className,
+      )}
+    >
+      {column === null ? null : zoom === "fit" ? (
+        <div className="relative flex h-full max-h-full items-center justify-center">
+          <PageImage document={document} page={page} width={request} label={`Seite ${page} von ${name}`} fit overlay={overlay?.(page)} />
+        </div>
+      ) : (
+        <div className="mx-auto flex flex-col" style={{ width: zoomWidth(column, zoom), gap: GAP, paddingBlock: GAP }}>
+          {Array.from({ length: Math.max(1, pages) }, (_, at) => at + 1).map((number) => (
+            <div key={number} data-page={number}>
+              <PageImage document={document} page={number} width={request} label={`Seite ${number} von ${name}`} className="rounded-control shadow-panel" overlay={overlay?.(number)} near />
+            </div>
+          ))}
+        </div>
+      )}
     </div>
   );
 }
@@ -106,58 +254,50 @@ export function PageTools({ page, pages, zoom, onPage, onZoom, onLarge }: { page
   );
 }
 
+
 /**
  * "Groß lesen": the document over the whole window without the sidebar, the pages as small images at the left, the
- * page at its zoom, the tools in a bar at the top. Esc and "Schließen" lead back; the arrow and page keys turn pages,
- * Strg with the wheel zooms.
+ * pages at their zoom, the tools in a bar at the top. Esc and "Schließen" lead back; the arrow and page keys turn pages,
+ * Strg with the wheel zooms. The small image of the current page stays in view while the pages scroll (#56).
  */
 export function ReadLarge({ document, name, pages, onClose }: { document: number; name: string; pages: number; onClose: () => void }) {
-  const [page, setPage] = useState(1);
-  const [zoom, setZoom] = useState<Zoom>("fit");
-  const [ref, width] = useWidth();
+  const reader = useReader({ document, pages, start: 1, startZoom: "fit" });
+  const { page, goTo } = reader;
+  const nav = useRef<HTMLElement>(null);
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
       if (event.key === "Escape") onClose();
-      else if (event.key === "ArrowRight" || event.key === "PageDown" || event.key === "ArrowDown") setPage((at) => pageStep(at, pages, 1));
-      else if (event.key === "ArrowLeft" || event.key === "PageUp" || event.key === "ArrowUp") setPage((at) => pageStep(at, pages, -1));
+      else if (event.key === "ArrowRight" || event.key === "PageDown" || event.key === "ArrowDown") goTo(pageStep(page, pages, 1));
+      else if (event.key === "ArrowLeft" || event.key === "PageUp" || event.key === "ArrowUp") goTo(pageStep(page, pages, -1));
       else return;
       event.preventDefault();
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [pages, onClose]);
+  }, [page, pages, goTo, onClose]);
+  useEffect(() => {
+    nav.current?.querySelector('[aria-current="page"]')?.scrollIntoView({ block: "nearest" });
+  }, [page]);
   return (
-    <div
-      role="dialog"
-      aria-modal="true"
-      aria-label={`${name} groß lesen`}
-      className="fixed inset-0 z-40 flex flex-col bg-canvas"
-      onWheel={(event) => {
-        if (!event.ctrlKey) return;
-        event.preventDefault();
-        setZoom((at) => zoomStep(at, event.deltaY < 0 ? 1 : -1));
-      }}
-    >
+    <div role="dialog" aria-modal="true" aria-label={`${name} groß lesen`} className="fixed inset-0 z-40 flex flex-col bg-canvas">
       <header className="flex h-(--bar-height) shrink-0 items-center gap-3 border-b border-line px-4">
         <span className="min-w-0 flex-1 truncate font-medium">{name}</span>
-        <PageTools page={page} pages={pages} zoom={zoom} onPage={setPage} onZoom={setZoom} />
+        <PageTools page={page} pages={pages} zoom={reader.zoom} onPage={goTo} onZoom={reader.zoomTo} />
         <Button kind="primary" onClick={onClose}>
           Schließen
         </Button>
       </header>
       <div className="flex min-h-0 flex-1">
         {pages > 1 && (
-          <nav aria-label="Seiten" className="flex w-36 shrink-0 flex-col gap-2 overflow-y-auto border-r border-line p-3">
+          <nav ref={nav} aria-label="Seiten" className="flex w-36 shrink-0 flex-col gap-2 overflow-y-auto border-r border-line p-3">
             {Array.from({ length: pages }, (_, at) => at + 1).map((number) => (
-              <button key={number} type="button" aria-label={`Seite ${number}`} aria-current={number === page ? "page" : undefined} onClick={() => setPage(number)} className={cn("rounded-[4px] p-0.5", number === page ? "ring-2 ring-accent" : "hover:bg-hover")}>
+              <button key={number} type="button" aria-label={`Seite ${number}`} aria-current={number === page ? "page" : undefined} onClick={() => goTo(number)} className={cn("rounded-[4px] p-0.5", number === page ? "ring-2 ring-accent" : "hover:bg-hover")}>
                 <PageImage document={document} page={number} width={160} label={`Seite ${number}`} className="rounded-[3px] shadow-panel" />
               </button>
             ))}
           </nav>
         )}
-        <div ref={ref} className={cn("min-h-0 flex-1 p-6", zoom === "fit" ? "flex items-center justify-center overflow-hidden" : "overflow-auto [scrollbar-gutter:stable]")}>
-          <Page document={document} name={name} page={page} zoom={zoom} column={width - 48} />
-        </div>
+        <Pages reader={reader} document={document} name={name} pages={pages} className="flex-1 p-6" />
       </div>
     </div>
   );

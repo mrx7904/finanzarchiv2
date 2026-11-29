@@ -18,7 +18,8 @@ const documents = [
   { id: 3, name: "Kontoauszug Girokonto 2026-02", kind: "statement", state: "filed", importedAt: "2026-03-02T09:00:00Z", originalName: "auszug_02_2026.pdf" },
   { id: 4, name: "Rechnung Stadtwerke Musterstadt 2026-02", kind: "invoice", state: "filed", importedAt: "2026-02-20T10:00:00Z", originalName: "SW-2026-0413.pdf" },
   { id: 5, name: "Gehaltsabrechnung 2026-02", kind: "payslip", state: "open", importedAt: "2026-03-01T07:00:00Z", originalName: "lohn_02.pdf" },
-].map((row) => ({ ...row, fileType: "pdf", pages: row.kind === "statement" ? 3 : 1, textState: "text", nameByOwner: false, arrival: null, paired: null }));
+  { id: 6, name: "Jahresauszug Depot 2025", kind: "statement", state: "filed", importedAt: "2026-01-10T09:00:00Z", originalName: "depot_2025.pdf" },
+].map((row) => ({ ...row, fileType: "pdf", pages: row.id === 6 ? 32 : row.kind === "statement" ? 3 : 1, textState: "text", nameByOwner: false, arrival: null, paired: null }));
 
 const booking = (id: number, day: string, party: string, purpose: string, amount: string, incoming: boolean) => ({
   id, account: "Girokonto", day, party, otherSide: party, purpose, kind: incoming ? "Gutschrift" : "Lastschrift", incoming, amount, category: null, categoryByParty: false, documents: [], movement: null, statement: 3, page: 1,
@@ -49,7 +50,7 @@ const answers: Record<string, (args: Args) => unknown> = {
   list_documents: () => documents,
   page_image: (args) => {
     const row = documents.find((document) => document.id === args?.document);
-    return page(row?.name ?? "Dokument", ["Beispiel GmbH · Musterstraße 1 · 12345 Musterstadt", "", "Pos. 1  Gitarrensaiten          10,00 €", "Pos. 2  Versand                 0,00 €", "", "Netto                           100,00 €", "Umsatzsteuer 19 %                19,00 €", "Brutto                          119,00 €"]);
+    return page(`${row?.name ?? "Dokument"} · Seite ${String(args?.page ?? 1)}`, ["Beispiel GmbH · Musterstraße 1 · 12345 Musterstadt", "", "Pos. 1  Gitarrensaiten          10,00 €", "Pos. 2  Versand                 0,00 €", "", "Netto                           100,00 €", "Umsatzsteuer 19 %                19,00 €", "Brutto                          119,00 €"]);
   },
   document_detail: (args) => ({
     values:
@@ -132,11 +133,15 @@ const LISTS = ["list_documents", "list_accounts", "list_orders", "review_groups"
 let callbacks = 0;
 /** How often each command was called, for the probes of `npm run check:views` (#55). */
 const calls: Record<string, number> = {};
-(window as unknown as { __calls: typeof calls }).__calls = calls;
+/** Each page asked, as "document:page:width", for the probe of #56. */
+const asked: string[] = [];
+(window as unknown as { __calls: typeof calls; __asked: typeof asked }).__calls = calls;
+(window as unknown as { __asked: typeof asked }).__asked = asked;
 const internals = {
   invoke: async (command: string, args: Args) => {
     if (command.startsWith("plugin:event|")) return 0;
     calls[command] = (calls[command] ?? 0) + 1;
+    if (command === "page_image") asked.push(`${String(args?.document)}:${String(args?.page)}:${String(args?.width)}`);
     // `?mock=nopage`: no page can be rendered (#55).
     if (mode === "nopage" && command === "page_image") throw { kind: "internal", message: "Die Seite ließ sich nicht darstellen." };
     if (LISTS.includes(command)) {

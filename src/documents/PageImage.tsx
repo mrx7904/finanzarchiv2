@@ -13,9 +13,12 @@ import { type Rect, containedRect, requestWidth } from "./pages";
  *
  * `overlay` is drawn on the image itself, not on its box, so a mark in fractions of the page lies on its line at every
  * zoom (#57). Without `width` a fitted page is asked at the width of its box.
+ *
+ * `near`: one of the pages under each other (#56). It is asked when it comes within one height of its scrolling column,
+ * so the page before and after the view are there when they scroll in, and it holds the height of a page until then.
  */
 /** `fit`: the whole page in its box, by width or by height, whichever is smaller (the page column of #46). */
-export function PageImage({ document, page = 1, width, className, label, fit = false, overlay }: { document: number; page?: number; width?: number; className?: string; label: string; fit?: boolean; overlay?: ReactNode }) {
+export function PageImage({ document, page = 1, width, className, label, fit = false, overlay, near = false }: { document: number; page?: number; width?: number; className?: string; label: string; fit?: boolean; overlay?: ReactNode; near?: boolean }) {
   const [shown, setShown] = useState<{ document: number; source: string } | null>(null);
   const [failed, setFailed] = useState(false);
   const [box, setBox] = useState({ width: 0, height: 0 });
@@ -48,27 +51,32 @@ export function PageImage({ document, page = 1, width, className, label, fit = f
         if (source === null) setFailed(true);
         else setShown({ document, source });
       });
-    const observer = new IntersectionObserver((entries) => {
-      if (entries.some((entry) => entry.isIntersecting)) {
-        observer.disconnect();
-        void load();
-      }
-    });
+    const root = near ? at.closest("[data-pages]") : null;
+    const observer = new IntersectionObserver(
+      (entries) => {
+        if (entries.some((entry) => entry.isIntersecting)) {
+          observer.disconnect();
+          void load();
+        }
+      },
+      root ? { root, rootMargin: "100% 0px" } : undefined,
+    );
     observer.observe(at);
     return () => {
       cancelled = true;
       observer.disconnect();
     };
-  }, [document, page, asked]);
+  }, [document, page, asked, near]);
 
   const source = shown?.document === document && !failed ? shown.source : null;
   const layer: Rect | null = !source || !overlay ? null : fit ? containedRect(box, natural) : null;
   return (
-    <div ref={element} className={cn("relative overflow-hidden", fit ? "flex h-full w-full items-center justify-center" : "bg-canvas", failed && !fit && "flex aspect-[1/1.414] items-center justify-center", className)}>
+    <div ref={element} className={cn("relative overflow-hidden", fit ? "flex h-full w-full items-center justify-center" : "bg-canvas", failed && !fit && "flex aspect-[1/1.414] items-center justify-center", near && !source && "aspect-[1/1.414]", className)}>
       {source ? (
         <img
           src={source}
           alt={label}
+          draggable={false}
           onLoad={(event) => setNatural({ width: event.currentTarget.naturalWidth, height: event.currentTarget.naturalHeight })}
           className={fit ? "block max-h-full max-w-full rounded-control object-contain shadow-panel" : "block h-auto w-full"}
         />
