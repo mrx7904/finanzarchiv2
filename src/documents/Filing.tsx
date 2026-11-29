@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { type DocumentChecks_Serialize as DocumentChecks, commands } from "../bindings";
-import { Button } from "../ui";
+import { Button, Failure } from "../ui";
 import { filingLine } from "./describe";
 
 // "Warum?" and "Rückgängig" of #16: why a document was filed by itself, or why it waits.
@@ -8,19 +8,23 @@ export function Filing({ document, onChanged }: { document: number; onChanged: (
   const [checks, setChecks] = useState<DocumentChecks | null>(null);
   const [why, setWhy] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [failure, setFailure] = useState<string | null>(null);
 
   useEffect(() => {
     let current = true;
     setWhy(false);
+    setFailure(null);
     void commands.documentChecks(document).then((result) => {
-      if (current && result.status === "ok") setChecks(result.data);
+      if (!current) return;
+      if (result.status === "ok") setChecks(result.data);
+      else setFailure(result.error.message);
     });
     return () => {
       current = false;
     };
   }, [document]);
 
-  if (checks === null) return null;
+  if (checks === null) return <Failure text={failure} />;
   const failed = checks.checks.filter((check) => !check.passed);
   const passed = checks.checks.filter((check) => check.passed);
 
@@ -29,9 +33,10 @@ export function Filing({ document, onChanged }: { document: number; onChanged: (
     const result = await commands.undoFiling(document);
     setBusy(false);
     if (result.status === "ok") {
+      setFailure(null);
       setChecks(result.data);
       onChanged();
-    }
+    } else setFailure(result.error.message);
   };
 
   return (
@@ -56,6 +61,7 @@ export function Filing({ document, onChanged }: { document: number; onChanged: (
           ) : null}
         </div>
       ) : null}
+      <Failure text={failure} />
       {why ? (
         <ul className="flex list-disc flex-col gap-0.5 pl-4 text-fg-muted">
           {passed.map((check, index) => (

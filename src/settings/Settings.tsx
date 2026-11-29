@@ -7,7 +7,7 @@ import { FoldersPage } from "../documents/Folders";
 import { MailboxesPage } from "../documents/Mailboxes";
 import { TemplatesPage } from "../documents/Names";
 import { CategoriesPage } from "../money/Categories";
-import { Button, Icon, Segmented, applySize, cn, readSize, writeLayout, type IconName, type Size } from "../ui";
+import { Button, Failure, Icon, Segmented, applySize, cn, readSize, writeLayout, type IconName, type Size } from "../ui";
 import { Page, Panel } from "./Page";
 import { chooseTheme, storedTheme, type Theme } from "./theme";
 
@@ -29,6 +29,7 @@ export function Settings({ page, onPage, version }: { page: SettingsPageId; onPa
   // A problem of a folder or a mailbox shows in the list of pages too.
   const [problems, setProblems] = useState<Set<SettingsPageId>>(new Set());
   useEffect(() => {
+    // failure: a list that failed marks nothing here, its own page shows the failure.
     void Promise.all([commands.listFolders(), commands.listMailboxes()]).then(([folders, mailboxes]) => {
       const found = new Set<SettingsPageId>();
       if (folders.status === "ok" && folders.data.some((folder) => folder.problem)) found.add("ordner");
@@ -82,11 +83,13 @@ function Row({ name, children }: { name: string; children: React.ReactNode }) {
 function ModelPage() {
   const [status, setStatus] = useState<ModelStatus | null>(null);
   const [busy, setBusy] = useState(false);
+  const [failure, setFailure] = useState<string | null>(null);
   const test = async () => {
     setBusy(true);
     const result = await commands.modelStatus();
     setBusy(false);
     if (result.status === "ok") setStatus(result.data);
+    setFailure(result.status === "error" ? result.error.message : null);
   };
   useEffect(() => {
     void test();
@@ -113,15 +116,18 @@ function ModelPage() {
           )}
         </Row>
       </Panel>
+      <Failure text={failure} />
     </Page>
   );
 }
 
 function ArchivePage() {
   const [info, setInfo] = useState<ArchiveInfo | null>(null);
+  const [failure, setFailure] = useState<string | null>(null);
   useEffect(() => {
     void commands.archiveInfo().then((result) => {
       if (result.status === "ok") setInfo(result.data);
+      else setFailure(result.error.message);
     });
   }, []);
   const number = (count: number) => count.toLocaleString("de-DE");
@@ -133,6 +139,7 @@ function ArchivePage() {
         <Row name="Buchungen">{info ? number(info.bookings) : "…"}</Row>
         <Row name="Konten">{info ? number(info.accounts) : "…"}</Row>
       </Panel>
+      <Failure text={failure} />
       {info && info.snapshots.length > 0 && (
         <section aria-label="Sicherungen" className="flex flex-col gap-2">
           <span className="text-small font-medium text-fg-muted">Sicherungen</span>

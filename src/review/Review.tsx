@@ -1,9 +1,10 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { newest } from "../answers";
 import { type ReviewAnswer, type ReviewGroup, type ReviewQuestion, commands } from "../bindings";
 import { PageImage } from "../documents/PageImage";
 import { PageView } from "../documents/PageView";
 import { kindLabel } from "../documents/describe";
-import { BarActions, Button, Dialog, EmptyState, List, ListRow, TextField, columnStyle, useColumn } from "../ui";
+import { BarActions, Button, Dialog, EmptyState, Failure, List, ListRow, TextField, columnStyle, useColumn } from "../ui";
 import { SEQUENCE, inSequence, questionLine, reviewKey } from "./keys";
 
 /** Where "Prüfen" stands: the group chosen and the question open, both lifted into the app for the path. */
@@ -46,31 +47,46 @@ export function Review({ at, onAt, onAnswered, focusing = false, onFocus }: Revi
   const [pointed, setPointed] = useState(0);
   const [listWidth, listDivider] = useColumn({ key: "review.list", initial: 380, least: 280, most: 560, label: "Breite der Liste" });
 
+  /** What failed to load, so a failed list never reads as "Nichts zu prüfen" (#59). */
+  const [loadFailure, setLoadFailure] = useState<string | null>(null);
+  const requests = useRef(newest());
   const loadGroups = useCallback(async () => {
     const result = await commands.reviewGroups();
     if (result.status === "ok") setGroups(result.data);
+    setLoadFailure(result.status === "error" ? result.error.message : null);
   }, []);
+  /** The questions of a reason; an answer for a reason left meanwhile is thrown away (#59). */
   const loadQuestions = useCallback(async (key: string) => {
+    const isNewest = requests.current.begin();
     if (key === SEQUENCE) {
       // "Der Reihe nach prüfen": every question of every reason, each document once.
       const listed = await commands.reviewGroups();
-      if (listed.status !== "ok") return [];
+      if (listed.status !== "ok") {
+        setLoadFailure(listed.error.message);
+        return [];
+      }
       const byKey: Record<string, ReviewQuestion[]> = {};
       for (const group of listed.data) {
         const result = await commands.reviewQuestions(group.key);
         if (result.status === "ok") byKey[group.key] = result.data;
+        else setLoadFailure(result.error.message);
       }
       const all = inSequence(listed.data, byKey);
-      setQuestions(all);
+      if (isNewest()) setQuestions(all);
       return all;
     }
     const result = await commands.reviewQuestions(key);
-    if (result.status === "ok") setQuestions(result.data);
-    return result.status === "ok" ? result.data : [];
+    if (result.status !== "ok") {
+      setLoadFailure(result.error.message);
+      return [];
+    }
+    if (isNewest()) setQuestions(result.data);
+    return result.data;
   }, []);
   const [filed, setFiled] = useState<number | null>(null);
   useEffect(() => {
     if (groups.length > 0) return;
+    // failure: without the count the empty state says only "Nichts zu prüfen".
     void commands.listDocuments().then((result) => {
       if (result.status === "ok") setFiled(result.data.filter((row) => row.state === "filed").length);
     });
@@ -127,6 +143,8 @@ export function Review({ at, onAt, onAnswered, focusing = false, onFocus }: Revi
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
       if (event.target instanceof HTMLInputElement) return;
+      // An open dialog has the keys, Prüfen does not (#59).
+      if (document.querySelector("dialog[open]")) return;
       const list = at.group ? questions : groups;
       const action = reviewKey(event.key, { count: list.length, index, open: at.question !== null, readings: denied || at.question?.key === "link:choose" ? readings.length : 0 });
       if (action.kind === "move") setIndex(action.index);
@@ -292,6 +310,7 @@ export function Review({ at, onAt, onAnswered, focusing = false, onFocus }: Revi
       <section style={columnStyle("--list", listWidth)} className="grid min-h-0 w-full flex-1 grid-cols-[var(--list)_minmax(0,1fr)] gap-4 px-6 pt-4 pb-6">
         <div className="relative min-h-0 overflow-y-auto rounded-panel bg-surface shadow-panel">
           {listDivider}
+          <Failure text={loadFailure} className="p-3" />
           <List label={at.group.label}>
             {questions.map((question, number) => (
               <ListRow key={`${question.document}-${question.key}`} title={question.name} detail={question.text} selected={number === index} onSelect={() => (number === index ? open(question) : setIndex(number))} />
@@ -314,7 +333,8 @@ export function Review({ at, onAt, onAnswered, focusing = false, onFocus }: Revi
         </Button>
       </BarActions>
       <section className="mx-auto flex w-full max-w-[1120px] flex-col gap-4 overflow-y-auto px-6 pt-6 pb-8">
-        {groups.length === 0 ? (
+        <Failure text={loadFailure} />
+        {loadFailure && groups.length === 0 ? null : groups.length === 0 ? (
           <div className="flex flex-1 items-center justify-center py-16">
             <EmptyState icon="check" title="Nichts zu prüfen" hint={filed !== null ? `${filed.toLocaleString("de-DE")} Dokumente sind abgelegt.` : ""} />
           </div>

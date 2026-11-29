@@ -135,6 +135,10 @@ fn a_gap_and_a_difference_are_findings() {
     );
     let found = findings(conn, id).unwrap();
     assert!(matches!(found[0], Finding::Gap { .. }), "{found:?}");
+    assert!(
+        found[0].is_gap(),
+        "a gap is told as a field, not by a word of its sentence"
+    );
     assert!(found[0].sentence().contains("dazwischen fehlt etwas"));
     assert!(
         found.iter().any(|finding| matches!(finding, Finding::Differs { bank, counted, .. } if *bank == Cents::new(46_000) && *counted == Cents::new(49_000))),

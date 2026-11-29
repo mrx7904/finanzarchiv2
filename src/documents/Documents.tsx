@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import { type DocumentDetail, type DocumentRow_Serialize as DocumentRow, commands } from "../bindings";
 import { queuedLine } from "../intake/describe";
 import { useIntakeChanged } from "../intake/useIntakeChanged";
-import { BarActions, Button, columnStyle, Consequences, readFlag, useColumn, writeLayout, Dialog, EmptyState, Icon, List, ListRow, LoadingRows, Menu, SelectField, TextField, ValueRow, type ValueSource } from "../ui";
+import { BarActions, Button, columnStyle, Consequences, readFlag, useColumn, writeLayout, Dialog, EmptyState, Failure, Icon, List, ListRow, LoadingRows, Menu, SelectField, TextField, ValueRow, type ValueSource } from "../ui";
 import { countsLine, filterRows, kindLabel, rowDetail, rowState } from "./describe";
 import { Filing } from "./Filing";
 import { MailMark, MailText } from "./MailText";
@@ -245,11 +245,26 @@ function Values({ row, onChanged, onDeleted, onJump, onOpenBooking }: ValuesProp
   const [renaming, setRenaming] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const [taxing, setTaxing] = useState(false);
+  const [failure, setFailure] = useState<string | null>(null);
+  const [deleteFailed, setDeleteFailed] = useState<string | null>(null);
   useEffect(() => {
+    // The values of a document chosen before do not stand under the one chosen now (#59).
+    let current = true;
+    setDetail(null);
+    setFailure(null);
     void commands.documentDetail(row.id).then((result) => {
+      if (!current) return;
       if (result.status === "ok") setDetail(result.data);
+      else setFailure(result.error.message);
     });
+    return () => {
+      current = false;
+    };
   }, [row.id]);
+  const reveal = async () => {
+    const result = await commands.revealDocument(row.id);
+    setFailure(result.status === "error" ? result.error.message : null);
+  };
 
   const statement = row.kind === "statement";
   const paid = (detail?.paidBy.length ?? 0) > 0;
@@ -265,13 +280,14 @@ function Values({ row, onChanged, onDeleted, onJump, onOpenBooking }: ValuesProp
           entries={[
             { label: "Umbenennen …", onSelect: () => setRenaming(true) },
             { label: "Für die Steuer …", icon: "scale", onSelect: () => setTaxing(true) },
-            { label: "Datei im Ordner zeigen", icon: "folder", onSelect: () => void commands.revealDocument(row.id) },
+            { label: "Datei im Ordner zeigen", icon: "folder", onSelect: () => void reveal() },
             { label: "Löschen …", icon: "trash", danger: true, onSelect: () => setDeleting(true) },
           ]}
           trigger={(props) => <Button {...props} kind="plain" size="small" icon="more" label="Mehr zum Dokument" />}
         />
       </div>
 
+      <Failure text={failure} />
       {detail && detail.values.length > 0 && (
         <div className="flex flex-col">
           {detail.values.map((value) => (
@@ -312,7 +328,10 @@ function Values({ row, onChanged, onDeleted, onJump, onOpenBooking }: ValuesProp
       <RenameDialog open={renaming} document={row.id} name={row.name} onClose={() => setRenaming(false)} onRenamed={onChanged} />
       <Dialog
         open={deleting}
-        onClose={() => setDeleting(false)}
+        onClose={() => {
+          setDeleting(false);
+          setDeleteFailed(null);
+        }}
         size="narrow"
         title="Dokument löschen?"
         actions={
@@ -323,8 +342,13 @@ function Values({ row, onChanged, onDeleted, onJump, onOpenBooking }: ValuesProp
               icon="trash"
               onClick={() =>
                 void commands.deleteDocument(row.id).then((result) => {
+                  if (result.status === "error") {
+                    setDeleteFailed(result.error.message);
+                    return;
+                  }
                   setDeleting(false);
-                  if (result.status === "ok") onDeleted();
+                  setDeleteFailed(null);
+                  onDeleted();
                 })
               }
             >
@@ -341,6 +365,7 @@ function Values({ row, onChanged, onDeleted, onJump, onOpenBooking }: ValuesProp
           ]}
           stays={["Die Datei im Papierkorb des Archivs", ...(paid && !statement ? ["Die Buchung im Konto"] : [])]}
         />
+        <Failure text={deleteFailed} />
       </Dialog>
     </div>
   );

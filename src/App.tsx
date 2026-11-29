@@ -64,6 +64,10 @@ export function App() {
   const [searching, setSearching] = useState(false);
   // The focus of Prüfen (#54) hides the sidebar.
   const [focusing, setFocusing] = useState(false);
+  // The focus belongs to Prüfen and ends when the owner leaves it (#59).
+  useEffect(() => {
+    if (nav.view !== "review") setFocusing(false);
+  }, [nav.view]);
   // The sidebar folded to a rail, and the size of the view (#53), kept on the computer.
   const [rail, setRailHere] = useState(() => readFlag("rail", false));
   const setRail = useCallback((on: boolean) => {
@@ -93,6 +97,7 @@ export function App() {
   }, []);
   const [findings, setFindings] = useState<Findings | null>(null);
   const countWaiting = () =>
+    // failure: the count keeps its value, Prüfen shows its own failure.
     void commands.reviewGroups().then((result) => {
       if (result.status === "ok") setWaiting(result.data.reduce((sum, group) => sum + group.count, 0));
     });
@@ -100,6 +105,7 @@ export function App() {
   useIntakeChanged(countWaiting);
 
   useEffect(() => {
+    // failure: the answer goes whole to `describeLoaded`, which says what failed.
     commands.appStatus().then(setLoaded, () =>
       setLoaded({ status: "error", error: { kind: "internal", message: "Der Kern antwortet nicht. Bitte starte Finanzarchiv neu." } }),
     );
@@ -289,7 +295,8 @@ export function App() {
                 text={accounts.text}
                 filter={accounts.filter}
                 onOpenDocument={openDocument}
-                onClearText={() => dispatch({ type: "set", spot: { view: "accounts", place: { ...accounts, text: "", filter: undefined } } })}
+                onClearText={() => dispatch({ type: "set", spot: { view: "accounts", place: { ...accounts, text: "" } } })}
+                onClearFilter={() => dispatch({ type: "set", spot: { view: "accounts", place: { ...accounts, filter: undefined } } })}
                 onRenamed={(name) =>
                   accounts.bookingsOf && dispatch({ type: "set", spot: { view: "accounts", place: { ...accounts, bookingsOf: { ...accounts.bookingsOf, name } } } })
                 }
@@ -304,6 +311,7 @@ export function App() {
 }
 
 async function loadFindings(): Promise<Findings> {
+  // failure: the quick search finds in what did load, a source that failed adds nothing.
   const [documents, accounts, bookings] = await Promise.all([
     commands.listDocuments(),
     commands.listAccounts(),
@@ -358,6 +366,7 @@ export function searchEntries({ findings, go, openDocument, openBookings, openSe
 }
 
 async function togglePause() {
+  // failure: the line of the intake shows whether it is paused, a key that failed leaves it as it was.
   const overview = await commands.intakeOverview();
   if (overview.status === "ok") await commands.setIntakePaused(!overview.data.paused);
 }

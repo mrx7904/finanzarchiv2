@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useState } from "react";
 import { type InvoiceCandidate, type OrderRow_Serialize as OrderRow, commands } from "../bindings";
 import { formatIsoDay } from "../money/describe";
-import { Button, Dialog, EmptyState, List, ListRow, LoadingRows, cn, columnStyle, useColumn } from "../ui";
+import { useIntakeChanged } from "../intake/useIntakeChanged";
+import { Button, Dialog, EmptyState, Failure, List, ListRow, LoadingRows, cn, columnStyle, useColumn } from "../ui";
 import { orderCountsLine, orderState } from "./describe";
 
 // "Bestellungen" (#32), a page below Dokumente since #46: every order the mails of Amazon told, "fehlt" or
@@ -12,16 +13,20 @@ export function OrdersPage({ onOpenDocument }: { onOpenDocument: (document: numb
   const [orders, setOrders] = useState<OrderRow[] | null>(null);
   const [chosen, setChosen] = useState<number | null>(null);
   const [assigning, setAssigning] = useState(false);
+  const [failure, setFailure] = useState<string | null>(null);
   const [width, divider] = useColumn({ key: "orders.list", initial: 380, least: 280, most: 560, side: "left", label: "Breite der Liste" });
 
 
   const reload = useCallback(async () => {
     const result = await commands.listOrders();
     if (result.status === "ok") setOrders(result.data);
+    setFailure(result.status === "error" ? result.error.message : null);
   }, []);
   useEffect(() => {
     void reload();
   }, [reload]);
+  // A mail read in the background brings orders and invoices, as it brings documents to the other lists (#59).
+  useIntakeChanged(() => void reload());
 
   if (orders !== null && orders.length === 0) {
     return (
@@ -32,7 +37,11 @@ export function OrdersPage({ onOpenDocument }: { onOpenDocument: (document: numb
   }
   const selected = orders?.find((order) => order.id === chosen) ?? null;
   const needs = async (order: number, value: boolean) => {
-    await commands.setOrderNeedsInvoice(order, value);
+    const result = await commands.setOrderNeedsInvoice(order, value);
+    if (result.status === "error") {
+      setFailure(result.error.message);
+      return;
+    }
     await reload();
   };
   return (
@@ -41,7 +50,9 @@ export function OrdersPage({ onOpenDocument }: { onOpenDocument: (document: numb
         {divider}
         <span className="border-b border-line p-3 text-small text-fg-muted tabular-nums">{orders ? orderCountsLine(orders) : ""}</span>
         <div className="min-h-0 flex-1 overflow-y-auto">
-          {orders === null ? (
+          {orders === null && failure ? (
+            <Failure text={failure} className="p-4" />
+          ) : orders === null ? (
             <LoadingRows loading />
           ) : (
             <List label="Bestellungen">
@@ -93,6 +104,7 @@ export function OrdersPage({ onOpenDocument }: { onOpenDocument: (document: numb
                 <Button onClick={() => setAssigning(true)}>Rechnung zuordnen …</Button>
               </div>
             )}
+            {orders !== null && <Failure text={failure} />}
             <AssignDialog
               open={assigning}
               order={selected.id}
@@ -115,11 +127,14 @@ export function OrdersPage({ onOpenDocument }: { onOpenDocument: (document: numb
 function AssignDialog({ open, order, onClose, onAssigned }: { open: boolean; order: number; onClose: () => void; onAssigned: () => void }) {
   const [candidates, setCandidates] = useState<InvoiceCandidate[] | null>(null);
   const [picked, setPicked] = useState<number | null>(null);
+  const [failure, setFailure] = useState<string | null>(null);
   useEffect(() => {
     if (!open) return;
     setPicked(null);
+    setFailure(null);
     void commands.orderInvoiceCandidates(order).then((result) => {
       if (result.status === "ok") setCandidates(result.data);
+      else setFailure(result.error.message);
     });
   }, [open, order]);
   return (
@@ -134,7 +149,11 @@ function AssignDialog({ open, order, onClose, onAssigned }: { open: boolean; ord
             kind="primary"
             disabled={picked === null}
             onClick={() => {
-              if (picked !== null) void commands.assignOrderInvoice(order, picked).then(onAssigned);
+              if (picked !== null)
+                void commands.assignOrderInvoice(order, picked).then((result) => {
+                  if (result.status === "ok") onAssigned();
+                  else setFailure(result.error.message);
+                });
             }}
           >
             Zuordnen
@@ -142,6 +161,7 @@ function AssignDialog({ open, order, onClose, onAssigned }: { open: boolean; ord
         </>
       }
     >
+      <Failure text={failure} />
       {candidates && candidates.length === 0 ? (
         <p className="text-fg-muted">Keine Rechnung ohne Bestellung</p>
       ) : (

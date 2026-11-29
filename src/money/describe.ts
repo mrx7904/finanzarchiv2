@@ -18,7 +18,7 @@ export function bookingWho(party: string | null | undefined, otherSide: string |
 }
 
 /** The filter of "Umsätze" from the fields of the view, empty fields left out. */
-export function bookingFilter(account: number | null, from: string, to: string, category: string, text: string, offset: number): BookingFilter {
+export function bookingFilter(account: number | null, from: string, to: string, category: string, text: string, offset: number, limit = 200): BookingFilter {
   return {
     account,
     from: from === "" ? null : from,
@@ -26,7 +26,7 @@ export function bookingFilter(account: number | null, from: string, to: string, 
     category: category === "" ? null : Number(category),
     text: text.trim() === "" ? null : text.trim(),
     offset,
-    limit: 200,
+    limit,
   };
 }
 

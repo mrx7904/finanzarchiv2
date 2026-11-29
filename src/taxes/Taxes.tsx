@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import { type TaxCategoryRow, type TaxProfileRow, type TaxYearRow_Serialize as TaxYearRow, commands } from "../bindings";
-import { BarActions, Button, Dialog, EmptyState, List, ListRow, LoadingRows, Segmented, SelectField, Switch, TextField, columnStyle, useColumn } from "../ui";
+import { BarActions, Button, Dialog, EmptyState, Failure, List, ListRow, LoadingRows, Segmented, SelectField, Switch, TextField, columnStyle, useColumn } from "../ui";
 
 // "Steuern" (#41, knowledge/decision-taxes.md) as a list with detail: the year in the top bar, the notice to check
 // everything in one line, the sections by form and section at the left (never a line number), and at the right the
@@ -13,13 +13,17 @@ export function Taxes({ onOpenDocument, onOpenBooking }: { onOpenDocument: (docu
   const [year, setYear] = useState<number>(new Date().getFullYear());
   const [row, setRow] = useState<TaxYearRow | null>(null);
   const [chosen, setChosen] = useState<string | null>(null);
+  const [failure, setFailure] = useState<string | null>(null);
   const [width, divider] = useColumn({ key: "taxes.list", initial: 380, least: 280, most: 560, side: "left", label: "Breite der Liste" });
   const load = useCallback(async (which: number) => {
     const result = await commands.taxYear(which);
     if (result.status === "ok") setRow(result.data);
+    setFailure(result.status === "error" ? result.error.message : null);
   }, []);
   useEffect(() => {
     void commands.taxYears().then((result) => {
+      // A failure leaves the running year and the one before, the year itself says what failed.
+      if (result.status === "error") setFailure(result.error.message);
       const listed = result.status === "ok" ? result.data : [];
       const now = new Date().getFullYear();
       const all = [...new Set([now, now - 1, ...listed])].sort((a, b) => b - a).slice(0, 5);
@@ -48,8 +52,9 @@ export function Taxes({ onOpenDocument, onOpenBooking }: { onOpenDocument: (docu
         <div style={columnStyle("--list", width)} className="grid min-h-0 flex-1 grid-cols-[var(--list)_minmax(0,1fr)] gap-4">
           <section aria-label="Abschnitte" className="relative flex min-h-0 flex-col overflow-y-auto rounded-panel bg-surface shadow-panel">
             {divider}
+            <Failure text={failure} className="p-3" />
             {row === null ? (
-              <LoadingRows loading />
+              <LoadingRows loading={failure === null} />
             ) : (
               <List label="Abschnitte">
                 <ListRow title="Übersicht" detail={`Werbungskosten ${row.werbungskosten.text}`} selected={chosen === null} onSelect={() => setChosen(null)} />
@@ -113,6 +118,7 @@ function Line({ name, value, note }: { name: string; value: string; note?: strin
 function Overview({ row, year, onSaved }: { row: TaxYearRow; year: number; onSaved: () => void }) {
   const [profile, setProfile] = useState<TaxProfileRow>(row.profile);
   const [saved, setSaved] = useState(false);
+  const [profileFailure, setProfileFailure] = useState<string | null>(null);
   useEffect(() => setProfile(row.profile), [row.profile]);
   const number = (key: keyof TaxProfileRow, label: string, euros = false) => (
     <TextField
@@ -144,8 +150,9 @@ function Overview({ row, year, onSaved }: { row: TaxYearRow; year: number; onSav
           void commands.setTaxProfile(year, profile).then((result) => {
             if (result.status === "ok") {
               setSaved(true);
+              setProfileFailure(null);
               onSaved();
-            }
+            } else setProfileFailure(result.error.message);
           });
         }}
       >
@@ -163,6 +170,7 @@ function Overview({ row, year, onSaved }: { row: TaxYearRow; year: number; onSav
           </Button>
           {saved && <span className="text-small text-fg-muted">Gesichert</span>}
         </div>
+        <Failure text={profileFailure} />
       </form>
     </div>
   );
@@ -179,7 +187,8 @@ export function AssignTax({ open, document, booking, onClose }: { open: boolean;
   useEffect(() => {
     if (!open) return;
     setError(undefined);
-    void commands.taxCategories().then(setCategories);
+    // failure: the command has no failure of its own, a fault of the bridge leaves the list empty and says so.
+    void commands.taxCategories().then(setCategories, () => setError("Die Kategorien ließen sich nicht laden."));
   }, [open]);
   const cents = (text: string) => Math.max(0, Math.round(Number(text.replace(",", ".")) * 100) || 0);
   const chosen = categories.find((one) => one.key === category);
@@ -203,7 +212,15 @@ export function AssignTax({ open, document, booking, onClose }: { open: boolean;
       actions={
         <>
           {(document !== undefined || booking !== undefined) && (
-            <Button kind="plain" onClick={() => void commands.unassignTax(document ?? null, booking ?? null).then(onClose)}>
+            <Button
+              kind="plain"
+              onClick={() =>
+                void commands.unassignTax(document ?? null, booking ?? null).then((result) => {
+                  if (result.status === "ok") onClose();
+                  else setError(result.error.message);
+                })
+              }
+            >
               Keine Steuer
             </Button>
           )}

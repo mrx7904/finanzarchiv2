@@ -18,6 +18,7 @@ export function MailboxesPage() {
   useEffect(() => {
     void commands.listMailboxes().then((result) => {
       if (result.status === "ok") setMailboxes(result.data);
+      else setError(result.error.message);
     });
   }, []);
 

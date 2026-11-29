@@ -182,6 +182,8 @@ export type AccountRow_Deserialize = {
 	bankDay?: string | null,
 	/**  What does not match, in German. */
 	findings: string[],
+	/**  A statement is missing between two others, so "Start" names the account without reading the sentences (#59). */
+	missingStatement: boolean,
 };
 
 /**  An account as "Konten" shows it. */
@@ -196,6 +198,8 @@ export type AccountRow_Serialize = {
 	bankDay: string | null,
 	/**  What does not match, in German. */
 	findings: string[],
+	/**  A statement is missing between two others, so "Start" names the account without reading the sentences (#59). */
+	missingStatement: boolean,
 };
 
 export type AppStatus = {

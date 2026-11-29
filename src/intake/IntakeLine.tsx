@@ -4,17 +4,25 @@
 // in the top layer and closes on Escape and on a click beside it.
 import { useCallback, useEffect, useId, useState } from "react";
 import { type IntakeOverview_Serialize as IntakeOverview, commands } from "../bindings";
-import { Button, Spinner, cn } from "../ui";
+import { Button, Failure, Spinner, cn } from "../ui";
 import { footLine, stageLabel } from "./describe";
 import { useIntakeChanged } from "./useIntakeChanged";
 
 export function IntakeLine({ rail = false }: { rail?: boolean }) {
   const id = useId();
   const [overview, setOverview] = useState<IntakeOverview | null>(null);
+  const [failure, setFailure] = useState<string | null>(null);
   const reload = useCallback(async () => {
     const result = await commands.intakeOverview();
     if (result.status === "ok") setOverview(result.data);
+    // The line keeps what it showed, the open panel says what failed.
+    setFailure(result.status === "error" ? result.error.message : null);
   }, []);
+  const act = async (call: () => Promise<{ status: "ok" } | { status: "error"; error: { message: string } }>) => {
+    const result = await call();
+    if (result.status === "error") setFailure(result.error.message);
+    else await reload();
+  };
   useEffect(() => {
     void reload();
   }, [reload]);
@@ -45,10 +53,15 @@ export function IntakeLine({ rail = false }: { rail?: boolean }) {
         <div className="flex flex-col">
         <div className="flex items-center justify-between px-4 pt-3.5 pb-2">
           <span className="text-heading font-semibold">Eingang</span>
-          <Button size="small" onClick={() => void commands.setIntakePaused(!overview.paused).then(reload)}>
+          <Button size="small" onClick={() => {
+              // failure: the command only sets a flag and has no failure, the reload shows the new state.
+              void commands.setIntakePaused(!overview.paused).then(reload);
+            }}
+          >
             {overview.paused ? "Fortsetzen" : "Pausieren"}
           </Button>
         </div>
+        <Failure text={failure} className="px-4 pb-2" />
         {overview.running.length > 0 && (
           <ul className="flex max-h-72 flex-col overflow-y-auto px-4 pb-2">
             {overview.running.map((job) => (
@@ -83,7 +96,7 @@ export function IntakeLine({ rail = false }: { rail?: boolean }) {
               ))}
             </ul>
             <div>
-              <Button size="small" kind="plain" className="-ml-2" onClick={() => void commands.dismissFailed().then(reload)}>
+              <Button size="small" kind="plain" className="-ml-2" onClick={() => void act(() => commands.dismissFailed())}>
                 Ausblenden
               </Button>
             </div>

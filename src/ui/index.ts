@@ -5,6 +5,7 @@ export { Segmented, Switch } from "./Choice";
 export { LOADING_DELAY_MS, LoadingRows, useDelayed } from "./Loading";
 export { ValueRow, type ValueSource } from "./Values";
 export { EmptyState } from "./EmptyState";
+export { Failure } from "./Failure";
 export { SelectField, TextField } from "./Field";
 export { Icon, type IconName } from "./icons";
 export { Capsule, DenseRow, FilterMark, GroupHead, List, ListRow, RowActions, type Tone } from "./List";
