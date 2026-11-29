@@ -35,6 +35,8 @@ pub struct TaxAmount {
 pub struct TaxEntryRow {
     pub document: Option<u32>,
     pub booking: Option<u32>,
+    /// What it is: the name of the document, or the party and the day of the booking (#58).
+    pub label: String,
     pub day: String,
     pub gross: TaxAmount,
     pub counted: TaxAmount,
@@ -162,13 +164,20 @@ pub fn year_row(conn: &rusqlite::Connection, year: i32) -> Result<TaxYearRow, Co
                     .entries
                     .iter()
                     .map(|entry| {
-                        let (document, booking) = match entry.on {
-                            On::Document(id) => (Some(id32(id)?), None),
-                            On::Booking(id) => (None, Some(id32(id)?)),
+                        let (document, booking, label) = match entry.on {
+                            On::Document(id) => (
+                                Some(id32(id)?),
+                                None,
+                                super::money::document_line(conn, id)?,
+                            ),
+                            On::Booking(id) => {
+                                (None, Some(id32(id)?), super::money::booking_line(conn, id)?)
+                            }
                         };
                         Ok(TaxEntryRow {
                             document,
                             booking,
+                            label,
                             day: entry.day.to_string(),
                             gross: amount(entry.gross)?,
                             counted: amount(entry.counted)?,

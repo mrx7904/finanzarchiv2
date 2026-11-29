@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { BACK_LIMIT, initialNav, navFromUrl, navigate, type Nav } from "./navigation";
+import { BACK_LIMIT, bookingSpot, initialNav, navFromUrl, navigate, type Nav } from "./navigation";
 
 const account = { id: 3, name: "Girokonto" };
 
@@ -8,6 +8,25 @@ function inAccounts(): Nav {
   nav = navigate(nav, { type: "set", spot: { view: "accounts", place: { bookingsOf: account, text: "" } } });
   return nav;
 }
+
+describe("a jump to one booking (#58)", () => {
+  it("opens all bookings without a filter with the booking chosen, and goes back to where it began", () => {
+    let nav = navigate(initialNav, { type: "go", view: "chat" });
+    nav = navigate(nav, { type: "jump", to: bookingSpot(812) });
+    expect(nav.view).toBe("accounts");
+    expect(nav.places.accounts).toEqual({ bookingsOf: null, text: "", booking: 812 });
+    nav = navigate(nav, { type: "back" });
+    expect(nav.view).toBe("chat");
+  });
+
+  it("replaces a filter and a text that stood in Umsätze", () => {
+    let nav = navigate(initialNav, { type: "set", spot: { view: "accounts", place: { bookingsOf: account, text: "Miete", filter: { from: "2026-01-01", label: "2026" } } } });
+    nav = navigate(nav, { type: "jump", to: bookingSpot(5) });
+    expect(nav.places.accounts.text).toBe("");
+    expect(nav.places.accounts.filter).toBeUndefined();
+    expect(nav.places.accounts.bookingsOf).toBeNull();
+  });
+});
 
 describe("the navigation", () => {
   it("keeps the place of a view when the owner comes back by the sidebar", () => {

@@ -4,7 +4,7 @@ import { matchScore } from "../ui/search";
 import { applyTheme, chooseTheme, storedTheme } from "./theme";
 
 describe("the pages of Einstellungen", () => {
-  const entries = searchEntries({ findings: null, go: () => undefined, openDocument: () => undefined, openBookings: () => undefined, openSettings: () => undefined, back: null });
+  const entries = searchEntries({ findings: null, go: () => undefined, openDocument: () => undefined, openBookings: () => undefined, openBooking: () => undefined, openSettings: () => undefined, back: null });
   const found = (query: string) =>
     entries
       .filter((entry) => matchScore(entry.id, query, [entry.label, ...(entry.detail ? [entry.detail] : []), ...(entry.keywords ?? [])]) > 0)

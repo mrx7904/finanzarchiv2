@@ -26,6 +26,8 @@ pub struct ChatRow {
 pub struct ChatSource {
     pub document: Option<u32>,
     pub booking: Option<u32>,
+    /// What it is: the name of the document, or the party and the day of the booking (#58).
+    pub label: String,
 }
 
 #[derive(Debug, Clone, Serialize, Type, PartialEq, Eq)]
@@ -50,7 +52,10 @@ fn id32(id: i64) -> Result<u32, CommandError> {
     u32::try_from(id).map_err(|_| CommandError::internal())
 }
 
-fn message_row(message: &Message) -> Result<ChatMessageRow, CommandError> {
+fn message_row(
+    conn: &rusqlite::Connection,
+    message: &Message,
+) -> Result<ChatMessageRow, CommandError> {
     Ok(ChatMessageRow {
         id: id32(message.id)?,
         role: message.role.clone(),
@@ -63,10 +68,12 @@ fn message_row(message: &Message) -> Result<ChatMessageRow, CommandError> {
                     Source::Document(id) => ChatSource {
                         document: Some(id32(*id)?),
                         booking: None,
+                        label: super::money::document_line(conn, *id)?,
                     },
                     Source::Booking(id) => ChatSource {
                         document: None,
                         booking: Some(id32(*id)?),
+                        label: super::money::booking_line(conn, *id)?,
                     },
                 })
             })
@@ -111,10 +118,11 @@ pub fn chat_messages(
     chat: u32,
 ) -> Result<Vec<ChatMessageRow>, CommandError> {
     with_ready(&archive, |ready| {
-        chat::messages(ready.connection(), i64::from(chat))
+        let conn = ready.connection();
+        chat::messages(conn, i64::from(chat))
             .map_err(|_| CommandError::internal())?
             .iter()
-            .map(message_row)
+            .map(|message| message_row(conn, message))
             .collect()
     })
 }
@@ -181,7 +189,7 @@ pub async fn ask_chat(
             .ok_or_else(CommandError::internal)?;
         Ok(ChatAnswer {
             chat: id32(chat)?,
-            answer: message_row(&kept)?,
+            answer: message_row(conn, &kept)?,
         })
     })
 }

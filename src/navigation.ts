@@ -14,7 +14,7 @@ export type Places = {
   /** The document chosen in Dokumente, and whether its page "Bestellungen" is open. */
   documents: { focus: number | null; orders: boolean };
   /** In Konten: the account whose bookings are open, all of them (null), or none open (undefined); and a text a jump set. */
-  accounts: { bookingsOf: { id: number; name: string } | null | undefined; text: string; recurring?: boolean; filter?: BookingJump };
+  accounts: { bookingsOf: { id: number; name: string } | null | undefined; text: string; recurring?: boolean; filter?: BookingJump; booking?: number };
   /** The year of Auswertungen, null for the newest. */
   evaluations: { year: number | null };
   /** Start has no place of its own. */
@@ -64,6 +64,11 @@ function here(nav: Nav): Spot {
 
 function put(nav: Nav, spot: Spot): Nav {
   return { ...nav, view: spot.view, places: { ...nav.places, [spot.view]: spot.place } };
+}
+
+/** The place of one booking (#58): all bookings, no filter, the booking chosen with its detail. */
+export function bookingSpot(booking: number): Spot {
+  return { view: "accounts", place: { bookingsOf: null, text: "", booking } };
 }
 
 /** How many places a jump keeps to go back to. */
