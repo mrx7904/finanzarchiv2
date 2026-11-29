@@ -7,7 +7,7 @@ export { ValueRow, type ValueSource } from "./Values";
 export { EmptyState } from "./EmptyState";
 export { Failure } from "./Failure";
 export { SelectField, TextField } from "./Field";
-export { ChooseField, ChoiceRows, type ChooseLook } from "./Choose";
+export { ChooseField, ChoiceRows } from "./Choose";
 export { type ChoiceOption } from "./chooseLogic";
 export { Icon, type IconName } from "./icons";
 export { Capsule, DenseRow, FilterMark, GroupHead, List, ListRow, RowActions, type Tone } from "./List";

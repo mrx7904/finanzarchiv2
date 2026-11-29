@@ -3,7 +3,9 @@
 // The field with the leading icon and the clear action is adapted from Beautiful UI "Search List"
 // (github.com/slev12397/beautiful-ui, components/primitives/SearchList.tsx, MIT, Copyright (c) 2026 Shane Levine):
 // its input row and the round clear button, rewritten to the tokens, a label and German texts.
-import { useId, type InputHTMLAttributes, type ReactNode, type SelectHTMLAttributes } from "react";
+import { useId, type InputHTMLAttributes, type ReactNode } from "react";
+import { ChooseField } from "./Choose";
+import type { ChoiceOption } from "./chooseLogic";
 import { Icon, type IconName } from "./icons";
 import { cn } from "./motion";
 
@@ -79,36 +81,22 @@ export function TextField({ label, value, onChange, hint, error, icon, clearable
   );
 }
 
-type SelectFieldProps = Omit<SelectHTMLAttributes<HTMLSelectElement>, "id" | "onChange" | "value"> & {
+type SelectFieldProps = {
   label: string;
   value: string;
   onChange: (value: string) => void;
-  options: { value: string; label: string; disabled?: boolean }[];
+  /** The choices, and a dividing line (`{ divider: true }`) or a group title (`{ group }`) between them. */
+  options: ChoiceOption[];
   hint?: string;
   error?: string;
+  className?: string;
+  disabled?: boolean;
 };
 
-export function SelectField({ label, value, onChange, options, hint, error, className, ...props }: SelectFieldProps) {
-  const id = useId();
-  return (
-    <FieldFrame id={id} label={label} hint={hint} error={error} className={className}>
-      <div className={cn(box, "relative pr-0")}>
-        <select
-          id={id}
-          value={value}
-          onChange={(event) => onChange(event.target.value)}
-          aria-describedby={error || hint ? `${id}-note` : undefined}
-          className="h-full min-w-0 flex-1 appearance-none bg-transparent pr-7 text-body text-fg outline-none"
-          {...props}
-        >
-          {options.map((option) => (
-            <option key={option.value} value={option.value} disabled={option.disabled}>
-              {option.label}
-            </option>
-          ))}
-        </select>
-        <Icon name="upDown" size={14} className="pointer-events-none absolute right-2 text-fg-muted" />
-      </div>
-    </FieldFrame>
-  );
+/**
+ * A field that chooses from a list. Since #74 its list is drawn by the design system (`ChooseField`, the look
+ * "Menü" the owner picked), no longer by the system: every call stays as it was.
+ */
+export function SelectField(props: SelectFieldProps) {
+  return <ChooseField {...props} />;
 }

@@ -69,6 +69,8 @@ const RULES = `(() => {
     const x = r.left + r.width / 2, y = r.top + r.height / 2;
     if (x < 0 || y < 0 || x >= W || y >= H || clipped(el, x, y)) continue;
     const hit = document.elementFromPoint(x, y);
+    // An opened list lies over the view on purpose, as a menu does (#74).
+    if (hit && hit.closest("[popover]:popover-open") && !el.closest("[popover]")) continue;
     if (hit && !el.contains(hit) && !hit.contains(el) && !underSticky(hit)) out.push("covered: " + (el.getAttribute("aria-label") || el.textContent || el.tagName).trim().slice(0, 40));
   }
   // An empty state is the one thing that stands in the middle (rule 4).
@@ -79,6 +81,8 @@ const RULES = `(() => {
   const header = document.querySelector("header");
   const primaries = header ? header.querySelectorAll("button[data-kind=primary]").length : 0;
   if (primaries > 1) out.push(primaries + " primary buttons in the top bar");
+  // Every list to choose from is drawn by the design system, none by the system (#74).
+  if (document.querySelector("select")) out.push("a native select, drawn by the system");
   const words = ${JSON.stringify(WORDS)};
   for (const capsule of document.querySelectorAll("[data-state]")) {
     const word = capsule.textContent.trim();
@@ -93,6 +97,7 @@ const PLANTS = {
   covered: `(() => { const b = [...document.querySelectorAll("[data-content] button, [data-content] [role=option]")].find((e) => e.getBoundingClientRect().width > 8); const r = b.getBoundingClientRect(); document.body.append(Object.assign(document.createElement("div"), { style: "position:fixed;z-index:50;left:" + r.left + "px;top:" + r.top + "px;width:" + r.width + "px;height:" + r.height + "px;background:red" })); })()`,
   late: `document.querySelector("[data-content]").prepend(Object.assign(document.createElement("div"), { style: "height:400px;flex:none" }))`,
   primary: `(() => { const h = document.querySelector("header"); for (let i = 0; i < 2; i += 1) { const b = document.createElement("button"); b.dataset.kind = "primary"; b.textContent = "Mehr"; h.append(b); } })()`,
+  select: `document.querySelector("[data-content]").append(document.createElement("select"))`,
   word: `(() => { const s = document.createElement("span"); s.dataset.state = ""; s.textContent = "erledigt"; document.querySelector("[data-content]").append(s); })()`,
 };
 
@@ -210,7 +215,7 @@ async function main() {
       const found = [];
       for (const [view, steps] of [
         ["view=review", [click("Der Reihe nach prüfen")]],
-        ["view=documents", [`document.querySelector("[data-content] [role=option]")?.click()`, ...Array(5).fill(click("Größer"))]],
+        ["view=documents", [`document.querySelector("[data-content] [role=listbox][aria-label=Dokumente] [role=option]")?.click()`, ...Array(5).fill(click("Größer"))]],
       ]) {
         await open(`mock&${view}`, STILL.size, "light");
         await evaluate("window.__calls.page_image = 0");
@@ -222,13 +227,13 @@ async function main() {
         await sleep(STILL.seconds * 1000);
         const calls = await evaluate("window.__calls.page_image ?? 0");
         // Dokumente asks for the thumbnails of its list too, one per document.
-        const most = STILL.most + (view === "view=documents" ? await evaluate("document.querySelectorAll(\"[data-content] [role=option]\").length") : 0);
+        const most = STILL.most + (view === "view=documents" ? await evaluate("document.querySelectorAll(\"[data-content] [role=listbox][aria-label=Dokumente] [role=option]\").length") : 0);
         console.log(`still: ${view} ${calls} call(s) of page_image in ${STILL.seconds} s, at most ${most}`);
         if (calls > most) found.push(`${view} ${STILL.size.join("×")}: ${calls} calls of page_image in ${STILL.seconds} s, at most ${most}`);
       }
       // A page that cannot be rendered says so in its box.
       await open("mock=nopage&view=documents", STILL.size, "light");
-      await evaluate(`document.querySelector("[data-content] [role=option]")?.click()`);
+      await evaluate(`document.querySelector("[data-content] [role=listbox][aria-label=Dokumente] [role=option]")?.click()`);
       await sleep(400);
       if (!(await evaluate(`[...document.querySelectorAll("[data-content] span")].some((e) => e.textContent === "Keine Vorschau" && e.getBoundingClientRect().width > 40)`))) found.push("view=documents nopage: no \"Keine Vorschau\" for a page that cannot be rendered");
       return found;
@@ -265,7 +270,7 @@ async function main() {
         return Math.round(performance.now() - started);
       })()`);
       const frame = await evaluate(`(async () => {
-        const list = document.querySelector("[data-content] [role=option]")?.closest(".overflow-y-auto");
+        const list = document.querySelector("[data-content] [role=listbox][aria-label=Dokumente] [role=option]")?.closest(".overflow-y-auto");
         if (!list) return -1;
         let last = performance.now(), worst = 0;
         for (let step = 0; step < 90; step += 1) {
@@ -288,7 +293,7 @@ async function main() {
         await new Promise((r) => setTimeout(r, 100));
         document.activeElement?.dispatchEvent(new KeyboardEvent("keydown", { key: "End", bubbles: true }));
         await new Promise((r) => setTimeout(r, 400));
-        return document.querySelector("[data-content] [aria-selected=true]")?.textContent ?? "";
+        return document.querySelector("[data-content] [role=listbox][aria-label=Dokumente] [aria-selected=true]")?.textContent ?? "";
       })()`);
       if (!String(end).includes("5000")) findings.push(`documents ${FLUID.rows} rows: End chose "${String(end).slice(0, 40)}", not the last row`);
       console.log(`fluid: Dokumente with ${FLUID.rows} rows opened in ${opened} ms, at most ${FLUID.openMs}, the longest frame while scrolling ${frame} ms, at most ${FLUID.frameMs}`);
@@ -333,6 +338,17 @@ async function main() {
         for (const fit of FITS) {
           await open(`mock&${view}&${fit}`, [1440, 900], "light");
           for (const found of await rules()) findings.push(`${view} ${fit}: ${found}`);
+        }
+      }
+      // A filter of Dokumente and of "Umsätze" opened, in light and dark (#74).
+      for (const view of ["view=documents", "view=accounts&bookings=all"]) {
+        for (const theme of THEMES) {
+          await open(`mock&${view}`, [1440, 900], theme);
+          await evaluate(`document.querySelector("[data-content] [role=combobox]")?.click()`);
+          await sleep(300);
+          const opened = await evaluate(`Boolean(document.querySelector("[role=listbox]:popover-open"))`);
+          if (!opened) findings.push(`${view} ${theme}: the filter did not open its list`);
+          for (const found of await rules()) findings.push(`${view} ${theme} with a filter open: ${found}`);
         }
       }
       for (const view of LISTS) {
