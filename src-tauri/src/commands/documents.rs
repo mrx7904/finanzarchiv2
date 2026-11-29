@@ -126,7 +126,7 @@ fn enqueue(intake: &Intake, paths: &[PathBuf], source: Source) -> Result<Queued,
 /// Puts dropped files into the queue. Called by the window event, not by the window.
 pub fn enqueue_dropped(intake: &Intake, paths: &[PathBuf]) {
     if enqueue(intake, paths, Source::Drop).is_err() {
-        eprintln!("Gezogene Dateien konnten nicht in den Eingang");
+        crate::log::problem("Gezogene Dateien konnten nicht in den Eingang");
     }
 }
 

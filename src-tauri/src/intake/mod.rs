@@ -54,6 +54,10 @@ pub fn process(
     paused: &AtomicBool,
     kill: &mut dyn FnMut(Point) -> bool,
 ) -> Result<Stage, Stopped> {
+    #[cfg(test)]
+    if job.name == tests::PANICS {
+        panic!("a step that breaks, for the test of #70");
+    }
     let mut stage = job.stage;
     while !stage.is_final() && !paused.load(Ordering::SeqCst) {
         stage = match stage {
@@ -547,6 +551,8 @@ fn hold_for_model(archive: &Mutex<Opened>, job: &Job, reason: &str) -> Result<St
 }
 
 /// How long the jobs in the stage `model` rest after Ollama gave no answer.
+/// Why a job failed whose step panicked (#70). The intake line shows it.
+pub const BROKEN: &str = "Beim Einlesen brach etwas ab.";
 pub const MODEL_REST: Duration = Duration::from_secs(30);
 
 /// The queue of the running app: its workers, the pause and who hears about changes.
@@ -643,14 +649,24 @@ impl Intake {
                 Some(job) if !self.is_paused() => {
                     // A stop for the database or a closed archive leaves the job where it was.
                     let model = self.model.get().map(|model| model.as_ref());
-                    let ended = process(
-                        &self.archive,
-                        pdfium,
-                        model,
-                        &job,
-                        &self.paused,
-                        &mut |_| false,
-                    );
+                    // A panic of one job ends that job, not the worker (#70): it is logged by the hook of the
+                    // panic, the job fails, the lock it may have poisoned is cleared, and the queue goes on.
+                    let ended = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+                        process(
+                            &self.archive,
+                            pdfium,
+                            model,
+                            &job,
+                            &self.paused,
+                            &mut |_| false,
+                        )
+                    }))
+                    .unwrap_or_else(|_| {
+                        self.archive.clear_poison();
+                        crate::log::problem("Ein Auftrag des Eingangs brach ab");
+                        self.fail_broken(&job);
+                        Err(Stopped::Database)
+                    });
                     if ended == Ok(Stage::Model) {
                         self.rest_model();
                     }
@@ -667,6 +683,18 @@ impl Intake {
                     self.sleep();
                 }
             }
+        }
+    }
+
+    /// A job whose step panicked fails with a reason, so it is not taken again and again.
+    fn fail_broken(&self, job: &Job) {
+        if let Ok(guard) = self.archive.lock()
+            && let Opened::Ready(ready) = &*guard
+        {
+            let _ = ready.connection().execute(
+                "UPDATE intake_jobs SET stage = 'failed', error = ?2, updated_at = ?3 WHERE id = ?1",
+                rusqlite::params![job.id, BROKEN, Timestamp::now().to_string()],
+            );
         }
     }
 
@@ -689,7 +717,7 @@ impl Intake {
         )
         .is_err()
         {
-            eprintln!("Der Sicherungspunkt nach dem Import schlug fehl");
+            crate::log::problem("Der Sicherungspunkt nach dem Import schlug fehl");
         }
     }
 

@@ -76,14 +76,19 @@ impl CommandError {
         }
     }
 
+    /// A fault the window shows: logged with the place in the command that met it (#70).
+    #[track_caller]
     pub(crate) fn internal() -> Self {
+        crate::log::problem_of("Ein Befehl des Fensters schlug fehl", "intern");
         Self {
             kind: ErrorKind::Internal,
             message: "Ein interner Fehler ist aufgetreten. Bitte starte Finanzarchiv neu.".into(),
         }
     }
 
+    #[track_caller]
     pub(crate) fn not_found() -> Self {
+        crate::log::problem_of("Ein Befehl des Fensters fand nichts", "nicht gefunden");
         Self {
             kind: ErrorKind::NotFound,
             message: "Das Dokument oder die Seite gibt es nicht.".into(),
@@ -216,6 +221,7 @@ pub fn builder() -> tauri_specta::Builder<tauri::Wry> {
             document_view::document_detail,
             document_view::delete_document,
             document_view::reveal_document,
+            document_view::reveal_log,
             document_view::set_order_needs_invoice,
             document_view::order_invoice_candidates,
             document_view::assign_order_invoice,

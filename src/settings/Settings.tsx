@@ -131,8 +131,18 @@ function ArchivePage() {
     });
   }, []);
   const number = (count: number) => count.toLocaleString("de-DE");
+  const revealLog = async () => {
+    const result = await commands.revealLog();
+    setFailure(result.status === "error" ? result.error.message : null);
+  };
   return (
-    <Page>
+    <Page
+      actions={
+        <Button kind="plain" icon="folder" onClick={() => void revealLog()}>
+          Protokoll im Ordner zeigen
+        </Button>
+      }
+    >
       <Panel>
         <Row name="Ort">{info?.folder ?? "…"}</Row>
         <Row name="Dokumente">{info ? number(info.documents) : "…"}</Row>

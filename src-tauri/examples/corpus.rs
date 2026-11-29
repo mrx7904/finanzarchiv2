@@ -7,6 +7,9 @@
 //! fresh run. Nothing here is real: every name is made up and every IBAN has a valid check sum
 //! only so that a reader treats it as an IBAN.
 
+// An example speaks on the console, the app does not (#70).
+#![allow(clippy::print_stdout, clippy::print_stderr)]
+
 use std::fs;
 use std::path::{Path, PathBuf};
 

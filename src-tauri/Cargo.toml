@@ -40,6 +40,10 @@ keyring = "=4.2.0"
 futures-util = "=0.3.34"
 mail-parser = { version = "=1.0.2", default-features = false }
 
+# One instance per user (#70): a second start brings the first window forward and hands it its files.
+[target.'cfg(any(target_os = "macos", windows, target_os = "linux"))'.dependencies]
+tauri-plugin-single-instance = "=2.5.5"
+
 [dev-dependencies]
 lopdf = "=0.47.0"
 proptest = "=1.12.0"
@@ -51,6 +55,9 @@ unsafe_code = "forbid"
 [lints.clippy]
 unwrap_used = "deny"
 expect_used = "deny"
+# Nobody sees the console of the installed app: a problem goes to the log (#70).
+print_stderr = "deny"
+print_stdout = "deny"
 
 # The generated corpus and the measure command of #09. Examples, so they are never part of the app.
 [[example]]
