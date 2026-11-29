@@ -408,7 +408,7 @@ pub enum AnswerError {
 }
 
 /// The value the owner typed, parsed as the field's form. An amount through `Cents::parse_de`.
-fn typed(form: Form, text: &str) -> Result<(String, String), Refused> {
+pub(crate) fn typed(form: Form, text: &str) -> Result<(String, String), Refused> {
     let text = text.trim();
     match form {
         Form::Amount => Cents::parse_de(text.trim_end_matches('€').trim())
@@ -426,7 +426,7 @@ fn typed(form: Form, text: &str) -> Result<(String, String), Refused> {
     }
 }
 
-fn store_owner(
+pub(crate) fn store_owner(
     conn: &Connection,
     document: i64,
     field: &str,

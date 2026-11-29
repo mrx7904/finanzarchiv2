@@ -105,6 +105,19 @@ export const commands = {
 	revealDocument: (document: number, options?: InvokeOptions) => typedError<null, CommandError>(__TAURI_INVOKE("reveal_document", { document }, options)),
 	/**  "Protokoll im Ordner zeigen" of Einstellungen › Archiv (#70): the log of the core, chosen in its folder. */
 	revealLog: (options?: InvokeOptions) => typedError<null, CommandError>(__TAURI_INVOKE("reveal_log", undefined, options)),
+	/**
+	 *  "Ändern" of a value (#61): the owner's value, parsed as in "Prüfen"; the document is checked again. Returns the
+	 *  values as they stand now.
+	 */
+	correctValue: (document: number, field: string, text: string, options?: InvokeOptions) => typedError<DocumentDetail, CommandError>(__TAURI_INVOKE("correct_value", { document, field, text }, options)),
+	/**  "Rückgängig" of a correction: the read value counts again. */
+	undoCorrection: (document: number, field: string, options?: InvokeOptions) => typedError<DocumentDetail, CommandError>(__TAURI_INVOKE("undo_correction", { document, field }, options)),
+	/**  "Art ändern …": the document becomes the kind and is read and checked again. */
+	changeKind: (document: number, kind: string, options?: InvokeOptions) => typedError<null, CommandError>(__TAURI_INVOKE("change_kind", { document, kind }, options)),
+	/**  The fields of the document's kind that the window can show, for "Wert hinzufügen". */
+	documentFields: (document: number, options?: InvokeOptions) => typedError<FieldChoice[], CommandError>(__TAURI_INVOKE("document_fields", { document }, options)),
+	/**  "Zur Frage": the reason a waiting document is asked about first in "Prüfen", none for any other. */
+	documentQuestion: (document: number, options?: InvokeOptions) => typedError<string | null, CommandError>(__TAURI_INVOKE("document_question", { document }, options)),
 	/**  "Braucht keine Rechnung" (`needs` false) and its undoing (`needs` true). */
 	setOrderNeedsInvoice: (order: number, needs: boolean, options?: InvokeOptions) => typedError<null, CommandError>(__TAURI_INVOKE("set_order_needs_invoice", { order, needs }, options)),
 	/**  The invoices no order holds, the likeliest for this order first. */
@@ -667,6 +680,12 @@ export type ErrorKind =
 "notFound" | 
 /**  The owner's answer was not taken, the message says why (#17). */
 "refused";
+
+/**  A field the owner may add to a document of its kind (#61): its key and its German name. */
+export type FieldChoice = {
+	field: string,
+	name: string,
+};
 
 /**  A document as Start names it. */
 export type FiledDocument = {

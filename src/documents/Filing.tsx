@@ -4,7 +4,8 @@ import { Button, Failure } from "../ui";
 import { filingLine } from "./describe";
 
 // "Warum?" and "Rückgängig" of #16: why a document was filed by itself, or why it waits.
-export function Filing({ document, onChanged }: { document: number; onChanged: () => void }) {
+/** `onQuestion`: "Zur Frage" of a waiting document leads to its first question in "Prüfen" (#61). */
+export function Filing({ document, onChanged, onQuestion }: { document: number; onChanged: () => void; onQuestion?: () => void }) {
   const [checks, setChecks] = useState<DocumentChecks | null>(null);
   const [why, setWhy] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -48,6 +49,13 @@ export function Filing({ document, onChanged }: { document: number; onChanged: (
             <li key={`${check.check}-${check.field ?? ""}-${index}`}>{check.detail}</li>
           ))}
         </ul>
+      ) : null}
+      {checks.state === "waiting" && onQuestion ? (
+        <div>
+          <Button size="small" kind="plain" onClick={onQuestion}>
+            Zur Frage
+          </Button>
+        </div>
       ) : null}
       {checks.state === "filed" ? (
         <div className="flex gap-2">

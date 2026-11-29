@@ -19,9 +19,11 @@ type ValueRowProps = {
   source?: ValueSource;
   /** Amounts stand right-aligned in tabular digits (rule 13). */
   amount?: boolean;
+  /** What the owner can do with the value, such as "Ändern" (#61), at the end of the row. */
+  actions?: ReactNode;
 };
 
-export function ValueRow({ name, value, source, amount = false }: ValueRowProps) {
+export function ValueRow({ name, value, source, amount = false, actions }: ValueRowProps) {
   const shown = source ? sources[source] : undefined;
   return (
     <div className="flex min-h-9 items-center gap-3 border-b border-line py-1.5 last:border-b-0">
@@ -33,6 +35,7 @@ export function ValueRow({ name, value, source, amount = false }: ValueRowProps)
           {shown.word}
         </span>
       )}
+      {actions && <span className="flex shrink-0 gap-1">{actions}</span>}
     </div>
   );
 }
