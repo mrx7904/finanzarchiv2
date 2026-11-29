@@ -110,10 +110,10 @@ export function Evaluations({ year: wanted, onYear, onBookings, onRecurring, onB
         <div className="mx-auto flex w-full max-w-[1120px] flex-col gap-6 px-6 pt-6 pb-10">
           <Failure text={loaded.failure} />
           <div className="grid grid-cols-3 gap-6 max-[1100px]:grid-cols-1">
-            <FigureButton onClick={() => onBookings({ ...yearRange, label: `${year}` })}>
+            <FigureButton onClick={() => onBookings({ ...yearRange, direction: "in", label: `Einnahmen ${year}` })}>
               <Figure label={`Einnahmen ${year}`} value={euros(income, true)} detail={beforeIncome !== null ? `${year - 1} bis ${period.split(" bis ").at(-1)}: ${euros(beforeIncome, true)}` : undefined} large />
             </FigureButton>
-            <FigureButton onClick={() => onBookings({ ...yearRange, label: `${year}` })}>
+            <FigureButton onClick={() => onBookings({ ...yearRange, direction: "out", label: `Ausgaben ${year}` })}>
               <Figure label={`Ausgaben ${year}`} value={euros(spending)} detail={beforeSpending !== null ? `${year - 1} bis ${period.split(" bis ").at(-1)}: ${euros(beforeSpending)}` : undefined} large />
             </FigureButton>
             <Figure label="Saldo" value={euros(income - spending, true)} detail={rate !== null ? `${rate} % der Einnahmen, ${period}` : period} large />
@@ -140,7 +140,9 @@ export function Evaluations({ year: wanted, onYear, onBookings, onRecurring, onB
                 color={COLORS.category}
                 onChoose={(name) => {
                   const chosen = categories.find((part) => part.name === name);
+                  // "Ohne Kategorie" opens the spending without one, as its bar sums it (#64).
                   if (chosen?.id !== null && chosen?.id !== undefined) onBookings({ ...yearRange, category: chosen.id, label: `${name} ${year}` });
+                  else if (chosen) onBookings({ ...yearRange, direction: "out", withoutCategory: true, label: `Ohne Kategorie ${year}` });
                 }}
               />
             </Section>

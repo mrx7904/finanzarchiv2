@@ -98,6 +98,11 @@ pub struct BookingFilter {
     pub limit: u32,
     /// A booking a jump leads to (#58): the page starts a little before it, wherever it stands, and `offset` is ignored.
     pub around: Option<u32>,
+    /// "in" and "out" as "Auswertungen" counts them (a refund lowers the spending), "moves" for the moves between own
+    /// accounts (#64).
+    pub direction: Option<String>,
+    /// Only the bookings without a category, their own or their party's.
+    pub without_category: Option<bool>,
 }
 
 /// A document linked to a booking, with the link's rule for "Warum?".
@@ -255,17 +260,34 @@ pub fn bookings_page(
             .map(str::trim)
             .filter(|text| !text.is_empty())
             .map(|text| format!("%{}%", text.replace('%', "")));
+        // An amount typed into the search finds the bookings of that amount, in or out (#64).
+        let amount = filter
+            .text
+            .as_deref()
+            .map(str::trim)
+            .and_then(|text| Cents::parse_de(text.trim_end_matches('€').trim()).ok())
+            .map(|cents| cents.value().abs());
         let condition = "b.replaced_by IS NULL
              AND (?1 IS NULL OR b.account_id = ?1)
              AND (?2 IS NULL OR b.day >= ?2) AND (?3 IS NULL OR b.day <= ?3)
              AND (?4 IS NULL OR coalesce(b.category_id, p.category_id) = ?4)
-             AND (?5 IS NULL OR b.other_side LIKE ?5 OR b.purpose LIKE ?5 OR p.name LIKE ?5)";
+             AND (?5 IS NULL OR b.other_side LIKE ?5 OR b.purpose LIKE ?5 OR p.name LIKE ?5 OR abs(b.amount_cents) = ?8)
+             AND (?6 IS NULL
+                  OR (?6 = 'moves' AND EXISTS (SELECT 1 FROM booking_pairs m WHERE (m.out_booking = b.id OR m.in_booking = b.id) AND m.undone_at IS NULL))
+                  OR (?6 IN ('in', 'out')
+                      AND NOT EXISTS (SELECT 1 FROM booking_pairs m WHERE (m.out_booking = b.id OR m.in_booking = b.id) AND m.undone_at IS NULL)
+                      AND (CASE WHEN b.amount_cents >= 0 THEN coalesce(c.direction, '') <> 'out' ELSE coalesce(c.direction, '') = 'in' END) = (?6 = 'in')))
+             AND (coalesce(?7, 0) = 0 OR coalesce(b.category_id, p.category_id) IS NULL)";
+        let joined = "FROM bookings b LEFT JOIN parties p ON p.id = b.party_id LEFT JOIN categories c ON c.id = coalesce(b.category_id, p.category_id)";
         let args = params![
             filter.account,
             filter.from,
             filter.to,
             filter.category,
-            text
+            text,
+            filter.direction,
+            filter.without_category,
+            amount
         ];
         let (total, income, spending): (u32, i64, i64) = conn
             .query_row(
@@ -273,7 +295,7 @@ pub fn bookings_page(
                     "SELECT count(*),
                         coalesce(sum(CASE WHEN b.amount_cents > 0 AND NOT EXISTS (SELECT 1 FROM booking_pairs m WHERE (m.out_booking = b.id OR m.in_booking = b.id) AND m.undone_at IS NULL) THEN b.amount_cents END), 0),
                         coalesce(sum(CASE WHEN b.amount_cents < 0 AND NOT EXISTS (SELECT 1 FROM booking_pairs m WHERE (m.out_booking = b.id OR m.in_booking = b.id) AND m.undone_at IS NULL) THEN b.amount_cents END), 0)
-                     FROM bookings b LEFT JOIN parties p ON p.id = b.party_id WHERE {condition}"
+                     {joined} WHERE {condition}"
                 ),
                 args,
                 |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)),
@@ -285,8 +307,18 @@ pub fn bookings_page(
             Some(booking) => {
                 let at: Option<(String, i64)> = conn
                     .query_row(
-                        &format!("SELECT b.day, b.id FROM bookings b LEFT JOIN parties p ON p.id = b.party_id WHERE {condition} AND b.id = ?6"),
-                        params![filter.account, filter.from, filter.to, filter.category, text, booking],
+                        &format!("SELECT b.day, b.id {joined} WHERE {condition} AND b.id = ?9"),
+                        params![
+                            filter.account,
+                            filter.from,
+                            filter.to,
+                            filter.category,
+                            text,
+                            filter.direction,
+                            filter.without_category,
+                            amount,
+                            booking
+                        ],
                         |row| Ok((row.get(0)?, row.get(1)?)),
                     )
                     .optional()
@@ -296,8 +328,8 @@ pub fn bookings_page(
                     Some((day, id)) => {
                         let before: u32 = conn
                             .query_row(
-                                &format!("SELECT count(*) FROM bookings b LEFT JOIN parties p ON p.id = b.party_id WHERE {condition} AND (b.day > ?6 OR (b.day = ?6 AND b.id > ?7))"),
-                                params![filter.account, filter.from, filter.to, filter.category, text, day, id],
+                                &format!("SELECT count(*) {joined} WHERE {condition} AND (b.day > ?9 OR (b.day = ?9 AND b.id > ?10))"),
+                                params![filter.account, filter.from, filter.to, filter.category, text, filter.direction, filter.without_category, amount, day, id],
                                 |row| row.get(0),
                             )
                             .map_err(database)?;
@@ -310,6 +342,7 @@ pub fn bookings_page(
             .prepare(&format!(
                 "SELECT b.id, a.name, b.day, p.name, b.other_side, b.purpose, b.kind, b.amount_cents, b.category_id, p.category_id, s.document_id, b.page
                  FROM bookings b JOIN accounts a ON a.id = b.account_id LEFT JOIN parties p ON p.id = b.party_id
+                 LEFT JOIN categories c ON c.id = coalesce(b.category_id, p.category_id)
                  LEFT JOIN statements s ON s.id = b.statement_id
                  WHERE {condition} ORDER BY b.day DESC, b.id DESC LIMIT {limit} OFFSET {offset}"
             ))

@@ -153,6 +153,8 @@ fn filter(around: Option<u32>) -> BookingFilter {
         offset: 0,
         limit: 50,
         around,
+        direction: None,
+        without_category: None,
     }
 }
 
@@ -209,4 +211,173 @@ fn a_jump_to_a_booking_beyond_the_first_rows_loads_the_rows_around_it() {
     );
     assert_eq!(booking_line(conn, 999_999).unwrap(), "Buchung");
     assert_eq!(document_line(conn, 999_999).unwrap(), "Dokument");
+}
+
+/// The sum of every booking a filter finds, page after page, in cents as booked.
+fn listed_sum(conn: &Connection, filter: &BookingFilter) -> (i64, u32) {
+    let mut sum = 0;
+    let mut count = 0;
+    let mut offset = 0;
+    loop {
+        let page = bookings_page(
+            conn,
+            &BookingFilter {
+                offset,
+                limit: 500,
+                ..filter.clone()
+            },
+        )
+        .unwrap();
+        for row in &page.rows {
+            let shown = row.amount.trim_end_matches(" €").replace(['.', ','], "");
+            let cents: i64 = shown.parse().unwrap();
+            sum += if row.incoming {
+                cents.abs()
+            } else {
+                -cents.abs()
+            };
+            count += 1;
+        }
+        offset += u32::try_from(page.rows.len()).unwrap();
+        if page.rows.is_empty() || offset >= page.total {
+            return (sum, count);
+        }
+    }
+}
+
+/// #64: a figure of "Auswertungen" opens the bookings it sums, and their sum is the figure to the cent, for a year
+/// generated with refunds, money out on a category of income, moves between own accounts and bookings without a
+/// category.
+#[test]
+fn a_figure_of_the_evaluations_opens_the_bookings_that_make_it_to_the_cent() {
+    let dir = tempfile::tempdir().unwrap();
+    let archive::Opened::Ready(ready) =
+        archive::open(&dir.path().join(archive::FILE_NAME), testing::t0()).unwrap()
+    else {
+        panic!("not ready")
+    };
+    let conn = ready.connection();
+    let category = |name: &str, direction: &str| -> i64 {
+        conn.execute(
+            "INSERT INTO categories (name, direction, position) VALUES (?1, ?2, 99)",
+            params![name, direction],
+        )
+        .unwrap();
+        conn.last_insert_rowid()
+    };
+    let food = category("Testkategorie Essen", "out");
+    let salary = category("Testkategorie Gehalt", "in");
+    let mut seed: u64 = 2026;
+    let mut next = || {
+        seed = seed
+            .wrapping_mul(6_364_136_223_846_793_005)
+            .wrapping_add(1_442_695_040_888_963_407);
+        seed >> 33
+    };
+    let mut ids = Vec::new();
+    for day in 0..300_u64 {
+        let date = jiff::civil::date(2026, 1, 1)
+            .checked_add(jiff::Span::new().days(i64::try_from(day).unwrap()))
+            .unwrap();
+        let cents = i64::try_from(next() % 20_000).unwrap() + 1;
+        let (amount, category) = match next() % 5 {
+            0 => (cents * 10, Some(salary)),
+            1 => (cents, Some(food)),
+            2 => (-cents, Some(salary)),
+            3 => (-cents, None),
+            _ => (-cents, Some(food)),
+        };
+        let id = booking(conn, &date.to_string(), amount, None, "Testbuchung");
+        conn.execute(
+            "UPDATE bookings SET category_id = ?2 WHERE id = ?1",
+            params![id, category],
+        )
+        .unwrap();
+        ids.push(id);
+    }
+    // Two moves between own accounts count on neither side.
+    for pair in ids.chunks(2).take(2) {
+        conn.execute(
+            "INSERT INTO booking_pairs (out_booking, in_booking, rule, inputs, decided_at) VALUES (?1, ?2, 'move.test:1', '{}', 'x')",
+            params![pair[0], pair[1]],
+        )
+        .unwrap();
+    }
+    let year = crate::evaluations::year(conn, 2026).unwrap();
+    let year_filter = BookingFilter {
+        from: Some("2026-01-01".into()),
+        to: Some("2026-12-31".into()),
+        ..filter(None)
+    };
+    let income = year.total(crate::evaluations::Side::Income);
+    let spending = year.total(crate::evaluations::Side::Spending);
+    let (listed, count) = listed_sum(
+        conn,
+        &BookingFilter {
+            direction: Some("in".into()),
+            ..year_filter.clone()
+        },
+    );
+    assert_eq!((listed, count), (income.cents, income.count), "Einnahmen");
+    let (listed, count) = listed_sum(
+        conn,
+        &BookingFilter {
+            direction: Some("out".into()),
+            ..year_filter.clone()
+        },
+    );
+    assert_eq!(
+        (-listed, count),
+        (spending.cents, spending.count),
+        "Ausgaben"
+    );
+    let (_, moves) = listed_sum(
+        conn,
+        &BookingFilter {
+            direction: Some("moves".into()),
+            ..year_filter.clone()
+        },
+    );
+    assert_eq!(moves, 4);
+    for (side, direction) in [
+        (crate::evaluations::Side::Income, "in"),
+        (crate::evaluations::Side::Spending, "out"),
+    ] {
+        let without = year
+            .categories
+            .iter()
+            .find(|part| part.id.is_none() && part.side == side)
+            .map_or((0, 0), |part| (part.sum.cents, part.sum.count));
+        let (listed, count) = listed_sum(
+            conn,
+            &BookingFilter {
+                direction: Some(direction.into()),
+                without_category: Some(true),
+                ..year_filter.clone()
+            },
+        );
+        let listed = if direction == "out" { -listed } else { listed };
+        assert_eq!((listed, count), without, "Ohne Kategorie {direction}");
+    }
+    // The search finds an amount as typed.
+    let amount = conn
+        .query_row(
+            "SELECT abs(amount_cents) FROM bookings WHERE id = ?1",
+            [ids[10]],
+            |row| row.get::<_, i64>(0),
+        )
+        .unwrap();
+    let typed = crate::money::Cents::new(amount)
+        .to_string()
+        .trim_end_matches(" €")
+        .to_owned();
+    let found = bookings_page(
+        conn,
+        &BookingFilter {
+            text: Some(typed),
+            ..filter(None)
+        },
+    )
+    .unwrap();
+    assert!(found.rows.iter().any(|row| i64::from(row.id) == ids[10]));
 }

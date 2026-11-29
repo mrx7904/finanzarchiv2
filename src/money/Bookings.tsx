@@ -5,7 +5,7 @@ import { useIntakeChanged } from "../intake/useIntakeChanged";
 import { BarActions, Button, columnStyle, DenseRow, readFlag, useColumn, writeLayout, Dialog, Failure, FilterMark, GroupHead, List, LoadingRows, Menu, SelectField, TextField } from "../ui";
 import type { BookingJump } from "../navigation";
 import { BookingDetail } from "./BookingDetail";
-import { amountText, bookingFilter, bookingWho, formatIsoDay, monthGroups } from "./describe";
+import { DIRECTIONS, amountText, bookingFilter, bookingWho, formatIsoDay, monthGroups, periodChoices, periodLabel, periodRange, shownLine } from "./describe";
 
 // "Umsätze" as designed (#48, knowledge/decision-views.md): dense rows grouped by month with the month's sums, newest
 // first, the search, the category and the period in the head and one line with the count and the sums. The detail of
@@ -28,8 +28,14 @@ type BookingsProps = {
 };
 
 export function Bookings({ account, onOpenDocument, text: jumped = "", filter, onClearText, onClearFilter, booking, onRenamed }: BookingsProps) {
-  const [year, setYear] = useState("");
+  /** "" (any time), a year, a month ("2026-03") or "range" with the two dates below (#64). */
+  const [period, setPeriod] = useState("");
+  const [rangeFrom, setRangeFrom] = useState("");
+  const [rangeTo, setRangeTo] = useState("");
+  const [direction, setDirection] = useState("");
   const [years, setYears] = useState<number[]>([]);
+  const loading = useRef(false);
+  const end = useRef<HTMLDivElement>(null);
   const [category, setCategory] = useState("");
   /** What stands in the field, and what is searched: the same 200 ms after the last key (#59). */
   const [typed, setTyped] = useState("");
@@ -66,11 +72,13 @@ export function Bookings({ account, onOpenDocument, text: jumped = "", filter, o
     async (offset: number, how: "replace" | "append" | "prepend" = "replace", limit?: number) => {
       const near = how === "replace" ? around.current : undefined;
       around.current = undefined;
-      const from = filter?.from ?? (year ? `${year}-01-01` : "");
-      const to = filter?.to ?? (year ? `${year}-12-31` : "");
-      const chosenCategory = filter?.category !== undefined ? String(filter.category) : category;
+      const own = periodRange(period, rangeFrom, rangeTo);
+      const from = filter?.from ?? own.from;
+      const to = filter?.to ?? own.to;
+      const chosenCategory = filter?.withoutCategory ? "none" : filter?.category !== undefined ? String(filter.category) : category;
+      const chosenDirection = filter?.direction ?? direction;
       const isNewest = requests.current.begin();
-      const result = await commands.listBookings({ ...bookingFilter(account?.id ?? null, from, to, chosenCategory, text, offset, limit), around: near ?? null });
+      const result = await commands.listBookings({ ...bookingFilter(account?.id ?? null, from, to, chosenCategory, text, offset, limit, chosenDirection), around: near ?? null });
       if (!isNewest()) return;
       if (result.status !== "ok") {
         setFailure(result.error.message);
@@ -90,7 +98,7 @@ export function Bookings({ account, onOpenDocument, text: jumped = "", filter, o
         else reveal.current = true;
       }
     },
-    [account, year, category, text, filter],
+    [account, period, rangeFrom, rangeTo, direction, category, text, filter],
   );
   useEffect(() => {
     around.current = booking;
@@ -129,6 +137,40 @@ export function Bookings({ account, onOpenDocument, text: jumped = "", filter, o
   };
   const selected = rows?.find((row) => row.id === chosen) ?? null;
 
+  // Every filter set is a mark with "×" above the list, all of them cleared at once from two on (#64).
+  const categoryName = category === "none" ? "Ohne Kategorie" : categories.find((row) => String(row.id) === category)?.name;
+  const marks = [
+    jumped ? { key: "text", label: jumped, clear: () => onClearText?.() } : null,
+    filter ? { key: "jump", label: filter.label, clear: () => onClearFilter?.() } : null,
+    period ? { key: "period", label: periodLabel(period, rangeFrom, rangeTo), clear: () => setPeriod("") } : null,
+    direction ? { key: "direction", label: DIRECTIONS.find((one) => one.value === direction)?.label ?? direction, clear: () => setDirection("") } : null,
+    category ? { key: "category", label: categoryName ?? "Kategorie", clear: () => setCategory("") } : null,
+  ].filter((mark) => mark !== null);
+  const clearAll = () => {
+    for (const mark of marks) mark.clear();
+    setTyped("");
+    setSearch("");
+  };
+
+  // The next rows load as the end of the list comes near, in place of "Weitere laden" (#64).
+  useEffect(() => {
+    const target = end.current;
+    const root = list.current;
+    if (!target || !root) return;
+    const observer = new IntersectionObserver(
+      (entries) => {
+        if (!entries.some((entry) => entry.isIntersecting) || loading.current || !page || !rows || start + rows.length >= page.total) return;
+        loading.current = true;
+        void load(start + rows.length, "append").finally(() => {
+          loading.current = false;
+        });
+      },
+      { root, rootMargin: "400px 0px" },
+    );
+    observer.observe(target);
+    return () => observer.disconnect();
+  }, [page, rows, start, load]);
+
   return (
     <>
       <BarActions>
@@ -165,13 +207,35 @@ export function Bookings({ account, onOpenDocument, text: jumped = "", filter, o
                 clearable
                 placeholder="Partner oder Zweck"
               />
-              <SelectField label="Kategorie" value={category} onChange={setCategory} options={[{ value: "", label: "Jede Kategorie" }, ...categories.map((row) => ({ value: String(row.id), label: row.name }))]} />
-              <SelectField label="Zeitraum" value={year} onChange={setYear} options={[{ value: "", label: "Jede Zeit" }, ...years.map((value) => ({ value: String(value), label: String(value) }))]} />
+              <SelectField
+                label="Kategorie"
+                value={category}
+                onChange={setCategory}
+                options={[{ value: "", label: "Jede Kategorie" }, { value: "none", label: "Ohne Kategorie" }, { divider: true }, ...categories.map((row) => ({ value: String(row.id), label: row.name }))]}
+              />
+              <SelectField label="Zeitraum" value={period} onChange={setPeriod} options={periodChoices(years, period)} />
             </div>
-            <div className="flex items-center gap-2">
-              {jumped && <FilterMark label={jumped} onClear={() => onClearText?.()} />}
-              {filter && <FilterMark label={filter.label} onClear={() => onClearFilter?.()} />}
-              <span className="text-small text-fg-muted tabular-nums">{page ? `${page.total.toLocaleString("de-DE")} Buchungen · +${page.income} · ${page.spending}` : ""}</span>
+            <div className="grid grid-cols-[minmax(0,1fr)_180px_140px] gap-2">
+              {period === "range" ? (
+                <div className="grid grid-cols-2 gap-2">
+                  <TextField label="Von" type="date" value={rangeFrom} onChange={setRangeFrom} />
+                  <TextField label="Bis" type="date" value={rangeTo} onChange={setRangeTo} />
+                </div>
+              ) : (
+                <span />
+              )}
+              <SelectField label="Richtung" value={direction} onChange={setDirection} options={DIRECTIONS} />
+            </div>
+            <div className="flex flex-wrap items-center gap-2">
+              {marks.map((mark) => (
+                <FilterMark key={mark.key} label={mark.label} onClear={mark.clear} />
+              ))}
+              {marks.length >= 2 && (
+                <Button size="small" kind="plain" onClick={clearAll}>
+                  Alle Filter löschen
+                </Button>
+              )}
+              <span className="text-small text-fg-muted tabular-nums">{page && rows ? `${shownLine(rows.length, page.total - start)} · +${page.income} · ${page.spending}` : ""}</span>
             </div>
           </div>
           <div ref={list} className="min-h-0 flex-1 overflow-y-auto">
@@ -215,11 +279,8 @@ export function Bookings({ account, onOpenDocument, text: jumped = "", filter, o
               </List>
             )}
             <Failure text={failure} className="p-3" />
-            {page && rows && start + rows.length < page.total && (
-              <div className="p-3">
-                <Button onClick={() => void load(start + rows.length, "append")}>Weitere laden</Button>
-              </div>
-            )}
+            {/* The rows go on loading as the list scrolls to its end (#64). */}
+            <div ref={end} aria-hidden className="h-px" />
           </div>
         </section>
         <section aria-label="Buchung" className={`${detailShown ? "flex" : "hidden"} relative min-h-0 flex-col gap-3 overflow-y-auto rounded-panel bg-surface p-4 shadow-panel`}>
