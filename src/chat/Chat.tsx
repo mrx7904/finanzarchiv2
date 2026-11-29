@@ -5,7 +5,7 @@ import { BarActions, Button, Dialog, Failure, Icon, List, ListRow, Spinner, cn, 
 // "Chat" (#42, knowledge/decision-chat.md) as a list with detail: the chats at the left, the chosen one at the right
 // with the question field at its foot. The model looks up through fixed lookups, code checks every amount, and the
 // sources under an answer are the documents and bookings the lookups returned; each opens in its own view.
-export function Chat({ onOpenDocument, onOpenBookings }: { onOpenDocument: (document: number) => void; onOpenBookings: () => void }) {
+export function Chat({ onOpenDocument, onOpenBooking }: { onOpenDocument: (document: number) => void; onOpenBooking: (booking: number) => void }) {
   const [chats, setChats] = useState<ChatRow[]>([]);
   const [chosen, setChosen] = useState<number | null>(null);
   const [messages, setMessages] = useState<ChatMessageRow[]>([]);
@@ -96,7 +96,7 @@ export function Chat({ onOpenDocument, onOpenBookings }: { onOpenDocument: (docu
           <div className="min-h-0 flex-1 overflow-y-auto">
             <div className="mx-auto flex max-w-3xl flex-col gap-5 px-6 py-6">
               {messages.length === 0 && !asking && <p className="text-[22px] leading-snug font-semibold">Was möchtest du über dein Archiv wissen?</p>}
-              {messages.map((message) => (message.role === "owner" ? <Question key={message.id} text={message.text} /> : <Answer key={message.id} message={message} onOpenDocument={onOpenDocument} onOpenBookings={onOpenBookings} />))}
+              {messages.map((message) => (message.role === "owner" ? <Question key={message.id} text={message.text} /> : <Answer key={message.id} message={message} onOpenDocument={onOpenDocument} onOpenBooking={onOpenBooking} />))}
               {asking && (
                 <>
                   <Question text={asking} />
@@ -172,7 +172,7 @@ function Question({ text }: { text: string }) {
   return <p className="max-w-[80%] self-end rounded-[14px] bg-selected px-3.5 py-2 whitespace-pre-wrap">{text}</p>;
 }
 
-function Answer({ message, onOpenDocument, onOpenBookings }: { message: ChatMessageRow; onOpenDocument: (document: number) => void; onOpenBookings: () => void }) {
+function Answer({ message, onOpenDocument, onOpenBooking }: { message: ChatMessageRow; onOpenDocument: (document: number) => void; onOpenBooking: (booking: number) => void }) {
   return (
     <div className="flex flex-col gap-2">
       <p className="whitespace-pre-wrap">{message.text}</p>
@@ -182,11 +182,15 @@ function Answer({ message, onOpenDocument, onOpenBookings }: { message: ChatMess
             <button
               key={`${source.document ?? ""}-${source.booking ?? ""}-${at}`}
               type="button"
-              onClick={() => (typeof source.document === "number" ? onOpenDocument(source.document) : onOpenBookings())}
+              title={source.label}
+              onClick={() => {
+                if (typeof source.document === "number") onOpenDocument(source.document);
+                else if (typeof source.booking === "number") onOpenBooking(source.booking);
+              }}
               className={cn("inline-flex h-6 items-center gap-1 rounded-full bg-canvas px-2 text-small text-fg-muted shadow-[inset_0_0_0_1px_var(--line)] transition-quick hover:text-fg")}
             >
               <Icon name={typeof source.document === "number" ? "document" : "card"} size={12} />
-              {typeof source.document === "number" ? "Dokument" : "Buchung"}
+              <span className="max-w-56 truncate">{source.label}</span>
             </button>
           ))}
         </div>

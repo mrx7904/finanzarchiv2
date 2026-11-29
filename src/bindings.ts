@@ -336,6 +336,8 @@ export type BookingFilter_Deserialize = {
 	text?: string | null,
 	offset: number,
 	limit: number,
+	/**  A booking a jump leads to (#58): the page starts a little before it, wherever it stands, and `offset` is ignored. */
+	around?: number | null,
 };
 
 /**  What "Umsätze" asks for: one account or all, a period, a category, a text in party or purpose. */
@@ -348,12 +350,18 @@ export type BookingFilter_Serialize = {
 	text: string | null,
 	offset: number,
 	limit: number,
+	/**  A booking a jump leads to (#58): the page starts a little before it, wherever it stands, and `offset` is ignored. */
+	around: number | null,
 };
 
 export type BookingPage = BookingPage_Serialize | BookingPage_Deserialize;
 
 export type BookingPage_Deserialize = {
 	rows: BookingRow_Deserialize[],
+	/**  Where `rows` start in the whole list, so a page around a booking can load the newer rows too (#58). */
+	offset: number,
+	/**  The booking of `around` is not in the list, because it no longer exists or the filter leaves it out. */
+	missing: boolean,
 	total: number,
 	/**  Money in and out of the bookings found, moves left out. */
 	income: string,
@@ -362,6 +370,10 @@ export type BookingPage_Deserialize = {
 
 export type BookingPage_Serialize = {
 	rows: BookingRow_Serialize[],
+	/**  Where `rows` start in the whole list, so a page around a booking can load the newer rows too (#58). */
+	offset: number,
+	/**  The booking of `around` is not in the list, because it no longer exists or the filter leaves it out. */
+	missing: boolean,
 	total: number,
 	/**  Money in and out of the bookings found, moves left out. */
 	income: string,
@@ -462,11 +474,15 @@ export type ChatSource = ChatSource_Serialize | ChatSource_Deserialize;
 export type ChatSource_Deserialize = {
 	document?: number | null,
 	booking?: number | null,
+	/**  What it is: the name of the document, or the party and the day of the booking (#58). */
+	label: string,
 };
 
 export type ChatSource_Serialize = {
 	document: number | null,
 	booking: number | null,
+	/**  What it is: the name of the document, or the party and the day of the booking (#58). */
+	label: string,
 };
 
 /**  One result of a check, as "Warum?" shows it. */
@@ -938,6 +954,8 @@ export type Queued = {
 
 /**  One payment of a recurring payment, for its history. */
 export type RecurringPoint = {
+	/**  The booking of this payment, so a bar of the history leads to it (#58). */
+	booking: number,
 	/**  `YYYY-MM-DD`. */
 	day: string,
 	cents: number,
@@ -1195,6 +1213,8 @@ export type TaxEntryRow = TaxEntryRow_Serialize | TaxEntryRow_Deserialize;
 export type TaxEntryRow_Deserialize = {
 	document?: number | null,
 	booking?: number | null,
+	/**  What it is: the name of the document, or the party and the day of the booking (#58). */
+	label: string,
 	day: string,
 	gross: TaxAmount,
 	counted: TaxAmount,
@@ -1204,6 +1224,8 @@ export type TaxEntryRow_Deserialize = {
 export type TaxEntryRow_Serialize = {
 	document: number | null,
 	booking: number | null,
+	/**  What it is: the name of the document, or the party and the day of the booking (#58). */
+	label: string,
 	day: string,
 	gross: TaxAmount,
 	counted: TaxAmount,

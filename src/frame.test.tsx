@@ -11,7 +11,7 @@ describe("the frame", () => {
   it("lists only the views that are built and no line about a healthy archive", () => {
     expect(app).not.toContain("Das Archiv ist bereit");
     expect(app).not.toContain("<Intake />");
-    const views = searchEntries({ findings: null, go: () => undefined, openDocument: () => undefined, openBookings: () => undefined, openSettings: () => undefined, back: null })
+    const views = searchEntries({ findings: null, go: () => undefined, openDocument: () => undefined, openBookings: () => undefined, openBooking: () => undefined, openSettings: () => undefined, back: null })
       .filter((entry) => entry.group === "Ansichten")
       .map((entry) => entry.label);
     expect(views).toEqual(["Start", "Prüfen", "Dokumente", "Konten", "Auswertungen", "Steuern", "Chat", "Einstellungen"]);
@@ -31,6 +31,7 @@ describe("the frame", () => {
   it("finds documents, accounts, parties and bookings and opens each in its view", () => {
     const openDocument = vi.fn();
     const openBookings = vi.fn();
+    const openBooking = vi.fn();
     const entries = searchEntries({
       findings: {
         documents: [{ id: 4, name: "Rechnung Beispiel Musik", originalName: "r.pdf" } as never],
@@ -41,6 +42,7 @@ describe("the frame", () => {
       go: () => undefined,
       openDocument,
       openBookings,
+      openBooking,
       openSettings: () => undefined,
       back: () => undefined,
     });
@@ -51,6 +53,9 @@ describe("the frame", () => {
     expect(openBookings).toHaveBeenCalledWith(null, "Beispiel Markt");
     entries.find((entry) => entry.id === "account:2")?.onSelect();
     expect(openBookings).toHaveBeenCalledWith({ id: 2, name: "Girokonto" }, "");
+    // A booking found leads to that booking, not to the bookings of its party (#58).
+    entries.find((entry) => entry.id === "booking:9")?.onSelect();
+    expect(openBooking).toHaveBeenCalledWith(9);
     expect(entries.some((entry) => entry.id === "action:back")).toBe(true);
   });
 });

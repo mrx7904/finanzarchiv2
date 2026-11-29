@@ -21,8 +21,8 @@ type DocumentsProps = {
   onChoose?: (document: number | null) => void;
   /** A jump to another document, such as the paired receipt, that the arrow back leads from (#44). */
   onJump?: (document: number) => void;
-  /** A jump to the bookings of the account that paid it. */
-  onOpenBooking?: (account: { id: number; name: string }) => void;
+  /** A jump to the booking that paid it (#58). */
+  onOpenBooking?: (booking: number) => void;
   /** The page "Bestellungen" below Dokumente. */
   onOrders?: () => void;
 };
@@ -237,7 +237,7 @@ type ValuesProps = {
   onChanged: () => void;
   onDeleted: () => void;
   onJump: (document: number) => void;
-  onOpenBooking?: (account: { id: number; name: string }) => void;
+  onOpenBooking?: (booking: number) => void;
 };
 
 function Values({ row, onChanged, onDeleted, onJump, onOpenBooking }: ValuesProps) {
@@ -300,7 +300,7 @@ function Values({ row, onChanged, onDeleted, onJump, onOpenBooking }: ValuesProp
         <button
           key={booking.booking}
           type="button"
-          onClick={() => onOpenBooking?.({ id: booking.account, name: booking.accountName })}
+          onClick={() => onOpenBooking?.(booking.booking)}
           className="flex items-center gap-2 rounded-row px-2 py-1.5 text-left transition-quick hover:bg-hover"
         >
           <Icon name="card" size={16} className="text-fg-muted" />

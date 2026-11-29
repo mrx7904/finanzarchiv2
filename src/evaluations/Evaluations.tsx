@@ -17,7 +17,7 @@ const COLORS = { income: "var(--fg)", spending: "light-dark(#d1d1d6, #52525b)", 
 /** `failure`: what of the parts beside the year did not load, so a missing figure is not read as a zero (#59). */
 type Loaded = { year: YearRow; before: YearRow | null; salary: SalaryYearRow | null; balances: { day: string; cents: number }[]; recurring: RecurringRow[]; hints: HintRow[]; failure: string | null };
 
-export function Evaluations({ year: wanted, onYear, onBookings, onRecurring }: { year: number | null; onYear: (year: number) => void; onBookings: (filter: BookingJump) => void; onRecurring: () => void }) {
+export function Evaluations({ year: wanted, onYear, onBookings, onRecurring, onBooking }: { year: number | null; onYear: (year: number) => void; onBookings: (filter: BookingJump) => void; onRecurring: () => void; onBooking: (booking: number) => void }) {
   const [years, setYears] = useState<number[] | null>(null);
   const [loaded, setLoaded] = useState<Loaded | null>(null);
   const [failed, setFailed] = useState<string | null>(null);
@@ -160,12 +160,18 @@ export function Evaluations({ year: wanted, onYear, onBookings, onRecurring }: {
               </button>
               {savings.length > 0 && (
                 <ul aria-label="Spartipps" className="flex flex-col gap-1 border-t border-line pt-3">
-                  {savings.map((hint) => (
-                    <li key={hint.key} className="flex flex-col">
-                      <span className="text-small font-medium">{hint.subject}</span>
-                      <span className="text-small text-fg-muted">{hint.line}</span>
-                    </li>
-                  ))}
+                  {savings.map((hint) => {
+                    // A hint leads to its newest booking (#58).
+                    const booking = hint.bookings.at(-1);
+                    return (
+                      <li key={hint.key}>
+                        <button type="button" disabled={booking === undefined} onClick={() => booking !== undefined && onBooking(booking)} className="flex w-full flex-col rounded-row px-1 py-0.5 text-left transition-quick enabled:hover:bg-hover">
+                          <span className="text-small font-medium">{hint.subject}</span>
+                          <span className="text-small text-fg-muted">{hint.line}</span>
+                        </button>
+                      </li>
+                    );
+                  })}
                 </ul>
               )}
             </Section>

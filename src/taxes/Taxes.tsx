@@ -8,7 +8,7 @@ import { BarActions, Button, Dialog, EmptyState, Failure, List, ListRow, Loading
 
 const day = (iso: string) => iso.split("-").reverse().join(".");
 
-export function Taxes({ onOpenDocument, onOpenBooking }: { onOpenDocument: (document: number) => void; onOpenBooking: () => void }) {
+export function Taxes({ onOpenDocument, onOpenBooking }: { onOpenDocument: (document: number) => void; onOpenBooking: (booking: number) => void }) {
   const [years, setYears] = useState<number[] | null>(null);
   const [year, setYear] = useState<number>(new Date().getFullYear());
   const [row, setRow] = useState<TaxYearRow | null>(null);
@@ -77,12 +77,15 @@ export function Taxes({ onOpenDocument, onOpenBooking }: { onOpenDocument: (docu
                     <li key={`${entry.document ?? ""}-${entry.booking ?? ""}`} className="border-b border-line last:border-b-0">
                       <button
                         type="button"
-                        onClick={() => (entry.document !== null ? onOpenDocument(entry.document) : onOpenBooking())}
+                        onClick={() => {
+                          if (entry.document !== null) onOpenDocument(entry.document);
+                          else if (entry.booking !== null) onOpenBooking(entry.booking);
+                        }}
                         className="grid w-full grid-cols-[6rem_minmax(0,1fr)_7rem] items-center gap-3 rounded-row px-2 py-2 text-left transition-quick hover:bg-hover"
                       >
                         <span className="text-small text-fg-muted tabular-nums">{day(entry.day)}</span>
                         <span className="flex min-w-0 flex-col">
-                          <span className="truncate">{entry.document !== null ? "Beleg" : "Buchung"} · {entry.gross.text}</span>
+                          <span className="truncate">{entry.label} · {entry.gross.text}</span>
                           {entry.notes.length > 0 && <span className="truncate text-small text-fg-muted">{entry.notes.join(" · ")}</span>}
                         </span>
                         <span className="text-right font-medium tabular-nums">{entry.counted.text}</span>

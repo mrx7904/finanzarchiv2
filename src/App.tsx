@@ -13,7 +13,7 @@ import { Accounts } from "./money/Accounts";
 import { Bookings } from "./money/Bookings";
 import { RecurringPage } from "./money/Recurring";
 import { moneyPath } from "./money/describe";
-import { initialNav, navFromUrl, navigate, type ViewId } from "./navigation";
+import { bookingSpot, initialNav, navFromUrl, navigate, type ViewId } from "./navigation";
 import { reviewPath } from "./review/keys";
 import { Review } from "./review/Review";
 import { Settings, settingsPages, type SettingsPageId } from "./settings/Settings";
@@ -142,11 +142,13 @@ export function App() {
 
   const { review, documents, accounts } = nav.places;
   const openDocument = (document: number) => dispatch({ type: "jump", to: { view: "documents", place: { focus: document, orders: false } } });
+  /** A jump to one booking, chosen in "Umsätze" with its detail (#58). */
+  const openBooking = (booking: number) => dispatch({ type: "jump", to: bookingSpot(booking) });
   const openSettings = (page: SettingsPageId) => {
     dispatch({ type: "set", spot: { view: "settings", place: { page } } });
     dispatch({ type: "go", view: "settings" });
   };
-  const entries: SearchEntry[] = searchEntries({ findings, go: (view) => dispatch({ type: "go", view }), openDocument, openBookings: (bookingsOf, text) => dispatch({ type: "jump", to: { view: "accounts", place: { bookingsOf, text } } }), openSettings, back: nav.back.length > 0 ? back : null });
+  const entries: SearchEntry[] = searchEntries({ findings, go: (view) => dispatch({ type: "go", view }), openDocument, openBookings: (bookingsOf, text) => dispatch({ type: "jump", to: { view: "accounts", place: { bookingsOf, text } } }), openBooking, openSettings, back: nav.back.length > 0 ? back : null });
   const settingsLabel = settingsPages.find((entry) => entry.id === nav.places.settings.page)?.label ?? "";
 
   return (
@@ -247,13 +249,13 @@ export function App() {
             focus={documents.focus}
             onChoose={(focus) => dispatch({ type: "set", spot: { view: "documents", place: { focus, orders: false } } })}
             onJump={openDocument}
-            onOpenBooking={(account) => dispatch({ type: "jump", to: { view: "accounts", place: { bookingsOf: account, text: "" } } })}
+            onOpenBooking={openBooking}
             onOrders={() => dispatch({ type: "set", spot: { view: "documents", place: { ...documents, orders: true } } })}
           />
         ) : nav.view === "chat" ? (
-          <Chat onOpenDocument={openDocument} onOpenBookings={() => dispatch({ type: "jump", to: { view: "accounts", place: { bookingsOf: null, text: "" } } })} />
+          <Chat onOpenDocument={openDocument} onOpenBooking={openBooking} />
         ) : nav.view === "taxes" ? (
-          <Taxes onOpenDocument={openDocument} onOpenBooking={() => dispatch({ type: "jump", to: { view: "accounts", place: { bookingsOf: null, text: "" } } })} />
+          <Taxes onOpenDocument={openDocument} onOpenBooking={openBooking} />
         ) : nav.view === "start" ? (
           <Start
             onOpenDocument={openDocument}
@@ -271,6 +273,7 @@ export function App() {
             onYear={(year) => dispatch({ type: "set", spot: { view: "evaluations", place: { year } } })}
             onBookings={(filter) => dispatch({ type: "jump", to: { view: "accounts", place: { bookingsOf: null, text: "", filter } } })}
             onRecurring={() => dispatch({ type: "jump", to: { view: "accounts", place: { bookingsOf: undefined, text: "", recurring: true } } })}
+            onBooking={openBooking}
           />
         ) : nav.view === "settings" ? (
           <Settings page={nav.places.settings.page} onPage={openSettings} version={loaded.status === "ok" ? loaded.data.version : null} />
@@ -281,7 +284,7 @@ export function App() {
         ) : (
           <>
             {accounts.recurring ? (
-              <RecurringPage onBookings={(text) => dispatch({ type: "jump", to: { view: "accounts", place: { bookingsOf: null, text } } })} />
+              <RecurringPage onBookings={(text) => dispatch({ type: "jump", to: { view: "accounts", place: { bookingsOf: null, text } } })} onBooking={openBooking} />
             ) : accounts.bookingsOf === undefined ? (
               <Accounts
                 onRecurring={() => dispatch({ type: "set", spot: { view: "accounts", place: { bookingsOf: undefined, text: "", recurring: true } } })}
@@ -294,6 +297,7 @@ export function App() {
                 account={accounts.bookingsOf ?? null}
                 text={accounts.text}
                 filter={accounts.filter}
+                booking={accounts.booking}
                 onOpenDocument={openDocument}
                 onClearText={() => dispatch({ type: "set", spot: { view: "accounts", place: { ...accounts, text: "" } } })}
                 onClearFilter={() => dispatch({ type: "set", spot: { view: "accounts", place: { ...accounts, filter: undefined } } })}
@@ -335,12 +339,13 @@ type SearchContext = {
   go: (view: ViewId) => void;
   openDocument: (document: number) => void;
   openBookings: (bookingsOf: { id: number; name: string } | null, text: string) => void;
+  openBooking: (booking: number) => void;
   openSettings: (page: SettingsPageId) => void;
   back: (() => void) | null;
 };
 
 /** What the quick search finds and runs (rule 22): the views, the actions, and what the archive holds. */
-export function searchEntries({ findings, go, openDocument, openBookings, openSettings, back }: SearchContext): SearchEntry[] {
+export function searchEntries({ findings, go, openDocument, openBookings, openBooking, openSettings, back }: SearchContext): SearchEntry[] {
   const entries: SearchEntry[] = groups.flat().map((view) => ({ id: `view:${view.id}`, group: "Ansichten", label: view.label, icon: view.icon, onSelect: () => go(view.id) }));
   entries.push({ id: "view:settings", group: "Ansichten", label: "Einstellungen", icon: "gear", onSelect: () => go("settings") });
   for (const page of settingsPages) {
@@ -360,7 +365,7 @@ export function searchEntries({ findings, go, openDocument, openBookings, openSe
     entries.push({ id: `party:${party}`, group: "Partner", label: party, icon: "receipt", onSelect: () => openBookings(null, party) });
   }
   for (const booking of findings.bookings) {
-    entries.push({ id: `booking:${booking.id}`, group: "Buchungen", label: booking.party, detail: booking.detail, icon: "card", onSelect: () => openBookings(null, booking.party) });
+    entries.push({ id: `booking:${booking.id}`, group: "Buchungen", label: booking.party, detail: booking.detail, icon: "card", onSelect: () => openBooking(booking.id) });
   }
   return entries;
 }

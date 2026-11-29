@@ -44,6 +44,8 @@ pub struct RecurringRow {
 #[derive(Debug, Clone, Serialize, Type, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
 pub struct RecurringPoint {
+    /// The booking of this payment, so a bar of the history leads to it (#58).
+    pub booking: u32,
     /// `YYYY-MM-DD`.
     pub day: String,
     pub cents: i32,
@@ -72,6 +74,7 @@ pub fn row(conn: &rusqlite::Connection, found: &Recurring) -> Result<RecurringRo
             )
             .map_err(|_| CommandError::internal())?;
         history.push(RecurringPoint {
+            booking: u32::try_from(*id).map_err(|_| CommandError::internal())?,
             day,
             cents: cents32(cents)?,
             text: Cents::new(cents.abs()).to_string(),

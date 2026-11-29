@@ -31,6 +31,11 @@ const bookings = [
   booking(4, "2026-03-03", "Wohnbau Musterstadt eG", "Miete März Wohnung 3", "780,00 €", false),
   booking(5, "2026-02-12", "Stadtwerke Musterstadt", "Abschlag Strom", "85,00 €", false),
   booking(6, "2026-02-03", "Beispiel Markt", "Lebensmittel Filiale 12", "88,12 €", false),
+  // Older bookings, so a jump can lead beyond the first rows loaded (#58).
+  ...Array.from({ length: 300 }, (_, at) => {
+    const day = new Date(Date.UTC(2026, 0, 31) - at * 86400000).toISOString().slice(0, 10);
+    return booking(100 + at, day, "Beispiel Bäckerei", `Brot und Brötchen ${at + 1}`, `${(3 + (at % 7)).toFixed(2).replace(".", ",")} €`, false);
+  }),
 ];
 
 const orders = [
@@ -68,7 +73,14 @@ const answers: Record<string, (args: Args) => unknown> = {
   list_orders: () => orders,
   order_invoice_candidates: () => [{ document: 4, name: "Rechnung Stadtwerke Musterstadt 2026-02", gross: "85,00 €", day: "2026-02-18" }],
   list_accounts: () => [{ id: 1, name: "Girokonto", iban: "DE89370400440532013000", balance: "2.345,67 €", bankBalance: "2.345,67 €", bankDay: "2026-02-28", findings: [], missingStatement: false }],
-  list_bookings: () => ({ rows: bookings, total: bookings.length, income: "2.594,40 €", spending: "999,23 €" }),
+  list_bookings: (args) => {
+    const filter = (args?.filter ?? {}) as { offset?: number; limit?: number; around?: number | null; text?: string | null };
+    const found = filter.text ? bookings.filter((row) => `${row.party} ${row.purpose}`.toLowerCase().includes(String(filter.text).toLowerCase())) : bookings;
+    const at = filter.around == null ? -1 : found.findIndex((row) => row.id === filter.around);
+    const missing = filter.around != null && at < 0;
+    const offset = at >= 0 ? Math.max(0, at - 20) : missing ? 0 : (filter.offset ?? 0);
+    return { rows: found.slice(offset, offset + (filter.limit ?? 200)), offset, missing, total: found.length, income: "2.594,40 €", spending: "999,23 €" };
+  },
   booking_detail: (args) => {
     const row = bookings.find((booking) => booking.id === args?.booking) ?? bookings[0];
     return { ...row, valueDay: null, candidates: [], partyYear: { party: row?.party ?? "", year: 2026, count: 3, sum: row?.amount ?? "", incoming: row?.incoming ?? false, latest: [] }, counterpart: null, statement: { document: 3, name: "Kontoauszug Girokonto 2026-02", page: 1 } };
@@ -89,8 +101,8 @@ const answers: Record<string, (args: Args) => unknown> = {
   },
   salary_years: () => [{ year: 2026, missing: 1, totals: [], months: Array.from({ length: 10 }, (_, at) => ({ month: `2026-${String(at + 1).padStart(2, "0")}`, missing: at === 2, payslips: [], amounts: at === 2 ? [] : [{ field: "netto", label: "Netto", cents: 259440, text: "2.594,40 €" }], paidText: null, differenceText: null })) }],
   list_recurring: () => [
-    { party: 11, name: "Beispiel Musik", incoming: false, rhythm: "monatlich", since: "2025-04-05", last: "2026-03-05", next: "2026-04-05", count: 12, cents: -1199, text: "11,99 €", perYearCents: -14388, perYearText: "-143,88 €", change: "seit August 2025 2,00 € mehr", ended: false, category: "Abos und Medien", bookings: [21, 22], history: ["2025-04-05", "2025-05-05", "2025-06-05", "2025-07-05", "2025-08-05", "2025-09-05", "2025-10-05", "2025-11-05", "2025-12-05", "2026-01-05", "2026-02-05", "2026-03-05"].map((day, at) => ({ day, cents: at < 4 ? -999 : -1199, text: at < 4 ? "9,99 €" : "11,99 €" })) },
-    { party: 12, name: "Wohnbau Musterstadt eG", incoming: false, rhythm: "monatlich", since: "2024-01-03", last: "2026-03-03", next: "2026-04-03", count: 27, cents: -78000, text: "780,00 €", perYearCents: -936000, perYearText: "-9.360,00 €", change: null, ended: false, category: "Miete und Wohnen", bookings: [31], history: [{ day: "2026-03-03", cents: -78000, text: "780,00 €" }] },
+    { party: 11, name: "Beispiel Musik", incoming: false, rhythm: "monatlich", since: "2025-04-05", last: "2026-03-05", next: "2026-04-05", count: 12, cents: -1199, text: "11,99 €", perYearCents: -14388, perYearText: "-143,88 €", change: "seit August 2025 2,00 € mehr", ended: false, category: "Abos und Medien", bookings: [21, 22], history: ["2025-04-05", "2025-05-05", "2025-06-05", "2025-07-05", "2025-08-05", "2025-09-05", "2025-10-05", "2025-11-05", "2025-12-05", "2026-01-05", "2026-02-05", "2026-03-05"].map((day, at) => ({ booking: 120 + at, day, cents: at < 4 ? -999 : -1199, text: at < 4 ? "9,99 €" : "11,99 €" })) },
+    { party: 12, name: "Wohnbau Musterstadt eG", incoming: false, rhythm: "monatlich", since: "2024-01-03", last: "2026-03-03", next: "2026-04-03", count: 27, cents: -78000, text: "780,00 €", perYearCents: -936000, perYearText: "-9.360,00 €", change: null, ended: false, category: "Miete und Wohnen", bookings: [31], history: [{ booking: 4, day: "2026-03-03", cents: -78000, text: "780,00 €" }] },
     { party: 13, name: "Beispiel Film", incoming: false, rhythm: "monatlich", since: "2025-01-20", last: "2025-06-20", next: null, count: 6, cents: -1399, text: "13,99 €", perYearCents: -16788, perYearText: "-167,88 €", change: null, ended: true, category: "Abos und Medien", bookings: [41], history: [] },
   ],
   list_hints: () => [],
@@ -102,8 +114,8 @@ const answers: Record<string, (args: Args) => unknown> = {
       year: args?.year ?? 2026, notice: "Keine Steuerberatung, bitte alles selbst prüfen.", valuesSource: "Steueränderungsgesetz 2025, Stand 31.10.2026",
       profile: { commuteKm: 18, commuteDays: 150, ownCar: true, employerCommuteCents: 12000, homeofficeDays: 60 },
       sections: [
-        { category: { key: "fortbildung", label: "Fortbildung und Studium", group: "Werbungskosten", elster: "Anlage N · Werbungskosten · Fortbildungskosten" }, counted: amount(100000), entries: [{ document: 1, booking: null, day: "2026-01-08", gross: amount(300000), counted: amount(100000), notes: [] }] },
-        { category: { key: "arbeitsmittel", label: "Arbeitsmittel", group: "Werbungskosten", elster: "Anlage N · Werbungskosten · Arbeitsmittel" }, counted: amount(8990), entries: [{ document: 4, booking: null, day: "2026-03-01", gross: amount(8990), counted: amount(8990), notes: ["Jahr nach Rechnungsdatum, keine Zahlung gefunden"] }] },
+        { category: { key: "fortbildung", label: "Fortbildung und Studium", group: "Werbungskosten", elster: "Anlage N · Werbungskosten · Fortbildungskosten" }, counted: amount(100000), entries: [{ document: 1, booking: null, label: "Rechnung Beispiel Musik 2026-03", day: "2026-01-08", gross: amount(300000), counted: amount(100000), notes: [] }] },
+        { category: { key: "arbeitsmittel", label: "Arbeitsmittel", group: "Werbungskosten", elster: "Anlage N · Werbungskosten · Arbeitsmittel" }, counted: amount(8990), entries: [{ document: 4, booking: null, label: "Rechnung Stadtwerke Musterstadt 2026-02", day: "2026-03-01", gross: amount(8990), counted: amount(8990), notes: ["Jahr nach Rechnungsdatum, keine Zahlung gefunden"] }] },
       ],
       entfernungspauschale: amount(90600), homeoffice: amount(36000), werbungskosten: amount(235590), pauschbetrag: amount(123000), abovePauschbetrag: amount(112590), erstausbildung: amount(0), haushaltReduction: amount(0), handwerkerReduction: amount(0),
     };
@@ -112,7 +124,7 @@ const answers: Record<string, (args: Args) => unknown> = {
   list_chats: () => [{ id: 1, title: "Was habe ich im März ausgegeben?", createdAt: "2026-03-30T10:00:00Z" }],
   chat_messages: () => [
     { id: 1, role: "owner", text: "Was habe ich im März ausgegeben?", sources: [], askedAt: "2026-03-30T10:00:00Z" },
-    { id: 2, role: "archive", text: "Im März 2026 hast du 1.689,00 € ausgegeben, am meisten für Miete und Wohnen mit 780,00 €.", sources: [{ document: 1, booking: null }, { document: null, booking: 4 }], askedAt: "2026-03-30T10:00:05Z" },
+    { id: 2, role: "archive", text: "Im März 2026 hast du 1.689,00 € ausgegeben, am meisten für Miete und Wohnen mit 780,00 €.", sources: [{ document: 1, booking: null, label: "Rechnung Beispiel Musik 2026-03" }, { document: null, booking: 250, label: "Beispiel Bäckerei · 03.09.2025" }], askedAt: "2026-03-30T10:00:05Z" },
   ],
   assign_tax: () => null,
   unassign_tax: () => null,

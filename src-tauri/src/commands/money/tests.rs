@@ -142,3 +142,71 @@ fn a_booking_shows_its_document_its_party_over_the_year_and_what_might_be_its_do
         u32::try_from(twice).unwrap()
     );
 }
+
+fn filter(around: Option<u32>) -> BookingFilter {
+    BookingFilter {
+        account: None,
+        from: None,
+        to: None,
+        category: None,
+        text: None,
+        offset: 0,
+        limit: 50,
+        around,
+    }
+}
+
+#[test]
+fn a_jump_to_a_booking_beyond_the_first_rows_loads_the_rows_around_it() {
+    let dir = tempfile::tempdir().unwrap();
+    let archive::Opened::Ready(ready) =
+        archive::open(&dir.path().join(archive::FILE_NAME), testing::t0()).unwrap()
+    else {
+        panic!("not ready")
+    };
+    let conn = ready.connection();
+    let market = party(conn, "Beispiel Markt");
+    // 300 bookings, one a day backwards from 2026-10-31, the newest first in the list.
+    let mut ids = Vec::new();
+    let mut day = jiff::civil::date(2026, 10, 31);
+    for at in 0..300 {
+        ids.push(booking(
+            conn,
+            &day.to_string(),
+            -100 - at,
+            Some(market),
+            "Einkauf",
+        ));
+        day = day.yesterday().unwrap();
+    }
+    let wanted = ids[250];
+    let page = bookings_page(conn, &filter(Some(u32::try_from(wanted).unwrap()))).unwrap();
+    assert!(!page.missing);
+    assert_eq!(page.offset, 250 - AROUND_BEFORE);
+    assert_eq!(page.total, 300);
+    assert!(
+        page.rows.iter().any(|row| i64::from(row.id) == wanted),
+        "the booking stands among the rows loaded"
+    );
+    assert_eq!(
+        i64::from(page.rows[usize::try_from(AROUND_BEFORE).unwrap()].id),
+        wanted
+    );
+
+    // The newest booking needs no rows above it.
+    let first = bookings_page(conn, &filter(Some(u32::try_from(ids[0]).unwrap()))).unwrap();
+    assert_eq!(first.offset, 0);
+
+    // A booking that does not exist is told, the list starts at the top.
+    let gone = bookings_page(conn, &filter(Some(999_999))).unwrap();
+    assert!(gone.missing);
+    assert_eq!(gone.offset, 0);
+    assert_eq!(gone.rows.len(), 50);
+
+    assert_eq!(
+        booking_line(conn, ids[0]).unwrap(),
+        "Beispiel Markt · 31.10.2026"
+    );
+    assert_eq!(booking_line(conn, 999_999).unwrap(), "Buchung");
+    assert_eq!(document_line(conn, 999_999).unwrap(), "Dokument");
+}

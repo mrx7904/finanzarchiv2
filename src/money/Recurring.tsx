@@ -7,7 +7,7 @@ import { recurringState, recurringSums } from "./recurrence";
 // "Konten › Wiederkehrend" (#52): the sum of the running payments in the month and in the year, every payment with its
 // rhythm, next day, amount and state, and beside the list the chosen one with its last twelve payments, its category,
 // "Buchungen zeigen" and "Ist keine wiederkehrende Zahlung" (which stays, #34).
-export function RecurringPage({ onBookings }: { onBookings: (text: string) => void }) {
+export function RecurringPage({ onBookings, onBooking }: { onBookings: (text: string) => void; onBooking: (booking: number) => void }) {
   const [rows, setRows] = useState<RecurringRow[] | null>(null);
   const [doubled, setDoubled] = useState<Set<number>>(new Set());
   const [chosen, setChosen] = useState<string | null>(null);
@@ -75,7 +75,7 @@ export function RecurringPage({ onBookings }: { onBookings: (text: string) => vo
                 {selected.category ? ` · ${selected.category}` : ""}
               </span>
             </div>
-            <History points={selected.history} />
+            <History points={selected.history} onBooking={onBooking} />
             <div className="flex flex-col">
               <Line name="Nächste">{selected.next ? formatIsoDay(selected.next) : "beendet"}</Line>
               <Line name="Im Jahr">{selected.perYearText.replace("-", "")}</Line>
@@ -119,15 +119,19 @@ function Line({ name, children }: { name: string; children: React.ReactNode }) {
 }
 
 /** The last twelve payments as gray bars, the last one in the accent (rule 12), one scale for all. */
-function History({ points }: { points: { day: string; cents: number; text: string }[] }) {
+/** The last payments as bars, each leading to its booking (#58). */
+function History({ points, onBooking }: { points: { booking: number; day: string; cents: number; text: string }[]; onBooking: (booking: number) => void }) {
   const top = Math.max(1, ...points.map((point) => Math.abs(point.cents)));
   return (
     <div aria-label="Die letzten Zahlungen" className="flex h-24 items-end gap-1">
       {points.map((point, at) => (
-        <span
-          key={point.day}
+        <button
+          type="button"
+          key={point.booking}
+          aria-label={`${formatIsoDay(point.day)} · ${point.text}`}
           title={`${formatIsoDay(point.day)} · ${point.text}`}
-          className={cn("flex-1 rounded-t-[3px]", at === points.length - 1 ? "bg-accent" : "bg-line-strong")}
+          onClick={() => onBooking(point.booking)}
+          className={cn("flex-1 rounded-t-[3px] transition-quick hover:opacity-80", at === points.length - 1 ? "bg-accent" : "bg-line-strong")}
           style={{ height: `${Math.max(4, (Math.abs(point.cents) / top) * 100)}%` }}
         />
       ))}

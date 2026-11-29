@@ -3,7 +3,7 @@
 
 use std::sync::{Arc, Mutex};
 
-use rusqlite::params;
+use rusqlite::{OptionalExtension, params};
 use serde::{Deserialize, Serialize};
 use specta::Type;
 use tauri::State;
@@ -95,6 +95,8 @@ pub struct BookingFilter {
     pub text: Option<String>,
     pub offset: u32,
     pub limit: u32,
+    /// A booking a jump leads to (#58): the page starts a little before it, wherever it stands, and `offset` is ignored.
+    pub around: Option<u32>,
 }
 
 /// A document linked to a booking, with the link's rule for "Warum?".
@@ -145,6 +147,10 @@ pub struct BookingRow {
 #[serde(rename_all = "camelCase")]
 pub struct BookingPage {
     pub rows: Vec<BookingRow>,
+    /// Where `rows` start in the whole list, so a page around a booking can load the newer rows too (#58).
+    pub offset: u32,
+    /// The booking of `around` is not in the list, because it no longer exists or the filter leaves it out.
+    pub missing: bool,
     pub total: u32,
     /// Money in and out of the bookings found, moves left out.
     pub income: String,
@@ -191,7 +197,56 @@ pub fn list_bookings(
     archive: State<'_, Arc<Mutex<Opened>>>,
     filter: BookingFilter,
 ) -> Result<BookingPage, CommandError> {
-    with_ready(&archive, |conn| {
+    with_ready(&archive, |conn| bookings_page(conn, &filter))
+}
+
+/// A booking as a source or an entry names it (#58): its party, or the other side, and its day, "Beispiel Markt · 03.11.2026".
+/// A booking that no longer exists reads "Buchung".
+pub fn booking_line(conn: &rusqlite::Connection, booking: i64) -> Result<String, CommandError> {
+    let found: Option<(Option<String>, Option<String>, String)> = conn
+        .query_row(
+            "SELECT p.name, b.other_side, b.day FROM bookings b LEFT JOIN parties p ON p.id = b.party_id WHERE b.id = ?1",
+            [booking],
+            |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)),
+        )
+        .optional()
+        .map_err(database)?;
+    Ok(match found {
+        None => "Buchung".to_owned(),
+        Some((party, other, day)) => {
+            let day = day
+                .parse::<jiff::civil::Date>()
+                .map_or(day.clone(), |day| day.strftime("%d.%m.%Y").to_string());
+            match party.or(other) {
+                Some(who) => format!("{who} · {day}"),
+                None => day,
+            }
+        }
+    })
+}
+
+/// A document as a source or an entry names it (#58): its name, or "Dokument" when it no longer exists.
+pub fn document_line(conn: &rusqlite::Connection, document: i64) -> Result<String, CommandError> {
+    Ok(conn
+        .query_row(
+            "SELECT coalesce(name, original_name) FROM documents WHERE id = ?1",
+            [document],
+            |row| row.get(0),
+        )
+        .optional()
+        .map_err(database)?
+        .unwrap_or_else(|| "Dokument".to_owned()))
+}
+
+/// How many rows stand above the booking a jump leads to, so it is seen with what came before it.
+const AROUND_BEFORE: u32 = 20;
+
+/// A page of "Umsätze", newest first.
+pub fn bookings_page(
+    conn: &rusqlite::Connection,
+    filter: &BookingFilter,
+) -> Result<BookingPage, CommandError> {
+    {
         let text = filter
             .text
             .as_deref()
@@ -223,13 +278,38 @@ pub fn list_bookings(
             )
             .map_err(database)?;
         let limit = filter.limit.clamp(1, 500);
+        let (offset, missing) = match filter.around {
+            None => (filter.offset, false),
+            Some(booking) => {
+                let at: Option<(String, i64)> = conn
+                    .query_row(
+                        &format!("SELECT b.day, b.id FROM bookings b LEFT JOIN parties p ON p.id = b.party_id WHERE {condition} AND b.id = ?6"),
+                        params![filter.account, filter.from, filter.to, filter.category, text, booking],
+                        |row| Ok((row.get(0)?, row.get(1)?)),
+                    )
+                    .optional()
+                    .map_err(database)?;
+                match at {
+                    None => (0, true),
+                    Some((day, id)) => {
+                        let before: u32 = conn
+                            .query_row(
+                                &format!("SELECT count(*) FROM bookings b LEFT JOIN parties p ON p.id = b.party_id WHERE {condition} AND (b.day > ?6 OR (b.day = ?6 AND b.id > ?7))"),
+                                params![filter.account, filter.from, filter.to, filter.category, text, day, id],
+                                |row| row.get(0),
+                            )
+                            .map_err(database)?;
+                        (before.saturating_sub(AROUND_BEFORE), false)
+                    }
+                }
+            }
+        };
         let rows: Vec<RawBooking> = conn
             .prepare(&format!(
                 "SELECT b.id, a.name, b.day, p.name, b.other_side, b.purpose, b.kind, b.amount_cents, b.category_id, p.category_id, s.document_id, b.page
                  FROM bookings b JOIN accounts a ON a.id = b.account_id LEFT JOIN parties p ON p.id = b.party_id
                  LEFT JOIN statements s ON s.id = b.statement_id
-                 WHERE {condition} ORDER BY b.day DESC, b.id DESC LIMIT {limit} OFFSET {}",
-                filter.offset
+                 WHERE {condition} ORDER BY b.day DESC, b.id DESC LIMIT {limit} OFFSET {offset}"
             ))
             .map_err(database)?
             .query_map(args, |row| {
@@ -302,11 +382,13 @@ pub fn list_bookings(
         }
         Ok(BookingPage {
             rows: out,
+            offset,
+            missing,
             total,
             income: Cents::new(income).to_string(),
             spending: Cents::new(spending).to_string(),
         })
-    })
+    }
 }
 
 /// An order as "Bestellungen" shows it (#32).
