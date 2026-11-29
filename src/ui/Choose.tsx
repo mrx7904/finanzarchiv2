@@ -1,0 +1,198 @@
+// A field that chooses from a list, drawn by the design system and not by the system (#74). The closed field is the
+// box of a text field with the chosen entry; the opened list is a native popover in the top layer, with the surface,
+// the corners, the shadow and the type of the menu (`Menu.tsx`). It is a "Select-Only Combobox" of the ARIA Authoring
+// Practices: the focus stays on the field, the list follows with `aria-activedescendant`.
+// Two looks were built for the owner to pick from (`look`): "menu", the rows of the menu with a check mark in front,
+// and "filled", the chosen row filled with the accent.
+import { useEffect, useId, useRef, useState, type KeyboardEvent } from "react";
+import { type Choice, type ChoiceOption, choices, edge, isChoice, place, step, typed } from "./chooseLogic";
+import { Icon } from "./icons";
+import { cn } from "./motion";
+
+export type ChooseLook = "menu" | "filled";
+
+type ChooseFieldProps = {
+  label: string;
+  value: string;
+  onChange: (value: string) => void;
+  options: ChoiceOption[];
+  hint?: string;
+  error?: string;
+  className?: string;
+  disabled?: boolean;
+  look?: ChooseLook;
+};
+
+const box = "flex h-(--control-height) w-full items-center gap-2 rounded-control bg-field px-3 text-left text-body text-fg shadow-[inset_0_0_0_1px_var(--line)] transition-quick outline-none hover:shadow-[inset_0_0_0_1px_var(--line-strong)] focus-visible:shadow-[inset_0_0_0_2px_var(--fg)] disabled:opacity-50";
+
+export function ChooseField({ label, value, onChange, options, hint, error, className, disabled = false, look = "menu" }: ChooseFieldProps) {
+  const id = useId();
+  const field = useRef<HTMLButtonElement>(null);
+  const list = useRef<HTMLDivElement>(null);
+  const entries = choices(options);
+  const chosen = Math.max(0, entries.findIndex((entry) => entry.value === value));
+  const [open, setOpen] = useState(false);
+  const [active, setActive] = useState(chosen);
+  const buffer = useRef({ text: "", at: 0 });
+
+  useEffect(() => {
+    const element = list.current;
+    if (!element) return;
+    const onToggle = (event: Event) => setOpen((event as ToggleEvent).newState === "open");
+    element.addEventListener("toggle", onToggle);
+    return () => element.removeEventListener("toggle", onToggle);
+  }, []);
+
+  // Where the list stands, measured once it is open.
+  useEffect(() => {
+    const element = list.current;
+    const anchor = field.current?.getBoundingClientRect();
+    if (!open || !element || !anchor) return;
+    element.style.maxHeight = "none";
+    const at = place(anchor, { width: element.scrollWidth, height: element.scrollHeight }, { width: window.innerWidth, height: window.innerHeight });
+    Object.assign(element.style, { top: `${at.top}px`, left: `${at.left}px`, minWidth: `${anchor.width}px`, maxWidth: `${at.width}px`, maxHeight: `${at.maxHeight}px` });
+    element.querySelector(`[data-index="${active}"]`)?.scrollIntoView({ block: "nearest" });
+  }, [open, active]);
+
+  const show = (at: number) => {
+    setActive(at < 0 ? edge(entries, "first") : at);
+    list.current?.showPopover();
+  };
+  const hide = () => list.current?.hidePopover();
+  const take = (at: number) => {
+    const entry = entries[at];
+    hide();
+    field.current?.focus();
+    if (entry && !entry.disabled && entry.value !== value) onChange(entry.value);
+  };
+
+  const onKeyDown = (event: KeyboardEvent<HTMLButtonElement>) => {
+    const key = event.key;
+    if (key === "Tab") {
+      if (open) hide();
+      return;
+    }
+    if (key.length === 1 && key !== " " && !event.ctrlKey && !event.metaKey && !event.altKey) {
+      // Letters typed within half a second are one word, as in a native field.
+      const now = event.timeStamp;
+      buffer.current = { text: now - buffer.current.at < 500 ? buffer.current.text + key : key, at: now };
+      const found = typed(entries, open ? active : chosen, buffer.current.text);
+      if (open) setActive(found);
+      else show(found);
+      event.preventDefault();
+      return;
+    }
+    if (!open) {
+      if (key === "Enter" || key === " " || key === "ArrowDown" || key === "ArrowUp") {
+        event.preventDefault();
+        show(chosen);
+      }
+      return;
+    }
+    const moves: Record<string, () => number> = {
+      ArrowDown: () => step(entries, active, 1),
+      ArrowUp: () => step(entries, active, -1),
+      Home: () => edge(entries, "first"),
+      End: () => edge(entries, "last"),
+      PageDown: () => Math.min(entries.length - 1, active + 8),
+      PageUp: () => Math.max(0, active - 8),
+    };
+    const move = moves[key];
+    if (move) {
+      event.preventDefault();
+      setActive(move());
+    } else if (key === "Enter" || key === " ") {
+      event.preventDefault();
+      take(active);
+    } else if (key === "Escape") {
+      event.preventDefault();
+      hide();
+      field.current?.focus();
+    }
+  };
+
+  const shown = entries[chosen];
+  return (
+    <div className={cn("flex min-w-0 flex-col gap-1", className)}>
+      <span id={`${id}-label`} className="text-small font-medium text-fg-muted">
+        {label}
+      </span>
+      <button
+        ref={field}
+        type="button"
+        role="combobox"
+        aria-labelledby={`${id}-label`}
+        aria-haspopup="listbox"
+        aria-expanded={open}
+        aria-controls={`${id}-list`}
+        aria-activedescendant={open ? `${id}-${active}` : undefined}
+        aria-describedby={error || hint ? `${id}-note` : undefined}
+        disabled={disabled}
+        onClick={() => (open ? hide() : show(chosen))}
+        onKeyDown={onKeyDown}
+        className={box}
+      >
+        <span className="min-w-0 flex-1 truncate">{shown?.label ?? ""}</span>
+        <Icon name="upDown" size={14} className="shrink-0 text-fg-muted" />
+      </button>
+      {error || hint ? (
+        <span id={`${id}-note`} className={cn("text-small", error ? "text-danger" : "text-fg-muted")}>
+          {error ?? hint}
+        </span>
+      ) : null}
+      <div ref={list} id={`${id}-list`} popover="auto" role="listbox" aria-labelledby={`${id}-label`} className="fa-menu fixed inset-auto m-0 overflow-y-auto overscroll-contain rounded-panel bg-raised p-1 text-fg shadow-raised">
+        <ChoiceRows id={id} options={options} value={value} active={open ? active : -1} look={look} onHover={setActive} onTake={take} />
+      </div>
+    </div>
+  );
+}
+
+/** The rows of the opened list, also drawn in place by the showcase. */
+export function ChoiceRows({ id, options, value, active, look, onHover, onTake }: { id: string; options: ChoiceOption[]; value: string; active: number; look: ChooseLook; onHover?: (at: number) => void; onTake?: (at: number) => void }) {
+  let index = -1;
+  return (
+    <>
+      {options.map((option, at) => {
+        if (!isChoice(option)) {
+          return "divider" in option ? (
+            <div key={`line-${at}`} role="separator" className="mx-2 my-1 h-px bg-line" />
+          ) : (
+            <div key={`group-${at}`} role="presentation" className="px-2 pt-2 pb-1 text-small font-medium text-fg-muted">
+              {option.group}
+            </div>
+          );
+        }
+        index += 1;
+        const mine = index;
+        return <Row key={option.value} id={`${id}-${mine}`} index={mine} entry={option} chosen={option.value === value} active={active === mine} look={look} onHover={onHover} onTake={onTake} />;
+      })}
+    </>
+  );
+}
+
+function Row({ id, index, entry, chosen, active, look, onHover, onTake }: { id: string; index: number; entry: Choice; chosen: boolean; active: boolean; look: ChooseLook; onHover?: (at: number) => void; onTake?: (at: number) => void }) {
+  const filled = look === "filled" && chosen;
+  return (
+    <div
+      id={id}
+      data-index={index}
+      role="option"
+      aria-selected={chosen}
+      aria-disabled={entry.disabled || undefined}
+      onMouseMove={() => !entry.disabled && onHover?.(index)}
+      onMouseDown={(event) => event.preventDefault()}
+      onClick={() => !entry.disabled && onTake?.(index)}
+      className={cn(
+        "flex w-full cursor-default items-center gap-2 rounded-row text-body whitespace-nowrap select-none",
+        look === "menu" ? "h-8 pr-3 pl-2" : "h-9 px-3",
+        entry.disabled ? "text-fg-muted opacity-50" : "text-fg",
+        filled ? "bg-accent text-on-accent" : active && !entry.disabled ? (look === "menu" ? "bg-selected" : "bg-hover") : "",
+      )}
+    >
+      {look === "menu" && <span className="flex w-4 shrink-0 justify-center">{chosen ? <Icon name="check" size={14} /> : null}</span>}
+      <span className="min-w-0 flex-1 truncate">{entry.label}</span>
+      {entry.count !== undefined && <span className={cn("shrink-0 pl-4 text-small tabular-nums", filled ? "opacity-80" : "text-fg-muted")}>{typeof entry.count === "number" ? entry.count.toLocaleString("de-DE") : entry.count}</span>}
+      {look === "filled" && chosen && <Icon name="check" size={14} className="shrink-0" />}
+    </div>
+  );
+}
