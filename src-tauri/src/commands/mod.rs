@@ -40,7 +40,7 @@ pub fn read<T>(
     {
         return run(conn);
     }
-    let opened = archive.lock().map_err(|_| CommandError::internal())?;
+    let opened = crate::archive::lock(archive);
     let Opened::Ready(ready) = &*opened else {
         return Err(CommandError::archive_not_ready());
     };
@@ -151,6 +151,10 @@ impl From<&Opened> for ArchiveStatus {
             Opened::Missing { snapshots } => Self::Missing {
                 snapshots: infos(snapshots),
             },
+            // Only at the end of the app, when no view asks any more.
+            Opened::Closed => Self::Missing {
+                snapshots: Vec::new(),
+            },
         }
     }
 }
@@ -162,7 +166,7 @@ pub fn app_status(
     app: tauri::AppHandle,
     archive: State<'_, Arc<Mutex<Opened>>>,
 ) -> Result<AppStatus, CommandError> {
-    let opened = archive.lock().map_err(|_| CommandError::internal())?;
+    let opened = crate::archive::lock(&archive);
     Ok(AppStatus {
         version: app.package_info().version.to_string(),
         archive: ArchiveStatus::from(&*opened),

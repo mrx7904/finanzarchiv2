@@ -85,7 +85,7 @@ fn month_row(month: &Month) -> Result<SalaryMonthRow, CommandError> {
 pub fn salary_years(
     archive: State<'_, Arc<Mutex<Opened>>>,
 ) -> Result<Vec<SalaryYearRow>, CommandError> {
-    let opened = archive.lock().map_err(|_| CommandError::internal())?;
+    let opened = crate::archive::lock(&archive);
     let Opened::Ready(ready) = &*opened else {
         return Err(CommandError::archive_not_ready());
     };

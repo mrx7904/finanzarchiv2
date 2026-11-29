@@ -30,7 +30,7 @@ pub struct MailboxRow {
 }
 
 fn rows(archive: &Mutex<Opened>) -> Result<Vec<MailboxRow>, CommandError> {
-    let opened = archive.lock().map_err(|_| CommandError::internal())?;
+    let opened = crate::archive::lock(archive);
     let Opened::Ready(ready) = &*opened else {
         return Err(CommandError::archive_not_ready());
     };

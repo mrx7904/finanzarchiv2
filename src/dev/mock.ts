@@ -138,7 +138,7 @@ const answers: Record<string, (args: Args) => unknown> = {
   list_mailboxes: () => [],
   list_categories: () => [{ id: 1, name: "Lebensmittel", direction: "out" }],
   name_templates: () => ({ templates: [{ kind: "invoice", template: "", defaultTemplate: "Rechnung {absender} {monat}" }], placeholders: [{ name: "absender", meaning: "der Absender" }] }),
-  archive_info: () => ({ folder: "C:\\Beispiel\\Finanzarchiv", documents: 5, bookings: 120, accounts: 1, snapshots: [{ name: "finanzarchiv-20260302T080000Z-taeglich.db", takenAt: "2026-03-02T08:00:00Z", reason: "täglich" }] }),
+  archive_info: () => ({ folder: "C:\\Beispiel\\Finanzarchiv", parts: "finanzarchiv.db, Ordner „Archiv“ und „Sicherungen“", documents: 5, bookings: 120, accounts: 1, snapshots: [{ name: "finanzarchiv-20260302T080000Z-taeglich.db", takenAt: "2026-03-02T08:00:00Z", reason: "täglich" }] }),
   model_status: () => ({ name: "gemma4:12b-it-qat", address: "http://127.0.0.1:11434", reached: true, installed: true, problem: null }),
 };
 

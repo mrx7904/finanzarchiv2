@@ -212,6 +212,8 @@ export type AppStatus = {
 
 export type ArchiveInfo = {
 	folder: string,
+	/**  What the archive is, in one line (#77): the file, the folder of the originals and the folder of the snapshots. */
+	parts: string,
 	documents: number,
 	bookings: number,
 	accounts: number,

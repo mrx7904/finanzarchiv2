@@ -24,6 +24,8 @@ pub struct SnapshotRow {
 #[serde(rename_all = "camelCase")]
 pub struct ArchiveInfo {
     pub folder: String,
+    /// What the archive is, in one line (#77): the file, the folder of the originals and the folder of the snapshots.
+    pub parts: String,
     pub documents: u32,
     pub bookings: u32,
     pub accounts: u32,
@@ -44,7 +46,7 @@ pub fn reason_of(name: &str) -> &'static str {
 #[tauri::command(async)]
 #[specta::specta]
 pub fn archive_info(archive: State<'_, Arc<Mutex<Opened>>>) -> Result<ArchiveInfo, CommandError> {
-    let opened = archive.lock().map_err(|_| CommandError::internal())?;
+    let opened = crate::archive::lock(&archive);
     let Opened::Ready(ready) = &*opened else {
         return Err(CommandError::archive_not_ready());
     };
@@ -75,6 +77,12 @@ pub fn archive_info(archive: State<'_, Arc<Mutex<Opened>>>) -> Result<ArchiveInf
             .parent()
             .map(|folder| folder.display().to_string())
             .unwrap_or_default(),
+        parts: format!(
+            "{}, Ordner „{}“ und „{}“",
+            crate::archive::FILE_NAME,
+            crate::documents::ARCHIVE_FOLDER,
+            crate::archive::snapshots::FOLDER
+        ),
         documents: count("SELECT count(*) FROM documents")?,
         bookings: count("SELECT count(*) FROM bookings WHERE replaced_by IS NULL")?,
         accounts: count("SELECT count(*) FROM accounts")?,
@@ -100,7 +108,7 @@ pub async fn model_status(
     archive: State<'_, Arc<Mutex<Opened>>>,
 ) -> Result<ModelStatus, CommandError> {
     let name = {
-        let opened = archive.lock().map_err(|_| CommandError::internal())?;
+        let opened = crate::archive::lock(&archive);
         let Opened::Ready(ready) = &*opened else {
             return Err(CommandError::archive_not_ready());
         };

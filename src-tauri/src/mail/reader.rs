@@ -220,7 +220,7 @@ impl Reader {
     }
 
     fn with<T>(&self, run: impl FnOnce(&Connection, &Path) -> rusqlite::Result<T>) -> Option<T> {
-        let guard = self.archive.lock().ok()?;
+        let guard = crate::archive::lock(&self.archive);
         let Opened::Ready(ready) = &*guard else {
             return None;
         };

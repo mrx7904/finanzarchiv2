@@ -77,3 +77,9 @@ The capability of the main window granted `core:event:allow-listen` and `core:ev
 **Read:** 2026-11-29 at v2.tauri.app/plugin/single-instance: the plugin must be the first one registered, it has no JavaScript API and needs no capability; its callback gets the arguments of the new start and its working folder. crates.io: `tauri-plugin-single-instance` 2.5.5 of 2026-10-28, the newest stable 2.x.
 
 **Decided:** 2026-11-29. `tauri-plugin-single-instance` `=2.5.5`, for the desktop targets only, registered first. A second start brings the window of the first forward (unminimize, show, focus) and ends; every argument that is a file, the program itself left out (`handed_files`), goes into the intake of the first, as a drop does. Whether a file dropped on the icon arrives as an argument on Windows and on the Mac is UNVERIFIED until it is seen in the installed app.
+
+## The end of the app (#77)
+
+**Read:** 2026-11-29 at docs.rs/tauri (`RunEvent`, `App::run`): `RunEvent::ExitRequested` comes before the app exits and can be held back, `RunEvent::Exit` when the event loop exits; `App::run` never returns, the process exits after the callback. The pages do not say which of the ends of Windows and macOS (the last window closed, ⌘Q, the end of the session) emit which event, nor whether the app on the Mac keeps running after its last window closed.
+
+**Decided:** 2026-11-29. The app is built with `Builder::build` and runs with `App::run`; at `RunEvent::Exit` it ends in order (`end_in_order` in `lib.rs`): the workers take no new job and the one that runs stops at its stage (5 s at most), the reading connection closes, and the archive writes its log into the file and closes (`archive::close`). UNVERIFIED which end of each system reaches `Exit`: to be seen in the installed app on Windows and on the Mac by the size of `finanzarchiv.db-wal` after the end.

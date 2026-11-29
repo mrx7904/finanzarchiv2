@@ -196,7 +196,7 @@ fn with_archive<T>(
     archive: &Mutex<Opened>,
     run: impl FnOnce(&Connection) -> rusqlite::Result<T>,
 ) -> Result<T, MailboxError> {
-    let guard = archive.lock().map_err(|_| MailboxError::Database)?;
+    let guard = crate::archive::lock(archive);
     let Opened::Ready(ready) = &*guard else {
         return Err(MailboxError::Database);
     };

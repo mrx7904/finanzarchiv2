@@ -455,6 +455,74 @@ fn several_workers_drain_the_queue_and_report_each_change() {
 
 /// The name of a file whose job panics in the test of #70.
 pub(super) const PANICS: &str = "panik-im-test.png";
+/// The name of a file whose job panics while it holds the archive (#77).
+pub(super) const PANICS_LOCKED: &str = "panik-unter-sperre.png";
+
+#[test]
+fn a_panic_under_the_lock_does_not_end_the_commands() {
+    let dir = tempfile::tempdir().unwrap();
+    let archive = Arc::new(open(&dir.path().join(archive::FILE_NAME)));
+    let intake = Intake::new(Arc::clone(&archive), Box::new(|| {}));
+    let source = tempfile::tempdir().unwrap();
+    let broken = source.path().join(PANICS_LOCKED);
+    let mut png = testing::PNG.to_vec();
+    png.extend_from_slice(b"unter der Sperre");
+    std::fs::write(&broken, png).unwrap();
+    intake.start(1, Some(testing::pdfium()));
+    intake.enqueue(&[broken], Source::Dialog).unwrap();
+    let deadline = Instant::now() + Duration::from_secs(30);
+    while count(
+        &archive,
+        "SELECT count(*) FROM intake_jobs WHERE stage = 'failed'",
+    ) < 1
+    {
+        assert!(Instant::now() < deadline, "the broken job did not fail");
+        std::thread::sleep(Duration::from_millis(20));
+    }
+    // A command after it answers, through the lock the panic held.
+    let reading = crate::commands::Reading(Mutex::new(None));
+    let summary = crate::commands::read(&reading, &archive, |conn| {
+        crate::commands::documents::filed_of(conn, "")
+    });
+    assert!(summary.is_ok());
+    // A lock poisoned by a thread that nobody caught is taken on too.
+    let other = Arc::clone(&archive);
+    let _ = std::thread::spawn(move || {
+        let _held = other.lock().unwrap();
+        panic!("a thread that dies under the lock");
+    })
+    .join();
+    assert!(archive.is_poisoned());
+    assert!(
+        crate::commands::read(&reading, &archive, |conn| {
+            crate::commands::documents::filed_of(conn, "")
+        })
+        .is_ok()
+    );
+}
+
+#[test]
+fn a_worker_rests_after_the_archive_refused_a_write() {
+    let dir = tempfile::tempdir().unwrap();
+    let archive = Arc::new(open(&dir.path().join(archive::FILE_NAME)));
+    let intake = Intake::new(Arc::clone(&archive), Box::new(|| {}));
+    intake.set_rest(Duration::from_millis(300));
+    let source = tempfile::tempdir().unwrap();
+    let paths = files(source.path(), 1);
+    intake.enqueue(&paths, Source::Dialog).unwrap();
+    // From now on every write is refused, as on a full disk.
+    with_ready(&archive, |conn| {
+        conn.pragma_update(None, "query_only", "ON").unwrap()
+    });
+    intake.start(1, Some(testing::pdfium()));
+    std::thread::sleep(Duration::from_millis(1500));
+    let attempts = intake.attempts();
+    assert!(attempts >= 1, "the job was tried");
+    assert!(
+        attempts <= 6,
+        "{attempts} attempts in 1.5 s with a rest of 300 ms"
+    );
+}
 
 #[test]
 fn a_job_that_panics_fails_and_the_queue_goes_on_with_the_rest_once_each() {

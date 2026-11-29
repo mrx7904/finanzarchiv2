@@ -145,6 +145,7 @@ function ArchivePage() {
     >
       <Panel>
         <Row name="Ort">{info?.folder ?? "…"}</Row>
+        <Row name="Besteht aus">{info?.parts ?? "…"}</Row>
         <Row name="Dokumente">{info ? number(info.documents) : "…"}</Row>
         <Row name="Buchungen">{info ? number(info.bookings) : "…"}</Row>
         <Row name="Konten">{info ? number(info.accounts) : "…"}</Row>
