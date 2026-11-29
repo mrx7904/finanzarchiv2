@@ -6,6 +6,8 @@ import { nextOption, Segmented, Switch } from "./Choice";
 import { Consequences, focusFirst } from "./Dialog";
 import { DenseRow, FilterMark, GroupHead } from "./List";
 import { LoadingRows } from "./Loading";
+import { type Choice, type ChoiceOption, LIST_MOST, choices, edge, place, step, typed } from "./chooseLogic";
+import { ChooseField } from "./Choose";
 import { ValueRow } from "./Values";
 
 describe("the switch and the segmented choice", () => {
@@ -85,5 +87,70 @@ describe("the focus of a dialog", () => {
     const button = renderToStaticMarkup(<Button ref={() => undefined} popoverTarget="m" aria-haspopup="menu" kind="secondary">Importieren</Button>);
     expect(button.toLowerCase()).toContain('popovertarget="m"');
     expect(button).toContain('data-kind="secondary"');
+  });
+});
+
+describe("the field that chooses from a list (#74)", () => {
+  const list: Choice[] = [
+    { value: "", label: "Jeder Zustand" },
+    { value: "p", label: "prüfen", count: 12 },
+    { value: "d", label: "doppelt?" },
+    { value: "l", label: "läuft", disabled: true },
+    { value: "g", label: "gelesen" },
+    { value: "b", label: "bestätigt" },
+  ];
+
+  it("moves with the arrows past a disabled entry and stops at the ends", () => {
+    expect(step(list, 2, 1)).toBe(4);
+    expect(step(list, 4, -1)).toBe(2);
+    expect(step(list, 5, 1)).toBe(5);
+    expect(step(list, 0, -1)).toBe(0);
+    expect(edge(list, "first")).toBe(0);
+    expect(edge([{ value: "x", label: "x", disabled: true }, { value: "y", label: "y" }], "first")).toBe(1);
+    expect(edge(list, "last")).toBe(5);
+  });
+
+  it("finds the entry that begins with what was typed, after the current one, without a disabled one", () => {
+    expect(typed(list, 0, "g")).toBe(4);
+    expect(typed(list, 0, "PRÜ")).toBe(1);
+    expect(typed(list, 0, "pru")).toBe(1);
+    expect(typed(list, 0, "l")).toBe(0);
+    expect(typed(list, 0, "x")).toBe(0);
+    // The same letter again steps to the next entry that begins with it.
+    const twice: Choice[] = [{ value: "1", label: "Gas" }, { value: "2", label: "Garten" }, { value: "3", label: "Geld" }];
+    expect(typed(twice, 0, "g")).toBe(1);
+    expect(typed(twice, 1, "gg")).toBe(2);
+    expect(typed(twice, 2, "ggg")).toBe(0);
+  });
+
+  it("keeps the dividing lines and group titles out of the choices", () => {
+    const options: ChoiceOption[] = [{ value: "", label: "Alle" }, { divider: true }, { group: "Ausgaben" }, { value: "m", label: "Miete" }];
+    expect(choices(options).map((one) => one.value)).toEqual(["", "m"]);
+  });
+
+  it("opens under its field, at least as wide, turns upward without room below and never leaves the window", () => {
+    const window = { width: 1440, height: 900 };
+    const field = { top: 100, bottom: 134, left: 40, width: 180 };
+    const under = place(field, { width: 120, height: 200 }, window);
+    expect(under).toEqual({ top: 138, left: 40, width: 180, maxHeight: LIST_MOST, up: false });
+    const low = { top: 800, bottom: 834, left: 1380, width: 180 };
+    const upward = place(low, { width: 240, height: 400 }, window);
+    expect(upward.up).toBe(true);
+    expect(upward.top).toBe(800 - 4 - LIST_MOST);
+    expect(upward.left + upward.width).toBeLessThanOrEqual(1440 - 8);
+    const long = place(field, { width: 200, height: 2000 }, window);
+    expect(long.maxHeight).toBe(LIST_MOST);
+  });
+});
+
+describe("the closed field that chooses (#74)", () => {
+  it("is a combobox with its list, named by its label, and shows the chosen entry", () => {
+    const html = renderToStaticMarkup(<ChooseField label="Zustand" value="p" onChange={() => undefined} options={[{ value: "", label: "Jeder Zustand" }, { value: "p", label: "prüfen", count: 12 }]} />);
+    expect(html).toContain('role="combobox"');
+    expect(html).toContain('aria-haspopup="listbox"');
+    expect(html).toContain('aria-expanded="false"');
+    expect(html).toContain('role="listbox"');
+    expect(html).toMatch(/aria-selected="true"[^>]*>.*prüfen/);
+    expect(html).not.toContain("<select");
   });
 });
