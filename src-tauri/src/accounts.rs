@@ -145,6 +145,11 @@ pub enum Finding {
 }
 
 impl Finding {
+    /// A statement is missing between two others.
+    pub fn is_gap(&self) -> bool {
+        matches!(self, Self::Gap { .. })
+    }
+
     pub fn sentence(&self) -> String {
         match self {
             Self::Differs { day, bank, counted } => format!(

@@ -2,7 +2,8 @@ import { useEffect, useState } from "react";
 import { type HintRow, type RecurringRow_Serialize as RecurringRow, type SalaryYearRow_Serialize as SalaryYearRow, type YearRow_Serialize as YearRow, commands } from "../bindings";
 import { recurringSums } from "../money/recurrence";
 import type { BookingJump } from "../navigation";
-import { BarActions, Button, EmptyState, LoadingRows, Segmented } from "../ui";
+import { firstFailure } from "../answers";
+import { BarActions, Button, EmptyState, Failure, LoadingRows, Segmented } from "../ui";
 import { BalanceLine, Figure, MonthBars, RankBars, euros } from "./charts";
 import { balancesOfYear, lastMonth, monthRange, monthValues, nettoByMonth, periodWords, sameMonths, savingsRate } from "./derive";
 
@@ -13,7 +14,8 @@ import { balancesOfYear, lastMonth, monthRange, monthValues, nettoByMonth, perio
 /** The ink for money in, a light gray for money out (one step lighter in dark), gray categories (rule 12). */
 const COLORS = { income: "var(--fg)", spending: "light-dark(#d1d1d6, #52525b)", category: "var(--line-strong)", line: "var(--fg)" };
 
-type Loaded = { year: YearRow; before: YearRow | null; salary: SalaryYearRow | null; balances: { day: string; cents: number }[]; recurring: RecurringRow[]; hints: HintRow[] };
+/** `failure`: what of the parts beside the year did not load, so a missing figure is not read as a zero (#59). */
+type Loaded = { year: YearRow; before: YearRow | null; salary: SalaryYearRow | null; balances: { day: string; cents: number }[]; recurring: RecurringRow[]; hints: HintRow[]; failure: string | null };
 
 export function Evaluations({ year: wanted, onYear, onBookings, onRecurring }: { year: number | null; onYear: (year: number) => void; onBookings: (filter: BookingJump) => void; onRecurring: () => void }) {
   const [years, setYears] = useState<number[] | null>(null);
@@ -30,8 +32,11 @@ export function Evaluations({ year: wanted, onYear, onBookings, onRecurring }: {
   useEffect(() => {
     if (year === null) return;
     setLoaded(null);
+    let current = true;
+    // failure: the year itself fails the page, a part beside it shows its message over the figures (`firstFailure`).
     void Promise.all([commands.evaluationYear(year), commands.evaluationYear(year - 1), commands.salaryYears(), commands.balancesByMonth(), commands.listRecurring(), commands.listHints()]).then(
       ([this_, before, salary, balances, recurring, hints]) => {
+        if (!current) return;
         if (this_.status !== "ok") {
           setFailed(this_.error.message);
           return;
@@ -43,9 +48,13 @@ export function Evaluations({ year: wanted, onYear, onBookings, onRecurring }: {
           balances: balances.status === "ok" ? balances.data.total : [],
           recurring: recurring.status === "ok" ? recurring.data : [],
           hints: hints.status === "ok" ? hints.data : [],
+          failure: firstFailure(before, salary, balances, recurring, hints),
         });
       },
     );
+    return () => {
+      current = false;
+    };
   }, [year]);
 
   const bar = years && years.length > 1 && (
@@ -99,6 +108,7 @@ export function Evaluations({ year: wanted, onYear, onBookings, onRecurring }: {
       {bar}
       <div className="flex min-h-0 flex-1 flex-col overflow-y-auto">
         <div className="mx-auto flex w-full max-w-[1120px] flex-col gap-6 px-6 pt-6 pb-10">
+          <Failure text={loaded.failure} />
           <div className="grid grid-cols-3 gap-6 max-[1100px]:grid-cols-1">
             <FigureButton onClick={() => onBookings({ ...yearRange, label: `${year}` })}>
               <Figure label={`Einnahmen ${year}`} value={euros(income, true)} detail={beforeIncome !== null ? `${year - 1} bis ${period.split(" bis ").at(-1)}: ${euros(beforeIncome, true)}` : undefined} large />

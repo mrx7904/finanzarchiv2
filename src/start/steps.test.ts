@@ -25,3 +25,19 @@ describe("the next steps of Start (#40)", () => {
     expect(startSentence(steps)).toBe("6 Dinge warten.");
   });
 });
+
+describe("a lookup of Start that failed (#59)", () => {
+  it("is a step of its own and never reads as nothing waiting", () => {
+    const steps = nextSteps({ ...quiet, failed: [{ what: "Prüfen", target: { view: "review" } }] });
+    expect(steps.map((step) => step.title)).toEqual(["Prüfen ließ sich nicht prüfen"]);
+    expect(startSentence(steps)).toBe("Nicht alles ließ sich prüfen.");
+    expect(startSentence(steps)).not.toBe("Nichts wartet.");
+  });
+
+  it("stands before the other steps", () => {
+    const steps = nextSteps({ ...quiet, waiting: 2, failed: [{ what: "Die Konten", target: { view: "accounts", account: null }, plural: true }] });
+    expect(steps.map((step) => step.key)).toEqual(["failed:Die Konten", "review"]);
+    expect(steps[0]?.title).toBe("Die Konten ließen sich nicht prüfen");
+    expect(startSentence(steps)).toBe("2 Dinge warten.");
+  });
+});

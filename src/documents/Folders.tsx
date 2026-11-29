@@ -15,9 +15,11 @@ export function FoldersPage() {
   useEffect(() => {
     void commands.listFolders().then((result) => {
       if (result.status === "ok") setFolders(result.data);
+      else setError(result.error.message);
     });
     void commands.downloadsState().then((result) => {
       if (result.status === "ok") setDownloads(result.data);
+      else setError(result.error.message);
     });
   }, []);
 
@@ -27,6 +29,11 @@ export function FoldersPage() {
     else setError(result.error.message);
     const listed = await commands.listFolders();
     if (listed.status === "ok") setFolders(listed.data);
+    else setError(listed.error.message);
+  };
+  const open = async (folder: number) => {
+    const result = await commands.openFolder(folder);
+    setError(result.status === "error" ? result.error.message : null);
   };
 
   const run = async (call: () => ReturnType<typeof commands.listFolders>) => {
@@ -56,7 +63,7 @@ export function FoldersPage() {
               </span>
             </span>
             <span className="flex shrink-0 gap-1">
-              <Button size="small" kind="plain" icon="folder" onClick={() => void commands.openFolder(folder.id)}>
+              <Button size="small" kind="plain" icon="folder" onClick={() => void open(folder.id)}>
                 Öffnen
               </Button>
               {folder.isInbox ? (

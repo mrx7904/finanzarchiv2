@@ -24,25 +24,39 @@ export function Start({ onTarget, onOpenDocument }: { onTarget: (target: StepTar
       commands.listOrders(),
       commands.listHints(),
     ]);
+    // Each lookup that failed is named as a step of its own, so it never reads as a zero (#59).
+    const failed = [
+      groups.status === "error" ? { what: "Prüfen", target: { view: "review" } as const } : null,
+      model.status === "error" ? { what: "Das Modell", target: { view: "settings", page: "modell" } as const } : null,
+      folders.status === "error" ? { what: "Die Ordner", target: { view: "settings", page: "ordner" } as const, plural: true } : null,
+      mailboxes.status === "error" ? { what: "Die Postfächer", target: { view: "settings", page: "postfaecher" } as const, plural: true } : null,
+      accounts.status === "error" ? { what: "Die Konten", target: { view: "accounts", account: null } as const, plural: true } : null,
+      orders.status === "error" ? { what: "Die Bestellungen", target: { view: "orders" } as const, plural: true } : null,
+      hints.status === "error" ? { what: "Die Spartipps", target: { view: "evaluations" } as const, plural: true } : null,
+    ].filter((one) => one !== null);
     setSteps(
       nextSteps({
+        failed,
         waiting: groups.status === "ok" ? groups.data.reduce((sum, group) => sum + group.count, 0) : 0,
         modelProblem: model.status === "ok" && !model.data.installed ? (model.data.problem ?? "nicht erreichbar") : null,
         folderProblems: folders.status === "ok" ? folders.data.filter((folder) => folder.problem).length : 0,
         mailboxProblems: mailboxes.status === "ok" ? mailboxes.data.filter((mailbox) => mailbox.problem).length : 0,
-        gaps: accounts.status === "ok" ? accounts.data.filter((account) => account.findings.some((finding) => finding.includes("fehlt"))).map((account) => ({ id: account.id, name: account.name })) : [],
+        gaps: accounts.status === "ok" ? accounts.data.filter((account) => account.missingStatement).map((account) => ({ id: account.id, name: account.name })) : [],
         ordersMissing: orders.status === "ok" ? orders.data.filter((order) => order.invoice === null && !order.noInvoice).length : 0,
         hints: hints.status === "ok" ? hints.data : [],
       }),
     );
+    // failure: the list of what was filed this week stays empty, the steps above say what failed.
     const documents = await commands.listDocuments();
     if (documents.status === "ok") {
       const week = Date.now() - 7 * 24 * 60 * 60 * 1000;
       setFiled(documents.data.filter((row) => row.state === "filed" && Date.parse(row.importedAt) >= week).map((row) => ({ id: row.id, name: row.name })));
     }
+    // failure: without the year the key figures do not show, "Auswertungen" says what failed.
     const years = await commands.evaluationYears();
     const year = years.status === "ok" ? years.data[0] : undefined;
     if (year === undefined) return;
+    // failure: as the years above.
     const row = await commands.evaluationYear(year);
     if (row.status === "ok") setFigures({ year, income: row.data.incomeTotal.cents, spending: row.data.spendingTotal.cents, period: periodWords(lastMonth(row.data.income, row.data.spending)) });
   };

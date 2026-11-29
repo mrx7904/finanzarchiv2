@@ -67,7 +67,7 @@ const answers: Record<string, (args: Args) => unknown> = {
   document_checks: () => ({ state: "filed", rule: "file.checks:1", decidedAt: "2026-03-04T08:01:00Z", checks: [{ check: "check:sum", field: "gross", passed: true, detail: "Netto und Umsatzsteuer ergeben das Brutto." }] }),
   list_orders: () => orders,
   order_invoice_candidates: () => [{ document: 4, name: "Rechnung Stadtwerke Musterstadt 2026-02", gross: "85,00 €", day: "2026-02-18" }],
-  list_accounts: () => [{ id: 1, name: "Girokonto", iban: "DE89370400440532013000", balance: "2.345,67 €", bankBalance: "2.345,67 €", bankDay: "2026-02-28", findings: [] }],
+  list_accounts: () => [{ id: 1, name: "Girokonto", iban: "DE89370400440532013000", balance: "2.345,67 €", bankBalance: "2.345,67 €", bankDay: "2026-02-28", findings: [], missingStatement: false }],
   list_bookings: () => ({ rows: bookings, total: bookings.length, income: "2.594,40 €", spending: "999,23 €" }),
   booking_detail: (args) => {
     const row = bookings.find((booking) => booking.id === args?.booking) ?? bookings[0];

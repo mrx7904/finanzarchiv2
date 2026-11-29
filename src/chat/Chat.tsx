@@ -1,6 +1,6 @@
 import { type FormEvent, useCallback, useEffect, useRef, useState } from "react";
 import { type ChatMessageRow, type ChatRow, commands } from "../bindings";
-import { BarActions, Button, Dialog, Icon, List, ListRow, Spinner, cn, columnStyle, useColumn } from "../ui";
+import { BarActions, Button, Dialog, Failure, Icon, List, ListRow, Spinner, cn, columnStyle, useColumn } from "../ui";
 
 // "Chat" (#42, knowledge/decision-chat.md) as a list with detail: the chats at the left, the chosen one at the right
 // with the question field at its foot. The model looks up through fixed lookups, code checks every amount, and the
@@ -12,6 +12,8 @@ export function Chat({ onOpenDocument, onOpenBookings }: { onOpenDocument: (docu
   const [question, setQuestion] = useState("");
   const [asking, setAsking] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [listFailed, setListFailed] = useState<string | null>(null);
+  const [deleteFailed, setDeleteFailed] = useState<string | null>(null);
   const [deleting, setDeleting] = useState(false);
   const end = useRef<HTMLDivElement>(null);
   const [width, divider] = useColumn({ key: "chat.list", initial: 280, least: 220, most: 440, side: "left", label: "Breite der Chats" });
@@ -20,6 +22,7 @@ export function Chat({ onOpenDocument, onOpenBookings }: { onOpenDocument: (docu
   const loadChats = useCallback(async () => {
     const result = await commands.listChats();
     if (result.status === "ok") setChats(result.data);
+    setListFailed(result.status === "error" ? result.error.message : null);
   }, []);
   useEffect(() => {
     void loadChats();
@@ -29,9 +32,15 @@ export function Chat({ onOpenDocument, onOpenBookings }: { onOpenDocument: (docu
       setMessages([]);
       return;
     }
+    let current = true;
     void commands.chatMessages(chosen).then((result) => {
+      if (!current) return;
       if (result.status === "ok") setMessages(result.data);
+      setError(result.status === "error" ? result.error.message : null);
     });
+    return () => {
+      current = false;
+    };
   }, [chosen]);
   useEffect(() => {
     end.current?.scrollIntoView({ block: "end" });
@@ -55,6 +64,7 @@ export function Chat({ onOpenDocument, onOpenBookings }: { onOpenDocument: (docu
     else {
       const listed = await commands.chatMessages(result.data.chat);
       if (listed.status === "ok") setMessages(listed.data);
+      else setError(listed.error.message);
     }
     void loadChats();
   };
@@ -70,7 +80,9 @@ export function Chat({ onOpenDocument, onOpenBookings }: { onOpenDocument: (docu
       <div style={columnStyle("--list", width)} className="grid min-h-0 flex-1 grid-cols-[var(--list)_minmax(0,1fr)] gap-4 px-6 pt-4 pb-6">
         <section aria-label="Chats" className="relative min-h-0 overflow-y-auto rounded-panel bg-surface shadow-panel">
           {divider}
-          {chats.length === 0 ? (
+          {listFailed ? (
+            <Failure text={listFailed} className="p-4" />
+          ) : chats.length === 0 ? (
             <p className="p-4 text-small text-fg-muted">Noch kein Chat</p>
           ) : (
             <List label="Chats">
@@ -94,7 +106,7 @@ export function Chat({ onOpenDocument, onOpenBookings }: { onOpenDocument: (docu
                   </p>
                 </>
               )}
-              {error && <p className="text-small text-danger">{error}</p>}
+              <Failure text={error} />
               <div ref={end} />
             </div>
           </div>
@@ -119,7 +131,10 @@ export function Chat({ onOpenDocument, onOpenBookings }: { onOpenDocument: (docu
       </div>
       <Dialog
         open={deleting}
-        onClose={() => setDeleting(false)}
+        onClose={() => {
+          setDeleting(false);
+          setDeleteFailed(null);
+        }}
         size="narrow"
         title="Chat löschen?"
         actions={
@@ -130,7 +145,12 @@ export function Chat({ onOpenDocument, onOpenBookings }: { onOpenDocument: (docu
               icon="trash"
               onClick={() => {
                 if (chosen === null) return;
-                void commands.deleteChat(chosen).then(() => {
+                void commands.deleteChat(chosen).then((result) => {
+                  if (result.status === "error") {
+                    setDeleteFailed(result.error.message);
+                    return;
+                  }
+                  setDeleteFailed(null);
                   setDeleting(false);
                   setChosen(null);
                   void loadChats();
@@ -141,7 +161,9 @@ export function Chat({ onOpenDocument, onOpenBookings }: { onOpenDocument: (docu
             </Button>
           </>
         }
-      />
+      >
+        <Failure text={deleteFailed} />
+      </Dialog>
     </>
   );
 }

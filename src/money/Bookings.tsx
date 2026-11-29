@@ -1,7 +1,8 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { newest } from "../answers";
 import { type BookingPage, type BookingRow, type CategoryRow, commands } from "../bindings";
 import { useIntakeChanged } from "../intake/useIntakeChanged";
-import { BarActions, Button, columnStyle, DenseRow, readFlag, useColumn, writeLayout, Dialog, FilterMark, GroupHead, List, LoadingRows, Menu, SelectField, TextField } from "../ui";
+import { BarActions, Button, columnStyle, DenseRow, readFlag, useColumn, writeLayout, Dialog, Failure, FilterMark, GroupHead, List, LoadingRows, Menu, SelectField, TextField } from "../ui";
 import type { BookingJump } from "../navigation";
 import { BookingDetail } from "./BookingDetail";
 import { amountText, bookingFilter, bookingWho, formatIsoDay, monthGroups } from "./describe";
@@ -19,14 +20,21 @@ type BookingsProps = {
   /** A period or a category a figure of Auswertungen set (#38). */
   filter?: BookingJump;
   onClearText?: () => void;
+  /** Clears the period or the category a jump set, and only that (#59). */
+  onClearFilter?: () => void;
   onRenamed?: (name: string) => void;
 };
 
-export function Bookings({ account, onOpenDocument, text: jumped = "", filter, onClearText, onRenamed }: BookingsProps) {
+export function Bookings({ account, onOpenDocument, text: jumped = "", filter, onClearText, onClearFilter, onRenamed }: BookingsProps) {
   const [year, setYear] = useState("");
   const [years, setYears] = useState<number[]>([]);
   const [category, setCategory] = useState("");
+  /** What stands in the field, and what is searched: the same 200 ms after the last key (#59). */
+  const [typed, setTyped] = useState("");
   const [search, setSearch] = useState("");
+  const [failure, setFailure] = useState<string | null>(null);
+  const [categoryFailure, setCategoryFailure] = useState<string | null>(null);
+  const requests = useRef(newest());
   const [page, setPage] = useState<BookingPage | null>(null);
   const [rows, setRows] = useState<BookingRow[] | null>(null);
   const [categories, setCategories] = useState<CategoryRow[]>([]);
@@ -35,14 +43,25 @@ export function Bookings({ account, onOpenDocument, text: jumped = "", filter, o
   const [width, divider] = useColumn({ key: "bookings.detail", initial: 340, least: 280, most: 520, side: "right", label: "Breite der Buchung" });
   const [detailShown, setDetailShown] = useState(() => readFlag("bookings.detail.shown", true));
   const text = jumped || search;
+  useEffect(() => {
+    const timer = window.setTimeout(() => setSearch(typed), 200);
+    return () => window.clearTimeout(timer);
+  }, [typed]);
 
+  /** Loads from `offset`; an answer that a newer search, year or category overtook is thrown away (#59). */
   const load = useCallback(
-    async (offset: number) => {
+    async (offset: number, limit?: number) => {
       const from = filter?.from ?? (year ? `${year}-01-01` : "");
       const to = filter?.to ?? (year ? `${year}-12-31` : "");
       const chosenCategory = filter?.category !== undefined ? String(filter.category) : category;
-      const result = await commands.listBookings(bookingFilter(account?.id ?? null, from, to, chosenCategory, text, offset));
-      if (result.status !== "ok") return;
+      const isNewest = requests.current.begin();
+      const result = await commands.listBookings(bookingFilter(account?.id ?? null, from, to, chosenCategory, text, offset, limit));
+      if (!isNewest()) return;
+      if (result.status !== "ok") {
+        setFailure(result.error.message);
+        return;
+      }
+      setFailure(null);
       setPage(result.data);
       setRows((before) => (offset === 0 ? result.data.rows : [...(before ?? []), ...result.data.rows]));
     },
@@ -54,16 +73,22 @@ export function Bookings({ account, onOpenDocument, text: jumped = "", filter, o
   useEffect(() => {
     void commands.listCategories().then((result) => {
       if (result.status === "ok") setCategories(result.data);
+      else setFailure(result.error.message);
     });
     void commands.evaluationYears().then((result) => {
       if (result.status === "ok") setYears(result.data);
+      else setFailure(result.error.message);
     });
   }, []);
-  useIntakeChanged(() => void load(0));
+  useIntakeChanged(() => void load(0, Math.max(200, rows?.length ?? 0)));
 
+  /** The rows already loaded stay, and with them the place scrolled to: they are loaded again as many as they were. */
+  const reloadLoaded = () => void load(0, Math.max(200, rows?.length ?? 0));
   const choose = async (booking: BookingRow, value: string, forParty: boolean) => {
-    await commands.chooseCategory(booking.id, value === "" ? null : Number(value), forParty);
-    void load(0);
+    const result = await commands.chooseCategory(booking.id, value === "" ? null : Number(value), forParty);
+    setCategoryFailure(result.status === "error" ? result.error.message : null);
+    if (result.status === "error") return;
+    reloadLoaded();
   };
   const selected = rows?.find((row) => row.id === chosen) ?? null;
 
@@ -91,19 +116,30 @@ export function Bookings({ account, onOpenDocument, text: jumped = "", filter, o
         <section aria-label="Umsätze" className="flex min-h-0 flex-col rounded-panel bg-surface shadow-panel">
           <div className="flex flex-col gap-2 border-b border-line p-3">
             <div className="grid grid-cols-[minmax(0,1fr)_180px_140px] gap-2">
-              <TextField label="Suchen" value={search} onChange={setSearch} icon="search" clearable placeholder="Partner oder Zweck" />
+              <TextField
+                label="Suchen"
+                value={typed}
+                onChange={(value) => {
+                  // Typing replaces a text a jump set.
+                  if (jumped) onClearText?.();
+                  setTyped(value);
+                }}
+                icon="search"
+                clearable
+                placeholder="Partner oder Zweck"
+              />
               <SelectField label="Kategorie" value={category} onChange={setCategory} options={[{ value: "", label: "Jede Kategorie" }, ...categories.map((row) => ({ value: String(row.id), label: row.name }))]} />
               <SelectField label="Zeitraum" value={year} onChange={setYear} options={[{ value: "", label: "Jede Zeit" }, ...years.map((value) => ({ value: String(value), label: String(value) }))]} />
             </div>
             <div className="flex items-center gap-2">
               {jumped && <FilterMark label={jumped} onClear={() => onClearText?.()} />}
-              {filter && <FilterMark label={filter.label} onClear={() => onClearText?.()} />}
+              {filter && <FilterMark label={filter.label} onClear={() => onClearFilter?.()} />}
               <span className="text-small text-fg-muted tabular-nums">{page ? `${page.total.toLocaleString("de-DE")} Buchungen · +${page.income} · ${page.spending}` : ""}</span>
             </div>
           </div>
           <div className="min-h-0 flex-1 overflow-y-auto">
             {rows === null ? (
-              <LoadingRows loading density="dense" rows={12} />
+              <LoadingRows loading={failure === null} density="dense" rows={12} />
             ) : (
               <List label="Umsätze" className="gap-0">
                 {monthGroups(rows).map((group) => (
@@ -125,13 +161,17 @@ export function Bookings({ account, onOpenDocument, text: jumped = "", filter, o
                         detail={booking.movement ? "Umbuchung" : booking.purpose || booking.kind}
                         figure={`${booking.incoming ? "+" : ""}${booking.amount}`}
                         selected={booking.id === chosen}
-                        onSelect={() => setChosen(booking.id)}
+                        onSelect={() => {
+                  setChosen(booking.id);
+                  setCategoryFailure(null);
+                }}
                       />
                     ))}
                   </div>
                 ))}
               </List>
             )}
+            <Failure text={failure} className="p-3" />
             {page && rows && rows.length < page.total && (
               <div className="p-3">
                 <Button onClick={() => void load(rows.length)}>Weitere laden</Button>
@@ -149,7 +189,8 @@ export function Bookings({ account, onOpenDocument, text: jumped = "", filter, o
                 category={selected.category ?? null}
                 categoryByParty={selected.categoryByParty}
                 onCategory={(value, forParty) => void choose(selected, value, forParty)}
-                onChanged={() => void load(0)}
+                onChanged={reloadLoaded}
+                failure={categoryFailure}
                 onOpenDocument={onOpenDocument}
               />
           ) : (

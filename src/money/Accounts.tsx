@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { type AccountRow, commands } from "../bindings";
 import { useIntakeChanged } from "../intake/useIntakeChanged";
-import { BarActions, Button, EmptyState, List, ListRow } from "../ui";
+import { BarActions, Button, EmptyState, Failure, List, ListRow } from "../ui";
 import { accountState, amountText, bankLine } from "./describe";
 import { recurringSums } from "./recurrence";
 
@@ -20,6 +20,7 @@ export function Accounts({ onOpen, onRecurring }: { onOpen: (account: AccountRow
   const [accounts, setAccounts] = useState<AccountRow[] | null>(null);
   const [total, setTotal] = useState<{ text: string; day: string } | null>(null);
   const [queued, setQueued] = useState<string | null>(null);
+  const [failure, setFailure] = useState<string | null>(null);
   const reload = useCallback(async () => {
     const [listed, balances] = await Promise.all([commands.listAccounts(), commands.balancesByMonth()]);
     if (listed.status === "ok") setAccounts(listed.data);
@@ -27,6 +28,7 @@ export function Accounts({ onOpen, onRecurring }: { onOpen: (account: AccountRow
       const last = balances.data.total.at(-1);
       setTotal(last ? { text: last.text, day: last.day } : null);
     }
+    setFailure(listed.status === "error" ? listed.error.message : balances.status === "error" ? balances.error.message : null);
   }, []);
   useEffect(() => {
     void reload();
@@ -60,6 +62,7 @@ export function Accounts({ onOpen, onRecurring }: { onOpen: (account: AccountRow
                 {accounts ? `${agreeing} von ${accounts.length} ${accounts.length === 1 ? "Konto stimmt" : "Konten stimmen"} mit der Bank` : ""}
                 {queued ? ` · ${queued}` : ""}
               </span>
+              <Failure text={failure} />
             </section>
             <section aria-label="Konten" className="rounded-panel bg-surface shadow-panel">
               <List label="Konten">

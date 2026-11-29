@@ -45,6 +45,8 @@ pub struct AccountRow {
     pub bank_day: Option<String>,
     /// What does not match, in German.
     pub findings: Vec<String>,
+    /// A statement is missing between two others, so "Start" names the account without reading the sentences (#59).
+    pub missing_statement: bool,
 }
 
 #[tauri::command]
@@ -66,6 +68,10 @@ pub fn list_accounts(
                     balance: account.balance.map(|cents| cents.to_string()),
                     bank_balance: account.bank_balance.map(|(_, cents)| cents.to_string()),
                     bank_day: account.bank_balance.map(|(day, _)| day.to_string()),
+                    missing_statement: account
+                        .findings
+                        .iter()
+                        .any(crate::accounts::Finding::is_gap),
                     findings: account
                         .findings
                         .iter()

@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import { type RecurringRow_Serialize as RecurringRow, commands } from "../bindings";
-import { Button, EmptyState, List, ListRow, LoadingRows, cn, columnStyle, useColumn } from "../ui";
+import { Button, EmptyState, Failure, List, ListRow, LoadingRows, cn, columnStyle, useColumn } from "../ui";
 import { amountText, formatIsoDay } from "./describe";
 import { recurringState, recurringSums } from "./recurrence";
 
@@ -11,12 +11,14 @@ export function RecurringPage({ onBookings }: { onBookings: (text: string) => vo
   const [rows, setRows] = useState<RecurringRow[] | null>(null);
   const [doubled, setDoubled] = useState<Set<number>>(new Set());
   const [chosen, setChosen] = useState<string | null>(null);
+  const [failure, setFailure] = useState<string | null>(null);
   const [width, divider] = useColumn({ key: "recurring.detail", initial: 340, least: 280, most: 520, side: "right", label: "Breite der Zahlung" });
 
   const reload = useCallback(async () => {
     const [listed, hints] = await Promise.all([commands.listRecurring(), commands.listHints()]);
     if (listed.status === "ok") setRows(listed.data);
     if (hints.status === "ok") setDoubled(new Set(hints.data.filter((hint) => hint.kind === "twice").flatMap((hint) => hint.bookings)));
+    setFailure(listed.status === "error" ? listed.error.message : hints.status === "error" ? hints.error.message : null);
   }, []);
   useEffect(() => {
     void reload();
@@ -42,8 +44,9 @@ export function RecurringPage({ onBookings }: { onBookings: (text: string) => vo
           </span>
         </div>
         <div className="min-h-0 flex-1 overflow-y-auto">
+          <Failure text={failure} className="p-3" />
           {rows === null ? (
-            <LoadingRows loading />
+            <LoadingRows loading={failure === null} />
           ) : (
             <List label="Wiederkehrende Zahlungen">
               {rows.map((row) => (
@@ -83,7 +86,11 @@ export function RecurringPage({ onBookings }: { onBookings: (text: string) => vo
               <Button
                 kind="plain"
                 onClick={() =>
-                  void commands.notRecurring(selected.party, selected.incoming, selected.rhythm, selected.since).then(() => {
+                  void commands.notRecurring(selected.party, selected.incoming, selected.rhythm, selected.since).then((result) => {
+                    if (result.status === "error") {
+                      setFailure(result.error.message);
+                      return;
+                    }
                     setChosen(null);
                     void reload();
                   })

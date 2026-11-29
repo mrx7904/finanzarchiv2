@@ -4,7 +4,7 @@ import { MailMark } from "../documents/MailText";
 import { PageImage } from "../documents/PageImage";
 import { kindLabel } from "../documents/describe";
 import { AssignTax } from "../taxes/Taxes";
-import { Button, SelectField } from "../ui";
+import { Button, Failure, SelectField } from "../ui";
 import { cardLine, formatIsoDay, partyYearLine } from "./describe";
 
 // An opened booking of "Umsätze" (#26, the owner's word of 2026-11-26): the booking itself, the
@@ -18,6 +18,7 @@ export function BookingDetail({
   onCategory,
   onChanged,
   onOpenDocument,
+  failure: outside = null,
 }: {
   booking: number;
   categories: CategoryRow[];
@@ -26,36 +27,57 @@ export function BookingDetail({
   onCategory: (value: string, forParty: boolean) => void;
   onChanged: () => void;
   onOpenDocument: (document: number) => void;
+  /** A failure of what the list did for this booking, such as choosing its category (#59). */
+  failure?: string | null;
 }) {
   const [detail, setDetail] = useState<Detail | null>(null);
   const [page, setPage] = useState(false);
   const [taxing, setTaxing] = useState(false);
+  const [failure, setFailure] = useState<string | null>(null);
 
   useEffect(() => {
+    // The detail of a booking chosen before never stands under the one chosen now (#59).
+    let current = true;
+    setFailure(null);
     void commands.bookingDetail(booking).then((result) => {
+      if (!current) return;
       if (result.status === "ok") setDetail(result.data);
+      else setFailure(result.error.message);
     });
+    return () => {
+      current = false;
+    };
   }, [booking]);
 
-  if (!detail) return <div className="h-32 rounded-control bg-field" aria-busy="true" />;
+  if (!detail || detail.id !== booking) return failure ? <Failure text={failure} /> : <div className="h-32 rounded-control bg-field" aria-busy="true" />;
 
   const reload = (next: Detail) => {
     setDetail(next);
     onChanged();
   };
+  /** Shows the new detail, or the failure where the owner acted. */
+  const settle = (result: Awaited<ReturnType<typeof commands.bookingDetail>>) => {
+    if (result.status === "ok") {
+      setFailure(null);
+      reload(result.data);
+    } else setFailure(result.error.message);
+  };
   const undoLink = async (link: number) => {
-    await commands.undoLink(link);
-    const result = await commands.bookingDetail(booking);
-    if (result.status === "ok") reload(result.data);
+    const undone = await commands.undoLink(link);
+    if (undone.status === "error") {
+      setFailure(undone.error.message);
+      return;
+    }
+    settle(await commands.bookingDetail(booking));
   };
-  const link = async (document: number) => {
-    const result = await commands.linkToBooking(booking, document);
-    if (result.status === "ok") reload(result.data);
-  };
+  const link = async (document: number) => settle(await commands.linkToBooking(booking, document));
   const undoMove = async (pair: number) => {
-    await commands.undoMove(pair);
-    const result = await commands.bookingDetail(booking);
-    if (result.status === "ok") reload(result.data);
+    const undone = await commands.undoMove(pair);
+    if (undone.status === "error") {
+      setFailure(undone.error.message);
+      return;
+    }
+    settle(await commands.bookingDetail(booking));
   };
 
   return (
@@ -75,6 +97,7 @@ export function BookingDetail({
         </span>
       </div>
 
+      <Failure text={failure ?? outside} />
       {detail.purpose ? <p className="whitespace-pre-wrap break-words text-fg">{detail.purpose}</p> : null}
 
       <div className="flex flex-wrap items-end gap-2">

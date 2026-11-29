@@ -18,6 +18,7 @@ export function CategoriesPage() {
   useEffect(() => {
     void commands.listCategories().then((result) => {
       if (result.status === "ok") take(result.data);
+      else setError(result.error.message);
     });
   }, []);
 
