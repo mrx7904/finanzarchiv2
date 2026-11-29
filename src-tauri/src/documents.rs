@@ -378,16 +378,13 @@ pub fn list(conn: &Connection) -> rusqlite::Result<Vec<Listed>> {
         "SELECT id, coalesce(name, original_name), kind, file_type, pages, imported_at, text_state,
                 CASE WHEN state = 'waiting' AND EXISTS (SELECT 1 FROM field_values v WHERE v.document_id = documents.id AND v.reader = 'owner' AND v.field = 'hold' AND v.value = '1') THEN 'held' ELSE state END,
                 original_name, name_by_owner,
-                coalesce(
-                  (SELECT s.verdict FROM intake_jobs j JOIN seen_files s ON s.path = j.path
-                    JOIN watched_folders w ON w.id = s.folder_id AND w.is_downloads = 1
-                    WHERE j.document_id = documents.id AND j.source = 'folder' ORDER BY j.id DESC LIMIT 1),
-                  (SELECT 'Aus einem Postfach. ' || m.verdict FROM intake_jobs j JOIN mail_messages m
-                    ON instr(j.path, substr(m.message_hash, 1, 16)) > 0
-                    WHERE j.document_id = documents.id AND j.source = 'mail' ORDER BY j.id LIMIT 1))
+                (SELECT s.verdict FROM intake_jobs j JOIN seen_files s ON s.path = j.path
+                  JOIN watched_folders w ON w.id = s.folder_id AND w.is_downloads = 1
+                  WHERE j.document_id = documents.id AND j.source = 'folder' ORDER BY j.id DESC LIMIT 1)
          FROM documents ORDER BY imported_at DESC, id DESC",
     )?;
-    statement
+    let from_mail = mail_arrivals(conn)?;
+    let listed: Vec<Listed> = statement
         .query_map([], |row| {
             Ok(Listed {
                 id: row.get(0)?,
@@ -403,7 +400,51 @@ pub fn list(conn: &Connection) -> rusqlite::Result<Vec<Listed>> {
                 arrival: row.get(10)?,
             })
         })?
-        .collect()
+        .collect::<rusqlite::Result<_>>()?;
+    Ok(listed
+        .into_iter()
+        .map(|mut row| {
+            if row.arrival.is_none() {
+                row.arrival = from_mail
+                    .get(&row.id)
+                    .map(|verdict| format!("Aus einem Postfach. {verdict}"));
+            }
+            row
+        })
+        .collect())
+}
+
+/// Why a mailbox took each document that came from a mail, by document (#31): the verdict of the mail whose hash
+/// begins the name of the job's file. Matched in memory by the first 16 letters of the hash, not by a join of every job
+/// with every mail, which took 111 ms on the owner's archive (#60).
+fn mail_arrivals(conn: &Connection) -> rusqlite::Result<std::collections::HashMap<i64, String>> {
+    let verdicts: std::collections::HashMap<String, String> = conn
+        .prepare("SELECT substr(message_hash, 1, 16), verdict FROM mail_messages ORDER BY rowid")?
+        .query_map([], |row| {
+            Ok((row.get::<_, String>(0)?, row.get::<_, String>(1)?))
+        })?
+        .collect::<rusqlite::Result<Vec<_>>>()?
+        .into_iter()
+        .rev()
+        .collect();
+    let jobs: Vec<(i64, String)> = conn
+        .prepare("SELECT document_id, path FROM intake_jobs WHERE source = 'mail' AND document_id IS NOT NULL ORDER BY id")?
+        .query_map([], |row| Ok((row.get(0)?, row.get(1)?)))?
+        .collect::<rusqlite::Result<_>>()?;
+    let mut found = std::collections::HashMap::new();
+    for (document, path) in jobs {
+        if found.contains_key(&document) {
+            continue;
+        }
+        let letters: Vec<char> = path.chars().collect();
+        let verdict = letters
+            .windows(16)
+            .find_map(|window| verdicts.get(&window.iter().collect::<String>()));
+        if let Some(verdict) = verdict {
+            found.insert(document, verdict.clone());
+        }
+    }
+    Ok(found)
 }
 
 /// The folder beside the archive where the original of a deleted document goes, so a wrong click
