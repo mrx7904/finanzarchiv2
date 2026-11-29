@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { type DocumentDetail, type DocumentRow_Serialize as DocumentRow, commands } from "../bindings";
+import { type DocumentDetail, type DocumentRow_Serialize as DocumentRow, type FieldChoice, commands } from "../bindings";
+import type { ReviewAt } from "../review/Review";
 import { queuedLine } from "../intake/describe";
 import { useIntakeChanged } from "../intake/useIntakeChanged";
 import { BarActions, Button, columnStyle, Consequences, readFlag, useColumn, writeLayout, Dialog, EmptyState, Failure, Icon, List, ListRow, LoadingRows, Menu, SelectField, TextField, ValueRow, useWindow, type ValueSource } from "../ui";
@@ -16,6 +17,8 @@ import { PageView, ReadLarge } from "./PageView";
 // "Importieren" and "…"; the menu at the document holds "Umbenennen …", "Datei im Ordner zeigen" and "Löschen …".
 
 type DocumentsProps = {
+  /** "Zur Frage" of a waiting document: its first question in "Prüfen" (#61). */
+  onQuestion?: (at: ReviewAt) => void;
   focus?: number | null;
   /** The owner chose a document in the list: the view keeps it as its place (#44). */
   onChoose?: (document: number | null) => void;
@@ -30,7 +33,7 @@ type DocumentsProps = {
 const kinds = ["invoice", "receipt", "statement", "payslip", "other"];
 const states = ["prüfen", "bestätigt", "läuft"];
 
-export function Documents({ focus = null, onChoose, onJump, onOpenBooking, onOrders }: DocumentsProps) {
+export function Documents({ focus = null, onChoose, onJump, onOpenBooking, onOrders, onQuestion }: DocumentsProps) {
   const [rows, setRows] = useState<DocumentRow[] | null>(null);
   const [failed, setFailed] = useState<string | null>(null);
   const [chosen, setChosenHere] = useState<number | null>(focus);
@@ -195,6 +198,7 @@ export function Documents({ focus = null, onChoose, onJump, onOpenBooking, onOrd
               }}
               onJump={(document) => (onJump ? onJump(document) : setChosen(document))}
               onOpenBooking={onOpenBooking}
+              onQuestion={onQuestion}
             />
           )}
         </section>
@@ -272,15 +276,83 @@ type ValuesProps = {
   onDeleted: () => void;
   onJump: (document: number) => void;
   onOpenBooking?: (booking: number) => void;
+  onQuestion?: (at: ReviewAt) => void;
 };
 
-function Values({ row, onChanged, onDeleted, onJump, onOpenBooking }: ValuesProps) {
+const KINDS = ["invoice", "receipt", "payslip", "statement", "other"];
+
+function Values({ row, onChanged, onDeleted, onJump, onOpenBooking, onQuestion }: ValuesProps) {
   const [detail, setDetail] = useState<DocumentDetail | null>(null);
   const [renaming, setRenaming] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const [taxing, setTaxing] = useState(false);
   const [failure, setFailure] = useState<string | null>(null);
   const [deleteFailed, setDeleteFailed] = useState<string | null>(null);
+  /** The field being corrected or added, its text and why it was refused (#61). */
+  const [editing, setEditing] = useState<{ field: string; name: string; amount: boolean } | null>(null);
+  const [draft, setDraft] = useState("");
+  const [editError, setEditError] = useState<string | undefined>();
+  const [fields, setFields] = useState<FieldChoice[]>([]);
+  const [kinding, setKinding] = useState(false);
+  const [kindError, setKindError] = useState<string | null>(null);
+  useEffect(() => {
+    setEditing(null);
+    void commands.documentFields(row.id).then((result) => {
+      if (result.status === "ok") setFields(result.data);
+      else setFailure(result.error.message);
+    });
+  }, [row.id]);
+  const edit = (field: string, name: string, amount: boolean, value: string) => {
+    setEditing({ field, name, amount });
+    setDraft(value);
+    setEditError(undefined);
+  };
+  const save = async () => {
+    if (!editing) return;
+    const result = await commands.correctValue(row.id, editing.field, draft);
+    if (result.status === "error") {
+      setEditError(result.error.message);
+      return;
+    }
+    setDetail(result.data);
+    setEditing(null);
+    onChanged();
+  };
+  const undoValue = async (field: string) => {
+    const result = await commands.undoCorrection(row.id, field);
+    if (result.status === "error") {
+      setFailure(result.error.message);
+      return;
+    }
+    setDetail(result.data);
+    onChanged();
+  };
+  const changeKind = async (kind: string) => {
+    const result = await commands.changeKind(row.id, kind);
+    if (result.status === "error") {
+      setKindError(result.error.message);
+      return;
+    }
+    setKinding(false);
+    onChanged();
+  };
+  /** "Zur Frage": the first question of the document, found among the questions of its reason. */
+  const toQuestion = async () => {
+    const key = await commands.documentQuestion(row.id);
+    if (key.status === "error") {
+      setFailure(key.error.message);
+      return;
+    }
+    if (!key.data) return;
+    const [groups, questions] = await Promise.all([commands.reviewGroups(), commands.reviewQuestions(key.data)]);
+    if (groups.status === "error" || questions.status === "error") {
+      setFailure(groups.status === "error" ? groups.error.message : questions.status === "error" ? questions.error.message : null);
+      return;
+    }
+    const group = groups.data.find((one) => one.key === key.data);
+    const question = questions.data.find((one) => one.document === row.id);
+    if (group && question) onQuestion?.({ group, question });
+  };
   useEffect(() => {
     // The values of a document chosen before do not stand under the one chosen now (#59).
     let current = true;
@@ -313,6 +385,10 @@ function Values({ row, onChanged, onDeleted, onJump, onOpenBooking }: ValuesProp
           align="end"
           entries={[
             { label: "Umbenennen …", onSelect: () => setRenaming(true) },
+            { label: "Art ändern …", onSelect: () => {
+              setKindError(null);
+              setKinding(true);
+            } },
             { label: "Für die Steuer …", icon: "scale", onSelect: () => setTaxing(true) },
             { label: "Datei im Ordner zeigen", icon: "folder", onSelect: () => void reveal() },
             { label: "Löschen …", icon: "trash", danger: true, onSelect: () => setDeleting(true) },
@@ -322,12 +398,60 @@ function Values({ row, onChanged, onDeleted, onJump, onOpenBooking }: ValuesProp
       </div>
 
       <Failure text={failure} />
-      {detail && detail.values.length > 0 && (
+      {detail && (detail.values.length > 0 || editing) && (
         <div className="flex flex-col">
-          {detail.values.map((value) => (
-            <ValueRow key={value.field} name={value.name} value={value.value} source={value.source as ValueSource} amount={value.amount} />
-          ))}
+          {detail.values.map((value) =>
+            editing?.field === value.field ? null : (
+              <ValueRow
+                key={value.field}
+                name={value.name}
+                value={value.value}
+                source={value.source as ValueSource}
+                amount={value.amount}
+                actions={
+                  <>
+                    {value.source === "owner" && (
+                      <Button size="small" kind="plain" onClick={() => void undoValue(value.field)}>
+                        Rückgängig
+                      </Button>
+                    )}
+                    <Button size="small" kind="plain" onClick={() => edit(value.field, value.name, value.amount, value.value)}>
+                      Ändern
+                    </Button>
+                  </>
+                }
+              />
+            ),
+          )}
+          {editing && (
+            <form
+              className="flex items-end gap-2 border-b border-line py-2 last:border-b-0"
+              onSubmit={(event) => {
+                event.preventDefault();
+                void save();
+              }}
+            >
+              <TextField label={editing.name} value={draft} onChange={setDraft} error={editError} className="flex-1" />
+              <Button type="submit" size="small" kind="primary">
+                Übernehmen
+              </Button>
+              <Button size="small" kind="plain" onClick={() => setEditing(null)}>
+                Abbrechen
+              </Button>
+            </form>
+          )}
         </div>
+      )}
+      {detail && !editing && fields.some((one) => !detail.values.some((value) => value.field === one.field)) && (
+        <SelectField
+          label="Wert hinzufügen"
+          value=""
+          onChange={(field) => {
+            const chosen = fields.find((one) => one.field === field);
+            if (chosen) edit(chosen.field, chosen.name, false, "");
+          }}
+          options={[{ value: "", label: "Feld wählen" }, ...fields.filter((one) => !detail.values.some((value) => value.field === one.field)).map((one) => ({ value: one.field, label: one.name }))]}
+        />
       )}
 
       {detail?.paidBy.map((booking) => (
@@ -356,7 +480,23 @@ function Values({ row, onChanged, onDeleted, onJump, onOpenBooking }: ValuesProp
         </button>
       )}
 
-      <Filing document={row.id} onChanged={onChanged} />
+      <Filing document={row.id} onChanged={onChanged} onQuestion={onQuestion ? () => void toQuestion() : undefined} />
+      <Dialog
+        open={kinding}
+        onClose={() => setKinding(false)}
+        size="narrow"
+        title="Welche Art hat das Dokument?"
+        actions={<Button onClick={() => setKinding(false)}>Abbrechen</Button>}
+      >
+        <div className="flex flex-wrap gap-2">
+          {KINDS.map((kind) => (
+            <Button key={kind} size="small" kind={kind === row.kind ? "primary" : "secondary"} onClick={() => void changeKind(kind)}>
+              {kindLabel(kind)}
+            </Button>
+          ))}
+        </div>
+        <Failure text={kindError} />
+      </Dialog>
 
       <AssignTax open={taxing} document={row.id} onClose={() => setTaxing(false)} />
       <RenameDialog open={renaming} document={row.id} name={row.name} onClose={() => setRenaming(false)} onRenamed={onChanged} />

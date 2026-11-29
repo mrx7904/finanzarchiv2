@@ -56,6 +56,17 @@ const answers: Record<string, (args: Args) => unknown> = {
   intake_overview: () => ({ paused: false, open: 2, running: [{ id: 9, name: "Rechnung_Nov.pdf", stage: "text", error: null }, { id: 10, name: "Scan_0032.pdf", stage: "queued", error: null }], failed: [], addedToday: 3 }),
   list_documents: () => documents,
   reveal_log: () => null,
+  document_fields: () => [{ field: "sender", name: "Absender" }, { field: "invoice_date", name: "Datum" }, { field: "due_date", name: "Fällig" }, { field: "net", name: "Netto" }, { field: "gross", name: "Brutto" }],
+  correct_value: (args) => {
+    if (args?.field === "gross" && !/^[0-9.]+(,[0-9]{2})? ?€?$/.test(String(args?.text ?? "").trim())) throw { kind: "refused", message: "„" + String(args?.text) + "“ ist kein Betrag." };
+    return { values: [{ field: String(args?.field), name: "Brutto", value: String(args?.text), amount: true, source: "owner" }], paidBy: [] };
+  },
+  undo_correction: () => ({ values: [{ field: "gross", name: "Brutto", value: "119,00 €", amount: true, source: "read" }], paidBy: [] }),
+  change_kind: (args) => {
+    if (args?.document === 3) throw { kind: "refused", message: "Ein Kontoauszug mit Buchungen behält seine Art. Lösche ihn mit „Löschen …“." };
+    return null;
+  },
+  document_question: (args) => (args?.document === 2 ? "check:agree" : null),
   filed_summary: () => ({ filed: documents.filter((row) => row.state === "filed").length, recent: documents.filter((row) => row.state === "filed").slice(0, 2).map((row) => ({ id: row.id, name: row.name })) }),
   page_image: (args) => {
     const row = documents.find((document) => document.id === args?.document);
@@ -73,7 +84,7 @@ const answers: Record<string, (args: Args) => unknown> = {
           ],
     paidBy: args?.document === 1 ? [{ booking: 7, account: 1, accountName: "Girokonto", day: "2026-03-05", amount: "119,00 €", incoming: false }] : [],
   }),
-  document_checks: () => ({ state: "filed", rule: "file.checks:1", decidedAt: "2026-03-04T08:01:00Z", checks: [{ check: "check:sum", field: "gross", passed: true, detail: "Netto und Umsatzsteuer ergeben das Brutto." }] }),
+  document_checks: (args) => ({ state: args?.document === 2 ? "waiting" : "filed", rule: "file.checks:1", decidedAt: "2026-03-04T08:01:00Z", checks: [{ check: "check:sum", field: "gross", passed: true, detail: "Netto und Umsatzsteuer ergeben das Brutto." }] }),
   list_orders: () => orders,
   order_invoice_candidates: () => [{ document: 4, name: "Rechnung Stadtwerke Musterstadt 2026-02", gross: "85,00 €", day: "2026-02-18" }],
   list_accounts: () => [{ id: 1, name: "Girokonto", iban: "DE89370400440532013000", balance: "2.345,67 €", bankBalance: "2.345,67 €", bankDay: "2026-02-28", findings: [], missingStatement: false }],

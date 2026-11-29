@@ -250,6 +250,7 @@ export function App() {
             onChoose={(focus) => dispatch({ type: "set", spot: { view: "documents", place: { focus, orders: false } } })}
             onJump={openDocument}
             onOpenBooking={openBooking}
+            onQuestion={(at) => dispatch({ type: "jump", to: { view: "review", place: at } })}
             onOrders={() => dispatch({ type: "set", spot: { view: "documents", place: { ...documents, orders: true } } })}
           />
         ) : nav.view === "chat" ? (

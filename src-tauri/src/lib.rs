@@ -7,6 +7,7 @@ pub mod categorize;
 pub mod chat;
 pub mod checks;
 pub mod commands;
+pub mod corrections;
 pub mod documents;
 pub mod downloads;
 pub mod evaluations;
