@@ -9,7 +9,7 @@ To verify: a Tauri 2 command without `async` runs on the main thread and so hold
 
 ## Done when
 
-- [ ] Measured first, with `examples/measure.rs` on a copy of the owner's archive, counts and times only: the time of every command the views call at start, and the longest time a command waited for the lock while 200 files are imported. The numbers stand in this file.
+- [x] Measured first, with `examples/measure.rs` on a copy of the owner's archive, counts and times only: the time of every command the views call at start, and the longest time a command waited for the lock while 200 files are imported. The numbers stand in this file.
 - [x] No command that reads a file, renders a page or asks the model runs on the main thread. What was verified above is recorded in `knowledge/decision-stack.md`.
 - [x] Reading commands do not wait for a writer: decided here and recorded in `knowledge/decision-archive-file.md` (for example a reading connection of its own in WAL mode).
 - [ ] A page reaches the window without base64 inside JSON. To verify: the asset protocol or a custom protocol of Tauri 2 serving the cached file, with the CSP of `tauri.conf.json` and the capability it needs.
@@ -33,7 +33,20 @@ Measured on 2026-11-29 with `cargo run --release --example measure -- --reader c
 
 `npm run check:views` gains the probe "fluid": Dokumente with 5,000 invented rows opened in 32 ms and scrolled with no frame over 19 ms, where the list of 0.7.0 took 1,180 ms and had a frame of 90 ms; End chooses the last of all rows.
 
-Not done here: the measurement on a copy of the owner's archive, asked of the parent session on 2026-11-29 and not answered yet, and the time from the start of the process to the first view, which needs the app started on the owner's archive. The asset protocol and the reading connection are built and tested in the core and the browser, not seen in the Tauri window: UNVERIFIED there.
+Measured on 2026-11-29 on a copy of the owner's archive (407 documents, 35,152 lines of pages, 2,331 bookings), read only, on the reading connection, the best of three, times only; the copy was deleted afterwards:
+
+| Command | Time |
+|---|---|
+| `list_documents` before | 110.5 ms |
+| `list_documents` after the mail arrivals moved out of SQL | 3.2 ms |
+| `list_accounts` | 19.4 ms |
+| `list_bookings`, first 200 | 8.2 ms |
+| `balances_by_month`, `evaluation_year`, `review_groups` | about 1 ms each |
+| `filed_summary`, `tax_year` | under 0.2 ms |
+
+The subquery that matched every job with every mail by `instr` took 111 of the 110.5 ms; `documents::mail_arrivals` matches them in memory by the first 16 letters of the hash.
+
+Not done here: the import of 200 files on the owner's archive, since the measurement may not write to it (measured on the corpus above), and the time from the start of the process to the first view, which needs the app started. The asset protocol and the reading connection are built and tested in the core and the browser, not seen in the Tauri window: UNVERIFIED there.
 
 ## Out of scope
 

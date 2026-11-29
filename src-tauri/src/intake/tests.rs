@@ -35,7 +35,8 @@ fn files(dir: &Path, count: usize) -> Vec<PathBuf> {
 }
 
 fn with_ready<T>(archive: &Mutex<Opened>, read: impl FnOnce(&rusqlite::Connection) -> T) -> T {
-    let guard = archive.lock().unwrap();
+    // A worker of a test may panic under the lock on purpose (#77), the lock is taken on as the app takes it on.
+    let guard = crate::archive::lock(archive);
     let Opened::Ready(ready) = &*guard else {
         panic!("not ready")
     };

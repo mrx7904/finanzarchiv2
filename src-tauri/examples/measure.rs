@@ -2230,10 +2230,40 @@ fn measure_commands(database: &Path, files: Option<&Path>, count: usize, out: &P
         "tax_year",
         time(&|| c::taxes::year_row(&reader, year).is_ok()),
     );
+    // The search of Dokumente (#62), with words and an amount any archive holds, never a value of this one.
+    for query in ["Rechnung", "Rechnung 2025", "100"] {
+        let name: &'static str = match query {
+            "Rechnung" => "search_documents Rechnung",
+            "Rechnung 2025" => "search_documents Rechnung 2025",
+            _ => "search_documents 100",
+        };
+        times.insert(
+            name,
+            time(&|| {
+                finanzarchiv2_lib::search::documents(
+                    &reader,
+                    query,
+                    finanzarchiv2_lib::search::MOST,
+                )
+                .is_ok()
+            }),
+        );
+    }
     for (name, ms) in &times {
         println!("  {name}: {ms:.1} ms");
     }
-    let mut result = json!({ "commands_ms": times });
+    let counts = |sql: &str| {
+        reader
+            .query_row(sql, [], |row| row.get::<_, i64>(0))
+            .unwrap_or(-1)
+    };
+    let sizes = json!({
+        "documents": counts("SELECT count(*) FROM documents"),
+        "lines": counts("SELECT count(*) FROM page_lines"),
+        "bookings": counts("SELECT count(*) FROM bookings"),
+    });
+    println!("  {sizes}");
+    let mut result = json!({ "commands_ms": times, "sizes": sizes });
     if let Some(folder) = files {
         let mut found: Vec<PathBuf> = fs::read_dir(folder)
             .map(|entries| {
