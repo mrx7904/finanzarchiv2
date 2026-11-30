@@ -197,8 +197,15 @@ export function periodOptions(rows: { day?: string | null; importedAt: string }[
   return options;
 }
 
-/** Whether a document falls into the period: a year, a month, or none chosen. */
-export function inPeriod(row: { day?: string | null; importedAt: string }, period: string): boolean {
+/** The choice "from a day to a day" of the filter "Zeitraum" (#62). */
+export const RANGE = "range";
+
+/** Whether a document falls into the period: a year, a month, from a day to a day (either end may be open), or none. */
+export function inPeriod(row: { day?: string | null; importedAt: string }, period: string, from = "", to = ""): boolean {
+  if (period === RANGE) {
+    const day = dayOf(row);
+    return (from === "" || day >= from) && (to === "" || day <= to);
+  }
   return period === "" || dayOf(row).startsWith(period);
 }
 
