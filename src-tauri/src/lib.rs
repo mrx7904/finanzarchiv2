@@ -11,6 +11,7 @@ pub mod corrections;
 pub mod documents;
 pub mod downloads;
 pub mod evaluations;
+pub mod export;
 pub mod folders;
 pub mod hints;
 pub mod intake;
@@ -225,6 +226,7 @@ pub fn run() -> ExitCode {
             app.manage(archive);
             app.manage(intake);
             app.manage(commands::settings::ModelChoice(chosen));
+            app.manage(commands::export::Exports::default());
             app.manage(watcher);
             app.manage(mail_reader);
             Ok(())

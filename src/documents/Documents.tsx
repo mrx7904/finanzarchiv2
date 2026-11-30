@@ -6,6 +6,7 @@ import { useIntakeChanged } from "../intake/useIntakeChanged";
 import { BarActions, Button, columnStyle, Consequences, readFlag, useColumn, writeLayout, Dialog, EmptyState, Failure, Icon, List, ListRow, LoadingRows, Menu, SelectField, TextField, ValueRow, readChoice, useWindow, type ValueSource } from "../ui";
 import { ORDERS, ORDER_LABELS, type Order, countsLine, filterRows, hasState, inPeriod, kindLabel, kindsOf, marked, periodOptions, rowDetail, rowMark, sortRows } from "./describe";
 import { Filing } from "./Filing";
+import { useExport } from "../export/useExport";
 import { MailMark, MailText } from "./MailText";
 import { AssignTax } from "../taxes/Taxes";
 import { PageImage } from "./PageImage";
@@ -78,6 +79,9 @@ export function Documents({ focus = null, onChoose, onJump, onOpenBooking, onOrd
     };
   }, [search]);
   const [queued, setQueued] = useState<string | null>(null);
+  const exporting = useExport();
+  /** The rows the filters leave, for "Als Tabelle exportieren …" of the menu, which is drawn before them. */
+  const shownRef = useRef<DocumentRow[]>([]);
   const [busy, setBusy] = useState(false);
   const [large, setLarge] = useState(false);
   // What the owner fits (#53): the width of the list, and whether the values show.
@@ -131,9 +135,14 @@ export function Documents({ focus = null, onChoose, onJump, onOpenBooking, onOrd
           </Button>
         )}
       />
-      {onOrders && (
-        <Menu align="end" entries={[{ label: "Bestellungen", icon: "receipt", onSelect: onOrders }]} trigger={(props) => <Button {...props} kind="plain" icon="more" label="Mehr" />} />
-      )}
+      <Menu
+        align="end"
+        entries={[
+          ...(onOrders ? [{ label: "Bestellungen", icon: "receipt" as const, onSelect: onOrders }] : []),
+          { label: "Als Tabelle exportieren …", icon: "upload", onSelect: () => void exporting.run(() => commands.exportDocuments(shownRef.current.map((row) => row.id))) },
+        ]}
+        trigger={(props) => <Button {...props} kind="plain" icon="more" label="Mehr" />}
+      />
     </BarActions>
   );
 
@@ -171,6 +180,7 @@ export function Documents({ focus = null, onChoose, onJump, onOpenBooking, onOrd
   // "Zustand ausblenden" filters nothing, it only hides the states (rule 25).
   const found = rows ? rows.filter((row) => (hits === null ? search.trim() === "" : hits.has(row.id)) && inPeriod(row, period)) : [];
   const shown = sortRows(filterRows(found, "", kind === "unknown" ? "" : kind, state === "hide" ? "" : state).filter((row) => kind !== "unknown" || !["invoice", "receipt", "statement", "payslip", "other"].includes(row.kind)), order);
+  shownRef.current = shown;
   const selected = rows?.find((row) => row.id === chosen) ?? null;
   return (
     <>
@@ -202,6 +212,7 @@ export function Documents({ focus = null, onChoose, onJump, onOpenBooking, onOrd
               <SelectField label="Reihenfolge" value={order} onChange={setOrder} options={ORDERS.map((value) => ({ value, label: ORDER_LABELS[value] }))} />
             </div>
             <span className="text-small text-fg-muted tabular-nums">{queued ?? (rows ? countsLine(shown) : "")}</span>
+            {exporting.element}
           </div>
           {rows === null ? (
             <div className="min-h-0 flex-1 overflow-y-auto">
