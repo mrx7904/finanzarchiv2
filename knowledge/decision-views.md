@@ -161,7 +161,7 @@ Not changed in the draft, they are the work of #45:
 - A long entry stands close to the right edge of its menu.
 - There is no switch, no segmented choice, no dense row, no row of gray shapes for loading and no row of a read value with its source. The draft draws each for itself.
 
-## What belongs together (#73), open
+## What belongs together (#73)
 
 **Decided so far (2026-11-30):** the picture is a section "Zusammenhang" in the detail of a document and of a booking, opened on demand, drawn by the app from the core's cards and lines (`joined_of`), never arranged by the owner. Its lines are plain SVG of the design system, no package (`decision-ui-libraries.md` needs no row).
 
@@ -172,7 +172,16 @@ Not changed in the draft, they are the work of #45:
 | A Kette | each thing under the one it was reached from, indented, the line in the gutter, "Warum?" and "Rückgängig" under the card the line leads to |
 | B Spalten | documents, bookings and the rest (account, party, order, tax) in three columns with drawn lines, the lines of the card under the pointer in the ink, its joins listed under the picture with "Warum?" and "Rückgängig" |
 
-Until the pick the picture stands in no view.
+**Picked on 2026-11-30: B Spalten.** The owner left the pick to the supervising session ("Nimm die Variante, die mehr Sinn ergibt"), which looked at both in the showcase at 1440 px. B is a picture, as the issue asks, and shows the joins as they are (the Zahlungsbeleg belongs to the Rechnung and to the booking, a graph), where the chain forces a tree and repeats "Warum?" under every card at twice the height.
+
+To set right in B before it goes into a view:
+
+- Names are cut where they tell things apart ("Amazon 123-1234…"). A name wraps to two lines or the columns get the room, the full name is the title.
+- The lines and the list of joins follow the keyboard focus as they follow the pointer, and every card is reached by Tab.
+- The list under the picture doubles the kind ("Rechnung Rechnung Beispiel Musik …") and reads as a sentence. It becomes rows of two names with "Warum?" and "Rückgängig".
+- To verify: that three columns fit the real width of the detail column of Dokumente and "Umsätze".
+
+Not built yet: the picture stands in no view, and variant A and the switch are still in the showcase.
 
 ## Known limits
 

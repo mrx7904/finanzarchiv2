@@ -24,7 +24,7 @@ The picture is drawn by the app from the links, it is not a board the owner arra
 
 In part, 2026-11-30. Built: the core (`src-tauri/src/joined.rs`, the command `joined_of`): from a document or a booking it follows links, receipts and moves to at most 60 things, and ends a path at a statement, an account, a party, an order and a tax assignment, each line with its rule ("Warum?" from the one table `joined::why`, which "Umsätze" now uses too) and `undoLink` or `undoMove` where the join can be undone; a pairing of a receipt has no "Rückgängig" in the archive. `joined::tests`: an invoice with receipt, order, booking, statement, account, party and tax, the other booking of the same statement left out, the link's "Rückgängig", every line between two cards and none twice, the same from the booking; a move with its two halves and two accounts; a thing alone. The window: `src/joined/layout.ts` (the chain, the columns, the fold after 12 of a kind, the lines in words) with its tests, and both variants as `src/joined/Picture.tsx`, seen in the browser at 1440 × 900 in the showcase. The lines need no more than SVG.
 
-Waits for the owner's pick of A or B (`decision-views.md`, "What belongs together"). Then: the section in the detail of Dokumente and Umsätze, the jump with the arrow back, `npm run check:views` with the picture, "Seen by the owner".
+B Spalten was picked on 2026-11-30, with what to set right in it (`decision-views.md`, "What belongs together"). Open: the section in the detail of Dokumente and Umsätze, the jump with the arrow back, `npm run check:views` with the picture, "Seen by the owner".
 
 ## Out of scope
 
