@@ -24,6 +24,8 @@ export function intakeLine(overview: IntakeOverview): string {
   if (overview.open > 0) parts.push(`${overview.open} ${overview.open === 1 ? "Datei" : "Dateien"} ${overview.paused ? "angehalten" : "in Arbeit"}`);
   if (overview.addedToday > 0) parts.push(`heute ${overview.addedToday} aufgenommen`);
   if (overview.failed.length > 0) parts.push(`${overview.failed.length} nicht angenommen`);
+  // Said once, here and in Einstellungen › Archiv, so the refused PDFs have their cause in one place (#82).
+  if (overview.pdfMissing) parts.push(overview.pdfMissing);
   if (parts.length === 0) return overview.paused ? "Eingang angehalten." : "Nichts im Eingang.";
   const text = parts.join(", ");
   return `${text.charAt(0).toUpperCase()}${text.slice(1)}.`;
@@ -39,6 +41,7 @@ export function queuedLine(files: number): string | null {
 export function footLine(overview: IntakeOverview): string | null {
   if (overview.paused) return overview.open > 0 ? `${overview.open} angehalten` : "Eingang angehalten";
   if (overview.open > 0) return `${overview.open} ${overview.open === 1 ? "wird" : "werden"} gelesen`;
+  if (overview.pdfMissing) return "PDFs werden nicht gelesen";
   if (overview.failed.length > 0) return `${overview.failed.length} nicht angenommen`;
   return null;
 }

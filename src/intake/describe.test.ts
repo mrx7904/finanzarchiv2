@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { footLine, intakeLine, queuedLine, stageLabel } from "./describe";
 
-const overview = { paused: false, open: 0, running: [], failed: [], addedToday: 0 };
+const overview = { paused: false, open: 0, running: [], failed: [], addedToday: 0, pdfMissing: null };
 const failed = { id: 1, name: "notiz.txt", stage: "failed", error: "Dateien dieser Art nimmt das Archiv nicht an." };
 
 describe("the intake", () => {
@@ -36,7 +36,7 @@ describe("the intake", () => {
 });
 
 describe("the line at the foot of the sidebar", () => {
-  const quiet = { paused: false, open: 0, running: [], failed: [], addedToday: 4 };
+  const quiet = { paused: false, open: 0, running: [], failed: [], addedToday: 4, pdfMissing: null };
   const job = { id: 1, name: "a.pdf", stage: "queued", error: null } as never;
   it("is gone while nothing is read, paused or refused", () => {
     expect(footLine(quiet)).toBeNull();
@@ -47,5 +47,11 @@ describe("the line at the foot of the sidebar", () => {
     expect(footLine({ ...quiet, paused: true })).toBe("Eingang angehalten");
     expect(footLine({ ...quiet, paused: true, open: 2 })).toBe("2 angehalten");
     expect(footLine({ ...quiet, failed: [job, job] })).toBe("2 nicht angenommen");
+  });
+  it("says once that PDFs are not read, before the files that were refused for it (#82)", () => {
+    const missing = { ...quiet, failed: [job, job], pdfMissing: "PDFium fehlt: PDFs werden nicht angenommen" };
+    expect(footLine(missing)).toBe("PDFs werden nicht gelesen");
+    expect(footLine({ ...missing, open: 1 })).toBe("1 wird gelesen");
+    expect(intakeLine(missing)).toBe("Heute 4 aufgenommen, 2 nicht angenommen, PDFium fehlt: PDFs werden nicht angenommen.");
   });
 });

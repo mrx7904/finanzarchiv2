@@ -370,3 +370,58 @@ fn a_path_reported_in_its_resolved_form_takes_the_folders_spelling() {
         PathBuf::from("/anderswo/r.pdf")
     );
 }
+
+/// #82: a file of a watched folder that the intake refused because PDFium was missing is taken at the next start that
+/// has PDFium, once.
+#[test]
+fn a_file_refused_without_pdfium_is_taken_at_the_next_start() {
+    let dir = tempfile::tempdir().unwrap();
+    let archive_dir = dir.path().join("archiv");
+    let archive = opened(&archive_dir);
+    let folder = dir.path().join("Eingang");
+    std::fs::create_dir_all(&folder).unwrap();
+    let file = folder.join("rechnung.pdf");
+    std::fs::write(&file, testing::pdf(&["Rechnung R-3"])).unwrap();
+    with(&archive, |conn| {
+        add(conn, &archive_dir, &folder, testing::t0()).unwrap()
+    });
+    let intake = Intake::new(Arc::clone(&archive), Box::new(|| {}));
+    let watcher = Watcher::without_reports(Arc::clone(&archive), Arc::clone(&intake), None, None);
+    watcher.refresh();
+    watcher.tick();
+    std::thread::sleep(SETTLE + Duration::from_millis(300));
+    assert_eq!(watcher.tick(), 1);
+    // The intake without PDFium refused it, as the app without the library does.
+    let reason = crate::documents::Refusal::PdfEngineMissing.to_string();
+    with(&archive, |conn| {
+        conn.execute(
+            "UPDATE intake_jobs SET stage = 'failed', error = ?1",
+            [&reason],
+        )
+        .unwrap()
+    });
+    // A start without PDFium does nothing; one with it forgets the refusal.
+    let again = Watcher::without_reports(Arc::clone(&archive), Arc::clone(&intake), None, None);
+    again.refresh();
+    std::thread::sleep(SETTLE + Duration::from_millis(300));
+    again.tick();
+    assert_eq!(again.tick(), 0, "still seen");
+    assert_eq!(
+        with(&archive, |conn| forget_refused_without_pdf(conn).unwrap()),
+        1
+    );
+    let next = Watcher::without_reports(Arc::clone(&archive), Arc::clone(&intake), None, None);
+    next.refresh();
+    next.tick();
+    std::thread::sleep(SETTLE + Duration::from_millis(300));
+    assert_eq!(next.tick(), 1, "taken again");
+    assert_eq!(
+        jobs(&archive),
+        ["rechnung.pdf"],
+        "once, the refused job gone"
+    );
+    assert_eq!(
+        with(&archive, |conn| forget_refused_without_pdf(conn).unwrap()),
+        0
+    );
+}

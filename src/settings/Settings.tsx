@@ -238,6 +238,7 @@ function ArchivePage() {
         <Row name="Dokumente">{info ? number(info.documents) : "…"}</Row>
         <Row name="Buchungen">{info ? number(info.bookings) : "…"}</Row>
         <Row name="Konten">{info ? number(info.accounts) : "…"}</Row>
+        <Row name="PDFs">{info ? <span className={info.pdf === "bereit" ? undefined : "text-danger"}>{info.pdf}</span> : "…"}</Row>
       </Panel>
       <Failure text={failure} />
       <section aria-label="Papierkorb" className="flex flex-col gap-2">
