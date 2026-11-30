@@ -13,7 +13,7 @@ import { Accounts } from "./money/Accounts";
 import { Bookings } from "./money/Bookings";
 import { RecurringPage } from "./money/Recurring";
 import { moneyPath } from "./money/describe";
-import { bookingSpot, initialNav, navFromUrl, navigate, type ViewId } from "./navigation";
+import { bookingSpot, initialNav, navFromUrl, navigate, type EvaluationsPage, type ViewId } from "./navigation";
 import { reviewPath } from "./review/keys";
 import { Review } from "./review/Review";
 import { Settings, settingsPages, type SettingsPageId } from "./settings/Settings";
@@ -148,7 +148,12 @@ export function App() {
     dispatch({ type: "set", spot: { view: "settings", place: { page } } });
     dispatch({ type: "go", view: "settings" });
   };
-  const entries: SearchEntry[] = searchEntries({ findings, go: (view) => dispatch({ type: "go", view }), openDocument, openBookings: (bookingsOf, text) => dispatch({ type: "jump", to: { view: "accounts", place: { bookingsOf, text } } }), openBooking, openSettings, back: nav.back.length > 0 ? back : null });
+  /** A page under Auswertungen, or the view itself (#65). The page is a move inside the view, the arrow leads back. */
+  const openEvaluations = (page: EvaluationsPage | undefined) => {
+    if (nav.view === "evaluations") dispatch({ type: "set", spot: { view: "evaluations", place: { ...nav.places.evaluations, page } } });
+    else dispatch({ type: "jump", to: { view: "evaluations", place: { ...nav.places.evaluations, page } } });
+  };
+  const entries: SearchEntry[] = searchEntries({ findings, go: (view) => dispatch({ type: "go", view }), openDocument, openBookings: (bookingsOf, text) => dispatch({ type: "jump", to: { view: "accounts", place: { bookingsOf, text } } }), openBooking, openSettings, openEvaluations, back: nav.back.length > 0 ? back : null });
   const settingsLabel = settingsPages.find((entry) => entry.id === nav.places.settings.page)?.label ?? "";
 
   return (
@@ -184,7 +189,9 @@ export function App() {
                     toAccounts: () => dispatch({ type: "set", spot: { view: "accounts", place: { bookingsOf: undefined, text: "" } } }),
                   })
                 : nav.view === "evaluations"
-                  ? [{ label: "Auswertungen" }]
+                  ? nav.places.evaluations.page
+                    ? [{ label: "Auswertungen", onSelect: () => openEvaluations(undefined) }, { label: EVALUATION_PAGES[nav.places.evaluations.page] }]
+                    : [{ label: "Auswertungen" }]
                 : nav.view === "start"
                   ? [{ label: "Start" }]
                 : nav.view === "taxes"
@@ -273,7 +280,10 @@ export function App() {
         ) : nav.view === "evaluations" ? (
           <Evaluations
             year={nav.places.evaluations.year}
-            onYear={(year) => dispatch({ type: "set", spot: { view: "evaluations", place: { year } } })}
+            page={nav.places.evaluations.page}
+            onPage={openEvaluations}
+            onOpenDocument={openDocument}
+            onYear={(year) => dispatch({ type: "set", spot: { view: "evaluations", place: { ...nav.places.evaluations, year } } })}
             onBookings={(filter) => dispatch({ type: "jump", to: { view: "accounts", place: { bookingsOf: null, text: "", filter } } })}
             onRecurring={() => dispatch({ type: "jump", to: { view: "accounts", place: { bookingsOf: undefined, text: "", recurring: true } } })}
             onBooking={openBooking}
@@ -344,15 +354,25 @@ type SearchContext = {
   openBookings: (bookingsOf: { id: number; name: string } | null, text: string) => void;
   openBooking: (booking: number) => void;
   openSettings: (page: SettingsPageId) => void;
+  /** A page under Auswertungen (#65). */
+  openEvaluations?: (page: EvaluationsPage) => void;
   back: (() => void) | null;
 };
 
+/** The names of the pages under Auswertungen in the path and the quick search (#65). */
+const EVALUATION_PAGES: Record<EvaluationsPage, string> = { gehalt: "Gehalt", spartipps: "Spartipps" };
+
 /** What the quick search finds and runs (rule 22): the views, the actions, and what the archive holds. */
-export function searchEntries({ findings, go, openDocument, openBookings, openBooking, openSettings, back }: SearchContext): SearchEntry[] {
+export function searchEntries({ findings, go, openDocument, openBookings, openBooking, openSettings, openEvaluations, back }: SearchContext): SearchEntry[] {
   const entries: SearchEntry[] = groups.flat().map((view) => ({ id: `view:${view.id}`, group: "Ansichten", label: view.label, icon: view.icon, onSelect: () => go(view.id) }));
   entries.push({ id: "view:settings", group: "Ansichten", label: "Einstellungen", icon: "gear", onSelect: () => go("settings") });
   for (const page of settingsPages) {
     entries.push({ id: `settings:${page.id}`, group: "Einstellungen", label: page.label, keywords: [page.words], icon: page.icon, onSelect: () => openSettings(page.id) });
+  }
+  if (openEvaluations) {
+    for (const [page, label] of Object.entries(EVALUATION_PAGES) as [EvaluationsPage, string][]) {
+      entries.push({ id: `evaluations:${page}`, group: "Auswertungen", label, keywords: [page === "gehalt" ? "Lohn Brutto Netto Lohnabrechnung" : "Sparen Hinweise Tipps"], icon: "upDown", onSelect: () => openEvaluations(page) });
+    }
   }
   if (back) entries.push({ id: "action:back", group: "Aktionen", label: "Zurück", icon: "back", onSelect: back });
   entries.push({ id: "action:pause", group: "Aktionen", label: "Eingang pausieren oder fortsetzen", icon: "inbox", onSelect: () => void togglePause() });

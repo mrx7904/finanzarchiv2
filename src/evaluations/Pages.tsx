@@ -1,0 +1,164 @@
+import { useEffect, useState } from "react";
+import { type HintRow, type SalaryYearRow_Serialize as SalaryYearRow, commands } from "../bindings";
+import { Button, Capsule, EmptyState, Failure, LoadingRows } from "../ui";
+import { salaryMonthLabel } from "./derive";
+
+// The pages under "Auswertungen" (#65): "Gehalt" with every amount of the payslips per month, and "Spartipps" with
+// every hint. Both say what the core found, the window derives only the columns and the labels.
+
+/** "keine Finanz- oder Anlageberatung", once where hints are shown (FA-42). */
+export const NO_ADVICE = "Keine Finanz- oder Anlageberatung";
+
+export function SalaryPage({ year, onOpenDocument, onBooking }: { year: number; onOpenDocument: (document: number) => void; onBooking: (booking: number) => void }) {
+  const [row, setRow] = useState<SalaryYearRow | null | undefined>(undefined);
+  const [failed, setFailed] = useState<string | null>(null);
+  useEffect(() => {
+    let current = true;
+    setRow(undefined);
+    void commands.salaryYears().then((result) => {
+      if (!current) return;
+      if (result.status === "ok") setRow(result.data.find((one) => one.year === year) ?? null);
+      else setFailed(result.error.message);
+    });
+    return () => {
+      current = false;
+    };
+  }, [year]);
+  if (failed) return <Page><Failure text={failed} /></Page>;
+  if (row === undefined) return <Page><LoadingRows loading rows={6} /></Page>;
+  if (row === null)
+    return (
+      <div className="flex flex-1 items-center justify-center">
+        <EmptyState icon="document" title={`Keine Lohnabrechnung in ${year}`} hint="Das Gehalt entsteht aus den Lohnabrechnungen." />
+      </div>
+    );
+  // The amounts the payslips of the year print, in the core's order: a field none prints has no column.
+  const columns = row.totals;
+  const grid = { gridTemplateColumns: `7rem repeat(${columns.length}, minmax(6.5rem, 1fr)) minmax(9rem, 1.2fr)` };
+  return (
+    <Page>
+      <section aria-label={`Gehalt ${year}`} className="overflow-x-auto rounded-panel bg-surface shadow-panel">
+        <div className="min-w-max">
+          <div role="row" style={grid} className="grid items-center gap-3 border-b border-line px-4 py-2 text-small font-medium text-fg-muted">
+            <span>Monat</span>
+            {columns.map((column) => (
+              <span key={column.field} className="text-right">
+                {column.label}
+              </span>
+            ))}
+            <span className="text-right">Überwiesen</span>
+          </div>
+          {row.months.map((month) => {
+            const payslip = month.payslips[0];
+            const booking = month.bookings.at(-1);
+            return (
+              <div key={month.month} role="row" style={grid} className="grid min-h-10 items-center gap-3 border-b border-line px-4 py-1 tabular-nums last:border-b-0">
+                {payslip === undefined ? (
+                  <span>{salaryMonthLabel(month.month)}</span>
+                ) : (
+                  <button type="button" onClick={() => onOpenDocument(payslip)} className="-mx-1 rounded-row px-1 py-0.5 text-left font-medium transition-quick hover:bg-hover">
+                    {salaryMonthLabel(month.month)}
+                  </button>
+                )}
+                {month.missing ? (
+                  <span style={{ gridColumn: `span ${columns.length}` }}>
+                    <Capsule tone="danger">fehlt</Capsule>
+                  </span>
+                ) : (
+                  columns.map((column) => (
+                    <span key={column.field} className={column.field === "netto" ? "text-right font-medium" : "text-right"}>
+                      {month.amounts.find((amount) => amount.field === column.field)?.text ?? ""}
+                    </span>
+                  ))
+                )}
+                <span className="text-right">
+                  {month.paidText && booking !== undefined ? (
+                    <button type="button" onClick={() => onBooking(booking)} className="-mx-1 rounded-row px-1 py-0.5 transition-quick hover:bg-hover">
+                      {month.paidText}
+                      {month.differenceText ? <span className="text-danger"> ({month.differenceText})</span> : null}
+                    </button>
+                  ) : null}
+                </span>
+              </div>
+            );
+          })}
+          <div role="row" style={grid} className="grid min-h-10 items-center gap-3 border-t border-line-strong px-4 py-1 font-semibold tabular-nums">
+            <span>{year}</span>
+            {columns.map((column) => (
+              <span key={column.field} className="text-right">
+                {column.text}
+              </span>
+            ))}
+            <span className="text-right text-small font-normal text-fg-muted">{row.missing > 0 ? `${row.missing} ${row.missing === 1 ? "Monat fehlt" : "Monate fehlen"}` : ""}</span>
+          </div>
+        </div>
+      </section>
+    </Page>
+  );
+}
+
+export function HintsPage({ onBookings }: { onBookings: (hint: HintRow) => void }) {
+  const [hints, setHints] = useState<HintRow[] | null>(null);
+  const [failed, setFailed] = useState<string | null>(null);
+  /** A hint just dismissed stays in its place with "Rückgängig" until the page is left. */
+  const [hidden, setHidden] = useState<Set<string>>(new Set());
+  const [failure, setFailure] = useState<string | null>(null);
+  useEffect(() => {
+    void commands.listHints().then((result) => {
+      if (result.status === "ok") setHints(result.data);
+      else setFailed(result.error.message);
+    });
+  }, []);
+  const toggle = async (hint: HintRow) => {
+    const dismissed = hidden.has(hint.key);
+    const result = dismissed ? await commands.undismissHint(hint.key) : await commands.dismissHint(hint.key, hint.numbers);
+    if (result.status === "error") {
+      setFailure(result.error.message);
+      return;
+    }
+    setFailure(null);
+    const next = new Set(hidden);
+    if (dismissed) next.delete(hint.key);
+    else next.add(hint.key);
+    setHidden(next);
+  };
+  if (failed) return <Page><Failure text={failed} /></Page>;
+  if (hints === null) return <Page><LoadingRows loading rows={4} /></Page>;
+  if (hints.length === 0)
+    return (
+      <div className="flex flex-1 items-center justify-center">
+        <EmptyState icon="scale" title="Keine Spartipps" hint={NO_ADVICE} />
+      </div>
+    );
+  return (
+    <Page>
+      <p className="text-small text-fg-muted">{NO_ADVICE}</p>
+      <Failure text={failure} />
+      <ul aria-label="Spartipps" className="flex flex-col rounded-panel bg-surface shadow-panel">
+        {hints.map((hint) => {
+          const away = hidden.has(hint.key);
+          return (
+            <li key={hint.key} className="flex min-h-14 items-center gap-3 border-b border-line px-4 py-2.5 last:border-b-0">
+              <button type="button" disabled={away || hint.bookings.length === 0} onClick={() => onBookings(hint)} className="-mx-2 flex min-w-0 flex-1 flex-col rounded-row px-2 py-1 text-left transition-quick enabled:hover:bg-hover disabled:opacity-50">
+                <span className="font-medium">{hint.subject}</span>
+                <span className="text-small text-fg-muted">{hint.line}</span>
+              </button>
+              <span className={`shrink-0 font-medium tabular-nums ${away ? "opacity-50" : ""}`}>{hint.text}</span>
+              <Button size="small" kind="plain" onClick={() => void toggle(hint)}>
+                {away ? "Rückgängig" : "Ausblenden"}
+              </Button>
+            </li>
+          );
+        })}
+      </ul>
+    </Page>
+  );
+}
+
+function Page({ children }: { children: React.ReactNode }) {
+  return (
+    <div className="flex min-h-0 flex-1 flex-col overflow-y-auto">
+      <div className="mx-auto flex w-full max-w-[1120px] flex-col gap-4 px-6 pt-6 pb-10">{children}</div>
+    </div>
+  );
+}

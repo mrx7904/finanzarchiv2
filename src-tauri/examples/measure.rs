@@ -2181,6 +2181,8 @@ fn measure_commands(database: &Path, files: Option<&Path>, count: usize, out: &P
         around: None,
         direction: None,
         without_category: None,
+        party: None,
+        bookings: None,
         document: None,
     };
     let year = finanzarchiv2_lib::evaluations::years(&reader)

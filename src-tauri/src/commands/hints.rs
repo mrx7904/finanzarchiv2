@@ -74,6 +74,18 @@ pub fn list_hints(archive: State<'_, Arc<Mutex<Opened>>>) -> Result<Vec<HintRow>
     })
 }
 
+/// "Rückgängig" of "Ausblenden" (#65).
+#[tauri::command(async)]
+#[specta::specta]
+pub fn undismiss_hint(
+    archive: State<'_, Arc<Mutex<Opened>>>,
+    key: String,
+) -> Result<(), CommandError> {
+    with_ready(&archive, |conn| {
+        hints::undismiss(conn, &key).map_err(|_| CommandError::internal())
+    })
+}
+
 /// "Ausblenden": the hint stays away until its numbers change.
 #[tauri::command(async)]
 #[specta::specta]

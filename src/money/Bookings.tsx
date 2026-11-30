@@ -79,7 +79,7 @@ export function Bookings({ account, onOpenDocument, text: jumped = "", filter, o
       const chosenCategory = filter?.withoutCategory ? "none" : filter?.category !== undefined ? String(filter.category) : category;
       const chosenDirection = filter?.direction ?? direction;
       const isNewest = requests.current.begin();
-      const result = await commands.listBookings({ ...bookingFilter(account?.id ?? null, from, to, chosenCategory, text, offset, limit, chosenDirection, withDocument), around: near ?? null });
+      const result = await commands.listBookings({ ...bookingFilter(account?.id ?? null, from, to, chosenCategory, text, offset, limit, chosenDirection, withDocument), party: filter?.party ?? null, bookings: filter?.bookings ?? null, around: near ?? null });
       if (!isNewest()) return;
       if (result.status !== "ok") {
         setFailure(result.error.message);

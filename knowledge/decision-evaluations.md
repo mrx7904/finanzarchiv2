@@ -8,6 +8,7 @@
 - **Once each.** A booking replaced by its CSV twin (#21) does not count, nor does a move between own accounts (#23, an active row of `booking_pairs`, made halves included).
 - **The side of a booking** is its direction, with one turn: money in with a category of spending (its own or its party's) is a refund and lowers that category, money out with a category of income lowers that income (`evaluations::side_of`). It counts in the year the money moved. Without a category, money in is income and money out is spending.
 - **By month, by category and by party**, each with its count of bookings, the larger first and the one without a name ("Ohne Kategorie", "Ohne Partei") last. The year before comes with it, so a year compares with the last.
+- **A party opens its bookings** (#65): "Größte Empfänger" and "Einnahmen von" jump to Umsätze with the year, the side as direction and the party (`BookingFilter.party`, 0 for "Ohne Partei"), which gives the bookings of its sum to the cent (`commands::money::tests`).
 - **Amounts to the window** as whole cents (`i32`) for the charts and as German text for reading, never as a float (`decision-money` of the stack).
 
 ## Measured

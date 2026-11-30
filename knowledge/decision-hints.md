@@ -18,7 +18,7 @@
 - **The year compares with the same days** of the year before, because the archive's year is open until its statements come.
 - **"Ausblenden" until the numbers change.** A dismissal keeps the hint's key (kind and subject) with the numbers it showed. When the numbers differ, the hint comes back.
 - **Categories by name.** The hints name the default categories (`parties::DEFAULT_CATEGORIES`). A category the owner renames is no longer in the lists above. Known and accepted, a renamed category is rare and costs a hint, not a wrong number.
-- **To the window** as `HintRow` (`list_hints`, `dismiss_hint`). The hints stand on Start and in Auswertungen (#40, #38).
+- **To the window** as `HintRow` (`list_hints`, `dismiss_hint`, and `undismiss_hint` for "Rückgängig" since #65). A hint opens exactly the bookings it rests on (`BookingFilter.bookings`), the page "Spartipps" under Auswertungen lists all of them (#65). The hints stand on Start and in Auswertungen (#40, #38).
 
 ## Measured on 2026-11-27
 

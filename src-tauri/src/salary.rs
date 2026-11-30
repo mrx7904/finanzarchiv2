@@ -35,6 +35,8 @@ pub struct Month {
     pub amounts: BTreeMap<&'static str, i64>,
     /// What the bookings linked to the payslips brought.
     pub paid: Option<i64>,
+    /// Those bookings, the oldest first (#65).
+    pub bookings: Vec<i64>,
 }
 
 impl Month {
@@ -106,6 +108,11 @@ pub fn months(conn: &Connection) -> rusqlite::Result<Vec<Month>> {
         if let Some(paid) = paid {
             *entry.paid.get_or_insert(0) += paid;
         }
+        let bookings: Vec<i64> = conn
+            .prepare("SELECT l.booking_id FROM links l JOIN bookings b ON b.id = l.booking_id WHERE l.document_id = ?1 AND l.undone_at IS NULL ORDER BY b.day, b.id")?
+            .query_map(params![payslip], |row| row.get(0))?
+            .collect::<rusqlite::Result<_>>()?;
+        entry.bookings.extend(bookings);
     }
     let (Some(&first), Some(&last)) = (by_month.keys().next(), by_month.keys().next_back()) else {
         return Ok(Vec::new());

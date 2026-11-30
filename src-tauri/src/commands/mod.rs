@@ -213,6 +213,7 @@ pub fn builder() -> tauri_specta::Builder<tauri::Wry> {
             balances::balances_by_month,
             hints::list_hints,
             hints::dismiss_hint,
+            hints::undismiss_hint,
             taxes::tax_categories,
             taxes::tax_years,
             taxes::tax_year,
@@ -359,6 +360,8 @@ mod tests {
             around: Some(1),
             direction: None,
             without_category: None,
+            party: None,
+            bookings: None,
             document: Some("without".into()),
         };
         assert_eq!(money::bookings_page(&reader, &filter).unwrap().total, 1);

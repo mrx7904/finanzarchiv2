@@ -102,8 +102,9 @@ const answers: Record<string, (args: Args) => unknown> = {
   order_invoice_candidates: () => [{ document: 4, name: "Rechnung Stadtwerke Musterstadt 2026-02", gross: "85,00 €", day: "2026-02-18" }],
   list_accounts: () => [{ id: 1, name: "Girokonto", iban: "DE89370400440532013000", balance: "2.345,67 €", bankBalance: "2.345,67 €", bankDay: "2026-02-28", findings: [], missingStatement: false }],
   list_bookings: (args) => {
-    const filter = (args?.filter ?? {}) as { offset?: number; limit?: number; around?: number | null; text?: string | null };
-    const found = filter.text ? bookings.filter((row) => `${row.party} ${row.purpose}`.toLowerCase().includes(String(filter.text).toLowerCase())) : bookings;
+    const filter = (args?.filter ?? {}) as { offset?: number; limit?: number; around?: number | null; text?: string | null; bookings?: number[] | null };
+    const named = filter.bookings ? bookings.filter((row) => filter.bookings?.includes(row.id)) : bookings;
+    const found = filter.text ? named.filter((row) => `${row.party} ${row.purpose}`.toLowerCase().includes(String(filter.text).toLowerCase())) : named;
     const at = filter.around == null ? -1 : found.findIndex((row) => row.id === filter.around);
     const missing = filter.around != null && at < 0;
     const offset = at >= 0 ? Math.max(0, at - 20) : missing ? 0 : (filter.offset ?? 0);
@@ -123,17 +124,24 @@ const answers: Record<string, (args: Args) => unknown> = {
     const total = (rows: { cents: number; count: number }[]) => sum(rows.reduce((s, r) => s + r.cents, 0), rows.reduce((s, r) => s + r.count, 0));
     const part = (id: number | null, name: string | null, cents: number) => ({ id, name, income: false, sum: sum(cents, 3) });
     return {
-      year, income, spending, incomeTotal: total(income), spendingTotal: total(spending), balance: sum(0), parties: [], previousIncome: sum(0), previousSpending: sum(0),
+      year, income, spending, incomeTotal: total(income), spendingTotal: total(spending), balance: sum(0), parties: [{ id: 12, name: "Wohnbau Musterstadt eG", income: false, sum: sum(780000, 10) }, { id: 2, name: "Beispiel Markt", income: false, sum: sum(341220, 40) }, { id: null, name: null, income: false, sum: sum(22950, 4) }, { id: 1, name: "Beispiel Software GmbH", income: true, sum: sum(2594400, 10) }], previousIncome: sum(0), previousSpending: sum(0),
       categories: [part(1, "Miete und Wohnen", 780000), part(2, "Lebensmittel", 341220), part(3, "Auto und Tanken", 182040), part(4, "Restaurant und Café", 98760), part(null, null, 22950)],
     };
   },
-  salary_years: () => [{ year: 2026, missing: 1, totals: [], months: Array.from({ length: 10 }, (_, at) => ({ month: `2026-${String(at + 1).padStart(2, "0")}`, missing: at === 2, payslips: [], amounts: at === 2 ? [] : [{ field: "netto", label: "Netto", cents: 259440, text: "2.594,40 €" }], paidText: null, differenceText: null })) }],
+  salary_years: () => [{ year: 2026, missing: 1, totals: [{ field: "brutto", label: "Brutto", cents: 3690000, text: "36.900,00 €" }, { field: "lohnsteuer", label: "Lohnsteuer", cents: 551097, text: "5.510,97 €" }, { field: "netto", label: "Netto", cents: 2334960, text: "23.349,60 €" }], months: Array.from({ length: 10 }, (_, at) => ({ month: `2026-${String(at + 1).padStart(2, "0")}`, missing: at === 2, payslips: at === 2 ? [] : [5], bookings: at === 2 ? [] : [1], amounts: at === 2 ? [] : [{ field: "brutto", label: "Brutto", cents: 410000, text: "4.100,00 €" }, { field: "lohnsteuer", label: "Lohnsteuer", cents: 61233, text: "612,33 €" }, { field: "netto", label: "Netto", cents: 259440, text: "2.594,40 €" }], paidText: at === 2 ? null : at === 4 ? "2.544,40 €" : "2.594,40 €", differenceText: at === 4 ? "-50,00 €" : null })) }],
   list_recurring: () => [
     { party: 11, name: "Beispiel Musik", incoming: false, rhythm: "monatlich", since: "2025-04-05", last: "2026-03-05", next: "2026-04-05", count: 12, cents: -1199, text: "11,99 €", perYearCents: -14388, perYearText: "-143,88 €", change: "seit August 2025 2,00 € mehr", ended: false, category: "Abos und Medien", bookings: [21, 22], history: ["2025-04-05", "2025-05-05", "2025-06-05", "2025-07-05", "2025-08-05", "2025-09-05", "2025-10-05", "2025-11-05", "2025-12-05", "2026-01-05", "2026-02-05", "2026-03-05"].map((day, at) => ({ booking: 120 + at, day, cents: at < 4 ? -999 : -1199, text: at < 4 ? "9,99 €" : "11,99 €" })) },
     { party: 12, name: "Wohnbau Musterstadt eG", incoming: false, rhythm: "monatlich", since: "2024-01-03", last: "2026-03-03", next: "2026-04-03", count: 27, cents: -78000, text: "780,00 €", perYearCents: -936000, perYearText: "-9.360,00 €", change: null, ended: false, category: "Miete und Wohnen", bookings: [31], history: [{ booking: 4, day: "2026-03-03", cents: -78000, text: "780,00 €" }] },
     { party: 13, name: "Beispiel Film", incoming: false, rhythm: "monatlich", since: "2025-01-20", last: "2025-06-20", next: null, count: 6, cents: -1399, text: "13,99 €", perYearCents: -16788, perYearText: "-167,88 €", change: null, ended: true, category: "Abos und Medien", bookings: [41], history: [] },
   ],
-  list_hints: () => [],
+  list_hints: () => [
+    { kind: "fees", key: "fees:2026", numbers: "2", subject: "Bankgebühren", line: "2026: 8,45 € in 2 Buchungen", cents: 845, text: "8,45 €", bookings: [5, 6], documents: [] },
+    { kind: "rose", key: "rose:11", numbers: "1199", subject: "Beispiel Musik", line: "seit August 2025 2,00 € mehr, 143,88 € im Jahr", cents: 14388, text: "143,88 €", bookings: [3], documents: [] },
+    { kind: "above", key: "above:2", numbers: "34122", subject: "Lebensmittel", line: "2026 bis März: 341,22 € statt 250,00 €", cents: 9122, text: "91,22 €", bookings: [2, 6], documents: [] },
+    { kind: "twice", key: "twice:abos", numbers: "2", subject: "Abos und Medien", line: "2 laufend: Beispiel Musik, Beispiel Film, zusammen 311,76 € im Jahr", cents: 31176, text: "311,76 €", bookings: [3], documents: [] },
+  ],
+  dismiss_hint: () => null,
+  undismiss_hint: () => null,
   tax_years: () => [2026],
   tax_categories: () => [{ key: "arbeitsmittel", label: "Arbeitsmittel", group: "Werbungskosten", elster: "Anlage N · Werbungskosten · Arbeitsmittel" }, { key: "fortbildung", label: "Fortbildung und Studium", group: "Werbungskosten", elster: "Anlage N · Werbungskosten · Fortbildungskosten" }],
   tax_year: (args) => {

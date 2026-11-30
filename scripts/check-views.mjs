@@ -29,6 +29,8 @@ const VIEWS = [
   "view=accounts&bookings=all",
   "view=accounts&recurring",
   "view=evaluations",
+  "view=evaluations&page=gehalt",
+  "view=evaluations&page=spartipps",
   "view=start",
   "view=taxes",
   "view=chat",
