@@ -260,6 +260,34 @@ pub const WORKERS_SETTING: &str = "intake.workers";
 /// Two workers: measured on 2026-11-25, see knowledge/decision-intake.md.
 pub const DEFAULT_WORKERS: usize = 2;
 
+/// The most workers the owner can set in Einstellungen (#67).
+pub const MOST_WORKERS: usize = 4;
+
+/// The owner's number of workers (#67), 1 to `MOST_WORKERS`; the default removes the setting. Counts from the next start.
+pub fn set_workers(conn: &Connection, count: usize) -> rusqlite::Result<bool> {
+    if !(1..=MOST_WORKERS).contains(&count) {
+        return Ok(false);
+    }
+    if count == DEFAULT_WORKERS {
+        conn.execute("DELETE FROM settings WHERE key = ?1", [WORKERS_SETTING])?;
+    } else {
+        conn.execute(
+            "INSERT INTO settings (key, value) VALUES (?1, ?2) ON CONFLICT (key) DO UPDATE SET value = excluded.value",
+            rusqlite::params![WORKERS_SETTING, count.to_string()],
+        )?;
+    }
+    Ok(true)
+}
+
+/// How many documents wait for the model (#67).
+pub fn count_waiting_for_model(conn: &Connection) -> rusqlite::Result<u32> {
+    conn.query_row(
+        "SELECT count(*) FROM intake_jobs WHERE stage = 'model'",
+        [],
+        |row| row.get(0),
+    )
+}
+
 /// The number of workers: the setting when the owner set one, else the default.
 pub fn workers(conn: &Connection) -> usize {
     conn.query_row(

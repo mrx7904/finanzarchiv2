@@ -5,6 +5,7 @@
 //! in "Outside connections" (knowledge/conventions.md). The client is built without TLS, follows no
 //! redirect and uses no proxy, so it cannot reach any other host.
 
+use std::sync::Arc;
 use std::time::Duration;
 
 use serde_json::{Value, json};
@@ -84,6 +85,50 @@ pub fn base_url(host: &str) -> Result<String, ModelError> {
     Ok(format!("http://{local}"))
 }
 
+/// A model Ollama has installed.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Installed {
+    pub name: String,
+    pub bytes: u64,
+}
+
+/// The model the owner chose, switched while the app runs (#67): the workers, the mailboxes and the categories hold
+/// this one, so a new choice counts from the next question on.
+pub struct Chosen {
+    current: std::sync::RwLock<Arc<Ollama>>,
+}
+
+impl Chosen {
+    pub fn new(model: Ollama) -> Self {
+        Self {
+            current: std::sync::RwLock::new(Arc::new(model)),
+        }
+    }
+
+    pub fn switch(&self, model: Ollama) {
+        if let Ok(mut current) = self.current.write() {
+            *current = Arc::new(model);
+        }
+    }
+
+    fn current(&self) -> Option<Arc<Ollama>> {
+        self.current.read().ok().map(|current| Arc::clone(&current))
+    }
+}
+
+impl LocalModel for Chosen {
+    fn name(&self) -> String {
+        self.current().map(|model| model.name()).unwrap_or_default()
+    }
+
+    fn ask(&self, question: &Question) -> Result<String, ModelError> {
+        match self.current() {
+            Some(model) => model.ask(question),
+            None => Err(ModelError::Unreachable(String::new())),
+        }
+    }
+}
+
 pub struct Ollama {
     base: String,
     model: String,
@@ -156,6 +201,13 @@ impl Ollama {
 
     /// Whether Ollama answers and has the model installed (`/api/tags`), for "Verbindung testen".
     pub fn installed(&self) -> Result<bool, ModelError> {
+        Ok(self.models()?.iter().any(|model| model.name == self.model))
+    }
+
+    /// The models installed in Ollama with their size on disk (`GET /api/tags`, #67), by name. A remote model, which
+    /// Ollama runs on another host (`remote_host`, docs.ollama.com/api/tags on 2026-11-30), is left out: the text of a
+    /// document must not leave the machine (`knowledge/conventions.md`, "Outside connections").
+    pub fn models(&self) -> Result<Vec<Installed>, ModelError> {
         let mut response = self
             .agent
             .get(format!("{}/api/tags", self.base))
@@ -165,11 +217,25 @@ impl Ollama {
             .body_mut()
             .read_json()
             .map_err(|error| ModelError::BadAnswer(error.to_string()))?;
-        Ok(tags["models"].as_array().is_some_and(|models| {
-            models
-                .iter()
-                .any(|model| model["name"].as_str() == Some(self.model.as_str()))
-        }))
+        let mut found: Vec<Installed> = tags["models"]
+            .as_array()
+            .map(|models| {
+                models
+                    .iter()
+                    .filter(|model| {
+                        model["remote_host"].is_null() && model["remote_model"].is_null()
+                    })
+                    .filter_map(|model| {
+                        Some(Installed {
+                            name: model["name"].as_str()?.to_owned(),
+                            bytes: model["size"].as_u64().unwrap_or(0),
+                        })
+                    })
+                    .collect()
+            })
+            .unwrap_or_default();
+        found.sort_by(|a, b| a.name.cmp(&b.name));
+        Ok(found)
     }
 
     /// How many bytes of the model lie in GPU memory, while it is loaded.

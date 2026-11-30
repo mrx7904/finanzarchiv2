@@ -102,6 +102,18 @@ export const commands = {
 	archiveInfo: (options?: InvokeOptions) => typedError<ArchiveInfo, CommandError>(__TAURI_INVOKE("archive_info", undefined, options)),
 	/**  Whether the local model answers: "Verbindung testen" calls it again. */
 	modelStatus: (options?: InvokeOptions) => typedError<ModelStatus_Serialize, CommandError>(__TAURI_INVOKE("model_status", undefined, options)),
+	/**  The models installed in Ollama, by name. Ollama out of reach is a failure with its German reason. */
+	listModels: (options?: InvokeOptions) => typedError<ModelRow[], CommandError>(__TAURI_INVOKE("list_models", undefined, options)),
+	/**  The owner's choice of the model: kept in the archive and asked from the next document on. */
+	chooseModel: (name: string, options?: InvokeOptions) => typedError<null, CommandError>(__TAURI_INVOKE("choose_model", { name }, options)),
+	/**  The number of workers of the intake, 1 to 4. It counts at the next start of the app. */
+	setWorkers: (count: number, options?: InvokeOptions) => typedError<null, CommandError>(__TAURI_INVOKE("set_workers", { count }, options)),
+	/**  The files and the size of the Papierkorb. */
+	trashInfo: (options?: InvokeOptions) => typedError<TrashInfo, CommandError>(__TAURI_INVOKE("trash_info", undefined, options)),
+	/**  "Im Ordner zeigen" of the Papierkorb. */
+	revealTrash: (options?: InvokeOptions) => typedError<null, CommandError>(__TAURI_INVOKE("reveal_trash", undefined, options)),
+	/**  "Papierkorb leeren …": the files in it are deleted for good. Returns how many. */
+	emptyTrash: (options?: InvokeOptions) => typedError<number, CommandError>(__TAURI_INVOKE("empty_trash", undefined, options)),
 	/**  The read values of a document and the bookings that paid it. */
 	documentDetail: (document: number, options?: InvokeOptions) => typedError<DocumentDetail, CommandError>(__TAURI_INVOKE("document_detail", { document }, options)),
 	/**
@@ -935,6 +947,14 @@ export type MailboxRow_Serialize = {
 	taken: number,
 };
 
+/**  A model installed in Ollama. */
+export type ModelRow = {
+	name: string,
+	/**  "7,6 GB". */
+	size: string,
+	default: boolean,
+};
+
 export type ModelStatus = ModelStatus_Serialize | ModelStatus_Deserialize;
 
 export type ModelStatus_Deserialize = {
@@ -944,6 +964,16 @@ export type ModelStatus_Deserialize = {
 	installed: boolean,
 	/**  Why it is not ready, German, when it is not. */
 	problem?: string | null,
+	/**  The measured default (`decision-model.md`). */
+	defaultName: string,
+	/**  Documents that wait for the model (#67); they go on by themselves once it answers. */
+	waiting: number,
+	/**
+	 *  The workers of the intake as set, and the measured default (`decision-intake.md`). A change counts at the next
+	 *  start.
+	 */
+	workers: number,
+	defaultWorkers: number,
 };
 
 export type ModelStatus_Serialize = {
@@ -953,6 +983,16 @@ export type ModelStatus_Serialize = {
 	installed: boolean,
 	/**  Why it is not ready, German, when it is not. */
 	problem: string | null,
+	/**  The measured default (`decision-model.md`). */
+	defaultName: string,
+	/**  Documents that wait for the model (#67); they go on by themselves once it answers. */
+	waiting: number,
+	/**
+	 *  The workers of the intake as set, and the measured default (`decision-intake.md`). A change counts at the next
+	 *  start.
+	 */
+	workers: number,
+	defaultWorkers: number,
 };
 
 /**  A move a booking is half of. */
@@ -1472,6 +1512,12 @@ export type TaxYearRow_Serialize = {
 	erstausbildung: TaxAmount,
 	haushaltReduction: TaxAmount | null,
 	handwerkerReduction: TaxAmount | null,
+};
+
+/**  What lies in the Papierkorb beside the archive (#67). */
+export type TrashInfo = {
+	files: number,
+	size: string,
 };
 
 /**  What a year brought, and the year before for comparison. */

@@ -102,6 +102,20 @@ pub fn configured(conn: &rusqlite::Connection) -> String {
     .unwrap_or_else(|| DEFAULT_MODEL.to_owned())
 }
 
+/// The owner's choice of the model (#67), empty for the default. Kept in the archive, so it holds over a restart.
+pub fn choose(conn: &rusqlite::Connection, name: &str) -> rusqlite::Result<()> {
+    let name = name.trim();
+    if name.is_empty() || name == DEFAULT_MODEL {
+        conn.execute("DELETE FROM settings WHERE key = ?1", [MODEL_SETTING])?;
+    } else {
+        conn.execute(
+            "INSERT INTO settings (key, value) VALUES (?1, ?2) ON CONFLICT (key) DO UPDATE SET value = excluded.value",
+            [MODEL_SETTING, name],
+        )?;
+    }
+    Ok(())
+}
+
 /// At most this many lines go to the model, the head of a long document.
 pub const MAX_LINES: usize = 400;
 

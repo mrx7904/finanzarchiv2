@@ -494,9 +494,7 @@ pub fn delete(conn: &Connection, root: &Path, id: i64) -> rusqlite::Result<Optio
     let Some((path, _)) = stored.filter(|(path, _)| path.exists()) else {
         return Ok(None);
     };
-    let trash = root
-        .parent()
-        .map_or_else(|| PathBuf::from(TRASH_FOLDER), |dir| dir.join(TRASH_FOLDER));
+    let trash = trash_folder(root);
     let safe_name: String = original
         .chars()
         .map(|c| {
@@ -513,6 +511,47 @@ pub fn delete(conn: &Connection, root: &Path, id: i64) -> rusqlite::Result<Optio
         return Ok(Some(target));
     }
     Ok(None)
+}
+
+/// The Papierkorb beside the archive folder `root`.
+pub fn trash_folder(root: &Path) -> PathBuf {
+    root.parent()
+        .map_or_else(|| PathBuf::from(TRASH_FOLDER), |dir| dir.join(TRASH_FOLDER))
+}
+
+/// What lies in the Papierkorb (#67): the files and their bytes, none when it does not exist yet.
+pub fn trash_contents(root: &Path) -> std::io::Result<(u32, u64)> {
+    let folder = trash_folder(root);
+    if !folder.exists() {
+        return Ok((0, 0));
+    }
+    let mut files = 0_u32;
+    let mut bytes = 0_u64;
+    for entry in std::fs::read_dir(&folder)? {
+        let meta = entry?.metadata()?;
+        if meta.is_file() {
+            files = files.saturating_add(1);
+            bytes = bytes.saturating_add(meta.len());
+        }
+    }
+    Ok((files, bytes))
+}
+
+/// "Papierkorb leeren …" (#67): deletes the files in it for good. Returns how many went.
+pub fn empty_trash(root: &Path) -> std::io::Result<u32> {
+    let folder = trash_folder(root);
+    if !folder.exists() {
+        return Ok(0);
+    }
+    let mut removed = 0_u32;
+    for entry in std::fs::read_dir(&folder)? {
+        let entry = entry?;
+        if entry.metadata()?.is_file() {
+            std::fs::remove_file(entry.path())?;
+            removed = removed.saturating_add(1);
+        }
+    }
+    Ok(removed)
 }
 
 /// Whether the owner deleted a document of this hash before.
