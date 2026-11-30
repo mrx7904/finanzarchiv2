@@ -163,10 +163,18 @@ pub fn run() -> ExitCode {
                     let _ = IntakeChanged.emit(&handle);
                 }),
             );
-            match ollama::Ollama::from_env(&model) {
-                Ok(ollama) => intake.set_model(Arc::new(ollama)),
-                Err(_) => log::problem("Das lokale Modell ließ sich nicht einrichten"),
-            }
+            // The model the owner chose, switched by "Modell" in Einstellungen while the app runs (#67).
+            let chosen = match ollama::Ollama::from_env(&model) {
+                Ok(ollama) => {
+                    let chosen = Arc::new(ollama::Chosen::new(ollama));
+                    intake.set_model(Arc::clone(&chosen) as Arc<dyn ollama::LocalModel>);
+                    Some(chosen)
+                }
+                Err(_) => {
+                    log::problem("Das lokale Modell ließ sich nicht einrichten");
+                    None
+                }
+            };
             if workers > 0 {
                 intake.start(workers, pdfium);
             }
@@ -216,6 +224,7 @@ pub fn run() -> ExitCode {
             app.manage(commands::Reading(Mutex::new(reader)));
             app.manage(archive);
             app.manage(intake);
+            app.manage(commands::settings::ModelChoice(chosen));
             app.manage(watcher);
             app.manage(mail_reader);
             Ok(())

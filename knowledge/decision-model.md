@@ -4,7 +4,7 @@
 
 ## Decision
 
-- The model that reads the fields code left empty is `gemma4:12b-it-qat` on Ollama (Q4_0, 11.9 B parameters). The owner can choose another with the setting `model.name`. A picker in the settings comes with stage 6.
+- The model that reads the fields code left empty is `gemma4:12b-it-qat` on Ollama (Q4_0, 11.9 B parameters). The owner can choose another with the setting `model.name`, since #67 on the page "Modell" of Einstellungen from the models Ollama has installed (`GET /api/tags`), remote models left out. The choice counts from the next question on (`ollama::Chosen`).
 - Each measurement asks the model for every field of a document, not only the missing ones, so models compare on the same work. On the owner's documents there is no truth yet, so a field counts as found when code took the model's value (it stands in the line the model named and parses), and the model agrees with code where both found the field.
 
 ## Measured on 2026-11-25

@@ -2,16 +2,17 @@
 // the left, the chosen page at the right, the path "Einstellungen › <Seite>". The pages Ordner, Postfächer, Namen and
 // Kategorien hold what four dialogs held before, with the same commands.
 import { useEffect, useState } from "react";
-import { type ArchiveInfo, type ModelStatus, commands } from "../bindings";
+import { type ArchiveInfo, type ModelRow, type ModelStatus, type TrashInfo, commands } from "../bindings";
 import { FoldersPage } from "../documents/Folders";
 import { MailboxesPage } from "../documents/Mailboxes";
 import { TemplatesPage } from "../documents/Names";
 import { CategoriesPage } from "../money/Categories";
 import type { BookingJump } from "../navigation";
 import { PartiesPage } from "./Parties";
-import { Button, Failure, Icon, Segmented, applySize, cn, readSize, writeLayout, type IconName, type Size } from "../ui";
+import { Button, ChooseField, Consequences, Dialog, Failure, Icon, Segmented, applySize, cn, readSize, writeLayout, type IconName, type Size } from "../ui";
 import { Page, Panel } from "./Page";
 import { chooseTheme, storedTheme, type Theme } from "./theme";
+import { modelLabel, setupSteps, waitingLine } from "./model";
 
 export type SettingsPageId = "ordner" | "postfaecher" | "namen" | "kategorien" | "partner" | "modell" | "archiv" | "darstellung" | "ueber";
 
@@ -86,28 +87,60 @@ function Row({ name, children }: { name: string; children: React.ReactNode }) {
 
 function ModelPage() {
   const [status, setStatus] = useState<ModelStatus | null>(null);
+  const [models, setModels] = useState<ModelRow[]>([]);
   const [busy, setBusy] = useState(false);
   const [failure, setFailure] = useState<string | null>(null);
+  /** One line after a change: which model reads from now on, or when the workers count. */
+  const [told, setTold] = useState<string | null>(null);
   const test = async () => {
     setBusy(true);
-    const result = await commands.modelStatus();
+    // failure: the status shows its failure below, without Ollama the list stays empty and the steps say what to do.
+    const [result, listed] = await Promise.all([commands.modelStatus(), commands.listModels()]);
     setBusy(false);
     if (result.status === "ok") setStatus(result.data);
+    setModels(listed.status === "ok" ? listed.data : []);
     setFailure(result.status === "error" ? result.error.message : null);
   };
   useEffect(() => {
     void test();
   }, []);
+  const choose = async (name: string) => {
+    const result = await commands.chooseModel(name);
+    if (result.status === "error") {
+      setFailure(result.error.message);
+      return;
+    }
+    setTold(`Ab dem nächsten Dokument liest ${name}`);
+    await test();
+  };
+  const workers = async (count: number) => {
+    const result = await commands.setWorkers(count);
+    if (result.status === "error") {
+      setFailure(result.error.message);
+      return;
+    }
+    setTold("Die Arbeiter zählen ab dem nächsten Start");
+    await test();
+  };
+  const steps = status ? setupSteps(status) : [];
+  const waiting = status ? waitingLine(status.waiting) : null;
+  const names = models.some((one) => one.name === status?.name) || !status ? models : [{ name: status.name, size: "fehlt", default: status.name === status.defaultName }, ...models];
   return (
     <Page
       actions={
         <Button kind="primary" busy={busy} onClick={() => void test()}>
-          Verbindung testen
+          Erneut prüfen
         </Button>
       }
     >
       <Panel>
-        <Row name="Modell">{status?.name ?? "…"}</Row>
+        <Row name="Modell">
+          {status && names.length > 0 ? (
+            <ChooseField label="Modell" value={status.name} onChange={(name) => void choose(name)} options={names.map((one) => ({ value: one.name, label: modelLabel(one) }))} className="max-w-md" />
+          ) : (
+            (status?.name ?? "…")
+          )}
+        </Row>
         <Row name="Adresse">{status?.address || "…"}</Row>
         <Row name="Zustand">
           {status ? (
@@ -119,21 +152,72 @@ function ModelPage() {
             "…"
           )}
         </Row>
+        {waiting && <Row name="Warten auf das Modell">{waiting}</Row>}
+        <Row name="Arbeiter">
+          {status ? (
+            <span className="inline-flex items-center gap-3">
+              <Segmented label="Arbeiter" value={String(status.workers)} onChange={(value) => void workers(Number(value))} options={[1, 2, 3, 4].map((count) => ({ value: String(count), label: String(count) }))} />
+              <span className="text-small text-fg-muted">Standard {status.defaultWorkers}</span>
+            </span>
+          ) : (
+            "…"
+          )}
+        </Row>
       </Panel>
+      {told && <p className="text-small text-fg-muted">{told}</p>}
       <Failure text={failure} />
+      {steps.length > 0 && (
+        <section aria-label="Einrichten" className="flex flex-col gap-2">
+          <span className="text-small font-medium text-fg-muted">Einrichten</span>
+          <ol className="flex flex-col rounded-panel bg-surface px-4 py-1 shadow-panel">
+            {steps.map((step, at) => (
+              <li key={step.text} className="flex min-h-11 items-center gap-3 border-b border-line py-2 last:border-b-0">
+                <span className="w-5 text-small text-fg-muted tabular-nums">{at + 1}</span>
+                <span className="flex-1">{step.text}</span>
+                {step.command && (
+                  <>
+                    <code className="rounded-control bg-field px-2 py-1 text-small">{step.command}</code>
+                    <Button size="small" kind="plain" onClick={() => void navigator.clipboard.writeText(step.command ?? "")}>
+                      Kopieren
+                    </Button>
+                  </>
+                )}
+              </li>
+            ))}
+          </ol>
+        </section>
+      )}
     </Page>
   );
 }
 
 function ArchivePage() {
   const [info, setInfo] = useState<ArchiveInfo | null>(null);
+  const [trash, setTrash] = useState<TrashInfo | null>(null);
+  const [emptying, setEmptying] = useState(false);
   const [failure, setFailure] = useState<string | null>(null);
+  const loadTrash = async () => {
+    const result = await commands.trashInfo();
+    if (result.status === "ok") setTrash(result.data);
+    else setFailure(result.error.message);
+  };
   useEffect(() => {
     void commands.archiveInfo().then((result) => {
       if (result.status === "ok") setInfo(result.data);
       else setFailure(result.error.message);
     });
+    void loadTrash();
   }, []);
+  const revealTrash = async () => {
+    const result = await commands.revealTrash();
+    setFailure(result.status === "error" ? result.error.message : null);
+  };
+  const emptyTrash = async () => {
+    const result = await commands.emptyTrash();
+    setEmptying(false);
+    setFailure(result.status === "error" ? result.error.message : null);
+    await loadTrash();
+  };
   const number = (count: number) => count.toLocaleString("de-DE");
   const revealLog = async () => {
     const result = await commands.revealLog();
@@ -155,6 +239,38 @@ function ArchivePage() {
         <Row name="Konten">{info ? number(info.accounts) : "…"}</Row>
       </Panel>
       <Failure text={failure} />
+      <section aria-label="Papierkorb" className="flex flex-col gap-2">
+        <span className="flex flex-wrap items-center justify-between gap-2">
+          <span className="text-small font-medium text-fg-muted">Papierkorb</span>
+          <span className="flex gap-1">
+            <Button size="small" kind="plain" icon="folder" onClick={() => void revealTrash()}>
+              Im Ordner zeigen
+            </Button>
+            <Button size="small" kind="plain" icon="trash" disabled={!trash || trash.files === 0} onClick={() => setEmptying(true)}>
+              Papierkorb leeren …
+            </Button>
+          </span>
+        </span>
+        <Panel>
+          <Row name="Inhalt">{trash ? <span className="tabular-nums">{trash.files === 0 ? "leer" : `${number(trash.files)} ${trash.files === 1 ? "Datei" : "Dateien"} · ${trash.size}`}</span> : "…"}</Row>
+        </Panel>
+      </section>
+      <Dialog
+        open={emptying}
+        onClose={() => setEmptying(false)}
+        size="narrow"
+        title="Papierkorb leeren"
+        actions={
+          <>
+            <Button onClick={() => setEmptying(false)}>Abbrechen</Button>
+            <Button kind="danger" icon="trash" onClick={() => void emptyTrash()}>
+              Leeren
+            </Button>
+          </>
+        }
+      >
+        <Consequences goes={[`${trash ? number(trash.files) : 0} ${trash?.files === 1 ? "Datei" : "Dateien"} für immer, nicht rückgängig zu machen`]} stays={["Das Archiv und seine Dokumente"]} />
+      </Dialog>
       {info && info.snapshots.length > 0 && (
         <section aria-label="Sicherungen" className="flex flex-col gap-2">
           <span className="text-small font-medium text-fg-muted">Sicherungen</span>

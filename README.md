@@ -15,7 +15,7 @@ Version 0.7.0. Die Stufen 1 bis 5 des Konzepts sind gebaut. Was die App kann, na
 - **Auswertungen** zeigt Einnahmen und Ausgaben, Kategorien, Empfänger und Zahler, Gehalt, Salden und Spartipps eines Jahres. Jede Zahl führt zu ihren Buchungen. Darunter liegen die Seiten „Gehalt“ (jeder Betrag jeden Monats) und „Spartipps“ (mit Ausblenden und Rückgängig).
 - **Steuern** sammelt, was im Steuerjahr zählt, nach Formular und Abschnitt.
 - **Chat** beantwortet Fragen über das Archiv mit einem lokalen Modell. Jede Quelle unter einer Antwort öffnet ihr Dokument oder ihre Buchung.
-- **Einstellungen** verwaltet Ordner, Postfächer, Namen, Kategorien, Partner (Schreibweisen, Zusammenführen, Abtrennen, Rückgängig), das Modell, das Archiv (mit „Protokoll im Ordner zeigen“) und die Darstellung.
+- **Einstellungen** verwaltet Ordner, Postfächer, Namen, Kategorien, Partner (Schreibweisen, Zusammenführen, Abtrennen, Rückgängig), das Modell (Auswahl der installierten Modelle, Arbeiter, Hilfe ohne Ollama), das Archiv (mit „Protokoll im Ordner zeigen“ und dem Papierkorb) und die Darstellung.
 
 Die App läuft in einer Instanz, schreibt ein Protokoll ohne Werte des Archivs neben das Archiv und schließt die Archivdatei beim Beenden ganz ab. Ein Fehler des Kerns steht dort, wo man gehandelt hat.
 

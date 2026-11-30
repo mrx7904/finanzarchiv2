@@ -230,7 +230,7 @@ pub fn reveal_log() -> Result<(), CommandError> {
 }
 
 /// The file manager of the system with `path` chosen.
-fn show_in_folder(path: &std::path::Path) -> Result<(), CommandError> {
+pub(super) fn show_in_folder(path: &std::path::Path) -> Result<(), CommandError> {
     let mut command = match std::env::consts::OS {
         "windows" => {
             let mut command = std::process::Command::new("explorer");

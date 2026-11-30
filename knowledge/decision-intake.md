@@ -10,7 +10,7 @@
 - A refused file ends `failed` with its German reason and stays listed under "Eingang" until the owner hides it. The same bytes a second time end `filed` with `known = 1` and point to the existing document.
 - Workers are threads of the core. Reading and checking a file need no database and run side by side, writing goes through the one connection of the archive. Which worker takes which job is held in memory: the app runs once per data folder, and a restart frees every claim.
 - Pausing stops a worker between two stages. The running job keeps the stage it reached.
-- The number of workers is the setting `intake.workers`, default `DEFAULT_WORKERS = 2` in `intake/jobs.rs`, nowhere else.
+- The number of workers is the setting `intake.workers`, default `DEFAULT_WORKERS = 2` in `intake/jobs.rs`, nowhere else. Since #67 the owner sets 1 to 4 on the page "Modell"; it counts at the next start, because the workers are threads started once (decided 2026-11-30).
 - The window hears `IntakeChanged` after every change and reloads at most every 150 ms (`useIntakeChanged`), so two hundred files mean a handful of reloads.
 
 ## Evidence
