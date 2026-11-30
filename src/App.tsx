@@ -1,5 +1,5 @@
 import { lazy, Suspense, useCallback, useEffect, useReducer, useState } from "react";
-import { isKey } from "./keys";
+import { KEYS, isKey, keyLabel } from "./keys";
 import { type LoadedStatus, describeLoaded } from "./archive-status";
 import { type DocumentRow_Serialize as DocumentRow, commands } from "./bindings";
 import { DropMark, useDrop } from "./intake/DropMark";
@@ -178,7 +178,7 @@ export function App() {
             <button
               type="button"
               aria-label={rail ? "Seitenleiste ausklappen" : "Seitenleiste einklappen"}
-              title={`${rail ? "Ausklappen" : "Einklappen"} (${isMac ? "⌘" : "Strg"}+B)`}
+              title={`${rail ? "Ausklappen" : "Einklappen"} (${keyLabel(KEYS.sidebar, isMac)})`}
               onClick={() => setRail(!rail)}
               className="flex size-7 items-center justify-center rounded-control text-fg-muted transition-quick hover:bg-hover hover:text-fg"
             >
@@ -221,7 +221,7 @@ export function App() {
           ready && !(focusing && nav.view === "review") ? (
             <div className={`flex min-h-0 flex-1 flex-col gap-4 pb-3 ${rail ? "items-center px-2" : "px-3"}`}>
               {rail ? (
-                <button type="button" aria-label="Suchen" title={`Suchen (${isMac ? "⌘" : "Strg"}+K)`} onClick={openSearch} className="flex size-8 items-center justify-center rounded-row bg-field text-fg-muted shadow-[inset_0_0_0_1px_var(--line)]">
+                <button type="button" aria-label="Suchen" title={`Suchen (${keyLabel(KEYS.quickSearch, isMac)})`} onClick={openSearch} className="flex size-8 items-center justify-center rounded-row bg-field text-fg-muted shadow-[inset_0_0_0_1px_var(--line)]">
                   <Icon name="search" size={15} />
                 </button>
               ) : (
