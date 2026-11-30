@@ -7,6 +7,10 @@ export type KeyEntry = {
   /** The keys as `KeyboardEvent.key` names them, any of them. */
   keys: string[];
   mods?: Mod[];
+  /** The keys on the Mac where they differ (#75). */
+  mac?: { keys: string[]; mods?: Mod[] };
+  /** The key also moves or edits in a text field, so it does nothing while the cursor stands in one (#75). */
+  editsText?: boolean;
   /** What the key does, and where. */
   what: string;
   where: string;
@@ -19,7 +23,7 @@ export const KEYS = {
   larger: { keys: ["+", "="], mods: ["mod"], what: "Größer", where: "Überall" },
   smaller: { keys: ["-"], mods: ["mod"], what: "Kleiner", where: "Überall" },
   normal: { keys: ["0"], mods: ["mod"], what: "Normale Größe", where: "Überall" },
-  back: { keys: ["ArrowLeft"], mods: ["alt"], what: "Zurück", where: "Überall" },
+  back: { keys: ["ArrowLeft"], mods: ["alt"], mac: { keys: ["["], mods: ["mod"] }, editsText: true, what: "Zurück", where: "Überall" },
   rows: { keys: ["ArrowUp", "ArrowDown"], what: "Zeile wählen", where: "Listen" },
   ends: { keys: ["Home", "End"], what: "Erste oder letzte Zeile", where: "Listen" },
   several: { keys: ["Klick"], mods: ["mod"], what: "Mehrere wählen, Umschalt+Klick einen Bereich", where: "Dokumente, Umsätze" },
@@ -36,9 +40,25 @@ export const KEYS = {
 
 export type KeyId = keyof typeof KEYS;
 
-/** Whether a key press is the entry's: one of its keys with exactly its modifiers (Umschalt is free unless named). */
-export function isKey(id: KeyId, event: { key: string; ctrlKey: boolean; metaKey: boolean; altKey: boolean; shiftKey: boolean }): boolean {
-  const entry: KeyEntry = KEYS[id];
+/** Whether the app runs on a Mac; read once. */
+export const onMac = typeof navigator !== "undefined" && /Mac/.test(navigator.platform);
+
+type Press = { key: string; ctrlKey: boolean; metaKey: boolean; altKey: boolean; shiftKey: boolean; target?: EventTarget | null };
+
+/** Whether the press comes from a field the owner types into. */
+export function inTextField(target: EventTarget | null | undefined): boolean {
+  const element = target as { tagName?: string; isContentEditable?: boolean } | null | undefined;
+  return element?.tagName === "INPUT" || element?.tagName === "TEXTAREA" || element?.isContentEditable === true;
+}
+
+/**
+ * Whether a key press is the entry's: one of its keys with exactly its modifiers (Umschalt is free unless named), the
+ * keys of the Mac on the Mac. A key that also edits text is not the app's while the cursor stands in a field.
+ */
+export function isKey(id: KeyId, event: Press, mac = onMac): boolean {
+  const table: KeyEntry = KEYS[id];
+  if (table.editsText && inTextField(event.target)) return false;
+  const entry = mac && table.mac ? { ...table, ...table.mac } : table;
   const mods = entry.mods ?? [];
   const mod = event.ctrlKey || event.metaKey;
   if (mods.includes("mod") !== mod || mods.includes("alt") !== event.altKey) return false;
@@ -63,7 +83,8 @@ const NAMES: Record<string, string> = {
 };
 
 /** The keys of an entry as the owner reads them, "Strg+K" or "⌘K", several keys joined by " ". */
-export function keyLabel(entry: KeyEntry, mac: boolean): string {
+export function keyLabel(table: KeyEntry, mac: boolean): string {
+  const entry = mac && table.mac ? { ...table, ...table.mac } : table;
   const mods = (entry.mods ?? []).map((one) => (one === "mod" ? (mac ? "⌘" : "Strg+") : one === "alt" ? (mac ? "⌥" : "Alt+") : mac ? "⇧" : "Umschalt+"));
   const keys = entry.keys.filter((key, at) => !(key === "=" && entry.keys[at - 1] === "+")).filter((key) => !(mac && key === "Delete") && !(!mac && key === "Backspace"));
   const shown = keys.length > 4 ? [`${keys[0]}…${keys.at(-1)}`] : keys.map((key) => NAMES[key] ?? (key.length === 1 ? key.toUpperCase() : key));

@@ -45,6 +45,10 @@ The capability of the main window granted `core:event:allow-listen` and `core:ev
 
 **"Öffnen" needs no permission (#72, decided 2026-11-30).** The opener plugin of Tauri 2 (read at v2.tauri.app/plugin/opener on that day) would give the window `opener:allow-open-path` with a scope of path globs. Instead the window sends only the number of a document, the core resolves its original from the archive, refuses a path outside the archive folder, and starts the program of the system as "Datei im Ordner zeigen" does (`commands::document_view::open_document`). So the window cannot open any path at all, which is narrower than any scope, and no package is added. The marks of a drag come the same way: the core hears the drag of the window and sends `DropHover` and `Dropped`, which the listen permissions of #04 already allow.
 
+## The keys of each system and the red button (#75)
+
+**Decided:** 2026-11-30. Back is ⌘[ on the Mac and Alt+← on Windows, from the one table `src/keys.ts`; a key that also edits text does nothing while the cursor stands in a field, since Alt+← moves the cursor a word on the Mac. The red button of the Mac closes the window and ends the app, as the close button on Windows does, until #71 decides whether the archive fills with the window closed.
+
 ## Known limits
 
 - **Snap layouts of Windows 11.** The menu of layouts under the maximize button belongs to the button of the system. With the app's own button it does not appear, Win+Z and dragging to an edge still work.
