@@ -232,9 +232,24 @@ pub fn run() -> ExitCode {
             Ok(())
         })
         .on_window_event(|window, event| {
-            if let WindowEvent::DragDrop(DragDropEvent::Drop { paths, .. }) = event {
-                let intake = window.app_handle().state::<Arc<Intake>>();
-                commands::documents::enqueue_dropped(&intake, paths);
+            // The window draws "Hier ablegen" while files are over it and says how many a drop took (#72).
+            if let WindowEvent::DragDrop(drag) = event {
+                let handle = window.app_handle();
+                match drag {
+                    DragDropEvent::Enter { .. } => {
+                        let _ = commands::documents::DropHover { over: true }.emit(handle);
+                    }
+                    DragDropEvent::Leave => {
+                        let _ = commands::documents::DropHover { over: false }.emit(handle);
+                    }
+                    DragDropEvent::Drop { paths, .. } => {
+                        let _ = commands::documents::DropHover { over: false }.emit(handle);
+                        let intake = handle.state::<Arc<Intake>>();
+                        let files = commands::documents::enqueue_dropped(&intake, paths);
+                        let _ = commands::documents::Dropped { files }.emit(handle);
+                    }
+                    _ => {}
+                }
             }
         })
         .build(tauri::generate_context!());

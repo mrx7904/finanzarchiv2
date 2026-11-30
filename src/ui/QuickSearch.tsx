@@ -9,6 +9,7 @@ import { useEffect, useId, useRef, type ReactNode } from "react";
 import { Icon, type IconName } from "./icons";
 import { cn } from "./motion";
 import { matchScore } from "./search";
+import { isKey } from "../keys";
 
 /** `keywords` are words the entry is found by without showing them, such as the owner's words for a page of Einstellungen. */
 export type SearchEntry = { id: string; group: string; label: string; detail?: string; keywords?: string[]; icon: IconName; onSelect: () => void };
@@ -25,7 +26,7 @@ export function Kbd({ children }: { children: ReactNode }) {
 export function useQuickSearchKey(open: () => void) {
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
-      if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "k") {
+      if (isKey("quickSearch", event)) {
         event.preventDefault();
         open();
       }

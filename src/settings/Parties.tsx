@@ -45,7 +45,7 @@ export function PartiesPage({ onBookings }: { onBookings?: (filter: BookingJump)
   return (
     <div className="grid w-full max-w-5xl grid-cols-[minmax(240px,320px)_minmax(0,1fr)] gap-4">
       <section aria-label="Partner" className="flex min-h-0 flex-col gap-2 rounded-panel bg-surface p-3 shadow-panel">
-        <TextField label="Suchen" value={search} onChange={setSearch} icon="search" clearable placeholder="Name oder Schreibweise" />
+        <TextField label="Suchen" value={search} onChange={setSearch} icon="search" clearable placeholder="Name oder Schreibweise" data-search />
         <span className="text-small text-fg-muted tabular-nums">{parties ? `${shown.length.toLocaleString("de-DE")} Partner` : ""}</span>
         {parties === null ? (
           <LoadingRows loading rows={6} />

@@ -19,6 +19,18 @@ use crate::previews;
 /// What the dialog offers. A CSV is taken only when it reads as a statement (#21).
 const EXTENSIONS: &[&str] = &["pdf", "png", "jpg", "jpeg", "webp", "csv"];
 
+/// Files are dragged over the window (`over`), or left it or were dropped (#72): the window shows "Hier ablegen".
+#[derive(Debug, Clone, Default, Serialize, Deserialize, Type, Event)]
+pub struct DropHover {
+    pub over: bool,
+}
+
+/// What a drop put into the queue (#72), for the line after it.
+#[derive(Debug, Clone, Default, Serialize, Deserialize, Type, Event)]
+pub struct Dropped {
+    pub files: u32,
+}
+
 /// Sent whenever the queue changed: jobs were added, one moved on, or the pause was switched.
 #[derive(Debug, Clone, Default, Serialize, Deserialize, Type, Event)]
 pub struct IntakeChanged;
@@ -190,9 +202,13 @@ fn enqueue(intake: &Intake, paths: &[PathBuf], source: Source) -> Result<Queued,
 }
 
 /// Puts dropped files into the queue. Called by the window event, not by the window.
-pub fn enqueue_dropped(intake: &Intake, paths: &[PathBuf]) {
-    if enqueue(intake, paths, Source::Drop).is_err() {
-        crate::log::problem("Gezogene Dateien konnten nicht in den Eingang");
+pub fn enqueue_dropped(intake: &Intake, paths: &[PathBuf]) -> u32 {
+    match enqueue(intake, paths, Source::Drop) {
+        Ok(queued) => queued.files,
+        Err(_) => {
+            crate::log::problem("Gezogene Dateien konnten nicht in den Eingang");
+            0
+        }
     }
 }
 

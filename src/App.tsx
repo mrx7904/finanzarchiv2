@@ -1,6 +1,8 @@
 import { lazy, Suspense, useCallback, useEffect, useReducer, useState } from "react";
+import { isKey } from "./keys";
 import { type LoadedStatus, describeLoaded } from "./archive-status";
 import { type DocumentRow_Serialize as DocumentRow, commands } from "./bindings";
+import { DropMark, useDrop } from "./intake/DropMark";
 import { Documents } from "./documents/Documents";
 import { Evaluations } from "./evaluations/Evaluations";
 import { Start } from "./start/Start";
@@ -76,8 +78,17 @@ export function App() {
   }, []);
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
-      if (!(event.ctrlKey || event.metaKey)) return;
-      if (event.key.toLowerCase() === "b") {
+      if (isKey("find", event)) {
+        // Strg+F puts the cursor into the search of the view, when it has one (#72).
+        const search = document.querySelector<HTMLInputElement>("main [data-search], [data-search]");
+        if (search) {
+          event.preventDefault();
+          search.focus();
+          search.select();
+        }
+        return;
+      }
+      if (isKey("sidebar", event)) {
         event.preventDefault();
         setRailHere((on) => {
           writeLayout("rail", on ? null : true);
@@ -85,7 +96,7 @@ export function App() {
         });
         return;
       }
-      const step = event.key === "+" || event.key === "=" ? "+" : event.key === "-" ? "-" : event.key === "0" ? "0" : null;
+      const step = isKey("larger", event) ? "+" : isKey("smaller", event) ? "-" : isKey("normal", event) ? "0" : null;
       if (!step) return;
       event.preventDefault();
       const size = sizeStep(readSize(), step);
@@ -111,10 +122,12 @@ export function App() {
     );
   }, []);
 
+  // `?drop` in the dev build shows the mark of a drag, for `npm run check:views` (#72).
+  const drop = useDrop(import.meta.env.DEV && new URLSearchParams(window.location.search).has("drop"));
   const back = useCallback(() => dispatch({ type: "back" }), []);
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
-      if (event.altKey && event.key === "ArrowLeft") {
+      if (isKey("back", event)) {
         event.preventDefault();
         back();
       }
@@ -323,6 +336,7 @@ export function App() {
         )}
       </AppShell>
       <QuickSearch open={searching} onClose={() => setSearching(false)} entries={entries} />
+      <DropMark over={drop.over} taken={drop.taken} />
     </>
   );
 }

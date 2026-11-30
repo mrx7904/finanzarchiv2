@@ -241,6 +241,8 @@ pub fn builder() -> tauri_specta::Builder<tauri::Wry> {
             export::reveal_export,
             document_view::document_detail,
             document_view::delete_document,
+            document_view::delete_documents,
+            document_view::open_document,
             document_view::reveal_document,
             document_view::reveal_log,
             document_view::correct_value,
@@ -279,7 +281,11 @@ pub fn builder() -> tauri_specta::Builder<tauri::Wry> {
             mail::remove_mailbox,
             mail::read_mail_now,
         ])
-        .events(tauri_specta::collect_events![documents::IntakeChanged])
+        .events(tauri_specta::collect_events![
+            documents::IntakeChanged,
+            documents::DropHover,
+            documents::Dropped
+        ])
         // The widths the core renders a page at, so the window asks only for those (#55).
         .constant("PAGE_WIDTHS", crate::previews::WIDTHS)
         .error_handling(tauri_specta::ErrorHandlingMode::Result)

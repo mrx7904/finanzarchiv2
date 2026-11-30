@@ -6,6 +6,7 @@ import { BarActions, Button, columnStyle, DenseRow, readFlag, useColumn, writeLa
 import type { BookingJump } from "../navigation";
 import { BookingDetail } from "./BookingDetail";
 import { useExport } from "../export/useExport";
+import { pick } from "../documents/pick";
 import { DIRECTIONS, DOCUMENT_CHOICES, amountText, bookingFilter, bookingWho, formatIsoDay, monthGroups, periodChoices, periodLabel, periodRange, shownLine } from "./describe";
 
 // "Umsätze" as designed (#48, knowledge/decision-views.md): dense rows grouped by month with the month's sums, newest
@@ -48,7 +49,17 @@ export function Bookings({ account, onOpenDocument, text: jumped = "", filter, o
   const [page, setPage] = useState<BookingPage | null>(null);
   const [rows, setRows] = useState<BookingRow[] | null>(null);
   const [categories, setCategories] = useState<CategoryRow[]>([]);
-  const [chosen, setChosen] = useState<number | null>(booking ?? null);
+  const [chosen, setChosenHere] = useState<number | null>(booking ?? null);
+  /** Several bookings chosen by Strg and Umschalt (#72), which then take one category at once. */
+  const [picked, setPicked] = useState<number[]>(booking !== undefined ? [booking] : []);
+  const anchor = useRef<number | null>(booking ?? null);
+  const mods = useRef({ toggle: false, range: false });
+  const setChosen = (id: number | null) => {
+    setChosenHere(id);
+    setPicked(id === null ? [] : [id]);
+    anchor.current = id;
+  };
+  const [many, setMany] = useState("");
   /** Where the rows loaded start in the whole list: above 0 after a jump to an older booking (#58). */
   const [start, setStart] = useState(0);
   /** The booking a jump asked for is not in the list. */
@@ -141,6 +152,18 @@ export function Bookings({ account, onOpenDocument, text: jumped = "", filter, o
     reloadLoaded();
   };
   const selected = rows?.find((row) => row.id === chosen) ?? null;
+  /** One category for every booking chosen; a booking that refuses is named by its count. */
+  const chooseMany = async (value: string) => {
+    if (value === "") return;
+    let refused = 0;
+    for (const id of picked) {
+      const result = await commands.chooseCategory(id, value === "none" ? null : Number(value), false);
+      if (result.status === "error") refused += 1;
+    }
+    setCategoryFailure(refused > 0 ? `${refused} von ${picked.length} Buchungen blieben, wie sie waren` : null);
+    setMany("");
+    reloadLoaded();
+  };
 
   // Every filter set is a mark with "×" above the list, all of them cleared at once from two on (#64).
   const categoryName = category === "none" ? "Ohne Kategorie" : categories.find((row) => String(row.id) === category)?.name;
@@ -217,6 +240,7 @@ export function Bookings({ account, onOpenDocument, text: jumped = "", filter, o
                 icon="search"
                 clearable
                 placeholder="Partner oder Zweck"
+                data-search
               />
               <SelectField
                 label="Kategorie"
@@ -273,19 +297,30 @@ export function Bookings({ account, onOpenDocument, text: jumped = "", filter, o
                       }
                     />
                     {group.rows.map((booking) => (
-                      <DenseRow
+                      <div
                         key={booking.id}
+                        className="contents"
+                        onClickCapture={(event) => {
+                          mods.current = { toggle: event.ctrlKey || event.metaKey, range: event.shiftKey };
+                        }}
+                      >
+                      <DenseRow
                         lead={formatIsoDay(booking.day).slice(0, 6)}
                         title={bookingWho(booking.party, booking.otherSide, booking.kind)}
                         detail={booking.movement ? "Umbuchung" : booking.purpose || booking.kind}
                         figure={`${booking.incoming ? "+" : ""}${booking.amount}`}
-                        selected={booking.id === chosen}
+                        selected={booking.id === chosen || picked.includes(booking.id)}
                         onSelect={() => {
-                  setChosen(booking.id);
+                  const next = pick({ chosen, picked, anchor: anchor.current }, booking.id, mods.current, rows?.map((row) => row.id) ?? []);
+                  mods.current = { toggle: false, range: false };
+                  setChosenHere(next.chosen);
+                  setPicked(next.picked);
+                  anchor.current = next.anchor;
                   setCategoryFailure(null);
                   setMissing(false);
                 }}
                       />
+                      </div>
                     ))}
                   </div>
                 ))}
@@ -298,7 +333,21 @@ export function Bookings({ account, onOpenDocument, text: jumped = "", filter, o
         </section>
         <section aria-label="Buchung" className={`${detailShown ? "flex" : "hidden"} relative min-h-0 flex-col gap-3 overflow-y-auto rounded-panel bg-surface p-4 shadow-panel`}>
           {divider}
-          {selected ? (
+          {picked.length > 1 ? (
+            <div className="flex flex-col gap-3">
+              <span className="text-title font-semibold tabular-nums">{picked.length} Buchungen</span>
+              <SelectField
+                label="Kategorie für alle"
+                value={many}
+                onChange={(value) => {
+                  setMany(value);
+                  void chooseMany(value);
+                }}
+                options={[{ value: "", label: "Wählen" }, { value: "none", label: "Keine" }, { divider: true }, ...categories.map((row) => ({ value: String(row.id), label: row.name }))]}
+              />
+              <Failure text={categoryFailure} />
+            </div>
+          ) : selected ? (
               <BookingDetail
                 key={selected.id}
                 booking={selected.id}

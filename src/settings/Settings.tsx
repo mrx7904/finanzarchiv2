@@ -9,10 +9,11 @@ import { TemplatesPage } from "../documents/Names";
 import { CategoriesPage } from "../money/Categories";
 import type { BookingJump } from "../navigation";
 import { PartiesPage } from "./Parties";
-import { Button, ChooseField, Consequences, Dialog, Failure, Icon, Segmented, applySize, cn, readSize, writeLayout, type IconName, type Size } from "../ui";
+import { Button, ChooseField, Consequences, Dialog, Failure, Icon, Segmented, isMac, applySize, cn, readSize, writeLayout, type IconName, type Size } from "../ui";
 import { Page, Panel } from "./Page";
 import { chooseTheme, storedTheme, type Theme } from "./theme";
 import { modelLabel, setupSteps, waitingLine } from "./model";
+import { KEYS, keyLabel } from "../keys";
 
 export type SettingsPageId = "ordner" | "postfaecher" | "namen" | "kategorien" | "partner" | "modell" | "archiv" | "darstellung" | "ueber";
 
@@ -26,7 +27,7 @@ export const settingsPages: { id: SettingsPageId; label: string; icon: IconName;
   { id: "modell", label: "Modell", icon: "scale", words: "KI, Ollama, lokales Modell, Verbindung" },
   { id: "archiv", label: "Archiv", icon: "inbox", words: "Archivordner, Sicherungen, Speicherort" },
   { id: "darstellung", label: "Darstellung", icon: "gear", words: "Hell, Dunkel, Farbschema, Aussehen" },
-  { id: "ueber", label: "Über", icon: "more", words: "Version, Lizenzen" },
+  { id: "ueber", label: "Über", icon: "more", words: "Version, Lizenzen, Tasten, Tastenkürzel" },
 ];
 
 export function Settings({ page, onPage, onBookings, version }: { page: SettingsPageId; onPage: (page: SettingsPageId) => void; onBookings?: (filter: BookingJump) => void; version: string | null }) {
@@ -350,6 +351,19 @@ function AboutPage({ version }: { version: string | null }) {
       <Panel>
         <Row name="Version">{version ?? "…"}</Row>
       </Panel>
+      <section aria-label="Tasten" className="flex flex-col gap-2">
+        <span className="text-small font-medium text-fg-muted">Tasten</span>
+        <Panel>
+          {Object.values(KEYS).map((entry) => (
+            <Row key={entry.what} name={keyLabel(entry, isMac)}>
+              <span className="flex justify-between gap-3">
+                <span className="truncate">{entry.what}</span>
+                <span className="shrink-0 text-small text-fg-muted">{entry.where}</span>
+              </span>
+            </Row>
+          ))}
+        </Panel>
+      </section>
       <section aria-label="Lizenzen" className="flex flex-col gap-2">
         <span className="text-small font-medium text-fg-muted">Lizenzen</span>
         <Panel>

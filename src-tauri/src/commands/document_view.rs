@@ -177,13 +177,29 @@ pub fn delete_document(
     archive: State<'_, Arc<Mutex<Opened>>>,
     document: u32,
 ) -> Result<(), CommandError> {
-    with_ready(&archive, |ready| {
+    delete_all(&archive, &[document])
+}
+
+/// "Löschen …" of several documents chosen at once (#72): one question, one call.
+#[tauri::command(async)]
+#[specta::specta]
+pub fn delete_documents(
+    archive: State<'_, Arc<Mutex<Opened>>>,
+    documents: Vec<u32>,
+) -> Result<(), CommandError> {
+    delete_all(&archive, &documents)
+}
+
+fn delete_all(archive: &Mutex<Opened>, documents: &[u32]) -> Result<(), CommandError> {
+    with_ready(archive, |ready| {
         let conn = ready.connection();
-        let id = i64::from(document);
-        crate::statements::forget(conn, id).map_err(internal)?;
         let root = crate::documents::archive_root(ready.path());
-        crate::documents::delete(conn, &root, id).map_err(internal)?;
-        // A document that waited as the twin of this one is judged again.
+        for document in documents {
+            let id = i64::from(*document);
+            crate::statements::forget(conn, id).map_err(internal)?;
+            crate::documents::delete(conn, &root, id).map_err(internal)?;
+        }
+        // A document that waited as the twin of one of these is judged again.
         let twins: Vec<i64> = conn
             .prepare(
                 "SELECT DISTINCT document_id FROM field_checks WHERE check_id = ?1 AND passed = 0",
@@ -227,6 +243,31 @@ pub fn reveal_log() -> Result<(), CommandError> {
         return show_in_folder(path.parent().unwrap_or(&path));
     }
     show_in_folder(&path)
+}
+
+/// "Öffnen" (#72): the original in the program of the system. The core resolves the path from the archive itself, the
+/// window sends only the number of the document, so nothing outside the archive folder can be opened this way, and the
+/// window needs no opener permission at all.
+#[tauri::command(async)]
+#[specta::specta]
+pub fn open_document(
+    archive: State<'_, Arc<Mutex<Opened>>>,
+    document: u32,
+) -> Result<(), CommandError> {
+    let path = with_ready(&archive, |ready| {
+        let root = crate::documents::archive_root(ready.path());
+        crate::documents::stored_of(ready.connection(), &root, i64::from(document))
+            .map_err(internal)?
+            .map(|(path, _)| path)
+            .filter(|path| path.starts_with(&root) && path.exists())
+            .ok_or_else(CommandError::not_found)
+    })?;
+    let mut command = match std::env::consts::OS {
+        "windows" => std::process::Command::new("explorer"),
+        "macos" => std::process::Command::new("open"),
+        _ => std::process::Command::new("xdg-open"),
+    };
+    command.arg(&path).spawn().map(|_| ()).map_err(internal)
 }
 
 /// The file manager of the system with `path` chosen.

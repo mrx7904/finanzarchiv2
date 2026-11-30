@@ -188,7 +188,8 @@ function Overview({ row, year, onSaved }: { row: TaxYearRow; year: number; onSav
 }
 
 /** "Für die Steuer …" at a document or a booking: its category, the share for work, what someone refunded, the labour share. */
-export function AssignTax({ open, document, booking, onClose }: { open: boolean; document?: number; booking?: number; onClose: () => void }) {
+/** "Für die Steuer …" of a document or a booking, or of several documents at once (#72), each with the same assignment. */
+export function AssignTax({ open, document, documents, booking, onClose }: { open: boolean; document?: number; documents?: number[]; booking?: number; onClose: () => void }) {
   const [categories, setCategories] = useState<TaxCategoryRow[]>([]);
   const [category, setCategory] = useState("");
   const [share, setShare] = useState("100");
@@ -204,16 +205,21 @@ export function AssignTax({ open, document, booking, onClose }: { open: boolean;
   const cents = (text: string) => Math.max(0, Math.round(Number(text.replace(",", ".")) * 100) || 0);
   const chosen = categories.find((one) => one.key === category);
   const save = async () => {
-    const result = await commands.assignTax({
-      document: document ?? null,
-      booking: booking ?? null,
-      category,
-      sharePercent: Math.min(100, Math.max(1, Number(share) || 100)),
-      refundedCents: cents(refunded),
-      labourCents: labour ? cents(labour) : null,
-    });
-    if (result.status === "ok") onClose();
-    else setError(result.error.message);
+    const targets = documents && documents.length > 0 ? documents.map((one) => ({ document: one, booking: null })) : [{ document: document ?? null, booking: booking ?? null }];
+    for (const target of targets) {
+      const result = await commands.assignTax({
+        ...target,
+        category,
+        sharePercent: Math.min(100, Math.max(1, Number(share) || 100)),
+        refundedCents: cents(refunded),
+        labourCents: labour ? cents(labour) : null,
+      });
+      if (result.status === "error") {
+        setError(result.error.message);
+        return;
+      }
+    }
+    onClose();
   };
   return (
     <Dialog

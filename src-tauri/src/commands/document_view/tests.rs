@@ -186,3 +186,31 @@ fn an_order_needs_no_invoice_until_the_owner_says_otherwise_or_one_is_assigned()
             .any(|c| c.document == same)
     );
 }
+
+/// #72: several documents go with one call, the others stay.
+#[test]
+fn several_documents_are_deleted_at_once() {
+    let dir = tempfile::tempdir().unwrap();
+    let ready = ready(dir.path());
+    let ids: Vec<i64> = (1..=4)
+        .map(|number| invoice(ready.connection(), number, &[]))
+        .collect();
+    let archive = Mutex::new(Opened::Ready(ready));
+    let chosen: Vec<u32> = ids[..3]
+        .iter()
+        .map(|id| u32::try_from(*id).unwrap())
+        .collect();
+    delete_all(&archive, &chosen).unwrap();
+    let Opened::Ready(ready) = &*archive.lock().unwrap() else {
+        panic!("not ready")
+    };
+    let left: Vec<i64> = ready
+        .connection()
+        .prepare("SELECT id FROM documents")
+        .unwrap()
+        .query_map([], |row| row.get(0))
+        .unwrap()
+        .collect::<rusqlite::Result<_>>()
+        .unwrap();
+    assert_eq!(left, [ids[3]]);
+}
