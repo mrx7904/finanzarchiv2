@@ -1,15 +1,17 @@
 import { useEffect, useState } from "react";
 import { type HintRow, type RecurringRow_Serialize as RecurringRow, type SalaryYearRow_Serialize as SalaryYearRow, type YearRow_Serialize as YearRow, commands } from "../bindings";
 import { recurringSums } from "../money/recurrence";
-import type { BookingJump } from "../navigation";
+import type { BookingJump, EvaluationsPage } from "../navigation";
 import { firstFailure } from "../answers";
 import { BarActions, Button, EmptyState, Failure, LoadingRows, Segmented } from "../ui";
 import { BalanceLine, Figure, MonthBars, RankBars, euros } from "./charts";
-import { balancesOfYear, lastMonth, monthRange, monthValues, nettoByMonth, periodWords, sameMonths, savingsRate } from "./derive";
+import { balancesOfYear, lastMonth, monthRange, monthValues, nettoByMonth, partiesOf, periodWords, sameMonths, savingsRate } from "./derive";
+import { HintsPage, NO_ADVICE, SalaryPage } from "./Pages";
 
 // "Auswertungen" (#38) in the look picked in #37 (variant A, knowledge/decision-evaluations.md): one column of sections
 // for the year the owner picks, the key figures first. Every bar and figure opens the bookings behind it in Umsätze,
-// filtered; the recurring payments lead to their page under Konten.
+// filtered; the recurring payments lead to their page under Konten. The parties of the year, the page "Gehalt" and
+// the page "Spartipps" show what the core knows beyond the sums (#65).
 
 /** The ink for money in, a light gray for money out (one step lighter in dark), gray categories (rule 12). */
 const COLORS = { income: "var(--fg)", spending: "light-dark(#d1d1d6, #52525b)", category: "var(--line-strong)", line: "var(--fg)" };
@@ -17,7 +19,25 @@ const COLORS = { income: "var(--fg)", spending: "light-dark(#d1d1d6, #52525b)", 
 /** `failure`: what of the parts beside the year did not load, so a missing figure is not read as a zero (#59). */
 type Loaded = { year: YearRow; before: YearRow | null; salary: SalaryYearRow | null; balances: { day: string; cents: number }[]; recurring: RecurringRow[]; hints: HintRow[]; failure: string | null };
 
-export function Evaluations({ year: wanted, onYear, onBookings, onRecurring, onBooking }: { year: number | null; onYear: (year: number) => void; onBookings: (filter: BookingJump) => void; onRecurring: () => void; onBooking: (booking: number) => void }) {
+export function Evaluations({
+  year: wanted,
+  page,
+  onPage,
+  onOpenDocument,
+  onYear,
+  onBookings,
+  onRecurring,
+  onBooking,
+}: {
+  year: number | null;
+  page?: EvaluationsPage;
+  onPage: (page: EvaluationsPage) => void;
+  onOpenDocument: (document: number) => void;
+  onYear: (year: number) => void;
+  onBookings: (filter: BookingJump) => void;
+  onRecurring: () => void;
+  onBooking: (booking: number) => void;
+}) {
   const [years, setYears] = useState<number[] | null>(null);
   const [loaded, setLoaded] = useState<Loaded | null>(null);
   const [failed, setFailed] = useState<string | null>(null);
@@ -30,7 +50,7 @@ export function Evaluations({ year: wanted, onYear, onBookings, onRecurring, onB
   }, []);
   const year = wanted ?? years?.[0] ?? null;
   useEffect(() => {
-    if (year === null) return;
+    if (year === null || page) return;
     setLoaded(null);
     let current = true;
     // failure: the year itself fails the page, a part beside it shows its message over the figures (`firstFailure`).
@@ -55,7 +75,7 @@ export function Evaluations({ year: wanted, onYear, onBookings, onRecurring, onB
     return () => {
       current = false;
     };
-  }, [year]);
+  }, [year, page]);
 
   const bar = years && years.length > 1 && (
     <BarActions>
@@ -77,6 +97,15 @@ export function Evaluations({ year: wanted, onYear, onBookings, onRecurring, onB
       </div>
     );
   }
+  const hintBookings = (hint: HintRow) => onBookings({ bookings: hint.bookings, label: hint.subject });
+  if (page === "spartipps") return <HintsPage onBookings={hintBookings} />;
+  if (page === "gehalt" && year !== null)
+    return (
+      <>
+        {bar}
+        <SalaryPage year={year} onOpenDocument={onOpenDocument} onBooking={onBooking} />
+      </>
+    );
   if (!loaded || year === null) {
     return (
       <>
@@ -102,6 +131,12 @@ export function Evaluations({ year: wanted, onYear, onBookings, onRecurring, onB
   const balances = balancesOfYear(loaded.balances, year);
   const recurring = recurringSums(loaded.recurring);
   const savings = loaded.hints.slice(0, 3);
+  const payees = partiesOf(row.parties, false);
+  const payers = partiesOf(row.parties, true);
+  const openParty = (parts: { id: number; name: string }[], name: string, direction: "in" | "out") => {
+    const chosen = parts.find((part) => part.name === name);
+    if (chosen) onBookings({ ...yearRange, party: chosen.id, direction, label: `${name} ${year}` });
+  };
 
   return (
     <>
@@ -152,7 +187,16 @@ export function Evaluations({ year: wanted, onYear, onBookings, onRecurring, onB
           </div>
 
           <div className="grid grid-cols-2 gap-6 max-[1100px]:grid-cols-1">
-            <Section title="Gehalt" figure={netto ? `Netto${loaded.salary && loaded.salary.missing > 0 ? `, ${loaded.salary.missing} ${loaded.salary.missing === 1 ? "Monat fehlt" : "Monate fehlen"}` : ""}` : undefined}>
+            <Section title="Größte Empfänger" figure={euros(spending)}>
+              {payees.length > 0 ? <RankBars parts={payees} color={COLORS.category} onChoose={(name) => openParty(payees, name, "out")} /> : <p className="text-fg-muted">Keine Ausgabe in {year}</p>}
+            </Section>
+            <Section title="Einnahmen von" figure={euros(income, true)}>
+              {payers.length > 0 ? <RankBars parts={payers} color={COLORS.category} onChoose={(name) => openParty(payers, name, "in")} /> : <p className="text-fg-muted">Keine Einnahme in {year}</p>}
+            </Section>
+          </div>
+
+          <div className="grid grid-cols-2 gap-6 max-[1100px]:grid-cols-1">
+            <Section title="Gehalt" action={{ label: "Alle Beträge", onSelect: () => onPage("gehalt") }} figure={netto ? `Netto${loaded.salary && loaded.salary.missing > 0 ? `, ${loaded.salary.missing} ${loaded.salary.missing === 1 ? "Monat fehlt" : "Monate fehlen"}` : ""}` : undefined}>
               {netto ? <MonthBars series={[{ name: "Netto", values: netto, color: COLORS.income }]} missing height={120} /> : <p className="text-fg-muted">Keine Lohnabrechnung in {year}</p>}
             </Section>
             <Section title="Wiederkehrend" figure={`${recurring.running} laufend`}>
@@ -160,36 +204,42 @@ export function Evaluations({ year: wanted, onYear, onBookings, onRecurring, onB
                 <span className="text-[22px] leading-snug font-semibold tabular-nums">{euros(recurring.month)}</span>
                 <span className="text-small text-fg-muted tabular-nums">im Monat · {euros(recurring.year)} im Jahr</span>
               </button>
-              {savings.length > 0 && (
-                <ul aria-label="Spartipps" className="flex flex-col gap-1 border-t border-line pt-3">
-                  {savings.map((hint) => {
-                    // A hint leads to its newest booking (#58).
-                    const booking = hint.bookings.at(-1);
-                    return (
-                      <li key={hint.key}>
-                        <button type="button" disabled={booking === undefined} onClick={() => booking !== undefined && onBooking(booking)} className="flex w-full flex-col rounded-row px-1 py-0.5 text-left transition-quick enabled:hover:bg-hover">
-                          <span className="text-small font-medium">{hint.subject}</span>
-                          <span className="text-small text-fg-muted">{hint.line}</span>
-                        </button>
-                      </li>
-                    );
-                  })}
-                </ul>
-              )}
             </Section>
           </div>
+
+          {savings.length > 0 && (
+            <Section title="Spartipps" figure={NO_ADVICE} action={loaded.hints.length > savings.length ? { label: `Alle ${loaded.hints.length}`, onSelect: () => onPage("spartipps") } : { label: "Ansehen", onSelect: () => onPage("spartipps") }}>
+              <ul aria-label="Spartipps" className="grid grid-cols-3 gap-3 max-[1100px]:grid-cols-1">
+                {savings.map((hint) => (
+                  <li key={hint.key}>
+                    <button type="button" disabled={hint.bookings.length === 0} onClick={() => hintBookings(hint)} className="flex w-full flex-col rounded-row px-2 py-1 text-left transition-quick enabled:hover:bg-hover">
+                      <span className="text-small font-medium">{hint.subject}</span>
+                      <span className="text-small text-fg-muted">{hint.line}</span>
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            </Section>
+          )}
         </div>
       </div>
     </>
   );
 }
 
-function Section({ title, figure, children }: { title: string; figure?: string; children: React.ReactNode }) {
+function Section({ title, figure, action, children }: { title: string; figure?: string; action?: { label: string; onSelect: () => void }; children: React.ReactNode }) {
   return (
     <section aria-label={title} className="flex min-w-0 flex-col gap-3 border-t border-line pt-4">
       <div className="flex items-baseline justify-between gap-3">
         <h2 className="text-heading font-semibold">{title}</h2>
-        {figure && <span className="text-small text-fg-muted tabular-nums">{figure}</span>}
+        <span className="flex items-baseline gap-3">
+          {figure && <span className="text-small text-fg-muted tabular-nums">{figure}</span>}
+          {action && (
+            <Button size="small" kind="plain" onClick={action.onSelect}>
+              {action.label}
+            </Button>
+          )}
+        </span>
       </div>
       {children}
     </section>

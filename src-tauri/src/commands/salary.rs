@@ -32,6 +32,8 @@ pub struct SalaryMonthRow {
     pub payslips: Vec<u32>,
     pub amounts: Vec<SalaryAmount>,
     pub paid_text: Option<String>,
+    /// The bookings that paid the month (#65).
+    pub bookings: Vec<u32>,
     /// What the bookings brought minus the Netto, "-50,00 €", when they differ.
     pub difference_text: Option<String>,
 }
@@ -73,6 +75,11 @@ fn month_row(month: &Month) -> Result<SalaryMonthRow, CommandError> {
             .collect::<Result<_, _>>()?,
         amounts: amounts(&month.amounts)?,
         paid_text: month.paid.map(|cents| Cents::new(cents).to_string()),
+        bookings: month
+            .bookings
+            .iter()
+            .map(|id| u32::try_from(*id).map_err(|_| CommandError::internal()))
+            .collect::<Result<_, _>>()?,
         difference_text: month
             .difference()
             .map(|cents| Cents::new(cents).to_string()),

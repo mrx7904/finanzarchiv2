@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { balancesOfYear, lastMonth, monthRange, monthValues, nettoByMonth, periodWords, sameMonths, savingsRate } from "./derive";
+import { balancesOfYear, lastMonth, monthRange, monthValues, nettoByMonth, partiesOf, periodWords, salaryMonthLabel, sameMonths, savingsRate } from "./derive";
 
 const sums = (cents: number[]) => Array.from({ length: 12 }, (_, at) => ({ cents: cents[at] ?? 0, count: cents[at] ? 1 : 0 }));
 
@@ -32,5 +32,24 @@ describe("Auswertungen (#38)", () => {
     ]);
     expect(netto.slice(0, 3)).toEqual([259440, null, undefined]);
     expect(balancesOfYear([{ day: "2025-12-31", cents: 1 }, { day: "2026-01-31", cents: 2 }], 2026)).toEqual({ values: [2], labels: ["31.01."] });
+  });
+});
+
+describe("the parties and the salary of Auswertungen (#65)", () => {
+  it("split the parties by side, the one without a name as Ohne Partei with id 0", () => {
+    const parties = [
+      { id: 3, name: "Beispiel Markt", income: false, sum: { cents: 5949 } },
+      { id: null, name: null, income: false, sum: { cents: 800 } },
+      { id: 4, name: "Beispiel Software GmbH", income: true, sum: { cents: 259440 } },
+    ];
+    expect(partiesOf(parties, false)).toEqual([
+      { id: 3, name: "Beispiel Markt", cents: 5949 },
+      { id: 0, name: "Ohne Partei", cents: 800 },
+    ]);
+    expect(partiesOf(parties, true).map((part) => part.name)).toEqual(["Beispiel Software GmbH"]);
+  });
+
+  it("name a month", () => {
+    expect(salaryMonthLabel("2026-03")).toBe("März 2026");
   });
 });

@@ -53,3 +53,13 @@ export function balancesOfYear(points: { day: string; cents: number }[], year: n
   const inYear = points.filter((point) => point.day.startsWith(String(year)));
   return { values: inYear.map((point) => point.cents), labels: inYear.map((point) => `${point.day.slice(8, 10)}.${point.day.slice(5, 7)}.`) };
 }
+
+/** "Januar 2026" of a month `YYYY-MM`. */
+export function salaryMonthLabel(month: string): string {
+  return `${MONTHS[Number(month.slice(5, 7)) - 1] ?? month} ${month.slice(0, 4)}`;
+}
+
+/** The parties of one side of a year for "Größte Empfänger" and "Einnahmen von" (#65), "Ohne Partei" named. */
+export function partiesOf(parties: { id: number | null; name: string | null; income: boolean; sum: { cents: number } }[], income: boolean): { id: number; name: string; cents: number }[] {
+  return parties.filter((part) => part.income === income).map((part) => ({ id: part.id ?? 0, name: part.name ?? "Ohne Partei", cents: part.sum.cents }));
+}

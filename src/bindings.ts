@@ -83,6 +83,8 @@ export const commands = {
 	listHints: (options?: InvokeOptions) => typedError<HintRow[], CommandError>(__TAURI_INVOKE("list_hints", undefined, options)),
 	/**  "Ausblenden": the hint stays away until its numbers change. */
 	dismissHint: (key: string, numbers: string, options?: InvokeOptions) => typedError<null, CommandError>(__TAURI_INVOKE("dismiss_hint", { key, numbers }, options)),
+	/**  "Rückgängig" of "Ausblenden" (#65). */
+	undismissHint: (key: string, options?: InvokeOptions) => typedError<null, CommandError>(__TAURI_INVOKE("undismiss_hint", { key }, options)),
 	taxCategories: (options?: InvokeOptions) => __TAURI_INVOKE<TaxCategoryRow[]>("tax_categories", undefined, options),
 	/**  The years with an entry, newest first. */
 	taxYears: (options?: InvokeOptions) => typedError<number[], CommandError>(__TAURI_INVOKE("tax_years", undefined, options)),
@@ -376,6 +378,13 @@ export type BookingFilter_Deserialize = {
 	/**  Only the bookings without a category, their own or their party's. */
 	withoutCategory?: boolean | null,
 	/**
+	 *  The bookings of one party, as a figure of "Auswertungen" sums them (#65); 0 for those without a party, which no
+	 *  party id is.
+	 */
+	party?: number | null,
+	/**  Only these bookings, such as those a savings hint rests on (#65). */
+	bookings?: number[] | null,
+	/**
 	 *  "with" a linked document, or "without" one (#63): a spending that is no move and that the owner did not mark
 	 *  as needing none, itself or by its party.
 	 */
@@ -401,6 +410,13 @@ export type BookingFilter_Serialize = {
 	direction: string | null,
 	/**  Only the bookings without a category, their own or their party's. */
 	withoutCategory: boolean | null,
+	/**
+	 *  The bookings of one party, as a figure of "Auswertungen" sums them (#65); 0 for those without a party, which no
+	 *  party id is.
+	 */
+	party: number | null,
+	/**  Only these bookings, such as those a savings hint rests on (#65). */
+	bookings: number[] | null,
 	/**
 	 *  "with" a linked document, or "without" one (#63): a spending that is no move and that the owner did not mark
 	 *  as needing none, itself or by its party.
@@ -1203,6 +1219,8 @@ export type SalaryMonthRow_Deserialize = {
 	payslips: number[],
 	amounts: SalaryAmount[],
 	paidText?: string | null,
+	/**  The bookings that paid the month (#65). */
+	bookings: number[],
 	/**  What the bookings brought minus the Netto, "-50,00 €", when they differ. */
 	differenceText?: string | null,
 };
@@ -1215,6 +1233,8 @@ export type SalaryMonthRow_Serialize = {
 	payslips: number[],
 	amounts: SalaryAmount[],
 	paidText: string | null,
+	/**  The bookings that paid the month (#65). */
+	bookings: number[],
 	/**  What the bookings brought minus the Netto, "-50,00 €", when they differ. */
 	differenceText: string | null,
 };

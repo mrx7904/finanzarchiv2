@@ -411,5 +411,11 @@ pub fn dismiss(
     Ok(())
 }
 
+/// "Rückgängig" of "Ausblenden" (#65): the hint shows again.
+pub fn undismiss(conn: &Connection, key: &str) -> rusqlite::Result<()> {
+    conn.execute("DELETE FROM hints_dismissed WHERE key = ?1", params![key])?;
+    Ok(())
+}
+
 #[cfg(test)]
 mod tests;

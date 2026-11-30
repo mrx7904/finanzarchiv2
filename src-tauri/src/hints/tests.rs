@@ -200,6 +200,11 @@ fn a_dismissed_hint_stays_away_until_its_numbers_change() {
     let hint = found(conn, today()).unwrap().remove(0);
     dismiss(conn, &hint.key, &hint.numbers, testing::t0()).unwrap();
     assert!(found(conn, today()).unwrap().is_empty());
+    // "Rückgängig" brings it back, and "Ausblenden" again hides it (#65).
+    super::undismiss(conn, &hint.key).unwrap();
+    assert_eq!(found(conn, today()).unwrap().len(), 1);
+    dismiss(conn, &hint.key, &hint.numbers, testing::t0()).unwrap();
+    assert!(found(conn, today()).unwrap().is_empty());
     book(conn, giro, bank, "2026-02-27", -695);
     let back = found(conn, today()).unwrap();
     assert_eq!(back.len(), 1);

@@ -103,6 +103,11 @@ pub struct BookingFilter {
     pub direction: Option<String>,
     /// Only the bookings without a category, their own or their party's.
     pub without_category: Option<bool>,
+    /// The bookings of one party, as a figure of "Auswertungen" sums them (#65); 0 for those without a party, which no
+    /// party id is.
+    pub party: Option<u32>,
+    /// Only these bookings, such as those a savings hint rests on (#65).
+    pub bookings: Option<Vec<u32>>,
     /// "with" a linked document, or "without" one (#63): a spending that is no move and that the owner did not mark
     /// as needing none, itself or by its party.
     pub document: Option<String>,
@@ -270,6 +275,10 @@ pub fn bookings_page(
             .map(str::trim)
             .and_then(|text| Cents::parse_de(text.trim_end_matches('€').trim()).ok())
             .map(|cents| cents.value().abs());
+        let only = filter
+            .bookings
+            .as_ref()
+            .map(|ids| serde_json::to_string(ids).unwrap_or_else(|_| "[]".into()));
         let condition = "b.replaced_by IS NULL
              AND (?1 IS NULL OR b.account_id = ?1)
              AND (?2 IS NULL OR b.day >= ?2) AND (?3 IS NULL OR b.day <= ?3)
@@ -286,7 +295,9 @@ pub fn bookings_page(
                   OR (?9 = 'without' AND b.amount_cents < 0
                       AND NOT EXISTS (SELECT 1 FROM links l WHERE l.booking_id = b.id AND l.undone_at IS NULL)
                       AND NOT EXISTS (SELECT 1 FROM booking_pairs m WHERE (m.out_booking = b.id OR m.in_booking = b.id) AND m.undone_at IS NULL)
-                      AND b.needs_no_document = 0 AND coalesce(p.needs_no_document, 0) = 0))";
+                      AND b.needs_no_document = 0 AND coalesce(p.needs_no_document, 0) = 0))
+             AND (?10 IS NULL OR (?10 = 0 AND b.party_id IS NULL) OR b.party_id = ?10)
+             AND (?11 IS NULL OR b.id IN (SELECT value FROM json_each(?11)))";
         let joined = "FROM bookings b LEFT JOIN parties p ON p.id = b.party_id LEFT JOIN categories c ON c.id = coalesce(b.category_id, p.category_id)";
         let args = params![
             filter.account,
@@ -297,7 +308,9 @@ pub fn bookings_page(
             filter.direction,
             filter.without_category,
             amount,
-            filter.document
+            filter.document,
+            filter.party,
+            only
         ];
         let (total, income, spending): (u32, i64, i64) = conn
             .query_row(
@@ -317,7 +330,7 @@ pub fn bookings_page(
             Some(booking) => {
                 let at: Option<(String, i64)> = conn
                     .query_row(
-                        &format!("SELECT b.day, b.id {joined} WHERE {condition} AND b.id = ?10"),
+                        &format!("SELECT b.day, b.id {joined} WHERE {condition} AND b.id = ?12"),
                         params![
                             filter.account,
                             filter.from,
@@ -328,6 +341,8 @@ pub fn bookings_page(
                             filter.without_category,
                             amount,
                             filter.document,
+                            filter.party,
+                            only,
                             booking
                         ],
                         |row| Ok((row.get(0)?, row.get(1)?)),
@@ -339,8 +354,8 @@ pub fn bookings_page(
                     Some((day, id)) => {
                         let before: u32 = conn
                             .query_row(
-                                &format!("SELECT count(*) {joined} WHERE {condition} AND (b.day > ?10 OR (b.day = ?10 AND b.id > ?11))"),
-                                params![filter.account, filter.from, filter.to, filter.category, text, filter.direction, filter.without_category, amount, filter.document, day, id],
+                                &format!("SELECT count(*) {joined} WHERE {condition} AND (b.day > ?12 OR (b.day = ?12 AND b.id > ?13))"),
+                                params![filter.account, filter.from, filter.to, filter.category, text, filter.direction, filter.without_category, amount, filter.document, filter.party, only, day, id],
                                 |row| row.get(0),
                             )
                             .map_err(database)?;

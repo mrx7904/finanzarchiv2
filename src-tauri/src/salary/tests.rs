@@ -121,6 +121,11 @@ fn the_netto_stands_against_the_booking_that_paid_it() {
     paid(conn, december, "2025-12-29", 254_440);
     let months = months(conn).unwrap();
     assert_eq!(months[0].paid, Some(259_440));
+    assert_eq!(
+        months[0].bookings.len(),
+        1,
+        "the booking that paid it (#65)"
+    );
     assert_eq!(months[0].difference(), None);
     assert_eq!(months[1].difference(), Some(-5_000));
     assert_eq!(months[2].paid, None);

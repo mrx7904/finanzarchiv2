@@ -155,6 +155,8 @@ fn filter(around: Option<u32>) -> BookingFilter {
         around,
         direction: None,
         without_category: None,
+        party: None,
+        bookings: None,
         document: None,
     }
 }
@@ -441,4 +443,62 @@ fn a_spending_without_a_document_is_found_and_a_marked_one_is_not() {
     assert_eq!(ids("with"), [linked]);
     assert!(!ids("without").contains(&by_party));
     assert!(!ids("without").contains(&income));
+}
+
+/// #65: a party of "Auswertungen" opens the bookings that make its sum, on its side, to the cent; "Ohne Partei" too.
+#[test]
+fn a_party_of_the_evaluations_opens_the_bookings_that_make_its_sum() {
+    let dir = tempfile::tempdir().unwrap();
+    let archive::Opened::Ready(ready) =
+        archive::open(&dir.path().join(archive::FILE_NAME), testing::t0()).unwrap()
+    else {
+        panic!("not ready")
+    };
+    let conn = ready.connection();
+    let shop = party(conn, "Beispiel Markt");
+    let employer = party(conn, "Beispiel Software GmbH");
+    booking(conn, "2026-02-01", -1250, Some(shop), "Einkauf");
+    booking(conn, "2026-02-03", -4999, Some(shop), "Einkauf");
+    booking(conn, "2026-02-05", 300, Some(shop), "Erstattung");
+    booking(conn, "2026-02-28", 259_440, Some(employer), "Gehalt");
+    booking(conn, "2026-03-01", -800, None, "Bargeld");
+    booking(conn, "2025-12-30", -700, Some(shop), "Vorjahr");
+    let year = crate::evaluations::year(conn, 2026).unwrap();
+    let year_filter = BookingFilter {
+        from: Some("2026-01-01".into()),
+        to: Some("2026-12-31".into()),
+        ..filter(None)
+    };
+    for part in &year.parties {
+        let direction = match part.side {
+            crate::evaluations::Side::Income => "in",
+            crate::evaluations::Side::Spending => "out",
+        };
+        let id = part.id.map_or(0, |id| u32::try_from(id).unwrap());
+        let (listed, count) = listed_sum(
+            conn,
+            &BookingFilter {
+                direction: Some(direction.into()),
+                party: Some(id),
+                ..year_filter.clone()
+            },
+        );
+        let listed = if direction == "out" { -listed } else { listed };
+        assert_eq!(
+            (listed, count),
+            (part.sum.cents, part.sum.count),
+            "{:?} {direction}",
+            part.name
+        );
+    }
+    assert!(year.parties.iter().any(|part| part.id.is_none()));
+    // A hint's bookings, exactly those.
+    let first = listed_sum(
+        conn,
+        &BookingFilter {
+            bookings: Some(vec![1, 3]),
+            ..filter(None)
+        },
+    );
+    assert_eq!(first, (-1250 + 300, 2));
 }

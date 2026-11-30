@@ -6,7 +6,10 @@ import type { ReviewAt } from "./review/Review";
 import type { SettingsPageId } from "./settings/Settings";
 
 /** A filter a jump from a figure sets on Umsätze (#38): a period, a category, and the words of its mark. */
-export type BookingJump = { from?: string; to?: string; category?: number; label: string; direction?: "in" | "out" | "moves"; withoutCategory?: boolean };
+export type BookingJump = { from?: string; to?: string; category?: number; label: string; direction?: "in" | "out" | "moves"; withoutCategory?: boolean; /** A party, 0 for "Ohne Partei" (#65). */ party?: number; /** Exactly these bookings, such as those of a savings hint (#65). */ bookings?: number[] };
+
+/** The pages under Auswertungen (#65). */
+export type EvaluationsPage = "gehalt" | "spartipps";
 
 /** The place inside each view that is built. A view that is not built yet has none and is not shown. */
 export type Places = {
@@ -15,8 +18,8 @@ export type Places = {
   documents: { focus: number | null; orders: boolean; state?: string };
   /** In Konten: the account whose bookings are open, all of them (null), or none open (undefined); and a text a jump set. */
   accounts: { bookingsOf: { id: number; name: string } | null | undefined; text: string; recurring?: boolean; filter?: BookingJump; booking?: number };
-  /** The year of Auswertungen, null for the newest. */
-  evaluations: { year: number | null };
+  /** The year of Auswertungen, null for the newest, and its page "Gehalt" or "Spartipps" (#65). */
+  evaluations: { year: number | null; page?: EvaluationsPage };
   /** Start has no place of its own. */
   start: Record<string, never>;
   /** Steuern keeps its year inside the view. */
@@ -104,6 +107,10 @@ export function navFromUrl(nav: Nav, search: string): Nav {
   if (view === "accounts") {
     const bookings = params.get("bookings");
     places.accounts = { bookingsOf: bookings === null ? undefined : bookings === "all" ? null : { id: Number(bookings), name: "Konto" }, text: "", recurring: params.has("recurring") };
+  }
+  if (view === "evaluations") {
+    const page = params.get("page");
+    places.evaluations = { year: null, page: page === "gehalt" || page === "spartipps" ? page : undefined };
   }
   if (view === "settings") places.settings = { page: (params.get("page") ?? "ordner") as Places["settings"]["page"] };
   return { ...nav, view, places };
