@@ -271,6 +271,8 @@ pub fn builder() -> tauri_specta::Builder<tauri::Wry> {
             money::undo_move,
             folders::list_folders,
             folders::add_folder,
+            folders::add_folder_anyway,
+            folders::folder_left_out,
             folders::remove_folder,
             folders::move_inbox,
             folders::open_folder,

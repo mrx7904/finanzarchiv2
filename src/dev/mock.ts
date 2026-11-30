@@ -167,7 +167,10 @@ const answers: Record<string, (args: Args) => unknown> = {
   assign_tax: () => null,
   unassign_tax: () => null,
   rename_account: () => null,
-  list_folders: () => [{ id: 1, path: "D:\\Beispiel\\Eingang", isInbox: true, problem: null }],
+  list_folders: () => [{ id: 1, path: "D:\\Beispiel\\Eingang", isInbox: true, problem: null, taken: 12, leftOut: 3 }],
+  folder_left_out: () => [{ name: "Tabelle.xlsx", reason: "andere Art" }, { name: "Foto.heic", reason: "andere Art" }, { name: "Notizen.txt", reason: "andere Art" }],
+  add_folder: () => ({ folders: [{ id: 1, path: "D:\\Beispiel\\Eingang", isInbox: true, problem: null, taken: 12, leftOut: 3 }], ask: { files: 10000, readable: 500 } }),
+  add_folder_anyway: () => [{ id: 1, path: "D:\\Beispiel\\Eingang", isInbox: true, problem: null, taken: 12, leftOut: 3 }],
   downloads_state: () => ({ on: false, taken: 0, leftOut: 0, lying: 0 }),
   list_mailboxes: () => [],
   list_parties: () => [

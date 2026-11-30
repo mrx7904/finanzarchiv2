@@ -21,7 +21,38 @@ pub struct FolderRow {
     pub is_inbox: bool,
     /// Why the folder is not watched right now, in German.
     pub problem: Option<String>,
+    /// The files handed to the intake and those left out (#78).
+    pub taken: u32,
+    pub left_out: u32,
 }
+
+/// A file a watched folder holds that made no job, with its reason (#78).
+#[derive(Debug, Clone, Serialize, Type, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct LeftOutRow {
+    pub name: String,
+    pub reason: String,
+}
+
+/// What "Ordner hinzufügen …" did: the folders, or the question before a folder of more than 1,000 files (#78).
+#[derive(Debug, Clone, Serialize, Type, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct AddedFolder {
+    pub folders: Vec<FolderRow>,
+    /// The files of the folder and how many of them the archive reads, when the owner is asked first.
+    pub ask: Option<FolderCount>,
+}
+
+#[derive(Debug, Clone, Serialize, Type, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct FolderCount {
+    pub files: u32,
+    pub readable: u32,
+}
+
+/// The folder that waits for the owner's "Beobachten" (#78).
+#[derive(Default)]
+pub struct PendingFolder(pub Mutex<Option<PathBuf>>);
 
 fn rows(archive: &Mutex<Opened>) -> Result<Vec<FolderRow>, CommandError> {
     let opened = crate::archive::lock(archive);
@@ -37,6 +68,8 @@ fn rows(archive: &Mutex<Opened>) -> Result<Vec<FolderRow>, CommandError> {
                 path: folder.path.to_string_lossy().into_owned(),
                 is_inbox: folder.is_inbox,
                 problem: folder.problem,
+                taken: folder.taken,
+                left_out: folder.left_out,
             })
         })
         .collect()
@@ -82,20 +115,82 @@ pub fn list_folders(
     rows(&archive)
 }
 
-/// Asks for a folder and watches it.
+/// Asks for a folder and watches it. A folder of more than 1,000 files is counted first and the owner asked (#78).
 #[tauri::command]
 #[specta::specta]
 pub async fn add_folder(
     app: AppHandle,
     archive: State<'_, Arc<Mutex<Opened>>>,
     watcher: State<'_, Arc<Watcher>>,
-) -> Result<Vec<FolderRow>, CommandError> {
+    pending: State<'_, PendingFolder>,
+) -> Result<AddedFolder, CommandError> {
     let Some(path) = pick(&app, "Ordner beobachten") else {
-        return rows(&archive);
+        return Ok(AddedFolder {
+            folders: rows(&archive)?,
+            ask: None,
+        });
     };
+    let (files, readable) = folders::count(&path, true);
+    if files > folders::ASK_ABOVE {
+        if let Ok(mut waiting) = pending.0.lock() {
+            *waiting = Some(path);
+        }
+        return Ok(AddedFolder {
+            folders: rows(&archive)?,
+            ask: Some(FolderCount {
+                files: u32::try_from(files).unwrap_or(u32::MAX),
+                readable: u32::try_from(readable).unwrap_or(u32::MAX),
+            }),
+        });
+    }
+    Ok(AddedFolder {
+        folders: change(&archive, &watcher, |conn, archive_dir| {
+            folders::add(conn, archive_dir, &path, jiff::Timestamp::now()).map(|_| ())
+        })?,
+        ask: None,
+    })
+}
+
+/// "Beobachten": the owner's yes to the large folder counted before.
+#[tauri::command(async)]
+#[specta::specta]
+pub fn add_folder_anyway(
+    archive: State<'_, Arc<Mutex<Opened>>>,
+    watcher: State<'_, Arc<Watcher>>,
+    pending: State<'_, PendingFolder>,
+) -> Result<Vec<FolderRow>, CommandError> {
+    let path = pending
+        .0
+        .lock()
+        .ok()
+        .and_then(|mut waiting| waiting.take())
+        .ok_or_else(CommandError::not_found)?;
     change(&archive, &watcher, |conn, archive_dir| {
         folders::add(conn, archive_dir, &path, jiff::Timestamp::now()).map(|_| ())
     })
+}
+
+/// The files of a folder left out, with their reason (#78).
+#[tauri::command(async)]
+#[specta::specta]
+pub fn folder_left_out(
+    archive: State<'_, Arc<Mutex<Opened>>>,
+    folder: u32,
+) -> Result<Vec<LeftOutRow>, CommandError> {
+    let opened = crate::archive::lock(&archive);
+    let Opened::Ready(ready) = &*opened else {
+        return Err(CommandError::archive_not_ready());
+    };
+    Ok(folders::left_out(ready.connection(), i64::from(folder))
+        .map_err(|_| CommandError::internal())?
+        .into_iter()
+        .map(|(path, reason)| LeftOutRow {
+            name: std::path::Path::new(&path)
+                .file_name()
+                .map_or(path.clone(), |name| name.to_string_lossy().into_owned()),
+            reason,
+        })
+        .collect())
 }
 
 #[tauri::command(async)]

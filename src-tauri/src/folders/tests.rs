@@ -195,3 +195,125 @@ fn a_document_the_owner_deleted_is_not_taken_again_from_a_folder() {
         );
     });
 }
+
+/// #78: a spreadsheet beside a PDF makes no job and is not looked at again; the folder counts both.
+#[test]
+fn a_file_the_archive_does_not_read_makes_no_job_and_is_counted() {
+    let dir = tempfile::tempdir().unwrap();
+    let archive_dir = dir.path().join("archiv");
+    let archive = opened(&archive_dir);
+    let folder = dir.path().join("Gemischt");
+    std::fs::create_dir_all(&folder).unwrap();
+    std::fs::write(folder.join("rechnung.pdf"), testing::pdf(&["Rechnung R-1"])).unwrap();
+    std::fs::write(folder.join("tabelle.xlsx"), b"PK\x03\x04 eine Tabelle").unwrap();
+    std::fs::write(folder.join("notiz.csv"), b"Name;Telefon\nBeispiel;0000\n").unwrap();
+    std::fs::write(folder.join("pdf-ohne-pdf.pdf"), b"kein PDF").unwrap();
+    assert!(readable(&folder.join("rechnung.pdf")));
+    assert!(!readable(&folder.join("tabelle.xlsx")));
+    assert!(
+        !readable(&folder.join("notiz.csv")),
+        "a CSV that is no statement"
+    );
+    assert!(
+        !readable(&folder.join("pdf-ohne-pdf.pdf")),
+        "the bytes tell, not the name"
+    );
+    with(&archive, |conn| {
+        add(conn, &archive_dir, &folder, testing::t0()).unwrap()
+    });
+    let intake = Intake::new(Arc::clone(&archive), Box::new(|| {}));
+    let watcher = Watcher::new(Arc::clone(&archive), Arc::clone(&intake), None, None);
+    watcher.refresh();
+    watcher.tick();
+    std::thread::sleep(SETTLE + Duration::from_millis(300));
+    assert_eq!(watcher.tick(), 1);
+    assert_eq!(jobs(&archive), ["rechnung.pdf"]);
+    let listed = with(&archive, |conn| list(conn).unwrap());
+    let row = listed.iter().find(|one| one.path == folder).unwrap();
+    assert_eq!((row.taken, row.left_out), (1, 3));
+    let out = with(&archive, |conn| left_out(conn, row.id).unwrap());
+    assert_eq!(out.len(), 3);
+    assert!(out.iter().all(|(_, reason)| reason == OTHER_KIND));
+    // Not looked at again at the next start.
+    let again = Watcher::new(Arc::clone(&archive), Arc::clone(&intake), None, None);
+    again.refresh();
+    std::thread::sleep(SETTLE + Duration::from_millis(300));
+    again.tick();
+    assert_eq!(again.tick(), 0);
+    assert_eq!(jobs(&archive).len(), 1);
+}
+
+/// #78: the count before a folder is added, and the bound above which the owner is asked.
+#[test]
+fn a_folder_is_counted_before_it_is_added() {
+    let dir = tempfile::tempdir().unwrap();
+    let folder = dir.path().join("Viel");
+    std::fs::create_dir_all(folder.join("unter")).unwrap();
+    std::fs::write(folder.join("a.pdf"), testing::pdf(&["Rechnung"])).unwrap();
+    std::fs::write(
+        folder.join("unter").join("b.pdf"),
+        testing::pdf(&["Rechnung"]),
+    )
+    .unwrap();
+    std::fs::write(folder.join("c.txt"), b"Text").unwrap();
+    assert_eq!(count(&folder, true), (3, 2));
+    assert_eq!(count(&folder, false), (2, 1));
+    assert_eq!(ASK_ABOVE, 1_000);
+}
+
+/// #78, run on demand (`cargo test --release --lib -- --ignored measure_a_large_folder --nocapture`): 10,000
+/// generated files, 500 of them PDFs, read the first time while another thread asks for the lock as a command would.
+#[test]
+#[ignore = "a measurement, run on demand"]
+fn measure_a_large_folder() {
+    let dir = tempfile::tempdir().unwrap();
+    let archive_dir = dir.path().join("archiv");
+    let archive = opened(&archive_dir);
+    let folder = dir.path().join("Gross");
+    std::fs::create_dir_all(&folder).unwrap();
+    let pdf = testing::pdf(&["Rechnung"]);
+    for at in 0..10_000 {
+        if at % 20 == 0 {
+            let mut bytes = pdf.clone();
+            bytes.extend_from_slice(format!("\n%{at}\n").as_bytes());
+            std::fs::write(folder.join(format!("r{at:05}.pdf")), bytes).unwrap();
+        } else {
+            std::fs::write(folder.join(format!("t{at:05}.txt")), format!("Text {at}")).unwrap();
+        }
+    }
+    with(&archive, |conn| {
+        add(conn, &archive_dir, &folder, testing::t0()).unwrap()
+    });
+    let intake = Intake::new(Arc::clone(&archive), Box::new(|| {}));
+    let watcher = Watcher::new(Arc::clone(&archive), Arc::clone(&intake), None, None);
+    let done = Arc::new(std::sync::atomic::AtomicBool::new(false));
+    let longest = {
+        let archive = Arc::clone(&archive);
+        let done = Arc::clone(&done);
+        std::thread::spawn(move || {
+            let mut longest = Duration::ZERO;
+            while !done.load(std::sync::atomic::Ordering::SeqCst) {
+                let asked = Instant::now();
+                drop(archive.lock().unwrap());
+                longest = longest.max(asked.elapsed());
+                std::thread::sleep(Duration::from_millis(5));
+            }
+            longest
+        })
+    };
+    let started = Instant::now();
+    watcher.refresh();
+    let refreshed = started.elapsed();
+    watcher.tick();
+    std::thread::sleep(SETTLE + Duration::from_millis(300));
+    let ticked = Instant::now();
+    let taken = watcher.tick();
+    let tick = ticked.elapsed();
+    done.store(true, std::sync::atomic::Ordering::SeqCst);
+    let longest = longest.join().unwrap();
+    println!(
+        "refresh {refreshed:?}, tick {tick:?}, taken {taken}, the longest wait for the lock {longest:?}"
+    );
+    assert_eq!(taken, 500);
+    assert!(longest < Duration::from_millis(100), "{longest:?}");
+}

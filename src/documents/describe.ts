@@ -159,6 +159,13 @@ export function filterRows<T extends { name: string; originalName: string; kind:
   );
 }
 
+/** "12 übernommen · 3 ausgelassen" of a watched folder (#78), nothing before its first file. */
+export function folderCounts(folder: { taken: number; leftOut: number }): string {
+  if (folder.taken + folder.leftOut === 0) return "";
+  const taken = `${folder.taken.toLocaleString("de-DE")} übernommen`;
+  return folder.leftOut > 0 ? `${taken} · ${folder.leftOut.toLocaleString("de-DE")} ausgelassen` : taken;
+}
+
 /** The state of an order: "vollständig" with an invoice or when it needs none, else "fehlt" (#46). */
 export function orderState(order: { invoice: number | null; noInvoice: boolean }): { tone: "ok" | "danger"; label: string } {
   return order.invoice !== null || order.noInvoice ? { tone: "ok", label: "vollständig" } : { tone: "danger", label: "fehlt" };
