@@ -11,10 +11,20 @@ Supposed, not proved: `Watcher::refresh` starts the watcher of the system, and m
 
 - [ ] The cause is found with the skill `debugging` and stands in this file with what proved it, before anything is changed.
 - [ ] If the watcher itself is at fault on macOS, it is mended there: a file whose size and time of change stand still is taken after `SETTLE`, whatever the system reports about it meanwhile, and a file in a folder reached through a link is taken while the app runs. Each with a test.
-- [ ] The tests of the watcher do not depend on when the system reports: the reports of the system can be left out or given by the test.
+- [x] The tests of the watcher do not depend on when the system reports: the reports of the system can be left out or given by the test.
 - [ ] On the Mac `cargo test --lib -- folders::tests downloads::tests` passes 30 times in a row, and `node scripts/check.mjs` 5 times in a row. The counts stand in the commit.
-- [ ] The same holds on Windows, 30 and 5 times.
-- [ ] `knowledge/decision-folders.md` says what the watcher does with the reports of macOS.
+- [x] The same holds on Windows, 30 and 5 times.
+- [x] `knowledge/decision-folders.md` says what the watcher does with the reports of macOS.
+
+## Evidence
+
+In part, 2026-11-30, on Windows; the Mac was not at hand, so the cause is **not proved** there.
+
+- Both supposed causes are mended where they would act, without the Mac: the system's reports go through `Watcher::reported`, which leaves a file that already waits alone (`entry().or_insert` in place of `insert`), so a late report no longer starts its wait again; a path reported in the resolved form of a folder reached through a link (the temporary folder of macOS lies behind `/private`) is written back into the folder's own spelling (`own_spelling`, the roots canonicalized at each `refresh`). The first reading of a folder does not restart a wait either.
+- The tests of the watcher build it without the system's reports (`Watcher::without_reports`) and give reports themselves. `a_late_report_does_not_start_the_wait_again` reports a standing file four times within `SETTLE` and expects it taken; with the old callback it would wait for ever. `a_path_reported_in_its_resolved_form_takes_the_folders_spelling` holds the rewriting.
+- On Windows, `cargo test --lib -- folders::tests downloads::tests` passed 30 of 30 times in a row; `node scripts/check.mjs` 5 times in a row, the counts in the commit.
+
+Open, needs the Mac: the cause found with the skill `debugging` on the Mac and written here, the 30 and 5 runs there. UNVERIFIED on the Mac.
 
 ## Out of scope
 

@@ -15,6 +15,10 @@
 - **Deleted stays deleted.** A document the owner deletes leaves its hash in `deleted_sources`, and a watched folder or a mailbox does not bring it back ("Diese Datei hast du aus dem Archiv gelöscht …"). Taking it in by hand still works.
 - A folder that is gone or does not answer is shown under its path ("Der Ordner ist nicht erreichbar."), never a failure of the app. "Öffnen" opens a watched folder in the file manager of the system, by its id, so the window can open no other path.
 
+## The reports of the system (#83)
+
+**Decided:** 2026-11-30. A report of the system only puts a file into the waiting list when it is not there yet; it never starts the wait of a file that already waits, since macOS reports a file written just before the watcher started, late. Whether a file settled is told by its size and time of change at each round of 0.7 s alone. A path reported in the resolved form of a watched folder reached through a link is taken in the folder's own spelling. The tests build the watcher without the system's reports and give them by `Watcher::reported`.
+
 ## What a folder gives (#78)
 
 **Decided:** 2026-11-30 · applies to `folders::readable`, `seen_files.taken` (migration 0030)

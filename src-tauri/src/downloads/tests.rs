@@ -131,7 +131,7 @@ fn a_taken_download_shows_why_with_its_document() {
     file(&downloads, "r.pdf", &bytes);
     file(&downloads, "urlaub.png", testing::PNG);
     let intake = crate::intake::Intake::new(Arc::clone(&archive), Box::new(|| {}));
-    let watcher = crate::folders::Watcher::new(
+    let watcher = crate::folders::Watcher::without_reports(
         Arc::clone(&archive),
         Arc::clone(&intake),
         Some(testing::pdfium()),

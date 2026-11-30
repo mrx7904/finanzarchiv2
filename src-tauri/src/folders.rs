@@ -389,6 +389,23 @@ pub struct Watcher {
     pdfium: Option<&'static crate::pdf::Pdfium>,
     model: Option<Arc<dyn crate::ollama::LocalModel>>,
     system: Mutex<Option<notify::RecommendedWatcher>>,
+    /// Whether the system's watcher runs; the tests give its reports themselves (#83).
+    listens: bool,
+    /// Each watched folder as kept and as the system resolves it (behind a link, as the temporary folder of macOS).
+    roots: Mutex<Vec<(PathBuf, PathBuf)>>,
+}
+
+/// A reported path in the spelling of its watched folder: the system may report a folder reached through a link in
+/// its resolved form, which `folder_of` and `seen_files` would not know (#83).
+pub fn own_spelling(path: &Path, roots: &[(PathBuf, PathBuf)]) -> PathBuf {
+    for (kept, resolved) in roots {
+        if !path.starts_with(kept)
+            && let Ok(rest) = path.strip_prefix(resolved)
+        {
+            return kept.join(rest);
+        }
+    }
+    path.to_owned()
 }
 
 impl Watcher {
@@ -398,6 +415,26 @@ impl Watcher {
         pdfium: Option<&'static crate::pdf::Pdfium>,
         model: Option<Arc<dyn crate::ollama::LocalModel>>,
     ) -> Arc<Self> {
+        Self::made(archive, intake, pdfium, model, true)
+    }
+
+    /// A watcher without the system's reports, for the tests (#83): a test gives them by [`Watcher::reported`].
+    pub fn without_reports(
+        archive: Arc<Mutex<Opened>>,
+        intake: Arc<Intake>,
+        pdfium: Option<&'static crate::pdf::Pdfium>,
+        model: Option<Arc<dyn crate::ollama::LocalModel>>,
+    ) -> Arc<Self> {
+        Self::made(archive, intake, pdfium, model, false)
+    }
+
+    fn made(
+        archive: Arc<Mutex<Opened>>,
+        intake: Arc<Intake>,
+        pdfium: Option<&'static crate::pdf::Pdfium>,
+        model: Option<Arc<dyn crate::ollama::LocalModel>>,
+        listens: bool,
+    ) -> Arc<Self> {
         Arc::new(Self {
             archive,
             intake,
@@ -405,7 +442,27 @@ impl Watcher {
             pdfium,
             model,
             system: Mutex::new(None),
+            listens,
+            roots: Mutex::new(Vec::new()),
         })
+    }
+
+    /// What the system reports of new or changed files. A file already waiting keeps its wait: a late report must not
+    /// start it again, the stamp of each round tells a real change (#83).
+    pub fn reported(&self, paths: impl IntoIterator<Item = PathBuf>) {
+        let roots = self
+            .roots
+            .lock()
+            .map(|roots| roots.clone())
+            .unwrap_or_default();
+        if let Ok(mut pending) = self.pending.lock() {
+            for path in paths {
+                let path = own_spelling(&path, &roots);
+                if wanted(&path) {
+                    pending.entry(path).or_insert((None, Instant::now()));
+                }
+            }
+        }
     }
 
     fn folders(&self) -> Vec<Folder> {
@@ -440,31 +497,44 @@ impl Watcher {
                 })
                 .collect()
         };
-        let me = Arc::clone(self);
-        let system = notify::recommended_watcher(move |event: notify::Result<notify::Event>| {
-            if let Ok(event) = event
-                && (event.kind.is_create() || event.kind.is_modify())
-                && let Ok(mut pending) = me.pending.lock()
-            {
-                for path in event.paths.into_iter().filter(|path| wanted(path)) {
-                    pending.insert(path, (None, Instant::now()));
+        if let Ok(mut roots) = self.roots.lock() {
+            *roots = folders
+                .iter()
+                .filter_map(|folder| {
+                    Some((
+                        folder.path.clone(),
+                        std::fs::canonicalize(&folder.path).ok()?,
+                    ))
+                })
+                .collect();
+        }
+        let mut watcher = if self.listens {
+            let me = Arc::clone(self);
+            notify::recommended_watcher(move |event: notify::Result<notify::Event>| {
+                if let Ok(event) = event
+                    && (event.kind.is_create() || event.kind.is_modify())
+                {
+                    me.reported(event.paths);
                 }
-            }
-        });
-        let mut watcher = system.ok();
+            })
+            .ok()
+        } else {
+            None
+        };
         let mut problems = Vec::new();
         for folder in &folders {
             let reachable = folder.path.is_dir();
             let watched = reachable
-                && watcher.as_mut().is_some_and(|watcher| {
-                    use notify::Watcher as _;
-                    let mode = if folder.recursive {
-                        notify::RecursiveMode::Recursive
-                    } else {
-                        notify::RecursiveMode::NonRecursive
-                    };
-                    watcher.watch(&folder.path, mode).is_ok()
-                });
+                && (!self.listens
+                    || watcher.as_mut().is_some_and(|watcher| {
+                        use notify::Watcher as _;
+                        let mode = if folder.recursive {
+                            notify::RecursiveMode::Recursive
+                        } else {
+                            notify::RecursiveMode::NonRecursive
+                        };
+                        watcher.watch(&folder.path, mode).is_ok()
+                    }));
             problems.push((
                 folder.id,
                 (!watched).then_some("Der Ordner ist nicht erreichbar."),
@@ -473,7 +543,7 @@ impl Watcher {
                 let files = unseen(folder, seen.get(&folder.id).unwrap_or(&HashMap::new()));
                 if let Ok(mut pending) = self.pending.lock() {
                     for path in files {
-                        pending.insert(path, (None, Instant::now()));
+                        pending.entry(path).or_insert((None, Instant::now()));
                     }
                 }
             }

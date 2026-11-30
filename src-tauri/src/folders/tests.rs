@@ -123,7 +123,7 @@ fn a_new_file_is_taken_once_its_size_stood_still_and_never_again() {
         add(conn, &archive_dir, &folder, testing::t0()).unwrap()
     });
     let intake = Intake::new(Arc::clone(&archive), Box::new(|| {}));
-    let watcher = Watcher::new(Arc::clone(&archive), Arc::clone(&intake), None, None);
+    let watcher = Watcher::without_reports(Arc::clone(&archive), Arc::clone(&intake), None, None);
     watcher.refresh();
     assert_eq!(watcher.tick(), 0, "the first look only notes its size");
     std::thread::sleep(SETTLE + Duration::from_millis(300));
@@ -131,7 +131,7 @@ fn a_new_file_is_taken_once_its_size_stood_still_and_never_again() {
     assert_eq!(jobs(&archive), ["alt.pdf"]);
 
     // The app starts again: the folder is read again, the file is known.
-    let again = Watcher::new(Arc::clone(&archive), Arc::clone(&intake), None, None);
+    let again = Watcher::without_reports(Arc::clone(&archive), Arc::clone(&intake), None, None);
     again.refresh();
     assert_eq!(
         again.tick(),
@@ -222,7 +222,7 @@ fn a_file_the_archive_does_not_read_makes_no_job_and_is_counted() {
         add(conn, &archive_dir, &folder, testing::t0()).unwrap()
     });
     let intake = Intake::new(Arc::clone(&archive), Box::new(|| {}));
-    let watcher = Watcher::new(Arc::clone(&archive), Arc::clone(&intake), None, None);
+    let watcher = Watcher::without_reports(Arc::clone(&archive), Arc::clone(&intake), None, None);
     watcher.refresh();
     watcher.tick();
     std::thread::sleep(SETTLE + Duration::from_millis(300));
@@ -235,7 +235,7 @@ fn a_file_the_archive_does_not_read_makes_no_job_and_is_counted() {
     assert_eq!(out.len(), 3);
     assert!(out.iter().all(|(_, reason)| reason == OTHER_KIND));
     // Not looked at again at the next start.
-    let again = Watcher::new(Arc::clone(&archive), Arc::clone(&intake), None, None);
+    let again = Watcher::without_reports(Arc::clone(&archive), Arc::clone(&intake), None, None);
     again.refresh();
     std::thread::sleep(SETTLE + Duration::from_millis(300));
     again.tick();
@@ -285,7 +285,7 @@ fn measure_a_large_folder() {
         add(conn, &archive_dir, &folder, testing::t0()).unwrap()
     });
     let intake = Intake::new(Arc::clone(&archive), Box::new(|| {}));
-    let watcher = Watcher::new(Arc::clone(&archive), Arc::clone(&intake), None, None);
+    let watcher = Watcher::without_reports(Arc::clone(&archive), Arc::clone(&intake), None, None);
     let done = Arc::new(std::sync::atomic::AtomicBool::new(false));
     let longest = {
         let archive = Arc::clone(&archive);
@@ -316,4 +316,57 @@ fn measure_a_large_folder() {
     );
     assert_eq!(taken, 500);
     assert!(longest < Duration::from_millis(100), "{longest:?}");
+}
+
+/// #83: a report of the system that comes late, while the file already waits, does not start its wait again; the file
+/// is taken after `SETTLE` as long as its size and time stand still.
+#[test]
+fn a_late_report_does_not_start_the_wait_again() {
+    let dir = tempfile::tempdir().unwrap();
+    let archive_dir = dir.path().join("archiv");
+    let archive = opened(&archive_dir);
+    let folder = dir.path().join("Eingang");
+    std::fs::create_dir_all(&folder).unwrap();
+    with(&archive, |conn| {
+        add(conn, &archive_dir, &folder, testing::t0()).unwrap()
+    });
+    let intake = Intake::new(Arc::clone(&archive), Box::new(|| {}));
+    let watcher = Watcher::without_reports(Arc::clone(&archive), Arc::clone(&intake), None, None);
+    watcher.refresh();
+    let file = folder.join("neu.pdf");
+    std::fs::write(&file, testing::pdf(&["Rechnung R-2"])).unwrap();
+    watcher.reported([file.clone()]);
+    assert_eq!(watcher.tick(), 0, "the first look notes its size");
+    // The system reports the same file again and again while it stands still.
+    for _ in 0..4 {
+        std::thread::sleep(SETTLE / 4 + Duration::from_millis(100));
+        watcher.reported([file.clone()]);
+        watcher.tick();
+    }
+    assert_eq!(
+        jobs(&archive),
+        ["neu.pdf"],
+        "taken once its size stood still for SETTLE"
+    );
+}
+
+/// #83: a folder reached through a link may be reported in its resolved form; the path is taken in the folder's own
+/// spelling, so `folder_of` and `seen_files` know it.
+#[test]
+fn a_path_reported_in_its_resolved_form_takes_the_folders_spelling() {
+    let kept = PathBuf::from("/var/folders/ab/T/eingang");
+    let resolved = PathBuf::from("/private/var/folders/ab/T/eingang");
+    let roots = vec![(kept.clone(), resolved.clone())];
+    assert_eq!(
+        own_spelling(&resolved.join("unter").join("r.pdf"), &roots),
+        kept.join("unter").join("r.pdf")
+    );
+    assert_eq!(
+        own_spelling(&kept.join("r.pdf"), &roots),
+        kept.join("r.pdf")
+    );
+    assert_eq!(
+        own_spelling(Path::new("/anderswo/r.pdf"), &roots),
+        PathBuf::from("/anderswo/r.pdf")
+    );
 }
