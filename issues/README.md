@@ -141,7 +141,7 @@ Faults and gaps found when 0.7.0 was read against the requirements, the concept 
 | [#63](063-open-invoices-and-missing-documents.md) | Invoices open and paid, bookings without a document | FA-63 | #24, #46, #48 | built, the owner checks a sample of 10 |
 | [#64](064-filters-of-bookings.md) | The filters of "Umsätze": a month, a range, the direction, an amount | FA-64 | #48 | built, the owner looks |
 | [#65](065-evaluations-complete.md) | "Auswertungen" shows what the core already knows | FA-65 | #38, #39 | built, the owner looks |
-| [#66](066-parties-in-settings.md) | Parties in the window | FA-66 | #25, #49 | open |
+| [#66](066-parties-in-settings.md) | Parties in the window | FA-66 | #25, #49 | built, the owner looks |
 | [#67](067-model-and-trash.md) | The model, its setup and the Papierkorb in Einstellungen | FA-67 | #49 | open |
 | [#68](068-bookings-by-hand.md) | Accounts without statements, and the opening balance | FA-68 | #48 | open, needs the owner's word |
 | [#69](069-export.md) | Taking a list and the documents of a tax year out of the archive | FA-69 | #41, #46, #64 | open |

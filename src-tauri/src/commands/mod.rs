@@ -11,6 +11,7 @@ pub mod hints;
 pub mod mail;
 pub mod money;
 pub mod names;
+pub mod parties;
 pub mod recurring;
 pub mod review;
 pub mod salary;
@@ -243,6 +244,13 @@ pub fn builder() -> tauri_specta::Builder<tauri::Wry> {
             money::rename_category,
             money::remove_category,
             money::choose_category,
+            parties::list_parties,
+            parties::party_spellings,
+            parties::rename_party,
+            parties::set_party_category,
+            parties::merge_parties,
+            parties::split_spelling,
+            parties::undo_party_change,
             money::undo_link,
             money::undo_move,
             folders::list_folders,

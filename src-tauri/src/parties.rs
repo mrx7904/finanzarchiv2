@@ -494,5 +494,7 @@ pub fn undo(conn: &Connection, correction: i64, now: Timestamp) -> rusqlite::Res
     Ok(true)
 }
 
+pub mod overview;
+
 #[cfg(test)]
 mod tests;

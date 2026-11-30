@@ -14,6 +14,8 @@
 - **A booking takes the category of its party** unless the owner gave the booking its own (`category_of`). "Für alle von …" sets the party's category and lets the booking follow it. Each choice is a row of `corrections`, the record the rule reads.
 - **Merging and splitting.** Merging moves the spellings, bookings and documents of one party to another. Splitting gives a spelling its own party with the bookings of that spelling. Each is a correction with what it moved, and `undo` moves it back.
 
+- **In the window** (#66): the page "Partner" of Einstellungen lists every party that holds a spelling, a booking or a document (`parties::overview::list`), so a party a join emptied is gone. "Zusammenführen …" keeps the chosen party, its name and its category; the other goes into it. "Abtrennen" and "Rückgängig" are `split` and `undo`. "Umbenennen …" sets the name only, a spelling read later joins by its alias and leaves the name. A category set there is the owner's (`category_by = 'owner'`) and a correction.
+
 ## Measured on 2026-11-26
 
 The owner's archive (a copy, migrated and read again, counts only):
