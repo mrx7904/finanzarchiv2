@@ -137,7 +137,7 @@ Faults and gaps found when 0.7.0 was read against the requirements, the concept 
 | [#59](059-failures-show.md) | Failures show, and an answer that is overtaken does not count | FA-59 | #46, #48 | built, the owner looks |
 | [#60](060-window-stays-fluid.md) | The window stays fluid while the archive works | FA-60 | #55 | in part: the start time and the import on the owner's archive open |
 | [#61](061-correcting-at-the-document.md) | Correcting a value and the kind at the document | FA-61 | #46, #47 | built, the owner looks |
-| [#62](062-finding-documents.md) | Finding a document by what stands in it | FA-62 | #46 | in part: from and to and the quick search by text open |
+| [#62](062-finding-documents.md) | Finding a document by what stands in it | FA-62 | #46 | in part: from and to open |
 | [#63](063-open-invoices-and-missing-documents.md) | Invoices open and paid, bookings without a document | FA-63 | #24, #46, #48 | built, the owner checks a sample of 10 |
 | [#64](064-filters-of-bookings.md) | The filters of "Umsätze": a month, a range, the direction, an amount | FA-64 | #48 | built, the owner looks |
 | [#65](065-evaluations-complete.md) | "Auswertungen" shows what the core already knows | FA-65 | #38, #39 | built, the owner looks |
@@ -168,7 +168,7 @@ Faults and gaps found when 0.7.0 was built, started and read on the Mac, against
 | [#77](077-archive-whole-at-the-end.md) | The archive file is whole when the app ends | FA-77 | none | built, the end in the installed app to be seen, UNVERIFIED on the Mac |
 | [#78](078-folders-take-what-the-archive-reads.md) | A watched folder gives only what the archive reads | FA-78 | #27 | built, the cloud placeholder UNVERIFIED on the Mac |
 | [#79](079-permissions-of-macos.md) | The permissions of macOS, and a signature that stays | FA-79 | #08 | open, needs the owner's word |
-| [#80](080-quick-search-asks-the-core.md) | The quick search asks the core | FA-80 | #58, #62 | open |
+| [#80](080-quick-search-asks-the-core.md) | The quick search asks the core | FA-80 | #58, #62 | built, the owner looks |
 | [#81](081-readme-says-what-the-app-can.md) | The README says what the app can do | FA-81 | none | done |
 | [#82](082-mac-release-reads-pdfs.md) | The release of the Mac reads PDFs | FA-82 | #06, #08 | open |
 | [#83](083-check-holds-on-the-mac.md) | The check holds on the Mac | FA-83 | #27 | open |

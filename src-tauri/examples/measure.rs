@@ -2254,6 +2254,20 @@ fn measure_commands(database: &Path, files: Option<&Path>, count: usize, out: &P
             }),
         );
     }
+    // The quick search of #80, after the folded texts are kept once on the writing connection of the copy.
+    if let finanzarchiv2_lib::archive::Opened::Ready(ready) = &opened {
+        let _ = finanzarchiv2_lib::search::quick::fill(ready.connection());
+    }
+    for (query, name) in [
+        ("Rechnung", "quick_search Rechnung"),
+        ("34,12", "quick_search 34,12"),
+        ("xyz-nichts", "quick_search xyz-nichts"),
+    ] {
+        times.insert(
+            name,
+            time(&|| finanzarchiv2_lib::search::quick::search(&reader, query).is_ok()),
+        );
+    }
     for (name, ms) in &times {
         println!("  {name}: {ms:.1} ms");
     }

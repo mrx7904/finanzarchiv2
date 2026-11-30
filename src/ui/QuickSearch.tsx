@@ -5,14 +5,15 @@
 // follow Beautiful UI "Search List" (github.com/slev12397/beautiful-ui, MIT, Copyright (c) 2026 Shane Levine). The
 // keys are drawn after the idea of "Kbd" by shadcn on 21st.dev (licence listed as unknown there, so nothing copied).
 import { Command } from "cmdk";
-import { useEffect, useId, useRef, type ReactNode } from "react";
+import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { Icon, type IconName } from "./icons";
 import { cn } from "./motion";
 import { matchScore } from "./search";
 import { isKey } from "../keys";
 
 /** `keywords` are words the entry is found by without showing them, such as the owner's words for a page of Einstellungen. */
-export type SearchEntry = { id: string; group: string; label: string; detail?: string; keywords?: string[]; icon: IconName; onSelect: () => void };
+/** `found`: the core found it for the text typed (#80), so the filter of the field lets it through whatever matched. */
+export type SearchEntry = { id: string; group: string; label: string; detail?: string; keywords?: string[]; found?: boolean; icon: IconName; onSelect: () => void };
 
 export function Kbd({ children }: { children: ReactNode }) {
   return (
@@ -38,9 +39,21 @@ export function useQuickSearchKey(open: () => void) {
 
 export const isMac = typeof navigator !== "undefined" && /Mac/.test(navigator.platform);
 
-type QuickSearchProps = { open: boolean; onClose: () => void; entries: SearchEntry[] };
+type QuickSearchProps = {
+  open: boolean;
+  onClose: () => void;
+  entries: SearchEntry[];
+  /** The text as typed, for the core to answer (#80). */
+  onQuery?: (text: string) => void;
+  /** Why the core gave no answer. */
+  failure?: string | null;
+};
 
-export function QuickSearch({ open, onClose, entries }: QuickSearchProps) {
+export function QuickSearch({ open, onClose, entries, onQuery, failure = null }: QuickSearchProps) {
+  const [query, setQuery] = useState("");
+  useEffect(() => {
+    if (!open) setQuery("");
+  }, [open]);
   const ref = useRef<HTMLDialogElement>(null);
   const labelId = useId();
   const groups = [...new Set(entries.map((entry) => entry.group))];
@@ -76,9 +89,17 @@ export function QuickSearch({ open, onClose, entries }: QuickSearchProps) {
           </span>
           <div className="flex h-12 items-center gap-2.5 border-b border-line px-4">
             <Icon name="search" size={16} className="shrink-0 text-fg-muted" />
-            <Command.Input placeholder="Suchen nach Dokumenten, Absendern, Ansichten" className="min-w-0 flex-1 bg-transparent text-heading text-fg outline-none placeholder:text-fg-muted" />
+            <Command.Input
+              value={query}
+              onValueChange={(text) => {
+                setQuery(text);
+                onQuery?.(text);
+              }}
+              placeholder="Suchen nach Dokumenten, Partnern, Buchungen, Ansichten"
+              className="min-w-0 flex-1 bg-transparent text-heading text-fg outline-none placeholder:text-fg-muted" />
             <Kbd>Esc</Kbd>
           </div>
+          {failure && <p className="px-4 pt-2 text-small text-danger">{failure}</p>}
           <Command.List className="max-h-[min(60vh,26rem)] overflow-y-auto p-1.5">
             <Command.Empty className="flex flex-col items-center gap-1 px-4 py-10 text-center">
               <span className="mb-1.5 flex size-8 items-center justify-center rounded-control bg-canvas text-fg-muted shadow-panel">
@@ -99,7 +120,7 @@ export function QuickSearch({ open, onClose, entries }: QuickSearchProps) {
                     <Command.Item
                       key={entry.id}
                       value={entry.id}
-                      keywords={[entry.label, ...(entry.detail ? [entry.detail] : []), ...(entry.keywords ?? [])]}
+                      keywords={entry.found ? [query] : [entry.label, ...(entry.detail ? [entry.detail] : []), ...(entry.keywords ?? [])]}
                       onSelect={() => {
                         onClose();
                         entry.onSelect();

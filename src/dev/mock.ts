@@ -60,6 +60,17 @@ const answers: Record<string, (args: Args) => unknown> = {
       : [{ document: 2, key: "check:agree", name: "Quittung Beispiel Markt 2026-03-11", text: "Ist das Brutto 34,12 €?", page: 1, pages: 2, readings: [{ reader: "Code", printed: "34,12", shown: "34,12 €", page: 1, mark: [0.08, 0.46, 0.5, 0.03] }, { reader: "Modell", printed: "34,21", shown: "34,21 €", page: 2, mark: [0.08, 0.2, 0.5, 0.03] }] }],
   intake_overview: () => ({ paused: false, open: 2, running: [{ id: 9, name: "Rechnung_Nov.pdf", stage: "text", error: null }, { id: 10, name: "Scan_0032.pdf", stage: "queued", error: null }], failed: [], addedToday: 3 }),
   list_documents: () => documents,
+  quick_search: (args) => {
+    const text = String(args?.text ?? "").toLowerCase();
+    const hit = (value: string) => value.toLowerCase().includes(text);
+    const parties = [...new Set(bookings.map((row) => row.party))].filter(hit);
+    return {
+      documents: documents.filter((row) => hit(row.name)).slice(0, 20).map((row) => ({ id: row.id, name: row.name, detail: null })),
+      accounts: hit("Girokonto") ? [{ id: 1, name: "Girokonto", detail: "DE89370400440532013000" }] : [],
+      parties: parties.slice(0, 20).map((name, at) => ({ id: at + 1, name, detail: `${bookings.filter((row) => row.party === name).length} Buchungen` })),
+      bookings: bookings.filter((row) => hit(`${row.party} ${row.purpose} ${row.amount}`)).slice(0, 20).map((row) => ({ id: row.id, name: row.party, detail: `${row.day.split("-").reverse().join(".")} · ${row.incoming ? "+" : "-"}${row.amount}` })),
+    };
+  },
   overdue_invoices: () => documents.filter((row) => row.payment === "overdue").length,
   set_needs_no_document: (args) => answers.booking_detail?.(args),
   reveal_log: () => null,

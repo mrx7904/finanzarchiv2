@@ -26,6 +26,11 @@ export const commands = {
 	/**  The search of Dokumente: by name, sender, number, amount and the text of the pages. */
 	searchDocuments: (text: string, options?: InvokeOptions) => typedError<SearchHit_Serialize[], CommandError>(__TAURI_INVOKE("search_documents", { text }, options)),
 	/**
+	 *  The quick search asks the core (#80): the folded text of new bookings is kept first on the writing connection, then
+	 *  the search runs on the reading one.
+	 */
+	quickSearch: (text: string, options?: InvokeOptions) => typedError<QuickHits_Serialize, CommandError>(__TAURI_INVOKE("quick_search", { text }, options)),
+	/**
 	 *  A page of a document as an image for the window: the path of the cached PNG for the asset protocol, or a data URL
 	 *  when the cache could not be written. The width is rounded up to one of `previews::WIDTHS` (160 to 2560 px).
 	 */
@@ -1302,6 +1307,42 @@ export type Placeholder = {
 /**  How many files an import put into the queue. */
 export type Queued = {
 	files: number,
+};
+
+/**  A hit of the quick search (#80): what it is called, one line beside it, and its number. */
+export type QuickHit = QuickHit_Serialize | QuickHit_Deserialize;
+
+/**  A hit of the quick search (#80): what it is called, one line beside it, and its number. */
+export type QuickHit_Deserialize = {
+	id: number,
+	name: string,
+	detail?: string | null,
+};
+
+/**  A hit of the quick search (#80): what it is called, one line beside it, and its number. */
+export type QuickHit_Serialize = {
+	id: number,
+	name: string,
+	detail: string | null,
+};
+
+/**  The hits of the quick search, at most 20 per group. */
+export type QuickHits = QuickHits_Serialize | QuickHits_Deserialize;
+
+/**  The hits of the quick search, at most 20 per group. */
+export type QuickHits_Deserialize = {
+	documents: QuickHit_Deserialize[],
+	accounts: QuickHit_Deserialize[],
+	parties: QuickHit_Deserialize[],
+	bookings: QuickHit_Deserialize[],
+};
+
+/**  The hits of the quick search, at most 20 per group. */
+export type QuickHits_Serialize = {
+	documents: QuickHit_Serialize[],
+	accounts: QuickHit_Serialize[],
+	parties: QuickHit_Serialize[],
+	bookings: QuickHit_Serialize[],
 };
 
 /**  One payment of a recurring payment, for its history. */

@@ -1,7 +1,7 @@
-import { lazy, Suspense, useCallback, useEffect, useReducer, useState } from "react";
+import { lazy, Suspense, useCallback, useEffect, useReducer, useRef, useState } from "react";
 import { KEYS, isKey, keyLabel } from "./keys";
 import { type LoadedStatus, describeLoaded } from "./archive-status";
-import { type DocumentRow_Serialize as DocumentRow, commands } from "./bindings";
+import { type QuickHits, commands } from "./bindings";
 import { DropMark, useDrop } from "./intake/DropMark";
 import { Documents } from "./documents/Documents";
 import { Evaluations } from "./evaluations/Evaluations";
@@ -52,7 +52,8 @@ const groups: { id: ViewId; label: string; icon: IconName }[][] = [
 ];
 
 /** What the quick search finds beside the views: documents, accounts, parties and bookings, loaded when it opens. */
-type Findings = { documents: DocumentRow[]; accounts: { id: number; name: string }[]; parties: string[]; bookings: { id: number; party: string; detail: string }[] };
+/** What the core found for the text typed into the quick search (#80), at most 20 per group. */
+type Findings = QuickHits;
 
 // The frame of the views (#44, knowledge/decision-views.md): the sidebar of the views, one navigation state with the
 // way back of jumps, the intake at the foot, the quick search from everywhere. Its top bar is the title bar of the
@@ -136,9 +137,31 @@ export function App() {
     return () => window.removeEventListener("keydown", onKey);
   }, [back]);
 
+  // Nothing of the archive is loaded when the search opens; the core answers the text 150 ms after the last key, and an
+  // answer to an older text is thrown away (#80).
+  const asked = useRef(0);
+  const queryTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const [searchFailure, setSearchFailure] = useState<string | null>(null);
+  const ask = useCallback((text: string) => {
+    if (queryTimer.current !== null) clearTimeout(queryTimer.current);
+    const mine = ++asked.current;
+    if (text.trim() === "") {
+      setFindings(null);
+      return;
+    }
+    queryTimer.current = setTimeout(() => {
+      void commands.quickSearch(text).then((result) => {
+        if (mine !== asked.current) return;
+        if (result.status === "ok") {
+          setFindings(result.data);
+          setSearchFailure(null);
+        } else setSearchFailure(result.error.message);
+      });
+    }, 150);
+  }, []);
   const openSearch = useCallback(() => {
+    setFindings(null);
     setSearching(true);
-    void loadFindings().then(setFindings);
   }, []);
   useQuickSearchKey(openSearch);
 
@@ -166,7 +189,7 @@ export function App() {
     if (nav.view === "evaluations") dispatch({ type: "set", spot: { view: "evaluations", place: { ...nav.places.evaluations, page } } });
     else dispatch({ type: "jump", to: { view: "evaluations", place: { ...nav.places.evaluations, page } } });
   };
-  const entries: SearchEntry[] = searchEntries({ findings, go: (view) => dispatch({ type: "go", view }), openDocument, openBookings: (bookingsOf, text) => dispatch({ type: "jump", to: { view: "accounts", place: { bookingsOf, text } } }), openBooking, openSettings, openEvaluations, back: nav.back.length > 0 ? back : null });
+  const entries: SearchEntry[] = searchEntries({ findings, go: (view) => dispatch({ type: "go", view }), openDocument, openBookings: (bookingsOf, text) => dispatch({ type: "jump", to: { view: "accounts", place: { bookingsOf, text } } }), openParty: (party, name) => dispatch({ type: "jump", to: { view: "accounts", place: { bookingsOf: null, text: "", filter: { party, label: name } } } }), openBooking, openSettings, openEvaluations, back: nav.back.length > 0 ? back : null });
   const settingsLabel = settingsPages.find((entry) => entry.id === nav.places.settings.page)?.label ?? "";
 
   return (
@@ -335,30 +358,10 @@ export function App() {
           </>
         )}
       </AppShell>
-      <QuickSearch open={searching} onClose={() => setSearching(false)} entries={entries} />
+      <QuickSearch open={searching} onClose={() => setSearching(false)} entries={entries} onQuery={ask} failure={searchFailure} />
       <DropMark over={drop.over} taken={drop.taken} />
     </>
   );
-}
-
-async function loadFindings(): Promise<Findings> {
-  // failure: the quick search finds in what did load, a source that failed adds nothing.
-  const [documents, accounts, bookings] = await Promise.all([
-    commands.listDocuments(),
-    commands.listAccounts(),
-    commands.listBookings({ account: null, offset: 0, limit: 2000 }),
-  ]);
-  const rows = bookings.status === "ok" ? bookings.data.rows : [];
-  return {
-    documents: documents.status === "ok" ? documents.data : [],
-    accounts: accounts.status === "ok" ? accounts.data.map((account) => ({ id: account.id, name: account.name })) : [],
-    parties: [...new Set(rows.map((row) => row.party).filter((party): party is string => Boolean(party)))].sort((a, b) => a.localeCompare(b, "de")),
-    bookings: rows.slice(0, 500).map((row) => ({
-      id: row.id,
-      party: row.party ?? row.otherSide ?? row.purpose,
-      detail: `${row.day.split("-").reverse().join(".")} · ${row.incoming ? "+" : ""}${row.amount}`,
-    })),
-  };
 }
 
 type SearchContext = {
@@ -367,6 +370,8 @@ type SearchContext = {
   openDocument: (document: number) => void;
   openBookings: (bookingsOf: { id: number; name: string } | null, text: string) => void;
   openBooking: (booking: number) => void;
+  /** The bookings of a party, all of them (#80). */
+  openParty?: (party: number, name: string) => void;
   openSettings: (page: SettingsPageId) => void;
   /** A page under Auswertungen (#65). */
   openEvaluations?: (page: EvaluationsPage) => void;
@@ -377,7 +382,7 @@ type SearchContext = {
 const EVALUATION_PAGES: Record<EvaluationsPage, string> = { gehalt: "Gehalt", spartipps: "Spartipps" };
 
 /** What the quick search finds and runs (rule 22): the views, the actions, and what the archive holds. */
-export function searchEntries({ findings, go, openDocument, openBookings, openBooking, openSettings, openEvaluations, back }: SearchContext): SearchEntry[] {
+export function searchEntries({ findings, go, openDocument, openBookings, openBooking, openParty, openSettings, openEvaluations, back }: SearchContext): SearchEntry[] {
   const entries: SearchEntry[] = groups.flat().map((view) => ({ id: `view:${view.id}`, group: "Ansichten", label: view.label, icon: view.icon, onSelect: () => go(view.id) }));
   entries.push({ id: "view:settings", group: "Ansichten", label: "Einstellungen", icon: "gear", onSelect: () => go("settings") });
   for (const page of settingsPages) {
@@ -392,18 +397,18 @@ export function searchEntries({ findings, go, openDocument, openBookings, openBo
   entries.push({ id: "action:pause", group: "Aktionen", label: "Eingang pausieren oder fortsetzen", icon: "inbox", onSelect: () => void togglePause() });
   if (Showcase) entries.push({ id: "action:showcase", group: "Aktionen", label: "Gestaltung ansehen", icon: "more", onSelect: () => (window.location.hash = "gestaltung") });
   if (!findings) return entries;
+  // Found by the core: each passes the filter of the field (`found`), whatever matched in the core (#80).
   for (const document of findings.documents) {
-    // A document is found by its sender and its number too (#62).
-    entries.push({ id: `document:${document.id}`, group: "Dokumente", label: document.name, detail: document.originalName, keywords: [document.sender, document.number].filter((word): word is string => Boolean(word)), icon: "document", onSelect: () => openDocument(document.id) });
+    entries.push({ id: `document:${document.id}`, group: "Dokumente", label: document.name, detail: document.detail ?? undefined, found: true, icon: "document", onSelect: () => openDocument(document.id) });
   }
   for (const account of findings.accounts) {
-    entries.push({ id: `account:${account.id}`, group: "Konten", label: account.name, icon: "card", onSelect: () => openBookings(account, "") });
+    entries.push({ id: `account:${account.id}`, group: "Konten", label: account.name, found: true, icon: "card", onSelect: () => openBookings({ id: account.id, name: account.name }, "") });
   }
   for (const party of findings.parties) {
-    entries.push({ id: `party:${party}`, group: "Partner", label: party, icon: "receipt", onSelect: () => openBookings(null, party) });
+    entries.push({ id: `party:${party.id}`, group: "Partner", label: party.name, detail: party.detail ?? undefined, found: true, icon: "receipt", onSelect: () => (openParty ? openParty(party.id, party.name) : openBookings(null, party.name)) });
   }
   for (const booking of findings.bookings) {
-    entries.push({ id: `booking:${booking.id}`, group: "Buchungen", label: booking.party, detail: booking.detail, icon: "card", onSelect: () => openBooking(booking.id) });
+    entries.push({ id: `booking:${booking.id}`, group: "Buchungen", label: booking.name, detail: booking.detail ?? undefined, found: true, icon: "card", onSelect: () => openBooking(booking.id) });
   }
   return entries;
 }
