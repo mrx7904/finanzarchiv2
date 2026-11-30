@@ -8,9 +8,9 @@ As of 0.7.0 the search of Dokumente and the quick search look at the name and th
 ## Done when
 
 - [x] The search of Dokumente finds by the text of the pages, the sender, the invoice number, the order number and the amount as the owner types it ("119", "119,00"). The core searches, the window only shows.
-- [ ] To decide and record in `knowledge/decision-archive-file.md` before the work: FTS5 of the bundled SQLite or a plain query, measured on the owner's archive. To verify: FTS5 is compiled into `rusqlite` with the feature `bundled` (the documentation of `rusqlite` on the day of the work).
+- [x] To decide and record in `knowledge/decision-archive-file.md` before the work: FTS5 of the bundled SQLite or a plain query, measured on the owner's archive. To verify: FTS5 is compiled into `rusqlite` with the feature `bundled` (the documentation of `rusqlite` on the day of the work).
 - [x] A row found by its text shows the line that matched under its name, with the word marked. Opening it turns to the page of the match.
-- [ ] A filter "Zeitraum" (year, month, from and to) by the date of the document, with the day it came as the fallback.
+- [x] A filter "Zeitraum" (year, month, from and to) by the date of the document, with the day it came as the fallback.
 - [x] The list sorts by "Neueste zuerst", "Datum des Dokuments", "Name" and "Betrag". The choice is kept as the widths are (#53).
 - [x] The filter "Art" lists every kind the archive holds, "Art offen" included.
 - [x] The quick search finds documents by sender and number too, at most 20 hits of the text search. (#80, 2026-11-30: `quick_search` passes on `search::documents` with its limit of 20.)
@@ -22,7 +22,7 @@ As of 0.7.0 the search of Dokumente and the quick search look at the name and th
 - FTS5 decided and recorded in `decision-archive-file.md`, its presence in the bundled SQLite read in `libsqlite3-sys` 0.40.0. Migration 28 with its triggers. `search::tests`: a hit by a word of a page with its page and line, by the invoice number, by the sender, by the amount typed as "119" and "119,00 €", umlauts folded both ways ("muller", "brotchen"), "Musterstraße", no hit, and a deleted line leaves the index.
 - The window: `search_documents` on the reading connection, 200 ms after the last key; a row found by its text shows its line with the words marked, and the page view opens on the page of the match. "Zeitraum" by year and month of the date of the document, else the day it came; "Reihenfolge" kept as the widths are; "Art" from the kinds the archive holds. `describe.test.ts` (4 new). The quick search finds a document by its sender and its number (`frame.test.tsx`).
 - Seen on 2026-11-29 in the browser with the stand-in: "gitarre" left the one invoice with "Pos. 1 Gitarrensaiten" and "Gitarre" marked.
-- Open: "Zeitraum" from a day to a day (only years and months), the text hits in the quick search (it asks the core with #80), Measured on 2026-11-29 on a copy of the owner's archive (407 documents, 35,152 lines), read only, the copy deleted afterwards: "Rechnung" 1.7 ms, "Rechnung 2025" 0.6 ms, "100" 1.1 ms. UNVERIFIED in the Tauri window.
+- Closed on 2026-11-30: "Zeitraum" has "Von … bis …" with two days, either end open, by the date of the document and else the day it came (`inPeriod`, `src/documents/describe.test.ts`); the text hits reach the quick search through #80. The decision of FTS5 stands in `decision-archive-file.md` (2026-11-29). Measured on 2026-11-29 on a copy of the owner's archive (407 documents, 35,152 lines), read only, the copy deleted afterwards: "Rechnung" 1.7 ms, "Rechnung 2025" 0.6 ms, "100" 1.1 ms. UNVERIFIED in the Tauri window.
 
 ## Out of scope
 

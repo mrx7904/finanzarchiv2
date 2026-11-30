@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { folderCounts, countsLine, dayOf, inPeriod, kindsOf, marked, periodOptions, sortRows, downloadsLine, filterRows, formatDay, mailParts, mailboxLine, orderCountsLine, orderState, ordersLine, kindLabel, rowDetail, rowMark, rowState, textStateLabel, filingLine, stateLabel } from "./describe";
+import { RANGE, folderCounts, countsLine, dayOf, inPeriod, kindsOf, marked, periodOptions, sortRows, downloadsLine, filterRows, formatDay, mailParts, mailboxLine, orderCountsLine, orderState, ordersLine, kindLabel, rowDetail, rowMark, rowState, textStateLabel, filingLine, stateLabel } from "./describe";
 
 describe("the list of documents", () => {
   it("names every kind in German", () => {
@@ -109,6 +109,15 @@ describe("a row of Dokumente (#46)", () => {
     expect(filterRows([paid, open, overdue], "", "", "überfällig")).toEqual([overdue]);
     expect(filterRows([paid, open, overdue], "", "", "offen")).toEqual([open]);
     expect(filterRows([paid, open, overdue], "", "", "bestätigt").length).toBe(3);
+  });
+
+  it("falls into a period from a day to a day, either end open (#62)", () => {
+    const row = { day: "2026-03-15", importedAt: "2026-04-01T08:00:00Z" };
+    expect(inPeriod(row, RANGE, "2026-03-01", "2026-03-31")).toBe(true);
+    expect(inPeriod(row, RANGE, "2026-03-16", "")).toBe(false);
+    expect(inPeriod(row, RANGE, "", "2026-03-15")).toBe(true);
+    expect(inPeriod(row, RANGE, "", "")).toBe(true);
+    expect(inPeriod({ day: null, importedAt: "2026-04-01T08:00:00Z" }, RANGE, "2026-04-01", "2026-04-01")).toBe(true);
   });
 
   it("counts what a watched folder took and left out (#78)", () => {

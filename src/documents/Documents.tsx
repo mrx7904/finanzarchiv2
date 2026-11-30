@@ -4,7 +4,7 @@ import type { ReviewAt } from "../review/Review";
 import { queuedLine } from "../intake/describe";
 import { useIntakeChanged } from "../intake/useIntakeChanged";
 import { BarActions, Button, columnStyle, Consequences, readFlag, useColumn, writeLayout, Dialog, EmptyState, Failure, Icon, List, ListRow, LoadingRows, Menu, SelectField, TextField, ValueRow, readChoice, useWindow, type ValueSource } from "../ui";
-import { ORDERS, ORDER_LABELS, type Order, countsLine, filterRows, hasState, inPeriod, kindLabel, kindsOf, marked, periodOptions, rowDetail, rowMark, sortRows } from "./describe";
+import { ORDERS, ORDER_LABELS, RANGE, type Order, countsLine, filterRows, hasState, inPeriod, kindLabel, kindsOf, marked, periodOptions, rowDetail, rowMark, sortRows } from "./describe";
 import { Filing } from "./Filing";
 import { isKey } from "../keys";
 import { keepPicked, pick as pickRows } from "./pick";
@@ -53,6 +53,8 @@ export function Documents({ focus = null, onChoose, onJump, onOpenBooking, onOrd
   const [hits, setHits] = useState<Map<number, SearchHit> | null>(null);
   const [searchFailure, setSearchFailure] = useState<string | null>(null);
   const [period, setPeriod] = useState("");
+  const [rangeFrom, setRangeFrom] = useState("");
+  const [rangeTo, setRangeTo] = useState("");
   const [order, setOrderHere] = useState<Order>(() => readChoice("documents.order", ORDERS, "new"));
   const setOrder = (next: string) => {
     const chosen = ORDERS.find((one) => one === next) ?? "new";
@@ -210,7 +212,7 @@ export function Documents({ focus = null, onChoose, onJump, onOpenBooking, onOrd
   }
 
   // "Zustand ausblenden" filters nothing, it only hides the states (rule 25).
-  const found = rows ? rows.filter((row) => (hits === null ? search.trim() === "" : hits.has(row.id)) && inPeriod(row, period)) : [];
+  const found = rows ? rows.filter((row) => (hits === null ? search.trim() === "" : hits.has(row.id)) && inPeriod(row, period, rangeFrom, rangeTo)) : [];
   const shown = sortRows(filterRows(found, "", kind === "unknown" ? "" : kind, state === "hide" ? "" : state).filter((row) => kind !== "unknown" || !["invoice", "receipt", "statement", "payslip", "other"].includes(row.kind)), order);
   shownRef.current = shown;
   const selected = rows?.find((row) => row.id === chosen) ?? null;
@@ -240,8 +242,14 @@ export function Documents({ focus = null, onChoose, onJump, onOpenBooking, onOrd
                   { value: "hide", label: state === "hide" ? "Ausgeblendet" : "Zustand ausblenden" },
                 ]}
               />
-              <SelectField label="Zeitraum" value={period} onChange={setPeriod} options={[{ value: "", label: "Jede Zeit" }, ...periodOptions(rows ?? [])]} />
+              <SelectField label="Zeitraum" value={period} onChange={setPeriod} options={[{ value: "", label: "Jede Zeit" }, { value: RANGE, label: "Von … bis …" }, { divider: true }, ...periodOptions(rows ?? [])]} />
               <SelectField label="Reihenfolge" value={order} onChange={setOrder} options={ORDERS.map((value) => ({ value, label: ORDER_LABELS[value] }))} />
+              {period === RANGE && (
+                <>
+                  <TextField label="Von" type="date" value={rangeFrom} onChange={setRangeFrom} />
+                  <TextField label="Bis" type="date" value={rangeTo} onChange={setRangeTo} />
+                </>
+              )}
             </div>
             <span className="text-small text-fg-muted tabular-nums">{queued ?? (rows ? countsLine(shown) : "")}</span>
             {exporting.element}
