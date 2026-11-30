@@ -63,6 +63,8 @@ const answers: Record<string, (args: Args) => unknown> = {
   overdue_invoices: () => documents.filter((row) => row.payment === "overdue").length,
   set_needs_no_document: (args) => answers.booking_detail?.(args),
   reveal_log: () => null,
+  open_document: () => null,
+  delete_documents: () => null,
   search_documents: (args) => {
     const text = String(args?.text ?? "").toLowerCase();
     const named = documents.filter((row) => row.name.toLowerCase().includes(text)).map((row) => ({ document: row.id, page: null, line: null }));

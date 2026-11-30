@@ -1,3 +1,4 @@
+import { KEYS } from "../keys";
 /** Where the owner is in "Prüfen": a list with a chosen row, or one question, maybe with its readings open. */
 export type ReviewPlace = { count: number; index: number; open: boolean; readings: number };
 
@@ -13,9 +14,9 @@ export function reviewKey(key: string, place: ReviewPlace): ReviewAction {
   }
   if (place.count === 0) return { kind: "none" };
   switch (key.toLowerCase()) {
-    case "j":
+    case KEYS.next.keys[0]:
       return { kind: "move", index: Math.min(place.index + 1, place.count - 1) };
-    case "k":
+    case KEYS.previous.keys[0]:
       return { kind: "move", index: Math.max(place.index - 1, 0) };
     case "enter":
       return { kind: "open" };

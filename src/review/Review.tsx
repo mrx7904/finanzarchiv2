@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import { isKey } from "../keys";
 import { newest } from "../answers";
 import { type ReviewAnswer, type ReviewGroup, type ReviewQuestion, commands } from "../bindings";
 import { PageImage } from "../documents/PageImage";
@@ -155,7 +156,7 @@ export function Review({ at, onAt, onAnswered, focusing = false, onFocus }: Revi
         // Esc ends the focus first, then goes one level back.
         if (focusing) onFocus?.(false);
         else onAt(at.question ? { group: at.group, question: null } : { group: null, question: null });
-      } else if (event.key === "f" && at.question && !(event.target instanceof HTMLTextAreaElement)) onFocus?.(!focusing);
+      } else if (isKey("focus", event) && at.question && !(event.target instanceof HTMLTextAreaElement)) onFocus?.(!focusing);
       else if (action.kind === "pick") send({ answer: "reading", index: action.reading });
       else return;
       event.preventDefault();

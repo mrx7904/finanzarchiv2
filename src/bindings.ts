@@ -131,6 +131,14 @@ export const commands = {
 	 *  goes to the Papierkorb of the archive.
 	 */
 	deleteDocument: (document: number, options?: InvokeOptions) => typedError<null, CommandError>(__TAURI_INVOKE("delete_document", { document }, options)),
+	/**  "Löschen …" of several documents chosen at once (#72): one question, one call. */
+	deleteDocuments: (documents: number[], options?: InvokeOptions) => typedError<null, CommandError>(__TAURI_INVOKE("delete_documents", { documents }, options)),
+	/**
+	 *  "Öffnen" (#72): the original in the program of the system. The core resolves the path from the archive itself, the
+	 *  window sends only the number of the document, so nothing outside the archive folder can be opened this way, and the
+	 *  window needs no opener permission at all.
+	 */
+	openDocument: (document: number, options?: InvokeOptions) => typedError<null, CommandError>(__TAURI_INVOKE("open_document", { document }, options)),
 	/**  "Datei im Ordner zeigen": the file manager of the system opens with the file chosen. */
 	revealDocument: (document: number, options?: InvokeOptions) => typedError<null, CommandError>(__TAURI_INVOKE("reveal_document", { document }, options)),
 	/**  "Protokoll im Ordner zeigen" of Einstellungen › Archiv (#70): the log of the core, chosen in its folder. */
@@ -206,6 +214,8 @@ export const commands = {
 
 /** Events */
 export const events = {
+	dropHover: makeEvent<DropHover, DropHover>("drop-hover"),
+	dropped: makeEvent<Dropped, Dropped>("dropped"),
 	intakeChanged: makeEvent<IntakeChanged, IntakeChanged>("intake-changed"),
 };
 
@@ -779,6 +789,16 @@ export type DownloadsState = {
 	leftOut: number,
 	/**  Files that lay there when the downloads were switched on, not looked at yet. */
 	lying: number,
+};
+
+/**  Files are dragged over the window (`over`), or left it or were dropped (#72): the window shows "Hier ablegen". */
+export type DropHover = {
+	over: boolean,
+};
+
+/**  What a drop put into the queue (#72), for the line after it. */
+export type Dropped = {
+	files: number,
 };
 
 export type ErrorKind = 

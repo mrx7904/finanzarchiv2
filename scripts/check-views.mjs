@@ -22,6 +22,7 @@ const SIZES = [
 const THEMES = ["light", "dark"];
 const VIEWS = [
   "view=documents",
+  "view=documents&drop",
   "view=documents&orders",
   "view=review",
   "view=accounts",

@@ -6,6 +6,9 @@ import { useIntakeChanged } from "../intake/useIntakeChanged";
 import { BarActions, Button, columnStyle, Consequences, readFlag, useColumn, writeLayout, Dialog, EmptyState, Failure, Icon, List, ListRow, LoadingRows, Menu, SelectField, TextField, ValueRow, readChoice, useWindow, type ValueSource } from "../ui";
 import { ORDERS, ORDER_LABELS, type Order, countsLine, filterRows, hasState, inPeriod, kindLabel, kindsOf, marked, periodOptions, rowDetail, rowMark, sortRows } from "./describe";
 import { Filing } from "./Filing";
+import { isKey } from "../keys";
+import { keepPicked, pick as pickRows } from "./pick";
+import { DeleteSeveral, SeveralPanel } from "./Several";
 import { useExport } from "../export/useExport";
 import { MailMark, MailText } from "./MailText";
 import { AssignTax } from "../taxes/Taxes";
@@ -15,7 +18,8 @@ import { PageView, ReadLarge } from "./PageView";
 // "Dokumente" as designed (#46, knowledge/decision-views.md): the list with its search, kind and state at the left,
 // the page of the chosen document, and its values with where each stands, the booking that paid it, "Warum?" and
 // "Rückgängig". Three columns from 1300 px, below that the values stand under the page. The top bar holds
-// "Importieren" and "…"; the menu at the document holds "Umbenennen …", "Datei im Ordner zeigen" and "Löschen …".
+// "Importieren" and "…"; the menu at the document holds "Umbenennen …", "Öffnen", "Datei im Ordner zeigen" and
+// "Löschen …". Strg and Umschalt with a click choose several rows, which the column of values then acts on (#72).
 
 type DocumentsProps = {
   /** "Zur Frage" of a waiting document: its first question in "Prüfen" (#61). */
@@ -91,19 +95,47 @@ export function Documents({ focus = null, onChoose, onJump, onOpenBooking, onOrd
     setValuesShown(shown);
     writeLayout("documents.values", shown ? null : false);
   };
+  /** Several rows chosen by Strg and Umschalt (#72); one row is the chosen one alone. */
+  const [picked, setPicked] = useState<number[]>(focus !== null ? [focus] : []);
+  const anchor = useRef<number | null>(focus);
+  /** The documents "Entf" asks to delete. */
+  const [removing, setRemoving] = useState<number[] | null>(null);
+  /** The row this view told the app it chose: coming back as `focus`, it leaves the choice of several alone. */
+  const told = useRef<number | null>(focus);
   useEffect(() => {
-    if (focus !== null) setChosenHere(focus);
+    if (focus !== null && focus !== told.current) {
+      told.current = focus;
+      setChosenHere(focus);
+      setPicked([focus]);
+      anchor.current = focus;
+    }
   }, [focus]);
   const setChosen = (document: number | null) => {
     setChosenHere(document);
+    setPicked(document === null ? [] : [document]);
+    anchor.current = document;
+    told.current = document;
     onChoose?.(document);
   };
+  const choose = (document: number, mods: { toggle: boolean; range: boolean }) => {
+    const next = pickRows({ chosen, picked, anchor: anchor.current }, document, mods, shownRef.current.map((row) => row.id));
+    setChosenHere(next.chosen);
+    setPicked(next.picked);
+    anchor.current = next.anchor;
+    told.current = next.chosen;
+    onChoose?.(next.chosen);
+  };
+  // failure: "Öffnen" shows its failure where the list counts its rows.
+  const openFile = (document: number) => void commands.openDocument(document).then((result) => setQueued(result.status === "error" ? result.error.message : null));
 
   const reload = useCallback(async () => {
     const listed = await commands.listDocuments();
     if (listed.status === "ok") {
       setRows(listed.data);
       setFailed(null);
+      // A row deleted or gone leaves the choice of several.
+      const present = new Set(listed.data.map((row) => row.id));
+      setPicked((before) => keepPicked({ chosen: null, picked: before, anchor: null }, present).picked);
     } else setFailed(listed.error.message);
   }, []);
   useEffect(() => {
@@ -193,7 +225,7 @@ export function Documents({ focus = null, onChoose, onJump, onOpenBooking, onOrd
         <section aria-label="Dokumente" className={`relative flex min-h-0 flex-col rounded-panel bg-surface shadow-panel min-[1300px]:row-span-1 ${valuesShown ? "row-span-2" : ""}`}>
           {listDivider}
           <div className="flex flex-col gap-2 border-b border-line p-3">
-            <TextField label="Suchen" value={search} onChange={setSearch} icon="search" clearable placeholder="Text, Absender, Nummer, Betrag" />
+            <TextField label="Suchen" value={search} onChange={setSearch} icon="search" clearable placeholder="Text, Absender, Nummer, Betrag" data-search />
             <Failure text={searchFailure} />
             <div className="grid grid-cols-2 gap-2">
               <SelectField label="Art" value={kind} onChange={setKind} options={[{ value: "", label: "Jede Art" }, ...kindsOf(rows ?? []).map((value) => ({ value, label: kindLabel(value) }))]} />
@@ -219,7 +251,18 @@ export function Documents({ focus = null, onChoose, onJump, onOpenBooking, onOrd
               <LoadingRows loading rows={8} />
             </div>
           ) : (
-            <DocumentRows rows={shown} chosen={chosen} states={state !== "hide"} hits={hits} search={search} onChoose={setChosen} onLarge={() => setLarge(true)} />
+            <DocumentRows
+              rows={shown}
+              chosen={chosen}
+              picked={picked}
+              states={state !== "hide"}
+              hits={hits}
+              search={search}
+              onChoose={choose}
+              onLarge={() => setLarge(true)}
+              onOpen={openFile}
+              onRemove={(document) => setRemoving(picked.length > 1 && picked.includes(document) ? picked : [document])}
+            />
           )}
         </section>
 
@@ -239,7 +282,16 @@ export function Documents({ focus = null, onChoose, onJump, onOpenBooking, onOrd
         </section>
 
         <section aria-label="Angaben" className={`${valuesShown ? "flex" : "hidden"} min-h-0 flex-col overflow-y-auto rounded-panel bg-surface shadow-panel min-[1300px]:col-start-3 min-[1300px]:row-start-1`}>
-          {selected && (
+          {picked.length > 1 ? (
+            <SeveralPanel
+              documents={picked}
+              onChanged={() => void reload()}
+              onDeleted={() => {
+                setChosen(null);
+                void reload();
+              }}
+            />
+          ) : selected && (
             <Values
               key={`${selected.id}-${selected.state}`}
               row={selected}
@@ -255,6 +307,15 @@ export function Documents({ focus = null, onChoose, onJump, onOpenBooking, onOrd
           )}
         </section>
       </div>
+      <DeleteSeveral
+        open={removing !== null}
+        documents={removing ?? []}
+        onClose={() => setRemoving(null)}
+        onDeleted={() => {
+          setChosen(null);
+          void reload();
+        }}
+      />
     </>
   );
 }
@@ -263,8 +324,27 @@ export function Documents({ focus = null, onChoose, onJump, onOpenBooking, onOrd
  * The rows of Dokumente, drawn only where they are in view (#60): 5,000 documents open and scroll like fifty. A row
  * chosen from outside, such as by a jump, is scrolled into view.
  */
-function DocumentRows({ rows, chosen, states, hits, search, onChoose, onLarge }: { rows: DocumentRow[]; chosen: number | null; states: boolean; hits: Map<number, SearchHit> | null; search: string; onChoose: (document: number) => void; onLarge: () => void }) {
+type RowsProps = {
+  rows: DocumentRow[];
+  chosen: number | null;
+  picked: number[];
+  states: boolean;
+  hits: Map<number, SearchHit> | null;
+  search: string;
+  onChoose: (document: number, mods: { toggle: boolean; range: boolean }) => void;
+  onLarge: () => void;
+  onOpen: (document: number) => void;
+  onRemove: (document: number) => void;
+};
+
+function DocumentRows({ rows, chosen, picked, states, hits, search, onChoose, onLarge, onOpen, onRemove }: RowsProps) {
   const view = useRef<HTMLDivElement>(null);
+  /** The modifiers of the click that chooses a row; a choice by the keys has none. */
+  const mods = useRef({ toggle: false, range: false });
+  const chooseRow = (document: number) => {
+    onChoose(document, mods.current);
+    mods.current = { toggle: false, range: false };
+  };
   const at = useWindow(view, rows.length);
   const index = chosen === null ? -1 : rows.findIndex((row) => row.id === chosen);
   useEffect(() => {
@@ -280,7 +360,7 @@ function DocumentRows({ rows, chosen, states, hits, search, onChoose, onLarge }:
     if (!target || !(event.target instanceof HTMLElement) || event.target.getAttribute("role") !== "option") return;
     event.preventDefault();
     event.stopPropagation();
-    onChoose(target.id);
+    chooseRow(target.id);
     const focus = () => view.current?.querySelector<HTMLElement>('[aria-selected="true"]')?.focus();
     requestAnimationFrame(() => requestAnimationFrame(focus));
   };
@@ -292,12 +372,17 @@ function DocumentRows({ rows, chosen, states, hits, search, onChoose, onLarge }:
           <div
             key={row.id}
             className="contents"
+            onClickCapture={(event) => {
+              mods.current = { toggle: event.ctrlKey || event.metaKey, range: event.shiftKey };
+            }}
             onKeyDown={(event) => {
-              // The space bar on the chosen row reads it large.
-              if (event.key === " " && chosen === row.id) {
-                event.preventDefault();
-                onLarge();
-              }
+              if (chosen !== row.id) return;
+              // The space bar reads the chosen row large, Enter opens it, Entf asks to delete it (#72).
+              if (isKey("large", event)) onLarge();
+              else if (isKey("open", event)) onOpen(row.id);
+              else if (isKey("remove", event)) onRemove(row.id);
+              else return;
+              event.preventDefault();
             }}
           >
             <ListRow
@@ -315,8 +400,8 @@ function DocumentRows({ rows, chosen, states, hits, search, onChoose, onLarge }:
                 )
               }
               state={states ? rowMark(row) : undefined}
-              selected={chosen === row.id}
-              onSelect={() => onChoose(row.id)}
+              selected={chosen === row.id || picked.includes(row.id)}
+              onSelect={() => chooseRow(row.id)}
             />
           </div>
         ))}
@@ -427,6 +512,10 @@ function Values({ row, onChanged, onDeleted, onJump, onOpenBooking, onQuestion }
     const result = await commands.revealDocument(row.id);
     setFailure(result.status === "error" ? result.error.message : null);
   };
+  const openFile = async () => {
+    const result = await commands.openDocument(row.id);
+    setFailure(result.status === "error" ? result.error.message : null);
+  };
 
   const statement = row.kind === "statement";
   const paid = (detail?.paidBy.length ?? 0) > 0;
@@ -446,6 +535,7 @@ function Values({ row, onChanged, onDeleted, onJump, onOpenBooking, onQuestion }
               setKinding(true);
             } },
             { label: "Für die Steuer …", icon: "scale", onSelect: () => setTaxing(true) },
+            { label: "Öffnen", onSelect: () => void openFile() },
             { label: "Datei im Ordner zeigen", icon: "folder", onSelect: () => void reveal() },
             { label: "Löschen …", icon: "trash", danger: true, onSelect: () => setDeleting(true) },
           ]}
