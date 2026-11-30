@@ -21,7 +21,12 @@ const documents = [
   { id: 6, name: "Jahresauszug Depot 2025", kind: "statement", state: "filed", importedAt: "2026-01-10T09:00:00Z", originalName: "depot_2025.pdf" },
   // `&rows=5000`: as many invented documents more, for the measurement of #60.
   ...Array.from({ length: Number(new URLSearchParams(window.location.search).get("rows") ?? 0) }, (_, at) => ({ id: 1000 + at, name: `Rechnung Beispiel Handel ${String(at + 1).padStart(4, "0")}`, kind: "invoice", state: "filed", importedAt: new Date(Date.UTC(2025, 0, 1) - at * 3600000).toISOString(), originalName: `rechnung-${at + 1}.pdf` })),
-].map((row) => ({ ...row, fileType: "pdf", pages: row.id === 6 ? 32 : row.kind === "statement" ? 3 : 1, textState: "text", nameByOwner: false, arrival: null, paired: null }));
+].map((row) => ({ ...row, fileType: "pdf", pages: row.id === 6 ? 32 : row.kind === "statement" ? 3 : 1, textState: "text", nameByOwner: false, arrival: null, paired: null, ...payment(row.id) }));
+
+// #63: document 1 is paid, 4 is overdue.
+function payment(id: number) {
+  return id === 1 ? { payment: "paid", paymentDay: "2026-03-05" } : id === 4 ? { payment: "overdue", paymentDay: "2026-03-06" } : { payment: null, paymentDay: null };
+}
 
 const booking = (id: number, day: string, party: string, purpose: string, amount: string, incoming: boolean) => ({
   id, account: "Girokonto", day, party, otherSide: party, purpose, kind: incoming ? "Gutschrift" : "Lastschrift", incoming, amount, category: null, categoryByParty: false, documents: [], movement: null, statement: 3, page: 1,
@@ -55,6 +60,8 @@ const answers: Record<string, (args: Args) => unknown> = {
       : [{ document: 2, key: "check:agree", name: "Quittung Beispiel Markt 2026-03-11", text: "Ist das Brutto 34,12 €?", page: 1, pages: 2, readings: [{ reader: "Code", printed: "34,12", shown: "34,12 €", page: 1, mark: [0.08, 0.46, 0.5, 0.03] }, { reader: "Modell", printed: "34,21", shown: "34,21 €", page: 2, mark: [0.08, 0.2, 0.5, 0.03] }] }],
   intake_overview: () => ({ paused: false, open: 2, running: [{ id: 9, name: "Rechnung_Nov.pdf", stage: "text", error: null }, { id: 10, name: "Scan_0032.pdf", stage: "queued", error: null }], failed: [], addedToday: 3 }),
   list_documents: () => documents,
+  overdue_invoices: () => documents.filter((row) => row.payment === "overdue").length,
+  set_needs_no_document: (args) => answers.booking_detail?.(args),
   reveal_log: () => null,
   search_documents: (args) => {
     const text = String(args?.text ?? "").toLowerCase();
@@ -104,7 +111,7 @@ const answers: Record<string, (args: Args) => unknown> = {
   },
   booking_detail: (args) => {
     const row = bookings.find((booking) => booking.id === args?.booking) ?? bookings[0];
-    return { ...row, valueDay: null, candidates: [], partyYear: { party: row?.party ?? "", year: 2026, count: 3, sum: row?.amount ?? "", incoming: row?.incoming ?? false, latest: [] }, counterpart: null, statement: { document: 3, name: "Kontoauszug Girokonto 2026-02", page: 1 } };
+    return { ...row, valueDay: null, candidates: [], partyYear: { party: row?.party ?? "", year: 2026, count: 3, sum: row?.amount ?? "", incoming: row?.incoming ?? false, latest: [] }, counterpart: null, statement: { document: 3, name: "Kontoauszug Girokonto 2026-02", page: 1 }, needsNoDocument: false, partyNeedsNoDocument: false };
   },
   balances_by_month: () => ({ accounts: [], total: ["2026-01-31", "2026-02-28", "2026-03-31", "2026-04-30", "2026-05-31", "2026-06-30", "2026-07-31", "2026-08-31", "2026-09-30", "2026-10-31"].map((day, at) => ({ day, cents: 412300 + at * 91000, text: "", byBank: false, differenceText: null })) }),
   evaluation_years: () => [2026, 2025],

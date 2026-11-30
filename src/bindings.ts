@@ -20,6 +20,8 @@ export const commands = {
 	dismissFailed: (options?: InvokeOptions) => typedError<null, CommandError>(__TAURI_INVOKE("dismiss_failed", undefined, options)),
 	/**  The documents of the archive, newest first. */
 	listDocuments: (options?: InvokeOptions) => typedError<DocumentRow_Serialize[], CommandError>(__TAURI_INVOKE("list_documents", undefined, options)),
+	/**  How many invoices are overdue (#63), for the step of Start. */
+	overdueInvoices: (options?: InvokeOptions) => typedError<number, CommandError>(__TAURI_INVOKE("overdue_invoices", undefined, options)),
 	filedSummary: (since: string, options?: InvokeOptions) => typedError<FiledSummary, CommandError>(__TAURI_INVOKE("filed_summary", { since }, options)),
 	/**  The search of Dokumente: by name, sender, number, amount and the text of the pages. */
 	searchDocuments: (text: string, options?: InvokeOptions) => typedError<SearchHit_Serialize[], CommandError>(__TAURI_INVOKE("search_documents", { text }, options)),
@@ -56,6 +58,8 @@ export const commands = {
 	renameDocument: (document: number, name: string, options?: InvokeOptions) => typedError<string | null, CommandError>(__TAURI_INVOKE("rename_document", { document, name }, options)),
 	listAccounts: (options?: InvokeOptions) => typedError<AccountRow_Serialize[], CommandError>(__TAURI_INVOKE("list_accounts", undefined, options)),
 	listBookings: (filter: BookingFilter_Deserialize, options?: InvokeOptions) => typedError<BookingPage_Serialize, CommandError>(__TAURI_INVOKE("list_bookings", { filter }, options)),
+	/**  "Braucht keinen Beleg" (#63), for the booking or for every booking of its party, and its undoing. */
+	setNeedsNoDocument: (booking: number, party: boolean, needs: boolean, options?: InvokeOptions) => typedError<BookingDetail_Serialize, CommandError>(__TAURI_INVOKE("set_needs_no_document", { booking, party, needs }, options)),
 	bookingDetail: (booking: number, options?: InvokeOptions) => typedError<BookingDetail_Serialize, CommandError>(__TAURI_INVOKE("booking_detail", { booking }, options)),
 	/**  The owner links a candidate document to the booking, as the answer of its question in "Prüfen". */
 	linkToBooking: (booking: number, document: number, options?: InvokeOptions) => typedError<BookingDetail_Serialize, CommandError>(__TAURI_INVOKE("link_to_booking", { booking, document }, options)),
@@ -316,6 +320,9 @@ export type BookingDetail_Deserialize = {
 	movement?: MoveOf_Deserialize | null,
 	counterpart?: BookingBrief | null,
 	statement?: StatementRef_Deserialize | null,
+	/**  "Braucht keinen Beleg" of the booking, and of every booking of its party (#63). */
+	needsNoDocument: boolean,
+	partyNeedsNoDocument: boolean,
 };
 
 /**
@@ -341,6 +348,9 @@ export type BookingDetail_Serialize = {
 	movement: MoveOf_Serialize | null,
 	counterpart: BookingBrief | null,
 	statement: StatementRef_Serialize | null,
+	/**  "Braucht keinen Beleg" of the booking, and of every booking of its party (#63). */
+	needsNoDocument: boolean,
+	partyNeedsNoDocument: boolean,
 };
 
 /**  What "Umsätze" asks for: one account or all, a period, a category, a text in party or purpose. */
@@ -365,6 +375,11 @@ export type BookingFilter_Deserialize = {
 	direction?: string | null,
 	/**  Only the bookings without a category, their own or their party's. */
 	withoutCategory?: boolean | null,
+	/**
+	 *  "with" a linked document, or "without" one (#63): a spending that is no move and that the owner did not mark
+	 *  as needing none, itself or by its party.
+	 */
+	document?: string | null,
 };
 
 /**  What "Umsätze" asks for: one account or all, a period, a category, a text in party or purpose. */
@@ -386,6 +401,11 @@ export type BookingFilter_Serialize = {
 	direction: string | null,
 	/**  Only the bookings without a category, their own or their party's. */
 	withoutCategory: boolean | null,
+	/**
+	 *  "with" a linked document, or "without" one (#63): a spending that is no move and that the owner did not mark
+	 *  as needing none, itself or by its party.
+	 */
+	document: string | null,
 };
 
 export type BookingPage = BookingPage_Serialize | BookingPage_Deserialize;
@@ -651,6 +671,10 @@ export type DocumentRow_Deserialize = {
 	/**  Who sent it and its number, for the quick search. */
 	sender?: string | null,
 	number?: string | null,
+	/**  Of a filed invoice (#63): "paid", "open" or "overdue", null when no booking is to be expected. */
+	payment?: string | null,
+	/**  The day paid, or the day due, ISO. */
+	paymentDay?: string | null,
 };
 
 export type DocumentRow_Serialize = {
@@ -680,6 +704,10 @@ export type DocumentRow_Serialize = {
 	/**  Who sent it and its number, for the quick search. */
 	sender: string | null,
 	number: string | null,
+	/**  Of a filed invoice (#63): "paid", "open" or "overdue", null when no booking is to be expected. */
+	payment: string | null,
+	/**  The day paid, or the day due, ISO. */
+	paymentDay: string | null,
 };
 
 /**  A read value: its name, the value as the window shows it, and where it stands. */

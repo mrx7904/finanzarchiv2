@@ -113,9 +113,32 @@ export function rowState(state: string): { tone: "ok" | "warn" | "danger" | "neu
   }
 }
 
-/** The line under the name of a row: its kind and the day it came. */
-export function rowDetail(row: { kind: string; importedAt: string }): string {
+/** Of a filed invoice (#63): paid, open or overdue, as the core decided. */
+export type Paid = { payment?: string | null; paymentDay?: string | null };
+
+/** The mark of a row: the payment of a filed invoice, else its state. */
+export function rowMark(row: { state: string } & Paid): { tone: "ok" | "warn" | "danger" | "neutral"; label: string } {
+  if (row.state === "filed" && row.payment === "paid") return { tone: "ok", label: "bezahlt" };
+  if (row.state === "filed" && row.payment === "open") return { tone: "neutral", label: "offen" };
+  if (row.state === "filed" && row.payment === "overdue") return { tone: "danger", label: "überfällig" };
+  return rowState(row.state);
+}
+
+/** The line under the name of a row: its kind and the day it came, or the day paid or due of an invoice. */
+export function rowDetail(row: { kind: string; importedAt: string } & Paid): string {
+  // A civil day of the core, not a moment: no time zone may move it.
+  const day = row.paymentDay ? `${row.paymentDay.slice(8, 10)}.${row.paymentDay.slice(5, 7)}.${row.paymentDay.slice(0, 4)}` : null;
+  if (day && row.payment === "paid") return `${kindLabel(row.kind)} · bezahlt am ${day}`;
+  if (day && row.payment === "open") return `${kindLabel(row.kind)} · fällig am ${day}`;
+  if (day && row.payment === "overdue") return `${kindLabel(row.kind)} · fällig seit ${day}`;
   return `${kindLabel(row.kind)} · ${formatDay(row.importedAt)}`;
+}
+
+/** Whether a row has the state chosen in the filter "Zustand": its state, or "offen" and "überfällig" of an invoice. */
+export function hasState(row: { state: string } & Paid, state: string): boolean {
+  if (state === "") return true;
+  if (state === "offen" || state === "überfällig") return rowMark(row).label === state;
+  return rowState(row.state).label === state;
 }
 
 /** The line of counts under the filters: how many are shown and how many wait. */
@@ -126,12 +149,12 @@ export function countsLine(rows: { state: string }[]): string {
 }
 
 /** The rows a search, a kind and a state leave. */
-export function filterRows<T extends { name: string; originalName: string; kind: string; state: string }>(rows: T[], search: string, kind: string, state: string): T[] {
+export function filterRows<T extends { name: string; originalName: string; kind: string; state: string } & Paid>(rows: T[], search: string, kind: string, state: string): T[] {
   const words = search.toLowerCase().split(/\s+/).filter(Boolean);
   return rows.filter(
     (row) =>
       (kind === "" || row.kind === kind) &&
-      (state === "" || rowState(row.state).label === state) &&
+      hasState(row, state) &&
       words.every((word) => `${row.name} ${row.originalName}`.toLowerCase().includes(word)),
   );
 }

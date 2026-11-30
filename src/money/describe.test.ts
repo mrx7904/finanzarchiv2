@@ -15,8 +15,9 @@ describe("Konten and Umsätze", () => {
   });
 
   it("leaves empty fields out of the filter", () => {
-    expect(bookingFilter(3, "", "2026-02-28", "", "  ", 200)).toEqual({ account: 3, from: null, to: "2026-02-28", category: null, withoutCategory: null, direction: null, text: null, offset: 200, limit: 200 });
+    expect(bookingFilter(3, "", "2026-02-28", "", "  ", 200)).toEqual({ account: 3, from: null, to: "2026-02-28", category: null, withoutCategory: null, direction: null, document: null, text: null, offset: 200, limit: 200 });
     expect(bookingFilter(null, "", "", "none", "", 0, 200, "out")).toMatchObject({ category: null, withoutCategory: true, direction: "out" });
+    expect(bookingFilter(null, "", "", "", "", 0, 200, "", "without")).toMatchObject({ document: "without" });
     expect(bookingFilter(null, "2026-01-01", "", "7", "Miete", 0)).toMatchObject({ account: null, from: "2026-01-01", category: 7, text: "Miete" });
   });
 

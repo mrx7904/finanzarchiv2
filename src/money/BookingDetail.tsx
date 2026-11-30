@@ -71,6 +71,9 @@ export function BookingDetail({
     settle(await commands.bookingDetail(booking));
   };
   const link = async (document: number) => settle(await commands.linkToBooking(booking, document));
+  /** "Braucht keinen Beleg" (#63), for this booking or every booking of its party, and its undoing. */
+  const needsNone = async (party: boolean, needs: boolean) => settle(await commands.setNeedsNoDocument(booking, party, needs));
+  const spending = !detail.incoming && !detail.movement;
   const undoMove = async (pair: number) => {
     const undone = await commands.undoMove(pair);
     if (undone.status === "error") {
@@ -120,7 +123,23 @@ export function BookingDetail({
 
       <section className="flex flex-col gap-2" aria-label="Beleg">
         <h3 className="font-medium text-fg-muted">Beleg</h3>
-        {detail.documents.length === 0 && detail.candidates.length === 0 ? <p className="text-fg-muted">Kein Beleg verknüpft.</p> : null}
+        {detail.documents.length === 0 && detail.candidates.length === 0 ? (
+          <p className="text-fg-muted">{detail.partyNeedsNoDocument ? `Kein Beleg nötig für ${detail.party ?? "die Partei"}` : detail.needsNoDocument ? "Kein Beleg nötig" : "Kein Beleg verknüpft"}</p>
+        ) : null}
+        {spending && detail.documents.length === 0 ? (
+          <div className="flex flex-wrap gap-1">
+            {detail.partyNeedsNoDocument ? null : (
+              <Button size="small" kind="plain" onClick={() => void needsNone(false, !detail.needsNoDocument)}>
+                {detail.needsNoDocument ? "Braucht einen Beleg" : "Braucht keinen Beleg"}
+              </Button>
+            )}
+            {detail.party ? (
+              <Button size="small" kind="plain" onClick={() => void needsNone(true, !detail.partyNeedsNoDocument)}>
+                {detail.partyNeedsNoDocument ? `${detail.party} braucht Belege` : `Kein Beleg nötig für ${detail.party}`}
+              </Button>
+            ) : null}
+          </div>
+        ) : null}
         {detail.documents.map((card) => (
           <Card key={card.link} card={card} onOpen={onOpenDocument}>
             <Button size="small" kind="plain" onClick={() => void undoLink(card.link)}>

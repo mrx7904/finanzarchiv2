@@ -15,7 +15,7 @@ export function Start({ onTarget, onOpenDocument }: { onTarget: (target: StepTar
   const [figures, setFigures] = useState<{ year: number; income: number; spending: number; period: string } | null>(null);
 
   const load = async () => {
-    const [groups, model, folders, mailboxes, accounts, orders, hints] = await Promise.all([
+    const [groups, model, folders, mailboxes, accounts, orders, hints, overdue] = await Promise.all([
       commands.reviewGroups(),
       commands.modelStatus(),
       commands.listFolders(),
@@ -23,6 +23,7 @@ export function Start({ onTarget, onOpenDocument }: { onTarget: (target: StepTar
       commands.listAccounts(),
       commands.listOrders(),
       commands.listHints(),
+      commands.overdueInvoices(),
     ]);
     // Each lookup that failed is named as a step of its own, so it never reads as a zero (#59).
     const failed = [
@@ -33,6 +34,7 @@ export function Start({ onTarget, onOpenDocument }: { onTarget: (target: StepTar
       accounts.status === "error" ? { what: "Die Konten", target: { view: "accounts", account: null } as const, plural: true } : null,
       orders.status === "error" ? { what: "Die Bestellungen", target: { view: "orders" } as const, plural: true } : null,
       hints.status === "error" ? { what: "Die Spartipps", target: { view: "evaluations" } as const, plural: true } : null,
+      overdue.status === "error" ? { what: "Die Rechnungen", target: { view: "documents", state: "überfällig" } as const, plural: true } : null,
     ].filter((one) => one !== null);
     setSteps(
       nextSteps({
@@ -44,6 +46,7 @@ export function Start({ onTarget, onOpenDocument }: { onTarget: (target: StepTar
         gaps: accounts.status === "ok" ? accounts.data.filter((account) => account.missingStatement).map((account) => ({ id: account.id, name: account.name })) : [],
         ordersMissing: orders.status === "ok" ? orders.data.filter((order) => order.invoice === null && !order.noInvoice).length : 0,
         hints: hints.status === "ok" ? hints.data : [],
+        overdue: overdue.status === "ok" ? overdue.data : 0,
       }),
     );
     // The core counts, the window does not load every document for it (#60).

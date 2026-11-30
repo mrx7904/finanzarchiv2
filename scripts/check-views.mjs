@@ -39,8 +39,8 @@ const STATES = ["empty", "error", "slow"];
 /** What the owner fits (#53): the rail, a column folded, the sizes Klein and Groß, on the views with columns. */
 const FITS = ["rail", "fold", "size=klein", "size=gross"];
 const FITTED = ["view=documents", "view=accounts&bookings=all", "view=review", "view=evaluations", "view=chat"];
-/** The words of rule 11, "ohne Bank" that #48 added for an account without a balance of its bank, "gestiegen" of #52. */
-const WORDS = ["prüfen", "doppelt?", "fehlt", "bestätigt", "stimmt", "vollständig", "gelesen", "läuft", "beendet", "ohne Bank", "gestiegen"];
+/** The words of rule 11, "ohne Bank" that #48 added for an account without a balance of its bank, "gestiegen" of #52, the payment of an invoice of #63. */
+const WORDS = ["prüfen", "doppelt?", "fehlt", "bestätigt", "stimmt", "vollständig", "gelesen", "läuft", "beendet", "ohne Bank", "gestiegen", "bezahlt", "offen", "überfällig"];
 
 /** Runs in the page: every rule, each finding one sentence. */
 const RULES = `(() => {

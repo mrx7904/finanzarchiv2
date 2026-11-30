@@ -1,12 +1,14 @@
 // The next steps of "Start" (#40, FA-43), derived from the archive each time and never stored, the most pressing first:
 // the local model out of reach (nothing is read without it), a folder or a mailbox with a problem (nothing comes in),
-// documents that wait in Prüfen, an account with a statement missing, orders without an invoice, a savings hint.
+// documents that wait in Prüfen, an account with a statement missing, orders without an invoice, overdue invoices,
+// a savings hint.
 
 export type StepTarget =
   | { view: "review" }
   | { view: "settings"; page: "modell" | "ordner" | "postfaecher" }
   | { view: "accounts"; account: { id: number; name: string } | null }
   | { view: "orders" }
+  | { view: "documents"; state: "überfällig" }
   | { view: "evaluations" };
 
 export type Step = { key: string; title: string; detail?: string; action: string; target: StepTarget; failed?: boolean };
@@ -19,6 +21,8 @@ export type StartFacts = {
   /** Accounts whose findings name a missing statement. */
   gaps: { id: number; name: string }[];
   ordersMissing: number;
+  /** Invoices the core found overdue (#63). */
+  overdue?: number;
   hints: { key: string; subject: string; line: string }[];
   /** The lookups that failed (#59), each named as the owner knows it, such as "Prüfen" or "die Konten". */
   failed?: { what: string; target: StepTarget; plural?: boolean }[];
@@ -34,6 +38,7 @@ export function nextSteps(facts: StartFacts): Step[] {
   if (facts.waiting > 0) steps.push({ key: "review", title: facts.waiting === 1 ? "1 Frage wartet in Prüfen" : `${facts.waiting} Fragen warten in Prüfen`, action: "Prüfen", target: { view: "review" } });
   for (const account of facts.gaps) steps.push({ key: `gap:${account.id}`, title: `Im ${account.name} fehlt ein Kontoauszug`, action: "Konto ansehen", target: { view: "accounts", account } });
   if (facts.ordersMissing > 0) steps.push({ key: "orders", title: facts.ordersMissing === 1 ? "Einer Bestellung fehlt die Rechnung" : `${facts.ordersMissing} Bestellungen fehlt die Rechnung`, action: "Bestellungen", target: { view: "orders" } });
+  if ((facts.overdue ?? 0) > 0) steps.push({ key: "overdue", title: facts.overdue === 1 ? "1 Rechnung überfällig" : `${facts.overdue} Rechnungen überfällig`, action: "Rechnungen", target: { view: "documents", state: "überfällig" } });
   for (const hint of facts.hints.slice(0, 2)) steps.push({ key: `hint:${hint.key}`, title: hint.subject, detail: hint.line, action: "Auswertungen", target: { view: "evaluations" } });
   return steps;
 }

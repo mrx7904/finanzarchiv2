@@ -155,6 +155,7 @@ fn filter(around: Option<u32>) -> BookingFilter {
         around,
         direction: None,
         without_category: None,
+        document: None,
     }
 }
 
@@ -380,4 +381,64 @@ fn a_figure_of_the_evaluations_opens_the_bookings_that_make_it_to_the_cent() {
     )
     .unwrap();
     assert!(found.rows.iter().any(|row| i64::from(row.id) == ids[10]));
+}
+
+/// #63: "ohne Beleg" is a spending without a linked document that is no move and was not marked as needing none,
+/// itself or by its party; "mit Beleg" is one with a linked document.
+#[test]
+fn a_spending_without_a_document_is_found_and_a_marked_one_is_not() {
+    let dir = tempfile::tempdir().unwrap();
+    let archive::Opened::Ready(ready) =
+        archive::open(&dir.path().join(archive::FILE_NAME), testing::t0()).unwrap()
+    else {
+        panic!("not ready")
+    };
+    let conn = ready.connection();
+    let shop = party(conn, "Beispiel Markt");
+    let insurance = party(conn, "Beispiel Versicherung");
+    let plain = booking(conn, "2026-03-01", -1250, Some(shop), "Einkauf");
+    let linked = booking(conn, "2026-03-02", -4999, Some(shop), "R-1");
+    let document = document(conn, 1, Kind::Invoice, shop, &[("gross", "4999")]);
+    conn.execute(
+        "INSERT INTO links (document_id, booking_id, cents, rule, inputs, decided_at) VALUES (?1, ?2, -4999, 'link.test:1', '{}', 'x')",
+        params![document, linked],
+    )
+    .unwrap();
+    let moved = booking(conn, "2026-03-03", -50_000, None, "Umbuchung");
+    conn.execute(
+        "INSERT INTO booking_pairs (out_booking, in_booking, rule, inputs, decided_at) VALUES (?1, NULL, 'move.test:1', '{}', 'x')",
+        [moved],
+    )
+    .unwrap();
+    let marked = booking(conn, "2026-03-04", -300, Some(shop), "Trinkgeld");
+    conn.execute(
+        "UPDATE bookings SET needs_no_document = 1 WHERE id = ?1",
+        [marked],
+    )
+    .unwrap();
+    let by_party = booking(conn, "2026-03-05", -8900, Some(insurance), "Beitrag");
+    conn.execute(
+        "UPDATE parties SET needs_no_document = 1 WHERE id = ?1",
+        [insurance],
+    )
+    .unwrap();
+    let income = booking(conn, "2026-03-06", 259_440, None, "Gehalt");
+    let ids = |document: &str| -> Vec<i64> {
+        bookings_page(
+            conn,
+            &BookingFilter {
+                document: Some(document.into()),
+                ..filter(None)
+            },
+        )
+        .unwrap()
+        .rows
+        .iter()
+        .map(|row| i64::from(row.id))
+        .collect()
+    };
+    assert_eq!(ids("without"), [plain]);
+    assert_eq!(ids("with"), [linked]);
+    assert!(!ids("without").contains(&by_party));
+    assert!(!ids("without").contains(&income));
 }

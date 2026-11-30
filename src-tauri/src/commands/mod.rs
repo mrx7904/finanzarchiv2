@@ -184,6 +184,7 @@ pub fn builder() -> tauri_specta::Builder<tauri::Wry> {
             documents::set_intake_paused,
             documents::dismiss_failed,
             documents::list_documents,
+            documents::overdue_invoices,
             documents::filed_summary,
             documents::search_documents,
             documents::page_image,
@@ -199,6 +200,7 @@ pub fn builder() -> tauri_specta::Builder<tauri::Wry> {
             names::rename_document,
             money::list_accounts,
             money::list_bookings,
+            money::set_needs_no_document,
             money::booking_detail,
             money::link_to_booking,
             money::list_orders,
@@ -357,6 +359,7 @@ mod tests {
             around: Some(1),
             direction: None,
             without_category: None,
+            document: Some("without".into()),
         };
         assert_eq!(money::bookings_page(&reader, &filter).unwrap().total, 1);
         money::detail_of(&reader, 1).unwrap();

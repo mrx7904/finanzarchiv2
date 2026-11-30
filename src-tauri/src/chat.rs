@@ -27,7 +27,7 @@ pub const MAX_LOOKUPS: usize = 4;
 pub const HISTORY: usize = 6;
 
 /// The lookups the model may make, with what each takes.
-pub const TOOLS: [(&str, &str); 9] = [
+pub const TOOLS: [(&str, &str); 10] = [
     (
         "einnahmen_ausgaben",
         "Einnahmen, Ausgaben und Saldo eines Jahres (year) oder Monats (year, month), mit den größten Kategorien",
@@ -63,6 +63,10 @@ pub const TOOLS: [(&str, &str); 9] = [
     (
         "kontostand",
         "Der letzte bekannte Kontostand jedes Kontos und aller zusammen",
+    ),
+    (
+        "offene_rechnungen",
+        "Rechnungen, die noch nicht bezahlt sind, offen oder überfällig, mit Betrag und Fälligkeit",
     ),
 ];
 
@@ -392,6 +396,39 @@ pub fn lookup(conn: &Connection, step: &Step, today: Date) -> rusqlite::Result<F
             if let Some((day, cents)) = total.last() {
                 let amount = found.money(cents.value());
                 found.line(format!("Alle Konten am {day}: {amount}"));
+            }
+        }
+        "offene_rechnungen" => {
+            use crate::invoices::Payment;
+            let mut open: Vec<(i64, Payment)> = crate::invoices::payments(conn, today)?
+                .into_iter()
+                .filter(|(_, payment)| {
+                    matches!(payment, Payment::Open { .. } | Payment::Overdue { .. })
+                })
+                .collect();
+            open.sort_by_key(|(document, payment)| (payment.day(), *document));
+            found.empty = open.is_empty();
+            for (document, payment) in open {
+                let name: String = conn.query_row(
+                    "SELECT coalesce(name, original_name) FROM documents WHERE id = ?1",
+                    [document],
+                    |row| row.get(0),
+                )?;
+                let chosen = crate::checks::chosen(&crate::checks::values(conn, document)?);
+                let gross = chosen
+                    .get("gross")
+                    .and_then(|seen| seen.value.parse::<i64>().ok())
+                    .map(|cents| found.money(cents));
+                let due = payment
+                    .day()
+                    .map(|day| day.strftime("%d.%m.%Y").to_string())
+                    .unwrap_or_default();
+                let word = payment.word().unwrap_or_default();
+                found.line(match gross {
+                    Some(gross) => format!("{name}: {gross}, {word}, fällig am {due}"),
+                    None => format!("{name}: {word}, fällig am {due}"),
+                });
+                found.sources.push(Source::Document(document));
             }
         }
         other => {
