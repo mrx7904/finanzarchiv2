@@ -956,3 +956,152 @@ fn a_scan_gets_its_kind_and_values_from_the_page_image() {
     });
     assert_eq!((value.as_str(), page), ("1190", 1));
 }
+
+/// A model that counts its questions and answers with the error it is given (#76).
+struct Refusing {
+    error: fn(&str) -> crate::ollama::ModelError,
+    asked: std::sync::atomic::AtomicUsize,
+}
+
+impl LocalModel for Refusing {
+    fn name(&self) -> String {
+        "beispiel:1b".into()
+    }
+
+    fn ask(&self, _: &crate::ollama::Question) -> Result<String, crate::ollama::ModelError> {
+        self.asked.fetch_add(1, Ordering::SeqCst);
+        Err((self.error)("beispiel:1b"))
+    }
+}
+
+fn invoice_file(dir: &Path) -> PathBuf {
+    let file = dir.join("rechnung.pdf");
+    std::fs::write(
+        &file,
+        testing::pdf(&[
+            "Rechnung von Beispiel Werkstatt",
+            "Rechnungsnummer R-9",
+            "Rechnungsbetrag 11,90",
+        ]),
+    )
+    .unwrap();
+    file
+}
+
+fn until(what: impl Fn() -> bool) {
+    let started = Instant::now();
+    while !what() {
+        assert!(started.elapsed() < Duration::from_secs(20), "not in time");
+        std::thread::sleep(Duration::from_millis(50));
+    }
+}
+
+/// #76: a model that is not installed is asked once; its jobs rest until "Erneut prüfen", not every 30 seconds.
+/// An Ollama out of reach is no missing model and is asked again after the rest.
+#[test]
+fn a_missing_model_is_asked_once_until_the_owner_checks_again() {
+    for (error, missing) in [
+        (
+            (|name: &str| crate::ollama::ModelError::NotInstalled(name.into()))
+                as fn(&str) -> crate::ollama::ModelError,
+            true,
+        ),
+        (
+            |_: &str| crate::ollama::ModelError::Unreachable("127.0.0.1:1".into()),
+            false,
+        ),
+    ] {
+        let dir = tempfile::tempdir().unwrap();
+        let archive = Arc::new(open(&dir.path().join(archive::FILE_NAME)));
+        let source = tempfile::tempdir().unwrap();
+        let intake = Intake::new(Arc::clone(&archive), Box::new(|| {}));
+        let model = Arc::new(Refusing {
+            error,
+            asked: std::sync::atomic::AtomicUsize::new(0),
+        });
+        intake.set_model(Arc::clone(&model) as Arc<dyn LocalModel>);
+        intake.start(1, Some(testing::pdfium()));
+        intake
+            .enqueue(&[invoice_file(source.path())], Source::Dialog)
+            .unwrap();
+        until(|| {
+            model.asked.load(Ordering::SeqCst) == 1
+                && count(
+                    &archive,
+                    "SELECT count(*) FROM intake_jobs WHERE stage = 'model'",
+                ) == 1
+        });
+        until(|| intake.model_missing() == missing);
+        // Without the rest of 30 s, only a missing model keeps its jobs resting.
+        intake.end_model_rest();
+        std::thread::sleep(Duration::from_millis(2_500));
+        let asked = model.asked.load(Ordering::SeqCst);
+        if missing {
+            assert_eq!(asked, 1, "asked once");
+            intake.recheck_model();
+            until(|| model.asked.load(Ordering::SeqCst) == 2);
+        } else {
+            assert!(asked >= 2, "an Ollama out of reach is asked again");
+        }
+        intake.set_paused(true);
+    }
+}
+
+/// #76: with "Ohne Modell lesen" a document goes on without asking the model, and a decisive value without its second
+/// reader waits for the owner rather than being filed.
+#[test]
+fn without_the_model_a_document_goes_on_and_waits_for_the_owner() {
+    let dir = tempfile::tempdir().unwrap();
+    let archive = open(&dir.path().join(archive::FILE_NAME));
+    let source = tempfile::tempdir().unwrap();
+    with_ready(&archive, |conn| {
+        jobs::enqueue(
+            conn,
+            &[invoice_file(source.path())],
+            Source::Dialog,
+            testing::t0(),
+        )
+        .unwrap();
+        crate::readers::model::set_without_model(conn, true).unwrap();
+    });
+    let model = Refusing {
+        error: |name| crate::ollama::ModelError::NotInstalled(name.into()),
+        asked: std::sync::atomic::AtomicUsize::new(0),
+    };
+    let paused = AtomicBool::new(false);
+    for _ in 0..8 {
+        let open = with_ready(&archive, |conn| jobs::open_jobs(conn).unwrap());
+        let Some(job) = open.into_iter().next() else {
+            break;
+        };
+        process(
+            &archive,
+            Some(testing::pdfium()),
+            Some(&model),
+            &job,
+            &paused,
+            &mut |_| false,
+        )
+        .unwrap();
+    }
+    assert_eq!(
+        model.asked.load(Ordering::SeqCst),
+        0,
+        "the model is not asked"
+    );
+    assert_eq!(
+        count(
+            &archive,
+            "SELECT count(*) FROM intake_jobs WHERE stage = 'model'"
+        ),
+        0
+    );
+    assert_eq!(
+        count(
+            &archive,
+            "SELECT count(*) FROM documents WHERE state = 'waiting'"
+        ),
+        1,
+        "a decisive value without its second reader is a question"
+    );
+}

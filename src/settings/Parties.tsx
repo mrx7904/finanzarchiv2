@@ -3,6 +3,7 @@ import { type CategoryRow, type PartyRow, type SpellingRow, commands } from "../
 import type { BookingJump } from "../navigation";
 import { Button, ChooseField, Dialog, Failure, List, ListRow, LoadingRows, TextField } from "../ui";
 import { categoryMark, findParties, partyCounts } from "./partyRows";
+import { useModelMissing } from "../intake/useModelMissing";
 
 // The page "Partner" of Einstellungen (#66, knowledge/decision-parties.md): every party with its category and counts,
 // searched by name or spelling. A chosen party shows its spellings with where each was seen, "Umbenennen …", its
@@ -17,6 +18,7 @@ export function PartiesPage({ onBookings }: { onBookings?: (filter: BookingJump)
   const [failure, setFailure] = useState<string | null>(null);
   /** The last join or parting, for "Rückgängig". */
   const [change, setChange] = useState<{ id: number; what: string } | null>(null);
+  const modelMissing = useModelMissing();
 
   const reload = useCallback(async () => {
     const [listed, known] = await Promise.all([commands.listParties(), commands.listCategories()]);
@@ -47,6 +49,7 @@ export function PartiesPage({ onBookings }: { onBookings?: (filter: BookingJump)
       <section aria-label="Partner" className="flex min-h-0 flex-col gap-2 rounded-panel bg-surface p-3 shadow-panel">
         <TextField label="Suchen" value={search} onChange={setSearch} icon="search" clearable placeholder="Name oder Schreibweise" data-search />
         <span className="text-small text-fg-muted tabular-nums">{parties ? `${shown.length.toLocaleString("de-DE")} Partner` : ""}</span>
+        {modelMissing && <span className="text-small text-fg-muted">Kategorien kommen vom lokalen Modell, es fehlt</span>}
         {parties === null ? (
           <LoadingRows loading rows={6} />
         ) : (

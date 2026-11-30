@@ -66,6 +66,8 @@ pub struct IntakeOverview {
     pub added_today: u32,
     /// Said once when PDFium is not bound, so the refused PDFs have their cause in one place (#82).
     pub pdf_missing: Option<String>,
+    /// The open jobs that wait for the model, apart from those being read (#76).
+    pub waiting_for_model: u32,
 }
 
 #[derive(Debug, Clone, Serialize, Type, PartialEq, Eq)]
@@ -294,6 +296,7 @@ pub fn intake_overview(intake: State<'_, Arc<Intake>>) -> Result<IntakeOverview,
         pdf_missing: crate::pdf::engine()
             .is_err()
             .then(|| crate::pdf::MISSING_LINE.to_owned()),
+        waiting_for_model: jobs::count_waiting_for_model(conn).map_err(database)?,
     })
 }
 

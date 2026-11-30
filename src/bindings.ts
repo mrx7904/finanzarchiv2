@@ -113,6 +113,10 @@ export const commands = {
 	chooseModel: (name: string, options?: InvokeOptions) => typedError<null, CommandError>(__TAURI_INVOKE("choose_model", { name }, options)),
 	/**  The number of workers of the intake, 1 to 4. It counts at the next start of the app. */
 	setWorkers: (count: number, options?: InvokeOptions) => typedError<null, CommandError>(__TAURI_INVOKE("set_workers", { count }, options)),
+	/**  "Ohne Modell lesen" (#76): on, the documents that wait for the model go on with what code read. */
+	setWithoutModel: (on: boolean, options?: InvokeOptions) => typedError<null, CommandError>(__TAURI_INVOKE("set_without_model", { on }, options)),
+	/**  "Erneut prüfen" (#76): the jobs that rest for a missing model are asked again, once. */
+	recheckModel: (options?: InvokeOptions) => __TAURI_INVOKE<void>("recheck_model", undefined, options),
 	/**  The files and the size of the Papierkorb. */
 	trashInfo: (options?: InvokeOptions) => typedError<TrashInfo, CommandError>(__TAURI_INVOKE("trash_info", undefined, options)),
 	/**  "Im Ordner zeigen" of the Papierkorb. */
@@ -945,6 +949,8 @@ export type IntakeOverview_Deserialize = {
 	addedToday: number,
 	/**  Said once when PDFium is not bound, so the refused PDFs have their cause in one place (#82). */
 	pdfMissing?: string | null,
+	/**  The open jobs that wait for the model, apart from those being read (#76). */
+	waitingForModel: number,
 };
 
 /**  What the window shows under "Eingang". */
@@ -958,6 +964,8 @@ export type IntakeOverview_Serialize = {
 	addedToday: number,
 	/**  Said once when PDFium is not bound, so the refused PDFs have their cause in one place (#82). */
 	pdfMissing: string | null,
+	/**  The open jobs that wait for the model, apart from those being read (#76). */
+	waitingForModel: number,
 };
 
 export type InvoiceCandidate = InvoiceCandidate_Serialize | InvoiceCandidate_Deserialize;
@@ -1142,6 +1150,8 @@ export type ModelStatus_Deserialize = {
 	 */
 	workers: number,
 	defaultWorkers: number,
+	/**  "Ohne Modell lesen" (#76). */
+	withoutModel: boolean,
 };
 
 export type ModelStatus_Serialize = {
@@ -1161,6 +1171,8 @@ export type ModelStatus_Serialize = {
 	 */
 	workers: number,
 	defaultWorkers: number,
+	/**  "Ohne Modell lesen" (#76). */
+	withoutModel: boolean,
 };
 
 /**  A move a booking is half of. */

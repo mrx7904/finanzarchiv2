@@ -15,6 +15,10 @@ describe("the next steps of Start (#40)", () => {
     expect(nextSteps({ ...quiet, overdue: 1 })[0]?.title).toBe("1 Rechnung überfällig");
   });
 
+  it("name the documents that wait for a missing model (#76)", () => {
+    expect(nextSteps({ ...quiet, modelProblem: "Das Modell beispiel:1b ist in Ollama nicht installiert.", waitingForModel: 20 })[0]).toMatchObject({ key: "model", title: "20 Dokumente warten auf das Modell", detail: "Das Modell beispiel:1b ist in Ollama nicht installiert." });
+  });
+
   it("put the most pressing first, each with one action and its place", () => {
     const steps = nextSteps({
       ...quiet,

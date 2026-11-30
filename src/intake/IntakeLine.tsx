@@ -8,7 +8,7 @@ import { Button, Failure, Spinner, cn } from "../ui";
 import { footLine, stageLabel } from "./describe";
 import { useIntakeChanged } from "./useIntakeChanged";
 
-export function IntakeLine({ rail = false }: { rail?: boolean }) {
+export function IntakeLine({ rail = false, onModel }: { rail?: boolean; /** Einstellungen › Modell (#76). */ onModel?: () => void }) {
   const id = useId();
   const [overview, setOverview] = useState<IntakeOverview | null>(null);
   const [failure, setFailure] = useState<string | null>(null);
@@ -30,7 +30,8 @@ export function IntakeLine({ rail = false }: { rail?: boolean }) {
 
   const line = overview ? footLine(overview) : null;
   if (!overview || !line) return null;
-  const reading = overview.open > 0 && !overview.paused;
+  // A job that waits for the model is not being read: no turning sign for it (#76).
+  const reading = overview.open - overview.waitingForModel > 0 && !overview.paused;
   return (
     <>
       <button
@@ -66,7 +67,7 @@ export function IntakeLine({ rail = false }: { rail?: boolean }) {
           <ul className="flex max-h-72 flex-col overflow-y-auto px-4 pb-2">
             {overview.running.map((job) => (
               <li key={job.id} className="flex h-9 items-center gap-2.5">
-                {job.stage === "queued" || overview.paused ? (
+                {job.stage === "queued" || job.stage === "model" || overview.paused ? (
                   <span className="flex w-3.5 shrink-0 justify-center">
                     <span className="size-1.5 rounded-full bg-fg-muted" />
                   </span>
@@ -74,10 +75,24 @@ export function IntakeLine({ rail = false }: { rail?: boolean }) {
                   <Spinner />
                 )}
                 <span className="min-w-0 flex-1 truncate">{job.name}</span>
-                <span className="shrink-0 text-small text-fg-muted">{overview.paused ? "angehalten" : stageLabel(job.stage)}</span>
+                <span className="max-w-48 shrink-0 truncate text-small text-fg-muted" title={job.stage === "model" ? (job.error ?? undefined) : undefined}>
+                  {overview.paused ? "angehalten" : stageLabel(job.stage)}
+                </span>
               </li>
             ))}
           </ul>
+        )}
+        {overview.waitingForModel > 0 && (
+          <div className="flex flex-col gap-1 border-t border-line px-4 py-3">
+            <span className="text-small text-fg-muted">{overview.running.find((job) => job.stage === "model")?.error ?? "Das Modell antwortet nicht"}</span>
+            {onModel && (
+              <div>
+                <Button size="small" kind="plain" className="-ml-2" onClick={onModel}>
+                  Modell ansehen
+                </Button>
+              </div>
+            )}
+          </div>
         )}
         {overview.failed.length > 0 && (
           <div className="flex flex-col gap-1 border-t border-line px-4 py-3">

@@ -1,4 +1,5 @@
 import { type FormEvent, useCallback, useEffect, useRef, useState } from "react";
+import { useModelMissing } from "../intake/useModelMissing";
 import { type ChatMessageRow, type ChatRow, commands } from "../bindings";
 import { BarActions, Button, Dialog, Failure, Icon, List, ListRow, Spinner, cn, columnStyle, useColumn } from "../ui";
 
@@ -15,6 +16,7 @@ export function Chat({ onOpenDocument, onOpenBooking }: { onOpenDocument: (docum
   const [listFailed, setListFailed] = useState<string | null>(null);
   const [deleteFailed, setDeleteFailed] = useState<string | null>(null);
   const [deleting, setDeleting] = useState(false);
+  const modelMissing = useModelMissing();
   const end = useRef<HTMLDivElement>(null);
   const [width, divider] = useColumn({ key: "chat.list", initial: 280, least: 220, most: 440, side: "left", label: "Breite der Chats" });
 
@@ -107,6 +109,7 @@ export function Chat({ onOpenDocument, onOpenBooking }: { onOpenDocument: (docum
                 </>
               )}
               <Failure text={error} />
+              {modelMissing && <p className="text-small text-fg-muted">Der Chat braucht das lokale Modell. {modelMissing}</p>}
               <div ref={end} />
             </div>
           </div>

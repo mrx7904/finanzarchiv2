@@ -278,7 +278,7 @@ export function App() {
                 ))}
               </nav>
               <div className="flex flex-col gap-px">
-                <IntakeLine rail={rail} />
+                <IntakeLine rail={rail} onModel={() => openSettings("modell")} />
                 <SidebarRow rail={rail} label="Einstellungen" icon="gear" selected={nav.view === "settings"} onSelect={() => dispatch({ type: "go", view: "settings" })} />
               </div>
             </div>

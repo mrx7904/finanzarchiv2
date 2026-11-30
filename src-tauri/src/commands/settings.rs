@@ -115,6 +115,8 @@ pub struct ModelStatus {
     /// start.
     pub workers: u32,
     pub default_workers: u32,
+    /// "Ohne Modell lesen" (#76).
+    pub without_model: bool,
 }
 
 /// Whether the local model answers: "Verbindung testen" calls it again.
@@ -123,7 +125,7 @@ pub struct ModelStatus {
 pub async fn model_status(
     archive: State<'_, Arc<Mutex<Opened>>>,
 ) -> Result<ModelStatus, CommandError> {
-    let (name, waiting, workers) = {
+    let (name, waiting, workers, without_model) = {
         let opened = crate::archive::lock(&archive);
         let Opened::Ready(ready) = &*opened else {
             return Err(CommandError::archive_not_ready());
@@ -133,6 +135,7 @@ pub async fn model_status(
             crate::readers::model::configured(conn),
             crate::intake::jobs::count_waiting_for_model(conn).unwrap_or(0),
             u32::try_from(crate::intake::jobs::workers(conn)).unwrap_or(0),
+            crate::readers::model::without_model(conn),
         )
     };
     let asked = name.clone();
@@ -165,7 +168,35 @@ pub async fn model_status(
         waiting,
         workers,
         default_workers: u32::try_from(crate::intake::jobs::DEFAULT_WORKERS).unwrap_or(0),
+        without_model,
     })
+}
+
+/// "Erneut prüfen" (#76): the jobs that rest for a missing model are asked again, once.
+#[tauri::command(async)]
+#[specta::specta]
+pub fn recheck_model(intake: State<'_, Arc<crate::intake::Intake>>) {
+    intake.recheck_model();
+}
+
+/// "Ohne Modell lesen" (#76): on, the documents that wait for the model go on with what code read.
+#[tauri::command(async)]
+#[specta::specta]
+pub fn set_without_model(
+    archive: State<'_, Arc<Mutex<Opened>>>,
+    intake: State<'_, Arc<crate::intake::Intake>>,
+    on: bool,
+) -> Result<(), CommandError> {
+    {
+        let opened = crate::archive::lock(&archive);
+        let Opened::Ready(ready) = &*opened else {
+            return Err(CommandError::archive_not_ready());
+        };
+        crate::readers::model::set_without_model(ready.connection(), on)
+            .map_err(|_| CommandError::internal())?;
+    }
+    intake.recheck_model();
+    Ok(())
 }
 
 /// The model the owner chose, `None` when `OLLAMA_HOST` names no address (#67).
@@ -221,6 +252,7 @@ pub async fn list_models() -> Result<Vec<ModelRow>, CommandError> {
 pub fn choose_model(
     archive: State<'_, Arc<Mutex<Opened>>>,
     choice: State<'_, ModelChoice>,
+    intake: State<'_, Arc<crate::intake::Intake>>,
     name: String,
 ) -> Result<(), CommandError> {
     let name = name.trim().to_owned();
@@ -240,6 +272,7 @@ pub fn choose_model(
             .map_err(|error| CommandError::refused(error.to_string()))?;
         chosen.switch(model);
     }
+    intake.recheck_model();
     Ok(())
 }
 

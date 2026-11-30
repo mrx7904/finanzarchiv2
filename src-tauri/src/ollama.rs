@@ -32,6 +32,11 @@ pub enum ModelError {
 }
 
 impl ModelError {
+    /// Whether a reason a job keeps says the model is not installed (#76): the text of [`ModelError::NotInstalled`].
+    pub fn is_not_installed(reason: &str) -> bool {
+        reason.ends_with("ist in Ollama nicht installiert.")
+    }
+
     /// Whether the job should wait for the model and try again, rather than go on without it.
     pub fn should_wait(&self) -> bool {
         matches!(

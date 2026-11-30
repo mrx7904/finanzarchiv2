@@ -415,7 +415,16 @@ fn read_by_model(
             None => None,
         }
     };
-    let (Some(model), Some(asked)) = (model, asked) else {
+    // "Ohne Modell lesen" (#76): the document goes on as if there were no model, so a decisive value without its
+    // second reader becomes a question in "Prüfen" and nothing is filed on less proof.
+    let without = {
+        let guard = crate::archive::lock(archive);
+        match &*guard {
+            Opened::Ready(ready) => readers::model::without_model(ready.connection()),
+            _ => false,
+        }
+    };
+    let (Some(model), Some(asked), false) = (model, asked, without) else {
         return advance(archive, job, Stage::Read, kill);
     };
     let wait = |error: &crate::ollama::ModelError| error.should_wait().then(|| error.to_string());
@@ -569,6 +578,9 @@ pub struct Intake {
     on_change: Box<dyn Fn() + Send + Sync>,
     model: OnceLock<Arc<dyn LocalModel>>,
     model_rests_until: Mutex<Option<Instant>>,
+    /// The model is not installed (#76): its jobs rest until "Erneut prüfen", a new choice or the next start, rather than
+    /// asking every 30 seconds without an end.
+    model_missing: AtomicBool,
     /// How long a worker rests after the archive refused a write, so a full disk does not make it spin (#77).
     rest: Mutex<Duration>,
     /// How often a worker took a job, for the test of the rest.
@@ -592,9 +604,19 @@ impl Intake {
             on_change,
             model: OnceLock::new(),
             model_rests_until: Mutex::new(None),
+            model_missing: AtomicBool::new(false),
             rest: Mutex::new(DATABASE_REST),
             attempts: std::sync::atomic::AtomicUsize::new(0),
         })
+    }
+
+    /// For the tests: the rest of 30 s after a model gave no answer ends now, so a test sees what rests for another reason.
+    #[cfg(test)]
+    pub fn end_model_rest(&self) {
+        if let Ok(mut until) = self.model_rests_until.lock() {
+            *until = None;
+        }
+        self.wake.1.notify_all();
     }
 
     /// For the tests: a shorter rest after a refused write.
@@ -635,6 +657,20 @@ impl Intake {
     /// The local model the workers ask for the fields code left empty. Set once, before `start`.
     pub fn set_model(&self, model: Arc<dyn LocalModel>) {
         let _ = self.model.set(model);
+    }
+
+    /// "Erneut prüfen", a new model or "Ohne Modell lesen" (#76): the jobs that wait for the model are taken again.
+    pub fn recheck_model(&self) {
+        self.model_missing.store(false, Ordering::SeqCst);
+        if let Ok(mut until) = self.model_rests_until.lock() {
+            *until = None;
+        }
+        self.wake.1.notify_all();
+    }
+
+    /// Whether the jobs of the stage `model` rest because the model is not installed.
+    pub fn model_missing(&self) -> bool {
+        self.model_missing.load(Ordering::SeqCst)
     }
 
     fn rest_model(&self) {
@@ -714,6 +750,9 @@ impl Intake {
                     });
                     if ended == Ok(Stage::Model) {
                         self.rest_model();
+                        if self.waits_for_a_missing_model(&job) {
+                            self.model_missing.store(true, Ordering::SeqCst);
+                        }
                     }
                     let refused = ended == Err(Stopped::Database);
                     if let Ok(mut claimed) = self.claimed.lock() {
@@ -735,6 +774,27 @@ impl Intake {
                 }
             }
         }
+    }
+
+    /// Whether the job waits because the model is not installed, by the reason it keeps (#76). An Ollama out of reach
+    /// is still asked again after the rest.
+    fn waits_for_a_missing_model(&self, job: &Job) -> bool {
+        let Ok(guard) = self.archive.lock() else {
+            return false;
+        };
+        let Opened::Ready(ready) = &*guard else {
+            return false;
+        };
+        ready
+            .connection()
+            .query_row(
+                "SELECT error FROM intake_jobs WHERE id = ?1",
+                [job.id],
+                |row| row.get::<_, Option<String>>(0),
+            )
+            .ok()
+            .flatten()
+            .is_some_and(|reason| crate::ollama::ModelError::is_not_installed(&reason))
     }
 
     /// A job whose step panicked fails with a reason, so it is not taken again and again.
@@ -781,7 +841,7 @@ impl Intake {
             };
             jobs::open_jobs(ready.connection()).ok()?
         };
-        let rests = self.model_rests();
+        let rests = self.model_rests() || self.model_missing();
         let mut claimed = self.claimed.lock().ok()?;
         let job = open
             .into_iter()

@@ -116,6 +116,32 @@ pub fn choose(conn: &rusqlite::Connection, name: &str) -> rusqlite::Result<()> {
     Ok(())
 }
 
+/// "Ohne Modell lesen" (#76), off until the owner switches it on.
+pub const WITHOUT_SETTING: &str = "intake.without_model";
+
+/// Whether documents go on without the model.
+pub fn without_model(conn: &rusqlite::Connection) -> bool {
+    conn.query_row(
+        "SELECT value FROM settings WHERE key = ?1",
+        [WITHOUT_SETTING],
+        |row| row.get::<_, String>(0),
+    )
+    .is_ok_and(|value| value == "1")
+}
+
+/// Switches "Ohne Modell lesen".
+pub fn set_without_model(conn: &rusqlite::Connection, on: bool) -> rusqlite::Result<()> {
+    if on {
+        conn.execute(
+            "INSERT INTO settings (key, value) VALUES (?1, '1') ON CONFLICT (key) DO UPDATE SET value = excluded.value",
+            [WITHOUT_SETTING],
+        )?;
+    } else {
+        conn.execute("DELETE FROM settings WHERE key = ?1", [WITHOUT_SETTING])?;
+    }
+    Ok(())
+}
+
 /// At most this many lines go to the model, the head of a long document.
 pub const MAX_LINES: usize = 400;
 

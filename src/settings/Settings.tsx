@@ -9,7 +9,7 @@ import { TemplatesPage } from "../documents/Names";
 import { CategoriesPage } from "../money/Categories";
 import type { BookingJump } from "../navigation";
 import { PartiesPage } from "./Parties";
-import { Button, ChooseField, Consequences, Dialog, Failure, Icon, Segmented, isMac, applySize, cn, readSize, writeLayout, type IconName, type Size } from "../ui";
+import { Button, ChooseField, Consequences, Dialog, Failure, Icon, Segmented, Switch, isMac, applySize, cn, readSize, writeLayout, type IconName, type Size } from "../ui";
 import { Page, Panel } from "./Page";
 import { chooseTheme, storedTheme, type Theme } from "./theme";
 import { modelLabel, setupSteps, waitingLine } from "./model";
@@ -114,6 +114,15 @@ function ModelPage() {
     setTold(`Ab dem nächsten Dokument liest ${name}`);
     await test();
   };
+  const withoutModel = async (on: boolean) => {
+    const result = await commands.setWithoutModel(on);
+    if (result.status === "error") {
+      setFailure(result.error.message);
+      return;
+    }
+    setTold(on ? "Wartende Dokumente gehen ohne Modell weiter" : null);
+    await test();
+  };
   const workers = async (count: number) => {
     const result = await commands.setWorkers(count);
     if (result.status === "error") {
@@ -129,7 +138,14 @@ function ModelPage() {
   return (
     <Page
       actions={
-        <Button kind="primary" busy={busy} onClick={() => void test()}>
+        <Button
+          kind="primary"
+          busy={busy}
+          onClick={() => {
+            // failure: the command has no failure of its own; the status read next shows what stands.
+            void commands.recheckModel().then(test);
+          }}
+        >
           Erneut prüfen
         </Button>
       }
@@ -154,6 +170,16 @@ function ModelPage() {
           )}
         </Row>
         {waiting && <Row name="Warten auf das Modell">{waiting}</Row>}
+        <Row name="Ohne Modell lesen">
+          {status ? (
+            <span className="inline-flex items-center gap-3">
+              <Switch label="Ohne Modell lesen" checked={status.withoutModel} onChange={(on) => void withoutModel(on)} />
+              <span className="text-small text-fg-muted">{status.withoutModel ? "Fehlende Werte werden zu Fragen in Prüfen" : "Aus"}</span>
+            </span>
+          ) : (
+            "…"
+          )}
+        </Row>
         <Row name="Arbeiter">
           {status ? (
             <span className="inline-flex items-center gap-3">
