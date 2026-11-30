@@ -4,17 +4,12 @@
 // mark tells its value on hover. Colors come from the caller: Graphit's grays with the accent for the chosen mark
 // (rule 12 of knowledge/decision-views.md), or the validated palette of the dataviz skill.
 import type { ReactNode } from "react";
-import { cn } from "../ui";
+import { cn, euros } from "../ui";
 
 export const MONTH_LETTERS = ["J", "F", "M", "A", "M", "J", "J", "A", "S", "O", "N", "D"];
 const MONTH_NAMES = ["Januar", "Februar", "März", "April", "Mai", "Juni", "Juli", "August", "September", "Oktober", "November", "Dezember"];
 
-/** Cents as the window shows them; money in with a "+" when asked. */
-export function euros(cents: number, plus = false): string {
-  const magnitude = Math.abs(cents);
-  const text = `${Math.floor(magnitude / 100).toLocaleString("de-DE")},${String(magnitude % 100).padStart(2, "0")} €`;
-  return cents < 0 ? `-${text}` : plus ? `+${text}` : text;
-}
+export { euros } from "../ui";
 
 /** Whole euros for the labels of an axis. */
 function short(cents: number): string {

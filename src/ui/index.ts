@@ -24,3 +24,5 @@ export { Kbd, QuickSearch, isMac, useQuickSearchKey, type SearchEntry } from "./
 export { fold, matchScore } from "./search";
 export { useWindow, windowOf } from "./virtual";
 export { STEPS, atLeast, stepOf, useStep, type Step } from "./step";
+export { euros, wholeEuros } from "./amount";
+export { AreaLine, Axis, Bridge, CategoryGrid, ChangeMark, ChartLegend, Course, DayStrip, FigureBand, MonthDots, MonthDotsLegend, PairedBars, StackedBars, type Change, type KeyFigure, type MonthState, type StackColumn } from "./Charts";

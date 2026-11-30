@@ -1,5 +1,6 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
+import { heatText } from "./chartGeometry";
 import { colorIn, contrast, luminance, readBlock, type Scheme, type Tokens } from "./contrast";
 
 // Where each text color stands. A new text or surface token gets its pairs here, the last test refuses one without.
@@ -59,6 +60,15 @@ describe("the ramp of the categories (#84)", () => {
       // The strongest first: each step is weaker against the panel than the one before.
       const against = colors.map((color) => contrast(color, panel));
       expect([...against].sort((a, b) => b - a)).toEqual(against);
+    });
+
+    // The figures in a cell of the grid of category by month stand on the gray of its step (chartGeometry.heatText).
+    it(`carries the figures of the grid on each gray in ${scheme}`, () => {
+      ramp.forEach((name, at) => {
+        const text = heatText(at + 1).slice("var(".length, -1);
+        const ratio = contrast(colorIn(root, text, scheme), colorIn(root, name, scheme));
+        expect(ratio, `${text} on ${name}: ${ratio.toFixed(2)} to 1`).toBeGreaterThanOrEqual(4.5);
+      });
     });
   }
 });

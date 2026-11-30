@@ -183,7 +183,7 @@ Order of work: #83 first, since every other change has to pass the check on the 
 
 | # | Title | Requirements | Depends on | Status |
 |---|---|---|---|---|
-| [#84](084-layout-from-13-inches-to-5k.md) | A larger screen shows more: the four steps of a view and the pieces they are drawn with | FA-84 | #44, #45, #53, #74 | in part: the steps and the ramp; the chart pieces and the check open |
+| [#84](084-layout-from-13-inches-to-5k.md) | A larger screen shows more: the four steps of a view and the pieces they are drawn with | FA-84 | #44, #45, #53, #74 | in part: the steps, the ramp and the chart pieces; the check of the views at eight sizes open |
 | [#85](085-payslips-read-and-evaluated-right.md) | Payslips are read and evaluated right | FA-85 | #13, #35 | open |
 | [#86](086-evaluations-in-four-steps.md) | "Auswertungen" in four steps | FA-86 | #84, #64, #65 | open |
 | [#87](087-bookings-in-four-steps.md) | "Umsätze" in four steps | FA-87 | #84, #58, #64 | open |
