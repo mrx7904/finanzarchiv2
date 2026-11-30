@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import { type TaxCategoryRow, type TaxProfileRow, type TaxYearRow_Serialize as TaxYearRow, commands } from "../bindings";
+import { useExport } from "../export/useExport";
 import { BarActions, Button, Dialog, EmptyState, Failure, List, ListRow, LoadingRows, Segmented, SelectField, Switch, TextField, columnStyle, useColumn } from "../ui";
 
 // "Steuern" (#41, knowledge/decision-taxes.md) as a list with detail: the year in the top bar, the notice to check
@@ -14,6 +15,9 @@ export function Taxes({ onOpenDocument, onOpenBooking }: { onOpenDocument: (docu
   const [row, setRow] = useState<TaxYearRow | null>(null);
   const [chosen, setChosen] = useState<string | null>(null);
   const [failure, setFailure] = useState<string | null>(null);
+  const exporting = useExport();
+  // failure: both answers go to `useExport`, which shows a failure above the list.
+  const exportYear = () => exporting.run(() => commands.exportTaxYear(year), () => commands.exportTaxYearAnyway(year));
   const [width, divider] = useColumn({ key: "taxes.list", initial: 380, least: 280, most: 560, side: "left", label: "Breite der Liste" });
   const load = useCallback(async (which: number) => {
     const result = await commands.taxYear(which);
@@ -42,6 +46,9 @@ export function Taxes({ onOpenDocument, onOpenBooking }: { onOpenDocument: (docu
       {years && (
         <BarActions>
           <Segmented label="Steuerjahr" value={String(year)} onChange={(value) => setYear(Number(value))} options={years.map((one) => ({ value: String(one), label: String(one) }))} />
+          <Button kind="plain" icon="upload" busy={exporting.busy} onClick={() => void exportYear()}>
+            Exportieren …
+          </Button>
         </BarActions>
       )}
       <div className="flex min-h-0 flex-1 flex-col gap-3 px-6 pt-4 pb-6">
@@ -49,6 +56,7 @@ export function Taxes({ onOpenDocument, onOpenBooking }: { onOpenDocument: (docu
           {row?.notice ?? "Keine Steuerberatung, bitte alles selbst prüfen."}
           {row && (row.valuesSource ? ` · Werte ${row.valuesSource}` : ` · Für ${year} sind keine Werte hinterlegt, Pauschalen fehlen.`)}
         </p>
+        {exporting.element}
         <div style={columnStyle("--list", width)} className="grid min-h-0 flex-1 grid-cols-[var(--list)_minmax(0,1fr)] gap-4">
           <section aria-label="Abschnitte" className="relative flex min-h-0 flex-col overflow-y-auto rounded-panel bg-surface shadow-panel">
             {divider}

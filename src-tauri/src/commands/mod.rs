@@ -6,6 +6,7 @@ pub mod chat;
 pub mod document_view;
 pub mod documents;
 pub mod evaluations;
+pub mod export;
 pub mod folders;
 pub mod hints;
 pub mod mail;
@@ -233,6 +234,11 @@ pub fn builder() -> tauri_specta::Builder<tauri::Wry> {
             settings::trash_info,
             settings::reveal_trash,
             settings::empty_trash,
+            export::export_tax_year,
+            export::export_tax_year_anyway,
+            export::export_documents,
+            export::export_bookings,
+            export::reveal_export,
             document_view::document_detail,
             document_view::delete_document,
             document_view::reveal_document,

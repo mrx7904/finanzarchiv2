@@ -144,7 +144,7 @@ Faults and gaps found when 0.7.0 was read against the requirements, the concept 
 | [#66](066-parties-in-settings.md) | Parties in the window | FA-66 | #25, #49 | built, the owner looks |
 | [#67](067-model-and-trash.md) | The model, its setup and the Papierkorb in Einstellungen | FA-67 | #49 | built, the owner looks |
 | [#68](068-bookings-by-hand.md) | Accounts without statements, and the opening balance | FA-68 | #48 | open, needs the owner's word |
-| [#69](069-export.md) | Taking a list and the documents of a tax year out of the archive | FA-69 | #41, #46, #64 | open |
+| [#69](069-export.md) | Taking a list and the documents of a tax year out of the archive | FA-69 | #41, #46, #64 | built, the owner looks |
 | [#70](070-log-and-one-instance.md) | A log file and one instance | FA-70 | none | built, the owner looks |
 | [#71](071-running-in-the-background.md) | The archive fills while the window is closed | FA-71 | #70 | open, needs the owner's word |
 | [#72](072-handling-documents.md) | Handling documents: the drop, the keys, several at once | FA-72 | #46, #48, #61 | open |

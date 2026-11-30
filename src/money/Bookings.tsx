@@ -5,6 +5,7 @@ import { useIntakeChanged } from "../intake/useIntakeChanged";
 import { BarActions, Button, columnStyle, DenseRow, readFlag, useColumn, writeLayout, Dialog, Failure, FilterMark, GroupHead, List, LoadingRows, Menu, SelectField, TextField } from "../ui";
 import type { BookingJump } from "../navigation";
 import { BookingDetail } from "./BookingDetail";
+import { useExport } from "../export/useExport";
 import { DIRECTIONS, DOCUMENT_CHOICES, amountText, bookingFilter, bookingWho, formatIsoDay, monthGroups, periodChoices, periodLabel, periodRange, shownLine } from "./describe";
 
 // "Umsätze" as designed (#48, knowledge/decision-views.md): dense rows grouped by month with the month's sums, newest
@@ -69,17 +70,20 @@ export function Bookings({ account, onOpenDocument, text: jumped = "", filter, o
    * Loads from `offset` and puts the rows in place of, after or before those loaded; an answer that a newer search,
    * year or category overtook is thrown away (#59). With a booking to stand around, the core chooses the offset (#58).
    */
+  /** The filter of what the view shows now: its own choices and what a jump set. */
+  const filterNow = (offset: number, limit?: number) => {
+    const own = periodRange(period, rangeFrom, rangeTo);
+    const chosenCategory = filter?.withoutCategory ? "none" : filter?.category !== undefined ? String(filter.category) : category;
+    return { ...bookingFilter(account?.id ?? null, filter?.from ?? own.from, filter?.to ?? own.to, chosenCategory, text, offset, limit, filter?.direction ?? direction, withDocument), party: filter?.party ?? null, bookings: filter?.bookings ?? null };
+  };
+  const exporting = useExport();
+
   const load = useCallback(
     async (offset: number, how: "replace" | "append" | "prepend" = "replace", limit?: number) => {
       const near = how === "replace" ? around.current : undefined;
       around.current = undefined;
-      const own = periodRange(period, rangeFrom, rangeTo);
-      const from = filter?.from ?? own.from;
-      const to = filter?.to ?? own.to;
-      const chosenCategory = filter?.withoutCategory ? "none" : filter?.category !== undefined ? String(filter.category) : category;
-      const chosenDirection = filter?.direction ?? direction;
       const isNewest = requests.current.begin();
-      const result = await commands.listBookings({ ...bookingFilter(account?.id ?? null, from, to, chosenCategory, text, offset, limit, chosenDirection, withDocument), party: filter?.party ?? null, bookings: filter?.bookings ?? null, around: near ?? null });
+      const result = await commands.listBookings({ ...filterNow(offset, limit), around: near ?? null });
       if (!isNewest()) return;
       if (result.status !== "ok") {
         setFailure(result.error.message);
@@ -188,11 +192,16 @@ export function Bookings({ account, onOpenDocument, text: jumped = "", filter, o
           Detail
         </Button>
       </BarActions>
-      {account && (
-        <BarActions>
-          <Menu align="end" entries={[{ label: "Konto umbenennen …", onSelect: () => setRenaming(true) }]} trigger={(props) => <Button {...props} kind="plain" icon="more" label="Mehr" />} />
-        </BarActions>
-      )}
+      <BarActions>
+        <Menu
+          align="end"
+          entries={[
+            { label: "Als Tabelle exportieren …", icon: "upload", onSelect: () => void exporting.run(() => commands.exportBookings({ ...filterNow(0), around: null })) },
+            ...(account ? [{ label: "Konto umbenennen …", onSelect: () => setRenaming(true) }] : []),
+          ]}
+          trigger={(props) => <Button {...props} kind="plain" icon="more" label="Mehr" />}
+        />
+      </BarActions>
       <div style={columnStyle("--detail", width)} className={`grid min-h-0 flex-1 gap-4 px-6 pt-4 pb-6 ${detailShown ? "grid-cols-[minmax(0,1fr)_var(--detail)]" : "grid-cols-1"}`}>
         <section aria-label="Umsätze" className="flex min-h-0 flex-col rounded-panel bg-surface shadow-panel">
           <div className="flex flex-col gap-2 border-b border-line p-3">
@@ -241,6 +250,7 @@ export function Bookings({ account, onOpenDocument, text: jumped = "", filter, o
               <span className="text-small text-fg-muted tabular-nums">{page && rows ? `${shownLine(rows.length, page.total - start)} · +${page.income} · ${page.spending}` : ""}</span>
             </div>
           </div>
+          {exporting.element}
           <div ref={list} className="min-h-0 flex-1 overflow-y-auto">
             {start > 0 && rows && (
               <div className="p-3">

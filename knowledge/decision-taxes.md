@@ -18,6 +18,16 @@
 
 Left out of 1.0 for now, each a later step when the owner asks: the proposals of a category by words, the export as a table, the travel of a part-time study and the meal allowances, the Kontoführungspauschale, refunds as bookings that lower a later year (#68 there is still open on that rule).
 
+## Export (#69)
+
+**Decided:** 2026-11-30 · applies to `src-tauri/src/export.rs`, `src-tauri/src/commands/export.rs`
+
+- **One CSV for Excel and Numbers on a German system:** UTF-8 with a byte order mark (Excel opens umlauts right only with it), the semicolon as separator (Excel's separator where the comma is the decimal sign), amounts as `-1234,56` without a thousands sign, days as `31.12.2026`, lines ending in CRLF, a field with a separator, a quote or a line break in quotes with the quote doubled. The same form for every table.
+- **The tax year** goes into a folder the owner picks: `Steuern <Jahr>.csv` with `CHECK_NOTICE` as its first line, one row per entry (section, ELSTER, day, party or sender, gross, counted, notes, file), a sum per section, the two lump sums and "Werbungskosten zusammen"; and a copy of every document of the year in a folder per section, named after the document. A booking without a document has no file.
+- **Copied, never moved.** The export only reads the archive. A folder that is not empty is refused until the owner says "Trotzdem hineinschreiben"; a file of the same name there gets a number.
+- **Lists** of Dokumente and Umsätze go out as the filters leave them: Dokumente by the ids the window shows, Umsätze by its filter, every booking, not only the rows loaded.
+- **The core asks the system dialog**, the window sends no path. Nothing is sent anywhere.
+
 ## Measured on 2026-11-27
 
 `taxes::tests` with invented invoices and bookings: share, refund and labour share, the owner's own third, the year paid against the invoice date, one assignment per payment, the lump sums of 1.0's check by hand (18 km × 150 days × 0,38 € less 120 € = 906,00 €, 60 days at home = 360,00 €), the two rates of 2025 and the cap without a car, a year without values, the § 35a reductions and their caps, a donation above 300 €, Erstausbildung capped, no line number in any category.
