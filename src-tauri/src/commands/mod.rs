@@ -190,6 +190,7 @@ pub fn builder() -> tauri_specta::Builder<tauri::Wry> {
             documents::overdue_invoices,
             documents::filed_summary,
             documents::search_documents,
+            documents::quick_search,
             documents::page_image,
             documents::mail_text,
             documents::document_checks,

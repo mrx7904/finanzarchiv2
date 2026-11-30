@@ -93,6 +93,8 @@ pub fn documents(conn: &Connection, text: &str, limit: usize) -> rusqlite::Resul
     Ok(found)
 }
 
+pub mod quick;
+
 #[cfg(test)]
 mod tests {
     use super::*;

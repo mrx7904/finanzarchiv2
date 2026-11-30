@@ -13,7 +13,7 @@ As of 0.7.0 the search of Dokumente and the quick search look at the name and th
 - [ ] A filter "Zeitraum" (year, month, from and to) by the date of the document, with the day it came as the fallback.
 - [x] The list sorts by "Neueste zuerst", "Datum des Dokuments", "Name" and "Betrag". The choice is kept as the widths are (#53).
 - [x] The filter "Art" lists every kind the archive holds, "Art offen" included.
-- [ ] The quick search finds documents by sender and number too, at most 20 hits of the text search.
+- [x] The quick search finds documents by sender and number too, at most 20 hits of the text search. (#80, 2026-11-30: `quick_search` passes on `search::documents` with its limit of 20.)
 - [x] Measured on a copy of the owner's archive: a search answers in under 100 ms.
 - [x] Tests in the core with invented documents: a hit by text, by number, by amount, no hit, umlauts and "ß".
 

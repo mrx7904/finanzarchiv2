@@ -28,31 +28,33 @@ describe("the frame", () => {
     expect(withBack).toContain('aria-label="Zurück"');
   });
 
-  it("finds documents, accounts, parties and bookings and opens each in its view", () => {
+  it("shows what the core found and opens each in its view (#80)", () => {
     const openDocument = vi.fn();
     const openBookings = vi.fn();
     const openBooking = vi.fn();
+    const openParty = vi.fn();
     const entries = searchEntries({
       findings: {
-        documents: [{ id: 4, name: "Rechnung Beispiel Musik", originalName: "r.pdf", sender: "Beispiel Musik GmbH", number: "R-0815" } as never],
-        accounts: [{ id: 2, name: "Girokonto" }],
-        parties: ["Beispiel Markt"],
-        bookings: [{ id: 9, party: "Beispiel Markt", detail: "03.11.2026 · 34,12 €" }],
+        documents: [{ id: 4, name: "Rechnung Beispiel Musik", detail: null }],
+        accounts: [{ id: 2, name: "Girokonto", detail: "DE89370400440532013000" }],
+        parties: [{ id: 7, name: "Beispiel Markt", detail: "12 Buchungen" }],
+        bookings: [{ id: 9, name: "Beispiel Markt", detail: "03.11.2026 · -34,12 €" }],
       },
       go: () => undefined,
       openDocument,
       openBookings,
       openBooking,
+      openParty,
       openSettings: () => undefined,
       back: () => undefined,
     });
     expect(entries.map((entry) => entry.group)).toEqual(expect.arrayContaining(["Ansichten", "Aktionen", "Dokumente", "Konten", "Partner", "Buchungen"]));
-    // Found by its sender and its number too (#62).
-    expect(entries.find((entry) => entry.id === "document:4")?.keywords).toEqual(["Beispiel Musik GmbH", "R-0815"]);
+    // The field's filter lets every hit of the core through, whatever matched there.
+    expect(entries.filter((entry) => entry.id.includes(":") && !entry.id.startsWith("view") && !entry.id.startsWith("action") && !entry.id.startsWith("settings")).every((entry) => entry.found)).toBe(true);
     entries.find((entry) => entry.id === "document:4")?.onSelect();
     expect(openDocument).toHaveBeenCalledWith(4);
-    entries.find((entry) => entry.id === "party:Beispiel Markt")?.onSelect();
-    expect(openBookings).toHaveBeenCalledWith(null, "Beispiel Markt");
+    entries.find((entry) => entry.id === "party:7")?.onSelect();
+    expect(openParty).toHaveBeenCalledWith(7, "Beispiel Markt");
     entries.find((entry) => entry.id === "account:2")?.onSelect();
     expect(openBookings).toHaveBeenCalledWith({ id: 2, name: "Girokonto" }, "");
     // A booking found leads to that booking, not to the bookings of its party (#58).

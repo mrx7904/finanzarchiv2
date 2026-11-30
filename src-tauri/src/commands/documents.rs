@@ -638,3 +638,64 @@ pub fn undo_filing(
     .map_err(|_| CommandError::internal())?;
     checks_of(ready.connection(), i64::from(document))
 }
+
+/// A hit of the quick search (#80): what it is called, one line beside it, and its number.
+#[derive(Debug, Clone, Serialize, Type, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct QuickHit {
+    pub id: u32,
+    pub name: String,
+    pub detail: Option<String>,
+}
+
+/// The hits of the quick search, at most 20 per group.
+#[derive(Debug, Clone, Serialize, Type, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct QuickHits {
+    pub documents: Vec<QuickHit>,
+    pub accounts: Vec<QuickHit>,
+    pub parties: Vec<QuickHit>,
+    pub bookings: Vec<QuickHit>,
+}
+
+fn quick_hits(found: Vec<crate::search::quick::Named>) -> Result<Vec<QuickHit>, CommandError> {
+    found
+        .into_iter()
+        .map(|hit| {
+            Ok(QuickHit {
+                id: u32::try_from(hit.id).map_err(|_| CommandError::internal())?,
+                name: hit.name,
+                detail: hit.detail,
+            })
+        })
+        .collect()
+}
+
+/// The quick search asks the core (#80): the folded text of new bookings is kept first on the writing connection, then
+/// the search runs on the reading one.
+#[tauri::command(async)]
+#[specta::specta]
+pub fn quick_search(
+    archive: State<'_, Arc<Mutex<Opened>>>,
+    reading: State<'_, super::Reading>,
+    text: String,
+) -> Result<QuickHits, CommandError> {
+    {
+        let opened = crate::archive::lock(&archive);
+        if let Opened::Ready(ready) = &*opened
+            && crate::search::quick::fill(ready.connection()).is_err()
+        {
+            crate::log::problem("Der Text neuer Buchungen ließ sich für die Suche nicht merken");
+        }
+    }
+    super::read(&reading, &archive, |conn| {
+        let found =
+            crate::search::quick::search(conn, &text).map_err(|_| CommandError::internal())?;
+        Ok(QuickHits {
+            documents: quick_hits(found.documents)?,
+            accounts: quick_hits(found.accounts)?,
+            parties: quick_hits(found.parties)?,
+            bookings: quick_hits(found.bookings)?,
+        })
+    })
+}
