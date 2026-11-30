@@ -9,12 +9,23 @@ Seen on the Mac on 2026-11-28, on the real archive (counts only) and on the gene
 
 - [ ] Measured first on the Mac with `npm run measure -- --reader model --model <name>` and `--reader image`: at least three models that fit into 8 GB, chosen at ollama.com/library on the day of the work, the installed `gemma4:e2b-it-qat` among them. Fields right on the corpus, seconds per document and memory taken stand as a table of the Mac in `knowledge/decision-model.md`, the files in `measurements/`.
 - [ ] To decide from that and record in `knowledge/decision-model.md`: the default per size of memory. The core reads the memory of the computer and takes the measured model that fits. A model the owner chose (#67) always counts.
-- [ ] To decide and record in `knowledge/decision-checks.md`: what a document does when no model answers for good. Proposed: after the owner switches on "Ohne Modell lesen" in Einstellungen › Modell, a document goes on to the checks with the values code read, and a decisive value without its second reader becomes a question in "Prüfen". Off at the start, so nothing is filed with less proof than today.
-- [ ] A job that waits for the model shows as "wartet auf das Modell" with its reason, without a turning sign. The line at the foot counts them apart from what is read ("20 warten auf das Modell") and leads to Einstellungen › Modell.
-- [ ] A model that is not installed is asked for once per start and after "Erneut prüfen" (#67), not every 30 seconds. An Ollama that is out of reach is still tried again.
-- [ ] "Start" names the missing model as a step while documents wait for it. The chat and the categories say that they need the model where they stay empty because of it.
-- [ ] Tests in the core with the fake model: a missing model holds the jobs and asks once, the switch lets them go on, a payslip read by code alone is filed or waits by the rule decided above, and the counts of the intake tell waiting from reading.
+- [x] To decide and record in `knowledge/decision-checks.md`: what a document does when no model answers for good. Proposed: after the owner switches on "Ohne Modell lesen" in Einstellungen › Modell, a document goes on to the checks with the values code read, and a decisive value without its second reader becomes a question in "Prüfen". Off at the start, so nothing is filed with less proof than today.
+- [x] A job that waits for the model shows as "wartet auf das Modell" with its reason, without a turning sign. The line at the foot counts them apart from what is read ("20 warten auf das Modell") and leads to Einstellungen › Modell.
+- [x] A model that is not installed is asked for once per start and after "Erneut prüfen" (#67), not every 30 seconds. An Ollama that is out of reach is still tried again.
+- [x] "Start" names the missing model as a step while documents wait for it. The chat and the categories say that they need the model where they stay empty because of it.
+- [x] Tests in the core with the fake model: a missing model holds the jobs and asks once, the switch lets them go on, a payslip read by code alone is filed or waits by the rule decided above, and the counts of the intake tell waiting from reading.
 - [ ] Seen by the owner on the Mac: the 20 documents leave the stage `model`.
+
+## Evidence
+
+In part, 2026-11-30, on Windows:
+
+- "Ohne Modell lesen" decided as proposed and recorded in `decision-checks.md`, "Without the model"; the switch stands in Einstellungen › Modell, off at the start.
+- A model that is not installed: its jobs rest until "Erneut prüfen" (`recheck_model`), a new choice or the next start (`Intake::model_missing`, told by the reason the job keeps); an Ollama out of reach is still asked after 30 s.
+- The intake counts `waitingForModel` apart: the foot line says "20 warten auf das Modell" without a turning sign, the panel shows the reason with "Modell ansehen". Start names "20 Dokumente warten auf das Modell" with the reason. The chat and "Partner" say they need the model while it is missing.
+- Tests: `intake::tests::a_missing_model_is_asked_once_until_the_owner_checks_again` (a missing model asked once, again only after the recheck; an Ollama out of reach asked again), `without_the_model_a_document_goes_on_and_waits_for_the_owner` (the model not asked, nothing left in `model`, the invoice a question in Prüfen), `src/intake/describe.test.ts`, `src/start/steps.test.ts`. `npm run check:views`: 0 findings.
+
+Open, needs the Mac: the measurement of at least three models that fit into 8 GB, and from it the default per size of memory; "Seen by the owner". A payslip read by code alone follows the rule above (its Brutto and Netto lack their second reader and wait as questions); not tested apart from the invoice.
 
 ## Out of scope
 

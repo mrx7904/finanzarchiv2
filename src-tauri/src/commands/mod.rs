@@ -233,6 +233,8 @@ pub fn builder() -> tauri_specta::Builder<tauri::Wry> {
             settings::list_models,
             settings::choose_model,
             settings::set_workers,
+            settings::set_without_model,
+            settings::recheck_model,
             settings::trash_info,
             settings::reveal_trash,
             settings::empty_trash,

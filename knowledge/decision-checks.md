@@ -17,6 +17,11 @@
 - "Rückgängig" (`checks::undo`) marks the decision undone and lets the document wait. It is never filed by itself again, the check `check:undone` fails until the owner decides in #17.
 - Documents of an older archive that were never checked (`state` `open`) get a job at the stage `read` at the next start (`checks::requeue_unchecked`), so the model reads them and the checks decide.
 
+
+## Without the model (#76)
+
+**Decided:** 2026-11-30, as the issue proposed. While no model answers, a document waits in the stage `model`. When the owner switches on "Ohne Modell lesen" in Einstellungen › Modell (`intake.without_model`, off at the start), the waiting documents and every new one go on to the checks with the values code read, as an app without a model does. A decisive value without its second reader then fails its check and becomes a question in "Prüfen", so nothing is filed on less proof than with the model. A model that is not installed is asked once per start, after "Erneut prüfen" and after a new choice, never every 30 seconds; an Ollama out of reach is still tried again after the rest of 30 s.
+
 ## Why
 
 - In 1.0 an automatic acceptance stood on the model's own certainty and on one reading. Here a document is filed only when its decisive values stand in the document, add up, are read the same by two readers of different kinds, and it is no duplicate. Every decision can be explained and undone.

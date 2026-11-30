@@ -16,6 +16,8 @@ export type Step = { key: string; title: string; detail?: string; action: string
 export type StartFacts = {
   waiting: number;
   modelProblem: string | null;
+  /** Documents that wait for the model (#76). */
+  waitingForModel?: number;
   folderProblems: number;
   mailboxProblems: number;
   /** Accounts whose findings name a missing statement. */
@@ -32,7 +34,11 @@ export function nextSteps(facts: StartFacts): Step[] {
   const steps: Step[] = [];
   // A lookup that failed is no zero: it stands first, so its silence is not read as "nothing waits".
   for (const failed of facts.failed ?? []) steps.push({ key: `failed:${failed.what}`, title: `${failed.what} ${failed.plural ? "ließen" : "ließ"} sich nicht prüfen`, action: "Ansehen", target: failed.target, failed: true });
-  if (facts.modelProblem) steps.push({ key: "model", title: "Das lokale Modell ist nicht erreichbar", detail: facts.modelProblem, action: "Modell ansehen", target: { view: "settings", page: "modell" } });
+  if (facts.modelProblem) {
+    const waiting = facts.waitingForModel ?? 0;
+    const title = waiting === 0 ? "Das lokale Modell ist nicht erreichbar" : waiting === 1 ? "1 Dokument wartet auf das Modell" : `${waiting} Dokumente warten auf das Modell`;
+    steps.push({ key: "model", title, detail: facts.modelProblem, action: "Modell ansehen", target: { view: "settings", page: "modell" } });
+  }
   if (facts.folderProblems > 0) steps.push({ key: "folders", title: facts.folderProblems === 1 ? "Ein Ordner hat ein Problem" : `${facts.folderProblems} Ordner haben ein Problem`, action: "Ordner ansehen", target: { view: "settings", page: "ordner" } });
   if (facts.mailboxProblems > 0) steps.push({ key: "mailboxes", title: facts.mailboxProblems === 1 ? "Ein Postfach hat ein Problem" : `${facts.mailboxProblems} Postfächer haben ein Problem`, action: "Postfächer ansehen", target: { view: "settings", page: "postfaecher" } });
   if (facts.waiting > 0) steps.push({ key: "review", title: facts.waiting === 1 ? "1 Frage wartet in Prüfen" : `${facts.waiting} Fragen warten in Prüfen`, action: "Prüfen", target: { view: "review" } });

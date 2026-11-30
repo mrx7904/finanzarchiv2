@@ -41,6 +41,7 @@ export function Start({ onTarget, onOpenDocument }: { onTarget: (target: StepTar
         failed,
         waiting: groups.status === "ok" ? groups.data.reduce((sum, group) => sum + group.count, 0) : 0,
         modelProblem: model.status === "ok" && !model.data.installed ? (model.data.problem ?? "nicht erreichbar") : null,
+        waitingForModel: model.status === "ok" ? model.data.waiting : 0,
         folderProblems: folders.status === "ok" ? folders.data.filter((folder) => folder.problem).length : 0,
         mailboxProblems: mailboxes.status === "ok" ? mailboxes.data.filter((mailbox) => mailbox.problem).length : 0,
         gaps: accounts.status === "ok" ? accounts.data.filter((account) => account.missingStatement).map((account) => ({ id: account.id, name: account.name })) : [],
