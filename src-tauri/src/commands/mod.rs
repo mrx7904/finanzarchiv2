@@ -9,6 +9,7 @@ pub mod evaluations;
 pub mod export;
 pub mod folders;
 pub mod hints;
+pub mod joined;
 pub mod mail;
 pub mod money;
 pub mod names;
@@ -243,6 +244,7 @@ pub fn builder() -> tauri_specta::Builder<tauri::Wry> {
             document_view::delete_document,
             document_view::delete_documents,
             document_view::open_document,
+            joined::joined_of,
             document_view::reveal_document,
             document_view::reveal_log,
             document_view::correct_value,

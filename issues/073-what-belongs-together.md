@@ -10,15 +10,21 @@ The picture is drawn by the app from the links, it is not a board the owner arra
 ## Done when
 
 - [ ] To decide first and record in `knowledge/decision-views.md`: where the picture stands (a section "Zusammenhang" in the detail of a document and of a booking, opened on demand) and how it is laid out. The owner picks from two variants at real size with invented data, as in #37.
-- [ ] The core returns the joined things of a document or a booking in one command: the document, its paired receipt or invoice, its order, the bookings that paid it, their statement, account and party, the other half of a move, and the tax assignment, each with the rule that joined it. Nothing is derived in the window.
+- [x] The core returns the joined things of a document or a booking in one command: the document, its paired receipt or invoice, its order, the bookings that paid it, their statement, account and party, the other half of a move, and the tax assignment, each with the rule that joined it. Nothing is derived in the window.
 - [ ] The picture shows each thing as a small card of the design system with its kind, name, day and amount, and a line to what it is joined to. A line shows "Warum?" with the rule, and "Rückgängig" where the join can be undone.
 - [ ] A click on a card opens that thing in its view, with the arrow back (#58).
 - [ ] The picture is fixed in size and never scrolls sideways: more than 12 things fold into "und n weitere" per kind, which opens the list.
 - [ ] A thing that stands alone shows no picture, only "Nichts verknüpft".
 - [ ] Every card and line is reached by the keyboard and read by a screen reader as a list of the joins.
-- [ ] No new package without its row in `knowledge/decision-ui-libraries.md`. To verify there: whether the lines need more than SVG of the design system.
+- [x] No new package without its row in `knowledge/decision-ui-libraries.md`. To verify there: whether the lines need more than SVG of the design system.
 - [ ] Tests in the core with invented data: an invoice with receipt, order and booking, a move between two accounts, a thing alone. `npm run check:views` opens the picture in light and dark with 0 findings.
 - [ ] Seen by the owner on a real invoice paid through PayPal.
+
+## Evidence
+
+In part, 2026-11-30. Built: the core (`src-tauri/src/joined.rs`, the command `joined_of`): from a document or a booking it follows links, receipts and moves to at most 60 things, and ends a path at a statement, an account, a party, an order and a tax assignment, each line with its rule ("Warum?" from the one table `joined::why`, which "Umsätze" now uses too) and `undoLink` or `undoMove` where the join can be undone; a pairing of a receipt has no "Rückgängig" in the archive. `joined::tests`: an invoice with receipt, order, booking, statement, account, party and tax, the other booking of the same statement left out, the link's "Rückgängig", every line between two cards and none twice, the same from the booking; a move with its two halves and two accounts; a thing alone. The window: `src/joined/layout.ts` (the chain, the columns, the fold after 12 of a kind, the lines in words) with its tests, and both variants as `src/joined/Picture.tsx`, seen in the browser at 1440 × 900 in the showcase. The lines need no more than SVG.
+
+Waits for the owner's pick of A or B (`decision-views.md`, "What belongs together"). Then: the section in the detail of Dokumente and Umsätze, the jump with the arrow back, `npm run check:views` with the picture, "Seen by the owner".
 
 ## Out of scope
 

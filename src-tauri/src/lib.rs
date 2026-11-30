@@ -16,6 +16,7 @@ pub mod folders;
 pub mod hints;
 pub mod intake;
 pub mod invoices;
+pub mod joined;
 pub mod kinds;
 pub mod links;
 pub mod log;

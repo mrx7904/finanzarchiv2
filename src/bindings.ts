@@ -139,6 +139,8 @@ export const commands = {
 	 *  window needs no opener permission at all.
 	 */
 	openDocument: (document: number, options?: InvokeOptions) => typedError<null, CommandError>(__TAURI_INVOKE("open_document", { document }, options)),
+	/**  Everything joined to a document or to a booking, one of the two. */
+	joinedOf: (document: number | null, booking: number | null, options?: InvokeOptions) => typedError<JoinedRow_Serialize, CommandError>(__TAURI_INVOKE("joined_of", { document, booking }, options)),
 	/**  "Datei im Ordner zeigen": the file manager of the system opens with the file chosen. */
 	revealDocument: (document: number, options?: InvokeOptions) => typedError<null, CommandError>(__TAURI_INVOKE("reveal_document", { document }, options)),
 	/**  "Protokoll im Ordner zeigen" of Einstellungen › Archiv (#70): the log of the core, chosen in its folder. */
@@ -951,6 +953,74 @@ export type JobRow_Serialize = {
 	stage: string,
 	/**  Why a failed file was not taken, or why a job waits for the model, as a German sentence. */
 	error: string | null,
+};
+
+/**  A card of the picture: its kind, name, day and amount, and what a click opens. */
+export type JoinedCard = JoinedCard_Serialize | JoinedCard_Deserialize;
+
+/**  A card of the picture: its kind, name, day and amount, and what a click opens. */
+export type JoinedCard_Deserialize = {
+	/**  "document:5", the key the lines name. */
+	key: string,
+	kind: string,
+	name: string,
+	/**  ISO day. */
+	day?: string | null,
+	/**  "49,99 €", a booking with its sign. */
+	amount?: string | null,
+	document?: number | null,
+	booking?: number | null,
+	account?: number | null,
+	party?: number | null,
+};
+
+/**  A card of the picture: its kind, name, day and amount, and what a click opens. */
+export type JoinedCard_Serialize = {
+	/**  "document:5", the key the lines name. */
+	key: string,
+	kind: string,
+	name: string,
+	/**  ISO day. */
+	day: string | null,
+	/**  "49,99 €", a booking with its sign. */
+	amount: string | null,
+	document: number | null,
+	booking: number | null,
+	account: number | null,
+	party: number | null,
+};
+
+/**  A line between two cards, with "Warum?" and what undoes it. */
+export type JoinedLine = JoinedLine_Serialize | JoinedLine_Deserialize;
+
+/**  A line between two cards, with "Warum?" and what undoes it. */
+export type JoinedLine_Deserialize = {
+	from: string,
+	to: string,
+	why: string,
+	undoLink?: number | null,
+	undoMove?: number | null,
+};
+
+/**  A line between two cards, with "Warum?" and what undoes it. */
+export type JoinedLine_Serialize = {
+	from: string,
+	to: string,
+	why: string,
+	undoLink: number | null,
+	undoMove: number | null,
+};
+
+export type JoinedRow = JoinedRow_Serialize | JoinedRow_Deserialize;
+
+export type JoinedRow_Deserialize = {
+	cards: JoinedCard_Deserialize[],
+	lines: JoinedLine_Deserialize[],
+};
+
+export type JoinedRow_Serialize = {
+	cards: JoinedCard_Serialize[],
+	lines: JoinedLine_Serialize[],
 };
 
 /**  A document linked to a booking, with the link's rule for "Warum?". */

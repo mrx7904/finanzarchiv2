@@ -145,6 +145,19 @@ Not changed in the draft, they are the work of #45:
 - A long entry stands close to the right edge of its menu.
 - There is no switch, no segmented choice, no dense row, no row of gray shapes for loading and no row of a read value with its source. The draft draws each for itself.
 
+## What belongs together (#73), open
+
+**Decided so far (2026-11-30):** the picture is a section "Zusammenhang" in the detail of a document and of a booking, opened on demand, drawn by the app from the core's cards and lines (`joined_of`), never arranged by the owner. Its lines are plain SVG of the design system, no package (`decision-ui-libraries.md` needs no row).
+
+**Waits for the owner's pick** between two variants at real size with invented data, showcase page "Zusammenhang" (`src/showcase/Joined.tsx`, the dev app with `#gestaltung`):
+
+| Variant | What it is |
+|---|---|
+| A Kette | each thing under the one it was reached from, indented, the line in the gutter, "Warum?" and "Rückgängig" under the card the line leads to |
+| B Spalten | documents, bookings and the rest (account, party, order, tax) in three columns with drawn lines, the lines of the card under the pointer in the ink, its joins listed under the picture with "Warum?" and "Rückgängig" |
+
+Until the pick the picture stands in no view.
+
 ## Known limits
 
 - **The sizes were not seen as a zoom of a window.** The pictures of Groß and Klein were taken with a smaller and a larger window at a higher and a lower density, which is what a zoom does. How Tauri zooms a webview is to be verified in #53.

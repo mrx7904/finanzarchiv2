@@ -188,21 +188,9 @@ type RawBooking = (
     Option<i64>,
 );
 
-/// The German sentence of a rule, for "Warum?".
+/// The German sentence of a rule, for "Warum?", from the one table of `joined::why`.
 fn why(rule: &str) -> String {
-    let name = rule.split(':').next().unwrap_or(rule);
-    match name {
-        "link.number" => "Die Rechnungsnummer steht im Verwendungszweck, der Betrag stimmt.",
-        "link.party-amount" => "Betrag und Partei stimmen, im Zeitraum der Rechnung.",
-        "link.amount-name" => "Der Betrag stimmt, und der Name des Absenders steht in der Buchung.",
-        "link.payslip" => "Das Netto der Gehaltsabrechnung kam vom Arbeitgeber in ihrem Monat.",
-        "link.owner" => "Du hast diese Buchung zugeordnet.",
-        "move.own-iban" => "Die Buchung nennt die IBAN eines eigenen Kontos.",
-        "move.marked" => "Die Bank nennt sie eine Umbuchung, die Gegenbuchung steht auf einem eigenen Konto.",
-        "move.same-day" => "Derselbe Betrag ging am selben Tag von einem eigenen Konto ab und auf einem anderen ein.",
-        _ => "Eine Regel des Archivs.",
-    }
-    .to_owned()
+    crate::joined::why(rule).to_owned()
 }
 
 #[tauri::command(async)]
