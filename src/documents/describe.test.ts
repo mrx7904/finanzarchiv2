@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { countsLine, dayOf, inPeriod, kindsOf, marked, periodOptions, sortRows, downloadsLine, filterRows, formatDay, mailParts, mailboxLine, orderCountsLine, orderState, ordersLine, kindLabel, rowDetail, rowMark, rowState, textStateLabel, filingLine, stateLabel } from "./describe";
+import { folderCounts, countsLine, dayOf, inPeriod, kindsOf, marked, periodOptions, sortRows, downloadsLine, filterRows, formatDay, mailParts, mailboxLine, orderCountsLine, orderState, ordersLine, kindLabel, rowDetail, rowMark, rowState, textStateLabel, filingLine, stateLabel } from "./describe";
 
 describe("the list of documents", () => {
   it("names every kind in German", () => {
@@ -109,6 +109,12 @@ describe("a row of Dokumente (#46)", () => {
     expect(filterRows([paid, open, overdue], "", "", "überfällig")).toEqual([overdue]);
     expect(filterRows([paid, open, overdue], "", "", "offen")).toEqual([open]);
     expect(filterRows([paid, open, overdue], "", "", "bestätigt").length).toBe(3);
+  });
+
+  it("counts what a watched folder took and left out (#78)", () => {
+    expect(folderCounts({ taken: 0, leftOut: 0 })).toBe("");
+    expect(folderCounts({ taken: 12, leftOut: 0 })).toBe("12 übernommen");
+    expect(folderCounts({ taken: 1200, leftOut: 3 })).toBe("1.200 übernommen · 3 ausgelassen");
   });
 
   it("is left by a search, a kind and a state", () => {

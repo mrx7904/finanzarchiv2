@@ -163,12 +163,14 @@ pub fn switch_on(conn: &Connection, dir: &Path, now: Timestamp) -> rusqlite::Res
         recursive: false,
         problem: None,
         is_downloads: true,
+        taken: 0,
+        left_out: 0,
     };
     let existing = crate::folders::new_files(&tx, &folder_row)?;
     for path in &existing {
         crate::folders::mark_seen(&tx, folder, path, now)?;
         tx.execute(
-            "UPDATE seen_files SET verdict = 'lag schon da' WHERE folder_id = ?1 AND path = ?2",
+            "UPDATE seen_files SET verdict = 'lag schon da', taken = 0 WHERE folder_id = ?1 AND path = ?2",
             params![folder, path.to_string_lossy()],
         )?;
     }

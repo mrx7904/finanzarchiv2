@@ -189,8 +189,12 @@ export const commands = {
 	/**  "Rückgängig" for a move between own accounts. */
 	undoMove: (pair: number, options?: InvokeOptions) => typedError<null, CommandError>(__TAURI_INVOKE("undo_move", { pair }, options)),
 	listFolders: (options?: InvokeOptions) => typedError<FolderRow_Serialize[], CommandError>(__TAURI_INVOKE("list_folders", undefined, options)),
-	/**  Asks for a folder and watches it. */
-	addFolder: (options?: InvokeOptions) => typedError<FolderRow_Serialize[], CommandError>(__TAURI_INVOKE("add_folder", undefined, options)),
+	/**  Asks for a folder and watches it. A folder of more than 1,000 files is counted first and the owner asked (#78). */
+	addFolder: (options?: InvokeOptions) => typedError<AddedFolder_Serialize, CommandError>(__TAURI_INVOKE("add_folder", undefined, options)),
+	/**  "Beobachten": the owner's yes to the large folder counted before. */
+	addFolderAnyway: (options?: InvokeOptions) => typedError<FolderRow_Serialize[], CommandError>(__TAURI_INVOKE("add_folder_anyway", undefined, options)),
+	/**  The files of a folder left out, with their reason (#78). */
+	folderLeftOut: (folder: number, options?: InvokeOptions) => typedError<LeftOutRow[], CommandError>(__TAURI_INVOKE("folder_left_out", { folder }, options)),
 	removeFolder: (folder: number, options?: InvokeOptions) => typedError<FolderRow_Serialize[], CommandError>(__TAURI_INVOKE("remove_folder", { folder }, options)),
 	/**  Asks for another place of the inbox. */
 	moveInbox: (options?: InvokeOptions) => typedError<FolderRow_Serialize[], CommandError>(__TAURI_INVOKE("move_inbox", undefined, options)),
@@ -272,6 +276,23 @@ export type AccountRow_Serialize = {
 	findings: string[],
 	/**  A statement is missing between two others, so "Start" names the account without reading the sentences (#59). */
 	missingStatement: boolean,
+};
+
+/**  What "Ordner hinzufügen …" did: the folders, or the question before a folder of more than 1,000 files (#78). */
+export type AddedFolder = AddedFolder_Serialize | AddedFolder_Deserialize;
+
+/**  What "Ordner hinzufügen …" did: the folders, or the question before a folder of more than 1,000 files (#78). */
+export type AddedFolder_Deserialize = {
+	folders: FolderRow_Deserialize[],
+	/**  The files of the folder and how many of them the archive reads, when the owner is asked first. */
+	ask?: FolderCount | null,
+};
+
+/**  What "Ordner hinzufügen …" did: the folders, or the question before a folder of more than 1,000 files (#78). */
+export type AddedFolder_Serialize = {
+	folders: FolderRow_Serialize[],
+	/**  The files of the folder and how many of them the archive reads, when the owner is asked first. */
+	ask: FolderCount | null,
 };
 
 export type AppStatus = {
@@ -854,6 +875,11 @@ export type FiledSummary = {
 	recent: FiledDocument[],
 };
 
+export type FolderCount = {
+	files: number,
+	readable: number,
+};
+
 /**  A watched folder as "Ordner" shows it. */
 export type FolderRow = FolderRow_Serialize | FolderRow_Deserialize;
 
@@ -864,6 +890,9 @@ export type FolderRow_Deserialize = {
 	isInbox: boolean,
 	/**  Why the folder is not watched right now, in German. */
 	problem?: string | null,
+	/**  The files handed to the intake and those left out (#78). */
+	taken: number,
+	leftOut: number,
 };
 
 /**  A watched folder as "Ordner" shows it. */
@@ -873,6 +902,9 @@ export type FolderRow_Serialize = {
 	isInbox: boolean,
 	/**  Why the folder is not watched right now, in German. */
 	problem: string | null,
+	/**  The files handed to the intake and those left out (#78). */
+	taken: number,
+	leftOut: number,
 };
 
 /**  A hint as the window takes it. `key` and `numbers` go back with "Ausblenden". */
@@ -1021,6 +1053,12 @@ export type JoinedRow_Deserialize = {
 export type JoinedRow_Serialize = {
 	cards: JoinedCard_Serialize[],
 	lines: JoinedLine_Serialize[],
+};
+
+/**  A file a watched folder holds that made no job, with its reason (#78). */
+export type LeftOutRow = {
+	name: string,
+	reason: string,
 };
 
 /**  A document linked to a booking, with the link's rule for "Warum?". */

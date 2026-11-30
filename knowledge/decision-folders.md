@@ -15,6 +15,16 @@
 - **Deleted stays deleted.** A document the owner deletes leaves its hash in `deleted_sources`, and a watched folder or a mailbox does not bring it back ("Diese Datei hast du aus dem Archiv gelöscht …"). Taking it in by hand still works.
 - A folder that is gone or does not answer is shown under its path ("Der Ordner ist nicht erreichbar."), never a failure of the app. "Öffnen" opens a watched folder in the file manager of the system, by its id, so the window can open no other path.
 
+## What a folder gives (#78)
+
+**Decided:** 2026-11-30 · applies to `folders::readable`, `seen_files.taken` (migration 0030)
+
+- **Only what the archive reads makes a job:** a PDF or an image by its first bytes, a CSV only when it reads as a statement. Any other file is noted as seen with "andere Art" and not looked at again until it changes. A file the owner drops or chooses still goes to the intake and is refused there with its reason.
+- **Counted per folder:** taken and left out, the ones left out listed with their reason in "Ordner".
+- **A large folder is asked about:** above 1,000 files "Ordner hinzufügen …" says how many there are and how many the archive reads before it watches.
+- **The lock of the archive is held briefly:** the first reading runs on the watcher's thread, walks the disk without the lock and notes the files in portions of 100, one transaction each, with a pause between portions (measured: 31.8 ms the longest wait with 10,000 files).
+- **A cloud placeholder is not read** (OneDrive's recall attributes on Windows, `SF_DATALESS` on the Mac) until it is on the disk.
+
 ## The downloads folder (#28)
 
 - **Off** until the owner switches it on in "Ordner". Then the downloads folder of the system is a watched folder (`is_downloads`), only at its top level, since its subfolders hold unpacked archives and programs rather than documents.

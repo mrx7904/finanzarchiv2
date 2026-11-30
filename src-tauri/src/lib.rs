@@ -228,6 +228,7 @@ pub fn run() -> ExitCode {
             app.manage(intake);
             app.manage(commands::settings::ModelChoice(chosen));
             app.manage(commands::export::Exports::default());
+            app.manage(commands::folders::PendingFolder::default());
             app.manage(watcher);
             app.manage(mail_reader);
             Ok(())

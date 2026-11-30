@@ -18,6 +18,14 @@ use crate::intake::Intake;
 pub const INBOX_NAME: &str = "Finanzarchiv Eingang";
 /// How long a file's size and time of change must stand still before it is taken.
 pub const SETTLE: Duration = Duration::from_secs(2);
+/// The verdict of a file whose type the archive does not read (#78): it makes no job.
+pub const OTHER_KIND: &str = "andere Art";
+/// Above this many files "Ordner hinzufügen …" asks first (#78).
+pub const ASK_ABOVE: usize = 1_000;
+/// How many settled files one hold of the lock of the archive looks at (#78), so no command waits long.
+pub const PORTION: usize = 100;
+/// A CSV larger than this is no statement of a bank and is not read to tell.
+const LARGEST_CSV: u64 = 20 * 1024 * 1024;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Folder {
@@ -28,6 +36,9 @@ pub struct Folder {
     pub problem: Option<String>,
     /// The downloads of the system: only what looks like a document of money is taken (#28).
     pub is_downloads: bool,
+    /// The files handed to the intake and those left out (#78).
+    pub taken: u32,
+    pub left_out: u32,
 }
 
 /// Why a change of the folders was not taken. German, for the owner.
@@ -50,18 +61,109 @@ impl From<rusqlite::Error> for FolderError {
 }
 
 pub fn list(conn: &Connection) -> rusqlite::Result<Vec<Folder>> {
-    conn.prepare("SELECT id, path, is_inbox, recursive, problem, is_downloads FROM watched_folders ORDER BY is_inbox DESC, is_downloads DESC, path")?
-        .query_map([], |row| {
-            Ok(Folder {
-                id: row.get(0)?,
-                path: PathBuf::from(row.get::<_, String>(1)?),
-                is_inbox: row.get(2)?,
-                recursive: row.get(3)?,
-                problem: row.get(4)?,
-                is_downloads: row.get(5)?,
-            })
-        })?
-        .collect()
+    conn.prepare(
+        "SELECT f.id, f.path, f.is_inbox, f.recursive, f.problem, f.is_downloads,
+                (SELECT count(*) FROM seen_files s WHERE s.folder_id = f.id AND s.taken = 1),
+                (SELECT count(*) FROM seen_files s WHERE s.folder_id = f.id AND s.taken = 0)
+         FROM watched_folders f ORDER BY f.is_inbox DESC, f.is_downloads DESC, f.path",
+    )?
+    .query_map([], |row| {
+        Ok(Folder {
+            id: row.get(0)?,
+            path: PathBuf::from(row.get::<_, String>(1)?),
+            is_inbox: row.get(2)?,
+            recursive: row.get(3)?,
+            problem: row.get(4)?,
+            is_downloads: row.get(5)?,
+            taken: row.get(6)?,
+            left_out: row.get(7)?,
+        })
+    })?
+    .collect()
+}
+
+/// The files of a folder left out, with their reason (#78), by path.
+pub fn left_out(conn: &Connection, folder: i64) -> rusqlite::Result<Vec<(String, String)>> {
+    conn.prepare(
+        "SELECT path, coalesce(verdict, '') FROM seen_files WHERE folder_id = ?1 AND taken = 0 ORDER BY path",
+    )?
+    .query_map([folder], |row| Ok((row.get(0)?, row.get(1)?)))?
+    .collect()
+}
+
+/// Whether the archive reads the file, by its first bytes as the intake tells a type, never by its name alone (#78):
+/// a PDF or an image, or a CSV that reads as a statement.
+pub fn readable(path: &Path) -> bool {
+    use std::io::Read as _;
+    let Ok(mut file) = std::fs::File::open(path) else {
+        return false;
+    };
+    let mut head = vec![0_u8; 1024];
+    let Ok(read) = file.read(&mut head) else {
+        return false;
+    };
+    head.truncate(read);
+    let csv = path
+        .extension()
+        .and_then(|ext| ext.to_str())
+        .is_some_and(|ext| ext.eq_ignore_ascii_case("csv"));
+    if !csv {
+        return matches!(
+            crate::documents::FileType::detect(&head),
+            Some(
+                crate::documents::FileType::Pdf
+                    | crate::documents::FileType::Png
+                    | crate::documents::FileType::Jpeg
+                    | crate::documents::FileType::Webp
+            )
+        );
+    }
+    let small = std::fs::metadata(path).is_ok_and(|meta| meta.len() <= LARGEST_CSV);
+    small
+        && std::fs::read(path).is_ok_and(|bytes| {
+            crate::documents::FileType::detect(&bytes) == Some(crate::documents::FileType::Csv)
+        })
+}
+
+/// How many files a folder holds and how many of them the archive reads, for the question before adding it (#78).
+pub fn count(path: &Path, recursive: bool) -> (usize, usize) {
+    let folder = Folder {
+        id: 0,
+        path: path.to_owned(),
+        is_inbox: false,
+        recursive,
+        problem: None,
+        is_downloads: false,
+        taken: 0,
+        left_out: 0,
+    };
+    let files = files_in(&folder);
+    let readable = files.iter().filter(|file| readable(file)).count();
+    (files.len(), readable)
+}
+
+/// Whether the content of a file lies on the disk. A placeholder of a cloud (iCloud Drive keeps a file "dataless",
+/// OneDrive "recall on data access") is not read, since reading it would wait for the download (#78).
+fn on_disk(meta: &std::fs::Metadata) -> bool {
+    #[cfg(target_os = "macos")]
+    {
+        use std::os::macos::fs::MetadataExt as _;
+        const SF_DATALESS: u32 = 0x4000_0000;
+        meta.st_flags() & SF_DATALESS == 0
+    }
+    #[cfg(windows)]
+    {
+        use std::os::windows::fs::MetadataExt as _;
+        const OFFLINE: u32 = 0x1000;
+        const RECALL_ON_OPEN: u32 = 0x4_0000;
+        const RECALL_ON_DATA_ACCESS: u32 = 0x40_0000;
+        meta.file_attributes() & (OFFLINE | RECALL_ON_OPEN | RECALL_ON_DATA_ACCESS) == 0
+    }
+    #[cfg(not(any(target_os = "macos", windows)))]
+    {
+        let _ = meta;
+        true
+    }
 }
 
 /// Adds a folder to watch. A folder inside the archive's own folder is refused, it would read the
@@ -183,7 +285,7 @@ pub fn wanted(path: &Path) -> bool {
 /// What identifies a version of a file: its size and its time of change.
 fn stamp(path: &Path) -> Option<(u64, String)> {
     let meta = std::fs::metadata(path).ok()?;
-    if !meta.is_file() {
+    if !meta.is_file() || !on_disk(&meta) {
         return None;
     }
     let modified = meta
@@ -213,25 +315,31 @@ fn files_in(folder: &Folder) -> Vec<PathBuf> {
     found
 }
 
+/// What `seen_files` holds of a folder: the size and time of change of each path, in one query.
+pub fn seen_of(conn: &Connection, folder: i64) -> rusqlite::Result<HashMap<String, (i64, String)>> {
+    conn.prepare("SELECT path, size_bytes, modified FROM seen_files WHERE folder_id = ?1")?
+        .query_map([folder], |row| {
+            Ok((row.get(0)?, (row.get(1)?, row.get(2)?)))
+        })?
+        .collect()
+}
+
+/// The files on disk of a folder that differ from what was seen: walked without the archive (#78).
+pub fn unseen(folder: &Folder, seen: &HashMap<String, (i64, String)>) -> Vec<PathBuf> {
+    files_in(folder)
+        .into_iter()
+        .filter(|path| {
+            stamp(path).is_some_and(|(size, modified)| {
+                seen.get(path.to_string_lossy().as_ref())
+                    != Some(&(i64::try_from(size).unwrap_or(i64::MAX), modified))
+            })
+        })
+        .collect()
+}
+
 /// The files of a folder not handed to the intake in this version yet.
 pub fn new_files(conn: &Connection, folder: &Folder) -> rusqlite::Result<Vec<PathBuf>> {
-    let mut found = Vec::new();
-    for path in files_in(folder) {
-        let Some((size, modified)) = stamp(&path) else {
-            continue;
-        };
-        let seen: Option<(i64, String)> = conn
-            .query_row(
-                "SELECT size_bytes, modified FROM seen_files WHERE folder_id = ?1 AND path = ?2",
-                params![folder.id, path.to_string_lossy()],
-                |row| Ok((row.get(0)?, row.get(1)?)),
-            )
-            .optional()?;
-        if seen != Some((i64::try_from(size).unwrap_or(i64::MAX), modified)) {
-            found.push(path);
-        }
-    }
-    Ok(found)
+    Ok(unseen(folder, &seen_of(conn, folder.id)?))
 }
 
 pub fn mark_seen(
@@ -314,6 +422,24 @@ impl Watcher {
     /// folder is read once, so what came while the app was closed is found too.
     pub fn refresh(self: &Arc<Self>) {
         let folders = self.folders();
+        // What was seen of each folder, read in one short hold of the lock; the walk of the disk runs without it (#78).
+        let seen: HashMap<i64, HashMap<String, (i64, String)>> = {
+            let Ok(guard) = self.archive.lock() else {
+                return;
+            };
+            let Opened::Ready(ready) = &*guard else {
+                return;
+            };
+            folders
+                .iter()
+                .map(|folder| {
+                    (
+                        folder.id,
+                        seen_of(ready.connection(), folder.id).unwrap_or_default(),
+                    )
+                })
+                .collect()
+        };
         let me = Arc::clone(self);
         let system = notify::recommended_watcher(move |event: notify::Result<notify::Event>| {
             if let Ok(event) = event
@@ -326,31 +452,37 @@ impl Watcher {
             }
         });
         let mut watcher = system.ok();
-        if let Ok(guard) = self.archive.lock()
-            && let Opened::Ready(ready) = &*guard
-        {
-            for folder in &folders {
-                let reachable = folder.path.is_dir();
-                let watched = reachable
-                    && watcher.as_mut().is_some_and(|watcher| {
-                        use notify::Watcher as _;
-                        let mode = if folder.recursive {
-                            notify::RecursiveMode::Recursive
-                        } else {
-                            notify::RecursiveMode::NonRecursive
-                        };
-                        watcher.watch(&folder.path, mode).is_ok()
-                    });
-                let problem = (!watched).then_some("Der Ordner ist nicht erreichbar.");
-                let _ = set_problem(ready.connection(), folder.id, problem);
-                if reachable
-                    && let Ok(files) = new_files(ready.connection(), folder)
-                    && let Ok(mut pending) = self.pending.lock()
-                {
+        let mut problems = Vec::new();
+        for folder in &folders {
+            let reachable = folder.path.is_dir();
+            let watched = reachable
+                && watcher.as_mut().is_some_and(|watcher| {
+                    use notify::Watcher as _;
+                    let mode = if folder.recursive {
+                        notify::RecursiveMode::Recursive
+                    } else {
+                        notify::RecursiveMode::NonRecursive
+                    };
+                    watcher.watch(&folder.path, mode).is_ok()
+                });
+            problems.push((
+                folder.id,
+                (!watched).then_some("Der Ordner ist nicht erreichbar."),
+            ));
+            if reachable {
+                let files = unseen(folder, seen.get(&folder.id).unwrap_or(&HashMap::new()));
+                if let Ok(mut pending) = self.pending.lock() {
                     for path in files {
                         pending.insert(path, (None, Instant::now()));
                     }
                 }
+            }
+        }
+        if let Ok(guard) = self.archive.lock()
+            && let Opened::Ready(ready) = &*guard
+        {
+            for (folder, problem) in problems {
+                let _ = set_problem(ready.connection(), folder, problem);
             }
         }
         if let Ok(mut system) = self.system.lock() {
@@ -386,38 +518,67 @@ impl Watcher {
             return 0;
         }
         let folders = self.folders();
-        // The downloads are looked at first, outside the lock: reading a PDF or asking the model takes time.
+        // The files are looked at first, outside the lock: reading a PDF or asking the model takes time. A file of a
+        // type the archive does not read makes no job (#78); the downloads keep their own choice (#28).
         let verdicts: Vec<(PathBuf, Option<crate::downloads::Verdict>)> = settled
             .into_iter()
             .map(|path| {
-                let verdict = folder_of(&folders, &path)
-                    .filter(|folder| folder.is_downloads)
-                    .map(|_| crate::downloads::select(self.pdfium, self.model.as_deref(), &path));
+                let verdict = match folder_of(&folders, &path) {
+                    Some(folder) if folder.is_downloads => Some(crate::downloads::select(
+                        self.pdfium,
+                        self.model.as_deref(),
+                        &path,
+                    )),
+                    _ if !readable(&path) => Some(crate::downloads::Verdict {
+                        take: false,
+                        reason: OTHER_KIND.to_owned(),
+                    }),
+                    _ => None,
+                };
                 (path, verdict)
             })
             .collect();
         let mut taken = Vec::new();
-        if let Ok(guard) = self.archive.lock()
-            && let Opened::Ready(ready) = &*guard
-        {
-            for (path, verdict) in verdicts {
-                let Some(folder) = folder_of(&folders, &path) else {
+        // In portions, so a first reading of many files never holds the archive long (#78).
+        for portion in verdicts.chunks(PORTION) {
+            let Ok(guard) = self.archive.lock() else {
+                break;
+            };
+            let Opened::Ready(ready) = &*guard else {
+                break;
+            };
+            // One transaction per portion: a commit per file would wait for the disk each time.
+            let Ok(tx) = ready.connection().unchecked_transaction() else {
+                break;
+            };
+            for (path, verdict) in portion {
+                let Some(folder) = folder_of(&folders, path) else {
                     continue;
                 };
                 // A file handed in before and unchanged since is not handed again.
-                if new_files_contains(ready.connection(), folder, &path) {
-                    let _ = mark_seen(ready.connection(), folder.id, &path, Timestamp::now());
-                    if let Some(verdict) = &verdict {
-                        let _ = ready.connection().execute(
-                            "UPDATE seen_files SET verdict = ?3 WHERE folder_id = ?1 AND path = ?2",
-                            params![folder.id, path.to_string_lossy(), verdict.reason],
-                        );
-                    }
-                    if verdict.is_none_or(|verdict| verdict.take) {
-                        taken.push(path);
+                if new_files_contains(&tx, folder, path) {
+                    let _ = mark_seen(&tx, folder.id, path, Timestamp::now());
+                    let take = verdict.as_ref().is_none_or(|verdict| verdict.take);
+                    let _ = tx.execute(
+                        "UPDATE seen_files SET verdict = ?3, taken = ?4 WHERE folder_id = ?1 AND path = ?2",
+                        params![
+                            folder.id,
+                            path.to_string_lossy(),
+                            verdict.as_ref().map(|verdict| verdict.reason.clone()),
+                            take
+                        ],
+                    );
+                    if take {
+                        taken.push(path.clone());
                     }
                 }
             }
+            if tx.commit().is_err() {
+                crate::log::problem("Die gesehenen Dateien eines Ordners ließen sich nicht merken");
+            }
+            drop(guard);
+            // The lock is not fair: taken again at once, a command that waits for it would lose every time.
+            std::thread::sleep(Duration::from_millis(2));
         }
         if !taken.is_empty() {
             let _ = self.intake.enqueue(&taken, Source::Folder);
@@ -427,9 +588,10 @@ impl Watcher {
 
     /// Runs the rounds until the app ends.
     pub fn start(self: &Arc<Self>) {
-        self.refresh();
         let me = Arc::clone(self);
+        // The first reading runs on the watcher's own thread, so the first view never waits for it (#78).
         std::thread::spawn(move || {
+            me.refresh();
             loop {
                 std::thread::sleep(Duration::from_millis(700));
                 me.tick();
