@@ -23,3 +23,4 @@ export { closeWindow, isWindowMaximized, minimizeWindow, toggleMaximizeWindow, w
 export { Kbd, QuickSearch, isMac, useQuickSearchKey, type SearchEntry } from "./QuickSearch";
 export { fold, matchScore } from "./search";
 export { useWindow, windowOf } from "./virtual";
+export { STEPS, atLeast, stepOf, useStep, type Step } from "./step";

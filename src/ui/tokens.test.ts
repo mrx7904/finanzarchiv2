@@ -48,6 +48,21 @@ describe("the text of tokens.css", () => {
   }
 });
 
+describe("the ramp of the categories (#84)", () => {
+  const ramp = [1, 2, 3, 4, 5, 6].map((at) => `--cat-${at}`);
+  for (const scheme of SCHEMES) {
+    it(`stands apart from the panel and from its neighbor in a stack in ${scheme}`, () => {
+      const panel = colorIn(root, "--surface", scheme);
+      const colors = ramp.map((name) => colorIn(root, name, scheme));
+      for (const color of colors) expect(contrast(color, panel), `${color} on the panel`).toBeGreaterThanOrEqual(1.5);
+      colors.slice(1).forEach((color, at) => expect(contrast(color, colors[at] ?? color), `${color} beside its neighbor`).toBeGreaterThanOrEqual(1.4));
+      // The strongest first: each step is weaker against the panel than the one before.
+      const against = colors.map((color) => contrast(color, panel));
+      expect([...against].sort((a, b) => b - a)).toEqual(against);
+    });
+  }
+});
+
 describe("the token file", () => {
   it("declares every color of the pairs as an opaque hex color in both schemes", () => {
     for (const name of [...TEXT_TOKENS, ...BACKGROUND_TOKENS]) {

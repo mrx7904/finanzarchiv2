@@ -34,6 +34,12 @@
   --color-warn: var(--warn);
   --color-danger: var(--danger);
   --color-danger-soft: var(--danger-soft);
+  --color-cat-1: var(--cat-1);
+  --color-cat-2: var(--cat-2);
+  --color-cat-3: var(--cat-3);
+  --color-cat-4: var(--cat-4);
+  --color-cat-5: var(--cat-5);
+  --color-cat-6: var(--cat-6);
   --color-backdrop: var(--backdrop);
   --color-window-close: var(--window-close);
   --color-on-window-close: var(--on-window-close);
@@ -127,6 +133,17 @@
   --warn: light-dark(#a16207, #facc15);
   --danger: light-dark(#b91c1c, #f87171);
   --danger-soft: light-dark(#fdeeee, #2c1616);
+
+  /* The ramp of the categories in a chart (#84): six grays in one order, the strongest for the largest, the same in
+     every view. Color means a state, never a category: the three states of a chart are --ok (income, a change for the
+     better), --danger (a change for the worse, what is overdue) and --warn (a changed amount, the place of a value).
+     tokens.test.ts holds each gray apart from the panel and from its neighbor in a stack. */
+  --cat-1: light-dark(#18181b, #f4f4f5);
+  --cat-2: light-dark(#3f3f46, #c4c4ca);
+  --cat-3: light-dark(#5f5f68, #9a9aa3);
+  --cat-4: light-dark(#83838c, #74747d);
+  --cat-5: light-dark(#a8a8b0, #57575f);
+  --cat-6: light-dark(#cfcfd5, #41414a);
 
   /* The close button of the window on Windows turns the red of Windows under the pointer, in light and dark. */
   --window-close: light-dark(#c42b1c, #c42b1c);

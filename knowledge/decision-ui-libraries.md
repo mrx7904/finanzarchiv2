@@ -91,6 +91,10 @@ The repository of RareUI (`Codewithswappy/RareUI`) was renamed to `Codewithswapp
 
 So no RareUI code enters this repository. Its ideas may still be taken, as with Aceternity UI. The skill in the vault needs the same correction, which belongs to the vault, not to this repository.
 
+## The chart pieces of #84
+
+**Decided:** 2026-11-30, with the skills `frontend-design` and `ui-libraries`, before the pieces are written. The pieces are drawn by hand in plain SVG and HTML, as `src/evaluations/charts.tsx` does since #37: an axis with its lines, slim bars, a line with its area are a few paths, and each piece takes its data ready from the core and computes only its geometry. None of the six sources has a chart of the vocabulary of #84 (Magic UI and Beautiful UI draw meters and number tickers, Aceternity and 21st.dev take the idea only), and a chart package (recharts and the like) was left out on purpose (below). No new package; the ramp of the categories and the three state colors are tokens of `tokens.css`.
+
 ## Packages
 
 Versions checked on 2026-11-25 at `registry.npmjs.org/<name>/latest`, pinned exactly in `package.json`:

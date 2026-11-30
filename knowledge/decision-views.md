@@ -91,6 +91,22 @@ What the owner set is kept over a restart, on the computer and not in the archiv
 
 Turning pages and zooming closed a gap of the draft: it showed only the first page of a document at one size, though invoices and statements have several pages.
 
+## The four steps of a view (#84)
+
+**Decided:** 2026-11-30 from the drafts the owner went through on 2026-11-28 (`docs/entwurf-layout/`). A larger screen shows more, not the same larger.
+
+| Step | Room of the view (window less sidebar) | Reference |
+|---|---|---|
+| S | less than 1,800 px wide | MacBook Air 13 at 1280 × 832 |
+| M | from 1,800 px wide | 2560 × 1440 |
+| L | from 3,000 px wide and from 1,800 px high | 3840 × 2160 |
+| XL | from 4,200 px wide | 5120 × 1440 |
+
+- **The room of the view decides**, after the sidebar, a folded column and the size Klein, Mittel or Groß (#53), never the window (`src/ui/step.ts`, `useStep`). A window wide enough for L but lower than 1,800 px, such as 3440 × 1440, takes M. The owner never chooses a step.
+- **Every step shows what a smaller one shows, and more:** a finer grain, a further dimension or a longer span, never the same larger. Between two reference sizes a view keeps the step below and lets its columns grow to their greatest width; what is left stays empty at the right. Rule 4 ("Nothing is centered but an empty state") holds at every step, and from M on an overview is no longer one column of about 1,120 px.
+- **The vocabulary of charts:** the categories are the ramp of six grays `--cat-1` to `--cat-6`, the strongest for the largest, in one order everywhere, the list beside a chart its legend; color means a state, never a category (`--ok`, `--danger`, `--warn`); every chart with an amount has an axis with labelled lines at round amounts and a stronger zero line; bars are slim with a greatest width, a stack has 2 px between its parts and a rounded top; a course over time is a line with a soft area; key figures stand in one band with their value, a mark of the change and from M on a course of the months; amounts and days are tabular figures; the room between panels is 14 px at S and 20 px from M on.
+- **Not verified yet:** the room of a view on the owner's screens (MacBook Air 13, the 1440p, the 4K and the wide 5K screen) at Klein, Mittel and Groß, read in the installed app. The thresholds are those of the drafts until the owner reads them there.
+
 ## The check of the views
 
 `npm run check:views` (#51) opens every built view and sub page with the stand-in of the core in light and dark at 960 × 600, 1440 × 900 and 2560 × 1440, and every list empty, failing and loading, and fails on: running out sideways, a covered control, the content below a quarter of the height at 1440 × 900 (an empty state excepted), more than one primary button in the top bar, a state word outside rule 11. Since #55 it also counts the calls of `page_image` over 3 seconds for a question of "Prüfen" and a document in Dokumente at 150 % at 1600 × 900, at most 2 per page and one per thumbnail of the list, and the browser shows its scroll bars, because a hidden scroll bar hid the loop of #55 (`--still` runs this probe alone). Since #56 it opens an invented document of 32 pages at 100 % and fails when more than 4 of its pages are asked, a page is asked twice at one width while scrolling to the last, or the count does not end at "32 von 32". Since #60 it opens Dokumente with 5,000 invented rows and fails when the list takes more than 300 ms to show, a frame while scrolling takes more than 50 ms, or End does not choose the last row: a long list draws only the rows in view (`ui/virtual.ts`). Since #64 it scrolls "Umsätze" to its end and fails unless all 306 invented bookings show. It is a command of its own, not part of `scripts/check.mjs`: it takes about 90 s and a browser of the system. A view is merged after it passes.

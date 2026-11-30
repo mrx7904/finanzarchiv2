@@ -56,16 +56,26 @@ As drawn in the drafts (`docs/entwurf-layout/mock.css` is the drawing aid, not t
 ## Done when
 
 - [ ] To verify first, with the numbers recorded in `knowledge/decision-views.md`: the room of a view on the owner's screens (MacBook Air 13 as it comes and with more room, the 1440p screen, the 4K screen at the scaling the owner uses, the wide 5K screen), read in the installed app at Klein, Mittel and Groß. The thresholds above are set from that, so that each of the owner's screens takes the step drawn for it.
-- [ ] `src/ui/` has one piece that tells a view its step from the room it has, not from the window (the sidebar may be a rail, a column may be folded, #53). A test gives widths and heights at and beside every threshold and expects the step.
+- [x] `src/ui/` has one piece that tells a view its step from the room it has, not from the window (the sidebar may be a rail, a column may be folded, #53). A test gives widths and heights at and beside every threshold and expects the step.
 - [ ] The chart pieces exist in `src/ui/` and stand in the showcase in light and dark, each at a narrow and a wide size: the axis with its lines, the stacked bars with the mark for income, the paired bars, the line with its area, the small course, the band of key figures, the mark of a change, the grid of category by month, the bridge from balance to balance, the row of months of a recurring payment, the strip of days. Each takes its data ready from the core and computes nothing but its geometry.
-- [ ] To decide with the skills `frontend-design` and `ui-libraries` and record in `knowledge/decision-ui-libraries.md` before the pieces are written: drawn by hand as `src/evaluations/charts.tsx` does today, or with a piece of the six sources. No new package without its row there.
-- [ ] The ramp of the categories and the three state colors are tokens in `src/ui/tokens.css`, in light and dark. The contrast of each gray of the ramp against the panel and against its neighbor in a stack is measured in `src/ui/tokens.test.ts`.
+- [x] To decide with the skills `frontend-design` and `ui-libraries` and record in `knowledge/decision-ui-libraries.md` before the pieces are written: drawn by hand as `src/evaluations/charts.tsx` does today, or with a piece of the six sources. No new package without its row there.
+- [x] The ramp of the categories and the three state colors are tokens in `src/ui/tokens.css`, in light and dark. The contrast of each gray of the ramp against the panel and against its neighbor in a stack is measured in `src/ui/tokens.test.ts`.
 - [ ] Every chart piece says what it shows to a screen reader in one sentence with its figures, and its parts are reached by the keyboard where they lead somewhere.
 - [ ] `knowledge/decision-views.md` says what holds now: the four steps with their thresholds, the vocabulary of charts, that an overview is no longer one column of about 1,120 px from M on, and that rule 4 ("Nothing is centered but an empty state") holds at every step. `docs/entwurf-ansichten.md` points to the new draft.
 - [ ] `npm run check:views` opens every view at 1280 × 832, 1470 × 956, 1710 × 1112, 1920 × 1080, 2560 × 1440, 3440 × 1440, 3840 × 2160 and 5120 × 1440, in light and dark, and fails on: a step other than the one the table gives, a row of a list or table beyond its greatest width, a view that leaves more than a third of its width empty at its reference size, a chart with an amount and no axis, a color outside the ramp and the three states inside a chart. Each rule has its probe that proves it can fail.
 - [ ] Dragging the window from 1,280 px to 5,120 px and back, in the check of the views: no view loses its chosen row or period, and nothing runs out sideways at any width in steps of 40 px.
 - [ ] The views not drawn in the draft (Prüfen, Wiederkehrend, Bestellungen, Einstellungen), and Start, the chat, Konten and Steuern until #89 to #92 are built, hold rule 4 of this issue at every size: their rows and columns stop at their greatest width. Their own steps are not part of this issue.
 - [ ] Seen by the owner in the showcase on the MacBook Air and on the largest screen, in light and dark.
+
+## Evidence
+
+In part, 2026-11-30:
+
+- `src/ui/step.ts`: `stepOf` and `useStep` tell a view its step from the room of its own element; `src/ui/step.test.ts` gives widths and heights at and beside every threshold, the wide but low 3440 × 1440, and each reference size less the sidebar.
+- The ramp `--cat-1` to `--cat-6` and the three states (`--ok`, `--danger`, `--warn`) in `tokens.css`, light and dark; `tokens.test.ts` holds each gray at least 1.5 to 1 against the panel and 1.4 to 1 against its neighbor in a stack, the strongest first (light 17.7 down to 1.55, dark 16.1 down to 1.75).
+- Decided and recorded: the pieces drawn by hand (`decision-ui-libraries.md`, "The chart pieces of #84"); the four steps and the vocabulary (`decision-views.md`, "The four steps of a view"). `docs/entwurf-ansichten.md` already points to the new draft.
+
+Open: the chart pieces in the showcase, their sentences for a screen reader, the check of the views at the eight sizes with its probes, the drag through the thresholds, rule 4 for the views without steps; and, needing the owner, the room on his screens and "Seen by the owner".
 
 ## Out of scope
 
