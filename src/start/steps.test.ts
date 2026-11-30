@@ -9,6 +9,12 @@ describe("the next steps of Start (#40)", () => {
     expect(startSentence([])).toBe("Nichts wartet.");
   });
 
+  it("name the overdue invoices and open the filtered list (#63)", () => {
+    const steps = nextSteps({ ...quiet, overdue: 3 });
+    expect(steps).toEqual([{ key: "overdue", title: "3 Rechnungen überfällig", action: "Rechnungen", target: { view: "documents", state: "überfällig" } }]);
+    expect(nextSteps({ ...quiet, overdue: 1 })[0]?.title).toBe("1 Rechnung überfällig");
+  });
+
   it("put the most pressing first, each with one action and its place", () => {
     const steps = nextSteps({
       ...quiet,

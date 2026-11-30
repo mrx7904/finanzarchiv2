@@ -83,6 +83,10 @@ pub struct DocumentRow {
     /// Who sent it and its number, for the quick search.
     pub sender: Option<String>,
     pub number: Option<String>,
+    /// Of a filed invoice (#63): "paid", "open" or "overdue", null when no booking is to be expected.
+    pub payment: Option<String>,
+    /// The day paid, or the day due, ISO.
+    pub payment_day: Option<String>,
 }
 
 /// A document found by the search of Dokumente (#62), with the line of a page that matched.
@@ -422,6 +426,19 @@ pub fn filed_of(conn: &rusqlite::Connection, since: &str) -> Result<FiledSummary
     Ok(FiledSummary { filed, recent })
 }
 
+/// How many invoices are overdue (#63), for the step of Start.
+#[tauri::command(async)]
+#[specta::specta]
+pub fn overdue_invoices(
+    archive: State<'_, Arc<Mutex<Opened>>>,
+    reading: State<'_, super::Reading>,
+) -> Result<u32, CommandError> {
+    super::read(&reading, &archive, |conn| {
+        crate::invoices::overdue(conn, super::recurring::today())
+            .map_err(|_| CommandError::internal())
+    })
+}
+
 /// The documents of the archive, newest first.
 #[tauri::command(async)]
 #[specta::specta]
@@ -443,8 +460,11 @@ pub fn document_rows(conn: &rusqlite::Connection) -> Result<Vec<DocumentRow>, Co
     let pairs = crate::payments::pairs(conn).map_err(|_| CommandError::internal())?;
     let facts = row_facts(conn)?;
     let fact = |document: i64, field: &str| facts.get(&(document, field.to_owned())).cloned();
+    let payments = crate::invoices::payments(conn, super::recurring::today())
+        .map_err(|_| CommandError::internal())?;
     rows.into_iter()
         .map(|row| {
+            let payment = payments.get(&row.id);
             let paired = pairs.get(&row.id).copied().and_then(|(other, is_receipt)| {
                 Some(PairedDocument {
                     document: u32::try_from(other).ok()?,
@@ -473,6 +493,12 @@ pub fn document_rows(conn: &rusqlite::Connection) -> Result<Vec<DocumentRow>, Co
                     .and_then(|cents| i32::try_from(cents).ok()),
                 sender: fact(row.id, "sender").or_else(|| fact(row.id, "employer")),
                 number: fact(row.id, "invoice_number"),
+                payment: payment
+                    .and_then(|payment| payment.code())
+                    .map(str::to_owned),
+                payment_day: payment
+                    .and_then(crate::invoices::Payment::day)
+                    .map(|day| day.to_string()),
             })
         })
         .collect()

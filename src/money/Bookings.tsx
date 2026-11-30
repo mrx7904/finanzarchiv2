@@ -5,7 +5,7 @@ import { useIntakeChanged } from "../intake/useIntakeChanged";
 import { BarActions, Button, columnStyle, DenseRow, readFlag, useColumn, writeLayout, Dialog, Failure, FilterMark, GroupHead, List, LoadingRows, Menu, SelectField, TextField } from "../ui";
 import type { BookingJump } from "../navigation";
 import { BookingDetail } from "./BookingDetail";
-import { DIRECTIONS, amountText, bookingFilter, bookingWho, formatIsoDay, monthGroups, periodChoices, periodLabel, periodRange, shownLine } from "./describe";
+import { DIRECTIONS, DOCUMENT_CHOICES, amountText, bookingFilter, bookingWho, formatIsoDay, monthGroups, periodChoices, periodLabel, periodRange, shownLine } from "./describe";
 
 // "Umsätze" as designed (#48, knowledge/decision-views.md): dense rows grouped by month with the month's sums, newest
 // first, the search, the category and the period in the head and one line with the count and the sums. The detail of
@@ -33,6 +33,7 @@ export function Bookings({ account, onOpenDocument, text: jumped = "", filter, o
   const [rangeFrom, setRangeFrom] = useState("");
   const [rangeTo, setRangeTo] = useState("");
   const [direction, setDirection] = useState("");
+  const [withDocument, setWithDocument] = useState("");
   const [years, setYears] = useState<number[]>([]);
   const loading = useRef(false);
   const end = useRef<HTMLDivElement>(null);
@@ -78,7 +79,7 @@ export function Bookings({ account, onOpenDocument, text: jumped = "", filter, o
       const chosenCategory = filter?.withoutCategory ? "none" : filter?.category !== undefined ? String(filter.category) : category;
       const chosenDirection = filter?.direction ?? direction;
       const isNewest = requests.current.begin();
-      const result = await commands.listBookings({ ...bookingFilter(account?.id ?? null, from, to, chosenCategory, text, offset, limit, chosenDirection), around: near ?? null });
+      const result = await commands.listBookings({ ...bookingFilter(account?.id ?? null, from, to, chosenCategory, text, offset, limit, chosenDirection, withDocument), around: near ?? null });
       if (!isNewest()) return;
       if (result.status !== "ok") {
         setFailure(result.error.message);
@@ -98,7 +99,7 @@ export function Bookings({ account, onOpenDocument, text: jumped = "", filter, o
         else reveal.current = true;
       }
     },
-    [account, period, rangeFrom, rangeTo, direction, category, text, filter],
+    [account, period, rangeFrom, rangeTo, direction, withDocument, category, text, filter],
   );
   useEffect(() => {
     around.current = booking;
@@ -144,6 +145,7 @@ export function Bookings({ account, onOpenDocument, text: jumped = "", filter, o
     filter ? { key: "jump", label: filter.label, clear: () => onClearFilter?.() } : null,
     period ? { key: "period", label: periodLabel(period, rangeFrom, rangeTo), clear: () => setPeriod("") } : null,
     direction ? { key: "direction", label: DIRECTIONS.find((one) => one.value === direction)?.label ?? direction, clear: () => setDirection("") } : null,
+    withDocument ? { key: "document", label: DOCUMENT_CHOICES.find((one) => one.value === withDocument)?.label ?? withDocument, clear: () => setWithDocument("") } : null,
     category ? { key: "category", label: categoryName ?? "Kategorie", clear: () => setCategory("") } : null,
   ].filter((mark) => mark !== null);
   const clearAll = () => {
@@ -225,6 +227,7 @@ export function Bookings({ account, onOpenDocument, text: jumped = "", filter, o
                 <span />
               )}
               <SelectField label="Richtung" value={direction} onChange={setDirection} options={DIRECTIONS} />
+              <SelectField label="Beleg" value={withDocument} onChange={setWithDocument} options={DOCUMENT_CHOICES} />
             </div>
             <div className="flex flex-wrap items-center gap-2">
               {marks.map((mark) => (

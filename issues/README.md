@@ -138,7 +138,7 @@ Faults and gaps found when 0.7.0 was read against the requirements, the concept 
 | [#60](060-window-stays-fluid.md) | The window stays fluid while the archive works | FA-60 | #55 | in part: the start time and the import on the owner's archive open |
 | [#61](061-correcting-at-the-document.md) | Correcting a value and the kind at the document | FA-61 | #46, #47 | built, the owner looks |
 | [#62](062-finding-documents.md) | Finding a document by what stands in it | FA-62 | #46 | in part: from and to and the quick search by text open |
-| [#63](063-open-invoices-and-missing-documents.md) | Invoices open and paid, bookings without a document | FA-63 | #24, #46, #48 | open |
+| [#63](063-open-invoices-and-missing-documents.md) | Invoices open and paid, bookings without a document | FA-63 | #24, #46, #48 | built, the owner checks a sample of 10 |
 | [#64](064-filters-of-bookings.md) | The filters of "Umsätze": a month, a range, the direction, an amount | FA-64 | #48 | built, the owner looks |
 | [#65](065-evaluations-complete.md) | "Auswertungen" shows what the core already knows | FA-65 | #38, #39 | open |
 | [#66](066-parties-in-settings.md) | Parties in the window | FA-66 | #25, #49 | open |

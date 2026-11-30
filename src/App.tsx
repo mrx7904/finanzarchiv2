@@ -247,6 +247,7 @@ export function App() {
         ) : nav.view === "documents" ? (
           <Documents
             focus={documents.focus}
+            initialState={documents.state}
             onChoose={(focus) => dispatch({ type: "set", spot: { view: "documents", place: { focus, orders: false } } })}
             onJump={openDocument}
             onOpenBooking={openBooking}
@@ -264,6 +265,7 @@ export function App() {
               if (target.view === "review") dispatch({ type: "go", view: "review" });
               else if (target.view === "evaluations") dispatch({ type: "go", view: "evaluations" });
               else if (target.view === "orders") dispatch({ type: "jump", to: { view: "documents", place: { focus: null, orders: true } } });
+              else if (target.view === "documents") dispatch({ type: "jump", to: { view: "documents", place: { focus: null, orders: false, state: target.state } } });
               else if (target.view === "accounts") dispatch({ type: "jump", to: { view: "accounts", place: { bookingsOf: undefined, text: "" } } });
               else openSettings(target.page);
             }}

@@ -4,7 +4,7 @@ import type { ReviewAt } from "../review/Review";
 import { queuedLine } from "../intake/describe";
 import { useIntakeChanged } from "../intake/useIntakeChanged";
 import { BarActions, Button, columnStyle, Consequences, readFlag, useColumn, writeLayout, Dialog, EmptyState, Failure, Icon, List, ListRow, LoadingRows, Menu, SelectField, TextField, ValueRow, readChoice, useWindow, type ValueSource } from "../ui";
-import { ORDERS, ORDER_LABELS, type Order, countsLine, filterRows, inPeriod, kindLabel, kindsOf, marked, periodOptions, rowDetail, rowState, sortRows } from "./describe";
+import { ORDERS, ORDER_LABELS, type Order, countsLine, filterRows, hasState, inPeriod, kindLabel, kindsOf, marked, periodOptions, rowDetail, rowMark, sortRows } from "./describe";
 import { Filing } from "./Filing";
 import { MailMark, MailText } from "./MailText";
 import { AssignTax } from "../taxes/Taxes";
@@ -28,17 +28,22 @@ type DocumentsProps = {
   onOpenBooking?: (booking: number) => void;
   /** The page "Bestellungen" below Dokumente. */
   onOrders?: () => void;
+  /** The state a jump chose for the filter "Zustand", such as "überfällig" from Start (#63). */
+  initialState?: string;
 };
 
-const states = ["prüfen", "bestätigt", "läuft"];
+const states = ["prüfen", "bestätigt", "läuft", "offen", "überfällig"];
 
-export function Documents({ focus = null, onChoose, onJump, onOpenBooking, onOrders, onQuestion }: DocumentsProps) {
+export function Documents({ focus = null, onChoose, onJump, onOpenBooking, onOrders, onQuestion, initialState = "" }: DocumentsProps) {
   const [rows, setRows] = useState<DocumentRow[] | null>(null);
   const [failed, setFailed] = useState<string | null>(null);
   const [chosen, setChosenHere] = useState<number | null>(focus);
   const [search, setSearch] = useState("");
   const [kind, setKind] = useState("");
-  const [state, setState] = useState("");
+  const [state, setState] = useState(initialState);
+  useEffect(() => {
+    if (initialState) setState(initialState);
+  }, [initialState]);
   /** What the core found for the search (#62), by document; null while nothing is searched. */
   const [hits, setHits] = useState<Map<number, SearchHit> | null>(null);
   const [searchFailure, setSearchFailure] = useState<string | null>(null);
@@ -188,7 +193,7 @@ export function Documents({ focus = null, onChoose, onJump, onOpenBooking, onOrd
                 onChange={setState}
                 options={[
                   { value: "", label: "Jeder Zustand" },
-                  ...states.map((value) => ({ value, label: value, count: (rows ?? []).filter((row) => rowState(row.state).label === value).length })),
+                  ...states.map((value) => ({ value, label: value, count: (rows ?? []).filter((row) => hasState(row, value)).length })),
                   { divider: true },
                   { value: "hide", label: state === "hide" ? "Ausgeblendet" : "Zustand ausblenden" },
                 ]}
@@ -298,7 +303,7 @@ function DocumentRows({ rows, chosen, states, hits, search, onChoose, onLarge }:
                   <PageImage document={row.id} width={160} label={`Erste Seite von ${row.name}`} className="h-10 w-8 rounded-[3px] shadow-panel" />
                 )
               }
-              state={states ? rowState(row.state) : undefined}
+              state={states ? rowMark(row) : undefined}
               selected={chosen === row.id}
               onSelect={() => onChoose(row.id)}
             />

@@ -103,6 +103,9 @@ pub struct BookingFilter {
     pub direction: Option<String>,
     /// Only the bookings without a category, their own or their party's.
     pub without_category: Option<bool>,
+    /// "with" a linked document, or "without" one (#63): a spending that is no move and that the owner did not mark
+    /// as needing none, itself or by its party.
+    pub document: Option<String>,
 }
 
 /// A document linked to a booking, with the link's rule for "Warum?".
@@ -277,7 +280,13 @@ pub fn bookings_page(
                   OR (?6 IN ('in', 'out')
                       AND NOT EXISTS (SELECT 1 FROM booking_pairs m WHERE (m.out_booking = b.id OR m.in_booking = b.id) AND m.undone_at IS NULL)
                       AND (CASE WHEN b.amount_cents >= 0 THEN coalesce(c.direction, '') <> 'out' ELSE coalesce(c.direction, '') = 'in' END) = (?6 = 'in')))
-             AND (coalesce(?7, 0) = 0 OR coalesce(b.category_id, p.category_id) IS NULL)";
+             AND (coalesce(?7, 0) = 0 OR coalesce(b.category_id, p.category_id) IS NULL)
+             AND (?9 IS NULL
+                  OR (?9 = 'with' AND EXISTS (SELECT 1 FROM links l WHERE l.booking_id = b.id AND l.undone_at IS NULL))
+                  OR (?9 = 'without' AND b.amount_cents < 0
+                      AND NOT EXISTS (SELECT 1 FROM links l WHERE l.booking_id = b.id AND l.undone_at IS NULL)
+                      AND NOT EXISTS (SELECT 1 FROM booking_pairs m WHERE (m.out_booking = b.id OR m.in_booking = b.id) AND m.undone_at IS NULL)
+                      AND b.needs_no_document = 0 AND coalesce(p.needs_no_document, 0) = 0))";
         let joined = "FROM bookings b LEFT JOIN parties p ON p.id = b.party_id LEFT JOIN categories c ON c.id = coalesce(b.category_id, p.category_id)";
         let args = params![
             filter.account,
@@ -287,7 +296,8 @@ pub fn bookings_page(
             text,
             filter.direction,
             filter.without_category,
-            amount
+            amount,
+            filter.document
         ];
         let (total, income, spending): (u32, i64, i64) = conn
             .query_row(
@@ -307,7 +317,7 @@ pub fn bookings_page(
             Some(booking) => {
                 let at: Option<(String, i64)> = conn
                     .query_row(
-                        &format!("SELECT b.day, b.id {joined} WHERE {condition} AND b.id = ?9"),
+                        &format!("SELECT b.day, b.id {joined} WHERE {condition} AND b.id = ?10"),
                         params![
                             filter.account,
                             filter.from,
@@ -317,6 +327,7 @@ pub fn bookings_page(
                             filter.direction,
                             filter.without_category,
                             amount,
+                            filter.document,
                             booking
                         ],
                         |row| Ok((row.get(0)?, row.get(1)?)),
@@ -328,8 +339,8 @@ pub fn bookings_page(
                     Some((day, id)) => {
                         let before: u32 = conn
                             .query_row(
-                                &format!("SELECT count(*) {joined} WHERE {condition} AND (b.day > ?9 OR (b.day = ?9 AND b.id > ?10))"),
-                                params![filter.account, filter.from, filter.to, filter.category, text, filter.direction, filter.without_category, amount, day, id],
+                                &format!("SELECT count(*) {joined} WHERE {condition} AND (b.day > ?10 OR (b.day = ?10 AND b.id > ?11))"),
+                                params![filter.account, filter.from, filter.to, filter.category, text, filter.direction, filter.without_category, amount, filter.document, day, id],
                                 |row| row.get(0),
                             )
                             .map_err(database)?;
@@ -547,6 +558,9 @@ pub struct BookingDetail {
     pub movement: Option<MoveOf>,
     pub counterpart: Option<BookingBrief>,
     pub statement: Option<StatementRef>,
+    /// "Braucht keinen Beleg" of the booking, and of every booking of its party (#63).
+    pub needs_no_document: bool,
+    pub party_needs_no_document: bool,
 }
 
 fn card(
@@ -719,7 +733,16 @@ pub fn detail_of(conn: &rusqlite::Connection, booking: i64) -> Result<BookingDet
             })
         })
         .transpose()?;
+    let (needs_no_document, party_needs_no_document): (bool, bool) = conn
+        .query_row(
+            "SELECT b.needs_no_document, coalesce(p.needs_no_document, 0) FROM bookings b LEFT JOIN parties p ON p.id = b.party_id WHERE b.id = ?1",
+            [booking],
+            |row| Ok((row.get(0)?, row.get(1)?)),
+        )
+        .map_err(database)?;
     Ok(BookingDetail {
+        needs_no_document,
+        party_needs_no_document,
         id: id32(booking)?,
         account,
         day,
@@ -917,5 +940,39 @@ pub fn rename_account(
             crate::accounts::RenameError::Database(_) => CommandError::internal(),
             other => CommandError::refused(other.to_string()),
         })
+    })
+}
+
+/// "Braucht keinen Beleg" (#63), for the booking or for every booking of its party, and its undoing.
+#[tauri::command(async)]
+#[specta::specta]
+pub fn set_needs_no_document(
+    archive: State<'_, Arc<Mutex<Opened>>>,
+    booking: u32,
+    party: bool,
+    needs: bool,
+) -> Result<BookingDetail, CommandError> {
+    with_ready(&archive, |conn| {
+        let booking = i64::from(booking);
+        if party {
+            let changed = conn
+                .execute(
+                    "UPDATE parties SET needs_no_document = ?2 WHERE id = (SELECT party_id FROM bookings WHERE id = ?1)",
+                    params![booking, needs],
+                )
+                .map_err(database)?;
+            if changed == 0 {
+                return Err(CommandError::refused(
+                    "Die Buchung hat keinen Partner.".into(),
+                ));
+            }
+        } else {
+            conn.execute(
+                "UPDATE bookings SET needs_no_document = ?2 WHERE id = ?1",
+                params![booking, needs],
+            )
+            .map_err(database)?;
+        }
+        detail_of(conn, booking)
     })
 }

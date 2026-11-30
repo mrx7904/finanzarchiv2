@@ -26,6 +26,17 @@ Taken over from 1.0 (`decision-paypal-payments.md` there, 2026-11-15): only PayP
 - **"Bestellungen …"** in "Dokumente" lists the orders, newest first, with the invoice or "Rechnung fehlt" and how to get it.
 - **The mails looked at before #32** are read once more for their orders: migration 0021 sets every mailbox back to the start of its reach, a known mail is skipped by its hash, and a known mail of Amazon whose orders were not read is fetched once more for them (`mail_messages.orders_read`).
 
+## Open and paid
+
+**Decided:** 2026-11-30 (#63, FA-63) · applies to `src-tauri/src/invoices.rs`, the filter "Beleg" of `commands::money::bookings_page`, migration 0029
+
+- **Only a filed invoice** has a payment. A receipt, a statement, a payslip or a document that waits has none.
+- **Paid** is an invoice with a link to a booking that was not undone (the day of the booking), or with a paired PayPal receipt (`receipts_of`, the day of the receipt). A link is the evidence of the money, so it wins over the receipt.
+- **Due** is the due date read or corrected, else 30 days after the date of the invoice (`invoices::DUE_AFTER_DAYS`), else after the day it came in. **Open** until that day, **overdue** after it.
+- **No longer expected**: an invoice dated before the first statement of every account. No booking of the archive could have paid it, so it says nothing, neither open nor paid. Without any statement no invoice is expected to be paid.
+- **Without a document** in "Umsätze" is a spending (an amount below zero) without a link, that is no move between own accounts and that the owner did not mark "Braucht keinen Beleg", itself (`bookings.needs_no_document`) or by its party (`parties.needs_no_document`). Income, the salary among it, is never without one. "Mit Beleg" is every booking with a link.
+- **To the window**: `DocumentRow.payment` and `paymentDay`, the filter "Zustand" of Dokumente with "offen" and "überfällig", the step "n Rechnungen überfällig" of Start (`overdue_invoices`), the lookup `offene_rechnungen` of the chat, "Braucht keinen Beleg" at a booking (`set_needs_no_document`).
+
 ## Reading again keeps a statement's bookings
 
 Found on a copy of the owner's archive: the readers' version 6 re-read every document in one transaction, and re-reading a statement deleted its bookings, which links, moves and the owner's corrections refer to since #23 to #25. The foreign keys refused it and nothing was read again. Now a statement read again as before keeps its bookings and everything on them (`statements::unchanged`). When it reads otherwise, its links, moves and the bookings in corrections are let go first (`statements::detach`), and the rules find the links again.
@@ -41,6 +52,8 @@ Tests with invented mails, documents and bookings:
 On a copy of the owner's archive, 2026-11-26, counts only: 353 documents read again without a broken foreign key. 80 PayPal mails: amount and day read by code in 80, the payee in 71, the transaction code in 62, the order number in 73. 78 filed, 2 waiting (sum, duplicate), 26 linked to a booking. No two of one payment, no seller's invoice that fits yet.
 
 On the owner's two mailboxes, 30 days, read only, counts only (`measure --reader mail --days 30`, gemma4:12b-it-qat, model unloaded afterwards): 281 mails, 14 PayPal payments read by code (all 14 with their transaction code, no second mail of one), 39 Amazon orders told and none taken as a document, 4 mails with PDF attachments and 1 as its text, 207 left out by code, 16 by the model. 21 mails went to the model, 41 did in the same days before #32. 61 s.
+
+On a copy of the owner's archive, 2026-11-30, counts only (`measure --reader commands`, the copy deleted afterwards): of 33 filed invoices 23 paid, 2 open, 8 overdue, none too old to expect. 1,600 of 2,331 bookings are spendings without a document. The payments of all invoices took 0.2 ms, `list_documents` with them 3.7 ms.
 
 ## Open
 

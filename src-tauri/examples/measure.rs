@@ -2181,6 +2181,7 @@ fn measure_commands(database: &Path, files: Option<&Path>, count: usize, out: &P
         around: None,
         direction: None,
         without_category: None,
+        document: None,
     };
     let year = finanzarchiv2_lib::evaluations::years(&reader)
         .ok()
@@ -2265,7 +2266,35 @@ fn measure_commands(database: &Path, files: Option<&Path>, count: usize, out: &P
         "bookings": counts("SELECT count(*) FROM bookings"),
     });
     println!("  {sizes}");
-    let mut result = json!({ "commands_ms": times, "sizes": sizes });
+    // #63: how many invoices are paid, open, overdue or no longer expected, and spendings without a document.
+    let today = jiff::tz::Offset::UTC
+        .to_datetime(jiff::Timestamp::now())
+        .date();
+    let payments = finanzarchiv2_lib::invoices::payments(&reader, today).unwrap_or_default();
+    let of = |code: Option<&str>| {
+        payments
+            .values()
+            .filter(|payment| payment.code() == code)
+            .count()
+    };
+    let without = c::money::bookings_page(
+        &reader,
+        &BookingFilter {
+            document: Some("without".into()),
+            ..filter.clone()
+        },
+    )
+    .map_or(-1, |page| i64::from(page.total));
+    let invoices = json!({
+        "paid": of(Some("paid")),
+        "open": of(Some("open")),
+        "overdue": of(Some("overdue")),
+        "not_expected": of(None),
+        "spendings_without_document": without,
+        "payments_ms": time(&|| finanzarchiv2_lib::invoices::payments(&reader, today).is_ok()),
+    });
+    println!("  {invoices}");
+    let mut result = json!({ "commands_ms": times, "sizes": sizes, "invoices": invoices });
     if let Some(folder) = files {
         let mut found: Vec<PathBuf> = fs::read_dir(folder)
             .map(|entries| {

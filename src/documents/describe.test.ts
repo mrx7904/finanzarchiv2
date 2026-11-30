@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { countsLine, dayOf, inPeriod, kindsOf, marked, periodOptions, sortRows, downloadsLine, filterRows, formatDay, mailParts, mailboxLine, orderCountsLine, orderState, ordersLine, kindLabel, rowDetail, rowState, textStateLabel, filingLine, stateLabel } from "./describe";
+import { countsLine, dayOf, inPeriod, kindsOf, marked, periodOptions, sortRows, downloadsLine, filterRows, formatDay, mailParts, mailboxLine, orderCountsLine, orderState, ordersLine, kindLabel, rowDetail, rowMark, rowState, textStateLabel, filingLine, stateLabel } from "./describe";
 
 describe("the list of documents", () => {
   it("names every kind in German", () => {
@@ -96,6 +96,21 @@ describe("a row of Dokumente (#46)", () => {
     expect(countsLine([row("filed"), row("waiting"), row("filed")])).toBe("3 Dokumente · 1 prüfen");
     expect(countsLine([row("filed")])).toBe("1 Dokument");
   });
+  it("says paid, open or overdue of a filed invoice with its day (#63)", () => {
+    const paid = { ...row("filed"), payment: "paid", paymentDay: "2026-03-10" };
+    const open = { ...row("filed"), payment: "open", paymentDay: "2026-12-04" };
+    const overdue = { ...row("filed"), payment: "overdue", paymentDay: "2026-10-31" };
+    expect(rowMark(paid)).toEqual({ tone: "ok", label: "bezahlt" });
+    expect(rowDetail(paid)).toBe("Rechnung · bezahlt am 10.03.2026");
+    expect(rowDetail(open)).toBe("Rechnung · fällig am 04.12.2026");
+    expect(rowMark(overdue)).toEqual({ tone: "danger", label: "überfällig" });
+    expect(rowDetail(overdue)).toBe("Rechnung · fällig seit 31.10.2026");
+    expect(rowMark({ ...row("waiting"), payment: "open", paymentDay: "2026-12-04" }).label).toBe("prüfen");
+    expect(filterRows([paid, open, overdue], "", "", "überfällig")).toEqual([overdue]);
+    expect(filterRows([paid, open, overdue], "", "", "offen")).toEqual([open]);
+    expect(filterRows([paid, open, overdue], "", "", "bestätigt").length).toBe(3);
+  });
+
   it("is left by a search, a kind and a state", () => {
     const rows = [row("filed"), row("waiting", "receipt", "Quittung Beispiel Markt"), row("filed", "statement", "Kontoauszug März")];
     expect(filterRows(rows, "beispiel", "", "").length).toBe(2);

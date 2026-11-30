@@ -11,8 +11,8 @@ export type BookingJump = { from?: string; to?: string; category?: number; label
 /** The place inside each view that is built. A view that is not built yet has none and is not shown. */
 export type Places = {
   review: ReviewAt;
-  /** The document chosen in Dokumente, and whether its page "Bestellungen" is open. */
-  documents: { focus: number | null; orders: boolean };
+  /** The document chosen in Dokumente, whether its page "Bestellungen" is open, and a state a jump set (#63). */
+  documents: { focus: number | null; orders: boolean; state?: string };
   /** In Konten: the account whose bookings are open, all of them (null), or none open (undefined); and a text a jump set. */
   accounts: { bookingsOf: { id: number; name: string } | null | undefined; text: string; recurring?: boolean; filter?: BookingJump; booking?: number };
   /** The year of Auswertungen, null for the newest. */

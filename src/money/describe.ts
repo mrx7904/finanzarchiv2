@@ -19,7 +19,7 @@ export function bookingWho(party: string | null | undefined, otherSide: string |
 
 /** The filter of "Umsätze" from the fields of the view, empty fields left out. */
 /** `category` "none" is "Ohne Kategorie"; `direction` "in", "out" or "moves" (#64). */
-export function bookingFilter(account: number | null, from: string, to: string, category: string, text: string, offset: number, limit = 200, direction = ""): BookingFilter {
+export function bookingFilter(account: number | null, from: string, to: string, category: string, text: string, offset: number, limit = 200, direction = "", document = ""): BookingFilter {
   return {
     account,
     from: from === "" ? null : from,
@@ -27,6 +27,7 @@ export function bookingFilter(account: number | null, from: string, to: string, 
     category: category === "" || category === "none" ? null : Number(category),
     withoutCategory: category === "none" ? true : null,
     direction: direction === "" ? null : direction,
+    document: document === "" ? null : document,
     text: text.trim() === "" ? null : text.trim(),
     offset,
     limit,
@@ -131,6 +132,13 @@ export function periodLabel(period: string, from: string, to: string): string {
   if (/^\d{4}-\d{2}$/.test(period)) return `${MONTH_NAMES[Number(period.slice(5, 7)) - 1] ?? period} ${period.slice(0, 4)}`;
   return period;
 }
+
+/** The filter "Beleg" of Umsätze (#63): the core decides which spending counts as without one. */
+export const DOCUMENT_CHOICES: { value: string; label: string }[] = [
+  { value: "", label: "Jeder Beleg" },
+  { value: "with", label: "Mit Beleg" },
+  { value: "without", label: "Ohne Beleg" },
+];
 
 export const DIRECTIONS: { value: string; label: string }[] = [
   { value: "", label: "Jede Richtung" },
