@@ -289,7 +289,7 @@ export function App() {
             onBooking={openBooking}
           />
         ) : nav.view === "settings" ? (
-          <Settings page={nav.places.settings.page} onPage={openSettings} version={loaded.status === "ok" ? loaded.data.version : null} />
+          <Settings page={nav.places.settings.page} onPage={openSettings} onBookings={(filter) => dispatch({ type: "jump", to: { view: "accounts", place: { bookingsOf: null, text: "", filter } } })} version={loaded.status === "ok" ? loaded.data.version : null} />
         ) : nav.view === "review" ? (
           <main className="flex min-h-0 flex-1 flex-col items-center gap-6 overflow-y-auto px-8 py-8">
             <Review at={review} onAt={(at) => dispatch({ type: "set", spot: { view: "review", place: at } })} onAnswered={countWaiting} focusing={focusing} onFocus={setFocusing} />

@@ -7,11 +7,13 @@ import { FoldersPage } from "../documents/Folders";
 import { MailboxesPage } from "../documents/Mailboxes";
 import { TemplatesPage } from "../documents/Names";
 import { CategoriesPage } from "../money/Categories";
+import type { BookingJump } from "../navigation";
+import { PartiesPage } from "./Parties";
 import { Button, Failure, Icon, Segmented, applySize, cn, readSize, writeLayout, type IconName, type Size } from "../ui";
 import { Page, Panel } from "./Page";
 import { chooseTheme, storedTheme, type Theme } from "./theme";
 
-export type SettingsPageId = "ordner" | "postfaecher" | "namen" | "kategorien" | "modell" | "archiv" | "darstellung" | "ueber";
+export type SettingsPageId = "ordner" | "postfaecher" | "namen" | "kategorien" | "partner" | "modell" | "archiv" | "darstellung" | "ueber";
 
 /** The pages with the words the owner may search them by (rule 22). */
 export const settingsPages: { id: SettingsPageId; label: string; icon: IconName; words: string }[] = [
@@ -19,13 +21,14 @@ export const settingsPages: { id: SettingsPageId; label: string; icon: IconName;
   { id: "postfaecher", label: "Postfächer", icon: "mail", words: "Gmail, Mail, E-Mail, Postfach, App-Passwort" },
   { id: "namen", label: "Namen", icon: "document", words: "Namensvorlagen, Dateinamen, Umbenennen" },
   { id: "kategorien", label: "Kategorien", icon: "receipt", words: "Kategorie, Ausgaben, Einnahmen" },
+  { id: "partner", label: "Partner", icon: "card", words: "Zahlungspartner, Empfänger, Schreibweisen, Zusammenführen" },
   { id: "modell", label: "Modell", icon: "scale", words: "KI, Ollama, lokales Modell, Verbindung" },
   { id: "archiv", label: "Archiv", icon: "inbox", words: "Archivordner, Sicherungen, Speicherort" },
   { id: "darstellung", label: "Darstellung", icon: "gear", words: "Hell, Dunkel, Farbschema, Aussehen" },
   { id: "ueber", label: "Über", icon: "more", words: "Version, Lizenzen" },
 ];
 
-export function Settings({ page, onPage, version }: { page: SettingsPageId; onPage: (page: SettingsPageId) => void; version: string | null }) {
+export function Settings({ page, onPage, onBookings, version }: { page: SettingsPageId; onPage: (page: SettingsPageId) => void; onBookings?: (filter: BookingJump) => void; version: string | null }) {
   // A problem of a folder or a mailbox shows in the list of pages too.
   const [problems, setProblems] = useState<Set<SettingsPageId>>(new Set());
   useEffect(() => {
@@ -62,6 +65,7 @@ export function Settings({ page, onPage, version }: { page: SettingsPageId; onPa
         {page === "postfaecher" && <MailboxesPage />}
         {page === "namen" && <TemplatesPage />}
         {page === "kategorien" && <CategoriesPage />}
+        {page === "partner" && <PartiesPage onBookings={onBookings} />}
         {page === "modell" && <ModelPage />}
         {page === "archiv" && <ArchivePage />}
         {page === "darstellung" && <LookPage />}

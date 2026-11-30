@@ -138,6 +138,20 @@ export const commands = {
 	removeCategory: (category: number, options?: InvokeOptions) => typedError<CategoryRow[], CommandError>(__TAURI_INVOKE("remove_category", { category }, options)),
 	/**  The owner's category for a booking, or with `for_party` for all of its party ("Für alle von …"). */
 	chooseCategory: (booking: number, category: number | null, forParty: boolean, options?: InvokeOptions) => typedError<null, CommandError>(__TAURI_INVOKE("choose_category", { booking, category, forParty }, options)),
+	/**  The parties that hold a spelling, a booking or a document, by name. */
+	listParties: (options?: InvokeOptions) => typedError<PartyRow_Serialize[], CommandError>(__TAURI_INVOKE("list_parties", undefined, options)),
+	/**  The spellings of a party with where each was seen. */
+	partySpellings: (party: number, options?: InvokeOptions) => typedError<SpellingRow[], CommandError>(__TAURI_INVOKE("party_spellings", { party }, options)),
+	/**  "Umbenennen …" of a party. */
+	renameParty: (party: number, name: string, options?: InvokeOptions) => typedError<null, CommandError>(__TAURI_INVOKE("rename_party", { party, name }, options)),
+	/**  The owner's category of a party, also none. */
+	setPartyCategory: (party: number, category: number | null, options?: InvokeOptions) => typedError<null, CommandError>(__TAURI_INVOKE("set_party_category", { party, category }, options)),
+	/**  "Zusammenführen …": `from` goes into `into`, whose name and category stay. Returns the decision for "Rückgängig". */
+	mergeParties: (from: number, into: number, options?: InvokeOptions) => typedError<number, CommandError>(__TAURI_INVOKE("merge_parties", { from, into }, options)),
+	/**  "Schreibweise abtrennen": the spelling becomes a party of its own. Returns the decision for "Rückgängig". */
+	splitSpelling: (spelling: number, options?: InvokeOptions) => typedError<number, CommandError>(__TAURI_INVOKE("split_spelling", { spelling }, options)),
+	/**  "Rückgängig" of a join or a parting. */
+	undoPartyChange: (change: number, options?: InvokeOptions) => typedError<null, CommandError>(__TAURI_INVOKE("undo_party_change", { change }, options)),
 	/**  "Rückgängig" for a link of a document to a booking. */
 	undoLink: (link: number, options?: InvokeOptions) => typedError<null, CommandError>(__TAURI_INVOKE("undo_link", { link }, options)),
 	/**  "Rückgängig" for a move between own accounts. */
@@ -1043,6 +1057,33 @@ export type PartRow_Serialize = {
 	sum: SumRow,
 };
 
+/**  A party in the list of "Partner". */
+export type PartyRow = PartyRow_Serialize | PartyRow_Deserialize;
+
+/**  A party in the list of "Partner". */
+export type PartyRow_Deserialize = {
+	id: number,
+	name: string,
+	category?: number | null,
+	/**  "owner" or "model" (FA-46), null without a category. */
+	categoryBy?: string | null,
+	bookings: number,
+	documents: number,
+	spellings: string[],
+};
+
+/**  A party in the list of "Partner". */
+export type PartyRow_Serialize = {
+	id: number,
+	name: string,
+	category: number | null,
+	/**  "owner" or "model" (FA-46), null without a category. */
+	categoryBy: string | null,
+	bookings: number,
+	documents: number,
+	spellings: string[],
+};
+
 /**  The bookings of one party in the year of a booking. */
 export type PartyYear = {
 	party: string,
@@ -1284,6 +1325,14 @@ export type SnapshotRow = {
 	takenAt: string,
 	/**  "täglich", "vor einer Umstellung" or "nach einem Import". */
 	reason: string,
+};
+
+/**  A spelling of a party, with the bookings and documents it was seen on. */
+export type SpellingRow = {
+	id: number,
+	spelling: string,
+	bookings: number,
+	documents: number,
 };
 
 /**  The statement a booking was read from. */
