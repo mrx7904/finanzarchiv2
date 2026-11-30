@@ -73,9 +73,13 @@ pub fn run() -> ExitCode {
         .invoke_handler(commands.invoke_handler())
         .setup(move |app| {
             commands.mount_events(app);
-            let pdfium = pdf::init(&pdfium_folders(app.handle())).ok();
+            let pdfium_at = pdfium_folders(app.handle());
+            let pdfium = pdf::init(&pdfium_at).ok();
             if pdfium.is_none() {
-                log::problem("PDFium fehlt, PDFs werden nicht angenommen");
+                log::problem_of(
+                    "PDFium fehlt, PDFs werden nicht angenommen",
+                    pdf::missing_kind(&pdfium_at),
+                );
             }
             let folder = app.path().app_data_dir()?;
             // The log beside the archive, before anything can fail (#70).
@@ -97,6 +101,12 @@ pub fn run() -> ExitCode {
                         log::problem("Die Art älterer Dokumente ließ sich nicht bestimmen");
                     }
                     if let Some(pdfium) = pdfium {
+                        // Files of a watched folder refused while PDFium was missing are taken now (#82).
+                        if folders::forget_refused_without_pdf(ready.connection()).is_err() {
+                            log::problem(
+                                "Ohne PDFium abgelehnte Dateien ließen sich nicht erneut vormerken",
+                            );
+                        }
                         let root = documents::archive_root(ready.path());
                         if readers::e_invoice::extract_missing(ready.connection(), &root, pdfium)
                             .is_err()

@@ -31,6 +31,8 @@ pub struct ArchiveInfo {
     pub bookings: u32,
     pub accounts: u32,
     pub snapshots: Vec<SnapshotRow>,
+    /// "bereit", or why PDFs are not read (#82).
+    pub pdf: String,
 }
 
 /// The reason of a snapshot, from its name.
@@ -88,6 +90,11 @@ pub fn archive_info(archive: State<'_, Arc<Mutex<Opened>>>) -> Result<ArchiveInf
         bookings: count("SELECT count(*) FROM bookings WHERE replaced_by IS NULL")?,
         accounts: count("SELECT count(*) FROM accounts")?,
         snapshots,
+        pdf: if crate::pdf::engine().is_ok() {
+            "bereit".to_owned()
+        } else {
+            crate::pdf::MISSING_LINE.to_owned()
+        },
     })
 }
 

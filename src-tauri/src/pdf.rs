@@ -31,6 +31,23 @@ pub fn platform_folder(root: &Path) -> PathBuf {
     root.join(platform)
 }
 
+/// Why the library is not bound, as a kind for the log: the text of the system could name a path (#82, #70).
+pub fn missing_kind(folders: &[PathBuf]) -> &'static str {
+    if folders
+        .iter()
+        .any(|folder| Pdfium::pdfium_platform_library_name_at_path(folder).exists())
+    {
+        // The file is there and the system refused to load it: on the Mac the hardened runtime refuses a library
+        // signed apart from the app (#82).
+        "die Bibliothek liegt da, das System lädt sie nicht"
+    } else {
+        "die Bibliothek fehlt in jedem Ordner"
+    }
+}
+
+/// What the window says once when PDFs cannot be read (#82).
+pub const MISSING_LINE: &str = "PDFium fehlt: PDFs werden nicht angenommen";
+
 /// Binds the library from the first folder that holds it. Later calls return the first result.
 pub fn init(folders: &[PathBuf]) -> Result<&'static Pdfium, EngineMissing> {
     ENGINE

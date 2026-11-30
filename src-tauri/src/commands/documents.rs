@@ -64,6 +64,8 @@ pub struct IntakeOverview {
     pub failed: Vec<JobRow>,
     /// New documents of the last 24 hours.
     pub added_today: u32,
+    /// Said once when PDFium is not bound, so the refused PDFs have their cause in one place (#82).
+    pub pdf_missing: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Type, PartialEq, Eq)]
@@ -289,6 +291,9 @@ pub fn intake_overview(intake: State<'_, Arc<Intake>>) -> Result<IntakeOverview,
             .map(job_row)
             .collect::<Result<_, _>>()?,
         added_today: jobs::count_added_since(conn, day_ago).map_err(database)?,
+        pdf_missing: crate::pdf::engine()
+            .is_err()
+            .then(|| crate::pdf::MISSING_LINE.to_owned()),
     })
 }
 

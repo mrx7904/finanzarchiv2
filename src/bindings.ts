@@ -313,6 +313,8 @@ export type ArchiveInfo = {
 	bookings: number,
 	accounts: number,
 	snapshots: SnapshotRow[],
+	/**  "bereit", or why PDFs are not read (#82). */
+	pdf: string,
 };
 
 /**  The state of the archive as the window shows it. */
@@ -941,6 +943,8 @@ export type IntakeOverview_Deserialize = {
 	failed: JobRow_Deserialize[],
 	/**  New documents of the last 24 hours. */
 	addedToday: number,
+	/**  Said once when PDFium is not bound, so the refused PDFs have their cause in one place (#82). */
+	pdfMissing?: string | null,
 };
 
 /**  What the window shows under "Eingang". */
@@ -952,6 +956,8 @@ export type IntakeOverview_Serialize = {
 	failed: JobRow_Serialize[],
 	/**  New documents of the last 24 hours. */
 	addedToday: number,
+	/**  Said once when PDFium is not bound, so the refused PDFs have their cause in one place (#82). */
+	pdfMissing: string | null,
 };
 
 export type InvoiceCandidate = InvoiceCandidate_Serialize | InvoiceCandidate_Deserialize;

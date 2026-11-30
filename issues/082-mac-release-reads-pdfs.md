@@ -12,10 +12,19 @@ This is the open Mac part of #06 ("The installer of #08 carries the library, che
 - [ ] To verify first and record in `knowledge/decision-pdf.md`: why the hardened runtime of an app signed ad hoc refuses a library signed apart from it, at the documentation of Apple on the day of the work, and which of these ways the bundle of Tauri 2 offers at v2.tauri.app: the library as a framework of the bundle that is signed with it, the hardened runtime switched off for the ad hoc build, or an entitlement. The way taken is the narrowest that works, and it is held against the signature #79 decides.
 - [ ] The app from the dmg, copied to the programs folder, reads the generated corpus: 48 documents, none refused for PDFium.
 - [ ] `scripts/release.mjs` proves it before it names the installer: it starts the built app with an archive of its own in a temporary folder, hands it one PDF of the corpus, and fails when the document has no page. On Windows the same step runs against the installed files.
-- [ ] A binding that fails is logged with its reason (#70), and the window says it once where the owner sees it, in the line of the intake and in Einstellungen › Archiv, not only at each refused file.
-- [ ] A file of a watched folder that was refused because PDFium was missing is taken at the next start with PDFium. A test refuses a file this way, starts again and expects it filed once.
+- [x] A binding that fails is logged with its reason (#70), and the window says it once where the owner sees it, in the line of the intake and in Einstellungen › Archiv, not only at each refused file.
+- [x] A file of a watched folder that was refused because PDFium was missing is taken at the next start with PDFium. A test refuses a file this way, starts again and expects it filed once.
 - [ ] The size of the dmg stands in `knowledge/decision-stack.md` (#08).
 - [ ] Seen by the owner: the app installed from the dmg shows the first page of a real PDF.
+
+## Evidence
+
+In part, 2026-11-30, what needs no Mac:
+
+- A binding that fails is logged with its kind, never the text of the system (which could name a path): "die Bibliothek liegt da, das System lädt sie nicht" (the case of the hardened runtime) or "die Bibliothek fehlt in jedem Ordner" (`pdf::missing_kind`, `log::problem_of`). The window says it once: the line of the intake ("PDFium fehlt: PDFs werden nicht angenommen", the foot of the sidebar "PDFs werden nicht gelesen") and Einstellungen › Archiv, row "PDFs". `src/intake/describe.test.ts` holds both lines.
+- At a start with PDFium, the files of watched folders that the intake refused because PDFium was missing are forgotten with their failed jobs (`folders::forget_refused_without_pdf`), so the round takes them again. `folders::tests::a_file_refused_without_pdfium_is_taken_at_the_next_start`: refused, still seen at a start without it, taken once at the next start with it, the refused job gone.
+
+Open, needs the Mac: the way of signing (decision-pdf.md, held against #79), the dmg reading the corpus, the step of `scripts/release.mjs` that starts the built app with a PDF (on Windows too, since it needs the built app started with an archive of its own, which the app cannot yet be told from outside), the size of the dmg, "Seen by the owner". UNVERIFIED on the Mac.
 
 ## Out of scope
 

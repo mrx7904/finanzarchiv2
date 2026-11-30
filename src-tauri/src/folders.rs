@@ -82,6 +82,23 @@ pub fn list(conn: &Connection) -> rusqlite::Result<Vec<Folder>> {
     .collect()
 }
 
+/// Forgets the files of watched folders that the intake refused because PDFium was missing (#82), so a start that has
+/// it takes them again. Their failed jobs go with them. Returns how many.
+pub fn forget_refused_without_pdf(conn: &Connection) -> rusqlite::Result<usize> {
+    let reason = crate::documents::Refusal::PdfEngineMissing.to_string();
+    let tx = conn.unchecked_transaction()?;
+    let forgotten = tx.execute(
+        "DELETE FROM seen_files WHERE path IN (SELECT path FROM intake_jobs WHERE source = 'folder' AND stage = 'failed' AND error = ?1)",
+        [&reason],
+    )?;
+    tx.execute(
+        "DELETE FROM intake_jobs WHERE source = 'folder' AND stage = 'failed' AND error = ?1",
+        [&reason],
+    )?;
+    tx.commit()?;
+    Ok(forgotten)
+}
+
 /// The files of a folder left out, with their reason (#78), by path.
 pub fn left_out(conn: &Connection, folder: i64) -> rusqlite::Result<Vec<(String, String)>> {
     conn.prepare(

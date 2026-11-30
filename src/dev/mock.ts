@@ -58,7 +58,7 @@ const answers: Record<string, (args: Args) => unknown> = {
     args?.key === "check:kind"
       ? [{ document: 5, key: "check:kind", name: "Gehaltsabrechnung 2026-02", text: "Was ist das für ein Dokument?", page: 1, pages: 1, readings: [] }]
       : [{ document: 2, key: "check:agree", name: "Quittung Beispiel Markt 2026-03-11", text: "Ist das Brutto 34,12 €?", page: 1, pages: 2, readings: [{ reader: "Code", printed: "34,12", shown: "34,12 €", page: 1, mark: [0.08, 0.46, 0.5, 0.03] }, { reader: "Modell", printed: "34,21", shown: "34,21 €", page: 2, mark: [0.08, 0.2, 0.5, 0.03] }] }],
-  intake_overview: () => ({ paused: false, open: 2, running: [{ id: 9, name: "Rechnung_Nov.pdf", stage: "text", error: null }, { id: 10, name: "Scan_0032.pdf", stage: "queued", error: null }], failed: [], addedToday: 3 }),
+  intake_overview: () => ({ paused: false, open: 2, running: [{ id: 9, name: "Rechnung_Nov.pdf", stage: "text", error: null }, { id: 10, name: "Scan_0032.pdf", stage: "queued", error: null }], failed: [], addedToday: 3, pdfMissing: null }),
   list_documents: () => documents,
   quick_search: (args) => {
     const text = String(args?.text ?? "").toLowerCase();
@@ -197,7 +197,7 @@ const answers: Record<string, (args: Args) => unknown> = {
   undo_party_change: () => null,
   list_categories: () => [{ id: 1, name: "Lebensmittel", direction: "out" }],
   name_templates: () => ({ templates: [{ kind: "invoice", template: "", defaultTemplate: "Rechnung {absender} {monat}" }], placeholders: [{ name: "absender", meaning: "der Absender" }] }),
-  archive_info: () => ({ folder: "C:\\Beispiel\\Finanzarchiv", parts: "finanzarchiv.db, Ordner „Archiv“ und „Sicherungen“", documents: 5, bookings: 120, accounts: 1, snapshots: [{ name: "finanzarchiv-20260302T080000Z-taeglich.db", takenAt: "2026-03-02T08:00:00Z", reason: "täglich" }] }),
+  archive_info: () => ({ folder: "C:\\Beispiel\\Finanzarchiv", parts: "finanzarchiv.db, Ordner „Archiv“ und „Sicherungen“", documents: 5, bookings: 120, accounts: 1, snapshots: [{ name: "finanzarchiv-20260302T080000Z-taeglich.db", takenAt: "2026-03-02T08:00:00Z", reason: "täglich" }], pdf: "bereit" }),
   model_status: () => ({ name: "gemma4:12b-it-qat", address: "http://127.0.0.1:11434", reached: true, installed: true, problem: null, defaultName: "gemma4:12b-it-qat", waiting: 2, workers: 2, defaultWorkers: 2 }),
   list_models: () => [{ name: "beispiel:1b", size: "812 MB", default: false }, { name: "gemma4:12b-it-qat", size: "8,1 GB", default: true }],
   choose_model: () => null,
