@@ -462,7 +462,7 @@ Issue: #73
 
 The opened list of a filter or a choosing field is a piece of the design system, in light and dark, with the keys and the roles of a native field.
 
-Issue: #74
+Issue: #74, #96
 
 ## The first look on the Mac
 

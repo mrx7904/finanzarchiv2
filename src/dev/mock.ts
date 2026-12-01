@@ -518,7 +518,9 @@ const answers: Record<string, (args: Args) => unknown> = {
   merge_parties: () => 7,
   split_spelling: () => 8,
   undo_party_change: () => null,
-  list_categories: () => [{ id: 1, name: "Lebensmittel", direction: "out" }],
+  // As many as the owner has, so the opened list of a category scrolls (#96).
+  list_categories: () =>
+    ["Lebensmittel", "Miete und Wohnen", "Strom und Heizung", "Auto und Tanken", "Bus und Bahn", "Restaurant und Café", "Abos und Medien", "Telefon und Internet", "Versicherungen", "Kleidung", "Drogerie", "Gesundheit", "Sport", "Freizeit", "Reisen", "Geschenke", "Spenden", "Haushalt", "Garten", "Bücher", "Bildung", "Kinder", "Haustier", "Bargeld", "Gebühren", "Steuern", "Gehalt", "Erstattungen"].map((name, at) => ({ id: at + 1, name, direction: at < 26 ? "out" : "in" })),
   name_templates: () => ({ templates: [{ kind: "invoice", template: "", defaultTemplate: "Rechnung {absender} {monat}" }], placeholders: [{ name: "absender", meaning: "der Absender" }] }),
   archive_info: () => ({ folder: "C:\\Beispiel\\Finanzarchiv", parts: "finanzarchiv.db, Ordner „Archiv“ und „Sicherungen“", documents: 5, bookings: 120, accounts: 1, snapshots: [{ name: "finanzarchiv-20260302T080000Z-taeglich.db", takenAt: "2026-03-02T08:00:00Z", reason: "täglich" }], pdf: "bereit" }),
   model_status: () => ({ name: "gemma4:12b-it-qat", address: "http://127.0.0.1:11434", reached: true, installed: true, problem: null, defaultName: "gemma4:12b-it-qat", waiting: 2, workers: 2, defaultWorkers: 2, withoutModel: false }),

@@ -75,3 +75,25 @@ export function place(field: { top: number; bottom: number; left: number; width:
   const top = up ? field.top - GAP - height : field.bottom + GAP;
   return { top, left, width, maxHeight, up };
 }
+
+/** What moved the tinted row of the opened list: the keys, opening included, or the pointer on a row. */
+export type Mover = "keys" | "pointer";
+export type Active = { at: number; by: Mover };
+
+/**
+ * The tinted row after a move. The pointer on the row it tints already changes nothing, so the field is not drawn again
+ * for every move of the mouse over one row. A key always counts, even at an end, so a list scrolled away by the wheel
+ * comes back to the row the keys stand on.
+ */
+export function moved(before: Active, at: number, by: Mover): Active {
+  return by === "pointer" && before.by === "pointer" && before.at === at ? before : { at, by };
+}
+
+/**
+ * Whether the opened list scrolls to show the tinted row. Only the keys scroll it (#96): the pointer rests on a row that
+ * is seen already, and while the wheel scrolls the list every row passing under the pointer is tinted, so scrolling to
+ * it pulled the list back to where the wheel started.
+ */
+export function reveals(active: Active): boolean {
+  return active.by === "keys" && active.at >= 0;
+}

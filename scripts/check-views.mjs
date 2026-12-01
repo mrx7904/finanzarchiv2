@@ -323,6 +323,14 @@ const TWICE = "window.__asked.push(window.__asked.find((key) => key.startsWith(\
 /** The probe of #60: Dokumente with 5,000 invented rows opens within `openMs` and scrolls without a frame over `frameMs`. */
 const FLUID = { rows: 5000, openMs: 300, frameMs: 50 };
 const FLICKER = `setInterval(() => window.__TAURI_INTERNALS__.invoke("page_image", { document: 2, page: 1, width: 640 }), 50)`;
+/**
+ * The probe of #96: the category of a booking opened with its 28 invented categories, scrolled to the middle, the
+ * pointer moved onto a row there. The list stays where it was scrolled, by at most `moves` px after `waitMs`, and End
+ * still scrolls the last row into the list.
+ */
+const LONG = { least: 20, waitMs: 200, moves: 2 };
+/** The fault the self-test plants for it: the list scrolled back to its top when the pointer moves on a row, as before #96. */
+const JUMP = `document.querySelector("[role=listbox]:popover-open").addEventListener("mousemove", (event) => { event.currentTarget.scrollTop = 0; })`;
 
 /** The Chrome for Testing that Playwright keeps in its cache, newest first, on a machine without Chrome or Edge. */
 function playwrightChromes() {
@@ -577,6 +585,43 @@ async function main() {
       console.log(`endless: ${shown} bookings shown after scrolling to the end`);
       return shown === 306 ? [] : [`bookings: scrolled to the end, ${shown} of 306 bookings show`];
     };
+    const long = async (plant) => {
+      await open("mock&view=accounts&bookings=all", [1440, 900], "light", 1500);
+      // The first booking of the months side by side (#87), never a row of an opened list.
+      await evaluate(`[...document.querySelectorAll("[data-content] [role=listbox][aria-label] [role=option]")].find((e) => !e.closest("[popover]"))?.click()`);
+      await sleep(400);
+      await evaluate(`[...document.querySelectorAll("button")].find((b) => b.textContent.trim() === "Für die Steuer …")?.parentElement?.querySelector("[role=combobox]")?.click()`);
+      await sleep(300);
+      if (plant) await evaluate(plant);
+      const seen = await evaluate(`(async () => {
+        const list = document.querySelector("[role=listbox]:popover-open");
+        if (!list) return { options: 0 };
+        const options = list.querySelectorAll("[role=option]").length;
+        const middle = Math.round((list.scrollHeight - list.clientHeight) / 2);
+        list.scrollTop = middle;
+        await new Promise((r) => requestAnimationFrame(r));
+        const before = list.scrollTop;
+        const box = list.getBoundingClientRect();
+        const row = document.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2)?.closest("[role=option]");
+        row?.dispatchEvent(new MouseEvent("mousemove", { bubbles: true, clientX: box.left + box.width / 2, clientY: box.top + box.height / 2 }));
+        await new Promise((r) => setTimeout(r, ${LONG.waitMs}));
+        const after = list.scrollTop;
+        const tinted = row?.classList.contains("bg-selected") ?? false;
+        const field = document.querySelector('[role=combobox][aria-expanded="true"]');
+        field?.dispatchEvent(new KeyboardEvent("keydown", { key: "End", bubbles: true }));
+        await new Promise((r) => setTimeout(r, 200));
+        const last = [...list.querySelectorAll("[role=option]")].at(-1)?.getBoundingClientRect();
+        const ended = Boolean(last) && last.top >= list.getBoundingClientRect().top - 1 && last.bottom <= list.getBoundingClientRect().bottom + 1;
+        return { options, scrolls: list.scrollHeight > list.clientHeight, before, after, tinted, ended };
+      })()`);
+      console.log(`long: ${seen.options} options, scrolled to ${seen.before} px, after the pointer on a row ${seen.after} px, at most ${LONG.moves} px apart, the row tinted ${seen.tinted}, End shows the last ${seen.ended}`);
+      const found = [];
+      if (seen.options < LONG.least || !seen.scrolls) found.push(`category of a booking: ${seen.options} options that do not scroll, at least ${LONG.least} wanted`);
+      else if (Math.abs(seen.after - seen.before) > LONG.moves) found.push(`category of a booking: the list scrolled to ${seen.before} px jumped to ${seen.after} px when the pointer moved on a row`);
+      if (seen.options >= LONG.least && !seen.tinted) found.push("category of a booking: the row under the pointer is not tinted");
+      if (seen.options >= LONG.least && !seen.ended) found.push("category of a booking: End did not scroll the last row into the list");
+      return found;
+    };
     const rules = async () => (await page.send("Runtime.evaluate", { expression: RULES, returnByValue: true })).result.value ?? ["the rules did not run"];
     /** What is chosen in the view: the selected row, a pressed or checked choice, in the view or its top bar (the year of "Auswertungen"). */
     const CHOSEN = `[...document.querySelectorAll(":is([data-content], header) :is([aria-selected=true], [aria-pressed=true], [aria-checked=true])")].filter((e) => !e.closest("[popover]")).map((e) => (e.getAttribute("aria-label") || e.textContent).trim().slice(0, 60)).sort().join(" | ")`;
@@ -631,9 +676,13 @@ async function main() {
       const dragged = await drag(true);
       console.log(`${dragged.length > 0 ? "ok  " : "FAIL"} drag${dragged.length > 0 ? `: ${dragged[0]}` : " was not found"}`);
       if (dragged.length === 0) findings.push("drag");
+      const jumped = await long(JUMP);
+      console.log(`${jumped.length > 0 ? "ok  " : "FAIL"} long${jumped.length > 0 ? `: ${jumped[0]}` : " was not found"}`);
+      if (jumped.length === 0) findings.push("long");
     } else {
       findings.push(...(await still()));
       findings.push(...(await scrolling()));
+      findings.push(...(await long()));
       findings.push(...(await fluid()));
       findings.push(...(await endless()));
       findings.push(...(await busyMonth()));
@@ -699,7 +748,8 @@ async function main() {
     browser.kill();
     await server.close();
     await sleep(300);
-    rmSync(profile, { recursive: true, force: true });
+    // The browser may still write into its profile for a moment after it was ended.
+    rmSync(profile, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
   }
   const seconds = Math.round((Date.now() - started) / 1000);
   for (const finding of findings) console.log(finding);
