@@ -66,6 +66,13 @@ const BLOCKS = {
     L: ["accounts", "lacking", "statements", "why", "moves"],
     XL: ["accounts", "lacking", "statements", "why", "moves"],
   },
+  // A year of nine sections with the two lump sums and eleven documents (#92).
+  "view=taxes": {
+    S: ["sections", "bar", "section", "counts"],
+    M: ["sections", "notes", "year", "document", "profile", "months"],
+    L: ["sections", "notes", "year", "byday", "beside", "document", "profile", "months"],
+    XL: ["sections", "notes", "year", "byday", "beside", "document", "profile", "months"],
+  },
   "view=start": {
     S: ["waits", "line", "days"],
     M: ["figures", "waits", "line"],
@@ -106,6 +113,7 @@ const VIEWS = [
   "view=evaluations&page=spartipps",
   "view=start",
   "view=taxes",
+  "view=taxes&year=2024",
   "view=chat",
   "view=chat&chat=1",
   ...["ordner", "postfaecher", "namen", "kategorien", "partner", "modell", "archiv", "darstellung", "ueber"].map((page) => `view=settings&page=${page}`),
@@ -175,6 +183,13 @@ const rulesFor = ({ expected = null, reference = false, blocks = null, columns =
     for (const row of content.querySelectorAll("[data-account]")) {
       if (row.getBoundingClientRect().height > 56) { out.push("an account takes a second line at S: " + Math.round(row.getBoundingClientRect().height) + " px"); break; }
     }
+  }
+  // Steuern (#92): the notice stands in every step in sight without scrolling.
+  if (content && content.querySelector("[data-taxes]")) {
+    const notice = content.querySelector("[data-notice]");
+    const box = notice && notice.getBoundingClientRect();
+    if (!notice || !notice.textContent.includes("Keine Steuerberatung")) out.push("Steuern shows no notice that it is no tax advice");
+    else if (box.top < 0 || box.bottom > H || box.height === 0) out.push("the notice of Steuern is out of sight");
   }
   const stepped = content && content.querySelector("[data-steps]");
   if (${reference} && stepped && stepped.scrollHeight > stepped.clientHeight + 1) out.push("the view scrolls at its reference size by " + (stepped.scrollHeight - stepped.clientHeight) + " px");
@@ -274,10 +289,11 @@ const PLANTS = {
   scrolls: `(() => { const c = document.querySelector("[data-content]"); const v = document.createElement("div"); v.dataset.steps = ""; v.style.cssText = "height:300px;overflow:auto;flex:none"; v.append(Object.assign(document.createElement("div"), { style: "height:900px;width:2400px" })); c.prepend(v); })()`,
   blocks: `(() => { const b = document.createElement("section"); b.dataset.block = "extra"; document.querySelector("[data-content]").append(b); })()`,
   month: `(() => { const m = document.createElement("div"); m.dataset.month = "2026-03"; const o = document.createElement("div"); o.setAttribute("role", "option"); o.style.width = "${MONTH_ROW_MOST + 100}px"; m.append(o); document.querySelector("[data-content]").append(m); })()`,
-  columns: `document.querySelector("[data-content]").append(Object.assign(document.createElement("div"), { dataset: { columns: "2" } }))`,
+  columns: `(() => { const c = document.createElement("div"); c.dataset.columns = "2"; document.querySelector("[data-content]").append(c); })()`,
   overlap: `(() => { const f = document.createElement("figure"); f.dataset.chart = "timeline"; f.dataset.daysBack = "7"; f.dataset.daysAhead = "16"; f.innerHTML = '<div data-lane="payments" style="position:relative;height:40px"><button data-entry style="position:absolute;left:0;width:80px;height:20px"></button><button data-entry style="position:absolute;left:40px;width:80px;height:20px"></button></div><div data-axis></div>'; document.querySelector("[data-content]").append(f); })()`,
   gap: `(() => { const c = document.querySelector("[data-content]"); const v = document.createElement("div"); v.dataset.steps = ""; v.style.cssText = "height:600px;flex:none;padding-bottom:24px"; const col = document.createElement("div"); col.dataset.column = ""; col.style.height = "200px"; v.append(col); c.prepend(v); })()`,
   line: `(() => { const r = document.createElement("div"); r.dataset.account = ""; r.style.height = "90px"; document.querySelector("[data-content]").append(r); })()`,
+  notice: `(() => { const t = document.createElement("div"); t.dataset.taxes = ""; document.querySelector("[data-content]").append(t); })()`,
   color: `(() => { const f = document.createElement("figure"); f.dataset.chart = "course"; f.innerHTML = '<span style="display:block;width:20px;height:20px;background:#2a78d6"></span>'; document.querySelector("[data-content]").append(f); })()`,
 };
 /** The size a plant is tried at: the size of the rule it breaks. */

@@ -10,6 +10,8 @@ use jiff::Timestamp;
 use jiff::civil::Date;
 use rusqlite::{Connection, OptionalExtension, params};
 
+pub mod parts;
+
 /// Said wherever tax content stands.
 pub const CHECK_NOTICE: &str = "Keine Steuerberatung, bitte alles selbst prüfen.";
 
@@ -481,6 +483,10 @@ pub struct Entry {
     pub gross: i64,
     pub counted: i64,
     pub notes: Vec<Note>,
+    /// What the owner entered, from which `parts::reckoning` writes what counts out.
+    pub assignment: Assignment,
+    /// When the assignment was made or last changed; the archive keeps no earlier state.
+    pub made_at: String,
 }
 
 /// A section of a year: the entries of one category and their sum.
@@ -504,6 +510,8 @@ pub struct Year {
     pub werbungskosten: i64,
     /// What they are above the Arbeitnehmer-Pauschbetrag, zero when below.
     pub above_pauschbetrag: Option<i64>,
+    /// What is left up to the Arbeitnehmer-Pauschbetrag, zero when above.
+    pub below_pauschbetrag: Option<i64>,
     /// Erstausbildung capped at its maximum.
     pub erstausbildung: i64,
     /// The § 35a reductions, by the year's rate, capped.
@@ -515,16 +523,24 @@ fn day_of(text: &str) -> Option<Date> {
     text.get(..10)?.parse().ok()
 }
 
-/// A row of `tax_assignments`: document, booking, category, share, refunded, labour.
-type Stored = (Option<i64>, Option<i64>, String, i64, i64, Option<i64>);
+/// A row of `tax_assignments`: document, booking, category, share, refunded, labour, made at.
+type Stored = (
+    Option<i64>,
+    Option<i64>,
+    String,
+    i64,
+    i64,
+    Option<i64>,
+    String,
+);
 
 fn entries(conn: &Connection, values: Option<&YearValues>) -> rusqlite::Result<Vec<Entry>> {
     let rows: Vec<Stored> = conn
-        .prepare("SELECT document_id, booking_id, category, share_percent, refunded_cents, labour_cents FROM tax_assignments")?
-        .query_map([], |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?, row.get(3)?, row.get(4)?, row.get(5)?)))?
+        .prepare("SELECT document_id, booking_id, category, share_percent, refunded_cents, labour_cents, made_at FROM tax_assignments")?
+        .query_map([], |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?, row.get(3)?, row.get(4)?, row.get(5)?, row.get(6)?)))?
         .collect::<rusqlite::Result<_>>()?;
     let mut entries = Vec::new();
-    for (document, booking, key, share_percent, refunded_cents, labour_cents) in rows {
+    for (document, booking, key, share_percent, refunded_cents, labour_cents, made_at) in rows {
         let Some(category) = category_of(&key) else {
             continue;
         };
@@ -592,6 +608,8 @@ fn entries(conn: &Connection, values: Option<&YearValues>) -> rusqlite::Result<V
             gross,
             counted: counted(gross, &assignment),
             notes,
+            assignment,
+            made_at,
         });
     }
     Ok(entries)
@@ -663,6 +681,9 @@ pub fn year(conn: &Connection, year: i32) -> rusqlite::Result<Year> {
         above_pauschbetrag: values
             .as_ref()
             .map(|values| (werbungskosten - values.arbeitnehmer_pauschbetrag).max(0)),
+        below_pauschbetrag: values
+            .as_ref()
+            .map(|values| (values.arbeitnehmer_pauschbetrag - werbungskosten).max(0)),
         erstausbildung: values.as_ref().map_or(erstausbildung_sum, |values| {
             erstausbildung_sum.min(values.erstausbildung_max)
         }),

@@ -106,6 +106,8 @@ export const commands = {
 	taxYears: (options?: InvokeOptions) => typedError<number[], CommandError>(__TAURI_INVOKE("tax_years", undefined, options)),
 	/**  What a tax year collects. */
 	taxYear: (year: number, options?: InvokeOptions) => typedError<TaxYearRow_Serialize, CommandError>(__TAURI_INVOKE("tax_year", { year }, options)),
+	/**  The year beside the next one, section by section with the difference (#92); a running year beside the one before. */
+	taxBeside: (year: number, options?: InvokeOptions) => typedError<TaxBesideRow_Serialize, CommandError>(__TAURI_INVOKE("tax_beside", { year }, options)),
 	/**  Assigns a document or a booking, or changes its assignment. */
 	assignTax: (input: TaxAssignmentInput_Deserialize, options?: InvokeOptions) => typedError<null, CommandError>(__TAURI_INVOKE("assign_tax", { input }, options)),
 	unassignTax: (document: number | null, booking: number | null, options?: InvokeOptions) => typedError<null, CommandError>(__TAURI_INVOKE("unassign_tax", { document, booking }, options)),
@@ -2318,6 +2320,14 @@ export type SumRow = {
 	count: number,
 };
 
+export type TaxAloneRow = {
+	label: string,
+	has: number,
+	lacks: number,
+	/**  ISO day of the last entry in the year that has it. */
+	last: string,
+};
+
 export type TaxAmount = {
 	cents: number,
 	text: string,
@@ -2343,12 +2353,86 @@ export type TaxAssignmentInput_Serialize = {
 	labourCents: number | null,
 };
 
+/**  A line of the year beside the next one (#92): "group" for the sum of a form, "section" for one section. */
+export type TaxBesideLineRow = TaxBesideLineRow_Serialize | TaxBesideLineRow_Deserialize;
+
+/**  A line of the year beside the next one (#92): "group" for the sum of a form, "section" for one section. */
+export type TaxBesideLineRow_Deserialize = {
+	kind: string,
+	label: string,
+	earlier: TaxAmount,
+	later: TaxAmount,
+	/**  The later less the earlier; `None` where both are equal. */
+	difference?: TaxAmount | null,
+};
+
+/**  A line of the year beside the next one (#92): "group" for the sum of a form, "section" for one section. */
+export type TaxBesideLineRow_Serialize = {
+	kind: string,
+	label: string,
+	earlier: TaxAmount,
+	later: TaxAmount,
+	/**  The later less the earlier; `None` where both are equal. */
+	difference: TaxAmount | null,
+};
+
+export type TaxBesideRow = TaxBesideRow_Serialize | TaxBesideRow_Deserialize;
+
+export type TaxBesideRow_Deserialize = {
+	earlier: number,
+	later: number,
+	/**  ISO day of today, when the later year still runs. */
+	running?: string | null,
+	lines: TaxBesideLineRow_Deserialize[],
+	alone: TaxAloneRow[],
+};
+
+export type TaxBesideRow_Serialize = {
+	earlier: number,
+	later: number,
+	/**  ISO day of today, when the later year still runs. */
+	running: string | null,
+	lines: TaxBesideLineRow_Serialize[],
+	alone: TaxAloneRow[],
+};
+
 export type TaxCategoryRow = {
 	key: string,
 	label: string,
 	group: string,
 	/**  Form and section as ELSTER shows them, never a line number. */
 	elster: string,
+};
+
+/**  The Entfernungspauschale in its parts (#92). */
+export type TaxCommuteRow = TaxCommuteRow_Serialize | TaxCommuteRow_Deserialize;
+
+/**  The Entfernungspauschale in its parts (#92). */
+export type TaxCommuteRow_Deserialize = {
+	km: number,
+	days: number,
+	firstKm: number,
+	firstRate: TaxAmount,
+	restKm: number,
+	restRate: TaxAmount,
+	full: TaxAmount,
+	cap?: TaxAmount | null,
+	employer: TaxAmount,
+	result: TaxAmount,
+};
+
+/**  The Entfernungspauschale in its parts (#92). */
+export type TaxCommuteRow_Serialize = {
+	km: number,
+	days: number,
+	firstKm: number,
+	firstRate: TaxAmount,
+	restKm: number,
+	restRate: TaxAmount,
+	full: TaxAmount,
+	cap: TaxAmount | null,
+	employer: TaxAmount,
+	result: TaxAmount,
 };
 
 export type TaxEntryRow = TaxEntryRow_Serialize | TaxEntryRow_Deserialize;
@@ -2362,6 +2446,11 @@ export type TaxEntryRow_Deserialize = {
 	gross: TaxAmount,
 	counted: TaxAmount,
 	notes: string[],
+	/**  The key of its section, for the entries by the day paid. */
+	category: string,
+	reckoning: TaxReckoningRow_Deserialize,
+	/**  ISO day the assignment was made or last changed. */
+	madeAt: string,
 };
 
 export type TaxEntryRow_Serialize = {
@@ -2373,6 +2462,41 @@ export type TaxEntryRow_Serialize = {
 	gross: TaxAmount,
 	counted: TaxAmount,
 	notes: string[],
+	/**  The key of its section, for the entries by the day paid. */
+	category: string,
+	reckoning: TaxReckoningRow_Serialize,
+	/**  ISO day the assignment was made or last changed. */
+	madeAt: string,
+};
+
+/**
+ *  A group of sections as the return has it, with what counts in it (#92): for "Werbungskosten" the lump sums with
+ *  the documents.
+ */
+export type TaxGroupRow = {
+	/**  The label the sections carry in `category.group`. */
+	group: string,
+	/**  The heading of the form. */
+	heading: string,
+	counted: TaxAmount,
+};
+
+/**  The Homeoffice-Pauschale in its parts (#92). */
+export type TaxHomeofficeRow = {
+	days: number,
+	perDay: TaxAmount,
+	full: TaxAmount,
+	max: TaxAmount,
+	result: TaxAmount,
+};
+
+/**  A month of the year by the day paid (#92). */
+export type TaxMonthRow = {
+	/**  1 to 12. */
+	month: number,
+	count: number,
+	gross: TaxAmount,
+	fromInvoice: number,
 };
 
 export type TaxProfileRow = {
@@ -2381,6 +2505,27 @@ export type TaxProfileRow = {
 	ownCar: boolean,
 	employerCommuteCents: number,
 	homeofficeDays: number,
+};
+
+/**  How an entry counts in its parts (#92): "amount", "labour" or "noLabour". The window writes it in one line. */
+export type TaxReckoningRow = TaxReckoningRow_Serialize | TaxReckoningRow_Deserialize;
+
+/**  How an entry counts in its parts (#92): "amount", "labour" or "noLabour". The window writes it in one line. */
+export type TaxReckoningRow_Deserialize = {
+	kind: string,
+	gross: TaxAmount,
+	refunded: TaxAmount,
+	labour?: TaxAmount | null,
+	sharePercent: number,
+};
+
+/**  How an entry counts in its parts (#92): "amount", "labour" or "noLabour". The window writes it in one line. */
+export type TaxReckoningRow_Serialize = {
+	kind: string,
+	gross: TaxAmount,
+	refunded: TaxAmount,
+	labour: TaxAmount | null,
+	sharePercent: number,
 };
 
 export type TaxSectionRow = TaxSectionRow_Serialize | TaxSectionRow_Deserialize;
@@ -2414,6 +2559,16 @@ export type TaxYearRow_Deserialize = {
 	erstausbildung: TaxAmount,
 	haushaltReduction?: TaxAmount | null,
 	handwerkerReduction?: TaxAmount | null,
+	belowPauschbetrag?: TaxAmount | null,
+	/**  The groups with a section, in the order of the return. */
+	groups: TaxGroupRow[],
+	/**  The two lump sums in their parts, none in a year without values (#92). */
+	commute?: TaxCommuteRow_Deserialize | null,
+	homeofficeParts?: TaxHomeofficeRow | null,
+	/**  The twelve months by the day paid. */
+	months: TaxMonthRow[],
+	/**  The entries of every section by the day paid. */
+	byDay: TaxEntryRow_Deserialize[],
 };
 
 export type TaxYearRow_Serialize = {
@@ -2431,6 +2586,16 @@ export type TaxYearRow_Serialize = {
 	erstausbildung: TaxAmount,
 	haushaltReduction: TaxAmount | null,
 	handwerkerReduction: TaxAmount | null,
+	belowPauschbetrag: TaxAmount | null,
+	/**  The groups with a section, in the order of the return. */
+	groups: TaxGroupRow[],
+	/**  The two lump sums in their parts, none in a year without values (#92). */
+	commute: TaxCommuteRow_Serialize | null,
+	homeofficeParts: TaxHomeofficeRow | null,
+	/**  The twelve months by the day paid. */
+	months: TaxMonthRow[],
+	/**  The entries of every section by the day paid. */
+	byDay: TaxEntryRow_Serialize[],
 };
 
 /**  A line of the text of a page, with the value it carries. */

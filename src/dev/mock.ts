@@ -361,18 +361,93 @@ const answers: Record<string, (args: Args) => unknown> = {
   ],
   dismiss_hint: () => null,
   undismiss_hint: () => null,
-  tax_years: () => [2026],
+  tax_years: () => [2026, 2025],
   tax_categories: () => [{ key: "arbeitsmittel", label: "Arbeitsmittel", group: "Werbungskosten", elster: "Anlage N · Werbungskosten · Arbeitsmittel" }, { key: "fortbildung", label: "Fortbildung und Studium", group: "Werbungskosten", elster: "Anlage N · Werbungskosten · Fortbildungskosten" }],
+  // #92: 2026 as the drafts show it, nine sections with the two lump sums and eleven documents; 2024 holds none.
   tax_year: (args) => {
-    const amount = (cents: number) => ({ cents, text: `${(cents / 100).toFixed(2).replace(".", ",")} €` });
+    const year = Number(args?.year ?? 2026);
+    const euro = (cents: number) => `${cents < 0 ? "-" : ""}${Math.floor(Math.abs(cents) / 100).toLocaleString("de-DE")},${String(Math.abs(cents) % 100).padStart(2, "0")} €`;
+    const amount = (cents: number) => ({ cents, text: euro(cents) });
+    const categories: Record<string, [string, string, string]> = {
+      arbeitsmittel: ["Arbeitsmittel", "Werbungskosten", "Anlage N · Werbungskosten · Arbeitsmittel"],
+      fortbildung: ["Fortbildung und Studium", "Werbungskosten", "Anlage N · Werbungskosten · Fortbildungskosten"],
+      fachliteratur: ["Fachliteratur", "Werbungskosten", "Anlage N · Werbungskosten · Arbeitsmittel"],
+      spende: ["Spende oder Mitgliedsbeitrag", "Sonderausgaben", "Anlage Sonderausgaben · Zuwendungen"],
+      vorsorge: ["Versicherung und Vorsorge", "Sonderausgaben", "Anlage Vorsorgeaufwand"],
+      handwerker: ["Handwerkerleistung", "Handwerkerleistungen (§ 35a)", "Anlage Haushaltsnahe Aufwendungen · Handwerkerleistungen"],
+      haushaltsnah: ["Haushaltsnahe Dienstleistung", "Haushaltsnahe Dienstleistungen (§ 35a)", "Anlage Haushaltsnahe Aufwendungen · Haushaltsnahe Dienstleistungen"],
+    };
+    // document, label, day paid, key, gross, share, refunded, labour, invoice only
+    const rows: [number, string, string, string, number, number, number, number | null, boolean][] =
+      year === 2026
+        ? [
+            [1, "Rechnung Monitor", "03-14", "arbeitsmittel", 28900, 100, 0, null, false],
+            [2, "Rechnung Tastatur", "05-02", "arbeitsmittel", 7990, 100, 0, null, false],
+            [3, "Rechnung Bürostuhl", "09-19", "arbeitsmittel", 22000, 20, 0, null, false],
+            [4, "Studiengebühr Wintersemester", "10-01", "fortbildung", 144000, 100, 96000, null, false],
+            [5, "Fachbuch Datenbanken", "02-11", "fachliteratur", 4990, 100, 0, null, false],
+            [6, "Zeitschrift, Jahresabo", "01-03", "fachliteratur", 3650, 100, 0, null, false],
+            [7, "Spende Tierheim", "12-12", "spende", 10000, 100, 0, null, false],
+            [8, "Mitgliedsbeitrag Förderverein", "01-15", "spende", 5000, 100, 0, null, false],
+            [9, "Beitragsbescheid Haftpflicht", "01-15", "vorsorge", 7440, 100, 0, null, false],
+            [10, "Rechnung Heizungswartung", "11-08", "handwerker", 52000, 100, 0, 31000, true],
+            [11, "Rechnung Schornsteinfeger", "10-14", "haushaltsnah", 6800, 100, 0, null, false],
+          ]
+        : year === 2025
+          ? [
+              [21, "Rechnung Laptop", "04-02", "arbeitsmittel", 89999, 60, 0, null, false],
+              [22, "Studiengebühr Sommersemester", "04-01", "fortbildung", 144000, 100, 96000, null, false],
+              [23, "Rechnung Heizungswartung", "11-20", "handwerker", 48000, 100, 0, 29000, false],
+            ]
+          : [];
+    const entry = ([document, label, day, key, gross, share, refunded, labour, invoice]: (typeof rows)[number]) => {
+      const counted = key === "handwerker" ? Math.round((Math.max(0, Math.min(labour ?? 0, gross) - refunded) * share) / 100) : Math.round((Math.max(0, gross - refunded) * share) / 100);
+      return {
+        document, booking: null, label, day: `${year}-${day}`, gross: amount(gross), counted: amount(counted),
+        notes: invoice ? ["Jahr nach Rechnungsdatum, keine Zahlung gefunden"] : [], category: key,
+        reckoning: { kind: key === "handwerker" ? (labour === null ? "noLabour" : "labour") : "amount", gross: amount(gross), refunded: amount(refunded), labour: labour === null ? null : amount(Math.min(labour, gross)), sharePercent: share },
+        madeAt: `${year}-10-02`,
+      };
+    };
+    const entries = rows.map(entry).sort((a, b) => a.day.localeCompare(b.day));
+    const sections = Object.keys(categories).flatMap((key) => {
+      const own = entries.filter((one) => one.category === key);
+      if (own.length === 0) return [];
+      const [label, group, elster] = categories[key] ?? ["", "", ""];
+      return [{ category: { key, label, group, elster }, entries: own, counted: amount(own.reduce((sum, one) => sum + one.counted.cents, 0)) }];
+    });
+    const values = year >= 2023 && year <= 2026;
+    const rate = year === 2026 ? 38 : 30;
+    const commute = values && year >= 2025 ? { km: 18, days: 150, firstKm: 18, firstRate: amount(rate), restKm: 0, restRate: amount(38), full: amount(18 * 150 * rate), cap: null, employer: amount(12000), result: amount(18 * 150 * rate - 12000) } : null;
+    const homeoffice = values && year >= 2025 ? { days: 60, perDay: amount(600), full: amount(36000), max: amount(126000), result: amount(36000) } : null;
+    const sum = (group: string) => sections.filter((one) => one.category.group === group).reduce((total, one) => total + one.counted.cents, 0);
+    const werbungskosten = sum("Werbungskosten") + (commute?.result.cents ?? 0) + (homeoffice?.result.cents ?? 0);
+    const months = Array.from({ length: 12 }, (_, at) => {
+      const own = entries.filter((one) => Number(one.day.slice(5, 7)) === at + 1);
+      return { month: at + 1, count: own.length, gross: amount(own.reduce((total, one) => total + one.gross.cents, 0)), fromInvoice: own.filter((one) => one.notes.length > 0).length };
+    });
     return {
-      year: args?.year ?? 2026, notice: "Keine Steuerberatung, bitte alles selbst prüfen.", valuesSource: "Steueränderungsgesetz 2025, Stand 31.10.2026",
-      profile: { commuteKm: 18, commuteDays: 150, ownCar: true, employerCommuteCents: 12000, homeofficeDays: 60 },
-      sections: [
-        { category: { key: "fortbildung", label: "Fortbildung und Studium", group: "Werbungskosten", elster: "Anlage N · Werbungskosten · Fortbildungskosten" }, counted: amount(100000), entries: [{ document: 1, booking: null, label: "Rechnung Beispiel Musik 2026-03", day: "2026-01-08", gross: amount(300000), counted: amount(100000), notes: [] }] },
-        { category: { key: "arbeitsmittel", label: "Arbeitsmittel", group: "Werbungskosten", elster: "Anlage N · Werbungskosten · Arbeitsmittel" }, counted: amount(8990), entries: [{ document: 4, booking: null, label: "Rechnung Stadtwerke Musterstadt 2026-02", day: "2026-03-01", gross: amount(8990), counted: amount(8990), notes: ["Jahr nach Rechnungsdatum, keine Zahlung gefunden"] }] },
+      year, notice: "Keine Steuerberatung, bitte alles selbst prüfen.", valuesSource: values ? (year === 2026 ? "Steueränderungsgesetz 2025, Stand 31.10.2026" : "geprüft am 31.10.2026") : null,
+      profile: { commuteKm: commute ? 18 : 0, commuteDays: commute ? 150 : 0, ownCar: true, employerCommuteCents: commute ? 12000 : 0, homeofficeDays: commute ? 60 : 0 },
+      sections, entfernungspauschale: commute?.result ?? null, homeoffice: homeoffice?.result ?? null, werbungskosten: amount(werbungskosten),
+      pauschbetrag: values ? amount(123000) : null, abovePauschbetrag: values ? amount(Math.max(0, werbungskosten - 123000)) : null, belowPauschbetrag: values ? amount(Math.max(0, 123000 - werbungskosten)) : null,
+      erstausbildung: amount(0), haushaltReduction: values ? amount(Math.round(sum("Haushaltsnahe Dienstleistungen (§ 35a)") / 5)) : null, handwerkerReduction: values ? amount(Math.round(sum("Handwerkerleistungen (§ 35a)") / 5)) : null,
+      groups: [...new Set(sections.map((one) => one.category.group))].map((group) => ({ group, heading: group === "Werbungskosten" ? "Anlage N · Werbungskosten" : group, counted: amount(group === "Werbungskosten" ? werbungskosten : sum(group)) })),
+      commute, homeofficeParts: homeoffice, months, byDay: entries,
+    };
+  },
+  tax_beside: () => {
+    const amount = (cents: number) => ({ cents, text: `${(cents / 100).toFixed(2).replace(".", ",")} €` });
+    const line = (kind: string, label: string, earlier: number, later: number) => ({ kind, label, earlier: amount(earlier), later: amount(later), difference: later === earlier ? null : { cents: later - earlier, text: `${later > earlier ? "+" : ""}${((later - earlier) / 100).toFixed(2).replace(".", ",")} €` } });
+    return {
+      earlier: 2025, later: 2026, running: "2026-12-01",
+      lines: [
+        line("group", "Werbungskosten", 201999, 224530), line("section", "Entfernungspauschale", 69000, 90600), line("section", "Homeoffice-Pauschale", 36000, 36000), line("section", "Arbeitsmittel", 53999, 41290), line("section", "Fortbildung und Studium", 48000, 48000), line("section", "Fachliteratur", 0, 8640),
+        line("group", "Sonderausgaben", 0, 22440), line("section", "Spende oder Mitgliedsbeitrag", 0, 15000), line("section", "Versicherung und Vorsorge", 0, 7440),
+        line("group", "Haushaltsnahe Dienstleistungen (§ 35a)", 0, 6800), line("section", "Haushaltsnahe Dienstleistung", 0, 6800),
+        line("group", "Handwerkerleistungen (§ 35a)", 29000, 31000), line("section", "Handwerkerleistung", 29000, 31000),
       ],
-      entfernungspauschale: amount(90600), homeoffice: amount(36000), werbungskosten: amount(235590), pauschbetrag: amount(123000), abovePauschbetrag: amount(112590), erstausbildung: amount(0), haushaltReduction: amount(0), handwerkerReduction: amount(0),
+      alone: [{ label: "Fachliteratur", has: 2026, lacks: 2025, last: "2026-02-11" }, { label: "Spende oder Mitgliedsbeitrag", has: 2026, lacks: 2025, last: "2026-12-12" }],
     };
   },
   set_tax_profile: () => null,
