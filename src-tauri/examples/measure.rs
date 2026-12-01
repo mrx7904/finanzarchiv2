@@ -224,6 +224,8 @@ fn measure_code(pdfium: &Pdfium, corpus: &Path) -> BTreeMap<String, Tally> {
             kind,
             lines: reader_lines(pdfium, &pdf),
             e_invoice: None,
+            known: Vec::new(),
+            own: Vec::new(),
         };
         let found: Vec<readers::Value> = readers::for_kind(kind)
             .iter()
@@ -278,6 +280,8 @@ fn archive_code(database: &Path) -> BTreeMap<String, Tally> {
             kind,
             lines: readers::lines_of(&conn, id).unwrap_or_default(),
             e_invoice: None,
+            known: Vec::new(),
+            own: Vec::new(),
         };
         let found: Vec<readers::Value> = readers
             .iter()
@@ -571,6 +575,8 @@ fn archive_model(model: &ollama::Ollama, database: &Path) -> (ModelRun, Option<u
             kind,
             lines: readers::lines_of(&conn, id).unwrap_or_default(),
             e_invoice: None,
+            known: Vec::new(),
+            own: Vec::new(),
         };
         let by_code: Vec<readers::Value> = readers::for_kind(kind)
             .iter()

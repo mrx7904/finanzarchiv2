@@ -305,6 +305,8 @@ mod tests {
             kind: Kind::Receipt,
             lines: mail("service@paypal.de"),
             e_invoice: None,
+            known: Vec::new(),
+            own: Vec::new(),
         });
         assert_eq!(
             stored(&values, "sender").as_deref(),
