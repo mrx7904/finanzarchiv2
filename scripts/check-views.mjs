@@ -127,7 +127,7 @@ const VIEWS = [
   "view=chat&chat=1",
   ...["ordner", "postfaecher", "namen", "kategorien", "partner", "modell", "archiv", "hintergrund", "darstellung", "ueber"].map((page) => `view=settings&page=${page}`),
 ];
-const LISTS = ["view=documents", "view=documents&orders", "view=review", "view=accounts", "view=accounts&bookings=all"];
+const LISTS = ["view=documents", "view=documents&orders", "view=review", "view=accounts", "view=accounts&bookings=all", "view=accounts&recurring"];
 const STATES = ["empty", "error", "slow"];
 /** What the owner fits (#53): the rail, a column folded, the sizes Klein and Groß, on the views with columns. */
 const FITS = ["rail", "fold", "size=klein", "size=gross"];

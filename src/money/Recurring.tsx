@@ -39,14 +39,23 @@ export function RecurringPage({ onBookings, onBooking }: { onBookings: (text: st
   return (
     <div style={columnStyle("--detail", width)} className="grid min-h-0 flex-1 grid-cols-[minmax(0,var(--row-most))_minmax(var(--detail),1fr)] gap-4 px-6 pt-4 pb-6">
       <section aria-label="Wiederkehrend" className="flex min-h-0 flex-col rounded-panel bg-surface shadow-panel">
-        <div className="flex items-baseline gap-4 border-b border-line p-4">
-          <span className="text-[26px] leading-tight font-semibold tabular-nums">{amountText(sums.month, false)}</span>
+        {/* The sum never breaks before its "€"; the words beside it wrap under it on a narrow list. Nothing is summed
+            before the payments came. */}
+        <div className={cn("flex flex-wrap items-baseline gap-x-4 gap-y-1 border-b border-line px-3.5 py-4", rows === null && "invisible")}>
+          <span className="text-[26px] leading-tight font-semibold whitespace-nowrap tabular-nums">{amountText(sums.month, false)}</span>
           <span className="text-small text-fg-muted tabular-nums">
             im Monat · {amountText(sums.year, false)} im Jahr · {sums.running} laufend
           </span>
         </div>
         <div className="min-h-0 flex-1 overflow-y-auto">
-          <Failure text={failure} className="p-3" />
+          {failure && (
+            <div className="flex items-center gap-3 px-3.5 py-3">
+              <Failure text={failure} />
+              <Button size="small" onClick={() => void reload()}>
+                Erneut versuchen
+              </Button>
+            </div>
+          )}
           {rows === null ? (
             <LoadingRows loading={failure === null} />
           ) : (

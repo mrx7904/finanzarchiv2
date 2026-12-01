@@ -6,7 +6,7 @@ import { appendMonths } from "./loaded";
 import { PageImage } from "../documents/PageImage";
 import { isKey } from "../keys";
 import { useIntakeChanged } from "../intake/useIntakeChanged";
-import { BarActions, Button, columnStyle, DayStrip, DenseRow, readFlag, useColumn, writeLayout, Dialog, Failure, FilterMark, GroupHead, List, LoadingRows, Menu, SelectField, TextField, atLeast, cn, rampColor, useViewStep, type Step } from "../ui";
+import { BarActions, Button, columnStyle, DayStrip, DenseRow, readFlag, useColumn, writeLayout, Dialog, EmptyState, Failure, FilterMark, GroupHead, List, LoadingRows, Menu, SelectField, TextField, atLeast, cn, rampColor, useViewStep, type Step } from "../ui";
 import type { BookingJump } from "../navigation";
 import { BookingDetail } from "./BookingDetail";
 import { useExport } from "../export/useExport";
@@ -356,9 +356,13 @@ export function Bookings({ account, onOpenDocument, text: jumped = "", filter, o
         className={cn("grid min-h-0 flex-1 gap-4 px-6 pt-4 pb-6", wide ? "grid-cols-[minmax(0,1fr)_auto]" : detailShown ? "grid-cols-[minmax(0,var(--row-most))_minmax(var(--detail),1fr)]" : "grid-cols-[minmax(0,var(--row-most))]")}
       >
         <section aria-label="Umsätze" className={cn("flex min-h-0 flex-col rounded-panel bg-surface shadow-panel", wide && "max-w-[calc(6*var(--month-most)+5*16px)]")} style={{ ["--month-most" as string]: "760px" }}>
-          <div className="flex flex-col gap-2 border-b border-line p-3">
-            <div className={cn("grid gap-2", wide ? "grid-cols-[minmax(0,28rem)_180px_140px_180px_140px] justify-start" : "grid-cols-[minmax(0,1fr)_180px_140px]")}>
+          {/* The filters fold by the width of the list, not of the window (#107): all in one line where it holds them, the
+              search above the four choices where the list is narrow, as on a small window beside a wide detail. Their
+              left edge is the one of the rows below. */}
+          <div className={cn("@container flex flex-col gap-2 border-b border-line py-3", wide ? "px-4.5" : "px-3.5")}>
+            <div className="grid grid-cols-2 gap-2 @xl:grid-cols-[minmax(0,1fr)_180px_140px] @5xl:grid-cols-[minmax(0,28rem)_180px_140px_180px_140px] @5xl:justify-start">
               <TextField
+                className="col-span-2 @xl:col-span-1"
                 label="Suchen"
                 value={typed}
                 onChange={(value) => {
@@ -378,21 +382,13 @@ export function Bookings({ account, onOpenDocument, text: jumped = "", filter, o
                 options={[{ value: "", label: "Jede Kategorie" }, { value: "none", label: "Ohne Kategorie" }, { divider: true }, ...categories.map((row) => ({ value: String(row.id), label: row.name }))]}
               />
               <SelectField label="Zeitraum" value={period} onChange={setPeriod} options={periodChoices(years, period)} />
-              {wide && <SelectField label="Richtung" value={direction} onChange={setDirection} options={DIRECTIONS} />}
-              {wide && <SelectField label="Beleg" value={withDocument} onChange={setWithDocument} options={DOCUMENT_CHOICES} />}
+              <SelectField className="@xl:col-start-2 @5xl:col-start-auto" label="Richtung" value={direction} onChange={setDirection} options={DIRECTIONS} />
+              <SelectField label="Beleg" value={withDocument} onChange={setWithDocument} options={DOCUMENT_CHOICES} />
             </div>
-            {(period === "range" || !wide) && (
-              <div className="grid grid-cols-[minmax(0,1fr)_180px_140px] gap-2">
-                {period === "range" ? (
-                  <div className="grid grid-cols-2 gap-2">
-                    <TextField label="Von" type="date" value={rangeFrom} onChange={setRangeFrom} />
-                    <TextField label="Bis" type="date" value={rangeTo} onChange={setRangeTo} />
-                  </div>
-                ) : (
-                  <span />
-                )}
-                {!wide && <SelectField label="Richtung" value={direction} onChange={setDirection} options={DIRECTIONS} />}
-                {!wide && <SelectField label="Beleg" value={withDocument} onChange={setWithDocument} options={DOCUMENT_CHOICES} />}
+            {period === "range" && (
+              <div className="grid max-w-md grid-cols-2 gap-2">
+                <TextField label="Von" type="date" value={rangeFrom} onChange={setRangeFrom} />
+                <TextField label="Bis" type="date" value={rangeTo} onChange={setRangeTo} />
               </div>
             )}
             <div className="flex flex-wrap items-center gap-2">
@@ -404,12 +400,12 @@ export function Bookings({ account, onOpenDocument, text: jumped = "", filter, o
                   Alle Filter löschen
                 </Button>
               )}
-              <span className="text-small text-fg-muted tabular-nums">{shown ? monthsLine(shown.total, shown.monthsWithHits) : ""}</span>
+              <span className="text-small text-fg-muted tabular-nums">{shown && shown.total > 0 ? monthsLine(shown.total, shown.monthsWithHits) : ""}</span>
             </div>
           </div>
           {exporting.element}
           {wide && shown && shown.days.length > 0 && (
-            <div className="border-b border-line px-3 pt-2 pb-1">
+            <div className="border-b border-line px-4.5 pt-2 pb-1">
               <DayStrip
                 title={shownMonths.length > 1 ? `${shownMonths.at(-1)?.title} bis ${shownMonths[0]?.title}` : (shownMonths[0]?.title ?? "")}
                 height={64}
@@ -425,6 +421,13 @@ export function Bookings({ account, onOpenDocument, text: jumped = "", filter, o
           <div ref={list} onKeyDown={sideways} className={cn("min-h-0 flex-1", wide ? "grid gap-4 overflow-hidden p-1" : "overflow-y-auto")} style={wide ? { gridTemplateColumns: `repeat(${Math.max(1, shownMonths.length)}, minmax(0, var(--month-most)))` } : undefined}>
             {shown === null ? (
               <LoadingRows loading={failure === null} density="dense" rows={12} />
+            ) : shownMonths.length === 0 && failure === null ? (
+              // Nothing found says why and offers the way back to every booking (rule 14).
+              marks.length > 0 || typed ? (
+                <EmptyState icon="search" title="Keine Buchung passt" hint="Weniger Filter oder ein anderer Zeitraum zeigen mehr." actions={<Button onClick={clearAll}>Alle Filter löschen</Button>} className={wide ? "col-span-full" : undefined} />
+              ) : (
+                <EmptyState icon="card" title="Noch keine Buchungen" hint="Sie kommen mit dem ersten Kontoauszug eines Kontos." className={wide ? "col-span-full" : undefined} />
+              )
             ) : wide ? (
               shownMonths.map((month) => (
                 <div key={month.month} data-month={month.month} data-month-column className="flex min-h-0 min-w-0 flex-col border-line not-last:border-r">
@@ -435,13 +438,23 @@ export function Bookings({ account, onOpenDocument, text: jumped = "", filter, o
             ) : (
               shownMonths.map((month) => (
                 <div key={month.month} role="group" aria-label={month.title} data-month={month.month}>
-                  <GroupHead title={month.title} figures={<MonthFigures month={month} />} />
-                  <Shares month={month} />
+                  {/* The head and the shares stand on the edge of the rows' text, 14 px into the panel. */}
+                  <div className="px-1">
+                    <GroupHead title={month.title} figures={<MonthFigures month={month} />} />
+                    <Shares month={month} />
+                  </div>
                   {monthRows(month)}
                 </div>
               ))
             )}
-            <Failure text={failure} className="p-3" />
+            {failure && (
+              <div className={cn("flex items-center gap-3 px-3.5 py-3", wide && "col-span-full")}>
+                <Failure text={failure} />
+                <Button size="small" onClick={reloadLoaded}>
+                  Erneut versuchen
+                </Button>
+              </div>
+            )}
             {/* At S the months go on loading as the list scrolls to its end (#64). */}
             {!wide && <div ref={end} aria-hidden className="h-px" />}
           </div>
@@ -525,7 +538,7 @@ function Shares({ month }: { month: MonthColumn }) {
 /** The head of a month column from M on: its title and count, money in, out and what is left, and its shares. */
 function MonthHead({ month, step }: { month: MonthColumn; step: Step }) {
   return (
-    <div className="flex flex-col gap-1.5 border-b border-line px-3 pt-2 pb-2">
+    <div className="flex flex-col gap-1.5 border-b border-line px-3.5 pt-2 pb-2">
       <div className="flex items-baseline justify-between gap-3">
         <span className="font-semibold">{month.title}</span>
         <span className="text-small text-fg-muted tabular-nums">

@@ -60,7 +60,7 @@ export function CreateAccount({ open, onClose, onCreated }: { open: boolean; onC
         <TextField label="Name" value={name} onChange={setName} />
         <Segmented label="Art" value={kind} onChange={setKind} options={[{ value: "cash", label: "Bargeld" }, { value: "other", label: "Anderes Konto" }]} />
         <div className="grid grid-cols-2 gap-3">
-          <TextField label="Startsaldo in €" inputMode="decimal" value={opening} onChange={setOpening} />
+          <TextField label="Startsaldo" inputMode="decimal" suffix="€" value={opening} onChange={setOpening} />
           <TextField label="am" type="date" value={day} onChange={setDay} />
         </div>
         {error && <p className="text-small text-danger">{error}</p>}
@@ -107,7 +107,7 @@ export function OpeningBalance({ open, account, onClose, onSaved }: { open: bool
     >
       <div className="flex flex-col gap-3">
         <div className="grid grid-cols-2 gap-3">
-          <TextField label="Betrag in €" inputMode="decimal" value={amount} onChange={setAmount} />
+          <TextField label="Betrag" inputMode="decimal" suffix="€" value={amount} onChange={setAmount} />
           <TextField label="am Ende des Tages" type="date" value={day} onChange={setDay} />
         </div>
         {error && <p className="text-small text-danger">{error}</p>}
@@ -185,7 +185,7 @@ export function HandBooking({ open, account, start, categories, onClose, onSaved
         <Segmented label="Richtung" value={incoming ? "in" : "out"} onChange={(value) => setIncoming(value === "in")} options={[{ value: "out", label: "Ausgabe" }, { value: "in", label: "Einnahme" }]} />
         <div className="grid grid-cols-2 gap-3">
           <TextField label="Tag" type="date" value={day} onChange={setDay} />
-          <TextField label="Betrag in €" inputMode="decimal" value={amount} onChange={setAmount} />
+          <TextField label="Betrag" inputMode="decimal" suffix="€" value={amount} onChange={setAmount} />
         </div>
         <TextField label={incoming ? "Von wem" : "An wen"} value={party} onChange={setParty} />
         <TextField label="Wofür" value={purpose} onChange={setPurpose} />

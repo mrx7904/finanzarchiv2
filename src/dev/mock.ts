@@ -272,7 +272,7 @@ const answers: Record<string, (args: Args) => unknown> = {
   },
   undo_link: () => null,
   undo_move: () => null,
-  balances_by_month: () => ({ accounts: [], total: ["2026-01-31", "2026-02-28", "2026-03-31", "2026-04-30", "2026-05-31", "2026-06-30", "2026-07-31", "2026-08-31", "2026-09-30", "2026-10-31"].map((day, at) => ({ day, cents: 412300 + at * 91000, text: "", byBank: false, differenceText: null })) }),
+  balances_by_month: () => ({ accounts: [], total: ["2026-01-31", "2026-02-28", "2026-03-31", "2026-04-30", "2026-05-31", "2026-06-30", "2026-07-31", "2026-08-31", "2026-09-30", "2026-10-31"].map((day, at) => ({ day, cents: 412300 + at * 91000, text: `${(4123 + at * 910).toLocaleString("de-DE")},00 €`, byBank: false, differenceText: null })) }),
   evaluation_years: () => [2026, 2025, 2024, 2023, 2022],
   // #86: the steps of a year, invented, January to October of a running 2026.
   evaluation_steps: (args) => {
@@ -587,7 +587,7 @@ const answers: Record<string, (args: Args) => unknown> = {
 
 /** `?mock=empty`, `?mock=error` or `?mock=slow`: the lists answer empty, with an error, or after 1.5 s (#51). `?mock=nopage` renders no page (#55). */
 const mode = new URLSearchParams(window.location.search).get("mock") ?? "";
-const LISTS = ["list_documents", "list_accounts", "list_orders", "review_groups", "list_bookings"];
+const LISTS = ["list_documents", "list_accounts", "list_orders", "review_groups", "list_bookings", "list_booking_months", "list_recurring"];
 
 let callbacks = 0;
 /** How often each command was called, for the probes of `npm run check:views` (#55). */
@@ -604,7 +604,7 @@ const internals = {
     // `?mock=nopage`: no page can be rendered (#55).
     if (mode === "nopage" && command === "page_image") throw { kind: "internal", message: "Die Seite ließ sich nicht darstellen." };
     if (LISTS.includes(command)) {
-      if (mode === "empty") return command === "list_bookings" ? { rows: [], total: 0, income: "0,00 €", spending: "0,00 €" } : [];
+      if (mode === "empty") return command === "list_bookings" ? { rows: [], total: 0, income: "0,00 €", spending: "0,00 €" } : command === "list_booking_months" ? { months: [], days: [], newer: null, older: null, total: 0, monthsWithHits: 0 } : [];
       if (mode === "error") throw { kind: "internal", message: "Die Liste ließ sich nicht laden." };
       if (mode === "slow") await new Promise((resolve) => setTimeout(resolve, 1500));
     }

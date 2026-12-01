@@ -2,7 +2,7 @@ import { useCallback, useEffect, useLayoutEffect, useState } from "react";
 import { type AccountMonthsRow, type AccountRow, type PairRow, type StatementRow, commands } from "../bindings";
 import { useIntakeChanged } from "../intake/useIntakeChanged";
 import type { BookingJump } from "../navigation";
-import { BarActions, Button, EmptyState, Failure, atLeast, cn, useViewStep } from "../ui";
+import { BarActions, Button, EmptyState, Failure, LoadingRows, atLeast, cn, useViewStep } from "../ui";
 import { accountState, amountText } from "./describe";
 import { CreateAccount } from "./HandDialogs";
 import { monthsFor, tableRows } from "./konten";
@@ -24,6 +24,11 @@ function monthWords(month: string): string {
 function day(iso: string): string {
   return iso.split("-").reverse().join(".");
 }
+/**
+ * The line between two rows, drawn inside the row's own padding (#107): a row that is chosen or under the pointer shows
+ * its tint with room around its text, while its text and the line stay flush with the heading of the panel.
+ */
+const HAIRLINE = "relative before:absolute before:inset-x-2 before:top-0 before:h-px before:bg-line";
 
 /** The height of an element, followed while it changes. */
 function useHeight(): [(element: HTMLElement | null) => void, number, number] {
@@ -109,9 +114,14 @@ export function Accounts({ onOpen, onBookings, onRecurring, onOpenDocument, onRe
     void commands.accountPairs(year).then((result) => setPairs(result.status === "ok" ? result.data : []));
   }, [step, year]);
 
+  /** What was queued, or why not, stands where it was asked: beside the sum, or under the empty state (rule 19). */
+  const importStatements = async () => {
+    const result = await commands.importFiles();
+    setQueued(result.status === "ok" ? `${result.data.files} im Eingang` : result.error.message);
+  };
   const bar = (
     <BarActions>
-      <Button onClick={() => void commands.importFiles().then((result) => setQueued(result.status === "ok" ? `${result.data.files} im Eingang` : result.error.message))}>Kontoauszug importieren …</Button>
+      <Button onClick={() => void importStatements()}>Kontoauszug importieren …</Button>
       <Button kind="plain" onClick={() => setCreating(true)}>
         Konto anlegen …
       </Button>
@@ -132,8 +142,25 @@ export function Accounts({ onOpen, onBookings, onRecurring, onOpenDocument, onRe
     return (
       <>
         {bar}
-        <div className="flex flex-1 items-center justify-center">
-          <EmptyState icon="card" title="Noch keine Konten" hint="Ein Konto entsteht mit seinem ersten Kontoauszug, Bargeld über „Konto anlegen …“." />
+        <div className="flex flex-1 flex-col items-center justify-center gap-2">
+          <EmptyState
+            icon="card"
+            title="Noch keine Konten"
+            hint="Ein Konto entsteht mit seinem ersten Kontoauszug, Bargeld über „Konto anlegen …“."
+            actions={
+              <>
+                <Button onClick={() => void importStatements()}>Kontoauszug importieren …</Button>
+                <Button kind="plain" onClick={() => setCreating(true)}>
+                  Konto anlegen …
+                </Button>
+              </>
+            }
+          />
+          {queued && (
+            <p role="status" className="text-small text-fg-muted">
+              {queued}
+            </p>
+          )}
         </div>
       </>
     );
@@ -151,15 +178,24 @@ export function Accounts({ onOpen, onBookings, onRecurring, onOpenDocument, onRe
       <div className="flex items-baseline justify-between gap-3">
         <div className="flex flex-col">
           <span className="text-small text-fg-muted">Alle Konten{total ? ` · ${day(total.day)}` : ""}</span>
-          <span className="text-[30px] leading-tight font-semibold tracking-tight tabular-nums">{total?.text ?? "…"}</span>
+          {/* While the sum loads its place stays, so the rows below do not jump when it comes. */}
+          <span className="min-h-[37.5px] text-[30px] leading-tight font-semibold tracking-tight tabular-nums">{total?.text}</span>
         </div>
         <span className="text-small text-fg-muted">
           {accounts ? `${agreeing} von ${accounts.length} ${accounts.length === 1 ? "stimmt" : "stimmen"} mit der Bank` : ""}
           {queued ? ` · ${queued}` : ""}
         </span>
       </div>
-      <Failure text={failure} />
-      <div ref={rowsBox} className="flex min-h-0 flex-1 flex-col overflow-y-auto">
+      {failure && (
+        <div className="flex items-center gap-3">
+          <Failure text={failure} />
+          <Button size="small" onClick={() => void reload()}>
+            Erneut versuchen
+          </Button>
+        </div>
+      )}
+      <div ref={rowsBox} className="-mx-2 flex min-h-0 flex-1 flex-col overflow-y-auto">
+        {accounts === null && <LoadingRows loading={failure === null} density="dense" rows={4} label="Konten werden geladen" />}
         {(accounts ?? []).map((account) => {
           const row = months.find((one) => one.id === account.id);
           const shown = row?.months ?? [];
@@ -168,8 +204,21 @@ export function Accounts({ onOpen, onBookings, onRecurring, onOpenDocument, onRe
           const state = accountState(account);
           const sentence = `${account.name}: ${account.balance ?? "ohne Startsaldo"}, ${state.label}${missing ? `, ${missing} ${missing === 1 ? "Monat fehlt" : "Monate fehlen"}` : ""}${differs ? `, ${differs} ${differs === 1 ? "Monat weicht ab" : "Monate weichen ab"}` : ""}`;
           return (
-            <div key={account.id} data-account aria-label={sentence} className={cn("grid min-h-12 shrink-0 items-center gap-3 border-t border-line py-1.5 first:border-t-0", wide ? "grid-cols-[minmax(0,11rem)_6.5rem_minmax(0,1fr)_7.5rem]" : "grid-cols-[minmax(0,8rem)_minmax(0,1fr)_6.5rem]", chosen === account.id && "rounded-row bg-selected")}>
-              <button type="button" onClick={() => setChosen(account.id)} className="flex min-w-0 items-center gap-2 text-left">
+            // The whole row chooses its account; its fields and its balance lead on as before.
+            <div
+              key={account.id}
+              data-account
+              data-chosen={chosen === account.id || undefined}
+              aria-label={sentence}
+              onClick={() => setChosen(account.id)}
+              className={cn(
+                "grid min-h-12 shrink-0 items-center gap-3 rounded-row px-2 py-1.5 transition-quick first:before:hidden data-chosen:before:hidden [[data-chosen]+&]:before:hidden",
+                HAIRLINE,
+                wide ? "grid-cols-[minmax(0,11rem)_6.5rem_minmax(0,1fr)_7.5rem]" : "grid-cols-[minmax(0,8rem)_minmax(0,1fr)_6.5rem]",
+                chosen === account.id ? "bg-selected" : "hover:bg-hover",
+              )}
+            >
+              <button type="button" title={account.name} onClick={() => setChosen(account.id)} className="flex min-w-0 items-center gap-2 text-left">
                 {/* At S one state: a dot where it agrees, the words only where it does not. */}
                 {state.label === "stimmt" ? <span aria-hidden className="size-2 shrink-0 rounded-full bg-ok" /> : null}
                 <span className="truncate font-medium">{account.name}</span>
@@ -189,9 +238,9 @@ export function Accounts({ onOpen, onBookings, onRecurring, onOpenDocument, onRe
           );
         })}
       </div>
-      <Legend />
-      {onRecurring && recurring && recurring.count > 0 && (
-        <button type="button" onClick={onRecurring} className="flex h-10 shrink-0 items-center justify-between border-t border-line text-left transition-quick hover:bg-hover">
+      {accounts !== null && accounts.length > 0 && <Legend />}
+      {onRecurring && recurring && recurring.count > 0 && accounts !== null && accounts.length > 0 && (
+        <button type="button" onClick={onRecurring} className="relative -mx-2 flex h-10 shrink-0 items-center justify-between rounded-row px-2 text-left transition-quick before:absolute before:inset-x-2 before:top-0 before:h-px before:bg-line hover:bg-hover">
           <span>Wiederkehrend · {recurring.count} laufend</span>
           <span className="text-fg-muted tabular-nums">{amountText(recurring.month, false)} im Monat</span>
         </button>
@@ -201,10 +250,11 @@ export function Accounts({ onOpen, onBookings, onRecurring, onOpenDocument, onRe
 
   const statementTable = (
     <section data-block="statements" aria-label={`Auszüge ${chosenAccount?.name ?? ""}`} className="flex min-h-0 flex-col gap-2 rounded-panel bg-surface p-4 shadow-panel">
-      <span className="font-semibold">{chosenAccount ? `${chosenAccount.name}, Auszug für Auszug` : "Kein Konto gewählt"}</span>
-      <div ref={tableBox} className="min-h-0 flex-1 overflow-y-auto">
+      {/* Nothing is named while the accounts load or failed: the panel beside says why. */}
+      {(chosenAccount || (accounts !== null && accounts.length > 0)) && <span className="font-semibold">{chosenAccount ? `${chosenAccount.name}, Auszug für Auszug` : "Kein Konto gewählt"}</span>}
+      <div ref={tableBox} className="-mx-2 min-h-0 flex-1 overflow-y-auto">
         {wide && (
-          <div className="grid h-8 grid-cols-[minmax(0,1.4fr)_3.5rem_repeat(3,minmax(0,1fr))_6rem] items-center gap-2 text-small text-fg-muted">
+          <div className="grid h-8 grid-cols-[minmax(0,1.4fr)_3.5rem_repeat(3,minmax(0,1fr))_6rem] items-center gap-2 px-2 text-small text-fg-muted">
             <span>Zeitraum</span>
             <span className="text-right">Buch.</span>
             <span className="text-right">Anfang</span>
@@ -219,9 +269,11 @@ export function Accounts({ onOpen, onBookings, onRecurring, onOpenDocument, onRe
             type="button"
             onClick={() => (statement.difference ? onReview() : chosenAccount && onBookings({ id: chosenAccount.id, name: chosenAccount.name }, { from: statement.from, to: statement.to, label: `Auszug ${day(statement.from)} bis ${day(statement.to)}` }))}
             style={{ height: rows.height }}
-            className={cn("grid w-full items-center gap-2 border-t border-line text-left text-small tabular-nums transition-quick hover:bg-hover", wide ? "grid-cols-[minmax(0,1.4fr)_3.5rem_repeat(3,minmax(0,1fr))_6rem]" : "grid-cols-[minmax(0,1fr)_minmax(0,1fr)_5rem]")}
+            className={cn("grid w-full items-center gap-2 rounded-row px-2 text-left text-small tabular-nums transition-quick hover:bg-hover", HAIRLINE, wide ? "grid-cols-[minmax(0,1.4fr)_3.5rem_repeat(3,minmax(0,1fr))_6rem]" : "grid-cols-[minmax(0,1fr)_auto_4.5rem]")}
           >
-            <span className="truncate">{wide ? `${day(statement.from)} bis ${day(statement.to)}` : monthWords(statement.to.slice(0, 7))}</span>
+            <span className="truncate" title={`${day(statement.from)} bis ${day(statement.to)}`}>
+              {wide ? `${day(statement.from)} bis ${day(statement.to)}` : monthWords(statement.to.slice(0, 7))}
+            </span>
             {wide && <span className="text-right text-fg-muted">{statement.count}</span>}
             {wide && <span className="text-right text-fg-muted">{statement.opening}</span>}
             {wide && <span className="text-right">{statement.bank}</span>}
@@ -230,7 +282,7 @@ export function Accounts({ onOpen, onBookings, onRecurring, onOpenDocument, onRe
           </button>
         ))}
         {wide && chosenMonths && chosenMonths.months.filter((month) => month.state === "missing").map((month) => (
-          <div key={month.month} className="flex h-8 items-center justify-between border-t border-line text-small text-danger">
+          <div key={month.month} className={cn("flex h-8 items-center justify-between px-2 text-small text-danger", HAIRLINE)}>
             <span>{monthWords(month.month)}</span>
             <span>Auszug fehlt</span>
           </div>
@@ -249,10 +301,10 @@ export function Accounts({ onOpen, onBookings, onRecurring, onOpenDocument, onRe
           {lacking.map(({ account, month }) => (
             <div key={`${account.id}-${month.month}`} className="flex h-10 items-center gap-3 border-t border-line text-small">
               <span aria-hidden className={cn("size-2 shrink-0 rounded-full", month.state === "missing" ? "bg-danger" : "bg-warn")} />
-              <span className="min-w-0 flex-1 truncate">
+              <span className="min-w-0 flex-1 truncate" title={`${account.name}, ${monthWords(month.month)}: ${month.state === "missing" ? "Auszug fehlt" : "weicht von der Bank ab"}`}>
                 {account.name}, {monthWords(month.month)}: {month.state === "missing" ? "Auszug fehlt" : "weicht von der Bank ab"}
               </span>
-              <Button size="small" onClick={() => (month.state === "missing" ? void commands.importFiles().then((result) => setQueued(result.status === "ok" ? `${result.data.files} im Eingang` : result.error.message)) : onReview())}>
+              <Button size="small" onClick={() => (month.state === "missing" ? void importStatements() : onReview())}>
                 {month.state === "missing" ? "Auszug hinzufügen …" : "Prüfen"}
               </Button>
             </div>
@@ -293,16 +345,19 @@ export function Accounts({ onOpen, onBookings, onRecurring, onOpenDocument, onRe
       {pairs.length === 0 ? (
         <p className="text-small text-fg-muted">Keine Umbuchungen in {year}</p>
       ) : (
-        pairs.map((pair) => (
-          <button key={`${pair.from}-${pair.to ?? ""}`} type="button" onClick={() => onBookings(null, { bookings: pair.bookings, label: `${pair.from} → ${pair.to ?? "ohne Gegenbuchung"}` })} className="flex h-10 items-center gap-3 border-t border-line text-left text-small transition-quick hover:bg-hover">
-            <span className="min-w-0 flex-1 truncate">
-              {pair.from} → {pair.to ?? "ein Konto ohne Auszüge"}
-            </span>
-            <span className="text-fg-muted">{pair.count} ×</span>
-            <span className="w-24 text-right font-medium tabular-nums">{pair.text}</span>
-            {pair.unsure > 0 && <span className="text-warn">{pair.unsure} unsicher</span>}
-          </button>
-        ))
+        <div className="-mx-2 flex min-h-0 flex-col overflow-y-auto">
+          {pairs.map((pair) => (
+            <button key={`${pair.from}-${pair.to ?? ""}`} type="button" onClick={() => onBookings(null, { bookings: pair.bookings, label: `${pair.from} → ${pair.to ?? "ohne Gegenbuchung"}` })} className={cn("flex h-10 shrink-0 items-center gap-3 rounded-row px-2 text-left text-small transition-quick hover:bg-hover", HAIRLINE)}>
+              <span className="min-w-0 flex-1 truncate" title={`${pair.from} → ${pair.to ?? "ein Konto ohne Auszüge"}`}>
+                {pair.from} → {pair.to ?? "ein Konto ohne Auszüge"}
+              </span>
+              <span className="w-12 text-right text-fg-muted tabular-nums">{pair.count} ×</span>
+              <span className="w-24 text-right font-medium tabular-nums">{pair.text}</span>
+              {/* The column of what is unsure keeps its width in every row, so the amounts stand under each other. */}
+              <span className="w-20 text-right text-warn tabular-nums">{pair.unsure > 0 ? `${pair.unsure} unsicher` : ""}</span>
+            </button>
+          ))}
+        </div>
       )}
     </section>
   );

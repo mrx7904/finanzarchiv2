@@ -123,7 +123,9 @@ export function BookingDetail({
   };
 
   return (
-    <div className="flex flex-col gap-4 rounded-control bg-field p-4 text-small">
+    // The detail stands on its panel without a card of its own (#107): a second box inside the panel doubled the
+    // padding and showed as a box in a box in dark.
+    <div className="flex flex-col gap-4 text-small">
       <div className="flex flex-wrap items-start justify-between gap-4">
         <div className="flex min-w-0 flex-col gap-0.5">
           <span className="text-body font-medium">{detail.party ?? detail.otherSide ?? detail.kind}</span>
@@ -154,6 +156,9 @@ export function BookingDetail({
             Für alle von {detail.party}
           </Button>
         ) : null}
+      </div>
+      {/* The actions of the booking stand on a line of their own, the text of the first flush with the labels above. */}
+      <div className="-mx-2 flex flex-wrap items-center gap-1">
         <Button size="small" kind="plain" onClick={() => setTaxing(true)}>
           Für die Steuer …
         </Button>
@@ -286,7 +291,7 @@ export function BookingDetail({
               Aus {detail.statement.name}
               {detail.statement.page && detail.statement.fileType !== "csv" ? `, Seite ${detail.statement.page}` : ""}
             </span>
-            <span className="flex gap-1">
+            <span className="-mx-2 flex gap-1">
               <Button size="small" kind="plain" onClick={() => setPage(!page)}>
                 {detail.statement.fileType === "csv" ? (page ? "Auszug ausblenden" : "Auszug zeigen") : page ? "Seite ausblenden" : "Seite zeigen"}
               </Button>

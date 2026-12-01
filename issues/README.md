@@ -206,6 +206,7 @@ Order of work: #83 first, since every other change has to pass the check on the 
 | [#104](104-tooltips-in-the-evaluations.md) | Every mark of a chart tells its figure on hover and focus | FA-86, FA-84 | #86, #84 | done |
 | [#105](105-card-settlements-and-fees.md) | A card's settlement is no fee, a fee is no shop | FA-46 | #43, #98, #100 | done |
 | [#106](106-the-bar-flush-with-the-panels.md) | The controls of the top bar end where the panels end | FA-84 | #84, #86 | done |
+| [#107](107-accounts-polished.md) | Konten polished | FA-87, FA-91 | #87, #91 | done |
 
 **This block is done when the owner opens "Auswertungen", "Umsätze", Dokumente, Start, the chat, Konten and Steuern on the MacBook Air, the 1440p screen, the 4K screen and the wide 5K screen and finds on each what its draft shows, with every figure leading to its bookings, Start shows the days around today on one line of time, the chat opens what an answer worked out beside the talk, and the salary of the last full year stands right in "Auswertungen" with at most one payslip in ten waiting.**
 
