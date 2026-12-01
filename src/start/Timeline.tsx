@@ -22,7 +22,24 @@ export type TimelineProps = {
   onRecurring: () => void;
   onDocument: (document: number, waiting: boolean) => void;
   onSpending: (day: string) => void;
+  /** The entries of a day that find no row in their lane, more than one, folded into one mark (#95). */
+  onMore: (lane: "payments" | "documents", day: string, expected: boolean) => void;
 };
+
+/** The least height of the chart of the balance: below it the steps of the line are no longer read. */
+const CHART_LEAST = 120;
+const lanesAt = (step: Step) => (atLeast(step, "M") ? (atLeast(step, "L") ? ["payments", "documents", "spending"] : ["payments", "documents"]) : []);
+const laneHeightAt = (step: Step) => (atLeast(step, "L") ? 108 : 84);
+/** What the figure takes beside the chart: the lanes with their gaps, the band of the months and the row of the days. */
+const besideChart = (step: Step) => lanesAt(step).length * (laneHeightAt(step) + 8) + (atLeast(step, "M") ? 26 : 0) + 24;
+
+/**
+ * The least height of the line of time at `step` (#95): the chart at its least and all that stands beside it. Start
+ * keeps this room for the line, so a long list beside it never presses the chart out of its box.
+ */
+export function timelineLeast(step: Step): number {
+  return CHART_LEAST + besideChart(step);
+}
 
 function dayWords(iso: string): string {
   const [year, month, day] = iso.split("-").map(Number);
@@ -34,7 +51,7 @@ export function daysBetween(today: string, iso: string): number {
   return Math.round((Date.parse(`${iso}T00:00:00Z`) - Date.parse(`${today}T00:00:00Z`)) / 86_400_000);
 }
 
-export function Timeline({ data, step, width, height, onBooking, onRecurring, onDocument, onSpending }: TimelineProps) {
+export function Timeline({ data, step, width, height, onBooking, onRecurring, onDocument, onSpending, onMore }: TimelineProps) {
   const wide = atLeast(step, "M");
   const large = atLeast(step, "L");
   const days: Day[] = [
@@ -63,9 +80,9 @@ export function Timeline({ data, step, width, height, onBooking, onRecurring, on
   const axis = axisTicks(balances, wide ? 4 : 2);
   const ahead = days.filter((day) => day.expected && day.balance !== null);
   const lowest = ahead.reduce<Day | null>((low, day) => (low === null || (day.balance ?? 0) < (low.balance ?? 0) ? day : low), null);
-  const lanes = wide ? (large ? ["payments", "documents", "spending"] : ["payments", "documents"]) : [];
-  const laneHeight = large ? 108 : 84;
-  const chartHeight = Math.max(120, height - lanes.length * (laneHeight + 8) - (wide ? 26 : 0) - 24);
+  const lanes = lanesAt(step);
+  const laneHeight = laneHeightAt(step);
+  const chartHeight = Math.max(CHART_LEAST, height - besideChart(step));
   const [focus, setFocus] = useState(today);
 
   // The line of steps: a balance holds for its day and changes at the next.
@@ -112,12 +129,27 @@ export function Timeline({ data, step, width, height, onBooking, onRecurring, on
     // A box near the end of the line ends with it.
     const fits = (entry: Entry, at: number) => Math.max(1, Math.min(span(entry), count - at));
     const placed = placeRows(entries.map(({ entry, at }) => ({ day: at, span: fits(entry, at) })), rows);
+    // The entries of a day without a row: one is its own mark, more are one mark together, so a crowded day does not
+    // pile its marks on one spot (#95).
+    const leftOver = new Map<number, number>();
+    entries.forEach(({ at }, index) => {
+      if (placed[index] === null || placed[index] === undefined) leftOver.set(at, (leftOver.get(at) ?? 0) + 1);
+    });
+    const folded = new Set<number>();
     return (
       <div data-lane={name} role="group" aria-label={name === "payments" ? "Zahlungen" : "Dokumente"} className="relative" style={{ height: laneHeight }}>
         {entries.map(({ entry, at }, index) => {
           const row = placed[index];
           const words = `${entry.name}, ${entry.detail}${entry.expected ? ", erwartet" : ""}`;
           const dot = entry.tone === "in" ? "bg-ok" : entry.tone === "waits" ? "bg-warn" : null;
+          const more = leftOver.get(at) ?? 0;
+          if ((row === null || row === undefined) && more > 1) {
+            if (folded.has(at)) return null;
+            folded.add(at);
+            const day = days[at];
+            const together = `${more} weitere ${name === "payments" ? "Zahlungen" : "Dokumente"} am ${dayWords(day?.day ?? data.today)}`;
+            return <button key={`more${at}`} type="button" data-entry aria-label={together} title={together} onClick={() => onMore(name, day?.day ?? data.today, day?.expected ?? false)} className="absolute bottom-0 size-2 -translate-x-1/2 rounded-full bg-cat-3" style={{ left: `calc(${left(at)} + ${dayWidth / 2}px)` }} />;
+          }
           if (row === null || row === undefined) {
             // No row free: a mark that says its text on hover and to a screen reader.
             return <button key={entry.key} type="button" data-entry aria-label={words} title={words} onClick={entry.open} className="absolute bottom-0 size-2 -translate-x-1/2 rounded-full bg-cat-3" style={{ left: `calc(${left(at)} + ${dayWidth / 2}px)` }} />;

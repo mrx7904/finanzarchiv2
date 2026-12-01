@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { placeRows, reach } from "./line";
+import { foldDay, moreDocuments, placeRows, reach } from "./line";
+import { timelineLeast } from "./Timeline";
 
 describe("the reach of the line of time (#89)", () => {
   it("gives the days of the drafts at their widths, today at a third", () => {
@@ -45,5 +46,26 @@ describe("the rows of a lane", () => {
 
   it("puts an entry in the first free row", () => {
     expect(placeRows([{ day: 0, span: 2 }, { day: 1, span: 1 }, { day: 2, span: 1 }], 2)).toEqual([0, 1, 0]);
+  });
+});
+
+describe("a crowded day (#95)", () => {
+  it("shows the first five documents and counts the rest", () => {
+    const day = Array.from({ length: 61 }, (_, at) => at);
+    expect(foldDay(day, 5)).toEqual({ shown: [0, 1, 2, 3, 4], more: 56 });
+    expect(foldDay(day.slice(0, 5), 5)).toEqual({ shown: [0, 1, 2, 3, 4], more: 0 });
+    expect(foldDay([], 5)).toEqual({ shown: [], more: 0 });
+  });
+
+  it("names one document and many", () => {
+    expect(moreDocuments(1)).toBe("und 1 weiteres Dokument");
+    expect(moreDocuments(56)).toBe("und 56 weitere Dokumente");
+  });
+
+  it("keeps for the line the least height its chart and lanes need at each step", () => {
+    expect(timelineLeast("S")).toBe(144);
+    expect(timelineLeast("M")).toBe(354);
+    expect(timelineLeast("L")).toBe(518);
+    expect(timelineLeast("XL")).toBe(518);
   });
 });

@@ -6,7 +6,8 @@
 // #84 when a view takes another step than the table of #84 gives, a row of a list or a table grows beyond its greatest
 // width (`--row-most`, `--table-row-most` of tokens.css), a view built in steps leaves more than a third of its width
 // empty at its reference size, a chart with an amount has no axis, or a chart shows a color outside the ramp, the
-// three states and the lines of the panel, or since #94 a read value is cut beside its mark and its buttons. It drags the window from 1,280 to 5,120 px and back in steps of 40 px and
+// three states and the lines of the panel, since #94 a read value is cut beside its mark and its buttons, and since #95
+// when the line of time of Start runs out of its panel. It drags the window from 1,280 to 5,120 px and back in steps of 40 px and
 // fails when a view loses what was chosen or runs out sideways on the way. `--self-test` plants one fault per rule and
 // fails unless each is found. It drives the Edge or Chrome of the system, or the Chrome for Testing that Playwright
 // keeps in its cache, over the DevTools protocol, so no package is added.
@@ -112,6 +113,8 @@ const VIEWS = [
   "view=evaluations&page=gehalt",
   "view=evaluations&page=spartipps",
   "view=start",
+  // Today crowded by a large import (#95): the list at S folds the day, the line keeps its room.
+  "view=start&busy",
   "view=taxes",
   "view=taxes&year=2024",
   "view=chat",
@@ -162,6 +165,12 @@ const rulesFor = ({ expected = null, reference = false, blocks = null, columns =
         if (lines !== 3 || marks > 2) out.push("S is not calm: " + lines + " lines and " + marks + " marks, 3 and at most 2 drawn");
       }
     }
+  }
+  // Start (#95): the line keeps its panel, nothing of it is drawn below the panel's lower edge over what follows.
+  for (const panel of content ? content.querySelectorAll("[data-block=line]") : []) {
+    const bottom = panel.getBoundingClientRect().bottom;
+    const lowest = Math.max(bottom, ...[...panel.querySelectorAll("*")].map((e) => e.getBoundingClientRect()).filter((r) => r.width > 0 && r.height > 0).map((r) => r.bottom));
+    if (lowest > bottom + 1) { out.push("the line runs out of its panel by " + Math.round(lowest - bottom) + " px"); break; }
   }
   // Konten (#91): no gap at the bottom, the months of each step, one line per account at S.
   const steppedBox = content && content.querySelector("[data-steps]");
@@ -301,6 +310,7 @@ const PLANTS = {
   line: `(() => { const r = document.createElement("div"); r.dataset.account = ""; r.style.height = "90px"; document.querySelector("[data-content]").append(r); })()`,
   notice: `(() => { const t = document.createElement("div"); t.dataset.taxes = ""; document.querySelector("[data-content]").append(t); })()`,
   value: `(() => { const v = document.createElement("span"); v.dataset.readValue = ""; v.style.cssText = "display:block;width:12px;overflow:hidden;white-space:nowrap"; v.textContent = "Beispiel Musikhaus"; document.querySelector("[data-content]").append(v); })()`,
+  panel: `(() => { const s = document.createElement("section"); s.dataset.block = "line"; s.style.cssText = "height:40px;flex:none"; const f = document.createElement("div"); f.style.height = "200px"; s.append(f); document.querySelector("[data-content]").append(s); })()`,
   color: `(() => { const f = document.createElement("figure"); f.dataset.chart = "course"; f.innerHTML = '<span style="display:block;width:20px;height:20px;background:#2a78d6"></span>'; document.querySelector("[data-content]").append(f); })()`,
 };
 /** The size a plant is tried at: the size of the rule it breaks. */

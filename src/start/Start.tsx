@@ -1,17 +1,20 @@
 import { useEffect, useLayoutEffect, useState } from "react";
-import { type StartDaysRow, commands } from "../bindings";
+import { type CameInRow, type StartDaysRow, commands } from "../bindings";
 import { useIntakeChanged } from "../intake/useIntakeChanged";
 import type { BookingJump } from "../navigation";
 import { Button, Icon, LoadingRows, atLeast, cn, euros, useViewStep } from "../ui";
-import { reach } from "./line";
+import { foldDay, moreDocuments, reach } from "./line";
 import { type Step, type StepTarget, nextSteps, startSentence } from "./steps";
-import { Timeline, daysBetween } from "./Timeline";
+import { Timeline, daysBetween, timelineLeast } from "./Timeline";
 
 // "Start" (#40, FA-43) in four steps (#89, docs/entwurf-layout/Start*.dc.html): it answers what was since the last look,
 // what waits now and what comes next, and leads into the other views without repeating them. One sentence on what waits,
 // "Als Nächstes" with one button each, and the days around today on one line of time: the balance booked at the left of
 // today, the balance the recurring payments make expected at the right. With more room the line reaches further and
 // says more about each day. The steps are derived from the archive every time and never stored; nothing expected is.
+
+/** The documents a day shows in the list at S before the rest is one row that opens Dokumente (#95). */
+const DAY_DOCUMENTS = 5;
 
 export function Start({ onTarget, onOpenDocument, onBooking, onBookings, onRecurring }: { onTarget: (target: StepTarget) => void; onOpenDocument: (document: number) => void; onBooking: (booking: number) => void; onBookings: (jump: BookingJump) => void; onRecurring: () => void }) {
   const [steps, setSteps] = useState<Step[] | null>(null);
@@ -163,8 +166,10 @@ export function Start({ onTarget, onOpenDocument, onBooking, onBookings, onRecur
       ))}
     </div>
   );
+  // The line keeps at least the room its chart needs, with the padding of its panel (p-4), however long what stands
+  // beside it grows: the list at S and "Als Nächstes" from M on give way and scroll instead (#95).
   const line = (
-    <section data-block="line" aria-label="Die Tage um heute" className="flex min-h-0 min-w-0 flex-1 flex-col gap-2 rounded-panel bg-surface p-4 shadow-panel">
+    <section data-block="line" aria-label="Die Tage um heute" className="flex min-w-0 flex-1 flex-col gap-2 rounded-panel bg-surface p-4 shadow-panel" style={{ minHeight: timelineLeast(step) + 32 }}>
       <div ref={setBox} className="min-h-0 flex-1">
         {daysFailure ? (
           <p className="text-danger">{daysFailure}</p>
@@ -185,6 +190,7 @@ export function Start({ onTarget, onOpenDocument, onBooking, onBookings, onRecur
             onRecurring={onRecurring}
             onDocument={(document, waits) => (waits ? onTarget({ view: "review" }) : onOpenDocument(document))}
             onSpending={(day) => onBookings({ from: day, to: day, direction: "out", label: `Ausgaben am ${day.split("-").reverse().join(".")}` })}
+            onMore={(lane, day, expected) => (lane === "documents" ? onTarget({ view: "documents" }) : expected ? onRecurring() : onBookings({ from: day, to: day, label: `Umsätze am ${day.split("-").reverse().join(".")}` }))}
           />
         ) : (
           <LoadingRows loading rows={3} />
@@ -192,13 +198,21 @@ export function Start({ onTarget, onOpenDocument, onBooking, onBookings, onRecur
       </div>
     </section>
   );
-  // "Die Tage um heute" at S: from yesterday on, each day with its payments and documents, a dot only where a state is told.
+  // "Die Tage um heute" at S: from yesterday on, each day with its payments and its first documents, a dot only where a
+  // state is told. The documents past DAY_DOCUMENTS are one row that opens Dokumente.
+  const documentRows = (documents: CameInRow[]) => {
+    const { shown, more } = foldDay(documents, DAY_DOCUMENTS);
+    return [
+      ...shown.map((one) => ({ key: `d${one.document}`, name: one.name, figure: one.line, dot: one.state === "waiting" ? "bg-warn" : null, muted: false, open: () => (one.state === "waiting" ? onTarget({ view: "review" }) : onOpenDocument(one.document)) })),
+      ...(more > 0 ? [{ key: "more", name: moreDocuments(more), figure: "", dot: null, muted: true, open: () => onTarget({ view: "documents" }) }] : []),
+    ];
+  };
   const list =
     !wide && days ? (
       <section data-block="days" aria-label="Die Tage um heute" className="flex min-h-0 flex-col gap-2 overflow-y-auto">
         <span className="text-small font-medium text-fg-muted">Die Tage um heute</span>
         <ul className="flex flex-col rounded-panel bg-surface shadow-panel">
-          {[...days.booked.slice(-2).map((day) => ({ day: day.day, expected: false, rows: [...day.booked.map((one) => ({ key: `b${one.booking}`, name: one.name, figure: one.text, dot: one.cents > 0 ? "bg-ok" : null, open: () => onBooking(one.booking) })), ...day.documents.map((one) => ({ key: `d${one.document}`, name: one.name, figure: one.line, dot: one.state === "waiting" ? "bg-warn" : null, open: () => (one.state === "waiting" ? onTarget({ view: "review" }) : onOpenDocument(one.document)) }))] })), ...days.expected.map((day) => ({ day: day.day, expected: true, rows: day.payments.map((one) => ({ key: `e${day.day}${one.party}`, name: one.name, figure: one.text, dot: null, open: onRecurring })) }))]
+          {[...days.booked.slice(-2).map((day) => ({ day: day.day, expected: false, rows: [...day.booked.map((one) => ({ key: `b${one.booking}`, name: one.name, figure: one.text, dot: one.cents > 0 ? "bg-ok" : null, muted: false, open: () => onBooking(one.booking) })), ...documentRows(day.documents)] })), ...days.expected.map((day) => ({ day: day.day, expected: true, rows: day.payments.map((one) => ({ key: `e${day.day}${one.party}`, name: one.name, figure: one.text, dot: null, muted: false, open: onRecurring })) }))]
             .filter((day) => day.rows.length > 0)
             .map((day) => (
               <li key={day.day} className="border-b border-line px-4 py-2 last:border-b-0">
@@ -209,7 +223,7 @@ export function Start({ onTarget, onOpenDocument, onBooking, onBookings, onRecur
                 {day.rows.map((row) => (
                   <button key={row.key} type="button" onClick={row.open} className="flex w-full items-center gap-2 py-1 text-left transition-quick hover:bg-hover">
                     {row.dot && <span aria-hidden className={cn("size-2 shrink-0 rounded-full", row.dot)} />}
-                    <span className="min-w-0 flex-1 truncate">{row.name}</span>
+                    <span className={cn("min-w-0 flex-1 truncate", row.muted && "text-fg-muted")}>{row.name}</span>
                     <span className={cn("shrink-0 text-small tabular-nums", day.expected ? "text-fg-muted" : "")}>{row.figure}</span>
                   </button>
                 ))}
@@ -233,7 +247,7 @@ export function Start({ onTarget, onOpenDocument, onBooking, onBookings, onRecur
   }
   if (wide) {
     return (
-      <div data-steps className="flex min-h-0 flex-1 flex-col gap-5 px-6 pt-4 pb-6">
+      <div data-steps className="flex min-h-0 flex-1 flex-col gap-5 overflow-y-auto px-6 pt-4 pb-6">
         {sentence}
         {band}
         {waiting}
@@ -242,7 +256,7 @@ export function Start({ onTarget, onOpenDocument, onBooking, onBookings, onRecur
     );
   }
   return (
-    <div data-steps className="grid min-h-0 flex-1 grid-cols-[minmax(0,1fr)_minmax(0,1.6fr)] gap-4 px-6 pt-4 pb-6 max-[1100px]:grid-cols-1">
+    <div data-steps className="grid min-h-0 flex-1 grid-cols-[minmax(0,1fr)_minmax(0,1.6fr)] gap-4 overflow-y-auto px-6 pt-4 pb-6 max-[1100px]:grid-cols-1">
       <div className="flex min-h-0 flex-col gap-4 overflow-y-auto">
         {sentence}
         {waiting}

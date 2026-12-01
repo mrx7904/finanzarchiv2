@@ -39,3 +39,16 @@ export function placeRows(entries: Placed[], rows: number): (number | null)[] {
   }
   return out;
 }
+
+/**
+ * A crowded day in the list of Start at S (#95): the first `most` items and how many stand behind them. A start page
+ * names what came, Dokumente lists it.
+ */
+export function foldDay<T>(items: T[], most: number): { shown: T[]; more: number } {
+  return { shown: items.slice(0, most), more: Math.max(0, items.length - most) };
+}
+
+/** The words of the row that stands for the documents behind the first ones. */
+export function moreDocuments(more: number): string {
+  return more === 1 ? "und 1 weiteres Dokument" : `und ${more} weitere Dokumente`;
+}

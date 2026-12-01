@@ -194,6 +194,7 @@ Order of work: #83 first, since every other change has to pass the check on the 
 | [#92](092-taxes-in-four-steps.md) | Steuern in four steps: the return as its forms, each amount with its reckoning | FA-92 | #84, #41, #58 | built, the owner looks |
 | [#93](093-a-month-shown-twice.md) | A month of "Umsätze" is never shown twice | FA-87 | #87 | done |
 | [#94](094-values-of-a-document-shown-whole.md) | The values of a document are shown whole | FA-88 | #88, #61 | done |
+| [#95](095-start-keeps-its-line.md) | Start keeps its line when a day is crowded | FA-89 | #89 | done |
 | [#96](096-a-long-list-scrolls.md) | A long list scrolls and stays where it was scrolled | FA-74 | #74 | done |
 | [#97](097-overlapping-csv-exports.md) | Two CSV exports that overlap count each booking once | FA-26 | #21 | done |
 | [#98](098-one-shop-one-party.md) | One shop is one party, a reference is none | FA-30, FA-46 | #25, #43, #66 | done |

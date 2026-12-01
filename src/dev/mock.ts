@@ -281,7 +281,9 @@ const answers: Record<string, (args: Args) => unknown> = {
       if (dom === 21) rows.push({ booking: 4000 + index, name: "Beispiel Musik", cents: -1199, text: "-11,99 €", recurring: true });
       const small = at % 3 === 0 ? 2400 + (Math.abs(at) % 7) * 310 : 0;
       balance += rows.reduce((sum, row) => sum + row.cents, 0) - small;
-      const documents = at === -2 ? [{ document: 1, name: "Rechnung Beispiel Musik 2026-03", state: "filed", line: "abgelegt, bezahlt am 05.03.2026" }] : at === 0 ? [{ document: 2, name: "Quittung Beispiel Markt", state: "waiting", line: "wartet auf Prüfung" }] : [];
+      // `&busy`: 60 documents more came in today, as after a large import, for the crowded day of #95.
+      const many = at === 0 && new URLSearchParams(window.location.search).has("busy") ? Array.from({ length: 60 }, (_, n) => ({ document: 5000 + n, name: `Beispiel Dokument ${n + 1}`, state: n % 4 === 0 ? "waiting" : "filed", line: n % 4 === 0 ? "wartet auf Prüfung" : "abgelegt" })) : [];
+      const documents = at === -2 ? [{ document: 1, name: "Rechnung Beispiel Musik 2026-03", state: "filed", line: "abgelegt, bezahlt am 05.03.2026" }] : at === 0 ? [{ document: 2, name: "Quittung Beispiel Markt", state: "waiting", line: "wartet auf Prüfung" }, ...many] : [];
       return { day, balance, booked: rows, documents, spending: [rows.some((row) => row.cents === -78000) ? 78000 : 0, small, 0, 0, 0, rows.some((row) => row.cents === -1199) ? 1199 : 0] };
     });
     let expected = balance;
