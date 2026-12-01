@@ -215,19 +215,8 @@ export function App() {
     <OpenJoined.Provider value={openJoined}>
       <AppShell
         rail={rail}
-        appName={
-          ready ? (
-            <button
-              type="button"
-              aria-label={rail ? "Seitenleiste ausklappen" : "Seitenleiste einklappen"}
-              title={`${rail ? "Ausklappen" : "Einklappen"} (${keyLabel(KEYS.sidebar, isMac)})`}
-              onClick={() => setRail(!rail)}
-              className="flex size-7 items-center justify-center rounded-control text-fg-muted transition-quick hover:bg-hover hover:text-fg"
-            >
-              <Icon name={rail ? "chevronRight" : "back"} size={15} />
-            </button>
-          ) : undefined
-        }
+        onRail={ready ? () => setRail(!rail) : undefined}
+        railKeys={keyLabel(KEYS.sidebar, isMac)}
         onBack={nav.back.length > 0 ? back : undefined}
         path={
           !ready

@@ -3,7 +3,7 @@ import { type DocumentDetail, type DocumentRow_Serialize as DocumentRow, type Fi
 import type { ReviewAt } from "../review/Review";
 import { queuedLine } from "../intake/describe";
 import { useIntakeChanged } from "../intake/useIntakeChanged";
-import { BarActions, Button, Capsule, columnStyle, Consequences, euros, readFlag, useColumn, writeLayout, Dialog, EmptyState, Failure, Icon, List, ListRow, LoadingRows, Menu, SelectField, TextField, ValueRow, atLeast, cn, readChoice, useViewStep, useWindow, type Step, type ValueSource } from "../ui";
+import { BarActions, Button, Capsule, EdgeHill, columnStyle, Consequences, euros, readFlag, useColumn, writeLayout, Dialog, EmptyState, Failure, Icon, List, ListRow, LoadingRows, Menu, SelectField, TextField, ValueRow, atLeast, cn, readChoice, useViewStep, useWindow, type Step, type ValueSource } from "../ui";
 import { DOCUMENT_COLUMNS, ORDERS, ORDER_LABELS, RANGE, type DocumentColumn, type Order, countsLine, dayOf, documentColumns, filterRows, formatDay, hasState, inPeriod, kindLabel, kindsOf, marked, periodOptions, rowDetail, rowMark, sortRows } from "./describe";
 import { MonthStrip, SenderBlock, TextBlock } from "./Beside";
 import { Filing } from "./Filing";
@@ -179,9 +179,6 @@ export function Documents({ focus = null, onChoose, onJump, onOpenBooking, onOrd
 
   const barActions = (
     <BarActions>
-      <Button kind="plain" aria-pressed={valuesShown} className={valuesShown ? "bg-selected" : undefined} onClick={() => showValues(!valuesShown)}>
-        Angaben
-      </Button>
       <Menu
         align="end"
         entries={[
@@ -249,7 +246,7 @@ export function Documents({ focus = null, onChoose, onJump, onOpenBooking, onOrd
         data-steps
         style={{ ...columnStyle("--list", listWidth), ...(wide ? LAYOUT[step] : {}) } as CSSProperties}
         className={cn(
-          "grid min-h-0 flex-1 gap-4 px-6 pt-4 pb-6",
+          "relative grid min-h-0 flex-1 gap-4 px-6 pt-4 pb-6",
           !wide && `grid-cols-[var(--list)_minmax(320px,1fr)] min-[1300px]:grid-rows-1 ${valuesShown ? "grid-rows-[minmax(320px,1fr)_minmax(0,45%)] min-[1300px]:grid-cols-[var(--list)_minmax(320px,1fr)_minmax(280px,340px)]" : "grid-rows-1"}`,
         )}
       >
@@ -316,7 +313,7 @@ export function Documents({ focus = null, onChoose, onJump, onOpenBooking, onOrd
           )}
         </section>
 
-        <section data-block="page" aria-label="Seite" style={wide ? { gridArea: "page" } : undefined} className="flex min-h-[320px] flex-col items-center justify-center overflow-hidden rounded-panel bg-surface p-4 shadow-panel">
+        <section data-block="page" aria-label="Seite" style={wide ? { gridArea: "page" } : undefined} className="peer/page flex min-h-[320px] flex-col items-center justify-center overflow-hidden rounded-panel bg-surface p-4 shadow-panel">
           {selected ? (
             selected.fileType === "mail" ? (
               <MailText key={selected.id} document={selected.id} />
@@ -340,7 +337,7 @@ export function Documents({ focus = null, onChoose, onJump, onOpenBooking, onOrd
           )}
         </section>
 
-        <section data-block="values" aria-label="Angaben" style={wide ? { gridArea: "values" } : undefined} className={cn(valuesShown || wide ? "flex" : "hidden", "min-h-0 flex-col overflow-y-auto rounded-panel bg-surface shadow-panel", !wide && "min-[1300px]:col-start-3 min-[1300px]:row-start-1")}>
+        <section data-block="values" aria-label="Angaben" style={wide ? { gridArea: "values" } : undefined} className={cn(valuesShown || wide ? "flex" : "hidden", "peer/values min-h-0 flex-col overflow-y-auto rounded-panel bg-surface shadow-panel", !wide && "min-[1300px]:col-start-3 min-[1300px]:row-start-1")}>
           {picked.length > 1 ? (
             <SeveralPanel
               documents={picked}
@@ -375,6 +372,25 @@ export function Documents({ focus = null, onChoose, onJump, onOpenBooking, onOrd
             </>
           )}
         </section>
+
+        {/* The values fold away by a hill on their edge, or come back by one on the page's (#119). From the step M on
+            they always stand, so there is nothing to fold. Placed in the grid area of its panel, with both lines named:
+            an absolute item without its end line reaches to the padding. */}
+        {!wide && (
+          <EdgeHill
+            grows={valuesShown ? "left" : "right"}
+            points={valuesShown ? "right" : "left"}
+            fill="var(--surface)"
+            label={valuesShown ? "Angaben ausblenden" : "Angaben einblenden"}
+            title={valuesShown ? "Angaben ausblenden" : "Angaben einblenden"}
+            onClick={() => showValues(!valuesShown)}
+            className={
+              valuesShown
+                ? "right-full col-start-2 row-start-2 row-end-3 peer-hover/values:opacity-100 min-[1300px]:col-start-3 min-[1300px]:row-start-1 min-[1300px]:row-end-2"
+                : "left-full col-start-2 col-end-3 row-start-1 row-end-2 peer-hover/page:opacity-100"
+            }
+          />
+        )}
 
         {wide && selected && picked.length <= 1 && (
           <>

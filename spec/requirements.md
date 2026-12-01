@@ -332,7 +332,7 @@ Issue: #51
 
 The line between two columns can be dragged, the sidebar folds to a rail, the values of a document and the detail of a booking fold away, and the whole view has three sizes. The app keeps each over a restart, and nothing gets so narrow that it is covered.
 
-Issue: #53
+Issue: #53, #119
 
 ### FA-54 Reading large and answering in focus
 

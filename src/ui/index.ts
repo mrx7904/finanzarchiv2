@@ -18,6 +18,7 @@ export { columnStyle, useColumn } from "./Columns";
 export { applySize } from "./size";
 export { SIZES, readChoice, readFlag, readSize, sizeStep, write as writeLayout, type Size } from "./layout";
 export { SidebarRow } from "./Sidebar";
+export { EdgeHill } from "./EdgeHill";
 export { PathNav, collapsePath, type PathItem, type PathSegment } from "./Path";
 export { closeWindow, isWindowMaximized, minimizeWindow, toggleMaximizeWindow, windowSystem, type WindowSystem } from "./window";
 export { Kbd, QuickSearch, isMac, useQuickSearchKey, type SearchEntry } from "./QuickSearch";

@@ -10,6 +10,7 @@
 // macOS apps.
 import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
+import { EdgeHill } from "./EdgeHill";
 import { Icon } from "./icons";
 import { cn } from "./motion";
 import { PathNav, type PathSegment } from "./Path";
@@ -32,6 +33,10 @@ type AppShellProps = {
   onBack?: () => void;
   /** The sidebar folded to a rail of icons (#53). */
   rail?: boolean;
+  /** Folds or unfolds the sidebar; its handle shows at the sidebar's right edge on hover (#119). */
+  onRail?: () => void;
+  /** The keys that fold the sidebar, named in the handle's tip. */
+  railKeys?: string;
 };
 
 /** Where a view puts its actions: the top bar (rule 2 of knowledge/decision-views.md). */
@@ -43,14 +48,14 @@ export function BarActions({ children }: { children: ReactNode }) {
   return slot ? createPortal(children, slot) : null;
 }
 
-export function AppShell({ path, actions, sidebar, appName, children, system = windowSystem(), onBack, rail = false }: AppShellProps) {
+export function AppShell({ path, actions, sidebar, appName, children, system = windowSystem(), onBack, rail = false, onRail, railKeys }: AppShellProps) {
   const [slot, setSlot] = useState<HTMLElement | null>(null);
   const content = useRef<HTMLDivElement>(null);
   const step = useStep(content);
   return (
     <div className="flex h-full min-h-0 overflow-hidden bg-canvas font-sans text-body text-fg">
       {sidebar && (
-        <aside className={cn("flex shrink-0 flex-col bg-sidebar shadow-[inset_-1px_0_0_var(--line)]", rail ? "w-14" : "w-(--sidebar-width)")}>
+        <aside className={cn("group/sidebar relative flex shrink-0 flex-col bg-sidebar shadow-[inset_-1px_0_0_var(--line)]", rail ? "w-14" : "w-(--sidebar-width)")}>
           <div
             data-tauri-drag-region
             className={cn("flex h-(--bar-height) shrink-0 items-center gap-2 select-none", rail ? "justify-center" : system === "mac" ? "pl-(--traffic-lights-width)" : "pl-5")}
@@ -58,6 +63,17 @@ export function AppShell({ path, actions, sidebar, appName, children, system = w
             {appName}
           </div>
           {sidebar}
+          {onRail && (
+            <EdgeHill
+              grows="right"
+              points={rail ? "right" : "left"}
+              fill="var(--sidebar)"
+              label={rail ? "Seitenleiste ausklappen" : "Seitenleiste einklappen"}
+              title={`${rail ? "Ausklappen" : "Einklappen"}${railKeys ? ` (${railKeys})` : ""}`}
+              onClick={onRail}
+              className="left-[calc(100%-1px)] group-hover/sidebar:opacity-100"
+            />
+          )}
         </aside>
       )}
       <div className="flex min-w-0 flex-1 flex-col">
