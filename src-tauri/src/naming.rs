@@ -187,6 +187,17 @@ fn kind_word(kind: Kind) -> &'static str {
     }
 }
 
+/// The sender or the employer that counts, cleaned as a reader cleans it (#110): a value an older
+/// reader or model stored follows too. The owner's name stays as typed.
+pub fn sender_of(chosen: &BTreeMap<String, Seen>) -> Option<String> {
+    let seen = chosen.get("sender").or_else(|| chosen.get("employer"))?;
+    Some(if seen.family == "owner" {
+        seen.value.clone()
+    } else {
+        crate::readers::name::clean(&seen.value)
+    })
+}
+
 /// The values of the placeholders, from the values that count for each field.
 fn filling(kind: Kind, chosen: &BTreeMap<String, Seen>) -> BTreeMap<&'static str, String> {
     let get = |field: &str| chosen.get(field).map(|seen| seen.value.clone());
@@ -200,7 +211,7 @@ fn filling(kind: Kind, chosen: &BTreeMap<String, Seen>) -> BTreeMap<&'static str
     if let Some(month) = get("period") {
         filled.insert("monat", month);
     }
-    if let Some(sender) = get("sender").or_else(|| get("employer")) {
+    if let Some(sender) = sender_of(chosen) {
         filled.insert("absender", without_legal_form(&sender));
     }
     if let Some(number) = get("invoice_number") {
@@ -392,6 +403,46 @@ mod tests {
             without_item.as_deref(),
             Some("2026-11-20_Beispiel Stadtwerke_Rechnung R-1"),
             "an invoice without a table keeps the kind with its number"
+        );
+    }
+
+    #[test]
+    fn a_sender_stored_with_its_contact_data_or_its_branch_is_named_clean() {
+        let template = default_template(Kind::Invoice).unwrap();
+        let named = |family: &'static str, sender: &str| {
+            let mut chosen = chosen(&[("invoice_date", "2026-11-10"), ("item", "Zahnreinigung")]);
+            chosen.insert(
+                "sender".into(),
+                Seen {
+                    family,
+                    printed: sender.to_owned(),
+                    value: sender.to_owned(),
+                    on_a_line: true,
+                },
+            );
+            render(template, &filling(Kind::Invoice, &chosen))
+        };
+        assert_eq!(
+            named(
+                "model",
+                "Beispiel Dental AG  T +49 40 000000-000  service@example.com"
+            )
+            .as_deref(),
+            Some("2026-11-10_Beispiel Dental_Zahnreinigung")
+        );
+        assert_eq!(
+            named(
+                "code",
+                "Beispiel Marktplatz EU S.à r.l., Niederlassung Deutschland"
+            )
+            .as_deref(),
+            Some("2026-11-10_Beispiel Marktplatz EU_Zahnreinigung"),
+            "a branch after the legal form goes"
+        );
+        assert_eq!(
+            named("owner", "Praxis Beispiel · Musterstadt").as_deref(),
+            Some("2026-11-10_Praxis Beispiel · Musterstadt_Zahnreinigung"),
+            "the owner's sender stays as typed"
         );
     }
 

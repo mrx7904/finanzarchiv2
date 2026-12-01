@@ -42,6 +42,10 @@ Found on the owner's archive: the invoices of an online marketplace begin with t
 
 Measured on the generated corpus, `npm run measure -- --reader code`, before and after: every field of the 25 invoices 25 of 25 and of the 12 payslips 12 of 12, unchanged.
 
+### The name of a sender as read (#110, 2026-12-01)
+
+The head line a sender or an employer is read from carries contact data, an address, a page or a personnel number beside the name, and a text layer may space its letters apart. Since `READERS_VERSION` 9 every reader stores the name cleaned by `readers::name::clean` (the model and the page image through `model::Form::Name`), and `readers::head_line` passes over a salutation and the recipient below it, a title, a label of the owner and an address line. The rules and why stand in `decision-names.md`, "A sender is named as a person would".
+
 ## E-invoices from their XML (#12)
 
 - A ZUGFeRD 2, Factur-X or XRechnung invoice in a PDF carries its data as an XML attachment. The stage `text` asks PDFium for the attachments of every PDF, takes `factur-x.xml`, `zugferd-invoice.xml` or `xrechnung.xml` first and else any `.xml`, and stores it in `e_invoices` (migration 0007, at most 5 MB). `documents.attachments_read` marks that a PDF was looked at, so the PDFs of an older archive are looked at once at the next start (`e_invoice::extract_missing`), before `read_outdated`.

@@ -13,6 +13,8 @@ use crate::ollama::{LocalModel, ModelError, Question};
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Form {
     Text,
+    /// The name of a sender or an employer, cleaned as the one code reads (#110).
+    Name,
     /// A number such as an invoice number: text with a digit, so a copied label is none (#103).
     Number,
     Date,
@@ -29,7 +31,7 @@ const INVOICE: &[Field] = &[
     (
         "sender",
         "Name des Absenders, der die Rechnung stellt",
-        Form::Text,
+        Form::Name,
     ),
     ("invoice_number", "Rechnungsnummer", Form::Number),
     ("invoice_date", "Rechnungsdatum", Form::Date),
@@ -46,7 +48,7 @@ const INVOICE: &[Field] = &[
 ];
 
 const PAYSLIP: &[Field] = &[
-    ("employer", "Name des Arbeitgebers", Form::Text),
+    ("employer", "Name des Arbeitgebers", Form::Name),
     ("period", "Abrechnungsmonat", Form::Month),
     ("brutto", "Gesamtbrutto", Form::Amount),
     ("lohnsteuer", "abgezogene Lohnsteuer", Form::Amount),
@@ -255,6 +257,10 @@ fn fold(text: &str) -> String {
 pub(crate) fn normalize(form: Form, printed: &str) -> Option<(String, Normalized)> {
     match form {
         Form::Text => Some((printed.to_owned(), Normalized::Text(printed.to_owned()))),
+        Form::Name => {
+            let name = super::name::clean(printed);
+            Some((name.clone(), Normalized::Text(name)))
+        }
         Form::Number => printed
             .chars()
             .any(|c| c.is_ascii_digit())
@@ -584,6 +590,14 @@ pub(crate) mod tests {
             Some(Normalized::Text("DE6ABCDEFGH".into()))
         );
         assert_eq!(normalize(Form::Amount, "ca. zwölf Euro"), None);
+        assert_eq!(
+            normalize(Form::Name, "Beispiel Dental AG  T +49 40 000000-000"),
+            Some((
+                "Beispiel Dental AG".into(),
+                Normalized::Text("Beispiel Dental AG".into())
+            )),
+            "the model's sender is cleaned as the code's (#110)"
+        );
     }
 
     #[test]

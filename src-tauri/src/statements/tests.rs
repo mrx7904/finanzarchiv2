@@ -189,6 +189,76 @@ fn storing_makes_the_account_once_and_replaces_an_earlier_reading() {
     assert_eq!(difference_of(conn, document).unwrap(), None);
 }
 
+#[test]
+fn a_bank_whose_letters_stand_apart_is_joined_and_its_account_follows() {
+    // Invented, in the shape of a text layer that spaced the letters of the bank apart (#110).
+    let spaced = "B e i s p i e l b a n k e G";
+    let mut lines = sample();
+    for line in lines
+        .iter_mut()
+        .filter(|line| line.text == "Beispielbank eG")
+    {
+        line.text = spaced.into();
+    }
+    let statement = read(&lines).expect("layout A");
+    assert_eq!(statement.bank.as_deref(), Some("Beispielbank eG"));
+    let dir = tempfile::tempdir().unwrap();
+    let crate::archive::Opened::Ready(ready) = crate::archive::open(
+        &dir.path().join(crate::archive::FILE_NAME),
+        crate::testing::t0(),
+    )
+    .unwrap() else {
+        panic!("not ready")
+    };
+    let conn = ready.connection();
+    for (iban, name) in [
+        (
+            "DE89370400440532013000",
+            "B e i s p i e l b a n k e G …3000",
+        ),
+        ("DE00123456780000004711", "Mein Konto"),
+    ] {
+        // As an older reader made them: the bank spaced apart, one account renamed by the owner.
+        conn.execute(
+            "INSERT INTO accounts (iban, bank, name, created_at) VALUES (?1, ?2, ?3, 'x')",
+            params![iban, spaced, name],
+        )
+        .unwrap();
+    }
+    account_of(
+        conn,
+        "DE89370400440532013000",
+        statement.bank.as_deref(),
+        crate::testing::t0(),
+    )
+    .unwrap();
+    account_of(
+        conn,
+        "DE00123456780000004711",
+        statement.bank.as_deref(),
+        crate::testing::t0(),
+    )
+    .unwrap();
+    let accounts: Vec<(String, String)> = conn
+        .prepare("SELECT bank, name FROM accounts ORDER BY id")
+        .unwrap()
+        .query_map([], |row| Ok((row.get(0)?, row.get(1)?)))
+        .unwrap()
+        .collect::<rusqlite::Result<_>>()
+        .unwrap();
+    assert_eq!(
+        accounts,
+        [
+            (
+                "Beispielbank eG".to_owned(),
+                "Beispielbank …3000".to_owned()
+            ),
+            ("Beispielbank eG".to_owned(), "Mein Konto".to_owned()),
+        ],
+        "the owner's name stays"
+    );
+}
+
 /// An invented CSV export in layout B of the same account as `sample`, newest first.
 const CSV: &str = "Umsatzanzeige;Datei erstellt am: 01.02.2026 08:00
 

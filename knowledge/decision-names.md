@@ -14,7 +14,7 @@
 - Placeholders:
   - `{datum}`: the date as `YYYY-MM-DD`.
   - `{monat}`: `YYYY-MM`.
-  - `{absender}`: the sender or employer without its legal form, for example GmbH, AG, KG, e.V., UG (haftungsbeschränkt) or GmbH & Co. KG.
+  - `{absender}`: the sender or employer as its name is cleaned (#110, below), without its legal form, for example GmbH, AG, KG, e.V., UG (haftungsbeschränkt) or GmbH & Co. KG.
   - `{thema}`: the first item of an invoice's table when code read one, for example "Beispiel Grafikkarte 16 GB" (#103), else the kind with its number, for example "Rechnung R-1".
   - `{nummer}`
   - `{betrag}`: the gross or the Netto as "1.234,56 €".
@@ -29,3 +29,18 @@
 ## The topic of an invoice is what was bought (#103)
 
 **Decided:** 2026-12-01. An invoice of a shop is told apart by what was bought, not by its number, "2026-11-10_Beispiel Händler_Beispiel Grafikkarte 16 GB" says more than "…_Rechnung DE6ABCDEFGH". So `{thema}` takes the first item of the table when the reader found one (`decision-reading.md`, #103), and the number stays in `{nummer}` for a template that wants it. A topic of one word ("Grafikkarte") counts as a value of the document, only the kind's word alone does not. The legal forms of Luxembourg ("S.à r.l.", "SARL") are left out of a sender like the German ones.
+
+## A sender is named as a person would (#110)
+
+**Decided:** 2026-12-01, on the owner's word ("die Benennung ist teilweise beängstigend"). The head line of a letter carries more than the name of its sender, and a text layer may space its letters apart. One function cleans every name as read (`readers::name::clean`), for the sender and the employer of the code, of the model and of the page image, for the bank of a statement read from a PDF, and for the sender a name and a party are made from (`naming::sender_of`). The rules are general, never by brand:
+
+- Letters spaced apart ("M MS  E -Com merce  G mbH") are joined again only where the line shows the pattern: at least two single letters, at least two fragments going on in lower case, at least half the fragments of one to three letters. Words are the runs between two or more spaces. A line without such runs is one word, and a legal form glued to its end is set apart ("Beispielbank eG").
+- A number of four or more figures before the name is a personnel or customer number and goes, one of five figures only before a legal form, else it is a postcode.
+- The name ends at contact data (a phone with "T", "Tel", "Telefon", "Fax" or "+49", a mail address, "www.", "http"), at " · " or " | ", at "Seite <n>", at a postcode, at a street with its number and at ", Niederlassung …", and after its first legal form (GmbH, gGmbH, AG, SE, KG, KGaA, OHG, eG, e.V., e.K., UG, UG (haftungsbeschränkt), GbR, GmbH & Co. KG, S.à r.l., SARL, B.V., Ltd, Inc, LLC). The short forms count only in their own case, so a word "Ag" is none.
+- **A branch goes with what follows the legal form.** "Beispiel Marktplatz EU S.à r.l., Niederlassung Deutschland" is "Beispiel Marktplatz EU" in a name. The branch tells where a firm sits, not who it is, and the invoices of one firm carry one name whichever branch sent them.
+- Fewer than two letters left gives back the line as it was, so a name is never empty.
+- A salutation ("Herrn", "Herr", "Frau", "An"), a title ("Rechnung", "Quittung", "Beleg", "Ausgabenbeleg", "Zahlungsbeleg", "Gutschrift", "Kassenbon"), a label of the owner ("Kontoinhaber", "Abgefragt von", "Auftraggeber", "Empfänger") and an address line are never the sender or the employer (`readers::head_line`), and below a salutation that stands alone the recipient's name is skipped too.
+- An employer whose first line has no legal form is joined with its next line when that goes on with "-" or in lower case and only both give the legal form ("Beispiel Berufskleidungs" and "-Service GmbH").
+- The owner's sender stays as typed. The spellings of bookings are folded as before (`parties::fold`, #98), the cleaning is no part of it.
+
+`READERS_VERSION` 9 reads every document again once, so the filed ones follow their template and find their party anew. An account whose bank an older reader read spaced apart gets the bank cleaned, and its name with it unless the owner renamed it.

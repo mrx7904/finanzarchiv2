@@ -1,0 +1,313 @@
+//! The name of a sender, an employer or a bank as a person would write it (#110). A head line of a
+//! letter carries more than the name: the phone and the mail beside it, the address, the page, a
+//! personnel number before it, and a text layer may space its letters apart. The rules are general,
+//! never by brand (knowledge/decision-names.md).
+
+use std::sync::LazyLock;
+
+use regex::Regex;
+
+fn pattern(text: &str) -> Regex {
+    Regex::new(text).unwrap_or_else(|_| unreachable!("a fixed pattern"))
+}
+
+/// Where a name ends at the latest: contact data, a separator, a page, a postcode, a street with a
+/// number or a branch.
+static CUT: LazyLock<Regex> = LazyLock::new(|| {
+    pattern(concat!(
+        r"(?i)",
+        r"\s(?:t|tel|telefon|fon|fax|phone|mobil)\.?:?\s*[+(]?\d",
+        r"|\+\s?\d{2}",
+        r"|[\w.+-]+@[\w-]+\.\w",
+        r"|\bwww\.",
+        r"|\bhttps?:",
+        r"|\s[·|•]\s",
+        r"|\bseite\s+\d",
+        r"|\b(?:d-)?\d{5}\b",
+        r"|(?:^|\s)[\p{L}.\-]*(?:straße|strasse|str\.|weg|allee|platz|gasse|damm|ring|ufer|chaussee)\s*\d",
+        r"|,?\s(?:zweig)?niederlassung\b",
+    ))
+});
+
+/// A legal form, the longer first so "GmbH & Co. KG" is kept as one. The short forms count only in
+/// their own case, so a word "Ag" or "se" is none.
+static LEGAL_FORM: LazyLock<Regex> = LazyLock::new(|| {
+    pattern(concat!(
+        r"(?:^|\s)(",
+        r"(?i:(?:gmbh|ag|se) & co\.? (?:kgaa|kg|ohg))",
+        r"|UG \(haftungsbeschränkt\)",
+        r"|(?i:s\.[àa] ?r\.l\.|s\.[àa]\.r\.l\.|sarl)",
+        r"|(?i:ggmbh|gmbh|mbh|kgaa|ohg|gbr|llc|ltd\.?|inc\.?)",
+        r"|(?i:e\. ?v\.|e\. ?k\.)",
+        r"|B\.V\.|AG|SE|KG|eG|EG|UG",
+        r")(?:$|[\s,;)])",
+    ))
+});
+
+/// The forms that may stand glued to the end of a name whose letters were spaced apart.
+const GLUED_FORMS: &[&str] = &["GmbH", "KGaA", "OHG", "GbR", "AG", "SE", "KG", "eG", "UG"];
+
+fn letters(text: &str) -> usize {
+    text.chars().filter(|c| c.is_alphabetic()).count()
+}
+
+/// A text layer that spaced the letters of a line apart ("M MS  E -Com merce  G mbH"): fragments of
+/// one to three letters, single letters among them, words going on in lower case. Joined again, a
+/// run of two or more spaces between words; a line without such runs is one word.
+fn rejoined(text: &str) -> Option<String> {
+    let tokens: Vec<&str> = text.split_whitespace().collect();
+    let single = tokens
+        .iter()
+        .filter(|token| token.chars().count() == 1 && letters(token) == 1)
+        .count();
+    let going_on = tokens
+        .iter()
+        .filter(|token| token.chars().next().is_some_and(char::is_lowercase))
+        .count();
+    let short = tokens
+        .iter()
+        .filter(|token| {
+            letters(token) <= 3
+                && token
+                    .chars()
+                    .all(|c| c.is_alphanumeric() || c == '-' || c == '.')
+        })
+        .count();
+    if single < 2 || going_on < 2 || short * 2 < tokens.len() {
+        return None;
+    }
+    static WIDE: LazyLock<Regex> = LazyLock::new(|| pattern(r"\s{2,}"));
+    let words: Vec<String> = WIDE
+        .split(text.trim())
+        .map(|word| word.split_whitespace().collect::<String>())
+        .filter(|word| !word.is_empty())
+        .collect();
+    if words.len() > 1 {
+        return Some(words.join(" "));
+    }
+    let word = words.into_iter().next()?;
+    Some(
+        GLUED_FORMS
+            .iter()
+            .find(|form| word.ends_with(*form) && letters(&word) > form.len() + 1)
+            .map_or_else(
+                || word.clone(),
+                |form| format!("{} {form}", &word[..word.len() - form.len()]),
+            ),
+    )
+}
+
+/// The name in a line as read: letters spaced apart joined again, a personnel or customer number
+/// before it dropped, cut at its contact data, its address, a separator, a page or a branch, and
+/// ended after its legal form. A result of fewer than two letters gives back the line as it was.
+pub fn clean(text: &str) -> String {
+    let before = text.trim();
+    let joined = rejoined(before).unwrap_or_else(|| before.to_owned());
+    let mut words: Vec<&str> = joined.split_whitespace().collect();
+    // A number of five figures before a town is its postcode, before a firm a personnel number.
+    while words.len() > 1
+        && words.first().is_some_and(|word| {
+            word.len() >= 4
+                && word.chars().all(|c| c.is_ascii_digit())
+                && (word.len() != 5 || has_legal_form(&words[1..].join(" ")))
+        })
+    {
+        words.remove(0);
+    }
+    let mut name = words.join(" ");
+    if let Some(found) = CUT.find(&name) {
+        name.truncate(found.start());
+    }
+    if let Some(form) = LEGAL_FORM
+        .captures_iter(&name)
+        .filter_map(|found| found.get(1))
+        .find(|form| letters(&name[..form.start()]) >= 2)
+    {
+        name.truncate(form.end());
+    }
+    let name = name
+        .trim_end_matches(|c: char| c.is_whitespace() || ",;:·|•-–/".contains(c))
+        .trim();
+    if letters(name) < 2 {
+        before.to_owned()
+    } else {
+        name.to_owned()
+    }
+}
+
+/// Whether a name ends with its legal form, so its line is complete.
+pub fn has_legal_form(name: &str) -> bool {
+    LEGAL_FORM
+        .captures_iter(name)
+        .filter_map(|found| found.get(1))
+        .any(|form| letters(&name[..form.start()]) >= 2)
+}
+
+/// Words a line starts with that address the reader, never the sender ("Herrn" above the owner's
+/// address).
+const SALUTATIONS: &[&str] = &["herrn", "herr", "frau", "an"];
+/// The titles of a document, which stand at its top in place of a sender.
+const TITLES: &[&str] = &[
+    "rechnung",
+    "quittung",
+    "beleg",
+    "ausgabenbeleg",
+    "zahlungsbeleg",
+    "gutschrift",
+    "kassenbon",
+];
+/// Labels of a form whose value is the owner or a recipient, never the sender.
+const LABELS: &[&str] = &[
+    "kontoinhaber",
+    "abgefragt von",
+    "auftraggeber",
+    "zahlungsempfänger",
+    "empfänger",
+];
+
+/// Whether a line is an address: a street with its number or a postcode with its town.
+fn address(text: &str) -> bool {
+    static ADDRESS: LazyLock<Regex> = LazyLock::new(|| {
+        pattern(concat!(
+            r"(?i)^(?:d-)?\d{5}\s+\p{L}",
+            r"|^(?:(?:am|an der|im|in der|auf der|zum|zur|alte|große|kleine|neue|hohe|lange)\s+)?",
+            r"[\p{L}.\-]*(?:straße|strasse|str\.|weg|allee|platz|gasse|damm|ring|ufer|chaussee)\s*\d",
+        ))
+    });
+    ADDRESS.is_match(text.trim()) && !has_legal_form(text)
+}
+
+/// What a head line is when it is no sender: `Some(true)` for a salutation that stands alone, whose
+/// next line is the name of the recipient, `Some(false)` for any other line that names no sender.
+pub(crate) fn no_sender(text: &str) -> Option<bool> {
+    let lower = text.trim().to_lowercase();
+    let first = lower
+        .split_whitespace()
+        .next()
+        .unwrap_or("")
+        .trim_end_matches([':', ',', '.']);
+    if SALUTATIONS.contains(&first) {
+        return Some(lower.split_whitespace().count() == 1);
+    }
+    let label = LABELS.iter().any(|label| {
+        lower
+            .strip_prefix(label)
+            .is_some_and(|rest| rest.is_empty() || !rest.starts_with(char::is_alphanumeric))
+    });
+    (TITLES.contains(&first) || label || address(text)).then_some(false)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn contact_data_beside_a_name_goes() {
+        assert_eq!(
+            clean("Beispiel Dental AG  T +49 40 000000-000  service@example.com"),
+            "Beispiel Dental AG"
+        );
+        assert_eq!(
+            clean("Beispiel Dental AG  +49 40 000000-000"),
+            "Beispiel Dental AG"
+        );
+        assert_eq!(
+            clean("Praxis Beispiel  Tel. 040 000000  www.beispiel.de"),
+            "Praxis Beispiel"
+        );
+        assert_eq!(clean("Muster Versand  info@example.com"), "Muster Versand");
+    }
+
+    #[test]
+    fn letters_spaced_apart_are_joined_again() {
+        assert_eq!(
+            clean("M MS  E -Com merce  G mbH  M ed i a -Bei spi el -Str.  1  85046  I ng ol stadt"),
+            "MMS E-Commerce GmbH"
+        );
+        assert_eq!(clean("B e i s p i e l B a n k e G"), "BeispielBank eG");
+        assert_eq!(
+            clean("A B C Immobilien GmbH"),
+            "A B C Immobilien GmbH",
+            "capitals alone are no spaced letters"
+        );
+    }
+
+    #[test]
+    fn an_address_and_a_page_glued_on_go() {
+        assert_eq!(
+            clean("BEISPIEL Reisen GmbH · 60424 Frankfurt/Main Seite 1 von 5"),
+            "BEISPIEL Reisen GmbH"
+        );
+        assert_eq!(
+            clean("Zahnarztpraxis Beispiel Musterweg 12 12345 Musterstadt"),
+            "Zahnarztpraxis Beispiel"
+        );
+        assert_eq!(clean("Beispiel Werkstatt | Seite 2"), "Beispiel Werkstatt");
+    }
+
+    #[test]
+    fn a_number_before_and_a_branch_after_the_name_go() {
+        assert_eq!(
+            clean("1008508  Beispiel Berufskleidungs-Service GmbH"),
+            "Beispiel Berufskleidungs-Service GmbH"
+        );
+        assert_eq!(
+            clean("Beispiel Marktplatz EU S.à r.l., Niederlassung Deutschland"),
+            "Beispiel Marktplatz EU S.à r.l."
+        );
+        assert_eq!(
+            clean("Beispiel Bank, Zweigniederlassung Musterstadt"),
+            "Beispiel Bank"
+        );
+        assert_eq!(
+            clean("Beispiel Pflege gGmbH Geschäftsführer Erika Beispiel"),
+            "Beispiel Pflege gGmbH"
+        );
+    }
+
+    #[test]
+    fn an_ordinary_name_stays_as_it_is() {
+        for name in [
+            "Beispiel Stadtwerke GmbH",
+            "Zahnarztpraxis Beispiel",
+            "Beispiel Marktplatz S.à r.l.",
+            "Muster Bau GmbH & Co. KG",
+            "Beispielverein e.V.",
+            "Beispielverein e. V.",
+            "Beispiel Haendler UG (haftungsbeschränkt)",
+            "Dr. med. Erika Beispiel",
+            "Beispiel von der Heide KG",
+            "Agentur Muster",
+            "Beispiel Software Ltd.",
+            "Muster AG",
+        ] {
+            assert_eq!(clean(name), name);
+        }
+    }
+
+    #[test]
+    fn nothing_left_gives_back_the_line() {
+        assert_eq!(clean("12345 Musterstadt"), "12345 Musterstadt");
+        assert_eq!(clean("GmbH"), "GmbH");
+        assert_eq!(clean("  "), "");
+    }
+
+    #[test]
+    fn salutations_titles_labels_and_addresses_name_no_sender() {
+        assert_eq!(no_sender("Herrn"), Some(true));
+        assert_eq!(no_sender("Frau Erika Musterfrau"), Some(false));
+        assert_eq!(no_sender("Ausgabenbeleg"), Some(false));
+        assert_eq!(no_sender("Gutschrift"), Some(false));
+        assert_eq!(
+            no_sender("Kontoinhaber  Erika Musterfrau  Abgefragt von  Erika Musterfrau"),
+            Some(false)
+        );
+        assert_eq!(no_sender("Musterweg 1"), Some(false));
+        assert_eq!(no_sender("12345 Musterstadt"), Some(false));
+        assert_eq!(no_sender("Am Beispielplatz 3"), Some(false));
+        assert_eq!(no_sender("Beispiel Stadtwerke GmbH"), None);
+        assert_eq!(no_sender("Beispiel Haustechnik Musterweg 1"), None);
+        assert_eq!(no_sender("Anwaltskanzlei Beispiel"), None);
+        assert_eq!(no_sender("Herrmann Beispiel GmbH"), None);
+    }
+}

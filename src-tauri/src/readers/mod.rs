@@ -6,6 +6,7 @@ pub mod e_invoice;
 pub mod image;
 pub mod invoice;
 pub mod model;
+pub mod name;
 pub mod parse;
 pub mod paypal;
 pub mod payslip;
@@ -172,9 +173,19 @@ pub fn save(
 }
 
 /// The first line of page 1 that is no date, no amount, no label with a code and does not start
-/// with one of the given words: on a letter the name of the sender stands at the top.
+/// with one of the given words: on a letter the name of the sender stands at the top. A salutation,
+/// a title, a label of the owner and an address are no sender, and the name below a salutation that
+/// stands alone is the recipient's (#110).
 pub(crate) fn head_line<'a>(lines: &'a [Line], refused_starts: &[&str]) -> Option<&'a Line> {
+    let mut recipient = false;
     lines.iter().filter(|line| line.page == 1).find(|line| {
+        if std::mem::take(&mut recipient) {
+            return false;
+        }
+        if let Some(alone) = name::no_sender(&line.text) {
+            recipient = alone;
+            return false;
+        }
         could_be_a_name(&line.text) && {
             let lower = line.text.trim().to_lowercase();
             !refused_starts.iter().any(|start| lower.starts_with(start))

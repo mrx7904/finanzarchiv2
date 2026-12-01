@@ -298,15 +298,34 @@ fn period(lines: &[Line]) -> Option<Value> {
     })
 }
 
+/// The line of the head that names the employer. A name broken after its first line goes on in the
+/// next with "-" or in lower case ("Beispiel Berufskleidungs" and "-Service GmbH") and is joined
+/// when only both lines give its legal form (#110).
 fn employer(lines: &[Line]) -> Option<Value> {
-    super::head_line(lines, TITLE).map(|line| {
-        Value::on(
-            "employer",
-            line.text.trim(),
-            Normalized::Text(line.text.trim().to_owned()),
-            line,
-        )
-    })
+    let line = super::head_line(lines, TITLE)?;
+    let first = line.text.trim();
+    let mut name = super::name::clean(first);
+    let next = lines
+        .iter()
+        .position(|other| std::ptr::eq(other, line))
+        .and_then(|at| lines.get(at + 1))
+        .filter(|next| next.page == line.page)
+        .map(|next| next.text.trim_start())
+        .filter(|next| next.starts_with(|c: char| c == '-' || c.is_lowercase()));
+    if let Some(next) = next
+        && !super::name::has_legal_form(&name)
+    {
+        let joined = super::name::clean(&format!("{first}{next}"));
+        if super::name::has_legal_form(&joined) {
+            name = joined;
+        }
+    }
+    Some(Value::on(
+        "employer",
+        name.clone(),
+        Normalized::Text(name),
+        line,
+    ))
 }
 
 impl Reader for PayslipCode {
@@ -480,6 +499,34 @@ mod tests {
         assert_eq!(
             value(&values, "employer"),
             Some(&Normalized::Text("Beispiel Pflegedienst e.V.".into()))
+        );
+    }
+
+    /// Invented heads in the shapes found on the owner's payslips (#110).
+    #[test]
+    fn an_employer_broken_over_two_lines_or_after_a_number_is_named_whole() {
+        let employer = |texts: &[&str]| {
+            let mut texts = texts.to_vec();
+            texts.extend(["Verdienstabrechnung Mai 2026", "Gesamtbrutto 2.000,00"]);
+            value(&PayslipCode.read(&input(&texts)), "employer").map(Normalized::stored)
+        };
+        assert_eq!(
+            employer(&["Beispiel Berufskleidungs", "-Service GmbH 06.26/1 22,0"]).as_deref(),
+            Some("Beispiel Berufskleidungs-Service GmbH")
+        );
+        assert_eq!(
+            employer(&["1008508  Beispiel Berufskleidungs-Service GmbH"]).as_deref(),
+            Some("Beispiel Berufskleidungs-Service GmbH")
+        );
+        assert_eq!(
+            employer(&["Beispiel Maschinenbau GmbH", "-Abteilung Lohn"]).as_deref(),
+            Some("Beispiel Maschinenbau GmbH"),
+            "a whole name takes no next line"
+        );
+        assert_eq!(
+            employer(&["Praxis Beispiel", "Musterweg 1"]).as_deref(),
+            Some("Praxis Beispiel"),
+            "a name without a legal form stays alone"
         );
     }
 

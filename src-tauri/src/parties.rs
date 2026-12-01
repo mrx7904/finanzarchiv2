@@ -423,11 +423,13 @@ pub fn assign(conn: &Connection, now: Timestamp) -> rusqlite::Result<usize> {
         .collect::<rusqlite::Result<_>>()?;
     for document in documents {
         let chosen = crate::checks::chosen(&crate::checks::values(tx, document)?);
-        let Some(sender) = chosen.get("sender").or_else(|| chosen.get("employer")) else {
+        // The sender as its name is cleaned (#110), so a phone or an address beside it makes no
+        // party of its own. Spellings of bookings are folded as before.
+        let Some(sender) = crate::naming::sender_of(&chosen) else {
             continue;
         };
         let iban = chosen.get("iban").map(|seen| seen.value.clone());
-        if let Some(party) = party_of(tx, &sender.value, iban.as_deref(), now)? {
+        if let Some(party) = party_of(tx, &sender, iban.as_deref(), now)? {
             tx.execute(
                 "UPDATE documents SET party_id = ?2 WHERE id = ?1",
                 params![document, party],

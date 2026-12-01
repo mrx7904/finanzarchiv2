@@ -222,7 +222,10 @@ fn sender(lines: &[Line]) -> Option<Value> {
     named_after(lines, SELLER)
         .or_else(|| named_after(lines, INVOICER))
         .or_else(|| super::head_line(lines, &["rechnung"]).map(|line| (line.text.trim(), line)))
-        .map(|(name, line)| Value::on("sender", name, Normalized::Text(name.to_owned()), line))
+        .map(|(name, line)| {
+            let name = super::name::clean(name);
+            Value::on("sender", name.clone(), Normalized::Text(name), line)
+        })
 }
 
 /// The head of the table of items: a word that names the item and one of a column of quantity or
@@ -611,6 +614,70 @@ mod tests {
             "Versandkosten 4,90",
         ]));
         assert_eq!(value(&no_item, "item"), None, "shipping is no item");
+    }
+
+    /// Invented heads in the shapes found on the owner's archive (#110), each with the sender a
+    /// person would name.
+    #[test]
+    fn a_sender_is_named_as_a_person_would() {
+        let sender = |texts: &[&str]| -> Option<String> {
+            let mut texts = texts.to_vec();
+            texts.extend(["Rechnungsnummer R-1", "Rechnungsbetrag 11,90"]);
+            value(&InvoiceCode.read(&input(&texts)), "sender").map(Normalized::stored)
+        };
+        assert_eq!(
+            sender(&["Beispiel Dental AG  T +49 40 000000-000  service@example.com"]).as_deref(),
+            Some("Beispiel Dental AG"),
+            "contact data glued to the name"
+        );
+        assert_eq!(
+            sender(&[
+                "M MS  E -Com merce  G mbH  M ed i a -Bei spi el -Str.  1  85046  I ng ol stadt"
+            ])
+            .as_deref(),
+            Some("MMS E-Commerce GmbH"),
+            "letters spaced apart by the text layer"
+        );
+        assert_eq!(
+            sender(&["BEISPIEL Reisen GmbH · 60424 Frankfurt/Main Seite 1 von 5"]).as_deref(),
+            Some("BEISPIEL Reisen GmbH"),
+            "an address and a page glued on"
+        );
+        assert_eq!(
+            sender(&[
+                "Herrn",
+                "Max Mustermann",
+                "Musterweg 1",
+                "12345 Musterstadt",
+                "Beispiel Versand GmbH",
+            ])
+            .as_deref(),
+            Some("Beispiel Versand GmbH"),
+            "a salutation, the recipient below it and an address are no sender"
+        );
+        assert_eq!(
+            sender(&["Ausgabenbeleg", "Muster Kiosk"]).as_deref(),
+            Some("Muster Kiosk"),
+            "a title is no sender"
+        );
+        assert_eq!(
+            sender(&[
+                "Kontoinhaber  Erika Musterfrau  Abgefragt von  Erika Musterfrau",
+                "Beispielbank eG",
+            ])
+            .as_deref(),
+            Some("Beispielbank eG"),
+            "a label of the owner is no sender"
+        );
+        assert_eq!(
+            sender(&[
+                "Beispiel Haustechnik GmbH",
+                "Beispielweg 1, 12345 Musterstadt"
+            ])
+            .as_deref(),
+            Some("Beispiel Haustechnik GmbH"),
+            "an ordinary sender stays"
+        );
     }
 
     #[test]

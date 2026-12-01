@@ -116,21 +116,8 @@ impl Reader for StatementCode {
     }
 }
 
-/// The account of an IBAN, made the first time a statement of it is read.
-pub fn account_of(
-    conn: &Connection,
-    iban: &str,
-    bank: Option<&str>,
-    now: Timestamp,
-) -> rusqlite::Result<i64> {
-    if let Some(id) = conn
-        .query_row("SELECT id FROM accounts WHERE iban = ?1", [iban], |row| {
-            row.get(0)
-        })
-        .optional()?
-    {
-        return Ok(id);
-    }
+/// The name an account gets from its bank and the end of its IBAN.
+fn account_name(iban: &str, bank: Option<&str>) -> String {
     let tail: String = iban
         .chars()
         .rev()
@@ -139,10 +126,53 @@ pub fn account_of(
         .into_iter()
         .rev()
         .collect();
-    let name = match bank {
+    match bank {
         Some(bank) => format!("{} …{tail}", crate::naming::without_legal_form(bank)),
         None => format!("Konto …{tail}"),
-    };
+    }
+}
+
+/// The account of an IBAN, made the first time a statement of it is read. A bank an older reader
+/// read uncleaned (#110: the letters of a text layer spaced apart) is cleaned, and the account's
+/// name with it unless the owner renamed it.
+pub fn account_of(
+    conn: &Connection,
+    iban: &str,
+    bank: Option<&str>,
+    now: Timestamp,
+) -> rusqlite::Result<i64> {
+    if let Some((id, stored, name)) = conn
+        .query_row(
+            "SELECT id, bank, name FROM accounts WHERE iban = ?1",
+            [iban],
+            |row| {
+                Ok((
+                    row.get::<_, i64>(0)?,
+                    row.get::<_, Option<String>>(1)?,
+                    row.get::<_, String>(2)?,
+                ))
+            },
+        )
+        .optional()?
+    {
+        if let Some(bank) = bank
+            && let Some(stored) = stored.as_deref()
+            && stored != bank
+            && crate::readers::name::clean(stored) == bank
+        {
+            let name = if name == account_name(iban, Some(stored)) {
+                account_name(iban, Some(bank))
+            } else {
+                name
+            };
+            conn.execute(
+                "UPDATE accounts SET bank = ?2, name = ?3 WHERE id = ?1",
+                params![id, bank, name],
+            )?;
+        }
+        return Ok(id);
+    }
+    let name = account_name(iban, bank);
     conn.execute(
         "INSERT INTO accounts (iban, bank, name, created_at) VALUES (?1, ?2, ?3, ?4)",
         params![iban, bank, name, now.to_string()],
@@ -163,8 +193,10 @@ pub fn store(
         return Ok(None);
     };
     // Read again as it was read before (a reader of another kind changed): its bookings stay, with
-    // their links, moves and the owner's categories (#32).
+    // their links, moves and the owner's categories (#32). Its account follows a bank read
+    // otherwise (#110).
     if let Some(kept) = unchanged(conn, document, &statement)? {
+        account_of(conn, &statement.iban, statement.bank.as_deref(), now)?;
         return Ok(Some(kept));
     }
     forget(conn, document)?;
