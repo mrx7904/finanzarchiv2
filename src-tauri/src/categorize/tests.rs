@@ -364,3 +364,454 @@ fn the_models_fee_for_a_shop_paid_by_card_is_asked_again_and_never_kept() {
         assert_eq!(category, None);
     });
 }
+
+fn category_of_party(conn: &Connection, party: i64) -> (Option<String>, Option<String>, bool) {
+    conn.query_row(
+        "SELECT c.name, p.category_by, p.category_asked_at IS NOT NULL FROM parties p LEFT JOIN categories c ON c.id = p.category_id WHERE p.id = ?1",
+        [party],
+        |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)),
+    )
+    .unwrap()
+}
+
+#[test]
+fn general_words_of_a_trade_give_shops_their_category() {
+    let dir = tempfile::tempdir().unwrap();
+    let archive = opened(dir.path());
+    with_conn(&archive, |conn| {
+        let categories = categories(conn).unwrap();
+        let rule = |name: &str| -> Option<String> {
+            by_rule(name, false, &categories).map(|chosen| {
+                categories
+                    .iter()
+                    .find(|(id, _, _)| Some(*id) == chosen)
+                    .map_or("keine".to_owned(), |(_, name, _)| name.clone())
+            })
+        };
+        // Invented shops in the shapes a bank prints them (#111).
+        for (name, wanted) in [
+            ("VISA BEISPIEL GASTRO GMBH I.HS.", "Restaurant und Café"),
+            ("VISA BEISPIELHOF GASTRO", "Restaurant und Café"),
+            ("VISA BRAUHAUS ZUM BEISPIEL", "Restaurant und Café"),
+            ("VISA BEISPIELSTADT SUED RASTS", "Restaurant und Café"),
+            ("Raststätte Beispielberg", "Restaurant und Café"),
+            ("Beispiel Bar", "Restaurant und Café"),
+            ("VISA SPC*BEISPIEL CONFISERIE", "Lebensmittel"),
+            ("P+C SAGT DANKE", "Kleidung"),
+            ("VISA PEEK & CLOPPENBURG", "Kleidung"),
+            ("VISA TK MAXX", "Kleidung"),
+            ("OBI SAGT DANKE", "Drogerie und Haushalt"),
+            ("AMAZON PAYMENTS EUROPE S.C.A.", "Sonstige Ausgaben"),
+            ("AMAZON DIGITAL GERMANY", "Abos und Medien"),
+            ("VISA APPLE.COM BILL", "Abos und Medien"),
+            ("VISA APPLE.COM DE", "Sonstige Ausgaben"),
+            ("ALDI TALK Beispiel", "Internet und Telefon"),
+            (
+                "Bose Gesellschaft mit beschrankter Haf tung",
+                "Sonstige Ausgaben",
+            ),
+            ("Geldautomat Beispielbank", "Bargeld"),
+        ] {
+            assert_eq!(rule(name).as_deref(), Some(wanted), "{name}");
+        }
+        for name in [
+            "Beispiel Gastroenterologie",
+            "Barbara Beispiel",
+            "Rastatt Beispiel",
+            "Max Schuhmacher",
+            "Beispiel Stadtwerke",
+        ] {
+            assert_eq!(rule(name), None, "{name}: the model decides");
+        }
+    });
+}
+
+#[test]
+fn amazon_payments_is_amazons_shop_and_amazon_pay_a_payment_service() {
+    assert!(!payment_service("AMAZON PAYMENTS EUROPE S.C.A."));
+    assert!(payment_service("Amazon Pay"));
+    assert!(payment_service("AMAZON PAY Beispiel"));
+    assert!(payment_service("PayPal (Europe) S.a r.l. et Cie, S.C.A."));
+}
+
+#[test]
+fn a_cash_machine_under_the_banks_name_is_cash_by_its_purposes_and_direction() {
+    let dir = tempfile::tempdir().unwrap();
+    let archive = opened(dir.path());
+    let machine = with_conn(&archive, |conn| {
+        let account = crate::statements::account_of(
+            conn,
+            "DE89370400440532013000",
+            Some("Beispielbank eG"),
+            testing::t0(),
+        )
+        .unwrap();
+        let add = |party: i64, cents: i64, kind: &str, purpose: &str| {
+            conn.execute(
+                "INSERT INTO bookings (account_id, position, day, amount_cents, kind, purpose, party_id) VALUES (?1, 0, '2026-03-02', ?2, ?3, ?4, ?5)",
+                params![account, cents, kind, purpose, party],
+            )
+            .unwrap();
+        };
+        let party = |name: &str| {
+            crate::parties::party_of(conn, name, None, testing::t0())
+                .unwrap()
+                .unwrap()
+        };
+        let machine = party("BEISPIELBANK");
+        add(
+            machine,
+            -10_000,
+            "Auszahlung girocard",
+            "GAA Hauptstelle (rechts)/Beispielstadt/DE 01.04.2026/19:36 girocard GA",
+        );
+        add(
+            machine,
+            -5_000,
+            "Auszahlung girocard",
+            "GAA Beispiel-Galerie/Beispielstadt/DE 02.04.2026/13:29 girocard GA 3",
+        );
+        add(
+            machine,
+            2_000,
+            "Einzahlung",
+            "GAA Hauptstelle Recycler/Beispielstadt/DE 03.04.2026/10:38 girocard GA",
+        );
+        add(machine, -500, "Lastschrift", "Beispiel");
+        let deposits = party("Andere Beispielbank");
+        add(deposits, 10_000, "Einzahlung", "Bargeldeinzahlung Filiale");
+        add(deposits, 10_000, "Einzahlung", "Bargeldeinzahlung Filiale");
+        add(deposits, -5_000, "Auszahlung", "Bargeldauszahlung Filiale");
+        let shop = party("Beispiel Laden");
+        add(shop, -500, "Lastschrift", "Einkauf");
+        add(shop, -500, "Lastschrift", "Bargeldauszahlung an der Kasse");
+        add(shop, -500, "Lastschrift", "Einkauf");
+        assert!(cash_machine(conn, machine).unwrap());
+        assert!(
+            !cash_machine(conn, shop).unwrap(),
+            "only when most bookings name one"
+        );
+        let categories = categories(conn).unwrap();
+        let cash: i64 = conn
+            .query_row(
+                "SELECT id FROM categories WHERE name = 'Bargeld'",
+                [],
+                |row| row.get(0),
+            )
+            .unwrap();
+        assert_eq!(
+            rule_of(conn, machine, "BEISPIELBANK", false, &categories).unwrap(),
+            Some(Some(cash))
+        );
+        assert_eq!(
+            rule_of(conn, deposits, "Andere Beispielbank", true, &categories).unwrap(),
+            Some(None),
+            "more deposits than withdrawals: no category"
+        );
+        assert_eq!(
+            rule_of(conn, shop, "Beispiel Laden", false, &categories).unwrap(),
+            None
+        );
+        machine
+    });
+    // The pass gives the machine its category without asking the model, only the shop is asked.
+    let model = Scripted::new(vec![answer("keine")]);
+    assert_eq!(pass(&archive, &model, 40), Some(3));
+    assert_eq!(model.prompts.lock().unwrap().len(), 1);
+    with_conn(&archive, |conn| {
+        assert_eq!(
+            category_of_party(conn, machine),
+            (Some("Bargeld".into()), Some("model".into()), true)
+        );
+    });
+}
+
+#[test]
+fn the_rules_reach_parties_the_model_answered_none_for_and_never_the_owners() {
+    let dir = tempfile::tempdir().unwrap();
+    let archive = opened(dir.path());
+    with_conn(&archive, |conn| {
+        let card = |conn: &Connection, name: &str| {
+            party_with_bookings(conn, name, -1_200, &["2026-03-02"], "Kartenzahlung")
+        };
+        let none = card(conn, "VISA BEISPIEL BISTRO");
+        let owners = card(conn, "VISA ANDERES BISTRO");
+        let unknown = card(conn, "Beispiel Werkstatt");
+        let never_asked = card(conn, "VISA DRITTES BISTRO");
+        for party in [none, unknown] {
+            keep(conn, party, None, testing::t0()).unwrap();
+        }
+        conn.execute(
+            "UPDATE parties SET category_by = 'owner', category_asked_at = 'x' WHERE id = ?1",
+            [owners],
+        )
+        .unwrap();
+        assert_eq!(rules_over_model(conn).unwrap(), 1);
+        assert_eq!(
+            category_of_party(conn, none),
+            (
+                Some("Restaurant und Café".into()),
+                Some("model".into()),
+                true
+            )
+        );
+        assert_eq!(
+            category_of_party(conn, owners),
+            (None, Some("owner".into()), true)
+        );
+        assert_eq!(category_of_party(conn, unknown), (None, None, true));
+        assert_eq!(
+            category_of_party(conn, never_asked),
+            (None, None, false),
+            "the pass decides"
+        );
+        assert_eq!(rules_over_model(conn).unwrap(), 0, "once");
+    });
+}
+
+#[test]
+fn a_party_answered_none_is_asked_once_again_and_never_the_owners() {
+    let dir = tempfile::tempdir().unwrap();
+    let archive = opened(dir.path());
+    let unknown = with_conn(&archive, |conn| {
+        let unknown = party_with_bookings(
+            conn,
+            "VISA BEISPIEL HAUS",
+            -1_200,
+            &["2026-03-02"],
+            "Kartenzahlung",
+        );
+        let owners = party_with_bookings(
+            conn,
+            "VISA ANDERES HAUS",
+            -1_200,
+            &["2026-03-02"],
+            "Kartenzahlung",
+        );
+        let known = party_with_bookings(
+            conn,
+            crate::parties::CARD_SETTLEMENT,
+            -9_000,
+            &["2026-03-02"],
+            "MASTERCARD Abrechnung",
+        );
+        let service = party_with_bookings(
+            conn,
+            "PayPal Europe",
+            -1_200,
+            &["2026-03-02"],
+            "Ihr Einkauf bei",
+        );
+        let moved = party_with_bookings(
+            conn,
+            "Beispiel Tagesgeld",
+            -1_200,
+            &["2026-03-02"],
+            "Umbuchung",
+        );
+        let booking: i64 = conn
+            .query_row(
+                "SELECT id FROM bookings WHERE party_id = ?1",
+                [moved],
+                |row| row.get(0),
+            )
+            .unwrap();
+        conn.execute(
+            "INSERT INTO booking_pairs (out_booking, rule, inputs, decided_at) VALUES (?1, 'move', '{}', 'x')",
+            [booking],
+        )
+        .unwrap();
+        for party in [unknown, known, service, moved] {
+            keep(conn, party, None, testing::t0()).unwrap();
+        }
+        conn.execute(
+            "UPDATE parties SET category_by = 'owner', category_asked_at = 'x' WHERE id = ?1",
+            [owners],
+        )
+        .unwrap();
+        assert_eq!(
+            ask_again_once(conn).unwrap(),
+            1,
+            "only the shop no rule knows"
+        );
+        assert_eq!(category_of_party(conn, unknown), (None, None, false));
+        assert_eq!(
+            category_of_party(conn, owners),
+            (None, Some("owner".into()), true)
+        );
+        assert!(category_of_party(conn, known).2, "a rule knows it");
+        assert!(category_of_party(conn, service).2, "a payment service");
+        assert!(
+            category_of_party(conn, moved).2,
+            "only moves between own accounts"
+        );
+        unknown
+    });
+    let model = Scripted::new(vec![answer("Freizeit und Hobby")]);
+    assert_eq!(pass(&archive, &model, 40), Some(1));
+    with_conn(&archive, |conn| {
+        assert_eq!(
+            category_of_party(conn, unknown),
+            (
+                Some("Freizeit und Hobby".into()),
+                Some("model".into()),
+                true
+            )
+        );
+        conn.execute(
+            "UPDATE parties SET category_id = NULL, category_by = NULL WHERE id = ?1",
+            [unknown],
+        )
+        .unwrap();
+        assert_eq!(ask_again_once(conn).unwrap(), 0, "once per archive");
+    });
+}
+
+#[test]
+fn the_model_is_told_the_shops_name_without_the_card_word() {
+    let dir = tempfile::tempdir().unwrap();
+    let archive = opened(dir.path());
+    with_conn(&archive, |conn| {
+        let shop = party_with_bookings(
+            conn,
+            "VISA BEISPIEL HAUS 01234",
+            -1_200,
+            &["2026-03-02"],
+            "Kartenzahlung",
+        );
+        let person = party_with_bookings(conn, "Max Muster", -1_200, &["2026-03-02"], "Danke");
+        let categories = categories(conn).unwrap();
+        let text = prompt(&context_of(conn, shop).unwrap(), &categories);
+        assert!(text.contains("\nPartei: BEISPIEL HAUS\n"), "{text}");
+        assert!(text.contains("Mit Karte bezahlt"), "{text}");
+        let text = prompt(&context_of(conn, person).unwrap(), &categories);
+        assert!(text.contains("\nPartei: Max Muster\n"), "{text}");
+        assert!(!text.contains("Mit Karte bezahlt"), "{text}");
+    });
+    assert!(SYSTEM.contains("am nächsten liegt"));
+    assert!(SYSTEM.contains("Antworte keine nur für eine Privatperson"));
+}
+
+#[test]
+fn a_shop_at_the_till_of_a_payment_service_is_the_payee() {
+    // Invented purposes in the shapes the owner's bank prints (#111).
+    assert_eq!(
+        crate::parties::payee_of(
+            "Adyen N.V.",
+            "Beispiel Bar/Beispielstr. 44-56/Koeln/DE 02.04.2026 um 01:06:50 Uhr 51718776/004415/ECTL/ 37062600/0000000000/2/1229 REF"
+        )
+        .as_deref(),
+        Some("Beispiel Bar")
+    );
+    assert_eq!(
+        crate::parties::payee_of(
+            "Adyen N.V.",
+            "BEISPIEL SAGT DANKE/Beispiel Markt GmbH Co. KG/Beisp 10.02.2025 um 20:16:16 Uhr 50770353/008276/ECTL/"
+        )
+        .as_deref(),
+        Some("BEISPIEL SAGT DANKE")
+    );
+    assert_eq!(
+        crate::parties::payee_of(
+            "Adyen N.V.",
+            "CPKN8HMN932WRP52 BEISPIEL GIROPAY0027801979F0000WQC8X TAN:000000"
+        ),
+        None,
+        "no till, no payee"
+    );
+    assert_eq!(
+        crate::parties::payee_of("VISA PAYPAL *BEISPIEL LADEN", "NR XXXX 0000 KAUFUMSATZ")
+            .as_deref(),
+        Some("BEISPIEL LADEN")
+    );
+    assert_eq!(
+        crate::parties::payee_of(
+            "Beispiel Bar",
+            "Beispiel Bar/Beispielstr. 1/Koeln/DE 02.04.2026 um 01:06:50 Uhr"
+        ),
+        None,
+        "only a payment service"
+    );
+}
+
+#[test]
+fn a_booking_of_paypal_without_its_payee_takes_the_seller_of_its_linked_document() {
+    let dir = tempfile::tempdir().unwrap();
+    let archive = opened(dir.path());
+    with_conn(&archive, |conn| {
+        let paypal = crate::parties::party_of(conn, "PayPal Europe", None, testing::t0())
+            .unwrap()
+            .unwrap();
+        let account = crate::statements::account_of(
+            conn,
+            "DE89370400440532013000",
+            Some("Beispielbank eG"),
+            testing::t0(),
+        )
+        .unwrap();
+        let booking = |cents: i64| -> i64 {
+            conn.execute(
+                "INSERT INTO bookings (account_id, position, day, amount_cents, kind, other_side, purpose, party_id) VALUES (?1, 0, '2026-03-02', ?2, 'Lastschrift', 'PayPal Europe', 'PP.1234.PP . , Ihr Einkauf bei EREF: 1', ?3)",
+                params![account, cents, paypal],
+            )
+            .unwrap();
+            conn.last_insert_rowid()
+        };
+        let mut number = 0_u8;
+        let mut document = |kind: &str, sender: &str, booking: i64| -> i64 {
+            number += 1;
+            let party = crate::parties::party_of(conn, sender, None, testing::t0())
+                .unwrap()
+                .unwrap();
+            conn.execute(
+                "INSERT INTO documents (sha256, file_type, kind, original_name, size_bytes, source, imported_at, state, party_id)
+                 VALUES (?1, 'pdf', ?2, 'd.pdf', 1, 'dialog', 'x', 'filed', ?3)",
+                params![format!("{number:064x}"), kind, party],
+            )
+            .unwrap();
+            let id = conn.last_insert_rowid();
+            conn.execute(
+                "INSERT INTO links (document_id, booking_id, cents, rule, inputs, decided_at) VALUES (?1, ?2, -999, 'link.amount-name:1', '{}', 'x')",
+                params![id, booking],
+            )
+            .unwrap();
+            id
+        };
+        let alone = booking(-999);
+        document("receipt", "Beispiel Musik", alone);
+        let paired = booking(-1_999);
+        let receipt = document("receipt", "Beispiel Kino Mail", paired);
+        let invoice = document("invoice", "Beispiel Kino GmbH", paired);
+        conn.execute(
+            "INSERT INTO receipts_of (receipt_id, invoice_id, rule, decided_at) VALUES (?1, ?2, 'receipt.seller-invoice:1', 'x')",
+            params![receipt, invoice],
+        )
+        .unwrap();
+        let two = booking(-2_999);
+        document("invoice", "Beispiel Laden", two);
+        document("invoice", "Anderer Laden", two);
+        let own = booking(-3_999);
+        document("receipt", "Beispiel Musik", own);
+        conn.execute(
+            "UPDATE bookings SET category_id = (SELECT id FROM categories WHERE name = 'Kinder') WHERE id = ?1",
+            [own],
+        )
+        .unwrap();
+        let unlinked = booking(-4_999);
+        assert_eq!(crate::parties::payees_by_documents(conn).unwrap(), 2);
+        let party_of = |booking: i64| -> String {
+            conn.query_row(
+                "SELECT p.name FROM bookings b JOIN parties p ON p.id = b.party_id WHERE b.id = ?1",
+                [booking],
+                |row| row.get(0),
+            )
+            .unwrap()
+        };
+        assert_eq!(party_of(alone), "Beispiel Musik");
+        assert_eq!(party_of(paired), "Beispiel Kino", "the seller's invoice");
+        assert_eq!(party_of(two), "PayPal Europe", "two sellers: none");
+        assert_eq!(party_of(own), "PayPal Europe", "a category of its own");
+        assert_eq!(party_of(unlinked), "PayPal Europe");
+        assert_eq!(crate::parties::payees_by_documents(conn).unwrap(), 0);
+    });
+}

@@ -216,9 +216,19 @@ pub fn run() -> ExitCode {
                             "Die Empfänger von PayPal-Buchungen ließen sich nicht zuordnen",
                         );
                     }
+                    // #111: a booking of PayPal without its payee takes the seller of its document.
+                    if parties::payees_by_documents(ready.connection()).is_err() {
+                        log::problem(
+                            "Die Empfänger aus verknüpften Belegen ließen sich nicht zuordnen",
+                        );
+                    }
                     // After the payees, so a fee moved to its own party no longer looks like the shop's (#105).
                     if categorize::rules_over_model(ready.connection()).is_err() {
                         log::problem("Die Kategorien nach Regeln ließen sich nicht setzen");
+                    }
+                    // #111: parties the model answered none for are asked once more, with the better question.
+                    if categorize::ask_again_once(ready.connection()).is_err() {
+                        log::problem("Partner ohne Kategorie ließen sich nicht erneut vormerken");
                     }
                     // #32: two mails of one PayPal payment are one, a PayPal mail finds its seller's
                     // invoice, an invoice its order.

@@ -201,7 +201,7 @@ const CARD_WORDS: &[&str] = &["visa", "mastercard", "girocard", "maestro", "debi
 /// The name of a shop without what a card payment puts around it (#98): a card before it, the
 /// number of the store before or after it, a thanks ("sagt danke") and the word "station" of a
 /// filling station. "01126 SHOP", "VISA SHOP 00626" and "SHOP SAGT DANKE 035041" are one shop.
-fn shop_name(spelling: &str) -> String {
+pub(crate) fn shop_name(spelling: &str) -> String {
     let lower = spelling.to_lowercase();
     let number =
         |word: &str| word.len() >= 3 && word.chars().all(|c| c.is_ascii_digit() || c == '-');
@@ -449,8 +449,21 @@ static PAYEE_AFTER: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new
         .unwrap_or_else(|_| unreachable!("a fixed pattern"))
 });
 
+/// The shop of a card payment a payment service took at the till, as the bank prints it (#111):
+/// "Beispiel Bar/Beispielstr. 1/Koeln/DE 02.04.2026 um 01:06:50 Uhr …".
+static PAYEE_AT_TILL: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| {
+    regex::Regex::new(r"^\s*([^/]+?)\s*/.*\b\d{2}\.\d{2}\.\d{4}\s+um\s+\d{2}:\d{2}")
+        .unwrap_or_else(|_| unreachable!("a fixed pattern"))
+});
+/// The shop a card paid over PayPal, named after the service by the card: "VISA PAYPAL *BEISPIEL" (#111).
+static PAYEE_AFTER_STAR: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| {
+    regex::Regex::new(r"(?i)\bpaypal\s*\*\s*(\S.*)$")
+        .unwrap_or_else(|_| unreachable!("a fixed pattern"))
+});
+
 /// The payee of a booking of a payment service, as its bank prints it: "… .PP/. Beispiel Musik,
-/// Ihr Einkauf bei Beispiel Musik EREF: …". `None` for a booking of anyone else.
+/// Ihr Einkauf bei Beispiel Musik EREF: …", the shop at the till of a card payment over a payment
+/// service and the shop after "PAYPAL *" of a card. `None` for a booking of anyone else.
 pub fn payee_of(other_side: &str, purpose: &str) -> Option<String> {
     // The settlement of a credit card is the sum of its purchases, never the bank's fee, and a fee
     // of the bank booked beside a purchase is no part of the shop (#105).
@@ -478,9 +491,17 @@ pub fn payee_of(other_side: &str, purpose: &str) -> Option<String> {
                 .trim_end_matches(['…', '.', ','])
                 .trim()
                 .to_owned()
+        })
+        .or_else(|| {
+            PAYEE_AT_TILL
+                .captures(purpose)
+                .or_else(|| PAYEE_AFTER_STAR.captures(other_side))
+                .map(|found| found[1].trim().to_owned())
         })?;
-    (found.chars().any(char::is_alphabetic) && !crate::categorize::payment_service(&found))
-        .then_some(found)
+    (found.chars().any(char::is_alphabetic)
+        && !is_reference(&found)
+        && !crate::categorize::payment_service(&found))
+    .then_some(found)
 }
 
 /// The bookings of a payment service that were given the service as their party get their payee
@@ -521,6 +542,59 @@ pub fn payees(conn: &Connection, now: Timestamp) -> rusqlite::Result<usize> {
             "UPDATE bookings SET party_id = ?2 WHERE id = ?1 AND party_id IS NOT ?2",
             params![id, party],
         )?;
+    }
+    Ok(moved)
+}
+
+/// A booking of a payment service whose purpose names no payee takes the party of the invoice or
+/// receipt linked to it (#111): a PayPal mail names its seller, and its seller's invoice paid by
+/// the same booking does too. Only when the linked documents name one party, the seller's invoice
+/// before the PayPal mail paired with it, and only a booking without a category of its own. Once
+/// at each start. Returns how many moved.
+pub fn payees_by_documents(conn: &Connection) -> rusqlite::Result<usize> {
+    let bookings: Vec<(i64, String)> = conn
+        .prepare(
+            "SELECT b.id, p.name FROM bookings b JOIN parties p ON p.id = b.party_id
+             WHERE b.category_id IS NULL AND b.replaced_by IS NULL
+               AND EXISTS (SELECT 1 FROM links l WHERE l.booking_id = b.id AND l.undone_at IS NULL)",
+        )?
+        .query_map([], |row| Ok((row.get(0)?, row.get(1)?)))?
+        .collect::<rusqlite::Result<_>>()?;
+    let mut moved = 0;
+    for (booking, name) in bookings {
+        if !crate::categorize::payment_service(&name) {
+            continue;
+        }
+        // The parties of the linked documents, a PayPal mail paired with an invoice last.
+        let found: Vec<(i64, String, bool)> = conn
+            .prepare(
+                "SELECT DISTINCT d.party_id, q.name,
+                    EXISTS (SELECT 1 FROM receipts_of r WHERE r.receipt_id = d.id AND r.undone_at IS NULL)
+                 FROM links l JOIN documents d ON d.id = l.document_id JOIN parties q ON q.id = d.party_id
+                 WHERE l.booking_id = ?1 AND l.undone_at IS NULL AND d.kind IN ('invoice', 'receipt')",
+            )?
+            .query_map([booking], |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)))?
+            .collect::<rusqlite::Result<_>>()?;
+        let named: Vec<&(i64, String, bool)> = found
+            .iter()
+            .filter(|(_, name, _)| !crate::categorize::payment_service(name))
+            .collect();
+        let mut parties: Vec<i64> = named
+            .iter()
+            .filter(|(_, _, paired)| !paired)
+            .map(|(party, _, _)| *party)
+            .collect();
+        if parties.is_empty() {
+            parties = named.iter().map(|(party, _, _)| *party).collect();
+        }
+        parties.sort_unstable();
+        parties.dedup();
+        if let [party] = parties[..] {
+            moved += conn.execute(
+                "UPDATE bookings SET party_id = ?2 WHERE id = ?1 AND party_id IS NOT ?2",
+                params![booking, party],
+            )?;
+        }
     }
     Ok(moved)
 }
