@@ -269,3 +269,98 @@ fn a_well_known_name_takes_its_category_by_rule_and_never_against_its_direction(
         "only at the start of a word"
     );
 }
+
+#[test]
+fn a_card_settlement_has_no_category_and_a_fee_beside_a_purchase_is_the_banks() {
+    // Invented purposes in the shape the owner's banks print (#105).
+    let settlement = "MASTERCARD Abrechnung EREF: KKM0000000 MREF: DZ0000";
+    assert_eq!(
+        crate::parties::payee_of("Beispielbank eG", settlement).as_deref(),
+        Some(crate::parties::CARD_SETTLEMENT)
+    );
+    let fee = "VISA 4000 XXXX XXXX 0000 AUSLANDSEINSATZENTGELT VISA CARD (DEBITKARTE)";
+    assert_eq!(
+        crate::parties::payee_of("VISA BEISPIEL TANKSTELLE", fee).as_deref(),
+        Some(crate::parties::BANK_FEE)
+    );
+    assert_eq!(
+        crate::parties::payee_of(
+            "VISA BEISPIEL TANKSTELLE",
+            "NR XXXX 0000 PRAHA CZ KURS 0.0413411 KAUFUMSATZ"
+        ),
+        None,
+        "the purchase stays with the shop"
+    );
+    let categories = vec![
+        (1, "Bankgebühren".to_owned(), "out".to_owned()),
+        (2, "Auto und Tanken".to_owned(), "out".to_owned()),
+    ];
+    assert_eq!(
+        by_rule(crate::parties::CARD_SETTLEMENT, false, &categories),
+        Some(None)
+    );
+    assert_eq!(
+        by_rule(crate::parties::BANK_FEE, false, &categories),
+        Some(Some(1))
+    );
+    assert!(!looks_like_fees(
+        "VISA BEISPIEL TANKSTELLE",
+        &["NR XXXX 0000 PRAHA CZ KURS 0.04 KAUFUMSATZ".to_owned()]
+    ));
+    assert!(looks_like_fees("Beispielbank eG", &[]));
+}
+
+#[test]
+fn the_models_fee_for_a_shop_paid_by_card_is_asked_again_and_never_kept() {
+    let dir = tempfile::tempdir().unwrap();
+    let archive = opened(dir.path());
+    with_conn(&archive, |conn| {
+        let shop = party_with_bookings(
+            conn,
+            "VISA BEISPIEL MAUT",
+            -4_000,
+            &["2026-08-01", "2026-08-15"],
+            "NR XXXX 0000 PRAHA CZ KURS 0.0413411 KAUFUMSATZ",
+        );
+        let bank = party_with_bookings(
+            conn,
+            "Beispielbank eG",
+            -500,
+            &["2026-08-01"],
+            "Kontoführungsentgelt August",
+        );
+        let fees: i64 = conn
+            .query_row(
+                "SELECT id FROM categories WHERE name = 'Bankgebühren'",
+                [],
+                |row| row.get(0),
+            )
+            .unwrap();
+        for party in [shop, bank] {
+            conn.execute("UPDATE parties SET category_id = ?2, category_by = 'model', category_asked_at = 'x' WHERE id = ?1", params![party, fees]).unwrap();
+        }
+        assert_eq!(rules_over_model(conn).unwrap(), 1, "only the shop");
+        let (category, asked): (Option<i64>, Option<String>) = conn
+            .query_row(
+                "SELECT category_id, category_asked_at FROM parties WHERE id = ?1",
+                [shop],
+                |row| Ok((row.get(0)?, row.get(1)?)),
+            )
+            .unwrap();
+        assert_eq!((category, asked), (None, None), "asked again");
+        assert_eq!(rules_over_model(conn).unwrap(), 0, "once");
+    });
+    // Asked again, a model that still answers the fee is not followed.
+    let model = Scripted::new(vec![answer("Bankgebühren")]);
+    assert_eq!(pass(&archive, &model, 40), Some(1));
+    with_conn(&archive, |conn| {
+        let category: Option<i64> = conn
+            .query_row(
+                "SELECT category_id FROM parties WHERE name = 'VISA BEISPIEL MAUT'",
+                [],
+                |row| row.get(0),
+            )
+            .unwrap();
+        assert_eq!(category, None);
+    });
+}

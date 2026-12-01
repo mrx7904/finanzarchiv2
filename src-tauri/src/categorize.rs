@@ -77,7 +77,8 @@ const SYSTEM: &str = "Du ordnest Zahlungspartner eines deutschen Privathaushalts
 Wähle eine Kategorie der Liste, in der Richtung der Zahlungen (ein für Geld, das kommt, aus für Geld, das geht), \
 nur wenn Name oder Verwendungszweck sie klar zeigen. \
 Ist der Partner eine Privatperson (ein Vor- und Nachname) oder ist der Zweck unklar, antworte keine. \
-Sonstige Ausgaben ist kein Auffang für Unklares. Erfinde nichts.";
+Sonstige Ausgaben ist kein Auffang für Unklares. Eine Kartenzahlung (VISA, Mastercard oder girocard vor dem Namen) \
+ist ein Einkauf bei dem genannten Händler, auch im Ausland mit Kurs, nie eine Bankgebühr. Erfinde nichts.";
 
 /// Well-known names and the category they always mean (#100): a rule before the model, so a small
 /// model cannot give a supermarket another category. Each is compared at the start of a word of the
@@ -221,6 +222,19 @@ pub fn by_rule(
     incoming: bool,
     categories: &[(i64, String, String)],
 ) -> Option<Option<i64>> {
+    // The settlements of a credit card sum purchases of every kind: no category, no question; the
+    // fees of a bank are its fees (#105).
+    if name == crate::parties::CARD_SETTLEMENT {
+        return Some(None);
+    }
+    if name == crate::parties::BANK_FEE {
+        return Some(
+            categories
+                .iter()
+                .find(|(_, name, direction)| name == FEES && direction == "out")
+                .map(|(id, _, _)| *id),
+        );
+    }
     let lower = name.to_lowercase();
     let (category, _) = RULES.iter().find(|(_, words)| {
         words
@@ -234,6 +248,25 @@ pub fn by_rule(
             .find(|(_, name, direction)| name == category && direction == wanted)
             .map(|(id, _, _)| *id),
     )
+}
+
+/// The category of a bank's fees, which the model gives a party only where it looks like a bank or a fee.
+const FEES: &str = "Bankgebühren";
+
+/// Whether a party looks like a bank or its bookings like fees, so "Bankgebühren" may fit (#105).
+fn looks_like_fees(name: &str, purposes: &[String]) -> bool {
+    let words = [
+        "bank",
+        "sparkasse",
+        "entgelt",
+        "gebühr",
+        "kontoführung",
+        "zinsen",
+    ];
+    std::iter::once(name)
+        .chain(purposes.iter().map(String::as_str))
+        .map(str::to_lowercase)
+        .any(|text| words.iter().any(|word| text.contains(word)))
 }
 
 /// Payment services: their payee tells the category, never their own name.
@@ -325,6 +358,10 @@ pub fn ask(
     } else {
         "out"
     };
+    // A purchase by card, also abroad with its rate of exchange, is no fee of the bank (#105).
+    if chosen == FEES && !looks_like_fees(&context.name, &context.purposes) {
+        return Ok(None);
+    }
     Ok(categories
         .iter()
         .find(|(_, name, direction)| name == chosen && direction == wanted)
@@ -517,7 +554,23 @@ pub fn rules_over_model(conn: &Connection) -> rusqlite::Result<usize> {
         })?
         .collect::<rusqlite::Result<_>>()?;
     let mut changed = 0;
+    let fees = categories
+        .iter()
+        .find(|(_, name, _)| name == FEES)
+        .map(|(id, _, _)| *id);
     for (party, name, category, incoming, outgoing) in parties {
+        // The model's fee for a party that looks like no bank is asked again (#105).
+        if category.is_some() && category == fees && name != crate::parties::BANK_FEE {
+            let context = context_of(conn, party)?;
+            if !looks_like_fees(&context.name, &context.purposes) {
+                changed += conn.execute(
+                    "UPDATE parties SET category_id = NULL, category_by = NULL, category_asked_at = NULL
+                     WHERE id = ?1 AND category_by = 'model'",
+                    [party],
+                )?;
+                continue;
+            }
+        }
         let Some(chosen) = by_rule(&name, incoming > outgoing, &categories) else {
             continue;
         };

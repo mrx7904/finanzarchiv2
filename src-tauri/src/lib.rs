@@ -172,9 +172,6 @@ pub fn run() -> ExitCode {
                     if parties::refold(ready.connection(), jiff::Timestamp::now()).is_err() {
                         log::problem("Die Partner ließen sich nicht neu zusammenfassen");
                     }
-                    if categorize::rules_over_model(ready.connection()).is_err() {
-                        log::problem("Die Kategorien nach Regeln ließen sich nicht setzen");
-                    }
                     if statements::join_overlapping_csv(ready.connection()).is_err() {
                         log::problem("Überlappende CSV-Exporte ließen sich nicht abgleichen");
                     }
@@ -209,6 +206,10 @@ pub fn run() -> ExitCode {
                         log::problem(
                             "Die Empfänger von PayPal-Buchungen ließen sich nicht zuordnen",
                         );
+                    }
+                    // After the payees, so a fee moved to its own party no longer looks like the shop's (#105).
+                    if categorize::rules_over_model(ready.connection()).is_err() {
+                        log::problem("Die Kategorien nach Regeln ließen sich nicht setzen");
                     }
                     // #32: two mails of one PayPal payment are one, a PayPal mail finds its seller's
                     // invoice, an invoice its order.

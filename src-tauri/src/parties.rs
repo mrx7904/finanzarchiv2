@@ -148,21 +148,57 @@ pub fn remove_category(conn: &Connection, id: i64) -> Result<(), CategoryError> 
     Ok(())
 }
 
-/// The keys of the SEPA references a bank prints into a purpose: no name follows them (#101).
+/// The party of every settlement of a credit card (#105): no shop and no fee, so it has no category.
+pub const CARD_SETTLEMENT: &str = "Kreditkartenabrechnung";
+
+/// Whether a purpose settles a credit card: "MASTERCARD Abrechnung", "Kreditkartenabrechnung" (#105).
+pub fn card_settlement(purpose: &str) -> bool {
+    let lower = purpose.to_lowercase();
+    [
+        "mastercard abrechnung",
+        "visa abrechnung",
+        "kreditkartenabrechnung",
+        "abrechnung kreditkarte",
+        "kreditkarten-abrechnung",
+    ]
+    .iter()
+    .any(|words| lower.contains(words))
+}
+
+/// The party of every fee a bank books on its own, beside the purchase it charges for (#105).
+pub const BANK_FEE: &str = "Bankentgelt";
+
+/// Whether a purpose is a fee of the bank: "AUSLANDSEINSATZENTGELT VISA CARD", "Kontoführungsentgelt" (#105).
+pub fn bank_fee(purpose: &str) -> bool {
+    let lower = purpose.to_lowercase();
+    [
+        "auslandseinsatzentgelt",
+        "fremdwährungsentgelt",
+        "fremdwaehrungsentgelt",
+        "kontoführungsentgelt",
+        "kontofuehrungsentgelt",
+        "kartenentgelt",
+        "abschlussentgelt",
+    ]
+    .iter()
+    .any(|words| lower.contains(words))
+}
+
+/// The keys of the SEPA references a bank prints into a purpose: no name follows them (#98).
 const SEPA_KEYS: &[&str] = &[
     "EREF:", "MREF:", "CRED:", "KREF:", "SVWZ+", "EREF+", "MREF+", "CRED+", "IBAN:", "BIC:",
 ];
 
-/// Whether a spelling is a SEPA reference and so no party at all (#101).
+/// Whether a spelling is a SEPA reference and so no party at all (#98).
 fn is_reference(spelling: &str) -> bool {
     let upper = spelling.trim_start().to_uppercase();
     SEPA_KEYS.iter().any(|key| upper.starts_with(key))
 }
 
-/// The words of a card before a shop's name, as a bank prints a card payment (#101).
+/// The words of a card before a shop's name, as a bank prints a card payment (#98).
 const CARD_WORDS: &[&str] = &["visa", "mastercard", "girocard", "maestro", "debitk", "ec"];
 
-/// The name of a shop without what a card payment puts around it (#101): a card before it, the
+/// The name of a shop without what a card payment puts around it (#98): a card before it, the
 /// number of the store before or after it, a thanks ("sagt danke") and the word "station" of a
 /// filling station. "01126 SHOP", "VISA SHOP 00626" and "SHOP SAGT DANKE 035041" are one shop.
 fn shop_name(spelling: &str) -> String {
@@ -194,7 +230,7 @@ fn shop_name(spelling: &str) -> String {
 }
 
 /// The spelling of a party folded for matching: lower case, the legal form, what a card payment puts
-/// around a shop's name (#101), spaces and signs left out.
+/// around a shop's name (#98), spaces and signs left out.
 pub fn fold(spelling: &str) -> String {
     if is_reference(spelling) {
         return String::new();
@@ -207,7 +243,7 @@ pub fn fold(spelling: &str) -> String {
         .collect()
 }
 
-/// Folds every spelling again since folding knows the words of a card payment (#101), once at each
+/// Folds every spelling again since folding knows the words of a card payment (#98), once at each
 /// start, and merges the parties whose spellings now fold alike into the one the owner gave a
 /// category, else the one with the most bookings. A party the owner parted keeps its spellings as
 /// they were. Each merge is a correction the owner can take back. Returns how many were merged.
@@ -414,6 +450,14 @@ static PAYEE_AFTER: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new
 /// The payee of a booking of a payment service, as its bank prints it: "… .PP/. Beispiel Musik,
 /// Ihr Einkauf bei Beispiel Musik EREF: …". `None` for a booking of anyone else.
 pub fn payee_of(other_side: &str, purpose: &str) -> Option<String> {
+    // The settlement of a credit card is the sum of its purchases, never the bank's fee, and a fee
+    // of the bank booked beside a purchase is no part of the shop (#105).
+    if card_settlement(purpose) {
+        return Some(CARD_SETTLEMENT.to_owned());
+    }
+    if bank_fee(purpose) {
+        return Some(BANK_FEE.to_owned());
+    }
     if !crate::categorize::payment_service(other_side) {
         return None;
     }
@@ -421,7 +465,7 @@ pub fn payee_of(other_side: &str, purpose: &str) -> Option<String> {
         .captures(purpose)
         .or_else(|| PAYEE_AFTER.captures(purpose))
         .map(|found| {
-            // A purpose without the payee's name runs on into the SEPA references (#101).
+            // A purpose without the payee's name runs on into the SEPA references (#98).
             let named = SEPA_KEYS
                 .iter()
                 .filter_map(|key| found[1].find(key))
@@ -450,7 +494,7 @@ pub fn payees(conn: &Connection, now: Timestamp) -> rusqlite::Result<usize> {
     let mut moved = 0;
     for (id, other_side, purpose) in bookings {
         let Some(payee) = payee_of(&other_side, &purpose) else {
-            // A booking once given a SEPA reference as its payee goes back to its other side (#101).
+            // A booking once given a SEPA reference as its payee goes back to its other side (#98).
             let on_reference: Option<String> = conn
                 .query_row(
                     "SELECT p.name FROM bookings b JOIN parties p ON p.id = b.party_id WHERE b.id = ?1",
