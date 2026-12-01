@@ -14,6 +14,7 @@ import { MailMark, MailText } from "./MailText";
 import { AssignTax } from "../taxes/Taxes";
 import { PageImage } from "./PageImage";
 import { PageView, ReadLarge } from "./PageView";
+import { Together } from "../joined/Together";
 
 // "Dokumente" as designed (#46, knowledge/decision-views.md): the list with its search, kind and state at the left,
 // the page of the chosen document, and its values with where each stands, the booking that paid it, "Warum?" and
@@ -633,6 +634,8 @@ function Values({ row, onChanged, onDeleted, onJump, onOpenBooking, onQuestion }
           <span className="text-small text-fg-muted">{row.paired.invoice ? "Rechnung" : "Beleg"}</span>
         </button>
       )}
+
+      <Together of={{ document: row.id }} onChanged={onChanged} />
 
       <Filing document={row.id} onChanged={onChanged} onQuestion={onQuestion ? () => void toQuestion() : undefined} />
       <Dialog

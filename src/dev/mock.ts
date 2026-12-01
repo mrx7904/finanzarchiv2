@@ -127,6 +127,39 @@ const answers: Record<string, (args: Args) => unknown> = {
     const row = bookings.find((booking) => booking.id === args?.booking) ?? bookings[0];
     return { ...row, valueDay: null, candidates: [], partyYear: { party: row?.party ?? "", year: 2026, count: 3, sum: row?.amount ?? "", incoming: row?.incoming ?? false, latest: [] }, counterpart: null, statement: { document: 3, name: "Kontoauszug Girokonto 2026-02", page: 1 }, needsNoDocument: false, partyNeedsNoDocument: false };
   },
+  // #73: document 1 and booking 3 are the invoice paid through PayPal of the showcase, everything else stands alone.
+  joined_of: (args) => {
+    const card = (key: string, kind: string, name: string, day: string | null = null, amount: string | null = null, ids: Record<string, number> = {}) => ({ key, kind, name, day, amount, document: null, booking: null, account: null, party: null, ...ids });
+    const line = (from: string, to: string, why: string, undoLink: number | null = null) => ({ from, to, why, undoLink, undoMove: null });
+    if (args?.document !== 1 && args?.booking !== 3) {
+      const document = documents.find((row) => row.id === args?.document);
+      const alone = bookings.find((row) => row.id === args?.booking);
+      return { cards: [document ? card(`document:${document.id}`, "Dokument", document.name, null, null, { document: document.id }) : card(`booking:${alone?.id ?? 0}`, "Buchung", alone?.party ?? "Buchung", alone?.day ?? null, alone?.amount ?? null, { booking: alone?.id ?? 0 })], lines: [] };
+    }
+    const cards = [
+      card("document:1", "Rechnung", "Rechnung Beispiel Musik 2026-03", "2026-03-02", "119,00 €", { document: 1 }),
+      card("booking:3", "Buchung", "Beispiel Musik · Abo März", "2026-03-21", "-11,99 €", { booking: 3 }),
+      card("document:2", "Zahlungsbeleg", "PayPal Beispiel Musik", "2026-03-04", "119,00 €", { document: 2 }),
+      card("order:1", "Bestellung", "Amazon 123-1234567-1234567", "2026-03-01", "49,95 €"),
+      card("party:11", "Partner", "Beispiel Musik", null, null, { party: 11 }),
+      card("document:3", "Kontoauszug", "Kontoauszug Girokonto 2026-02", "2026-03-02", null, { document: 3 }),
+      card("account:1", "Konto", "Girokonto", null, null, { account: 1 }),
+    ];
+    const first = args?.booking === 3 ? 1 : 0;
+    return {
+      cards: [cards[first], ...cards.filter((_, at) => at !== first)],
+      lines: [
+        line("document:1", "booking:3", "Die Buchung des Zahlungsbelegs gehört auch zu seiner Rechnung.", 11),
+        line("document:1", "document:2", "Gleicher Betrag, Datum binnen 10 Tagen, und der Name des Verkäufers oder die Bestellnummer."),
+        line("document:1", "order:1", "Die Bestellnummer steht in der Rechnung."),
+        line("document:1", "party:11", "Der Partner der Buchung oder der Absender des Dokuments."),
+        line("booking:3", "document:3", "Die Buchung steht in diesem Kontoauszug."),
+        line("booking:3", "account:1", "Die Buchung ist auf diesem Konto."),
+      ],
+    };
+  },
+  undo_link: () => null,
+  undo_move: () => null,
   balances_by_month: () => ({ accounts: [], total: ["2026-01-31", "2026-02-28", "2026-03-31", "2026-04-30", "2026-05-31", "2026-06-30", "2026-07-31", "2026-08-31", "2026-09-30", "2026-10-31"].map((day, at) => ({ day, cents: 412300 + at * 91000, text: "", byBank: false, differenceText: null })) }),
   evaluation_years: () => [2026, 2025],
   evaluation_year: (args) => {

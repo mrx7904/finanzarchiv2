@@ -148,7 +148,7 @@ Faults and gaps found when 0.7.0 was read against the requirements, the concept 
 | [#70](070-log-and-one-instance.md) | A log file and one instance | FA-70 | none | built, the owner looks |
 | [#71](071-running-in-the-background.md) | The archive fills while the window is closed | FA-71 | #70 | open, needs the owner's word |
 | [#72](072-handling-documents.md) | Handling documents: the drop, the keys, several at once | FA-72 | #46, #48, #61 | built, the owner looks |
-| [#73](073-what-belongs-together.md) | What belongs together, as one picture | FA-73 | #58, #66 | in part: the core and two variants in the showcase, B Spalten picked on 2026-11-30 and not built into a view yet |
+| [#73](073-what-belongs-together.md) | What belongs together, as one picture | FA-73 | #58, #66 | built, the owner looks at a real invoice paid through PayPal |
 | [#74](074-choosing-from-a-list.md) | A field that chooses from a list looks like the app | FA-74 | #45 | built, the owner looks |
 
 **This block is done when the owner works through a week of real documents in the installed app without one of the faults of #55 to #60, and finds each function of #61 to #73 that was built where its issue puts it.**

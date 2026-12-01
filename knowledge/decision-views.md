@@ -199,7 +199,14 @@ To set right in B before it goes into a view:
 - The list under the picture doubles the kind ("Rechnung Rechnung Beispiel Musik …") and reads as a sentence. It becomes rows of two names with "Warum?" and "Rückgängig".
 - To verify: that three columns fit the real width of the detail column of Dokumente and "Umsätze".
 
-Not built yet: the picture stands in no view, and variant A and the switch are still in the showcase.
+**Built on 2026-12-01** (`src/joined/Together.tsx`, `Picture.tsx`): what was set right in B, item by item:
+
+- A name wraps to two lines and the card carries the full name as its title.
+- Every card is a button reached by Tab, and focusing it draws its lines in the ink and lists its joins, as the pointer does.
+- The list under the picture is rows of two names with a link mark between them ("mit" for a screen reader), the kind said once (`cardName`), each with "Warum?" and "Rückgängig".
+- Three columns do not fit the detail: the column of "Umsätze" is 280 to 520 px wide and the values of Dokumente about as wide, which leaves about 65 px for a card at 340 px. So the section "Zusammenhang" in the detail says how much is joined ("Mit 6 weiteren verknüpft", or "Nichts verknüpft") and opens the picture on "Zeigen" in a dialog of the size "wide" (72rem), fixed in width. A click on a card closes the dialog and opens the thing in its view: a document in Dokumente, a booking in "Umsätze", an account with its bookings, a party as the filter of "Umsätze", each with the arrow back (#58). An order and a tax assignment open nothing yet: they have no view of their own to open in.
+
+Variant A and the switch left the showcase and the code.
 
 ## Known limits
 

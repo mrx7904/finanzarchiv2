@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { type BookingDetail as Detail, type CategoryRow, type DocumentCard, commands } from "../bindings";
 import { MailMark } from "../documents/MailText";
+import { Together } from "../joined/Together";
 import { PageImage } from "../documents/PageImage";
 import { kindLabel } from "../documents/describe";
 import { AssignTax } from "../taxes/Taxes";
@@ -195,6 +196,8 @@ export function BookingDetail({
           </ul>
         </section>
       ) : null}
+
+      <Together of={{ booking: detail.id }} onChanged={onChanged} />
 
       {detail.statement ? (
         <section className="flex flex-col gap-2" aria-label="Kontoauszug">

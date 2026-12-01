@@ -1,7 +1,8 @@
 import { lazy, Suspense, useCallback, useEffect, useReducer, useRef, useState } from "react";
 import { KEYS, isKey, keyLabel } from "./keys";
 import { type LoadedStatus, describeLoaded } from "./archive-status";
-import { type QuickHits, commands } from "./bindings";
+import { type JoinedCard, type QuickHits, commands } from "./bindings";
+import { OpenJoined } from "./joined/Together";
 import { DropMark, useDrop } from "./intake/DropMark";
 import { Documents } from "./documents/Documents";
 import { Evaluations } from "./evaluations/Evaluations";
@@ -180,6 +181,13 @@ export function App() {
   const openDocument = (document: number) => dispatch({ type: "jump", to: { view: "documents", place: { focus: document, orders: false } } });
   /** A jump to one booking, chosen in "Umsätze" with its detail (#58). */
   const openBooking = (booking: number) => dispatch({ type: "jump", to: bookingSpot(booking) });
+  /** A card of the picture "Zusammenhang" (#73): the thing in its view, the arrow leads back. */
+  const openJoined = (card: JoinedCard) => {
+    if (card.document != null) openDocument(card.document);
+    else if (card.booking != null) openBooking(card.booking);
+    else if (card.account != null) dispatch({ type: "jump", to: { view: "accounts", place: { bookingsOf: { id: card.account, name: card.name }, text: "" } } });
+    else if (card.party != null) dispatch({ type: "jump", to: { view: "accounts", place: { bookingsOf: null, text: "", filter: { party: card.party, label: card.name } } } });
+  };
   const openSettings = (page: SettingsPageId) => {
     dispatch({ type: "set", spot: { view: "settings", place: { page } } });
     dispatch({ type: "go", view: "settings" });
@@ -193,7 +201,7 @@ export function App() {
   const settingsLabel = settingsPages.find((entry) => entry.id === nav.places.settings.page)?.label ?? "";
 
   return (
-    <>
+    <OpenJoined.Provider value={openJoined}>
       <AppShell
         rail={rail}
         appName={
@@ -360,7 +368,7 @@ export function App() {
       </AppShell>
       <QuickSearch open={searching} onClose={() => setSearching(false)} entries={entries} onQuery={ask} failure={searchFailure} />
       <DropMark over={drop.over} taken={drop.taken} />
-    </>
+    </OpenJoined.Provider>
   );
 }
 

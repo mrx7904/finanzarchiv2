@@ -126,7 +126,9 @@ const rulesFor = ({ expected = null, reference = false } = {}) => `(() => {
     return false;
   };
   const underSticky = (hit) => { for (let p = hit; p; p = p.parentElement) if (getComputedStyle(p).position === "sticky") return true; return false; };
-  for (const el of document.querySelectorAll("button, [role=option], input, select, a[href]")) {
+  // An open modal dialog makes the view behind it inert, so only what stands in the dialog can be covered.
+  const modal = document.querySelector("dialog:modal");
+  for (const el of (modal ?? document).querySelectorAll("button, [role=option], input, select, a[href]")) {
     const r = el.getBoundingClientRect();
     if (r.width < 4 || r.height < 4) continue;
     const x = r.left + r.width / 2, y = r.top + r.height / 2;
@@ -495,6 +497,19 @@ async function main() {
           if (!opened) findings.push(`${view} ${theme}: the filter did not open its list`);
           for (const found of await rules()) findings.push(`${view} ${theme} with a filter open: ${found}`);
         }
+      }
+      // The picture "Zusammenhang" of an invoice paid through PayPal, opened from the detail of the document (#73).
+      for (const theme of THEMES) {
+        await open("mock&view=documents", [1440, 900], theme);
+        await evaluate(`[...document.querySelectorAll("[data-content] [role=listbox][aria-label=Dokumente] [role=option]")].find((e) => e.textContent.includes("Rechnung Beispiel Musik"))?.click()`);
+        await sleep(600);
+        await evaluate(`[...document.querySelectorAll("section[aria-label=Zusammenhang] button")].find((b) => b.textContent.trim() === "Zeigen")?.click()`);
+        await sleep(600);
+        const cards = await evaluate(`document.querySelectorAll("dialog[open] section button[title]").length`);
+        if (cards !== 7) findings.push(`documents ${theme}: the picture Zusammenhang shows ${cards} cards, 7 expected`);
+        const out = await evaluate(`(() => { const d = document.querySelector("dialog[open]"); if (!d) return "no dialog"; for (const el of d.querySelectorAll("*")) { const r = el.getBoundingClientRect(); if (r.width > 0 && r.right > d.getBoundingClientRect().right + 1) return "runs out of its dialog to " + Math.round(r.right) + " px"; } return d.scrollWidth > d.clientWidth + 1 ? "scrolls sideways" : ""; })()`);
+        if (out) findings.push(`documents ${theme}, Zusammenhang: ${out}`);
+        for (const found of await rules()) findings.push(`documents ${theme} with Zusammenhang open: ${found}`);
       }
       for (const view of LISTS) {
         for (const state of STATES) {

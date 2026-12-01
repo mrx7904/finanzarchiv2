@@ -1,11 +1,11 @@
 import { useLayoutEffect, useRef, useState } from "react";
-import { Button, cn } from "../ui";
-import { type Card, type Line, chain, columns, folded, lineWords } from "./layout";
+import { Button, Icon, cn } from "../ui";
+import { type Card, type Line, cardName, columns, folded } from "./layout";
 
-// The picture "Zusammenhang" (#73) in the two variants the owner picks from (knowledge/decision-views.md): A "Kette",
-// each thing under the one it was reached from with its line in the gutter, and B "Spalten", documents, bookings and the
-// rest side by side with drawn lines. Both are drawn from the core's cards and lines only, fixed in width, never
-// scrolling sideways, every card and line reached by the keyboard. Lines are plain SVG of the design system: no package.
+// The picture "Zusammenhang" (#73), the variant "Spalten" the owner left to be picked on 2026-11-30
+// (knowledge/decision-views.md): documents, bookings and the rest side by side with drawn lines, the lines of the card
+// under the pointer or the focus in the ink, its joins listed under the picture. Drawn from the core's cards and lines
+// only, fixed in width, never scrolling sideways, every card reached by Tab. Lines are plain SVG: no package.
 
 export type PictureProps = {
   cards: Card[];
@@ -19,11 +19,13 @@ function CardBox({ card, first, onOpen, refFor }: { card: Card; first?: boolean;
     <button
       ref={refFor}
       type="button"
+      title={card.name}
       onClick={() => onOpen(card)}
       className={cn("flex w-full min-w-0 flex-col rounded-control bg-surface px-3 py-2 text-left shadow-panel transition-quick hover:bg-hover", first && "shadow-[inset_0_0_0_1.5px_var(--fg)]")}
     >
       <span className="text-small text-fg-muted">{card.kind}</span>
-      <span className="truncate font-medium">{card.name}</span>
+      {/* A name wraps to two lines, so names that differ only at their end stay told apart. */}
+      <span className="line-clamp-2 font-medium break-words">{card.name}</span>
       {(card.day || card.amount) && (
         <span className="flex justify-between gap-2 text-small text-fg-muted tabular-nums">
           <span>{card.day ? card.day.split("-").reverse().join(".") : ""}</span>
@@ -38,7 +40,7 @@ function Why({ line, onUndo }: { line: Line; onUndo?: (line: Line) => void }) {
   const [open, setOpen] = useState(false);
   const undoable = line.undoLink !== null || line.undoMove !== null;
   return (
-    <span className="flex flex-wrap items-center gap-1">
+    <span className="flex flex-wrap items-center justify-end gap-1">
       <Button size="small" kind="plain" aria-expanded={open} onClick={() => setOpen(!open)}>
         Warum?
       </Button>
@@ -47,45 +49,11 @@ function Why({ line, onUndo }: { line: Line; onUndo?: (line: Line) => void }) {
           Rückgängig
         </Button>
       )}
-      {open && <span className="basis-full text-small text-fg-muted">{line.why}</span>}
+      {open && <span className="basis-full text-right text-small text-fg-muted">{line.why}</span>}
     </span>
   );
 }
 
-/** Variant A, "Kette". */
-export function ChainPicture({ cards, lines, onOpen, onUndo }: PictureProps) {
-  const [all, setAll] = useState(false);
-  if (cards.length <= 1) return <p className="text-small text-fg-muted">Nichts verknüpft</p>;
-  const { shown, more } = folded(chain(cards, lines), all);
-  return (
-    <div className="flex flex-col gap-1">
-      <ol aria-label="Zusammenhang" className="flex flex-col">
-        {shown.map(({ card, depth, line }) => (
-          <li key={card.key} style={{ paddingLeft: `${Math.min(depth, 4) * 28}px` }} className="relative py-1">
-            {depth > 0 && (
-              <span aria-hidden className="absolute top-0 bottom-1/2 border-l-[1.5px] border-b-[1.5px] border-line-strong rounded-bl-[6px]" style={{ left: `${(Math.min(depth, 4) - 1) * 28 + 12}px`, width: "14px" }} />
-            )}
-            <div className="flex max-w-md flex-col gap-0.5">
-              <CardBox card={card} first={depth === 0} onOpen={onOpen} />
-              {line && (
-                <span aria-label={lineWords(line, cards)}>
-                  <Why line={line} onUndo={onUndo} />
-                </span>
-              )}
-            </div>
-          </li>
-        ))}
-      </ol>
-      {more > 0 && (
-        <Button size="small" kind="plain" onClick={() => setAll(true)}>
-          und {more} weitere
-        </Button>
-      )}
-    </div>
-  );
-}
-
-/** Variant B, "Spalten". */
 export function ColumnsPicture({ cards, lines, onOpen, onUndo }: PictureProps) {
   const [all, setAll] = useState(false);
   const box = useRef<HTMLDivElement>(null);
@@ -129,6 +97,7 @@ export function ColumnsPicture({ cards, lines, onOpen, onUndo }: PictureProps) {
   }, [lines, all, chosen, cards]);
 
   if (cards.length <= 1) return <p className="text-small text-fg-muted">Nichts verknüpft</p>;
+  const byKey = new Map(cards.map((card) => [card.key, card]));
   const own = lines.filter((line) => (line.from === chosen || line.to === chosen) && shownKeys.has(line.from) && shownKeys.has(line.to));
   return (
     <div className="flex flex-col gap-3">
@@ -142,6 +111,7 @@ export function ColumnsPicture({ cards, lines, onOpen, onUndo }: PictureProps) {
           <section key={group.title} aria-label={group.title} className="relative flex min-w-0 flex-col gap-2">
             <span className="text-small font-medium text-fg-muted">{group.title}</span>
             {group.shown.map((card) => (
+              // The lines and the list of joins follow the focus as they follow the pointer.
               <div key={card.key} onFocusCapture={() => setChosen(card.key)} onMouseEnter={() => setChosen(card.key)}>
                 <CardBox
                   card={card}
@@ -162,13 +132,26 @@ export function ColumnsPicture({ cards, lines, onOpen, onUndo }: PictureProps) {
           und {more} weitere
         </Button>
       )}
-      <ul aria-label="Verbindungen" className="flex flex-col gap-1 border-t border-line pt-2">
-        {own.map((line) => (
-          <li key={`${line.from}-${line.to}`} className="flex flex-wrap items-center justify-between gap-2 text-small">
-            <span className="truncate">{lineWords(line, cards)}</span>
-            <Why line={line} onUndo={onUndo} />
-          </li>
-        ))}
+      <ul aria-label="Verbindungen" className="flex flex-col border-t border-line">
+        {own.map((line) => {
+          const from = byKey.get(line.from);
+          const to = byKey.get(line.to);
+          return (
+            <li key={`${line.from}-${line.to}`} className="grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)_auto] items-center gap-2 border-b border-line py-1.5 text-small">
+              <span className="truncate" title={from?.name}>
+                {from ? cardName(from) : line.from}
+              </span>
+              <span className="flex text-fg-muted">
+                <Icon name="link" size={14} />
+                <span className="sr-only">mit</span>
+              </span>
+              <span className="truncate" title={to?.name}>
+                {to ? cardName(to) : line.to}
+              </span>
+              <Why line={line} onUndo={onUndo} />
+            </li>
+          );
+        })}
       </ul>
     </div>
   );
