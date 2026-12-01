@@ -133,7 +133,12 @@ const answers: Record<string, (args: Args) => unknown> = {
   document_checks: (args) => ({ state: args?.document === 2 ? "waiting" : "filed", rule: "file.checks:1", decidedAt: "2026-03-04T08:01:00Z", checks: [{ check: "check:sum", field: "gross", passed: true, detail: "Netto und Umsatzsteuer ergeben das Brutto." }] }),
   list_orders: () => orders,
   order_invoice_candidates: () => [{ document: 4, name: "Rechnung Stadtwerke Musterstadt 2026-02", gross: "85,00 €", day: "2026-02-18" }],
-  list_accounts: () => [{ id: 1, name: "Girokonto", iban: "DE89370400440532013000", balance: "2.345,67 €", bankBalance: "2.345,67 €", bankDay: "2026-02-28", findings: [], missingStatement: false }],
+  list_accounts: () => [
+    { id: 1, name: "Girokonto", iban: "DE89370400440532013000", balance: "2.345,67 €", bankBalance: "2.345,67 €", bankDay: "2026-02-28", findings: ["Am 31.03.2026 zeigt die Bank 2.346,67 €, das Archiv zählt 2.345,67 €."], missingStatement: false },
+    { id: 2, name: "Tagesgeld", iban: "GB82WEST12345698765432", balance: "5.120,00 €", bankBalance: "5.120,00 €", bankDay: "2026-06-30", findings: ["Zwischen dem 30.06.2026 und dem 01.10.2026 fehlt ein Kontoauszug."], missingStatement: true },
+    { id: 3, name: "Kreditkarte", iban: "DE00120300000000202051", balance: "-312,40 €", bankBalance: "-312,40 €", bankDay: "2026-10-31", findings: [], missingStatement: false },
+    { id: 4, name: "Bargeld", iban: null, balance: "200,00 €", bankBalance: null, bankDay: null, findings: [], missingStatement: false },
+  ],
   list_bookings: (args) => {
     const filter = (args?.filter ?? {}) as { offset?: number; limit?: number; around?: number | null; text?: string | null; bookings?: number[] | null };
     const named = filter.bookings ? bookings.filter((row) => filter.bookings?.includes(row.id)) : bookings;
@@ -279,6 +284,38 @@ const answers: Record<string, (args: Args) => unknown> = {
     });
     return { today: iso(0), balance, balanceText: euro(balance), groups: ["Miete und Wohnen", "Lebensmittel", "Auto und Tanken", "Versicherungen", "Freizeit"].map((name, at) => ({ id: at + 1, name, rest: false })).concat([{ id: null as unknown as number, name: "Übrige", rest: true }]), booked, expected: expectedDays, nextSalary: "2026-11-28" };
   },
+  // #91: four accounts, one of which differs, one misses a quarter and one is kept without statements.
+  account_months: (args) => {
+    const count = Number(args?.count ?? 12);
+    const now = new Date(Date.UTC(2026, 10, 1));
+    const months = Array.from({ length: count }, (_, at) => new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - (count - 1 - at), 1)).toISOString().slice(0, 7));
+    const row = (id: number, name: string, rhythm: string | null, state: (month: string, at: number) => string, base: number) => ({
+      id,
+      name,
+      rhythm,
+      months: months.map((month, at) => {
+        const s = state(month, at);
+        return { month, state: s, closing: s === "agrees" || s === "differs" ? base + at * 1500 + (at % 3) * 900 : null, statement: s === "agrees" || s === "differs" ? 100 + at : null, document: s === "agrees" || s === "differs" ? 3 : null };
+      }),
+    });
+    return [
+      row(1, "Girokonto", "monatlich", (month, at) => (at === count - 1 ? "none" : month === "2026-03" ? "differs" : "agrees"), 180000),
+      row(2, "Tagesgeld", "vierteljährlich", (month, at) => (at === count - 1 ? "none" : month >= "2026-07" ? "missing" : month < "2025-01" ? "none" : "agrees"), 500000),
+      row(3, "Kreditkarte", "monatlich", (_, at) => (at === count - 1 ? "none" : "agrees"), 20000),
+      row(4, "Bargeld", null, (month) => (month >= "2026-01" ? "without" : "none"), 0),
+    ];
+  },
+  account_statements: (args) =>
+    Array.from({ length: Number(args?.account) === 4 ? 0 : 12 }, (_, at) => {
+      const month = 10 - at;
+      const differs = month === 3 && Number(args?.account) === 1;
+      const pad = (value: number) => String(value).padStart(2, "0");
+      return { statement: 100 + at, document: 3, from: `2026-${pad(Math.max(1, month))}-01`, to: `2026-${pad(Math.max(1, month))}-28`, count: 20 + at, opening: "2.257,55 €", came: "+2.594,40 €", went: "-2.506,28 €", computed: "2.345,67 €", bank: differs ? "2.346,67 €" : "2.345,67 €", difference: differs ? "1,00 €" : null };
+    }),
+  account_pairs: () => [
+    { from: "Girokonto", to: "Tagesgeld", count: 10, cents: 500000, text: "5.000,00 €", unsure: 0 },
+    { from: "Girokonto", to: null, count: 1, cents: 7000, text: "70,00 €", unsure: 1 },
+  ],
   balance_days: (args) => {
     const from = new Date(String(args?.from ?? "2026-01-01"));
     const to = new Date(String(args?.to ?? "2026-10-31"));

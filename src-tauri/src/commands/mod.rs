@@ -12,6 +12,7 @@ pub mod export;
 pub mod folders;
 pub mod hints;
 pub mod joined;
+pub mod konten;
 pub mod mail;
 pub mod money;
 pub mod names;
@@ -216,6 +217,9 @@ pub fn builder() -> tauri_specta::Builder<tauri::Wry> {
             evaluations::evaluation_year,
             evaluations::evaluation_steps,
             days::start_days,
+            konten::account_months,
+            konten::account_statements,
+            konten::account_pairs,
             evaluations::balance_days,
             recurring::list_recurring,
             recurring::not_recurring,

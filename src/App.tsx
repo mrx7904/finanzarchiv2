@@ -347,6 +347,8 @@ export function App() {
               <RecurringPage onBookings={(text) => dispatch({ type: "jump", to: { view: "accounts", place: { bookingsOf: null, text } } })} onBooking={openBooking} />
             ) : accounts.bookingsOf === undefined ? (
               <Accounts
+                onOpenDocument={openDocument}
+                onReview={() => dispatch({ type: "go", view: "review" })}
                 onRecurring={() => dispatch({ type: "set", spot: { view: "accounts", place: { bookingsOf: undefined, text: "", recurring: true } } })}
                 onOpen={(account) =>
                   dispatch({ type: "set", spot: { view: "accounts", place: { bookingsOf: account ? { id: account.id, name: account.name } : null, text: "" } } })

@@ -162,9 +162,29 @@ No chart of the year, no table of categories, no page of a document and no list 
 - **Where the pieces stand:** the chats at the left under "Angeheftet", "Heute", "Letzte 7 Tage" and "Früher" with the search above them; the steps of an answer as one line above it, unfolded for the answer whose "Aufstellung" is open; the marks of the sources in the sentence; "Kopieren", "Neu fragen" and the count of checked amounts under it; the field at the foot of the column with its range and the word that the model runs on this machine.
 - **What stands open** (`panesOf`): at S one thing at a time, an "Aufstellung" a card that, opened, takes the place of the talk with the way back; at M the talk and one window with "Übersicht" and "Buchungen" to switch; at L both parts at once and "Quellen" as a second window; at XL a second "Aufstellung" pinned beside the first. Escape closes the window that holds the focus.
 
+## Konten in four steps (#91)
+
+**Decided:** 2026-12-01 from the drafts `Konten13` to `Konten5K`.
+
+**What Konten is for:** do my accounts agree with the bank, and are their statements complete. The balance over the year belongs to "Auswertungen", the days around today to Start, the bookings to "Umsätze". Konten shows the balance only as the line of what stood at the end of each statement.
+
+**Two rules from the owner's word on the drafts** ("mir gefallen die Lücken am unteren Bildschirm nicht", "bei 13 Zoll musst du bitte nochmal schärfer nachschleifen"), for every view with steps:
+
+1. **No gap at the bottom.** At a reference size every column of the view reaches the lower edge, within 24 px. A table shares the height among its rows, between 30 and 90 px, and shows more rows where there are more (`tableRows`). The check of the views measures every column marked `data-column`; Konten and Steuern (#92) mark theirs, the views built before them stand as their drafts drew them and take the mark when they are next changed.
+2. **The smallest step is the sharpest.** At S a row carries the name and one state: a dot where it agrees, words only where it does not, and a legend of one line.
+
+- **A month is one of five** (`src-tauri/src/account_months.rs`): agrees, differs (the statement's own opening and bookings do not give the closing the bank printed), missing, kept without statements (#68), or none (before the account began, or the running month). A statement covers each month whose last day lies within its period, so a statement from the 15th covers the month it opens in and a quarter its three months.
+- **"Fehlt"** only where the account's rhythm expects a statement: between two statements every uncovered month, after the last one once a whole rhythm (one month or a quarter) has passed, the running month never. The rhythm is how many months most statements of the account cover.
+- **The line above the fields** takes the balances the statements printed, each at the last month its statement covers, never a balance computed between them; a month without one leaves it open.
+- **The months follow the room:** 12 at S, 24 at M, 60 at L and XL, a field at least 14 px wide (`monthsFor`), the years set apart by a wider gap.
+- **"Warum … nicht stimmt"** is the statement's own reckoning from the core: its opening, what came, what went, the balance computed, what the bank prints, the difference. The page with the line that was not read is left out: the core does not know that line (out of scope of #91).
+- **"Zwischen den eigenen Konten"** lists the moves of the year by pair of accounts from `booking_pairs`, a move whose other half is not in the archive counted as unsure; their sum is what "Auswertungen" leaves out on the side of money out.
+
 ## The check of the views
 
 `npm run check:views` (#51) opens every built view and sub page with the stand-in of the core in light and dark at 960 × 600, 1440 × 900 and 2560 × 1440, and every list empty, failing and loading, and fails on: running out sideways, a covered control, the content below a quarter of the height at 1440 × 900 (an empty state excepted), more than one primary button in the top bar, a state word outside rule 11. Since #55 it also counts the calls of `page_image` over 3 seconds for a question of "Prüfen" and a document in Dokumente at 150 % at 1600 × 900, at most 2 per page and one per thumbnail of the list, and the browser shows its scroll bars, because a hidden scroll bar hid the loop of #55 (`--still` runs this probe alone). Since #56 it opens an invented document of 32 pages at 100 % and fails when more than 4 of its pages are asked, a page is asked twice at one width while scrolling to the last, or the count does not end at "32 von 32". Since #60 it opens Dokumente with 5,000 invented rows and fails when the list takes more than 300 ms to show, a frame while scrolling takes more than 50 ms, or End does not choose the last row: a long list draws only the rows in view (`ui/virtual.ts`). Since #64 it scrolls "Umsätze" to its end and fails unless all 306 invented bookings show.
+
+Since #91 it compares the blocks and the months of each account of Konten at the reference sizes, fails on a column that ends more than 24 px above the lower edge and on an account that takes a second line at S.
 
 Since #90 it opens a chat of four questions, two of which made an "Aufstellung", and compares what stands open beside the talk at the reference sizes.
 

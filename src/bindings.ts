@@ -77,6 +77,12 @@ export const commands = {
 	evaluationSteps: (year: number, options?: InvokeOptions) => typedError<StepsRow_Serialize, CommandError>(__TAURI_INVOKE("evaluation_steps", { year }, options)),
 	/**  The days around today: `back` days as booked, `ahead` days as expected (#89). */
 	startDays: (back: number, ahead: number, options?: InvokeOptions) => typedError<StartDaysRow_Serialize, CommandError>(__TAURI_INVOKE("start_days", { back, ahead }, options)),
+	/**  The months of every account, the last `count` up to the running one (#91). */
+	accountMonths: (count: number, options?: InvokeOptions) => typedError<AccountMonthsRow_Serialize[], CommandError>(__TAURI_INVOKE("account_months", { count }, options)),
+	/**  The statements of an account, the newest first (#91). */
+	accountStatements: (account: number, options?: InvokeOptions) => typedError<StatementRow_Serialize[], CommandError>(__TAURI_INVOKE("account_statements", { account }, options)),
+	/**  The moves between own accounts of a year, by pair (#91). */
+	accountPairs: (year: number, options?: InvokeOptions) => typedError<PairRow_Serialize[], CommandError>(__TAURI_INVOKE("account_pairs", { year }, options)),
 	balanceDays: (from: string, to: string, options?: InvokeOptions) => typedError<BalanceDaysRow, CommandError>(__TAURI_INVOKE("balance_days", { from, to }, options)),
 	/**  The recurring payments, the running first. */
 	listRecurring: (options?: InvokeOptions) => typedError<RecurringRow_Serialize[], CommandError>(__TAURI_INVOKE("list_recurring", undefined, options)),
@@ -275,6 +281,47 @@ export type AccountDays = {
 	id: number,
 	name: string,
 	days: DayCents[],
+};
+
+/**  A month of an account: "agrees", "differs", "missing", "without" or "none". */
+export type AccountMonthRow = AccountMonthRow_Serialize | AccountMonthRow_Deserialize;
+
+/**  A month of an account: "agrees", "differs", "missing", "without" or "none". */
+export type AccountMonthRow_Deserialize = {
+	/**  `YYYY-MM`. */
+	month: string,
+	state: string,
+	closing?: number | null,
+	statement?: number | null,
+	document?: number | null,
+};
+
+/**  A month of an account: "agrees", "differs", "missing", "without" or "none". */
+export type AccountMonthRow_Serialize = {
+	/**  `YYYY-MM`. */
+	month: string,
+	state: string,
+	closing: number | null,
+	statement: number | null,
+	document: number | null,
+};
+
+export type AccountMonthsRow = AccountMonthsRow_Serialize | AccountMonthsRow_Deserialize;
+
+export type AccountMonthsRow_Deserialize = {
+	id: number,
+	name: string,
+	/**  "monatlich", "vierteljährlich", or none without statements. */
+	rhythm?: string | null,
+	months: AccountMonthRow_Deserialize[],
+};
+
+export type AccountMonthsRow_Serialize = {
+	id: number,
+	name: string,
+	/**  "monatlich", "vierteljährlich", or none without statements. */
+	rhythm: string | null,
+	months: AccountMonthRow_Serialize[],
 };
 
 /**  An account as "Konten" shows it. */
@@ -1694,6 +1741,31 @@ export type PaidBy = {
 	incoming: boolean,
 };
 
+/**  The moves between two own accounts in a year. */
+export type PairRow = PairRow_Serialize | PairRow_Deserialize;
+
+/**  The moves between two own accounts in a year. */
+export type PairRow_Deserialize = {
+	from: string,
+	/**  None where the other half is not in the archive. */
+	to?: string | null,
+	count: number,
+	cents: number,
+	text: string,
+	unsure: number,
+};
+
+/**  The moves between two own accounts in a year. */
+export type PairRow_Serialize = {
+	from: string,
+	/**  None where the other half is not in the archive. */
+	to: string | null,
+	count: number,
+	cents: number,
+	text: string,
+	unsure: number,
+};
+
 /**  The invoice of a PayPal receipt, or the PayPal receipt of an invoice. */
 export type PairedDocument = {
 	document: number,
@@ -2173,6 +2245,41 @@ export type StatementRef_Serialize = {
 	document: number,
 	name: string,
 	page: number | null,
+};
+
+/**  A statement with its reckoning, as the table and "Warum … nicht stimmt" show it. */
+export type StatementRow = StatementRow_Serialize | StatementRow_Deserialize;
+
+/**  A statement with its reckoning, as the table and "Warum … nicht stimmt" show it. */
+export type StatementRow_Deserialize = {
+	statement: number,
+	document: number,
+	/**  ISO days. */
+	from: string,
+	to: string,
+	count: number,
+	opening: string,
+	came: string,
+	went: string,
+	computed: string,
+	bank: string,
+	difference?: string | null,
+};
+
+/**  A statement with its reckoning, as the table and "Warum … nicht stimmt" show it. */
+export type StatementRow_Serialize = {
+	statement: number,
+	document: number,
+	/**  ISO days. */
+	from: string,
+	to: string,
+	count: number,
+	opening: string,
+	came: string,
+	went: string,
+	computed: string,
+	bank: string,
+	difference: string | null,
 };
 
 /**  What the four steps of "Auswertungen" show beside the year (#86). */

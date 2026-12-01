@@ -59,6 +59,13 @@ const BLOCKS = {
     L: ["breakdown", "sources"],
     XL: ["breakdown", "sources"],
   },
+  // Four accounts, one differs, one misses a quarter, one is kept without statements (#91).
+  "view=accounts": {
+    S: ["accounts", "statements"],
+    M: ["accounts", "lacking", "statements"],
+    L: ["accounts", "lacking", "statements", "why", "moves"],
+    XL: ["accounts", "lacking", "statements", "why", "moves"],
+  },
   "view=start": {
     S: ["waits", "line", "days"],
     M: ["figures", "waits", "line"],
@@ -72,6 +79,8 @@ const BLOCKS = {
     XL: ["figures", "weeks", "grid", "bridge", "wofuer", "payees", "balance", "salary", "recurring", "notable", "years", "categoryYears", "history"],
   },
 };
+/** The months of a row of an account in Konten at each step (#91). */
+const ACCOUNT_MONTHS = { "view=accounts": { S: 12, M: 24, L: 60, XL: 60 } };
 /** The lanes of the line of time of Start (#89) at the reference size of each step. */
 const LANES = { "view=start": { S: [], M: ["payments", "documents"], L: ["payments", "documents", "spending"], XL: ["payments", "documents", "spending"] } };
 /** The months side by side of "Umsätze" (#87) at the reference size of each step, and the greatest width of their rows. */
@@ -110,7 +119,7 @@ const FITTED = ["view=documents", "view=accounts&bookings=all", "view=review", "
 const WORDS = ["prüfen", "doppelt?", "fehlt", "bestätigt", "stimmt", "vollständig", "gelesen", "läuft", "beendet", "ohne Bank", "gestiegen", "bezahlt", "offen", "überfällig"];
 
 /** Runs in the page: every rule, each finding one sentence. `expected` is the step the size gives, `reference` whether it is the size of a draft. */
-const rulesFor = ({ expected = null, reference = false, blocks = null, columns = null, lanes = null } = {}) => `(() => {
+const rulesFor = ({ expected = null, reference = false, blocks = null, columns = null, lanes = null, months = null } = {}) => `(() => {
   const out = [];
   const W = innerWidth, H = innerHeight;
   const content = document.querySelector("[data-content]");
@@ -144,6 +153,27 @@ const rulesFor = ({ expected = null, reference = false, blocks = null, columns =
         const lines = line.querySelectorAll("[data-axis] > div").length, marks = line.querySelectorAll("[data-mark]").length;
         if (lines !== 3 || marks > 2) out.push("S is not calm: " + lines + " lines and " + marks + " marks, 3 and at most 2 drawn");
       }
+    }
+  }
+  // Konten (#91): no gap at the bottom, the months of each step, one line per account at S.
+  const steppedBox = content && content.querySelector("[data-steps]");
+  if (${reference} && steppedBox) {
+    const box = steppedBox.getBoundingClientRect();
+    const bottom = box.bottom - parseFloat(getComputedStyle(steppedBox).paddingBottom || "0");
+    for (const column of steppedBox.querySelectorAll("[data-column]")) {
+      const gap = Math.round(bottom - column.getBoundingClientRect().bottom);
+      if (gap > 24) out.push("a column ends " + gap + " px above the lower edge, at most 24");
+    }
+  }
+  if (${JSON.stringify(months)} !== null && content) {
+    for (const row of content.querySelectorAll("[data-account]")) {
+      const shown = row.querySelectorAll("[role=group] button").length;
+      if (shown !== ${JSON.stringify(months)}) { out.push("an account shows " + shown + " months, the table of #91 gives ${months}"); break; }
+    }
+  }
+  if (${JSON.stringify(expected)} === "S" && content) {
+    for (const row of content.querySelectorAll("[data-account]")) {
+      if (row.getBoundingClientRect().height > 56) { out.push("an account takes a second line at S: " + Math.round(row.getBoundingClientRect().height) + " px"); break; }
     }
   }
   const stepped = content && content.querySelector("[data-steps]");
@@ -246,10 +276,12 @@ const PLANTS = {
   month: `(() => { const m = document.createElement("div"); m.dataset.month = "2026-03"; const o = document.createElement("div"); o.setAttribute("role", "option"); o.style.width = "${MONTH_ROW_MOST + 100}px"; m.append(o); document.querySelector("[data-content]").append(m); })()`,
   columns: `document.querySelector("[data-content]").append(Object.assign(document.createElement("div"), { dataset: { columns: "2" } }))`,
   overlap: `(() => { const f = document.createElement("figure"); f.dataset.chart = "timeline"; f.dataset.daysBack = "7"; f.dataset.daysAhead = "16"; f.innerHTML = '<div data-lane="payments" style="position:relative;height:40px"><button data-entry style="position:absolute;left:0;width:80px;height:20px"></button><button data-entry style="position:absolute;left:40px;width:80px;height:20px"></button></div><div data-axis></div>'; document.querySelector("[data-content]").append(f); })()`,
+  gap: `(() => { const c = document.querySelector("[data-content]"); const v = document.createElement("div"); v.dataset.steps = ""; v.style.cssText = "height:600px;flex:none;padding-bottom:24px"; const col = document.createElement("div"); col.dataset.column = ""; col.style.height = "200px"; v.append(col); c.prepend(v); })()`,
+  line: `(() => { const r = document.createElement("div"); r.dataset.account = ""; r.style.height = "90px"; document.querySelector("[data-content]").append(r); })()`,
   color: `(() => { const f = document.createElement("figure"); f.dataset.chart = "course"; f.innerHTML = '<span style="display:block;width:20px;height:20px;background:#2a78d6"></span>'; document.querySelector("[data-content]").append(f); })()`,
 };
 /** The size a plant is tried at: the size of the rule it breaks. */
-const PLANT_SIZE = { step: [2560, 1440, "S"], empty: [2560, 1440, "M"], scrolls: [2560, 1440, "M"] };
+const PLANT_SIZE = { step: [2560, 1440, "S"], empty: [2560, 1440, "M"], scrolls: [2560, 1440, "M"], gap: [2560, 1440, "M"], line: [1280, 832, "S"] };
 /** The blocks a plant is held against. */
 const PLANT_BLOCKS = { blocks: [] };
 /** The months a plant is held against. */
@@ -562,7 +594,7 @@ async function main() {
         const [width, height, expected] = PLANT_SIZE[rule] ?? [1440, 900, null];
         await open("mock&view=documents", [width, height], "light");
         await page.send("Runtime.evaluate", { expression: plant });
-        const found = (await page.send("Runtime.evaluate", { expression: rulesFor({ expected, reference: rule === "empty" || rule === "scrolls", blocks: PLANT_BLOCKS[rule] ?? null, columns: PLANT_COLUMNS[rule] ?? null }), returnByValue: true })).result.value ?? ["the rules did not run"];
+        const found = (await page.send("Runtime.evaluate", { expression: rulesFor({ expected, reference: rule === "empty" || rule === "scrolls" || rule === "gap", blocks: PLANT_BLOCKS[rule] ?? null, columns: PLANT_COLUMNS[rule] ?? null }), returnByValue: true })).result.value ?? ["the rules did not run"];
         const ok = found.length > 0;
         console.log(`${ok ? "ok  " : "FAIL"} ${rule}${ok ? `: ${found[0]}` : " was not found"}`);
         if (!ok) findings.push(rule);
@@ -594,7 +626,8 @@ async function main() {
             const blocks = reference ? (BLOCKS[view]?.[expected] ?? null) : null;
             const columns = reference ? (COLUMNS[view]?.[expected] ?? null) : null;
             const lanes = reference ? (LANES[view]?.[expected] ?? null) : null;
-            const found = (await page.send("Runtime.evaluate", { expression: rulesFor({ expected, reference, blocks, columns, lanes }), returnByValue: true })).result.value ?? ["the rules did not run"];
+            const months = reference ? (ACCOUNT_MONTHS[view]?.[expected] ?? null) : null;
+            const found = (await page.send("Runtime.evaluate", { expression: rulesFor({ expected, reference, blocks, columns, lanes, months }), returnByValue: true })).result.value ?? ["the rules did not run"];
             for (const one of found) findings.push(`${view} ${width}×${height} ${theme}: ${one}`);
           }
         }
