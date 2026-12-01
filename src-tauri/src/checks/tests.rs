@@ -488,3 +488,47 @@ fn a_sum_read_by_code_that_adds_up_outweighs_a_model_that_reads_otherwise() {
         "without the sum the model's word still counts: {failing:?}"
     );
 }
+
+#[test]
+fn a_deduction_only_the_model_gives_beside_the_codes_sum_is_not_counted_and_taken_away_once() {
+    let dir = tempfile::tempdir().unwrap();
+    let ready = ready(dir.path());
+    let conn = ready.connection();
+    let payslip = document(conn, 1, Kind::Payslip);
+    for (field, printed, stored) in [
+        ("brutto", "1.500,00", "150000"),
+        ("lohnsteuer", "100,00-", "10000"),
+        ("netto", "1.400,00", "140000"),
+        ("employer", "Muster AG", "Muster AG"),
+        ("period", "03.26", "2026-03"),
+    ] {
+        value(conn, payslip, "code:8", field, printed, stored, true);
+    }
+    // The small model reads the sum of the year's wage tax as a surcharge the slip does not print.
+    value(
+        conn,
+        payslip,
+        "model:klein",
+        "solidaritaetszuschlag",
+        "1.200,00",
+        "120000",
+        true,
+    );
+    assert!(payslip_adds_up_by_code(conn, payslip).unwrap());
+    assert_eq!(
+        failed(&judge(conn, payslip).unwrap()),
+        Vec::<&str>::new(),
+        "the code's sum counts"
+    );
+    conn.execute(
+        "UPDATE documents SET state = 'waiting' WHERE id = ?1",
+        [payslip],
+    )
+    .unwrap();
+    assert_eq!(recheck_payslips_once(conn).unwrap(), 1);
+    let left: i64 = conn
+        .query_row("SELECT count(*) FROM field_values WHERE document_id = ?1 AND field = 'solidaritaetszuschlag'", [payslip], |row| row.get(0))
+        .unwrap();
+    assert_eq!(left, 0, "the guess is taken away");
+    assert_eq!(recheck_payslips_once(conn).unwrap(), 0, "once");
+}

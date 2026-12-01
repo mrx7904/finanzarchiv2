@@ -311,6 +311,93 @@ pub const DEDUCTIONS: &[&str] = &[
     "pflegeversicherung",
 ];
 
+/// The deductions a payslip's sum takes: where its Brutto and Netto come from the code, only the
+/// deductions the code read too, never one the model guessed beside them (#109: a small model gave
+/// the sum of the year's wage tax as a solidarity surcharge the slip does not print).
+pub fn deductions_of(chosen: &BTreeMap<String, Seen>) -> Vec<Cents> {
+    let by_code = |field: &str| {
+        chosen
+            .get(field)
+            .is_some_and(|seen| matches!(seen.family, "code" | "owner"))
+    };
+    let code_only = by_code("brutto") && by_code("netto");
+    DEDUCTIONS
+        .iter()
+        .filter(|field| !code_only || by_code(field))
+        .filter_map(|field| cents(chosen, field))
+        .collect()
+}
+
+/// Whether a payslip's values read by code add up: Brutto less the code's deductions is its Netto (#109).
+/// Then the model is not asked for it: the sum is the second reader (the owner's word of #85).
+pub fn payslip_adds_up_by_code(conn: &Connection, document: i64) -> rusqlite::Result<bool> {
+    let values = values(conn, document)?;
+    let by_code: BTreeMap<String, Seen> = values
+        .iter()
+        .filter_map(|(field, seen)| {
+            seen.iter()
+                .find(|seen| matches!(seen.family, "code" | "owner"))
+                .map(|seen| (field.clone(), seen.clone()))
+        })
+        .collect();
+    Ok(
+        match (cents(&by_code, "brutto"), cents(&by_code, "netto")) {
+            (Some(brutto), Some(netto)) => {
+                payslip_sum(brutto, &deductions_of(&by_code), netto).passed
+            }
+            _ => false,
+        },
+    )
+}
+
+/// Once: the payslips that wait are checked again with the sum of #109, and a deduction only the
+/// model gave beside a sum the code's values make is taken away. A slip the owner holds stays.
+/// Returns how many were opened again.
+pub fn recheck_payslips_once(conn: &Connection) -> rusqlite::Result<usize> {
+    const DONE: &str = "checks.payslips_by_code";
+    let done: Option<String> = conn
+        .query_row("SELECT value FROM settings WHERE key = ?1", [DONE], |row| {
+            row.get(0)
+        })
+        .optional()?;
+    if done.is_some() {
+        return Ok(0);
+    }
+    let payslips: Vec<i64> = conn
+        .prepare("SELECT id FROM documents WHERE kind = 'payslip'")?
+        .query_map([], |row| row.get(0))?
+        .collect::<rusqlite::Result<_>>()?;
+    let mut opened = 0;
+    for document in payslips {
+        if !payslip_adds_up_by_code(conn, document)? {
+            continue;
+        }
+        for field in DEDUCTIONS {
+            let by_code: bool = conn.query_row(
+                "SELECT EXISTS (SELECT 1 FROM field_values WHERE document_id = ?1 AND field = ?2 AND (reader LIKE 'code:%' OR reader = 'owner'))",
+                params![document, field],
+                |row| row.get(0),
+            )?;
+            if !by_code {
+                conn.execute(
+                    "DELETE FROM field_values WHERE document_id = ?1 AND field = ?2 AND reader LIKE 'model:%'",
+                    params![document, field],
+                )?;
+            }
+        }
+        opened += conn.execute(
+            "UPDATE documents SET state = 'open' WHERE id = ?1 AND state = 'waiting'
+             AND NOT EXISTS (SELECT 1 FROM field_values v WHERE v.document_id = ?1 AND v.reader = 'owner' AND v.field = 'hold' AND v.value = '1')",
+            [document],
+        )?;
+    }
+    conn.execute(
+        "INSERT INTO settings (key, value) VALUES (?1, '1') ON CONFLICT (key) DO UPDATE SET value = excluded.value",
+        [DONE],
+    )?;
+    Ok(opened)
+}
+
 /// The Brutto minus every deduction is the Netto to the cent.
 pub fn payslip_sum(brutto: Cents, deductions: &[Cents], netto: Cents) -> Outcome {
     let total = deductions
@@ -479,19 +566,16 @@ pub fn judge(conn: &Connection, document: i64) -> rusqlite::Result<Verdict> {
                     if let (Some(brutto), Some(netto)) =
                         (cents(&chosen, "brutto"), cents(&chosen, "netto"))
                     {
-                        let deductions: Vec<Cents> = DEDUCTIONS
-                            .iter()
-                            .filter_map(|field| cents(&chosen, field))
-                            .collect();
-                        let sum = payslip_sum(brutto, &deductions, netto);
+                        let sum = payslip_sum(brutto, &deductions_of(&chosen), netto);
                         // The owner's word (#85): Brutto less every deduction to the cent, each read
                         // from its line by the code, proves the code's Brutto and Netto. A model that
                         // reads them otherwise is wrong, and the slip needs no second reader.
-                        let by_code = ["brutto", "netto"]
-                            .iter()
-                            .chain(DEDUCTIONS)
-                            .filter_map(|field| chosen.get(*field))
-                            .all(|seen| seen.on_a_line && matches!(seen.family, "code" | "owner"));
+                        // The deductions of the sum are the code's alone when these two are (#109).
+                        let by_code = ["brutto", "netto"].iter().all(|field| {
+                            chosen.get(*field).is_some_and(|seen| {
+                                seen.on_a_line && matches!(seen.family, "code" | "owner")
+                            })
+                        });
                         if sum.passed && by_code {
                             for outcome in outcomes.iter_mut().filter(|outcome| {
                                 outcome.check == AGREE

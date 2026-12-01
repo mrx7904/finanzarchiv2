@@ -102,6 +102,8 @@ The reader since (`READERS_VERSION` 7): a slip of at least four lines of wage ty
 
 Measured with the reader on the copy: 38 of 39 add up to the cent with month, payout and refund; the one that does not is the yearly certificate, no payslip. Tests with invented slips of both layouts in `readers::payslip::tests`, the rule of the sum in `checks::tests`.
 
+**#109, 2026-12-01:** where Brutto and Netto come from the code, the sum takes only the deductions the code read, and a payslip whose code values add up is not given to the model at all; once at start the waiting payslips are checked again and a deduction only the model gave beside such a sum is taken away. Why: after the first start with #85 the small model gave the sum of the year's wage tax as a solidarity surcharge, and 23 of 38 waited; on the copy all 38 then pass.
+
 ## The local model reads what code cannot (#14)
 
 - After the stage `read`, the fields of the kind that no reader found (the owner's values count as found) go to the local model (`readers::model`), and since #16 the decisive values too, so two independent readers exist (`decision-checks.md`). A kind without fields (a statement, other, unknown) is never given to it. Which model reads and why stands in `decision-model.md`.

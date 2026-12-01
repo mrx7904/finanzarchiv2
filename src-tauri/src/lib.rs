@@ -186,6 +186,9 @@ pub fn run() -> ExitCode {
                     {
                         log::problem("Die Kontoauszüge ließen sich nicht neu prüfen");
                     }
+                    if checks::recheck_payslips_once(ready.connection()).is_err() {
+                        log::problem("Die Gehaltsabrechnungen ließen sich nicht neu prüfen");
+                    }
                     let root = documents::archive_root(ready.path());
                     if checks::requeue_unchecked(ready.connection(), &root, jiff::Timestamp::now())
                         .is_err()
