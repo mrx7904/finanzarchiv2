@@ -256,13 +256,9 @@ pub fn tax_year(
 }
 
 fn kind_label(kind: &str) -> &'static str {
-    match kind {
-        "invoice" => "Rechnung",
-        "payslip" => "Gehaltsabrechnung",
-        "receipt" => "Zahlungsbeleg",
-        "statement" => "Kontoauszug",
-        "other" => "Sonstiges",
-        _ => "Art offen",
+    match crate::kinds::Kind::from_code(kind) {
+        crate::kinds::Kind::Unknown => "Art offen",
+        known => known.label(),
     }
 }
 

@@ -13,7 +13,7 @@ Found on the Mac on 2026-11-28. After the app had ended, the archive of the Mac 
 - [x] Einstellungen › Archiv says in one line what the archive consists of: the file, the folder of the originals and the folder of the snapshots.
 - [x] A worker that could not write rests before it tries again. A test with a database that refuses every write counts at most one attempt per rest.
 - [x] A panic while the lock of the archive is held does not end the commands: a test makes a worker panic under the lock and expects the next command to answer. It is logged as #70 asks.
-- [ ] The process kill test of #05 still passes: every file once.
+- [x] The process kill test of #05 still passes: every file once. `intake::tests::the_process_killed_at_random_moments_loses_nothing` runs in every `node scripts/check.mjs` and passed on the Mac on 2026-12-01 in each of the runs of #83 (5 of 5) and after.
 
 ## Evidence
 

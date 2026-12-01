@@ -370,9 +370,12 @@ fn asked(conn: &rusqlite::Connection, root: &std::path::Path, id: i64) -> rusqli
         .prepare("SELECT DISTINCT field FROM field_values WHERE document_id = ?1 AND reader NOT LIKE 'model:%' AND reader NOT LIKE 'image:%'")?
         .query_map([id], |row| row.get(0))?
         .collect::<rusqlite::Result<_>>()?;
+    // A payslip whose code values add up needs no model: the sum is its second reader (#109).
+    let proved = kind == kinds::Kind::Payslip && crate::checks::payslip_adds_up_by_code(conn, id)?;
     let fields: Vec<readers::model::Field> = readers::model::fields_of(kind)
         .iter()
         .copied()
+        .filter(|_| !proved)
         // The decisive values are asked even when code found them: two independent readers (#16).
         .filter(|(name, _, _)| {
             !found.iter().any(|f| f == name) || readers::image::decisive(kind).contains(name)

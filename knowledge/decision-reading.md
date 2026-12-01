@@ -15,6 +15,10 @@
 - Generated corpus, `npm run measure -- --reader kind`: 25 of 25 invoices, 12 of 12 payslips, 6 of 6 statements, and the 5 scans `unknown` as they should be (`measurements/synthetic-kind.json`).
 - The owner's 132 documents (a copy of the archive, `--archive`, counts only): 110 statements, 18 invoices, 1 receipt, 2 other, 1 unknown (the scan). All 110 statements carry "Kontoauszug" in their file name and "Alter Kontostand" and "Neuer Kontostand" in their text. Of the 22 others, every document whose name says "Rechnung" is an invoice. One file named as a "Beleg" is `other`, to be looked at with the readers of #11.
 
+### Papers without money (#99, 2026-12-01)
+
+On the owner's word four kinds beside the five: `payroll` (a certificate of the wage tax, a notice to the social insurance), `delivery` (a delivery note, a confirmation of an order or of its shipping), `notice` (a notice of an office) and `contract` (a contract, a policy, a letter of an insurance or a health fund). A payroll paper is known by its title before any other kind, since it carries the words of a payslip; a delivery paper by its title when it carries fewer than two signals of an invoice; a notice and a contract by two signals like the others. A transfer the bank confirms ("Überweisungsinformationen") is a receipt. A paper of the four kinds is filed by its kind alone (`Kind::paper`): there is no value of money to check. Forms that print only their values carry no title and ask once.
+
 ## Values with their source, the code reader of invoices (#11)
 
 - A value is a row of `field_values` (migration 0006): document, field, the value as printed, the normalized value (whole cents, an ISO date, a percent, text), the reader, the page and the box of its line, the time. The reader is never empty, the table refuses it. Checks get `field_checks`. The values of the owner are rows with the reader `owner` and are never replaced by a reader.
@@ -26,6 +30,21 @@
 
 - Generated corpus, `npm run measure -- --reader code`: every field of the 25 invoices with text right, 25 of 25 each (`measurements/synthetic-code.json`). Statements are 0 until stage 3, payslips see #13.
 - The owner's 18 invoices, counts of fields found (not checked against a truth, the owner has confirmed none yet): sender 18, gross 15, invoice number 11, VAT 10, invoice date 8, IBAN 6, net 4, VAT rate 2, due date 1. The labels were widened after a count of the words beside dates and amounts in these invoices: "Rechnung vom" before most dates, "Zahlbetrag", "Gesamtpreis", "Gesamtsumme" and "Offener Betrag" beside the gross, and "Geburtsdatum" on 9 dental invoices, which is why "Datum" counts only at the start of a word. What code does not find is read by the model in #14.
+
+### The sender of a marketplace invoice and its item (#103, 2026-12-01)
+
+Found on the owner's archive: the invoices of an online marketplace begin with their title and a box "Zahlungsreferenznummer <code>", and the reader took that box for the sender. The rules since (`READERS_VERSION` 8):
+
+- **A label with a code is never a sender**: a line whose first word with a digit follows at most three words, one of them ending in "nummer", "nr", "-id", "referenz", "kennung" or "number", or being "ID", "No", "IBAN" or "BIC" ("Zahlungsreferenznummer 1ABC…", "Kundennummer: 4711", "USt-IDNr. LU…"), is skipped (`parse::labelled_code`). The rule is in `readers::head_line`, so the employer of a payslip is never a "Personalnummer" either.
+- **"Verkauft von <name>" names the sender**, before any other line, and an address block "Verkauft von" names it in its next line. On a marketplace invoice the seller is the sender, whether a seller on the marketplace or the marketplace itself: the seller sold, its name stands beside the products, and it is who the owner would look for. The marketplace that only declares the tax ("Umsatzsteuer erklärt durch <name>") is the sender only when no seller is named. This rule rests on the words, not on a brand: any shop that prints "Verkauft von" or "Sold by" is read so.
+- **The first item of the table** (a head with "Beschreibung", "Bezeichnung" or "Artikel" and a column of quantity or price) is the field `item`, cut before its amounts and at the first "," or "|", without the number of its position and its quantity, at most 40 characters at a word. A line of shipping or a sum below the head is no item. The item is the topic of the name (`decision-names.md`), and the window shows it as "Posten".
+- **The model's invoice number needs a digit** (`model::Form::Number`), as the code's always did, so a copied label "Rechnungsnummer" is a finding and no number.
+
+Measured on the generated corpus, `npm run measure -- --reader code`, before and after: every field of the 25 invoices 25 of 25 and of the 12 payslips 12 of 12, unchanged.
+
+### The name of a sender as read (#110, 2026-12-01)
+
+The head line a sender or an employer is read from carries contact data, an address, a page or a personnel number beside the name, and a text layer may space its letters apart. Since `READERS_VERSION` 9 every reader stores the name cleaned by `readers::name::clean` (the model and the page image through `model::Form::Name`), and `readers::head_line` passes over a salutation and the recipient below it, a title, a label of the owner and an address line. The rules and why stand in `decision-names.md`, "A sender is named as a person would".
 
 ## E-invoices from their XML (#12)
 
@@ -56,6 +75,39 @@
 - Generated corpus, `npm run measure -- --reader code`: every field of the 12 payslips right, 12 of 12 each, and the 25 invoices still 25 of 25 each (`measurements/synthetic-code.json`).
 - The owner's archive (a copy of the database, `--archive`, counts only): no payslip among the 132 documents, so there is nothing to count yet. The counts of the 18 invoices are unchanged by the rule on rates (sender 18, gross 15, number 11, VAT 10, date 8, IBAN 6, net 4, rate 2, due date 1).
 
+### The payslips of #85 that carry the supposed faults, before any change
+
+Measured on 2026-12-01 on the Mac, before the reader changes, on 9 invented payslips in five layouts that carry the faults #85 supposes (`cargo run --example corpus -- --payslip-faults --out fixtures/payslip-faults`, apart from the corpus so its measurements stay): a table with the rate, the month and the sum of the year in one line (2), the label and its amount in two lines (2), a deduction after the Netto (2), the first payslip of July and its correction (2), a payment once a year in December (1). `measure --corpus fixtures/payslip-faults --out measurements/payslip-faults`:
+
+| Field | By code | In the text layer |
+|---|---|---|
+| employer | 9 of 9 | 9 of 9 |
+| period | 8 of 9 | 9 of 9 |
+| brutto, each deduction | 6 of 9 | 9 of 9 |
+| netto | 4 of 9 | 9 of 9 |
+| amount paid out (no field of the reader yet) | 0 of 2 | 2 of 2 |
+| payment once a year (no field yet) | 0 of 1 | 1 of 1 |
+
+Every value stands in the text; the reader by code misses them. These are invented layouts, not the owner's payslips, so they decide nothing yet: #85 collects the owner's faults first and measures on them before the reader changes.
+
+### The owner's payslips (#85), 2026-12-01
+
+The owner's archive held 40 payslips of one employer in two layouts; all 26 the archive took as payslips waited in "Prüfen", 14 more were taken for other documents. Collected on a read-only copy of the archive, counts only:
+
+- **A layout by wage types** (from the second year on): each line a label cut after 17 letters, six figures of the wage type glued to it or after a space, then the amounts of the month and of the year, a deduction marked by a minus after it ("28,16-"), a rate before it, the employer's share after "Arbg.", sums marked "*". The month stands in the head as "MM.YY/1". The reader took the estimate of the Netto ("Netto-Hochr.") for the Netto, the sum of the year for the Brutto, and found no month; the model of 8 GB took the month of entry for the month.
+- **A table with a column "Jahreswerte"** (the first year): the reader took the last amount of a line, the sum of the year, and the additional contribution to the health insurance was no field.
+- **After the Netto** stand a saving deducted, a refund of costs of training and an earlier month settled: the payout differs from the Netto in 37 of 40.
+- **A settlement of the year's wage tax** gives back a part, printed without a minus.
+- **Two certificates** carried the words of a payslip: the yearly certificate of the wage tax and a notice to the social insurance.
+
+Decided with the owner on the same day: **a sum read by code that adds up files a payslip** ("Rechnung reicht"): Brutto less every deduction to the cent, each from its line by the code, proves the code's Brutto and Netto, and a model that reads them otherwise is wrong (`checks`, the outcome of `check:agree` is passed with the reason). **The payout is a field of its own** (`auszahlung`), and so is a **refund after the Netto** (`erstattung`), the owner's word: "nimm die Erstattung für Studium bzw. Fortbildung extra auf". The Netto is the legal Netto; a slip that prints only its payout gives it as both.
+
+The reader since (`READERS_VERSION` 7): a slip of at least four lines of wage types with a Netto is read by its wage types — the month amount of a deduction is the first with a minus, a settlement of the year without a minus is given back (`lohnsteuer_ausgleich`, `kirchensteuer_ausgleich`, `solidaritaetszuschlag_ausgleich`, negative deductions), Brutto, Netto and payout are the amounts marked "*", lines with "davon" belong to the line above, the month comes from "MM.YY/1" in the head. A slip with a column of the year takes the first amount of a line; the additional contribution is `zusatzbeitrag`. A line of a base ("…brutto") is no deduction wherever the word stands. The kind knows "Überweisungsbetra…", "Gesamt - Brutto" and "Entgeltbescheinigung"; the two certificates are other documents. At the next start every document is read again, a payslip and a document taken for another find their kind anew unless the owner chose it, and what waited is checked again.
+
+Measured with the reader on the copy: 38 of 39 add up to the cent with month, payout and refund; the one that does not is the yearly certificate, no payslip. Tests with invented slips of both layouts in `readers::payslip::tests`, the rule of the sum in `checks::tests`.
+
+**#109, 2026-12-01:** where Brutto and Netto come from the code, the sum takes only the deductions the code read, and a payslip whose code values add up is not given to the model at all; once at start the waiting payslips are checked again and a deduction only the model gave beside such a sum is taken away. Why: after the first start with #85 the small model gave the sum of the year's wage tax as a solidarity surcharge, and 23 of 38 waited; on the copy all 38 then pass.
+
 ## The local model reads what code cannot (#14)
 
 - After the stage `read`, the fields of the kind that no reader found (the owner's values count as found) go to the local model (`readers::model`), and since #16 the decisive values too, so two independent readers exist (`decision-checks.md`). A kind without fields (a statement, other, unknown) is never given to it. Which model reads and why stands in `decision-model.md`.
@@ -64,6 +116,10 @@
 - Without an answer (Ollama not running, the model not installed, or no answer within 180 seconds) the job waits in the stage `model` with the German reason, which "Eingang" shows. The workers leave such jobs for 30 seconds and then ask again, so the job goes on by itself once Ollama answers. A waiting job does not hold back the snapshot after a large import. An answer that is no JSON is a finding, the document goes on without the model's values.
 - A model stays loaded one minute after its last document (`keep_alive` `1m`), so the GPU is soon free for a game.
 - Documents read again at start by a newer `READERS_VERSION` are read by code only. The model reads in the intake.
+
+### What a small model copies (#100, 2026-12-01)
+
+The small model of a computer with 8 GB copies values loosely: an amount with a space around its comma ("112 ,98 €") is read with the space left out, a date with a short month ("15/ Mrz 2026", "3. Sept. 2026") is read. The printed form stays as the model copied it, and it must still stand in the line it named. A net and a tax given as the same amount of the same line are both dropped with a finding: no invoice has a tax equal to its net.
 
 ## Reading the page as an image (#15)
 

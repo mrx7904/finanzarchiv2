@@ -26,6 +26,7 @@ import {
   type SearchEntry,
   type WindowSystem,
 } from "../ui";
+import { ChartPieces } from "./Charts";
 import { EvaluationVariants } from "./Evaluations";
 import { JoinedVariants } from "./Joined";
 import { Pieces } from "./Pieces";
@@ -53,6 +54,7 @@ const views: { id: string; label: string; icon: IconName; count?: number }[][] =
   ],
   [
     { id: "bausteine", label: "Bausteine", icon: "more" },
+    { id: "diagramme", label: "Diagramme", icon: "scale" },
     { id: "auswertungen", label: "Auswertungen", icon: "scale" },
     { id: "zusammenhang", label: "Zusammenhang", icon: "document" },
   ],
@@ -164,7 +166,7 @@ export function Showcase() {
           </div>
         }
       >
-          {view === "bausteine" ? <Pieces /> : view === "auswertungen" ? <EvaluationVariants /> : view === "zusammenhang" ? <JoinedVariants /> : <>
+          {view === "bausteine" ? <Pieces /> : view === "diagramme" ? <ChartPieces /> : view === "auswertungen" ? <EvaluationVariants /> : view === "zusammenhang" ? <JoinedVariants /> : <>
           <p className="px-6 pt-4 pb-4 text-fg-muted">Alles, was im Archiv liegt. Wähle ein Dokument, um seine Angaben zu prüfen.</p>
           <div className="grid min-h-0 flex-1 grid-cols-[minmax(320px,400px)_minmax(0,1fr)_minmax(280px,340px)] gap-4 px-6 pb-6">
             <section aria-label="Liste" className="flex min-h-0 flex-col rounded-panel bg-surface shadow-panel">

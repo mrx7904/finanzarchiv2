@@ -129,7 +129,7 @@ impl Recurring {
     }
 }
 
-const MONTHS: [&str; 12] = [
+pub const MONTHS: [&str; 12] = [
     "Januar",
     "Februar",
     "März",

@@ -6,7 +6,7 @@ import type { ReviewAt } from "./review/Review";
 import type { SettingsPageId } from "./settings/Settings";
 
 /** A filter a jump from a figure sets on Umsätze (#38): a period, a category, and the words of its mark. */
-export type BookingJump = { from?: string; to?: string; category?: number; label: string; direction?: "in" | "out" | "moves"; withoutCategory?: boolean; /** A party, 0 for "Ohne Partei" (#65). */ party?: number; /** Exactly these bookings, such as those of a savings hint (#65). */ bookings?: number[] };
+export type BookingJump = { from?: string; to?: string; category?: number; label: string; direction?: "in" | "out" | "moves"; withoutCategory?: boolean; /** A party, 0 for "Ohne Partei" (#65). */ party?: number; /** Exactly these bookings, such as those of a savings hint (#65). */ bookings?: number[]; /** Every category but these, as "Übrige" of a chart sums them (#86). */ exceptCategories?: number[] };
 
 /** The pages under Auswertungen (#65). */
 export type EvaluationsPage = "gehalt" | "spartipps";
@@ -103,7 +103,7 @@ export function navFromUrl(nav: Nav, search: string): Nav {
   const view = params.get("view");
   if (view !== "documents" && view !== "review" && view !== "accounts" && view !== "settings" && view !== "evaluations" && view !== "start" && view !== "taxes" && view !== "chat") return nav;
   const places = { ...nav.places };
-  if (view === "documents") places.documents = { focus: null, orders: params.has("orders") };
+  if (view === "documents") places.documents = { focus: params.has("focus") ? Number(params.get("focus")) : null, orders: params.has("orders") };
   if (view === "accounts") {
     const bookings = params.get("bookings");
     places.accounts = { bookingsOf: bookings === null ? undefined : bookings === "all" ? null : { id: Number(bookings), name: "Konto" }, text: "", recurring: params.has("recurring") };

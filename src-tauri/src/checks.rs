@@ -79,7 +79,7 @@ fn family(reader: &str) -> Option<&'static str> {
     FAMILIES.into_iter().find(|family| *family == name)
 }
 
-fn label(field: &str) -> &'static str {
+pub fn label(field: &str) -> &'static str {
     match field {
         "gross" => "Bruttobetrag",
         "net" => "Nettobetrag",
@@ -87,6 +87,8 @@ fn label(field: &str) -> &'static str {
         "vat_rate" => "Steuersatz",
         "brutto" => "Brutto",
         "netto" => "Netto",
+        "auszahlung" => "Auszahlung",
+        "erstattung" => "Erstattung",
         "sender" => "Absender",
         "invoice_number" => "Rechnungsnummer",
         "employer" => "Arbeitgeber",
@@ -249,6 +251,36 @@ fn decisive_checks(field: &'static str, seen: Option<&Vec<Seen>>) -> Vec<Outcome
 /// Net plus VAT is the gross to the cent, and the VAT fits the rate within a cent. A net equal to
 /// the gross without any VAT is a document that shows no tax, such as a receipt of a payment, and
 /// adds up as well (#31: the model gives such a net where only the gross is printed).
+/// The labels of a gross no other figure of an invoice carries (#113).
+const STRONG_GROSS: &[&str] = &[
+    "rechnungsbetrag",
+    "zahlbetrag",
+    "gesamtbetrag",
+    "gesamtsumme",
+    "bruttobetrag",
+    "endbetrag",
+    "zu zahlender betrag",
+];
+
+/// Whether the code read a document's gross from a line a strong label names (#113): then that
+/// line is its proof when the model gave no gross at all.
+fn gross_by_strong_label(conn: &Connection, document: i64) -> rusqlite::Result<bool> {
+    let line: Option<String> = conn
+        .query_row(
+            "SELECT l.text FROM field_values v JOIN page_lines l ON l.document_id = v.document_id AND l.page = v.page
+             WHERE v.document_id = ?1 AND v.field = 'gross' AND v.reader LIKE 'code:%' AND abs(l.top - v.top) < 0.5 LIMIT 1",
+            [document],
+            |row| row.get(0),
+        )
+        .optional()?;
+    Ok(line.is_some_and(|text| {
+        let lower = text.to_lowercase();
+        STRONG_GROSS
+            .iter()
+            .any(|label| crate::readers::parse::has_label(&lower, label))
+    }))
+}
+
 pub fn invoice_sum(
     net: Option<Cents>,
     vat: Option<Cents>,
@@ -265,6 +297,25 @@ pub fn invoice_sum(
             true,
             "Keine Steuer ausgewiesen, Netto und Brutto sind gleich.".into(),
         ),
+        // A document that shows no tax: a rate of a table of rates beside it is no tax (#113).
+        (Some(net), Some(vat)) if vat == Cents::ZERO && net == gross => outcome(
+            true,
+            "Keine Steuer berechnet, Netto und Brutto sind gleich.".into(),
+        ),
+        // The tax with its rate makes the gross, the net was not read (#113).
+        (None, Some(vat))
+            if rate.is_some_and(|rate| {
+                let expected = (i128::from(gross.value()) * i128::from(rate)
+                    + i128::from(100 + rate) / 2)
+                    .div_euclid(i128::from(100 + rate));
+                (expected - i128::from(vat.value())).abs() <= 1
+            }) =>
+        {
+            outcome(
+                true,
+                format!("Die Steuer {vat} ist im Bruttobetrag {gross} enthalten."),
+            )
+        }
         (Some(net), Some(vat)) => {
             if net.checked_add(vat) != Some(gross) {
                 return outcome(
@@ -294,15 +345,107 @@ pub fn invoice_sum(
 }
 
 /// The deductions of a payslip that come off the Brutto.
+/// A deduction given back, as a settlement of the year's wage tax, is a negative deduction (#85).
 pub const DEDUCTIONS: &[&str] = &[
     "lohnsteuer",
+    "lohnsteuer_ausgleich",
     "solidaritaetszuschlag",
+    "solidaritaetszuschlag_ausgleich",
     "kirchensteuer",
+    "kirchensteuer_ausgleich",
     "krankenversicherung",
+    "zusatzbeitrag",
     "rentenversicherung",
     "arbeitslosenversicherung",
     "pflegeversicherung",
 ];
+
+/// The deductions a payslip's sum takes: where its Brutto and Netto come from the code, only the
+/// deductions the code read too, never one the model guessed beside them (#109: a small model gave
+/// the sum of the year's wage tax as a solidarity surcharge the slip does not print).
+pub fn deductions_of(chosen: &BTreeMap<String, Seen>) -> Vec<Cents> {
+    let by_code = |field: &str| {
+        chosen
+            .get(field)
+            .is_some_and(|seen| matches!(seen.family, "code" | "owner"))
+    };
+    let code_only = by_code("brutto") && by_code("netto");
+    DEDUCTIONS
+        .iter()
+        .filter(|field| !code_only || by_code(field))
+        .filter_map(|field| cents(chosen, field))
+        .collect()
+}
+
+/// Whether a payslip's values read by code add up: Brutto less the code's deductions is its Netto (#109).
+/// Then the model is not asked for it: the sum is the second reader (the owner's word of #85).
+pub fn payslip_adds_up_by_code(conn: &Connection, document: i64) -> rusqlite::Result<bool> {
+    let values = values(conn, document)?;
+    let by_code: BTreeMap<String, Seen> = values
+        .iter()
+        .filter_map(|(field, seen)| {
+            seen.iter()
+                .find(|seen| matches!(seen.family, "code" | "owner"))
+                .map(|seen| (field.clone(), seen.clone()))
+        })
+        .collect();
+    Ok(
+        match (cents(&by_code, "brutto"), cents(&by_code, "netto")) {
+            (Some(brutto), Some(netto)) => {
+                payslip_sum(brutto, &deductions_of(&by_code), netto).passed
+            }
+            _ => false,
+        },
+    )
+}
+
+/// Once: the payslips that wait are checked again with the sum of #109, and a deduction only the
+/// model gave beside a sum the code's values make is taken away. A slip the owner holds stays.
+/// Returns how many were opened again.
+pub fn recheck_payslips_once(conn: &Connection) -> rusqlite::Result<usize> {
+    const DONE: &str = "checks.payslips_by_code";
+    let done: Option<String> = conn
+        .query_row("SELECT value FROM settings WHERE key = ?1", [DONE], |row| {
+            row.get(0)
+        })
+        .optional()?;
+    if done.is_some() {
+        return Ok(0);
+    }
+    let payslips: Vec<i64> = conn
+        .prepare("SELECT id FROM documents WHERE kind = 'payslip'")?
+        .query_map([], |row| row.get(0))?
+        .collect::<rusqlite::Result<_>>()?;
+    let mut opened = 0;
+    for document in payslips {
+        if !payslip_adds_up_by_code(conn, document)? {
+            continue;
+        }
+        for field in DEDUCTIONS {
+            let by_code: bool = conn.query_row(
+                "SELECT EXISTS (SELECT 1 FROM field_values WHERE document_id = ?1 AND field = ?2 AND (reader LIKE 'code:%' OR reader = 'owner'))",
+                params![document, field],
+                |row| row.get(0),
+            )?;
+            if !by_code {
+                conn.execute(
+                    "DELETE FROM field_values WHERE document_id = ?1 AND field = ?2 AND reader LIKE 'model:%'",
+                    params![document, field],
+                )?;
+            }
+        }
+        opened += conn.execute(
+            "UPDATE documents SET state = 'open' WHERE id = ?1 AND state = 'waiting'
+             AND NOT EXISTS (SELECT 1 FROM field_values v WHERE v.document_id = ?1 AND v.reader = 'owner' AND v.field = 'hold' AND v.value = '1')",
+            [document],
+        )?;
+    }
+    conn.execute(
+        "INSERT INTO settings (key, value) VALUES (?1, '1') ON CONFLICT (key) DO UPDATE SET value = excluded.value",
+        [DONE],
+    )?;
+    Ok(opened)
+}
 
 /// The Brutto minus every deduction is the Netto to the cent.
 pub fn payslip_sum(brutto: Cents, deductions: &[Cents], netto: Cents) -> Outcome {
@@ -467,16 +610,51 @@ pub fn judge(conn: &Connection, document: i64) -> rusqlite::Result<Verdict> {
             for field in decisive(kind) {
                 outcomes.extend(decisive_checks(field, values.get(*field)));
             }
+            // A gross the code read from a line only a gross is named by, and that no model read at
+            // all, stands on its own line (#113): the small model of a small computer often finds none.
+            let only_code = values.get("gross").is_some_and(|seen| {
+                seen.iter().all(|one| one.family == "code") && !seen.is_empty()
+            });
+            if kind != Kind::Payslip && only_code && gross_by_strong_label(conn, document)? {
+                for outcome in outcomes.iter_mut().filter(|outcome| {
+                    outcome.check == AGREE && !outcome.passed && outcome.field == Some("gross")
+                }) {
+                    outcome.passed = true;
+                    outcome.detail = format!(
+                        "{} Er steht in einer Zeile, die nur ein Bruttobetrag so nennt.",
+                        outcome.detail
+                    );
+                }
+            }
             match kind {
                 Kind::Payslip => {
                     if let (Some(brutto), Some(netto)) =
                         (cents(&chosen, "brutto"), cents(&chosen, "netto"))
                     {
-                        let deductions: Vec<Cents> = DEDUCTIONS
-                            .iter()
-                            .filter_map(|field| cents(&chosen, field))
-                            .collect();
-                        outcomes.push(payslip_sum(brutto, &deductions, netto));
+                        let sum = payslip_sum(brutto, &deductions_of(&chosen), netto);
+                        // The owner's word (#85): Brutto less every deduction to the cent, each read
+                        // from its line by the code, proves the code's Brutto and Netto. A model that
+                        // reads them otherwise is wrong, and the slip needs no second reader.
+                        // The deductions of the sum are the code's alone when these two are (#109).
+                        let by_code = ["brutto", "netto"].iter().all(|field| {
+                            chosen.get(*field).is_some_and(|seen| {
+                                seen.on_a_line && matches!(seen.family, "code" | "owner")
+                            })
+                        });
+                        if sum.passed && by_code {
+                            for outcome in outcomes.iter_mut().filter(|outcome| {
+                                outcome.check == AGREE
+                                    && !outcome.passed
+                                    && matches!(outcome.field, Some("brutto" | "netto"))
+                            }) {
+                                outcome.passed = true;
+                                outcome.detail = format!(
+                                    "{} Brutto minus Abzüge ergibt das Netto, das bestätigt den Code.",
+                                    outcome.detail
+                                );
+                            }
+                        }
+                        outcomes.push(sum);
                     }
                 }
                 _ => {
@@ -500,6 +678,15 @@ pub fn judge(conn: &Connection, document: i64) -> rusqlite::Result<Verdict> {
                 },
                 None => Outcome::of(DUPLICATE, None, false, "Ohne Absender, Nummer oder Datum lässt sich ein Doppel nicht ausschließen.".into()),
             });
+        }
+        // A paper without values of money is kept by its kind alone (#99).
+        Kind::Payroll | Kind::Delivery | Kind::Notice | Kind::Contract => {
+            outcomes.push(Outcome::of(
+                KIND,
+                None,
+                true,
+                format!("Das Dokument ist ein Papier der Art „{}“.", kind.label()),
+            ));
         }
         Kind::Other | Kind::Unknown => {
             outcomes.push(Outcome::of(

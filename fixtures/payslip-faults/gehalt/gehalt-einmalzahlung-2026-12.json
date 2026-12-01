@@ -1,0 +1,22 @@
+{
+  "cents": {
+    "brutto": 618391,
+    "netto": 387064
+  },
+  "fields": {
+    "arbeitslosenversicherung": "80,39",
+    "brutto": "6.183,91",
+    "einmalzahlung": "2.061,30",
+    "employer": "Beispiel Arbeitgeber GmbH",
+    "kirchensteuer": "74,70",
+    "krankenversicherung": "538,00",
+    "lohnsteuer": "933,77",
+    "netto": "3.870,64",
+    "period": "Dezember 2026",
+    "pflegeversicherung": "111,31",
+    "rentenversicherung": "575,10"
+  },
+  "kind": "payslip",
+  "layout": "einmalzahlung",
+  "text_layer": true
+}

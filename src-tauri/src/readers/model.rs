@@ -4,7 +4,7 @@
 
 use serde_json::{Value as Json, json};
 
-use super::parse::{first_date, iban_is_valid, last_amount, month_of};
+use super::parse::{first_date, iban_is_valid, loose_amount, month_of};
 use super::{Line, Normalized, Value};
 use crate::kinds::Kind;
 use crate::ollama::{LocalModel, ModelError, Question};
@@ -13,6 +13,10 @@ use crate::ollama::{LocalModel, ModelError, Question};
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Form {
     Text,
+    /// The name of a sender or an employer, cleaned as the one code reads (#110).
+    Name,
+    /// A number such as an invoice number: text with a digit, so a copied label is none (#103).
+    Number,
     Date,
     Amount,
     Percent,
@@ -27,9 +31,9 @@ const INVOICE: &[Field] = &[
     (
         "sender",
         "Name des Absenders, der die Rechnung stellt",
-        Form::Text,
+        Form::Name,
     ),
-    ("invoice_number", "Rechnungsnummer", Form::Text),
+    ("invoice_number", "Rechnungsnummer", Form::Number),
     ("invoice_date", "Rechnungsdatum", Form::Date),
     ("due_date", "Fälligkeitsdatum, zahlbar bis", Form::Date),
     ("net", "Nettobetrag, Summe ohne Umsatzsteuer", Form::Amount),
@@ -44,7 +48,7 @@ const INVOICE: &[Field] = &[
 ];
 
 const PAYSLIP: &[Field] = &[
-    ("employer", "Name des Arbeitgebers", Form::Text),
+    ("employer", "Name des Arbeitgebers", Form::Name),
     ("period", "Abrechnungsmonat", Form::Month),
     ("brutto", "Gesamtbrutto", Form::Amount),
     ("lohnsteuer", "abgezogene Lohnsteuer", Form::Amount),
@@ -74,7 +78,16 @@ const PAYSLIP: &[Field] = &[
         "Arbeitnehmeranteil Pflegeversicherung",
         Form::Amount,
     ),
-    ("netto", "Auszahlungsbetrag, Netto", Form::Amount),
+    (
+        "netto",
+        "Gesetzliches Netto vor Abzügen und Erstattungen nach dem Netto",
+        Form::Amount,
+    ),
+    (
+        "auszahlung",
+        "Auszahlungsbetrag oder Überweisungsbetrag",
+        Form::Amount,
+    ),
 ];
 
 /// The fields of a kind. A kind without fields is not given to the model.
@@ -87,8 +100,38 @@ pub fn fields_of(kind: Kind) -> &'static [Field] {
 }
 
 pub const MODEL_SETTING: &str = "model.name";
-/// The model that reads when the owner chose none, picked by measurement (knowledge/decision-model.md).
-pub const DEFAULT_MODEL: &str = "gemma4:12b-it-qat";
+/// The model that reads when the owner chose none on a computer with `LARGE_MEMORY` or more, measured on a graphics
+/// card of 16 GB (knowledge/decision-model.md).
+pub const LARGE_MODEL: &str = "gemma4:12b-it-qat";
+/// The model below that, measured on a Mac with 8 GB on 2026-12-01: every field of the corpus right (#76).
+pub const SMALL_MODEL: &str = "gemma4:e2b-it-qat";
+/// From this memory in all the larger model fits beside the system and the app. A computer of 16 GB reports a little
+/// less than 16, so the line lies at 14.
+pub const LARGE_MEMORY: u64 = 14 * 1024 * 1024 * 1024;
+
+/// The measured model that fits a computer with this much memory; a memory that cannot be read takes the smaller one.
+pub fn default_for(memory: Option<u64>) -> &'static str {
+    if memory.is_some_and(|bytes| bytes >= LARGE_MEMORY) {
+        LARGE_MODEL
+    } else {
+        SMALL_MODEL
+    }
+}
+
+/// The default of this computer, its memory read once. A model the owner chose (#67) always counts over it.
+pub fn default_model() -> &'static str {
+    static DEFAULT: std::sync::OnceLock<&'static str> = std::sync::OnceLock::new();
+    DEFAULT.get_or_init(|| {
+        let memory = sysinfo::System::new_with_specifics(
+            sysinfo::RefreshKind::nothing()
+                .with_memory(sysinfo::MemoryRefreshKind::nothing().with_ram()),
+        )
+        .ok()
+        .map(|system| system.total_memory())
+        .filter(|bytes| *bytes > 0);
+        default_for(memory)
+    })
+}
 
 /// The model the owner set, else the default.
 pub fn configured(conn: &rusqlite::Connection) -> String {
@@ -99,13 +142,13 @@ pub fn configured(conn: &rusqlite::Connection) -> String {
     )
     .ok()
     .filter(|name| !name.trim().is_empty())
-    .unwrap_or_else(|| DEFAULT_MODEL.to_owned())
+    .unwrap_or_else(|| default_model().to_owned())
 }
 
 /// The owner's choice of the model (#67), empty for the default. Kept in the archive, so it holds over a restart.
 pub fn choose(conn: &rusqlite::Connection, name: &str) -> rusqlite::Result<()> {
     let name = name.trim();
-    if name.is_empty() || name == DEFAULT_MODEL {
+    if name.is_empty() || name == default_model() {
         conn.execute("DELETE FROM settings WHERE key = ?1", [MODEL_SETTING])?;
     } else {
         conn.execute(
@@ -166,11 +209,8 @@ pub struct Read {
 
 fn kind_label(kind: Kind) -> &'static str {
     match kind {
-        Kind::Invoice => "Rechnung",
-        Kind::Receipt => "Zahlungsbeleg",
-        Kind::Payslip => "Gehaltsabrechnung",
-        Kind::Statement => "Kontoauszug",
-        Kind::Other | Kind::Unknown => "Dokument",
+        Kind::Other => "Dokument",
+        other => other.label(),
     }
 }
 
@@ -217,9 +257,17 @@ fn fold(text: &str) -> String {
 pub(crate) fn normalize(form: Form, printed: &str) -> Option<(String, Normalized)> {
     match form {
         Form::Text => Some((printed.to_owned(), Normalized::Text(printed.to_owned()))),
+        Form::Name => {
+            let name = super::name::clean(printed);
+            Some((name.clone(), Normalized::Text(name)))
+        }
+        Form::Number => printed
+            .chars()
+            .any(|c| c.is_ascii_digit())
+            .then(|| (printed.to_owned(), Normalized::Text(printed.to_owned()))),
         Form::Date => first_date(printed).map(|(printed, date)| (printed, Normalized::Date(date))),
         Form::Amount => {
-            last_amount(printed).map(|(printed, cents)| (printed, Normalized::Cents(cents)))
+            loose_amount(printed).map(|(printed, cents)| (printed, Normalized::Cents(cents)))
         }
         Form::Percent => {
             let number = printed.trim().trim_end_matches('%').trim();
@@ -240,6 +288,14 @@ pub(crate) fn normalize(form: Form, printed: &str) -> Option<(String, Normalized
             (printed, Normalized::Text(format!("{year:04}-{month:02}")))
         }),
     }
+}
+
+/// The value a read gives a field, if any.
+fn amount_of(values: &[Value], field: &str) -> Option<Normalized> {
+    values
+        .iter()
+        .find(|value| value.field == field)
+        .map(|value| value.value.clone())
 }
 
 /// Takes what the model answered: a value only when it stands in the line the model named and
@@ -279,6 +335,34 @@ pub fn take(answer: &str, fields: &[Field], lines: &[Line]) -> Result<Read, Mode
                 "„{printed}“ lässt sich nicht als Wert dieses Feldes lesen."
             ))),
         }
+    }
+    // A small model gives the net and the tax as one amount of one line: neither is read (#100).
+    // A net equal to the tax, on any line, is the gross read twice (#113: also over two lines).
+    if let (Some(net), Some(vat)) = (
+        amount_of(&read.values, "net"),
+        amount_of(&read.values, "vat"),
+    ) && net == vat
+    {
+        read.values
+            .retain(|value| !matches!(value.field, "net" | "vat"));
+        read.findings.push(Finding {
+            field: "vat",
+            detail: "Das Modell gab Netto und Steuer als denselben Betrag an.".into(),
+        });
+    }
+    // A net equal to the gross beside a tax is the gross read as the net (#113).
+    if let (Some(net), Some(gross), Some(vat)) = (
+        amount_of(&read.values, "net"),
+        amount_of(&read.values, "gross"),
+        amount_of(&read.values, "vat"),
+    ) && net == gross
+        && vat != Normalized::Cents(crate::money::Cents::ZERO)
+    {
+        read.values.retain(|value| value.field != "net");
+        read.findings.push(Finding {
+            field: "net",
+            detail: "Das Modell gab den Bruttobetrag als Netto an.".into(),
+        });
     }
     Ok(read)
 }
@@ -347,6 +431,19 @@ pub(crate) mod tests {
     use super::*;
     use crate::money::Cents;
     use std::sync::Mutex;
+
+    #[test]
+    fn the_default_model_is_the_measured_one_that_fits_the_memory() {
+        let gb = 1024 * 1024 * 1024;
+        // The Mac of the owner, 8 GB in all (#76), and a computer whose memory cannot be read.
+        assert_eq!(default_for(Some(8 * gb)), SMALL_MODEL);
+        assert_eq!(default_for(None), SMALL_MODEL);
+        // A computer of 16 GB reports a little less, 32 GB plenty.
+        assert_eq!(default_for(Some(15 * gb + gb / 2)), LARGE_MODEL);
+        assert_eq!(default_for(Some(32 * gb)), LARGE_MODEL);
+        // This computer reads its own memory and takes one of the two.
+        assert!([SMALL_MODEL, LARGE_MODEL].contains(&default_model()));
+    }
 
     /// A model that gives fixed answers in turn and keeps the questions.
     pub struct Scripted {
@@ -483,6 +580,60 @@ pub(crate) mod tests {
             Some(Normalized::Text("2026-05".into()))
         );
         assert_eq!(normalize(Form::Iban, "DE00 1234"), None);
+        assert_eq!(
+            normalize(Form::Number, "Rechnungsnummer"),
+            None,
+            "a copied label is no number (#103)"
+        );
+        assert_eq!(
+            normalize(Form::Number, "DE6ABCDEFGH").map(|(_, value)| value),
+            Some(Normalized::Text("DE6ABCDEFGH".into()))
+        );
         assert_eq!(normalize(Form::Amount, "ca. zwölf Euro"), None);
+        assert_eq!(
+            normalize(Form::Name, "Beispiel Dental AG  T +49 40 000000-000"),
+            Some((
+                "Beispiel Dental AG".into(),
+                Normalized::Text("Beispiel Dental AG".into())
+            )),
+            "the model's sender is cleaned as the code's (#110)"
+        );
+    }
+
+    #[test]
+    fn a_gross_read_as_the_net_and_a_net_equal_to_the_tax_are_dropped() {
+        // Invented, in the shapes of #113.
+        let first = lines(&[
+            "Beispiel Markt GmbH",
+            "Netto 1.129,16 EUR",
+            "MwSt 19 % 214,54 EUR",
+            "Gesamt 1.343,70 EUR",
+        ]);
+        let answer = json!({
+            "gross": { "printed": "1.343,70", "line": 4 },
+            "net": { "printed": "1.343,70", "line": 4 },
+            "vat": { "printed": "214,54", "line": 3 },
+        })
+        .to_string();
+        let read = take(&answer, INVOICE, &first).unwrap();
+        assert!(
+            read.values.iter().all(|value| value.field != "net"),
+            "the gross as the net"
+        );
+        assert!(read.values.iter().any(|value| value.field == "vat"));
+        let second = lines(&["Beispiel Praxis", "Honorar 115,64", "Summe 115,64"]);
+        let answer = json!({
+            "gross": { "printed": "115,64", "line": 3 },
+            "net": { "printed": "115,64", "line": 2 },
+            "vat": { "printed": "115,64", "line": 3 },
+        })
+        .to_string();
+        let read = take(&answer, INVOICE, &second).unwrap();
+        assert!(
+            read.values
+                .iter()
+                .all(|value| !matches!(value.field, "net" | "vat")),
+            "the same amount over two lines"
+        );
     }
 }

@@ -112,7 +112,7 @@ pub fn read(lines: &[Line]) -> Option<Statement> {
     let bank = lines
         .iter()
         .find(|line| line.page == 1)
-        .map(|line| line.text.trim().to_owned());
+        .map(|line| crate::readers::name::clean(&line.text));
 
     let mut bookings: Vec<Booking> = Vec::new();
     let mut in_table = false;

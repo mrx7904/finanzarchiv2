@@ -47,6 +47,10 @@ pub struct AccountRow {
     pub findings: Vec<String>,
     /// A statement is missing between two others, so "Start" names the account without reading the sentences (#59).
     pub missing_statement: bool,
+    /// An account without statements, which takes bookings by hand (#68).
+    pub by_hand: bool,
+    /// Whether the owner may set its opening balance: its statements give none, or the owner set it (#68).
+    pub opening_free: bool,
 }
 
 #[tauri::command(async)]
@@ -78,6 +82,10 @@ pub fn list_accounts(
                         .iter()
                         .map(crate::accounts::Finding::sentence)
                         .collect(),
+                    by_hand: crate::hand::is_by_hand(conn, account.id).map_err(database)?,
+                    opening_free: crate::accounts::opening(conn, account.id)
+                        .map_err(database)?
+                        .is_none_or(|opening| opening.by_owner),
                 })
             })
             .collect()
@@ -111,6 +119,9 @@ pub struct BookingFilter {
     /// "with" a linked document, or "without" one (#63): a spending that is no move and that the owner did not mark
     /// as needing none, itself or by its party.
     pub document: Option<String>,
+    /// The spending of every category but these, and of none, as the group "Übrige" of a chart of "Auswertungen" sums
+    /// it (#86).
+    pub except_categories: Option<Vec<u32>>,
 }
 
 /// A document linked to a booking, with the link's rule for "Warum?".
@@ -244,30 +255,10 @@ pub fn document_line(conn: &rusqlite::Connection, document: i64) -> Result<Strin
 /// How many rows stand above the booking a jump leads to, so it is seen with what came before it.
 const AROUND_BEFORE: u32 = 20;
 
-/// A page of "Umsätze", newest first.
-pub fn bookings_page(
-    conn: &rusqlite::Connection,
-    filter: &BookingFilter,
-) -> Result<BookingPage, CommandError> {
-    {
-        let text = filter
-            .text
-            .as_deref()
-            .map(str::trim)
-            .filter(|text| !text.is_empty())
-            .map(|text| format!("%{}%", text.replace('%', "")));
-        // An amount typed into the search finds the bookings of that amount, in or out (#64).
-        let amount = filter
-            .text
-            .as_deref()
-            .map(str::trim)
-            .and_then(|text| Cents::parse_de(text.trim_end_matches('€').trim()).ok())
-            .map(|cents| cents.value().abs());
-        let only = filter
-            .bookings
-            .as_ref()
-            .map(|ids| serde_json::to_string(ids).unwrap_or_else(|_| "[]".into()));
-        let condition = "b.replaced_by IS NULL
+/// The bookings a filter of "Umsätze" finds: the tables, the condition and its twelve values, so a page, the heads of
+/// its months and its days count the same bookings (#64, #87).
+pub(crate) const FILTER_JOINED: &str = "FROM bookings b LEFT JOIN parties p ON p.id = b.party_id LEFT JOIN categories c ON c.id = coalesce(b.category_id, p.category_id)";
+pub(crate) const FILTER_CONDITION: &str = "b.replaced_by IS NULL
              AND (?1 IS NULL OR b.account_id = ?1)
              AND (?2 IS NULL OR b.day >= ?2) AND (?3 IS NULL OR b.day <= ?3)
              AND (?4 IS NULL OR coalesce(b.category_id, p.category_id) = ?4)
@@ -285,21 +276,62 @@ pub fn bookings_page(
                       AND NOT EXISTS (SELECT 1 FROM booking_pairs m WHERE (m.out_booking = b.id OR m.in_booking = b.id) AND m.undone_at IS NULL)
                       AND b.needs_no_document = 0 AND coalesce(p.needs_no_document, 0) = 0))
              AND (?10 IS NULL OR (?10 = 0 AND b.party_id IS NULL) OR b.party_id = ?10)
-             AND (?11 IS NULL OR b.id IN (SELECT value FROM json_each(?11)))";
-        let joined = "FROM bookings b LEFT JOIN parties p ON p.id = b.party_id LEFT JOIN categories c ON c.id = coalesce(b.category_id, p.category_id)";
-        let args = params![
-            filter.account,
-            filter.from,
-            filter.to,
-            filter.category,
-            text,
-            filter.direction,
-            filter.without_category,
-            amount,
-            filter.document,
-            filter.party,
-            only
-        ];
+             AND (?11 IS NULL OR b.id IN (SELECT value FROM json_each(?11)))
+             AND (?12 IS NULL OR coalesce(b.category_id, p.category_id) IS NULL
+                  OR coalesce(b.category_id, p.category_id) NOT IN (SELECT value FROM json_each(?12)))";
+
+/// The values of `FILTER_CONDITION`, `?1` to `?12`.
+pub(crate) fn filter_values(filter: &BookingFilter) -> Vec<rusqlite::types::Value> {
+    use rusqlite::types::Value;
+    let text = filter
+        .text
+        .as_deref()
+        .map(str::trim)
+        .filter(|text| !text.is_empty())
+        .map(|text| format!("%{}%", text.replace('%', "")));
+    // An amount typed into the search finds the bookings of that amount, in or out (#64).
+    let amount = filter
+        .text
+        .as_deref()
+        .map(str::trim)
+        .and_then(|text| Cents::parse_de(text.trim_end_matches('€').trim()).ok())
+        .map(|cents| cents.value().abs());
+    let only = filter
+        .bookings
+        .as_ref()
+        .map(|ids| serde_json::to_string(ids).unwrap_or_else(|_| "[]".into()));
+    let except = filter
+        .except_categories
+        .as_ref()
+        .map(|ids| serde_json::to_string(ids).unwrap_or_else(|_| "[]".into()));
+    let int = |value: Option<i64>| value.map_or(Value::Null, Value::Integer);
+    let text_value = |value: Option<String>| value.map_or(Value::Null, Value::Text);
+    vec![
+        int(filter.account.map(i64::from)),
+        text_value(filter.from.clone()),
+        text_value(filter.to.clone()),
+        int(filter.category.map(i64::from)),
+        text_value(text),
+        text_value(filter.direction.clone()),
+        int(filter.without_category.map(i64::from)),
+        int(amount),
+        text_value(filter.document.clone()),
+        int(filter.party.map(i64::from)),
+        text_value(only),
+        text_value(except),
+    ]
+}
+
+/// A page of "Umsätze", newest first.
+pub fn bookings_page(
+    conn: &rusqlite::Connection,
+    filter: &BookingFilter,
+) -> Result<BookingPage, CommandError> {
+    {
+        let joined = FILTER_JOINED;
+        let condition = FILTER_CONDITION;
+        let values = filter_values(filter);
+        let args = || rusqlite::params_from_iter(values.iter());
         let (total, income, spending): (u32, i64, i64) = conn
             .query_row(
                 &format!(
@@ -308,7 +340,7 @@ pub fn bookings_page(
                         coalesce(sum(CASE WHEN b.amount_cents < 0 AND NOT EXISTS (SELECT 1 FROM booking_pairs m WHERE (m.out_booking = b.id OR m.in_booking = b.id) AND m.undone_at IS NULL) THEN b.amount_cents END), 0)
                      {joined} WHERE {condition}"
                 ),
-                args,
+                args(),
                 |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)),
             )
             .map_err(database)?;
@@ -318,21 +350,13 @@ pub fn bookings_page(
             Some(booking) => {
                 let at: Option<(String, i64)> = conn
                     .query_row(
-                        &format!("SELECT b.day, b.id {joined} WHERE {condition} AND b.id = ?12"),
-                        params![
-                            filter.account,
-                            filter.from,
-                            filter.to,
-                            filter.category,
-                            text,
-                            filter.direction,
-                            filter.without_category,
-                            amount,
-                            filter.document,
-                            filter.party,
-                            only,
-                            booking
-                        ],
+                        &format!("SELECT b.day, b.id {joined} WHERE {condition} AND b.id = ?13"),
+                        rusqlite::params_from_iter(
+                            values
+                                .iter()
+                                .cloned()
+                                .chain([rusqlite::types::Value::Integer(i64::from(booking))]),
+                        ),
                         |row| Ok((row.get(0)?, row.get(1)?)),
                     )
                     .optional()
@@ -342,8 +366,8 @@ pub fn bookings_page(
                     Some((day, id)) => {
                         let before: u32 = conn
                             .query_row(
-                                &format!("SELECT count(*) {joined} WHERE {condition} AND (b.day > ?12 OR (b.day = ?12 AND b.id > ?13))"),
-                                params![filter.account, filter.from, filter.to, filter.category, text, filter.direction, filter.without_category, amount, filter.document, filter.party, only, day, id],
+                                &format!("SELECT count(*) {joined} WHERE {condition} AND (b.day > ?13 OR (b.day = ?13 AND b.id > ?14))"),
+                                rusqlite::params_from_iter(values.iter().cloned().chain([rusqlite::types::Value::Text(day), rusqlite::types::Value::Integer(id)])),
                                 |row| row.get(0),
                             )
                             .map_err(database)?;
@@ -361,7 +385,7 @@ pub fn bookings_page(
                  WHERE {condition} ORDER BY b.day DESC, b.id DESC LIMIT {limit} OFFSET {offset}"
             ))
             .map_err(database)?
-            .query_map(args, |row| {
+            .query_map(args(), |row| {
                 Ok((
                     row.get(0)?, row.get(1)?, row.get(2)?, row.get(3)?, row.get(4)?, row.get(5)?,
                     row.get(6)?, row.get(7)?, row.get(8)?, row.get(9)?, row.get(10)?, row.get(11)?,
@@ -536,6 +560,8 @@ pub struct StatementRef {
     pub document: u32,
     pub name: String,
     pub page: Option<u32>,
+    /// "pdf", or "csv" for an export the window shows as a table (#102).
+    pub file_type: String,
 }
 
 /// What a booking shows when it is opened (#26, the owner's word of 2026-11-26): the booking
@@ -564,6 +590,10 @@ pub struct BookingDetail {
     /// "Braucht keinen Beleg" of the booking, and of every booking of its party (#63).
     pub needs_no_document: bool,
     pub party_needs_no_document: bool,
+    /// A booking by hand, which the owner may change and remove (#68), with its whole cents and its own category.
+    pub by_hand: bool,
+    pub cents: i32,
+    pub category: Option<u32>,
 }
 
 fn card(
@@ -582,10 +612,13 @@ fn card(
     let chosen = crate::checks::chosen(&crate::checks::values(conn, document).map_err(database)?);
     let text = |field: &str| chosen.get(field).map(|seen| seen.printed.clone());
     let payslip = kind == "payslip";
-    let amount = chosen
-        .get(if payslip { "netto" } else { "gross" })
-        .and_then(|seen| seen.value.parse::<i64>().ok())
-        .map(|cents| Cents::new(cents).to_string());
+    let amount = (if payslip {
+        chosen.get("auszahlung").or_else(|| chosen.get("netto"))
+    } else {
+        chosen.get("gross")
+    })
+    .and_then(|seen| seen.value.parse::<i64>().ok())
+    .map(|cents| Cents::new(cents).to_string());
     Ok(DocumentCard {
         link: id32(link)?,
         document: id32(document)?,
@@ -636,15 +669,17 @@ pub fn detail_of(conn: &rusqlite::Connection, booking: i64) -> Result<BookingDet
         Option<i64>,
         Option<i64>,
         Option<String>,
+        Option<String>,
     );
-    let (account, day, value_day, kind, party_id, party, other_side, purpose, cents, statement, page, statement_name): Head = conn
+    let (account, day, value_day, kind, party_id, party, other_side, purpose, cents, statement, page, statement_name, statement_type): Head = conn
         .query_row(
             "SELECT a.name, b.day, b.value_day, b.kind, b.party_id, p.name, b.other_side, b.purpose, b.amount_cents,
-                    s.document_id, b.page, (SELECT coalesce(d.name, d.original_name) FROM documents d WHERE d.id = s.document_id)
+                    s.document_id, b.page, (SELECT coalesce(d.name, d.original_name) FROM documents d WHERE d.id = s.document_id),
+                    (SELECT d.file_type FROM documents d WHERE d.id = s.document_id)
              FROM bookings b JOIN accounts a ON a.id = b.account_id LEFT JOIN parties p ON p.id = b.party_id
              LEFT JOIN statements s ON s.id = b.statement_id WHERE b.id = ?1",
             [booking],
-            |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?, row.get(3)?, row.get(4)?, row.get(5)?, row.get(6)?, row.get(7)?, row.get(8)?, row.get(9)?, row.get(10)?, row.get(11)?)),
+            |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?, row.get(3)?, row.get(4)?, row.get(5)?, row.get(6)?, row.get(7)?, row.get(8)?, row.get(9)?, row.get(10)?, row.get(11)?, row.get(12)?)),
         )
         .map_err(|_| CommandError::not_found())?;
     let linked: Vec<(i64, i64, String)> = conn
@@ -736,16 +771,19 @@ pub fn detail_of(conn: &rusqlite::Connection, booking: i64) -> Result<BookingDet
             })
         })
         .transpose()?;
-    let (needs_no_document, party_needs_no_document): (bool, bool) = conn
+    let (needs_no_document, party_needs_no_document, by_hand, own_category): (bool, bool, bool, Option<i64>) = conn
         .query_row(
-            "SELECT b.needs_no_document, coalesce(p.needs_no_document, 0) FROM bookings b LEFT JOIN parties p ON p.id = b.party_id WHERE b.id = ?1",
+            "SELECT b.needs_no_document, coalesce(p.needs_no_document, 0), b.made_by IS 'owner' AND b.statement_id IS NULL, b.category_id FROM bookings b LEFT JOIN parties p ON p.id = b.party_id WHERE b.id = ?1",
             [booking],
-            |row| Ok((row.get(0)?, row.get(1)?)),
+            |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?, row.get(3)?)),
         )
         .map_err(database)?;
     Ok(BookingDetail {
         needs_no_document,
         party_needs_no_document,
+        by_hand,
+        cents: i32::try_from(cents).map_err(|_| CommandError::internal())?,
+        category: own_category.map(id32).transpose()?,
         id: id32(booking)?,
         account,
         day,
@@ -766,6 +804,7 @@ pub fn detail_of(conn: &rusqlite::Connection, booking: i64) -> Result<BookingDet
                 document: id32(document)?,
                 name,
                 page: page.and_then(|page| u32::try_from(page).ok()),
+                file_type: statement_type.unwrap_or_default(),
             }),
             _ => None,
         },
@@ -924,6 +963,22 @@ pub fn undo_move(archive: State<'_, Arc<Mutex<Opened>>>, pair: u32) -> Result<()
         crate::moves::undo(conn, i64::from(pair), jiff::Timestamp::now())
             .map(|_| ())
             .map_err(database)
+    })
+}
+
+pub mod months;
+
+#[tauri::command(async)]
+#[specta::specta]
+pub fn list_booking_months(
+    archive: State<'_, Arc<Mutex<Opened>>>,
+    reading: State<'_, super::Reading>,
+    filter: BookingFilter,
+    anchor: Option<String>,
+    count: u32,
+) -> Result<months::BookingMonths, CommandError> {
+    super::read(&reading, &archive, |conn| {
+        months::booking_months(conn, &filter, anchor, count)
     })
 }
 

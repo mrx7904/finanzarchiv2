@@ -1,6 +1,6 @@
 /*
- * The few rules of the pieces that Tailwind classes cannot say: the entry of a dialog and a menu. Their timing comes
- * from the duration tokens, so they stop with everything else under reduced motion (tokens.css).
+ * The few rules of the pieces that Tailwind classes cannot say: the entry of a dialog, a menu and the tip of a chart.
+ * Their timing comes from the duration tokens, so they stop with everything else under reduced motion (tokens.css).
  */
 
 /* After the idea of Aceternity UI "Animated Modal": the backdrop fades in, the panel grows from .98. */
@@ -18,6 +18,10 @@
     opacity var(--duration-quick) var(--ease-out),
     translate var(--duration-quick) var(--ease-out);
 }
+/* The tip of a chart mark (#104) fades in once; from mark to mark it stays and only moves, without a glide. */
+.fa-tip {
+  transition: opacity var(--duration-quick) var(--ease-out);
+}
 
 @starting-style {
   .fa-dialog[open] {
@@ -30,5 +34,8 @@
   .fa-menu:popover-open {
     opacity: 0;
     translate: 0 -4px;
+  }
+  .fa-tip {
+    opacity: 0;
   }
 }

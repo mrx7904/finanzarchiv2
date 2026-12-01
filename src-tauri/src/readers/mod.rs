@@ -6,6 +6,7 @@ pub mod e_invoice;
 pub mod image;
 pub mod invoice;
 pub mod model;
+pub mod name;
 pub mod parse;
 pub mod paypal;
 pub mod payslip;
@@ -17,7 +18,7 @@ use rusqlite::{Connection, params};
 use crate::money::Cents;
 
 /// Raised when a reader reads differently, so older documents are read again at the next start.
-pub const READERS_VERSION: i64 = 6;
+pub const READERS_VERSION: i64 = 9;
 
 /// A line of a page with its place, as the stage `text` stored it.
 #[derive(Debug, Clone, PartialEq)]
@@ -171,17 +172,35 @@ pub fn save(
     Ok(())
 }
 
-/// The first line of page 1 that is no date, no amount and does not start with one of the given
-/// words: on a letter the name of the sender stands at the top.
+/// The first line of page 1 that is no date, no amount, no label with a code and does not start
+/// with one of the given words: on a letter the name of the sender stands at the top. A salutation,
+/// a title, a label of the owner and an address are no sender, and the name below a salutation that
+/// stands alone is the recipient's (#110).
 pub(crate) fn head_line<'a>(lines: &'a [Line], refused_starts: &[&str]) -> Option<&'a Line> {
+    let mut recipient = false;
     lines.iter().filter(|line| line.page == 1).find(|line| {
-        let text = line.text.trim();
-        let lower = text.to_lowercase();
-        text.chars().filter(|c| c.is_alphabetic()).count() >= 3
-            && parse::first_date(text).is_none()
-            && parse::last_amount(text).is_none()
-            && !refused_starts.iter().any(|start| lower.starts_with(start))
+        if std::mem::take(&mut recipient) {
+            return false;
+        }
+        if let Some(alone) = name::no_sender(&line.text) {
+            recipient = alone;
+            return false;
+        }
+        could_be_a_name(&line.text) && {
+            let lower = line.text.trim().to_lowercase();
+            !refused_starts.iter().any(|start| lower.starts_with(start))
+        }
     })
+}
+
+/// Whether a text could name a person or a firm: letters, and no date, no amount and no label with
+/// a code (#103).
+pub(crate) fn could_be_a_name(text: &str) -> bool {
+    let text = text.trim();
+    text.chars().filter(|c| c.is_alphabetic()).count() >= 3
+        && parse::first_date(text).is_none()
+        && parse::last_amount(text).is_none()
+        && !parse::labelled_code(text)
 }
 
 /// The name of a reader without its version: `code` of `code:2`.
@@ -288,13 +307,62 @@ pub fn read_document(
 
 /// Reads again every document an older version of the readers read. Returns how many.
 pub fn read_outdated(conn: &Connection, now: Timestamp) -> rusqlite::Result<usize> {
-    let documents: Vec<(i64, String)> = conn
-        .prepare("SELECT id, kind FROM documents WHERE text_state IS NOT NULL AND kind_signals IS NOT NULL AND read_version < ?1")?
-        .query_map([READERS_VERSION], |row| Ok((row.get(0)?, row.get(1)?)))?
+    use crate::kinds::Kind;
+    let documents: Vec<(i64, String, String)> = conn
+        .prepare("SELECT id, kind, kind_signals FROM documents WHERE text_state IS NOT NULL AND kind_signals IS NOT NULL AND read_version < ?1")?
+        .query_map([READERS_VERSION], |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)))?
         .collect::<rusqlite::Result<_>>()?;
     let tx = conn.unchecked_transaction()?;
-    for (id, kind) in &documents {
-        read_document(&tx, *id, crate::kinds::Kind::from_code(kind), now)?;
+    let mut senders_changed = false;
+    for (id, kind, signals) in &documents {
+        let mut kind = Kind::from_code(kind);
+        // A payslip the signals did not know and a certificate taken for a payslip find their kind
+        // (#85), unless the owner chose it.
+        if matches!(kind, Kind::Other | Kind::Unknown | Kind::Payslip) && signals != "[\"owner\"]" {
+            let lines = crate::documents::lines_of(&tx, *id)?;
+            let found = crate::kinds::classify(lines.iter().map(String::as_str));
+            if found.kind != kind
+                && (found.kind.paper()
+                    || matches!(found.kind, Kind::Payslip | Kind::Receipt | Kind::Other))
+            {
+                crate::documents::set_kind(&tx, *id, found.kind, &found.signals)?;
+                kind = found.kind;
+            }
+        }
+        let sender_of = |conn: &Connection| -> rusqlite::Result<Option<String>> {
+            let chosen = crate::checks::chosen(&crate::checks::values(conn, *id)?);
+            Ok(chosen
+                .get("sender")
+                .or_else(|| chosen.get("employer"))
+                .map(|seen| seen.value.clone()))
+        };
+        let sender_before = sender_of(&tx)?;
+        read_document(&tx, *id, kind, now)?;
+        // A sender read otherwise finds its party anew (#103). The owner's sender counts before
+        // any reader, so it never changes here.
+        if sender_of(&tx)? != sender_before {
+            tx.execute("UPDATE documents SET party_id = NULL WHERE id = ?1", [id])?;
+            senders_changed = true;
+        }
+        // A filed document follows its template with what was read now, a name the owner gave
+        // stays (`name_document`).
+        let filed: bool = tx.query_row(
+            "SELECT state = 'filed' FROM documents WHERE id = ?1",
+            [id],
+            |row| row.get(0),
+        )?;
+        if filed {
+            crate::naming::name_document(&tx, *id)?;
+        }
+        // A waiting document is checked again with what was read now, unless the owner holds it.
+        tx.execute(
+            "UPDATE documents SET state = 'open' WHERE id = ?1 AND state = 'waiting'
+             AND NOT EXISTS (SELECT 1 FROM field_values v WHERE v.document_id = ?1 AND v.reader = 'owner' AND v.field = 'hold' AND v.value = '1')",
+            [id],
+        )?;
+    }
+    if senders_changed {
+        crate::parties::assign(&tx, now)?;
     }
     tx.commit()?;
     Ok(documents.len())
@@ -455,5 +523,76 @@ mod tests {
             )
             .unwrap();
         assert!(values >= 4);
+    }
+
+    #[test]
+    fn a_filed_invoice_read_again_follows_its_template_and_the_owners_name_stays() {
+        let dir = tempfile::tempdir().unwrap();
+        let ready = ready(dir.path());
+        let root = dir.path().join("Archiv");
+        let conn = ready.connection();
+        let mut ids = Vec::new();
+        for file in ["a.pdf", "b.pdf"] {
+            let bytes = testing::pdf(&[
+                "Rechnung",
+                &format!("Zahlungsreferenznummer 1ABCDEF2GHIJK3L{}", ids.len()),
+                "Verkauft von Beispiel Haendler GmbH",
+                "Rechnungsdatum 10.11.2026",
+                "Rechnungsnummer DE6ABCDEFGH",
+                "Beschreibung Menge Preis",
+                "Beispiel Grafikkarte 16 GB, PCIe 5.0 | B0ABCDEFGH 1 169,99",
+                "Zahlbetrag 169,99",
+            ]);
+            let Outcome::Added { id } = documents::import_bytes(
+                conn,
+                &root,
+                Some(testing::pdfium()),
+                &bytes,
+                file,
+                Source::Dialog,
+                testing::t0(),
+            ) else {
+                panic!("not added")
+            };
+            let read = crate::pages::read(testing::pdfium(), &bytes).unwrap();
+            documents::save_pages(conn, id, &read, "text").unwrap();
+            documents::set_kind(conn, id, crate::kinds::Kind::Invoice, &["rechnungsnummer"])
+                .unwrap();
+            // As the reader of version 7 read it: the reference as the sender.
+            conn.execute(
+                "INSERT INTO field_values (document_id, field, printed, value, reader, read_at) VALUES (?1, 'sender', 'Zahlungsreferenznummer 1ABC', 'Zahlungsreferenznummer 1ABC', 'code:7', 'x')",
+                [id],
+            )
+            .unwrap();
+            conn.execute(
+                "UPDATE documents SET state = 'filed', read_version = 7 WHERE id = ?1",
+                [id],
+            )
+            .unwrap();
+            crate::naming::name_document(conn, id).unwrap();
+            ids.push(id);
+        }
+        crate::parties::assign(conn, testing::t0()).unwrap();
+        crate::naming::rename(conn, ids[1], "Meine Grafikkarte").unwrap();
+        assert_eq!(read_outdated(conn, testing::t0()).unwrap(), 2);
+        let name = |id: i64| -> String {
+            conn.query_row("SELECT name FROM documents WHERE id = ?1", [id], |row| {
+                row.get(0)
+            })
+            .unwrap()
+        };
+        assert_eq!(
+            name(ids[0]),
+            "2026-11-10_Beispiel Haendler_Beispiel Grafikkarte 16 GB"
+        );
+        assert_eq!(name(ids[1]), "Meine Grafikkarte", "the owner's name stays");
+        let party: String = conn
+            .query_row(
+                "SELECT p.name FROM documents d JOIN parties p ON p.id = d.party_id WHERE d.id = ?1",
+                [ids[0]],
+                |row| row.get(0),
+            )
+            .unwrap();
+        assert!(party.contains("Haendler"), "{party}");
     }
 }

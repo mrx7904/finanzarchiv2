@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { clampWidth, readFlag, readNumber, readSize, sizeStep, write } from "./layout";
+import { clampWidth, dragStart, readFlag, readNumber, readSize, sizeStep, write } from "./layout";
 
 function memory() {
   const map = new Map<string, string>();
@@ -13,6 +13,16 @@ describe("what the owner fits in a view (#53)", () => {
     expect(clampWidth(400.4, 280, 520)).toBe(400);
     // A window too narrow for the greatest width still keeps the least.
     expect(clampWidth(400, 280, 200)).toBe(280);
+  });
+
+  it("starts a drag from the width a column shows where it took more than it was given (#101)", () => {
+    // The detail of "Umsätze" given 340 px shows 424 px beside a list at its greatest width: the drag starts at 424.
+    expect(dragStart(340, 424, 280, 520)).toBe(424);
+    // Wider than its greatest width it starts there, so the first pixel toward it moves nothing back.
+    expect(dragStart(340, 700, 280, 520)).toBe(520);
+    // A column that shows what it was given, or less, starts from that, as every column did before.
+    expect(dragStart(340, 340.4, 280, 520)).toBe(340);
+    expect(dragStart(340, 300, 280, 520)).toBe(340);
   });
 
   it("keeps widths, flags and the size over a restart, with defaults for nothing or something broken", () => {

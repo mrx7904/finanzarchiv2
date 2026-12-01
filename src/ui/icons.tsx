@@ -68,10 +68,22 @@ const paths = {
   ),
   folder: <path d="M2.5 5.5a1 1 0 0 1 1-1h4l1.5 2h7.5a1 1 0 0 1 1 1v8a1 1 0 0 1-1 1h-13a1 1 0 0 1-1-1z" />,
   upload: <path d="M10 13V3.5M6 7.5l4-4 4 4M3.5 13v3a1 1 0 0 0 1 1h11a1 1 0 0 0 1-1v-3" />,
+  link: (
+    <>
+      <path d="M8.5 11.5a3 3 0 0 0 4.2 0l2.6-2.6a3 3 0 0 0-4.2-4.2l-.9.9" />
+      <path d="M11.5 8.5a3 3 0 0 0-4.2 0l-2.6 2.6a3 3 0 0 0 4.2 4.2l.9-.9" />
+    </>
+  ),
   mail: (
     <>
       <rect x="2.5" y="4.5" width="15" height="11" rx="1.5" />
       <path d="m3 5.5 7 5.5 7-5.5" />
+    </>
+  ),
+  table: (
+    <>
+      <rect x="2.5" y="3.5" width="15" height="13" rx="1.5" />
+      <path d="M2.5 7.5h15M2.5 12h15M7.5 7.5v9" />
     </>
   ),
 } satisfies Record<string, ReactNode>;

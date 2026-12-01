@@ -44,6 +44,7 @@ The skills come from the vault plugin `agentos` (the vault's `skills/`), enabled
 | touch the chat, its lookups, the check of its numbers or its history | [`knowledge/decision-chat.md`](./knowledge/decision-chat.md) |
 | generate the corpus, measure a reader or add test documents | [`knowledge/decision-corpus.md`](./knowledge/decision-corpus.md) |
 | touch the intake queue, its stages, workers or the pause | [`knowledge/decision-intake.md`](./knowledge/decision-intake.md) |
+| touch starting with the computer, running with the window closed, the tray or the page "Hintergrund" | [`knowledge/decision-background.md`](./knowledge/decision-background.md) |
 | open, check or read a PDF, or touch PDFium and how it ships | [`knowledge/decision-pdf.md`](./knowledge/decision-pdf.md) |
 | build, package or release, or think about CI | [`knowledge/decision-local-builds.md`](./knowledge/decision-local-builds.md) |
 | add a file, a fixture, a test document or anything else to the repository | [`knowledge/decision-public-repository.md`](./knowledge/decision-public-repository.md) |

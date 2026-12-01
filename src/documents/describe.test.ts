@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { RANGE, folderCounts, countsLine, dayOf, inPeriod, kindsOf, marked, periodOptions, sortRows, downloadsLine, filterRows, formatDay, mailParts, mailboxLine, orderCountsLine, orderState, ordersLine, kindLabel, rowDetail, rowMark, rowState, textStateLabel, filingLine, stateLabel } from "./describe";
+import { RANGE, folderCounts, countsLine, dayOf, inPeriod, kindsOf, marked, periodOptions, sortRows, downloadsLine, filterRows, formatDay, mailParts, mailboxLine, orderCountsLine, orderState, ordersLine, kindLabel, rowDetail, rowMark, rowState, textStateLabel, filingLine, stateLabel, documentColumns } from "./describe";
 
 describe("the list of documents", () => {
   it("names every kind in German", () => {
@@ -8,6 +8,10 @@ describe("the list of documents", () => {
     expect(kindLabel("receipt")).toBe("Zahlungsbeleg");
     expect(kindLabel("statement")).toBe("Kontoauszug");
     expect(kindLabel("other")).toBe("Sonstiges");
+    expect(kindLabel("payroll")).toBe("Lohnunterlage");
+    expect(kindLabel("delivery")).toBe("Lieferschein oder Bestellung");
+    expect(kindLabel("notice")).toBe("Bescheid");
+    expect(kindLabel("contract")).toBe("Vertrag oder Versicherung");
     expect(kindLabel("unknown")).toBe("Art offen");
     expect(kindLabel("something new")).toBe("Art offen");
   });
@@ -43,9 +47,9 @@ describe("the filing of #16", () => {
 
 describe("the downloads of #28", () => {
   it("says what they gave", () => {
-    expect(downloadsLine({ on: false, taken: 0, leftOut: 0, lying: 0 })).toMatch(/^Aus./);
-    expect(downloadsLine({ on: true, taken: 3, leftOut: 12, lying: 40 })).toBe("Ein: 3 übernommen, 12 ausgelassen, 40 lagen schon da.");
-    expect(downloadsLine({ on: true, taken: 1, leftOut: 0, lying: 0 })).toBe("Ein: 1 übernommen, 0 ausgelassen.");
+    expect(downloadsLine({ on: false, taken: 0, leftOut: 0, lying: 0 })).toMatch(/^Eingeschaltet nimmt/);
+    expect(downloadsLine({ on: true, taken: 3, leftOut: 12, lying: 40 })).toBe("3 übernommen, 12 ausgelassen, 40 lagen schon da.");
+    expect(downloadsLine({ on: true, taken: 1, leftOut: 0, lying: 0 })).toBe("1 übernommen, 0 ausgelassen.");
   });
 });
 
@@ -169,5 +173,16 @@ describe("finding and ordering documents (#62)", () => {
   it("marks the words of the search in the line, umlauts folded", () => {
     expect(marked("Bäckerei Müller", "muller")).toEqual([{ text: "Bäckerei ", hit: false }, { text: "Müller", hit: true }]);
     expect(marked("Pos. 1 Gitarrensaiten", "gitarre").filter((part) => part.hit).map((part) => part.text)).toEqual(["Gitarre"]);
+  });
+});
+
+describe("the table of Dokumente (#88)", () => {
+  it("shows a column only where the name keeps 280 px", () => {
+    expect(documentColumns(280)).toEqual([]);
+    expect(documentColumns(280 + 104 + 12)).toEqual(["state"]);
+    expect(documentColumns(280 + 104 + 12 - 1)).toEqual([]);
+    expect(documentColumns(600)).toEqual(["state", "day"]);
+    expect(documentColumns(900)).toEqual(["state", "day", "amount", "kind"]);
+    expect(documentColumns(1400)).toEqual(["state", "day", "amount", "kind", "sender", "paid"]);
   });
 });

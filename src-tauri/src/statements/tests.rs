@@ -189,6 +189,76 @@ fn storing_makes_the_account_once_and_replaces_an_earlier_reading() {
     assert_eq!(difference_of(conn, document).unwrap(), None);
 }
 
+#[test]
+fn a_bank_whose_letters_stand_apart_is_joined_and_its_account_follows() {
+    // Invented, in the shape of a text layer that spaced the letters of the bank apart (#110).
+    let spaced = "B e i s p i e l b a n k e G";
+    let mut lines = sample();
+    for line in lines
+        .iter_mut()
+        .filter(|line| line.text == "Beispielbank eG")
+    {
+        line.text = spaced.into();
+    }
+    let statement = read(&lines).expect("layout A");
+    assert_eq!(statement.bank.as_deref(), Some("Beispielbank eG"));
+    let dir = tempfile::tempdir().unwrap();
+    let crate::archive::Opened::Ready(ready) = crate::archive::open(
+        &dir.path().join(crate::archive::FILE_NAME),
+        crate::testing::t0(),
+    )
+    .unwrap() else {
+        panic!("not ready")
+    };
+    let conn = ready.connection();
+    for (iban, name) in [
+        (
+            "DE89370400440532013000",
+            "B e i s p i e l b a n k e G …3000",
+        ),
+        ("DE00123456780000004711", "Mein Konto"),
+    ] {
+        // As an older reader made them: the bank spaced apart, one account renamed by the owner.
+        conn.execute(
+            "INSERT INTO accounts (iban, bank, name, created_at) VALUES (?1, ?2, ?3, 'x')",
+            params![iban, spaced, name],
+        )
+        .unwrap();
+    }
+    account_of(
+        conn,
+        "DE89370400440532013000",
+        statement.bank.as_deref(),
+        crate::testing::t0(),
+    )
+    .unwrap();
+    account_of(
+        conn,
+        "DE00123456780000004711",
+        statement.bank.as_deref(),
+        crate::testing::t0(),
+    )
+    .unwrap();
+    let accounts: Vec<(String, String)> = conn
+        .prepare("SELECT bank, name FROM accounts ORDER BY id")
+        .unwrap()
+        .query_map([], |row| Ok((row.get(0)?, row.get(1)?)))
+        .unwrap()
+        .collect::<rusqlite::Result<_>>()
+        .unwrap();
+    assert_eq!(
+        accounts,
+        [
+            (
+                "Beispielbank eG".to_owned(),
+                "Beispielbank …3000".to_owned()
+            ),
+            ("Beispielbank eG".to_owned(), "Mein Konto".to_owned()),
+        ],
+        "the owner's name stays"
+    );
+}
+
 /// An invented CSV export in layout B of the same account as `sample`, newest first.
 const CSV: &str = "Umsatzanzeige;Datei erstellt am: 01.02.2026 08:00
 
@@ -403,4 +473,110 @@ fn a_statement_read_again_keeps_its_bookings_and_what_hangs_on_them() {
         })
         .unwrap();
     assert_eq!(broken, 0);
+}
+
+/// The export of the same account a week later: it repeats the 20th and adds two equal bookings of the 25th.
+const CSV_LATER: &str = "Umsatzanzeige;Datei erstellt am: 08.02.2026 08:00
+
+IBAN;DE89 3704 0044 0532 0130 00
+Kontoname;Girokonto
+Bank;Beispielbank
+Kunde;Erika Musterfrau
+Zeitraum;18.01.2026 - 07.02.2026
+Saldo;1.049,00;EUR
+
+Sortierung;Datum absteigend
+
+Buchung;Valuta;Auftraggeber/Empfänger;Buchungstext;Verwendungszweck;Referenz;Saldo;Währung;Betrag;Währung
+25.01.2026;25.01.2026;Kleingeld Sparen;Gutschrift;Aufrundung;;1.049,00;EUR;-0,50;EUR
+25.01.2026;25.01.2026;Kleingeld Sparen;Gutschrift;Aufrundung;;1.049,50;EUR;-0,50;EUR
+20.01.2026;20.01.2026;Muster Bäckerei;Lastschrift;Brot \"Vollkorn\";;1.050,00;EUR;-20,00;EUR
+";
+
+#[test]
+fn two_csv_exports_that_overlap_count_each_booking_once() {
+    let dir = tempfile::tempdir().unwrap();
+    let crate::archive::Opened::Ready(ready) = crate::archive::open(
+        &dir.path().join(crate::archive::FILE_NAME),
+        crate::testing::t0(),
+    )
+    .unwrap() else {
+        panic!("not ready")
+    };
+    let conn = ready.connection();
+    let mut documents = Vec::new();
+    for number in 1..=2 {
+        conn.execute(
+            "INSERT INTO documents (sha256, file_type, kind, original_name, size_bytes, source, imported_at) VALUES (?1, 'csv', 'statement', 'a', 1, 'dialog', 'x')",
+            params![format!("{number:064x}")],
+        )
+        .unwrap();
+        documents.push(conn.last_insert_rowid());
+    }
+    let counting = |conn: &Connection| -> (i64, i64) {
+        conn.query_row(
+            "SELECT count(*) FILTER (WHERE replaced_by IS NULL), count(*) FILTER (WHERE replaced_by IS NOT NULL) FROM bookings",
+            [],
+            |row| Ok((row.get(0)?, row.get(1)?)),
+        )
+        .unwrap()
+    };
+    store(conn, documents[0], &csv_lines(CSV), crate::testing::t0())
+        .unwrap()
+        .unwrap();
+    store(
+        conn,
+        documents[1],
+        &csv_lines(CSV_LATER),
+        crate::testing::t0(),
+    )
+    .unwrap()
+    .unwrap();
+    assert_eq!(
+        counting(conn),
+        (4, 1),
+        "the 15th, the 20th once and both equal bookings of the 25th"
+    );
+    // Each export reckons with every booking printed on it, also the twin the other counts (#115).
+    let account: i64 = conn
+        .query_row("SELECT account_id FROM statements LIMIT 1", [], |row| {
+            row.get(0)
+        })
+        .unwrap();
+    for reckoning in crate::account_months::statements(conn, account).unwrap() {
+        assert_eq!(
+            reckoning.difference, 0,
+            "statement {} adds up",
+            reckoning.statement
+        );
+    }
+    assert_eq!(
+        join_overlapping_csv(conn).unwrap(),
+        0,
+        "joined once, never again"
+    );
+    store(
+        conn,
+        documents[1],
+        &csv_lines(CSV_LATER),
+        crate::testing::t0(),
+    )
+    .unwrap()
+    .unwrap();
+    assert_eq!(counting(conn), (4, 1), "read again, never doubled");
+    forget(conn, documents[0]).unwrap();
+    assert_eq!(
+        counting(conn),
+        (3, 0),
+        "without the earlier export the later one's booking counts again"
+    );
+    // Read before #97: both stored without a join, the pass at start joins them.
+    store(conn, documents[0], &csv_lines(CSV), crate::testing::t0())
+        .unwrap()
+        .unwrap();
+    conn.execute("UPDATE bookings SET replaced_by = NULL", [])
+        .unwrap();
+    assert_eq!(counting(conn), (5, 0));
+    assert_eq!(join_overlapping_csv(conn).unwrap(), 1);
+    assert_eq!(counting(conn), (4, 1));
 }

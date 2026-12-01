@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useState } from "react";
 import { type CategoryRow, type PartyRow, type SpellingRow, commands } from "../bindings";
 import type { BookingJump } from "../navigation";
-import { Button, ChooseField, Dialog, Failure, List, ListRow, LoadingRows, TextField } from "../ui";
+import { Button, ChooseField, Dialog, EmptyState, Failure, List, ListRow, LoadingRows, TextField } from "../ui";
+import { Page } from "./Page";
 import { categoryMark, findParties, partyCounts } from "./partyRows";
 import { useModelMissing } from "../intake/useModelMissing";
 
@@ -9,12 +10,18 @@ import { useModelMissing } from "../intake/useModelMissing";
 // searched by name or spelling. A chosen party shows its spellings with where each was seen, "Umbenennen …", its
 // category with who chose it, "Zusammenführen …", "Abtrennen" of a spelling and "Rückgängig" of the last join or
 // parting. Every change goes to the core at once, and the evaluations follow.
+// Since #114 the list and the detail stand side by side from 480 px of the page on and one above the other below, the
+// search, the count and the names of the rows start at one edge 16 px into the panel, and an empty, loading or failing
+// list says what to do.
 
 export function PartiesPage({ onBookings }: { onBookings?: (filter: BookingJump) => void }) {
   const [parties, setParties] = useState<PartyRow[] | null>(null);
   const [categories, setCategories] = useState<CategoryRow[]>([]);
   const [search, setSearch] = useState("");
   const [chosen, setChosen] = useState<number | null>(null);
+  /** The list could not be read: said in the list, with "Erneut versuchen". */
+  const [unread, setUnread] = useState<string | null>(null);
+  /** A change the core refused, above the detail where the owner acted. */
   const [failure, setFailure] = useState<string | null>(null);
   /** The last join or parting, for "Rückgängig". */
   const [change, setChange] = useState<{ id: number; what: string } | null>(null);
@@ -24,7 +31,7 @@ export function PartiesPage({ onBookings }: { onBookings?: (filter: BookingJump)
     const [listed, known] = await Promise.all([commands.listParties(), commands.listCategories()]);
     if (listed.status === "ok") setParties(listed.data);
     if (known.status === "ok") setCategories(known.data);
-    setFailure(listed.status === "error" ? listed.error.message : known.status === "error" ? known.error.message : null);
+    setUnread(listed.status === "error" ? listed.error.message : known.status === "error" ? known.error.message : null);
   }, []);
   useEffect(() => {
     void reload();
@@ -44,71 +51,106 @@ export function PartiesPage({ onBookings }: { onBookings?: (filter: BookingJump)
 
   const shown = parties ? findParties(parties, search) : [];
   const selected = parties?.find((party) => party.id === chosen) ?? null;
+  const count = parties ? (search.trim() === "" ? `${shown.length.toLocaleString("de-DE")} Partner` : `${shown.length.toLocaleString("de-DE")} von ${parties.length.toLocaleString("de-DE")} Partnern`) : "";
   return (
-    <div className="grid w-full max-w-5xl grid-cols-[minmax(240px,320px)_minmax(0,1fr)] gap-4">
-      <section aria-label="Partner" className="flex min-h-0 flex-col gap-2 rounded-panel bg-surface p-3 shadow-panel">
-        <TextField label="Suchen" value={search} onChange={setSearch} icon="search" clearable placeholder="Name oder Schreibweise" data-search />
-        <span className="text-small text-fg-muted tabular-nums">{parties ? `${shown.length.toLocaleString("de-DE")} Partner` : ""}</span>
-        {modelMissing && <span className="text-small text-fg-muted">Kategorien kommen vom lokalen Modell, es fehlt</span>}
-        {parties === null ? (
-          <LoadingRows loading rows={6} />
-        ) : (
-          <div className="max-h-[60vh] min-h-0 overflow-y-auto">
-            <List label="Partner">
-              {shown.map((party) => (
-                <ListRow
-                  key={party.id}
-                  title={party.name}
-                  detail={`${categories.find((one) => one.id === party.category)?.name ?? "Ohne Kategorie"} · ${partyCounts(party)}`}
-                  selected={party.id === chosen}
-                  onSelect={() => setChosen(party.id)}
-                />
-              ))}
-            </List>
+    <Page wide>
+      <div className="grid w-full items-start gap-4 @[30rem]:grid-cols-[minmax(200px,2fr)_minmax(280px,3fr)]">
+        <section aria-label="Partner" className="flex min-h-0 min-w-0 flex-col rounded-panel bg-surface pt-3 pb-1 shadow-panel">
+          <div className="flex flex-col gap-1.5 px-4 pb-1">
+            <TextField label="Suchen" value={search} onChange={setSearch} icon="search" clearable placeholder="Name oder Schreibweise" data-search />
+            <span className="min-h-4 text-small text-fg-muted tabular-nums">{count}</span>
+            {modelMissing && <span className="text-small text-fg-muted">Kategorien kommen vom lokalen Modell, es fehlt</span>}
           </div>
-        )}
-      </section>
-      <section aria-label="Partner im Einzelnen" className="flex min-w-0 flex-col gap-3">
-        <Failure text={failure} />
-        {change && (
-          <div className="flex items-center justify-between gap-3 rounded-panel bg-surface px-4 py-2 shadow-panel">
-            <span className="truncate text-small">{change.what}</span>
-            <Button
-              size="small"
-              kind="plain"
-              onClick={() =>
-                void act(commands.undoPartyChange(change.id)).then((done) => {
-                  if (done !== null) setChange(null);
-                })
+          {unread && parties === null ? (
+            <div className="flex flex-col items-start gap-2 px-4 py-3">
+              <Failure text={unread} />
+              <Button size="small" onClick={() => void reload()}>
+                Erneut versuchen
+              </Button>
+            </div>
+          ) : parties === null ? (
+            <div className="px-0.5">
+              <LoadingRows loading rows={6} />
+            </div>
+          ) : parties.length === 0 ? (
+            <EmptyState icon="card" title="Noch keine Partner" hint="Partner entstehen von selbst aus den Buchungen der Kontoauszüge." className="py-8" />
+          ) : shown.length === 0 ? (
+            <EmptyState
+              icon="search"
+              title="Kein Partner passt"
+              hint="Kein Name und keine Schreibweise enthält alle Wörter der Suche."
+              actions={
+                <Button size="small" onClick={() => setSearch("")}>
+                  Suche leeren
+                </Button>
               }
-            >
-              Rückgängig
-            </Button>
-          </div>
-        )}
-        {selected ? (
-          <PartyDetail
-            key={selected.id}
-            party={selected}
-            parties={parties ?? []}
-            categories={categories}
-            onRename={(name) => act(commands.renameParty(selected.id, name))}
-            onCategory={(category) => void act(commands.setPartyCategory(selected.id, category))}
-            onMerge={async (other) => {
-              const id = await act(commands.mergeParties(other.id, selected.id));
-              if (id !== null) setChange({ id, what: `${other.name} in ${selected.name} zusammengeführt` });
-            }}
-            onSplit={async (spelling) => {
-              const id = await act(commands.splitSpelling(spelling.id));
-              if (id !== null) setChange({ id, what: `${spelling.spelling} abgetrennt` });
-            }}
-            onBookings={onBookings ? () => onBookings({ party: selected.id, label: selected.name }) : undefined}
-          />
-        ) : (
-          <p className="pt-6 text-center text-fg-muted">Kein Partner gewählt</p>
-        )}
-      </section>
-    </div>
+              className="py-8"
+            />
+          ) : (
+            <div className="max-h-[60vh] min-h-0 overflow-y-auto px-0.5">
+              <List label="Partner">
+                {shown.map((party) => (
+                  <ListRow
+                    key={party.id}
+                    title={party.name}
+                    detail={`${categories.find((one) => one.id === party.category)?.name ?? "Ohne Kategorie"} · ${partyCounts(party)}`}
+                    selected={party.id === chosen}
+                    onSelect={() => setChosen(party.id)}
+                  />
+                ))}
+              </List>
+            </div>
+          )}
+        </section>
+        <section aria-label="Partner im Einzelnen" className="flex min-w-0 flex-col gap-3">
+          <Failure text={failure} className="px-4" />
+          {change && (
+            <div className="flex min-h-11 items-center justify-between gap-3 rounded-panel bg-surface py-1.5 pr-2 pl-4 shadow-panel">
+              <span title={change.what} className="min-w-0 truncate text-small">
+                {change.what}
+              </span>
+              <Button
+                size="small"
+                kind="plain"
+                onClick={() =>
+                  void act(commands.undoPartyChange(change.id)).then((done) => {
+                    if (done !== null) setChange(null);
+                  })
+                }
+              >
+                Rückgängig
+              </Button>
+            </div>
+          )}
+          {selected ? (
+            <PartyDetail
+              key={selected.id}
+              party={selected}
+              parties={parties ?? []}
+              categories={categories}
+              onRename={(name) => act(commands.renameParty(selected.id, name))}
+              onCategory={(category) => void act(commands.setPartyCategory(selected.id, category))}
+              onMerge={async (other) => {
+                const id = await act(commands.mergeParties(other.id, selected.id));
+                if (id !== null) setChange({ id, what: `${other.name} in ${selected.name} zusammengeführt` });
+              }}
+              onSplit={async (spelling) => {
+                const id = await act(commands.splitSpelling(spelling.id));
+                if (id !== null) setChange({ id, what: `${spelling.spelling} abgetrennt` });
+              }}
+              onBookings={onBookings ? () => onBookings({ party: selected.id, label: selected.name }) : undefined}
+            />
+          ) : (
+            parties !== null &&
+            parties.length > 0 && (
+              <div className="rounded-panel bg-surface shadow-panel">
+                <EmptyState icon="card" title="Kein Partner gewählt" hint="Einen Partner wählen, um seine Schreibweisen und seine Kategorie zu sehen." className="py-8" />
+              </div>
+            )
+          )}
+        </section>
+      </div>
+    </Page>
   );
 }
 
@@ -130,28 +172,29 @@ function PartyDetail({ party, parties, categories, onRename, onCategory, onMerge
   const [name, setName] = useState(party.name);
   const [merging, setMerging] = useState(false);
   const [other, setOther] = useState("");
+  const [asked, setAsked] = useState(0);
   useEffect(() => {
     let current = true;
     void commands.partySpellings(party.id).then((result) => {
       if (!current) return;
       if (result.status === "ok") setSpellings(result.data);
-      else setFailed(result.error.message);
+      setFailed(result.status === "error" ? result.error.message : null);
     });
     return () => {
       current = false;
     };
-  }, [party]);
+  }, [party, asked]);
   const mark = categoryMark(party.categoryBy, party.category);
   const others = parties.filter((one) => one.id !== party.id);
   const otherParty = others.find((one) => String(one.id) === other) ?? null;
   return (
-    <div className="flex flex-col gap-4 rounded-panel bg-surface p-4 shadow-panel">
-      <div className="flex flex-wrap items-start justify-between gap-3">
-        <div className="flex min-w-0 flex-col">
-          <span className="text-title font-semibold">{party.name}</span>
+    <div className="flex flex-col gap-4 rounded-panel bg-surface px-4 py-3 shadow-panel">
+      <div className="flex flex-wrap items-start justify-between gap-x-3 gap-y-2">
+        <div className="flex min-w-0 flex-1 basis-40 flex-col">
+          <span className="text-title font-semibold break-words">{party.name}</span>
           <span className="text-small text-fg-muted tabular-nums">{partyCounts(party)}</span>
         </div>
-        <span className="flex flex-wrap gap-1">
+        <span className="-mr-2 flex flex-wrap gap-1">
           {onBookings && (
             <Button size="small" kind="plain" onClick={onBookings}>
               Buchungen
@@ -165,25 +208,34 @@ function PartyDetail({ party, parties, categories, onRename, onCategory, onMerge
           </Button>
         </span>
       </div>
-      <div className="flex items-end gap-3">
-        <ChooseField
-          label="Kategorie"
-          value={party.category === null ? "" : String(party.category)}
-          onChange={(value) => onCategory(value === "" ? null : Number(value))}
-          options={[{ value: "", label: "Keine" }, { divider: true }, ...categories.map((one) => ({ value: String(one.id), label: one.name }))]}
-          className="w-64"
-        />
-        {mark && <span className="pb-2 text-small text-fg-muted">{mark}</span>}
-      </div>
-      <section aria-label="Schreibweisen" className="flex flex-col gap-1">
+      <ChooseField
+        label="Kategorie"
+        value={party.category === null ? "" : String(party.category)}
+        onChange={(value) => onCategory(value === "" ? null : Number(value))}
+        options={[{ value: "", label: "Keine" }, { divider: true }, ...categories.map((one) => ({ value: String(one.id), label: one.name }))]}
+        hint={mark ? `Gewählt ${mark}` : undefined}
+        className="w-full max-w-64"
+      />
+      <section aria-label="Schreibweisen" className="flex flex-col">
         <h3 className="text-small font-medium text-fg-muted">Schreibweisen</h3>
-        <Failure text={failed} />
+        {failed && (
+          <div className="flex flex-wrap items-center gap-3 py-2">
+            <Failure text={failed} />
+            <Button size="small" onClick={() => setAsked((times) => times + 1)}>
+              Erneut versuchen
+            </Button>
+          </div>
+        )}
         {spellings === null && !failed ? <LoadingRows loading rows={2} /> : null}
         {spellings?.map((spelling) => (
-          <div key={spelling.id} className="flex min-h-10 items-center gap-3 border-b border-line last:border-b-0">
-            <span className="min-w-0 flex-1 truncate">{spelling.spelling}</span>
-            <span className="text-small text-fg-muted tabular-nums">{partyCounts(spelling)}</span>
-            <Button size="small" kind="plain" disabled={(spellings?.length ?? 0) < 2} onClick={() => void onSplit(spelling)}>
+          <div key={spelling.id} className="flex min-h-11 items-center gap-3 border-b border-line py-1.5 last:border-b-0">
+            <span className="flex min-w-0 flex-1 flex-col">
+              <span title={spelling.spelling} className="truncate">
+                {spelling.spelling}
+              </span>
+              <span className="text-small text-fg-muted tabular-nums">{partyCounts(spelling)}</span>
+            </span>
+            <Button size="small" kind="plain" className="-mr-2" disabled={(spellings?.length ?? 0) < 2} title={(spellings?.length ?? 0) < 2 ? "Die einzige Schreibweise bleibt beim Partner" : undefined} onClick={() => void onSplit(spelling)}>
               Abtrennen
             </Button>
           </div>
@@ -198,7 +250,7 @@ function PartyDetail({ party, parties, categories, onRename, onCategory, onMerge
         actions={
           <>
             <Button onClick={() => setRenaming(false)}>Abbrechen</Button>
-            <Button kind="primary" onClick={() => void onRename(name).then(() => setRenaming(false))}>
+            <Button kind="primary" disabled={name.trim() === ""} onClick={() => void onRename(name).then(() => setRenaming(false))}>
               Umbenennen
             </Button>
           </>

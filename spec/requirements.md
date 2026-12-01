@@ -230,7 +230,7 @@ Issue: #32
 
 ### FA-37 Income and spending
 
-The archive tells its income and spending per month and per year from the bookings, the only source of money, with the moves between own accounts left out and a refund lowering what it refunds. Every sum opens the bookings behind it, by category and by party.
+The archive tells its income and spending per month and per year, or for the months from one to another, from the bookings, the only source of money, with the moves between own accounts left out and a refund lowering what it refunds. Every sum opens the bookings behind it, by category and by party.
 
 Issue: #33
 
@@ -462,7 +462,7 @@ Issue: #73
 
 The opened list of a filter or a choosing field is a piece of the design system, in light and dark, with the keys and the roles of a native field.
 
-Issue: #74
+Issue: #74, #96
 
 ## The first look on the Mac
 
@@ -540,9 +540,9 @@ Issue: #85
 
 ### FA-86 Evaluations in four steps
 
-"Auswertungen" shows a year at a glance at the smallest step and adds the weeks, the days, category by month, the way from balance to balance and five years side by side at the larger ones, every figure from the core and leading to its bookings.
+"Auswertungen" shows a year, or the months from one to another, at a glance at the smallest step and adds the weeks, the days, category by month, the way from balance to balance and five years side by side at the larger ones, every figure from the core and leading to its bookings.
 
-Issue: #86
+Issue: #86, #112
 
 ### FA-87 Bookings in four steps
 

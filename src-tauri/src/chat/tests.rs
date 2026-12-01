@@ -187,6 +187,37 @@ fn at_most_four_lookups_then_the_model_must_answer() {
 }
 
 #[test]
+fn each_lookup_is_told_as_it_finishes_in_the_order_it_ran() {
+    let dir = tempfile::tempdir().unwrap();
+    let (_ready, conn) = archive_with_bookings(dir.path());
+    let model = Scripted::new(&[
+        json!({ "action": "lookup", "tool": "partei", "query": "Wohnbau", "year": 2026 }),
+        json!({ "action": "lookup", "tool": "partei", "query": "Gitarren", "year": 2026 }),
+        json!({ "action": "answer", "text": "Die Miete ging an Wohnbau Musterstadt." }),
+    ]);
+    let told = std::cell::RefCell::new(Vec::new());
+    let answer = answer_watched(
+        &conn,
+        &model,
+        "Wohin ging die Miete?",
+        &[],
+        today(),
+        None,
+        &|step| {
+            told.borrow_mut().push(step.clone());
+        },
+    )
+    .unwrap();
+    let told = told.into_inner();
+    assert_eq!(told.len(), 2);
+    assert_eq!(
+        told, answer.steps,
+        "the steps told are the steps kept, in their order"
+    );
+    assert!(told[0].asked.starts_with("Wohnbau"));
+}
+
+#[test]
 fn an_answer_on_taxes_carries_the_notice_and_the_history_goes_with_the_question() {
     let dir = tempfile::tempdir().unwrap();
     let (ready, conn) = archive_with_bookings(dir.path());
@@ -286,5 +317,124 @@ fn the_amount_check_compares_without_sign() {
     assert_eq!(
         unchecked("Es waren 1.234,50 €.", &amounts),
         vec!["1.234,50€".to_owned()]
+    );
+}
+
+#[test]
+fn every_amount_of_an_answer_has_its_lookup_and_no_mark_stands_for_a_source_not_returned() {
+    let dir = tempfile::tempdir().unwrap();
+    let (_ready, conn) = archive_with_bookings(dir.path());
+    let model = Scripted::new(&[
+        json!({ "action": "lookup", "tool": "buchungen", "query": "Gitarrensaiten" }),
+        json!({ "action": "lookup", "tool": "einnahmen_ausgaben", "year": 2026, "month": 3 }),
+        json!({ "action": "answer", "text": "Die Gitarrensaiten kosteten 49,95 €. Im März kamen 2.594,40 € herein." }),
+    ]);
+    let answer = answer(
+        &conn,
+        &model,
+        "Was kosteten die Gitarrensaiten?",
+        &[],
+        today(),
+    )
+    .unwrap();
+    assert_eq!(answer.steps.len(), 2);
+    assert_eq!(
+        (answer.steps[0].tool.as_str(), answer.steps[1].tool.as_str()),
+        ("Buchungen", "Einnahmen und Ausgaben")
+    );
+    assert_eq!(answer.checked, 2);
+    assert_eq!(
+        answer
+            .proofs
+            .iter()
+            .map(|proof| (proof.amount.as_str(), proof.step))
+            .collect::<Vec<_>>(),
+        [("49,95€", 0), ("2.594,40€", 1)]
+    );
+    let returned: Vec<(String, i64)> = answer.sources.iter().map(source_pair).collect();
+    for proof in &answer.proofs {
+        assert!(proof.step < answer.steps.len());
+        assert!(
+            proof.sources.iter().all(|source| returned.contains(source)),
+            "{proof:?}"
+        );
+    }
+    assert_eq!(
+        answer.proofs[0].sources.len(),
+        1,
+        "the booking of the strings proves its amount"
+    );
+    // The lookup over bookings is kept as what was asked, for its "Aufstellung".
+    assert_eq!(
+        answer
+            .asked
+            .iter()
+            .map(|asked| asked.tool.as_str())
+            .collect::<Vec<_>>(),
+        ["buchungen"]
+    );
+}
+
+#[test]
+fn a_lookup_outside_the_range_of_the_chat_is_refused_before_it_runs() {
+    let dir = tempfile::tempdir().unwrap();
+    let (_ready, conn) = archive_with_bookings(dir.path());
+    let model = Scripted::new(&[
+        json!({ "action": "lookup", "tool": "einnahmen_ausgaben", "year": 2025 }),
+        json!({ "action": "answer", "text": "Dazu habe ich nichts." }),
+    ]);
+    let answer = answer_in(
+        &conn,
+        &model,
+        "Was kam 2025 herein?",
+        &[],
+        today(),
+        Some(2026),
+    )
+    .unwrap();
+    assert_eq!(answer.steps[0].found, "außerhalb des Bereichs 2026");
+    assert!(model.prompts()[1].contains("außerhalb des Bereichs 2026"));
+    assert_eq!(answer.text, NOTHING_FOUND);
+}
+
+#[test]
+fn a_chat_is_found_by_its_words_pinned_renamed_and_held_to_a_year() {
+    let dir = tempfile::tempdir().unwrap();
+    let ready = ready(dir.path());
+    let conn = ready.connection();
+    let first = new_chat(conn, "Was kostete die Miete?", testing::t0()).unwrap();
+    add(
+        conn,
+        first,
+        "owner",
+        "Was kostete die Miete?",
+        &[],
+        testing::t0(),
+    )
+    .unwrap();
+    add(
+        conn,
+        first,
+        "archive",
+        "Die Miete kostete 780,00 € im Monat.",
+        &[],
+        testing::t0(),
+    )
+    .unwrap();
+    let second = new_chat(conn, "Gitarrensaiten", testing::t0()).unwrap();
+    assert_eq!(search(conn, "miete 780").unwrap(), [first]);
+    assert_eq!(search(conn, "gitarre").unwrap(), [second]);
+    set_pinned(conn, second, true).unwrap();
+    rename(conn, second, "  Musik  ").unwrap();
+    rename(conn, first, "   ").unwrap();
+    set_range(conn, first, Some(2026)).unwrap();
+    let listed = chats(conn).unwrap();
+    let pinned = listed.iter().find(|chat| chat.id == second).unwrap();
+    assert!(pinned.pinned);
+    assert_eq!(pinned.title, "Musik");
+    let ranged = listed.iter().find(|chat| chat.id == first).unwrap();
+    assert_eq!(
+        (ranged.title.as_str(), ranged.range),
+        ("Was kostete die Miete?", Some(2026))
     );
 }

@@ -1,8 +1,8 @@
-// The two variants of the picture "Zusammenhang" (#73) at real size, for the owner's pick: an invented invoice paid
+// The picture "Zusammenhang" (#73), the variant "Spalten" picked on 2026-11-30, at the width of its dialog: an invented invoice paid
 // through PayPal, with its receipt, its order, the booking, the statement, the account, the party and its tax
 // assignment, beside a move between two accounts. Every name and amount is invented.
 import { useState } from "react";
-import { ChainPicture, ColumnsPicture } from "../joined/Picture";
+import { ColumnsPicture } from "../joined/Picture";
 import type { Card, Line } from "../joined/layout";
 import { Segmented } from "../ui";
 
@@ -47,23 +47,12 @@ const move = {
 };
 
 export function JoinedVariants() {
-  const [variant, setVariant] = useState<"a" | "b">("a");
   const [example, setExample] = useState<"invoice" | "move" | "alone">("invoice");
   const [opened, setOpened] = useState<string | null>(null);
   const shown = example === "invoice" ? invoice : example === "move" ? move : { cards: [invoice.cards[0] as Card], lines: [] };
-  const Picture = variant === "a" ? ChainPicture : ColumnsPicture;
   return (
     <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto px-6 pt-4 pb-8">
       <div className="flex flex-wrap items-center gap-3">
-        <Segmented
-          label="Variante"
-          value={variant}
-          onChange={setVariant}
-          options={[
-            { value: "a", label: "A Kette" },
-            { value: "b", label: "B Spalten" },
-          ]}
-        />
         <Segmented
           label="Beispiel"
           value={example}
@@ -76,10 +65,9 @@ export function JoinedVariants() {
         />
         {opened && <span className="text-small text-fg-muted">Öffnet {opened}</span>}
       </div>
-      {/* As a section of the detail of a document, about as wide as the column of values at 1440 px. */}
-      <section aria-label="Zusammenhang im Detail" className="w-full max-w-[640px] rounded-panel bg-surface p-4 shadow-panel">
-        <h3 className="mb-3 text-small font-medium text-fg-muted">Zusammenhang</h3>
-        <Picture key={`${variant}-${example}`} cards={shown.cards} lines={shown.lines} onOpen={(card) => setOpened(card.name)} onUndo={() => setOpened("Rückgängig")} />
+      {/* As in its dialog, which is as wide as the size "wide" of a dialog (72rem). */}
+      <section aria-label="Zusammenhang" className="w-full max-w-[72rem] rounded-panel bg-surface p-5 shadow-panel">
+        <ColumnsPicture key={example} cards={shown.cards} lines={shown.lines} onOpen={(card) => setOpened(card.name)} onUndo={() => setOpened("Rückgängig")} />
       </section>
     </div>
   );

@@ -1,6 +1,6 @@
 //! The code reader of invoices (FA-16): values from their labelled lines, as printed.
 
-use super::parse::{after_label, first_date, has_label, iban, last_amount, percent};
+use super::parse::{after_label, amounts, first_date, has_label, iban, last_amount, percent};
 use super::{Input, Line, Normalized, Reader, Value};
 
 /// Labels of each field, the stronger first. Lower case, compared with the lowered line.
@@ -49,9 +49,20 @@ const GROSS: &[&str] = &[
     "gesamt",
     "summe",
     "total",
+    "betrag",
 ];
 /// Weak labels of the gross that also stand on the line of the net or the tax.
-const WEAK_GROSS: &[&str] = &["gesamt", "summe", "total"];
+const WEAK_GROSS: &[&str] = &["gesamt", "summe", "total", "betrag"];
+
+/// The text of a line whose letters a PDF spread apart ("B ruttobetrag Gesamt 759,96 EUR"), joined
+/// to find a label in it (#113); `None` for a line set normally.
+fn spread(text: &str) -> Option<String> {
+    let lone = text
+        .split_whitespace()
+        .filter(|word| word.chars().count() == 1 && word.chars().all(char::is_alphabetic))
+        .count();
+    (lone >= 1).then(|| text.split_whitespace().collect::<String>().to_lowercase())
+}
 
 pub struct InvoiceCode;
 
@@ -61,7 +72,12 @@ fn amount_on(lines: &[Line], labels: &[&str], field: &'static str) -> Option<Val
             .iter()
             .filter(|line| {
                 let lower = line.text.to_lowercase();
-                has_label(&lower, label)
+                // A long label of the gross in a line spread apart (#113).
+                let spread_gross = field == "gross"
+                    && label.len() >= 10
+                    && !label.contains(' ')
+                    && spread(&line.text).is_some_and(|tight| tight.contains(label));
+                (has_label(&lower, label) || spread_gross)
                     && !(WEAK_GROSS.contains(label)
                         && ["netto", "mwst", "ust", "steuer"]
                             .iter()
@@ -74,15 +90,25 @@ fn amount_on(lines: &[Line], labels: &[&str], field: &'static str) -> Option<Val
     })
 }
 
+/// The date of the line with the label, else of the next line when the label stands alone there:
+/// a table of two columns breaks "Rechnungsdatum /Lieferdatum 05 Oktober 2026" after its first
+/// word (#103).
 fn date_on(lines: &[Line], labels: &[&str], field: &'static str) -> Option<Value> {
     labels.iter().find_map(|label| {
-        lines
-            .iter()
-            .filter(|line| has_label(&line.text.to_lowercase(), label))
-            .find_map(|line| {
-                let (printed, date) = first_date(&line.text)?;
-                Some(Value::on(field, printed, Normalized::Date(date), line))
+        lines.iter().enumerate().find_map(|(at, line)| {
+            if !has_label(&line.text.to_lowercase(), label) {
+                return None;
+            }
+            let on = |line: &Line| {
+                first_date(&line.text)
+                    .map(|(printed, date)| Value::on(field, printed, Normalized::Date(date), line))
+            };
+            on(line).or_else(|| {
+                let alone = line.text.trim().to_lowercase().trim_end_matches(':').trim() == *label;
+                let next = lines.get(at + 1).filter(|next| next.page == line.page)?;
+                alone.then(|| on(next)).flatten()
             })
+        })
     })
 }
 
@@ -168,17 +194,143 @@ fn vat(lines: &[Line]) -> Vec<Value> {
     values
 }
 
-/// The sender is the first line of the first page that is no label, no date and no amount: on a
-/// letter the name of the sender stands at the top. The model reads it where this guess is wrong.
-fn sender(lines: &[Line]) -> Option<Value> {
-    super::head_line(lines, &["rechnung"]).map(|line| {
-        Value::on(
-            "sender",
-            line.text.trim(),
-            Normalized::Text(line.text.trim().to_owned()),
-            line,
-        )
+/// Who sold names the sender of a marketplace invoice: the seller invoices, the marketplace only
+/// sells on its behalf (#103).
+const SELLER: &[&str] = &["verkauft von", "sold by"];
+/// Who declares the tax invoices, when no seller is named (#103).
+const INVOICER: &[&str] = &["umsatzsteuer erklärt durch"];
+
+/// The name after a label at the start of a line, or in the next line when the label heads a block
+/// of an address.
+fn named_after<'a>(lines: &'a [Line], labels: &[&str]) -> Option<(&'a str, &'a Line)> {
+    lines.iter().enumerate().find_map(|(index, line)| {
+        let lower = line.text.trim().to_lowercase();
+        let label = labels.iter().find(|label| lower.starts_with(*label))?;
+        let rest = after_label(&line.text, label)?;
+        if rest.is_empty() {
+            let next = lines.get(index + 1).filter(|next| next.page == line.page)?;
+            return super::could_be_a_name(&next.text).then(|| (next.text.trim(), next));
+        }
+        super::could_be_a_name(rest).then_some((rest, line))
     })
+}
+
+/// The seller of "Verkauft von", else who declares the tax, else the first line of the first page
+/// that is no label, no date and no amount: on a letter the name of the sender stands at the top.
+/// The model reads it where this guess is wrong.
+fn sender(lines: &[Line]) -> Option<Value> {
+    named_after(lines, SELLER)
+        .or_else(|| named_after(lines, INVOICER))
+        .or_else(|| super::head_line(lines, &["rechnung"]).map(|line| (line.text.trim(), line)))
+        .map(|(name, line)| {
+            let name = super::name::clean(name);
+            Value::on("sender", name.clone(), Normalized::Text(name), line)
+        })
+}
+
+/// The head of the table of items: a word that names the item and one of a column of quantity or
+/// price.
+const ITEM_HEAD: &[&str] = &[
+    "beschreibung",
+    "bezeichnung",
+    "artikelbezeichnung",
+    "artikel",
+];
+const ITEM_COLUMNS: &[&str] = &[
+    "menge",
+    "anzahl",
+    "stückpreis",
+    "einzelpreis",
+    "preis",
+    "betrag",
+    "zwischensumme",
+];
+/// Lines below the head that are no item: the table had none.
+const NO_ITEM: &[&str] = &[
+    "versand",
+    "gesamt",
+    "summe",
+    "zwischensumme",
+    "netto",
+    "rabatt",
+];
+/// The longest topic a name takes from an item.
+const ITEM_LENGTH: usize = 40;
+
+/// The first item of the table of an invoice (#103), the topic of its name: what was bought.
+fn item(lines: &[Line]) -> Option<Value> {
+    let head = lines.iter().position(|line| {
+        let lower = line.text.to_lowercase();
+        ITEM_HEAD.iter().any(|word| has_label(&lower, word))
+            && ITEM_COLUMNS.iter().any(|word| has_label(&lower, word))
+    })?;
+    // A head broken over two lines goes on with column words and without an amount.
+    let line = lines[head + 1..]
+        .iter()
+        .take_while(|line| line.page == lines[head].page)
+        .find(|line| {
+            let lower = line.text.to_lowercase();
+            line.text.chars().filter(|c| c.is_alphabetic()).count() >= 3
+                && !line.text.trim_start().starts_with('(')
+                && !(ITEM_COLUMNS.iter().any(|word| has_label(&lower, word))
+                    && last_amount(&line.text).is_none())
+        })?;
+    let lower = line.text.to_lowercase();
+    if NO_ITEM.iter().any(|word| has_label(&lower, word)) {
+        return None;
+    }
+    let short = shortened(&line.text)?;
+    Some(Value::on(
+        "item",
+        short.clone(),
+        Normalized::Text(short),
+        line,
+    ))
+}
+
+/// An item shortened to what names it: up to its first "," or "|", before its amounts, without a
+/// number of its position or its quantity, at most `ITEM_LENGTH` characters at a word.
+fn shortened(text: &str) -> Option<String> {
+    // Before the amounts first, since an amount carries a comma of its own.
+    let mut cut = text;
+    if let Some(at) = amounts(cut)
+        .first()
+        .and_then(|(printed, _)| cut.find(printed.as_str()))
+    {
+        cut = &cut[..at];
+    }
+    let cut = cut.split([',', '|']).next().unwrap_or(cut);
+    let is_count = |word: &&str| {
+        word.trim_end_matches(['.', 'x', '×'])
+            .chars()
+            .all(|c| c.is_ascii_digit())
+    };
+    let mut words: Vec<&str> = cut.split_whitespace().collect();
+    while words.first().is_some_and(is_count) {
+        words.remove(0);
+    }
+    while words
+        .last()
+        .is_some_and(|word| is_count(word) || *word == "€")
+    {
+        words.pop();
+    }
+    let mut short = String::new();
+    for word in words {
+        let longer = if short.is_empty() {
+            word.to_owned()
+        } else {
+            format!("{short} {word}")
+        };
+        if longer.chars().count() > ITEM_LENGTH {
+            if short.is_empty() {
+                short = word.chars().take(ITEM_LENGTH).collect();
+            }
+            break;
+        }
+        short = longer;
+    }
+    (short.chars().filter(|c| c.is_alphabetic()).count() >= 3).then_some(short)
 }
 
 fn iban_of(lines: &[Line]) -> Option<Value> {
@@ -205,6 +357,7 @@ impl Reader for InvoiceCode {
             iban_of(lines),
             sender(lines),
             order_number(lines),
+            item(lines),
         ]
         .into_iter()
         .flatten()
@@ -328,6 +481,219 @@ mod tests {
         );
     }
 
+    /// An invented invoice in the layout of a marketplace (#103), sold by `seller`.
+    fn marketplace(seller: &str) -> Vec<String> {
+        [
+            "Rechnung",
+            "Zahlungsreferenznummer 1ABCDEF2GHIJK3LM",
+            &format!("Verkauft von {seller}"),
+            "Rechnungsdatum /Lieferdatum 10.11.2026",
+            "Rechnungsnummer DE6ABCDEFGH",
+            "Zahlbetrag 169,99 €",
+            "Umsatzsteuer erklärt durch Beispiel Marktplatz S.à r.l.",
+            "USt-IDNr. LU00000000",
+            "Rechnungsadresse",
+            "Erika Beispiel",
+            "Lieferadresse",
+            "Erika Beispiel",
+            "Verkauft von",
+            seller,
+            "Bestellinformationen",
+            "Bestelldatum 09.11.2026",
+            "Bestellnummer 306-0000000-0000000",
+            "Rechnungsdetails",
+            "Beschreibung Menge Stückpreis (ohne USt.) USt. % Stückpreis (inkl. USt.) Zwischensumme",
+            "(inkl. USt.)",
+            "Beispiel Grafikkarte 16 GB, PCIe 5.0 | B0ABCDEFGH 1 142,85 € 19% 169,99 € 169,99 €",
+            "Versandkosten 0,00 € 0,00 €",
+            "Gesamtpreis 169,99 €",
+            "Beispiel Marktplatz S.à r.l. - 1 Beispielallee, L-0000 Beispielstadt",
+        ]
+        .iter()
+        .map(|text| (*text).to_owned())
+        .collect()
+    }
+
+    fn read_marketplace(seller: &str) -> Vec<Value> {
+        let texts = marketplace(seller);
+        InvoiceCode.read(&input(
+            &texts.iter().map(String::as_str).collect::<Vec<_>>(),
+        ))
+    }
+
+    #[test]
+    fn a_marketplace_invoice_is_sent_by_its_seller_never_by_a_reference() {
+        for seller in ["Beispiel Händler GmbH", "Beispiel Marktplatz S.à r.l."] {
+            let values = read_marketplace(seller);
+            assert_eq!(
+                value(&values, "sender"),
+                Some(&Normalized::Text(seller.into())),
+                "{seller}"
+            );
+            assert_eq!(
+                value(&values, "invoice_number"),
+                Some(&Normalized::Text("DE6ABCDEFGH".into()))
+            );
+            assert_eq!(
+                value(&values, "gross"),
+                Some(&Normalized::Cents(Cents::new(16_999)))
+            );
+            assert_eq!(
+                value(&values, "invoice_date"),
+                Some(&Normalized::Date(date(2026, 11, 10)))
+            );
+            assert_eq!(
+                value(&values, "item"),
+                Some(&Normalized::Text("Beispiel Grafikkarte 16 GB".into()))
+            );
+        }
+    }
+
+    #[test]
+    fn who_declares_the_tax_invoices_when_no_seller_is_named_and_a_block_names_it_below() {
+        let declared = InvoiceCode.read(&input(&[
+            "Rechnung",
+            "Zahlungsreferenznummer 1ABCDEF2GHIJK3LM",
+            "Rechnungsnummer DE6ABCDEFGH",
+            "Umsatzsteuer erklärt durch Beispiel Marktplatz S.à r.l.",
+        ]));
+        assert_eq!(
+            value(&declared, "sender"),
+            Some(&Normalized::Text("Beispiel Marktplatz S.à r.l.".into()))
+        );
+        let block = InvoiceCode.read(&input(&[
+            "Kundennummer: 4711",
+            "Verkauft von",
+            "Beispiel Händler GmbH",
+        ]));
+        assert_eq!(
+            value(&block, "sender"),
+            Some(&Normalized::Text("Beispiel Händler GmbH".into()))
+        );
+        let labels = InvoiceCode.read(&input(&[
+            "Zahlungsreferenznummer 1ABCDEF2GHIJK3LM",
+            "Kundennummer: 4711",
+            "USt-IDNr. DE000000000",
+            "Muster Versand GmbH",
+        ]));
+        assert_eq!(
+            value(&labels, "sender"),
+            Some(&Normalized::Text("Muster Versand GmbH".into())),
+            "a label with a code is never the sender"
+        );
+    }
+
+    #[test]
+    fn an_ordinary_invoice_keeps_its_first_line_as_sender_and_its_table_gives_the_item() {
+        let values = InvoiceCode.read(&input(&[
+            "Beispiel Haustechnik GmbH",
+            "Beispielweg 1, 12345 Musterstadt",
+            "Rechnung",
+            "Rechnungsnummer R-2026-0042",
+            "Pos. Bezeichnung Menge Einzelpreis Gesamt",
+            "1 Wartung der Heizung 1 120,00 120,00",
+            "Gesamtbetrag 142,80",
+        ]));
+        assert_eq!(
+            value(&values, "sender"),
+            Some(&Normalized::Text("Beispiel Haustechnik GmbH".into()))
+        );
+        assert_eq!(
+            value(&values, "item"),
+            Some(&Normalized::Text("Wartung der Heizung".into()))
+        );
+        let no_table = InvoiceCode.read(&input(&[
+            "Beispiel Stadtwerke GmbH",
+            "Rechnungsnummer R-1",
+            "Rechnungsbetrag 11,90",
+        ]));
+        assert_eq!(value(&no_table, "item"), None);
+        let no_item = InvoiceCode.read(&input(&[
+            "Muster Shop",
+            "Beschreibung Menge Preis",
+            "Versandkosten 4,90",
+        ]));
+        assert_eq!(value(&no_item, "item"), None, "shipping is no item");
+    }
+
+    /// Invented heads in the shapes found on the owner's archive (#110), each with the sender a
+    /// person would name.
+    #[test]
+    fn a_sender_is_named_as_a_person_would() {
+        let sender = |texts: &[&str]| -> Option<String> {
+            let mut texts = texts.to_vec();
+            texts.extend(["Rechnungsnummer R-1", "Rechnungsbetrag 11,90"]);
+            value(&InvoiceCode.read(&input(&texts)), "sender").map(Normalized::stored)
+        };
+        assert_eq!(
+            sender(&["Beispiel Dental AG  T +49 40 000000-000  service@example.com"]).as_deref(),
+            Some("Beispiel Dental AG"),
+            "contact data glued to the name"
+        );
+        assert_eq!(
+            sender(&[
+                "M MS  E -Com merce  G mbH  M ed i a -Bei spi el -Str.  1  85046  I ng ol stadt"
+            ])
+            .as_deref(),
+            Some("MMS E-Commerce GmbH"),
+            "letters spaced apart by the text layer"
+        );
+        assert_eq!(
+            sender(&["BEISPIEL Reisen GmbH · 60424 Frankfurt/Main Seite 1 von 5"]).as_deref(),
+            Some("BEISPIEL Reisen GmbH"),
+            "an address and a page glued on"
+        );
+        assert_eq!(
+            sender(&[
+                "Herrn",
+                "Max Mustermann",
+                "Musterweg 1",
+                "12345 Musterstadt",
+                "Beispiel Versand GmbH",
+            ])
+            .as_deref(),
+            Some("Beispiel Versand GmbH"),
+            "a salutation, the recipient below it and an address are no sender"
+        );
+        assert_eq!(
+            sender(&["Ausgabenbeleg", "Muster Kiosk"]).as_deref(),
+            Some("Muster Kiosk"),
+            "a title is no sender"
+        );
+        assert_eq!(
+            sender(&[
+                "Kontoinhaber  Erika Musterfrau  Abgefragt von  Erika Musterfrau",
+                "Beispielbank eG",
+            ])
+            .as_deref(),
+            Some("Beispielbank eG"),
+            "a label of the owner is no sender"
+        );
+        assert_eq!(
+            sender(&[
+                "Beispiel Haustechnik GmbH",
+                "Beispielweg 1, 12345 Musterstadt"
+            ])
+            .as_deref(),
+            Some("Beispiel Haustechnik GmbH"),
+            "an ordinary sender stays"
+        );
+    }
+
+    #[test]
+    fn an_item_is_cut_to_what_names_it() {
+        assert_eq!(
+            shortened("Beispiel Kabel 2 m 3 9,99 € 19% 29,97 €").as_deref(),
+            Some("Beispiel Kabel 2 m")
+        );
+        assert_eq!(
+            shortened("Beispiel Monitor 27 Zoll mit sehr langem Namen der weitergeht | B0X")
+                .as_deref(),
+            Some("Beispiel Monitor 27 Zoll mit sehr langem")
+        );
+        assert_eq!(shortened("1 12,00"), None);
+    }
+
     #[test]
     fn the_stronger_label_wins_and_missing_fields_stay_empty() {
         let values = InvoiceCode.read(&input(&[
@@ -341,6 +707,58 @@ mod tests {
         );
         assert_eq!(value(&values, "invoice_number"), None);
         assert_eq!(value(&values, "vat"), None);
+    }
+
+    #[test]
+    fn a_date_whose_label_stands_alone_is_on_the_next_line() {
+        // Invented, in the shape of a table of two columns broken after its label (#103).
+        let values = InvoiceCode.read(&input(&[
+            "Rechnung",
+            "Verkauft von  Beispiel Händler GmbH",
+            "Rechnungsdatum",
+            "/Lieferdatum  05 Oktober 2026",
+            "Zahlbetrag  19,99 €",
+        ]));
+        assert_eq!(
+            value(&values, "invoice_date"),
+            Some(&Normalized::Date(jiff::civil::date(2026, 10, 5)))
+        );
+        let none = InvoiceCode.read(&input(&[
+            "Rechnungsdatum siehe unten",
+            "Lieferung am 05.10.2026",
+        ]));
+        assert_eq!(
+            value(&none, "invoice_date"),
+            None,
+            "only a label that stands alone looks further"
+        );
+    }
+
+    #[test]
+    fn a_gross_whose_label_the_pdf_spread_apart_is_read_and_a_bare_betrag_is_the_last_resort() {
+        // Invented, in the shapes of #113.
+        let values = InvoiceCode.read(&input(&[
+            "Beispiel Markt GmbH",
+            "Steuersatz  N ettobetrag  Steuerbetrag  B ruttobetrag Gesamt  759,96 EUR",
+        ]));
+        assert_eq!(
+            value(&values, "gross"),
+            Some(&Normalized::Cents(crate::money::Cents::new(75_996)))
+        );
+        assert_eq!(
+            value(&values, "net"),
+            None,
+            "never the net from a spread line"
+        );
+        let receipt = InvoiceCode.read(&input(&[
+            "Beispielbank",
+            "Auftragsart  Überweisung",
+            "Betrag  313,83 EUR",
+        ]));
+        assert_eq!(
+            value(&receipt, "gross"),
+            Some(&Normalized::Cents(crate::money::Cents::new(31_383)))
+        );
     }
 }
 

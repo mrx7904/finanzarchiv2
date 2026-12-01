@@ -25,6 +25,10 @@ pub fn kind_word(kind: Kind) -> &'static str {
         Kind::Payslip => "eine Gehaltsabrechnung",
         Kind::Receipt => "ein Zahlungsbeleg",
         Kind::Statement => "ein Kontoauszug",
+        Kind::Payroll => "eine Lohnunterlage",
+        Kind::Delivery => "ein Lieferschein oder eine Bestellung",
+        Kind::Notice => "ein Bescheid",
+        Kind::Contract => "ein Vertrag oder ein Schreiben einer Versicherung",
         Kind::Other | Kind::Unknown => "kein Beleg",
     }
 }

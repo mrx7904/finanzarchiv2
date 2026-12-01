@@ -1,10 +1,13 @@
 import { useEffect, useState } from "react";
-import { type BookingDetail as Detail, type CategoryRow, type DocumentCard, commands } from "../bindings";
+import { type AccountRow, type BookingDetail as Detail, type CategoryRow, type DocumentCard, commands } from "../bindings";
 import { MailMark } from "../documents/MailText";
+import { Together } from "../joined/Together";
 import { PageImage } from "../documents/PageImage";
+import { StatementTable } from "../documents/StatementTable";
 import { kindLabel } from "../documents/describe";
 import { AssignTax } from "../taxes/Taxes";
-import { Button, Failure, SelectField } from "../ui";
+import { Button, Failure, Menu, SelectField } from "../ui";
+import { HandBooking } from "./HandDialogs";
 import { cardLine, formatIsoDay, partyYearLine } from "./describe";
 
 // An opened booking of "Umsätze" (#26, the owner's word of 2026-11-26): the booking itself, the
@@ -34,6 +37,15 @@ export function BookingDetail({
   const [page, setPage] = useState(false);
   const [taxing, setTaxing] = useState(false);
   const [failure, setFailure] = useState<string | null>(null);
+  // A booking by hand (#68): its change, its removal and the "Rückgängig" of the last one; the accounts without
+  // statements a booking of a statement can move money into.
+  const [editing, setEditing] = useState(false);
+  const [lastChange, setLastChange] = useState<{ id: number; words: string } | null>(null);
+  const [handAccounts, setHandAccounts] = useState<AccountRow[]>([]);
+  useEffect(() => {
+    // failure: without the list no "Umbuchung nach …" is offered, the booking itself stands.
+    void commands.listAccounts().then((result) => setHandAccounts(result.status === "ok" ? result.data.filter((row) => row.byHand) : []));
+  }, []);
 
   useEffect(() => {
     // The detail of a booking chosen before never stands under the one chosen now (#59).
@@ -74,6 +86,33 @@ export function BookingDetail({
   /** "Braucht keinen Beleg" (#63), for this booking or every booking of its party, and its undoing. */
   const needsNone = async (party: boolean, needs: boolean) => settle(await commands.setNeedsNoDocument(booking, party, needs));
   const spending = !detail.incoming && !detail.movement;
+  const removeIt = async () => {
+    const removed = await commands.removeHandBooking(booking);
+    if (removed.status === "error") {
+      setFailure(removed.error.message);
+      return;
+    }
+    setLastChange({ id: removed.data, words: "Buchung gelöscht." });
+    settle(await commands.bookingDetail(booking));
+  };
+  const takeBack = async () => {
+    if (!lastChange) return;
+    const undone = await commands.undoHandChange(lastChange.id);
+    if (undone.status === "error") {
+      setFailure(undone.error.message);
+      return;
+    }
+    setLastChange(null);
+    settle(await commands.bookingDetail(booking));
+  };
+  const moveTo = async (account: number) => {
+    const moved = await commands.moveToHandAccount(booking, account);
+    if (moved.status === "error") {
+      setFailure(moved.error.message);
+      return;
+    }
+    settle(await commands.bookingDetail(booking));
+  };
   const undoMove = async (pair: number) => {
     const undone = await commands.undoMove(pair);
     if (undone.status === "error") {
@@ -84,7 +123,9 @@ export function BookingDetail({
   };
 
   return (
-    <div className="flex flex-col gap-4 rounded-control bg-field p-4 text-small">
+    // The detail stands on its panel without a card of its own (#107): a second box inside the panel doubled the
+    // padding and showed as a box in a box in dark.
+    <div className="flex flex-col gap-4 text-small">
       <div className="flex flex-wrap items-start justify-between gap-4">
         <div className="flex min-w-0 flex-col gap-0.5">
           <span className="text-body font-medium">{detail.party ?? detail.otherSide ?? detail.kind}</span>
@@ -115,11 +156,56 @@ export function BookingDetail({
             Für alle von {detail.party}
           </Button>
         ) : null}
+      </div>
+      {/* The actions of the booking stand on a line of their own, the text of the first flush with the labels above. */}
+      <div className="-mx-2 flex flex-wrap items-center gap-1">
         <Button size="small" kind="plain" onClick={() => setTaxing(true)}>
           Für die Steuer …
         </Button>
         <AssignTax open={taxing} booking={detail.id} onClose={() => setTaxing(false)} />
+        {detail.statement && !detail.movement && handAccounts.length > 0 ? (
+          <Menu
+            entries={handAccounts.map((account) => ({ label: account.name, onSelect: () => void moveTo(account.id) }))}
+            trigger={(props) => (
+              <Button {...props} size="small" kind="plain">
+                Umbuchung nach …
+              </Button>
+            )}
+          />
+        ) : null}
       </div>
+
+      {detail.byHand ? (
+        <div className="flex flex-wrap items-center gap-2">
+          <span className="text-fg-muted">Von Hand gebucht, von dir</span>
+          <Button size="small" onClick={() => setEditing(true)}>
+            Ändern …
+          </Button>
+          <Button size="small" kind="plain" onClick={() => void removeIt()}>
+            Löschen
+          </Button>
+          <HandBooking
+            open={editing}
+            account={null}
+            start={{ id: detail.id, day: detail.day, cents: detail.cents, party: detail.otherSide ?? "", purpose: detail.purpose, category: detail.category ?? null }}
+            categories={categories}
+            onClose={() => setEditing(false)}
+            onSaved={(change) => {
+              if (change !== null) setLastChange({ id: change, words: "Buchung geändert." });
+              // failure: `settle` shows the failure where the owner acted.
+              void commands.bookingDetail(booking).then(settle);
+            }}
+          />
+        </div>
+      ) : null}
+      {lastChange ? (
+        <div className="flex items-center gap-2">
+          <span>{lastChange.words}</span>
+          <Button size="small" kind="plain" onClick={() => void takeBack()}>
+            Rückgängig
+          </Button>
+        </div>
+      ) : null}
 
       <section className="flex flex-col gap-2" aria-label="Beleg">
         <h3 className="font-medium text-fg-muted">Beleg</h3>
@@ -196,23 +282,34 @@ export function BookingDetail({
         </section>
       ) : null}
 
+      <Together of={{ booking: detail.id }} onChanged={onChanged} />
+
       {detail.statement ? (
         <section className="flex flex-col gap-2" aria-label="Kontoauszug">
           <div className="flex flex-wrap items-center justify-between gap-2 text-fg-muted">
             <span>
               Aus {detail.statement.name}
-              {detail.statement.page ? `, Seite ${detail.statement.page}` : ""}
+              {detail.statement.page && detail.statement.fileType !== "csv" ? `, Seite ${detail.statement.page}` : ""}
             </span>
-            <span className="flex gap-1">
+            <span className="-mx-2 flex gap-1">
               <Button size="small" kind="plain" onClick={() => setPage(!page)}>
-                {page ? "Seite ausblenden" : "Seite zeigen"}
+                {detail.statement.fileType === "csv" ? (page ? "Auszug ausblenden" : "Auszug zeigen") : page ? "Seite ausblenden" : "Seite zeigen"}
               </Button>
               <Button size="small" kind="plain" onClick={() => onOpenDocument(detail.statement?.document ?? 0)}>
                 In Dokumente öffnen
               </Button>
             </span>
           </div>
-          {page ? <PageImage document={detail.statement.document} page={detail.statement.page ?? 1} width={640} label="Seite des Kontoauszugs" className="max-w-md rounded-control" /> : null}
+          {page ? (
+            detail.statement.fileType === "csv" ? (
+              // A CSV export has no page: its table, this booking's row marked (#102).
+              <div className="flex max-h-96 rounded-control bg-surface pt-3 shadow-panel">
+                <StatementTable document={detail.statement.document} marked={detail.id} />
+              </div>
+            ) : (
+              <PageImage document={detail.statement.document} page={detail.statement.page ?? 1} width={640} label="Seite des Kontoauszugs" className="max-w-md rounded-control" />
+            )
+          ) : null}
         </section>
       ) : null}
     </div>

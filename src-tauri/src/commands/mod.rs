@@ -1,15 +1,20 @@
 //! The commands the window may call. Each is written once here, the TypeScript bindings in
 //! `src/bindings.ts` are generated from them (FA-06), and a test fails when they drift apart.
 
+pub mod background;
 pub mod balances;
+pub mod breakdown;
 pub mod chat;
+pub mod days;
 pub mod document_view;
 pub mod documents;
 pub mod evaluations;
 pub mod export;
 pub mod folders;
+pub mod hand;
 pub mod hints;
 pub mod joined;
+pub mod konten;
 pub mod mail;
 pub mod money;
 pub mod names;
@@ -204,16 +209,33 @@ pub fn builder() -> tauri_specta::Builder<tauri::Wry> {
             names::rename_document,
             money::list_accounts,
             money::list_bookings,
+            money::list_booking_months,
             money::set_needs_no_document,
             money::booking_detail,
             money::link_to_booking,
             money::list_orders,
             money::rename_account,
+            background::background_settings,
+            background::set_start_with_computer,
+            background::set_keep_running,
+            hand::create_hand_account,
+            hand::set_opening_balance,
+            hand::add_hand_booking,
+            hand::change_hand_booking,
+            hand::remove_hand_booking,
+            hand::undo_hand_change,
+            hand::move_to_hand_account,
             evaluations::evaluation_years,
-            evaluations::evaluation_year,
+            evaluations::evaluation_period,
+            evaluations::evaluation_steps,
+            days::start_days,
+            konten::account_months,
+            konten::account_statements,
+            konten::account_pairs,
+            evaluations::balance_days,
             recurring::list_recurring,
             recurring::not_recurring,
-            salary::salary_years,
+            salary::salary_period,
             balances::balances_by_month,
             hints::list_hints,
             hints::dismiss_hint,
@@ -221,12 +243,18 @@ pub fn builder() -> tauri_specta::Builder<tauri::Wry> {
             taxes::tax_categories,
             taxes::tax_years,
             taxes::tax_year,
+            taxes::tax_beside,
             taxes::assign_tax,
             taxes::unassign_tax,
             taxes::set_tax_profile,
             chat::list_chats,
             chat::chat_messages,
             chat::delete_chat,
+            chat::search_chats,
+            chat::pin_chat,
+            chat::rename_chat,
+            chat::chat_breakdown,
+            chat::chat_starters,
             chat::ask_chat,
             settings::archive_info,
             settings::model_status,
@@ -244,6 +272,10 @@ pub fn builder() -> tauri_specta::Builder<tauri::Wry> {
             export::export_bookings,
             export::reveal_export,
             document_view::document_detail,
+            document_view::documents_by_month,
+            document_view::sender_documents,
+            document_view::page_text,
+            document_view::statement_table,
             document_view::delete_document,
             document_view::delete_documents,
             document_view::open_document,
@@ -282,6 +314,7 @@ pub fn builder() -> tauri_specta::Builder<tauri::Wry> {
             folders::downloads_state,
             folders::set_downloads,
             folders::recheck_downloads,
+            folders::recheck_folders,
             mail::list_mailboxes,
             mail::add_mailbox,
             mail::test_mailbox,
@@ -291,7 +324,9 @@ pub fn builder() -> tauri_specta::Builder<tauri::Wry> {
         .events(tauri_specta::collect_events![
             documents::IntakeChanged,
             documents::DropHover,
-            documents::Dropped
+            documents::Dropped,
+            crate::menu::MenuChosen,
+            chat::ChatStepDone
         ])
         // The widths the core renders a page at, so the window asks only for those (#55).
         .constant("PAGE_WIDTHS", crate::previews::WIDTHS)
@@ -395,6 +430,7 @@ mod tests {
             without_category: None,
             party: None,
             bookings: None,
+            except_categories: None,
             document: Some("without".into()),
         };
         assert_eq!(money::bookings_page(&reader, &filter).unwrap().total, 1);
@@ -402,7 +438,7 @@ mod tests {
         documents::document_rows(&reader).unwrap();
         documents::filed_of(&reader, "").unwrap();
         balances::balances_row(&reader).unwrap();
-        evaluations::year_row(&reader, 2026).unwrap();
+        evaluations::period_row(&reader, crate::evaluations::Period::year(2026).unwrap()).unwrap();
         taxes::year_row(&reader, 2026).unwrap();
         for (key, _) in crate::review::groups(&reader).unwrap() {
             crate::review::questions(&reader, &key).unwrap();

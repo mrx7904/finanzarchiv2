@@ -47,6 +47,7 @@ pub fn field_label(field: &str) -> &'static str {
         "vat" => "Umsatzsteuer",
         "brutto" => "Brutto",
         "netto" => "Netto",
+        "auszahlung" => "Auszahlung",
         "sender" => "Absender",
         "employer" => "Arbeitgeber",
         _ => "Wert",

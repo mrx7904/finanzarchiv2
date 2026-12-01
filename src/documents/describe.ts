@@ -5,11 +5,18 @@ export function kindLabel(kind: string): string {
     payslip: "Gehaltsabrechnung",
     receipt: "Zahlungsbeleg",
     statement: "Kontoauszug",
+    payroll: "Lohnunterlage",
+    delivery: "Lieferschein oder Bestellung",
+    notice: "Bescheid",
+    contract: "Vertrag oder Versicherung",
     other: "Sonstiges",
     unknown: "Art offen",
   };
   return labels[kind] ?? "Art offen";
 }
+
+/** The kinds the owner can give a document, in the order the window lists them (#99). */
+export const KINDS = ["invoice", "receipt", "statement", "payslip", "payroll", "delivery", "notice", "contract", "other"];
 
 /** "25.11.2026", in the time zone of the computer. */
 export function formatDay(iso: string): string {
@@ -62,10 +69,11 @@ export function filingLine(state: string, rule: string | null, decidedAt: string
 
 /** What the downloads gave (#28): off, or how many files were taken and left out. */
 export function downloadsLine(state: { on: boolean; taken: number; leftOut: number; lying: number }): string {
-  if (!state.on) return "Aus. Eingeschaltet nimmt das Archiv aus den Downloads nur, was wie eine Rechnung, Gehaltsabrechnung, Quittung oder ein Kontoauszug aussieht.";
+  // The switch beside it says on or off (#114), the line says what it takes or what it gave.
+  if (!state.on) return "Eingeschaltet nimmt das Archiv aus den Downloads nur, was wie eine Rechnung, Gehaltsabrechnung, Quittung oder ein Kontoauszug aussieht.";
   const parts = [`${state.taken} übernommen`, `${state.leftOut} ausgelassen`];
   if (state.lying > 0) parts.push(`${state.lying} lagen schon da`);
-  return `Ein: ${parts.join(", ")}.`;
+  return `${parts.join(", ")}.`;
 }
 
 /** How a mailbox stands (#29, #31): why its last login failed, or what its rounds gave. */
@@ -225,7 +233,7 @@ export function sortRows<T extends { name: string; importedAt: string; day?: str
 
 /** Every kind the archive holds, in a fixed order, "Art offen" for a document whose kind is not known. */
 export function kindsOf(rows: { kind: string }[]): string[] {
-  const order = ["invoice", "receipt", "statement", "payslip", "other", "unknown"];
+  const order = [...KINDS, "unknown"];
   const held = new Set(rows.map((row) => (order.includes(row.kind) ? row.kind : "unknown")));
   return order.filter((kind) => held.has(kind));
 }
@@ -248,4 +256,29 @@ export function marked(line: string, search: string): { text: string; hit: boole
     else parts.push({ text: line[at] ?? "", hit });
   }
   return parts;
+}
+
+/** The columns of the table of Dokumente from M on (#88), in the order they appear as the list grows. */
+export const DOCUMENT_COLUMNS = [
+  { key: "state", label: "Zustand", width: 104 },
+  { key: "day", label: "Datum", width: 92 },
+  { key: "amount", label: "Betrag", width: 112 },
+  { key: "kind", label: "Art", width: 120 },
+  { key: "sender", label: "Absender", width: 180 },
+  { key: "paid", label: "Bezahlt", width: 96 },
+] as const;
+export type DocumentColumn = (typeof DOCUMENT_COLUMNS)[number]["key"];
+/** The name keeps at least this much, a column more appears only beside it. */
+export const NAME_LEAST = 280;
+
+/** The columns that fit a list of this width, each with its gap, the name keeping 280 px. */
+export function documentColumns(width: number, gap = 12): DocumentColumn[] {
+  const shown: DocumentColumn[] = [];
+  let left = width - NAME_LEAST;
+  for (const column of DOCUMENT_COLUMNS) {
+    if (left < column.width + gap) break;
+    left -= column.width + gap;
+    shown.push(column.key);
+  }
+  return shown;
 }

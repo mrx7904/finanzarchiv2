@@ -63,6 +63,8 @@ pub const MIGRATIONS: &[(u32, &str)] = &[
         31,
         include_str!("../../migrations/0031_booking_search_text.sql"),
     ),
+    (32, include_str!("../../migrations/0032_chat_answers.sql")),
+    (33, include_str!("../../migrations/0033_hand_bookings.sql")),
 ];
 
 #[derive(Debug, thiserror::Error)]

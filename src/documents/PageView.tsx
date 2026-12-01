@@ -2,7 +2,7 @@ import { type ReactNode, useCallback, useEffect, useLayoutEffect, useRef, useSta
 import { Button, Icon, cn } from "../ui";
 import { PageImage } from "./PageImage";
 import { KEYS, keyLabel, onMac } from "../keys";
-import { WHEEL_START, type Zoom, currentPage, dragScroll, pageStep, requestWidth, wheelTurn, zoomAnchor, zoomLabel, zoomStep, zoomWidth } from "./pages";
+import { WHEEL_START, type Zoom, currentPage, dragScroll, pageStep, pinchSteps, requestWidth, wheelTurn, zoomAnchor, zoomLabel, zoomStep, zoomWidth } from "./pages";
 
 // The page of a document with its tools under it (#54): the page and the count with back and forward, smaller and
 // larger from "Ganze Seite", and "Groß lesen". A document of one page shows no paging. The page is asked from the core
@@ -107,7 +107,34 @@ function useReader({ document, pages, start, startZoom, inset = 0 }: { document:
       if (turned.page !== at) setPage(turned.page);
     };
     element.addEventListener("wheel", onWheel, { passive: false });
-    return () => element.removeEventListener("wheel", onWheel);
+    // Two fingers pinching on the trackpad of the Mac (#75): WebKit gives gesture events with the scale since the
+    // pinch began (GestureEvent, Safari Desktop), each whole step of it one step of the zoom around the pointer.
+    let pinched = 0;
+    const onGestureStart = (event: Event) => {
+      event.preventDefault();
+      pinched = 0;
+    };
+    const onGestureChange = (event: Event) => {
+      event.preventDefault();
+      const gesture = event as Event & { scale: number; clientX: number; clientY: number };
+      const steps = pinchSteps(gesture.scale);
+      if (steps === pinched) return;
+      const { zoom: was, column: wide, page: at } = state.current;
+      let next = was;
+      for (let step = pinched; step !== steps; step += Math.sign(steps - pinched)) next = zoomStep(next, steps > pinched ? 1 : -1);
+      pinched = steps;
+      if (next === was) return;
+      const box = element.getBoundingClientRect();
+      pending.current = was === "fit" || wide === null ? { page: at } : { anchor: { x: gesture.clientX - box.left, y: gesture.clientY - box.top }, ratio: zoomWidth(wide, next) / zoomWidth(wide, was) };
+      setZoom(next);
+    };
+    element.addEventListener("gesturestart", onGestureStart);
+    element.addEventListener("gesturechange", onGestureChange);
+    return () => {
+      element.removeEventListener("wheel", onWheel);
+      element.removeEventListener("gesturestart", onGestureStart);
+      element.removeEventListener("gesturechange", onGestureChange);
+    };
   }, [pages]);
 
   // A zoomed page is moved by dragging it; a click without a move stays a click.

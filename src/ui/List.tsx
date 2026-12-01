@@ -82,8 +82,14 @@ export function ListRow({ title, detail, leading, figure, state, selected = fals
       {selected && <span aria-hidden className="absolute top-1/2 left-0 h-4 w-[3px] -translate-y-1/2 rounded-full bg-mark" />}
       {leading && <span className="flex size-8 shrink-0 items-center justify-center rounded-control bg-canvas text-fg-muted">{leading}</span>}
       <span className="flex min-w-0 flex-1 flex-col">
-        <span className="truncate font-medium text-fg">{title}</span>
-        {detail && <span className="truncate text-small text-fg-muted">{detail}</span>}
+        <span className="truncate font-medium text-fg" title={title}>
+          {title}
+        </span>
+        {detail && (
+          <span className="truncate text-small text-fg-muted" title={typeof detail === "string" ? detail : undefined}>
+            {detail}
+          </span>
+        )}
       </span>
       {figure !== undefined && <span className="shrink-0 font-medium text-fg tabular-nums">{figure}</span>}
       {state && <Capsule tone={state.tone}>{state.label}</Capsule>}
@@ -126,7 +132,7 @@ export function DenseRow({ lead, title, detail, figure, selected = false, onSele
     >
       {selected && <span aria-hidden className="absolute top-1/2 left-0 h-4 w-[3px] -translate-y-1/2 rounded-full bg-mark" />}
       {lead && <span className="w-12 shrink-0 text-small text-fg-muted tabular-nums">{lead}</span>}
-      <span className="min-w-0 flex-1 truncate">
+      <span className="min-w-0 flex-1 truncate" title={detail ? `${title} · ${detail}` : title}>
         <span className="font-medium text-fg">{title}</span>
         {detail && <span className="text-fg-muted max-[1299px]:hidden"> · {detail}</span>}
       </span>

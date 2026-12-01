@@ -6,6 +6,17 @@ export type Zoom = "fit" | number;
 
 export const ZOOMS: Zoom[] = ["fit", 50, 75, 100, 125, 150, 200, 300];
 
+/** How much a pinch of the trackpad must grow or shrink the page for one step of the zoom (#75). */
+export const PINCH_STEP = 1.2;
+
+/** The whole steps of the zoom a pinch has made since it began: its `scale` is 1 at the start, 2 at twice the size. */
+export function pinchSteps(scale: number): number {
+  if (!(scale > 0)) return 0;
+  // A hair of tolerance, so exactly 1.2 is one step and not 0.9999.
+  const steps = Math.log(scale) / Math.log(PINCH_STEP);
+  return steps >= 0 ? Math.floor(steps + 1e-9) : Math.ceil(steps - 1e-9);
+}
+
 /** The next zoom smaller or larger, stopping at the ends. */
 export function zoomStep(zoom: Zoom, delta: 1 | -1): Zoom {
   const at = Math.max(0, ZOOMS.indexOf(zoom));

@@ -1,93 +1,460 @@
-import { useCallback, useEffect, useState } from "react";
-import { type AccountRow, commands } from "../bindings";
+import { useCallback, useEffect, useLayoutEffect, useState } from "react";
+import { type AccountMonthsRow, type AccountRow, type PairRow, type StatementRow, commands } from "../bindings";
 import { useIntakeChanged } from "../intake/useIntakeChanged";
-import { BarActions, Button, EmptyState, Failure, List, ListRow } from "../ui";
-import { accountState, amountText, bankLine } from "./describe";
+import type { BookingJump } from "../navigation";
+import { BarActions, Button, EmptyState, Failure, LoadingRows, atLeast, cn, useViewStep } from "../ui";
+import { accountState, amountText } from "./describe";
+import { CreateAccount } from "./HandDialogs";
+import { monthsFor, tableRows } from "./konten";
 import { recurringSums } from "./recurrence";
 
-// "Konten" as designed (#48, knowledge/decision-views.md): the sum over all accounts as the one large figure, how
-// many agree with their bank, then every account with its balance, the bank's balance with its day and "stimmt",
-// "prüfen" or "ohne Bank". The top bar holds "Kontoauszug importieren" and "Alle Umsätze".
-export function Accounts({ onOpen, onRecurring }: { onOpen: (account: AccountRow | null) => void; onRecurring?: () => void }) {
+// "Konten" (#48) in four steps (#91, docs/entwurf-layout/Konten*.dc.html): do the accounts agree with the bank, and are
+// their statements complete. Each account is one row of months, each month one of four fields (agrees, differs in a
+// yellow fill, missing in a red outline, kept without statements darker), the balance the bank printed at the end of
+// each statement as a fine line of steps above them. Beside them the chosen account statement by statement; from M on
+// "Was den Konten fehlt" and the full table; from L on "Warum … nicht stimmt" and the moves between own accounts; at XL
+// the same as four columns. Every column reaches the lower edge, and the smallest step is the sharpest.
+
+const MONTHS = ["Januar", "Februar", "März", "April", "Mai", "Juni", "Juli", "August", "September", "Oktober", "November", "Dezember"];
+const STATE_WORDS: Record<string, string> = { agrees: "stimmt", differs: "weicht ab", missing: "fehlt", without: "ohne Auszüge", none: "" };
+
+function monthWords(month: string): string {
+  return `${MONTHS[Number(month.slice(5, 7)) - 1] ?? ""} ${month.slice(0, 4)}`;
+}
+function day(iso: string): string {
+  return iso.split("-").reverse().join(".");
+}
+/**
+ * The line between two rows, drawn inside the row's own padding (#107): a row that is chosen or under the pointer shows
+ * its tint with room around its text, while its text and the line stay flush with the heading of the panel.
+ */
+const HAIRLINE = "relative before:absolute before:inset-x-2 before:top-0 before:h-px before:bg-line";
+
+/** The height of an element, followed while it changes. */
+function useHeight(): [(element: HTMLElement | null) => void, number, number] {
+  const [element, setElement] = useState<HTMLElement | null>(null);
+  const [size, setSize] = useState({ width: 0, height: 0 });
+  useLayoutEffect(() => {
+    if (!element) return;
+    const measure = () => setSize({ width: element.clientWidth, height: element.clientHeight });
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(element);
+    return () => observer.disconnect();
+  }, [element]);
+  return [setElement, size.width, size.height];
+}
+
+export function Accounts({ onOpen, onBookings, onRecurring, onOpenDocument, onReview }: { onOpen: (account: AccountRow | null) => void; onBookings: (account: { id: number; name: string } | null, filter: BookingJump) => void; onRecurring?: () => void; onOpenDocument: (document: number) => void; onReview: () => void }) {
+  const step = useViewStep();
+  const wide = atLeast(step, "M");
   const [recurring, setRecurring] = useState<{ count: number; month: number } | null>(null);
-  useEffect(() => {
-    void commands.listRecurring().then((result) => {
-      if (result.status !== "ok") return;
-      const sums = recurringSums(result.data);
-      setRecurring({ count: sums.running, month: sums.month });
-    });
-  }, []);
   const [accounts, setAccounts] = useState<AccountRow[] | null>(null);
+  const [months, setMonths] = useState<AccountMonthsRow[]>([]);
+  const [chosen, setChosen] = useState<number | null>(null);
+  const [statements, setStatements] = useState<StatementRow[]>([]);
+  const [pairs, setPairs] = useState<PairRow[]>([]);
   const [total, setTotal] = useState<{ text: string; day: string } | null>(null);
   const [queued, setQueued] = useState<string | null>(null);
+  const [creating, setCreating] = useState(false);
   const [failure, setFailure] = useState<string | null>(null);
+  const [rowsBox, rowsWidth] = useHeight();
+  const [tableBox, , tableHeight] = useHeight();
+  // The fields take what is left of a row after its name, its state and its balance.
+  const count = monthsFor(step, Math.max(0, rowsWidth - (wide ? 420 : 300)));
+
   const reload = useCallback(async () => {
-    const [listed, balances] = await Promise.all([commands.listAccounts(), commands.balancesByMonth()]);
-    if (listed.status === "ok") setAccounts(listed.data);
+    const [listed, balances, recurringRows] = await Promise.all([commands.listAccounts(), commands.balancesByMonth(), commands.listRecurring()]);
+    if (listed.status === "ok") {
+      setAccounts(listed.data);
+      setChosen((before) => before ?? listed.data[0]?.id ?? null);
+    }
     if (balances.status === "ok") {
       const last = balances.data.total.at(-1);
       setTotal(last ? { text: last.text, day: last.day } : null);
     }
-    setFailure(listed.status === "error" ? listed.error.message : balances.status === "error" ? balances.error.message : null);
+    if (recurringRows.status === "ok") {
+      const sums = recurringSums(recurringRows.data);
+      setRecurring({ count: sums.running, month: sums.month });
+    }
+    setFailure(listed.status === "error" ? listed.error.message : balances.status === "error" ? balances.error.message : recurringRows.status === "error" ? recurringRows.error.message : null);
   }, []);
   useEffect(() => {
     void reload();
   }, [reload]);
   useIntakeChanged(() => void reload());
+  useEffect(() => {
+    if (count <= 0) return;
+    let current = true;
+    void commands.accountMonths(count).then((result) => {
+      if (!current) return;
+      if (result.status === "ok") setMonths(result.data);
+      else setFailure(result.error.message);
+    });
+    return () => {
+      current = false;
+    };
+  }, [count]);
+  useEffect(() => {
+    if (chosen === null) return;
+    let current = true;
+    void commands.accountStatements(chosen).then((result) => {
+      if (!current) return;
+      if (result.status === "ok") setStatements(result.data);
+      else setFailure(result.error.message);
+    });
+    return () => {
+      current = false;
+    };
+  }, [chosen]);
+  const year = new Date().getFullYear();
+  useEffect(() => {
+    if (!atLeast(step, "L")) return;
+    // failure: "Zwischen den eigenen Konten" says it has no moves, the rest of the view stands.
+    void commands.accountPairs(year).then((result) => setPairs(result.status === "ok" ? result.data : []));
+  }, [step, year]);
+
+  /** What was queued, or why not, stands where it was asked: beside the sum, or under the empty state (rule 19). */
+  const importStatements = async () => {
+    const result = await commands.importFiles();
+    setQueued(result.status === "ok" ? `${result.data.files} im Eingang` : result.error.message);
+  };
+  const bar = (
+    <BarActions>
+      <Button onClick={() => void importStatements()}>Kontoauszug importieren …</Button>
+      <Button kind="plain" onClick={() => setCreating(true)}>
+        Konto anlegen …
+      </Button>
+      <CreateAccount
+        open={creating}
+        onClose={() => setCreating(false)}
+        onCreated={(account) => {
+          setChosen(account);
+          void reload();
+        }}
+      />
+      <Button kind="primary" disabled={!accounts || accounts.length === 0} onClick={() => onOpen(null)}>
+        Alle Umsätze
+      </Button>
+    </BarActions>
+  );
+  if (accounts !== null && accounts.length === 0) {
+    return (
+      <>
+        {bar}
+        <div className="flex flex-1 flex-col items-center justify-center gap-2">
+          <EmptyState
+            icon="card"
+            title="Noch keine Konten"
+            hint="Ein Konto entsteht mit seinem ersten Kontoauszug, Bargeld über „Konto anlegen …“."
+            actions={
+              <>
+                <Button onClick={() => void importStatements()}>Kontoauszug importieren …</Button>
+                <Button kind="plain" onClick={() => setCreating(true)}>
+                  Konto anlegen …
+                </Button>
+              </>
+            }
+          />
+          {queued && (
+            <p role="status" className="text-small text-fg-muted">
+              {queued}
+            </p>
+          )}
+        </div>
+      </>
+    );
+  }
 
   const agreeing = accounts?.filter((account) => accountState(account).label === "stimmt").length ?? 0;
+  const chosenAccount = accounts?.find((account) => account.id === chosen) ?? null;
+  const chosenMonths = months.find((account) => account.id === chosen);
+  const lacking = months.flatMap((account) => account.months.filter((month) => month.state === "missing" || month.state === "differs").map((month) => ({ account, month })));
+  const differing = statements.find((statement) => statement.difference !== null) ?? null;
+  const rows = tableRows(Math.max(0, tableHeight - 32), statements.length);
+
+  const accountRows = (
+    <section data-block="accounts" aria-label="Konten" className="flex min-h-0 flex-col gap-3 rounded-panel bg-surface p-4 shadow-panel">
+      <div className="flex items-baseline justify-between gap-3">
+        <div className="flex flex-col">
+          <span className="text-small text-fg-muted">Alle Konten{total ? ` · ${day(total.day)}` : ""}</span>
+          {/* While the sum loads its place stays, so the rows below do not jump when it comes. */}
+          <span className="min-h-[37.5px] text-[30px] leading-tight font-semibold tracking-tight tabular-nums">{total?.text}</span>
+        </div>
+        <span className="text-small text-fg-muted">
+          {accounts ? `${agreeing} von ${accounts.length} ${accounts.length === 1 ? "stimmt" : "stimmen"} mit der Bank` : ""}
+          {queued ? ` · ${queued}` : ""}
+        </span>
+      </div>
+      {failure && (
+        <div className="flex items-center gap-3">
+          <Failure text={failure} />
+          <Button size="small" onClick={() => void reload()}>
+            Erneut versuchen
+          </Button>
+        </div>
+      )}
+      <div ref={rowsBox} className="-mx-2 flex min-h-0 flex-1 flex-col overflow-y-auto">
+        {accounts === null && <LoadingRows loading={failure === null} density="dense" rows={4} label="Konten werden geladen" />}
+        {(accounts ?? []).map((account) => {
+          const row = months.find((one) => one.id === account.id);
+          const shown = row?.months ?? [];
+          const missing = shown.filter((month) => month.state === "missing").length;
+          const differs = shown.filter((month) => month.state === "differs").length;
+          const state = accountState(account);
+          const sentence = `${account.name}: ${account.balance ?? "ohne Startsaldo"}, ${state.label}${missing ? `, ${missing} ${missing === 1 ? "Monat fehlt" : "Monate fehlen"}` : ""}${differs ? `, ${differs} ${differs === 1 ? "Monat weicht ab" : "Monate weichen ab"}` : ""}`;
+          return (
+            // The whole row chooses its account; its fields and its balance lead on as before.
+            <div
+              key={account.id}
+              data-account
+              data-chosen={chosen === account.id || undefined}
+              aria-label={sentence}
+              onClick={() => setChosen(account.id)}
+              className={cn(
+                "grid min-h-12 shrink-0 items-center gap-3 rounded-row px-2 py-1.5 transition-quick first:before:hidden data-chosen:before:hidden [[data-chosen]+&]:before:hidden",
+                HAIRLINE,
+                wide ? "grid-cols-[minmax(0,11rem)_6.5rem_minmax(0,1fr)_7.5rem]" : "grid-cols-[minmax(0,8rem)_minmax(0,1fr)_6.5rem]",
+                chosen === account.id ? "bg-selected" : "hover:bg-hover",
+              )}
+            >
+              <button type="button" title={account.name} onClick={() => setChosen(account.id)} className="flex min-w-0 items-center gap-2 text-left">
+                {/* At S one state: a dot where it agrees, the words only where it does not. */}
+                {state.label === "stimmt" ? <span aria-hidden className="size-2 shrink-0 rounded-full bg-ok" /> : null}
+                <span className="truncate font-medium">{account.name}</span>
+                {state.label !== "stimmt" && !wide && <span className="shrink-0 text-small text-warn">{state.label}</span>}
+              </button>
+              {wide && (
+                <span className="flex flex-col text-small text-fg-muted">
+                  <span className={state.label === "stimmt" ? "text-fg-muted" : "text-warn"}>{state.label}</span>
+                  <span>{row?.rhythm ?? "ohne Auszüge"}</span>
+                </span>
+              )}
+              <MonthFields row={row} onMonth={(document) => onOpenDocument(document)} />
+              <button type="button" onClick={() => onOpen(account)} className="text-right font-medium tabular-nums transition-quick hover:underline">
+                {account.balance ?? "ohne Startsaldo"}
+              </button>
+            </div>
+          );
+        })}
+      </div>
+      {accounts !== null && accounts.length > 0 && <Legend />}
+      {onRecurring && recurring && recurring.count > 0 && accounts !== null && accounts.length > 0 && (
+        <button type="button" onClick={onRecurring} className="relative -mx-2 flex h-10 shrink-0 items-center justify-between rounded-row px-2 text-left transition-quick before:absolute before:inset-x-2 before:top-0 before:h-px before:bg-line hover:bg-hover">
+          <span>Wiederkehrend · {recurring.count} laufend</span>
+          <span className="text-fg-muted tabular-nums">{amountText(recurring.month, false)} im Monat</span>
+        </button>
+      )}
+    </section>
+  );
+
+  const statementTable = (
+    <section data-block="statements" aria-label={`Auszüge ${chosenAccount?.name ?? ""}`} className="flex min-h-0 flex-col gap-2 rounded-panel bg-surface p-4 shadow-panel">
+      {/* Nothing is named while the accounts load or failed: the panel beside says why. */}
+      {(chosenAccount || (accounts !== null && accounts.length > 0)) && <span className="font-semibold">{chosenAccount ? `${chosenAccount.name}, Auszug für Auszug` : "Kein Konto gewählt"}</span>}
+      <div ref={tableBox} className="-mx-2 min-h-0 flex-1 overflow-y-auto">
+        {wide && (
+          <div className="grid h-8 grid-cols-[minmax(0,1.4fr)_3.5rem_repeat(3,minmax(0,1fr))_6rem] items-center gap-2 px-2 text-small text-fg-muted">
+            <span>Zeitraum</span>
+            <span className="text-right">Buch.</span>
+            <span className="text-right">Anfang</span>
+            <span className="text-right">Bank</span>
+            <span className="text-right">Ende</span>
+            <span className="text-right">gegen Bank</span>
+          </div>
+        )}
+        {statements.slice(0, Math.max(rows.count, statements.length)).map((statement) => (
+          <button
+            key={statement.statement}
+            type="button"
+            onClick={() => (statement.difference ? onReview() : chosenAccount && onBookings({ id: chosenAccount.id, name: chosenAccount.name }, { from: statement.from, to: statement.to, label: `Auszug ${day(statement.from)} bis ${day(statement.to)}` }))}
+            style={{ height: rows.height }}
+            className={cn("grid w-full items-center gap-2 rounded-row px-2 text-left text-small tabular-nums transition-quick hover:bg-hover", HAIRLINE, wide ? "grid-cols-[minmax(0,1.4fr)_3.5rem_repeat(3,minmax(0,1fr))_6rem]" : "grid-cols-[minmax(0,1fr)_auto_4.5rem]")}
+          >
+            <span className="truncate" title={`${day(statement.from)} bis ${day(statement.to)}`}>
+              {wide ? `${day(statement.from)} bis ${day(statement.to)}` : monthWords(statement.to.slice(0, 7))}
+            </span>
+            {wide && <span className="text-right text-fg-muted">{statement.count}</span>}
+            {wide && <span className="text-right text-fg-muted">{statement.opening}</span>}
+            {wide && <span className="text-right">{statement.bank}</span>}
+            <span className="text-right">{statement.computed}</span>
+            <span className="flex justify-end">{statement.difference ? <span className="text-warn">{statement.difference}</span> : <span aria-label="stimmt" className="size-2 rounded-full bg-ok" />}</span>
+          </button>
+        ))}
+        {wide && chosenMonths && chosenMonths.months.filter((month) => month.state === "missing").map((month) => (
+          <div key={month.month} className={cn("flex h-8 items-center justify-between px-2 text-small text-danger", HAIRLINE)}>
+            <span>{monthWords(month.month)}</span>
+            <span>Auszug fehlt</span>
+          </div>
+        ))}
+      </div>
+    </section>
+  );
+
+  const missingList = wide && (
+    <section data-block="lacking" aria-label="Was den Konten fehlt" className="flex min-h-0 flex-col gap-2 rounded-panel bg-surface p-4 shadow-panel">
+      <span className="font-semibold">Was den Konten fehlt</span>
+      {lacking.length === 0 ? (
+        <p className="text-small text-fg-muted">Jedes Konto ist vollständig und stimmt mit der Bank.</p>
+      ) : (
+        <div className="min-h-0 flex-1 overflow-y-auto">
+          {lacking.map(({ account, month }) => (
+            <div key={`${account.id}-${month.month}`} className="flex h-10 items-center gap-3 border-t border-line text-small">
+              <span aria-hidden className={cn("size-2 shrink-0 rounded-full", month.state === "missing" ? "bg-danger" : "bg-warn")} />
+              <span className="min-w-0 flex-1 truncate" title={`${account.name}, ${monthWords(month.month)}: ${month.state === "missing" ? "Auszug fehlt" : "weicht von der Bank ab"}`}>
+                {account.name}, {monthWords(month.month)}: {month.state === "missing" ? "Auszug fehlt" : "weicht von der Bank ab"}
+              </span>
+              <Button size="small" onClick={() => (month.state === "missing" ? void importStatements() : onReview())}>
+                {month.state === "missing" ? "Auszug hinzufügen …" : "Prüfen"}
+              </Button>
+            </div>
+          ))}
+        </div>
+      )}
+    </section>
+  );
+
+  const why = atLeast(step, "L") && differing && (
+    <section data-block="why" aria-label="Warum ein Auszug nicht stimmt" className="flex min-h-0 flex-col gap-2 rounded-panel bg-surface p-4 shadow-panel">
+      <span className="font-semibold">Warum {monthWords(differing.to.slice(0, 7))} nicht stimmt</span>
+      {[
+        ["Anfang", differing.opening],
+        ["Was kam", differing.came],
+        ["Was ging", differing.went],
+        ["Gerechnet", differing.computed],
+        ["Die Bank druckt", differing.bank],
+      ].map(([label, value]) => (
+        <div key={label} className="flex justify-between border-t border-line py-1.5 text-small tabular-nums">
+          <span className="text-fg-muted">{label}</span>
+          <span>{value}</span>
+        </div>
+      ))}
+      <div className="flex justify-between border-t border-line py-1.5 text-small font-semibold text-warn tabular-nums">
+        <span>Differenz</span>
+        <span>{differing.difference}</span>
+      </div>
+      <Button size="small" className="self-start" onClick={() => onOpenDocument(differing.document)}>
+        Auszug öffnen
+      </Button>
+    </section>
+  );
+
+  const moves = atLeast(step, "L") && (
+    <section data-block="moves" aria-label="Zwischen den eigenen Konten" className="flex min-h-0 flex-1 flex-col gap-2 rounded-panel bg-surface p-4 shadow-panel">
+      <span className="font-semibold">Zwischen den eigenen Konten {year}</span>
+      {pairs.length === 0 ? (
+        <p className="text-small text-fg-muted">Keine Umbuchungen in {year}</p>
+      ) : (
+        <div className="-mx-2 flex min-h-0 flex-col overflow-y-auto">
+          {pairs.map((pair) => (
+            <button key={`${pair.from}-${pair.to ?? ""}`} type="button" onClick={() => onBookings(null, { bookings: pair.bookings, label: `${pair.from} → ${pair.to ?? "ohne Gegenbuchung"}` })} className={cn("flex h-10 shrink-0 items-center gap-3 rounded-row px-2 text-left text-small transition-quick hover:bg-hover", HAIRLINE)}>
+              <span className="min-w-0 flex-1 truncate" title={`${pair.from} → ${pair.to ?? "ein Konto ohne Auszüge"}`}>
+                {pair.from} → {pair.to ?? "ein Konto ohne Auszüge"}
+              </span>
+              <span className="w-12 text-right text-fg-muted tabular-nums">{pair.count} ×</span>
+              <span className="w-24 text-right font-medium tabular-nums">{pair.text}</span>
+              {/* The column of what is unsure keeps its width in every row, so the amounts stand under each other. */}
+              <span className="w-20 text-right text-warn tabular-nums">{pair.unsure > 0 ? `${pair.unsure} unsicher` : ""}</span>
+            </button>
+          ))}
+        </div>
+      )}
+    </section>
+  );
+
   return (
     <>
-      <BarActions>
-        <Button
-          onClick={() =>
-            void commands.importFiles().then((result) => setQueued(result.status === "ok" ? `${result.data.files} im Eingang` : result.error.message))
-          }
-        >
-          Kontoauszug importieren …
-        </Button>
-        <Button kind="primary" disabled={!accounts || accounts.length === 0} onClick={() => onOpen(null)}>
-          Alle Umsätze
-        </Button>
-      </BarActions>
-      <div className="mx-auto flex w-full max-w-[1120px] flex-col gap-6 overflow-y-auto px-6 pt-6 pb-8">
-        {accounts !== null && accounts.length === 0 ? (
-          <EmptyState icon="card" title="Noch keine Konten" hint="Ein Konto entsteht mit seinem ersten Kontoauszug." />
+      {bar}
+      <div data-steps className={cn("grid min-h-0 flex-1 gap-4 px-6 pt-4 pb-6", step === "XL" ? "grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)_minmax(0,0.8fr)_minmax(0,0.8fr)]" : wide ? "grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)]" : "grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)]")}>
+        {/* Every column reaches the lower edge (#91, rule 1): the check of the views measures each `data-column`. */}
+        {step === "XL" ? (
+          <>
+            <div data-column className="grid min-h-0">{accountRows}</div>
+            <div data-column className="grid min-h-0">{statementTable}</div>
+            <div data-column className="grid min-h-0 grid-rows-[auto_minmax(0,1fr)] gap-4">
+              {why || <span />}
+              {missingList}
+            </div>
+            <div data-column className="grid min-h-0">{moves}</div>
+          </>
         ) : (
           <>
-            <section aria-label="Alle Konten" className="flex flex-col gap-1">
-              <span className="text-small text-fg-muted">Alle Konten{total ? ` · ${total.day.split("-").reverse().join(".")}` : ""}</span>
-              <span className="text-[34px] leading-tight font-semibold tracking-tight tabular-nums">{total?.text ?? "…"}</span>
-              <span className="text-small text-fg-muted">
-                {accounts ? `${agreeing} von ${accounts.length} ${accounts.length === 1 ? "Konto stimmt" : "Konten stimmen"} mit der Bank` : ""}
-                {queued ? ` · ${queued}` : ""}
-              </span>
-              <Failure text={failure} />
-            </section>
-            <section aria-label="Konten" className="rounded-panel bg-surface shadow-panel">
-              <List label="Konten">
-                {(accounts ?? []).map((account) => (
-                  <ListRow
-                    key={account.id}
-                    title={account.name}
-                    detail={account.findings.length > 0 ? account.findings.join(" ") : bankLine(account.bankBalance, account.bankDay)}
-                    figure={account.balance ?? "ohne Startsaldo"}
-                    state={accountState(account)}
-                    onSelect={() => onOpen(account)}
-                  />
-                ))}
-              </List>
-            </section>
-            {onRecurring && recurring && recurring.count > 0 && (
-              <section aria-label="Wiederkehrend" className="rounded-panel bg-surface shadow-panel">
-                <List label="Wiederkehrend">
-                  <ListRow title="Wiederkehrend" detail={`${recurring.count} laufend`} figure={`${amountText(recurring.month, false)} im Monat`} onSelect={onRecurring} />
-                </List>
-              </section>
-            )}
+            <div data-column className={cn("grid min-h-0 gap-4", wide ? "grid-rows-[minmax(0,1.3fr)_minmax(0,1fr)]" : "grid-rows-1")}>
+              {accountRows}
+              {missingList}
+            </div>
+            <div data-column className={cn("grid min-h-0 gap-4", atLeast(step, "L") ? (why ? "grid-rows-[minmax(0,1fr)_auto_minmax(0,0.7fr)]" : "grid-rows-[minmax(0,1fr)_minmax(0,0.7fr)]") : "grid-rows-1")}>
+              {statementTable}
+              {why}
+              {moves}
+            </div>
           </>
         )}
       </div>
     </>
+  );
+}
+
+/** The fields of the months of an account, each one of four, with the closing balances as a fine line of steps. */
+function MonthFields({ row, onMonth }: { row: AccountMonthsRow | undefined; onMonth: (document: number) => void }) {
+  const months = row?.months ?? [];
+  const closings = months.flatMap((month) => (month.closing == null ? [] : [month.closing]));
+  const low = Math.min(...closings, 0);
+  const high = Math.max(...closings, 1);
+  const y = (cents: number) => 14 - ((cents - low) / Math.max(1, high - low)) * 12;
+  const path = months
+    .map((month, at) => (month.closing == null ? null : `M${at},${y(month.closing)} H${at + 1}`))
+    .filter(Boolean)
+    .join(" ");
+  return (
+    <div className="flex min-w-0 flex-col gap-0.5" role="group" aria-label={`Monate ${row?.name ?? ""}`}>
+      <svg aria-hidden viewBox={`0 0 ${Math.max(1, months.length)} 16`} preserveAspectRatio="none" className="h-4 w-full overflow-visible">
+        <path d={path} fill="none" stroke="var(--cat-1)" strokeWidth={1.25} vectorEffect="non-scaling-stroke" />
+      </svg>
+      <div className="flex gap-px">
+        {months.map((month, at) => (
+          <button
+            key={month.month}
+            type="button"
+            disabled={month.document == null}
+            onClick={() => month.document != null && onMonth(month.document)}
+            aria-label={`${monthWords(month.month)}: ${STATE_WORDS[month.state] || "kein Auszug"}`}
+            title={`${monthWords(month.month)}: ${STATE_WORDS[month.state] || "kein Auszug"}`}
+            className={cn(
+              "h-4 min-w-0 flex-1 rounded-[2px]",
+              month.state === "agrees" && "bg-cat-5",
+              month.state === "differs" && "bg-warn",
+              month.state === "missing" && "shadow-[inset_0_0_0_1.5px_var(--danger)]",
+              month.state === "without" && "bg-cat-3",
+              month.state === "none" && "bg-hover",
+              at > 0 && month.month.endsWith("-01") && "ml-1.5",
+            )}
+          />
+        ))}
+      </div>
+    </div>
+  );
+}
+
+function Legend() {
+  return (
+    <div aria-hidden className="flex flex-wrap gap-x-4 gap-y-1 text-small text-fg-muted">
+      <span className="inline-flex items-center gap-1.5">
+        <span className="size-2.5 rounded-[2px] bg-cat-5" />
+        stimmt
+      </span>
+      <span className="inline-flex items-center gap-1.5">
+        <span className="size-2.5 rounded-[2px] bg-warn" />
+        weicht ab
+      </span>
+      <span className="inline-flex items-center gap-1.5">
+        <span className="size-2.5 rounded-[2px] shadow-[inset_0_0_0_1.5px_var(--danger)]" />
+        fehlt
+      </span>
+      <span className="inline-flex items-center gap-1.5">
+        <span className="size-2.5 rounded-[2px] bg-cat-3" />
+        ohne Auszüge
+      </span>
+    </div>
   );
 }

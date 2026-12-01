@@ -184,6 +184,12 @@ pub enum MailboxError {
     NotFound,
     #[error("Das App-Passwort fehlt im Schlüsselbund. Entferne das Postfach und trage es neu ein.")]
     NoPassword,
+    /// The keychain did not hand the app password out: on the Mac the owner denied the question, or the keychain is
+    /// locked (#79). The round goes on with the other mailboxes.
+    #[error(
+        "Der Schlüsselbund hat das App-Passwort nicht herausgegeben. Beim nächsten Abruf fragt das System wieder, dann „Immer erlauben“ wählen."
+    )]
+    KeychainRefused,
     #[error(transparent)]
     Mail(#[from] MailError),
     #[error(transparent)]

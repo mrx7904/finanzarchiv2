@@ -86,8 +86,25 @@ fn amount(text: &str) -> Option<Cents> {
     Cents::parse_de(text.trim()).ok()
 }
 
-/// Reads a statement of layout B from its lines, one CSV line each. `None` when it is none.
-pub fn read(lines: &[Line]) -> Option<Statement> {
+/// The head of an export and its bookings as the file lists them: what the window shows as a table (#102) and what
+/// `read` makes a statement of, so the file is parsed in one place.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Table {
+    /// "Kontoname" of the head, when the export names one.
+    pub account_name: Option<String>,
+    pub iban: String,
+    pub bank: Option<String>,
+    /// "Zeitraum", its first and its last day.
+    pub from: Date,
+    pub to: Date,
+    /// "Saldo" of the head.
+    pub closing: Cents,
+    /// Newest first as the file lists them, each with the balance after it.
+    pub rows: Vec<(Booking, Cents)>,
+}
+
+/// Reads the head and the table of layout B from its lines, one CSV line each. `None` when it is none.
+pub fn table(lines: &[Line]) -> Option<Table> {
     let texts: Vec<&str> = lines.iter().map(|line| line.text.as_str()).collect();
     if !texts
         .first()
@@ -111,6 +128,7 @@ pub fn read(lines: &[Line]) -> Option<Statement> {
     };
     let closing = amount(&value("Saldo")?)?;
     let bank = value("Bank");
+    let account_name = value("Kontoname").filter(|name| !name.is_empty());
     let head_at = lines
         .iter()
         .position(|line| is_table_head(&cells(&line.text)))?;
@@ -122,7 +140,7 @@ pub fn read(lines: &[Line]) -> Option<Statement> {
         column("Buchungstext"),
         column("Verwendungszweck"),
     );
-    let mut newest_first: Vec<(Booking, Cents)> = Vec::new();
+    let mut rows: Vec<(Booking, Cents)> = Vec::new();
     for line in &lines[head_at + 1..] {
         let row = cells(&line.text);
         if row.len() < head.len() {
@@ -135,7 +153,7 @@ pub fn read(lines: &[Line]) -> Option<Statement> {
                 .cloned()
                 .unwrap_or_default()
         };
-        newest_first.push((
+        rows.push((
             Booking {
                 day,
                 value_day: row.get(1).and_then(|cell| date(cell)),
@@ -150,6 +168,28 @@ pub fn read(lines: &[Line]) -> Option<Statement> {
             amount(&row[saldo])?,
         ));
     }
+    Some(Table {
+        account_name,
+        iban,
+        bank,
+        from,
+        to,
+        closing,
+        rows,
+    })
+}
+
+/// Reads a statement of layout B from its lines, one CSV line each. `None` when it is none.
+pub fn read(lines: &[Line]) -> Option<Statement> {
+    let Table {
+        iban,
+        bank,
+        from,
+        to,
+        closing,
+        rows: newest_first,
+        ..
+    } = table(lines)?;
     let oldest = newest_first.last();
     // The balance before the oldest booking: its balance after it, minus its amount.
     let opening = match oldest {

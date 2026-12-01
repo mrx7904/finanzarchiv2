@@ -1,0 +1,249 @@
+use super::*;
+use crate::archive::{self, Opened};
+use crate::testing;
+use jiff::civil::date;
+
+fn ready(dir: &std::path::Path) -> archive::Archive {
+    match archive::open(&dir.join(archive::FILE_NAME), testing::t0()).unwrap() {
+        Opened::Ready(ready) => ready,
+        other => panic!("{other:?}"),
+    }
+}
+
+fn spent(day: &str, cents: i64, party: &str) -> Booking {
+    Booking {
+        day: day.to_owned(),
+        cents,
+        party: party.to_owned(),
+        purpose: "Wochenmarkt".to_owned(),
+        category: None,
+    }
+}
+
+fn live(conn: &Connection, account: i64) -> Vec<(String, i64)> {
+    conn.prepare("SELECT day, amount_cents FROM bookings WHERE account_id = ?1 AND replaced_by IS NULL ORDER BY day, id")
+        .unwrap()
+        .query_map([account], |row| Ok((row.get(0)?, row.get(1)?)))
+        .unwrap()
+        .collect::<rusqlite::Result<_>>()
+        .unwrap()
+}
+
+#[test]
+fn an_account_without_statements_never_takes_a_statement_and_one_with_them_never_a_booking_by_hand()
+{
+    let dir = tempfile::tempdir().unwrap();
+    let ready = ready(dir.path());
+    let conn = ready.connection();
+    let cash = create_account(
+        conn,
+        "Bargeld",
+        HandKind::Cash,
+        Cents::new(5_000),
+        date(2026, 1, 1),
+        testing::t0(),
+    )
+    .unwrap();
+    // A statement finds its account by its IBAN; an account without statements has none, so a statement makes its own.
+    let giro = crate::statements::account_of(
+        conn,
+        "DE89370400440532013000",
+        Some("Beispielbank eG"),
+        testing::t0(),
+    )
+    .unwrap();
+    assert_ne!(giro, cash);
+    let without: Option<String> = conn
+        .query_row("SELECT iban FROM accounts WHERE id = ?1", [cash], |row| {
+            row.get(0)
+        })
+        .unwrap();
+    assert_eq!(without, None);
+    assert!(matches!(
+        add(
+            conn,
+            giro,
+            &spent("2026-02-01", -1_000, "Bäckerei"),
+            testing::t0()
+        ),
+        Err(HandError::HasStatements)
+    ));
+    assert!(matches!(
+        create_account(
+            conn,
+            "  ",
+            HandKind::Cash,
+            Cents::new(0),
+            date(2026, 1, 1),
+            testing::t0()
+        ),
+        Err(HandError::Name)
+    ));
+    // The opening is the owner's, and the balance counts from it.
+    let opening = crate::accounts::opening(conn, cash).unwrap().unwrap();
+    assert!(opening.by_owner);
+    assert_eq!(opening.balance, Cents::new(5_000));
+}
+
+#[test]
+fn a_booking_by_hand_counts_and_its_change_and_removal_are_taken_back() {
+    let dir = tempfile::tempdir().unwrap();
+    let ready = ready(dir.path());
+    let conn = ready.connection();
+    let cash = create_account(
+        conn,
+        "Bargeld",
+        HandKind::Cash,
+        Cents::new(5_000),
+        date(2026, 1, 1),
+        testing::t0(),
+    )
+    .unwrap();
+    let id = add(
+        conn,
+        cash,
+        &spent("2026-02-03", -1_250, "Beispiel Markt"),
+        testing::t0(),
+    )
+    .unwrap();
+    assert!(matches!(
+        add(conn, cash, &spent("2026-02-03", 0, "x"), testing::t0()),
+        Err(HandError::Zero)
+    ));
+    let (made_by, party): (String, Option<i64>) = conn
+        .query_row(
+            "SELECT made_by, party_id FROM bookings WHERE id = ?1",
+            [id],
+            |row| Ok((row.get(0)?, row.get(1)?)),
+        )
+        .unwrap();
+    assert_eq!(made_by, BY_OWNER);
+    assert!(party.is_some(), "the party is found or made from its name");
+    assert_eq!(
+        crate::accounts::balance_on(conn, cash, date(2026, 2, 28)).unwrap(),
+        Some(Cents::new(3_750))
+    );
+    // It counts as spending in the evaluations, as every booking does.
+    let year = crate::evaluations::year(conn, 2026).unwrap();
+    assert_eq!(year.total(crate::evaluations::Side::Spending).count, 1);
+
+    let changed = change(
+        conn,
+        id,
+        &spent("2026-02-04", -2_000, "Beispiel Markt"),
+        testing::t0(),
+    )
+    .unwrap();
+    assert_eq!(live(conn, cash), [("2026-02-04".to_owned(), -2_000)]);
+    let removed = remove(conn, id, testing::t0()).unwrap();
+    assert!(live(conn, cash).is_empty());
+    assert!(
+        matches!(
+            undo(conn, changed, testing::t0()),
+            Err(HandError::LaterChange)
+        ),
+        "the removal came later"
+    );
+    undo(conn, removed, testing::t0()).unwrap();
+    assert_eq!(live(conn, cash), [("2026-02-04".to_owned(), -2_000)]);
+    undo(conn, changed, testing::t0()).unwrap();
+    assert_eq!(live(conn, cash), [("2026-02-03".to_owned(), -1_250)]);
+    assert!(matches!(
+        undo(conn, changed, testing::t0()),
+        Err(HandError::AlreadyUndone)
+    ));
+}
+
+#[test]
+fn a_booking_of_a_statement_is_never_changed_by_hand_and_a_move_into_cash_counts_as_neither_side() {
+    let dir = tempfile::tempdir().unwrap();
+    let ready = ready(dir.path());
+    let conn = ready.connection();
+    let giro = crate::statements::account_of(
+        conn,
+        "DE89370400440532013000",
+        Some("Beispielbank eG"),
+        testing::t0(),
+    )
+    .unwrap();
+    conn.execute(
+        "INSERT INTO documents (sha256, file_type, kind, original_name, size_bytes, source, imported_at) VALUES (printf('%064d', 7), 'pdf', 'statement', 'a', 1, 'dialog', 'x')",
+        [],
+    )
+    .unwrap();
+    let document = conn.last_insert_rowid();
+    conn.execute(
+        "INSERT INTO statements (document_id, account_id, layout, opening_day, closing_day, opening_cents, closing_cents, bookings_cents, read_at) VALUES (?1, ?2, 'A', '2026-03-01', '2026-03-31', 100000, 80000, -20000, 'x')",
+        params![document, giro],
+    )
+    .unwrap();
+    let statement = conn.last_insert_rowid();
+    conn.execute(
+        "INSERT INTO bookings (account_id, statement_id, position, day, amount_cents, kind, purpose) VALUES (?1, ?2, 0, '2026-03-10', -20000, 'Auszahlung', 'Geldautomat')",
+        params![giro, statement],
+    )
+    .unwrap();
+    let withdrawal = conn.last_insert_rowid();
+    assert!(matches!(
+        change(
+            conn,
+            withdrawal,
+            &spent("2026-03-10", -1, "x"),
+            testing::t0()
+        ),
+        Err(HandError::NotByHand)
+    ));
+    assert!(matches!(
+        remove(conn, withdrawal, testing::t0()),
+        Err(HandError::NotByHand)
+    ));
+
+    let cash = create_account(
+        conn,
+        "Bargeld",
+        HandKind::Cash,
+        Cents::new(0),
+        date(2026, 3, 1),
+        testing::t0(),
+    )
+    .unwrap();
+    assert!(
+        matches!(
+            move_to(conn, withdrawal, giro, testing::t0()),
+            Err(HandError::NoMove)
+        ),
+        "only into an account without statements"
+    );
+    let pair = move_to(conn, withdrawal, cash, testing::t0()).unwrap();
+    assert!(matches!(
+        move_to(conn, withdrawal, cash, testing::t0()),
+        Err(HandError::AlreadyMoved)
+    ));
+    assert_eq!(live(conn, cash), [("2026-03-10".to_owned(), 20_000)]);
+    assert_eq!(
+        crate::accounts::balance_on(conn, cash, date(2026, 3, 31)).unwrap(),
+        Some(Cents::new(20_000))
+    );
+    let year = crate::evaluations::year(conn, 2026).unwrap();
+    assert_eq!(
+        year.total(crate::evaluations::Side::Spending).count,
+        0,
+        "a move is no spending"
+    );
+    assert_eq!(
+        year.total(crate::evaluations::Side::Income).count,
+        0,
+        "and no income"
+    );
+    // The statement's booking stays as the bank printed it; "Rückgängig" of the move takes the cash half away.
+    let amount: i64 = conn
+        .query_row(
+            "SELECT amount_cents FROM bookings WHERE id = ?1",
+            [withdrawal],
+            |row| row.get(0),
+        )
+        .unwrap();
+    assert_eq!(amount, -20_000);
+    assert!(crate::moves::undo(conn, pair, testing::t0()).unwrap());
+    assert!(live(conn, cash).is_empty());
+}

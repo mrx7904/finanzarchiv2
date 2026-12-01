@@ -2184,6 +2184,7 @@ fn measure_commands(database: &Path, files: Option<&Path>, count: usize, out: &P
         party: None,
         bookings: None,
         document: None,
+        except_categories: None,
     };
     let year = finanzarchiv2_lib::evaluations::years(&reader)
         .ok()
@@ -2229,7 +2230,41 @@ fn measure_commands(database: &Path, files: Option<&Path>, count: usize, out: &P
     );
     times.insert(
         "evaluation_year",
-        time(&|| c::evaluations::year_row(&reader, year).is_ok()),
+        time(&|| {
+            finanzarchiv2_lib::evaluations::Period::year(year)
+                .is_some_and(|whole| c::evaluations::period_row(&reader, whole).is_ok())
+        }),
+    );
+    // The line of time of Start for 112 days (#89): under 100 ms on the owner's archive.
+    times.insert(
+        "start_days",
+        time(&|| {
+            c::days::start_days_row(
+                &reader,
+                jiff::tz::Offset::UTC
+                    .to_datetime(jiff::Timestamp::now())
+                    .date(),
+                45,
+                66,
+            )
+            .is_ok()
+        }),
+    );
+    // The steps of "Auswertungen" (#86): under 100 ms on the owner's archive.
+    times.insert(
+        "evaluation_steps",
+        time(&|| {
+            finanzarchiv2_lib::evaluations::Period::year(year).is_some_and(|whole| {
+                c::evaluations::steps_row(
+                    &reader,
+                    whole,
+                    jiff::tz::Offset::UTC
+                        .to_datetime(jiff::Timestamp::now())
+                        .date(),
+                )
+                .is_ok()
+            })
+        }),
     );
     times.insert(
         "tax_year",
@@ -2446,7 +2481,7 @@ fn main() {
             eprintln!("--reader chat braucht --archive <Kopie der Datenbank>");
             std::process::exit(1);
         };
-        let model = value("--model").unwrap_or_else(|| readers::model::DEFAULT_MODEL.into());
+        let model = value("--model").unwrap_or_else(|| readers::model::default_model().into());
         measure_chat(&model, Path::new(&database), &out);
         return;
     }
@@ -2483,7 +2518,7 @@ fn main() {
         return;
     }
     if reader == "categories" {
-        let model = value("--model").unwrap_or_else(|| readers::model::DEFAULT_MODEL.into());
+        let model = value("--model").unwrap_or_else(|| readers::model::default_model().into());
         measure_categories(&model, &out);
         return;
     }
@@ -2495,7 +2530,7 @@ fn main() {
         let days = value("--days")
             .and_then(|days| days.parse().ok())
             .unwrap_or(30);
-        let model = value("--model").unwrap_or_else(|| readers::model::DEFAULT_MODEL.into());
+        let model = value("--model").unwrap_or_else(|| readers::model::default_model().into());
         measure_mail(&model, Path::new(&database), days, &out);
         return;
     }
@@ -2504,7 +2539,7 @@ fn main() {
             eprintln!("--reader downloads braucht --files <Ordner>");
             std::process::exit(1);
         };
-        let model = value("--model").unwrap_or_else(|| readers::model::DEFAULT_MODEL.into());
+        let model = value("--model").unwrap_or_else(|| readers::model::default_model().into());
         measure_downloads(pdfium, &model, Path::new(&folder), &out);
         return;
     }
@@ -2521,7 +2556,7 @@ fn main() {
         return;
     }
     if reader == "checks" {
-        let model = value("--model").unwrap_or_else(|| readers::model::DEFAULT_MODEL.into());
+        let model = value("--model").unwrap_or_else(|| readers::model::default_model().into());
         let Some(database) = value("--archive") else {
             eprintln!("--reader checks braucht --archive <Kopie der Datenbank>");
             std::process::exit(1);
@@ -2530,7 +2565,7 @@ fn main() {
         return;
     }
     if reader == "image" {
-        let model = value("--model").unwrap_or_else(|| readers::model::DEFAULT_MODEL.into());
+        let model = value("--model").unwrap_or_else(|| readers::model::default_model().into());
         let width = value("--width")
             .and_then(|width| width.parse().ok())
             .unwrap_or(readers::image::WIDTH);
@@ -2538,7 +2573,7 @@ fn main() {
         return;
     }
     if reader == "model" {
-        let model = value("--model").unwrap_or_else(|| readers::model::DEFAULT_MODEL.into());
+        let model = value("--model").unwrap_or_else(|| readers::model::default_model().into());
         run_model(pdfium, &model, &corpus, value("--archive").as_deref(), &out);
         return;
     }

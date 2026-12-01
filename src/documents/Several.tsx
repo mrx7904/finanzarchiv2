@@ -2,13 +2,12 @@ import { useState } from "react";
 import { commands } from "../bindings";
 import { AssignTax } from "../taxes/Taxes";
 import { Button, Consequences, Dialog, Failure, SelectField } from "../ui";
-import { kindLabel } from "./describe";
+import { KINDS, kindLabel } from "./describe";
 
 // What fits several documents chosen at once in Dokumente (#72): their count and "Löschen …", "Für die Steuer …" and
 // "Art ändern …". None of the three can be undone for one document either, so neither can it for several; the dialog
 // of deleting names the count and what goes.
 
-const KINDS = ["invoice", "receipt", "payslip", "statement", "other"];
 
 export function SeveralPanel({ documents, onChanged, onDeleted }: { documents: number[]; onChanged: () => void; onDeleted: () => void }) {
   const [deleting, setDeleting] = useState(false);

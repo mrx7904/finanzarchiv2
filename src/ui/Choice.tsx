@@ -12,9 +12,11 @@ type SwitchProps = {
   checked: boolean;
   onChange: (checked: boolean) => void;
   disabled?: boolean;
+  /** The name only for a screen reader, where a row names the switch already (#114). */
+  hideLabel?: boolean;
 };
 
-export function Switch({ label, checked, onChange, disabled = false }: SwitchProps) {
+export function Switch({ label, checked, onChange, disabled = false, hideLabel = false }: SwitchProps) {
   const id = useId();
   return (
     <span className="inline-flex items-center gap-2.5">
@@ -38,7 +40,7 @@ export function Switch({ label, checked, onChange, disabled = false }: SwitchPro
           )}
         />
       </button>
-      <label htmlFor={id} className="cursor-default text-body text-fg select-none">
+      <label htmlFor={id} className={cn("cursor-default text-body text-fg select-none", hideLabel && "sr-only")}>
         {label}
       </label>
     </span>

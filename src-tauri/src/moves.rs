@@ -13,6 +13,11 @@ pub const RULE_OWN_IBAN: &str = "move.own-iban:1";
 pub const RULE_MARKED: &str = "move.marked:1";
 /// Out of one own account and the same amount into another of the same bank on the same day.
 pub const RULE_SAME_DAY: &str = "move.same-day:1";
+/// The bank marks the booking as a move between own accounts and the other account has no booking
+/// for it in the archive, as for years before its statements (#108): the move counts as neither
+/// income nor spending, a half without its other half. Made anew at each search, so the other half
+/// read later takes its place.
+pub const RULE_MARKED_ALONE: &str = "move.marked-alone:1";
 
 /// What a booking the rules look at carries.
 struct Candidate {
@@ -54,7 +59,10 @@ fn is_the_bank(
         return Ok(false);
     };
     let (bank, other) = (crate::parties::fold(&bank), crate::parties::fold(other));
-    Ok(!bank.is_empty() && !other.is_empty() && (other.contains(&bank) || bank.contains(&other)))
+    // At the start of the name, never inside it: "ING" is not the bank of "Kleingeld …" (#108).
+    Ok(!bank.is_empty()
+        && !other.is_empty()
+        && (other.starts_with(&bank) || bank.starts_with(&other)))
 }
 
 fn paired(conn: &Connection, booking: i64) -> rusqlite::Result<bool> {
@@ -123,6 +131,29 @@ fn counterpart(
             free.push(id);
         }
     }
+    // Several moves of one amount on one day, as when one money is split into equal parts (#108):
+    // as many out of this account as into the other, so they pair in the order they were booked.
+    if free.len() > 1 {
+        let accounts: std::collections::BTreeSet<i64> = free
+            .iter()
+            .map(|id| {
+                conn.query_row(
+                    "SELECT account_id FROM bookings WHERE id = ?1",
+                    [id],
+                    |row| row.get(0),
+                )
+            })
+            .collect::<rusqlite::Result<_>>()?;
+        let mine: Vec<i64> = conn
+            .prepare(
+                "SELECT b.id FROM bookings b WHERE b.account_id = ?1 AND b.day = ?2 AND b.amount_cents = ?3
+                 AND b.replaced_by IS NULL AND b.made_by IS NULL
+                 AND NOT EXISTS (SELECT 1 FROM booking_pairs p WHERE (p.out_booking = b.id OR p.in_booking = b.id))",
+            )?
+            .query_map(params![booking.account, booking.day, booking.amount], |row| row.get(0))?
+            .collect::<rusqlite::Result<_>>()?;
+        return Ok((accounts.len() == 1 && mine.len() == free.len()).then(|| free[0]));
+    }
     let [one] = free.as_slice() else {
         return Ok(None);
     };
@@ -185,7 +216,18 @@ fn make_half(
 }
 
 /// Finds every move among the bookings not paired yet and records it. Returns how many pairs.
+/// Whether the bank names a booking a move between own accounts by its kind or its purpose (#108).
+fn internal(booking: &Candidate) -> bool {
+    booking.kind.to_lowercase().trim() == "umbuchung"
+        || booking.purpose.to_lowercase().contains("interne umbuchung")
+}
+
 pub fn find(conn: &Connection, now: Timestamp) -> rusqlite::Result<usize> {
+    // The halves alone are made anew, so an other half read since takes their place.
+    conn.execute(
+        "DELETE FROM booking_pairs WHERE rule = ?1 AND undone_at IS NULL",
+        [RULE_MARKED_ALONE],
+    )?;
     let own: Vec<(i64, String)> = conn
         .prepare("SELECT id, iban FROM accounts WHERE iban IS NOT NULL")?
         .query_map([], |row| Ok((row.get(0)?, row.get(1)?)))?
@@ -223,8 +265,24 @@ pub fn find(conn: &Connection, now: Timestamp) -> rusqlite::Result<usize> {
         } else if booking.kind.to_lowercase().contains("umbuchung")
             || booking.purpose.to_lowercase().starts_with("umbuchung")
         {
-            counterpart(conn, &booking, None, false)?
-                .map(|other| (RULE_MARKED, other, json!({ "marked": booking.kind })))
+            match counterpart(conn, &booking, None, false)? {
+                Some(other) => Some((RULE_MARKED, other, json!({ "marked": booking.kind }))),
+                None => {
+                    // The bank's own word, and no other half in the archive: a half alone (#108).
+                    if booking.amount != 0 && internal(&booking) {
+                        record(
+                            conn,
+                            booking.id,
+                            None,
+                            RULE_MARKED_ALONE,
+                            json!({ "marked": booking.kind, "day": booking.day, "cents": booking.amount.abs() }),
+                            now,
+                        )?;
+                        made += 1;
+                    }
+                    None
+                }
+            }
         } else {
             counterpart(conn, &booking, None, true)?
                 .filter(|_| booking.amount != 0)

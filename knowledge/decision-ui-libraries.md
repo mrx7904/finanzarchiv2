@@ -78,6 +78,7 @@ The owner's words were "clean und elegant" in 1.0 and a dislike of "zu bunt". Gr
 | `Loading.tsx`: `LoadingRows`, `useDelayed` (#45) | after the idea of "Skeleton" by shadcn on 21st.dev: blocks in the shape of the content, here without a shimmer and only after 200 ms | 21st.dev idea only | idea |
 | `Values.tsx`: `ValueRow` (#45) | drawn for this app after the rows of `List`, the dot in the colors of the states | none | own |
 | `Dialog.tsx`: `Consequences`, `focusFirst` (#45) | drawn for this app after rule 18 of `decision-views.md` | none | own |
+| `ChartTip.tsx`, `tipLogic.ts`: the tip of a chart mark (#104) | drawn for this app on the surface of `Menu`, so a tip reads like the menus. The tooltip RareUI lists was not taken, RareUI is idea only (below) | none | own |
 
 The Beautiful UI files were read at `raw.githubusercontent.com/slev12397/beautiful-ui/main` on 2026-11-25. Its licence: MIT, Copyright (c) 2026 Shane Levine. Each adapted file names it in its header.
 
@@ -90,6 +91,10 @@ The pieces and packages with their licences stand in the app under Einstellungen
 The repository of RareUI (`Codewithswappy/RareUI`) was renamed to `Codewithswappy/ShitUI`, and `rareui.in/docs/components/<name>` answers "Not Found". Its licence is now "MIT License + Commons Clause + Attribution": no selling of the components, and a visible credit with the name "ShitUI" and a link to its site in the README or the credits of every project that uses them. The vault skill `ui-libraries` still lists RareUI as MIT.
 
 So no RareUI code enters this repository. Its ideas may still be taken, as with Aceternity UI. The skill in the vault needs the same correction, which belongs to the vault, not to this repository.
+
+## The chart pieces of #84
+
+**Decided:** 2026-11-30, with the skills `frontend-design` and `ui-libraries`, before the pieces are written. The pieces are drawn by hand in plain SVG and HTML, as `src/evaluations/charts.tsx` does since #37: an axis with its lines, slim bars, a line with its area are a few paths, and each piece takes its data ready from the core and computes only its geometry. None of the six sources has a chart of the vocabulary of #84 (Magic UI and Beautiful UI draw meters and number tickers, Aceternity and 21st.dev take the idea only), and a chart package (recharts and the like) was left out on purpose (below). No new package. The ramp of the categories and the three state colors are tokens of `tokens.css`.
 
 ## Packages
 

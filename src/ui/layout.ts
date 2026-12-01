@@ -40,6 +40,14 @@ export function clampWidth(width: number, least: number, most: number): number {
   return Math.round(Math.min(Math.max(width, least), Math.max(least, most)));
 }
 
+/**
+ * Where a drag of the line beside a column starts: the width it shows where it took more than it was given, as a
+ * column that takes what its neighbor leaves does (#101), held between its least and greatest width; else its width.
+ */
+export function dragStart(width: number, shown: number, least: number, most: number): number {
+  return shown > width + 1 ? clampWidth(shown, least, most) : width;
+}
+
 /** The size one step smaller or larger, or back to Mittel. */
 export function sizeStep(size: Size, key: "+" | "-" | "0"): Size {
   const order: Size[] = ["klein", "mittel", "gross"];

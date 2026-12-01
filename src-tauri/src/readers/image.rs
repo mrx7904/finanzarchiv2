@@ -26,6 +26,16 @@ const KINDS: &[(Kind, &str)] = &[
     (Kind::Receipt, "Zahlungsbeleg oder Quittung"),
     (Kind::Payslip, "Gehaltsabrechnung"),
     (Kind::Statement, "Kontoauszug"),
+    (
+        Kind::Delivery,
+        "Lieferschein oder Bestellbestätigung ohne zu zahlenden Betrag",
+    ),
+    (
+        Kind::Payroll,
+        "Lohnsteuerbescheinigung oder Meldung zur Sozialversicherung",
+    ),
+    (Kind::Notice, "Bescheid eines Amts"),
+    (Kind::Contract, "Vertrag oder Schreiben einer Versicherung"),
     (Kind::Other, "etwas anderes"),
 ];
 

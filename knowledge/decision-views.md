@@ -32,7 +32,7 @@ The numbers are those of the draft, so a review can name one.
 1. Every view stands in `AppShell`. No view draws a header, a title or a second navigation of its own.
 2. The top bar carries the actions of the view: at most one primary button, at most one more, everything else in a menu behind "…". The buttons fit the bar of 47 px, and none stands there to fill it. In the content stand only actions of a row or of the chosen piece.
 3. What is set up once stands in Einstellungen, never as a button in a view. A view may lead there when something is missing.
-4. Content first. The content starts at the top left under the bar. At 1440 × 900 the list, the sum or the document starts after a quarter of the window's height at the latest, at 960 × 600 it is in sight without scrolling. Nothing is centered but an empty state.
+4. Content first. The content starts at the top left under the bar. At 1440 × 900 the list, the sum or the document starts after a quarter of the window's height at the latest, at 960 × 600 it is in sight without scrolling. Nothing is centered but an empty state and the talk of the chat (#90).
 5. No sentence above a view that explains it. Text explains only an empty state, an error or a question. The explanation of a figure stands behind a small "i" at the figure. The owner on 2026-11-26: "nicht so textlastig".
 
 **Three forms, no more**
@@ -91,9 +91,148 @@ What the owner set is kept over a restart, on the computer and not in the archiv
 
 Turning pages and zooming closed a gap of the draft: it showed only the first page of a document at one size, though invoices and statements have several pages.
 
+## The four steps of a view (#84)
+
+**Decided:** 2026-11-30 from the drafts the owner went through on 2026-11-28 (`docs/entwurf-layout/`). A larger screen shows more, not the same larger.
+
+| Step | Room of the view (window less sidebar) | Reference |
+|---|---|---|
+| S | less than 1,800 px wide | MacBook Air 13 at 1280 × 832 |
+| M | from 1,800 px wide | 2560 × 1440 |
+| L | from 3,000 px wide and from 1,800 px high | 3840 × 2160 |
+| XL | from 4,200 px wide | 5120 × 1440 |
+
+- **The room of the view decides**, after the sidebar, a folded column and the size Klein, Mittel or Groß (#53), never the window (`src/ui/step.ts`, `useStep`). A window wide enough for L but lower than 1,800 px, such as 3440 × 1440, takes M. The owner never chooses a step.
+- **Every step shows what a smaller one shows, and more:** a finer grain, a further dimension or a longer span, never the same larger. Between two reference sizes a view keeps the step below and lets its columns grow to their greatest width; what is left stays empty at the right. Rule 4 ("Nothing is centered but an empty state") holds at every step, and from M on an overview is no longer one column of about 1,120 px.
+- **The vocabulary of charts:** the categories are the ramp of six grays `--cat-1` to `--cat-6`, the strongest for the largest, in one order everywhere, the list beside a chart its legend; color means a state, never a category (`--ok`, `--danger`, `--warn`); every chart with an amount has an axis with labelled lines at round amounts and a stronger zero line; bars are slim with a greatest width, a stack has 2 px between its parts and a rounded top; a course over time is a line with a soft area; key figures stand in one band with their value, a mark of the change and from M on a course of the months; amounts and days are tabular figures; the room between panels is 14 px at S and 20 px from M on.
+- **The pieces (2026-12-01)** stand in `src/ui/Charts.tsx`, drawn by hand, with the geometry in `chartGeometry.ts`. Four choices where the drafts left a gap:
+  - The small course beside a key figure is a line with a soft area, not the little bars of the drafts, because a course over time is a line. It has no axis: it stands beside its figure, and its sentence carries its figures.
+  - The grid of category by month takes the six grays of the ramp as six steps of its largest cell and writes its scale under it ("weniger", the six grays, "bis" the largest amount). Its figures stand in the panel color on the three strong grays and in the ink on the three light ones, `tokens.test.ts` holds both at 4.5 to 1.
+  - The strip of days puts money out on its axis and underlays a day with money in in soft green, because the salary on the same axis would flatten every other day.
+  - The bridge draws both balances in `--cat-4`, the money in green and the money out in the ramp in its order.
+- **The tip of a mark (#104, 2026-12-01).** Every mark of a piece, a bar, a part of a stack, a point of a line, a cell of the grid, a step of the bridge, a month of a recurring payment and a day of the strip, tells on hover and on keyboard focus what it is, its amount as the window writes it, and the one figure that helps the comparison of its chart: the other series of a pair with how far they lie apart, the share of a part in its column, the change since the point or the month before, where a step of the bridge leaves the balance. One piece draws it for every chart (`ChartTip.tsx`, its text and place in `tipLogic.ts`):
+  - It lies in a portal on the body, outside `figure[data-chart]`, so the rule of the chart colors stays as it is, and it takes the scheme of its chart. Its surface is that of the menu (`bg-raised`, `shadow-raised`).
+  - It stands beside its mark and never on it: a column of bars has it at its right, else at its left, at the height of the part, so the column stays whole in sight; a cell, a dot or a point has it above, else below. It stays 8 px inside the window. It never takes the pointer, so a click on a mark leads to its bookings as before.
+  - It comes after 120 ms, at once from mark to mark and on focus, without a glide between marks, and goes on leave, blur, scroll, a change of the window's size and Escape (which then does nothing else). One tip stands in the window at a time. Its fade is CSS on the duration tokens and stops under reduced motion.
+  - The native `title` of the marks left, it said the same a second time. A screen reader keeps the label of each mark; the points of a line are one stop, a slider whose value is the text of the tip.
+  - A short label under a column ("Jan", "12.01.") names its column in the tip in full (`full`: "Januar 2026", "12.01.2026").
+- **Not verified yet:** the room of a view on the owner's screens (MacBook Air 13, the 1440p, the 4K and the wide 5K screen) at Klein, Mittel and Groß, read in the installed app. The thresholds are those of the drafts until the owner reads them there.
+
+## "Umsätze" in four steps (#87)
+
+**Decided:** 2026-12-01 from the drafts `Ums13` to `Ums5K`.
+
+- **Months, not pages.** The list loads months from the core (`list_booking_months`): for each month its rows, its head (count, money in and out and what is left, moves left out) and its spending by category, and the money of every day of the months shown, all under the filter of #64 (`FILTER_CONDITION` in `commands/money.rs`, the one condition of the page, the heads and the days). The window sums nothing: `monthGroups` and `centsOf` left `money/describe.ts`.
+- **S** is one list, months under each other, the next months loading as the end comes near. **From M on** the months stand side by side, the newest at the left, each scrolling by itself under its head, below a strip of the days of these months (`DayStrip` of #84). "Früher" and "Später" in the top bar and the keys `,` and `.` (#72) move the months by one; a click on a day scrolls its month to it and marks its rows.
+- **How many months:** the most, up to six, that stay at least 520 px wide (`monthCount`), so the count follows the room and not the step alone. The detail beside them is the width the owner gave it at S and M, 1,040 px at L to hold the page of the document whole, 400 px at XL with the document small. That gives 3 months at the reference of M, 4 at L and 6 at XL. A column stops at 760 px, what is left stays empty at the right.
+- **At S the one list is no month column** (#101): it grows to `--row-most` as every list does, and the detail takes what is left beside it, at least the width the owner gave it, so a window between two steps leaves nothing empty at the right. The grid gives the list its room first, and the line between them starts a drag from the width the detail shows (`dragStart`). "Wiederkehrend" does the same with its detail up to 640 px. The owner on 2026-12-01 at about 1,730 px: "ungenutzter Platz hier".
+- **The rows** carry their category from L on. Left and right move the choice to the nearest day of the neighbor month. A jump to one booking (#58) makes its month the first.
+- **The detail** counts the bookings of the chosen party in the months shown from M on.
+
+## Dokumente in four steps (#88)
+
+**Decided:** 2026-12-01 from the drafts `Dok13` to `Dok5K`.
+
+- **What the core could give on the day,** as the issue asks to verify first: the values with their correction (#61), the text and its hits (#62), paid and open (#63) and what belongs together (#73) were built. The place of a value (FA-15) was stored but not handed to the window: `document_detail` now gives each value its reader in German, its page and its place as fractions of the page. New in the core (`commands/document_view/sender.rs`): `documents_by_month`, `sender_documents` and `page_text`.
+- **S** stays as before: list, page, values, the booking that paid as a card, "Zusammenhang" with its count, "Warum?" and "Rückgängig", one row "n weitere Dokumente von …".
+- **From M on** the list is a table. A column appears only while the name keeps 280 px (`documentColumns`: state, date, amount, kind, sender, paid, in this order), and the heads of name, date and amount sort the list. A value names its reader, from L on also its page, and a click on a value with a place turns the page to it and marks the place as "Prüfen" does (#57). Beside them "Gehört zusammen" (the joined things as rows, from L on each with its reason) and "Vom selben Absender" (the amounts of its last twelve documents as bars, from L on its last ten invoices with date, number, amount and the day paid). A statement shows its account, its period and whether its bookings reach the balance of the bank in place of a sender.
+- **L** adds the strip of the documents per month by kind above everything and the text of the page, the lines that carry a value marked and leading to its place. The strip counts a document in the month of the day the list gives it (its date, else the day it came in), so a bar sets "Zeitraum" to that month and the list shows what the bar counts.
+- **XL** shows two pages side by side, turned two at a time, and the values, the chain, the text and the sender as columns of their own; no strip, as the height is that of 1440p.
+- **Left out, with the reason:** the small images of the pages beside the page at L (the page view of #56 scrolls through all pages instead); the room a document of one page leaves at XL stays with its page column instead of going to the columns beside it.
+
+## Start in four steps (#89)
+
+**Decided:** 2026-12-01 from the drafts `Start13` to `Start5K`.
+
+**What Start is for.** It answers three questions in the present tense: what was since the last look, what waits now, what comes next. It leads into the other views and repeats none of them.
+
+| Belongs to Start | Belongs elsewhere, and Start only leads there |
+|---|---|
+| What waits, each with one button (#40) | Deciding a document: "Prüfen" |
+| The balance of all accounts day by day around today, booked and expected | The year, the categories, the comparison to the year before: "Auswertungen" |
+| The payments of these days, those that came and those that are due | The list of bookings and its filters: "Umsätze" |
+| The documents on the day they came, and what the archive did with them | The archive and the detail of a document: Dokumente |
+
+No chart of the year, no table of categories, no page of a document and no list of bookings stands on Start. The three figures of the year of 0.7.0 left it (FA-43).
+
+- **One command, two kinds of day** (`start_days`, `src-tauri/src/days.rs`): the days back as booked (the balance of all accounts, the bookings that are income or a recurring payment, the documents on the day they came with one line of what the archive did, the spending by category), the days ahead as expected in a type of its own (`ExpectedDayRow`, `expectedBalance`): the recurring payments of #34 on the days their rhythm gives and the balance they alone leave. Nothing else is guessed, nothing expected is stored.
+- **No document is announced.** The issue left to the owner whether the archive may say a document is expected. The owner left the decisions of the night to the session (2026-12-01), which decided no: it needs a rhythm per sender that no issue builds, and a wrong announcement would read as a fault of the archive. The lane of documents shows only what came.
+- **The reach follows the room** (`src/start/line.ts`, `reach`): a day at least 26 px wide at S and 38 px from M on, today at about a third. From M on the days back give way so the next salary is in sight. At S the line stays short and calm as the draft draws it, so the salary is not forced into it there; the draft of M is the one that names it.
+- **The entries of a lane** are set in rows (`placeRows`); an entry that finds no row is a mark that says its text on hover and to a screen reader. Since #95 the entries of one day without a row, when they are more than one, are one mark together ("59 weitere Dokumente am …") that opens Dokumente, the bookings of the day or "Wiederkehrend", so a crowded day does not pile its marks on one spot.
+- **The line keeps its room** (#95): its panel is never lower than the line needs at its step (`timelineLeast`, the chart at its least of 120 px and the lanes, the band of the months and the row of the days beside it), 176 px at S with its padding, 386 px at M, 550 px at L and XL. What stands beside it gives way. At S the list of the days scrolls inside itself, from M on the view scrolls. An import of 180 documents on one day had pressed the panel to its padding at S and the chart was drawn over the list.
+- **A crowded day at S** shows at most 5 documents in the list of the days, the rest is one row "und N weitere Dokumente" that opens Dokumente, since Start names what came and Dokumente lists it (#95).
+- **Every entry leads on:** a booked payment to its booking, an expected one to "Wiederkehrend", a document to Dokumente or, while it waits, to "Prüfen", a bar of spending to the spending of its day in "Umsätze", a figure of today to its view.
+
+## The chat in four steps (#90)
+
+**Decided:** 2026-12-01 from the drafts `Chat13` to `Chat5K`, after what Claude Desktop does and not how it looks.
+
+- **The one centered column.** The talk is one column of at most 780 px in the middle of its room at every step: a talk is read like a letter. It is the one exception to rule 4 ("Nothing is centered but an empty state"), and nothing else in the app is centered by it.
+- **Where the pieces stand:** the chats at the left under "Angeheftet", "Heute", "Letzte 7 Tage" and "Früher" with the search above them; the steps of an answer as one line above it, unfolded for the answer whose "Aufstellung" is open; the marks of the sources in the sentence; "Kopieren", "Neu fragen" and the count of checked amounts under it; the field at the foot of the column with its range and the word that the model runs on this machine.
+- **What stands open** (`panesOf`): at S one thing at a time, an "Aufstellung" a card that, opened, takes the place of the talk with the way back; at M the talk and one window with "Übersicht" and "Buchungen" to switch; at L both parts at once and "Quellen" as a second window; at XL a second "Aufstellung" pinned beside the first. Escape closes the window that holds the focus.
+
+## Konten in four steps (#91)
+
+**Decided:** 2026-12-01 from the drafts `Konten13` to `Konten5K`.
+
+**What Konten is for:** do my accounts agree with the bank, and are their statements complete. The balance over the year belongs to "Auswertungen", the days around today to Start, the bookings to "Umsätze". Konten shows the balance only as the line of what stood at the end of each statement.
+
+**Two rules from the owner's word on the drafts** ("mir gefallen die Lücken am unteren Bildschirm nicht", "bei 13 Zoll musst du bitte nochmal schärfer nachschleifen"), for every view with steps:
+
+1. **No gap at the bottom.** At a reference size every column of the view reaches the lower edge, within 24 px. A table shares the height among its rows, between 30 and 90 px, and shows more rows where there are more (`tableRows`). The check of the views measures every column marked `data-column`; Konten and Steuern (#92) mark theirs, the views built before them stand as their drafts drew them and take the mark when they are next changed.
+2. **The smallest step is the sharpest.** At S a row carries the name and one state: a dot where it agrees, words only where it does not, and a legend of one line.
+
+- **A month is one of five** (`src-tauri/src/account_months.rs`): agrees, differs (the statement's own opening and bookings do not give the closing the bank printed), missing, kept without statements (#68), or none (before the account began, or the running month). A statement covers each month whose last day lies within its period, so a statement from the 15th covers the month it opens in and a quarter its three months.
+- **"Fehlt"** only where the account's rhythm expects a statement: between two statements every uncovered month, after the last one once a whole rhythm (one month or a quarter) has passed, the running month never. The rhythm is how many months most statements of the account cover.
+- **The line above the fields** takes the balances the statements printed, each at the last month its statement covers, never a balance computed between them; a month without one leaves it open.
+- **The months follow the room:** 12 at S, 24 at M, 60 at L and XL, a field at least 14 px wide (`monthsFor`), the years set apart by a wider gap.
+- **"Warum … nicht stimmt"** is the statement's own reckoning from the core: its opening, what came, what went, the balance computed, what the bank prints, the difference. The page with the line that was not read is left out: the core does not know that line (out of scope of #91).
+- **"Zwischen den eigenen Konten"** lists the moves of the year by pair of accounts from `booking_pairs`, a move whose other half is not in the archive counted as unsure; their sum is what "Auswertungen" leaves out on the side of money out.
+
+## Steuern in four steps (#92)
+
+**Decided:** 2026-12-01 from the drafts `Steuern13` to `Steuern5K`.
+
+**What Steuern is for:** the year as it goes into the return: form, section, document, and for each document the reckoning of what counts. It computes no tax and no refund (`knowledge/decision-taxes.md`), and the notice "Keine Steuerberatung, bitte alles selbst prüfen." stands in every step at the top of the view. The two rules of #91 hold: every column reaches the lower edge, and the smallest step is the sharpest.
+
+- **The reckoning comes in parts** (`src-tauri/src/taxes/parts.rs`): an amount less what was refunded times the share, a craftsman's labour share of the amount, or a craftsman without one. The window writes them in one line ("220,00 € × 20 % beruflich", "(1.440,00 € − 960,00 € erstattet) × 100 %", "nur der Lohnanteil: 310,00 € von 520,00 €", `src/taxes/steuern.ts`) and reckons none of them. A test proves for each kind that the parts give what `taxes::counted` gives, to the cent.
+- **The two lump sums are written out** from the profile and the values of the year: kilometres at one rate or the two rates of the year, the days, the cap without an own car where it lowers the sum, the employer's support; the days at home times the rate of a day, at most the highest of the year. A year without values has none and says so.
+- **The bar** sets "Werbungskosten" against the "Arbeitnehmer-Pauschbetrag": its parts the lump sums and the sections in the ramp, the lump sum a line in the strongest gray, the words what lies above it or what is left up to it. A year without values shows the sum and no line.
+- **"Wann bezahlt wurde"** counts each entry in the month it was paid, by the invoice date where no payment was found, and says how many stand so. A month more than twice the next greatest is cut at the axis and named with its amount.
+- **The year beside the next one:** a past year beside the year after it, a running year beside the one before; the running one named with its day. Each section with both sums and the difference, "gleich" where they agree; a section with a document in one year only gets one sentence. Nothing is forecast.
+- **The same entries by the day paid** are the entries of all sections in one table; a test proves the same entries and the same sum.
+- **The document beside** is its page at the width it is shown, with the amount marked where the archive stored its place (`document_detail`), and from L on the booking that paid it. The archive keeps only when an assignment was made or last changed, not its earlier share, so "Zugeordnet oder zuletzt geändert" stands and the change from one share to another is left out.
+- **The groups and their sums come from the core** (`TaxYearRow.groups`): "Werbungskosten" with the lump sums, every other group with the sum of its sections.
+- **"Beleg zuordnen …"** picks a document by its name and opens "Wofür zählt es bei der Steuer?"; a year with few entries says that nothing more is assigned and offers the same button.
+
 ## The check of the views
 
-`npm run check:views` (#51) opens every built view and sub page with the stand-in of the core in light and dark at 960 × 600, 1440 × 900 and 2560 × 1440, and every list empty, failing and loading, and fails on: running out sideways, a covered control, the content below a quarter of the height at 1440 × 900 (an empty state excepted), more than one primary button in the top bar, a state word outside rule 11. Since #55 it also counts the calls of `page_image` over 3 seconds for a question of "Prüfen" and a document in Dokumente at 150 % at 1600 × 900, at most 2 per page and one per thumbnail of the list, and the browser shows its scroll bars, because a hidden scroll bar hid the loop of #55 (`--still` runs this probe alone). Since #56 it opens an invented document of 32 pages at 100 % and fails when more than 4 of its pages are asked, a page is asked twice at one width while scrolling to the last, or the count does not end at "32 von 32". Since #60 it opens Dokumente with 5,000 invented rows and fails when the list takes more than 300 ms to show, a frame while scrolling takes more than 50 ms, or End does not choose the last row: a long list draws only the rows in view (`ui/virtual.ts`). Since #64 it scrolls "Umsätze" to its end and fails unless all 306 invented bookings show. It is a command of its own, not part of `scripts/check.mjs`: it takes about 90 s and a browser of the system. A view is merged after it passes.
+`npm run check:views` (#51) opens every built view and sub page with the stand-in of the core in light and dark at 960 × 600, 1440 × 900 and 2560 × 1440, and every list empty, failing and loading, and fails on: running out sideways, a covered control, the content below a quarter of the height at 1440 × 900 (an empty state excepted), more than one primary button in the top bar, a state word outside rule 11. Since #55 it also counts the calls of `page_image` over 3 seconds for a question of "Prüfen" and a document in Dokumente at 150 % at 1600 × 900, at most 2 per page and one per thumbnail of the list, and the browser shows its scroll bars, because a hidden scroll bar hid the loop of #55 (`--still` runs this probe alone). Since #56 it opens an invented document of 32 pages at 100 % and fails when more than 4 of its pages are asked, a page is asked twice at one width while scrolling to the last, or the count does not end at "32 von 32". Since #60 it opens Dokumente with 5,000 invented rows and fails when the list takes more than 300 ms to show, a frame while scrolling takes more than 50 ms, or End does not choose the last row: a long list draws only the rows in view (`ui/virtual.ts`). Since #64 it scrolls "Umsätze" to its end and fails unless all 306 invented bookings show.
+
+Since #91 it compares the blocks and the months of each account of Konten at the reference sizes, fails on a column that ends more than 24 px above the lower edge and on an account that takes a second line at S.
+
+Since #90 it opens a chat of four questions, two of which made an "Aufstellung", and compares what stands open beside the talk at the reference sizes.
+
+Since #104 it moves the pointer onto the first and the last mark of every chart with an amount in "Auswertungen" at the reference sizes of S, M and L and in "Umsätze" at M, and fails when no tip with an amount in euros appears, the tip runs out of the window, covers its mark, two tips stand at once, or the tip stays after the pointer left. Its self-test plants a tip pushed out of the window and a tip that never shows.
+
+Since #89 it compares the lanes of the line of time of Start at the reference sizes, holds today at about a third of the line, counts at S the three lines and the two marks, and fails on two entries of a lane that lie over each other. Since #95 it fails on a line whose drawing reaches more than 1 px below its panel, and opens Start also with 60 invented documents more on today (`view=start&busy`).
+
+Since #88 it opens Dokumente with an invoice, a statement and a waiting document chosen (`&focus=`), compares the blocks of the invoice at the reference sizes with the table of #88, and counts the calls of `page_image` at XL for a statement of three pages: two pages side by side, asked once each, besides one call per small image of the list.
+
+Since #87 it counts the months side by side of "Umsätze" at each reference size (1, 3, 4, 6) and fails on a row of a month wider than 760 px where the month stands as a column (`data-month-column`, #101), and its probe of #64 counts the 306 invented bookings shown after scrolling to the end.
+
+Since #84 it opens every view also at the eight sizes 1280 × 832, 1470 × 956, 1710 × 1112, 1920 × 1080, 2560 × 1440, 3440 × 1440, 3840 × 2160 and 5120 × 1440, and fails on:
+
+- a step on `data-step` of the frame other than the one the table of #84 gives for the size (the AppShell measures the step of every view, `useViewStep` hands it on).
+- a row of a list wider than `--row-most` (1,200 px) or a row of a table wider than `--table-row-most` (2,400 px), both read from `tokens.css`. The widest rows of the drafts are about 710 px in a list and 2,392 px in a table of Steuern at 5K.
+- a view marked `data-steps` (built in four steps, from #86 on) that leaves more than a third of its width empty at the reference size of a step. A view not yet built in steps only holds its rows to their greatest width, so the rule turns on with the issue that builds the view.
+- a chart of `src/ui/Charts.tsx` with an amount and no `data-axis`, and a chart with a background, fill or stroke outside the ramp, the three states and the panel with its lines, hover and choice.
+
+It then drags the window from 1,280 to 5,120 px and back in steps of 40 px with a row chosen in Dokumente, "Umsätze", "Wiederkehrend" and "Prüfen" and the year in "Auswertungen", and fails when the choice is lost or anything runs out sideways on the way. Every rule has its plant in `--self-test`.
+
+It is a command of its own, not part of `scripts/check.mjs`: it takes about 8 minutes and a browser, the Edge or Chrome of the system or the Chrome for Testing in the cache of Playwright. A view is merged after it passes.
+
+Found by the first run on 2026-12-01: the rows of "Umsätze" and "Wiederkehrend" were 4,476 px wide at 5120 × 1440. Their list column now stops at `--row-most`, and the rest stays empty at the right.
 
 ## What the owner decided with it
 
@@ -145,7 +284,7 @@ Not changed in the draft, they are the work of #45:
 - A long entry stands close to the right edge of its menu.
 - There is no switch, no segmented choice, no dense row, no row of gray shapes for loading and no row of a read value with its source. The draft draws each for itself.
 
-## What belongs together (#73), open
+## What belongs together (#73)
 
 **Decided so far (2026-11-30):** the picture is a section "Zusammenhang" in the detail of a document and of a booking, opened on demand, drawn by the app from the core's cards and lines (`joined_of`), never arranged by the owner. Its lines are plain SVG of the design system, no package (`decision-ui-libraries.md` needs no row).
 
@@ -156,7 +295,23 @@ Not changed in the draft, they are the work of #45:
 | A Kette | each thing under the one it was reached from, indented, the line in the gutter, "Warum?" and "Rückgängig" under the card the line leads to |
 | B Spalten | documents, bookings and the rest (account, party, order, tax) in three columns with drawn lines, the lines of the card under the pointer in the ink, its joins listed under the picture with "Warum?" and "Rückgängig" |
 
-Until the pick the picture stands in no view.
+**Picked on 2026-11-30: B Spalten.** The owner left the pick to the supervising session ("Nimm die Variante, die mehr Sinn ergibt"), which looked at both in the showcase at 1440 px. B is a picture, as the issue asks, and shows the joins as they are (the Zahlungsbeleg belongs to the Rechnung and to the booking, a graph), where the chain forces a tree and repeats "Warum?" under every card at twice the height.
+
+To set right in B before it goes into a view:
+
+- Names are cut where they tell things apart ("Amazon 123-1234…"). A name wraps to two lines or the columns get the room, the full name is the title.
+- The lines and the list of joins follow the keyboard focus as they follow the pointer, and every card is reached by Tab.
+- The list under the picture doubles the kind ("Rechnung Rechnung Beispiel Musik …") and reads as a sentence. It becomes rows of two names with "Warum?" and "Rückgängig".
+- To verify: that three columns fit the real width of the detail column of Dokumente and "Umsätze".
+
+**Built on 2026-12-01** (`src/joined/Together.tsx`, `Picture.tsx`): what was set right in B, item by item:
+
+- A name wraps to two lines and the card carries the full name as its title.
+- Every card is a button reached by Tab, and focusing it draws its lines in the ink and lists its joins, as the pointer does.
+- The list under the picture is rows of two names with a link mark between them ("mit" for a screen reader), the kind said once (`cardName`), each with "Warum?" and "Rückgängig".
+- Three columns do not fit the detail: the column of "Umsätze" is 280 to 520 px wide and the values of Dokumente about as wide, which leaves about 65 px for a card at 340 px. So the section "Zusammenhang" in the detail says how much is joined ("Mit 6 weiteren verknüpft", or "Nichts verknüpft") and opens the picture on "Zeigen" in a dialog of the size "wide" (72rem), fixed in width. A click on a card closes the dialog and opens the thing in its view: a document in Dokumente, a booking in "Umsätze", an account with its bookings, a party as the filter of "Umsätze", each with the arrow back (#58). An order and a tax assignment open nothing yet: they have no view of their own to open in.
+
+Variant A and the switch left the showcase and the code.
 
 ## Known limits
 
@@ -167,7 +322,7 @@ Until the pick the picture stands in no view.
 - Decided on 2026-11-27 by Fable 5.2 on the owner's behalf (the owner was away and asked for that), the owner can change it:
   - "Neu lesen lassen": **no**. The readers read the same lines the same way, a better reader reaches the filed documents by itself (`READERS_VERSION`), a wrong value is corrected at the value in Prüfen, and a statement read again would store its bookings anew. The menu at a document holds "Umbenennen …", "Datei im Ordner zeigen" and "Löschen …".
   - "Braucht keine Rechnung" at an order: **yes**, undone by "Rückgängig" at the invoice of the order. The order then reads "vollständig", an invoice that comes after all is linked and counts over it (#46, migration 0027).
-  - "Buchung von Hand": **not now**. Every account has statements, a booking by hand would double one once the statement comes. Accounts without statements (cash) need their own kind, an issue of its own when the owner asks.
+  - "Buchung von Hand": **not now**. Every account has statements, a booking by hand would double one once the statement comes. Accounts without statements (cash) need their own kind, an issue of its own when the owner asks. Built by #68 on 2026-12-01 as that kind: only an account without statements takes bookings by hand (`knowledge/decision-statements.md`, "Accounts without statements").
   - "Konto umbenennen …" in the menu of an account: **yes** (#48).
 
 ## Rejected

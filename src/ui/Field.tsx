@@ -13,12 +13,12 @@ const box =
   "flex h-(--control-height) w-full items-center gap-2 rounded-control bg-field px-2.5 text-body text-fg shadow-[inset_0_0_0_1px_var(--line-strong)] transition-quick " +
   "focus-within:shadow-[inset_0_0_0_1px_var(--accent)] focus-within:outline-3 focus-within:outline-(--focus)";
 
-type FrameProps = { id: string; label: string; hint?: string; error?: string; children: ReactNode; className?: string };
+type FrameProps = { id: string; label: string; hint?: string; error?: string; children: ReactNode; className?: string; hideLabel?: boolean };
 
-function FieldFrame({ id, label, hint, error, children, className }: FrameProps) {
+function FieldFrame({ id, label, hint, error, children, className, hideLabel = false }: FrameProps) {
   return (
     <div className={cn("flex min-w-0 flex-col gap-1", className)}>
-      <label htmlFor={id} className="text-small font-medium text-fg-muted">
+      <label htmlFor={id} className={cn("text-small font-medium text-fg-muted", hideLabel && "sr-only")}>
         {label}
       </label>
       {children}
@@ -48,12 +48,14 @@ type TextFieldProps = Omit<InputHTMLAttributes<HTMLInputElement>, "id" | "onChan
   clearable?: boolean;
   /** Text after the value, such as "€". */
   suffix?: string;
+  /** The label only for a screen reader, where a row names the field already (#114). */
+  hideLabel?: boolean;
 };
 
-export function TextField({ label, value, onChange, hint, error, icon, clearable = false, suffix, className, ...props }: TextFieldProps) {
+export function TextField({ label, value, onChange, hint, error, icon, clearable = false, suffix, hideLabel = false, className, ...props }: TextFieldProps) {
   const id = useId();
   return (
-    <FieldFrame id={id} label={label} hint={hint} error={error} className={className}>
+    <FieldFrame id={id} label={label} hint={hint} error={error} className={className} hideLabel={hideLabel}>
       <div className={cn(box, error && "shadow-[inset_0_0_0_1px_var(--danger)]")}>
         {icon && <Icon name={icon} size={15} className="shrink-0 text-fg-muted" />}
         <input
@@ -91,6 +93,8 @@ type SelectFieldProps = {
   error?: string;
   className?: string;
   disabled?: boolean;
+  /** The label only for a screen reader, where a row names the field already or it stands in the top bar (#112, #114). */
+  hideLabel?: boolean;
 };
 
 /**

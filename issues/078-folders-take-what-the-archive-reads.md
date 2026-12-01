@@ -25,7 +25,7 @@ Built on 2026-11-30.
 - A placeholder of a cloud is not read: on Windows a file with the attributes "offline", "recall on open" or "recall on data access" (OneDrive), on the Mac one with `SF_DATALESS` in `st_flags`, which `chflags(2)` names as a placeholder the system materializes on access (read 2026-11-30). Such a file counts as absent until it is on the disk, so it is never marked seen and a change event brings it back. Older placeholders named `.name.icloud` are hidden files, which were never taken.
 - Tests: `folders::tests::a_file_the_archive_does_not_read_makes_no_job_and_is_counted` (a spreadsheet, a CSV that is no statement and a file named .pdf that is none make no job, the PDF beside them one; 1 taken, 3 left out with "andere Art"; not looked at again after a start), `a_folder_is_counted_before_it_is_added`, `describe.test.ts` (the counts). `npm run check:views`: 0 findings.
 
-UNVERIFIED on the Mac: the value `0x40000000` of `SF_DATALESS` (from `sys/stat.h`, the pages read name no value) and a real iCloud placeholder. Not measured: the time from the start of the process to the first view with such a folder, which needs the window; by construction the first view no longer waits for the reading.
+The value `0x40000000` of `SF_DATALESS` confirmed on the Mac on 2026-12-01 in the SDK's `sys/stat.h` (`#define SF_DATALESS 0x40000000 /* file is dataless object */`). UNVERIFIED on the Mac: a real iCloud placeholder, which would need a file written into the owner's iCloud Drive. Not measured: the time from the start of the process to the first view with such a folder, which needs the window; by construction the first view no longer waits for the reading.
 
 ## Out of scope
 

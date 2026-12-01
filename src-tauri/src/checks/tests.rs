@@ -441,3 +441,128 @@ fn a_receipt_waiting_only_for_a_tax_is_filed_at_start_and_a_held_one_is_left() {
     );
     assert_eq!(recheck_missing_tax(conn, testing::t0()).unwrap(), 0, "once");
 }
+
+#[test]
+fn a_sum_read_by_code_that_adds_up_outweighs_a_model_that_reads_otherwise() {
+    let dir = tempfile::tempdir().unwrap();
+    let ready = ready(dir.path());
+    let conn = ready.connection();
+    let slip = |number: u8, lohnsteuer: &str, cents: &str| {
+        let payslip = document(conn, number, Kind::Payslip);
+        for (field, printed, stored) in [
+            ("brutto", "4.000,00", "400000"),
+            ("lohnsteuer", lohnsteuer, cents),
+            ("netto", "3.480,00", "348000"),
+            ("employer", "Muster AG", "Muster AG"),
+            (
+                "period",
+                "03.26",
+                if number == 1 { "2026-03" } else { "2026-04" },
+            ),
+        ] {
+            value(conn, payslip, "code:7", field, printed, stored, true);
+        }
+        // The small model reads an estimate of the Netto and the sum of the year as the Brutto.
+        value(conn, payslip, "model:klein", "netto", "57,05", "5705", true);
+        value(
+            conn,
+            payslip,
+            "model:klein",
+            "brutto",
+            "9.482,30",
+            "948230",
+            true,
+        );
+        payslip
+    };
+    let adds_up = slip(1, "520,00", "52000");
+    assert_eq!(
+        failed(&judge(conn, adds_up).unwrap()),
+        Vec::<&str>::new(),
+        "the sum proves the code"
+    );
+    let off = slip(2, "500,00", "50000");
+    let failing = failed(&judge(conn, off).unwrap());
+    assert!(
+        failing.contains(&SUM) && failing.contains(&AGREE),
+        "without the sum the model's word still counts: {failing:?}"
+    );
+}
+
+#[test]
+fn a_deduction_only_the_model_gives_beside_the_codes_sum_is_not_counted_and_taken_away_once() {
+    let dir = tempfile::tempdir().unwrap();
+    let ready = ready(dir.path());
+    let conn = ready.connection();
+    let payslip = document(conn, 1, Kind::Payslip);
+    for (field, printed, stored) in [
+        ("brutto", "1.500,00", "150000"),
+        ("lohnsteuer", "100,00-", "10000"),
+        ("netto", "1.400,00", "140000"),
+        ("employer", "Muster AG", "Muster AG"),
+        ("period", "03.26", "2026-03"),
+    ] {
+        value(conn, payslip, "code:8", field, printed, stored, true);
+    }
+    // The small model reads the sum of the year's wage tax as a surcharge the slip does not print.
+    value(
+        conn,
+        payslip,
+        "model:klein",
+        "solidaritaetszuschlag",
+        "1.200,00",
+        "120000",
+        true,
+    );
+    assert!(payslip_adds_up_by_code(conn, payslip).unwrap());
+    assert_eq!(
+        failed(&judge(conn, payslip).unwrap()),
+        Vec::<&str>::new(),
+        "the code's sum counts"
+    );
+    conn.execute(
+        "UPDATE documents SET state = 'waiting' WHERE id = ?1",
+        [payslip],
+    )
+    .unwrap();
+    assert_eq!(recheck_payslips_once(conn).unwrap(), 1);
+    let left: i64 = conn
+        .query_row("SELECT count(*) FROM field_values WHERE document_id = ?1 AND field = 'solidaritaetszuschlag'", [payslip], |row| row.get(0))
+        .unwrap();
+    assert_eq!(left, 0, "the guess is taken away");
+    assert_eq!(recheck_payslips_once(conn).unwrap(), 0, "once");
+}
+
+#[test]
+fn a_tax_with_its_rate_and_no_tax_beside_a_table_of_rates_add_up() {
+    use crate::money::Cents;
+    // #113: the net was not read, the tax with its rate makes the gross.
+    assert!(
+        invoice_sum(
+            None,
+            Some(Cents::new(21_454)),
+            Cents::new(134_370),
+            Some(19)
+        )
+        .passed
+    );
+    assert!(
+        !invoice_sum(
+            None,
+            Some(Cents::new(20_000)),
+            Cents::new(134_370),
+            Some(19)
+        )
+        .passed
+    );
+    // No tax computed, a rate of a table of rates beside it.
+    assert!(
+        invoice_sum(
+            Some(Cents::new(20_880)),
+            Some(Cents::ZERO),
+            Cents::new(20_880),
+            Some(7)
+        )
+        .passed
+    );
+}

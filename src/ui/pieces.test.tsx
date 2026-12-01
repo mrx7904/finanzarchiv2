@@ -6,7 +6,7 @@ import { nextOption, Segmented, Switch } from "./Choice";
 import { Consequences, focusFirst } from "./Dialog";
 import { DenseRow, FilterMark, GroupHead } from "./List";
 import { LoadingRows } from "./Loading";
-import { type Choice, type ChoiceOption, LIST_MOST, choices, edge, place, step, typed } from "./chooseLogic";
+import { type Active, type Choice, type ChoiceOption, LIST_MOST, choices, edge, moved, place, reveals, step, typed } from "./chooseLogic";
 import { ChooseField } from "./Choose";
 import { ValueRow } from "./Values";
 
@@ -140,6 +140,23 @@ describe("the field that chooses from a list (#74)", () => {
     expect(upward.left + upward.width).toBeLessThanOrEqual(1440 - 8);
     const long = place(field, { width: 200, height: 2000 }, window);
     expect(long.maxHeight).toBe(LIST_MOST);
+  });
+
+  it("scrolls to the row the keys moved to, never to the row under the pointer (#96)", () => {
+    const opened: Active = { at: 3, by: "keys" };
+    expect(reveals(opened)).toBe(true);
+    // The wheel scrolls the list under a resting pointer: each row passing under it is tinted and nothing scrolls.
+    const passed = [14, 15, 16].reduce((before, at) => moved(before, at, "pointer"), opened);
+    expect(passed).toEqual({ at: 16, by: "pointer" });
+    expect(reveals(passed)).toBe(false);
+    // The pointer on the row it tints already changes nothing.
+    expect(moved(passed, 16, "pointer")).toBe(passed);
+    // A key scrolls again, on the row the pointer tinted too and at an end where it does not move.
+    const keyed = moved(passed, 16, "keys");
+    expect(keyed).toEqual({ at: 16, by: "keys" });
+    expect(reveals(keyed)).toBe(true);
+    expect(moved(keyed, 16, "keys")).not.toBe(keyed);
+    expect(reveals({ at: -1, by: "keys" })).toBe(false);
   });
 });
 

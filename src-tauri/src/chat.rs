@@ -9,8 +9,8 @@ use std::path::Path;
 
 use jiff::Timestamp;
 use jiff::civil::Date;
-use rusqlite::{Connection, OpenFlags, params};
-use serde::Deserialize;
+use rusqlite::{Connection, OpenFlags, OptionalExtension, params};
+use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
 use crate::money::Cents;
@@ -137,7 +137,7 @@ pub struct Step {
     pub text: Option<String>,
 }
 
-fn words(query: Option<&str>) -> Vec<String> {
+pub fn words(query: Option<&str>) -> Vec<String> {
     query
         .unwrap_or("")
         .split_whitespace()
@@ -150,7 +150,7 @@ fn words(query: Option<&str>) -> Vec<String> {
         .collect()
 }
 
-fn contains_all(text: &str, words: &[String]) -> bool {
+pub fn contains_all(text: &str, words: &[String]) -> bool {
     let text = text.to_lowercase();
     words.iter().all(|word| text.contains(word.as_str()))
 }
@@ -477,6 +477,41 @@ Gib keine Steuer-, Anlage- oder Finanzberatung.\nAbfragen:\n{}",
     )
 }
 
+/// One lookup as it ran, for the line of steps above an answer (#90).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct StepRun {
+    /// The lookup in words, such as "Kategorie".
+    pub tool: String,
+    /// What it was asked, such as "Lebensmittel, 2026".
+    pub asked: String,
+    /// What it found in one line, or "nichts".
+    pub found: String,
+    pub ms: u64,
+}
+
+/// What a lookup over bookings was asked, from which its "Aufstellung" is made anew whenever it is opened (#90).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Asked {
+    pub tool: String,
+    pub query: String,
+    pub year: i32,
+    pub month: Option<i8>,
+    /// When the "Aufstellung" was first made and the sum it had then, so a changed archive is told.
+    #[serde(default)]
+    pub made_at: String,
+    #[serde(default)]
+    pub sum_then: Option<i64>,
+}
+
+/// An amount of the answer and the lookup that returned it, with the sources that lookup returned (#90).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Proof {
+    pub amount: String,
+    /// The index of the step in `Answer::steps`.
+    pub step: usize,
+    pub sources: Vec<(String, i64)>,
+}
+
 /// The answer of the chat, checked.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Answer {
@@ -484,6 +519,85 @@ pub struct Answer {
     pub sources: Vec<Source>,
     /// The lookups made, as "tool(query, year, month)".
     pub lookups: Vec<String>,
+    /// The lookups as they ran, in their order (#90).
+    pub steps: Vec<StepRun>,
+    /// Every amount the answer names, each with the lookup that returned it.
+    pub proofs: Vec<Proof>,
+    /// How many amounts of the answer were checked against the lookups.
+    pub checked: u32,
+    /// The lookups over bookings, from which an "Aufstellung" is made.
+    pub asked: Vec<Asked>,
+}
+
+/// The lookup as the line of steps names it.
+pub fn tool_word(tool: &str) -> &'static str {
+    match tool {
+        "einnahmen_ausgaben" => "Einnahmen und Ausgaben",
+        "kategorie" => "Kategorie",
+        "partei" => "Partner",
+        "buchungen" => "Buchungen",
+        "dokumente" => "Dokumente",
+        "gehalt" => "Gehalt",
+        "regelmaessig" => "Wiederkehrend",
+        "steuern" => "Steuern",
+        "kontostand" => "Kontostand",
+        "offene_rechnungen" => "Offene Rechnungen",
+        _ => "Nachschlagen",
+    }
+}
+
+fn source_pair(source: &Source) -> (String, i64) {
+    match source {
+        Source::Document(id) => ("document".to_owned(), *id),
+        Source::Booking(id) => ("booking".to_owned(), *id),
+    }
+}
+
+/// The answer with what proves it: each amount it names with the lookup that returned it and that lookup's sources.
+fn finish(
+    text: String,
+    sources: Vec<Source>,
+    lookups: Vec<String>,
+    steps: Vec<StepRun>,
+    found: &[(BTreeSet<String>, Vec<Source>)],
+    asked: Vec<Asked>,
+) -> Answer {
+    let mut proofs: Vec<Proof> = Vec::new();
+    for named in AMOUNT.find_iter(&text).map(|found| normal(found.as_str())) {
+        if proofs.iter().any(|proof| proof.amount == named) {
+            continue;
+        }
+        if let Some(step) = found
+            .iter()
+            .position(|(amounts, _)| amounts.contains(&named))
+        {
+            let carried = found
+                .get(step)
+                .map(|(_, carried)| {
+                    carried
+                        .iter()
+                        .filter(|source| sources.contains(source))
+                        .map(source_pair)
+                        .collect()
+                })
+                .unwrap_or_default();
+            proofs.push(Proof {
+                amount: named,
+                step,
+                sources: carried,
+            });
+        }
+    }
+    let checked = u32::try_from(proofs.len()).unwrap_or(u32::MAX);
+    Answer {
+        text,
+        sources,
+        lookups,
+        steps,
+        proofs,
+        checked,
+        asked,
+    }
 }
 
 fn ask_step(
@@ -502,14 +616,40 @@ fn ask_step(
     serde_json::from_str(&text).map_err(|error| ModelError::BadAnswer(error.to_string()))
 }
 
-/// Answers a question: the model looks up, at most `MAX_LOOKUPS` times, then answers, and code
-/// checks the answer. `history` is the chat so far, owner and archive in turn.
+/// Answers a question over the whole archive (`answer_in` without a range).
 pub fn answer(
     conn: &Connection,
     model: &dyn LocalModel,
     question: &str,
     history: &[(String, String)],
     today: Date,
+) -> Result<Answer, ModelError> {
+    answer_in(conn, model, question, history, today, None)
+}
+
+/// Answers a question: the model looks up, at most `MAX_LOOKUPS` times, then answers, and code
+/// checks the answer. `history` is the chat so far, owner and archive in turn. With a `range` (a
+/// year) a lookup of another year is refused before it runs (#90).
+pub fn answer_in(
+    conn: &Connection,
+    model: &dyn LocalModel,
+    question: &str,
+    history: &[(String, String)],
+    today: Date,
+    range: Option<i32>,
+) -> Result<Answer, ModelError> {
+    answer_watched(conn, model, question, history, today, range, &|_| {})
+}
+
+/// `answer_in`, telling each lookup as it finishes (#90), so the window shows the steps while the model works.
+pub fn answer_watched(
+    conn: &Connection,
+    model: &dyn LocalModel,
+    question: &str,
+    history: &[(String, String)],
+    today: Date,
+    range: Option<i32>,
+    on_step: &dyn Fn(&StepRun),
 ) -> Result<Answer, ModelError> {
     let system = system(today);
     let mut prompt = String::new();
@@ -525,12 +665,68 @@ pub fn answer(
     let mut reminded = false;
     let mut corrected = false;
     let mut pressed = false;
+    let mut steps: Vec<StepRun> = Vec::new();
+    let mut found_by_step: Vec<(BTreeSet<String>, Vec<Source>)> = Vec::new();
+    let mut asked: Vec<Asked> = Vec::new();
     loop {
         let answer_only = lookups.len() >= MAX_LOOKUPS;
         let step = ask_step(model, &system, &prompt, answer_only)?;
         if step.action == "lookup" && !answer_only {
-            let found = lookup(conn, &step, today)
-                .map_err(|error| ModelError::BadAnswer(error.to_string()))?;
+            let year = step.year.unwrap_or_else(|| i32::from(today.year()));
+            let started = std::time::Instant::now();
+            let outside = range.is_some_and(|range| range != year);
+            let found = if outside {
+                // A lookup outside the range of the field is refused before it runs.
+                Found {
+                    lines: vec![format!("außerhalb des Bereichs {}", range.unwrap_or(year))],
+                    empty: true,
+                    ..Found::default()
+                }
+            } else {
+                lookup(conn, &step, today)
+                    .map_err(|error| ModelError::BadAnswer(error.to_string()))?
+            };
+            let tool = step.tool.clone().unwrap_or_default();
+            let wanted = [
+                step.query.clone().unwrap_or_default(),
+                year.to_string(),
+                step.month
+                    .map(|month| format!("{month:02}"))
+                    .unwrap_or_default(),
+            ]
+            .into_iter()
+            .filter(|part| !part.is_empty())
+            .collect::<Vec<_>>()
+            .join(", ");
+            steps.push(StepRun {
+                tool: tool_word(&tool).to_owned(),
+                asked: wanted,
+                found: if outside {
+                    format!("außerhalb des Bereichs {}", range.unwrap_or(year))
+                } else if found.empty {
+                    "nichts".to_owned()
+                } else {
+                    found.lines.first().cloned().unwrap_or_default()
+                },
+                ms: u64::try_from(started.elapsed().as_millis()).unwrap_or(u64::MAX),
+            });
+            if let Some(done) = steps.last() {
+                on_step(done);
+            }
+            found_by_step.push((found.amounts.clone(), found.sources.clone()));
+            if !outside
+                && !found.empty
+                && matches!(tool.as_str(), "kategorie" | "partei" | "buchungen")
+            {
+                asked.push(Asked {
+                    tool: tool.clone(),
+                    query: step.query.clone().unwrap_or_default(),
+                    year,
+                    month: step.month,
+                    made_at: String::new(),
+                    sum_then: None,
+                });
+            }
             let name = format!(
                 "{}({}, {}, {})",
                 step.tool.clone().unwrap_or_default(),
@@ -570,11 +766,14 @@ pub fn answer(
                 );
                 continue;
             }
-            return Ok(Answer {
-                text: NO_SURE_NUMBERS.to_owned(),
+            return Ok(finish(
+                NO_SURE_NUMBERS.to_owned(),
                 sources,
                 lookups,
-            });
+                steps,
+                &found_by_step,
+                asked,
+            ));
         }
         if lookups.is_empty() {
             // A number without a lookup is refused: once a reminder, then the answer goes without it.
@@ -584,24 +783,26 @@ pub fn answer(
                 continue;
             }
             if !unchecked(&text, &amounts).is_empty() {
-                return Ok(Answer {
-                    text: NO_SURE_NUMBERS.to_owned(),
+                return Ok(finish(
+                    NO_SURE_NUMBERS.to_owned(),
                     sources,
                     lookups,
-                });
+                    steps,
+                    &found_by_step,
+                    asked,
+                ));
             }
-            return Ok(Answer {
-                text,
-                sources,
-                lookups,
-            });
+            return Ok(finish(text, sources, lookups, steps, &found_by_step, asked));
         }
         if all_empty {
-            return Ok(Answer {
-                text: NOTHING_FOUND.to_owned(),
-                sources: Vec::new(),
+            return Ok(finish(
+                NOTHING_FOUND.to_owned(),
+                Vec::new(),
                 lookups,
-            });
+                steps,
+                &found_by_step,
+                asked,
+            ));
         }
         let wrong = unchecked(&text, &amounts);
         if !wrong.is_empty() {
@@ -613,22 +814,21 @@ pub fn answer(
                 ));
                 continue;
             }
-            return Ok(Answer {
-                text: NO_SURE_NUMBERS.to_owned(),
+            return Ok(finish(
+                NO_SURE_NUMBERS.to_owned(),
                 sources,
                 lookups,
-            });
+                steps,
+                &found_by_step,
+                asked,
+            ));
         }
         let text = if taxes {
             format!("{text}\n\n{}", crate::taxes::CHECK_NOTICE)
         } else {
             text
         };
-        return Ok(Answer {
-            text,
-            sources,
-            lookups,
-        });
+        return Ok(finish(text, sources, lookups, steps, &found_by_step, asked));
     }
 }
 
@@ -646,6 +846,11 @@ pub struct Chat {
     pub id: i64,
     pub title: String,
     pub created_at: String,
+    pub pinned: bool,
+    /// The year the lookups of the chat are held to, none for the whole archive (#90).
+    pub range: Option<i32>,
+    /// When its last question was asked, which groups it by time.
+    pub last_asked: String,
 }
 
 /// One message of a chat.
@@ -657,6 +862,11 @@ pub struct Message {
     pub text: String,
     pub sources: Vec<Source>,
     pub asked_at: String,
+    /// What proves an answer (#90), empty for a question and for an answer kept before.
+    pub steps: Vec<StepRun>,
+    pub proofs: Vec<Proof>,
+    pub checked: u32,
+    pub asked: Vec<Asked>,
 }
 
 fn sources_json(sources: &[Source]) -> String {
@@ -683,7 +893,7 @@ fn sources_of(text: &str) -> Vec<Source> {
         .collect()
 }
 
-/// A new chat, titled by its first question.
+/// A new chat, titled by its first question, held to a year or to the whole archive.
 pub fn new_chat(conn: &Connection, question: &str, now: Timestamp) -> rusqlite::Result<i64> {
     let title: String = question.chars().take(60).collect();
     conn.execute(
@@ -691,6 +901,82 @@ pub fn new_chat(conn: &Connection, question: &str, now: Timestamp) -> rusqlite::
         params![title, now.to_string()],
     )?;
     Ok(conn.last_insert_rowid())
+}
+
+/// A list kept with an answer as JSON; one that cannot be written is kept empty.
+fn json<T: Serialize>(value: &[T]) -> String {
+    serde_json::to_string(value).unwrap_or_else(|_| "[]".to_owned())
+}
+
+/// Keeps an answer with what proves it (#90).
+pub fn add_answer(
+    conn: &Connection,
+    chat: i64,
+    answer: &Answer,
+    now: Timestamp,
+) -> rusqlite::Result<i64> {
+    let id = add(conn, chat, "archive", &answer.text, &answer.sources, now)?;
+    conn.execute(
+        "UPDATE chat_messages SET steps = ?2, proofs = ?3, checked = ?4, asked = ?5 WHERE id = ?1",
+        params![
+            id,
+            json(&answer.steps),
+            json(&answer.proofs),
+            answer.checked,
+            json(&answer.asked)
+        ],
+    )?;
+    Ok(id)
+}
+
+/// The range of a chat: a year, or the whole archive.
+pub fn set_range(conn: &Connection, chat: i64, range: Option<i32>) -> rusqlite::Result<()> {
+    conn.execute(
+        "UPDATE chats SET range_year = ?2 WHERE id = ?1",
+        params![chat, range],
+    )
+    .map(|_| ())
+}
+
+pub fn set_pinned(conn: &Connection, chat: i64, pinned: bool) -> rusqlite::Result<()> {
+    conn.execute(
+        "UPDATE chats SET pinned = ?2 WHERE id = ?1",
+        params![chat, pinned],
+    )
+    .map(|_| ())
+}
+
+/// Renames a chat; an empty title keeps the one it had.
+pub fn rename(conn: &Connection, chat: i64, title: &str) -> rusqlite::Result<()> {
+    let title: String = title.trim().chars().take(80).collect();
+    if title.is_empty() {
+        return Ok(());
+    }
+    conn.execute(
+        "UPDATE chats SET title = ?2 WHERE id = ?1",
+        params![chat, title],
+    )
+    .map(|_| ())
+}
+
+/// The chats whose title, questions or answers hold every word of `text`, the last asked first.
+pub fn search(conn: &Connection, text: &str) -> rusqlite::Result<Vec<i64>> {
+    let wanted = words(Some(text));
+    if wanted.is_empty() {
+        return Ok(Vec::new());
+    }
+    let mut found = Vec::new();
+    for chat in chats(conn)? {
+        let all = messages(conn, chat.id)?
+            .into_iter()
+            .map(|message| message.text)
+            .collect::<Vec<_>>()
+            .join(" ");
+        if contains_all(&format!("{} {all}", chat.title), &wanted) {
+            found.push(chat.id);
+        }
+    }
+    Ok(found)
 }
 
 pub fn add(
@@ -709,19 +995,26 @@ pub fn add(
 }
 
 pub fn chats(conn: &Connection) -> rusqlite::Result<Vec<Chat>> {
-    conn.prepare("SELECT id, title, created_at FROM chats ORDER BY id DESC")?
-        .query_map([], |row| {
-            Ok(Chat {
-                id: row.get(0)?,
-                title: row.get(1)?,
-                created_at: row.get(2)?,
-            })
-        })?
-        .collect()
+    conn.prepare(
+        "SELECT c.id, c.title, c.created_at, c.pinned, c.range_year,
+            coalesce((SELECT max(m.asked_at) FROM chat_messages m WHERE m.chat_id = c.id AND m.role = 'owner'), c.created_at) AS last
+         FROM chats c ORDER BY last DESC, c.id DESC",
+    )?
+    .query_map([], |row| {
+        Ok(Chat {
+            id: row.get(0)?,
+            title: row.get(1)?,
+            created_at: row.get(2)?,
+            pinned: row.get(3)?,
+            range: row.get(4)?,
+            last_asked: row.get(5)?,
+        })
+    })?
+    .collect()
 }
 
 pub fn messages(conn: &Connection, chat: i64) -> rusqlite::Result<Vec<Message>> {
-    conn.prepare("SELECT id, role, text, sources, asked_at FROM chat_messages WHERE chat_id = ?1 ORDER BY id")?
+    conn.prepare("SELECT id, role, text, sources, asked_at, steps, proofs, checked, asked FROM chat_messages WHERE chat_id = ?1 ORDER BY id")?
         .query_map([chat], |row| {
             Ok(Message {
                 id: row.get(0)?,
@@ -729,6 +1022,10 @@ pub fn messages(conn: &Connection, chat: i64) -> rusqlite::Result<Vec<Message>> 
                 text: row.get(2)?,
                 sources: sources_of(&row.get::<_, String>(3)?),
                 asked_at: row.get(4)?,
+                steps: serde_json::from_str(&row.get::<_, String>(5)?).unwrap_or_default(),
+                proofs: serde_json::from_str(&row.get::<_, String>(6)?).unwrap_or_default(),
+                checked: row.get(7)?,
+                asked: serde_json::from_str(&row.get::<_, String>(8)?).unwrap_or_default(),
             })
         })?
         .collect()
@@ -742,6 +1039,20 @@ pub fn history(conn: &Connection, chat: i64) -> rusqlite::Result<Vec<(String, St
         .filter(|pair| pair[0].role == "owner" && pair[1].role == "archive")
         .map(|pair| (pair[0].text.clone(), pair[1].text.clone()))
         .collect())
+}
+
+/// What a kept answer asked over bookings, for its "Aufstellung".
+pub fn asked_of(conn: &Connection, message: i64) -> rusqlite::Result<Vec<Asked>> {
+    let text: Option<String> = conn
+        .query_row(
+            "SELECT asked FROM chat_messages WHERE id = ?1",
+            [message],
+            |row| row.get(0),
+        )
+        .optional()?;
+    Ok(text
+        .and_then(|text| serde_json::from_str(&text).ok())
+        .unwrap_or_default())
 }
 
 /// Deletes a chat and its messages.

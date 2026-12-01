@@ -11,7 +11,8 @@
  * draft, the owner publishes it on GitHub. A second system uploads into the same draft.
  */
 import { spawnSync } from "node:child_process";
-import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync } from "node:fs";
+import { tmpdir } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -64,6 +65,30 @@ if (installers.length !== 1) {
   process.exit(1);
 }
 const installer = path.join(dir, installers[0]);
+
+// The built app binds PDFium and reads PDFs as it is signed (#82): started with `--probe-pdf`, it reads every PDF of
+// the generated corpus before any window, archive or hand-over to a running app, and fails on a PDF without a page.
+// On the Mac it is the app copied out of the dmg, as the owner installs it.
+const pdfsIn = (folder) => readdirSync(folder, { withFileTypes: true }).flatMap((entry) => (entry.isDirectory() ? pdfsIn(path.join(folder, entry.name)) : entry.name.endsWith(".pdf") ? [path.join(folder, entry.name)] : []));
+const corpus = path.join(ROOT, "fixtures", "synthetic");
+const pdfs = existsSync(corpus) ? pdfsIn(corpus) : [];
+if (pdfs.length === 0) {
+  console.error("The generated corpus is missing, run npm run corpus first");
+  process.exit(1);
+}
+const probeRoot = mkdtempSync(path.join(tmpdir(), "finanzarchiv-release-"));
+let program = path.join(ROOT, "src-tauri", "target", "release", "finanzarchiv2.exe");
+if (platform === "macos") {
+  const mount = path.join(probeRoot, "dmg");
+  mkdirSync(mount);
+  run("diskutil", ["image", "attach", "--mountOptions", "nobrowse", "--readOnly", "--mountPoint", mount, installer]);
+  const app = readdirSync(mount).find((name) => name.endsWith(".app")) ?? "";
+  run("ditto", [path.join(mount, app), path.join(probeRoot, app)]);
+  run("diskutil", ["eject", mount]);
+  program = path.join(probeRoot, app, "Contents", "MacOS", "finanzarchiv2");
+}
+run(program, ["--probe-pdf", ...pdfs]);
+rmSync(probeRoot, { recursive: true, force: true });
 const megabytes = (statSync(installer).size / 1024 / 1024).toFixed(1);
 console.log(`Installer: ${installer} (${megabytes} MB)`);
 

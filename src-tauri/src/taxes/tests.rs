@@ -343,3 +343,257 @@ fn erstausbildung_is_capped_and_every_category_names_form_and_section_without_li
         assert!(!category.elster.contains("Zeile"), "{}", category.key);
     }
 }
+
+#[test]
+fn the_parts_of_every_kind_of_reckoning_give_what_counts_to_the_cent() {
+    use parts::Reckoning;
+    let with = |category: &str, share: i64, refunded: i64, labour: Option<i64>| Assignment {
+        category: category.to_owned(),
+        share_percent: share,
+        refunded_cents: refunded,
+        labour_cents: labour,
+    };
+    let cases = [
+        // "220,00 € × 20 % beruflich"
+        (22_000, with("arbeitsmittel", 20, 0, None), "amount"),
+        // A share that rounds: 899,99 € × 60 % is 539,994 €.
+        (89_999, with("arbeitsmittel", 60, 0, None), "amount"),
+        // "(1.440,00 € − 960,00 € erstattet) × 100 %"
+        (144_000, with("fortbildung", 100, 96_000, None), "amount"),
+        // Refunded above the amount: nothing, never below zero.
+        (5_000, with("krankheit", 100, 9_000, None), "amount"),
+        // "nur der Lohnanteil: 310,00 € von 520,00 €"
+        (52_000, with("handwerker", 100, 0, Some(31_000)), "labour"),
+        // A labour share above the amount counts only the amount, a refund and a share on top.
+        (
+            40_000,
+            with("handwerker", 50, 1_000, Some(90_000)),
+            "labour",
+        ),
+        (52_000, with("handwerker", 100, 0, None), "none"),
+    ];
+    for (gross, assignment, kind) in cases {
+        let parts = parts::reckoning(gross, &assignment);
+        let found = match parts {
+            Reckoning::Amount { .. } => "amount",
+            Reckoning::Labour { .. } => "labour",
+            Reckoning::NoLabour { .. } => "none",
+        };
+        assert_eq!(found, kind, "{assignment:?}");
+        assert_eq!(
+            parts.counted(),
+            counted(gross, &assignment),
+            "{assignment:?}"
+        );
+    }
+    assert_eq!(
+        parts::reckoning(40_000, &with("handwerker", 50, 1_000, Some(90_000))),
+        Reckoning::Labour {
+            labour: 40_000,
+            gross: 40_000,
+            refunded: 1_000,
+            share_percent: 50
+        }
+    );
+}
+
+#[test]
+fn the_two_lump_sums_are_written_out_from_the_profile_and_the_values_of_the_year() {
+    let profile = Profile {
+        commute_km: 30,
+        commute_days: 200,
+        own_car: true,
+        employer_commute_cents: 12_000,
+        homeoffice_days: 60,
+    };
+    // 2025 with its two rates: 20 km × 0,30 € and 10 km × 0,38 € a day.
+    let values = year_values(2025).unwrap();
+    let way = parts::commute(&profile, &values);
+    assert_eq!(
+        (way.first_km, way.first_rate, way.rest_km, way.rest_rate),
+        (20, 30, 10, 38)
+    );
+    assert_eq!(way.full, (20 * 30 + 10 * 38) * 200);
+    assert_eq!(way.cap, None);
+    assert_eq!(way.result, way.full - 12_000);
+    assert_eq!(way.result, entfernungspauschale(&profile, &values));
+    // 2026: 0,38 € from the first kilometre.
+    let values = year_values(2026).unwrap();
+    let way = parts::commute(&profile, &values);
+    assert_eq!((way.first_rate, way.rest_rate), (38, 38));
+    assert_eq!(way.result, entfernungspauschale(&profile, &values));
+    // Without an own car the cap of 4.500,00 € lowers a long way, and the employer's support comes off the cap.
+    let far = Profile {
+        commute_km: 80,
+        commute_days: 220,
+        own_car: false,
+        ..profile
+    };
+    let way = parts::commute(&far, &values);
+    assert_eq!(way.cap, Some(450_000));
+    assert!(way.full > 450_000);
+    assert_eq!(way.result, 450_000 - 12_000);
+    assert_eq!(way.result, entfernungspauschale(&far, &values));
+    // The Homeoffice-Pauschale: the days times 6,00 €, at most 1.260,00 €.
+    let home = parts::homeoffice(&profile, &values);
+    assert_eq!(
+        (home.days, home.per_day, home.full, home.result),
+        (60, 600, 36_000, 36_000)
+    );
+    let all_year = Profile {
+        homeoffice_days: 250,
+        ..profile
+    };
+    let home = parts::homeoffice(&all_year, &values);
+    assert_eq!(
+        (home.full, home.max, home.result),
+        (150_000, 126_000, 126_000)
+    );
+    assert_eq!(home.result, super::homeoffice(&all_year, &values));
+    // A year without values has no lump sum to write out.
+    let dir = tempfile::tempdir().unwrap();
+    let ready = ready(dir.path());
+    let found = year(ready.connection(), 2031).unwrap();
+    assert!(found.values.is_none());
+    assert_eq!((found.entfernungspauschale, found.homeoffice), (None, None));
+}
+
+#[test]
+fn the_entries_by_day_and_the_months_hold_what_the_sections_hold() {
+    let dir = tempfile::tempdir().unwrap();
+    let ready = ready(dir.path());
+    let conn = ready.connection();
+    let monitor = invoice(conn, 1, 28_900, "2025-03-10");
+    let paid = booking(conn, "2025-03-14", -28_900);
+    link(conn, monitor, paid, 28_900);
+    assign(
+        conn,
+        On::Document(monitor),
+        &assignment("arbeitsmittel"),
+        testing::t0(),
+    )
+    .unwrap();
+    let mut chair = assignment("arbeitsmittel");
+    chair.share_percent = 20;
+    let stool = invoice(conn, 2, 22_000, "2025-09-19");
+    assign(conn, On::Document(stool), &chair, testing::t0()).unwrap();
+    let donation = booking(conn, "2025-01-15", -5_000);
+    assign(
+        conn,
+        On::Booking(donation),
+        &assignment("spende"),
+        testing::t0(),
+    )
+    .unwrap();
+    let heating = invoice(conn, 3, 52_000, "2025-11-08");
+    let mut craftsman = assignment("handwerker");
+    craftsman.labour_cents = Some(31_000);
+    assign(conn, On::Document(heating), &craftsman, testing::t0()).unwrap();
+
+    let found = year(conn, 2025).unwrap();
+    let by_day = found.by_day();
+    let in_sections: Vec<&Entry> = found
+        .sections
+        .iter()
+        .flat_map(|section| &section.entries)
+        .collect();
+    assert_eq!(by_day.len(), in_sections.len());
+    for entry in &in_sections {
+        assert!(by_day.contains(entry));
+    }
+    assert!(by_day.windows(2).all(|pair| pair[0].day <= pair[1].day));
+    let sections_sum: i64 = found.sections.iter().map(|section| section.counted).sum();
+    assert_eq!(
+        by_day.iter().map(|entry| entry.counted).sum::<i64>(),
+        sections_sum
+    );
+    assert_eq!(by_day[0].on, On::Booking(donation));
+
+    let months = found.months();
+    assert_eq!(months.iter().map(|month| month.count).sum::<u32>(), 4);
+    assert_eq!(
+        months.iter().map(|month| month.gross).sum::<i64>(),
+        28_900 + 22_000 + 5_000 + 52_000
+    );
+    assert_eq!(
+        (months[2].count, months[2].gross, months[2].from_invoice),
+        (1, 28_900, 0)
+    );
+    // Two without a payment stand by their invoice date and say so.
+    assert_eq!((months[8].from_invoice, months[10].from_invoice), (1, 1));
+}
+
+#[test]
+fn the_year_beside_the_next_names_each_section_with_both_sums_and_forecasts_nothing() {
+    let dir = tempfile::tempdir().unwrap();
+    let ready = ready(dir.path());
+    let conn = ready.connection();
+    let one = invoice(conn, 1, 28_900, "2025-03-10");
+    assign(
+        conn,
+        On::Document(one),
+        &assignment("arbeitsmittel"),
+        testing::t0(),
+    )
+    .unwrap();
+    let two = invoice(conn, 2, 12_900, "2026-02-10");
+    assign(
+        conn,
+        On::Document(two),
+        &assignment("arbeitsmittel"),
+        testing::t0(),
+    )
+    .unwrap();
+    let heating = invoice(conn, 3, 52_000, "2025-11-08");
+    let mut craftsman = assignment("handwerker");
+    craftsman.labour_cents = Some(31_000);
+    assign(conn, On::Document(heating), &craftsman, testing::t0()).unwrap();
+    set_profile(
+        conn,
+        2026,
+        &Profile {
+            homeoffice_days: 50,
+            own_car: true,
+            ..Profile::default()
+        },
+        testing::t0(),
+    )
+    .unwrap();
+    use jiff::civil::date;
+    let today = date(2026, 10, 28);
+    let shown = parts::beside(conn, 2025, today).unwrap();
+    assert_eq!(
+        (shown.earlier, shown.later, shown.running),
+        (2025, 2026, Some(today))
+    );
+    // The running year chosen stands beside the one before it, a past one beside the next.
+    assert_eq!(parts::beside(conn, 2026, today).unwrap().earlier, 2025);
+    let past = parts::beside(conn, 2023, today).unwrap();
+    assert_eq!((past.earlier, past.later, past.running), (2023, 2024, None));
+    let line = |wanted: parts::Line| {
+        shown
+            .lines
+            .iter()
+            .find(|line| line.line == wanted)
+            .copied()
+            .unwrap()
+    };
+    let tools = line(parts::Line::Category(category_of("arbeitsmittel").unwrap()));
+    assert_eq!((tools.earlier, tools.later), (28_900, 12_900));
+    let home = line(parts::Line::Homeoffice);
+    assert_eq!((home.earlier, home.later), (0, 30_000));
+    let group = line(parts::Line::Group(Group::Werbungskosten));
+    assert_eq!((group.earlier, group.later), (28_900, 42_900));
+    assert_eq!(group.later, year(conn, 2026).unwrap().werbungskosten);
+    // The craftsman has a document in 2025 and none in 2026.
+    assert_eq!(shown.alone.len(), 1);
+    assert_eq!(
+        (
+            shown.alone[0].category.key,
+            shown.alone[0].has,
+            shown.alone[0].lacks,
+            shown.alone[0].last
+        ),
+        ("handwerker", 2025, 2026, date(2025, 11, 8))
+    );
+}

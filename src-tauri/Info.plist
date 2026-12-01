@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!-- Merged by Tauri into the Info.plist of the Mac bundle (#79): the sentences macOS shows when it asks the owner for
+     the documents folder, where the inbox lies, and for the downloads (Apple, NSDocumentsFolderUsageDescription and
+     NSDownloadsFolderUsageDescription, read 2026-12-01). -->
+<plist version="1.0">
+<dict>
+	<key>NSDocumentsFolderUsageDescription</key>
+	<string>Finanzarchiv liest den Eingang im Ordner Dokumente und legt die Belege darin ab, die du dorthin speicherst.</string>
+	<key>NSDownloadsFolderUsageDescription</key>
+	<string>Finanzarchiv nimmt Rechnungen und Belege aus den Downloads in das Archiv auf, wenn du die Downloads beobachten lässt.</string>
+</dict>
+</plist>

@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { type NameTemplates, commands } from "../bindings";
-import { Page } from "../settings/Page";
+import { LoadFailure, LoadingPanel, Page, Panel, Row, Section } from "../settings/Page";
 import { Button, TextField } from "../ui";
 import { kindLabel } from "./describe";
 
@@ -13,15 +13,22 @@ export function TemplatesPage() {
   const [templates, setTemplates] = useState<NameTemplates | null>(null);
   const [drafts, setDrafts] = useState<Record<string, string>>({});
   const [errors, setErrors] = useState<Record<string, string>>({});
+  /** The templates could not be read: said where they would stand, with "Erneut versuchen". */
+  const [unread, setUnread] = useState<string | null>(null);
 
-  useEffect(() => {
+  const load = () => {
     void commands.nameTemplates().then((result) => {
-      if (result.status !== "ok") return;
+      if (result.status === "error") {
+        setUnread(result.error.message);
+        return;
+      }
+      setUnread(null);
       setTemplates(result.data);
       setDrafts(Object.fromEntries(result.data.templates.map((entry) => [entry.kind, entry.template])));
       setErrors({});
     });
-  }, []);
+  };
+  useEffect(load, []);
 
   const save = async () => {
     if (!templates) return;
@@ -41,30 +48,52 @@ export function TemplatesPage() {
       actions={
         <>
           {saved && <span className="text-small text-fg-muted">Gesichert</span>}
-          <Button kind="primary" onClick={() => void save()}>
+          <Button kind="primary" disabled={templates === null} onClick={() => void save()}>
             Sichern
           </Button>
         </>
       }
     >
-      {templates ? (
-        <div className="flex flex-col gap-3">
-          {templates.templates.map((entry) => (
-            <TextField
-              key={entry.kind}
-              label={kindLabel(entry.kind)}
-              value={drafts[entry.kind] ?? ""}
-              onChange={(value) => {
-                setDrafts({ ...drafts, [entry.kind]: value });
-                setSaved(false);
-              }}
-              hint={`Leer: ${entry.defaultTemplate}`}
-              error={errors[entry.kind]}
-            />
-          ))}
-          <p className="text-small text-fg-muted">{templates.placeholders.map((placeholder) => `{${placeholder.name}} ${placeholder.meaning}`).join(" · ")}</p>
-        </div>
-      ) : null}
+      {unread && templates === null ? (
+        <LoadFailure text={unread} onRetry={load} />
+      ) : templates === null ? (
+        <LoadingPanel rows={3} />
+      ) : (
+        <>
+          <Section title="Vorlagen">
+            <Panel>
+              {templates.templates.map((entry) => (
+                <Row key={entry.kind} name={kindLabel(entry.kind)}>
+                  <TextField
+                    label={kindLabel(entry.kind)}
+                    hideLabel
+                    value={drafts[entry.kind] ?? ""}
+                    placeholder={entry.defaultTemplate}
+                    onChange={(value) => {
+                      setDrafts({ ...drafts, [entry.kind]: value });
+                      setSaved(false);
+                    }}
+                    hint={`Leer gilt „${entry.defaultTemplate}“`}
+                    error={errors[entry.kind]}
+                    className="w-full"
+                  />
+                </Row>
+              ))}
+            </Panel>
+          </Section>
+          {templates.placeholders.length > 0 && (
+            <Section title="Platzhalter">
+              <Panel>
+                {templates.placeholders.map((placeholder) => (
+                  <Row key={placeholder.name} name={<code className="text-fg">{`{${placeholder.name}}`}</code>}>
+                    {placeholder.meaning}
+                  </Row>
+                ))}
+              </Panel>
+            </Section>
+          )}
+        </>
+      )}
     </Page>
   );
 }

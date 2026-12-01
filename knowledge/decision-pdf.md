@@ -23,6 +23,20 @@ Read on 2026-11-25 in the unpacked archive: PDFium is under the BSD style licenc
 
 On 2026-11-25 on Windows 11: the Rust tests refuse an empty file, a text file, a truncated PDF and a PDF encrypted with a user password, and store a generated PDF under its hash. In the release build a folder import through the system dialog (driven by UI Automation) took a PDF and a PNG from a folder with a subfolder and refused a damaged PDF and a text file, each with its reason. Not verified: dropping files on the window, and the library on the Mac.
 
+## The release of the Mac binds PDFium (#82)
+
+**Decided:** 2026-12-01 on the Mac (M2, macOS 27.2).
+
+**Why the app refused PDFium:** the dmg is signed ad hoc (`signingIdentity: "-"`) and Tauri switches the hardened runtime on by default (`bundle.macOS.hardenedRuntime`, default `true` in the schema of `@tauri-apps/cli` 2.12.6). The hardened runtime enables library validation, which, in Apple's words read on 2026-12-01 in the documentation of the entitlement `com.apple.security.cs.disable-library-validation`, "prevents a program from loading frameworks, plug-ins, or libraries unless they're either signed by Apple or signed with the same Team ID as the main executable". An ad hoc signature carries no Team ID (`TeamIdentifier=not set`), so `libpdfium.dylib`, which comes signed apart (`adhoc,linker-signed`), is refused. Reproduced on the app copied out of the dmg: "PDFium fehlt: die Bibliothek liegt da, das System lädt sie nicht".
+
+**The ways Tauri 2 offers**, at the schema of the CLI in use: `bundle.macOS.frameworks` (frameworks bundled and signed with the app, but signed ad hoc they still carry no Team ID, so library validation would still refuse them), `hardenedRuntime: false` (every protection of the runtime gone), and `bundle.macOS.entitlements` (a plist of exceptions).
+
+**The way taken, the narrowest that works:** the entitlement `com.apple.security.cs.disable-library-validation` alone, in `src-tauri/Entitlements.plist`, named by `tauri.macos.conf.json`. The hardened runtime stays with every other protection; only the check of whose signature a library carries is lifted. Apple notes that Gatekeeper runs extra checks on a program with library validation off, which an app signed ad hoc meets anyway at its first start.
+
+**Held against #79:** with a Developer ID the app and the library would carry one Team ID and library validation would pass, so the entitlement is to be taken out in the same step that signs with a Developer ID. As long as the app is signed ad hoc it stays.
+
+**Proved before every release:** the app starts with `--probe-pdf` before any window, any archive and any hand-over to a running app, binds PDFium from its own resources and counts the pages of each PDF it is given (`lib.rs`, `probe_pdf`). `scripts/release.mjs` copies the app out of the built dmg and hands it every PDF of the generated corpus; one without a page fails the release. On 2026-12-01: without the entitlement the probe failed before the first PDF ("PDFium fehlt: die Bibliothek liegt da, das System lädt sie nicht"), with it 48 of 48 PDFs had pages, the app valid for `codesign --verify --deep --strict`.
+
 ## Text, pages and previews (#06)
 
 **Decided:** 2026-11-25

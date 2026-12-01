@@ -258,7 +258,11 @@ impl Reader {
     }
 
     async fn read_one(&self, id: i64, address: &str) -> Result<Counts, MailboxError> {
-        let password = self.secrets.get(address)?.ok_or(MailboxError::NoPassword)?;
+        let password = self
+            .secrets
+            .get(address)
+            .map_err(|_| MailboxError::KeychainRefused)?
+            .ok_or(MailboxError::NoPassword)?;
         let place = self
             .with(|conn, _| place_of(conn, id))
             .ok_or(MailboxError::Database)?;

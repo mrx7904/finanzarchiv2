@@ -5,7 +5,7 @@
 // The owner picked the look "Menü" of two at real size on 2026-11-29 (knowledge/decision-ui-libraries.md): the rows of
 // the menu with a check mark in front, the row under the pointer or the keys tinted.
 import { useEffect, useId, useRef, useState, type KeyboardEvent } from "react";
-import { type Choice, type ChoiceOption, choices, edge, isChoice, place, step, typed } from "./chooseLogic";
+import { type Active, type Choice, type ChoiceOption, choices, edge, isChoice, moved, place, reveals, step, typed } from "./chooseLogic";
 import { Icon } from "./icons";
 import { cn } from "./motion";
 
@@ -18,18 +18,23 @@ type ChooseFieldProps = {
   error?: string;
   className?: string;
   disabled?: boolean;
+  /** The label only for a screen reader, where a row names the field already or it stands in the top bar (#112, #114). */
+  hideLabel?: boolean;
 };
 
 const box = "flex h-(--control-height) w-full items-center gap-2 rounded-control bg-field px-3 text-left text-body text-fg shadow-[inset_0_0_0_1px_var(--line)] transition-quick outline-none hover:shadow-[inset_0_0_0_1px_var(--line-strong)] focus-visible:shadow-[inset_0_0_0_2px_var(--fg)] disabled:opacity-50";
 
-export function ChooseField({ label, value, onChange, options, hint, error, className, disabled = false }: ChooseFieldProps) {
+export function ChooseField({ label, value, onChange, options, hint, error, className, disabled = false, hideLabel = false }: ChooseFieldProps) {
   const id = useId();
   const field = useRef<HTMLButtonElement>(null);
   const list = useRef<HTMLDivElement>(null);
   const entries = choices(options);
   const chosen = Math.max(0, entries.findIndex((entry) => entry.value === value));
   const [open, setOpen] = useState(false);
-  const [active, setActive] = useState(chosen);
+  const [tinted, setTinted] = useState<Active>({ at: chosen, by: "keys" });
+  const active = tinted.at;
+  const setActive = (at: number) => setTinted((before) => moved(before, at, "keys"));
+  const hover = (at: number) => setTinted((before) => moved(before, at, "pointer"));
   const buffer = useRef({ text: "", at: 0 });
 
   useEffect(() => {
@@ -40,16 +45,32 @@ export function ChooseField({ label, value, onChange, options, hint, error, clas
     return () => element.removeEventListener("toggle", onToggle);
   }, []);
 
-  // Where the list stands, measured once it is open.
+  // Where the list stands, measured when it opens, when its entries change and when the window changes its size, never
+  // when the tinted row changes (#96). Measuring lets the list grow to its full height for a moment, which drops the
+  // place scrolled to, so that place is put back.
+  const count = entries.length;
   useEffect(() => {
     const element = list.current;
-    const anchor = field.current?.getBoundingClientRect();
-    if (!open || !element || !anchor) return;
-    element.style.maxHeight = "none";
-    const at = place(anchor, { width: element.scrollWidth, height: element.scrollHeight }, { width: window.innerWidth, height: window.innerHeight });
-    Object.assign(element.style, { top: `${at.top}px`, left: `${at.left}px`, minWidth: `${anchor.width}px`, maxWidth: `${at.width}px`, maxHeight: `${at.maxHeight}px` });
-    element.querySelector(`[data-index="${active}"]`)?.scrollIntoView({ block: "nearest" });
-  }, [open, active]);
+    if (!open || !element) return;
+    const measure = () => {
+      const anchor = field.current?.getBoundingClientRect();
+      if (!anchor) return;
+      const scrolled = element.scrollTop;
+      element.style.maxHeight = "none";
+      const at = place(anchor, { width: element.scrollWidth, height: element.scrollHeight }, { width: window.innerWidth, height: window.innerHeight });
+      Object.assign(element.style, { top: `${at.top}px`, left: `${at.left}px`, minWidth: `${anchor.width}px`, maxWidth: `${at.width}px`, maxHeight: `${at.maxHeight}px` });
+      element.scrollTop = scrolled;
+    };
+    measure();
+    window.addEventListener("resize", measure);
+    return () => window.removeEventListener("resize", measure);
+  }, [open, count]);
+
+  // The row the keys moved to is scrolled into the list, the row under the pointer is not.
+  useEffect(() => {
+    if (!open || !reveals(tinted)) return;
+    list.current?.querySelector(`[data-index="${tinted.at}"]`)?.scrollIntoView({ block: "nearest" });
+  }, [open, tinted]);
 
   const show = (at: number) => {
     setActive(at < 0 ? edge(entries, "first") : at);
@@ -111,7 +132,7 @@ export function ChooseField({ label, value, onChange, options, hint, error, clas
   const shown = entries[chosen];
   return (
     <div className={cn("flex min-w-0 flex-col gap-1", className)}>
-      <span id={`${id}-label`} className="text-small font-medium text-fg-muted">
+      <span id={`${id}-label`} className={cn("text-small font-medium text-fg-muted", hideLabel && "sr-only")}>
         {label}
       </span>
       <button
@@ -138,7 +159,7 @@ export function ChooseField({ label, value, onChange, options, hint, error, clas
         </span>
       ) : null}
       <div ref={list} id={`${id}-list`} popover="auto" role="listbox" aria-labelledby={`${id}-label`} className="fa-menu fixed inset-auto m-0 overflow-y-auto overscroll-contain rounded-panel bg-raised p-1 text-fg shadow-raised">
-        <ChoiceRows id={id} options={options} value={value} active={open ? active : -1} onHover={setActive} onTake={take} />
+        <ChoiceRows id={id} options={options} value={value} active={open ? active : -1} onHover={hover} onTake={take} />
       </div>
     </div>
   );

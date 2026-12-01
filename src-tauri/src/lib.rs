@@ -1,18 +1,22 @@
 //! The core of Finanzarchiv 2.0. Every rule of the archive lives here, the window only shows and asks.
 
+pub mod account_months;
 pub mod accounts;
 pub mod archive;
+pub mod background;
 pub mod balances;
 pub mod categorize;
 pub mod chat;
 pub mod checks;
 pub mod commands;
 pub mod corrections;
+pub mod days;
 pub mod documents;
 pub mod downloads;
 pub mod evaluations;
 pub mod export;
 pub mod folders;
+pub mod hand;
 pub mod hints;
 pub mod intake;
 pub mod invoices;
@@ -21,6 +25,7 @@ pub mod kinds;
 pub mod links;
 pub mod log;
 pub mod mail;
+pub mod menu;
 pub mod money;
 pub mod moves;
 pub mod naming;
@@ -40,6 +45,7 @@ pub mod statements;
 pub mod taxes;
 #[cfg(test)]
 mod testing;
+pub mod tray;
 
 use std::path::PathBuf;
 use std::process::ExitCode;
@@ -51,10 +57,56 @@ use tauri_specta::Event;
 use commands::documents::IntakeChanged;
 use intake::Intake;
 
+/// `--probe-pdf <file>…`: binds PDFium from the app's own resources and counts the pages of each PDF, then ends,
+/// before any window, any archive and the hand-over to a running app (#82). `scripts/release.mjs` starts the built app
+/// so, to prove that the bundle as signed binds its library and reads PDFs.
+fn probe_pdf(args: &[String]) -> Option<ExitCode> {
+    use std::io::Write as _;
+    let at = args.iter().position(|arg| arg == "--probe-pdf")?;
+    let files = &args[at + 1..];
+    let program = std::env::current_exe().ok()?;
+    let dir = program.parent()?;
+    // The resources of a bundle lie in Contents/Resources on the Mac and beside the program on Windows.
+    let folders = [dir.join("../Resources/pdfium"), dir.join("pdfium")];
+    let Ok(pdfium) = pdf::init(&folders) else {
+        let _ = writeln!(
+            std::io::stderr(),
+            "PDFium fehlt: {}",
+            pdf::missing_kind(&folders)
+        );
+        return Some(ExitCode::FAILURE);
+    };
+    let mut failed = 0;
+    for file in files {
+        let pages = match std::fs::read(file).map(|bytes| pdf::check(pdfium, &bytes)) {
+            Ok(pdf::PdfCheck::Readable { pages }) => pages,
+            _ => 0,
+        };
+        if pages == 0 {
+            failed += 1;
+            let _ = writeln!(std::io::stderr(), "ohne Seite: {file}");
+        }
+    }
+    let _ = writeln!(
+        std::io::stdout(),
+        "PDFium gebunden, {} von {} PDFs mit Seiten",
+        files.len() - failed,
+        files.len()
+    );
+    Some(if failed == 0 && !files.is_empty() {
+        ExitCode::SUCCESS
+    } else {
+        ExitCode::FAILURE
+    })
+}
+
 /// Starts the app and returns how it ended, so `main` needs no `expect`.
 pub fn run() -> ExitCode {
+    if let Some(code) = probe_pdf(&std::env::args().collect::<Vec<_>>()) {
+        return code;
+    }
     let commands = commands::builder();
-    let result = tauri::Builder::default()
+    let builder = tauri::Builder::default()
         // First of all plugins, as its documentation asks (v2.tauri.app/plugin/single-instance, read 2026-11-29).
         .plugin(tauri_plugin_single_instance::init(|app, args, _cwd| {
             if let Some(window) = app.get_webview_window("main") {
@@ -117,10 +169,25 @@ pub fn run() -> ExitCode {
                     if readers::read_outdated(ready.connection(), jiff::Timestamp::now()).is_err() {
                         log::problem("Ältere Dokumente ließen sich nicht neu lesen");
                     }
+                    if parties::refold(ready.connection(), jiff::Timestamp::now()).is_err() {
+                        log::problem("Die Partner ließen sich nicht neu zusammenfassen");
+                    }
+                    if statements::join_overlapping_csv(ready.connection()).is_err() {
+                        log::problem("Überlappende CSV-Exporte ließen sich nicht abgleichen");
+                    }
+                    // The moves are looked for again once, with the rules of #108.
+                    if moves::find(ready.connection(), jiff::Timestamp::now()).is_err() {
+                        log::problem(
+                            "Umbuchungen zwischen eigenen Konten ließen sich nicht suchen",
+                        );
+                    }
                     if checks::supersede_statement_rule(ready.connection(), jiff::Timestamp::now())
                         .is_err()
                     {
                         log::problem("Die Kontoauszüge ließen sich nicht neu prüfen");
+                    }
+                    if checks::recheck_payslips_once(ready.connection()).is_err() {
+                        log::problem("Die Gehaltsabrechnungen ließen sich nicht neu prüfen");
                     }
                     let root = documents::archive_root(ready.path());
                     if checks::requeue_unchecked(ready.connection(), &root, jiff::Timestamp::now())
@@ -147,6 +214,36 @@ pub fn run() -> ExitCode {
                     if parties::payees(ready.connection(), jiff::Timestamp::now()).is_err() {
                         log::problem(
                             "Die Empfänger von PayPal-Buchungen ließen sich nicht zuordnen",
+                        );
+                    }
+                    // #111: a booking of PayPal without its payee takes the seller of its document.
+                    if parties::payees_by_documents(ready.connection()).is_err() {
+                        log::problem(
+                            "Die Empfänger aus verknüpften Belegen ließen sich nicht zuordnen",
+                        );
+                    }
+                    // #117: a document belongs to its sender as read now, a party is named by a
+                    // spelling in use, the stores of a chain by the chain, names that are one are merged.
+                    if parties::follow_senders(ready.connection(), jiff::Timestamp::now()).is_err()
+                        || parties::near::name_by_use(ready.connection()).is_err()
+                        || parties::near::name_chains(ready.connection()).is_err()
+                        || parties::near::merge_alike(ready.connection(), jiff::Timestamp::now())
+                            .is_err()
+                    {
+                        log::problem("Doppelte Partner ließen sich nicht zusammenführen");
+                    }
+                    // After the payees, so a fee moved to its own party no longer looks like the shop's (#105).
+                    if categorize::rules_over_model(ready.connection()).is_err() {
+                        log::problem("Die Kategorien nach Regeln ließen sich nicht setzen");
+                    }
+                    // #111: parties the model answered none for are asked once more, with the better question.
+                    if categorize::ask_again_once(ready.connection()).is_err() {
+                        log::problem("Partner ohne Kategorie ließen sich nicht erneut vormerken");
+                    }
+                    // #116: parties the model put in "Sonstige Ausgaben" are asked once more, with it as the last choice.
+                    if categorize::ask_other_again_once(ready.connection()).is_err() {
+                        log::problem(
+                            "Partner unter Sonstige Ausgaben ließen sich nicht erneut vormerken",
                         );
                     }
                     // #32: two mails of one PayPal payment are one, a PayPal mail finds its seller's
@@ -233,6 +330,22 @@ pub fn run() -> ExitCode {
             } else {
                 None
             };
+            // The archive fills while the window is closed (#71): started with the computer the app opens no window,
+            // and the icon in the tray stands while "Beim Schließen weiterlaufen" is on. Both are off at the start.
+            app.handle().plugin(tauri_plugin_autostart::init(
+                tauri_plugin_autostart::MacosLauncher::LaunchAgent,
+                Some(vec![background::START_HIDDEN]),
+            ))?;
+            let hidden = background::started_hidden(&std::env::args().collect::<Vec<_>>());
+            if hidden && let Some(window) = app.get_webview_window("main") {
+                let _ = window.hide();
+            }
+            tray::show(app.handle(), hidden || keeps_running(&archive));
+            background_rounds(
+                app.handle().clone(),
+                Arc::clone(&archive),
+                Arc::clone(&intake),
+            );
             app.manage(commands::Reading(Mutex::new(reader)));
             app.manage(archive);
             app.manage(intake);
@@ -244,6 +357,13 @@ pub fn run() -> ExitCode {
             Ok(())
         })
         .on_window_event(|window, event| {
+            // With "Beim Schließen weiterlaufen" the window hides and the app goes on in the tray (#71).
+            if let WindowEvent::CloseRequested { api, .. } = event
+                && keeps_running(&window.app_handle().state::<Arc<Mutex<archive::Opened>>>())
+            {
+                api.prevent_close();
+                let _ = window.hide();
+            }
             // The window draws "Hier ablegen" while files are over it and says how many a drop took (#72).
             if let WindowEvent::DragDrop(drag) = event {
                 let handle = window.app_handle();
@@ -263,14 +383,37 @@ pub fn run() -> ExitCode {
                     _ => {}
                 }
             }
-        })
-        .build(tauri::generate_context!());
+        });
+    // The menu bar of the Mac (#75); Windows shows none.
+    #[cfg(target_os = "macos")]
+    let builder = builder.menu(menu::build).on_menu_event(|app, event| {
+        if let Some(entry) = menu::MenuEntry::of(event.id().as_ref()) {
+            let _ = menu::MenuChosen { entry }.emit(app);
+        }
+    });
+    let result = builder.build(tauri::generate_context!());
     match result {
         Ok(app) => {
-            app.run(|handle, event| {
-                if let tauri::RunEvent::Exit = event {
-                    end_in_order(handle);
+            app.run(|handle, event| match event {
+                tauri::RunEvent::Exit => end_in_order(handle),
+                // A click on the icon in the Dock shows the window the tray kept hidden (#71).
+                #[cfg(target_os = "macos")]
+                tauri::RunEvent::Reopen { .. } => tray::open_window(handle),
+                // Files dropped on the icon in the Dock, or opened with the app, go into the intake as a drop (#75).
+                #[cfg(target_os = "macos")]
+                tauri::RunEvent::Opened { urls } => {
+                    let paths: Vec<PathBuf> = urls
+                        .iter()
+                        .filter_map(|url| url.to_file_path().ok())
+                        .filter(|path| path.is_file())
+                        .collect();
+                    if !paths.is_empty() {
+                        let intake = handle.state::<Arc<Intake>>();
+                        let files = commands::documents::enqueue_dropped(&intake, &paths);
+                        let _ = commands::documents::Dropped { files }.emit(handle);
+                    }
                 }
+                _ => {}
             });
             ExitCode::SUCCESS
         }
@@ -285,6 +428,40 @@ pub fn run() -> ExitCode {
             ExitCode::FAILURE
         }
     }
+}
+
+/// Whether the owner switched "Beim Schließen weiterlaufen" on (#71).
+fn keeps_running(archive: &Mutex<archive::Opened>) -> bool {
+    matches!(&*archive::lock(archive), archive::Opened::Ready(ready) if background::keep_running(ready.connection()))
+}
+
+/// Every 30 seconds the icon in the tray says what waits in "Prüfen", and once an hour the daily snapshot is taken
+/// when it is due, so an app that runs for days keeps one a day (#71).
+fn background_rounds(
+    app: tauri::AppHandle,
+    archive: Arc<Mutex<archive::Opened>>,
+    intake: Arc<Intake>,
+) {
+    std::thread::spawn(move || {
+        let mut round: u32 = 0;
+        loop {
+            std::thread::sleep(std::time::Duration::from_secs(30));
+            round = round.wrapping_add(1);
+            let waiting = {
+                let opened = archive::lock(&archive);
+                let archive::Opened::Ready(ready) = &*opened else {
+                    continue;
+                };
+                if round.is_multiple_of(120)
+                    && archive::daily(ready, jiff::Timestamp::now()).is_err()
+                {
+                    log::problem("Die tägliche Sicherung ließ sich nicht anlegen");
+                }
+                background::waiting(ready.connection()).unwrap_or(0)
+            };
+            tray::update(&app, waiting, intake.is_paused());
+        }
+    });
 }
 
 /// The library ships as a resource of the app. A debug build also finds it where

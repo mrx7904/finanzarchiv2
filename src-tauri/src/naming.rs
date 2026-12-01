@@ -14,7 +14,10 @@ pub const PLACEHOLDERS: &[(&str, &str)] = &[
     ("datum", "Datum des Dokuments, Jahr zuerst"),
     ("monat", "Monat einer Abrechnung, Jahr zuerst"),
     ("absender", "Absender oder Arbeitgeber ohne Rechtsform"),
-    ("thema", "Art des Dokuments mit seiner Nummer"),
+    (
+        "thema",
+        "Erster Posten einer Rechnung, sonst Art des Dokuments mit seiner Nummer",
+    ),
     ("nummer", "Rechnungsnummer"),
     ("betrag", "Bruttobetrag oder Netto"),
 ];
@@ -26,6 +29,7 @@ pub fn default_template(kind: Kind) -> Option<&'static str> {
         Kind::Invoice | Kind::Receipt => Some("{datum}_{absender}_{thema}"),
         Kind::Payslip => Some("{monat}_{absender}_Gehaltsabrechnung"),
         Kind::Statement => Some("{datum}_{absender}_Kontoauszug"),
+        Kind::Payroll | Kind::Delivery | Kind::Notice | Kind::Contract => None,
         Kind::Other | Kind::Unknown => None,
     }
 }
@@ -104,6 +108,11 @@ fn placeholders(template: &str) -> Vec<String> {
 /// Legal forms left out of a sender, the longer first so "GmbH & Co. KG" goes as one.
 const LEGAL_FORMS: &[&str] = &[
     "gmbh & co. kgaa",
+    "s.à r.l.",
+    "s.a r.l.",
+    "s.à.r.l.",
+    "s.a.r.l.",
+    "sarl",
     "gmbh & co. kg",
     "ug (haftungsbeschränkt)",
     "gmbh",
@@ -173,12 +182,20 @@ pub fn safe(text: &str) -> String {
 
 fn kind_word(kind: Kind) -> &'static str {
     match kind {
-        Kind::Invoice => "Rechnung",
-        Kind::Receipt => "Zahlungsbeleg",
-        Kind::Payslip => "Gehaltsabrechnung",
-        Kind::Statement => "Kontoauszug",
-        Kind::Other | Kind::Unknown => "Dokument",
+        Kind::Other => "Dokument",
+        other => other.label(),
     }
+}
+
+/// The sender or the employer that counts, cleaned as a reader cleans it (#110): a value an older
+/// reader or model stored follows too. The owner's name stays as typed.
+pub fn sender_of(chosen: &BTreeMap<String, Seen>) -> Option<String> {
+    let seen = chosen.get("sender").or_else(|| chosen.get("employer"))?;
+    Some(if seen.family == "owner" {
+        seen.value.clone()
+    } else {
+        crate::readers::name::clean(&seen.value)
+    })
 }
 
 /// The values of the placeholders, from the values that count for each field.
@@ -194,7 +211,7 @@ fn filling(kind: Kind, chosen: &BTreeMap<String, Seen>) -> BTreeMap<&'static str
     if let Some(month) = get("period") {
         filled.insert("monat", month);
     }
-    if let Some(sender) = get("sender").or_else(|| get("employer")) {
+    if let Some(sender) = sender_of(chosen) {
         filled.insert("absender", without_legal_form(&sender));
     }
     if let Some(number) = get("invoice_number") {
@@ -202,6 +219,10 @@ fn filling(kind: Kind, chosen: &BTreeMap<String, Seen>) -> BTreeMap<&'static str
         filled.insert("thema", format!("{} {number}", kind_word(kind)));
     } else {
         filled.insert("thema", kind_word(kind).to_owned());
+    }
+    // What was bought tells an invoice apart better than its number (#103).
+    if let Some(item) = get("item") {
+        filled.insert("thema", item);
     }
     if let Some(cents) = get("gross")
         .or_else(|| get("netto"))
@@ -225,7 +246,8 @@ pub fn render(template: &str, filled: &BTreeMap<&str, String>) -> Option<String>
                 .map(|value| safe(value))
                 .unwrap_or_default();
             // "thema" alone is the kind's word, no value of the document.
-            any_value |= !value.is_empty() && (name != "thema" || value.contains(' '));
+            any_value |= !value.is_empty()
+                && (name != "thema" || !Kind::ALL.iter().any(|kind| kind_word(*kind) == value));
             text = text.replace(&format!("{{{name}}}"), &value);
         }
         let text = safe(&text);
@@ -313,6 +335,114 @@ mod tests {
         assert_eq!(
             name.as_deref(),
             Some("2026-11-20_Beispiel Stadtwerke_Rechnung R-2026 0042")
+        );
+    }
+
+    fn chosen(pairs: &[(&str, &str)]) -> BTreeMap<String, Seen> {
+        pairs
+            .iter()
+            .map(|(field, value)| {
+                (
+                    (*field).to_owned(),
+                    Seen {
+                        family: "code",
+                        printed: (*value).to_owned(),
+                        value: (*value).to_owned(),
+                        on_a_line: true,
+                    },
+                )
+            })
+            .collect()
+    }
+
+    #[test]
+    fn a_marketplace_invoice_is_named_by_its_seller_and_its_item() {
+        let template = default_template(Kind::Invoice).unwrap();
+        for (sender, named) in [
+            ("Beispiel Händler GmbH", "Beispiel Händler"),
+            ("Beispiel Marktplatz S.à r.l.", "Beispiel Marktplatz"),
+        ] {
+            let name = render(
+                template,
+                &filling(
+                    Kind::Invoice,
+                    &chosen(&[
+                        ("invoice_date", "2026-11-10"),
+                        ("sender", sender),
+                        ("invoice_number", "DE6ABCDEFGH"),
+                        ("item", "Beispiel Grafikkarte 16 GB"),
+                    ]),
+                ),
+            );
+            assert_eq!(
+                name,
+                Some(format!("2026-11-10_{named}_Beispiel Grafikkarte 16 GB"))
+            );
+        }
+        let one_word = render(
+            template,
+            &filling(Kind::Invoice, &chosen(&[("item", "Grafikkarte")])),
+        );
+        assert_eq!(
+            one_word.as_deref(),
+            Some("Grafikkarte"),
+            "an item of one word is a value"
+        );
+        let without_item = render(
+            template,
+            &filling(
+                Kind::Invoice,
+                &chosen(&[
+                    ("invoice_date", "2026-11-20"),
+                    ("sender", "Beispiel Stadtwerke GmbH"),
+                    ("invoice_number", "R-1"),
+                ]),
+            ),
+        );
+        assert_eq!(
+            without_item.as_deref(),
+            Some("2026-11-20_Beispiel Stadtwerke_Rechnung R-1"),
+            "an invoice without a table keeps the kind with its number"
+        );
+    }
+
+    #[test]
+    fn a_sender_stored_with_its_contact_data_or_its_branch_is_named_clean() {
+        let template = default_template(Kind::Invoice).unwrap();
+        let named = |family: &'static str, sender: &str| {
+            let mut chosen = chosen(&[("invoice_date", "2026-11-10"), ("item", "Zahnreinigung")]);
+            chosen.insert(
+                "sender".into(),
+                Seen {
+                    family,
+                    printed: sender.to_owned(),
+                    value: sender.to_owned(),
+                    on_a_line: true,
+                },
+            );
+            render(template, &filling(Kind::Invoice, &chosen))
+        };
+        assert_eq!(
+            named(
+                "model",
+                "Beispiel Dental AG  T +49 40 000000-000  service@example.com"
+            )
+            .as_deref(),
+            Some("2026-11-10_Beispiel Dental_Zahnreinigung")
+        );
+        assert_eq!(
+            named(
+                "code",
+                "Beispiel Marktplatz EU S.à r.l., Niederlassung Deutschland"
+            )
+            .as_deref(),
+            Some("2026-11-10_Beispiel Marktplatz EU_Zahnreinigung"),
+            "a branch after the legal form goes"
+        );
+        assert_eq!(
+            named("owner", "Praxis Beispiel · Musterstadt").as_deref(),
+            Some("2026-11-10_Praxis Beispiel · Musterstadt_Zahnreinigung"),
+            "the owner's sender stays as typed"
         );
     }
 

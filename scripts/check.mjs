@@ -97,7 +97,8 @@ function readIssues(root) {
     const text = readFileSync(path.join(dir, name), "utf8");
     const line = text.match(/\*\*Requirements\*\*:\s*([^·\n]+)/);
     const ids = line ? (line[1].match(/FA-\d+/g) ?? []) : [];
-    issues.set(`#${number[1].slice(1)}`, { name, ids });
+    // "005" is #05, "096" is #96, "105" is #105: the leading zeros go, two figures stay.
+    issues.set(`#${String(Number(number[1])).padStart(2, "0")}`, { name, ids });
   }
   return issues;
 }

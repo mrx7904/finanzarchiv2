@@ -206,4 +206,399 @@ fn folding_leaves_out_what_does_not_name_the_party() {
     assert_eq!(fold("Beispiel Stadtwerke GmbH"), "beispielstadtwerke");
     assert_eq!(fold("BEISPIEL-STADTWERKE"), "beispielstadtwerke");
     assert_eq!(fold("  "), "");
+    // A card payment (#101): the card, the store's number, the thanks and "station" name no party.
+    for spelling in [
+        "01126 BEISPIELBURGER",
+        "VISA BEISPIELBURGER 00626",
+        "Beispielburger",
+    ] {
+        assert_eq!(fold(spelling), "beispielburger", "{spelling}");
+    }
+    assert_eq!(
+        fold("BEISPIELMARKT SUED SAGT DANKE 035041"),
+        "beispielmarktsued"
+    );
+    assert_eq!(fold("VISA BEISPIELMARKT SUED"), "beispielmarktsued");
+    assert_eq!(fold("B+M 633 SAGT VIELEN DANK"), "bm");
+    assert_eq!(fold("VISA BEISPIELTANK STATION 286258009"), "beispieltank");
+    assert_eq!(fold("Beispiel Bistro GmbH - 16549"), "beispielbistro");
+    // What a name of its own holds stays: a short number, a number at the start alone, a word with digits.
+    assert_eq!(fold("Beispiel 24"), "beispiel24");
+    assert_eq!(fold("1&1"), "11");
+    assert_eq!(fold("o2 Beispiel"), "o2beispiel");
+    assert_eq!(fold("VISA"), "visa");
+}
+
+#[test]
+fn parties_of_one_shop_read_before_are_merged_once_unless_the_owner_parted_them() {
+    let dir = tempfile::tempdir().unwrap();
+    let ready = ready(dir.path());
+    let conn = ready.connection();
+    let ids = bookings(
+        conn,
+        &[
+            ("01126 BEISPIELBURGER", "Karte"),
+            ("01126 BEISPIELBURGER", "Karte"),
+            ("VISA BEISPIELBURGER 00626", "Karte"),
+            ("00930 BEISPIELBURGER", "Karte"),
+            ("BEISPIELMARKT SAGT DANKE 035041", "Karte"),
+            ("BEISPIELMARKT SAGT DANKE", "Karte"),
+        ],
+    );
+    // As before #101: each spelling its own party, folded letter by letter.
+    for id in &ids {
+        let other: String = conn
+            .query_row(
+                "SELECT other_side FROM bookings WHERE id = ?1",
+                [id],
+                |row| row.get(0),
+            )
+            .unwrap();
+        let old: String = other
+            .to_lowercase()
+            .chars()
+            .filter(|c| c.is_alphanumeric())
+            .collect();
+        let party: Option<i64> = conn
+            .query_row(
+                "SELECT party_id FROM party_aliases WHERE folded = ?1",
+                [&old],
+                |row| row.get(0),
+            )
+            .optional()
+            .unwrap();
+        let party = party.unwrap_or_else(|| {
+            conn.execute(
+                "INSERT INTO parties (name, created_at) VALUES (?1, 'x')",
+                [&other],
+            )
+            .unwrap();
+            let party = conn.last_insert_rowid();
+            conn.execute(
+                "INSERT INTO party_aliases (party_id, folded, spelling) VALUES (?1, ?2, ?3)",
+                params![party, old, other],
+            )
+            .unwrap();
+            party
+        });
+        conn.execute(
+            "UPDATE bookings SET party_id = ?2 WHERE id = ?1",
+            params![id, party],
+        )
+        .unwrap();
+    }
+    // The owner gave the burger of 00930 a category of their own and parted the market's thanks off.
+    let owned = party(conn, ids[3]).unwrap();
+    conn.execute(
+        "UPDATE parties SET category_id = 12, category_by = 'owner' WHERE id = ?1",
+        [owned],
+    )
+    .unwrap();
+    let thanks: i64 = conn
+        .query_row(
+            "SELECT id FROM party_aliases WHERE spelling = 'BEISPIELMARKT SAGT DANKE'",
+            [],
+            |row| row.get(0),
+        )
+        .unwrap();
+    split(conn, thanks, testing::t0()).unwrap();
+    let parted = party(conn, ids[5]).unwrap();
+
+    assert_eq!(
+        refold(conn, testing::t0()).unwrap(),
+        2,
+        "the two other burgers into the owner's"
+    );
+    for id in &ids[..4] {
+        assert_eq!(
+            party(conn, *id),
+            Some(owned),
+            "every burger is one party, the owner's"
+        );
+    }
+    assert_eq!(
+        party(conn, ids[5]),
+        Some(parted),
+        "what the owner parted stays parted"
+    );
+    assert_ne!(party(conn, ids[4]), Some(parted));
+    assert_eq!(
+        refold(conn, testing::t0()).unwrap(),
+        0,
+        "merged once, never again"
+    );
+    let spellings: i64 = conn
+        .query_row(
+            "SELECT count(*) FROM party_aliases WHERE party_id = ?1",
+            [owned],
+            |row| row.get(0),
+        )
+        .unwrap();
+    assert_eq!(spellings, 3, "each spelling stays with the party");
+    let found = party_of(conn, "VISA BEISPIELBURGER 01772", None, testing::t0()).unwrap();
+    assert_eq!(found, Some(owned), "a new store of the shop finds it");
+}
+
+#[test]
+fn a_booking_once_given_a_reference_as_payee_goes_back_to_its_other_side() {
+    let dir = tempfile::tempdir().unwrap();
+    let ready = ready(dir.path());
+    let conn = ready.connection();
+    let ids = bookings(
+        conn,
+        &[(
+            "PayPal Europe S.a.r.l. et Cie S.C.A",
+            "1031234567890/PP.1234.PP/. , Ihr Einkauf bei EREF: 103 1234567890 MREF: ABC",
+        )],
+    );
+    // As before #101: the reference stood as the payee and was a party of its own.
+    conn.execute(
+        "INSERT INTO parties (name, created_at) VALUES ('EREF: 103 1234567890', 'x')",
+        [],
+    )
+    .unwrap();
+    let reference = conn.last_insert_rowid();
+    conn.execute("UPDATE bookings SET party_id = ?1", [reference])
+        .unwrap();
+    assert_eq!(payees(conn, testing::t0()).unwrap(), 1);
+    let name: String = conn
+        .query_row(
+            "SELECT p.name FROM bookings b JOIN parties p ON p.id = b.party_id WHERE b.id = ?1",
+            [ids[0]],
+            |row| row.get(0),
+        )
+        .unwrap();
+    assert!(name.starts_with("PayPal"), "{name}");
+    assert_eq!(payees(conn, testing::t0()).unwrap(), 0, "once");
+}
+
+fn party_named(conn: &Connection, id: i64) -> (String, Option<i64>) {
+    conn.query_row(
+        "SELECT name, category_id FROM parties WHERE id = ?1",
+        [id],
+        |row| Ok((row.get(0)?, row.get(1)?)),
+    )
+    .unwrap()
+}
+
+#[test]
+fn the_stores_of_a_chain_fold_to_the_chain_but_not_its_other_businesses() {
+    // Invented owners and places in the shapes a bank prints a chain's stores (#117).
+    for spelling in [
+        "REWE Beispiel oHG",
+        "REWE Erika Muster",
+        "VISA REWE MARKT 01234",
+        "rewe",
+    ] {
+        assert_eq!(fold(spelling), "rewe", "{spelling}");
+    }
+    assert_eq!(fold("LIDL SAGT DANKE"), "lidl");
+    assert_eq!(fold("LIDL BEISPIELMALL BEISPIELORT"), "lidl");
+    assert_eq!(fold("Lidl Connect"), "lidlconnect", "another business");
+    assert_eq!(fold("ALDI TALK Beispiel"), "alditalkbeispiel");
+    assert_eq!(
+        fold("Rewerk Beispiel"),
+        "rewerkbeispiel",
+        "a word only starting alike"
+    );
+    assert_eq!(fold("01126 MCDONALDS"), "mcdonalds");
+    assert_eq!(fold("MCDONALDS BEISPIELFLUGHAFEN"), "mcdonalds");
+    // An entity an export left is its sign.
+    assert_eq!(
+        fold("Beispiel Kino GmbH +amp, Co.KG"),
+        fold("Beispiel Kino GmbH + Co.KG")
+    );
+}
+
+#[test]
+fn a_chain_merged_at_start_takes_the_chains_name_unless_the_owner_named_it() {
+    let dir = tempfile::tempdir().unwrap();
+    let ready = ready(dir.path());
+    let conn = ready.connection();
+    let ids = bookings(
+        conn,
+        &[
+            ("Netto Marken-Discount Beispiel", "Karte"),
+            ("SPOTIFY", "Abo"),
+        ],
+    );
+    assign(conn, testing::t0()).unwrap();
+    let (netto, spotify) = (party(conn, ids[0]).unwrap(), party(conn, ids[1]).unwrap());
+    rename(conn, spotify);
+    assert_eq!(near::name_chains(conn).unwrap(), 1);
+    assert_eq!(party_named(conn, netto).0, "Netto");
+    assert_eq!(
+        party_named(conn, spotify).0,
+        "Meine Musik",
+        "the owner's name stays"
+    );
+}
+
+fn rename(conn: &Connection, party: i64) {
+    overview::rename(conn, party, "Meine Musik").unwrap();
+}
+
+#[test]
+fn names_that_are_one_are_merged_with_their_category_and_the_shortest_name() {
+    let dir = tempfile::tempdir().unwrap();
+    let ready = ready(dir.path());
+    let conn = ready.connection();
+    let ids = bookings(
+        conn,
+        &[
+            ("Beispielversand", "1"),
+            ("Beispielversand Deutschland GmbH", "2"),
+            ("Beispielversand Deutschland GmbH", "3"),
+            ("VISA BEISPIEL IMBISS", "4"),
+            ("BEISPIEL IMBISS GIR 12345678", "5"),
+            ("Erika Muster", "6"),
+            ("Erika Maria Müster", "7"),
+            ("Parken Beispielstadt", "8"),
+            ("Parken Beispielstadt Mitte", "9"),
+            ("BEISPIELSPIELEGR", "10"),
+            ("Beispielspiele Group Limited", "11"),
+        ],
+    );
+    assign(conn, testing::t0()).unwrap();
+    let parties: Vec<i64> = ids.iter().map(|id| party(conn, *id).unwrap()).collect();
+    // The person written with a middle name had a category from the model.
+    conn.execute(
+        "UPDATE parties SET category_id = 2, category_by = 'model' WHERE id = ?1",
+        [parties[6]],
+    )
+    .unwrap();
+    assert_eq!(near::merge_alike(conn, testing::t0()).unwrap(), 4);
+    assert_eq!(
+        party(conn, ids[0]),
+        party(conn, ids[1]),
+        "a longer form of one name"
+    );
+    assert_eq!(
+        party_named(conn, party(conn, ids[1]).unwrap()).0,
+        "Beispielversand"
+    );
+    assert_eq!(party(conn, ids[3]), party(conn, ids[4]), "one snack bar");
+    assert_eq!(
+        party_named(conn, party(conn, ids[4]).unwrap()).0,
+        "BEISPIEL IMBISS"
+    );
+    assert_eq!(party(conn, ids[5]), party(conn, ids[6]), "one person");
+    assert_eq!(
+        party_named(conn, party(conn, ids[5]).unwrap()).1,
+        Some(2),
+        "with its category"
+    );
+    assert_ne!(
+        party(conn, ids[7]),
+        party(conn, ids[8]),
+        "a word of a trade begins many names"
+    );
+    assert_eq!(
+        party(conn, ids[9]),
+        party(conn, ids[10]),
+        "a name a card cut"
+    );
+    assert_eq!(near::merge_alike(conn, testing::t0()).unwrap(), 0, "once");
+}
+
+#[test]
+fn names_alike_stay_apart_with_two_categories_or_a_merge_taken_back() {
+    let dir = tempfile::tempdir().unwrap();
+    let ready = ready(dir.path());
+    let conn = ready.connection();
+    let ids = bookings(
+        conn,
+        &[
+            ("Beispielbank", "Zinsen"),
+            ("Beispielbank Beispielstadt", "Auszahlung"),
+            ("Beispielhaus", "1"),
+            ("Beispielhaus Nord", "2"),
+        ],
+    );
+    assign(conn, testing::t0()).unwrap();
+    let parties: Vec<i64> = ids.iter().map(|id| party(conn, *id).unwrap()).collect();
+    for (party, category) in [(parties[0], 4), (parties[1], 26)] {
+        conn.execute(
+            "UPDATE parties SET category_id = ?2, category_by = 'model' WHERE id = ?1",
+            params![party, category],
+        )
+        .unwrap();
+    }
+    let merged = merge(conn, parties[3], parties[2], testing::t0()).unwrap();
+    assert!(undo(conn, merged, testing::t0()).unwrap());
+    assert_eq!(near::merge_alike(conn, testing::t0()).unwrap(), 0);
+    assert_ne!(party(conn, ids[0]), party(conn, ids[1]), "two categories");
+    assert_ne!(
+        party(conn, ids[2]),
+        party(conn, ids[3]),
+        "the owner took it back"
+    );
+}
+
+#[test]
+fn a_document_follows_its_sender_as_read_now() {
+    let dir = tempfile::tempdir().unwrap();
+    let ready = ready(dir.path());
+    let conn = ready.connection();
+    let old = party_of(conn, "Herrn", None, testing::t0())
+        .unwrap()
+        .unwrap();
+    conn.execute(
+        "INSERT INTO documents (sha256, file_type, kind, original_name, size_bytes, source, imported_at, state, party_id)
+         VALUES ('0000000000000000000000000000000000000000000000000000000000000000', 'pdf', 'invoice', 'd.pdf', 1, 'dialog', 'x', 'filed', ?1)",
+        [old],
+    )
+    .unwrap();
+    let document = conn.last_insert_rowid();
+    conn.execute(
+        "INSERT INTO field_values (document_id, field, printed, value, reader, read_at) VALUES (?1, 'sender', 'Beispielwerk GmbH', 'Beispielwerk GmbH', 'code:9', 'x')",
+        [document],
+    )
+    .unwrap();
+    assert_eq!(follow_senders(conn, testing::t0()).unwrap(), 1);
+    let now: i64 = conn
+        .query_row(
+            "SELECT party_id FROM documents WHERE id = ?1",
+            [document],
+            |row| row.get(0),
+        )
+        .unwrap();
+    assert_ne!(now, old);
+    assert_eq!(party_named(conn, now).0, "Beispielwerk");
+    assert_eq!(
+        follow_senders(conn, testing::t0()).unwrap(),
+        0,
+        "it has its sender now"
+    );
+}
+
+#[test]
+fn a_party_is_named_by_a_spelling_in_use_unless_the_owner_named_it() {
+    let dir = tempfile::tempdir().unwrap();
+    let ready = ready(dir.path());
+    let conn = ready.connection();
+    // The first spelling read named the party, a sender read better since names it now.
+    let party = party_of(conn, "Beispiel AG  +49 40 0000000-000", None, testing::t0())
+        .unwrap()
+        .unwrap();
+    let ids = bookings(conn, &[("Beispiel AG", "1"), ("Beispiel AG", "2")]);
+    for id in &ids {
+        conn.execute(
+            "UPDATE bookings SET party_id = ?2 WHERE id = ?1",
+            params![id, party],
+        )
+        .unwrap();
+    }
+    party_of(conn, "Beispiel AG", None, testing::t0()).unwrap();
+    conn.execute("UPDATE party_aliases SET party_id = ?1", [party])
+        .unwrap();
+    assert_eq!(near::name_by_use(conn).unwrap(), 1);
+    assert_eq!(party_named(conn, party).0, "Beispiel");
+    assert_eq!(near::name_by_use(conn).unwrap(), 0, "its name is in use");
+    overview::rename(conn, party, "Meine Versicherung").unwrap();
+    assert_eq!(
+        near::name_by_use(conn).unwrap(),
+        0,
+        "the owner's name stays"
+    );
 }

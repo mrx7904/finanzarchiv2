@@ -1,0 +1,22 @@
+{
+  "cents": {
+    "brutto": 412261,
+    "netto": 266057
+  },
+  "fields": {
+    "arbeitslosenversicherung": "53,59",
+    "auszahlung": "2.620,57",
+    "brutto": "4.122,61",
+    "employer": "Beispiel Arbeitgeber GmbH",
+    "kirchensteuer": "43,86",
+    "krankenversicherung": "358,67",
+    "lohnsteuer": "548,31",
+    "netto": "2.660,57",
+    "period": "Mai 2026",
+    "pflegeversicherung": "74,21",
+    "rentenversicherung": "383,40"
+  },
+  "kind": "payslip",
+  "layout": "abzug-nach-netto",
+  "text_layer": true
+}

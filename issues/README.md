@@ -15,9 +15,9 @@ At most one stage is open. The next stage is cut into issues and begun only afte
 | [#03](003-typed-boundary.md) | A typed boundary between core and UI | FA-06 | #01 | done |
 | [#04](004-document-store.md) | Unchanged originals under their hash, in by drop and dialog | FA-07, FA-08 | #02, #03 | done |
 | [#05](005-intake-queue.md) | One intake queue that survives a restart | FA-09 | #04 | done |
-| [#06](006-pdf-text-and-pages.md) | Text and pages of a PDF in the core | FA-10 | #05 | in progress |
+| [#06](006-pdf-text-and-pages.md) | Text and pages of a PDF in the core | FA-10 | #05 | done: the Mac proved by #82 |
 | [#07](007-design-system.md) | The design system, chosen by the owner | FA-11 | #01 | done |
-| [#08](008-local-releases.md) | Releases built on the owner's machines | FA-12 | #01, #06 | in progress |
+| [#08](008-local-releases.md) | Releases built on the owner's machines | FA-12 | #01, #06 | in progress: the dmg is built and proved on the Mac; its upload and the open after the download wait for the owner |
 | [#09](009-corpus.md) | A generated corpus and a measure command | FA-13 | #06 | done |
 
 **Stage 1 is done when the owner installs 2.0 on the Windows PC and on the Mac from a release, drops 20 real PDFs, sees each in the list with its first page, quits in the middle of the import, and after the next start finds every file once.**
@@ -143,12 +143,12 @@ Faults and gaps found when 0.7.0 was read against the requirements, the concept 
 | [#65](065-evaluations-complete.md) | "Auswertungen" shows what the core already knows | FA-65 | #38, #39 | built, the owner looks |
 | [#66](066-parties-in-settings.md) | Parties in the window | FA-66 | #25, #49 | built, the owner looks |
 | [#67](067-model-and-trash.md) | The model, its setup and the Papierkorb in Einstellungen | FA-67 | #49 | built, the owner looks |
-| [#68](068-bookings-by-hand.md) | Accounts without statements, and the opening balance | FA-68 | #48 | open, needs the owner's word |
+| [#68](068-bookings-by-hand.md) | Accounts without statements, and the opening balance | FA-68 | #48 | built, decided on the owner's behalf: accounts without statements, bookings by hand, "Umbuchung nach …", "Startsaldo …"; the owner looks |
 | [#69](069-export.md) | Taking a list and the documents of a tax year out of the archive | FA-69 | #41, #46, #64 | built, the owner looks |
 | [#70](070-log-and-one-instance.md) | A log file and one instance | FA-70 | none | built, the owner looks |
-| [#71](071-running-in-the-background.md) | The archive fills while the window is closed | FA-71 | #70 | open, needs the owner's word |
+| [#71](071-running-in-the-background.md) | The archive fills while the window is closed | FA-71 | #70 | built, decided on the owner's behalf: both switches, off at the start, the tray and the daily snapshot of a running app; seen after a restart open |
 | [#72](072-handling-documents.md) | Handling documents: the drop, the keys, several at once | FA-72 | #46, #48, #61 | built, the owner looks |
-| [#73](073-what-belongs-together.md) | What belongs together, as one picture | FA-73 | #58, #66 | in part: the core and two variants in the showcase, waits for the owner's pick |
+| [#73](073-what-belongs-together.md) | What belongs together, as one picture | FA-73 | #58, #66 | built, the owner looks at a real invoice paid through PayPal |
 | [#74](074-choosing-from-a-list.md) | A field that chooses from a list looks like the app | FA-74 | #45 | built, the owner looks |
 
 **This block is done when the owner works through a week of real documents in the installed app without one of the faults of #55 to #60, and finds each function of #61 to #73 that was built where its issue puts it.**
@@ -163,15 +163,15 @@ Faults and gaps found when 0.7.0 was built, started and read on the Mac, against
 
 | # | Title | Requirements | Depends on | Status |
 |---|---|---|---|---|
-| [#75](075-menu-and-keys-of-the-mac.md) | The menu bar and the keys of the Mac | FA-75 | #44, #56 | in part: the keys of Windows and the Mac in the window, the menu bar, the pinch and the Dock need the Mac |
-| [#76](076-a-model-that-fits-the-machine.md) | A model that fits the machine, and reading without one | FA-76 | #67 | in part: reading without the model, the waiting told apart; the measurement and the default per memory need the Mac |
+| [#75](075-menu-and-keys-of-the-mac.md) | The menu bar and the keys of the Mac | FA-75 | #44, #56 | built: the German menu bar, its entries on the keys' code, the pinch and the Dock, compiled and read on the Mac; seen in the window UNVERIFIED, the owner looks |
+| [#76](076-a-model-that-fits-the-machine.md) | A model that fits the machine, and reading without one | FA-76 | #67 | built: reading without the model, the waiting told apart, three models measured on the Mac and the default per memory; the owner looks |
 | [#77](077-archive-whole-at-the-end.md) | The archive file is whole when the app ends | FA-77 | none | built, the end in the installed app to be seen, UNVERIFIED on the Mac |
 | [#78](078-folders-take-what-the-archive-reads.md) | A watched folder gives only what the archive reads | FA-78 | #27 | built, the cloud placeholder UNVERIFIED on the Mac |
-| [#79](079-permissions-of-macos.md) | The permissions of macOS, and a signature that stays | FA-79 | #08 | open, needs the owner's word |
+| [#79](079-permissions-of-macos.md) | The permissions of macOS, and a signature that stays | FA-79 | #08 | in part: the reasons of the folder questions, a refused folder and keychain told, the README; the signature and its measurement wait for the owner |
 | [#80](080-quick-search-asks-the-core.md) | The quick search asks the core | FA-80 | #58, #62 | built, the owner looks |
 | [#81](081-readme-says-what-the-app-can.md) | The README says what the app can do | FA-81 | none | done |
-| [#82](082-mac-release-reads-pdfs.md) | The release of the Mac reads PDFs | FA-82 | #06, #08 | in part: the reason logged and said once, refused folder files taken again; the signing and the dmg need the Mac |
-| [#83](083-check-holds-on-the-mac.md) | The check holds on the Mac | FA-83 | #27 | in part: the watcher mended for both supposed causes and its tests freed of the system's reports, 30 of 30 on Windows, the proof on the Mac open |
+| [#82](082-mac-release-reads-pdfs.md) | The release of the Mac reads PDFs | FA-82 | #06, #08 | built: the entitlement against library validation, the dmg reads 48 of 48, the release probes the app from the dmg; the step on Windows UNVERIFIED, the owner looks |
+| [#83](083-check-holds-on-the-mac.md) | The check holds on the Mac | FA-83 | #27 | done: the cause proved on the Mac (late reports restarted the wait), 30 of 30 and 5 of 5 there and on Windows |
 
 **This block is done when the owner installs a release on the Mac, reads the real archive there with a model that fits the Mac, works through a week of documents with the menu and the keys of the Mac, and an update asks for no permission again.**
 
@@ -183,15 +183,40 @@ Order of work: #83 first, since every other change has to pass the check on the 
 
 | # | Title | Requirements | Depends on | Status |
 |---|---|---|---|---|
-| [#84](084-layout-from-13-inches-to-5k.md) | A larger screen shows more: the four steps of a view and the pieces they are drawn with | FA-84 | #44, #45, #53, #74 | open |
-| [#85](085-payslips-read-and-evaluated-right.md) | Payslips are read and evaluated right | FA-85 | #13, #35 | open |
-| [#86](086-evaluations-in-four-steps.md) | "Auswertungen" in four steps | FA-86 | #84, #64, #65 | open |
-| [#87](087-bookings-in-four-steps.md) | "Umsätze" in four steps | FA-87 | #84, #58, #64 | open |
-| [#88](088-documents-in-four-steps.md) | Dokumente in four steps | FA-88 | #84, #56, #61, #62, #63, #73 | open |
-| [#89](089-start-in-four-steps.md) | Start in four steps: the days around today on one line of time | FA-89 | #84, #40, #34, #36, #63 | open |
-| [#90](090-chat-in-four-steps.md) | The chat in four steps, after the model of Claude Desktop | FA-90 | #84, #42, #58, #64 | open |
-| [#91](091-accounts-in-four-steps.md) | Konten in four steps: every account against the bank, month by month | FA-91 | #84, #48, #22, #23, #36, #58 | open |
-| [#92](092-taxes-in-four-steps.md) | Steuern in four steps: the return as its forms, each amount with its reckoning | FA-92 | #84, #41, #58 | open |
+| [#84](084-layout-from-13-inches-to-5k.md) | A larger screen shows more: the four steps of a view and the pieces they are drawn with | FA-84 | #44, #45, #53, #74 | built, the owner looks and reads the room on his screens |
+| [#85](085-payslips-read-and-evaluated-right.md) | Payslips are read and evaluated right | FA-85 | #13, #35 | in part: the owner's payslips collected, read by code and filed when their sum adds up (38 of 39), payout and refund fields of their own; private corpus, corrected slips, payments once a year and "Steuern" open |
+| [#86](086-evaluations-in-four-steps.md) | "Auswertungen" in four steps | FA-86 | #84, #64, #65 | built, the owner looks; measured on his archive open |
+| [#87](087-bookings-in-four-steps.md) | "Umsätze" in four steps | FA-87 | #84, #58, #64 | built, the owner looks |
+| [#88](088-documents-in-four-steps.md) | Dokumente in four steps | FA-88 | #84, #56, #61, #62, #63, #73 | built, the owner looks; measured on his archive open |
+| [#89](089-start-in-four-steps.md) | Start in four steps: the days around today on one line of time | FA-89 | #84, #40, #34, #36, #63 | built, the owner looks; measured on his archive open |
+| [#90](090-chat-in-four-steps.md) | The chat in four steps, after the model of Claude Desktop | FA-90 | #84, #42, #58, #64 | in part: built, the owner looks; the split by recipient and the light months of an "Aufstellung" open |
+| [#91](091-accounts-in-four-steps.md) | Konten in four steps: every account against the bank, month by month | FA-91 | #84, #48, #22, #23, #36, #58 | in part: built, the owner looks; "Auszug hinzufügen" with its account and month open |
+| [#92](092-taxes-in-four-steps.md) | Steuern in four steps: the return as its forms, each amount with its reckoning | FA-92 | #84, #41, #58 | built, the owner looks |
+| [#93](093-a-month-shown-twice.md) | A month of "Umsätze" is never shown twice | FA-87 | #87 | done |
+| [#94](094-values-of-a-document-shown-whole.md) | The values of a document are shown whole | FA-88 | #88, #61 | done |
+| [#95](095-start-keeps-its-line.md) | Start keeps its line when a day is crowded | FA-89 | #89 | done |
+| [#96](096-a-long-list-scrolls.md) | A long list scrolls and stays where it was scrolled | FA-74 | #74 | done |
+| [#97](097-overlapping-csv-exports.md) | Two CSV exports that overlap count each booking once | FA-26 | #21 | done |
+| [#98](098-one-shop-one-party.md) | One shop is one party, a reference is none | FA-30, FA-46 | #25, #43, #66 | done |
+| [#99](099-kinds-of-papers.md) | Papers without money have kinds of their own | FA-14, FA-21 | #10, #17 | done |
+| [#100](100-what-a-small-model-reads.md) | What a small model reads is taken kindly and checked by rules | FA-19, FA-46 | #14, #43, #76 | done |
+| [#101](101-bookings-use-their-width.md) | "Umsätze" use the width they have | FA-87, FA-91 | #87, #91 | done |
+| [#102](102-csv-statements-as-a-table.md) | A statement exported as CSV is shown as a table | FA-26, FA-54 | #21, #54 | done |
+| [#103](103-the-sender-of-a-marketplace-invoice.md) | A marketplace invoice gets its seller as sender and its item as topic | FA-16, FA-23 | #11, #18 | done |
+| [#104](104-tooltips-in-the-evaluations.md) | Every mark of a chart tells its figure on hover and focus | FA-86, FA-84 | #86, #84 | done |
+| [#105](105-card-settlements-and-fees.md) | A card's settlement is no fee, a fee is no shop | FA-46 | #43, #98, #100 | done |
+| [#106](106-the-bar-flush-with-the-panels.md) | The controls of the top bar end where the panels end | FA-84 | #84, #86 | done |
+| [#107](107-accounts-polished.md) | Konten polished | FA-87, FA-91 | #87, #91 | done |
+| [#108](108-moves-found.md) | Moves between own accounts are found, also alone | FA-28 | #23, #97 | done |
+| [#109](109-payslips-proved-by-their-sum.md) | A payslip proved by its sum needs no model | FA-18, FA-21 | #85 | done |
+| [#110](110-names-of-senders.md) | A sender or an employer is named as a person would | FA-16, FA-18, FA-23 | #103 | done |
+| [#111](111-more-bookings-categorised.md) | More bookings get their category | FA-46 | #43, #100, #105 | done |
+| [#112](112-years-and-periods.md) | A dropdown of the years and a switch to a period | FA-86, FA-37 | #86 | done |
+| [#113](113-what-waited-in-pruefen.md) | What waited in "Prüfen" without need is filed | FA-14, FA-21 | #99, #100, #109 | done |
+| [#114](114-settings-polished.md) | Einstellungen polished | FA-50 | #49 | done |
+| [#115](115-overlapping-statements-reckon-whole.md) | A statement reckons with every booking printed on it | FA-27 | #97, #91 | done |
+| [#116](116-card-shops-and-other-spending.md) | Card payments at a till belong to their shop, "Sonstige Ausgaben" is the last choice | FA-30 | #111, #105 | done |
+| [#117](117-party-twins.md) | Parties that are one stand as one | FA-30 | #98, #110, #116 | done |
 
 **This block is done when the owner opens "Auswertungen", "Umsätze", Dokumente, Start, the chat, Konten and Steuern on the MacBook Air, the 1440p screen, the 4K screen and the wide 5K screen and finds on each what its draft shows, with every figure leading to its bookings, Start shows the days around today on one line of time, the chat opens what an answer worked out beside the talk, and the salary of the last full year stands right in "Auswertungen" with at most one payslip in ten waiting.**
 

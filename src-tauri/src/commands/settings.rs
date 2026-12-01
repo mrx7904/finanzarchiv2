@@ -164,7 +164,7 @@ pub async fn model_status(
         reached,
         installed,
         problem,
-        default_name: crate::readers::model::DEFAULT_MODEL.to_owned(),
+        default_name: crate::readers::model::default_model().to_owned(),
         waiting,
         workers,
         default_workers: u32::try_from(crate::intake::jobs::DEFAULT_WORKERS).unwrap_or(0),
@@ -229,14 +229,14 @@ pub fn size_text(bytes: u64) -> String {
 #[specta::specta]
 pub async fn list_models() -> Result<Vec<ModelRow>, CommandError> {
     tauri::async_runtime::spawn_blocking(|| {
-        let model = crate::ollama::Ollama::from_env(crate::readers::model::DEFAULT_MODEL)
+        let model = crate::ollama::Ollama::from_env(crate::readers::model::default_model())
             .map_err(|error| CommandError::refused(error.to_string()))?;
         Ok(model
             .models()
             .map_err(|error| CommandError::refused(error.to_string()))?
             .into_iter()
             .map(|installed| ModelRow {
-                default: installed.name == crate::readers::model::DEFAULT_MODEL,
+                default: installed.name == crate::readers::model::default_model(),
                 size: size_text(installed.bytes),
                 name: installed.name,
             })
@@ -411,10 +411,10 @@ mod tests {
         assert_eq!(crate::readers::model::configured(conn), "beispiel:1b");
         assert_eq!(crate::intake::jobs::workers(conn), 3);
         // The default chosen again removes the setting.
-        crate::readers::model::choose(conn, crate::readers::model::DEFAULT_MODEL).unwrap();
+        crate::readers::model::choose(conn, crate::readers::model::default_model()).unwrap();
         assert_eq!(
             crate::readers::model::configured(conn),
-            crate::readers::model::DEFAULT_MODEL
+            crate::readers::model::default_model()
         );
     }
 

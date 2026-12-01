@@ -10,7 +10,31 @@
       "dmg"
     ],
     "macOS": {
-      "signingIdentity": "-"
-    }
+      "signingIdentity": "-",
+      "entitlements": "Entitlements.plist"
+    },
+    "fileAssociations": [
+      {
+        "ext": [
+          "pdf",
+          "png",
+          "jpg",
+          "jpeg",
+          "webp",
+          "csv"
+        ],
+        "name": "Beleg",
+        "description": "Ein Beleg für das Finanzarchiv",
+        "role": "Viewer",
+        "rank": "None",
+        "contentTypes": [
+          "com.adobe.pdf",
+          "public.png",
+          "public.jpeg",
+          "org.webmproject.webp",
+          "public.comma-separated-values-text"
+        ]
+      }
+    ]
   }
 }

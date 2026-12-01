@@ -33,6 +33,8 @@ Checked on 2026-11-25 at crates.io (`/api/v1/crates/<name>`), registry.npmjs.org
 | PDF | `pdfium-render` (PDFium, the engine of Chrome) | 0.9.6 |
 | Folder watching | `notify` | 9.0.0 |
 | Model client | `ureq` without TLS, a thin client of the Ollama API (see "The model client of #14") | 3.5.2 |
+| Memory of the computer, for the default model (#76) | `sysinfo` with the feature `system` only, checked at crates.io on 2026-12-01 | 0.40.5 |
+| Start with the computer (#71), the tray | `tauri-plugin-autostart`, checked at crates.io on 2026-12-01; the feature `tray-icon` of `tauri` | 2.7.0 |
 | Mail (#29) | `async-imap` with `runtime-tokio`, `tokio-rustls` with `ring`, `webpki-roots`, `futures-util` (see `decision-mail.md`) | 0.12.0, 0.26.6, 1.0.12, 0.3.34 |
 | Mail, parsing (#31) | `mail-parser` without default features | 1.0.2 |
 | Mail, later | `oauth2` (#30, deferred) | 5.0.0 |
@@ -47,7 +49,7 @@ Checked on 2026-11-25 at crates.io (`/api/v1/crates/<name>`), registry.npmjs.org
 ## To verify
 
 - PDFium is a shared library that must ship per system. Which prebuilt binaries `pdfium-render` 0.9.6 expects, and their licence (BSD style and Apache 2.0 for PDFium, to be verified at pdfium.googlesource.com). Settled by #06.
-- The size of the macOS dmg. The Windows installer of 0.1.0 is 6.2 MB (#08, 2026-11-25), 1.0 shipped more than 100 MB.
+- Settled by #82: the macOS dmg of 0.7.0 for Apple silicon is 12.2 MB (12,772,526 bytes, built on 2026-12-01 in 60 s on an M2), PDFium included. The Windows installer of 0.1.0 is 6.2 MB (#08, 2026-11-25), 1.0 shipped more than 100 MB.
 - Settled by #14: the model client, see "The model client of #14".
 - The keychain prompt after every update on macOS, which hit 1.0 because the app is signed ad hoc. Whether an Apple Developer ID removes it is for the owner to decide (cost).
 
