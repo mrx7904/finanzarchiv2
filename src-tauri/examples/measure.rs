@@ -2232,6 +2232,21 @@ fn measure_commands(database: &Path, files: Option<&Path>, count: usize, out: &P
         "evaluation_year",
         time(&|| c::evaluations::year_row(&reader, year).is_ok()),
     );
+    // The line of time of Start for 112 days (#89): under 100 ms on the owner's archive.
+    times.insert(
+        "start_days",
+        time(&|| {
+            c::days::start_days_row(
+                &reader,
+                jiff::tz::Offset::UTC
+                    .to_datetime(jiff::Timestamp::now())
+                    .date(),
+                45,
+                66,
+            )
+            .is_ok()
+        }),
+    );
     // The steps of "Auswertungen" (#86): under 100 ms on the owner's archive.
     times.insert(
         "evaluation_steps",

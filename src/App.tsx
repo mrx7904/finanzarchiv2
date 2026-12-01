@@ -312,6 +312,9 @@ export function App() {
         ) : nav.view === "start" ? (
           <Start
             onOpenDocument={openDocument}
+            onBooking={openBooking}
+            onBookings={(filter) => dispatch({ type: "jump", to: { view: "accounts", place: { bookingsOf: null, text: "", filter } } })}
+            onRecurring={() => dispatch({ type: "jump", to: { view: "accounts", place: { bookingsOf: undefined, text: "", recurring: true } } })}
             onTarget={(target) => {
               if (target.view === "review") dispatch({ type: "go", view: "review" });
               else if (target.view === "evaluations") dispatch({ type: "go", view: "evaluations" });

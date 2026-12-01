@@ -75,6 +75,8 @@ export const commands = {
 	evaluationYears: (options?: InvokeOptions) => typedError<number[], CommandError>(__TAURI_INVOKE("evaluation_years", undefined, options)),
 	evaluationYear: (year: number, options?: InvokeOptions) => typedError<YearRow_Serialize, CommandError>(__TAURI_INVOKE("evaluation_year", { year }, options)),
 	evaluationSteps: (year: number, options?: InvokeOptions) => typedError<StepsRow_Serialize, CommandError>(__TAURI_INVOKE("evaluation_steps", { year }, options)),
+	/**  The days around today: `back` days as booked, `ahead` days as expected (#89). */
+	startDays: (back: number, ahead: number, options?: InvokeOptions) => typedError<StartDaysRow_Serialize, CommandError>(__TAURI_INVOKE("start_days", { back, ahead }, options)),
 	balanceDays: (from: string, to: string, options?: InvokeOptions) => typedError<BalanceDaysRow, CommandError>(__TAURI_INVOKE("balance_days", { from, to }, options)),
 	/**  The recurring payments, the running first. */
 	listRecurring: (options?: InvokeOptions) => typedError<RecurringRow_Serialize[], CommandError>(__TAURI_INVOKE("list_recurring", undefined, options)),
@@ -384,6 +386,38 @@ export type BalancesRow_Serialize = {
 	total: BalancePoint_Serialize[],
 };
 
+/**  A day back or today, as booked. */
+export type BookedDayRow = BookedDayRow_Serialize | BookedDayRow_Deserialize;
+
+/**  A day back or today, as booked. */
+export type BookedDayRow_Deserialize = {
+	/**  ISO day. */
+	day: string,
+	balance?: number | null,
+	booked: BookedRow[],
+	documents: CameInRow[],
+	spending: number[],
+};
+
+/**  A day back or today, as booked. */
+export type BookedDayRow_Serialize = {
+	/**  ISO day. */
+	day: string,
+	balance: number | null,
+	booked: BookedRow[],
+	documents: CameInRow[],
+	spending: number[],
+};
+
+/**  A booking a day names: money in or a payment of a recurring run. */
+export type BookedRow = {
+	booking: number,
+	name: string,
+	cents: number,
+	text: string,
+	recurring: boolean,
+};
+
 /**  Another booking of the same party. */
 export type BookingBrief = {
 	id: number,
@@ -666,6 +700,14 @@ export type BridgeStep_Serialize = {
 	/**  "income", "spending", "moves" or "difference". */
 	kind: string,
 	category: number | null,
+};
+
+/**  A document on the day it came. */
+export type CameInRow = {
+	document: number,
+	name: string,
+	state: string,
+	line: string,
 };
 
 export type CategoryRow = {
@@ -987,6 +1029,22 @@ export type ErrorKind =
 "notFound" | 
 /**  The owner's answer was not taken, the message says why (#17). */
 "refused";
+
+/**  A day ahead, as expected from the recurring payments alone. */
+export type ExpectedDayRow = {
+	day: string,
+	payments: ExpectedPaymentRow[],
+	expectedBalance: number,
+};
+
+/**  A payment a recurring run makes expected. Not a booking: the window draws it dashed and names it "erwartet". */
+export type ExpectedPaymentRow = {
+	party: number,
+	name: string,
+	cents: number,
+	text: string,
+	incoming: boolean,
+};
 
 /**  What an export did. */
 export type ExportOutcome = ExportOutcome_Serialize | ExportOutcome_Deserialize;
@@ -1924,6 +1982,45 @@ export type SpellingRow = {
 	spelling: string,
 	bookings: number,
 	documents: number,
+};
+
+export type SpendingGroup = SpendingGroup_Serialize | SpendingGroup_Deserialize;
+
+export type SpendingGroup_Deserialize = {
+	id?: number | null,
+	name: string,
+	rest: boolean,
+};
+
+export type SpendingGroup_Serialize = {
+	id: number | null,
+	name: string,
+	rest: boolean,
+};
+
+/**  The days around today of Start (#89). */
+export type StartDaysRow = StartDaysRow_Serialize | StartDaysRow_Deserialize;
+
+/**  The days around today of Start (#89). */
+export type StartDaysRow_Deserialize = {
+	today: string,
+	balance?: number | null,
+	balanceText?: string | null,
+	groups: SpendingGroup_Deserialize[],
+	booked: BookedDayRow_Deserialize[],
+	expected: ExpectedDayRow[],
+	nextSalary?: string | null,
+};
+
+/**  The days around today of Start (#89). */
+export type StartDaysRow_Serialize = {
+	today: string,
+	balance: number | null,
+	balanceText: string | null,
+	groups: SpendingGroup_Serialize[],
+	booked: BookedDayRow_Serialize[],
+	expected: ExpectedDayRow[],
+	nextSalary: string | null,
 };
 
 /**  A statement in place of a sender: its account, its period and its balance against what its bookings sum. */

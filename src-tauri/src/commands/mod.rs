@@ -3,6 +3,7 @@
 
 pub mod balances;
 pub mod chat;
+pub mod days;
 pub mod document_view;
 pub mod documents;
 pub mod evaluations;
@@ -213,6 +214,7 @@ pub fn builder() -> tauri_specta::Builder<tauri::Wry> {
             evaluations::evaluation_years,
             evaluations::evaluation_year,
             evaluations::evaluation_steps,
+            days::start_days,
             evaluations::balance_days,
             recurring::list_recurring,
             recurring::not_recurring,

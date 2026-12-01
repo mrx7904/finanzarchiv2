@@ -25,5 +25,5 @@ export { fold, matchScore } from "./search";
 export { useWindow, windowOf } from "./virtual";
 export { STEPS, ViewStep, atLeast, stepOf, useStep, useViewStep, type Step } from "./step";
 export { euros, wholeEuros } from "./amount";
-export { rampColor } from "./chartGeometry";
+export { axisTicks, rampColor, share } from "./chartGeometry";
 export { AreaLine, Axis, Bridge, CategoryGrid, ChangeMark, ChartLegend, Course, DayStrip, FigureBand, MonthDots, MonthDotsLegend, PairedBars, StackedBars, type Change, type KeyFigure, type MonthState, type StackColumn } from "./Charts";

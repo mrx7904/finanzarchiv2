@@ -243,6 +243,42 @@ const answers: Record<string, (args: Args) => unknown> = {
       years: Array.from({ length: 5 }, (_, at) => ({ year: year - at, income: income - at * 120000, spending: total(spent) - at * 90000, months: months.map((month) => month.map((cents) => Math.round(cents * (1 - at * 0.05)))), categories: [...spent.map((cents) => Math.round(cents * (1 - at * 0.06))), 0] })),
     };
   },
+  // #89: the days around an invented today, the 31 October 2026: booked back, expected ahead from the recurring runs.
+  start_days: (args) => {
+    const back = Number(args?.back ?? 7);
+    const ahead = Number(args?.ahead ?? 16);
+    const today = Date.UTC(2026, 9, 31);
+    const iso = (at: number) => new Date(today + at * 86400000).toISOString().slice(0, 10);
+    const euro = (value: number) => `${value < 0 ? "-" : ""}${Math.floor(Math.abs(value) / 100).toLocaleString("de-DE")},${String(Math.abs(value) % 100).padStart(2, "0")} €`;
+    let balance = 412300;
+    const booked = Array.from({ length: back + 1 }, (_, index) => {
+      const at = index - back;
+      const day = iso(at);
+      const dom = Number(day.slice(8, 10));
+      const rows: { booking: number; name: string; cents: number; text: string; recurring: boolean }[] = [];
+      if (dom === 28) rows.push({ booking: 1, name: "Beispiel Software GmbH", cents: 259440, text: "+2.594,40 €", recurring: true });
+      if (dom === 3) rows.push({ booking: 4, name: "Wohnbau Musterstadt eG", cents: -78000, text: "-780,00 €", recurring: true });
+      if (dom === 21) rows.push({ booking: 3, name: "Beispiel Musik", cents: -1199, text: "-11,99 €", recurring: true });
+      const small = at % 3 === 0 ? 2400 + (Math.abs(at) % 7) * 310 : 0;
+      balance += rows.reduce((sum, row) => sum + row.cents, 0) - small;
+      const documents = at === -2 ? [{ document: 1, name: "Rechnung Beispiel Musik 2026-03", state: "filed", line: "abgelegt, bezahlt am 05.03.2026" }] : at === 0 ? [{ document: 2, name: "Quittung Beispiel Markt", state: "waiting", line: "wartet auf Prüfung" }] : [];
+      return { day, balance, booked: rows, documents, spending: [rows.some((row) => row.cents === -78000) ? 78000 : 0, small, 0, 0, 0, rows.some((row) => row.cents === -1199) ? 1199 : 0] };
+    });
+    let expected = balance;
+    const expectedDays = Array.from({ length: ahead }, (_, index) => {
+      const day = iso(index + 1);
+      const dom = Number(day.slice(8, 10));
+      const payments = [
+        ...(dom === 28 ? [{ party: 1, name: "Beispiel Software GmbH", cents: 259440, text: "+2.594,40 €", incoming: true }] : []),
+        ...(dom === 3 ? [{ party: 12, name: "Wohnbau Musterstadt eG", cents: -78000, text: "-780,00 €", incoming: false }] : []),
+        ...(dom === 21 ? [{ party: 11, name: "Beispiel Musik", cents: -1199, text: "-11,99 €", incoming: false }] : []),
+        ...(dom === 15 ? [{ party: 14, name: "Stadtwerke Musterstadt", cents: -8500, text: "-85,00 €", incoming: false }] : []),
+      ];
+      expected += payments.reduce((sum, payment) => sum + payment.cents, 0);
+      return { day, payments, expectedBalance: expected };
+    });
+    return { today: iso(0), balance, balanceText: euro(balance), groups: ["Miete und Wohnen", "Lebensmittel", "Auto und Tanken", "Versicherungen", "Freizeit"].map((name, at) => ({ id: at + 1, name, rest: false })).concat([{ id: null as unknown as number, name: "Übrige", rest: true }]), booked, expected: expectedDays, nextSalary: "2026-11-28" };
+  },
   balance_days: (args) => {
     const from = new Date(String(args?.from ?? "2026-01-01"));
     const to = new Date(String(args?.to ?? "2026-10-31"));

@@ -133,9 +133,32 @@ Turning pages and zooming closed a gap of the draft: it showed only the first pa
 - **XL** shows two pages side by side, turned two at a time, and the values, the chain, the text and the sender as columns of their own; no strip, as the height is that of 1440p.
 - **Left out, with the reason:** the small images of the pages beside the page at L (the page view of #56 scrolls through all pages instead); the room a document of one page leaves at XL stays with its page column instead of going to the columns beside it.
 
+## Start in four steps (#89)
+
+**Decided:** 2026-12-01 from the drafts `Start13` to `Start5K`.
+
+**What Start is for.** It answers three questions in the present tense: what was since the last look, what waits now, what comes next. It leads into the other views and repeats none of them.
+
+| Belongs to Start | Belongs elsewhere, and Start only leads there |
+|---|---|
+| What waits, each with one button (#40) | Deciding a document: "Prüfen" |
+| The balance of all accounts day by day around today, booked and expected | The year, the categories, the comparison to the year before: "Auswertungen" |
+| The payments of these days, those that came and those that are due | The list of bookings and its filters: "Umsätze" |
+| The documents on the day they came, and what the archive did with them | The archive and the detail of a document: Dokumente |
+
+No chart of the year, no table of categories, no page of a document and no list of bookings stands on Start. The three figures of the year of 0.7.0 left it (FA-43).
+
+- **One command, two kinds of day** (`start_days`, `src-tauri/src/days.rs`): the days back as booked (the balance of all accounts, the bookings that are income or a recurring payment, the documents on the day they came with one line of what the archive did, the spending by category), the days ahead as expected in a type of its own (`ExpectedDayRow`, `expectedBalance`): the recurring payments of #34 on the days their rhythm gives and the balance they alone leave. Nothing else is guessed, nothing expected is stored.
+- **No document is announced.** The issue left to the owner whether the archive may say a document is expected. The owner left the decisions of the night to the session (2026-12-01), which decided no: it needs a rhythm per sender that no issue builds, and a wrong announcement would read as a fault of the archive. The lane of documents shows only what came.
+- **The reach follows the room** (`src/start/line.ts`, `reach`): a day at least 26 px wide at S and 38 px from M on, today at about a third. From M on the days back give way so the next salary is in sight. At S the line stays short and calm as the draft draws it, so the salary is not forced into it there; the draft of M is the one that names it.
+- **The entries of a lane** are set in rows (`placeRows`); an entry that finds no row is a mark that says its text on hover and to a screen reader.
+- **Every entry leads on:** a booked payment to its booking, an expected one to "Wiederkehrend", a document to Dokumente or, while it waits, to "Prüfen", a bar of spending to the spending of its day in "Umsätze", a figure of today to its view.
+
 ## The check of the views
 
 `npm run check:views` (#51) opens every built view and sub page with the stand-in of the core in light and dark at 960 × 600, 1440 × 900 and 2560 × 1440, and every list empty, failing and loading, and fails on: running out sideways, a covered control, the content below a quarter of the height at 1440 × 900 (an empty state excepted), more than one primary button in the top bar, a state word outside rule 11. Since #55 it also counts the calls of `page_image` over 3 seconds for a question of "Prüfen" and a document in Dokumente at 150 % at 1600 × 900, at most 2 per page and one per thumbnail of the list, and the browser shows its scroll bars, because a hidden scroll bar hid the loop of #55 (`--still` runs this probe alone). Since #56 it opens an invented document of 32 pages at 100 % and fails when more than 4 of its pages are asked, a page is asked twice at one width while scrolling to the last, or the count does not end at "32 von 32". Since #60 it opens Dokumente with 5,000 invented rows and fails when the list takes more than 300 ms to show, a frame while scrolling takes more than 50 ms, or End does not choose the last row: a long list draws only the rows in view (`ui/virtual.ts`). Since #64 it scrolls "Umsätze" to its end and fails unless all 306 invented bookings show.
+
+Since #89 it compares the lanes of the line of time of Start at the reference sizes, holds today at about a third of the line, counts at S the three lines and the two marks, and fails on two entries of a lane that lie over each other.
 
 Since #88 it opens Dokumente with an invoice, a statement and a waiting document chosen (`&focus=`), compares the blocks of the invoice at the reference sizes with the table of #88, and counts the calls of `page_image` at XL for a statement of three pages: two pages side by side, asked once each, besides one call per small image of the list.
 

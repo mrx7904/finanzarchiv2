@@ -52,6 +52,12 @@ const BLOCKS = {
     L: ["strip", "list", "page", "values", "together", "sender", "text"],
     XL: ["list", "page", "values", "together", "sender", "text"],
   },
+  "view=start": {
+    S: ["waits", "line", "days"],
+    M: ["figures", "waits", "line"],
+    L: ["figures", "waits", "line"],
+    XL: ["figures", "waits", "line"],
+  },
   "view=evaluations": {
     S: ["figures", "months", "wofuer", "balance", "recurring", "notable"],
     M: ["figures", "months", "wofuer", "balance", "salary", "recurring", "notable"],
@@ -59,6 +65,8 @@ const BLOCKS = {
     XL: ["figures", "weeks", "grid", "bridge", "wofuer", "payees", "balance", "salary", "recurring", "notable", "years", "categoryYears", "history"],
   },
 };
+/** The lanes of the line of time of Start (#89) at the reference size of each step. */
+const LANES = { "view=start": { S: [], M: ["payments", "documents"], L: ["payments", "documents", "spending"], XL: ["payments", "documents", "spending"] } };
 /** The months side by side of "Umsätze" (#87) at the reference size of each step, and the greatest width of their rows. */
 const COLUMNS = { "view=accounts&bookings=all": { S: 1, M: 3, L: 4, XL: 6 } };
 const MONTH_ROW_MOST = 760;
@@ -94,7 +102,7 @@ const FITTED = ["view=documents", "view=accounts&bookings=all", "view=review", "
 const WORDS = ["prüfen", "doppelt?", "fehlt", "bestätigt", "stimmt", "vollständig", "gelesen", "läuft", "beendet", "ohne Bank", "gestiegen", "bezahlt", "offen", "überfällig"];
 
 /** Runs in the page: every rule, each finding one sentence. `expected` is the step the size gives, `reference` whether it is the size of a draft. */
-const rulesFor = ({ expected = null, reference = false, blocks = null, columns = null } = {}) => `(() => {
+const rulesFor = ({ expected = null, reference = false, blocks = null, columns = null, lanes = null } = {}) => `(() => {
   const out = [];
   const W = innerWidth, H = innerHeight;
   const content = document.querySelector("[data-content]");
@@ -109,6 +117,26 @@ const rulesFor = ({ expected = null, reference = false, blocks = null, columns =
   if (${JSON.stringify(columns)} !== null && content) {
     const counted = Number(content.querySelector("[data-columns]")?.dataset.columns ?? 0);
     if (counted !== ${JSON.stringify(columns)}) out.push(counted + " months side by side, the table of #87 gives ${columns}");
+  }
+  // The line of time of Start (#89): its lanes, today at about a third, a calm S, and no two entries over each other.
+  const line = content && content.querySelector("figure[data-chart=timeline]");
+  if (line) {
+    for (const lane of line.querySelectorAll("[data-lane]")) {
+      const boxes = [...lane.querySelectorAll("[data-entry]")].map((e) => e.getBoundingClientRect()).filter((r) => r.width > 10);
+      const over = boxes.some((a, i) => boxes.some((b, j) => j > i && a.left < b.right - 1 && b.left < a.right - 1 && a.top < b.bottom - 1 && b.top < a.bottom - 1));
+      if (over) out.push("two entries of the lane " + lane.dataset.lane + " lie over each other");
+    }
+    const back = Number(line.dataset.daysBack), ahead = Number(line.dataset.daysAhead);
+    const third = back / (back + ahead + 1);
+    if (${reference} && (third < 0.03 || third > 0.45)) out.push("today stands at " + Math.round(third * 100) + " % of the line, about a third expected");
+    if (${JSON.stringify(lanes)} !== null) {
+      const shown = [...line.querySelectorAll("[data-lane]")].map((l) => l.dataset.lane).join(" ");
+      if (shown !== ${JSON.stringify((lanes ?? []).join(" "))}) out.push("the lanes are [" + shown + "], the table of #89 gives [" + ${JSON.stringify((lanes ?? []).join(" "))} + "]");
+      if (${JSON.stringify(expected)} === "S") {
+        const lines = line.querySelectorAll("[data-axis] > div").length, marks = line.querySelectorAll("[data-mark]").length;
+        if (lines !== 3 || marks > 2) out.push("S is not calm: " + lines + " lines and " + marks + " marks, 3 and at most 2 drawn");
+      }
+    }
   }
   const stepped = content && content.querySelector("[data-steps]");
   if (${reference} && stepped && stepped.scrollHeight > stepped.clientHeight + 1) out.push("the view scrolls at its reference size by " + (stepped.scrollHeight - stepped.clientHeight) + " px");
@@ -209,6 +237,7 @@ const PLANTS = {
   blocks: `(() => { const b = document.createElement("section"); b.dataset.block = "extra"; document.querySelector("[data-content]").append(b); })()`,
   month: `(() => { const m = document.createElement("div"); m.dataset.month = "2026-03"; const o = document.createElement("div"); o.setAttribute("role", "option"); o.style.width = "${MONTH_ROW_MOST + 100}px"; m.append(o); document.querySelector("[data-content]").append(m); })()`,
   columns: `document.querySelector("[data-content]").append(Object.assign(document.createElement("div"), { dataset: { columns: "2" } }))`,
+  overlap: `(() => { const f = document.createElement("figure"); f.dataset.chart = "timeline"; f.dataset.daysBack = "7"; f.dataset.daysAhead = "16"; f.innerHTML = '<div data-lane="payments" style="position:relative;height:40px"><button data-entry style="position:absolute;left:0;width:80px;height:20px"></button><button data-entry style="position:absolute;left:40px;width:80px;height:20px"></button></div><div data-axis></div>'; document.querySelector("[data-content]").append(f); })()`,
   color: `(() => { const f = document.createElement("figure"); f.dataset.chart = "course"; f.innerHTML = '<span style="display:block;width:20px;height:20px;background:#2a78d6"></span>'; document.querySelector("[data-content]").append(f); })()`,
 };
 /** The size a plant is tried at: the size of the rule it breaks. */
@@ -556,7 +585,8 @@ async function main() {
             const reference = REFERENCES.includes(`${width}×${height}`);
             const blocks = reference ? (BLOCKS[view]?.[expected] ?? null) : null;
             const columns = reference ? (COLUMNS[view]?.[expected] ?? null) : null;
-            const found = (await page.send("Runtime.evaluate", { expression: rulesFor({ expected, reference, blocks, columns }), returnByValue: true })).result.value ?? ["the rules did not run"];
+            const lanes = reference ? (LANES[view]?.[expected] ?? null) : null;
+            const found = (await page.send("Runtime.evaluate", { expression: rulesFor({ expected, reference, blocks, columns, lanes }), returnByValue: true })).result.value ?? ["the rules did not run"];
             for (const one of found) findings.push(`${view} ${width}×${height} ${theme}: ${one}`);
           }
         }
