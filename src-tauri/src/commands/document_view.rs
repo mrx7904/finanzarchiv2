@@ -441,6 +441,7 @@ pub fn assign_order_invoice(
 }
 
 pub mod sender;
+pub mod table;
 
 /// The documents that came in per month by kind, for the strip of Dokumente at L (#88).
 #[tauri::command(async)]
@@ -476,6 +477,19 @@ pub fn page_text(
 ) -> Result<Vec<sender::TextLine>, CommandError> {
     super::read(&reading, &archive, |conn| {
         sender::page_text(conn, i64::from(document), i64::from(page))
+    })
+}
+
+/// A statement exported as CSV as a table, in place of its page (#102).
+#[tauri::command(async)]
+#[specta::specta]
+pub fn statement_table(
+    archive: State<'_, Arc<Mutex<Opened>>>,
+    reading: State<'_, super::Reading>,
+    document: u32,
+) -> Result<table::StatementTable, CommandError> {
+    super::read(&reading, &archive, |conn| {
+        table::of_document(conn, i64::from(document))
     })
 }
 

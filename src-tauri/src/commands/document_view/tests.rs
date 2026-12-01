@@ -258,3 +258,147 @@ fn several_documents_are_deleted_at_once() {
         .unwrap();
     assert_eq!(left, [ids[3]]);
 }
+
+/// An invented CSV export of layout B with a name of the account, newest first (#102).
+const CSV: &str = "Umsatzanzeige;Datei erstellt am: 01.02.2026 08:00
+
+IBAN;DE89 3704 0044 0532 0130 00
+Kontoname;Girokonto Beispiel
+Bank;Beispielbank
+Zeitraum;01.01.2026 - 31.01.2026
+Saldo;1.050,00;EUR
+
+Buchung;Wertstellungsdatum;Auftraggeber/Empfänger;Buchungstext;Verwendungszweck;Referenz;Saldo;Währung;Betrag;Währung
+20.01.2026;20.01.2026;Muster Bäckerei;Lastschrift;\"Brot; Brötchen\";;1.050,00;EUR;-20,00;EUR
+15.01.2026;15.01.2026;Beispiel Arbeitgeber GmbH;Gutschrift;-;;1.070,00;EUR;1.000,00;EUR
+";
+
+/// A CSV document with its lines stored as the intake stores them, and its statement read.
+fn csv_document(conn: &Connection, number: u8, text: &str) -> i64 {
+    conn.execute(
+        "INSERT INTO documents (sha256, file_type, kind, original_name, size_bytes, source, imported_at, state)
+         VALUES (?1, 'csv', 'statement', 'umsaetze.csv', 1, 'dialog', 'x', 'filed')",
+        [format!("{number:064x}")],
+    )
+    .unwrap();
+    let id = conn.last_insert_rowid();
+    let page = crate::pages::PageText {
+        number: 1,
+        width: 0.0,
+        height: 0.0,
+        lines: crate::statements::layout_b::lines_of(text),
+    };
+    crate::documents::save_pages(conn, id, &[page], "table").unwrap();
+    let lines = crate::readers::lines_of(conn, id).unwrap();
+    crate::statements::store(conn, id, &lines, testing::t0())
+        .unwrap()
+        .unwrap();
+    id
+}
+
+#[test]
+fn a_csv_statement_is_a_table_with_its_head_and_its_bookings() {
+    let dir = tempfile::tempdir().unwrap();
+    let ready = ready(dir.path());
+    let conn = ready.connection();
+    let document = csv_document(conn, 1, CSV);
+    let table = table::of_document(conn, document).unwrap();
+    assert_eq!(table.name.as_deref(), Some("Girokonto Beispiel"));
+    assert_eq!(table.iban, "DE89 3704 0044 0532 0130 00");
+    assert_eq!(table.bank.as_deref(), Some("Beispielbank"));
+    assert_eq!(
+        (table.from.as_str(), table.to.as_str()),
+        ("2026-01-01", "2026-01-31")
+    );
+    assert_eq!(table.closing, 105_000);
+    type Row<'a> = (u32, &'a str, Option<&'a str>, &'a str, i32, i32);
+    let rows: Vec<Row> = table
+        .rows
+        .iter()
+        .map(|row| {
+            (
+                row.line,
+                row.day.as_str(),
+                row.other_side.as_deref(),
+                row.purpose.as_str(),
+                row.cents,
+                row.balance,
+            )
+        })
+        .collect();
+    assert_eq!(
+        rows,
+        [
+            (
+                10,
+                "2026-01-20",
+                Some("Muster Bäckerei"),
+                "Brot; Brötchen",
+                -2_000,
+                105_000
+            ),
+            (
+                11,
+                "2026-01-15",
+                Some("Beispiel Arbeitgeber GmbH"),
+                "",
+                100_000,
+                107_000
+            ),
+        ],
+        "newest first as the file lists them, a quoted purpose whole, a dash no purpose"
+    );
+    let booking_of = |cents: i64| -> u32 {
+        conn.query_row(
+            "SELECT id FROM bookings WHERE amount_cents = ?1",
+            [cents],
+            |row| row.get(0),
+        )
+        .unwrap()
+    };
+    assert_eq!(
+        table.rows.iter().map(|row| row.booking).collect::<Vec<_>>(),
+        [Some(booking_of(-2_000)), Some(booking_of(100_000))],
+        "each row leads to the booking read from its line"
+    );
+    let pdf = invoice(conn, 2, &[]);
+    assert_eq!(
+        table::of_document(conn, pdf).unwrap_err().kind,
+        crate::commands::ErrorKind::NotFound,
+        "a PDF has a page, no table"
+    );
+}
+
+#[test]
+fn a_row_another_export_took_over_leads_to_the_booking_that_counts() {
+    let dir = tempfile::tempdir().unwrap();
+    let ready = ready(dir.path());
+    let conn = ready.connection();
+    let earlier = csv_document(conn, 1, CSV);
+    // A later export of the same account repeats the booking of the 20th (#97).
+    let later = csv_document(
+        conn,
+        2,
+        &CSV.replace(
+            "Zeitraum;01.01.2026 - 31.01.2026",
+            "Zeitraum;20.01.2026 - 31.01.2026",
+        )
+        .replace(
+            "15.01.2026;15.01.2026;Beispiel Arbeitgeber GmbH;Gutschrift;-;;1.070,00;EUR;1.000,00;EUR\n",
+            "",
+        ),
+    );
+    let first = table::of_document(conn, earlier).unwrap();
+    let second = table::of_document(conn, later).unwrap();
+    assert_eq!(second.rows.len(), 1);
+    assert!(first.rows[0].booking.is_some());
+    assert_eq!(second.rows[0].booking, first.rows[0].booking);
+    let counting: i64 = conn
+        .query_row(
+            "SELECT count(*) FROM bookings WHERE replaced_by IS NULL AND amount_cents = -2000",
+            [],
+            |row| row.get(0),
+        )
+        .unwrap();
+    assert_eq!(counting, 1, "the booking of the 20th counts once");
+}

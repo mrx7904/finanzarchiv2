@@ -182,6 +182,8 @@ export const commands = {
 	senderDocuments: (document: number, options?: InvokeOptions) => typedError<SenderRow_Serialize, CommandError>(__TAURI_INVOKE("sender_documents", { document }, options)),
 	/**  The text of a page with the lines that carry a value (#88). */
 	pageText: (document: number, page: number, options?: InvokeOptions) => typedError<TextLine_Serialize[], CommandError>(__TAURI_INVOKE("page_text", { document, page }, options)),
+	/**  A statement exported as CSV as a table, in place of its page (#102). */
+	statementTable: (document: number, options?: InvokeOptions) => typedError<StatementTable_Serialize, CommandError>(__TAURI_INVOKE("statement_table", { document }, options)),
 	/**
 	 *  "Löschen …": the document and every row about it go, a statement with its bookings. The file
 	 *  goes to the Papierkorb of the archive.
@@ -2327,6 +2329,8 @@ export type StatementRef_Deserialize = {
 	document: number,
 	name: string,
 	page?: number | null,
+	/**  "pdf", or "csv" for an export the window shows as a table (#102). */
+	fileType: string,
 };
 
 /**  The statement a booking was read from. */
@@ -2334,6 +2338,8 @@ export type StatementRef_Serialize = {
 	document: number,
 	name: string,
 	page: number | null,
+	/**  "pdf", or "csv" for an export the window shows as a table (#102). */
+	fileType: string,
 };
 
 /**  A statement with its reckoning, as the table and "Warum … nicht stimmt" show it. */
@@ -2371,6 +2377,41 @@ export type StatementRow_Serialize = {
 	difference: string | null,
 };
 
+/**  The head of a CSV statement and its bookings, as the export lists them. */
+export type StatementTable = StatementTable_Serialize | StatementTable_Deserialize;
+
+/**  The head of a CSV statement and its bookings, as the export lists them. */
+export type StatementTable_Deserialize = {
+	/**  "Kontoname" of the head, when the export names one. */
+	name?: string | null,
+	/**  The IBAN in groups of four, as it is printed. */
+	iban: string,
+	bank?: string | null,
+	/**  "Zeitraum", ISO days. */
+	from: string,
+	to: string,
+	/**  "Saldo" of the head in cents: the balance at the end of the period. */
+	closing: number,
+	/**  Newest first, as the file lists them. */
+	rows: TableRow_Deserialize[],
+};
+
+/**  The head of a CSV statement and its bookings, as the export lists them. */
+export type StatementTable_Serialize = {
+	/**  "Kontoname" of the head, when the export names one. */
+	name: string | null,
+	/**  The IBAN in groups of four, as it is printed. */
+	iban: string,
+	bank: string | null,
+	/**  "Zeitraum", ISO days. */
+	from: string,
+	to: string,
+	/**  "Saldo" of the head in cents: the balance at the end of the period. */
+	closing: number,
+	/**  Newest first, as the file lists them. */
+	rows: TableRow_Serialize[],
+};
+
 /**  What the four steps of "Auswertungen" show beside the year (#86). */
 export type StepsRow = StepsRow_Serialize | StepsRow_Deserialize;
 
@@ -2405,6 +2446,51 @@ export type SumRow = {
 	cents: number,
 	text: string,
 	count: number,
+};
+
+/**  One booking of the table. */
+export type TableRow = TableRow_Serialize | TableRow_Deserialize;
+
+/**  One booking of the table. */
+export type TableRow_Deserialize = {
+	/**  The line of the file, 1 for the first, unique in the table. */
+	line: number,
+	/**  ISO day of "Buchung". */
+	day: string,
+	otherSide?: string | null,
+	/**  "Buchungstext", such as "Lastschrift". */
+	kind: string,
+	purpose: string,
+	/**  Money in positive, money out negative, in cents. */
+	cents: number,
+	/**  The balance after the booking, in cents. */
+	balance: number,
+	/**
+	 *  The booking of the archive that counts for this line, so the row can open it. A booking another export or
+	 *  statement took over (#21, #97) leads to the one that counts.
+	 */
+	booking?: number | null,
+};
+
+/**  One booking of the table. */
+export type TableRow_Serialize = {
+	/**  The line of the file, 1 for the first, unique in the table. */
+	line: number,
+	/**  ISO day of "Buchung". */
+	day: string,
+	otherSide: string | null,
+	/**  "Buchungstext", such as "Lastschrift". */
+	kind: string,
+	purpose: string,
+	/**  Money in positive, money out negative, in cents. */
+	cents: number,
+	/**  The balance after the booking, in cents. */
+	balance: number,
+	/**
+	 *  The booking of the archive that counts for this line, so the row can open it. A booking another export or
+	 *  statement took over (#21, #97) leads to the one that counts.
+	 */
+	booking: number | null,
 };
 
 export type TaxAloneRow = {

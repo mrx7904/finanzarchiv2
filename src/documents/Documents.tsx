@@ -15,6 +15,7 @@ import { MailMark, MailText } from "./MailText";
 import { AssignTax } from "../taxes/Taxes";
 import { PageImage } from "./PageImage";
 import { PageView, ReadLarge } from "./PageView";
+import { StatementTable, TableMark } from "./StatementTable";
 import { Together } from "../joined/Together";
 
 // "Dokumente" as designed (#46, knowledge/decision-views.md): the list with its search, kind and state at the left,
@@ -243,7 +244,7 @@ export function Documents({ focus = null, onChoose, onJump, onOpenBooking, onOrd
   return (
     <>
       {barActions}
-      {large && selected && selected.fileType !== "mail" && <ReadLarge document={selected.id} name={selected.name} pages={selected.pages ?? 1} onClose={() => setLarge(false)} />}
+      {large && selected && selected.fileType !== "mail" && selected.fileType !== "csv" && <ReadLarge document={selected.id} name={selected.name} pages={selected.pages ?? 1} onClose={() => setLarge(false)} />}
       <div
         data-steps
         style={{ ...columnStyle("--list", listWidth), ...(wide ? LAYOUT[step] : {}) } as CSSProperties}
@@ -319,6 +320,8 @@ export function Documents({ focus = null, onChoose, onJump, onOpenBooking, onOrd
           {selected ? (
             selected.fileType === "mail" ? (
               <MailText key={selected.id} document={selected.id} />
+            ) : selected.fileType === "csv" ? (
+              <StatementTable key={selected.id} document={selected.id} onBooking={onOpenBooking} />
             ) : step === "XL" && (selected.pages ?? 1) > 1 ? (
               <TwoPages key={selected.id} document={selected.id} name={selected.name} pages={selected.pages ?? 1} mark={mark?.document === selected.id ? mark : null} onLarge={() => setLarge(true)} />
             ) : (
@@ -558,6 +561,8 @@ function DocumentRows({ rows, chosen, picked, states, hits, search, columns = nu
               leading={
                 row.fileType === "mail" ? (
                   <MailMark className="h-10 w-8 rounded-[3px] shadow-panel" />
+                ) : row.fileType === "csv" ? (
+                  <TableMark className="h-10 w-8 rounded-[3px] shadow-panel" />
                 ) : (
                   <PageImage document={row.id} width={160} label={`Erste Seite von ${row.name}`} className="h-10 w-8 rounded-[3px] shadow-panel" />
                 )

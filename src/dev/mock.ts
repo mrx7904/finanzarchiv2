@@ -19,9 +19,11 @@ const documents = [
   { id: 4, name: "Rechnung Stadtwerke Musterstadt 2026-02", kind: "invoice", state: "filed", importedAt: "2026-02-20T10:00:00Z", originalName: "SW-2026-0413.pdf" },
   { id: 5, name: "Gehaltsabrechnung 2026-02", kind: "payslip", state: "open", importedAt: "2026-03-01T07:00:00Z", originalName: "lohn_02.pdf" },
   { id: 6, name: "Jahresauszug Depot 2025", kind: "statement", state: "filed", importedAt: "2026-01-10T09:00:00Z", originalName: "depot_2025.pdf" },
+  // #102: a statement exported as CSV, shown as a table in place of a page.
+  { id: 7, name: "Kontoauszug Girokonto 2026-01", kind: "statement", state: "filed", importedAt: "2026-02-01T08:00:00Z", originalName: "umsaetze_girokonto.csv" },
   // `&rows=5000`: as many invented documents more, for the measurement of #60.
   ...Array.from({ length: Number(new URLSearchParams(window.location.search).get("rows") ?? 0) }, (_, at) => ({ id: 1000 + at, name: `Rechnung Beispiel Handel ${String(at + 1).padStart(4, "0")}`, kind: "invoice", state: "filed", importedAt: new Date(Date.UTC(2025, 0, 1) - at * 3600000).toISOString(), originalName: `rechnung-${at + 1}.pdf` })),
-].map((row) => ({ ...row, fileType: "pdf", pages: row.id === 6 ? 32 : row.kind === "statement" ? 3 : 1, textState: "text", nameByOwner: false, arrival: null, paired: null, ...payment(row.id) }));
+].map((row) => ({ ...row, fileType: row.id === 7 ? "csv" : "pdf", pages: row.id === 6 ? 32 : row.id === 7 ? 1 : row.kind === "statement" ? 3 : 1, textState: row.id === 7 ? "table" : "text", nameByOwner: false, arrival: null, paired: null, ...payment(row.id) }));
 
 // #63: document 1 is paid, 4 is overdue.
 function payment(id: number) {
@@ -45,6 +47,38 @@ const bookings = [
     const day = new Date(Date.UTC(2026, 0, 31) - at * 86400000).toISOString().slice(0, 10);
     return booking(100 + at, day, "Beispiel Bäckerei", `Brot und Brötchen ${at + 1}`, `${(3 + (at % 7)).toFixed(2).replace(".", ",")} €`, false);
   }),
+];
+
+// #102: the CSV export of January 2026 behind document 7, newest first: the bakery's bookings of the month above (ids 100
+// to 130), a refund and a rent with a long purpose, each with the balance after it. Invented as everything here.
+const csvRows = (() => {
+  const january = bookings.filter((row) => row.day.startsWith("2026-01"));
+  const cents = (amount: string) => Math.round(Number(amount.replace(/[^0-9,]/g, "").replace(",", ".")) * 100);
+  const rows = [
+    ...january.map((row) => ({ day: row.day, otherSide: row.party, kind: "Lastschrift", purpose: row.purpose, cents: -cents(row.amount), booking: row.id as number | null })),
+    { day: "2026-01-15", otherSide: "Beispiel Versicherung AG", kind: "Gutschrift", purpose: "Erstattung Rechnung 2025-118", cents: 14_280, booking: null },
+    { day: "2026-01-02", otherSide: "Wohnbau Musterstadt eG", kind: "Dauerauftrag", purpose: "Miete Januar Wohnung 3 Musterstraße 1 12345 Musterstadt Mietvertrag 0815-4711 Nebenkosten inklusive", cents: -78_000, booking: null },
+  ].sort((a, b) => b.day.localeCompare(a.day));
+  let balance = 225_755;
+  return rows.map((row, at) => {
+    const after = balance;
+    balance -= row.cents;
+    return { line: 10 + at, ...row, balance: after };
+  });
+})();
+const csvDay = (iso: string) => iso.split("-").reverse().join(".");
+const csvAmount = (cents: number) => (cents / 100).toLocaleString("de-DE", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+const csvLines = [
+  "Umsatzanzeige;Datei erstellt am: 01.02.2026 08:00",
+  "",
+  "IBAN;DE89 3704 0044 0532 0130 00",
+  "Kontoname;Girokonto",
+  "Bank;Beispielbank",
+  "Zeitraum;01.01.2026 - 31.01.2026",
+  "Saldo;2.257,55;EUR",
+  "",
+  "Buchung;Wertstellungsdatum;Auftraggeber/Empfänger;Buchungstext;Verwendungszweck;Referenz;Saldo;Währung;Betrag;Währung",
+  ...csvRows.map((row) => [csvDay(row.day), csvDay(row.day), row.otherSide, row.kind, row.purpose, "", csvAmount(row.balance), "EUR", csvAmount(row.cents), "EUR"].join(";")),
 ];
 
 const orders = [
@@ -100,9 +134,13 @@ const answers: Record<string, (args: Args) => unknown> = {
     const row = documents.find((document) => document.id === args?.document);
     return page(`${row?.name ?? "Dokument"} · Seite ${String(args?.page ?? 1)}`, ["Beispiel GmbH · Musterstraße 1 · 12345 Musterstadt", "", "Pos. 1  Gitarrensaiten          10,00 €", "Pos. 2  Versand                 0,00 €", "", "Netto                           100,00 €", "Umsatzsteuer 19 %                19,00 €", "Brutto                          119,00 €"]);
   },
+  statement_table: (args) => {
+    if (args?.document !== 7) throw { kind: "notFound", message: "Das Dokument oder die Seite gibt es nicht." };
+    return { name: "Girokonto", iban: "DE89 3704 0044 0532 0130 00", bank: "Beispielbank", from: "2026-01-01", to: "2026-01-31", closing: 225_755, rows: csvRows };
+  },
   document_detail: (args) => ({
     values:
-      args?.document === 3
+      args?.document === 3 || args?.document === 7
         ? []
         : [
             // #94: a sender the owner gave, without a page, and a long number, as the owner's archive had them.
@@ -127,9 +165,13 @@ const answers: Record<string, (args: Args) => unknown> = {
         }
       : args?.document === 3 || args?.document === 6
         ? { party: null, name: null, documents: [], statement: { account: 1, accountName: "Girokonto", from: "2026-02-01", to: "2026-02-28", opening: "2.257,55 €", closing: "2.345,67 €", matches: true } }
+        : args?.document === 7
+          ? { party: null, name: null, documents: [], statement: { account: 1, accountName: "Girokonto", from: "2026-01-01", to: "2026-01-31", opening: `${csvAmount((csvRows.at(-1)?.balance ?? 0) - (csvRows.at(-1)?.cents ?? 0))} €`, closing: "2.257,55 €", matches: true } }
         : { party: null, name: null, documents: [], statement: null },
   page_text: (args) =>
-    Number(args?.page ?? 1) > 1
+    args?.document === 7
+      ? csvLines.map((text, at) => ({ line: at + 1, text, value: null, field: null }))
+      : Number(args?.page ?? 1) > 1
       ? []
       : ["Beispiel GmbH · Musterstraße 1 · 12345 Musterstadt", "Rechnung RE-2026-0315", "Datum 02.03.2026", "Pos. 1  Gitarrensaiten          10,00 €", "Netto                           100,00 €", "Umsatzsteuer 19 %                19,00 €", "Brutto                          119,00 €"].map((text, at) => ({ line: at + 1, text, value: at === 6 ? "Bruttobetrag" : at === 0 ? "Absender" : null, field: at === 6 ? "gross" : at === 0 ? "sender" : null })),
   document_checks: (args) => ({ state: args?.document === 2 ? "waiting" : "filed", rule: "file.checks:1", decidedAt: "2026-03-04T08:01:00Z", checks: [{ check: "check:sum", field: "gross", passed: true, detail: "Netto und Umsatzsteuer ergeben das Brutto." }] }),
@@ -193,7 +235,9 @@ const answers: Record<string, (args: Args) => unknown> = {
   move_to_hand_account: () => 1,
   booking_detail: (args) => {
     const row = bookings.find((booking) => booking.id === args?.booking) ?? bookings[0];
-    return { ...row, byHand: false, cents: 0, category: null, valueDay: null, candidates: [], partyYear: { party: row?.party ?? "", year: 2026, count: 3, sum: row?.amount ?? "", incoming: row?.incoming ?? false, latest: [] }, counterpart: null, statement: { document: 3, name: "Kontoauszug Girokonto 2026-02", page: 1 }, needsNoDocument: false, partyNeedsNoDocument: false };
+    // The bookings of January come from the CSV export of #102, the others from the PDF of February.
+    const statement = row?.day.startsWith("2026-01") ? { document: 7, name: "Kontoauszug Girokonto 2026-01", page: 1, fileType: "csv" } : { document: 3, name: "Kontoauszug Girokonto 2026-02", page: 1, fileType: "pdf" };
+    return { ...row, byHand: false, cents: 0, category: null, valueDay: null, candidates: [], partyYear: { party: row?.party ?? "", year: 2026, count: 3, sum: row?.amount ?? "", incoming: row?.incoming ?? false, latest: [] }, counterpart: null, statement, needsNoDocument: false, partyNeedsNoDocument: false };
   },
   // #73: document 1 and booking 3 are the invoice paid through PayPal of the showcase, everything else stands alone.
   joined_of: (args) => {

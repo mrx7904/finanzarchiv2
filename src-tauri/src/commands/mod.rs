@@ -275,6 +275,7 @@ pub fn builder() -> tauri_specta::Builder<tauri::Wry> {
             document_view::documents_by_month,
             document_view::sender_documents,
             document_view::page_text,
+            document_view::statement_table,
             document_view::delete_document,
             document_view::delete_documents,
             document_view::open_document,

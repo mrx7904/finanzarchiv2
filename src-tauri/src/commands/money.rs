@@ -560,6 +560,8 @@ pub struct StatementRef {
     pub document: u32,
     pub name: String,
     pub page: Option<u32>,
+    /// "pdf", or "csv" for an export the window shows as a table (#102).
+    pub file_type: String,
 }
 
 /// What a booking shows when it is opened (#26, the owner's word of 2026-11-26): the booking
@@ -667,15 +669,17 @@ pub fn detail_of(conn: &rusqlite::Connection, booking: i64) -> Result<BookingDet
         Option<i64>,
         Option<i64>,
         Option<String>,
+        Option<String>,
     );
-    let (account, day, value_day, kind, party_id, party, other_side, purpose, cents, statement, page, statement_name): Head = conn
+    let (account, day, value_day, kind, party_id, party, other_side, purpose, cents, statement, page, statement_name, statement_type): Head = conn
         .query_row(
             "SELECT a.name, b.day, b.value_day, b.kind, b.party_id, p.name, b.other_side, b.purpose, b.amount_cents,
-                    s.document_id, b.page, (SELECT coalesce(d.name, d.original_name) FROM documents d WHERE d.id = s.document_id)
+                    s.document_id, b.page, (SELECT coalesce(d.name, d.original_name) FROM documents d WHERE d.id = s.document_id),
+                    (SELECT d.file_type FROM documents d WHERE d.id = s.document_id)
              FROM bookings b JOIN accounts a ON a.id = b.account_id LEFT JOIN parties p ON p.id = b.party_id
              LEFT JOIN statements s ON s.id = b.statement_id WHERE b.id = ?1",
             [booking],
-            |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?, row.get(3)?, row.get(4)?, row.get(5)?, row.get(6)?, row.get(7)?, row.get(8)?, row.get(9)?, row.get(10)?, row.get(11)?)),
+            |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?, row.get(3)?, row.get(4)?, row.get(5)?, row.get(6)?, row.get(7)?, row.get(8)?, row.get(9)?, row.get(10)?, row.get(11)?, row.get(12)?)),
         )
         .map_err(|_| CommandError::not_found())?;
     let linked: Vec<(i64, i64, String)> = conn
@@ -800,6 +804,7 @@ pub fn detail_of(conn: &rusqlite::Connection, booking: i64) -> Result<BookingDet
                 document: id32(document)?,
                 name,
                 page: page.and_then(|page| u32::try_from(page).ok()),
+                file_type: statement_type.unwrap_or_default(),
             }),
             _ => None,
         },

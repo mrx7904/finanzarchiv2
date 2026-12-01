@@ -104,6 +104,8 @@ const VIEWS = [
   "view=documents&focus=1",
   "view=documents&focus=3",
   "view=documents&focus=2",
+  // A statement exported as CSV, its table in place of the page (#102).
+  "view=documents&focus=7",
   "view=documents&orders",
   "view=review",
   "view=accounts",

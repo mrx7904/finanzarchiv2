@@ -80,6 +80,12 @@ const paths = {
       <path d="m3 5.5 7 5.5 7-5.5" />
     </>
   ),
+  table: (
+    <>
+      <rect x="2.5" y="3.5" width="15" height="13" rx="1.5" />
+      <path d="M2.5 7.5h15M2.5 12h15M7.5 7.5v9" />
+    </>
+  ),
 } satisfies Record<string, ReactNode>;
 
 export type IconName = keyof typeof paths;

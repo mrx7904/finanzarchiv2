@@ -3,6 +3,7 @@ import { type AccountRow, type BookingDetail as Detail, type CategoryRow, type D
 import { MailMark } from "../documents/MailText";
 import { Together } from "../joined/Together";
 import { PageImage } from "../documents/PageImage";
+import { StatementTable } from "../documents/StatementTable";
 import { kindLabel } from "../documents/describe";
 import { AssignTax } from "../taxes/Taxes";
 import { Button, Failure, Menu, SelectField } from "../ui";
@@ -283,18 +284,27 @@ export function BookingDetail({
           <div className="flex flex-wrap items-center justify-between gap-2 text-fg-muted">
             <span>
               Aus {detail.statement.name}
-              {detail.statement.page ? `, Seite ${detail.statement.page}` : ""}
+              {detail.statement.page && detail.statement.fileType !== "csv" ? `, Seite ${detail.statement.page}` : ""}
             </span>
             <span className="flex gap-1">
               <Button size="small" kind="plain" onClick={() => setPage(!page)}>
-                {page ? "Seite ausblenden" : "Seite zeigen"}
+                {detail.statement.fileType === "csv" ? (page ? "Auszug ausblenden" : "Auszug zeigen") : page ? "Seite ausblenden" : "Seite zeigen"}
               </Button>
               <Button size="small" kind="plain" onClick={() => onOpenDocument(detail.statement?.document ?? 0)}>
                 In Dokumente öffnen
               </Button>
             </span>
           </div>
-          {page ? <PageImage document={detail.statement.document} page={detail.statement.page ?? 1} width={640} label="Seite des Kontoauszugs" className="max-w-md rounded-control" /> : null}
+          {page ? (
+            detail.statement.fileType === "csv" ? (
+              // A CSV export has no page: its table, this booking's row marked (#102).
+              <div className="flex max-h-96 rounded-control bg-surface pt-3 shadow-panel">
+                <StatementTable document={detail.statement.document} marked={detail.id} />
+              </div>
+            ) : (
+              <PageImage document={detail.statement.document} page={detail.statement.page ?? 1} width={640} label="Seite des Kontoauszugs" className="max-w-md rounded-control" />
+            )
+          ) : null}
         </section>
       ) : null}
     </div>
