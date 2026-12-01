@@ -53,8 +53,54 @@ use tauri_specta::Event;
 use commands::documents::IntakeChanged;
 use intake::Intake;
 
+/// `--probe-pdf <file>…`: binds PDFium from the app's own resources and counts the pages of each PDF, then ends,
+/// before any window, any archive and the hand-over to a running app (#82). `scripts/release.mjs` starts the built app
+/// so, to prove that the bundle as signed binds its library and reads PDFs.
+fn probe_pdf(args: &[String]) -> Option<ExitCode> {
+    use std::io::Write as _;
+    let at = args.iter().position(|arg| arg == "--probe-pdf")?;
+    let files = &args[at + 1..];
+    let program = std::env::current_exe().ok()?;
+    let dir = program.parent()?;
+    // The resources of a bundle lie in Contents/Resources on the Mac and beside the program on Windows.
+    let folders = [dir.join("../Resources/pdfium"), dir.join("pdfium")];
+    let Ok(pdfium) = pdf::init(&folders) else {
+        let _ = writeln!(
+            std::io::stderr(),
+            "PDFium fehlt: {}",
+            pdf::missing_kind(&folders)
+        );
+        return Some(ExitCode::FAILURE);
+    };
+    let mut failed = 0;
+    for file in files {
+        let pages = match std::fs::read(file).map(|bytes| pdf::check(pdfium, &bytes)) {
+            Ok(pdf::PdfCheck::Readable { pages }) => pages,
+            _ => 0,
+        };
+        if pages == 0 {
+            failed += 1;
+            let _ = writeln!(std::io::stderr(), "ohne Seite: {file}");
+        }
+    }
+    let _ = writeln!(
+        std::io::stdout(),
+        "PDFium gebunden, {} von {} PDFs mit Seiten",
+        files.len() - failed,
+        files.len()
+    );
+    Some(if failed == 0 && !files.is_empty() {
+        ExitCode::SUCCESS
+    } else {
+        ExitCode::FAILURE
+    })
+}
+
 /// Starts the app and returns how it ended, so `main` needs no `expect`.
 pub fn run() -> ExitCode {
+    if let Some(code) = probe_pdf(&std::env::args().collect::<Vec<_>>()) {
+        return code;
+    }
     let commands = commands::builder();
     let result = tauri::Builder::default()
         // First of all plugins, as its documentation asks (v2.tauri.app/plugin/single-instance, read 2026-11-29).

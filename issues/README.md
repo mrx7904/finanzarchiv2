@@ -170,7 +170,7 @@ Faults and gaps found when 0.7.0 was built, started and read on the Mac, against
 | [#79](079-permissions-of-macos.md) | The permissions of macOS, and a signature that stays | FA-79 | #08 | open, needs the owner's word |
 | [#80](080-quick-search-asks-the-core.md) | The quick search asks the core | FA-80 | #58, #62 | built, the owner looks |
 | [#81](081-readme-says-what-the-app-can.md) | The README says what the app can do | FA-81 | none | done |
-| [#82](082-mac-release-reads-pdfs.md) | The release of the Mac reads PDFs | FA-82 | #06, #08 | in part: the reason logged and said once, refused folder files taken again; the signing and the dmg need the Mac |
+| [#82](082-mac-release-reads-pdfs.md) | The release of the Mac reads PDFs | FA-82 | #06, #08 | built: the entitlement against library validation, the dmg reads 48 of 48, the release probes the app from the dmg; the step on Windows UNVERIFIED, the owner looks |
 | [#83](083-check-holds-on-the-mac.md) | The check holds on the Mac | FA-83 | #27 | done: the cause proved on the Mac (late reports restarted the wait), 30 of 30 and 5 of 5 there and on Windows |
 
 **This block is done when the owner installs a release on the Mac, reads the real archive there with a model that fits the Mac, works through a week of documents with the menu and the keys of the Mac, and an update asks for no permission again.**
