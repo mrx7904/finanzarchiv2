@@ -176,6 +176,10 @@ const answers: Record<string, (args: Args) => unknown> = {
     const last = shown.at(-1);
     return { months, days, newer: first ? (all.filter((month) => month > first).at(-1) ?? null) : null, older: last ? (all.find((month) => month < last) ?? null) : null, total: found.length, monthsWithHits: all.length };
   },
+  // #71: both switches off at the start.
+  background_settings: () => ({ startWithComputer: false, keepRunning: false }),
+  set_start_with_computer: () => null,
+  set_keep_running: () => null,
   // #68: an account without statements, its opening and its bookings by hand.
   create_hand_account: () => 5,
   set_opening_balance: () => null,

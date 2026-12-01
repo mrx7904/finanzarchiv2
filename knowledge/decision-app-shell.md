@@ -47,7 +47,7 @@ The capability of the main window granted `core:event:allow-listen` and `core:ev
 
 ## The keys of each system and the red button (#75)
 
-**Decided:** 2026-11-30. Back is ⌘[ on the Mac and Alt+← on Windows, from the one table `src/keys.ts`; a key that also edits text does nothing while the cursor stands in a field, since Alt+← moves the cursor a word on the Mac. The red button of the Mac closes the window and ends the app, as the close button on Windows does, until #71 decides whether the archive fills with the window closed.
+**Decided:** 2026-11-30. Back is ⌘[ on the Mac and Alt+← on Windows, from the one table `src/keys.ts`; a key that also edits text does nothing while the cursor stands in a field, since Alt+← moves the cursor a word on the Mac. The red button of the Mac closes the window and ends the app, as the close button on Windows does, until #71 decides whether the archive fills with the window closed. #71 decided on 2026-12-01: so it stays while "Beim Schließen weiterlaufen" is off, the default; with it on the window hides and the app goes on in the tray (`knowledge/decision-background.md`).
 
 ## The menu bar, the pinch and the Dock of the Mac (#75)
 

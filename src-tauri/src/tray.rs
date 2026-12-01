@@ -1,0 +1,100 @@
+//! The icon in the tray, the menu bar on the Mac (#71): shown while "Beim Schließen weiterlaufen" is on, or when the
+//! system started the app with the computer. A click opens the window; its menu has "Öffnen", "Eingang pausieren" and
+//! "Finanzarchiv beenden"; it says how many documents wait in "Prüfen" (Tauri 2.12.7, `tray/mod.rs`).
+
+use std::sync::Arc;
+
+use tauri::menu::{Menu, MenuItem, PredefinedMenuItem};
+use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
+use tauri::{AppHandle, Manager, Runtime};
+
+use crate::background::{TRAY, tray_title, tray_words};
+use crate::intake::Intake;
+
+const OPEN: &str = "tray.open";
+const PAUSE: &str = "tray.pause";
+const QUIT: &str = "tray.quit";
+
+fn pause_words(paused: bool) -> &'static str {
+    if paused {
+        "Eingang fortsetzen"
+    } else {
+        "Eingang pausieren"
+    }
+}
+
+/// Shows the window again, as it was.
+pub fn open_window<R: Runtime>(app: &AppHandle<R>) {
+    if let Some(window) = app.get_webview_window("main") {
+        let _ = window.unminimize();
+        let _ = window.show();
+        let _ = window.set_focus();
+    }
+}
+
+/// Puts the icon into the tray, or takes it away.
+pub fn show<R: Runtime>(app: &AppHandle<R>, on: bool) {
+    if !on {
+        let _ = app.remove_tray_by_id(TRAY);
+        return;
+    }
+    if app.tray_by_id(TRAY).is_some() {
+        return;
+    }
+    if build(app).is_err() {
+        crate::log::problem("Das Symbol im Tray ließ sich nicht anlegen");
+    }
+}
+
+fn build<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<()> {
+    let paused = app
+        .try_state::<Arc<Intake>>()
+        .is_some_and(|intake| intake.is_paused());
+    let open = MenuItem::with_id(app, OPEN, "Öffnen", true, None::<&str>)?;
+    let pause = MenuItem::with_id(app, PAUSE, pause_words(paused), true, None::<&str>)?;
+    let quit = MenuItem::with_id(app, QUIT, "Finanzarchiv beenden", true, None::<&str>)?;
+    let menu = Menu::with_items(
+        app,
+        &[&open, &pause, &PredefinedMenuItem::separator(app)?, &quit],
+    )?;
+    let toggled = pause.clone();
+    let mut builder = TrayIconBuilder::with_id(TRAY)
+        .menu(&menu)
+        .show_menu_on_left_click(false)
+        .tooltip(tray_words(0, paused))
+        .on_menu_event(move |app, event| match event.id().as_ref() {
+            OPEN => open_window(app),
+            PAUSE => {
+                if let Some(intake) = app.try_state::<Arc<Intake>>() {
+                    let paused = !intake.is_paused();
+                    intake.set_paused(paused);
+                    let _ = toggled.set_text(pause_words(paused));
+                }
+            }
+            QUIT => app.exit(0),
+            _ => {}
+        })
+        .on_tray_icon_event(|tray, event| {
+            if let TrayIconEvent::Click {
+                button: MouseButton::Left,
+                button_state: MouseButtonState::Up,
+                ..
+            } = event
+            {
+                open_window(tray.app_handle());
+            }
+        });
+    if let Some(icon) = app.default_window_icon() {
+        builder = builder.icon(icon.clone());
+    }
+    builder.build(app)?;
+    Ok(())
+}
+
+/// Says on the icon what waits in "Prüfen" and whether the intake is paused.
+pub fn update<R: Runtime>(app: &AppHandle<R>, waiting: u32, paused: bool) {
+    if let Some(tray) = app.tray_by_id(TRAY) {
+        let _ = tray.set_tooltip(Some(tray_words(waiting, paused)));
+        let _ = tray.set_title(tray_title(waiting));
+    }
+}

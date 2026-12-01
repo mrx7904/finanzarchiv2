@@ -72,6 +72,11 @@ export const commands = {
 	listOrders: (options?: InvokeOptions) => typedError<OrderRow_Serialize[], CommandError>(__TAURI_INVOKE("list_orders", undefined, options)),
 	/**  "Konto umbenennen …" (#48). */
 	renameAccount: (account: number, name: string, options?: InvokeOptions) => typedError<null, CommandError>(__TAURI_INVOKE("rename_account", { account, name }, options)),
+	backgroundSettings: (options?: InvokeOptions) => typedError<BackgroundRow, CommandError>(__TAURI_INVOKE("background_settings", undefined, options)),
+	/**  "Mit dem Computer starten": the system starts the app without a window, only with its icon in the tray. */
+	setStartWithComputer: (on: boolean, options?: InvokeOptions) => typedError<null, CommandError>(__TAURI_INVOKE("set_start_with_computer", { on }, options)),
+	/**  "Beim Schließen weiterlaufen": closing the window leaves the app with its icon in the tray. */
+	setKeepRunning: (on: boolean, options?: InvokeOptions) => typedError<null, CommandError>(__TAURI_INVOKE("set_keep_running", { on }, options)),
 	/**  "Konto anlegen …": an account without statements, "cash" or "other", with its opening balance on a day. */
 	createHandAccount: (name: string, kind: string, openingCents: number, openingDay: string, options?: InvokeOptions) => typedError<number, CommandError>(__TAURI_INVOKE("create_hand_account", { name, kind, openingCents, openingDay }, options)),
 	/**  "Startsaldo …": the balance an account started with, where its statements give none. Stored as the owner's value. */
@@ -421,6 +426,13 @@ export type ArchiveInfo = {
 
 /**  The state of the archive as the window shows it. */
 export type ArchiveStatus = { state: "ready" } | { state: "damaged"; snapshots: SnapshotInfo[] } | { state: "missing"; snapshots: SnapshotInfo[] };
+
+export type BackgroundRow = {
+	/**  "Mit dem Computer starten": what the system says, not what the archive remembers. */
+	startWithComputer: boolean,
+	/**  "Beim Schließen weiterlaufen". */
+	keepRunning: boolean,
+};
 
 /**  The balance of every account and of all, day by day between two days (#86). */
 export type BalanceDaysRow = {

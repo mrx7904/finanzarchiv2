@@ -148,6 +148,17 @@ fn open_with(
     }))
 }
 
+/// The daily snapshot of an archive that stays open, such as an app running in the background for days (#71). Returns
+/// whether one was taken.
+pub fn daily(archive: &Archive, now: Timestamp) -> Result<bool, snapshots::SnapshotError> {
+    if !snapshots::daily_due(&snapshots::list(&archive.path)?, now) {
+        return Ok(false);
+    }
+    snapshots::take(&archive.conn, &archive.path, snapshots::Reason::Daily, now)?;
+    snapshots::prune(&archive.path)?;
+    Ok(true)
+}
+
 /// `PRAGMA quick_check` on the file opened read-only, so a damaged file is never written to.
 fn is_whole(path: &Path) -> bool {
     let Ok(conn) = Connection::open_with_flags(path, OpenFlags::SQLITE_OPEN_READ_ONLY) else {
@@ -253,6 +264,17 @@ mod tests {
             Opened::Ready(archive) => archive,
             other => panic!("expected a ready archive, got {other:?}"),
         }
+    }
+
+    #[test]
+    fn an_archive_open_for_days_takes_its_daily_snapshot_once_a_day() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join(FILE_NAME);
+        let archive = ready(&path, t0());
+        assert!(daily(&archive, t0()).unwrap(), "a new archive has none yet");
+        assert!(!daily(&archive, later(23)).unwrap());
+        assert!(daily(&archive, later(25)).unwrap());
+        assert_eq!(snapshots::list(&path).unwrap().len(), 2);
     }
 
     fn fill(archive: &Archive, rows: usize) {

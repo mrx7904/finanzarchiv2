@@ -2,7 +2,7 @@
 // the left, the chosen page at the right, the path "Einstellungen › <Seite>". The pages Ordner, Postfächer, Namen and
 // Kategorien hold what four dialogs held before, with the same commands.
 import { useEffect, useState } from "react";
-import { type ArchiveInfo, type ModelRow, type ModelStatus, type TrashInfo, commands } from "../bindings";
+import { type ArchiveInfo, type BackgroundRow, type ModelRow, type ModelStatus, type TrashInfo, commands } from "../bindings";
 import { FoldersPage } from "../documents/Folders";
 import { MailboxesPage } from "../documents/Mailboxes";
 import { TemplatesPage } from "../documents/Names";
@@ -15,7 +15,7 @@ import { chooseTheme, storedTheme, type Theme } from "./theme";
 import { modelLabel, setupSteps, waitingLine } from "./model";
 import { KEYS, keyLabel } from "../keys";
 
-export type SettingsPageId = "ordner" | "postfaecher" | "namen" | "kategorien" | "partner" | "modell" | "archiv" | "darstellung" | "ueber";
+export type SettingsPageId = "ordner" | "postfaecher" | "namen" | "kategorien" | "partner" | "modell" | "archiv" | "hintergrund" | "darstellung" | "ueber";
 
 /** The pages with the words the owner may search them by (rule 22). */
 export const settingsPages: { id: SettingsPageId; label: string; icon: IconName; words: string }[] = [
@@ -26,6 +26,7 @@ export const settingsPages: { id: SettingsPageId; label: string; icon: IconName;
   { id: "partner", label: "Partner", icon: "card", words: "Zahlungspartner, Empfänger, Schreibweisen, Zusammenführen" },
   { id: "modell", label: "Modell", icon: "scale", words: "KI, Ollama, lokales Modell, Verbindung" },
   { id: "archiv", label: "Archiv", icon: "inbox", words: "Archivordner, Sicherungen, Speicherort" },
+  { id: "hintergrund", label: "Hintergrund", icon: "home", words: "Autostart, mit dem Computer starten, weiterlaufen, Tray, Menüleiste" },
   { id: "darstellung", label: "Darstellung", icon: "gear", words: "Hell, Dunkel, Farbschema, Aussehen" },
   { id: "ueber", label: "Über", icon: "more", words: "Version, Lizenzen, Tasten, Tastenkürzel" },
 ];
@@ -70,6 +71,7 @@ export function Settings({ page, onPage, onBookings, version }: { page: Settings
         {page === "partner" && <PartiesPage onBookings={onBookings} />}
         {page === "modell" && <ModelPage />}
         {page === "archiv" && <ArchivePage />}
+        {page === "hintergrund" && <BackgroundPage />}
         {page === "darstellung" && <LookPage />}
         {page === "ueber" && <AboutPage version={version} />}
       </div>
@@ -311,6 +313,45 @@ function ArchivePage() {
           </Panel>
         </section>
       )}
+    </Page>
+  );
+}
+
+/** "Hintergrund" (#71): the archive fills while the window is closed. Both switches are off until the owner turns them on. */
+function BackgroundPage() {
+  const [row, setRow] = useState<BackgroundRow | null>(null);
+  const [failure, setFailure] = useState<string | null>(null);
+  const load = () => {
+    void commands.backgroundSettings().then((result) => {
+      if (result.status === "ok") setRow(result.data);
+      else setFailure(result.error.message);
+    });
+  };
+  useEffect(load, []);
+  const set = async (which: "start" | "keep", on: boolean) => {
+    if (which === "start") {
+      const started = await commands.setStartWithComputer(on);
+      setFailure(started.status === "error" ? started.error.message : null);
+    } else {
+      const kept = await commands.setKeepRunning(on);
+      setFailure(kept.status === "error" ? kept.error.message : null);
+    }
+    load();
+  };
+  return (
+    <Page>
+      <Failure text={failure} />
+      <Panel>
+        <Row name="Mit dem Computer starten">
+          <Switch label="Mit dem Computer starten" checked={row?.startWithComputer ?? false} disabled={row === null} onChange={(on) => void set("start", on)} />
+        </Row>
+        <Row name="Beim Schließen weiterlaufen">
+          <Switch label="Beim Schließen weiterlaufen" checked={row?.keepRunning ?? false} disabled={row === null} onChange={(on) => void set("keep", on)} />
+        </Row>
+      </Panel>
+      <p className="max-w-2xl text-small text-fg-muted">
+        Gestartet mit dem Computer öffnet Finanzarchiv kein Fenster und liest Ordner und Postfächer still. Läuft es beim Schließen weiter, bleibt ein Symbol in der {isMac ? "Menüleiste" : "Taskleiste"}: es öffnet das Fenster, pausiert den Eingang, beendet die App und zeigt, wie viele Dokumente in „Prüfen“ warten. Es meldet sich nie von selbst.
+      </p>
     </Page>
   );
 }

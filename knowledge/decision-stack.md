@@ -34,6 +34,7 @@ Checked on 2026-11-25 at crates.io (`/api/v1/crates/<name>`), registry.npmjs.org
 | Folder watching | `notify` | 9.0.0 |
 | Model client | `ureq` without TLS, a thin client of the Ollama API (see "The model client of #14") | 3.5.2 |
 | Memory of the computer, for the default model (#76) | `sysinfo` with the feature `system` only, checked at crates.io on 2026-12-01 | 0.40.5 |
+| Start with the computer (#71), the tray | `tauri-plugin-autostart`, checked at crates.io on 2026-12-01; the feature `tray-icon` of `tauri` | 2.7.0 |
 | Mail (#29) | `async-imap` with `runtime-tokio`, `tokio-rustls` with `ring`, `webpki-roots`, `futures-util` (see `decision-mail.md`) | 0.12.0, 0.26.6, 1.0.12, 0.3.34 |
 | Mail, parsing (#31) | `mail-parser` without default features | 1.0.2 |
 | Mail, later | `oauth2` (#30, deferred) | 5.0.0 |

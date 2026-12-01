@@ -3,6 +3,7 @@
 pub mod account_months;
 pub mod accounts;
 pub mod archive;
+pub mod background;
 pub mod balances;
 pub mod categorize;
 pub mod chat;
@@ -44,6 +45,7 @@ pub mod statements;
 pub mod taxes;
 #[cfg(test)]
 mod testing;
+pub mod tray;
 
 use std::path::PathBuf;
 use std::process::ExitCode;
@@ -283,6 +285,22 @@ pub fn run() -> ExitCode {
             } else {
                 None
             };
+            // The archive fills while the window is closed (#71): started with the computer the app opens no window,
+            // and the icon in the tray stands while "Beim Schließen weiterlaufen" is on. Both are off at the start.
+            app.handle().plugin(tauri_plugin_autostart::init(
+                tauri_plugin_autostart::MacosLauncher::LaunchAgent,
+                Some(vec![background::START_HIDDEN]),
+            ))?;
+            let hidden = background::started_hidden(&std::env::args().collect::<Vec<_>>());
+            if hidden && let Some(window) = app.get_webview_window("main") {
+                let _ = window.hide();
+            }
+            tray::show(app.handle(), hidden || keeps_running(&archive));
+            background_rounds(
+                app.handle().clone(),
+                Arc::clone(&archive),
+                Arc::clone(&intake),
+            );
             app.manage(commands::Reading(Mutex::new(reader)));
             app.manage(archive);
             app.manage(intake);
@@ -294,6 +312,13 @@ pub fn run() -> ExitCode {
             Ok(())
         })
         .on_window_event(|window, event| {
+            // With "Beim Schließen weiterlaufen" the window hides and the app goes on in the tray (#71).
+            if let WindowEvent::CloseRequested { api, .. } = event
+                && keeps_running(&window.app_handle().state::<Arc<Mutex<archive::Opened>>>())
+            {
+                api.prevent_close();
+                let _ = window.hide();
+            }
             // The window draws "Hier ablegen" while files are over it and says how many a drop took (#72).
             if let WindowEvent::DragDrop(drag) = event {
                 let handle = window.app_handle();
@@ -326,6 +351,9 @@ pub fn run() -> ExitCode {
         Ok(app) => {
             app.run(|handle, event| match event {
                 tauri::RunEvent::Exit => end_in_order(handle),
+                // A click on the icon in the Dock shows the window the tray kept hidden (#71).
+                #[cfg(target_os = "macos")]
+                tauri::RunEvent::Reopen { .. } => tray::open_window(handle),
                 // Files dropped on the icon in the Dock, or opened with the app, go into the intake as a drop (#75).
                 #[cfg(target_os = "macos")]
                 tauri::RunEvent::Opened { urls } => {
@@ -355,6 +383,40 @@ pub fn run() -> ExitCode {
             ExitCode::FAILURE
         }
     }
+}
+
+/// Whether the owner switched "Beim Schließen weiterlaufen" on (#71).
+fn keeps_running(archive: &Mutex<archive::Opened>) -> bool {
+    matches!(&*archive::lock(archive), archive::Opened::Ready(ready) if background::keep_running(ready.connection()))
+}
+
+/// Every 30 seconds the icon in the tray says what waits in "Prüfen", and once an hour the daily snapshot is taken
+/// when it is due, so an app that runs for days keeps one a day (#71).
+fn background_rounds(
+    app: tauri::AppHandle,
+    archive: Arc<Mutex<archive::Opened>>,
+    intake: Arc<Intake>,
+) {
+    std::thread::spawn(move || {
+        let mut round: u32 = 0;
+        loop {
+            std::thread::sleep(std::time::Duration::from_secs(30));
+            round = round.wrapping_add(1);
+            let waiting = {
+                let opened = archive::lock(&archive);
+                let archive::Opened::Ready(ready) = &*opened else {
+                    continue;
+                };
+                if round.is_multiple_of(120)
+                    && archive::daily(ready, jiff::Timestamp::now()).is_err()
+                {
+                    log::problem("Die tägliche Sicherung ließ sich nicht anlegen");
+                }
+                background::waiting(ready.connection()).unwrap_or(0)
+            };
+            tray::update(&app, waiting, intake.is_paused());
+        }
+    });
 }
 
 /// The library ships as a resource of the app. A debug build also finds it where

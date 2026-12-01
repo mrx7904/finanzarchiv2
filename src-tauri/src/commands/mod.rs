@@ -1,6 +1,7 @@
 //! The commands the window may call. Each is written once here, the TypeScript bindings in
 //! `src/bindings.ts` are generated from them (FA-06), and a test fails when they drift apart.
 
+pub mod background;
 pub mod balances;
 pub mod breakdown;
 pub mod chat;
@@ -214,6 +215,9 @@ pub fn builder() -> tauri_specta::Builder<tauri::Wry> {
             money::link_to_booking,
             money::list_orders,
             money::rename_account,
+            background::background_settings,
+            background::set_start_with_computer,
+            background::set_keep_running,
             hand::create_hand_account,
             hand::set_opening_balance,
             hand::add_hand_booking,

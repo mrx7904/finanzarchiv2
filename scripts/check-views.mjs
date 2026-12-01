@@ -116,7 +116,7 @@ const VIEWS = [
   "view=taxes&year=2024",
   "view=chat",
   "view=chat&chat=1",
-  ...["ordner", "postfaecher", "namen", "kategorien", "partner", "modell", "archiv", "darstellung", "ueber"].map((page) => `view=settings&page=${page}`),
+  ...["ordner", "postfaecher", "namen", "kategorien", "partner", "modell", "archiv", "hintergrund", "darstellung", "ueber"].map((page) => `view=settings&page=${page}`),
 ];
 const LISTS = ["view=documents", "view=documents&orders", "view=review", "view=accounts", "view=accounts&bookings=all"];
 const STATES = ["empty", "error", "slow"];
