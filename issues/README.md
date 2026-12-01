@@ -171,7 +171,7 @@ Faults and gaps found when 0.7.0 was built, started and read on the Mac, against
 | [#80](080-quick-search-asks-the-core.md) | The quick search asks the core | FA-80 | #58, #62 | built, the owner looks |
 | [#81](081-readme-says-what-the-app-can.md) | The README says what the app can do | FA-81 | none | done |
 | [#82](082-mac-release-reads-pdfs.md) | The release of the Mac reads PDFs | FA-82 | #06, #08 | in part: the reason logged and said once, refused folder files taken again; the signing and the dmg need the Mac |
-| [#83](083-check-holds-on-the-mac.md) | The check holds on the Mac | FA-83 | #27 | in part: the watcher mended for both supposed causes and its tests freed of the system's reports, 30 of 30 on Windows, the proof on the Mac open |
+| [#83](083-check-holds-on-the-mac.md) | The check holds on the Mac | FA-83 | #27 | done: the cause proved on the Mac (late reports restarted the wait), 30 of 30 and 5 of 5 there and on Windows |
 
 **This block is done when the owner installs a release on the Mac, reads the real archive there with a model that fits the Mac, works through a week of documents with the menu and the keys of the Mac, and an update asks for no permission again.**
 

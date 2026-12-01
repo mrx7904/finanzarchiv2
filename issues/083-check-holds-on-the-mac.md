@@ -9,22 +9,27 @@ Supposed, not proved: `Watcher::refresh` starts the watcher of the system, and m
 
 ## Done when
 
-- [ ] The cause is found with the skill `debugging` and stands in this file with what proved it, before anything is changed.
-- [ ] If the watcher itself is at fault on macOS, it is mended there: a file whose size and time of change stand still is taken after `SETTLE`, whatever the system reports about it meanwhile, and a file in a folder reached through a link is taken while the app runs. Each with a test.
+- [x] The cause is found with the skill `debugging` and stands in this file with what proved it, before anything is changed.
+- [x] If the watcher itself is at fault on macOS, it is mended there: a file whose size and time of change stand still is taken after `SETTLE`, whatever the system reports about it meanwhile, and a file in a folder reached through a link is taken while the app runs. Each with a test.
 - [x] The tests of the watcher do not depend on when the system reports: the reports of the system can be left out or given by the test.
-- [ ] On the Mac `cargo test --lib -- folders::tests downloads::tests` passes 30 times in a row, and `node scripts/check.mjs` 5 times in a row. The counts stand in the commit.
+- [x] On the Mac `cargo test --lib -- folders::tests downloads::tests` passes 30 times in a row, and `node scripts/check.mjs` 5 times in a row. The counts stand in the commit.
 - [x] The same holds on Windows, 30 and 5 times.
 - [x] `knowledge/decision-folders.md` says what the watcher does with the reports of macOS.
 
 ## Evidence
 
-In part, 2026-11-30, on Windows; the Mac was not at hand, so the cause is **not proved** there.
+On Windows first, 2026-11-30, without the Mac:
 
 - Both supposed causes are mended where they would act, without the Mac: the system's reports go through `Watcher::reported`, which leaves a file that already waits alone (`entry().or_insert` in place of `insert`), so a late report no longer starts its wait again; a path reported in the resolved form of a folder reached through a link (the temporary folder of macOS lies behind `/private`) is written back into the folder's own spelling (`own_spelling`, the roots canonicalized at each `refresh`). The first reading of a folder does not restart a wait either.
 - The tests of the watcher build it without the system's reports (`Watcher::without_reports`) and give reports themselves. `a_late_report_does_not_start_the_wait_again` reports a standing file four times within `SETTLE` and expects it taken; with the old callback it would wait for ever. `a_path_reported_in_its_resolved_form_takes_the_folders_spelling` holds the rewriting.
 - On Windows, `cargo test --lib -- folders::tests downloads::tests` passed 30 of 30 times in a row; `node scripts/check.mjs` 5 times in a row, the counts in the commit.
 
-Open, needs the Mac: the cause found with the skill `debugging` on the Mac and written here, the 30 and 5 runs there. UNVERIFIED on the Mac.
+On the Mac, 2026-12-01 (M2, macOS 27.2), with the skill `debugging`:
+
+- **Reproduced** on the watcher before the mending (`b55da79^`, in a worktree of its own): `cargo test --lib -- folders::tests downloads::tests` failed in 4 of 6 runs, at "settled" (`folders::tests`, line 130), at the file the archive does not read (line 233) and at "the invoice, not the photo" (`downloads::tests`, line 143), as the owner saw.
+- **The cause, proved:** the callback of that watcher was given a line that printed each report of the system with whether its path already waited, and `tick` the files waiting. In three runs of `a_new_file_is_taken_once_its_size_stood_still_and_never_again`, each failed: the first `tick` stamped the file, then macOS reported the folder and the file written before the watcher started, 50 to 220 ms later (`Create(File)`, `Modify(Metadata)`, `Modify(Data)`), once a second time 400 ms later. Every report found the file already waiting (`waiting=true`), and `pending.insert` set it back to "not looked at yet", so at the `tick` after `SETTLE` it had waited 1.7 to 2.3 s from the last report and was not taken. This is the first supposed cause.
+- **The second supposed cause, refuted:** every reported path came in the folder's own spelling (`/var/folders/…`), not in its resolved form under `/private`. `own_spelling` stays as a guard for a folder reached through a link of the owner's own; it did not cause the faults seen.
+- **With the mending** (`Watcher::reported` with `entry().or_insert`, the tests without the system's reports): `cargo test --lib -- folders::tests downloads::tests` 30 of 30 runs in a row, `node scripts/check.mjs` 5 of 5 in a row (each 310 tests of the core, 261 of the window, 607 files, 0 errors).
 
 ## Out of scope
 

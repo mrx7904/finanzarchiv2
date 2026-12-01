@@ -17,7 +17,7 @@
 
 ## The reports of the system (#83)
 
-**Decided:** 2026-11-30. A report of the system only puts a file into the waiting list when it is not there yet; it never starts the wait of a file that already waits, since macOS reports a file written just before the watcher started, late. Whether a file settled is told by its size and time of change at each round of 0.7 s alone. A path reported in the resolved form of a watched folder reached through a link is taken in the folder's own spelling. The tests build the watcher without the system's reports and give them by `Watcher::reported`.
+**Decided:** 2026-11-30. A report of the system only puts a file into the waiting list when it is not there yet; it never starts the wait of a file that already waits, since macOS reports a file written just before the watcher started, late. Whether a file settled is told by its size and time of change at each round of 0.7 s alone. A path reported in the resolved form of a watched folder reached through a link is taken in the folder's own spelling. The tests build the watcher without the system's reports and give them by `Watcher::reported`. Proved on the Mac on 2026-12-01: macOS reported a file written before the watcher started 50 to 400 ms after the start, each report found the file waiting, and the old callback restarted its wait; the paths came in the folder's own spelling, so the link was not the cause (#83).
 
 ## What a folder gives (#78)
 
