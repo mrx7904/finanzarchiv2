@@ -2,6 +2,7 @@ import { type KeyboardEvent, useCallback, useEffect, useLayoutEffect, useRef, us
 import { newest } from "../answers";
 import { type AccountRow, type BookingMonths, type BookingRow, type CategoryRow, type MonthColumn, commands } from "../bindings";
 import { HandBooking, OpeningBalance } from "./HandDialogs";
+import { appendMonths } from "./loaded";
 import { PageImage } from "../documents/PageImage";
 import { isKey } from "../keys";
 import { useIntakeChanged } from "../intake/useIntakeChanged";
@@ -139,7 +140,7 @@ export function Bookings({ account, onOpenDocument, text: jumped = "", filter, o
       }
       setFailure(null);
       setShown((before) =>
-        how === "append" && before ? { ...result.data, months: [...before.months, ...result.data.months], days: [...result.data.days, ...before.days], newer: before.newer } : result.data,
+        how === "append" && before ? appendMonths(before, result.data) : result.data,
       );
       if (near !== undefined) {
         const found = result.data.months.some((month) => month.rows.some((row) => row.id === near));
