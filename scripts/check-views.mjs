@@ -615,7 +615,8 @@ async function main() {
       // The first booking of the months side by side (#87), never a row of an opened list.
       await evaluate(`[...document.querySelectorAll("[data-content] [role=listbox][aria-label] [role=option]")].find((e) => !e.closest("[popover]"))?.click()`);
       await sleep(400);
-      await evaluate(`[...document.querySelectorAll("button")].find((b) => b.textContent.trim() === "Für die Steuer …")?.parentElement?.querySelector("[role=combobox]")?.click()`);
+      // The field "Kategorie" of the booking's detail: the last one so named, after the filter of the list (#107).
+      await evaluate(`[...document.querySelectorAll("[role=combobox]")].filter((c) => document.getElementById(c.getAttribute("aria-labelledby") ?? "")?.textContent?.trim().startsWith("Kategorie")).at(-1)?.click()`);
       await sleep(300);
       if (plant) await evaluate(plant);
       const seen = await evaluate(`(async () => {
