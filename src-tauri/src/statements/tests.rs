@@ -343,64 +343,96 @@ fn a_csv_in_windows_1252_is_decoded() {
     );
 }
 
-#[test]
-fn the_same_booking_of_a_csv_and_a_pdf_counts_once_the_csv_first() {
+/// A fresh archive with a statement document for each file type given, in that order.
+fn archive_with(file_types: &[&str]) -> (tempfile::TempDir, crate::archive::Archive, Vec<i64>) {
     let dir = tempfile::tempdir().unwrap();
-    let opened = crate::archive::open(
+    let crate::archive::Opened::Ready(ready) = crate::archive::open(
         &dir.path().join(crate::archive::FILE_NAME),
         crate::testing::t0(),
     )
-    .unwrap();
-    let crate::archive::Opened::Ready(ready) = opened else {
+    .unwrap() else {
         panic!("not ready")
     };
-    let conn = ready.connection();
     let mut documents = Vec::new();
-    for (number, file_type) in [(1, "pdf"), (2, "csv")] {
-        conn.execute(
-            "INSERT INTO documents (sha256, file_type, kind, original_name, size_bytes, source, imported_at) VALUES (?1, ?2, 'statement', 'a', 1, 'dialog', 'x')",
-            params![format!("{number:064x}"), file_type],
-        )
-        .unwrap();
-        documents.push(conn.last_insert_rowid());
+    for (number, file_type) in file_types.iter().enumerate() {
+        ready
+            .connection()
+            .execute(
+                "INSERT INTO documents (sha256, file_type, kind, original_name, size_bytes, source, imported_at) VALUES (?1, ?2, 'statement', 'a', 1, 'dialog', 'x')",
+                params![format!("{:064x}", number + 1), file_type],
+            )
+            .unwrap();
+        documents.push(ready.connection().last_insert_rowid());
     }
+    (dir, ready, documents)
+}
+
+/// How many bookings count and how many gave way.
+fn counting(conn: &Connection) -> (i64, i64) {
+    conn.query_row(
+        "SELECT count(*) FILTER (WHERE replaced_by IS NULL), count(*) FILTER (WHERE replaced_by IS NOT NULL) FROM bookings",
+        [],
+        |row| Ok((row.get(0)?, row.get(1)?)),
+    )
+    .unwrap()
+}
+
+/// The layouts of the statements whose bookings gave way, one per booking.
+fn given_way(conn: &Connection) -> Vec<String> {
+    conn.prepare("SELECT s.layout FROM bookings b JOIN statements s ON s.id = b.statement_id WHERE b.replaced_by IS NOT NULL ORDER BY b.id")
+        .unwrap()
+        .query_map([], |row| row.get(0))
+        .unwrap()
+        .collect::<rusqlite::Result<_>>()
+        .unwrap()
+}
+
+#[test]
+fn of_a_pdf_and_a_csv_with_the_same_closing_day_the_one_read_later_counts() {
+    let (_dir, ready, documents) = archive_with(&["pdf", "csv"]);
+    let conn = ready.connection();
     store(conn, documents[0], &sample(), crate::testing::t0())
         .unwrap()
         .unwrap();
     store(conn, documents[1], &csv_lines(CSV), crate::testing::t0())
         .unwrap()
         .unwrap();
-    let counting = |conn: &Connection| -> (i64, i64) {
-        conn.query_row(
-            "SELECT count(*) FILTER (WHERE replaced_by IS NULL), count(*) FILTER (WHERE replaced_by IS NOT NULL) FROM bookings",
-            [],
-            |row| Ok((row.get(0)?, row.get(1)?)),
-        )
-        .unwrap()
-    };
-    assert_eq!(
-        counting(conn),
-        (4, 1),
-        "3 of the PDF and 2 of the CSV, the salary once"
-    );
-    let replaced_layout: String = conn
-        .query_row("SELECT s.layout FROM bookings b JOIN statements s ON s.id = b.statement_id WHERE b.replaced_by IS NOT NULL", [], |row| row.get(0))
-        .unwrap();
-    assert_eq!(replaced_layout, "A", "the PDF's booking gives way");
+    // The PDF's salary gives way to its twin in the CSV, its rent to the CSV, which has none on
+    // that day. Its booking of 31 December lies before the days of the CSV and counts.
+    assert_eq!(counting(conn), (3, 2));
+    assert_eq!(given_way(conn), ["A", "A"], "the PDF's bookings give way");
     store(conn, documents[1], &csv_lines(CSV), crate::testing::t0())
         .unwrap()
         .unwrap();
     assert_eq!(
         counting(conn),
-        (4, 1),
+        (3, 2),
         "read again, joined again, never doubled"
     );
     forget(conn, documents[1]).unwrap();
     assert_eq!(
         counting(conn),
         (3, 0),
-        "without the CSV the PDF's booking counts again"
+        "without the CSV the PDF's bookings count again"
     );
+}
+
+#[test]
+fn the_newer_statement_counts_whatever_order_they_were_read_in() {
+    for order in [[0, 1], [1, 0]] {
+        let (_dir, ready, documents) = archive_with(&["pdf", "csv"]);
+        let conn = ready.connection();
+        let files = [sample(), csv_lines(CSV_LATER)];
+        for at in order {
+            store(conn, documents[at], &files[at], crate::testing::t0())
+                .unwrap()
+                .unwrap();
+        }
+        // The CSV ends on 7 February, after the PDF: in the days from 18 January the PDF's
+        // bookings give way, its rent too, though the CSV lists no rent.
+        assert_eq!(counting(conn), (5, 1), "order {order:?}");
+        assert_eq!(given_way(conn), ["A"], "order {order:?}");
+    }
 }
 
 #[test]
@@ -494,33 +526,9 @@ Buchung;Valuta;Auftraggeber/Empfänger;Buchungstext;Verwendungszweck;Referenz;Sa
 ";
 
 #[test]
-fn two_csv_exports_that_overlap_count_each_booking_once() {
-    let dir = tempfile::tempdir().unwrap();
-    let crate::archive::Opened::Ready(ready) = crate::archive::open(
-        &dir.path().join(crate::archive::FILE_NAME),
-        crate::testing::t0(),
-    )
-    .unwrap() else {
-        panic!("not ready")
-    };
+fn two_csv_exports_that_overlap_count_each_booking_once_the_newer_first() {
+    let (_dir, ready, documents) = archive_with(&["csv", "csv"]);
     let conn = ready.connection();
-    let mut documents = Vec::new();
-    for number in 1..=2 {
-        conn.execute(
-            "INSERT INTO documents (sha256, file_type, kind, original_name, size_bytes, source, imported_at) VALUES (?1, 'csv', 'statement', 'a', 1, 'dialog', 'x')",
-            params![format!("{number:064x}")],
-        )
-        .unwrap();
-        documents.push(conn.last_insert_rowid());
-    }
-    let counting = |conn: &Connection| -> (i64, i64) {
-        conn.query_row(
-            "SELECT count(*) FILTER (WHERE replaced_by IS NULL), count(*) FILTER (WHERE replaced_by IS NOT NULL) FROM bookings",
-            [],
-            |row| Ok((row.get(0)?, row.get(1)?)),
-        )
-        .unwrap()
-    };
     store(conn, documents[0], &csv_lines(CSV), crate::testing::t0())
         .unwrap()
         .unwrap();
@@ -537,6 +545,21 @@ fn two_csv_exports_that_overlap_count_each_booking_once() {
         (4, 1),
         "the 15th, the 20th once and both equal bookings of the 25th"
     );
+    let earlier: i64 = conn
+        .query_row(
+            "SELECT b.statement_id FROM bookings b WHERE b.replaced_by IS NOT NULL",
+            [],
+            |row| row.get(0),
+        )
+        .unwrap();
+    let first: i64 = conn
+        .query_row(
+            "SELECT id FROM statements WHERE document_id = ?1",
+            [documents[0]],
+            |row| row.get(0),
+        )
+        .unwrap();
+    assert_eq!(earlier, first, "the earlier export's twin gives way");
     // Each export reckons with every booking printed on it, also the twin the other counts (#115).
     let account: i64 = conn
         .query_row("SELECT account_id FROM statements LIMIT 1", [], |row| {
@@ -551,7 +574,12 @@ fn two_csv_exports_that_overlap_count_each_booking_once() {
         );
     }
     assert_eq!(
-        join_overlapping_csv(conn).unwrap(),
+        crate::accounts::findings(conn, account).unwrap(),
+        [],
+        "the account holds against both exports"
+    );
+    assert_eq!(
+        overlap::join_all(conn).unwrap(),
         0,
         "joined once, never again"
     );
@@ -564,19 +592,199 @@ fn two_csv_exports_that_overlap_count_each_booking_once() {
     .unwrap()
     .unwrap();
     assert_eq!(counting(conn), (4, 1), "read again, never doubled");
-    forget(conn, documents[0]).unwrap();
+    forget(conn, documents[1]).unwrap();
     assert_eq!(
         counting(conn),
-        (3, 0),
-        "without the earlier export the later one's booking counts again"
+        (2, 0),
+        "without the later export the earlier one's booking counts again"
     );
-    // Read before #97: both stored without a join, the pass at start joins them.
-    store(conn, documents[0], &csv_lines(CSV), crate::testing::t0())
+    // Read before #122, the earlier export counting: the pass at start turns it round.
+    store(
+        conn,
+        documents[1],
+        &csv_lines(CSV_LATER),
+        crate::testing::t0(),
+    )
+    .unwrap()
+    .unwrap();
+    let ids = |conn: &Connection| -> (i64, i64) {
+        conn.query_row(
+            "SELECT b.id, b.replaced_by FROM bookings b WHERE b.replaced_by IS NOT NULL",
+            [],
+            |row| Ok((row.get(0)?, row.get(1)?)),
+        )
+        .unwrap()
+    };
+    let (gave_way, twin) = ids(conn);
+    conn.execute(
+        "UPDATE bookings SET replaced_by = CASE id WHEN ?1 THEN NULL ELSE ?1 END WHERE id IN (?1, ?2)",
+        params![gave_way, twin],
+    )
+    .unwrap();
+    assert_eq!(overlap::join_all(conn).unwrap(), 2);
+    assert_eq!(ids(conn), (gave_way, twin));
+}
+
+/// An invented statement of layout A of the same account as `sample`, on one page.
+fn pdf(number: &str, opening: &str, bookings: &[[&str; 3]], closing: &str) -> Vec<Line> {
+    let mut texts: Vec<(f64, String)> = vec![
+        (125.0, "Beispielbank eG".into()),
+        (336.0, format!("Kontoauszug Nr. {number}")),
+        (
+            336.0,
+            "IBAN: DE89 3704 0044 0532 0130 00 BIC: MUSTDEXXXXX".into(),
+        ),
+        (40.0, "Bu-Tag Wert Vorgang".into()),
+        (234.0, format!("alter Kontostand vom {opening}")),
+    ];
+    for [head, other, purpose] in bookings {
+        texts.push((40.0, (*head).into()));
+        texts.push((116.0, (*other).into()));
+        if !purpose.is_empty() {
+            texts.push((116.0, (*purpose).into()));
+        }
+    }
+    texts.push((234.0, format!("neuer Kontostand vom {closing}")));
+    texts
+        .iter()
+        .enumerate()
+        .map(|(index, (left, text))| line(1, *left, text, index))
+        .collect()
+}
+
+/// A statement the bank made on demand from 15 January to 15 February, over days of `sample`.
+fn on_demand() -> Vec<Line> {
+    pdf(
+        "2/2026",
+        "14.01.2026 70,00 H",
+        &[
+            [
+                "15.01. 15.01. Lohn/Gehalt 1.000,00 H",
+                "Beispiel Arbeitgeber GmbH",
+                "",
+            ],
+            [
+                "20.01. 20.01. Überweisungsauftrag 1.120,50 S",
+                "Muster Vermietung",
+                "Miete Januar",
+            ],
+            [
+                "02.02. 02.02. Basislastschrift 30,00 S",
+                "Testhaus Energie AG",
+                "Abschlag Februar",
+            ],
+        ],
+        "15.02.2026 80,50 S",
+    )
+}
+
+#[test]
+fn two_pdf_statements_that_overlap_count_each_booking_once_the_newer_first() {
+    let (_dir, ready, documents) = archive_with(&["pdf", "pdf", "pdf"]);
+    let conn = ready.connection();
+    conn.execute(
+        "INSERT INTO documents (sha256, file_type, kind, original_name, size_bytes, source, imported_at) VALUES (?1, 'pdf', 'invoice', 'a.pdf', 1, 'dialog', 'x')",
+        params![format!("{:064x}", 99)],
+    )
+    .unwrap();
+    let invoice = conn.last_insert_rowid();
+    store(conn, documents[0], &sample(), crate::testing::t0())
         .unwrap()
         .unwrap();
-    conn.execute("UPDATE bookings SET replaced_by = NULL", [])
+    let rent = |conn: &Connection| -> i64 {
+        conn.query_row(
+            "SELECT id FROM bookings WHERE amount_cents = -112050 AND replaced_by IS NULL",
+            [],
+            |row| row.get(0),
+        )
+        .unwrap()
+    };
+    let first_rent = rent(conn);
+    conn.execute(
+        "INSERT INTO links (document_id, booking_id, cents, rule, inputs, decided_at) VALUES (?1, ?2, -112050, 'link.owner:1', '{}', 'x')",
+        params![invoice, first_rent],
+    )
+    .unwrap();
+    conn.execute(
+        "INSERT INTO corrections (kind, booking_id, made_at) VALUES ('booking-category', ?1, 'x')",
+        [first_rent],
+    )
+    .unwrap();
+
+    store(conn, documents[1], &on_demand(), crate::testing::t0())
+        .unwrap()
         .unwrap();
-    assert_eq!(counting(conn), (5, 0));
-    assert_eq!(join_overlapping_csv(conn).unwrap(), 1);
-    assert_eq!(counting(conn), (4, 1));
+    assert_eq!(
+        counting(conn),
+        (4, 2),
+        "31 December of the first, the three of the second"
+    );
+    let second_rent = rent(conn);
+    assert_ne!(second_rent, first_rent, "the newer statement's rent counts");
+    let hanging = |conn: &Connection| -> (i64, i64) {
+        conn.query_row(
+            "SELECT (SELECT booking_id FROM links), (SELECT booking_id FROM corrections)",
+            [],
+            |row| Ok((row.get(0)?, row.get(1)?)),
+        )
+        .unwrap()
+    };
+    assert_eq!(
+        hanging(conn),
+        (second_rent, second_rent),
+        "the link and the owner's category go with it"
+    );
+    let account: i64 = conn
+        .query_row("SELECT account_id FROM statements LIMIT 1", [], |row| {
+            row.get(0)
+        })
+        .unwrap();
+    assert_eq!(
+        crate::accounts::findings(conn, account).unwrap(),
+        [],
+        "each statement holds against the bank"
+    );
+    assert_eq!(
+        crate::accounts::balance_on(conn, account, date(2026, 2, 15)).unwrap(),
+        Some(Cents::new(-8_050))
+    );
+
+    // The next statement of the run starts where the on-demand one ended and shares no day with
+    // it, also not a booking the bank dated with that day.
+    store(
+        conn,
+        documents[2],
+        &pdf(
+            "3/2026",
+            "15.02.2026 80,50 S",
+            &[[
+                "15.02. 15.02. Basislastschrift 30,00 S",
+                "Testhaus Energie AG",
+                "Abschlag Februar",
+            ]],
+            "28.02.2026 110,50 S",
+        ),
+        crate::testing::t0(),
+    )
+    .unwrap()
+    .unwrap();
+    assert_eq!(counting(conn), (5, 2), "nothing more gave way");
+
+    forget(conn, documents[1]).unwrap();
+    assert_eq!(
+        counting(conn),
+        (4, 0),
+        "without the newer statement the first one's bookings count again"
+    );
+    assert_eq!(
+        hanging(conn),
+        (first_rent, first_rent),
+        "and what hung on them comes back"
+    );
+    let broken: i64 = conn
+        .query_row("SELECT count(*) FROM pragma_foreign_key_check", [], |row| {
+            row.get(0)
+        })
+        .unwrap();
+    assert_eq!(broken, 0);
 }
