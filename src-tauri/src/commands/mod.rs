@@ -226,7 +226,7 @@ pub fn builder() -> tauri_specta::Builder<tauri::Wry> {
             hand::undo_hand_change,
             hand::move_to_hand_account,
             evaluations::evaluation_years,
-            evaluations::evaluation_year,
+            evaluations::evaluation_period,
             evaluations::evaluation_steps,
             days::start_days,
             konten::account_months,
@@ -235,7 +235,7 @@ pub fn builder() -> tauri_specta::Builder<tauri::Wry> {
             evaluations::balance_days,
             recurring::list_recurring,
             recurring::not_recurring,
-            salary::salary_years,
+            salary::salary_period,
             balances::balances_by_month,
             hints::list_hints,
             hints::dismiss_hint,
@@ -438,7 +438,7 @@ mod tests {
         documents::document_rows(&reader).unwrap();
         documents::filed_of(&reader, "").unwrap();
         balances::balances_row(&reader).unwrap();
-        evaluations::year_row(&reader, 2026).unwrap();
+        evaluations::period_row(&reader, crate::evaluations::Period::year(2026).unwrap()).unwrap();
         taxes::year_row(&reader, 2026).unwrap();
         for (key, _) in crate::review::groups(&reader).unwrap() {
             crate::review::questions(&reader, &key).unwrap();

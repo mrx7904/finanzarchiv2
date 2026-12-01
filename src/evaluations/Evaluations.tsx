@@ -2,15 +2,28 @@ import { useEffect, useState } from "react";
 import { type BalanceDaysRow, type HintRow, commands } from "../bindings";
 import type { BookingJump, EvaluationsPage } from "../navigation";
 import { firstFailure } from "../answers";
-import { BarActions, Button, EmptyState, Failure, LoadingRows, Segmented, atLeast, useViewStep } from "../ui";
+import { BarActions, Button, ChooseField, EmptyState, Failure, LoadingRows, Switch, atLeast, readChoice, readFlag, useViewStep, writeLayout } from "../ui";
 import { Overview, type OverviewData } from "./Overview";
 import { HintsPage, SalaryPage } from "./Pages";
+import { type Months, keptMonths, monthName, monthOptions, withFrom, withTo, yearMonths } from "./period";
 
-// "Auswertungen" (#38): the year the owner picks, drawn in the step its room gives (#86, Overview.tsx), and the pages
-// "Gehalt" and "Spartipps" (#65). This loads what the steps show, the Overview draws it.
+// "Auswertungen" (#38): the year the owner picks, or with the switch "Zeitraum" the months from one to another (#112),
+// drawn in the step its room gives (#86, Overview.tsx), and the pages "Gehalt" and "Spartipps" (#65). This loads what
+// the steps show, the Overview draws it.
 
-/** `failure`: what of the parts beside the year did not load, so a missing figure is not read as a zero (#59). */
-type Loaded = Omit<OverviewData, "year" | "history"> & { failure: string | null };
+/** `failure`: what of the parts beside the period did not load, so a missing figure is not read as a zero (#59). */
+type Loaded = Omit<OverviewData, "months" | "history"> & { failure: string | null };
+
+/** Today as the window's clock has it, `YYYY-MM-DD`: it ends the months the fields offer. */
+function today(): string {
+  const now = new Date();
+  return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
+}
+
+/** The last day of a month `YYYY-MM`. */
+function lastDayOf(month: string): string {
+  return new Date(Date.UTC(Number(month.slice(0, 4)), Number(month.slice(5, 7)), 0)).toISOString().slice(0, 10);
+}
 
 export function Evaluations({
   year: wanted,
@@ -40,13 +53,32 @@ export function Evaluations({
       else setFailed(result.error.message);
     });
   }, []);
+  // The switch and the months stay on the computer, as the order of Dokumente does (#62); the year stays while the app
+  // runs, so a restart opens the newest year.
+  const [spanOn, setSpanOn] = useState(() => readFlag("evaluations.period", false));
+  const [chosenMonths, setChosenMonths] = useState<Months | null>(null);
+  const options = years ? monthOptions(years, today()) : [];
   const year = wanted ?? years?.[0] ?? null;
+  const span = chosenMonths ?? keptMonths(options, readChoice("evaluations.from", options, ""), readChoice("evaluations.to", options, ""));
+  const months: Months | null = spanOn ? span : year === null ? null : yearMonths(year);
+  const from = months?.from ?? null;
+  const to = months?.to ?? null;
+  const turn = (on: boolean) => {
+    setSpanOn(on);
+    writeLayout("evaluations.period", on ? true : null);
+  };
+  const choose = (next: Months) => {
+    setChosenMonths(next);
+    writeLayout("evaluations.from", next.from);
+    writeLayout("evaluations.to", next.to);
+  };
+
   useEffect(() => {
-    if (year === null || page) return;
+    if (from === null || to === null || page) return;
     setLoaded(null);
     let current = true;
-    // failure: the steps of the year fail the page, a part beside them shows its message over the figures (`firstFailure`).
-    void Promise.all([commands.evaluationSteps(year), commands.evaluationYear(year), commands.salaryYears(), commands.listRecurring(), commands.listHints(), commands.balanceDays(`${year}-01-01`, `${year}-12-31`)]).then(
+    // failure: the steps of the period fail the page, a part beside them shows its message over the figures (`firstFailure`).
+    void Promise.all([commands.evaluationSteps(from, to), commands.evaluationPeriod(from, to), commands.salaryPeriod(from, to), commands.listRecurring(), commands.listHints(), commands.balanceDays(`${from}-01`, lastDayOf(to))]).then(
       ([steps, row, salary, recurring, hints, days]) => {
         if (!current) return;
         if (steps.status !== "ok") {
@@ -60,7 +92,7 @@ export function Evaluations({
         setLoaded({
           steps: steps.data,
           row: row.data,
-          salary: salary.status === "ok" ? (salary.data.find((one) => one.year === year) ?? null) : null,
+          salary: salary.status === "ok" ? salary.data : null,
           recurring: recurring.status === "ok" ? recurring.data : [],
           hints: hints.status === "ok" ? hints.data : [],
           days: days.status === "ok" ? days.data : null,
@@ -71,7 +103,7 @@ export function Evaluations({
     return () => {
       current = false;
     };
-  }, [year, page]);
+  }, [from, to, page]);
   // The balance over five years stands only at XL, so it is asked only there.
   const step = useViewStep();
   const oldest = loaded?.steps.years.at(-1)?.year ?? null;
@@ -88,9 +120,23 @@ export function Evaluations({
     };
   }, [step, oldest, loaded]);
 
-  const bar = years && years.length > 1 && (
+  // The fields first and the switch last, so the switch stays under the pointer while the fields beside it change, and
+  // the bar ends with it where the panels end (#106).
+  const monthChoices = options.map((one) => ({ value: one, label: monthName(one) }));
+  const bar = years && years.length > 0 && year !== null && (
     <BarActions>
-      <Segmented label="Jahr" value={String(year)} onChange={(value) => onYear(Number(value))} options={years.slice(0, 5).map((one) => ({ value: String(one), label: String(one) }))} />
+      {spanOn && span ? (
+        <>
+          <ChooseField label="Von" labelHidden className="w-44" value={span.from} options={monthChoices} onChange={(value) => choose(withFrom(span, value))} />
+          <span className="text-body text-fg-muted">bis</span>
+          <ChooseField label="Bis" labelHidden className="w-44" value={span.to} options={monthChoices} onChange={(value) => choose(withTo(span, value))} />
+        </>
+      ) : (
+        <ChooseField label="Jahr" labelHidden className="w-28" value={String(year)} options={years.map((one) => ({ value: String(one), label: String(one) }))} onChange={(value) => onYear(Number(value))} />
+      )}
+      <span className="ml-2 flex">
+        <Switch label="Zeitraum" checked={spanOn} onChange={turn} />
+      </span>
     </BarActions>
   );
   if (failed) {
@@ -110,14 +156,14 @@ export function Evaluations({
   }
   const hintBookings = (hint: HintRow) => onBookings({ bookings: hint.bookings, label: hint.subject });
   if (page === "spartipps") return <HintsPage onBookings={hintBookings} />;
-  if (page === "gehalt" && year !== null)
+  if (page === "gehalt" && months !== null)
     return (
       <>
         {bar}
-        <SalaryPage year={year} onOpenDocument={onOpenDocument} onBooking={onBooking} />
+        <SalaryPage months={months} onOpenDocument={onOpenDocument} onBooking={onBooking} />
       </>
     );
-  if (!loaded || year === null) {
+  if (!loaded || months === null) {
     return (
       <>
         {bar}
@@ -134,7 +180,7 @@ export function Evaluations({
       <Failure text={loaded.failure} />
       <Overview
         step={step}
-        data={{ ...loaded, year, history }}
+        data={{ ...loaded, months, history }}
         onBookings={onBookings}
         onBooking={onBooking}
         onRecurring={onRecurring}

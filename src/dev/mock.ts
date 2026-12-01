@@ -5,6 +5,48 @@
 
 type Args = Record<string, unknown> | undefined;
 
+/** The invented today of the evaluations (#86) and its month: what lies after it has no bookings yet. */
+const MOCK_TODAY = "2026-10-31";
+const MOCK_MONTH = MOCK_TODAY.slice(0, 7);
+
+/** An ISO day moved by days. */
+function mockDay(day: string, by: number): string {
+  return new Date(Date.parse(`${day}T00:00:00Z`) + by * 86400000).toISOString().slice(0, 10);
+}
+
+/** The months of `from` to `to` (#112) as the core takes them, a year by default, and the period before. */
+function mockPeriod(args: Args) {
+  const from = String(args?.from ?? "2026-01");
+  const to = String(args?.to ?? "2026-12");
+  const keys: string[] = [];
+  for (let at = Number(from.slice(0, 4)) * 12 + Number(from.slice(5, 7)) - 1; ; at += 1) {
+    const key = `${Math.floor(at / 12)}-${String((at % 12) + 1).padStart(2, "0")}`;
+    if (key > to) break;
+    keys.push(key);
+  }
+  const first = `${from}-01`;
+  const lastDay = new Date(Date.UTC(Number(to.slice(0, 4)), Number(to.slice(5, 7)), 0)).toISOString().slice(0, 10);
+  const back = (day: string) => {
+    const moved = new Date(Date.UTC(Number(day.slice(0, 4)), Number(day.slice(5, 7)) - 1 - keys.length, 1));
+    const end = new Date(Date.UTC(moved.getUTCFullYear(), moved.getUTCMonth() + 1, 0)).getUTCDate();
+    return `${moved.toISOString().slice(0, 8)}${String(Math.min(Number(day.slice(8, 10)), end)).padStart(2, "0")}`;
+  };
+  return { keys, first, lastDay, beforeFirst: back(first), beforeEnd: (end: string) => (end >= lastDay ? mockDay(first, -1) : back(end)) };
+}
+
+/** The weeks of a period, Monday to Sunday, cut at its ends. */
+function mockWeeks(first: string, last: string): [string, string][] {
+  const weeks: [string, string][] = [];
+  for (let from = first; from <= last; ) {
+    const weekday = (new Date(`${from}T00:00:00Z`).getUTCDay() + 6) % 7;
+    const sunday = mockDay(from, 6 - weekday);
+    const to = sunday < last ? sunday : last;
+    weeks.push([from, to]);
+    from = mockDay(to, 1);
+  }
+  return weeks;
+}
+
 const page = (title: string, lines: string[]) =>
   `data:image/svg+xml;utf8,${encodeURIComponent(
     `<svg xmlns="http://www.w3.org/2000/svg" width="595" height="842" viewBox="0 0 595 842"><rect width="595" height="842" fill="#fff"/><text x="48" y="80" font-family="Segoe UI, sans-serif" font-size="22" font-weight="600">${title}</text>${lines
@@ -274,37 +316,41 @@ const answers: Record<string, (args: Args) => unknown> = {
   undo_move: () => null,
   balances_by_month: () => ({ accounts: [], total: ["2026-01-31", "2026-02-28", "2026-03-31", "2026-04-30", "2026-05-31", "2026-06-30", "2026-07-31", "2026-08-31", "2026-09-30", "2026-10-31"].map((day, at) => ({ day, cents: 412300 + at * 91000, text: `${(4123 + at * 910).toLocaleString("de-DE")},00 €`, byBank: false, differenceText: null })) }),
   evaluation_years: () => [2026, 2025, 2024, 2023, 2022],
-  // #86: the steps of a year, invented, January to October of a running 2026.
+  // #86, #112: the steps of a period of months, invented: a year or any months up to an invented today, the 31 October
+  // 2026; a month after it has no bookings yet. The same month of each year gives the same amounts.
   evaluation_steps: (args) => {
-    const year = Number(args?.year ?? 2026);
-    const last = year === 2026 ? 9 : 11;
+    const period = mockPeriod(args);
+    const { keys, first, lastDay } = period;
+    const last = keys.filter((key) => key <= MOCK_MONTH).length - 1;
     const names = ["Miete und Wohnen", "Lebensmittel", "Auto und Tanken", "Versicherungen", "Restaurant und Café"];
     const base = [78000, 33000, 18000, 10000, 9000, 6000];
-    const wave = (at: number, row: number) => (at > last ? 0 : Math.round(base[row]! * (1 + (((at * 7 + row * 3) % 9) - 4) / 14)));
-    const months = Array.from({ length: 12 }, (_, at) => base.map((_, row) => wave(at, row)));
-    const days = (from: Date, n: number) => new Date(from.getTime() + n * 86400000).toISOString().slice(0, 10);
-    const weeks = Array.from({ length: 53 }, (_, at) => {
-      const from = at === 0 ? `${year}-01-01` : days(new Date(Date.UTC(year, 0, 5)), (at - 1) * 7);
-      const to = at === 52 ? `${year}-12-31` : days(new Date(Date.UTC(year, 0, 4)), at * 7);
-      const month = Math.min(11, Number(from.slice(5, 7)) - 1);
+    const ofYear = (at: number) => Number(keys[at]?.slice(5, 7) ?? 1) - 1;
+    const wave = (at: number, row: number) => (at > last ? 0 : Math.round(base[row]! * (1 + (((ofYear(at) * 7 + row * 3) % 9) - 4) / 14)));
+    const months = keys.map((_, at) => base.map((_, row) => wave(at, row)));
+    const weeks = mockWeeks(first, lastDay).map(([from, to], at) => {
+      const month = keys.indexOf(from.slice(0, 7));
       return { from, to, parts: base.map((_, row) => (month > last ? 0 : Math.round(wave(month, row) / 4.3 + ((at * 13 + row * 5) % 7) * 300 - (row === 0 ? (at % 4 === 0 ? -50000 : 19000) : 0)))).map((cents) => Math.max(0, cents)), income: month > last ? 0 : at % 4 === 3 ? 259440 : 0 };
     });
-    const grid = [...names, "Freizeit", "Gesundheit", null].map((name, row) => ({ id: name ? row + 1 : null, name, months: Array.from({ length: 12 }, (_, at) => (row < 5 ? wave(at, row) : at > last ? 0 : 1500 + ((at * 11 + row * 7) % 9) * 900)), before: (row < 5 ? base[row]! : 9000) * (last + 1) * (row % 2 ? 0.92 : 1.07) }));
+    const grid = [...names, "Freizeit", "Gesundheit", null].map((name, row) => ({ id: name ? row + 1 : null, name, months: keys.map((_, at) => (row < 5 ? wave(at, row) : at > last ? 0 : 1500 + ((ofYear(at) * 11 + row * 7) % 9) * 900)), before: (row < 5 ? base[row]! : 9000) * (last + 1) * (row % 2 ? 0.92 : 1.07) }));
     const total = (rows: number[]) => rows.reduce((a, b) => a + b, 0);
     const spent = grid.map((row) => total(row.months));
-    const income = 259440 * (last + 1) + 19460;
+    const income = 259440 * (last + 1) + (keys.slice(0, last + 1).includes(`${first.slice(0, 4)}-05`) ? 19460 : 0);
     const fig = (now: number, before: number) => ({ now: Math.round(now), before: Math.round(before), text: `${(now / 100).toFixed(2).replace(".", ",")} €` });
     const start = 412300;
     const end = start + income - total(spent) - 50000;
+    const to = lastDay < MOCK_TODAY ? lastDay : MOCK_TODAY;
+    const year = Number(lastDay.slice(0, 4));
     return {
+      first,
+      last: lastDay,
       groups: [...names.map((name, at) => ({ id: at + 1, name, rest: false })), { id: null, name: "Übrige", rest: true }],
       months,
-      monthIncome: Array.from({ length: 12 }, (_, at) => (at > last ? 0 : 259440 + (at === 4 ? 19460 : 0))),
+      monthIncome: keys.map((key, at) => (at > last ? 0 : 259440 + (key.endsWith("-05") ? 19460 : 0))),
       weeks,
       grid,
-      bridge: { startDay: `${year - 1}-12-31`, start, steps: [{ name: "Einnahmen", cents: income, kind: "income", category: null }, ...grid.map((row, at) => ({ name: row.name ?? "Ohne Kategorie", cents: -spent[at]!, kind: "spending", category: row.id })), { name: "Umbuchungen", cents: -50000, kind: "moves", category: null }], endDay: year === 2026 ? "2026-10-31" : `${year}-12-31`, end },
-      figures: { to: year === 2026 ? "2026-10-31" : `${year}-12-31`, beforeTo: year === 2026 ? "2025-10-31" : `${year - 1}-12-31`, income: fig(income, income * 0.93), spending: fig(total(spent), total(spent) * 0.97), left: fig(income - total(spent), (income - total(spent)) * 0.85), balance: fig(end, end * 0.8), fixed: fig(98000 * (last + 1), 95000 * (last + 1)), withoutDocument: fig(41260, 52800) },
-      years: Array.from({ length: 5 }, (_, at) => ({ year: year - at, income: income - at * 120000, spending: total(spent) - at * 90000, months: months.map((month) => month.map((cents) => Math.round(cents * (1 - at * 0.05)))), categories: [...spent.map((cents) => Math.round(cents * (1 - at * 0.06))), 0] })),
+      bridge: { startDay: mockDay(first, -1), start, steps: [{ name: "Einnahmen", cents: income, kind: "income", category: null }, ...grid.map((row, at) => ({ name: row.name ?? "Ohne Kategorie", cents: -spent[at]!, kind: "spending", category: row.id })), { name: "Umbuchungen", cents: -50000, kind: "moves", category: null }], endDay: to, end },
+      figures: { to, beforeFrom: period.beforeFirst, beforeTo: period.beforeEnd(to), income: fig(income, income * 0.93), spending: fig(total(spent), total(spent) * 0.97), left: fig(income - total(spent), (income - total(spent)) * 0.85), balance: fig(end, end * 0.8), fixed: fig(98000 * (last + 1), 95000 * (last + 1)), withoutDocument: fig(41260, 52800) },
+      years: Array.from({ length: 5 }, (_, at) => ({ year: year - at, income: income - at * 120000, spending: total(spent) - at * 90000, months: Array.from({ length: 12 }, (_, month) => base.map((cents, row) => Math.round(cents * (1 + (((month * 7 + row * 3) % 9) - 4) / 14) * (1 - at * 0.05)))), categories: [...spent.map((cents) => Math.round(cents * (1 - at * 0.06))), 0] })),
     };
   },
   // #89: the days around an invented today, the 31 October 2026: booked back, expected ahead from the recurring runs.
@@ -395,20 +441,30 @@ const answers: Record<string, (args: Args) => unknown> = {
     }
     return { accounts: [{ id: 1, name: "Girokonto", days: giro }, { id: 2, name: "Tagesgeld", days: savings }], total };
   },
-  evaluation_year: (args) => {
-    const year = Number(args?.year ?? 2026);
+  evaluation_period: (args) => {
+    const { keys, first, lastDay } = mockPeriod(args);
     const sum = (cents: number, count = 1) => ({ cents, text: `${(cents / 100).toFixed(2)} €`, count });
-    const income = Array.from({ length: 12 }, (_, at) => (year === 2026 && at > 9 ? sum(0, 0) : sum(259440 + (at === 4 ? 19460 : 0))));
-    const spending = Array.from({ length: 12 }, (_, at) => (year === 2026 && at > 9 ? sum(0, 0) : sum([182310, 141220, 168900, 152040, 201330, 139870, 233110, 147650, 158220, 149990, 151000, 210000][at] ?? 0)));
+    const ofYear = (key: string) => Number(key.slice(5, 7)) - 1;
+    const income = keys.map((key) => (key > MOCK_MONTH ? sum(0, 0) : sum(259440 + (ofYear(key) === 4 ? 19460 : 0))));
+    const spending = keys.map((key) => (key > MOCK_MONTH ? sum(0, 0) : sum([182310, 141220, 168900, 152040, 201330, 139870, 233110, 147650, 158220, 149990, 151000, 210000][ofYear(key)] ?? 0)));
     const total = (rows: { cents: number; count: number }[]) => sum(rows.reduce((s, r) => s + r.cents, 0), rows.reduce((s, r) => s + r.count, 0));
     const part = (id: number | null, name: string | null, cents: number) => ({ id, name, income: false, sum: sum(cents, 3) });
     return {
-      year, income, spending, incomeTotal: total(income), spendingTotal: total(spending), balance: sum(0), parties: [{ id: 12, name: "Wohnbau Musterstadt eG", income: false, sum: sum(780000, 10) }, { id: 2, name: "Beispiel Markt", income: false, sum: sum(341220, 40) }, { id: null, name: null, income: false, sum: sum(22950, 4) }, { id: 1, name: "Beispiel Software GmbH", income: true, sum: sum(2594400, 10) }], previousIncome: sum(0), previousSpending: sum(0),
+      first, last: lastDay, income, spending, incomeTotal: total(income), spendingTotal: total(spending), balance: sum(0), parties: [{ id: 12, name: "Wohnbau Musterstadt eG", income: false, sum: sum(780000, 10) }, { id: 2, name: "Beispiel Markt", income: false, sum: sum(341220, 40) }, { id: null, name: null, income: false, sum: sum(22950, 4) }, { id: 1, name: "Beispiel Software GmbH", income: true, sum: sum(2594400, 10) }], previousIncome: sum(0), previousSpending: sum(0),
       // The categories as the steps sum them, so "Wofür" and the grid agree as they do with the core.
-      categories: ((answers.evaluation_steps?.({ year }) ?? { grid: [] }) as { grid: { id: number | null; name: string | null; months: number[] }[] }).grid.map((row) => part(row.id, row.name, row.months.reduce((a, b) => a + b, 0))),
+      categories: ((answers.evaluation_steps?.(args) ?? { grid: [] }) as { grid: { id: number | null; name: string | null; months: number[] }[] }).grid.map((row) => part(row.id, row.name, row.months.reduce((a, b) => a + b, 0))),
     };
   },
-  salary_years: () => [{ year: 2026, missing: 1, totals: [{ field: "brutto", label: "Brutto", cents: 3690000, text: "36.900,00 €" }, { field: "lohnsteuer", label: "Lohnsteuer", cents: 551097, text: "5.510,97 €" }, { field: "netto", label: "Netto", cents: 2334960, text: "23.349,60 €" }], months: Array.from({ length: 10 }, (_, at) => ({ month: `2026-${String(at + 1).padStart(2, "0")}`, missing: at === 2, payslips: at === 2 ? [] : [5], bookings: at === 2 ? [] : [1], amounts: at === 2 ? [] : [{ field: "brutto", label: "Brutto", cents: 410000, text: "4.100,00 €" }, { field: "lohnsteuer", label: "Lohnsteuer", cents: 61233, text: "612,33 €" }, { field: "netto", label: "Netto", cents: 259440, text: "2.594,40 €" }], paidText: at === 2 ? null : at === 4 ? "2.544,40 €" : "2.594,40 €", differenceText: at === 4 ? "-50,00 €" : null })) }],
+  // The payslips of January to October 2026, March missing, within the asked months; null when none falls into them.
+  salary_period: (args) => {
+    const { keys } = mockPeriod(args);
+    const months = Array.from({ length: 10 }, (_, at) => ({ month: `2026-${String(at + 1).padStart(2, "0")}`, missing: at === 2, payslips: at === 2 ? [] : [5], bookings: at === 2 ? [] : [1], amounts: at === 2 ? [] : [{ field: "brutto", label: "Brutto", cents: 410000, text: "4.100,00 €" }, { field: "lohnsteuer", label: "Lohnsteuer", cents: 61233, text: "612,33 €" }, { field: "netto", label: "Netto", cents: 259440, text: "2.594,40 €" }], paidText: at === 2 ? null : at === 4 ? "2.544,40 €" : "2.594,40 €", differenceText: at === 4 ? "-50,00 €" : null })).filter((month) => keys.includes(month.month));
+    if (months.length === 0) return null;
+    const read = months.filter((month) => !month.missing).length;
+    const euro = (cents: number) => `${Math.floor(cents / 100).toLocaleString("de-DE")},${String(cents % 100).padStart(2, "0")} €`;
+    const amount = (field: string, label: string, cents: number) => ({ field, label, cents: cents * read, text: euro(cents * read) });
+    return { missing: months.length - read, totals: [amount("brutto", "Brutto", 410000), amount("lohnsteuer", "Lohnsteuer", 61233), amount("netto", "Netto", 259440)], months };
+  },
   list_recurring: () => [
     { party: 11, name: "Beispiel Musik", incoming: false, rhythm: "monatlich", since: "2025-04-05", last: "2026-03-05", next: "2026-04-05", count: 12, cents: -1199, text: "11,99 €", perYearCents: -14388, perYearText: "-143,88 €", change: "seit August 2025 2,00 € mehr", ended: false, category: "Abos und Medien", bookings: [21, 22], history: ["2025-04-05", "2025-05-05", "2025-06-05", "2025-07-05", "2025-08-05", "2025-09-05", "2025-10-05", "2025-11-05", "2025-12-05", "2026-01-05", "2026-02-05", "2026-03-05"].map((day, at) => ({ booking: 120 + at, day, cents: at < 4 ? -999 : -1199, text: at < 4 ? "9,99 €" : "11,99 €" })) },
     { party: 12, name: "Wohnbau Musterstadt eG", incoming: false, rhythm: "monatlich", since: "2024-01-03", last: "2026-03-03", next: "2026-04-03", count: 27, cents: -78000, text: "780,00 €", perYearCents: -936000, perYearText: "-9.360,00 €", change: null, ended: false, category: "Miete und Wohnen", bookings: [31], history: [{ booking: 4, day: "2026-03-03", cents: -78000, text: "780,00 €" }] },

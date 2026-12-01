@@ -93,8 +93,8 @@ export const commands = {
 	 */
 	moveToHandAccount: (booking: number, account: number, options?: InvokeOptions) => typedError<number, CommandError>(__TAURI_INVOKE("move_to_hand_account", { booking, account }, options)),
 	evaluationYears: (options?: InvokeOptions) => typedError<number[], CommandError>(__TAURI_INVOKE("evaluation_years", undefined, options)),
-	evaluationYear: (year: number, options?: InvokeOptions) => typedError<YearRow_Serialize, CommandError>(__TAURI_INVOKE("evaluation_year", { year }, options)),
-	evaluationSteps: (year: number, options?: InvokeOptions) => typedError<StepsRow_Serialize, CommandError>(__TAURI_INVOKE("evaluation_steps", { year }, options)),
+	evaluationPeriod: (from: string, to: string, options?: InvokeOptions) => typedError<PeriodRow_Serialize, CommandError>(__TAURI_INVOKE("evaluation_period", { from, to }, options)),
+	evaluationSteps: (from: string, to: string, options?: InvokeOptions) => typedError<StepsRow_Serialize, CommandError>(__TAURI_INVOKE("evaluation_steps", { from, to }, options)),
 	/**  The days around today: `back` days as booked, `ahead` days as expected (#89). */
 	startDays: (back: number, ahead: number, options?: InvokeOptions) => typedError<StartDaysRow_Serialize, CommandError>(__TAURI_INVOKE("start_days", { back, ahead }, options)),
 	/**  The months of every account, the last `count` up to the running one (#91). */
@@ -111,8 +111,8 @@ export const commands = {
 	 *  day of its first payment, as `list_recurring` gave them.
 	 */
 	notRecurring: (party: number, incoming: boolean, rhythm: string, since: string, options?: InvokeOptions) => typedError<null, CommandError>(__TAURI_INVOKE("not_recurring", { party, incoming, rhythm, since }, options)),
-	/**  The years of the payslips, newest first. */
-	salaryYears: (options?: InvokeOptions) => typedError<SalaryYearRow_Serialize[], CommandError>(__TAURI_INVOKE("salary_years", undefined, options)),
+	/**  The months of the payslips within the months `from` to `to` (`YYYY-MM`), null when none falls into them. */
+	salaryPeriod: (from: string, to: string, options?: InvokeOptions) => typedError<SalaryPeriodRow_Serialize | null, CommandError>(__TAURI_INVOKE("salary_period", { from, to }, options)),
 	/**  Each account and the sum of all at the end of each month. */
 	balancesByMonth: (options?: InvokeOptions) => typedError<BalancesRow_Serialize, CommandError>(__TAURI_INVOKE("balances_by_month", undefined, options)),
 	/**  The savings hints the owner did not dismiss. */
@@ -1296,7 +1296,7 @@ export type FieldChoice = {
 	name: string,
 };
 
-/**  A key figure now and in the same period of the year before. */
+/**  A key figure now and in the period before, to the same day. */
 export type FigureRow = {
 	now: number,
 	before: number,
@@ -1305,6 +1305,8 @@ export type FigureRow = {
 
 export type FiguresRow = {
 	to: string,
+	/**  Where the period before begins and ends. */
+	beforeFrom: string,
 	beforeTo: string,
 	income: FigureRow,
 	spending: FigureRow,
@@ -1370,7 +1372,7 @@ export type GridRowOut_Deserialize = {
 	id?: number | null,
 	name?: string | null,
 	months: number[],
-	/**  The spending of the category in the same period of the year before. */
+	/**  The spending of the category in the period before, to the same day. */
 	before: number,
 };
 
@@ -1379,7 +1381,7 @@ export type GridRowOut_Serialize = {
 	id: number | null,
 	name: string | null,
 	months: number[],
-	/**  The spending of the category in the same period of the year before. */
+	/**  The spending of the category in the period before, to the same day. */
 	before: number,
 };
 
@@ -1933,6 +1935,47 @@ export type PastRow = {
 	categories: number[],
 };
 
+/**  What a period brought, and the period before for comparison. */
+export type PeriodRow = PeriodRow_Serialize | PeriodRow_Deserialize;
+
+/**  What a period brought, and the period before for comparison. */
+export type PeriodRow_Deserialize = {
+	/**  The first and the last day of the period. */
+	first: string,
+	last: string,
+	/**  One per month of the period. */
+	income: SumRow[],
+	spending: SumRow[],
+	incomeTotal: SumRow,
+	spendingTotal: SumRow,
+	/**  Income minus spending. */
+	balance: SumRow,
+	categories: PartRow_Deserialize[],
+	parties: PartRow_Deserialize[],
+	/**  The period before: as many months, just before it. */
+	previousIncome: SumRow,
+	previousSpending: SumRow,
+};
+
+/**  What a period brought, and the period before for comparison. */
+export type PeriodRow_Serialize = {
+	/**  The first and the last day of the period. */
+	first: string,
+	last: string,
+	/**  One per month of the period. */
+	income: SumRow[],
+	spending: SumRow[],
+	incomeTotal: SumRow,
+	spendingTotal: SumRow,
+	/**  Income minus spending. */
+	balance: SumRow,
+	categories: PartRow_Serialize[],
+	parties: PartRow_Serialize[],
+	/**  The period before: as many months, just before it. */
+	previousIncome: SumRow,
+	previousSpending: SumRow,
+};
+
 /**  A placeholder with what it stands for. */
 export type Placeholder = {
 	name: string,
@@ -2153,17 +2196,18 @@ export type SalaryMonthRow_Serialize = {
 	differenceText: string | null,
 };
 
-export type SalaryYearRow = SalaryYearRow_Serialize | SalaryYearRow_Deserialize;
+/**  The months of the payslips within a period of "Auswertungen" (#112), oldest first, and their sums. */
+export type SalaryPeriodRow = SalaryPeriodRow_Serialize | SalaryPeriodRow_Deserialize;
 
-export type SalaryYearRow_Deserialize = {
-	year: number,
+/**  The months of the payslips within a period of "Auswertungen" (#112), oldest first, and their sums. */
+export type SalaryPeriodRow_Deserialize = {
 	months: SalaryMonthRow_Deserialize[],
 	totals: SalaryAmount[],
 	missing: number,
 };
 
-export type SalaryYearRow_Serialize = {
-	year: number,
+/**  The months of the payslips within a period of "Auswertungen" (#112), oldest first, and their sums. */
+export type SalaryPeriodRow_Serialize = {
 	months: SalaryMonthRow_Serialize[],
 	totals: SalaryAmount[],
 	missing: number,
@@ -2412,32 +2456,40 @@ export type StatementTable_Serialize = {
 	rows: TableRow_Serialize[],
 };
 
-/**  What the four steps of "Auswertungen" show beside the year (#86). */
+/**  What the four steps of "Auswertungen" show of a period (#86, #112). */
 export type StepsRow = StepsRow_Serialize | StepsRow_Deserialize;
 
-/**  What the four steps of "Auswertungen" show beside the year (#86). */
+/**  What the four steps of "Auswertungen" show of a period (#86, #112). */
 export type StepsRow_Deserialize = {
+	/**  The first and the last day of the period. */
+	first: string,
+	last: string,
 	groups: GroupRow_Deserialize[],
+	/**  Spending per group, one per month of the period. */
 	months: number[][],
 	monthIncome: number[],
 	weeks: WeekRow[],
 	grid: GridRowOut_Deserialize[],
 	bridge: BridgeRow_Deserialize,
 	figures: FiguresRow,
-	/**  The five last years with bookings up to this one, newest first. */
+	/**  The five last years with bookings up to the one the period ends in, newest first. */
 	years: PastRow[],
 };
 
-/**  What the four steps of "Auswertungen" show beside the year (#86). */
+/**  What the four steps of "Auswertungen" show of a period (#86, #112). */
 export type StepsRow_Serialize = {
+	/**  The first and the last day of the period. */
+	first: string,
+	last: string,
 	groups: GroupRow_Serialize[],
+	/**  Spending per group, one per month of the period. */
 	months: number[][],
 	monthIncome: number[],
 	weeks: WeekRow[],
 	grid: GridRowOut_Serialize[],
 	bridge: BridgeRow_Serialize,
 	figures: FiguresRow,
-	/**  The five last years with bookings up to this one, newest first. */
+	/**  The five last years with bookings up to the one the period ends in, newest first. */
 	years: PastRow[],
 };
 
@@ -2798,46 +2850,13 @@ export type TrashInfo = {
 	size: string,
 };
 
-/**  A week, Monday to Sunday, cut at the ends of the year. */
+/**  A week, Monday to Sunday, cut at the ends of the period. */
 export type WeekRow = {
 	/**  ISO days. */
 	from: string,
 	to: string,
 	parts: number[],
 	income: number,
-};
-
-/**  What a year brought, and the year before for comparison. */
-export type YearRow = YearRow_Serialize | YearRow_Deserialize;
-
-/**  What a year brought, and the year before for comparison. */
-export type YearRow_Deserialize = {
-	year: number,
-	income: SumRow[],
-	spending: SumRow[],
-	incomeTotal: SumRow,
-	spendingTotal: SumRow,
-	/**  Income minus spending. */
-	balance: SumRow,
-	categories: PartRow_Deserialize[],
-	parties: PartRow_Deserialize[],
-	previousIncome: SumRow,
-	previousSpending: SumRow,
-};
-
-/**  What a year brought, and the year before for comparison. */
-export type YearRow_Serialize = {
-	year: number,
-	income: SumRow[],
-	spending: SumRow[],
-	incomeTotal: SumRow,
-	spendingTotal: SumRow,
-	/**  Income minus spending. */
-	balance: SumRow,
-	categories: PartRow_Serialize[],
-	parties: PartRow_Serialize[],
-	previousIncome: SumRow,
-	previousSpending: SumRow,
 };
 
 /* Tauri Specta runtime */

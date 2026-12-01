@@ -1,43 +1,46 @@
 import { useEffect, useState } from "react";
-import { type HintRow, type SalaryYearRow_Serialize as SalaryYearRow, commands } from "../bindings";
+import { type HintRow, type SalaryPeriodRow_Serialize as SalaryPeriodRow, commands } from "../bindings";
 import { Button, Capsule, EmptyState, Failure, LoadingRows } from "../ui";
 import { salaryMonthLabel } from "./derive";
+import { type Months, periodWords } from "./period";
 
-// The pages under "Auswertungen" (#65): "Gehalt" with every amount of the payslips per month, and "Spartipps" with
-// every hint. Both say what the core found, the window derives only the columns and the labels.
+// The pages under "Auswertungen" (#65): "Gehalt" with every amount of the payslips per month of the chosen year or
+// months (#112), and "Spartipps" with every hint, which hangs on no period. Both say what the core found, the window derives only the columns and the labels.
 
 /** "keine Finanz- oder Anlageberatung", once where hints are shown (FA-42). */
 export const NO_ADVICE = "Keine Finanz- oder Anlageberatung";
 
-export function SalaryPage({ year, onOpenDocument, onBooking }: { year: number; onOpenDocument: (document: number) => void; onBooking: (booking: number) => void }) {
-  const [row, setRow] = useState<SalaryYearRow | null | undefined>(undefined);
+export function SalaryPage({ months, onOpenDocument, onBooking }: { months: Months; onOpenDocument: (document: number) => void; onBooking: (booking: number) => void }) {
+  const [row, setRow] = useState<SalaryPeriodRow | null | undefined>(undefined);
   const [failed, setFailed] = useState<string | null>(null);
+  const { from, to } = months;
+  const words = periodWords(months);
   useEffect(() => {
     let current = true;
     setRow(undefined);
-    void commands.salaryYears().then((result) => {
+    void commands.salaryPeriod(from, to).then((result) => {
       if (!current) return;
-      if (result.status === "ok") setRow(result.data.find((one) => one.year === year) ?? null);
+      if (result.status === "ok") setRow(result.data);
       else setFailed(result.error.message);
     });
     return () => {
       current = false;
     };
-  }, [year]);
+  }, [from, to]);
   if (failed) return <Page><Failure text={failed} /></Page>;
   if (row === undefined) return <Page><LoadingRows loading rows={6} /></Page>;
   if (row === null)
     return (
       <div className="flex flex-1 items-center justify-center">
-        <EmptyState icon="document" title={`Keine Lohnabrechnung in ${year}`} hint="Das Gehalt entsteht aus den Lohnabrechnungen." />
+        <EmptyState icon="document" title={`Keine Lohnabrechnung ${words.within}`} hint="Das Gehalt entsteht aus den Lohnabrechnungen." />
       </div>
     );
-  // The amounts the payslips of the year print, in the core's order: a field none prints has no column.
+  // The amounts the payslips of the period print, in the core's order: a field none prints has no column.
   const columns = row.totals;
   const grid = { gridTemplateColumns: `7rem repeat(${columns.length}, minmax(6.5rem, 1fr)) minmax(9rem, 1.2fr)` };
   return (
     <Page>
-      <section aria-label={`Gehalt ${year}`} className="overflow-x-auto rounded-panel bg-surface shadow-panel">
+      <section aria-label={`Gehalt ${words.title}`} className="overflow-x-auto rounded-panel bg-surface shadow-panel">
         <div className="min-w-max">
           <div role="row" style={grid} className="grid items-center gap-3 border-b border-line px-4 py-2 text-small font-medium text-fg-muted">
             <span>Monat</span>
@@ -83,7 +86,7 @@ export function SalaryPage({ year, onOpenDocument, onBooking }: { year: number; 
             );
           })}
           <div role="row" style={grid} className="grid min-h-10 items-center gap-3 border-t border-line-strong px-4 py-1 font-semibold tabular-nums">
-            <span>{year}</span>
+            <span className="truncate" title={words.title}>{words.now}</span>
             {columns.map((column) => (
               <span key={column.field} className="text-right">
                 {column.text}

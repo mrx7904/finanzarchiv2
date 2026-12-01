@@ -262,10 +262,191 @@ fn a_change_compares_the_same_period_of_the_year_before() {
 
 #[test]
 fn the_days_of_a_period_end_at_its_last_day() {
-    assert_eq!(period_end(2026, date(2026, 5, 3)), date(2026, 5, 3));
-    assert_eq!(period_end(2025, date(2026, 5, 3)), date(2025, 12, 31));
-    assert_eq!(period_end(2027, date(2026, 5, 3)), date(2027, 12, 31));
-    assert_eq!(year_before(date(2028, 2, 29)), date(2027, 2, 28));
-    assert_eq!(weeks_of(2026).len(), 53);
-    assert_eq!(weeks_of(2026)[0], (date(2026, 1, 1), date(2026, 1, 4)));
+    let year = |year| Period::year(year).unwrap();
+    assert_eq!(year(2026).end(date(2026, 5, 3)), date(2026, 5, 3));
+    assert_eq!(year(2025).end(date(2026, 5, 3)), date(2025, 12, 31));
+    assert_eq!(year(2027).end(date(2026, 5, 3)), date(2027, 12, 31));
+    // A year compares with the year before, a running one to the same day, the 29 February as the 28th.
+    assert_eq!(year(2028).before(), year(2027));
+    assert_eq!(year(2028).before_end(date(2028, 2, 29)), date(2027, 2, 28));
+    assert_eq!(
+        year(2028).before_end(date(2028, 12, 31)),
+        date(2027, 12, 31)
+    );
+    assert_eq!(weeks_of(year(2026)).len(), 53);
+    assert_eq!(
+        weeks_of(year(2026))[0],
+        (date(2026, 1, 1), date(2026, 1, 4))
+    );
+}
+
+#[test]
+fn a_period_of_months_compares_with_as_many_months_just_before() {
+    let span = Period::of_months("2025-11", "2026-02").unwrap();
+    assert_eq!(
+        (span.first, span.last),
+        (date(2025, 11, 1), date(2026, 2, 28))
+    );
+    assert_eq!(span.months(), 4);
+    assert_eq!(span.month_of(date(2026, 1, 31)), Some(2));
+    assert_eq!(span.month_of(date(2026, 3, 1)), None);
+    assert_eq!(span.whole_year(), None);
+    assert_eq!(
+        span.before(),
+        Period::of_months("2025-07", "2025-10").unwrap()
+    );
+    // The last day of the period ends the period before at its last day, a running one the same day before.
+    assert_eq!(span.before_end(date(2026, 2, 28)), date(2025, 10, 31));
+    assert_eq!(span.before_end(date(2026, 1, 31)), date(2025, 9, 30));
+    let one = Period::of_months("2026-03", "2026-03").unwrap();
+    assert_eq!(
+        one.before(),
+        Period::of_months("2026-02", "2026-02").unwrap()
+    );
+    assert_eq!(Period::year(2026).unwrap().whole_year(), Some(2026));
+    assert_eq!(Period::of_months("2026-03", "2026-02"), None);
+    assert_eq!(Period::of_months("2026-13", "2026-12"), None);
+    assert_eq!(Period::of_months("2026-1", "2026-12"), None);
+}
+
+#[test]
+fn a_period_across_the_end_of_a_year_sums_its_months_weeks_and_bridge() {
+    let dir = tempfile::tempdir().unwrap();
+    let ready = ready(dir.path());
+    let conn = ready.connection();
+    let out = category(conn, "Testkategorie Essen", "out");
+    let salary = category(conn, "Testkategorie Gehalt", "in");
+    let rows = [
+        // The period before: August to October 2025.
+        (date(2025, 8, 4), -4_000, Some(out)),
+        (date(2025, 10, 31), -6_000, Some(out)),
+        // The period: November 2025 to January 2026.
+        (date(2025, 11, 3), -1_000, Some(out)),
+        (date(2025, 12, 28), 250_000, Some(salary)),
+        (date(2025, 12, 31), -2_000, None),
+        (date(2026, 1, 1), -3_000, Some(out)),
+        (date(2026, 1, 31), -500, Some(out)),
+        // After it.
+        (date(2026, 2, 1), -9_000, Some(out)),
+    ];
+    account_with_statement(conn, date(2025, 7, 31), date(2026, 2, 28), 10_000, &rows);
+    let span = Period::of_months("2025-11", "2026-01").unwrap();
+    let steps = of_period(conn, span, date(2026, 6, 1)).unwrap();
+    let totals = super::super::period(conn, span).unwrap();
+
+    assert_eq!(steps.months.len(), 3);
+    assert_eq!(
+        steps
+            .months
+            .iter()
+            .map(|month| month.iter().sum::<i64>())
+            .collect::<Vec<_>>(),
+        vec![1_000, 2_000, 3_500]
+    );
+    assert_eq!(
+        totals
+            .spending
+            .iter()
+            .map(|month| month.cents)
+            .collect::<Vec<_>>(),
+        vec![1_000, 2_000, 3_500]
+    );
+    assert_eq!(steps.month_income, vec![0, 250_000, 0]);
+    // The weeks run from the first to the last day of the period, across the new year, and sum to its spending.
+    assert_eq!(steps.weeks.first().unwrap().from, date(2025, 11, 1));
+    assert_eq!(steps.weeks.last().unwrap().to, date(2026, 1, 31));
+    assert!(
+        steps
+            .weeks
+            .iter()
+            .any(|week| week.from <= date(2025, 12, 31) && week.to >= date(2026, 1, 1)),
+        "a week from Monday to Sunday crosses the new year"
+    );
+    assert_eq!(
+        steps
+            .weeks
+            .iter()
+            .flat_map(|week| week.parts.iter())
+            .sum::<i64>(),
+        6_500
+    );
+    // The bridge starts at the end of the day before and reaches the balance at the last day.
+    let bridge = &steps.bridge;
+    assert_eq!(
+        (bridge.start_day, bridge.start),
+        (date(2025, 10, 31), 10_000 - 10_000)
+    );
+    assert_eq!(
+        (bridge.end_day, bridge.end),
+        (date(2026, 1, 31), 250_000 - 6_500)
+    );
+    assert_eq!(bridge.difference, 0);
+    // The key figures compare with August to October 2025.
+    let figures = &steps.figures;
+    assert_eq!(
+        (figures.before_from, figures.before_to),
+        (date(2025, 8, 1), date(2025, 10, 31))
+    );
+    assert_eq!(
+        figures.spending,
+        Figure {
+            now: 6_500,
+            before: 10_000
+        }
+    );
+    assert_eq!(steps.grid[0].before, 10_000);
+}
+
+#[test]
+fn a_period_of_one_month_is_that_month_against_the_month_before() {
+    let dir = tempfile::tempdir().unwrap();
+    let ready = ready(dir.path());
+    let conn = ready.connection();
+    let out = category(conn, "Testkategorie Essen", "out");
+    let rows = [
+        (date(2026, 2, 27), -700, Some(out)),
+        (date(2026, 3, 1), -1_000, Some(out)),
+        (date(2026, 3, 10), -2_000, Some(out)),
+        (date(2026, 3, 20), -9_000, Some(out)),
+        (date(2026, 4, 1), -5_000, Some(out)),
+    ];
+    account_with_statement(conn, date(2026, 1, 31), date(2026, 4, 30), 50_000, &rows);
+    let span = Period::of_months("2026-03", "2026-03").unwrap();
+
+    // While March runs, to the 10th, against the 10 February.
+    let running = of_period(conn, span, date(2026, 3, 10)).unwrap();
+    assert_eq!(running.months, vec![vec![12_000]]);
+    assert_eq!(
+        (running.figures.to, running.figures.before_to),
+        (date(2026, 3, 10), date(2026, 2, 10))
+    );
+    assert_eq!(
+        running.figures.spending,
+        Figure {
+            now: 3_000,
+            before: 0
+        }
+    );
+    assert_eq!(running.figures.balance.now, 50_000 - 700 - 3_000);
+
+    // Once it is over, all of March against all of February.
+    let whole = of_period(conn, span, date(2026, 5, 1)).unwrap();
+    assert_eq!(
+        (whole.figures.to, whole.figures.before_to),
+        (date(2026, 3, 31), date(2026, 2, 28))
+    );
+    assert_eq!(
+        whole.figures.spending,
+        Figure {
+            now: 12_000,
+            before: 700
+        }
+    );
+    assert_eq!(whole.weeks.first().unwrap().from, date(2026, 3, 1));
+    assert_eq!(whole.weeks.last().unwrap().to, date(2026, 3, 31));
+    assert_eq!(whole.weeks.len(), 6);
+    assert_eq!(
+        (whole.bridge.start_day, whole.bridge.start),
+        (date(2026, 2, 28), 50_000 - 700)
+    );
 }

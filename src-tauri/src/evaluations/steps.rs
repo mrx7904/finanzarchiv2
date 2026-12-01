@@ -1,12 +1,15 @@
 //! What the four steps of "Auswertungen" show beside the year (#86, knowledge/decision-evaluations.md): spending by
 //! category per month and per week, category by month, the bridge from balance to balance and the key figures against
-//! the same period of the year before. The rules of what counts are those of `year`: a booking counts once, a move
+//! the period before. Since #112 all of it is of a period of whole months (`Period`), a year being its twelve months
+//! and the period before it the year before. The rules of what counts are those of `year`: a booking counts once, a move
 //! between own accounts counts in no income or spending and stands in the bridge as its own step.
 
 use std::collections::BTreeMap;
 
 use jiff::ToSpan;
 use jiff::civil::{Date, Weekday, date};
+
+use super::Period;
 use rusqlite::{Connection, params};
 
 use super::{Side, side_of};
@@ -86,7 +89,7 @@ pub struct Group {
     pub rest: bool,
 }
 
-/// A week of the year: Monday to Sunday, the first and the last cut at the ends of the year.
+/// A week of the period: Monday to Sunday, the first and the last cut at the ends of the period.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Week {
     pub from: Date,
@@ -96,17 +99,17 @@ pub struct Week {
     pub income: i64,
 }
 
-/// A category of spending with its twelve months, the one without a category with `id` None.
+/// A category of spending with the months of the period, the one without a category with `id` None.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct GridRow {
     pub id: Option<i64>,
     pub name: Option<String>,
-    pub months: [i64; 12],
-    /// The spending of the category in the same period of the year before.
+    pub months: Vec<i64>,
+    /// The spending of the category in the period before, to the same day.
     pub before: i64,
 }
 
-/// From the balance before the year to the balance at its last day.
+/// From the balance before the period to the balance at its last day.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Bridge {
     /// The end of the day before the first day.
@@ -122,7 +125,7 @@ pub struct Bridge {
     pub end: i64,
 }
 
-/// A key figure now and in the same period of the year before.
+/// A key figure now and in the period before, to the same day.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Figure {
     pub now: i64,
@@ -132,9 +135,10 @@ pub struct Figure {
 /// The key figures of the band.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Figures {
-    /// The last day of the period: the last day of the year, or today in a running one.
+    /// The last day of the period, or today in a running one.
     pub to: Date,
-    /// The same day a year before, where the period of the year before ends.
+    /// Where the period before begins and ends (`Period::before`, `Period::before_end`).
+    pub before_from: Date,
     pub before_to: Date,
     pub income: Figure,
     pub spending: Figure,
@@ -146,43 +150,23 @@ pub struct Figures {
     pub without_document: Figure,
 }
 
-/// Everything the steps show beside the year.
+/// Everything the steps show beside the key figures.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Steps {
+    pub period: Period,
     pub groups: Vec<Group>,
-    /// Spending per group, index 0 is January.
-    pub months: [Vec<i64>; 12],
-    pub month_income: [i64; 12],
+    /// Spending per group, one per month of the period.
+    pub months: Vec<Vec<i64>>,
+    pub month_income: Vec<i64>,
     pub weeks: Vec<Week>,
     pub grid: Vec<GridRow>,
     pub bridge: Bridge,
     pub figures: Figures,
 }
 
-/// The last day a period of the year reaches: the end of a past year, today in the running one.
-pub fn period_end(year: i16, today: Date) -> Date {
-    let last = date(year, 12, 31);
-    if today < date(year, 1, 1) {
-        last
-    } else {
-        last.min(today)
-    }
-}
-
-/// The same month and day a year before, the 29 February as the 28th.
-pub fn year_before(day: Date) -> Date {
-    let year = day.year() - 1;
-    Date::new(year, day.month(), day.day()).unwrap_or_else(|_| date(year, day.month(), 28))
-}
-
-fn index(day: Date) -> usize {
-    usize::try_from(day.month() - 1).unwrap_or(0).min(11)
-}
-
-/// The weeks of a year, Monday to Sunday, cut at its ends.
-pub fn weeks_of(year: i16) -> Vec<(Date, Date)> {
-    let first = date(year, 1, 1);
-    let last = date(year, 12, 31);
+/// The weeks of a period, Monday to Sunday, cut at its ends.
+pub fn weeks_of(period: Period) -> Vec<(Date, Date)> {
+    let (first, last) = (period.first, period.last);
     let mut weeks = Vec::new();
     let mut from = first;
     while from <= last {
@@ -206,28 +190,53 @@ fn total_on(total: &balances::Total, day: Date) -> i64 {
 
 /// What the steps of a year show. `today` ends a running year.
 pub fn of_year(conn: &Connection, year: i16, today: Date) -> rusqlite::Result<Steps> {
-    let first = date(year, 1, 1);
-    let last = date(year, 12, 31);
+    of_period(
+        conn,
+        Period {
+            first: date(year, 1, 1),
+            last: date(year, 12, 31),
+        },
+        today,
+    )
+}
+
+/// What the steps of a period show. `today` ends a running period.
+pub fn of_period(conn: &Connection, period: Period, today: Date) -> rusqlite::Result<Steps> {
+    let (first, last) = (period.first, period.last);
+    let count = period.months();
+    let index = |day: Date| {
+        period
+            .month_of(day)
+            .unwrap_or(0)
+            .min(count.saturating_sub(1))
+    };
     let booked = counted(conn, first, last)?;
 
     // The categories of spending, the largest first, the one without a category in the grid but never a group of its own.
-    let mut by_category: BTreeMap<Option<i64>, (Option<String>, [i64; 12])> = BTreeMap::new();
-    let mut month_income = [0; 12];
+    let mut by_category: BTreeMap<Option<i64>, (Option<String>, Vec<i64>)> = BTreeMap::new();
+    let mut month_income = vec![0; count];
     for one in &booked {
         match one.side {
-            Side::Income => month_income[index(one.day)] += one.amount,
+            Side::Income => {
+                if let Some(month) = month_income.get_mut(index(one.day)) {
+                    *month += one.amount;
+                }
+            }
             Side::Spending => {
                 let entry = by_category
                     .entry(one.category)
-                    .or_insert_with(|| (one.category_name.clone(), [0; 12]));
-                entry.1[index(one.day)] += one.amount;
+                    .or_insert_with(|| (one.category_name.clone(), vec![0; count]));
+                if let Some(month) = entry.1.get_mut(index(one.day)) {
+                    *month += one.amount;
+                }
             }
         }
     }
-    let end_day = period_end(year, today);
-    let before_to = year_before(end_day);
+    let end_day = period.end(today);
+    let before_from = period.before().first;
+    let before_to = period.before_end(end_day);
     let mut before: BTreeMap<Option<i64>, i64> = BTreeMap::new();
-    for one in counted(conn, year_before(first), before_to)?
+    for one in counted(conn, before_from, before_to)?
         .iter()
         .filter(|one| one.side == Side::Spending)
     {
@@ -280,8 +289,8 @@ pub fn of_year(conn: &Connection, year: i16, today: Date) -> rusqlite::Result<St
             .unwrap_or(groups.len().saturating_sub(1))
     };
 
-    let mut months: [Vec<i64>; 12] = std::array::from_fn(|_| vec![0; groups.len()]);
-    let spans = weeks_of(year);
+    let mut months: Vec<Vec<i64>> = vec![vec![0; groups.len()]; count];
+    let spans = weeks_of(period);
     let mut weeks: Vec<Week> = spans
         .iter()
         .map(|(from, to)| Week {
@@ -303,7 +312,10 @@ pub fn of_year(conn: &Connection, year: i16, today: Date) -> rusqlite::Result<St
             }
             Side::Spending => {
                 let group = group_of(one.category);
-                if let Some(part) = months[index(one.day)].get_mut(group) {
+                if let Some(part) = months
+                    .get_mut(index(one.day))
+                    .and_then(|month| month.get_mut(group))
+                {
                     *part += one.amount;
                 }
                 if let Some(part) = weeks
@@ -345,9 +357,16 @@ pub fn of_year(conn: &Connection, year: i16, today: Date) -> rusqlite::Result<St
     // What the bookings cannot explain, such as a balance the bank printed beside the counted one, is a step of its own.
     let difference = end - (start + income - spent + moved);
 
-    let figures = figures(conn, &series, first, end_day, before_to, today)?;
+    let figures = figures(
+        conn,
+        &series,
+        (first, end_day),
+        (before_from, before_to),
+        today,
+    )?;
 
     Ok(Steps {
+        period,
         groups,
         months,
         month_income,
@@ -400,15 +419,14 @@ fn without_document(conn: &Connection, from: Date, to: Date) -> rusqlite::Result
     )
 }
 
+/// The key figures from `now.0` to `now.1`, against those from `before.0` to `before.1`.
 fn figures(
     conn: &Connection,
     series: &balances::Total,
-    first: Date,
-    to: Date,
-    before_to: Date,
+    (first, to): (Date, Date),
+    (before_first, before_to): (Date, Date),
     today: Date,
 ) -> rusqlite::Result<Figures> {
-    let before_first = year_before(first);
     let (income, spending) = sides(&counted(conn, first, to)?);
     let (income_before, spending_before) = sides(&counted(conn, before_first, before_to)?);
     let recurring: Vec<i64> = crate::recurring::found(conn, today)?
@@ -418,6 +436,7 @@ fn figures(
         .collect();
     Ok(Figures {
         to,
+        before_from: before_first,
         before_to,
         income: Figure {
             now: income,
@@ -482,14 +501,14 @@ pub struct Past {
     pub year: i16,
     pub income: i64,
     pub spending: i64,
-    /// Spending per group of the chosen year, index 0 is January.
+    /// Spending per group of the chosen period, index 0 is January.
     pub months: [Vec<i64>; 12],
-    /// Spending per category of the grid of the chosen year, in its order, and what no row of it holds last.
+    /// Spending per category of the grid of the chosen period, in its order, and what no row of it holds last.
     pub categories: Vec<i64>,
 }
 
-/// The last `count` years with bookings up to the chosen one, newest first, each grouped as the chosen year is, so a
-/// category keeps its gray across the years.
+/// The last `count` years with bookings up to the year the chosen period ends in, newest first, each grouped as the
+/// chosen period is, so a category keeps its gray across the years.
 pub fn history(
     conn: &Connection,
     chosen: &Steps,
@@ -514,7 +533,8 @@ pub fn history(
                 .iter()
                 .position(|group| !group.rest && group.id.is_some() && group.id == spent.category)
                 .unwrap_or(chosen.groups.len().saturating_sub(1));
-            if let Some(part) = months[index(spent.day)].get_mut(group) {
+            let month = usize::try_from(spent.day.month() - 1).unwrap_or(0).min(11);
+            if let Some(part) = months[month].get_mut(group) {
                 *part += spent.amount;
             }
             let row = chosen

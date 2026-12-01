@@ -2230,7 +2230,10 @@ fn measure_commands(database: &Path, files: Option<&Path>, count: usize, out: &P
     );
     times.insert(
         "evaluation_year",
-        time(&|| c::evaluations::year_row(&reader, year).is_ok()),
+        time(&|| {
+            finanzarchiv2_lib::evaluations::Period::year(year)
+                .is_some_and(|whole| c::evaluations::period_row(&reader, whole).is_ok())
+        }),
     );
     // The line of time of Start for 112 days (#89): under 100 ms on the owner's archive.
     times.insert(
@@ -2251,14 +2254,16 @@ fn measure_commands(database: &Path, files: Option<&Path>, count: usize, out: &P
     times.insert(
         "evaluation_steps",
         time(&|| {
-            c::evaluations::steps_row(
-                &reader,
-                year,
-                jiff::tz::Offset::UTC
-                    .to_datetime(jiff::Timestamp::now())
-                    .date(),
-            )
-            .is_ok()
+            finanzarchiv2_lib::evaluations::Period::year(year).is_some_and(|whole| {
+                c::evaluations::steps_row(
+                    &reader,
+                    whole,
+                    jiff::tz::Offset::UTC
+                        .to_datetime(jiff::Timestamp::now())
+                        .date(),
+                )
+                .is_ok()
+            })
         }),
     );
     times.insert(

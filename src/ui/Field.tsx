@@ -91,6 +91,7 @@ type SelectFieldProps = {
   error?: string;
   className?: string;
   disabled?: boolean;
+  labelHidden?: boolean;
 };
 
 /**

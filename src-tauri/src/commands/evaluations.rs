@@ -1,4 +1,5 @@
-//! The commands of the evaluations (#33): what a year brought, by month, category and party.
+//! The commands of the evaluations (#33): what a period brought, by month, category and party. Since #112 a command
+//! takes a period of whole months (`from` and `to` as `YYYY-MM`), a year being its twelve months.
 //! Amounts cross as whole cents (`i32`, a year of a household stays far below its limit) for the
 //! charts and as German text for reading, never as a float.
 
@@ -10,7 +11,14 @@ use tauri::State;
 
 use super::CommandError;
 use crate::archive::Opened;
-use crate::evaluations::{self, Part, Side, Sum};
+use crate::evaluations::{self, Part, Period, Side, Sum};
+
+/// The period of the months `from` to `to` (`YYYY-MM`), refused in German when it is none.
+pub fn period_of(from: &str, to: &str) -> Result<Period, CommandError> {
+    Period::of_months(from, to).ok_or_else(|| {
+        CommandError::refused("Dieser Zeitraum ist kein Zeitraum von Monaten.".into())
+    })
+}
 
 /// A sum as the window takes it.
 #[derive(Debug, Clone, Serialize, Type, PartialEq, Eq)]
@@ -51,11 +59,14 @@ fn part_row(part: Part) -> Result<PartRow, CommandError> {
     })
 }
 
-/// What a year brought, and the year before for comparison.
+/// What a period brought, and the period before for comparison.
 #[derive(Debug, Clone, Serialize, Type, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
-pub struct YearRow {
-    pub year: i32,
+pub struct PeriodRow {
+    /// The first and the last day of the period.
+    pub first: String,
+    pub last: String,
+    /// One per month of the period.
     pub income: Vec<SumRow>,
     pub spending: Vec<SumRow>,
     pub income_total: SumRow,
@@ -64,6 +75,7 @@ pub struct YearRow {
     pub balance: SumRow,
     pub categories: Vec<PartRow>,
     pub parties: Vec<PartRow>,
+    /// The period before: as many months, just before it.
     pub previous_income: SumRow,
     pub previous_spending: SumRow,
 }
@@ -79,13 +91,15 @@ pub fn evaluation_years(
     })
 }
 
-pub fn year_row(conn: &rusqlite::Connection, year: i32) -> Result<YearRow, CommandError> {
-    let this = evaluations::year(conn, year).map_err(|_| CommandError::internal())?;
-    let before = evaluations::year(conn, year - 1).map_err(|_| CommandError::internal())?;
+pub fn period_row(conn: &rusqlite::Connection, period: Period) -> Result<PeriodRow, CommandError> {
+    let this = evaluations::period(conn, period).map_err(|_| CommandError::internal())?;
+    let before =
+        evaluations::period(conn, period.before()).map_err(|_| CommandError::internal())?;
     let income_total = this.total(Side::Income);
     let spending_total = this.total(Side::Spending);
-    Ok(YearRow {
-        year,
+    Ok(PeriodRow {
+        first: period.first.to_string(),
+        last: period.last.to_string(),
         income: this
             .income
             .iter()
@@ -119,12 +133,14 @@ pub fn year_row(conn: &rusqlite::Connection, year: i32) -> Result<YearRow, Comma
 
 #[tauri::command(async)]
 #[specta::specta]
-pub fn evaluation_year(
+pub fn evaluation_period(
     archive: State<'_, Arc<Mutex<Opened>>>,
     reading: State<'_, super::Reading>,
-    year: i32,
-) -> Result<YearRow, CommandError> {
-    super::read(&reading, &archive, |conn| year_row(conn, year))
+    from: String,
+    to: String,
+) -> Result<PeriodRow, CommandError> {
+    let period = period_of(&from, &to)?;
+    super::read(&reading, &archive, |conn| period_row(conn, period))
 }
 
 /// Whole cents for a chart, refused above the limit of `i32` rather than cut.
@@ -147,7 +163,7 @@ pub struct GroupRow {
     pub rest: bool,
 }
 
-/// A week, Monday to Sunday, cut at the ends of the year.
+/// A week, Monday to Sunday, cut at the ends of the period.
 #[derive(Debug, Clone, Serialize, Type, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
 pub struct WeekRow {
@@ -165,7 +181,7 @@ pub struct GridRowOut {
     pub id: Option<u32>,
     pub name: Option<String>,
     pub months: Vec<i32>,
-    /// The spending of the category in the same period of the year before.
+    /// The spending of the category in the period before, to the same day.
     pub before: i32,
 }
 
@@ -190,7 +206,7 @@ pub struct BridgeRow {
     pub end: i32,
 }
 
-/// A key figure now and in the same period of the year before.
+/// A key figure now and in the period before, to the same day.
 #[derive(Debug, Clone, Serialize, Type, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
 pub struct FigureRow {
@@ -203,6 +219,8 @@ pub struct FigureRow {
 #[serde(rename_all = "camelCase")]
 pub struct FiguresRow {
     pub to: String,
+    /// Where the period before begins and ends.
+    pub before_from: String,
     pub before_to: String,
     pub income: FigureRow,
     pub spending: FigureRow,
@@ -224,18 +242,22 @@ pub struct PastRow {
     pub categories: Vec<i32>,
 }
 
-/// What the four steps of "Auswertungen" show beside the year (#86).
+/// What the four steps of "Auswertungen" show of a period (#86, #112).
 #[derive(Debug, Clone, Serialize, Type, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
 pub struct StepsRow {
+    /// The first and the last day of the period.
+    pub first: String,
+    pub last: String,
     pub groups: Vec<GroupRow>,
+    /// Spending per group, one per month of the period.
     pub months: Vec<Vec<i32>>,
     pub month_income: Vec<i32>,
     pub weeks: Vec<WeekRow>,
     pub grid: Vec<GridRowOut>,
     pub bridge: BridgeRow,
     pub figures: FiguresRow,
-    /// The five last years with bookings up to this one, newest first.
+    /// The five last years with bookings up to the one the period ends in, newest first.
     pub years: Vec<PastRow>,
 }
 
@@ -249,13 +271,13 @@ fn figure(value: evaluations::steps::Figure) -> Result<FigureRow, CommandError> 
 
 pub fn steps_row(
     conn: &rusqlite::Connection,
-    year: i32,
+    period: Period,
     today: jiff::civil::Date,
 ) -> Result<StepsRow, CommandError> {
     use evaluations::steps;
-    let year = i16::try_from(year).map_err(|_| CommandError::internal())?;
-    let shown = steps::of_year(conn, year, today).map_err(|_| CommandError::internal())?;
-    let past = steps::history(conn, &shown, year, 5).map_err(|_| CommandError::internal())?;
+    let shown = steps::of_period(conn, period, today).map_err(|_| CommandError::internal())?;
+    let past = steps::history(conn, &shown, period.last.year(), 5)
+        .map_err(|_| CommandError::internal())?;
     let list = |values: &[i64]| {
         values
             .iter()
@@ -295,6 +317,8 @@ pub fn steps_row(
     }
     let figures = &shown.figures;
     Ok(StepsRow {
+        first: period.first.to_string(),
+        last: period.last.to_string(),
         groups: shown
             .groups
             .iter()
@@ -345,6 +369,7 @@ pub fn steps_row(
         },
         figures: FiguresRow {
             to: figures.to.to_string(),
+            before_from: figures.before_from.to_string(),
             before_to: figures.before_to.to_string(),
             income: figure(figures.income)?,
             spending: figure(figures.spending)?,
@@ -377,10 +402,12 @@ pub fn steps_row(
 pub fn evaluation_steps(
     archive: State<'_, Arc<Mutex<Opened>>>,
     reading: State<'_, super::Reading>,
-    year: i32,
+    from: String,
+    to: String,
 ) -> Result<StepsRow, CommandError> {
+    let period = period_of(&from, &to)?;
     super::read(&reading, &archive, |conn| {
-        steps_row(conn, year, super::recurring::today())
+        steps_row(conn, period, super::recurring::today())
     })
 }
 

@@ -2,7 +2,8 @@
 //! once: one replaced by its CSV twin does not, a move between own accounts does not. A booking
 //! counts by its direction, except that money in with a category of spending is a refund and lowers
 //! that category, and money out with a category of income lowers that income, in the year the
-//! money moved (knowledge/decision-evaluations.md).
+//! money moved (knowledge/decision-evaluations.md). Since #112 every figure is of a period of whole
+//! months (`Period`), a year being its twelve months.
 
 use std::collections::BTreeMap;
 
@@ -10,7 +11,10 @@ use rusqlite::{Connection, params};
 
 use crate::money::Cents;
 
+pub mod period;
 pub mod steps;
+
+pub use period::Period;
 
 /// The bookings that count, with their effective category: their own, else their party's.
 const COUNTED: &str = "
@@ -20,7 +24,7 @@ const COUNTED: &str = "
     LEFT JOIN categories c ON c.id = coalesce(b.category_id, p.category_id)
     WHERE b.replaced_by IS NULL
       AND NOT EXISTS (SELECT 1 FROM booking_pairs m WHERE (m.out_booking = b.id OR m.in_booking = b.id) AND m.undone_at IS NULL)
-      AND substr(b.day, 1, 4) = ?1";
+      AND b.day >= ?1 AND b.day <= ?2";
 
 /// Whether a booking is income or spending, and by how much it moves that side.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -64,18 +68,20 @@ pub struct Part {
     pub sum: Sum,
 }
 
-/// What one year brought.
+/// What a period brought, by month, category and party.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Year {
-    pub year: i32,
-    /// Index 0 is January.
-    pub income: [Sum; 12],
-    pub spending: [Sum; 12],
+pub struct Totals {
+    /// One per month of the period, index 0 is its first month.
+    pub income: Vec<Sum>,
+    pub spending: Vec<Sum>,
     pub categories: Vec<Part>,
     pub parties: Vec<Part>,
 }
 
-impl Year {
+/// What a year brought: its twelve months, index 0 is January.
+pub type Year = Totals;
+
+impl Totals {
     pub fn total(&self, side: Side) -> Sum {
         let months = match side {
             Side::Income => &self.income,
@@ -110,36 +116,57 @@ fn sorted(map: BTreeMap<Key, Sum>) -> Vec<Part> {
     parts
 }
 
-/// What a year brought, by month, category and party.
+/// What a year brought, by month, category and party: the period of its twelve months.
 pub fn year(conn: &Connection, year: i32) -> rusqlite::Result<Year> {
-    let mut income = [Sum::default(); 12];
-    let mut spending = [Sum::default(); 12];
+    match Period::year(year) {
+        Some(whole) => period(conn, whole),
+        None => Ok(Totals {
+            income: vec![Sum::default(); 12],
+            spending: vec![Sum::default(); 12],
+            categories: Vec::new(),
+            parties: Vec::new(),
+        }),
+    }
+}
+
+/// What a period brought, by month, category and party.
+pub fn period(conn: &Connection, period: Period) -> rusqlite::Result<Totals> {
+    let mut income = vec![Sum::default(); period.months()];
+    let mut spending = vec![Sum::default(); period.months()];
     let mut categories: BTreeMap<Key, Sum> = BTreeMap::new();
     let mut parties: BTreeMap<Key, Sum> = BTreeMap::new();
     let mut statement = conn.prepare(COUNTED)?;
-    let rows = statement.query_map(params![format!("{year:04}")], |row| {
-        Ok((
-            row.get::<_, String>(1)?,
-            row.get::<_, i64>(2)?,
-            row.get::<_, Option<i64>>(3)?,
-            row.get::<_, Option<String>>(4)?,
-            row.get::<_, Option<String>>(5)?,
-            row.get::<_, Option<i64>>(6)?,
-            row.get::<_, Option<String>>(7)?,
-        ))
-    })?;
+    let rows = statement.query_map(
+        params![period.first.to_string(), period.last.to_string()],
+        |row| {
+            Ok((
+                row.get::<_, String>(1)?,
+                row.get::<_, i64>(2)?,
+                row.get::<_, Option<i64>>(3)?,
+                row.get::<_, Option<String>>(4)?,
+                row.get::<_, Option<String>>(5)?,
+                row.get::<_, Option<i64>>(6)?,
+                row.get::<_, Option<String>>(7)?,
+            ))
+        },
+    )?;
     for row in rows {
         let (day, cents, category, direction, category_name, party, party_name) = row?;
-        let month: usize = day
-            .get(5..7)
-            .and_then(|month| month.parse().ok())
-            .unwrap_or(1);
-        let index = month.clamp(1, 12) - 1;
+        let Some(index) = day
+            .parse::<jiff::civil::Date>()
+            .ok()
+            .and_then(|day| period.month_of(day))
+        else {
+            continue;
+        };
         let (side, amount) = side_of(cents, direction.as_deref());
         let income_side = side == Side::Income;
-        match side {
-            Side::Income => income[index].add(amount),
-            Side::Spending => spending[index].add(amount),
+        let month = match side {
+            Side::Income => income.get_mut(index),
+            Side::Spending => spending.get_mut(index),
+        };
+        if let Some(month) = month {
+            month.add(amount);
         }
         categories
             .entry((category, category_name, income_side))
@@ -150,8 +177,7 @@ pub fn year(conn: &Connection, year: i32) -> rusqlite::Result<Year> {
             .or_default()
             .add(amount);
     }
-    Ok(Year {
-        year,
+    Ok(Totals {
         income,
         spending,
         categories: sorted(categories),

@@ -1,5 +1,6 @@
-//! The command of the salary (#35): the years of the payslips, each month with its amounts or
-//! "fehlt", and the Netto against what the booking brought. Cents as `i32` and as German text.
+//! The command of the salary (#35): the months of the payslips within a period (#112), each with
+//! its amounts or "fehlt", and the Netto against what the booking brought. Cents as `i32` and as
+//! German text.
 
 use std::sync::{Arc, Mutex};
 
@@ -38,10 +39,10 @@ pub struct SalaryMonthRow {
     pub difference_text: Option<String>,
 }
 
+/// The months of the payslips within a period of "Auswertungen" (#112), oldest first, and their sums.
 #[derive(Debug, Clone, Serialize, Type, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
-pub struct SalaryYearRow {
-    pub year: i32,
+pub struct SalaryPeriodRow {
     pub months: Vec<SalaryMonthRow>,
     pub totals: Vec<SalaryAmount>,
     pub missing: u32,
@@ -86,30 +87,32 @@ fn month_row(month: &Month) -> Result<SalaryMonthRow, CommandError> {
     })
 }
 
-/// The years of the payslips, newest first.
+/// The months of the payslips within the months `from` to `to` (`YYYY-MM`), null when none falls into them.
 #[tauri::command(async)]
 #[specta::specta]
-pub fn salary_years(
+pub fn salary_period(
     archive: State<'_, Arc<Mutex<Opened>>>,
-) -> Result<Vec<SalaryYearRow>, CommandError> {
-    let opened = crate::archive::lock(&archive);
-    let Opened::Ready(ready) = &*opened else {
-        return Err(CommandError::archive_not_ready());
+    reading: State<'_, super::Reading>,
+    from: String,
+    to: String,
+) -> Result<Option<SalaryPeriodRow>, CommandError> {
+    let period = super::evaluations::period_of(&from, &to)?;
+    super::read(&reading, &archive, |conn| period_row(conn, period))
+}
+
+pub fn period_row(
+    conn: &rusqlite::Connection,
+    period: crate::evaluations::Period,
+) -> Result<Option<SalaryPeriodRow>, CommandError> {
+    let Some(salary::Span { months, totals }) =
+        salary::of_period(conn, period).map_err(|_| CommandError::internal())?
+    else {
+        return Ok(None);
     };
-    salary::years(ready.connection())
-        .map_err(|_| CommandError::internal())?
-        .iter()
-        .map(|year| {
-            Ok(SalaryYearRow {
-                year: year.year,
-                months: year
-                    .months
-                    .iter()
-                    .map(month_row)
-                    .collect::<Result<_, _>>()?,
-                totals: amounts(&year.totals)?,
-                missing: u32::try_from(year.missing()).map_err(|_| CommandError::internal())?,
-            })
-        })
-        .collect()
+    Ok(Some(SalaryPeriodRow {
+        missing: u32::try_from(months.iter().filter(|month| month.missing()).count())
+            .map_err(|_| CommandError::internal())?,
+        months: months.iter().map(month_row).collect::<Result<_, _>>()?,
+        totals: amounts(&totals)?,
+    }))
 }

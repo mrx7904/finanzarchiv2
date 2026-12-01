@@ -141,6 +141,24 @@ pub fn months(conn: &Connection) -> rusqlite::Result<Vec<Month>> {
     Ok(all)
 }
 
+/// The months of the range within a period, and their sums.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Span {
+    pub months: Vec<Month>,
+    pub totals: BTreeMap<&'static str, i64>,
+}
+
+/// The amounts of some months summed by field.
+fn totals(months: &[Month]) -> BTreeMap<&'static str, i64> {
+    let mut totals: BTreeMap<&'static str, i64> = BTreeMap::new();
+    for month in months {
+        for (field, cents) in &month.amounts {
+            *totals.entry(field).or_default() += cents;
+        }
+    }
+    totals
+}
+
 /// The years of the range, newest first, each with its months and sums.
 pub fn years(conn: &Connection) -> rusqlite::Result<Vec<Year>> {
     let mut years: BTreeMap<i32, Vec<Month>> = BTreeMap::new();
@@ -150,20 +168,38 @@ pub fn years(conn: &Connection) -> rusqlite::Result<Vec<Year>> {
     Ok(years
         .into_iter()
         .rev()
-        .map(|(year, months)| {
-            let mut totals: BTreeMap<&'static str, i64> = BTreeMap::new();
-            for month in &months {
-                for (field, cents) in &month.amounts {
-                    *totals.entry(field).or_default() += cents;
-                }
-            }
-            Year {
-                year,
-                months,
-                totals,
-            }
+        .map(|(year, months)| Year {
+            year,
+            totals: totals(&months),
+            months,
         })
         .collect())
+}
+
+/// The months of the range within a period of "Auswertungen" (#112), oldest first, and their sums; None when the
+/// period holds no month of the range.
+pub fn of_period(
+    conn: &Connection,
+    period: crate::evaluations::Period,
+) -> rusqlite::Result<Option<Span>> {
+    let within: Vec<Month> = months(conn)?
+        .into_iter()
+        .filter(|month| {
+            Date::new(
+                i16::try_from(month.year).unwrap_or(i16::MIN),
+                month.month,
+                1,
+            )
+            .is_ok_and(|first| period.month_of(first).is_some())
+        })
+        .collect();
+    if within.is_empty() {
+        return Ok(None);
+    }
+    Ok(Some(Span {
+        totals: totals(&within),
+        months: within,
+    }))
 }
 
 #[cfg(test)]
