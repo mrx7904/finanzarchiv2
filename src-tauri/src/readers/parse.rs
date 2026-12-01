@@ -209,6 +209,26 @@ pub fn has_label(lower: &str, label: &str) -> bool {
     })
 }
 
+/// Whether a line is a label followed by a code: "Zahlungsreferenznummer 1ABC2", "Kundennummer: 12345",
+/// "USt-IDNr. LU123". Such a line names a number, never who wrote the document (#103).
+pub fn labelled_code(line: &str) -> bool {
+    let words: Vec<&str> = line.split_whitespace().collect();
+    let Some(code) = words
+        .iter()
+        .position(|word| word.chars().any(|c| c.is_ascii_digit()))
+    else {
+        return false;
+    };
+    (1..=3).contains(&code)
+        && words[..code].iter().any(|word| {
+            let word = word.trim_end_matches([':', '.', '#']).to_lowercase();
+            ["nummer", "nr", "-id", "referenz", "kennung", "number"]
+                .iter()
+                .any(|end| word.ends_with(end))
+                || ["id", "no", "iban", "bic"].contains(&word.as_str())
+        })
+}
+
 /// The line with its label removed and trimmed of separators, for values such as an invoice number.
 pub fn after_label<'a>(line: &'a str, label_lower: &str) -> Option<&'a str> {
     let lower = line.to_lowercase();

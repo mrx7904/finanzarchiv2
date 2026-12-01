@@ -14,7 +14,10 @@ pub const PLACEHOLDERS: &[(&str, &str)] = &[
     ("datum", "Datum des Dokuments, Jahr zuerst"),
     ("monat", "Monat einer Abrechnung, Jahr zuerst"),
     ("absender", "Absender oder Arbeitgeber ohne Rechtsform"),
-    ("thema", "Art des Dokuments mit seiner Nummer"),
+    (
+        "thema",
+        "Erster Posten einer Rechnung, sonst Art des Dokuments mit seiner Nummer",
+    ),
     ("nummer", "Rechnungsnummer"),
     ("betrag", "Bruttobetrag oder Netto"),
 ];
@@ -105,6 +108,11 @@ fn placeholders(template: &str) -> Vec<String> {
 /// Legal forms left out of a sender, the longer first so "GmbH & Co. KG" goes as one.
 const LEGAL_FORMS: &[&str] = &[
     "gmbh & co. kgaa",
+    "s.à r.l.",
+    "s.a r.l.",
+    "s.à.r.l.",
+    "s.a.r.l.",
+    "sarl",
     "gmbh & co. kg",
     "ug (haftungsbeschränkt)",
     "gmbh",
@@ -201,6 +209,10 @@ fn filling(kind: Kind, chosen: &BTreeMap<String, Seen>) -> BTreeMap<&'static str
     } else {
         filled.insert("thema", kind_word(kind).to_owned());
     }
+    // What was bought tells an invoice apart better than its number (#103).
+    if let Some(item) = get("item") {
+        filled.insert("thema", item);
+    }
     if let Some(cents) = get("gross")
         .or_else(|| get("netto"))
         .and_then(|value| value.parse::<i64>().ok())
@@ -223,7 +235,8 @@ pub fn render(template: &str, filled: &BTreeMap<&str, String>) -> Option<String>
                 .map(|value| safe(value))
                 .unwrap_or_default();
             // "thema" alone is the kind's word, no value of the document.
-            any_value |= !value.is_empty() && (name != "thema" || value.contains(' '));
+            any_value |= !value.is_empty()
+                && (name != "thema" || !Kind::ALL.iter().any(|kind| kind_word(*kind) == value));
             text = text.replace(&format!("{{{name}}}"), &value);
         }
         let text = safe(&text);
@@ -311,6 +324,74 @@ mod tests {
         assert_eq!(
             name.as_deref(),
             Some("2026-11-20_Beispiel Stadtwerke_Rechnung R-2026 0042")
+        );
+    }
+
+    fn chosen(pairs: &[(&str, &str)]) -> BTreeMap<String, Seen> {
+        pairs
+            .iter()
+            .map(|(field, value)| {
+                (
+                    (*field).to_owned(),
+                    Seen {
+                        family: "code",
+                        printed: (*value).to_owned(),
+                        value: (*value).to_owned(),
+                        on_a_line: true,
+                    },
+                )
+            })
+            .collect()
+    }
+
+    #[test]
+    fn a_marketplace_invoice_is_named_by_its_seller_and_its_item() {
+        let template = default_template(Kind::Invoice).unwrap();
+        for (sender, named) in [
+            ("Beispiel Händler GmbH", "Beispiel Händler"),
+            ("Beispiel Marktplatz S.à r.l.", "Beispiel Marktplatz"),
+        ] {
+            let name = render(
+                template,
+                &filling(
+                    Kind::Invoice,
+                    &chosen(&[
+                        ("invoice_date", "2026-11-10"),
+                        ("sender", sender),
+                        ("invoice_number", "DE6ABCDEFGH"),
+                        ("item", "Beispiel Grafikkarte 16 GB"),
+                    ]),
+                ),
+            );
+            assert_eq!(
+                name,
+                Some(format!("2026-11-10_{named}_Beispiel Grafikkarte 16 GB"))
+            );
+        }
+        let one_word = render(
+            template,
+            &filling(Kind::Invoice, &chosen(&[("item", "Grafikkarte")])),
+        );
+        assert_eq!(
+            one_word.as_deref(),
+            Some("Grafikkarte"),
+            "an item of one word is a value"
+        );
+        let without_item = render(
+            template,
+            &filling(
+                Kind::Invoice,
+                &chosen(&[
+                    ("invoice_date", "2026-11-20"),
+                    ("sender", "Beispiel Stadtwerke GmbH"),
+                    ("invoice_number", "R-1"),
+                ]),
+            ),
+        );
+        assert_eq!(
+            without_item.as_deref(),
+            Some("2026-11-20_Beispiel Stadtwerke_Rechnung R-1"),
+            "an invoice without a table keeps the kind with its number"
         );
     }
 

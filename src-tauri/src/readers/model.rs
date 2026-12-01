@@ -13,6 +13,8 @@ use crate::ollama::{LocalModel, ModelError, Question};
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Form {
     Text,
+    /// A number such as an invoice number: text with a digit, so a copied label is none (#103).
+    Number,
     Date,
     Amount,
     Percent,
@@ -29,7 +31,7 @@ const INVOICE: &[Field] = &[
         "Name des Absenders, der die Rechnung stellt",
         Form::Text,
     ),
-    ("invoice_number", "Rechnungsnummer", Form::Text),
+    ("invoice_number", "Rechnungsnummer", Form::Number),
     ("invoice_date", "Rechnungsdatum", Form::Date),
     ("due_date", "Fälligkeitsdatum, zahlbar bis", Form::Date),
     ("net", "Nettobetrag, Summe ohne Umsatzsteuer", Form::Amount),
@@ -253,6 +255,10 @@ fn fold(text: &str) -> String {
 pub(crate) fn normalize(form: Form, printed: &str) -> Option<(String, Normalized)> {
     match form {
         Form::Text => Some((printed.to_owned(), Normalized::Text(printed.to_owned()))),
+        Form::Number => printed
+            .chars()
+            .any(|c| c.is_ascii_digit())
+            .then(|| (printed.to_owned(), Normalized::Text(printed.to_owned()))),
         Form::Date => first_date(printed).map(|(printed, date)| (printed, Normalized::Date(date))),
         Form::Amount => {
             loose_amount(printed).map(|(printed, cents)| (printed, Normalized::Cents(cents)))
@@ -558,6 +564,15 @@ pub(crate) mod tests {
             Some(Normalized::Text("2026-05".into()))
         );
         assert_eq!(normalize(Form::Iban, "DE00 1234"), None);
+        assert_eq!(
+            normalize(Form::Number, "Rechnungsnummer"),
+            None,
+            "a copied label is no number (#103)"
+        );
+        assert_eq!(
+            normalize(Form::Number, "DE6ABCDEFGH").map(|(_, value)| value),
+            Some(Normalized::Text("DE6ABCDEFGH".into()))
+        );
         assert_eq!(normalize(Form::Amount, "ca. zwölf Euro"), None);
     }
 }

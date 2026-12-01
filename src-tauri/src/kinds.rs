@@ -23,21 +23,25 @@ pub enum Kind {
 }
 
 impl Kind {
+    /// Every kind, the unknown last.
+    pub const ALL: [Self; 10] = [
+        Self::Invoice,
+        Self::Payslip,
+        Self::Receipt,
+        Self::Statement,
+        Self::Payroll,
+        Self::Delivery,
+        Self::Notice,
+        Self::Contract,
+        Self::Other,
+        Self::Unknown,
+    ];
+
     pub fn from_code(code: &str) -> Self {
-        [
-            Self::Invoice,
-            Self::Payslip,
-            Self::Receipt,
-            Self::Statement,
-            Self::Payroll,
-            Self::Delivery,
-            Self::Notice,
-            Self::Contract,
-            Self::Other,
-        ]
-        .into_iter()
-        .find(|kind| kind.code() == code)
-        .unwrap_or(Self::Unknown)
+        Self::ALL
+            .into_iter()
+            .find(|kind| kind.code() == code)
+            .unwrap_or(Self::Unknown)
     }
 
     pub fn code(self) -> &'static str {

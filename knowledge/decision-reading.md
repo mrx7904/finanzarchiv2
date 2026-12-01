@@ -31,6 +31,17 @@ On the owner's word four kinds beside the five: `payroll` (a certificate of the 
 - Generated corpus, `npm run measure -- --reader code`: every field of the 25 invoices with text right, 25 of 25 each (`measurements/synthetic-code.json`). Statements are 0 until stage 3, payslips see #13.
 - The owner's 18 invoices, counts of fields found (not checked against a truth, the owner has confirmed none yet): sender 18, gross 15, invoice number 11, VAT 10, invoice date 8, IBAN 6, net 4, VAT rate 2, due date 1. The labels were widened after a count of the words beside dates and amounts in these invoices: "Rechnung vom" before most dates, "Zahlbetrag", "Gesamtpreis", "Gesamtsumme" and "Offener Betrag" beside the gross, and "Geburtsdatum" on 9 dental invoices, which is why "Datum" counts only at the start of a word. What code does not find is read by the model in #14.
 
+### The sender of a marketplace invoice and its item (#103, 2026-12-01)
+
+Found on the owner's archive: the invoices of an online marketplace begin with their title and a box "Zahlungsreferenznummer <code>", and the reader took that box for the sender. The rules since (`READERS_VERSION` 8):
+
+- **A label with a code is never a sender**: a line whose first word with a digit follows at most three words, one of them ending in "nummer", "nr", "-id", "referenz", "kennung" or "number", or being "ID", "No", "IBAN" or "BIC" ("Zahlungsreferenznummer 1ABC…", "Kundennummer: 4711", "USt-IDNr. LU…"), is skipped (`parse::labelled_code`). The rule is in `readers::head_line`, so the employer of a payslip is never a "Personalnummer" either.
+- **"Verkauft von <name>" names the sender**, before any other line, and an address block "Verkauft von" names it in its next line. On a marketplace invoice the seller is the sender, whether a seller on the marketplace or the marketplace itself: the seller sold, its name stands beside the products, and it is who the owner would look for. The marketplace that only declares the tax ("Umsatzsteuer erklärt durch <name>") is the sender only when no seller is named. This rule rests on the words, not on a brand: any shop that prints "Verkauft von" or "Sold by" is read so.
+- **The first item of the table** (a head with "Beschreibung", "Bezeichnung" or "Artikel" and a column of quantity or price) is the field `item`, cut before its amounts and at the first "," or "|", without the number of its position and its quantity, at most 40 characters at a word. A line of shipping or a sum below the head is no item. The item is the topic of the name (`decision-names.md`), and the window shows it as "Posten".
+- **The model's invoice number needs a digit** (`model::Form::Number`), as the code's always did, so a copied label "Rechnungsnummer" is a finding and no number.
+
+Measured on the generated corpus, `npm run measure -- --reader code`, before and after: every field of the 25 invoices 25 of 25 and of the 12 payslips 12 of 12, unchanged.
+
 ## E-invoices from their XML (#12)
 
 - A ZUGFeRD 2, Factur-X or XRechnung invoice in a PDF carries its data as an XML attachment. The stage `text` asks PDFium for the attachments of every PDF, takes `factur-x.xml`, `zugferd-invoice.xml` or `xrechnung.xml` first and else any `.xml`, and stores it in `e_invoices` (migration 0007, at most 5 MB). `documents.attachments_read` marks that a PDF was looked at, so the PDFs of an older archive are looked at once at the next start (`e_invoice::extract_missing`), before `read_outdated`.
