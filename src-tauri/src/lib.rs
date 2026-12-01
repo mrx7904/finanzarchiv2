@@ -23,6 +23,7 @@ pub mod kinds;
 pub mod links;
 pub mod log;
 pub mod mail;
+pub mod menu;
 pub mod money;
 pub mod moves;
 pub mod naming;
@@ -102,7 +103,7 @@ pub fn run() -> ExitCode {
         return code;
     }
     let commands = commands::builder();
-    let result = tauri::Builder::default()
+    let builder = tauri::Builder::default()
         // First of all plugins, as its documentation asks (v2.tauri.app/plugin/single-instance, read 2026-11-29).
         .plugin(tauri_plugin_single_instance::init(|app, args, _cwd| {
             if let Some(window) = app.get_webview_window("main") {
@@ -311,14 +312,34 @@ pub fn run() -> ExitCode {
                     _ => {}
                 }
             }
-        })
-        .build(tauri::generate_context!());
+        });
+    // The menu bar of the Mac (#75); Windows shows none.
+    #[cfg(target_os = "macos")]
+    let builder = builder.menu(menu::build).on_menu_event(|app, event| {
+        if let Some(entry) = menu::MenuEntry::of(event.id().as_ref()) {
+            let _ = menu::MenuChosen { entry }.emit(app);
+        }
+    });
+    let result = builder.build(tauri::generate_context!());
     match result {
         Ok(app) => {
-            app.run(|handle, event| {
-                if let tauri::RunEvent::Exit = event {
-                    end_in_order(handle);
+            app.run(|handle, event| match event {
+                tauri::RunEvent::Exit => end_in_order(handle),
+                // Files dropped on the icon in the Dock, or opened with the app, go into the intake as a drop (#75).
+                #[cfg(target_os = "macos")]
+                tauri::RunEvent::Opened { urls } => {
+                    let paths: Vec<PathBuf> = urls
+                        .iter()
+                        .filter_map(|url| url.to_file_path().ok())
+                        .filter(|path| path.is_file())
+                        .collect();
+                    if !paths.is_empty() {
+                        let intake = handle.state::<Arc<Intake>>();
+                        let files = commands::documents::enqueue_dropped(&intake, &paths);
+                        let _ = commands::documents::Dropped { files }.emit(handle);
+                    }
                 }
+                _ => {}
             });
             ExitCode::SUCCESS
         }

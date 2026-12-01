@@ -1,7 +1,8 @@
-import { lazy, Suspense, useCallback, useEffect, useReducer, useRef, useState } from "react";
-import { KEYS, isKey, keyLabel } from "./keys";
+import { lazy, Suspense, useCallback, useEffect, useMemo, useReducer, useRef, useState } from "react";
+import { KEYS, type KeyId, isKey, keyLabel } from "./keys";
+import { type MenuActions, handlersOfKeys } from "./menu";
 import { type LoadedStatus, describeLoaded } from "./archive-status";
-import { type JoinedCard, type QuickHits, commands } from "./bindings";
+import { type JoinedCard, type QuickHits, commands, events } from "./bindings";
 import { OpenJoined } from "./joined/Together";
 import { DropMark, useDrop } from "./intake/DropMark";
 import { Documents } from "./documents/Documents";
@@ -78,36 +79,6 @@ export function App() {
     setRailHere(on);
     writeLayout("rail", on ? true : null);
   }, []);
-  useEffect(() => {
-    const onKey = (event: KeyboardEvent) => {
-      if (isKey("find", event)) {
-        // Strg+F puts the cursor into the search of the view, when it has one (#72).
-        const search = document.querySelector<HTMLInputElement>("main [data-search], [data-search]");
-        if (search) {
-          event.preventDefault();
-          search.focus();
-          search.select();
-        }
-        return;
-      }
-      if (isKey("sidebar", event)) {
-        event.preventDefault();
-        setRailHere((on) => {
-          writeLayout("rail", on ? null : true);
-          return !on;
-        });
-        return;
-      }
-      const step = isKey("larger", event) ? "+" : isKey("smaller", event) ? "-" : isKey("normal", event) ? "0" : null;
-      if (!step) return;
-      event.preventDefault();
-      const size = sizeStep(readSize(), step);
-      writeLayout("size", size === "mittel" ? null : size);
-      void applySize(size);
-    };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, []);
   const [findings, setFindings] = useState<Findings | null>(null);
   const countWaiting = () =>
     // failure: the count keeps its value, Prüfen shows its own failure.
@@ -127,16 +98,56 @@ export function App() {
   // `?drop` in the dev build shows the mark of a drag, for `npm run check:views` (#72).
   const drop = useDrop(import.meta.env.DEV && new URLSearchParams(window.location.search).has("drop"));
   const back = useCallback(() => dispatch({ type: "back" }), []);
+  // What the entries of the menu bar of the Mac do, and the keys with an entry run the very same (#75, src/menu.ts).
+  const menuActions = useMemo<MenuActions>(() => {
+    const resize = (step: "+" | "-" | "0") => {
+      const size = sizeStep(readSize(), step);
+      writeLayout("size", size === "mittel" ? null : size);
+      void applySize(size);
+    };
+    return {
+      settings: () => dispatch({ type: "go", view: "settings" }),
+      import: () => {
+        dispatch({ type: "go", view: "documents" });
+        // failure: the line of the intake in Dokumente says what came in and what was refused.
+        void commands.importFiles();
+      },
+      back,
+      sidebar: () =>
+        setRailHere((on) => {
+          writeLayout("rail", on ? null : true);
+          return !on;
+        }),
+      larger: () => resize("+"),
+      smaller: () => resize("-"),
+      normal: () => resize("0"),
+    };
+  }, [back]);
   useEffect(() => {
+    const handlers = Object.entries(handlersOfKeys(menuActions)) as [KeyId, () => void][];
     const onKey = (event: KeyboardEvent) => {
-      if (isKey("back", event)) {
-        event.preventDefault();
-        back();
+      if (isKey("find", event)) {
+        // Strg+F puts the cursor into the search of the view, when it has one (#72).
+        const search = document.querySelector<HTMLInputElement>("main [data-search], [data-search]");
+        if (search) {
+          event.preventDefault();
+          search.focus();
+          search.select();
+        }
+        return;
       }
+      const handler = handlers.find(([key]) => isKey(key, event));
+      if (!handler) return;
+      event.preventDefault();
+      handler[1]();
     };
     window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [back]);
+    const stop = events.menuChosen.listen((event) => menuActions[event.payload.entry]());
+    return () => {
+      window.removeEventListener("keydown", onKey);
+      void stop.then((unlisten) => unlisten());
+    };
+  }, [menuActions]);
 
   // Nothing of the archive is loaded when the search opens; the core answers the text 150 ms after the last key, and an
   // answer to an older text is thrown away (#80).

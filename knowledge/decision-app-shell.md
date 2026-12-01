@@ -49,6 +49,15 @@ The capability of the main window granted `core:event:allow-listen` and `core:ev
 
 **Decided:** 2026-11-30. Back is ⌘[ on the Mac and Alt+← on Windows, from the one table `src/keys.ts`; a key that also edits text does nothing while the cursor stands in a field, since Alt+← moves the cursor a word on the Mac. The red button of the Mac closes the window and ends the app, as the close button on Windows does, until #71 decides whether the archive fills with the window closed.
 
+## The menu bar, the pinch and the Dock of the Mac (#75)
+
+**Decided:** 2026-12-01 on the Mac, from the sources of Tauri 2.12.7, muda 0.20.0, tauri-utils 2.10.4 and wry 0.57.4 in the cargo registry and Apple's documentation of `GestureEvent`.
+
+- **The menu bar** is built by the core on the Mac only (`src-tauri/src/menu.rs`), in German: "Finanzarchiv" (Über Finanzarchiv, Einstellungen … ⌘,, Dienste, Finanzarchiv ausblenden, Andere ausblenden, Alle einblenden, Finanzarchiv beenden), "Ablage" (Importieren … ⌘O, Fenster schließen), "Bearbeiten" (Widerrufen, Wiederholen, Ausschneiden, Kopieren, Einsetzen, Alles auswählen), "Darstellung" (Zurück ⌘[, Größer ⌘=, Kleiner ⌘−, Normale Größe ⌘0, Seitenleiste ein- und ausblenden ⌘B, Vollbild) and "Fenster" (Im Dock ablegen, Zoomen, Alle nach vorne bringen). The entries of the system are Tauri's predefined ones, each with a text of the app; with a menu of its own Tauri's English default menu is not set. Windows shows no menu bar.
+- **An entry runs the code of its key:** the core sends `MenuChosen` with the entry, the window keeps one action per entry (`App.tsx`, `menuActions`), and the keys with an entry take their handler from the same table (`src/menu.ts`, `handlersOfKeys`); `src/menu.test.ts` proves the handler of each key is the action of its entry. The type of the entries comes from the core, so an entry without an action does not compile.
+- **The pinch of the trackpad** reaches the page as `gesturestart` and `gesturechange` with the scale since the pinch began (Apple, `GestureEvent`, Safari Desktop); wry never switches the magnification of the WKWebView on for macOS, so the page gets them. Each fifth larger or smaller is one step of the zoom around the pointer, in every place that reads pages (`PageView.tsx`, `pinchSteps`).
+- **Files dropped on the icon in the Dock** come as `RunEvent::Opened` and go into the intake as a drop. The bundle declares the kinds the archive reads (PDF, PNG, JPEG, WebP, CSV) with `LSHandlerRank` `None`, which in Tauri's words means the app "is never selected to open files of this type, but it accepts drops": it never becomes the program that opens a PDF.
+
 ## Known limits
 
 - **Snap layouts of Windows 11.** The menu of layouts under the maximize button belongs to the button of the system. With the app's own button it does not appear, Win+Z and dragging to an edge still work.

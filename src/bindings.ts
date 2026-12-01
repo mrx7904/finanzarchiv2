@@ -259,6 +259,7 @@ export const events = {
 	dropHover: makeEvent<DropHover, DropHover>("drop-hover"),
 	dropped: makeEvent<Dropped, Dropped>("dropped"),
 	intakeChanged: makeEvent<IntakeChanged, IntakeChanged>("intake-changed"),
+	menuChosen: makeEvent<MenuChosen, MenuChosen>("menu-chosen"),
 };
 
 /* Constants */
@@ -1555,6 +1556,14 @@ export type MailboxRow_Serialize = {
 	/**  Mails that gave the archive a document. */
 	taken: number,
 };
+
+/**  The owner chose an entry of the menu bar (#75). */
+export type MenuChosen = {
+	entry: MenuEntry,
+};
+
+/**  An entry of the menu that the window carries out. */
+export type MenuEntry = "settings" | "import" | "back" | "sidebar" | "larger" | "smaller" | "normal";
 
 /**  A model installed in Ollama. */
 export type ModelRow = {
