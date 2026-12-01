@@ -3,11 +3,11 @@
 **Goal:** Few bookings land in "Sonstige Ausgaben" that another category fits: card payments whose processor stands as the other side belong to the shop in the purpose, the rules find a trade word however a bank spells it, and the model chooses "Sonstige Ausgaben" last.
 **Requirements**: FA-30 · **Depends on**: #111, #105
 
-Asked by the owner on 2026-12-01: "Prüf mal bitte 'Sonstige Ausgaben' 2026, um zu verstehen warum diese keine Kategorie haben". On a read-only copy of the archive 146 bookings of 2026 (11.029 €) were in "Sonstige Ausgaben", all by the app. Three causes:
+Asked by the owner on 2026-12-01: "Prüf mal bitte 'Sonstige Ausgaben' 2026, um zu verstehen warum diese keine Kategorie haben". On a read-only copy of the archive 146 bookings of 2026 were in "Sonstige Ausgaben", all by the app. Three causes:
 
-1. **Amazon** (71 bookings, 5.955 €): by rule since #111, the owner keeps it so.
-2. **A card processor as the other side** (22 bookings, about 1.250 €): a card abroad is booked with "DZ BANK AG" as the other side and "<shop>/<town>/<country>/1 <day> / <time> Ortszeit" as the purpose; a card at some tills with "PAYONE GmbH" or only "Lastschrift aus Kartenzahlung". The app did not know these as payment services, and not the time of the place.
-3. **The model** (about 49 bookings, 2.300 €) put restaurants, a cinema, bookshops, a ride service and a fresh market in "Sonstige Ausgaben". The rules missed some for the spelling: umlauts written out ("Dueruem"), a space torn into a word by the statement ("Filmp alast").
+1. **Amazon** (71 bookings): by rule since #111, the owner keeps it so.
+2. **A card processor as the other side** (22 bookings): a card abroad is booked with "DZ BANK AG" as the other side and "<shop>/<town>/<country>/1 <day> / <time> Ortszeit" as the purpose; a card at some tills with "PAYONE GmbH" or only "Lastschrift aus Kartenzahlung". The app did not know these as payment services, and not the time of the place.
+3. **The model** (about 49 bookings) put restaurants, a cinema, bookshops, a ride service and a fresh market in "Sonstige Ausgaben". The rules missed some for the spelling: umlauts written out ("Dueruem"), a space torn into a word by the statement ("Filmp alast").
 
 ## Done when
 

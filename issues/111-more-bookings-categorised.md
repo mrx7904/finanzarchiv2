@@ -3,7 +3,7 @@
 **Goal:** A booking of a shop, a cash machine or Amazon gets its category without the owner, and the model is asked once more, with a better question, for the parties it left without one.
 **Requirements**: FA-46 · **Depends on**: #43, #100, #105
 
-Said by the owner on 2026-12-01: "mir sind noch zu viele Rechnungen nicht richtig oder gar nicht kategorisiert. Das muss besser werden." On a read-only copy of the archive 329 of 1,646 counted spending bookings (moves between own accounts left out), 36,140 of 120,879 €, had no category. The causes:
+Said by the owner on 2026-12-01: "mir sind noch zu viele Rechnungen nicht richtig oder gar nicht kategorisiert. Das muss besser werden." On a read-only copy of the archive 329 of 1,646 counted spending bookings (moves between own accounts left out) had no category. The causes:
 
 1. Amazon's own collector ("AMAZON PAYMENTS EUROPE S.C.A.", 145 bookings of the marketplace) counted as a payment service, because the list of payment services held "amazon pay", so it was never given a category.
 2. The bank's own cash machines stand under the bank's name, their purposes say "GAA <place>/…". The model answered none.
@@ -29,15 +29,15 @@ Built, 2026-12-01. `categorize::tests` (8 new): the general words and their fals
 
 A copy of the owner's archive, the start steps run without the model, counts only (counted spending, moves left out):
 
-| Step | Bookings without a category | € without a category |
-|---|---|---|
-| Before | 329 of 1,646 | 36,140 of 120,879 |
-| After the payees (8 card payments at a till moved to their shops) | 327 | 36,042 |
-| After the payees of linked documents (0 moved, the copy has no PayPal mail) | 327 | 36,042 |
-| After the rules over the model's categories and its "keine" (22 parties changed) | 144 | 25,573 |
-| After the first pass, a stub model answering "keine" to the 21 parties it asked | 141 | 25,547 |
+| Step | Bookings without a category |
+|---|---|
+| Before | 329 of 1,646 |
+| After the payees (8 card payments at a till moved to their shops) | 327 |
+| After the payees of linked documents (0 moved, the copy has no PayPal mail) | 327 |
+| After the rules over the model's categories and its "keine" (22 parties changed) | 144 |
+| After the first pass, a stub model answering "keine" to the 21 parties it asked | 141 |
 
-19 parties were marked to be asked again. What stays, 141 bookings: 79 PayPal bookings whose purpose names no payee (1,910 €), 28 transfers to the owner's own name at an account outside the archive (16,120 €), 18 settlements of the credit card, which have no category on purpose (#105, 5,214 €), 1 giropay payment over Adyen without a shop (1,307 €), 2 bookings without a party (0 €), and 13 bookings of 12 parties, single shops, payees and private persons, that wait for the model's new question (996 €). UNVERIFIED: what the small model answers to the new question, the model was not run on the owner's data.
+19 parties were marked to be asked again. What stays, 141 bookings: 79 PayPal bookings whose purpose names no payee, 28 transfers to the owner's own name at an account outside the archive, 18 settlements of the credit card, which have no category on purpose (#105), 1 giropay payment over Adyen without a shop, 2 bookings without a party, and 13 bookings of 12 parties, single shops, payees and private persons, that wait for the model's new question. UNVERIFIED: what the small model answers to the new question, the model was not run on the owner's data.
 
 ## Out of scope
 
