@@ -148,13 +148,158 @@ pub fn remove_category(conn: &Connection, id: i64) -> Result<(), CategoryError> 
     Ok(())
 }
 
-/// The spelling of a party folded for matching: lower case, the legal form, spaces and signs left out.
+/// The keys of the SEPA references a bank prints into a purpose: no name follows them (#101).
+const SEPA_KEYS: &[&str] = &[
+    "EREF:", "MREF:", "CRED:", "KREF:", "SVWZ+", "EREF+", "MREF+", "CRED+", "IBAN:", "BIC:",
+];
+
+/// Whether a spelling is a SEPA reference and so no party at all (#101).
+fn is_reference(spelling: &str) -> bool {
+    let upper = spelling.trim_start().to_uppercase();
+    SEPA_KEYS.iter().any(|key| upper.starts_with(key))
+}
+
+/// The words of a card before a shop's name, as a bank prints a card payment (#101).
+const CARD_WORDS: &[&str] = &["visa", "mastercard", "girocard", "maestro", "debitk", "ec"];
+
+/// The name of a shop without what a card payment puts around it (#101): a card before it, the
+/// number of the store before or after it, a thanks ("sagt danke") and the word "station" of a
+/// filling station. "01126 SHOP", "VISA SHOP 00626" and "SHOP SAGT DANKE 035041" are one shop.
+fn shop_name(spelling: &str) -> String {
+    let lower = spelling.to_lowercase();
+    let number =
+        |word: &str| word.len() >= 3 && word.chars().all(|c| c.is_ascii_digit() || c == '-');
+    let mut words: Vec<&str> = lower.split_whitespace().collect();
+    while words.len() > 1 && (CARD_WORDS.contains(&words[0]) || number(words[0])) {
+        words.remove(0);
+    }
+    if let Some(at) = words.iter().skip(1).position(|word| number(word)) {
+        words.truncate(at + 1);
+    }
+    if let Some(at) = words
+        .windows(2)
+        .position(|pair| pair[0] == "sagt" && ["danke", "vielen"].contains(&pair[1]))
+        .filter(|at| *at > 0)
+    {
+        words.truncate(at);
+    }
+    while words.len() > 1
+        && words
+            .last()
+            .is_some_and(|word| ["station", "-"].contains(word))
+    {
+        words.pop();
+    }
+    words.join(" ")
+}
+
+/// The spelling of a party folded for matching: lower case, the legal form, what a card payment puts
+/// around a shop's name (#101), spaces and signs left out.
 pub fn fold(spelling: &str) -> String {
-    crate::naming::without_legal_form(spelling)
+    if is_reference(spelling) {
+        return String::new();
+    }
+    let shop = shop_name(&crate::naming::without_legal_form(spelling));
+    crate::naming::without_legal_form(&shop)
         .to_lowercase()
         .chars()
         .filter(|c| c.is_alphanumeric())
         .collect()
+}
+
+/// Folds every spelling again since folding knows the words of a card payment (#101), once at each
+/// start, and merges the parties whose spellings now fold alike into the one the owner gave a
+/// category, else the one with the most bookings. A party the owner parted keeps its spellings as
+/// they were. Each merge is a correction the owner can take back. Returns how many were merged.
+pub fn refold(conn: &Connection, now: Timestamp) -> rusqlite::Result<usize> {
+    let aliases: Vec<(i64, i64, String, String)> = conn
+        .prepare("SELECT id, party_id, spelling, folded FROM party_aliases ORDER BY id")?
+        .query_map([], |row| {
+            Ok((row.get(0)?, row.get(1)?, row.get(2)?, row.get(3)?))
+        })?
+        .collect::<rusqlite::Result<_>>()?;
+    if aliases
+        .iter()
+        .all(|(_, _, spelling, folded)| folded.contains('#') || fold(spelling) == *folded)
+    {
+        return Ok(0);
+    }
+    let mut parted: std::collections::HashSet<i64> = std::collections::HashSet::new();
+    for detail in conn
+        .prepare("SELECT detail FROM corrections WHERE kind = 'split' AND undone_at IS NULL")?
+        .query_map([], |row| row.get::<_, Option<String>>(0))?
+    {
+        if let Some(detail) =
+            detail?.and_then(|detail| serde_json::from_str::<serde_json::Value>(&detail).ok())
+        {
+            parted.extend(
+                ["from", "into"]
+                    .iter()
+                    .filter_map(|key| detail[key].as_i64()),
+            );
+        }
+    }
+    let mut groups: std::collections::BTreeMap<String, Vec<(i64, i64, String)>> =
+        std::collections::BTreeMap::new();
+    for (id, party, spelling, folded) in aliases {
+        if folded.contains('#') {
+            continue;
+        }
+        let refolded = fold(&spelling);
+        let key = if refolded.is_empty() || parted.contains(&party) {
+            folded.clone()
+        } else {
+            refolded
+        };
+        groups.entry(key).or_default().push((id, party, folded));
+    }
+    let weight = |party: i64| -> rusqlite::Result<(bool, i64)> {
+        conn.query_row(
+            "SELECT category_by = 'owner', (SELECT count(*) FROM bookings b WHERE b.party_id = p.id) FROM parties p WHERE p.id = ?1",
+            [party],
+            |row| Ok((row.get::<_, Option<bool>>(0)?.unwrap_or(false), row.get(1)?)),
+        )
+    };
+    let mut merged = 0;
+    for (key, members) in &groups {
+        let mut parties: Vec<i64> = members.iter().map(|(_, party, _)| *party).collect();
+        parties.sort_unstable();
+        parties.dedup();
+        if parties.len() > 1 {
+            let mut weighted = parties
+                .iter()
+                .map(|party| Ok((weight(*party)?, *party)))
+                .collect::<rusqlite::Result<Vec<_>>>()?;
+            weighted.sort_by(|a, b| b.0.cmp(&a.0).then(a.1.cmp(&b.1)));
+            let into = weighted[0].1;
+            for (_, from) in &weighted[1..] {
+                merge(conn, *from, into, now)?;
+                merged += 1;
+            }
+        }
+        // One spelling keeps the key. The others of the group stay as spellings of the party, marked so
+        // they match nothing of their own.
+        let (keep, _, folded) = &members[0];
+        for (id, _, _) in &members[1..] {
+            conn.execute(
+                "UPDATE party_aliases SET folded = ?2 || '#' || id WHERE id = ?1",
+                params![id, key],
+            )?;
+        }
+        if folded != key {
+            conn.execute(
+                "UPDATE party_aliases SET folded = '#' || id WHERE id = ?1",
+                [keep],
+            )?;
+        }
+    }
+    for (key, members) in &groups {
+        conn.execute(
+            "UPDATE party_aliases SET folded = ?2 WHERE id = ?1 AND folded <> ?2",
+            params![members[0].0, key],
+        )?;
+    }
+    Ok(merged)
 }
 
 /// The party of a spelling: by its folded spelling, else by the IBAN beside it, else a new one.
@@ -276,9 +421,15 @@ pub fn payee_of(other_side: &str, purpose: &str) -> Option<String> {
         .captures(purpose)
         .or_else(|| PAYEE_AFTER.captures(purpose))
         .map(|found| {
-            found[1]
+            // A purpose without the payee's name runs on into the SEPA references (#101).
+            let named = SEPA_KEYS
+                .iter()
+                .filter_map(|key| found[1].find(key))
+                .min()
+                .map_or(&found[1], |at| &found[1][..at]);
+            named
                 .trim()
-                .trim_end_matches(['…', '.'])
+                .trim_end_matches(['…', '.', ','])
                 .trim()
                 .to_owned()
         })?;
@@ -299,6 +450,22 @@ pub fn payees(conn: &Connection, now: Timestamp) -> rusqlite::Result<usize> {
     let mut moved = 0;
     for (id, other_side, purpose) in bookings {
         let Some(payee) = payee_of(&other_side, &purpose) else {
+            // A booking once given a SEPA reference as its payee goes back to its other side (#101).
+            let on_reference: Option<String> = conn
+                .query_row(
+                    "SELECT p.name FROM bookings b JOIN parties p ON p.id = b.party_id WHERE b.id = ?1",
+                    [id],
+                    |row| row.get(0),
+                )
+                .optional()?;
+            if on_reference.is_some_and(|name| is_reference(&name))
+                && let Some(party) = party_of(conn, &other_side, None, now)?
+            {
+                moved += conn.execute(
+                    "UPDATE bookings SET party_id = ?2 WHERE id = ?1",
+                    params![id, party],
+                )?;
+            }
             continue;
         };
         let Some(party) = party_of(conn, &payee, None, now)? else {

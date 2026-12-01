@@ -169,6 +169,9 @@ pub fn run() -> ExitCode {
                     if readers::read_outdated(ready.connection(), jiff::Timestamp::now()).is_err() {
                         log::problem("Ältere Dokumente ließen sich nicht neu lesen");
                     }
+                    if parties::refold(ready.connection(), jiff::Timestamp::now()).is_err() {
+                        log::problem("Die Partner ließen sich nicht neu zusammenfassen");
+                    }
                     if statements::join_overlapping_csv(ready.connection()).is_err() {
                         log::problem("Überlappende CSV-Exporte ließen sich nicht abgleichen");
                     }

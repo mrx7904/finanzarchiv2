@@ -180,6 +180,19 @@ fn a_booking_of_paypal_belongs_to_its_payee() {
         crate::parties::payee_of("PayPal Europe", "Rückzahlung"),
         None
     );
+    assert_eq!(
+        crate::parties::payee_of(
+            "PayPal Europe",
+            "1031234567890/PP.1234.PP/. , Ihr Einkauf bei EREF: 103 1234567890 MREF: ABC CRED: DE99"
+        ),
+        None,
+        "a purpose without the payee's name gives no payee, never its reference (#101)"
+    );
+    assert_eq!(
+        crate::parties::fold("EREF: 103 1234567890"),
+        "",
+        "a reference is no party"
+    );
 
     let dir = tempfile::tempdir().unwrap();
     let archive = opened(dir.path());
