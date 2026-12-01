@@ -401,14 +401,20 @@ fn general_words_of_a_trade_give_shops_their_category() {
             ("VISA PEEK & CLOPPENBURG", "Kleidung"),
             ("VISA TK MAXX", "Kleidung"),
             ("OBI SAGT DANKE", "Drogerie und Haushalt"),
-            ("AMAZON PAYMENTS EUROPE S.C.A.", "Sonstige Ausgaben"),
+            ("AMAZON PAYMENTS EUROPE S.C.A.", "Einkäufe und Elektronik"),
             ("AMAZON DIGITAL GERMANY", "Abos und Medien"),
             ("VISA APPLE.COM BILL", "Abos und Medien"),
-            ("VISA APPLE.COM DE", "Sonstige Ausgaben"),
+            ("VISA APPLE.COM DE", "Einkäufe und Elektronik"),
+            ("Galaxus Deutschland GmbH", "Einkäufe und Elektronik"),
+            ("MMS E-Commerce GmbH", "Einkäufe und Elektronik"),
+            ("www.stea mpowered.com", "Freizeit und Hobby"),
+            ("DPP - jizdne", "Bus und Bahn"),
+            ("BEISPIEL ASIA SHOP", "Lebensmittel"),
+            ("WH Smith Beispielbahnhof", "Abos und Medien"),
             ("ALDI TALK Beispiel", "Internet und Telefon"),
             (
                 "Bose Gesellschaft mit beschrankter Haf tung",
-                "Sonstige Ausgaben",
+                "Einkäufe und Elektronik",
             ),
             ("Geldautomat Beispielbank", "Bargeld"),
         ] {
@@ -977,5 +983,7 @@ fn a_party_the_model_put_in_other_spending_is_asked_once_again_and_never_the_own
 #[test]
 fn other_spending_is_the_models_last_choice() {
     assert!(SYSTEM.contains("Sonstige Ausgaben ist die letzte Wahl"));
+    assert!(SYSTEM.contains("ist Einkäufe und Elektronik"));
+    assert!(!hint("Sonstige Ausgaben").contains("Amazon"));
     assert!(SYSTEM.contains("nie für ein Restaurant"));
 }

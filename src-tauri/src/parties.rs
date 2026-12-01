@@ -23,6 +23,7 @@ pub const DEFAULT_CATEGORIES: &[(&str, &str)] = &[
     ("Bus und Bahn", "out"),
     ("Gesundheit und Apotheke", "out"),
     ("Kleidung", "out"),
+    (SHOPPING, "out"),
     ("Freizeit und Hobby", "out"),
     ("Reisen und Urlaub", "out"),
     ("Abos und Medien", "out"),
@@ -36,6 +37,74 @@ pub const DEFAULT_CATEGORIES: &[(&str, &str)] = &[
     ("Sparen und Anlegen", "out"),
     ("Sonstige Ausgaben", "out"),
 ];
+
+/// The category of retailers with mixed goods and of electronics (#121): Amazon, eBay, a market of
+/// electronics. Before it they stood in "Sonstige Ausgaben", which then held most of the spending
+/// of a year without saying anything.
+pub const SHOPPING: &str = "Einkäufe und Elektronik";
+
+/// The setting that marks the category of #121 as added to an archive of before.
+const SHOPPING_ADDED: &str = "categories.shopping_added";
+
+/// Adds "Einkäufe und Elektronik" once to an archive of before #121, after "Kleidung" as in a new
+/// one. Never again once the owner renamed or removed it, never twice by name.
+pub fn add_shopping_once(conn: &Connection) -> rusqlite::Result<bool> {
+    // An archive whose migrations stopped before #25 has nothing to add to.
+    let tables: i64 = conn.query_row(
+        "SELECT count(*) FROM sqlite_master WHERE type = 'table' AND name IN ('categories', 'settings')",
+        [],
+        |row| row.get(0),
+    )?;
+    if tables < 2 {
+        return Ok(false);
+    }
+    let done: Option<String> = conn
+        .query_row(
+            "SELECT value FROM settings WHERE key = ?1",
+            [SHOPPING_ADDED],
+            |row| row.get(0),
+        )
+        .optional()?;
+    if done.is_some() {
+        return Ok(false);
+    }
+    let have: i64 = conn.query_row(
+        "SELECT count(*) FROM categories WHERE lower(name) = lower(?1)",
+        [SHOPPING],
+        |row| row.get(0),
+    )?;
+    let added = have == 0;
+    if added {
+        let after: Option<i64> = conn
+            .query_row(
+                "SELECT position FROM categories WHERE name = 'Kleidung' AND direction = 'out'",
+                [],
+                |row| row.get(0),
+            )
+            .optional()?;
+        let position = match after {
+            Some(position) => position + 1,
+            None => conn.query_row(
+                "SELECT coalesce(max(position), 0) + 1 FROM categories",
+                [],
+                |row| row.get(0),
+            )?,
+        };
+        conn.execute(
+            "UPDATE categories SET position = position + 1 WHERE position >= ?1",
+            [position],
+        )?;
+        conn.execute(
+            "INSERT INTO categories (name, direction, position) VALUES (?1, 'out', ?2)",
+            params![SHOPPING, position],
+        )?;
+    }
+    conn.execute(
+        "INSERT INTO settings (key, value) VALUES (?1, '1') ON CONFLICT (key) DO UPDATE SET value = excluded.value",
+        [SHOPPING_ADDED],
+    )?;
+    Ok(added)
+}
 
 /// Fills the categories once, when the archive has none.
 pub fn seed_categories(conn: &Connection) -> rusqlite::Result<usize> {

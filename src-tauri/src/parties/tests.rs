@@ -602,3 +602,40 @@ fn a_party_is_named_by_a_spelling_in_use_unless_the_owner_named_it() {
         "the owner's name stays"
     );
 }
+
+#[test]
+fn an_archive_of_before_gets_the_category_of_shopping_once_after_clothes() {
+    let dir = tempfile::tempdir().unwrap();
+    let ready = ready(dir.path());
+    let conn = ready.connection();
+    let order = |conn: &Connection| -> Vec<String> {
+        conn.prepare("SELECT name FROM categories ORDER BY position, id")
+            .unwrap()
+            .query_map([], |row| row.get(0))
+            .unwrap()
+            .collect::<rusqlite::Result<_>>()
+            .unwrap()
+    };
+    let after_clothes = |names: &[String]| {
+        let at = names.iter().position(|name| name == "Kleidung").unwrap();
+        names.get(at + 1).cloned()
+    };
+    // A new archive has it in its list.
+    assert_eq!(after_clothes(&order(conn)).as_deref(), Some(SHOPPING));
+    assert!(!add_shopping_once(conn).unwrap(), "a new archive has it");
+    // An archive of before #121: without it and without the mark.
+    conn.execute("DELETE FROM categories WHERE name = ?1", [SHOPPING])
+        .unwrap();
+    conn.execute("DELETE FROM settings WHERE key = ?1", [SHOPPING_ADDED])
+        .unwrap();
+    let before = order(conn);
+    assert!(add_shopping_once(conn).unwrap());
+    let after = order(conn);
+    assert_eq!(after.len(), before.len() + 1);
+    assert_eq!(after_clothes(&after).as_deref(), Some(SHOPPING));
+    assert_eq!(after.last().map(String::as_str), Some("Sonstige Ausgaben"));
+    // Removed by the owner, it is not added again.
+    conn.execute("DELETE FROM categories WHERE name = ?1", [SHOPPING])
+        .unwrap();
+    assert!(!add_shopping_once(conn).unwrap(), "never again");
+}

@@ -138,6 +138,8 @@ fn open_with(
     migrations::apply(&mut conn, &pending)?;
     // The categories of #25 start with their list once, in a new archive and in one of before.
     crate::parties::seed_categories(&conn)?;
+    // #121: an archive of before gets "Einkäufe und Elektronik" once, before the rules of a start use it.
+    crate::parties::add_shopping_once(&conn)?;
     if existed && snapshots::daily_due(&snapshots::list(path)?, now) {
         snapshots::take(&conn, path, snapshots::Reason::Daily, now)?;
     }
@@ -419,9 +421,13 @@ mod tests {
         let snapshot = snapshots::list(&path).unwrap().remove(0);
         let copy = Connection::open(&snapshot.path).unwrap();
         let rows: i64 = copy
-            .query_row("SELECT count(*) FROM settings", [], |row| row.get(0))
+            .query_row(
+                "SELECT count(*) FROM settings WHERE key LIKE 'k%'",
+                [],
+                |row| row.get(0),
+            )
             .unwrap();
-        assert_eq!(rows, 5);
+        assert_eq!(rows, 5, "the rows filled come back");
     }
 
     #[test]

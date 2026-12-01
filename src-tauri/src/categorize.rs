@@ -53,6 +53,9 @@ fn hint(name: &str) -> &'static str {
         "Bus und Bahn" => "Deutsche Bahn, Verkehrsverbund, Deutschlandticket, Nahverkehr",
         "Gesundheit und Apotheke" => "Apotheke, Arzt, Zahnarzt, Optiker, Physiotherapie",
         "Kleidung" => "Mode, Schuhe, Zalando, H&M, C&A, Peek & Cloppenburg, TK Maxx",
+        "Einkäufe und Elektronik" => {
+            "Amazon, Otto, eBay, Galaxus, MediaMarkt, Saturn, Apple Store, Elektronik, Versandhändler mit gemischtem Sortiment, Kaufhaus"
+        }
         "Freizeit und Hobby" => {
             "Kino, Sport, Fitnessstudio, Spiele, Steam, Nintendo, Verein, Konzert"
         }
@@ -70,9 +73,7 @@ fn hint(name: &str) -> &'static str {
         "Kredit und Tilgung" => "Darlehen, Kredit, Rate, Tilgung, Finanzierung",
         "Bargeld" => "Geldautomat, Bargeldauszahlung, Abhebung",
         "Sparen und Anlegen" => "Depot, Broker, Sparplan, Tagesgeld, ETF",
-        "Sonstige Ausgaben" => {
-            "Händler mit gemischtem Sortiment wie Amazon, Otto oder eBay, Elektronik, Kaufhaus"
-        }
+        "Sonstige Ausgaben" => "nur, wenn sonst keine Kategorie passt",
         _ => "",
     }
 }
@@ -83,7 +84,8 @@ Ein Geschäft, ein Restaurant, ein Händler oder ein Dienst bekommt die Kategori
 auch wenn der Name nur ungefähr zeigt, was dort gekauft wird. \
 Eine Kartenzahlung (VISA, Mastercard oder girocard vor dem Namen) ist ein Einkauf in dem genannten Geschäft, \
 auch im Ausland mit Kurs, nie eine Bankgebühr. \
-Sonstige Ausgaben ist die letzte Wahl: nur für Händler mit gemischtem Sortiment oder ein Geschäft, zu dem keine andere Kategorie passt, \
+Ein Händler mit gemischtem Sortiment oder ein Laden für Elektronik ist Einkäufe und Elektronik. \
+Sonstige Ausgaben ist die letzte Wahl: nur für ein Geschäft, zu dem keine andere Kategorie passt, \
 nie für ein Restaurant, einen Imbiss, ein Kino, einen Buchladen, ein Hotel, eine Fahrt oder einen Laden für Lebensmittel. \
 Antworte keine nur für eine Privatperson (ein Vor- und Nachname), ein eigenes Konto \
 oder einen Zahlungsdienst, dessen Empfänger unbekannt ist. Erfinde nichts.";
@@ -127,6 +129,9 @@ const RULES: &[(&str, &[&str])] = &[
             "feinkost",
             "wochenmarkt",
             "markthalle",
+            "asia shop",
+            "asia markt",
+            "asiamarkt",
         ],
     ),
     (
@@ -265,6 +270,8 @@ const RULES: &[(&str, &[&str])] = &[
             "verkehrsbetriebe",
             "verkehrsverbund",
             "deutschlandticket",
+            "jizdne",
+            "jízdné",
             "taxi",
             "voi technology",
             "uber ",
@@ -289,6 +296,8 @@ const RULES: &[(&str, &[&str])] = &[
             "apple services",
             "apple.com bill",
             "itunes",
+            "wh smith",
+            "whs germany",
             "google play",
             "amazon digital",
             "amazon media",
@@ -312,6 +321,7 @@ const RULES: &[(&str, &[&str])] = &[
         "Freizeit und Hobby",
         &[
             "steam",
+            "steampowered",
             "valve",
             "nintendo",
             "playstation",
@@ -480,10 +490,18 @@ const RULES: &[(&str, &[&str])] = &[
     ),
     ("Bargeld", &["geldautomat", "bargeld"]),
     (
-        "Sonstige Ausgaben",
+        crate::parties::SHOPPING,
         &[
             "amazon",
             "amzn",
+            "galaxus",
+            "digitec",
+            "mms e-commerce",
+            "mediamarktsaturn",
+            "otto gmbh",
+            "otto (gmbh",
+            "alternate gmbh",
+            "mindfactory",
             "ebay",
             "mediamarkt",
             "media markt",
@@ -1092,8 +1110,9 @@ pub fn ask_again_once(conn: &Connection) -> rusqlite::Result<usize> {
     Ok(again)
 }
 
-/// The setting that marks the parties in "Sonstige Ausgaben" as asked once again (#116).
-const OTHER_ASKED_AGAIN: &str = "categorize.other_asked_again";
+/// The setting that marks the parties in "Sonstige Ausgaben" as asked once again (#116). A new key
+/// asks them once more: with "Einkäufe und Elektronik" in the list since #121.
+const OTHER_ASKED_AGAIN: &str = "categorize.other_asked_again.121";
 
 /// The category the model chose too often while it was not yet its last choice (#116).
 const OTHER: &str = "Sonstige Ausgaben";
