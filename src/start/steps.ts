@@ -8,7 +8,7 @@ export type StepTarget =
   | { view: "settings"; page: "modell" | "ordner" | "postfaecher" }
   | { view: "accounts"; account: { id: number; name: string } | null }
   | { view: "orders" }
-  | { view: "documents"; state?: "überfällig" }
+  | { view: "documents"; state?: "überfällig" | "bestätigt" }
   | { view: "evaluations" };
 
 export type Step = { key: string; title: string; detail?: string; action: string; target: StepTarget; failed?: boolean };

@@ -113,7 +113,7 @@ export function Start({ onTarget, onOpenDocument, onBooking, onBookings, onRecur
     { label: "Kontostand heute", value: days?.balanceText ?? "–", open: () => onTarget({ view: "accounts", account: null }) },
     { label: "Geht raus bis zum Gehalt", value: days?.nextSalary ? euros(-outgoing.reduce((sum, payment) => sum + payment.cents, 0)) : "–", note: "erwartet", open: onRecurring },
     { label: "Tiefster Stand bis dahin", value: lowest ? euros(lowest.cents) : "–", note: "erwartet", open: onRecurring },
-    { label: "Abgelegt in 7 Tagen", value: filed === null ? "–" : String(filed), open: () => onTarget({ view: "documents", state: "überfällig" }) },
+    { label: "Abgelegt in 7 Tagen", value: filed === null ? "–" : String(filed), open: () => onTarget({ view: "documents", state: "bestätigt" }) },
     { label: "Eingang", value: intake === null ? "–" : intake.paused ? "angehalten" : intake.open === 0 ? "nichts offen" : `${intake.open} offen`, open: () => onTarget({ view: "review" }) },
   ];
   const sentence = <p className={cn("leading-tight font-semibold tracking-tight", wide ? "text-[28px]" : "text-[24px]")}>{steps ? startSentence(steps) : " "}</p>;
