@@ -87,8 +87,38 @@ pub fn fields_of(kind: Kind) -> &'static [Field] {
 }
 
 pub const MODEL_SETTING: &str = "model.name";
-/// The model that reads when the owner chose none, picked by measurement (knowledge/decision-model.md).
-pub const DEFAULT_MODEL: &str = "gemma4:12b-it-qat";
+/// The model that reads when the owner chose none on a computer with `LARGE_MEMORY` or more, measured on a graphics
+/// card of 16 GB (knowledge/decision-model.md).
+pub const LARGE_MODEL: &str = "gemma4:12b-it-qat";
+/// The model below that, measured on a Mac with 8 GB on 2026-12-01: every field of the corpus right (#76).
+pub const SMALL_MODEL: &str = "gemma4:e2b-it-qat";
+/// From this memory in all the larger model fits beside the system and the app. A computer of 16 GB reports a little
+/// less than 16, so the line lies at 14.
+pub const LARGE_MEMORY: u64 = 14 * 1024 * 1024 * 1024;
+
+/// The measured model that fits a computer with this much memory; a memory that cannot be read takes the smaller one.
+pub fn default_for(memory: Option<u64>) -> &'static str {
+    if memory.is_some_and(|bytes| bytes >= LARGE_MEMORY) {
+        LARGE_MODEL
+    } else {
+        SMALL_MODEL
+    }
+}
+
+/// The default of this computer, its memory read once. A model the owner chose (#67) always counts over it.
+pub fn default_model() -> &'static str {
+    static DEFAULT: std::sync::OnceLock<&'static str> = std::sync::OnceLock::new();
+    DEFAULT.get_or_init(|| {
+        let memory = sysinfo::System::new_with_specifics(
+            sysinfo::RefreshKind::nothing()
+                .with_memory(sysinfo::MemoryRefreshKind::nothing().with_ram()),
+        )
+        .ok()
+        .map(|system| system.total_memory())
+        .filter(|bytes| *bytes > 0);
+        default_for(memory)
+    })
+}
 
 /// The model the owner set, else the default.
 pub fn configured(conn: &rusqlite::Connection) -> String {
@@ -99,13 +129,13 @@ pub fn configured(conn: &rusqlite::Connection) -> String {
     )
     .ok()
     .filter(|name| !name.trim().is_empty())
-    .unwrap_or_else(|| DEFAULT_MODEL.to_owned())
+    .unwrap_or_else(|| default_model().to_owned())
 }
 
 /// The owner's choice of the model (#67), empty for the default. Kept in the archive, so it holds over a restart.
 pub fn choose(conn: &rusqlite::Connection, name: &str) -> rusqlite::Result<()> {
     let name = name.trim();
-    if name.is_empty() || name == DEFAULT_MODEL {
+    if name.is_empty() || name == default_model() {
         conn.execute("DELETE FROM settings WHERE key = ?1", [MODEL_SETTING])?;
     } else {
         conn.execute(
@@ -347,6 +377,19 @@ pub(crate) mod tests {
     use super::*;
     use crate::money::Cents;
     use std::sync::Mutex;
+
+    #[test]
+    fn the_default_model_is_the_measured_one_that_fits_the_memory() {
+        let gb = 1024 * 1024 * 1024;
+        // The Mac of the owner, 8 GB in all (#76), and a computer whose memory cannot be read.
+        assert_eq!(default_for(Some(8 * gb)), SMALL_MODEL);
+        assert_eq!(default_for(None), SMALL_MODEL);
+        // A computer of 16 GB reports a little less, 32 GB plenty.
+        assert_eq!(default_for(Some(15 * gb + gb / 2)), LARGE_MODEL);
+        assert_eq!(default_for(Some(32 * gb)), LARGE_MODEL);
+        // This computer reads its own memory and takes one of the two.
+        assert!([SMALL_MODEL, LARGE_MODEL].contains(&default_model()));
+    }
 
     /// A model that gives fixed answers in turn and keeps the questions.
     pub struct Scripted {

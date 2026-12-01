@@ -2476,7 +2476,7 @@ fn main() {
             eprintln!("--reader chat braucht --archive <Kopie der Datenbank>");
             std::process::exit(1);
         };
-        let model = value("--model").unwrap_or_else(|| readers::model::DEFAULT_MODEL.into());
+        let model = value("--model").unwrap_or_else(|| readers::model::default_model().into());
         measure_chat(&model, Path::new(&database), &out);
         return;
     }
@@ -2513,7 +2513,7 @@ fn main() {
         return;
     }
     if reader == "categories" {
-        let model = value("--model").unwrap_or_else(|| readers::model::DEFAULT_MODEL.into());
+        let model = value("--model").unwrap_or_else(|| readers::model::default_model().into());
         measure_categories(&model, &out);
         return;
     }
@@ -2525,7 +2525,7 @@ fn main() {
         let days = value("--days")
             .and_then(|days| days.parse().ok())
             .unwrap_or(30);
-        let model = value("--model").unwrap_or_else(|| readers::model::DEFAULT_MODEL.into());
+        let model = value("--model").unwrap_or_else(|| readers::model::default_model().into());
         measure_mail(&model, Path::new(&database), days, &out);
         return;
     }
@@ -2534,7 +2534,7 @@ fn main() {
             eprintln!("--reader downloads braucht --files <Ordner>");
             std::process::exit(1);
         };
-        let model = value("--model").unwrap_or_else(|| readers::model::DEFAULT_MODEL.into());
+        let model = value("--model").unwrap_or_else(|| readers::model::default_model().into());
         measure_downloads(pdfium, &model, Path::new(&folder), &out);
         return;
     }
@@ -2551,7 +2551,7 @@ fn main() {
         return;
     }
     if reader == "checks" {
-        let model = value("--model").unwrap_or_else(|| readers::model::DEFAULT_MODEL.into());
+        let model = value("--model").unwrap_or_else(|| readers::model::default_model().into());
         let Some(database) = value("--archive") else {
             eprintln!("--reader checks braucht --archive <Kopie der Datenbank>");
             std::process::exit(1);
@@ -2560,7 +2560,7 @@ fn main() {
         return;
     }
     if reader == "image" {
-        let model = value("--model").unwrap_or_else(|| readers::model::DEFAULT_MODEL.into());
+        let model = value("--model").unwrap_or_else(|| readers::model::default_model().into());
         let width = value("--width")
             .and_then(|width| width.parse().ok())
             .unwrap_or(readers::image::WIDTH);
@@ -2568,7 +2568,7 @@ fn main() {
         return;
     }
     if reader == "model" {
-        let model = value("--model").unwrap_or_else(|| readers::model::DEFAULT_MODEL.into());
+        let model = value("--model").unwrap_or_else(|| readers::model::default_model().into());
         run_model(pdfium, &model, &corpus, value("--archive").as_deref(), &out);
         return;
     }

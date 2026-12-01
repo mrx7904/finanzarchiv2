@@ -1,11 +1,27 @@
 # Decision: which local model reads
 
-**Decided:** 2026-11-25, by measurement (#14) · applies to `readers::model::DEFAULT_MODEL`, the setting `model.name`
+**Decided:** 2026-11-25, by measurement (#14), the default per memory on 2026-12-01 (#76) · applies to `readers::model::default_model`, `LARGE_MODEL`, `SMALL_MODEL`, the setting `model.name`
 
 ## Decision
 
-- The model that reads the fields code left empty is `gemma4:12b-it-qat` on Ollama (Q4_0, 11.9 B parameters). The owner can choose another with the setting `model.name`, since #67 on the page "Modell" of Einstellungen from the models Ollama has installed (`GET /api/tags`), remote models left out. The choice counts from the next question on (`ollama::Chosen`).
+- The model that reads the fields code left empty is `gemma4:12b-it-qat` on Ollama (Q4_0, 11.9 B parameters) on a computer with enough memory, `gemma4:e2b-it-qat` below it (#76, below). The owner can choose another with the setting `model.name`, since #67 on the page "Modell" of Einstellungen from the models Ollama has installed (`GET /api/tags`), remote models left out. The choice counts from the next question on (`ollama::Chosen`).
 - Each measurement asks the model for every field of a document, not only the missing ones, so models compare on the same work. On the owner's documents there is no truth yet, so a field counts as found when code took the model's value (it stands in the line the model named and parses), and the model agrees with code where both found the field.
+
+## The default per memory (#76)
+
+**Decided:** 2026-12-01 on the Mac (M2, 8 GB in all, macOS 27.2, Ollama 0.40.16).
+
+- The core reads the memory of the computer once (`sysinfo` 0.40.5, `total_memory`) and takes the measured model that fits: from 14 GB in all `gemma4:12b-it-qat` (a computer of 16 GB reports a little less than 16), below that `gemma4:e2b-it-qat`. A memory that cannot be read takes the smaller one. A model the owner chose (#67) always counts over the default.
+- Measured on the Mac with the three models that fit into 8 GB and were installed there; none was downloaded for it. Text: `npm run measure -- --reader model --model <name>` on the 37 documents of the corpus with text (25 invoices, 12 payslips). Image: `--reader image --width 1280` on the 5 scans (10 fields each, the kind among them). "Memory" is what Ollama reports for the loaded model (`/api/ps`, `size_vram`), on the shared memory of the Mac.
+
+| Model | Text: fields right | s per document | findings | Image: fields right | s per page | Memory |
+|---|---|---|---|---|---|---|
+| `gemma4:e2b-it-qat` | every field of 37 | 8.8 | 0 | 49 of 50 (sender 4 of 5) | 20.2 | 1.6 GB |
+| `ministral-3:3b-instruct-2512-q4_K_M` | every field of 37 | 9.4 | 0 | 44 of 50 (IBAN 1 of 5, sender 3 of 5) | 25.2 | 0.7 GB |
+| `qwen3.5:4b` | IBAN, number and rate 4 of 25; 7 of 12 payslips | 19.4 | 83 | 50 of 50 | 53.3 | 3.1 GB |
+
+- `gemma4:e2b-it-qat` reads every field by text, the most by image after a model three times slower, and is the fastest; it is of the family of the larger default, so its answers follow the same prompt. The files are `measurements/synthetic-model-*.json` and `measurements/synthetic-image-*-1280.json` of the three.
+- Not measured: models of ollama.com/library that were not installed on the Mac, since downloading one needs the owner's word, and the owner's documents on the Mac (#85).
 
 ## Measured on 2026-11-25
 
