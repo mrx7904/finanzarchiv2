@@ -104,11 +104,19 @@ export const commands = {
 	assignTax: (input: TaxAssignmentInput_Deserialize, options?: InvokeOptions) => typedError<null, CommandError>(__TAURI_INVOKE("assign_tax", { input }, options)),
 	unassignTax: (document: number | null, booking: number | null, options?: InvokeOptions) => typedError<null, CommandError>(__TAURI_INVOKE("unassign_tax", { document, booking }, options)),
 	setTaxProfile: (year: number, profile: TaxProfileRow, options?: InvokeOptions) => typedError<null, CommandError>(__TAURI_INVOKE("set_tax_profile", { year, profile }, options)),
-	listChats: (options?: InvokeOptions) => typedError<ChatRow[], CommandError>(__TAURI_INVOKE("list_chats", undefined, options)),
+	listChats: (options?: InvokeOptions) => typedError<ChatRow_Serialize[], CommandError>(__TAURI_INVOKE("list_chats", undefined, options)),
 	chatMessages: (chat: number, options?: InvokeOptions) => typedError<ChatMessageRow_Serialize[], CommandError>(__TAURI_INVOKE("chat_messages", { chat }, options)),
 	deleteChat: (chat: number, options?: InvokeOptions) => typedError<null, CommandError>(__TAURI_INVOKE("delete_chat", { chat }, options)),
+	/**  The chats whose title, questions or answers hold the words (#90). */
+	searchChats: (text: string, options?: InvokeOptions) => typedError<number[], CommandError>(__TAURI_INVOKE("search_chats", { text }, options)),
+	pinChat: (chat: number, pinned: boolean, options?: InvokeOptions) => typedError<null, CommandError>(__TAURI_INVOKE("pin_chat", { chat, pinned }, options)),
+	renameChat: (chat: number, title: string, options?: InvokeOptions) => typedError<null, CommandError>(__TAURI_INVOKE("rename_chat", { chat, title }, options)),
+	/**  The "Aufstellung" of an answer, made anew from the bookings (#90). */
+	chatBreakdown: (message: number, index: number, options?: InvokeOptions) => typedError<Breakdown_Serialize | null, CommandError>(__TAURI_INVOKE("chat_breakdown", { message, index }, options)),
+	/**  Three questions the archive can answer, taken from what it holds, for an empty chat (#90). */
+	chatStarters: (options?: InvokeOptions) => typedError<string[], CommandError>(__TAURI_INVOKE("chat_starters", undefined, options)),
 	/**  Asks the archive, in a new chat or one that exists. The answer is checked before it is kept. */
-	askChat: (chat: number | null, question: string, options?: InvokeOptions) => typedError<ChatAnswer_Serialize, CommandError>(__TAURI_INVOKE("ask_chat", { chat, question }, options)),
+	askChat: (chat: number | null, question: string, range: number | null, options?: InvokeOptions) => typedError<ChatAnswer_Serialize, CommandError>(__TAURI_INVOKE("ask_chat", { chat, question, range }, options)),
 	archiveInfo: (options?: InvokeOptions) => typedError<ArchiveInfo, CommandError>(__TAURI_INVOKE("archive_info", undefined, options)),
 	/**  Whether the local model answers: "Verbindung testen" calls it again. */
 	modelStatus: (options?: InvokeOptions) => typedError<ModelStatus_Serialize, CommandError>(__TAURI_INVOKE("model_status", undefined, options)),
@@ -663,6 +671,77 @@ export type BookingRow_Serialize = {
 	page: number | null,
 };
 
+export type Breakdown = Breakdown_Serialize | Breakdown_Deserialize;
+
+/**  The filter of "Umsätze" that opens the bookings of an "Aufstellung". */
+export type BreakdownJump = BreakdownJump_Serialize | BreakdownJump_Deserialize;
+
+/**  The filter of "Umsätze" that opens the bookings of an "Aufstellung". */
+export type BreakdownJump_Deserialize = {
+	from: string,
+	to: string,
+	category?: number | null,
+	party?: number | null,
+	text?: string | null,
+	direction: string,
+};
+
+/**  The filter of "Umsätze" that opens the bookings of an "Aufstellung". */
+export type BreakdownJump_Serialize = {
+	from: string,
+	to: string,
+	category: number | null,
+	party: number | null,
+	text: string | null,
+	direction: string,
+};
+
+/**  A month of an "Aufstellung". */
+export type BreakdownMonth = {
+	/**  `YYYY-MM`. */
+	month: string,
+	count: number,
+	cents: number,
+	text: string,
+	/**  Its share of the sum in tenths of a percent. */
+	share: number,
+	bookings: number[],
+};
+
+export type Breakdown_Deserialize = {
+	title: string,
+	period: string,
+	/**  "out" for money out, "in" for money in. */
+	direction: string,
+	count: number,
+	sum: number,
+	sumText: string,
+	meanText: string,
+	highest?: string | null,
+	lowest?: string | null,
+	months: BreakdownMonth[],
+	jump: BreakdownJump_Deserialize,
+	/**  When the archive changed since it was first made: "Seit dem 03.11.2026 hat sich das Archiv geändert". */
+	changed?: string | null,
+};
+
+export type Breakdown_Serialize = {
+	title: string,
+	period: string,
+	/**  "out" for money out, "in" for money in. */
+	direction: string,
+	count: number,
+	sum: number,
+	sumText: string,
+	meanText: string,
+	highest: string | null,
+	lowest: string | null,
+	months: BreakdownMonth[],
+	jump: BreakdownJump_Serialize,
+	/**  When the archive changed since it was first made: "Seit dem 03.11.2026 hat sich das Archiv geändert". */
+	changed: string | null,
+};
+
 export type BridgeRow = BridgeRow_Serialize | BridgeRow_Deserialize;
 
 export type BridgeRow_Deserialize = {
@@ -738,6 +817,11 @@ export type ChatMessageRow_Deserialize = {
 	text: string,
 	sources: ChatSource_Deserialize[],
 	askedAt: string,
+	steps: ChatStep[],
+	proofs: ChatProof[],
+	checked: number,
+	/**  How many "Aufstellungen" the answer can open, each by its index. */
+	breakdowns: number,
 };
 
 export type ChatMessageRow_Serialize = {
@@ -747,12 +831,42 @@ export type ChatMessageRow_Serialize = {
 	text: string,
 	sources: ChatSource_Serialize[],
 	askedAt: string,
+	steps: ChatStep[],
+	proofs: ChatProof[],
+	checked: number,
+	/**  How many "Aufstellungen" the answer can open, each by its index. */
+	breakdowns: number,
 };
 
-export type ChatRow = {
+/**  An amount of an answer, the step that returned it and the sources that prove it, as indexes into `sources`. */
+export type ChatProof = {
+	amount: string,
+	step: number,
+	sources: number[],
+};
+
+export type ChatRow = ChatRow_Serialize | ChatRow_Deserialize;
+
+export type ChatRow_Deserialize = {
 	id: number,
 	title: string,
 	createdAt: string,
+	pinned: boolean,
+	/**  The year its lookups are held to, none for the whole archive (#90). */
+	range?: number | null,
+	/**  When its last question was asked, which groups it under "Heute", "Letzte 7 Tage" or "Früher". */
+	lastAsked: string,
+};
+
+export type ChatRow_Serialize = {
+	id: number,
+	title: string,
+	createdAt: string,
+	pinned: boolean,
+	/**  The year its lookups are held to, none for the whole archive (#90). */
+	range: number | null,
+	/**  When its last question was asked, which groups it under "Heute", "Letzte 7 Tage" or "Früher". */
+	lastAsked: string,
 };
 
 export type ChatSource = ChatSource_Serialize | ChatSource_Deserialize;
@@ -769,6 +883,14 @@ export type ChatSource_Serialize = {
 	booking: number | null,
 	/**  What it is: the name of the document, or the party and the day of the booking (#58). */
 	label: string,
+};
+
+/**  A lookup of an answer as it ran (#90). */
+export type ChatStep = {
+	tool: string,
+	asked: string,
+	found: string,
+	ms: number,
 };
 
 /**  One result of a check, as "Warum?" shows it. */

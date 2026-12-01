@@ -2,6 +2,7 @@
 //! `src/bindings.ts` are generated from them (FA-06), and a test fails when they drift apart.
 
 pub mod balances;
+pub mod breakdown;
 pub mod chat;
 pub mod days;
 pub mod document_view;
@@ -232,6 +233,11 @@ pub fn builder() -> tauri_specta::Builder<tauri::Wry> {
             chat::list_chats,
             chat::chat_messages,
             chat::delete_chat,
+            chat::search_chats,
+            chat::pin_chat,
+            chat::rename_chat,
+            chat::chat_breakdown,
+            chat::chat_starters,
             chat::ask_chat,
             settings::archive_info,
             settings::model_status,

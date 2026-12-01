@@ -306,7 +306,7 @@ export function App() {
             onOrders={() => dispatch({ type: "set", spot: { view: "documents", place: { ...documents, orders: true } } })}
           />
         ) : nav.view === "chat" ? (
-          <Chat onOpenDocument={openDocument} onOpenBooking={openBooking} />
+          <Chat onOpenDocument={openDocument} onOpenBooking={openBooking} onBookings={(filter) => dispatch({ type: "jump", to: { view: "accounts", place: { bookingsOf: null, text: "", filter } } })} />
         ) : nav.view === "taxes" ? (
           <Taxes onOpenDocument={openDocument} onOpenBooking={openBooking} />
         ) : nav.view === "start" ? (

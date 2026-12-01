@@ -52,6 +52,13 @@ const BLOCKS = {
     L: ["strip", "list", "page", "values", "together", "sender", "text"],
     XL: ["list", "page", "values", "together", "sender", "text"],
   },
+  // A chat of four questions, two of which made an "Aufstellung" (#90): what stands open beside the talk.
+  "view=chat&chat=1": {
+    S: [],
+    M: ["breakdown"],
+    L: ["breakdown", "sources"],
+    XL: ["breakdown", "sources"],
+  },
   "view=start": {
     S: ["waits", "line", "days"],
     M: ["figures", "waits", "line"],
@@ -91,6 +98,7 @@ const VIEWS = [
   "view=start",
   "view=taxes",
   "view=chat",
+  "view=chat&chat=1",
   ...["ordner", "postfaecher", "namen", "kategorien", "partner", "modell", "archiv", "darstellung", "ueber"].map((page) => `view=settings&page=${page}`),
 ];
 const LISTS = ["view=documents", "view=documents&orders", "view=review", "view=accounts", "view=accounts&bookings=all"];

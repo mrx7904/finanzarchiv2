@@ -21,3 +21,15 @@
 `examples/measure.rs --reader chat --archive <copy>` asks ten questions whose right amount the core computes on the same copy (income and spending of a year and a month, three categories, the balance of all accounts, two with nothing to find), and counts the answers that name it, with the time per answer. **Not run yet:** Ollama was not running on 2026-11-27 and is not started on the side.
 
 **Open:** that measurement with the owner's archive copy, and the view.
+
+# The chat in four steps (#90)
+
+**Decided:** 2026-12-01 · applies to `src-tauri/src/chat.rs`, `migrations/0032_chat_answers.sql`, `src-tauri/src/commands/breakdown.rs` and `src/chat/`. The rules above hold unchanged: the model picks a lookup, code writes and checks every amount, the connection cannot write.
+
+- **What an answer keeps,** verified first: before #90 the core kept the text and the sources and dropped the lookups as they ran, what each found, its time and which amount a source proves. Now `chat_messages` keeps `steps` (each lookup in words, what it was asked, what it found in one line, its milliseconds), `proofs` (each amount of the answer with the step that returned it and that step's sources), `checked` (how many amounts were checked) and `asked` (the lookups over bookings, for their "Aufstellung"). Older answers keep empty lists.
+- **A mark of a source** stands after the sentence whose amount it proves (`sentencesWithMarks`), a source no sentence names after the last one. `chat::tests` proves that every amount of an answer has its step and that a mark never stands for a source the lookups did not return.
+- **The range of the field** ("Ganzes Archiv" or a year) is held by code: a lookup of another year is refused before it runs and says so to the model and in its step. A chat keeps its range (`chats.range_year`).
+- **The chats** can be pinned and renamed, are searched in the core by every word of their title, questions and answers, and are grouped by their last question. An empty chat offers three questions taken from what the archive holds (`chat_starters`).
+- **The "Aufstellung"** (`commands/breakdown.rs`) is made by the core from what a lookup over bookings ("Kategorie", "Partner", "Buchungen") asked, each time it is opened, never by the model and never stored as numbers: its title, period, count, sum, the mean per month, the highest and lowest month, each month with count, share and amount, and the bookings. It counts as "Auswertungen" does, a refund lowering its category, and a test proves its sum equals the category of "Auswertungen" and its months and bookings to the cent. Its day and sum when first made are kept, so it says when the archive changed since. It opens the same bookings in "Umsätze" and saves them as a table (#69).
+- **Left out on the session's decision** (the owner left the night's decisions to it): "Gut" and "Schlecht" under an answer, since nothing would read them and nothing leaves this machine; "＋" in the field, since asking about one document is no lookup the chat has.
+

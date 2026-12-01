@@ -32,7 +32,7 @@ The numbers are those of the draft, so a review can name one.
 1. Every view stands in `AppShell`. No view draws a header, a title or a second navigation of its own.
 2. The top bar carries the actions of the view: at most one primary button, at most one more, everything else in a menu behind "…". The buttons fit the bar of 47 px, and none stands there to fill it. In the content stand only actions of a row or of the chosen piece.
 3. What is set up once stands in Einstellungen, never as a button in a view. A view may lead there when something is missing.
-4. Content first. The content starts at the top left under the bar. At 1440 × 900 the list, the sum or the document starts after a quarter of the window's height at the latest, at 960 × 600 it is in sight without scrolling. Nothing is centered but an empty state.
+4. Content first. The content starts at the top left under the bar. At 1440 × 900 the list, the sum or the document starts after a quarter of the window's height at the latest, at 960 × 600 it is in sight without scrolling. Nothing is centered but an empty state and the talk of the chat (#90).
 5. No sentence above a view that explains it. Text explains only an empty state, an error or a question. The explanation of a figure stands behind a small "i" at the figure. The owner on 2026-11-26: "nicht so textlastig".
 
 **Three forms, no more**
@@ -154,9 +154,19 @@ No chart of the year, no table of categories, no page of a document and no list 
 - **The entries of a lane** are set in rows (`placeRows`); an entry that finds no row is a mark that says its text on hover and to a screen reader.
 - **Every entry leads on:** a booked payment to its booking, an expected one to "Wiederkehrend", a document to Dokumente or, while it waits, to "Prüfen", a bar of spending to the spending of its day in "Umsätze", a figure of today to its view.
 
+## The chat in four steps (#90)
+
+**Decided:** 2026-12-01 from the drafts `Chat13` to `Chat5K`, after what Claude Desktop does and not how it looks.
+
+- **The one centered column.** The talk is one column of at most 780 px in the middle of its room at every step: a talk is read like a letter. It is the one exception to rule 4 ("Nothing is centered but an empty state"), and nothing else in the app is centered by it.
+- **Where the pieces stand:** the chats at the left under "Angeheftet", "Heute", "Letzte 7 Tage" and "Früher" with the search above them; the steps of an answer as one line above it, unfolded for the answer whose "Aufstellung" is open; the marks of the sources in the sentence; "Kopieren", "Neu fragen" and the count of checked amounts under it; the field at the foot of the column with its range and the word that the model runs on this machine.
+- **What stands open** (`panesOf`): at S one thing at a time, an "Aufstellung" a card that, opened, takes the place of the talk with the way back; at M the talk and one window with "Übersicht" and "Buchungen" to switch; at L both parts at once and "Quellen" as a second window; at XL a second "Aufstellung" pinned beside the first. Escape closes the window that holds the focus.
+
 ## The check of the views
 
 `npm run check:views` (#51) opens every built view and sub page with the stand-in of the core in light and dark at 960 × 600, 1440 × 900 and 2560 × 1440, and every list empty, failing and loading, and fails on: running out sideways, a covered control, the content below a quarter of the height at 1440 × 900 (an empty state excepted), more than one primary button in the top bar, a state word outside rule 11. Since #55 it also counts the calls of `page_image` over 3 seconds for a question of "Prüfen" and a document in Dokumente at 150 % at 1600 × 900, at most 2 per page and one per thumbnail of the list, and the browser shows its scroll bars, because a hidden scroll bar hid the loop of #55 (`--still` runs this probe alone). Since #56 it opens an invented document of 32 pages at 100 % and fails when more than 4 of its pages are asked, a page is asked twice at one width while scrolling to the last, or the count does not end at "32 von 32". Since #60 it opens Dokumente with 5,000 invented rows and fails when the list takes more than 300 ms to show, a frame while scrolling takes more than 50 ms, or End does not choose the last row: a long list draws only the rows in view (`ui/virtual.ts`). Since #64 it scrolls "Umsätze" to its end and fails unless all 306 invented bookings show.
+
+Since #90 it opens a chat of four questions, two of which made an "Aufstellung", and compares what stands open beside the talk at the reference sizes.
 
 Since #89 it compares the lanes of the line of time of Start at the reference sizes, holds today at about a third of the line, counts at S the three lines and the two marks, and fails on two entries of a lane that lie over each other.
 
