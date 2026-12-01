@@ -110,6 +110,12 @@ Turning pages and zooming closed a gap of the draft: it showed only the first pa
   - The grid of category by month takes the six grays of the ramp as six steps of its largest cell and writes its scale under it ("weniger", the six grays, "bis" the largest amount). Its figures stand in the panel color on the three strong grays and in the ink on the three light ones, `tokens.test.ts` holds both at 4.5 to 1.
   - The strip of days puts money out on its axis and underlays a day with money in in soft green, because the salary on the same axis would flatten every other day.
   - The bridge draws both balances in `--cat-4`, the money in green and the money out in the ramp in its order.
+- **The tip of a mark (#104, 2026-12-01).** Every mark of a piece, a bar, a part of a stack, a point of a line, a cell of the grid, a step of the bridge, a month of a recurring payment and a day of the strip, tells on hover and on keyboard focus what it is, its amount as the window writes it, and the one figure that helps the comparison of its chart: the other series of a pair with how far they lie apart, the share of a part in its column, the change since the point or the month before, where a step of the bridge leaves the balance. One piece draws it for every chart (`ChartTip.tsx`, its text and place in `tipLogic.ts`):
+  - It lies in a portal on the body, outside `figure[data-chart]`, so the rule of the chart colors stays as it is, and it takes the scheme of its chart. Its surface is that of the menu (`bg-raised`, `shadow-raised`).
+  - It stands beside its mark and never on it: a column of bars has it at its right, else at its left, at the height of the part, so the column stays whole in sight; a cell, a dot or a point has it above, else below. It stays 8 px inside the window. It never takes the pointer, so a click on a mark leads to its bookings as before.
+  - It comes after 120 ms, at once from mark to mark and on focus, without a glide between marks, and goes on leave, blur, scroll, a change of the window's size and Escape (which then does nothing else). One tip stands in the window at a time. Its fade is CSS on the duration tokens and stops under reduced motion.
+  - The native `title` of the marks left, it said the same a second time. A screen reader keeps the label of each mark; the points of a line are one stop, a slider whose value is the text of the tip.
+  - A short label under a column ("Jan", "12.01.") names its column in the tip in full (`full`: "Januar 2026", "12.01.2026").
 - **Not verified yet:** the room of a view on the owner's screens (MacBook Air 13, the 1440p, the 4K and the wide 5K screen) at Klein, Mittel and Groß, read in the installed app. The thresholds are those of the drafts until the owner reads them there.
 
 ## "Umsätze" in four steps (#87)
@@ -205,6 +211,8 @@ No chart of the year, no table of categories, no page of a document and no list 
 Since #91 it compares the blocks and the months of each account of Konten at the reference sizes, fails on a column that ends more than 24 px above the lower edge and on an account that takes a second line at S.
 
 Since #90 it opens a chat of four questions, two of which made an "Aufstellung", and compares what stands open beside the talk at the reference sizes.
+
+Since #104 it moves the pointer onto the first and the last mark of every chart with an amount in "Auswertungen" at the reference sizes of S, M and L and in "Umsätze" at M, and fails when no tip with an amount in euros appears, the tip runs out of the window, covers its mark, two tips stand at once, or the tip stays after the pointer left. Its self-test plants a tip pushed out of the window and a tip that never shows.
 
 Since #89 it compares the lanes of the line of time of Start at the reference sizes, holds today at about a third of the line, counts at S the three lines and the two marks, and fails on two entries of a lane that lie over each other. Since #95 it fails on a line whose drawing reaches more than 1 px below its panel, and opens Start also with 60 invented documents more on today (`view=start&busy`).
 

@@ -25,6 +25,7 @@ const POWER: MonthState[] = ["paid", "paid", "paid", "paid", "paid", "paid", "ch
 const YEAR = ["Jan", "Feb", "Mär", "Apr", "Mai", "Jun", "Jul", "Aug", "Sep", "Okt", "Nov", "Dez"];
 const DAYS = Array.from({ length: 31 }, (_, at) => ({
   label: `${at + 1}.`,
+  full: `${at + 1}. Oktober`,
   // A quiet pattern of invented days: rent at the start, the salary at the end, small sums between.
   out: at === 2 ? 78000 : at % 7 === 5 ? 0 : 1200 + ((at * 3_917) % 6_400),
   income: at === 27 ? 259440 : 0,

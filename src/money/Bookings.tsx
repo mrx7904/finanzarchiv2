@@ -411,7 +411,7 @@ export function Bookings({ account, onOpenDocument, text: jumped = "", filter, o
               <DayStrip
                 title={shownMonths.length > 1 ? `${shownMonths.at(-1)?.title} bis ${shownMonths[0]?.title}` : (shownMonths[0]?.title ?? "")}
                 height={64}
-                days={shown.days.map((day) => ({ label: formatIsoDay(day.day).slice(0, 6), out: day.spending, income: day.income }))}
+                days={shown.days.map((day) => ({ label: formatIsoDay(day.day).slice(0, 6), full: formatIsoDay(day.day), out: day.spending, income: day.income }))}
                 chosen={markedDay ? shown.days.findIndex((day) => day.day === markedDay) : null}
                 onChoose={(at) => {
                   const day = shown.days[at];

@@ -6,8 +6,9 @@
 // #84 when a view takes another step than the table of #84 gives, a row of a list or a table grows beyond its greatest
 // width (`--row-most`, `--table-row-most` of tokens.css), a view built in steps leaves more than a third of its width
 // empty at its reference size, a chart with an amount has no axis, or a chart shows a color outside the ramp, the
-// three states and the lines of the panel, since #94 a read value is cut beside its mark and its buttons, and since #95
-// when the line of time of Start runs out of its panel. It drags the window from 1,280 to 5,120 px and back in steps of 40 px and
+// three states and the lines of the panel, since #94 a read value is cut beside its mark and its buttons, since #95
+// when the line of time of Start runs out of its panel, and since #104 when a mark of a chart in "Auswertungen" shows
+// no tip with its amount on hover, or a tip that runs out of the window, covers its mark or stays. It drags the window from 1,280 to 5,120 px and back in steps of 40 px and
 // fails when a view loses what was chosen or runs out sideways on the way. `--self-test` plants one fault per rule and
 // fails unless each is found. It drives the Edge or Chrome of the system, or the Chrome for Testing that Playwright
 // keeps in its cache, over the DevTools protocol, so no package is added.
@@ -341,6 +342,15 @@ const FLICKER = `setInterval(() => window.__TAURI_INTERNALS__.invoke("page_image
 const LONG = { least: 20, waitMs: 200, moves: 2 };
 /** The fault the self-test plants for it: the list scrolled back to its top when the pointer moves on a row, as before #96. */
 const JUMP = `document.querySelector("[role=listbox]:popover-open").addEventListener("mousemove", (event) => { event.currentTarget.scrollTop = 0; })`;
+/**
+ * The probe of #104: in "Auswertungen" at the reference sizes of S, M and L and in "Umsätze" at M, the pointer on the
+ * first and the last mark of every chart with an amount. Each shows within `waitMs` one tip with an amount in euros,
+ * inside the window, beside its mark and never on it, and the tip goes when the pointer leaves the chart.
+ */
+const TIPS = { waitMs: 400, places: [["view=evaluations", [1280, 832], "light"], ["view=evaluations", [2560, 1440], "dark"], ["view=evaluations", [3840, 2160], "light"], ["view=accounts&bookings=all", [2560, 1440], "dark"]] };
+/** The faults the self-test plants for it: a tip pushed out of the window, and no tip at all. */
+const TIP_OUT = `document.head.append(Object.assign(document.createElement("style"), { textContent: "[data-chart-tip] { left: -400px !important; }" }))`;
+const TIP_GONE = `document.head.append(Object.assign(document.createElement("style"), { textContent: "[data-chart-tip] { display: none !important; }" }))`;
 
 /** The Chrome for Testing that Playwright keeps in its cache, newest first, on a machine without Chrome or Edge. */
 function playwrightChromes() {
@@ -632,6 +642,67 @@ async function main() {
       if (seen.options >= LONG.least && !seen.ended) found.push("category of a booking: End did not scroll the last row into the list");
       return found;
     };
+    const tips = async (plant) => {
+      const found = [];
+      let hovered = 0;
+      for (const [view, size, theme] of plant ? TIPS.places.slice(0, 1) : TIPS.places) {
+        await open(`mock&${view}`, size, theme, 1200);
+        if (plant) await evaluate(plant);
+        // The marks to hover, as points of the window: the first and the last of each chart with an amount.
+        const marks = await evaluate(`(() => {
+          const H = document.documentElement.clientHeight;
+          const out = [];
+          for (const figure of document.querySelectorAll("[data-content] figure[data-chart]")) {
+            if (!${JSON.stringify(AMOUNT_CHARTS)}.includes(figure.dataset.chart)) continue;
+            const parts = figure.querySelectorAll("[data-tip^='s:']");
+            const all = [...(parts.length > 0 ? parts : figure.querySelectorAll("[data-tip], [data-tip-area]"))].filter((m) => {
+              const r = m.getBoundingClientRect();
+              if (r.width < 2 || r.height < 2 || r.top < 0 || r.bottom > H) return false;
+              const hit = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+              return Boolean(hit) && (hit === m || m.contains(hit)) && hit.closest("[data-tip], [data-tip-area]") === m;
+            });
+            for (const m of new Set([all[0], all.at(-1)])) {
+              if (!m) continue;
+              const r = m.getBoundingClientRect();
+              out.push({ chart: figure.dataset.chart, x: Math.round(r.left + r.width / 2), y: Math.round(r.top + r.height / 2) });
+            }
+          }
+          return out;
+        })()`);
+        for (const mark of marks) {
+          hovered += 1;
+          await page.send("Input.dispatchMouseEvent", { type: "mouseMoved", x: mark.x, y: mark.y });
+          await sleep(TIPS.waitMs);
+          const seen = await evaluate(`(() => {
+            const W = document.documentElement.clientWidth, H = document.documentElement.clientHeight;
+            const tips = [...document.querySelectorAll("[data-chart-tip]")];
+            const tip = tips[0];
+            const r = tip && tip.getBoundingClientRect();
+            if (!tip || r.width === 0 || r.height === 0) return { shown: tips.length, text: "" };
+            const hit = document.elementFromPoint(${mark.x}, ${mark.y});
+            const area = hit && hit.closest("[data-tip-area]");
+            const mark = area ? area.querySelector("span") : hit && hit.closest("[data-tip]");
+            const anchor = mark && (mark.closest("[data-tip-column]") ?? mark).getBoundingClientRect();
+            const markBox = mark && mark.getBoundingClientRect();
+            const covers = Boolean(anchor) && r.left < anchor.right - 1 && anchor.left < r.right - 1 && r.top < markBox.bottom - 1 && markBox.top < r.bottom - 1;
+            return { shown: tips.length, text: tip.textContent, inside: r.left >= 0 && r.top >= 0 && r.right <= W && r.bottom <= H, covers, box: [r.left, r.top, r.right, r.bottom].map(Math.round).join(",") };
+          })()`);
+          const where = `${view} ${size.join("×")} ${theme}, ${mark.chart} at ${mark.x},${mark.y}`;
+          if (seen.shown === 0 || !seen.text) found.push(`${where}: no tip on hover`);
+          else if (!/\d,\d\d €/.test(seen.text)) found.push(`${where}: the tip "${seen.text.slice(0, 60)}" has no amount`);
+          else if (!seen.inside) found.push(`${where}: the tip runs out of the window at ${seen.box}`);
+          else if (seen.covers) found.push(`${where}: the tip covers its mark`);
+          if (seen.shown > 1) found.push(`${where}: ${seen.shown} tips at once`);
+        }
+        await page.send("Input.dispatchMouseEvent", { type: "mouseMoved", x: 2, y: 2 });
+        await sleep(100);
+        const left = await evaluate(`document.querySelectorAll("[data-chart-tip]").length`);
+        if (left > 0) found.push(`${view} ${size.join("×")} ${theme}: the tip stays after the pointer left`);
+        if (marks.length === 0) found.push(`${view} ${size.join("×")} ${theme}: no mark of a chart to hover`);
+      }
+      console.log(`tips: ${hovered} marks hovered, ${found.length} finding(s)`);
+      return found;
+    };
     const rules = async () => (await page.send("Runtime.evaluate", { expression: RULES, returnByValue: true })).result.value ?? ["the rules did not run"];
     /** What is chosen in the view: the selected row, a pressed or checked choice, in the view or its top bar (the year of "Auswertungen"). */
     const CHOSEN = `[...document.querySelectorAll(":is([data-content], header) :is([aria-selected=true], [aria-pressed=true], [aria-checked=true])")].filter((e) => !e.closest("[popover]")).map((e) => (e.getAttribute("aria-label") || e.textContent).trim().slice(0, 60)).sort().join(" | ")`;
@@ -689,6 +760,11 @@ async function main() {
       const jumped = await long(JUMP);
       console.log(`${jumped.length > 0 ? "ok  " : "FAIL"} long${jumped.length > 0 ? `: ${jumped[0]}` : " was not found"}`);
       if (jumped.length === 0) findings.push("long");
+      for (const [name, plant] of [["tips out", TIP_OUT], ["tips gone", TIP_GONE]]) {
+        const planted = await tips(plant);
+        console.log(`${planted.length > 0 ? "ok  " : "FAIL"} ${name}${planted.length > 0 ? `: ${planted[0]}` : " was not found"}`);
+        if (planted.length === 0) findings.push(name);
+      }
     } else {
       findings.push(...(await still()));
       findings.push(...(await scrolling()));
@@ -697,6 +773,7 @@ async function main() {
       findings.push(...(await endless()));
       findings.push(...(await busyMonth()));
       findings.push(...(await twoPages()));
+      findings.push(...(await tips()));
       if (process.argv.includes("--still")) {
         // Only the probe of #55, for measuring.
       } else {

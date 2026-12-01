@@ -14,6 +14,7 @@ import type {
 } from "../bindings";
 import type { BookingJump } from "../navigation";
 import { AreaLine, Bridge, Button, CategoryGrid, ChangeMark, Course, FigureBand, MonthDots, PairedBars, StackedBars, atLeast, cn, euros, rampColor, type Change, type KeyFigure, type MonthState, type Step, wholeEuros } from "../ui";
+import { salaryMonthLabel } from "./derive";
 import { NO_ADVICE } from "./Pages";
 
 const MONTHS = ["Jan", "Feb", "Mär", "Apr", "Mai", "Jun", "Jul", "Aug", "Sep", "Okt", "Nov", "Dez"];
@@ -184,7 +185,7 @@ export function Overview({ data, step, ...on }: { data: OverviewData; step: Step
                 categories={groupNames}
                 height={height - 52}
                 every={4}
-                columns={shownWeeks.map((week) => ({ label: day(week.from).slice(0, 6), parts: week.parts, income: week.income }))}
+                columns={shownWeeks.map((week) => ({ label: day(week.from).slice(0, 6), full: `${day(week.from)} bis ${day(week.to)}`, parts: week.parts, income: week.income }))}
                 onChoosePart={(at, part) => {
                   const week = shownWeeks[at];
                   if (week) openGroup(part, week.from, week.to, `${day(week.from)} bis ${day(week.to)}`);
@@ -201,7 +202,7 @@ export function Overview({ data, step, ...on }: { data: OverviewData; step: Step
                 title={`Ausgaben je Monat ${year}`}
                 categories={groupNames}
                 height={height - 52}
-                columns={months.map((month) => ({ label: MONTHS[month] ?? "", parts: steps.months[month] ?? [], income: steps.monthIncome[month] ?? 0 }))}
+                columns={months.map((month) => ({ label: MONTHS[month] ?? "", full: `${MONTH_NAMES[month]} ${year}`, parts: steps.months[month] ?? [], income: steps.monthIncome[month] ?? 0 }))}
                 onChoosePart={(month, part) => {
                   const { first, end } = monthBounds(month);
                   openGroup(part, first, end, `${MONTH_NAMES[month]} ${year}`);
@@ -312,7 +313,7 @@ export function Overview({ data, step, ...on }: { data: OverviewData; step: Step
           {(height) =>
             atLeast(step, "L") ? (
               <div className="flex h-full flex-col gap-2">
-                <AreaLine title={`Kontostand ${year} Tag für Tag`} height={height - 60} points={daily.map((point) => ({ label: day(point.day).slice(0, 6), cents: point.cents }))} every={Math.max(1, Math.ceil(daily.length / 8))} />
+                <AreaLine title={`Kontostand ${year} Tag für Tag`} height={height - 60} points={daily.map((point) => ({ label: day(point.day).slice(0, 6), full: day(point.day), cents: point.cents }))} every={Math.max(1, Math.ceil(daily.length / 8))} />
                 <div className="flex flex-wrap gap-x-4 text-small text-fg-muted tabular-nums">
                   {days?.accounts.map((account) => (
                     <span key={account.id}>
@@ -322,7 +323,7 @@ export function Overview({ data, step, ...on }: { data: OverviewData; step: Step
                 </div>
               </div>
             ) : (
-              <AreaLine title={`Kontostand ${year} Woche für Woche`} height={height - 30} points={weekly.map((point) => ({ label: day(point.day).slice(0, 6), cents: point.cents }))} every={atLeast(step, "M") ? Math.max(1, Math.ceil(weekly.length / 8)) : weekly.length} />
+              <AreaLine title={`Kontostand ${year} Woche für Woche`} height={height - 30} points={weekly.map((point) => ({ label: day(point.day).slice(0, 6), full: day(point.day), cents: point.cents }))} every={atLeast(step, "M") ? Math.max(1, Math.ceil(weekly.length / 8)) : weekly.length} />
             )
           }
         </Fill>
@@ -341,7 +342,7 @@ export function Overview({ data, step, ...on }: { data: OverviewData; step: Step
                     title={`Gehalt ${year}`}
                     categories={fields.map((one) => one.label)}
                     height={height - 52}
-                    columns={salary.months.map((month) => ({ label: MONTHS[Number(month.month.slice(5, 7)) - 1] ?? "", parts: fields.map((one) => amount(month, one.field)) }))}
+                    columns={salary.months.map((month) => ({ label: MONTHS[Number(month.month.slice(5, 7)) - 1] ?? "", full: salaryMonthLabel(month.month), parts: fields.map((one) => amount(month, one.field)) }))}
                     onChoose={() => on.onSalary()}
                   />
                 );
@@ -351,7 +352,7 @@ export function Overview({ data, step, ...on }: { data: OverviewData; step: Step
                   title={`Gehalt ${year}`}
                   names={["Brutto", "Netto"]}
                   height={height - 52}
-                  columns={salary.months.map((month) => ({ label: MONTHS[Number(month.month.slice(5, 7)) - 1] ?? "", a: amount(month, "brutto"), b: amount(month, "netto") }))}
+                  columns={salary.months.map((month) => ({ label: MONTHS[Number(month.month.slice(5, 7)) - 1] ?? "", full: salaryMonthLabel(month.month), a: amount(month, "brutto"), b: amount(month, "netto") }))}
                   onChoose={() => on.onSalary()}
                 />
               );
@@ -425,7 +426,7 @@ export function Overview({ data, step, ...on }: { data: OverviewData; step: Step
                 <span className="text-small font-semibold">{past.year}</span>
                 <span className="text-small text-ok tabular-nums">{euros(past.income, true)}</span>
                 <span className="text-small tabular-nums">{euros(past.spending)}</span>
-                <Fill>{(height) => <StackedBars title={`Ausgaben ${past.year}`} legend={false} every={3} categories={groupNames} height={height - 30} columns={past.months.map((parts, month) => ({ label: MONTHS[month]?.slice(0, 1) ?? "", parts }))} />}</Fill>
+                <Fill>{(height) => <StackedBars title={`Ausgaben ${past.year}`} legend={false} every={3} categories={groupNames} height={height - 30} columns={past.months.map((parts, month) => ({ label: MONTHS[month]?.slice(0, 1) ?? "", full: `${MONTH_NAMES[month]} ${past.year}`, parts }))} />}</Fill>
               </div>
             ))}
           </div>
@@ -463,7 +464,7 @@ export function Overview({ data, step, ...on }: { data: OverviewData; step: Step
           <Fill>
             {(height) => {
               const points = (data.history?.total ?? []).filter((point, at, all) => new Date(`${point.day}T00:00:00Z`).getUTCDay() === 0 || at === all.length - 1);
-              return <AreaLine title={`Kontostand über ${steps.years.length} Jahre`} height={height - 30} points={points.map((point) => ({ label: point.day.slice(0, 4), cents: point.cents }))} every={Math.max(1, Math.ceil(points.length / 5))} />;
+              return <AreaLine title={`Kontostand über ${steps.years.length} Jahre`} height={height - 30} points={points.map((point) => ({ label: point.day.slice(0, 4), full: day(point.day), cents: point.cents }))} every={Math.max(1, Math.ceil(points.length / 5))} />;
             }}
           </Fill>
         </Block>

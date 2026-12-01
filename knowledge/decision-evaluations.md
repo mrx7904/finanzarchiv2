@@ -33,7 +33,7 @@ Three variants were drawn at real size in light and dark with invented numbers (
 
 Why, in short: A belongs to the rest of the app, which has no accent color and color only for a state; black against light gray separates money in and out as clearly as blue against orange. B's orange reads like the amber and red of the states, the "zu bunt" of 1.0. C boxes every section and makes the key figures smaller. A keeps the form "Overview" and its three figures are the largest things on the page.
 
-The chart rules hold for every chart: plain HTML and SVG without a library, one y scale per chart, thin marks with 4 px round ends at the baseline and a 2 px gap, a missing month as "fehlt", text at its size at every width, the value of every mark on hover, and a year compared with the same months of the year before.
+The chart rules hold for every chart: plain HTML and SVG without a library, one y scale per chart, thin marks with 4 px round ends at the baseline and a 2 px gap, a missing month as "fehlt", text at its size at every width, the value of every mark on hover (since #104 a tip on hover and on focus with the figure of the comparison, `decision-views.md`), and a year compared with the same months of the year before.
 
 # The four steps of Auswertungen (#86)
 

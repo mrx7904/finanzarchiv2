@@ -78,6 +78,7 @@ The owner's words were "clean und elegant" in 1.0 and a dislike of "zu bunt". Gr
 | `Loading.tsx`: `LoadingRows`, `useDelayed` (#45) | after the idea of "Skeleton" by shadcn on 21st.dev: blocks in the shape of the content, here without a shimmer and only after 200 ms | 21st.dev idea only | idea |
 | `Values.tsx`: `ValueRow` (#45) | drawn for this app after the rows of `List`, the dot in the colors of the states | none | own |
 | `Dialog.tsx`: `Consequences`, `focusFirst` (#45) | drawn for this app after rule 18 of `decision-views.md` | none | own |
+| `ChartTip.tsx`, `tipLogic.ts`: the tip of a chart mark (#104) | drawn for this app on the surface of `Menu`, so a tip reads like the menus. The tooltip RareUI lists was not taken, RareUI is idea only (below) | none | own |
 
 The Beautiful UI files were read at `raw.githubusercontent.com/slev12397/beautiful-ui/main` on 2026-11-25. Its licence: MIT, Copyright (c) 2026 Shane Levine. Each adapted file names it in its header.
 
