@@ -161,7 +161,58 @@ const answers: Record<string, (args: Args) => unknown> = {
   undo_link: () => null,
   undo_move: () => null,
   balances_by_month: () => ({ accounts: [], total: ["2026-01-31", "2026-02-28", "2026-03-31", "2026-04-30", "2026-05-31", "2026-06-30", "2026-07-31", "2026-08-31", "2026-09-30", "2026-10-31"].map((day, at) => ({ day, cents: 412300 + at * 91000, text: "", byBank: false, differenceText: null })) }),
-  evaluation_years: () => [2026, 2025],
+  evaluation_years: () => [2026, 2025, 2024, 2023, 2022],
+  // #86: the steps of a year, invented, January to October of a running 2026.
+  evaluation_steps: (args) => {
+    const year = Number(args?.year ?? 2026);
+    const last = year === 2026 ? 9 : 11;
+    const names = ["Miete und Wohnen", "Lebensmittel", "Auto und Tanken", "Versicherungen", "Restaurant und Café"];
+    const base = [78000, 33000, 18000, 10000, 9000, 6000];
+    const wave = (at: number, row: number) => (at > last ? 0 : Math.round(base[row]! * (1 + (((at * 7 + row * 3) % 9) - 4) / 14)));
+    const months = Array.from({ length: 12 }, (_, at) => base.map((_, row) => wave(at, row)));
+    const days = (from: Date, n: number) => new Date(from.getTime() + n * 86400000).toISOString().slice(0, 10);
+    const weeks = Array.from({ length: 53 }, (_, at) => {
+      const from = at === 0 ? `${year}-01-01` : days(new Date(Date.UTC(year, 0, 5)), (at - 1) * 7);
+      const to = at === 52 ? `${year}-12-31` : days(new Date(Date.UTC(year, 0, 4)), at * 7);
+      const month = Math.min(11, Number(from.slice(5, 7)) - 1);
+      return { from, to, parts: base.map((_, row) => (month > last ? 0 : Math.round(wave(month, row) / 4.3 + ((at * 13 + row * 5) % 7) * 300 - (row === 0 ? (at % 4 === 0 ? -50000 : 19000) : 0)))).map((cents) => Math.max(0, cents)), income: month > last ? 0 : at % 4 === 3 ? 259440 : 0 };
+    });
+    const grid = [...names, "Freizeit", "Gesundheit", null].map((name, row) => ({ id: name ? row + 1 : null, name, months: Array.from({ length: 12 }, (_, at) => (row < 5 ? wave(at, row) : at > last ? 0 : 1500 + ((at * 11 + row * 7) % 9) * 900)), before: (row < 5 ? base[row]! : 9000) * (last + 1) * (row % 2 ? 0.92 : 1.07) }));
+    const total = (rows: number[]) => rows.reduce((a, b) => a + b, 0);
+    const spent = grid.map((row) => total(row.months));
+    const income = 259440 * (last + 1) + 19460;
+    const fig = (now: number, before: number) => ({ now: Math.round(now), before: Math.round(before), text: `${(now / 100).toFixed(2).replace(".", ",")} €` });
+    const start = 412300;
+    const end = start + income - total(spent) - 50000;
+    return {
+      groups: [...names.map((name, at) => ({ id: at + 1, name, rest: false })), { id: null, name: "Übrige", rest: true }],
+      months,
+      monthIncome: Array.from({ length: 12 }, (_, at) => (at > last ? 0 : 259440 + (at === 4 ? 19460 : 0))),
+      weeks,
+      grid,
+      bridge: { startDay: `${year - 1}-12-31`, start, steps: [{ name: "Einnahmen", cents: income, kind: "income", category: null }, ...grid.map((row, at) => ({ name: row.name ?? "Ohne Kategorie", cents: -spent[at]!, kind: "spending", category: row.id })), { name: "Umbuchungen", cents: -50000, kind: "moves", category: null }], endDay: year === 2026 ? "2026-10-31" : `${year}-12-31`, end },
+      figures: { to: year === 2026 ? "2026-10-31" : `${year}-12-31`, beforeTo: year === 2026 ? "2025-10-31" : `${year - 1}-12-31`, income: fig(income, income * 0.93), spending: fig(total(spent), total(spent) * 0.97), left: fig(income - total(spent), (income - total(spent)) * 0.85), balance: fig(end, end * 0.8), fixed: fig(98000 * (last + 1), 95000 * (last + 1)), withoutDocument: fig(41260, 52800) },
+      years: Array.from({ length: 5 }, (_, at) => ({ year: year - at, income: income - at * 120000, spending: total(spent) - at * 90000, months: months.map((month) => month.map((cents) => Math.round(cents * (1 - at * 0.05)))), categories: [...spent.map((cents) => Math.round(cents * (1 - at * 0.06))), 0] })),
+    };
+  },
+  balance_days: (args) => {
+    const from = new Date(String(args?.from ?? "2026-01-01"));
+    const to = new Date(String(args?.to ?? "2026-10-31"));
+    const total: { day: string; cents: number }[] = [];
+    const giro: { day: string; cents: number }[] = [];
+    const savings: { day: string; cents: number }[] = [];
+    for (let at = 0, day = from; day <= to; at += 1, day = new Date(day.getTime() + 86400000)) {
+      const month = Math.floor(at / 30.4);
+      const inMonth = at % 30.4;
+      const g = 180000 + month * 40000 + (inMonth < 2 ? 0 : -78000) - inMonth * 1400 + (inMonth > 27 ? 259440 : 0);
+      const s = 300000 + month * 25000;
+      const iso = day.toISOString().slice(0, 10);
+      giro.push({ day: iso, cents: Math.round(g) });
+      savings.push({ day: iso, cents: s });
+      total.push({ day: iso, cents: Math.round(g) + s });
+    }
+    return { accounts: [{ id: 1, name: "Girokonto", days: giro }, { id: 2, name: "Tagesgeld", days: savings }], total };
+  },
   evaluation_year: (args) => {
     const year = Number(args?.year ?? 2026);
     const sum = (cents: number, count = 1) => ({ cents, text: `${(cents / 100).toFixed(2)} €`, count });
@@ -171,7 +222,8 @@ const answers: Record<string, (args: Args) => unknown> = {
     const part = (id: number | null, name: string | null, cents: number) => ({ id, name, income: false, sum: sum(cents, 3) });
     return {
       year, income, spending, incomeTotal: total(income), spendingTotal: total(spending), balance: sum(0), parties: [{ id: 12, name: "Wohnbau Musterstadt eG", income: false, sum: sum(780000, 10) }, { id: 2, name: "Beispiel Markt", income: false, sum: sum(341220, 40) }, { id: null, name: null, income: false, sum: sum(22950, 4) }, { id: 1, name: "Beispiel Software GmbH", income: true, sum: sum(2594400, 10) }], previousIncome: sum(0), previousSpending: sum(0),
-      categories: [part(1, "Miete und Wohnen", 780000), part(2, "Lebensmittel", 341220), part(3, "Auto und Tanken", 182040), part(4, "Restaurant und Café", 98760), part(null, null, 22950)],
+      // The categories as the steps sum them, so "Wofür" and the grid agree as they do with the core.
+      categories: ((answers.evaluation_steps?.({ year }) ?? { grid: [] }) as { grid: { id: number | null; name: string | null; months: number[] }[] }).grid.map((row) => part(row.id, row.name, row.months.reduce((a, b) => a + b, 0))),
     };
   },
   salary_years: () => [{ year: 2026, missing: 1, totals: [{ field: "brutto", label: "Brutto", cents: 3690000, text: "36.900,00 €" }, { field: "lohnsteuer", label: "Lohnsteuer", cents: 551097, text: "5.510,97 €" }, { field: "netto", label: "Netto", cents: 2334960, text: "23.349,60 €" }], months: Array.from({ length: 10 }, (_, at) => ({ month: `2026-${String(at + 1).padStart(2, "0")}`, missing: at === 2, payslips: at === 2 ? [] : [5], bookings: at === 2 ? [] : [1], amounts: at === 2 ? [] : [{ field: "brutto", label: "Brutto", cents: 410000, text: "4.100,00 €" }, { field: "lohnsteuer", label: "Lohnsteuer", cents: 61233, text: "612,33 €" }, { field: "netto", label: "Netto", cents: 259440, text: "2.594,40 €" }], paidText: at === 2 ? null : at === 4 ? "2.544,40 €" : "2.594,40 €", differenceText: at === 4 ? "-50,00 €" : null })) }],

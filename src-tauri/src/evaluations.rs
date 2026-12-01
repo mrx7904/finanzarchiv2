@@ -10,6 +10,8 @@ use rusqlite::{Connection, params};
 
 use crate::money::Cents;
 
+pub mod steps;
+
 /// The bookings that count, with their effective category: their own, else their party's.
 const COUNTED: &str = "
     SELECT b.id, b.day, b.amount_cents, coalesce(b.category_id, p.category_id) AS category, c.direction, c.name, p.id, p.name

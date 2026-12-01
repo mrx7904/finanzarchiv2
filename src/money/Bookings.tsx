@@ -85,7 +85,7 @@ export function Bookings({ account, onOpenDocument, text: jumped = "", filter, o
   const filterNow = (offset: number, limit?: number) => {
     const own = periodRange(period, rangeFrom, rangeTo);
     const chosenCategory = filter?.withoutCategory ? "none" : filter?.category !== undefined ? String(filter.category) : category;
-    return { ...bookingFilter(account?.id ?? null, filter?.from ?? own.from, filter?.to ?? own.to, chosenCategory, text, offset, limit, filter?.direction ?? direction, withDocument), party: filter?.party ?? null, bookings: filter?.bookings ?? null };
+    return { ...bookingFilter(account?.id ?? null, filter?.from ?? own.from, filter?.to ?? own.to, chosenCategory, text, offset, limit, filter?.direction ?? direction, withDocument), party: filter?.party ?? null, bookings: filter?.bookings ?? null, exceptCategories: filter?.exceptCategories ?? null };
   };
   const exporting = useExport();
 

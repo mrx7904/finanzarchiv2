@@ -43,6 +43,15 @@ const ROW_MOST = { list: pixels("--row-most"), table: pixels("--table-row-most")
 const AMOUNT_CHARTS = ["stacked", "paired", "line", "grid", "bridge", "days"];
 /** The colors a chart may show: the ramp, the three states, and the panel with its lines, its hover and its choice. */
 const CHART_COLORS = ["--cat-1", "--cat-2", "--cat-3", "--cat-4", "--cat-5", "--cat-6", "--ok", "--warn", "--danger", "--surface", "--line", "--line-strong", "--hover", "--selected"];
+/** The blocks a view built in steps shows at the reference size of each step, as its issue's table says (#86 on). */
+const BLOCKS = {
+  "view=evaluations": {
+    S: ["figures", "months", "wofuer", "balance", "recurring", "notable"],
+    M: ["figures", "months", "wofuer", "balance", "salary", "recurring", "notable"],
+    L: ["figures", "weeks", "grid", "bridge", "wofuer", "payees", "balance", "salary", "recurring", "notable"],
+    XL: ["figures", "weeks", "grid", "bridge", "wofuer", "payees", "balance", "salary", "recurring", "notable", "years", "categoryYears", "history"],
+  },
+};
 /** The drag of #84: these views, something chosen in each, from 1,280 to 5,120 px and back. */
 const DRAG = { from: 1280, to: 5120, by: 40, height: 1440, views: [["view=documents", 2], ["view=accounts&bookings=all", 2], ["view=accounts&recurring", 1], ["view=review", 0], ["view=evaluations", -1]] };
 const THEMES = ["light", "dark"];
@@ -72,7 +81,7 @@ const FITTED = ["view=documents", "view=accounts&bookings=all", "view=review", "
 const WORDS = ["prüfen", "doppelt?", "fehlt", "bestätigt", "stimmt", "vollständig", "gelesen", "läuft", "beendet", "ohne Bank", "gestiegen", "bezahlt", "offen", "überfällig"];
 
 /** Runs in the page: every rule, each finding one sentence. `expected` is the step the size gives, `reference` whether it is the size of a draft. */
-const rulesFor = ({ expected = null, reference = false } = {}) => `(() => {
+const rulesFor = ({ expected = null, reference = false, blocks = null } = {}) => `(() => {
   const out = [];
   const W = innerWidth, H = innerHeight;
   const content = document.querySelector("[data-content]");
@@ -82,6 +91,13 @@ const rulesFor = ({ expected = null, reference = false } = {}) => `(() => {
   if (listRow > ${ROW_MOST.list} + 1) out.push("a row of a list is " + Math.round(listRow) + " px wide, at most ${ROW_MOST.list}");
   const tableRow = widest("tr, [role=row]");
   if (tableRow > ${ROW_MOST.table} + 1) out.push("a row of a table is " + Math.round(tableRow) + " px wide, at most ${ROW_MOST.table}");
+  const stepped = content && content.querySelector("[data-steps]");
+  if (${reference} && stepped && stepped.scrollHeight > stepped.clientHeight + 1) out.push("the view scrolls at its reference size by " + (stepped.scrollHeight - stepped.clientHeight) + " px");
+  if (${JSON.stringify(blocks)} && content) {
+    const shown = [...content.querySelectorAll("[data-block]")].map((b) => b.dataset.block).sort().join(" ");
+    const wanted = [...${JSON.stringify(blocks ?? [])}].sort().join(" ");
+    if (shown !== wanted) out.push("the blocks are [" + shown + "], the table gives [" + wanted + "]");
+  }
   if (${reference} && content && content.querySelector("[data-steps]")) {
     const box = content.getBoundingClientRect();
     const right = Math.max(box.left, ...[...content.querySelectorAll("*")].map((e) => e.getBoundingClientRect()).filter((r) => r.width > 0 && r.height > 0).map((r) => r.right));
@@ -170,10 +186,14 @@ const PLANTS = {
   table: `(() => { const t = document.createElement("div"); t.setAttribute("role", "row"); t.style.width = "${ROW_MOST.table + 200}px"; document.querySelector("[data-content]").append(t); })()`,
   empty: `(() => { const c = document.querySelector("[data-content]"); c.firstElementChild?.setAttribute("data-steps", ""); c.style.paddingRight = "70%"; })()`,
   axis: `(() => { const f = document.createElement("figure"); f.dataset.chart = "stacked"; document.querySelector("[data-content]").append(f); })()`,
+  scrolls: `(() => { const c = document.querySelector("[data-content]"); const v = document.createElement("div"); v.dataset.steps = ""; v.style.cssText = "height:300px;overflow:auto;flex:none"; v.append(Object.assign(document.createElement("div"), { style: "height:900px;width:2400px" })); c.prepend(v); })()`,
+  blocks: `(() => { const b = document.createElement("section"); b.dataset.block = "extra"; document.querySelector("[data-content]").append(b); })()`,
   color: `(() => { const f = document.createElement("figure"); f.dataset.chart = "course"; f.innerHTML = '<span style="display:block;width:20px;height:20px;background:#2a78d6"></span>'; document.querySelector("[data-content]").append(f); })()`,
 };
 /** The size a plant is tried at: the size of the rule it breaks. */
-const PLANT_SIZE = { step: [2560, 1440, "S"], empty: [2560, 1440, "M"] };
+const PLANT_SIZE = { step: [2560, 1440, "S"], empty: [2560, 1440, "M"], scrolls: [2560, 1440, "M"] };
+/** The blocks a plant is held against. */
+const PLANT_BLOCKS = { blocks: [] };
 
 /**
  * The probe of #55: a question of "Prüfen" at 1600 × 900 with the scroll bars shown, counted over 3 seconds. A page
@@ -448,7 +468,7 @@ async function main() {
         const [width, height, expected] = PLANT_SIZE[rule] ?? [1440, 900, null];
         await open("mock&view=documents", [width, height], "light");
         await page.send("Runtime.evaluate", { expression: plant });
-        const found = (await page.send("Runtime.evaluate", { expression: rulesFor({ expected, reference: rule === "empty" }), returnByValue: true })).result.value ?? ["the rules did not run"];
+        const found = (await page.send("Runtime.evaluate", { expression: rulesFor({ expected, reference: rule === "empty" || rule === "scrolls", blocks: PLANT_BLOCKS[rule] ?? null }), returnByValue: true })).result.value ?? ["the rules did not run"];
         const ok = found.length > 0;
         console.log(`${ok ? "ok  " : "FAIL"} ${rule}${ok ? `: ${found[0]}` : " was not found"}`);
         if (!ok) findings.push(rule);
@@ -475,7 +495,8 @@ async function main() {
           for (const theme of THEMES) {
             await open(`mock&${view}`, [width, height], theme, 700);
             const reference = REFERENCES.includes(`${width}×${height}`);
-            const found = (await page.send("Runtime.evaluate", { expression: rulesFor({ expected, reference }), returnByValue: true })).result.value ?? ["the rules did not run"];
+            const blocks = reference ? (BLOCKS[view]?.[expected] ?? null) : null;
+            const found = (await page.send("Runtime.evaluate", { expression: rulesFor({ expected, reference, blocks }), returnByValue: true })).result.value ?? ["the rules did not run"];
             for (const one of found) findings.push(`${view} ${width}×${height} ${theme}: ${one}`);
           }
         }

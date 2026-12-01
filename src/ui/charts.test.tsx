@@ -146,6 +146,15 @@ describe("the keyboard", () => {
     expect(leading).toMatch(/aria-label="Februar: 2,00 €, W 2,00 €" aria-pressed="true"[^>]*tabindex="0"/);
   });
 
+  it("lets each part of a stack lead to its own bookings, one stop for the chart", () => {
+    const columns = [{ label: "Januar", parts: [1_00, 2_00] }, { label: "Februar", parts: [3_00, 0] }];
+    const html = renderToStaticMarkup(<StackedBars title="A" categories={["Wohnen", "Essen"]} columns={columns} onChoosePart={() => undefined} />);
+    expect(html.match(/<button/g)).toHaveLength(3);
+    expect(html.match(/tabindex="0"/g)).toHaveLength(1);
+    expect(html).toContain('aria-label="Januar, Essen: 2,00 €"');
+    expect(html).not.toMatch(/aria-hidden="true"[^>]*><span[^>]*><button/);
+  });
+
   it("gives the band of key figures its course only from M on", () => {
     const figures = [{ label: "Ausgaben", value: "16.746,40 €", change: { text: "-3,1 %", tone: "better" as const }, course: [1, 2, 3] }];
     expect(renderToStaticMarkup(<FigureBand figures={figures} step="S" />)).not.toContain('data-chart="course"');

@@ -211,6 +211,8 @@ pub fn builder() -> tauri_specta::Builder<tauri::Wry> {
             money::rename_account,
             evaluations::evaluation_years,
             evaluations::evaluation_year,
+            evaluations::evaluation_steps,
+            evaluations::balance_days,
             recurring::list_recurring,
             recurring::not_recurring,
             salary::salary_years,
@@ -395,6 +397,7 @@ mod tests {
             without_category: None,
             party: None,
             bookings: None,
+            except_categories: None,
             document: Some("without".into()),
         };
         assert_eq!(money::bookings_page(&reader, &filter).unwrap().total, 1);

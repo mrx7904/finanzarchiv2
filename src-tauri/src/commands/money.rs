@@ -111,6 +111,9 @@ pub struct BookingFilter {
     /// "with" a linked document, or "without" one (#63): a spending that is no move and that the owner did not mark
     /// as needing none, itself or by its party.
     pub document: Option<String>,
+    /// The spending of every category but these, and of none, as the group "Übrige" of a chart of "Auswertungen" sums
+    /// it (#86).
+    pub except_categories: Option<Vec<u32>>,
 }
 
 /// A document linked to a booking, with the link's rule for "Warum?".
@@ -267,6 +270,10 @@ pub fn bookings_page(
             .bookings
             .as_ref()
             .map(|ids| serde_json::to_string(ids).unwrap_or_else(|_| "[]".into()));
+        let except = filter
+            .except_categories
+            .as_ref()
+            .map(|ids| serde_json::to_string(ids).unwrap_or_else(|_| "[]".into()));
         let condition = "b.replaced_by IS NULL
              AND (?1 IS NULL OR b.account_id = ?1)
              AND (?2 IS NULL OR b.day >= ?2) AND (?3 IS NULL OR b.day <= ?3)
@@ -285,7 +292,9 @@ pub fn bookings_page(
                       AND NOT EXISTS (SELECT 1 FROM booking_pairs m WHERE (m.out_booking = b.id OR m.in_booking = b.id) AND m.undone_at IS NULL)
                       AND b.needs_no_document = 0 AND coalesce(p.needs_no_document, 0) = 0))
              AND (?10 IS NULL OR (?10 = 0 AND b.party_id IS NULL) OR b.party_id = ?10)
-             AND (?11 IS NULL OR b.id IN (SELECT value FROM json_each(?11)))";
+             AND (?11 IS NULL OR b.id IN (SELECT value FROM json_each(?11)))
+             AND (?12 IS NULL OR coalesce(b.category_id, p.category_id) IS NULL
+                  OR coalesce(b.category_id, p.category_id) NOT IN (SELECT value FROM json_each(?12)))";
         let joined = "FROM bookings b LEFT JOIN parties p ON p.id = b.party_id LEFT JOIN categories c ON c.id = coalesce(b.category_id, p.category_id)";
         let args = params![
             filter.account,
@@ -298,7 +307,8 @@ pub fn bookings_page(
             amount,
             filter.document,
             filter.party,
-            only
+            only,
+            except
         ];
         let (total, income, spending): (u32, i64, i64) = conn
             .query_row(
@@ -318,7 +328,7 @@ pub fn bookings_page(
             Some(booking) => {
                 let at: Option<(String, i64)> = conn
                     .query_row(
-                        &format!("SELECT b.day, b.id {joined} WHERE {condition} AND b.id = ?12"),
+                        &format!("SELECT b.day, b.id {joined} WHERE {condition} AND b.id = ?13"),
                         params![
                             filter.account,
                             filter.from,
@@ -331,6 +341,7 @@ pub fn bookings_page(
                             filter.document,
                             filter.party,
                             only,
+                            except,
                             booking
                         ],
                         |row| Ok((row.get(0)?, row.get(1)?)),
@@ -342,8 +353,8 @@ pub fn bookings_page(
                     Some((day, id)) => {
                         let before: u32 = conn
                             .query_row(
-                                &format!("SELECT count(*) {joined} WHERE {condition} AND (b.day > ?12 OR (b.day = ?12 AND b.id > ?13))"),
-                                params![filter.account, filter.from, filter.to, filter.category, text, filter.direction, filter.without_category, amount, filter.document, filter.party, only, day, id],
+                                &format!("SELECT count(*) {joined} WHERE {condition} AND (b.day > ?13 OR (b.day = ?13 AND b.id > ?14))"),
+                                params![filter.account, filter.from, filter.to, filter.category, text, filter.direction, filter.without_category, amount, filter.document, filter.party, only, except, day, id],
                                 |row| row.get(0),
                             )
                             .map_err(database)?;

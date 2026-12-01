@@ -2184,6 +2184,7 @@ fn measure_commands(database: &Path, files: Option<&Path>, count: usize, out: &P
         party: None,
         bookings: None,
         document: None,
+        except_categories: None,
     };
     let year = finanzarchiv2_lib::evaluations::years(&reader)
         .ok()
@@ -2230,6 +2231,20 @@ fn measure_commands(database: &Path, files: Option<&Path>, count: usize, out: &P
     times.insert(
         "evaluation_year",
         time(&|| c::evaluations::year_row(&reader, year).is_ok()),
+    );
+    // The steps of "Auswertungen" (#86): under 100 ms on the owner's archive.
+    times.insert(
+        "evaluation_steps",
+        time(&|| {
+            c::evaluations::steps_row(
+                &reader,
+                year,
+                jiff::tz::Offset::UTC
+                    .to_datetime(jiff::Timestamp::now())
+                    .date(),
+            )
+            .is_ok()
+        }),
     );
     times.insert(
         "tax_year",

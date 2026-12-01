@@ -45,10 +45,11 @@ function moveFocus(event: KeyboardEvent<HTMLElement>, rowLength?: number) {
 }
 
 /** A part of a chart: a button where it leads somewhere, else a quiet box the screen reader skips. */
-function Part({ label, chosen, onChoose, stop, className, style, children }: { label: string; chosen: boolean; onChoose?: () => void; stop: boolean; className?: string; style?: CSSProperties; children?: ReactNode }) {
+function Part({ label, chosen, onChoose, stop, className, style, holdsParts = false, children }: { label: string; chosen: boolean; onChoose?: () => void; stop: boolean; className?: string; style?: CSSProperties; holdsParts?: boolean; children?: ReactNode }) {
   if (!onChoose) {
+    // A box that holds parts a screen reader reaches stays in its tree.
     return (
-      <span aria-hidden title={label} className={className} style={style}>
+      <span aria-hidden={holdsParts ? undefined : true} title={holdsParts ? undefined : label} className={className} style={style}>
         {children}
       </span>
     );
@@ -126,29 +127,33 @@ export function ChartLegend({ entries }: { entries: { name: string; color: strin
 
 export type StackColumn = { label: string; parts: number[]; income?: number | null };
 
-/** Stacked bars: each column the categories in the order of the ramp, the income of the column as a green mark. */
-export function StackedBars({ title, categories, columns, chosen = null, onChoose, height = 220, legend = true }: { title: string; categories: string[]; columns: StackColumn[]; chosen?: number | null; onChoose?: (column: number) => void; height?: number; legend?: boolean }) {
+/** Stacked bars: each column the categories in the order of the ramp, the income of the column as a green mark. With
+ *  `onChoosePart` each part of a stack leads to its own bookings, a column and its category. */
+export function StackedBars({ title, categories, columns, chosen = null, onChoose, onChoosePart, height = 220, legend = true, every }: { title: string; categories: string[]; columns: StackColumn[]; chosen?: number | null; onChoose?: (column: number) => void; onChoosePart?: (column: number, part: number) => void; height?: number; legend?: boolean; every?: number }) {
   const totals = columns.map((column) => column.parts.reduce((sum, cents) => sum + Math.max(0, cents), 0));
   const axis = axisTicks([...totals, ...columns.map((column) => column.income ?? 0)]);
   const hasIncome = columns.some((column) => (column.income ?? 0) > 0);
   const describe = (column: StackColumn, at: number) =>
     [`${column.label}: ${euros(totals[at] ?? 0)}`, ...column.parts.flatMap((cents, index) => (cents > 0 ? [`${categories[index] ?? ""} ${euros(cents)}`] : [])), ...(column.income ? [`Einnahmen ${euros(column.income)}`] : [])].join(", ");
   return (
-    <Chart kind="stacked" sentence={columnsSentence(title, columns.map((column, at) => ({ label: column.label, cents: totals[at] ?? 0 })))} onKeyDown={onChoose && ((event) => moveFocus(event))}>
+    <Chart kind="stacked" sentence={columnsSentence(title, columns.map((column, at) => ({ label: column.label, cents: totals[at] ?? 0 })))} onKeyDown={(onChoose ?? onChoosePart) && ((event) => moveFocus(event))}>
       {legend && <ChartLegend entries={[...categories.map((name, index) => ({ name, color: rampColor(index) })), ...(hasIncome ? [{ name: "Einnahmen", color: "var(--ok)", line: true }] : [])]} />}
       <div className="pt-2" style={{ height }}>
         <Axis axis={axis}>
           <div className="flex h-full">
             {columns.map((column, at) => (
-              <Part key={`${column.label}-${at}`} label={describe(column, at)} chosen={chosen === at} onChoose={onChoose && (() => onChoose(at))} stop={at === (chosen ?? 0)} className="relative block h-full min-w-0 flex-1">
+              <Part key={`${column.label}-${at}`} label={describe(column, at)} chosen={chosen === at} onChoose={onChoosePart ? undefined : onChoose && (() => onChoose(at))} holdsParts={Boolean(onChoosePart)} stop={at === (chosen ?? 0)} className="relative block h-full min-w-0 flex-1">
                 <span className="absolute inset-y-0 left-1/2 w-[60%] max-w-10 -translate-x-1/2">
-                  {stack(column.parts, axis).map((part, order, parts) => (
-                    <span
-                      key={part.index}
-                      className={cn("absolute inset-x-0", order === 0 && "rounded-b-[2px]", order === parts.length - 1 ? "rounded-t-[5px]" : "rounded-t-[2px]")}
-                      style={{ bottom: order === 0 ? pct(part.bottom) : `calc(${pct(part.bottom)} + 2px)`, height: order === 0 ? pct(part.height) : `max(1px, calc(${pct(part.height)} - 2px))`, background: rampColor(part.index) }}
-                    />
-                  ))}
+                  {stack(column.parts, axis).map((part, order, parts) => {
+                    const style = { bottom: order === 0 ? pct(part.bottom) : `calc(${pct(part.bottom)} + 2px)`, height: order === 0 ? pct(part.height) : `max(1px, calc(${pct(part.height)} - 2px))`, background: rampColor(part.index) };
+                    const shape = cn("absolute inset-x-0", order === 0 && "rounded-b-[2px]", order === parts.length - 1 ? "rounded-t-[5px]" : "rounded-t-[2px]");
+                    const words = `${column.label}, ${categories[part.index] ?? ""}: ${euros(column.parts[part.index] ?? 0)}`;
+                    return onChoosePart ? (
+                      <button key={part.index} type="button" data-part aria-label={words} title={words} tabIndex={at === (chosen ?? 0) && order === 0 ? 0 : -1} onClick={() => onChoosePart(at, part.index)} className={cn(shape, "outline-offset-1 hover:brightness-125")} style={style} />
+                    ) : (
+                      <span key={part.index} className={shape} style={style} />
+                    );
+                  })}
                   {(column.income ?? 0) > 0 && <span className="absolute -inset-x-1.5 h-[3px] translate-y-1/2 rounded-full bg-ok" style={{ bottom: pct(share(column.income ?? 0, axis)) }} />}
                 </span>
               </Part>
@@ -156,7 +161,7 @@ export function StackedBars({ title, categories, columns, chosen = null, onChoos
           </div>
         </Axis>
       </div>
-      <ColumnLabels labels={columns.map((column) => column.label)} every={labelEvery(columns.length)} chosen={chosen} />
+      <ColumnLabels labels={columns.map((column) => column.label)} every={every ?? labelEvery(columns.length)} chosen={chosen} />
     </Chart>
   );
 }
@@ -241,12 +246,14 @@ export function ChangeMark({ change }: { change: Change }) {
 export type KeyFigure = { label: string; value: string; change?: Change; note?: string; course?: number[]; courseLabels?: string[] };
 
 /** The band of key figures: each its value and the mark of its change, from M on with the course of its months. */
-export function FigureBand({ figures, step }: { figures: KeyFigure[]; step: Step }) {
+export function FigureBand({ figures, step, onChoose }: { figures: KeyFigure[]; step: Step; onChoose?: (figure: number) => void }) {
   const wide = atLeast(step, "M");
   return (
     <div role="group" aria-label="Kennzahlen" className="grid min-w-0" style={{ gridTemplateColumns: `repeat(${figures.length}, minmax(0, 1fr))` }}>
-      {figures.map((figure, at) => (
-        <div key={figure.label} className={cn("flex min-w-0 items-end justify-between gap-4", wide ? "px-6 py-[18px]" : "px-4 py-3.5", at > 0 && "border-l border-line")}>
+      {figures.map((figure, at) => {
+        const Box = onChoose ? "button" : "div";
+        return (
+        <Box key={figure.label} {...(onChoose ? { type: "button" as const, onClick: () => onChoose(at) } : {})} className={cn("flex min-w-0 items-end justify-between gap-4 text-left", wide ? "px-6 py-[18px]" : "px-4 py-3.5", at > 0 && "border-l border-line", onChoose && "transition-quick hover:bg-hover")}>
           <div className="min-w-0">
             <div className="truncate text-small text-fg-muted">{figure.label}</div>
             <div className={cn("font-semibold tracking-tight whitespace-nowrap tabular-nums", wide ? "my-0.5 text-[30px] leading-9" : "text-[22px] leading-[30px]")}>{figure.value}</div>
@@ -258,8 +265,9 @@ export function FigureBand({ figures, step }: { figures: KeyFigure[]; step: Step
             )}
           </div>
           {wide && figure.course && figure.course.length > 1 && <Course title={figure.label} values={figure.course} labels={figure.courseLabels} hidden />}
-        </div>
-      ))}
+        </Box>
+        );
+      })}
     </div>
   );
 }
@@ -379,7 +387,7 @@ export function MonthDots({ title, months, onChoose, chosen = null }: { title: s
   });
   return (
     <Chart kind="months" sentence={`${title}, ${months.length} Monate: ${counts.join(", ") || "keine Zahlung"}.`} onKeyDown={onChoose && ((event) => moveFocus(event))}>
-      <div className="flex justify-between">
+      <div className="flex min-w-0 justify-between gap-px">
         {months.map((month, at) => (
           <Part
             key={`${month.label}-${at}`}
@@ -387,7 +395,7 @@ export function MonthDots({ title, months, onChoose, chosen = null }: { title: s
             chosen={chosen === at}
             onChoose={onChoose && (() => onChoose(at))}
             stop={at === (chosen ?? 0)}
-            className="flex size-5 items-center justify-center"
+            className="flex h-5 max-w-5 min-w-0 flex-1 items-center justify-center"
           >
             {month.state !== "none" && <span className={cn("size-2 rounded-full", MONTH_STATE[month.state].dot)} />}
           </Part>

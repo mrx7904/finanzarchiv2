@@ -73,6 +73,8 @@ export const commands = {
 	renameAccount: (account: number, name: string, options?: InvokeOptions) => typedError<null, CommandError>(__TAURI_INVOKE("rename_account", { account, name }, options)),
 	evaluationYears: (options?: InvokeOptions) => typedError<number[], CommandError>(__TAURI_INVOKE("evaluation_years", undefined, options)),
 	evaluationYear: (year: number, options?: InvokeOptions) => typedError<YearRow_Serialize, CommandError>(__TAURI_INVOKE("evaluation_year", { year }, options)),
+	evaluationSteps: (year: number, options?: InvokeOptions) => typedError<StepsRow_Serialize, CommandError>(__TAURI_INVOKE("evaluation_steps", { year }, options)),
+	balanceDays: (from: string, to: string, options?: InvokeOptions) => typedError<BalanceDaysRow, CommandError>(__TAURI_INVOKE("balance_days", { from, to }, options)),
 	/**  The recurring payments, the running first. */
 	listRecurring: (options?: InvokeOptions) => typedError<RecurringRow_Serialize[], CommandError>(__TAURI_INVOKE("list_recurring", undefined, options)),
 	/**
@@ -252,6 +254,12 @@ export type AccountBalances_Serialize = {
 	points: BalancePoint_Serialize[],
 };
 
+export type AccountDays = {
+	id: number,
+	name: string,
+	days: DayCents[],
+};
+
 /**  An account as "Konten" shows it. */
 export type AccountRow = AccountRow_Serialize | AccountRow_Deserialize;
 
@@ -323,6 +331,12 @@ export type ArchiveInfo = {
 
 /**  The state of the archive as the window shows it. */
 export type ArchiveStatus = { state: "ready" } | { state: "damaged"; snapshots: SnapshotInfo[] } | { state: "missing"; snapshots: SnapshotInfo[] };
+
+/**  The balance of every account and of all, day by day between two days (#86). */
+export type BalanceDaysRow = {
+	accounts: AccountDays[],
+	total: DayCents[],
+};
 
 /**  The balance at the end of a month (or of the last day known). */
 export type BalancePoint = BalancePoint_Serialize | BalancePoint_Deserialize;
@@ -469,6 +483,11 @@ export type BookingFilter_Deserialize = {
 	 *  as needing none, itself or by its party.
 	 */
 	document?: string | null,
+	/**
+	 *  The spending of every category but these, and of none, as the group "Übrige" of a chart of "Auswertungen" sums
+	 *  it (#86).
+	 */
+	exceptCategories?: number[] | null,
 };
 
 /**  What "Umsätze" asks for: one account or all, a period, a category, a text in party or purpose. */
@@ -502,6 +521,11 @@ export type BookingFilter_Serialize = {
 	 *  as needing none, itself or by its party.
 	 */
 	document: string | null,
+	/**
+	 *  The spending of every category but these, and of none, as the group "Übrige" of a chart of "Auswertungen" sums
+	 *  it (#86).
+	 */
+	exceptCategories: number[] | null,
 };
 
 export type BookingPage = BookingPage_Serialize | BookingPage_Deserialize;
@@ -572,6 +596,45 @@ export type BookingRow_Serialize = {
 	/**  The statement document it was read from, and the page of its line. */
 	statement: number | null,
 	page: number | null,
+};
+
+export type BridgeRow = BridgeRow_Serialize | BridgeRow_Deserialize;
+
+export type BridgeRow_Deserialize = {
+	startDay: string,
+	start: number,
+	steps: BridgeStep_Deserialize[],
+	endDay: string,
+	end: number,
+};
+
+export type BridgeRow_Serialize = {
+	startDay: string,
+	start: number,
+	steps: BridgeStep_Serialize[],
+	endDay: string,
+	end: number,
+};
+
+/**  A step of the bridge: its name, its amount with sign, and the category it opens. */
+export type BridgeStep = BridgeStep_Serialize | BridgeStep_Deserialize;
+
+/**  A step of the bridge: its name, its amount with sign, and the category it opens. */
+export type BridgeStep_Deserialize = {
+	name: string,
+	cents: number,
+	/**  "income", "spending", "moves" or "difference". */
+	kind: string,
+	category?: number | null,
+};
+
+/**  A step of the bridge: its name, its amount with sign, and the category it opens. */
+export type BridgeStep_Serialize = {
+	name: string,
+	cents: number,
+	/**  "income", "spending", "moves" or "difference". */
+	kind: string,
+	category: number | null,
 };
 
 export type CategoryRow = {
@@ -665,6 +728,12 @@ export type CheckRow_Serialize = {
 export type CommandError = {
 	kind: ErrorKind,
 	message: string,
+};
+
+/**  A balance at the end of a day. */
+export type DayCents = {
+	day: string,
+	cents: number,
 };
 
 /**  A document as the detail of a booking shows it: what it is and what was read from it. */
@@ -870,6 +939,24 @@ export type FieldChoice = {
 	name: string,
 };
 
+/**  A key figure now and in the same period of the year before. */
+export type FigureRow = {
+	now: number,
+	before: number,
+	text: string,
+};
+
+export type FiguresRow = {
+	to: string,
+	beforeTo: string,
+	income: FigureRow,
+	spending: FigureRow,
+	left: FigureRow,
+	balance: FigureRow,
+	fixed: FigureRow,
+	withoutDocument: FigureRow,
+};
+
 /**  A document as Start names it. */
 export type FiledDocument = {
 	id: number,
@@ -916,6 +1003,44 @@ export type FolderRow_Serialize = {
 	/**  The files handed to the intake and those left out (#78). */
 	taken: number,
 	leftOut: number,
+};
+
+/**  A category of spending with its months, the one without a category with `id` null. */
+export type GridRowOut = GridRowOut_Serialize | GridRowOut_Deserialize;
+
+/**  A category of spending with its months, the one without a category with `id` null. */
+export type GridRowOut_Deserialize = {
+	id?: number | null,
+	name?: string | null,
+	months: number[],
+	/**  The spending of the category in the same period of the year before. */
+	before: number,
+};
+
+/**  A category of spending with its months, the one without a category with `id` null. */
+export type GridRowOut_Serialize = {
+	id: number | null,
+	name: string | null,
+	months: number[],
+	/**  The spending of the category in the same period of the year before. */
+	before: number,
+};
+
+/**  A group of a chart: one category, or "Übrige" (`rest`), which holds every other one and the spending without one. */
+export type GroupRow = GroupRow_Serialize | GroupRow_Deserialize;
+
+/**  A group of a chart: one category, or "Übrige" (`rest`), which holds every other one and the spending without one. */
+export type GroupRow_Deserialize = {
+	id?: number | null,
+	name: string,
+	rest: boolean,
+};
+
+/**  A group of a chart: one category, or "Übrige" (`rest`), which holds every other one and the spending without one. */
+export type GroupRow_Serialize = {
+	id: number | null,
+	name: string,
+	rest: boolean,
 };
 
 /**  A hint as the window takes it. `key` and `numbers` go back with "Ausblenden". */
@@ -1316,6 +1441,16 @@ export type PartyYear = {
 	latest: BookingBrief[],
 };
 
+/**  A year of the comparison of five years. */
+export type PastRow = {
+	year: number,
+	income: number,
+	spending: number,
+	months: number[][],
+	/**  Per row of `grid`, and what no row holds last. */
+	categories: number[],
+};
+
 /**  A placeholder with what it stands for. */
 export type Placeholder = {
 	name: string,
@@ -1608,6 +1743,35 @@ export type StatementRef_Serialize = {
 	page: number | null,
 };
 
+/**  What the four steps of "Auswertungen" show beside the year (#86). */
+export type StepsRow = StepsRow_Serialize | StepsRow_Deserialize;
+
+/**  What the four steps of "Auswertungen" show beside the year (#86). */
+export type StepsRow_Deserialize = {
+	groups: GroupRow_Deserialize[],
+	months: number[][],
+	monthIncome: number[],
+	weeks: WeekRow[],
+	grid: GridRowOut_Deserialize[],
+	bridge: BridgeRow_Deserialize,
+	figures: FiguresRow,
+	/**  The five last years with bookings up to this one, newest first. */
+	years: PastRow[],
+};
+
+/**  What the four steps of "Auswertungen" show beside the year (#86). */
+export type StepsRow_Serialize = {
+	groups: GroupRow_Serialize[],
+	months: number[][],
+	monthIncome: number[],
+	weeks: WeekRow[],
+	grid: GridRowOut_Serialize[],
+	bridge: BridgeRow_Serialize,
+	figures: FiguresRow,
+	/**  The five last years with bookings up to this one, newest first. */
+	years: PastRow[],
+};
+
 /**  A sum as the window takes it. */
 export type SumRow = {
 	cents: number,
@@ -1734,6 +1898,15 @@ export type TaxYearRow_Serialize = {
 export type TrashInfo = {
 	files: number,
 	size: string,
+};
+
+/**  A week, Monday to Sunday, cut at the ends of the year. */
+export type WeekRow = {
+	/**  ISO days. */
+	from: string,
+	to: string,
+	parts: number[],
+	income: number,
 };
 
 /**  What a year brought, and the year before for comparison. */
