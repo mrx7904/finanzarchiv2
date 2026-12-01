@@ -300,3 +300,112 @@ fn a_made_half_gives_way_when_the_statement_of_its_account_arrives() {
         0
     );
 }
+
+#[test]
+fn saved_change_equal_moves_of_a_day_and_a_move_without_its_other_half_are_moves() {
+    let dir = tempfile::tempdir().unwrap();
+    let ready = ready(dir.path());
+    let conn = ready.connection();
+    // A bank whose short name stands inside a word of the other side (#108).
+    let giro = crate::statements::account_of(conn, GIRO, Some("ING"), testing::t0()).unwrap();
+    let savings = crate::statements::account_of(conn, SAVINGS, Some("ING"), testing::t0()).unwrap();
+    let out = booking(
+        conn,
+        giro,
+        "2026-11-27",
+        -33,
+        "Überweisung",
+        "Kleingeld Beispiel - Sparen",
+        "Aus Kauf 9,67- bei BEISPIEL",
+    );
+    let into = booking(
+        conn,
+        savings,
+        "2026-11-27",
+        33,
+        "Gutschrift",
+        "Kleingeld Beispiel - Sparen",
+        "Aus Kauf 9,67- bei BEISPIEL",
+    );
+    // Three equal moves on one day, one money split into parts.
+    let outs: Vec<i64> = (0..3)
+        .map(|_| {
+            booking(
+                conn,
+                giro,
+                "2025-10-06",
+                -10_000,
+                "Umbuchung",
+                "Erika Musterfrau",
+                "Teil",
+            )
+        })
+        .collect();
+    let ins: Vec<i64> = (0..3)
+        .map(|_| {
+            booking(
+                conn,
+                savings,
+                "2025-10-06",
+                10_000,
+                "Umbuchung",
+                "Erika Musterfrau",
+                "Teil",
+            )
+        })
+        .collect();
+    // A move the bank marks as internal, whose other account has no statement in the archive.
+    let alone = booking(
+        conn,
+        giro,
+        "2023-03-03",
+        -25_000,
+        "Umbuchung",
+        "Erika Musterfrau",
+        "Rück TAN: Auftrag nicht TAN-pflichtig, da interne Umbuchung",
+    );
+    // A payment to someone else is no move.
+    let paid = booking(
+        conn,
+        giro,
+        "2023-03-03",
+        -2_000,
+        "Überweisung",
+        "Beispiel Laden",
+        "Rechnung 7",
+    );
+
+    find(conn, testing::t0()).unwrap();
+    let found = pairs(conn);
+    assert!(
+        found.contains(&(out, Some(into), RULE_SAME_DAY.to_owned())),
+        "{found:?}"
+    );
+    for (o, i) in outs.iter().zip(&ins) {
+        assert!(
+            found.contains(&(*o, Some(*i), RULE_MARKED.to_owned())),
+            "in the order booked: {found:?}"
+        );
+    }
+    assert!(found.contains(&(alone, None, RULE_MARKED_ALONE.to_owned())));
+    assert!(found.iter().all(|(o, i, _)| *o != paid && *i != Some(paid)));
+    assert_eq!(found.len(), 5);
+
+    // The other half read later takes the place of the half alone.
+    let other = booking(
+        conn,
+        savings,
+        "2023-03-03",
+        25_000,
+        "Umbuchung",
+        "Erika Musterfrau",
+        "Rück",
+    );
+    find(conn, testing::t0()).unwrap();
+    let found = pairs(conn);
+    assert!(
+        found.contains(&(alone, Some(other), RULE_MARKED.to_owned())),
+        "{found:?}"
+    );
+    assert_eq!(found.len(), 5, "searched again, never doubled");
+}
