@@ -99,6 +99,11 @@ export function FoldersPage() {
               )}
             </span>
             <span className="flex shrink-0 gap-1">
+              {folder.problem && (
+                <Button size="small" kind="plain" onClick={() => void run(() => commands.recheckFolders())}>
+                  Erneut prüfen
+                </Button>
+              )}
               {folder.leftOut > 0 && (
                 <Button size="small" kind="plain" aria-expanded={shownOut?.folder === folder.id} onClick={() => void showOut(folder.id)}>
                   Ausgelassene

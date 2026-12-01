@@ -65,6 +65,12 @@ Befehle:
 
 Unter Windows installiert `Finanzarchiv 2_<Version>_x64-setup.exe` die App für den angemeldeten Benutzer nach `%LOCALAPPDATA%\Finanzarchiv 2`, ohne Administratorrechte. Finanzarchiv 2 liegt neben Finanzarchiv 1.0 und hat einen eigenen Datenordner (`%APPDATA%\de.mrx7904.finanzarchiv2`). Für den Mac baut `node scripts/release.mjs` auf dem Mac ein dmg, ohne Apple-Entwicklerkonto nur ad hoc signiert: Beim ersten Öffnen fragt macOS nach, unter Systemeinstellungen › Datenschutz und Sicherheit lässt es sich „Dennoch öffnen“.
 
+Was macOS danach fragt:
+
+- **Beim ersten Start:** ob Finanzarchiv auf den Ordner Dokumente zugreifen darf, denn dort liegt der Eingang. Mit „Downloads beobachten“ dieselbe Frage für die Downloads. Wer ablehnt, sieht in Einstellungen › Ordner, dass macOS den Zugriff nicht erlaubt, und den Weg zu Systemeinstellungen › Datenschutz & Sicherheit › Dateien und Ordner; danach „Erneut prüfen“.
+- **Beim ersten Abruf eines Postfachs:** ob Finanzarchiv das App-Passwort aus dem Schlüsselbund lesen darf. „Immer erlauben“ beantwortet die Frage für diese Version.
+- **Nach einem Update:** Weil die App ad hoc signiert ist, kann macOS beides noch einmal fragen; Finanzarchiv 1.0 fragte so nach jedem Update nach dem Schlüsselbund. Ob eine eigene Signatur das ändert, wird gemessen, und die Signatur wählt der Eigentümer (#79).
+
 ## Datenschutz
 
 Dieses Repository ist öffentlich. Es enthält keine echten Dokumente, Beträge, Namen oder Kontonummern. Alle Testdaten sind erfunden und werden erzeugt. Die Prüfung im Repository schlägt fehl, wenn etwas wie eine IBAN, eine Mailadresse oder ein persönlicher Pfad auftaucht.

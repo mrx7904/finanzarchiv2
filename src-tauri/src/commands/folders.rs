@@ -314,6 +314,17 @@ pub fn set_downloads(
     downloads_state_of(&archive)
 }
 
+/// "Erneut prüfen" at a folder the system refused or that was gone (#79): every folder is read again.
+#[tauri::command(async)]
+#[specta::specta]
+pub fn recheck_folders(
+    archive: State<'_, Arc<Mutex<Opened>>>,
+    watcher: State<'_, Arc<Watcher>>,
+) -> Result<Vec<FolderRow>, CommandError> {
+    watcher.refresh();
+    rows(&archive)
+}
+
 /// "Vorhandene prüfen": the files that lay in the downloads are looked at with the same rule.
 #[tauri::command(async)]
 #[specta::specta]

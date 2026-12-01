@@ -313,6 +313,7 @@ pub fn builder() -> tauri_specta::Builder<tauri::Wry> {
             folders::downloads_state,
             folders::set_downloads,
             folders::recheck_downloads,
+            folders::recheck_folders,
             mail::list_mailboxes,
             mail::add_mailbox,
             mail::test_mailbox,

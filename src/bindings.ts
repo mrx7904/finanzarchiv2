@@ -264,6 +264,8 @@ export const commands = {
 	setDownloads: (on: boolean, options?: InvokeOptions) => typedError<DownloadsState, CommandError>(__TAURI_INVOKE("set_downloads", { on }, options)),
 	/**  "Vorhandene prüfen": the files that lay in the downloads are looked at with the same rule. */
 	recheckDownloads: (options?: InvokeOptions) => typedError<DownloadsState, CommandError>(__TAURI_INVOKE("recheck_downloads", undefined, options)),
+	/**  "Erneut prüfen" at a folder the system refused or that was gone (#79): every folder is read again. */
+	recheckFolders: (options?: InvokeOptions) => typedError<FolderRow_Serialize[], CommandError>(__TAURI_INVOKE("recheck_folders", undefined, options)),
 	listMailboxes: (options?: InvokeOptions) => typedError<MailboxRow_Serialize[], CommandError>(__TAURI_INVOKE("list_mailboxes", undefined, options)),
 	/**  Logs in once and adds the mailbox only when that worked. Its first round starts at once. */
 	addMailbox: (address: string, password: string, options?: InvokeOptions) => typedError<MailboxRow_Serialize[], CommandError>(__TAURI_INVOKE("add_mailbox", { address, password }, options)),

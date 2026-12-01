@@ -159,6 +159,25 @@ pub fn count(path: &Path, recursive: bool) -> (usize, usize) {
     (files.len(), readable)
 }
 
+/// What a watched folder says when the system refuses it (#79): the way to allow it, in at most three steps.
+pub const REFUSED: &str = if cfg!(target_os = "macos") {
+    "macOS erlaubt den Zugriff auf diesen Ordner nicht: Systemeinstellungen › Datenschutz & Sicherheit › Dateien und Ordner, dort Finanzarchiv erlauben, dann „Erneut prüfen“."
+} else {
+    "Das System erlaubt den Zugriff auf diesen Ordner nicht. Erlaube ihn in den Einstellungen des Ordners, dann „Erneut prüfen“."
+};
+/// What a watched folder says when it is gone or cannot be reached otherwise.
+pub const GONE: &str = "Der Ordner ist nicht erreichbar.";
+
+/// Why a watched folder cannot be read, told apart by the kind of the error: the system refused it, or it is gone.
+/// `None` when it can be read.
+pub fn access_problem(path: &Path) -> Option<&'static str> {
+    match std::fs::read_dir(path) {
+        Ok(_) => None,
+        Err(error) if error.kind() == std::io::ErrorKind::PermissionDenied => Some(REFUSED),
+        Err(_) => Some(GONE),
+    }
+}
+
 /// Whether the content of a file lies on the disk. A placeholder of a cloud (iCloud Drive keeps a file "dataless",
 /// OneDrive "recall on data access") is not read, since reading it would wait for the download (#78).
 fn on_disk(meta: &std::fs::Metadata) -> bool {
@@ -540,7 +559,8 @@ impl Watcher {
         };
         let mut problems = Vec::new();
         for folder in &folders {
-            let reachable = folder.path.is_dir();
+            let problem = access_problem(&folder.path);
+            let reachable = problem.is_none();
             let watched = reachable
                 && (!self.listens
                     || watcher.as_mut().is_some_and(|watcher| {
@@ -552,10 +572,7 @@ impl Watcher {
                         };
                         watcher.watch(&folder.path, mode).is_ok()
                     }));
-            problems.push((
-                folder.id,
-                (!watched).then_some("Der Ordner ist nicht erreichbar."),
-            ));
+            problems.push((folder.id, problem.or((!watched).then_some(GONE))));
             if reachable {
                 let files = unseen(folder, seen.get(&folder.id).unwrap_or(&HashMap::new()));
                 if let Ok(mut pending) = self.pending.lock() {

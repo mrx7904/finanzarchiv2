@@ -167,7 +167,7 @@ Faults and gaps found when 0.7.0 was built, started and read on the Mac, against
 | [#76](076-a-model-that-fits-the-machine.md) | A model that fits the machine, and reading without one | FA-76 | #67 | built: reading without the model, the waiting told apart, three models measured on the Mac and the default per memory; the owner looks |
 | [#77](077-archive-whole-at-the-end.md) | The archive file is whole when the app ends | FA-77 | none | built, the end in the installed app to be seen, UNVERIFIED on the Mac |
 | [#78](078-folders-take-what-the-archive-reads.md) | A watched folder gives only what the archive reads | FA-78 | #27 | built, the cloud placeholder UNVERIFIED on the Mac |
-| [#79](079-permissions-of-macos.md) | The permissions of macOS, and a signature that stays | FA-79 | #08 | open, needs the owner's word |
+| [#79](079-permissions-of-macos.md) | The permissions of macOS, and a signature that stays | FA-79 | #08 | in part: the reasons of the folder questions, a refused folder and keychain told, the README; the signature and its measurement wait for the owner |
 | [#80](080-quick-search-asks-the-core.md) | The quick search asks the core | FA-80 | #58, #62 | built, the owner looks |
 | [#81](081-readme-says-what-the-app-can.md) | The README says what the app can do | FA-81 | none | done |
 | [#82](082-mac-release-reads-pdfs.md) | The release of the Mac reads PDFs | FA-82 | #06, #08 | built: the entitlement against library validation, the dmg reads 48 of 48, the release probes the app from the dmg; the step on Windows UNVERIFIED, the owner looks |

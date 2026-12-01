@@ -284,3 +284,56 @@ fn a_mail_taken_as_a_pdf_is_forgotten_and_its_document_goes_to_the_trash() {
         "no staged file is left"
     );
 }
+
+/// A keychain that refuses the first address and holds nothing for the others.
+struct Refusing;
+
+impl crate::mail::secrets::Secrets for Refusing {
+    fn set(&self, _: &str, _: &str) -> Result<(), crate::mail::secrets::SecretError> {
+        Ok(())
+    }
+    fn get(&self, address: &str) -> Result<Option<String>, crate::mail::secrets::SecretError> {
+        if address == "test@example.com" {
+            Err(crate::mail::secrets::SecretError)
+        } else {
+            Ok(None)
+        }
+    }
+    fn delete(&self, _: &str) -> Result<(), crate::mail::secrets::SecretError> {
+        Ok(())
+    }
+}
+
+#[test]
+fn a_keychain_that_refuses_is_told_at_its_mailbox_and_the_round_goes_on() {
+    let dir = tempfile::tempdir().unwrap();
+    let archive = Arc::new(open(dir.path()));
+    with(&archive, |conn| {
+        mailbox(conn);
+        conn.execute(
+            "INSERT INTO mailboxes (address, host, added_at, last_uid) VALUES ('zweites@example.com', 'imap.gmail.com', '2026-11-26T00:00:00Z', 0)",
+            [],
+        )
+        .unwrap();
+    });
+    let intake = crate::intake::Intake::new(Arc::clone(&archive), Box::new(|| {}));
+    let reader = Reader::new(Arc::clone(&archive), intake, None, Box::new(Refusing));
+    assert!(reader.round());
+    let problems: Vec<(String, Option<String>)> = with(&archive, |conn| {
+        conn.prepare("SELECT address, problem FROM mailboxes ORDER BY id")
+            .unwrap()
+            .query_map([], |row| Ok((row.get(0)?, row.get(1)?)))
+            .unwrap()
+            .collect::<rusqlite::Result<_>>()
+            .unwrap()
+    });
+    assert_eq!(
+        problems[0].1.as_deref(),
+        Some(MailboxError::KeychainRefused.to_string().as_str())
+    );
+    assert_eq!(
+        problems[1].1.as_deref(),
+        Some(MailboxError::NoPassword.to_string().as_str()),
+        "the round went on"
+    );
+}

@@ -425,3 +425,22 @@ fn a_file_refused_without_pdfium_is_taken_at_the_next_start() {
         0
     );
 }
+
+#[test]
+fn a_folder_the_system_refuses_is_told_apart_from_one_that_is_gone() {
+    let dir = tempfile::tempdir().unwrap();
+    assert_eq!(access_problem(dir.path()), None);
+    assert_eq!(access_problem(&dir.path().join("weg")), Some(GONE));
+    // A folder without any right of access gives the kind the system gives a refused folder.
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        let locked = dir.path().join("gesperrt");
+        std::fs::create_dir(&locked).unwrap();
+        std::fs::set_permissions(&locked, std::fs::Permissions::from_mode(0o000)).unwrap();
+        let problem = access_problem(&locked);
+        std::fs::set_permissions(&locked, std::fs::Permissions::from_mode(0o755)).unwrap();
+        assert_eq!(problem, Some(REFUSED));
+    }
+    assert_ne!(REFUSED, GONE);
+}
