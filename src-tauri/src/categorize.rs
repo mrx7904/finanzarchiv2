@@ -79,6 +79,163 @@ nur wenn Name oder Verwendungszweck sie klar zeigen. \
 Ist der Partner eine Privatperson (ein Vor- und Nachname) oder ist der Zweck unklar, antworte keine. \
 Sonstige Ausgaben ist kein Auffang für Unklares. Erfinde nichts.";
 
+/// Well-known names and the category they always mean (#100): a rule before the model, so a small
+/// model cannot give a supermarket another category. Each is compared at the start of a word of the
+/// party's name, lower case.
+const RULES: &[(&str, &[&str])] = &[
+    (
+        "Lebensmittel",
+        &[
+            "rewe", "aldi", "lidl", "edeka", "penny", "kaufland", "norma", "tegut", "globus",
+            "alnatura", "denns",
+        ],
+    ),
+    (
+        "Drogerie und Haushalt",
+        &[
+            "dm-drogerie",
+            "dm drogerie",
+            "rossmann",
+            "ikea",
+            "hornbach",
+            "bauhaus",
+            "toom",
+        ],
+    ),
+    (
+        "Restaurant und Café",
+        &[
+            "mcdonald",
+            "burger king",
+            "burgerking",
+            "kfc",
+            "subway",
+            "starbucks",
+            "lieferando",
+            "takeaway.com",
+            "wolt",
+            "kebap",
+            "kebab",
+            "pizza",
+            "sushi",
+            "restaurant",
+            "bistro",
+            "café",
+            "cafe",
+        ],
+    ),
+    (
+        "Auto und Tanken",
+        &[
+            "aral",
+            "shell",
+            "esso",
+            "totalenergies",
+            "avia",
+            "agip",
+            "tankstelle",
+            "carwash",
+            "easypark",
+            "parkhaus",
+            "adac",
+        ],
+    ),
+    (
+        "Bus und Bahn",
+        &[
+            "db vertrieb",
+            "db fernverkehr",
+            "deutsche bahn",
+            "flixbus",
+            "flixtrain",
+            "logpay",
+        ],
+    ),
+    (
+        "Abos und Medien",
+        &[
+            "spotify",
+            "netflix",
+            "disney",
+            "dazn",
+            "audible",
+            "youtube",
+            "anthropic",
+            "openai",
+            "apple services",
+        ],
+    ),
+    (
+        "Freizeit und Hobby",
+        &[
+            "steam",
+            "valve",
+            "nintendo",
+            "playstation",
+            "wargaming",
+            "cineplex",
+            "kinopolis",
+            "kino",
+            "fitness",
+        ],
+    ),
+    (
+        "Internet und Telefon",
+        &[
+            "telekom",
+            "vodafone",
+            "telefonica",
+            "e-plus",
+            "congstar",
+            "1&1",
+        ],
+    ),
+    (
+        "Kleidung",
+        &[
+            "h+m",
+            "h&m",
+            "zara",
+            "primark",
+            "zalando",
+            "about you",
+            "c&a",
+        ],
+    ),
+    (
+        "Gesundheit und Apotheke",
+        &["apotheke", "zahnarzt", "arztpraxis"],
+    ),
+    (
+        "Sparen und Anlegen",
+        &["sparen", "union investment", "sparplan"],
+    ),
+    ("Bildung", &["hochschule", "fachhochschule", "universität"]),
+];
+
+/// The category a rule gives a name, when one does: `Some(None)` when the rule's category does not
+/// fit the direction of the party's bookings (money saved that comes in on the savings account),
+/// so neither the rule nor the model gives one.
+pub fn by_rule(
+    name: &str,
+    incoming: bool,
+    categories: &[(i64, String, String)],
+) -> Option<Option<i64>> {
+    let lower = name.to_lowercase();
+    let (category, _) = RULES.iter().find(|(_, words)| {
+        words
+            .iter()
+            .any(|word| crate::readers::parse::has_label(&lower, word))
+    })?;
+    let wanted = if incoming { "in" } else { "out" };
+    Some(
+        categories
+            .iter()
+            .find(|(_, name, direction)| name == category && direction == wanted)
+            .map(|(id, _, _)| *id),
+    )
+}
+
 /// Payment services: their payee tells the category, never their own name.
 const PAYMENT_SERVICES: &[&str] = &[
     "paypal",
@@ -315,6 +472,16 @@ pub fn pass(archive: &Mutex<Opened>, model: &dyn LocalModel, limit: u32) -> Opti
             });
             continue;
         }
+        if let Some(chosen) = by_rule(
+            &context.name,
+            context.incoming > context.outgoing,
+            &categories,
+        ) {
+            with(archive, |conn| {
+                keep(conn, context.party, chosen, Timestamp::now())
+            });
+            continue;
+        }
         let chosen = match ask(model, context, &categories) {
             Ok(chosen) => chosen,
             Err(error) if error.should_wait() => return None,
@@ -325,6 +492,44 @@ pub fn pass(archive: &Mutex<Opened>, model: &dyn LocalModel, limit: u32) -> Opti
         });
     }
     Some(contexts.len())
+}
+
+/// Puts the rules above what the model gave before them (#100), once at each start: a party the
+/// model categorized and a rule knows takes the rule's category, or none where it does not fit the
+/// direction. The owner's choice is never touched. Returns how many changed.
+pub fn rules_over_model(conn: &Connection) -> rusqlite::Result<usize> {
+    let categories = categories(conn)?;
+    let parties: Vec<(i64, String, Option<i64>, i64, i64)> = conn
+        .prepare(
+            "SELECT p.id, p.name, p.category_id,
+                (SELECT count(*) FROM bookings b WHERE b.party_id = p.id AND b.amount_cents > 0),
+                (SELECT count(*) FROM bookings b WHERE b.party_id = p.id AND b.amount_cents < 0)
+             FROM parties p WHERE p.category_by = 'model'",
+        )?
+        .query_map([], |row| {
+            Ok((
+                row.get(0)?,
+                row.get(1)?,
+                row.get(2)?,
+                row.get(3)?,
+                row.get(4)?,
+            ))
+        })?
+        .collect::<rusqlite::Result<_>>()?;
+    let mut changed = 0;
+    for (party, name, category, incoming, outgoing) in parties {
+        let Some(chosen) = by_rule(&name, incoming > outgoing, &categories) else {
+            continue;
+        };
+        if chosen != category {
+            changed += conn.execute(
+                "UPDATE parties SET category_id = ?2, category_by = CASE WHEN ?2 IS NULL THEN NULL ELSE 'model' END
+                 WHERE id = ?1 AND category_by = 'model'",
+                params![party, chosen],
+            )?;
+        }
+    }
+    Ok(changed)
 }
 
 /// A pass a minute and a half after start, then every ten minutes, 40 parties at a time until

@@ -17,7 +17,7 @@ static NUMERIC_DATE: LazyLock<Regex> = LazyLock::new(|| {
         .unwrap_or_else(|_| unreachable!("a fixed pattern"))
 });
 static WORD_DATE: LazyLock<Regex> = LazyLock::new(|| {
-    Regex::new(r"(?i)\b(\d{1,2})\.?\s+(januar|februar|märz|april|mai|juni|juli|august|september|oktober|november|dezember)\s+(\d{4})\b")
+    Regex::new(r"(?i)\b(\d{1,2})\s?[./]?\s*(januar|februar|märz|april|mai|juni|juli|august|september|oktober|november|dezember|jan|feb|mär|mrz|apr|jun|jul|aug|sept|sep|okt|nov|dez)\.?\s+(\d{4})\b")
         .unwrap_or_else(|_| unreachable!("a fixed pattern"))
 });
 static IBAN: LazyLock<Regex> = LazyLock::new(|| {
@@ -71,6 +71,19 @@ pub fn last_amount(line: &str) -> Option<(String, Cents)> {
     amounts(line).pop()
 }
 
+/// An amount the model copied with a space inside it ("112 ,98 €", "1. 234,56"), the space left out (#100).
+pub fn loose_amount(printed: &str) -> Option<(String, Cents)> {
+    let joined: String = SPACED_SIGN.replace_all(printed.trim(), "$1").into_owned();
+    if joined == printed.trim() {
+        return last_amount(printed);
+    }
+    last_amount(&joined).map(|(_, cents)| (printed.trim().to_owned(), cents))
+}
+
+static SPACED_SIGN: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(r"\s*([.,])\s*").unwrap_or_else(|_| unreachable!("a fixed pattern"))
+});
+
 /// The first date of a line as printed and as a date: "20.11.2026", "1.3.26", "5. März 2026".
 pub fn first_date(line: &str) -> Option<(String, Date)> {
     let numeric = NUMERIC_DATE.captures(line).and_then(|found| {
@@ -88,9 +101,7 @@ pub fn first_date(line: &str) -> Option<(String, Date)> {
     });
     let word = WORD_DATE.captures(line).and_then(|found| {
         let day: i8 = found[1].parse().ok()?;
-        let month = MONTHS
-            .iter()
-            .position(|name| found[2].to_lowercase() == *name)?;
+        let month = month_of_word(&found[2])?;
         let year: i16 = found[3].parse().ok()?;
         Some((
             found.get(0)?.start(),
@@ -103,6 +114,19 @@ pub fn first_date(line: &str) -> Option<(String, Date)> {
         .flatten()
         .min_by_key(|(at, _, _)| *at)
         .map(|(_, printed, date)| (printed, date))
+}
+
+/// The month of a German month's name or its short form ("Mrz", "Sept", "Okt"), 0 for January (#100).
+fn month_of_word(word: &str) -> Option<usize> {
+    let lower = word.to_lowercase();
+    let lower = if lower == "mrz" {
+        "mär".to_owned()
+    } else {
+        lower
+    };
+    MONTHS
+        .iter()
+        .position(|name| *name == lower || (lower.chars().count() >= 3 && name.starts_with(&lower)))
 }
 
 /// The month a line names, as printed and as year and month: "März 2026", "03/2026", "03.2026", or
@@ -300,5 +324,25 @@ mod tests {
             after_label("Rechnungsnummer: R-2026-0042", "rechnungsnummer"),
             Some("R-2026-0042")
         );
+    }
+
+    #[test]
+    fn what_a_small_model_copies_loosely_is_still_read() {
+        // #100: a space inside an amount, a short month's name, a slash after the day.
+        assert_eq!(
+            loose_amount("112 ,98 €").map(|(_, cents)| cents.value()),
+            Some(11_298)
+        );
+        assert_eq!(
+            loose_amount("1. 234,56").map(|(_, cents)| cents.value()),
+            Some(123_456)
+        );
+        assert_eq!(loose_amount("1"), None, "no amount without its cents");
+        let day = |line: &str| first_date(line).map(|(_, date)| date.to_string());
+        assert_eq!(day("15/ Mrz 2026").as_deref(), Some("2026-03-15"));
+        assert_eq!(day("19 Oktober 2026").as_deref(), Some("2026-10-19"));
+        assert_eq!(day("3. Sept. 2026").as_deref(), Some("2026-09-03"));
+        assert_eq!(day("1 Okt 2026").as_deref(), Some("2026-10-01"));
+        assert_eq!(day("Mai 2026"), None, "a month alone is no day");
     }
 }

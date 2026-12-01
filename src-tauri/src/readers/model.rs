@@ -4,7 +4,7 @@
 
 use serde_json::{Value as Json, json};
 
-use super::parse::{first_date, iban_is_valid, last_amount, month_of};
+use super::parse::{first_date, iban_is_valid, loose_amount, month_of};
 use super::{Line, Normalized, Value};
 use crate::kinds::Kind;
 use crate::ollama::{LocalModel, ModelError, Question};
@@ -255,7 +255,7 @@ pub(crate) fn normalize(form: Form, printed: &str) -> Option<(String, Normalized
         Form::Text => Some((printed.to_owned(), Normalized::Text(printed.to_owned()))),
         Form::Date => first_date(printed).map(|(printed, date)| (printed, Normalized::Date(date))),
         Form::Amount => {
-            last_amount(printed).map(|(printed, cents)| (printed, Normalized::Cents(cents)))
+            loose_amount(printed).map(|(printed, cents)| (printed, Normalized::Cents(cents)))
         }
         Form::Percent => {
             let number = printed.trim().trim_end_matches('%').trim();
@@ -315,6 +315,32 @@ pub fn take(answer: &str, fields: &[Field], lines: &[Line]) -> Result<Read, Mode
                 "„{printed}“ lässt sich nicht als Wert dieses Feldes lesen."
             ))),
         }
+    }
+    // A small model gives the net and the tax as one amount of one line: neither is read (#100).
+    let same = |field: &str| {
+        read.values
+            .iter()
+            .find(|value| value.field == field)
+            .map(|value| {
+                (
+                    value.value.clone(),
+                    value
+                        .line
+                        .as_ref()
+                        .map(|line| (line.page, line.text.clone())),
+                )
+            })
+    };
+    if let (Some(net), Some(vat)) = (same("net"), same("vat"))
+        && net == vat
+    {
+        read.values
+            .retain(|value| !matches!(value.field, "net" | "vat"));
+        read.findings.push(Finding {
+            field: "vat",
+            detail: "Das Modell gab Netto und Steuer als denselben Betrag derselben Zeile an."
+                .into(),
+        });
     }
     Ok(read)
 }

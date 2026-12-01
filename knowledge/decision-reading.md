@@ -100,6 +100,10 @@ Measured with the reader on the copy: 38 of 39 add up to the cent with month, pa
 - A model stays loaded one minute after its last document (`keep_alive` `1m`), so the GPU is soon free for a game.
 - Documents read again at start by a newer `READERS_VERSION` are read by code only. The model reads in the intake.
 
+### What a small model copies (#100, 2026-12-01)
+
+The small model of a computer with 8 GB copies values loosely: an amount with a space around its comma ("112 ,98 €") is read with the space left out, a date with a short month ("15/ Mrz 2026", "3. Sept. 2026") is read. The printed form stays as the model copied it, and it must still stand in the line it named. A net and a tax given as the same amount of the same line are both dropped with a finding: no invoice has a tax equal to its net.
+
 ## Reading the page as an image (#15)
 
 - A scan or an image (`text_state` `scan` or `image`) goes to the vision model as page images, at most 3 pages of 1280 pixels width (`readers::image::WIDTH`, chosen by measurement in `decision-model.md`). The model first names the kind from a fixed list, then copies every field of that kind as printed with the number of its page. The kind is stored with the signal `image`, the values as `image:<model>` with their page and no line.

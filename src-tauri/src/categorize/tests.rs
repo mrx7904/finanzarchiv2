@@ -233,3 +233,39 @@ fn a_booking_of_paypal_belongs_to_its_payee() {
         assert_eq!(crate::parties::payees(conn, testing::t0()).unwrap(), 0);
     });
 }
+
+#[test]
+fn a_well_known_name_takes_its_category_by_rule_and_never_against_its_direction() {
+    let categories = vec![
+        (1, "Lebensmittel".to_owned(), "out".to_owned()),
+        (2, "Sparen und Anlegen".to_owned(), "out".to_owned()),
+        (3, "Restaurant und Café".to_owned(), "out".to_owned()),
+    ];
+    assert_eq!(
+        by_rule("REWE Beispielmarkt", false, &categories),
+        Some(Some(1))
+    );
+    assert_eq!(
+        by_rule("VISA BEISPIEL BURGER KING", false, &categories),
+        Some(Some(3))
+    );
+    assert_eq!(
+        by_rule("Kleingeld Beispiel - Sparen", false, &categories),
+        Some(Some(2))
+    );
+    assert_eq!(
+        by_rule("Kleingeld Beispiel - Sparen", true, &categories),
+        Some(None),
+        "saved money that comes in has no category, and the model is not asked"
+    );
+    assert_eq!(
+        by_rule("Beispiel Stadtwerke", false, &categories),
+        None,
+        "the model decides"
+    );
+    assert_eq!(
+        by_rule("Karewe Beispiel", false, &categories),
+        None,
+        "only at the start of a word"
+    );
+}
