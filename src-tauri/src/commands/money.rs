@@ -47,6 +47,10 @@ pub struct AccountRow {
     pub findings: Vec<String>,
     /// A statement is missing between two others, so "Start" names the account without reading the sentences (#59).
     pub missing_statement: bool,
+    /// An account without statements, which takes bookings by hand (#68).
+    pub by_hand: bool,
+    /// Whether the owner may set its opening balance: its statements give none, or the owner set it (#68).
+    pub opening_free: bool,
 }
 
 #[tauri::command(async)]
@@ -78,6 +82,10 @@ pub fn list_accounts(
                         .iter()
                         .map(crate::accounts::Finding::sentence)
                         .collect(),
+                    by_hand: crate::hand::is_by_hand(conn, account.id).map_err(database)?,
+                    opening_free: crate::accounts::opening(conn, account.id)
+                        .map_err(database)?
+                        .is_none_or(|opening| opening.by_owner),
                 })
             })
             .collect()
@@ -580,6 +588,10 @@ pub struct BookingDetail {
     /// "Braucht keinen Beleg" of the booking, and of every booking of its party (#63).
     pub needs_no_document: bool,
     pub party_needs_no_document: bool,
+    /// A booking by hand, which the owner may change and remove (#68), with its whole cents and its own category.
+    pub by_hand: bool,
+    pub cents: i32,
+    pub category: Option<u32>,
 }
 
 fn card(
@@ -752,16 +764,19 @@ pub fn detail_of(conn: &rusqlite::Connection, booking: i64) -> Result<BookingDet
             })
         })
         .transpose()?;
-    let (needs_no_document, party_needs_no_document): (bool, bool) = conn
+    let (needs_no_document, party_needs_no_document, by_hand, own_category): (bool, bool, bool, Option<i64>) = conn
         .query_row(
-            "SELECT b.needs_no_document, coalesce(p.needs_no_document, 0) FROM bookings b LEFT JOIN parties p ON p.id = b.party_id WHERE b.id = ?1",
+            "SELECT b.needs_no_document, coalesce(p.needs_no_document, 0), b.made_by IS 'owner' AND b.statement_id IS NULL, b.category_id FROM bookings b LEFT JOIN parties p ON p.id = b.party_id WHERE b.id = ?1",
             [booking],
-            |row| Ok((row.get(0)?, row.get(1)?)),
+            |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?, row.get(3)?)),
         )
         .map_err(database)?;
     Ok(BookingDetail {
         needs_no_document,
         party_needs_no_document,
+        by_hand,
+        cents: i32::try_from(cents).map_err(|_| CommandError::internal())?,
+        category: own_category.map(id32).transpose()?,
         id: id32(booking)?,
         account,
         day,

@@ -137,3 +137,14 @@ Of the 10 without a link, 7 have no booking of their amount in the statements re
   - the page of its statement.
 - "Kategorien …" in "Konten" opens the dialog of the categories: rename, remove, add with their direction. A refused name shows its reason.
 - An amount crosses to the window only as text ("1.234,56 €") and its direction, never as a number, as for every value (`decision-stack.md`).
+
+## Accounts without statements (#68)
+
+**Decided:** 2026-12-01 by Fable 5.2 and Claude on the owner's behalf, who handed the open issues over ("mach gerne alle offenen Issues fertig"); the owner can change it. `spec/concept.md`: "Cash and accounts without statements get bookings too". The deferral of 2026-11-27 rested on one risk, a booking by hand doubled once the statement comes, and named its own remedy, an account kind of its own.
+
+- **An account without statements** is made by the owner ("Konto anlegen …" in Konten: a name, cash or another account, the balance it starts with on a day). It has no IBAN, and a statement finds its account by its IBAN (`statements::account_of`), so no statement can ever reach it; `accounts.by_hand` marks it (migration 33).
+- **Only such an account takes bookings by hand** (`hand::add`, `bookings.made_by = 'owner'`): day, amount, direction, party, purpose, category. An account with statements refuses them, so nothing is doubled. A booking by hand counts in the evaluations, the recurring payments and the taxes as every booking does, can be linked to a document paid in cash, and shows "Von Hand gebucht, von dir".
+- **A change and a removal are decisions of the owner with "Rückgängig"** (`hand_changes`): the change keeps the booking as it was; a removed booking stays for the record and counts no more by `replaced_by` itself, as a half of a move the app made does. Only the latest change of a booking can be taken back, so no later change is lost silently. A booking of a statement is never changed by hand.
+- **"Umbuchung nach …"** at a booking of a statement, such as cash taken from the bank, makes the other half on the account without statements and the pair a move (FA-28): neither counts as income or spending, the statement's booking stays as the bank printed it, and the move's "Rückgängig" takes the half away.
+- **"Startsaldo …"** in the menu of an account in Umsätze sets the balance it started with where its statements give none, as a value of the owner; one that comes from the first statement is never written over by it.
+

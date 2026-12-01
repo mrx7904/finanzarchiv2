@@ -164,7 +164,7 @@ struct Booking {
 fn free_bookings(conn: &Connection) -> rusqlite::Result<Vec<Booking>> {
     let rows: Vec<BookingRow> = conn
         .prepare(
-            "SELECT id, day, amount_cents, party_id, purpose, other_side FROM bookings b WHERE replaced_by IS NULL AND made_by IS NULL
+            "SELECT id, day, amount_cents, party_id, purpose, other_side FROM bookings b WHERE replaced_by IS NULL AND (made_by IS NULL OR made_by = 'owner')
              AND NOT EXISTS (SELECT 1 FROM links l WHERE l.booking_id = b.id AND l.undone_at IS NULL)
              AND NOT EXISTS (SELECT 1 FROM booking_pairs p WHERE (p.out_booking = b.id OR p.in_booking = b.id) AND p.undone_at IS NULL)",
         )?

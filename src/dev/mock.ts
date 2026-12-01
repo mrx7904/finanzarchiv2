@@ -134,10 +134,10 @@ const answers: Record<string, (args: Args) => unknown> = {
   list_orders: () => orders,
   order_invoice_candidates: () => [{ document: 4, name: "Rechnung Stadtwerke Musterstadt 2026-02", gross: "85,00 €", day: "2026-02-18" }],
   list_accounts: () => [
-    { id: 1, name: "Girokonto", iban: "DE89370400440532013000", balance: "2.345,67 €", bankBalance: "2.345,67 €", bankDay: "2026-02-28", findings: ["Am 31.03.2026 zeigt die Bank 2.346,67 €, das Archiv zählt 2.345,67 €."], missingStatement: false },
-    { id: 2, name: "Tagesgeld", iban: "GB82WEST12345698765432", balance: "5.120,00 €", bankBalance: "5.120,00 €", bankDay: "2026-06-30", findings: ["Zwischen dem 30.06.2026 und dem 01.10.2026 fehlt ein Kontoauszug."], missingStatement: true },
-    { id: 3, name: "Kreditkarte", iban: "DE00120300000000202051", balance: "-312,40 €", bankBalance: "-312,40 €", bankDay: "2026-10-31", findings: [], missingStatement: false },
-    { id: 4, name: "Bargeld", iban: null, balance: "200,00 €", bankBalance: null, bankDay: null, findings: [], missingStatement: false },
+    { id: 1, name: "Girokonto", iban: "DE89370400440532013000", balance: "2.345,67 €", bankBalance: "2.345,67 €", bankDay: "2026-02-28", findings: ["Am 31.03.2026 zeigt die Bank 2.346,67 €, das Archiv zählt 2.345,67 €."], missingStatement: false, byHand: false, openingFree: false },
+    { id: 2, name: "Tagesgeld", iban: "GB82WEST12345698765432", balance: "5.120,00 €", bankBalance: "5.120,00 €", bankDay: "2026-06-30", findings: ["Zwischen dem 30.06.2026 und dem 01.10.2026 fehlt ein Kontoauszug."], missingStatement: true, byHand: false, openingFree: false },
+    { id: 3, name: "Kreditkarte", iban: "DE00120300000000202051", balance: "-312,40 €", bankBalance: "-312,40 €", bankDay: "2026-10-31", findings: [], missingStatement: false, byHand: false, openingFree: false },
+    { id: 4, name: "Bargeld", iban: null, balance: "200,00 €", bankBalance: null, bankDay: null, findings: [], missingStatement: false, byHand: true, openingFree: true },
   ],
   list_bookings: (args) => {
     const filter = (args?.filter ?? {}) as { offset?: number; limit?: number; around?: number | null; text?: string | null; bookings?: number[] | null };
@@ -176,9 +176,17 @@ const answers: Record<string, (args: Args) => unknown> = {
     const last = shown.at(-1);
     return { months, days, newer: first ? (all.filter((month) => month > first).at(-1) ?? null) : null, older: last ? (all.find((month) => month < last) ?? null) : null, total: found.length, monthsWithHits: all.length };
   },
+  // #68: an account without statements, its opening and its bookings by hand.
+  create_hand_account: () => 5,
+  set_opening_balance: () => null,
+  add_hand_booking: () => 900,
+  change_hand_booking: () => 1,
+  remove_hand_booking: () => 1,
+  undo_hand_change: () => null,
+  move_to_hand_account: () => 1,
   booking_detail: (args) => {
     const row = bookings.find((booking) => booking.id === args?.booking) ?? bookings[0];
-    return { ...row, valueDay: null, candidates: [], partyYear: { party: row?.party ?? "", year: 2026, count: 3, sum: row?.amount ?? "", incoming: row?.incoming ?? false, latest: [] }, counterpart: null, statement: { document: 3, name: "Kontoauszug Girokonto 2026-02", page: 1 }, needsNoDocument: false, partyNeedsNoDocument: false };
+    return { ...row, byHand: false, cents: 0, category: null, valueDay: null, candidates: [], partyYear: { party: row?.party ?? "", year: 2026, count: 3, sum: row?.amount ?? "", incoming: row?.incoming ?? false, latest: [] }, counterpart: null, statement: { document: 3, name: "Kontoauszug Girokonto 2026-02", page: 1 }, needsNoDocument: false, partyNeedsNoDocument: false };
   },
   // #73: document 1 and booking 3 are the invoice paid through PayPal of the showcase, everything else stands alone.
   joined_of: (args) => {
@@ -261,9 +269,9 @@ const answers: Record<string, (args: Args) => unknown> = {
       const day = iso(at);
       const dom = Number(day.slice(8, 10));
       const rows: { booking: number; name: string; cents: number; text: string; recurring: boolean }[] = [];
-      if (dom === 28) rows.push({ booking: 1, name: "Beispiel Software GmbH", cents: 259440, text: "+2.594,40 €", recurring: true });
-      if (dom === 3) rows.push({ booking: 4, name: "Wohnbau Musterstadt eG", cents: -78000, text: "-780,00 €", recurring: true });
-      if (dom === 21) rows.push({ booking: 3, name: "Beispiel Musik", cents: -1199, text: "-11,99 €", recurring: true });
+      if (dom === 28) rows.push({ booking: 2000 + index, name: "Beispiel Software GmbH", cents: 259440, text: "+2.594,40 €", recurring: true });
+      if (dom === 3) rows.push({ booking: 3000 + index, name: "Wohnbau Musterstadt eG", cents: -78000, text: "-780,00 €", recurring: true });
+      if (dom === 21) rows.push({ booking: 4000 + index, name: "Beispiel Musik", cents: -1199, text: "-11,99 €", recurring: true });
       const small = at % 3 === 0 ? 2400 + (Math.abs(at) % 7) * 310 : 0;
       balance += rows.reduce((sum, row) => sum + row.cents, 0) - small;
       const documents = at === -2 ? [{ document: 1, name: "Rechnung Beispiel Musik 2026-03", state: "filed", line: "abgelegt, bezahlt am 05.03.2026" }] : at === 0 ? [{ document: 2, name: "Quittung Beispiel Markt", state: "waiting", line: "wartet auf Prüfung" }] : [];

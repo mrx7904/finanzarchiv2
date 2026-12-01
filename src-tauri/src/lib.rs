@@ -15,6 +15,7 @@ pub mod downloads;
 pub mod evaluations;
 pub mod export;
 pub mod folders;
+pub mod hand;
 pub mod hints;
 pub mod intake;
 pub mod invoices;

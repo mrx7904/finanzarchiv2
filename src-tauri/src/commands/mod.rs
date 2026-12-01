@@ -10,6 +10,7 @@ pub mod documents;
 pub mod evaluations;
 pub mod export;
 pub mod folders;
+pub mod hand;
 pub mod hints;
 pub mod joined;
 pub mod konten;
@@ -213,6 +214,13 @@ pub fn builder() -> tauri_specta::Builder<tauri::Wry> {
             money::link_to_booking,
             money::list_orders,
             money::rename_account,
+            hand::create_hand_account,
+            hand::set_opening_balance,
+            hand::add_hand_booking,
+            hand::change_hand_booking,
+            hand::remove_hand_booking,
+            hand::undo_hand_change,
+            hand::move_to_hand_account,
             evaluations::evaluation_years,
             evaluations::evaluation_year,
             evaluations::evaluation_steps,

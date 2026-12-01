@@ -311,7 +311,7 @@ Variant A and the switch left the showcase and the code.
 - Decided on 2026-11-27 by Fable 5.2 on the owner's behalf (the owner was away and asked for that), the owner can change it:
   - "Neu lesen lassen": **no**. The readers read the same lines the same way, a better reader reaches the filed documents by itself (`READERS_VERSION`), a wrong value is corrected at the value in Prüfen, and a statement read again would store its bookings anew. The menu at a document holds "Umbenennen …", "Datei im Ordner zeigen" and "Löschen …".
   - "Braucht keine Rechnung" at an order: **yes**, undone by "Rückgängig" at the invoice of the order. The order then reads "vollständig", an invoice that comes after all is linked and counts over it (#46, migration 0027).
-  - "Buchung von Hand": **not now**. Every account has statements, a booking by hand would double one once the statement comes. Accounts without statements (cash) need their own kind, an issue of its own when the owner asks.
+  - "Buchung von Hand": **not now**. Every account has statements, a booking by hand would double one once the statement comes. Accounts without statements (cash) need their own kind, an issue of its own when the owner asks. Built by #68 on 2026-12-01 as that kind: only an account without statements takes bookings by hand (`knowledge/decision-statements.md`, "Accounts without statements").
   - "Konto umbenennen …" in the menu of an account: **yes** (#48).
 
 ## Rejected

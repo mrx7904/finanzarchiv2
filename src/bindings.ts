@@ -72,6 +72,21 @@ export const commands = {
 	listOrders: (options?: InvokeOptions) => typedError<OrderRow_Serialize[], CommandError>(__TAURI_INVOKE("list_orders", undefined, options)),
 	/**  "Konto umbenennen …" (#48). */
 	renameAccount: (account: number, name: string, options?: InvokeOptions) => typedError<null, CommandError>(__TAURI_INVOKE("rename_account", { account, name }, options)),
+	/**  "Konto anlegen …": an account without statements, "cash" or "other", with its opening balance on a day. */
+	createHandAccount: (name: string, kind: string, openingCents: number, openingDay: string, options?: InvokeOptions) => typedError<number, CommandError>(__TAURI_INVOKE("create_hand_account", { name, kind, openingCents, openingDay }, options)),
+	/**  "Startsaldo …": the balance an account started with, where its statements give none. Stored as the owner's value. */
+	setOpeningBalance: (account: number, cents: number, on: string, options?: InvokeOptions) => typedError<null, CommandError>(__TAURI_INVOKE("set_opening_balance", { account, cents, on }, options)),
+	addHandBooking: (account: number, booking: HandBookingInput_Deserialize, options?: InvokeOptions) => typedError<number, CommandError>(__TAURI_INVOKE("add_hand_booking", { account, booking }, options)),
+	/**  Changes a booking by hand; returns the change for "Rückgängig". */
+	changeHandBooking: (id: number, booking: HandBookingInput_Deserialize, options?: InvokeOptions) => typedError<number, CommandError>(__TAURI_INVOKE("change_hand_booking", { id, booking }, options)),
+	/**  Removes a booking by hand; returns the change for "Rückgängig". */
+	removeHandBooking: (id: number, options?: InvokeOptions) => typedError<number, CommandError>(__TAURI_INVOKE("remove_hand_booking", { id }, options)),
+	undoHandChange: (change: number, options?: InvokeOptions) => typedError<null, CommandError>(__TAURI_INVOKE("undo_hand_change", { change }, options)),
+	/**
+	 *  "Umbuchung nach …": a booking of a statement moved money into an account without statements. Returns the pair,
+	 *  which `undo_move` takes back.
+	 */
+	moveToHandAccount: (booking: number, account: number, options?: InvokeOptions) => typedError<number, CommandError>(__TAURI_INVOKE("move_to_hand_account", { booking, account }, options)),
 	evaluationYears: (options?: InvokeOptions) => typedError<number[], CommandError>(__TAURI_INVOKE("evaluation_years", undefined, options)),
 	evaluationYear: (year: number, options?: InvokeOptions) => typedError<YearRow_Serialize, CommandError>(__TAURI_INVOKE("evaluation_year", { year }, options)),
 	evaluationSteps: (year: number, options?: InvokeOptions) => typedError<StepsRow_Serialize, CommandError>(__TAURI_INVOKE("evaluation_steps", { year }, options)),
@@ -344,6 +359,10 @@ export type AccountRow_Deserialize = {
 	findings: string[],
 	/**  A statement is missing between two others, so "Start" names the account without reading the sentences (#59). */
 	missingStatement: boolean,
+	/**  An account without statements, which takes bookings by hand (#68). */
+	byHand: boolean,
+	/**  Whether the owner may set its opening balance: its statements give none, or the owner set it (#68). */
+	openingFree: boolean,
 };
 
 /**  An account as "Konten" shows it. */
@@ -360,6 +379,10 @@ export type AccountRow_Serialize = {
 	findings: string[],
 	/**  A statement is missing between two others, so "Start" names the account without reading the sentences (#59). */
 	missingStatement: boolean,
+	/**  An account without statements, which takes bookings by hand (#68). */
+	byHand: boolean,
+	/**  Whether the owner may set its opening balance: its statements give none, or the owner set it (#68). */
+	openingFree: boolean,
 };
 
 /**  What "Ordner hinzufügen …" did: the folders, or the question before a folder of more than 1,000 files (#78). */
@@ -518,6 +541,10 @@ export type BookingDetail_Deserialize = {
 	/**  "Braucht keinen Beleg" of the booking, and of every booking of its party (#63). */
 	needsNoDocument: boolean,
 	partyNeedsNoDocument: boolean,
+	/**  A booking by hand, which the owner may change and remove (#68), with its whole cents and its own category. */
+	byHand: boolean,
+	cents: number,
+	category?: number | null,
 };
 
 /**
@@ -546,6 +573,10 @@ export type BookingDetail_Serialize = {
 	/**  "Braucht keinen Beleg" of the booking, and of every booking of its party (#63). */
 	needsNoDocument: boolean,
 	partyNeedsNoDocument: boolean,
+	/**  A booking by hand, which the owner may change and remove (#68), with its whole cents and its own category. */
+	byHand: boolean,
+	cents: number,
+	category: number | null,
 };
 
 /**  What "Umsätze" asks for: one account or all, a period, a category, a text in party or purpose. */
@@ -1345,6 +1376,29 @@ export type GroupRow_Serialize = {
 	id: number | null,
 	name: string,
 	rest: boolean,
+};
+
+/**  A booking by hand as the window sends it: money in positive, money out negative. */
+export type HandBookingInput = HandBookingInput_Serialize | HandBookingInput_Deserialize;
+
+/**  A booking by hand as the window sends it: money in positive, money out negative. */
+export type HandBookingInput_Deserialize = {
+	/**  ISO day. */
+	day: string,
+	cents: number,
+	party: string,
+	purpose: string,
+	category?: number | null,
+};
+
+/**  A booking by hand as the window sends it: money in positive, money out negative. */
+export type HandBookingInput_Serialize = {
+	/**  ISO day. */
+	day: string,
+	cents: number,
+	party: string,
+	purpose: string,
+	category: number | null,
 };
 
 /**  A hint as the window takes it. `key` and `numbers` go back with "Ausblenden". */

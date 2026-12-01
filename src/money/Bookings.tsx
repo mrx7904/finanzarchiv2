@@ -1,6 +1,7 @@
 import { type KeyboardEvent, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { newest } from "../answers";
-import { type BookingMonths, type BookingRow, type CategoryRow, type MonthColumn, commands } from "../bindings";
+import { type AccountRow, type BookingMonths, type BookingRow, type CategoryRow, type MonthColumn, commands } from "../bindings";
+import { HandBooking, OpeningBalance } from "./HandDialogs";
 import { PageImage } from "../documents/PageImage";
 import { isKey } from "../keys";
 import { useIntakeChanged } from "../intake/useIntakeChanged";
@@ -71,6 +72,18 @@ export function Bookings({ account, onOpenDocument, text: jumped = "", filter, o
   /** A day of the strip clicked: its rows are marked and its month scrolls to it. */
   const [markedDay, setMarkedDay] = useState<string | null>(null);
   const [renaming, setRenaming] = useState(false);
+  // What the menu offers for the account (#68): its opening balance where its statements give none, bookings by hand.
+  const [accountRow, setAccountRow] = useState<AccountRow | null>(null);
+  const [opening, setOpening] = useState(false);
+  const [adding, setAdding] = useState(false);
+  useEffect(() => {
+    if (!account) {
+      setAccountRow(null);
+      return;
+    }
+    // failure: the menu offers only what every account has; the list itself says what failed.
+    void commands.listAccounts().then((result) => setAccountRow(result.status === "ok" ? (result.data.find((row) => row.id === account.id) ?? null) : null));
+  }, [account, opening]);
   const list = useRef<HTMLDivElement>(null);
   /** The booking the next load is to stand around, once, so a later search does not jump back to it. */
   const around = useRef<number | undefined>(booking);
@@ -304,6 +317,11 @@ export function Bookings({ account, onOpenDocument, text: jumped = "", filter, o
         </BarActions>
       )}
       <BarActions>
+        {accountRow?.byHand && (
+          <Button kind="plain" icon="plus" onClick={() => setAdding(true)}>
+            Buchung von Hand …
+          </Button>
+        )}
         <Button
           kind="plain"
           aria-pressed={detailShown}
@@ -322,6 +340,7 @@ export function Bookings({ account, onOpenDocument, text: jumped = "", filter, o
           entries={[
             { label: "Als Tabelle exportieren …", icon: "upload", onSelect: () => void exporting.run(() => commands.exportBookings({ ...filterNow(0), around: null })) },
             ...(account ? [{ label: "Konto umbenennen …", onSelect: () => setRenaming(true) }] : []),
+            ...(accountRow?.openingFree ? [{ label: "Startsaldo …", onSelect: () => setOpening(true) }] : []),
           ]}
           trigger={(props) => <Button {...props} kind="plain" icon="more" label="Mehr" />}
         />
@@ -466,6 +485,8 @@ export function Bookings({ account, onOpenDocument, text: jumped = "", filter, o
         </section>
       </div>
       {account && <RenameAccount open={renaming} account={account} onClose={() => setRenaming(false)} onRenamed={(name) => onRenamed?.(name)} />}
+      {account && <OpeningBalance open={opening} account={account} onClose={() => setOpening(false)} onSaved={reloadLoaded} />}
+      <HandBooking open={adding} account={account?.id ?? null} start={null} categories={categories} onClose={() => setAdding(false)} onSaved={reloadLoaded} />
     </>
   );
 }

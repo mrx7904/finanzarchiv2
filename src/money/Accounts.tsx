@@ -3,6 +3,7 @@ import { type AccountMonthsRow, type AccountRow, type PairRow, type StatementRow
 import { useIntakeChanged } from "../intake/useIntakeChanged";
 import { BarActions, Button, EmptyState, Failure, atLeast, cn, useViewStep } from "../ui";
 import { accountState, amountText } from "./describe";
+import { CreateAccount } from "./HandDialogs";
 import { monthsFor, tableRows } from "./konten";
 import { recurringSums } from "./recurrence";
 
@@ -49,6 +50,7 @@ export function Accounts({ onOpen, onRecurring, onOpenDocument, onReview }: { on
   const [pairs, setPairs] = useState<PairRow[]>([]);
   const [total, setTotal] = useState<{ text: string; day: string } | null>(null);
   const [queued, setQueued] = useState<string | null>(null);
+  const [creating, setCreating] = useState(false);
   const [failure, setFailure] = useState<string | null>(null);
   const [rowsBox, rowsWidth] = useHeight();
   const [tableBox, , tableHeight] = useHeight();
@@ -109,6 +111,17 @@ export function Accounts({ onOpen, onRecurring, onOpenDocument, onReview }: { on
   const bar = (
     <BarActions>
       <Button onClick={() => void commands.importFiles().then((result) => setQueued(result.status === "ok" ? `${result.data.files} im Eingang` : result.error.message))}>Kontoauszug importieren …</Button>
+      <Button kind="plain" onClick={() => setCreating(true)}>
+        Konto anlegen …
+      </Button>
+      <CreateAccount
+        open={creating}
+        onClose={() => setCreating(false)}
+        onCreated={(account) => {
+          setChosen(account);
+          void reload();
+        }}
+      />
       <Button kind="primary" disabled={!accounts || accounts.length === 0} onClick={() => onOpen(null)}>
         Alle Umsätze
       </Button>
@@ -119,7 +132,7 @@ export function Accounts({ onOpen, onRecurring, onOpenDocument, onReview }: { on
       <>
         {bar}
         <div className="flex flex-1 items-center justify-center">
-          <EmptyState icon="card" title="Noch keine Konten" hint="Ein Konto entsteht mit seinem ersten Kontoauszug." />
+          <EmptyState icon="card" title="Noch keine Konten" hint="Ein Konto entsteht mit seinem ersten Kontoauszug, Bargeld über „Konto anlegen …“." />
         </div>
       </>
     );
