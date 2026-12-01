@@ -701,6 +701,8 @@ async function main() {
         // Only the probe of #55, for measuring.
       } else {
       for (const view of VIEWS) {
+        // One line per view, so a run that stops shows where (#105).
+        console.log(`views: ${view}, ${Math.round(performance.now() / 1000)} s`);
         for (const [width, height, expected] of SIZES) {
           for (const theme of THEMES) {
             await open(`mock&${view}`, [width, height], theme, 700);
