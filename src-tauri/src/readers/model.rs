@@ -284,6 +284,14 @@ pub(crate) fn normalize(form: Form, printed: &str) -> Option<(String, Normalized
     }
 }
 
+/// The value a read gives a field, if any.
+fn amount_of(values: &[Value], field: &str) -> Option<Normalized> {
+    values
+        .iter()
+        .find(|value| value.field == field)
+        .map(|value| value.value.clone())
+}
+
 /// Takes what the model answered: a value only when it stands in the line the model named and
 /// code can parse it. Everything else becomes a finding.
 pub fn take(answer: &str, fields: &[Field], lines: &[Line]) -> Result<Read, ModelError> {
@@ -323,29 +331,31 @@ pub fn take(answer: &str, fields: &[Field], lines: &[Line]) -> Result<Read, Mode
         }
     }
     // A small model gives the net and the tax as one amount of one line: neither is read (#100).
-    let same = |field: &str| {
-        read.values
-            .iter()
-            .find(|value| value.field == field)
-            .map(|value| {
-                (
-                    value.value.clone(),
-                    value
-                        .line
-                        .as_ref()
-                        .map(|line| (line.page, line.text.clone())),
-                )
-            })
-    };
-    if let (Some(net), Some(vat)) = (same("net"), same("vat"))
-        && net == vat
+    // A net equal to the tax, on any line, is the gross read twice (#113: also over two lines).
+    if let (Some(net), Some(vat)) = (
+        amount_of(&read.values, "net"),
+        amount_of(&read.values, "vat"),
+    ) && net == vat
     {
         read.values
             .retain(|value| !matches!(value.field, "net" | "vat"));
         read.findings.push(Finding {
             field: "vat",
-            detail: "Das Modell gab Netto und Steuer als denselben Betrag derselben Zeile an."
-                .into(),
+            detail: "Das Modell gab Netto und Steuer als denselben Betrag an.".into(),
+        });
+    }
+    // A net equal to the gross beside a tax is the gross read as the net (#113).
+    if let (Some(net), Some(gross), Some(vat)) = (
+        amount_of(&read.values, "net"),
+        amount_of(&read.values, "gross"),
+        amount_of(&read.values, "vat"),
+    ) && net == gross
+        && vat != Normalized::Cents(crate::money::Cents::ZERO)
+    {
+        read.values.retain(|value| value.field != "net");
+        read.findings.push(Finding {
+            field: "net",
+            detail: "Das Modell gab den Bruttobetrag als Netto an.".into(),
         });
     }
     Ok(read)
@@ -574,5 +584,42 @@ pub(crate) mod tests {
             Some(Normalized::Text("DE6ABCDEFGH".into()))
         );
         assert_eq!(normalize(Form::Amount, "ca. zwölf Euro"), None);
+    }
+
+    #[test]
+    fn a_gross_read_as_the_net_and_a_net_equal_to_the_tax_are_dropped() {
+        // Invented, in the shapes of #113.
+        let first = lines(&[
+            "Beispiel Markt GmbH",
+            "Netto 1.129,16 EUR",
+            "MwSt 19 % 214,54 EUR",
+            "Gesamt 1.343,70 EUR",
+        ]);
+        let answer = json!({
+            "gross": { "printed": "1.343,70", "line": 4 },
+            "net": { "printed": "1.343,70", "line": 4 },
+            "vat": { "printed": "214,54", "line": 3 },
+        })
+        .to_string();
+        let read = take(&answer, INVOICE, &first).unwrap();
+        assert!(
+            read.values.iter().all(|value| value.field != "net"),
+            "the gross as the net"
+        );
+        assert!(read.values.iter().any(|value| value.field == "vat"));
+        let second = lines(&["Beispiel Praxis", "Honorar 115,64", "Summe 115,64"]);
+        let answer = json!({
+            "gross": { "printed": "115,64", "line": 3 },
+            "net": { "printed": "115,64", "line": 2 },
+            "vat": { "printed": "115,64", "line": 3 },
+        })
+        .to_string();
+        let read = take(&answer, INVOICE, &second).unwrap();
+        assert!(
+            read.values
+                .iter()
+                .all(|value| !matches!(value.field, "net" | "vat")),
+            "the same amount over two lines"
+        );
     }
 }

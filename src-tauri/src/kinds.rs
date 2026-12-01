@@ -140,6 +140,20 @@ const PAYSLIP: &[&str] = &[
     "personalnummer",
 ];
 
+/// A German social insurance number: twelve characters, a letter in the ninth place (#113).
+static SOCIAL_NUMBER: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| {
+    regex::Regex::new(r"\b\d{8}[a-z]\d{3}\b").unwrap_or_else(|_| unreachable!("a fixed pattern"))
+});
+/// The period of a whole year as a certificate of the wage tax prints it: "01.01.-31.12." (#113).
+static YEAR_PERIOD: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| {
+    regex::Regex::new(r"\b01\.01\.\s?-\s?31\.12\.")
+        .unwrap_or_else(|_| unreachable!("a fixed pattern"))
+});
+/// A tax id: eleven figures alone (#113).
+static TAX_ID: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| {
+    regex::Regex::new(r"(?m)^\s*\d{11}\s*$").unwrap_or_else(|_| unreachable!("a fixed pattern"))
+});
+
 /// Papers of the payroll that are no payslip (#99).
 const PAYROLL_PAPERS: &[&str] = &[
     "lohnsteuerbescheinigung",
@@ -181,6 +195,8 @@ const CONTRACT: &[&str] = &[
     "kündigungsfrist",
     "krankenkasse",
     "versicherung",
+    "kostenerstattung",
+    "satzungsleistung",
 ];
 
 const STATEMENT: &[&str] = &[
@@ -229,7 +245,16 @@ pub fn classify<'a>(lines: impl IntoIterator<Item = &'a str>) -> Classified {
     }
     // A certificate of the year or a notice of the social insurance carries the words of a payslip
     // and is none (#85): kept as another document.
-    let papers = found(&text, PAYROLL_PAPERS);
+    let mut papers = found(&text, PAYROLL_PAPERS);
+    // A form of the payroll that prints only its values (#113): a social insurance number with no
+    // word of a payslip, or the year's period beside a tax id.
+    if papers.is_empty() && found(&text, PAYSLIP).len() < NEEDED {
+        if SOCIAL_NUMBER.is_match(&text) {
+            papers.push("sozialversicherungsnummer");
+        } else if YEAR_PERIOD.is_match(&text) && TAX_ID.is_match(&text) {
+            papers.push("zeitraum und steuer-id");
+        }
+    }
     if !papers.is_empty() {
         return Classified {
             kind: Kind::Payroll,
@@ -446,5 +471,46 @@ mod tests {
             assert_eq!(Kind::from_code(kind.code()), kind);
             assert!(kind.paper());
         }
+    }
+
+    #[test]
+    fn a_form_of_the_payroll_with_values_only_and_a_letter_of_a_health_fund_are_known() {
+        // Invented, in the shapes of #113: forms that print their values and no labels.
+        assert_eq!(
+            kind(&[
+                "1000/0000042 12345678A123 0000042 01.01.2000",
+                "Erika Musterfrau",
+                "01.01.2026 31.12.2026 1234 1234 X"
+            ]),
+            Kind::Payroll
+        );
+        assert_eq!(
+            kind(&[
+                "**2026**",
+                "01.01.-31.12.",
+                "1000/0000042 15.714 34",
+                "Erika Musterfrau",
+                "12345678901"
+            ]),
+            Kind::Payroll
+        );
+        assert_eq!(
+            kind(&[
+                "Beispiel Krankenkasse",
+                "Kostenerstattung für Ihre professionelle Zahnreinigung",
+                "Versichertennummer: X000000000"
+            ]),
+            Kind::Contract
+        );
+        assert_eq!(
+            kind(&[
+                "Verdienstabrechnung März 2026",
+                "Gesamtbrutto 3.800,00",
+                "Lohnsteuer 512,33",
+                "SV-Nummer 12345678A123"
+            ]),
+            Kind::Payslip,
+            "a payslip with its social insurance number stays a payslip"
+        );
     }
 }

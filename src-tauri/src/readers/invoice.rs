@@ -49,9 +49,20 @@ const GROSS: &[&str] = &[
     "gesamt",
     "summe",
     "total",
+    "betrag",
 ];
 /// Weak labels of the gross that also stand on the line of the net or the tax.
-const WEAK_GROSS: &[&str] = &["gesamt", "summe", "total"];
+const WEAK_GROSS: &[&str] = &["gesamt", "summe", "total", "betrag"];
+
+/// The text of a line whose letters a PDF spread apart ("B ruttobetrag Gesamt 759,96 EUR"), joined
+/// to find a label in it (#113); `None` for a line set normally.
+fn spread(text: &str) -> Option<String> {
+    let lone = text
+        .split_whitespace()
+        .filter(|word| word.chars().count() == 1 && word.chars().all(char::is_alphabetic))
+        .count();
+    (lone >= 1).then(|| text.split_whitespace().collect::<String>().to_lowercase())
+}
 
 pub struct InvoiceCode;
 
@@ -61,7 +72,12 @@ fn amount_on(lines: &[Line], labels: &[&str], field: &'static str) -> Option<Val
             .iter()
             .filter(|line| {
                 let lower = line.text.to_lowercase();
-                has_label(&lower, label)
+                // A long label of the gross in a line spread apart (#113).
+                let spread_gross = field == "gross"
+                    && label.len() >= 10
+                    && !label.contains(' ')
+                    && spread(&line.text).is_some_and(|tight| tight.contains(label));
+                (has_label(&lower, label) || spread_gross)
                     && !(WEAK_GROSS.contains(label)
                         && ["netto", "mwst", "ust", "steuer"]
                             .iter()
@@ -648,6 +664,33 @@ mod tests {
             value(&none, "invoice_date"),
             None,
             "only a label that stands alone looks further"
+        );
+    }
+
+    #[test]
+    fn a_gross_whose_label_the_pdf_spread_apart_is_read_and_a_bare_betrag_is_the_last_resort() {
+        // Invented, in the shapes of #113.
+        let values = InvoiceCode.read(&input(&[
+            "Beispiel Markt GmbH",
+            "Steuersatz  N ettobetrag  Steuerbetrag  B ruttobetrag Gesamt  759,96 EUR",
+        ]));
+        assert_eq!(
+            value(&values, "gross"),
+            Some(&Normalized::Cents(crate::money::Cents::new(75_996)))
+        );
+        assert_eq!(
+            value(&values, "net"),
+            None,
+            "never the net from a spread line"
+        );
+        let receipt = InvoiceCode.read(&input(&[
+            "Beispielbank",
+            "Auftragsart  Überweisung",
+            "Betrag  313,83 EUR",
+        ]));
+        assert_eq!(
+            value(&receipt, "gross"),
+            Some(&Normalized::Cents(crate::money::Cents::new(31_383)))
         );
     }
 }

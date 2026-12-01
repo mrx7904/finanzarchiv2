@@ -790,7 +790,8 @@ fn without_ollama_a_job_waits_with_its_reason_and_goes_on_when_it_answers() {
             "Rechnung von Beispiel Werkstatt",
             "Rechnungsnummer R-9",
             "Umsatzsteuer 19 % 1,90",
-            "Rechnungsbetrag 11,90",
+            // A weak label: a gross by code alone from it still waits for a second reader (#113).
+            "Summe 11,90",
             "Leistungsdatum 03.03.2026",
         ]),
     )

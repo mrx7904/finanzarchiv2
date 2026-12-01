@@ -532,3 +532,37 @@ fn a_deduction_only_the_model_gives_beside_the_codes_sum_is_not_counted_and_take
     assert_eq!(left, 0, "the guess is taken away");
     assert_eq!(recheck_payslips_once(conn).unwrap(), 0, "once");
 }
+
+#[test]
+fn a_tax_with_its_rate_and_no_tax_beside_a_table_of_rates_add_up() {
+    use crate::money::Cents;
+    // #113: the net was not read, the tax with its rate makes the gross.
+    assert!(
+        invoice_sum(
+            None,
+            Some(Cents::new(21_454)),
+            Cents::new(134_370),
+            Some(19)
+        )
+        .passed
+    );
+    assert!(
+        !invoice_sum(
+            None,
+            Some(Cents::new(20_000)),
+            Cents::new(134_370),
+            Some(19)
+        )
+        .passed
+    );
+    // No tax computed, a rate of a table of rates beside it.
+    assert!(
+        invoice_sum(
+            Some(Cents::new(20_880)),
+            Some(Cents::ZERO),
+            Cents::new(20_880),
+            Some(7)
+        )
+        .passed
+    );
+}

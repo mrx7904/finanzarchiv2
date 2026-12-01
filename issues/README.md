@@ -209,6 +209,7 @@ Order of work: #83 first, since every other change has to pass the check on the 
 | [#107](107-accounts-polished.md) | Konten polished | FA-87, FA-91 | #87, #91 | done |
 | [#108](108-moves-found.md) | Moves between own accounts are found, also alone | FA-28 | #23, #97 | done |
 | [#109](109-payslips-proved-by-their-sum.md) | A payslip proved by its sum needs no model | FA-18, FA-21 | #85 | done |
+| [#113](113-what-waited-in-pruefen.md) | What waited in "Prüfen" without need is filed | FA-14, FA-21 | #99, #100, #109 | done |
 
 **This block is done when the owner opens "Auswertungen", "Umsätze", Dokumente, Start, the chat, Konten and Steuern on the MacBook Air, the 1440p screen, the 4K screen and the wide 5K screen and finds on each what its draft shows, with every figure leading to its bookings, Start shows the days around today on one line of time, the chat opens what an answer worked out beside the talk, and the salary of the last full year stands right in "Auswertungen" with at most one payslip in ten waiting.**
 

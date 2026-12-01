@@ -251,6 +251,36 @@ fn decisive_checks(field: &'static str, seen: Option<&Vec<Seen>>) -> Vec<Outcome
 /// Net plus VAT is the gross to the cent, and the VAT fits the rate within a cent. A net equal to
 /// the gross without any VAT is a document that shows no tax, such as a receipt of a payment, and
 /// adds up as well (#31: the model gives such a net where only the gross is printed).
+/// The labels of a gross no other figure of an invoice carries (#113).
+const STRONG_GROSS: &[&str] = &[
+    "rechnungsbetrag",
+    "zahlbetrag",
+    "gesamtbetrag",
+    "gesamtsumme",
+    "bruttobetrag",
+    "endbetrag",
+    "zu zahlender betrag",
+];
+
+/// Whether the code read a document's gross from a line a strong label names (#113): then that
+/// line is its proof when the model gave no gross at all.
+fn gross_by_strong_label(conn: &Connection, document: i64) -> rusqlite::Result<bool> {
+    let line: Option<String> = conn
+        .query_row(
+            "SELECT l.text FROM field_values v JOIN page_lines l ON l.document_id = v.document_id AND l.page = v.page
+             WHERE v.document_id = ?1 AND v.field = 'gross' AND v.reader LIKE 'code:%' AND abs(l.top - v.top) < 0.5 LIMIT 1",
+            [document],
+            |row| row.get(0),
+        )
+        .optional()?;
+    Ok(line.is_some_and(|text| {
+        let lower = text.to_lowercase();
+        STRONG_GROSS
+            .iter()
+            .any(|label| crate::readers::parse::has_label(&lower, label))
+    }))
+}
+
 pub fn invoice_sum(
     net: Option<Cents>,
     vat: Option<Cents>,
@@ -267,6 +297,25 @@ pub fn invoice_sum(
             true,
             "Keine Steuer ausgewiesen, Netto und Brutto sind gleich.".into(),
         ),
+        // A document that shows no tax: a rate of a table of rates beside it is no tax (#113).
+        (Some(net), Some(vat)) if vat == Cents::ZERO && net == gross => outcome(
+            true,
+            "Keine Steuer berechnet, Netto und Brutto sind gleich.".into(),
+        ),
+        // The tax with its rate makes the gross, the net was not read (#113).
+        (None, Some(vat))
+            if rate.is_some_and(|rate| {
+                let expected = (i128::from(gross.value()) * i128::from(rate)
+                    + i128::from(100 + rate) / 2)
+                    .div_euclid(i128::from(100 + rate));
+                (expected - i128::from(vat.value())).abs() <= 1
+            }) =>
+        {
+            outcome(
+                true,
+                format!("Die Steuer {vat} ist im Bruttobetrag {gross} enthalten."),
+            )
+        }
         (Some(net), Some(vat)) => {
             if net.checked_add(vat) != Some(gross) {
                 return outcome(
@@ -560,6 +609,22 @@ pub fn judge(conn: &Connection, document: i64) -> rusqlite::Result<Verdict> {
             ));
             for field in decisive(kind) {
                 outcomes.extend(decisive_checks(field, values.get(*field)));
+            }
+            // A gross the code read from a line only a gross is named by, and that no model read at
+            // all, stands on its own line (#113): the small model of a small computer often finds none.
+            let only_code = values.get("gross").is_some_and(|seen| {
+                seen.iter().all(|one| one.family == "code") && !seen.is_empty()
+            });
+            if kind != Kind::Payslip && only_code && gross_by_strong_label(conn, document)? {
+                for outcome in outcomes.iter_mut().filter(|outcome| {
+                    outcome.check == AGREE && !outcome.passed && outcome.field == Some("gross")
+                }) {
+                    outcome.passed = true;
+                    outcome.detail = format!(
+                        "{} Er steht in einer Zeile, die nur ein Bruttobetrag so nennt.",
+                        outcome.detail
+                    );
+                }
             }
             match kind {
                 Kind::Payslip => {
