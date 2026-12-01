@@ -230,12 +230,17 @@ pub(crate) fn shop_name(spelling: &str) -> String {
 }
 
 /// The spelling of a party folded for matching: lower case, the legal form, what a card payment puts
-/// around a shop's name (#98), spaces and signs left out.
+/// around a shop's name (#98), spaces and signs left out; a store of a chain folds to the chain (#117).
 pub fn fold(spelling: &str) -> String {
     if is_reference(spelling) {
         return String::new();
     }
-    let shop = shop_name(&crate::naming::without_legal_form(spelling));
+    // An entity an export left ("+amp,") is its sign, and a store of a chain is the chain (#117).
+    let spelling = near::without_entities(spelling);
+    let shop = shop_name(&crate::naming::without_legal_form(&spelling));
+    if let Some(chain) = near::chain_of(&shop) {
+        return chain.key.to_owned();
+    }
     crate::naming::without_legal_form(&shop)
         .to_lowercase()
         .chars()
@@ -438,6 +443,47 @@ pub fn assign(conn: &Connection, now: Timestamp) -> rusqlite::Result<usize> {
         }
     }
     Ok(assigned)
+}
+
+/// A document follows its sender as read now (#117): a document read again, or whose sender the
+/// owner corrected, belongs to the party of that sender when its party has no spelling of it. Once
+/// at each start, after the documents were read again. Returns how many moved.
+pub fn follow_senders(conn: &Connection, now: Timestamp) -> rusqlite::Result<usize> {
+    let documents: Vec<(i64, i64)> = conn
+        .prepare(
+            "SELECT id, party_id FROM documents WHERE party_id IS NOT NULL AND kind IN ('invoice', 'receipt', 'payslip')",
+        )?
+        .query_map([], |row| Ok((row.get(0)?, row.get(1)?)))?
+        .collect::<rusqlite::Result<_>>()?;
+    let mut moved = 0;
+    for (document, party) in documents {
+        let chosen = crate::checks::chosen(&crate::checks::values(conn, document)?);
+        let Some(sender) = crate::naming::sender_of(&chosen) else {
+            continue;
+        };
+        let folded = fold(&sender);
+        if folded.is_empty() {
+            continue;
+        }
+        let spelled: bool = conn.query_row(
+            "SELECT EXISTS (SELECT 1 FROM party_aliases WHERE party_id = ?1 AND (folded = ?2 OR folded LIKE ?2 || '#%'))",
+            params![party, folded],
+            |row| row.get(0),
+        )?;
+        if spelled {
+            continue;
+        }
+        let iban = chosen.get("iban").map(|seen| seen.value.clone());
+        if let Some(other) = party_of(conn, &sender, iban.as_deref(), now)?
+            && other != party
+        {
+            moved += conn.execute(
+                "UPDATE documents SET party_id = ?2 WHERE id = ?1",
+                params![document, other],
+            )?;
+        }
+    }
+    Ok(moved)
 }
 
 static PAYEE_BEFORE: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| {
@@ -782,6 +828,7 @@ pub fn undo(conn: &Connection, correction: i64, now: Timestamp) -> rusqlite::Res
     Ok(true)
 }
 
+pub mod near;
 pub mod overview;
 
 #[cfg(test)]

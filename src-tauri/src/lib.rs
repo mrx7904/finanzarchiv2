@@ -222,6 +222,16 @@ pub fn run() -> ExitCode {
                             "Die Empfänger aus verknüpften Belegen ließen sich nicht zuordnen",
                         );
                     }
+                    // #117: a document belongs to its sender as read now, a party is named by a
+                    // spelling in use, the stores of a chain by the chain, names that are one are merged.
+                    if parties::follow_senders(ready.connection(), jiff::Timestamp::now()).is_err()
+                        || parties::near::name_by_use(ready.connection()).is_err()
+                        || parties::near::name_chains(ready.connection()).is_err()
+                        || parties::near::merge_alike(ready.connection(), jiff::Timestamp::now())
+                            .is_err()
+                    {
+                        log::problem("Doppelte Partner ließen sich nicht zusammenführen");
+                    }
                     // After the payees, so a fee moved to its own party no longer looks like the shop's (#105).
                     if categorize::rules_over_model(ready.connection()).is_err() {
                         log::problem("Die Kategorien nach Regeln ließen sich nicht setzen");

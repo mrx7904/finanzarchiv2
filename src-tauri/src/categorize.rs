@@ -688,7 +688,7 @@ pub fn payment_service(name: &str) -> bool {
 /// The name of a shop without what a card payment puts around it, in the case the bank printed
 /// (#111): "VISA BEISPIEL BISTRO 01234" is "BEISPIEL BISTRO". `parties::shop_name` decides what
 /// goes, the words that stay keep their case.
-fn shop_of(name: &str) -> String {
+pub(crate) fn shop_of(name: &str) -> String {
     let shop = crate::parties::shop_name(name);
     let wanted: Vec<&str> = shop.split_whitespace().collect();
     let words: Vec<&str> = name.split_whitespace().collect();
