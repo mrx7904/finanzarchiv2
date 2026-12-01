@@ -95,8 +95,9 @@ describe("a row of Dokumente (#46)", () => {
     expect(rowState("held").label).toBe("prüfen");
     expect(rowState("open")).toEqual({ tone: "neutral", label: "läuft" });
   });
-  it("has its kind and day as detail and the counts say what waits", () => {
-    expect(rowDetail(row("filed"))).toBe("Rechnung · 02.03.2026");
+  it("has its kind and its own date as detail, never the day it came, and the counts say what waits (#120)", () => {
+    expect(rowDetail({ ...row("filed", "statement"), day: "2025-02-28" })).toBe("Kontoauszug · 28.02.2025");
+    expect(rowDetail(row("filed"))).toBe("Rechnung");
     expect(countsLine([row("filed"), row("waiting"), row("filed")])).toBe("3 Dokumente · 1 prüfen");
     expect(countsLine([row("filed")])).toBe("1 Dokument");
   });

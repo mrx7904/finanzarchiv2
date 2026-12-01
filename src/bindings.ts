@@ -1141,7 +1141,10 @@ export type DocumentRow_Deserialize = {
 	arrival?: string | null,
 	/**  The other document of a pair of an invoice and its PayPal receipt (#32). */
 	paired?: PairedDocument | null,
-	/**  The day of the document, ISO: the date of an invoice or the first of the month of a payslip (#62). */
+	/**
+	 *  The day of the document, ISO: the date of an invoice or a paper, the last day of a statement, the first of the
+	 *  month of a payslip (#62, #120).
+	 */
 	day?: string | null,
 	/**  Its amount in cents, the gross or the netto, for sorting by amount. */
 	cents?: number | null,
@@ -1174,7 +1177,10 @@ export type DocumentRow_Serialize = {
 	arrival: string | null,
 	/**  The other document of a pair of an invoice and its PayPal receipt (#32). */
 	paired: PairedDocument | null,
-	/**  The day of the document, ISO: the date of an invoice or the first of the month of a payslip (#62). */
+	/**
+	 *  The day of the document, ISO: the date of an invoice or a paper, the last day of a statement, the first of the
+	 *  month of a payslip (#62, #120).
+	 */
 	day: string | null,
 	/**  Its amount in cents, the gross or the netto, for sorting by amount. */
 	cents: number | null,

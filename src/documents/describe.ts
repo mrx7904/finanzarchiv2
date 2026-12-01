@@ -132,14 +132,19 @@ export function rowMark(row: { state: string } & Paid): { tone: "ok" | "warn" | 
   return rowState(row.state);
 }
 
-/** The line under the name of a row: its kind and the day it came, or the day paid or due of an invoice. */
-export function rowDetail(row: { kind: string; importedAt: string } & Paid): string {
-  // A civil day of the core, not a moment: no time zone may move it.
-  const day = row.paymentDay ? `${row.paymentDay.slice(8, 10)}.${row.paymentDay.slice(5, 7)}.${row.paymentDay.slice(0, 4)}` : null;
+/** A civil day of the core ("2026-03-15") as "15.03.2026": not a moment, so no time zone may move it. */
+export function civilDay(iso: string): string {
+  return `${iso.slice(8, 10)}.${iso.slice(5, 7)}.${iso.slice(0, 4)}`;
+}
+
+/** The line under the name of a row: its kind and its own date, or the day paid or due of an invoice. Never the day
+ * it came, which the owner took for the document's date (#120); that day stands in the head of its values. */
+export function rowDetail(row: { kind: string; day?: string | null } & Paid): string {
+  const day = row.paymentDay ? civilDay(row.paymentDay) : null;
   if (day && row.payment === "paid") return `${kindLabel(row.kind)} · bezahlt am ${day}`;
   if (day && row.payment === "open") return `${kindLabel(row.kind)} · fällig am ${day}`;
   if (day && row.payment === "overdue") return `${kindLabel(row.kind)} · fällig seit ${day}`;
-  return `${kindLabel(row.kind)} · ${formatDay(row.importedAt)}`;
+  return row.day ? `${kindLabel(row.kind)} · ${civilDay(row.day)}` : kindLabel(row.kind);
 }
 
 /** Whether a row has the state chosen in the filter "Zustand": its state, or "offen" and "überfällig" of an invoice. */

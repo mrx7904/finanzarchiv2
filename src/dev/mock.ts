@@ -56,13 +56,13 @@ const page = (title: string, lines: string[]) =>
 
 const documents = [
   { id: 1, name: "Rechnung Beispiel Musik 2026-03", kind: "invoice", state: "filed", importedAt: new Date(Date.now() - 86400000).toISOString(), originalName: "rechnung-0815.pdf" },
-  { id: 2, name: "Quittung Beispiel Markt 2026-03-11", kind: "receipt", state: "waiting", importedAt: "2026-03-11T17:20:00Z", originalName: "scan_0031.pdf" },
-  { id: 3, name: "Kontoauszug Girokonto 2026-02", kind: "statement", state: "filed", importedAt: "2026-03-02T09:00:00Z", originalName: "auszug_02_2026.pdf" },
+  { id: 2, name: "Quittung Beispiel Markt 2026-03-11", kind: "receipt", state: "waiting", importedAt: "2026-03-11T17:20:00Z", originalName: "scan_0031.pdf", day: "2026-03-11" },
+  { id: 3, name: "Kontoauszug Girokonto 2026-02", kind: "statement", state: "filed", importedAt: "2026-03-02T09:00:00Z", originalName: "auszug_02_2026.pdf", day: "2026-02-27" },
   { id: 4, name: "Rechnung Stadtwerke Musterstadt 2026-02", kind: "invoice", state: "filed", importedAt: "2026-02-20T10:00:00Z", originalName: "SW-2026-0413.pdf" },
-  { id: 5, name: "Gehaltsabrechnung 2026-02", kind: "payslip", state: "open", importedAt: "2026-03-01T07:00:00Z", originalName: "lohn_02.pdf" },
-  { id: 6, name: "Jahresauszug Depot 2025", kind: "statement", state: "filed", importedAt: "2026-01-10T09:00:00Z", originalName: "depot_2025.pdf" },
+  { id: 5, name: "Gehaltsabrechnung 2026-02", kind: "payslip", state: "open", importedAt: "2026-03-01T07:00:00Z", originalName: "lohn_02.pdf", day: "2026-02-01" },
+  { id: 6, name: "Jahresauszug Depot 2025", kind: "statement", state: "filed", importedAt: "2026-01-10T09:00:00Z", originalName: "depot_2025.pdf", day: "2025-12-31" },
   // #102: a statement exported as CSV, shown as a table in place of a page.
-  { id: 7, name: "Kontoauszug Girokonto 2026-01", kind: "statement", state: "filed", importedAt: "2026-02-01T08:00:00Z", originalName: "umsaetze_girokonto.csv" },
+  { id: 7, name: "Kontoauszug Girokonto 2026-01", kind: "statement", state: "filed", importedAt: "2026-02-01T08:00:00Z", originalName: "umsaetze_girokonto.csv", day: "2026-01-30" },
   // `&rows=5000`: as many invented documents more, for the measurement of #60.
   ...Array.from({ length: Number(new URLSearchParams(window.location.search).get("rows") ?? 0) }, (_, at) => ({ id: 1000 + at, name: `Rechnung Beispiel Handel ${String(at + 1).padStart(4, "0")}`, kind: "invoice", state: "filed", importedAt: new Date(Date.UTC(2025, 0, 1) - at * 3600000).toISOString(), originalName: `rechnung-${at + 1}.pdf` })),
 ].map((row) => ({ ...row, fileType: row.id === 7 ? "csv" : "pdf", pages: row.id === 6 ? 32 : row.id === 7 ? 1 : row.kind === "statement" ? 3 : 1, textState: row.id === 7 ? "table" : "text", nameByOwner: false, arrival: null, paired: null, ...payment(row.id) }));

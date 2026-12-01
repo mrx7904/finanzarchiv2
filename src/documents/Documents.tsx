@@ -763,6 +763,8 @@ function Values({ row, step, onMark, onPlaces, onChanged, onDeleted, onJump, onO
         <div className="flex min-w-0 flex-1 flex-col">
           <span className="font-medium break-words">{row.name}</span>
           {row.name !== row.originalName && <span className="truncate text-small text-fg-muted">{row.originalName}</span>}
+          {/* The day it came stands here, the list shows the document's own date (#120). */}
+          <span className="text-small text-fg-muted">Eingefügt am {formatDay(row.importedAt)}</span>
         </div>
         <Menu
           align="end"

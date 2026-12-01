@@ -92,7 +92,8 @@ pub struct DocumentRow {
     pub arrival: Option<String>,
     /// The other document of a pair of an invoice and its PayPal receipt (#32).
     pub paired: Option<PairedDocument>,
-    /// The day of the document, ISO: the date of an invoice or the first of the month of a payslip (#62).
+    /// The day of the document, ISO: the date of an invoice or a paper, the last day of a statement, the first of the
+    /// month of a payslip (#62, #120).
     pub day: Option<String>,
     /// Its amount in cents, the gross or the netto, for sorting by amount.
     pub cents: Option<i32>,
@@ -145,7 +146,7 @@ fn row_facts(
     let rows: Vec<(i64, String, String)> = conn
         .prepare(
             "SELECT document_id, field, value FROM field_values
-             WHERE field IN ('sender', 'employer', 'invoice_number', 'invoice_date', 'period', 'gross', 'netto')
+             WHERE field IN ('sender', 'employer', 'invoice_number', 'invoice_date', 'date', 'period_to', 'period', 'gross', 'netto')
              ORDER BY reader = 'owner' DESC, id",
         )
         .and_then(|mut statement| {
@@ -509,7 +510,10 @@ pub fn document_rows(conn: &rusqlite::Connection) -> Result<Vec<DocumentRow>, Co
                 name_by_owner: row.name_by_owner,
                 arrival: row.arrival,
                 paired,
+                // The date the name carries (`naming::filling`), so the row and its name agree (#120).
                 day: fact(row.id, "invoice_date")
+                    .or_else(|| fact(row.id, "date"))
+                    .or_else(|| fact(row.id, "period_to"))
                     .or_else(|| fact(row.id, "period").map(|month| format!("{month}-01"))),
                 cents: fact(row.id, "gross")
                     .or_else(|| fact(row.id, "netto"))
@@ -565,6 +569,57 @@ mod tests {
                 .map(|one| one.name.as_str())
                 .collect::<Vec<_>>(),
             ["d4.pdf", "d2.pdf"]
+        );
+    }
+
+    #[test]
+    fn a_row_carries_the_date_its_name_carries_never_the_day_it_came() {
+        let dir = tempfile::tempdir().unwrap();
+        let crate::archive::Opened::Ready(ready) = crate::archive::open(
+            &dir.path().join(crate::archive::FILE_NAME),
+            crate::testing::t0(),
+        )
+        .unwrap() else {
+            panic!("not ready")
+        };
+        let conn = ready.connection();
+        for (number, kind, field, value) in [
+            (1, "invoice", "invoice_date", "2026-03-02"),
+            (2, "statement", "period_to", "2025-02-28"),
+            (3, "notice", "date", "2025-07-14"),
+            (4, "payslip", "period", "2026-01"),
+            (5, "other", "", ""),
+        ] {
+            conn.execute(
+                "INSERT INTO documents (sha256, file_type, kind, original_name, size_bytes, source, imported_at, state)
+                 VALUES (?1, 'pdf', ?2, ?3, 1, 'dialog', '2026-12-01T08:00:00Z', 'filed')",
+                rusqlite::params![format!("{number:064x}"), kind, format!("d{number}.pdf")],
+            )
+            .unwrap();
+            if !field.is_empty() {
+                conn.execute(
+                    "INSERT INTO field_values (document_id, field, printed, value, reader, read_at)
+                     VALUES (?1, ?2, ?3, ?3, 'code:1', '2026-12-01T08:00:00Z')",
+                    rusqlite::params![number, field, value],
+                )
+                .unwrap();
+            }
+        }
+        let mut days: Vec<(String, Option<String>)> = document_rows(conn)
+            .unwrap()
+            .into_iter()
+            .map(|row| (row.original_name, row.day))
+            .collect();
+        days.sort();
+        assert_eq!(
+            days,
+            [
+                ("d1.pdf".to_owned(), Some("2026-03-02".to_owned())),
+                ("d2.pdf".to_owned(), Some("2025-02-28".to_owned())),
+                ("d3.pdf".to_owned(), Some("2025-07-14".to_owned())),
+                ("d4.pdf".to_owned(), Some("2026-01-01".to_owned())),
+                ("d5.pdf".to_owned(), None),
+            ]
         );
     }
 

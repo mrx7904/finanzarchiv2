@@ -390,7 +390,7 @@ Issue: #61
 
 A document is found by the text of its pages, its sender, its number or its amount, narrowed by time and sorted as the owner chooses.
 
-Issue: #62
+Issue: #62, #120
 
 ### FA-63 Open invoices and bookings without a document
 
