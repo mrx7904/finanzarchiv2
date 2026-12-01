@@ -537,6 +537,19 @@ fn two_csv_exports_that_overlap_count_each_booking_once() {
         (4, 1),
         "the 15th, the 20th once and both equal bookings of the 25th"
     );
+    // Each export reckons with every booking printed on it, also the twin the other counts (#115).
+    let account: i64 = conn
+        .query_row("SELECT account_id FROM statements LIMIT 1", [], |row| {
+            row.get(0)
+        })
+        .unwrap();
+    for reckoning in crate::account_months::statements(conn, account).unwrap() {
+        assert_eq!(
+            reckoning.difference, 0,
+            "statement {} adds up",
+            reckoning.statement
+        );
+    }
     assert_eq!(
         join_overlapping_csv(conn).unwrap(),
         0,

@@ -91,9 +91,11 @@ pub fn statements(conn: &Connection, account: i64) -> rusqlite::Result<Vec<Recko
         let (Ok(from), Ok(to)) = (from.parse::<Date>(), to.parse::<Date>()) else {
             continue;
         };
+        // A statement reckons with every booking printed on it, also one another export or a CSV
+        // counts in its place (#115): the twin counts once in the account, the statement stays whole.
         let (count, came, went): (u32, i64, i64) = conn.query_row(
             "SELECT count(*), coalesce(sum(CASE WHEN amount_cents > 0 THEN amount_cents END), 0), coalesce(sum(CASE WHEN amount_cents < 0 THEN amount_cents END), 0)
-             FROM bookings WHERE statement_id = ?1 AND replaced_by IS NULL",
+             FROM bookings WHERE statement_id = ?1",
             [id],
             |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)),
         )?;

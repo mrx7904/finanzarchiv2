@@ -413,7 +413,8 @@ fn join_csv_twins(conn: &Connection, account: i64, statement: i64) -> rusqlite::
 /// order it was read, so the earlier export's bookings count. Returns how many were joined.
 pub fn join_overlapping_csv(conn: &Connection) -> rusqlite::Result<usize> {
     let statements: Vec<(i64, i64)> = conn
-        .prepare("SELECT id, account_id FROM statements WHERE layout = ?1 ORDER BY id")?
+        // The newest first, so its twins give way and the export read earlier counts (#115).
+        .prepare("SELECT id, account_id FROM statements WHERE layout = ?1 ORDER BY id DESC")?
         .query_map([layout_b::NAME], |row| Ok((row.get(0)?, row.get(1)?)))?
         .collect::<rusqlite::Result<_>>()?;
     let mut joined = 0;
