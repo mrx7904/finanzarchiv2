@@ -8,6 +8,15 @@ pub enum Kind {
     Payslip,
     Receipt,
     Statement,
+    /// Papers of the payroll that are no payslip: the yearly certificate of the wage tax, a notice to
+    /// the social insurance (#99).
+    Payroll,
+    /// A delivery note, a confirmation of an order or of its shipping: nothing to pay (#99).
+    Delivery,
+    /// A notice of an office, a tax office or a fund (#99).
+    Notice,
+    /// A contract, a policy or a letter of an insurance or a health fund (#99).
+    Contract,
     Other,
     /// No text to read (a scan or an image), or the signals of two kinds are equally strong.
     Unknown,
@@ -20,6 +29,10 @@ impl Kind {
             Self::Payslip,
             Self::Receipt,
             Self::Statement,
+            Self::Payroll,
+            Self::Delivery,
+            Self::Notice,
+            Self::Contract,
             Self::Other,
         ]
         .into_iter()
@@ -33,9 +46,37 @@ impl Kind {
             Self::Payslip => "payslip",
             Self::Receipt => "receipt",
             Self::Statement => "statement",
+            Self::Payroll => "payroll",
+            Self::Delivery => "delivery",
+            Self::Notice => "notice",
+            Self::Contract => "contract",
             Self::Other => "other",
             Self::Unknown => "unknown",
         }
+    }
+
+    /// The German name of the kind, as the window and a name give it.
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::Invoice => "Rechnung",
+            Self::Receipt => "Zahlungsbeleg",
+            Self::Payslip => "Gehaltsabrechnung",
+            Self::Statement => "Kontoauszug",
+            Self::Payroll => "Lohnunterlage",
+            Self::Delivery => "Lieferschein oder Bestellung",
+            Self::Notice => "Bescheid",
+            Self::Contract => "Vertrag oder Versicherung",
+            Self::Other => "Sonstiges",
+            Self::Unknown => "Dokument",
+        }
+    }
+
+    /// A kind of paper the archive keeps without values of money: it is filed by its kind alone (#99).
+    pub fn paper(self) -> bool {
+        matches!(
+            self,
+            Self::Payroll | Self::Delivery | Self::Notice | Self::Contract
+        )
     }
 }
 
@@ -59,6 +100,7 @@ const RECEIPT: &[&str] = &[
     "payment receipt",
     "auftragsbestätigung überweisung",
     "ausführungsbestätigung",
+    "überweisungsinformationen",
 ];
 
 const INVOICE: &[&str] = &[
@@ -89,6 +131,49 @@ const PAYSLIP: &[&str] = &[
     "rentenversicherung",
     "arbeitslosenversicherung",
     "personalnummer",
+];
+
+/// Papers of the payroll that are no payslip (#99).
+const PAYROLL_PAPERS: &[&str] = &[
+    "lohnsteuerbescheinigung",
+    "meldebescheinigung zur sozialversicherung",
+    "sozialversicherungsnachweis",
+    "deüv",
+];
+
+/// The title of a delivery note or a confirmation of an order (#99).
+const DELIVERY: &[&str] = &[
+    "lieferschein",
+    "bestellbestätigung",
+    "auftragsbestätigung",
+    "versandbestätigung",
+    "lieferbestätigung",
+];
+
+/// A notice of an office (#99).
+const NOTICE: &[&str] = &[
+    "steuerbescheid",
+    "bescheid für",
+    "bescheid über",
+    "rechtsbehelfsbelehrung",
+    "finanzamt",
+    "aktenzeichen",
+    "festgesetzt",
+    "festsetzung",
+];
+
+/// A contract, a policy or a letter of an insurance or a health fund (#99).
+const CONTRACT: &[&str] = &[
+    "versicherungsschein",
+    "vertragsnummer",
+    "versicherungsnummer",
+    "versichertennummer",
+    "versicherungsnehmer",
+    "vertragsbeginn",
+    "vertragslaufzeit",
+    "kündigungsfrist",
+    "krankenkasse",
+    "versicherung",
 ];
 
 const STATEMENT: &[&str] = &[
@@ -135,6 +220,15 @@ pub fn classify<'a>(lines: impl IntoIterator<Item = &'a str>) -> Classified {
             signals: Vec::new(),
         };
     }
+    // A certificate of the year or a notice of the social insurance carries the words of a payslip
+    // and is none (#85): kept as another document.
+    let papers = found(&text, PAYROLL_PAPERS);
+    if !papers.is_empty() {
+        return Classified {
+            kind: Kind::Payroll,
+            signals: papers,
+        };
+    }
     let receipt = found(&text, RECEIPT);
     if !receipt.is_empty() {
         return Classified {
@@ -142,13 +236,23 @@ pub fn classify<'a>(lines: impl IntoIterator<Item = &'a str>) -> Classified {
             signals: receipt,
         };
     }
+    // A delivery note or a confirmation names itself and carries no invoice (#99).
+    let delivery = found(&text, DELIVERY);
+    if !delivery.is_empty() && found(&text, INVOICE).len() < NEEDED {
+        return Classified {
+            kind: Kind::Delivery,
+            signals: delivery,
+        };
+    }
     let mut scored = [
         (Kind::Invoice, found(&text, INVOICE)),
         (Kind::Payslip, found(&text, PAYSLIP)),
         (Kind::Statement, found(&text, STATEMENT)),
+        (Kind::Notice, found(&text, NOTICE)),
+        (Kind::Contract, found(&text, CONTRACT)),
     ];
     scored.sort_by_key(|(_, signals)| std::cmp::Reverse(signals.len()));
-    let [(first, first_signals), (_, second_signals), _] = scored;
+    let [(first, first_signals), (_, second_signals), ..] = scored;
     if first_signals.len() < NEEDED {
         let mut all = first_signals;
         all.extend(second_signals);
@@ -265,6 +369,75 @@ mod tests {
                 list.iter().all(|signal| signal.to_lowercase() == *signal),
                 "{list:?}"
             );
+        }
+    }
+
+    #[test]
+    fn papers_without_money_have_kinds_of_their_own() {
+        // Invented heads of each paper (#99).
+        assert_eq!(
+            kind(&[
+                "Ausdruck der elektronischen Lohnsteuerbescheinigung für 2026",
+                "Bruttoarbeitslohn 30000,00",
+                "Einbehaltene Lohnsteuer 3000,00"
+            ]),
+            Kind::Payroll,
+            "a certificate carries the words of a payslip and is none"
+        );
+        assert_eq!(
+            kind(&[
+                "Meldebescheinigung zur Sozialversicherung §25 DEÜV",
+                "Beitragsgruppenschlüssel 1111"
+            ]),
+            Kind::Payroll
+        );
+        assert_eq!(
+            kind(&[
+                "Lieferschein",
+                "Beispiel Versand GmbH",
+                "Artikel 4711 Menge 1"
+            ]),
+            Kind::Delivery
+        );
+        assert_eq!(
+            kind(&[
+                "Bestellbestätigung",
+                "Rechnungsnummer R-1",
+                "Umsatzsteuer 19 % 1,90"
+            ]),
+            Kind::Invoice,
+            "an invoice that names its order stays an invoice"
+        );
+        assert_eq!(
+            kind(&[
+                "Finanzamt Musterstadt",
+                "Bescheid für 2025 über Einkommensteuer",
+                "Die Einkommensteuer wird festgesetzt auf 0,00",
+                "Rechtsbehelfsbelehrung"
+            ]),
+            Kind::Notice
+        );
+        assert_eq!(
+            kind(&[
+                "Beispiel Krankenkasse",
+                "Versichertennummer X000000000",
+                "Kostenerstattung für Ihre Versicherung"
+            ]),
+            Kind::Contract
+        );
+        assert_eq!(
+            kind(&[
+                "Auftragsbestätigung",
+                "Auftragsart  Überweisung",
+                "Überweisungsinformationen",
+                "Betrag  10,00 EUR"
+            ]),
+            Kind::Receipt,
+            "a transfer the bank confirms is a payment made"
+        );
+        for kind in [Kind::Payroll, Kind::Delivery, Kind::Notice, Kind::Contract] {
+            assert_eq!(Kind::from_code(kind.code()), kind);
+            assert!(kind.paper());
         }
     }
 }

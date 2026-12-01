@@ -26,6 +26,7 @@ pub fn default_template(kind: Kind) -> Option<&'static str> {
         Kind::Invoice | Kind::Receipt => Some("{datum}_{absender}_{thema}"),
         Kind::Payslip => Some("{monat}_{absender}_Gehaltsabrechnung"),
         Kind::Statement => Some("{datum}_{absender}_Kontoauszug"),
+        Kind::Payroll | Kind::Delivery | Kind::Notice | Kind::Contract => None,
         Kind::Other | Kind::Unknown => None,
     }
 }
@@ -173,11 +174,8 @@ pub fn safe(text: &str) -> String {
 
 fn kind_word(kind: Kind) -> &'static str {
     match kind {
-        Kind::Invoice => "Rechnung",
-        Kind::Receipt => "Zahlungsbeleg",
-        Kind::Payslip => "Gehaltsabrechnung",
-        Kind::Statement => "Kontoauszug",
-        Kind::Other | Kind::Unknown => "Dokument",
+        Kind::Other => "Dokument",
+        other => other.label(),
     }
 }
 

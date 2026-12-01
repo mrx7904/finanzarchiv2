@@ -501,6 +501,15 @@ pub fn judge(conn: &Connection, document: i64) -> rusqlite::Result<Verdict> {
                 None => Outcome::of(DUPLICATE, None, false, "Ohne Absender, Nummer oder Datum lässt sich ein Doppel nicht ausschließen.".into()),
             });
         }
+        // A paper without values of money is kept by its kind alone (#99).
+        Kind::Payroll | Kind::Delivery | Kind::Notice | Kind::Contract => {
+            outcomes.push(Outcome::of(
+                KIND,
+                None,
+                true,
+                format!("Das Dokument ist ein Papier der Art „{}“.", kind.label()),
+            ));
+        }
         Kind::Other | Kind::Unknown => {
             outcomes.push(Outcome::of(
                 KIND,

@@ -101,13 +101,9 @@ pub fn why(rule: &str) -> &'static str {
 }
 
 fn kind_label(kind: &str) -> &'static str {
-    match kind {
-        "invoice" => "Rechnung",
-        "payslip" => "Gehaltsabrechnung",
-        "receipt" => "Zahlungsbeleg",
-        "statement" => "Kontoauszug",
-        "other" => "Sonstiges",
-        _ => "Dokument",
+    match crate::kinds::Kind::from_code(kind) {
+        crate::kinds::Kind::Unknown => "Dokument",
+        known => known.label(),
     }
 }
 

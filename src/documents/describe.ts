@@ -5,11 +5,18 @@ export function kindLabel(kind: string): string {
     payslip: "Gehaltsabrechnung",
     receipt: "Zahlungsbeleg",
     statement: "Kontoauszug",
+    payroll: "Lohnunterlage",
+    delivery: "Lieferschein oder Bestellung",
+    notice: "Bescheid",
+    contract: "Vertrag oder Versicherung",
     other: "Sonstiges",
     unknown: "Art offen",
   };
   return labels[kind] ?? "Art offen";
 }
+
+/** The kinds the owner can give a document, in the order the window lists them (#99). */
+export const KINDS = ["invoice", "receipt", "statement", "payslip", "payroll", "delivery", "notice", "contract", "other"];
 
 /** "25.11.2026", in the time zone of the computer. */
 export function formatDay(iso: string): string {
@@ -225,7 +232,7 @@ export function sortRows<T extends { name: string; importedAt: string; day?: str
 
 /** Every kind the archive holds, in a fixed order, "Art offen" for a document whose kind is not known. */
 export function kindsOf(rows: { kind: string }[]): string[] {
-  const order = ["invoice", "receipt", "statement", "payslip", "other", "unknown"];
+  const order = [...KINDS, "unknown"];
   const held = new Set(rows.map((row) => (order.includes(row.kind) ? row.kind : "unknown")));
   return order.filter((kind) => held.has(kind));
 }

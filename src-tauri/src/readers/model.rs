@@ -196,11 +196,8 @@ pub struct Read {
 
 fn kind_label(kind: Kind) -> &'static str {
     match kind {
-        Kind::Invoice => "Rechnung",
-        Kind::Receipt => "Zahlungsbeleg",
-        Kind::Payslip => "Gehaltsabrechnung",
-        Kind::Statement => "Kontoauszug",
-        Kind::Other | Kind::Unknown => "Dokument",
+        Kind::Other => "Dokument",
+        other => other.label(),
     }
 }
 

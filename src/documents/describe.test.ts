@@ -8,6 +8,10 @@ describe("the list of documents", () => {
     expect(kindLabel("receipt")).toBe("Zahlungsbeleg");
     expect(kindLabel("statement")).toBe("Kontoauszug");
     expect(kindLabel("other")).toBe("Sonstiges");
+    expect(kindLabel("payroll")).toBe("Lohnunterlage");
+    expect(kindLabel("delivery")).toBe("Lieferschein oder Bestellung");
+    expect(kindLabel("notice")).toBe("Bescheid");
+    expect(kindLabel("contract")).toBe("Vertrag oder Versicherung");
     expect(kindLabel("unknown")).toBe("Art offen");
     expect(kindLabel("something new")).toBe("Art offen");
   });

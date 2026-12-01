@@ -4,7 +4,7 @@ import { newest } from "../answers";
 import { type ReviewAnswer, type ReviewGroup, type ReviewQuestion, commands } from "../bindings";
 import { PageImage } from "../documents/PageImage";
 import { PageView } from "../documents/PageView";
-import { kindLabel } from "../documents/describe";
+import { KINDS, kindLabel } from "../documents/describe";
 import { BarActions, Button, Dialog, EmptyState, Failure, List, ListRow, TextField, columnStyle, useColumn } from "../ui";
 import { SEQUENCE, inSequence, questionLine, reviewKey } from "./keys";
 
@@ -17,7 +17,6 @@ function markStyle(mark: (number | null)[]) {
   return { left: share(0), top: share(1), width: share(2), height: share(3) };
 }
 
-const KINDS = ["invoice", "receipt", "payslip", "statement", "other"];
 
 // "Prüfen" of #17, as designed in #47 (knowledge/decision-views.md): the reasons as an overview with "Der Reihe nach
 // prüfen" in the top bar, the documents of a reason with the page of the chosen one, and the question with its page at

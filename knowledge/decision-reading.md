@@ -15,6 +15,10 @@
 - Generated corpus, `npm run measure -- --reader kind`: 25 of 25 invoices, 12 of 12 payslips, 6 of 6 statements, and the 5 scans `unknown` as they should be (`measurements/synthetic-kind.json`).
 - The owner's 132 documents (a copy of the archive, `--archive`, counts only): 110 statements, 18 invoices, 1 receipt, 2 other, 1 unknown (the scan). All 110 statements carry "Kontoauszug" in their file name and "Alter Kontostand" and "Neuer Kontostand" in their text. Of the 22 others, every document whose name says "Rechnung" is an invoice. One file named as a "Beleg" is `other`, to be looked at with the readers of #11.
 
+### Papers without money (#99, 2026-12-01)
+
+On the owner's word four kinds beside the five: `payroll` (a certificate of the wage tax, a notice to the social insurance), `delivery` (a delivery note, a confirmation of an order or of its shipping), `notice` (a notice of an office) and `contract` (a contract, a policy, a letter of an insurance or a health fund). A payroll paper is known by its title before any other kind, since it carries the words of a payslip; a delivery paper by its title when it carries fewer than two signals of an invoice; a notice and a contract by two signals like the others. A transfer the bank confirms ("Überweisungsinformationen") is a receipt. A paper of the four kinds is filed by its kind alone (`Kind::paper`): there is no value of money to check. Forms that print only their values carry no title and ask once.
+
 ## Values with their source, the code reader of invoices (#11)
 
 - A value is a row of `field_values` (migration 0006): document, field, the value as printed, the normalized value (whole cents, an ISO date, a percent, text), the reader, the page and the box of its line, the time. The reader is never empty, the table refuses it. Checks get `field_checks`. The values of the owner are rows with the reader `owner` and are never replaced by a reader.

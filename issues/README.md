@@ -196,6 +196,7 @@ Order of work: #83 first, since every other change has to pass the check on the 
 | [#94](094-values-of-a-document-shown-whole.md) | The values of a document are shown whole | FA-88 | #88, #61 | done |
 | [#97](097-overlapping-csv-exports.md) | Two CSV exports that overlap count each booking once | FA-26 | #21 | done |
 | [#98](098-one-shop-one-party.md) | One shop is one party, a reference is none | FA-30, FA-46 | #25, #43, #66 | done |
+| [#99](099-kinds-of-papers.md) | Papers without money have kinds of their own | FA-14, FA-21 | #10, #17 | done |
 
 **This block is done when the owner opens "Auswertungen", "Umsätze", Dokumente, Start, the chat, Konten and Steuern on the MacBook Air, the 1440p screen, the 4K screen and the wide 5K screen and finds on each what its draft shows, with every figure leading to its bookings, Start shows the days around today on one line of time, the chat opens what an answer worked out beside the talk, and the salary of the last full year stands right in "Auswertungen" with at most one payslip in ten waiting.**
 
