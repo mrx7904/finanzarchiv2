@@ -213,6 +213,7 @@ Order of work: #83 first, since every other change has to pass the check on the 
 | [#111](111-more-bookings-categorised.md) | More bookings get their category | FA-46 | #43, #100, #105 | done |
 | [#112](112-years-and-periods.md) | A dropdown of the years and a switch to a period | FA-86, FA-37 | #86 | done |
 | [#113](113-what-waited-in-pruefen.md) | What waited in "Prüfen" without need is filed | FA-14, FA-21 | #99, #100, #109 | done |
+| [#114](114-settings-polished.md) | Einstellungen polished | FA-50 | #49 | done |
 
 **This block is done when the owner opens "Auswertungen", "Umsätze", Dokumente, Start, the chat, Konten and Steuern on the MacBook Air, the 1440p screen, the 4K screen and the wide 5K screen and finds on each what its draft shows, with every figure leading to its bookings, Start shows the days around today on one line of time, the chat opens what an answer worked out beside the talk, and the salary of the last full year stands right in "Auswertungen" with at most one payslip in ten waiting.**
 

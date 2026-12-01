@@ -47,9 +47,9 @@ describe("the filing of #16", () => {
 
 describe("the downloads of #28", () => {
   it("says what they gave", () => {
-    expect(downloadsLine({ on: false, taken: 0, leftOut: 0, lying: 0 })).toMatch(/^Aus./);
-    expect(downloadsLine({ on: true, taken: 3, leftOut: 12, lying: 40 })).toBe("Ein: 3 übernommen, 12 ausgelassen, 40 lagen schon da.");
-    expect(downloadsLine({ on: true, taken: 1, leftOut: 0, lying: 0 })).toBe("Ein: 1 übernommen, 0 ausgelassen.");
+    expect(downloadsLine({ on: false, taken: 0, leftOut: 0, lying: 0 })).toMatch(/^Eingeschaltet nimmt/);
+    expect(downloadsLine({ on: true, taken: 3, leftOut: 12, lying: 40 })).toBe("3 übernommen, 12 ausgelassen, 40 lagen schon da.");
+    expect(downloadsLine({ on: true, taken: 1, leftOut: 0, lying: 0 })).toBe("1 übernommen, 0 ausgelassen.");
   });
 });
 

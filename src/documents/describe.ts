@@ -69,10 +69,11 @@ export function filingLine(state: string, rule: string | null, decidedAt: string
 
 /** What the downloads gave (#28): off, or how many files were taken and left out. */
 export function downloadsLine(state: { on: boolean; taken: number; leftOut: number; lying: number }): string {
-  if (!state.on) return "Aus. Eingeschaltet nimmt das Archiv aus den Downloads nur, was wie eine Rechnung, Gehaltsabrechnung, Quittung oder ein Kontoauszug aussieht.";
+  // The switch beside it says on or off (#114), the line says what it takes or what it gave.
+  if (!state.on) return "Eingeschaltet nimmt das Archiv aus den Downloads nur, was wie eine Rechnung, Gehaltsabrechnung, Quittung oder ein Kontoauszug aussieht.";
   const parts = [`${state.taken} übernommen`, `${state.leftOut} ausgelassen`];
   if (state.lying > 0) parts.push(`${state.lying} lagen schon da`);
-  return `Ein: ${parts.join(", ")}.`;
+  return `${parts.join(", ")}.`;
 }
 
 /** How a mailbox stands (#29, #31): why its last login failed, or what its rounds gave. */

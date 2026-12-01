@@ -1,7 +1,7 @@
 import { useEffect, useState, type FormEvent } from "react";
 import { type MailboxRow_Serialize as MailboxRow, commands } from "../bindings";
-import { ConfirmRemove, Page, Panel } from "../settings/Page";
-import { Button, TextField } from "../ui";
+import { ConfirmRemove, EmptyPanel, LoadFailure, LoadingPanel, Page, Panel, Row, Section } from "../settings/Page";
+import { Button, Failure, TextField } from "../ui";
 import { mailboxLine } from "./describe";
 
 // "Postfächer" of #29: the owner's Gmail, read only. A mailbox is added once its login worked, the
@@ -9,18 +9,22 @@ import { mailboxLine } from "./describe";
 // 15 minutes and at "Jetzt lesen" (#31).
 export function MailboxesPage() {
   const [removing, setRemoving] = useState<MailboxRow | null>(null);
-  const [mailboxes, setMailboxes] = useState<MailboxRow[]>([]);
+  const [mailboxes, setMailboxes] = useState<MailboxRow[] | null>(null);
   const [address, setAddress] = useState("");
   const [password, setPassword] = useState("");
-  const [error, setError] = useState<string | null>(null);
+  /** The list could not be read: said where it would stand, with "Erneut versuchen". */
+  const [unread, setUnread] = useState<string | null>(null);
+  /** What the core refused, at the list or at the form, where the owner acted. */
+  const [error, setError] = useState<{ at: "list" | "add"; text: string } | null>(null);
   const [busy, setBusy] = useState<"add" | "read" | number | null>(null);
 
-  useEffect(() => {
+  const load = () => {
     void commands.listMailboxes().then((result) => {
       if (result.status === "ok") setMailboxes(result.data);
-      else setError(result.error.message);
+      setUnread(result.status === "error" ? result.error.message : null);
     });
-  }, []);
+  };
+  useEffect(load, []);
 
   const run = async (which: "add" | "read" | number, call: () => ReturnType<typeof commands.listMailboxes>) => {
     setBusy(which);
@@ -31,7 +35,7 @@ export function MailboxesPage() {
       setError(null);
       return true;
     }
-    setError(result.error.message);
+    setError({ at: which === "add" ? "add" : "list", text: result.error.message });
     return false;
   };
 
@@ -47,53 +51,64 @@ export function MailboxesPage() {
   return (
     <Page
       actions={
-        mailboxes.length > 0 ? (
+        mailboxes && mailboxes.length > 0 ? (
           <Button kind="primary" busy={busy === "read"} disabled={busy !== null} onClick={() => void run("read", () => commands.readMailNow())}>
             Jetzt lesen
           </Button>
         ) : undefined
       }
     >
-      {mailboxes.length > 0 ? (
-        <Panel>
-        <ul className="flex flex-col">
-          {mailboxes.map((mailbox) => (
-            <li key={mailbox.id} className="flex min-h-14 items-center justify-between gap-3 border-b border-line py-2 last:border-b-0">
-              <span className="min-w-0">
-                <span className="block truncate text-body">{mailbox.address}</span>
-                <span className={mailbox.problem ? "text-small text-danger" : "text-small text-fg-muted"}>{mailboxLine(mailbox)}</span>
-              </span>
-              <span className="flex shrink-0 gap-1">
-                <Button size="small" kind="plain" busy={busy === mailbox.id} disabled={busy !== null} onClick={() => void run(mailbox.id, () => commands.testMailbox(mailbox.id))}>
-                  Anmeldung prüfen
-                </Button>
-                <Button size="small" kind="plain" icon="trash" disabled={busy !== null} onClick={() => setRemoving(mailbox)}>
-                  Entfernen
-                </Button>
-              </span>
-            </li>
-          ))}
-        </ul>
-        </Panel>
-      ) : null}
-      <form className="flex flex-col gap-2.5 rounded-panel bg-surface px-4 py-3 shadow-panel" onSubmit={(event) => void add(event)}>
-        <span className="text-body font-medium">Gmail hinzufügen</span>
-        <TextField label="Adresse" type="email" autoComplete="off" value={address} onChange={setAddress} />
-        <TextField
-          label="App-Passwort"
-          type="password"
-          autoComplete="off"
-          value={password}
-          onChange={setPassword}
-          hint="Nicht das Passwort des Google-Kontos: ein App-Passwort, angelegt im Google-Konto unter Sicherheit, App-Passwörter."
-        />
-        <div>
-          <Button type="submit" kind="secondary" icon="mail" busy={busy === "add"} disabled={busy !== null || !address || !password}>
-            Anmelden und hinzufügen
-          </Button>
-        </div>
-      </form>
-      {error ? <p className="text-small text-danger">{error}</p> : null}
+      <Section title="Postfächer">
+        {unread && mailboxes === null ? (
+          <LoadFailure text={unread} onRetry={load} />
+        ) : mailboxes === null ? (
+          <LoadingPanel rows={1} />
+        ) : mailboxes.length === 0 ? (
+          <EmptyPanel icon="mail" title="Noch kein Postfach" hint="Mit Gmail kommen Rechnungen aus Mails von selbst ins Archiv. Darunter anmelden." />
+        ) : (
+          <Panel>
+            <ul className="flex flex-col">
+              {mailboxes.map((mailbox) => (
+                <li key={mailbox.id} className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 border-b border-line py-2.5 last:border-b-0">
+                  <span className="flex min-w-0 flex-1 basis-56 flex-col">
+                    <span title={mailbox.address} className="truncate text-body">
+                      {mailbox.address}
+                    </span>
+                    <span className={mailbox.problem ? "text-small text-danger" : "text-small text-fg-muted"}>{mailboxLine(mailbox)}</span>
+                  </span>
+                  <span className="-mr-2 flex shrink-0 flex-wrap justify-end gap-1">
+                    <Button size="small" kind="plain" busy={busy === mailbox.id} disabled={busy !== null} onClick={() => void run(mailbox.id, () => commands.testMailbox(mailbox.id))}>
+                      Anmeldung prüfen
+                    </Button>
+                    <Button size="small" kind="plain" icon="trash" disabled={busy !== null} onClick={() => setRemoving(mailbox)}>
+                      Entfernen …
+                    </Button>
+                  </span>
+                </li>
+              ))}
+            </ul>
+          </Panel>
+        )}
+        <Failure text={error?.at === "list" ? error.text : null} className="px-4" />
+      </Section>
+      <Section title="Gmail hinzufügen">
+        <form onSubmit={(event) => void add(event)}>
+          <Panel>
+            <Row name="Adresse">
+              <TextField label="Adresse" hideLabel type="email" autoComplete="off" value={address} onChange={setAddress} className="w-full max-w-sm" />
+            </Row>
+            <Row name="App-Passwort" help="Nicht das Passwort des Google-Kontos, sondern ein App-Passwort. Es entsteht im Google-Konto unter Sicherheit, App-Passwörter.">
+              <TextField label="App-Passwort" hideLabel type="password" autoComplete="off" value={password} onChange={setPassword} className="w-full max-w-sm" />
+            </Row>
+            <Row name="" help="Nur lesend. Das App-Passwort geht in den Schlüsselbund des Systems und wird nie wieder gezeigt.">
+              <Button type="submit" kind="secondary" icon="mail" busy={busy === "add"} disabled={busy !== null || !address || !password}>
+                Anmelden und hinzufügen
+              </Button>
+            </Row>
+          </Panel>
+        </form>
+        <Failure text={error?.at === "add" ? error.text : null} className="px-4" />
+      </Section>
       <ConfirmRemove
         open={removing !== null}
         title="Postfach entfernen?"

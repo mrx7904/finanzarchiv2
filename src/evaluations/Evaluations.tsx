@@ -127,12 +127,12 @@ export function Evaluations({
     <BarActions>
       {spanOn && span ? (
         <>
-          <ChooseField label="Von" labelHidden className="w-44" value={span.from} options={monthChoices} onChange={(value) => choose(withFrom(span, value))} />
+          <ChooseField label="Von" hideLabel className="w-44" value={span.from} options={monthChoices} onChange={(value) => choose(withFrom(span, value))} />
           <span className="text-body text-fg-muted">bis</span>
-          <ChooseField label="Bis" labelHidden className="w-44" value={span.to} options={monthChoices} onChange={(value) => choose(withTo(span, value))} />
+          <ChooseField label="Bis" hideLabel className="w-44" value={span.to} options={monthChoices} onChange={(value) => choose(withTo(span, value))} />
         </>
       ) : (
-        <ChooseField label="Jahr" labelHidden className="w-28" value={String(year)} options={years.map((one) => ({ value: String(one), label: String(one) }))} onChange={(value) => onYear(Number(value))} />
+        <ChooseField label="Jahr" hideLabel className="w-28" value={String(year)} options={years.map((one) => ({ value: String(one), label: String(one) }))} onChange={(value) => onYear(Number(value))} />
       )}
       <span className="ml-2 flex">
         <Switch label="Zeitraum" checked={spanOn} onChange={turn} />

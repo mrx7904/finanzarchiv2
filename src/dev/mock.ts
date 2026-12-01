@@ -644,6 +644,22 @@ const answers: Record<string, (args: Args) => unknown> = {
 /** `?mock=empty`, `?mock=error` or `?mock=slow`: the lists answer empty, with an error, or after 1.5 s (#51). `?mock=nopage` renders no page (#55). */
 const mode = new URLSearchParams(window.location.search).get("mock") ?? "";
 const LISTS = ["list_documents", "list_accounts", "list_orders", "review_groups", "list_bookings", "list_booking_months", "list_recurring"];
+const settingsView = new URLSearchParams(window.location.search).get("view") === "settings";
+/** What the pages of Einstellungen read, and which of it is a list that can be empty (#114). */
+const SETTINGS_READS = ["list_folders", "downloads_state", "list_mailboxes", "name_templates", "list_categories", "list_parties", "model_status", "list_models", "archive_info", "trash_info", "background_settings"];
+const SETTINGS_LISTS = ["list_folders", "list_mailboxes", "list_categories", "list_parties"];
+/**
+ * In Einstellungen a second folder with a long name and a problem, and a mailbox, so their rows, the mark of a
+ * problem in the list of pages and the actions of a row are seen. Start keeps its answers.
+ */
+const SETTINGS_ANSWERS: Record<string, (args: Args) => unknown> = {
+  list_folders: () => [
+    { id: 1, path: "D:\\Beispiel\\Eingang", isInbox: true, problem: null, taken: 12, leftOut: 3 },
+    { id: 2, path: "D:\\Beispiel\\Scans aus dem Arbeitszimmer\\Belege und Quittungen des laufenden Jahres", isInbox: false, problem: "Der Ordner ist nicht erreichbar.", taken: 1200, leftOut: 0 },
+  ],
+  recheck_folders: () => SETTINGS_ANSWERS.list_folders?.({}),
+  list_mailboxes: () => [{ id: 1, address: "beispiel.postfach@example.com", checkedAt: "2026-11-30T08:00:00Z", problem: null, readAt: "2026-11-30T08:05:00Z", looked: 412, taken: 9 }],
+};
 
 let callbacks = 0;
 /** How often each command was called, for the probes of `npm run check:views` (#55). */
@@ -664,6 +680,15 @@ const internals = {
       if (mode === "error") throw { kind: "internal", message: "Die Liste ließ sich nicht laden." };
       if (mode === "slow") await new Promise((resolve) => setTimeout(resolve, 1500));
     }
+    // Einstellungen (#114): what its pages read answers empty, failing or late too, only in that view, so the other
+    // views keep their answers.
+    if (settingsView && SETTINGS_READS.includes(command)) {
+      if (mode === "empty" && SETTINGS_LISTS.includes(command)) return [];
+      if (mode === "error") throw { kind: "internal", message: "Das ließ sich nicht laden." };
+      if (mode === "slow") await new Promise((resolve) => setTimeout(resolve, 1500));
+    }
+    const settled = settingsView ? SETTINGS_ANSWERS[command] : undefined;
+    if (settled) return settled(args);
     const answer = answers[command];
     if (!answer) throw { kind: "internal", message: `Im Mock gibt es ${command} nicht.` };
     return answer(args);

@@ -18,13 +18,13 @@ type ChooseFieldProps = {
   error?: string;
   className?: string;
   disabled?: boolean;
-  /** The label for a screen reader only, where the field stands in the top bar and its value names it (#112). */
-  labelHidden?: boolean;
+  /** The label only for a screen reader, where a row names the field already or it stands in the top bar (#112, #114). */
+  hideLabel?: boolean;
 };
 
 const box = "flex h-(--control-height) w-full items-center gap-2 rounded-control bg-field px-3 text-left text-body text-fg shadow-[inset_0_0_0_1px_var(--line)] transition-quick outline-none hover:shadow-[inset_0_0_0_1px_var(--line-strong)] focus-visible:shadow-[inset_0_0_0_2px_var(--fg)] disabled:opacity-50";
 
-export function ChooseField({ label, value, onChange, options, hint, error, className, disabled = false, labelHidden = false }: ChooseFieldProps) {
+export function ChooseField({ label, value, onChange, options, hint, error, className, disabled = false, hideLabel = false }: ChooseFieldProps) {
   const id = useId();
   const field = useRef<HTMLButtonElement>(null);
   const list = useRef<HTMLDivElement>(null);
@@ -132,7 +132,7 @@ export function ChooseField({ label, value, onChange, options, hint, error, clas
   const shown = entries[chosen];
   return (
     <div className={cn("flex min-w-0 flex-col gap-1", className)}>
-      <span id={`${id}-label`} className={labelHidden ? "sr-only" : "text-small font-medium text-fg-muted"}>
+      <span id={`${id}-label`} className={cn("text-small font-medium text-fg-muted", hideLabel && "sr-only")}>
         {label}
       </span>
       <button
