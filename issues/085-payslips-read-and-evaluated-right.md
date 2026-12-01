@@ -19,7 +19,7 @@ Read in the code on the same day, each a supposed cause to be held against the r
 - [ ] Collected first, with the owner: every payslip that was read or evaluated wrong, with what was expected and what stood there. It stands in `measurements/private/` outside the repository, and in this file as counts per fault, without a name or an amount.
 - [ ] The owner's payslips with their right values are part of the private corpus (`CORPUS_PRIVATE`, `knowledge/decision-corpus.md`), at least one per employer and layout, a month with a payment once a year and a corrected one where the owner has them.
 - [ ] Measured before any change with `npm run measure` on them: per field how many are right by code alone and with the model, and how many payslips are filed without a question. The numbers stand in `knowledge/decision-reading.md`.
-- [ ] The generated corpus gains at least three more layouts of payslips that carry the faults found, with invented values: a table with the sum of the year in the line, the label and the amount in different lines, a deduction after the Netto, a payment once a year, a corrected payslip.
+- [x] The generated corpus gains at least three more layouts of payslips that carry the faults found, with invented values: a table with the sum of the year in the line, the label and the amount in different lines, a deduction after the Netto, a payment once a year, a corrected payslip.
 - [ ] To decide from the measurement and record in `knowledge/decision-reading.md` and `knowledge/decision-salary.md` before the reader changes: Netto and the amount paid out as two fields, what the check of the sum holds against what, how a corrected payslip replaces the earlier one of its month, and how a payment once a year is marked.
 - [ ] The reader by code reads a payslip set as a table by the columns of its lines (the places of the words are in the archive since #06), and never takes a rate, a base or a sum of the year for the amount of the month. Each case has a test with invented lines.
 - [ ] The check of the sum passes for a payslip with a deduction after the Netto and with a benefit in kind, and still fails when an amount is read wrong. A property test proves both.
@@ -28,6 +28,15 @@ Read in the code on the same day, each a supposed cause to be held against the r
 - [ ] To decide with the owner and record in `knowledge/decision-taxes.md`: whether "Steuern" takes the wage tax, the solidarity surcharge, the church tax and the social insurances of a year from the payslips, and whether the yearly certificate becomes a kind of its own.
 - [ ] Measured again after the change, on the private corpus: every field of every payslip right, at most one payslip in ten waits for the owner, and no payslip filed by itself carries a wrong value.
 - [ ] Seen by the owner on the real archive: the salary of the last full year.
+
+## Evidence
+
+In part, 2026-12-01, what needs no payslip of the owner:
+
+- The generated payslips of the five faults, apart from the corpus: `cargo run --example corpus -- --payslip-faults --out fixtures/payslip-faults` writes 9 payslips with invented values: a table with the rate, the month and the sum of the year in one line, the label and its amount in two lines, a deduction after the Netto (with the amount paid out in the truth), the first payslip of July and its correction, a payment once a year. Kept apart, so the measurements of the corpus stay as they are.
+- Measured before any change (`measurements/payslip-faults/`, table in `knowledge/decision-reading.md`): by code brutto and each deduction 6 of 9, netto 4 of 9, the amount paid out and the payment once a year 0 (no field of the reader yet), while the text layer holds every value. This shows the supposed faults are real for such layouts; it does not stand in for the owner's payslips.
+
+Open, and first: collecting the owner's faults and the private corpus, the measurement on them, and from it the decisions and the changes of the reader, the check of the sum, the link and "Auswertungen".
 
 ## Out of scope
 

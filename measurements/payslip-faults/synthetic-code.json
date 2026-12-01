@@ -1,0 +1,54 @@
+{
+  "corpus": "synthetic",
+  "fields": {
+    "payslip.arbeitslosenversicherung": {
+      "right": 6,
+      "total": 9
+    },
+    "payslip.auszahlung": {
+      "right": 0,
+      "total": 2
+    },
+    "payslip.brutto": {
+      "right": 6,
+      "total": 9
+    },
+    "payslip.einmalzahlung": {
+      "right": 0,
+      "total": 1
+    },
+    "payslip.employer": {
+      "right": 9,
+      "total": 9
+    },
+    "payslip.kirchensteuer": {
+      "right": 6,
+      "total": 9
+    },
+    "payslip.krankenversicherung": {
+      "right": 6,
+      "total": 9
+    },
+    "payslip.lohnsteuer": {
+      "right": 6,
+      "total": 9
+    },
+    "payslip.netto": {
+      "right": 4,
+      "total": 9
+    },
+    "payslip.period": {
+      "right": 8,
+      "total": 9
+    },
+    "payslip.pflegeversicherung": {
+      "right": 6,
+      "total": 9
+    },
+    "payslip.rentenversicherung": {
+      "right": 6,
+      "total": 9
+    }
+  },
+  "reader": "code"
+}

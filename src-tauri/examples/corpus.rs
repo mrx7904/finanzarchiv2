@@ -434,6 +434,166 @@ fn payslips(rng: &mut Rng, out: &Writer) {
     }
 }
 
+/// The payslips of #85 that carry the faults supposed in the reader, each layout twice with invented values: a table
+/// with the rate, the month and the sum of the year in one line; the label and its amount in two lines; a deduction
+/// after the Netto, so the amount paid out differs from it; a payment once a year; a corrected payslip of a month that
+/// has one. Written apart from the corpus (`--payslip-faults`), so its measurements stay as they are.
+fn payslip_faults(rng: &mut Rng, out: &Writer) {
+    let base = rng.cents(320_000, 520_000);
+    let amounts = |gross: i64, rng: &mut Rng| {
+        let share = |tenths: i64| (gross * tenths + 500) / 1000;
+        let wage_tax = (gross * i64::try_from(120 + rng.below(40)).unwrap_or(140) + 500) / 1000;
+        let church = (wage_tax * 8 + 50) / 100;
+        let rows = [
+            ("Lohnsteuer", wage_tax, "lohnsteuer"),
+            ("Kirchensteuer", church, "kirchensteuer"),
+            ("Krankenversicherung", share(87), "krankenversicherung"),
+            ("Rentenversicherung", share(93), "rentenversicherung"),
+            (
+                "Arbeitslosenversicherung",
+                share(13),
+                "arbeitslosenversicherung",
+            ),
+            ("Pflegeversicherung", share(18), "pflegeversicherung"),
+        ];
+        let net = gross - rows.iter().map(|(_, cents, _)| cents).sum::<i64>();
+        (rows, net)
+    };
+    let fields = |label: &str, gross: i64, rows: &[(&str, i64, &str)], net: i64| {
+        let mut fields = json!({ "employer": EMPLOYER, "period": format!("{label} 2026"), "brutto": printed(gross), "netto": printed(net) });
+        for (_, cents, key) in rows {
+            fields[*key] = json!(printed(*cents));
+        }
+        fields
+    };
+    let head = |title: String| {
+        vec![
+            text(60, 780, 14, EMPLOYER),
+            text(60, 740, 12, title),
+            text(60, 722, 9, "Personalnummer 00042, Steuerklasse 1"),
+        ]
+    };
+    for month in 1..=12_usize {
+        let label = MONTHS[month - 1];
+        let once = if month == 12 { base / 2 } else { 0 };
+        let gross = base + once;
+        let (rows, net) = amounts(gross, rng);
+        let mut truth = json!({ "kind": "payslip", "text_layer": true, "fields": fields(label, gross, &rows, net), "cents": { "brutto": gross, "netto": net } });
+        let (layout, texts) = match month {
+            // A table: the rate, the month and the sum of the year in one line.
+            1 | 2 => {
+                let factor = i64::try_from(month).unwrap_or(1);
+                let mut texts = head(format!("Entgeltabrechnung {label} 2026"));
+                for (index, (name, rate, cents)) in [
+                    ("Gesamtbrutto", "", gross),
+                    ("Lohnsteuer", "", rows[0].1),
+                    ("Kirchensteuer", "8,00 %", rows[1].1),
+                    ("Krankenversicherung", "8,70 %", rows[2].1),
+                    ("Rentenversicherung", "9,30 %", rows[3].1),
+                    ("Arbeitslosenversicherung", "1,30 %", rows[4].1),
+                    ("Pflegeversicherung", "1,80 %", rows[5].1),
+                    ("Auszahlungsbetrag", "", net),
+                ]
+                .iter()
+                .enumerate()
+                {
+                    let y = 680 - 20 * i64::try_from(index).unwrap_or(0);
+                    texts.push(text(60, y, 10, *name));
+                    texts.push(text(250, y, 10, *rate));
+                    texts.push(text(340, y, 10, printed(*cents)));
+                    texts.push(text(450, y, 10, printed(cents * factor)));
+                }
+                texts.insert(3, text(250, 700, 9, "Satz          Monat          Jahr"));
+                ("tabelle", texts)
+            }
+            // The label in one line, its amount in the line under it.
+            3 | 4 => {
+                let mut texts = head(format!("Verdienstabrechnung {label} 2026"));
+                let all: Vec<(&str, i64)> = std::iter::once(("Gesamtbrutto", gross))
+                    .chain(rows.iter().map(|(name, cents, _)| (*name, *cents)))
+                    .chain(std::iter::once(("Auszahlungsbetrag", net)))
+                    .collect();
+                for (index, (name, cents)) in all.iter().enumerate() {
+                    let y = 690 - 30 * i64::try_from(index).unwrap_or(0);
+                    texts.push(text(60, y, 10, *name));
+                    texts.push(text(60, y - 12, 10, printed(*cents)));
+                }
+                ("zwei-zeilen", texts)
+            }
+            // A deduction after the Netto: what is paid out is less than the Netto.
+            5 | 6 => {
+                let saving = 4_000;
+                let mut texts = head(format!("Verdienstabrechnung {label} 2026"));
+                let all: Vec<(&str, i64)> = std::iter::once(("Gesamtbrutto", gross))
+                    .chain(rows.iter().map(|(name, cents, _)| (*name, *cents)))
+                    .chain([
+                        ("Nettoverdienst", net),
+                        ("Vermögenswirksame Sparleistung", -saving),
+                        ("Auszahlungsbetrag", net - saving),
+                    ])
+                    .collect();
+                for (index, (name, cents)) in all.iter().enumerate() {
+                    let y = 680 - 20 * i64::try_from(index).unwrap_or(0);
+                    texts.push(text(60, y, 10, *name));
+                    texts.push(text(420, y, 10, printed(*cents)));
+                }
+                truth["fields"]["auszahlung"] = json!(printed(net - saving));
+                ("abzug-nach-netto", texts)
+            }
+            // The first payslip of July and its correction, both of July.
+            7 | 8 => {
+                let corrected = month == 8;
+                let title = if corrected {
+                    "Korrekturabrechnung Juli 2026".to_owned()
+                } else {
+                    "Verdienstabrechnung Juli 2026".to_owned()
+                };
+                truth["fields"]["period"] = json!("Juli 2026");
+                truth["corrected"] = json!(corrected);
+                let mut texts = head(title);
+                let all: Vec<(&str, i64)> = std::iter::once(("Gesamtbrutto", gross))
+                    .chain(rows.iter().map(|(name, cents, _)| (*name, *cents)))
+                    .chain(std::iter::once(("Auszahlungsbetrag", net)))
+                    .collect();
+                for (index, (name, cents)) in all.iter().enumerate() {
+                    let y = 680 - 20 * i64::try_from(index).unwrap_or(0);
+                    texts.push(text(60, y, 10, *name));
+                    texts.push(text(420, y, 10, printed(*cents)));
+                }
+                ("korrektur", texts)
+            }
+            // A payment once a year in December, in the gross of its month.
+            12 => {
+                let mut texts = head(format!("Verdienstabrechnung {label} 2026"));
+                let all: Vec<(&str, i64)> = [
+                    ("Gehalt", base),
+                    ("Weihnachtsgeld (Einmalzahlung)", once),
+                    ("Gesamtbrutto", gross),
+                ]
+                .into_iter()
+                .chain(rows.iter().map(|(name, cents, _)| (*name, *cents)))
+                .chain(std::iter::once(("Auszahlungsbetrag", net)))
+                .collect();
+                for (index, (name, cents)) in all.iter().enumerate() {
+                    let y = 680 - 20 * i64::try_from(index).unwrap_or(0);
+                    texts.push(text(60, y, 10, *name));
+                    texts.push(text(420, y, 10, printed(*cents)));
+                }
+                truth["fields"]["einmalzahlung"] = json!(printed(once));
+                ("einmalzahlung", texts)
+            }
+            _ => continue,
+        };
+        truth["layout"] = json!(layout);
+        out.write(
+            "gehalt",
+            &format!("gehalt-{layout}-2026-{month:02}"),
+            &bytes(text_pdf(&texts)),
+            truth,
+        );
+    }
+}
+
 /// The kinds of booking a statement of layout A prints, with the direction of their money.
 const BOOKING_KINDS: [(&str, bool); 5] = [
     ("Basislastschrift", false),
@@ -740,6 +900,15 @@ fn main() {
         .and_then(|seed| seed.parse().ok())
         .unwrap_or(2026);
     let out = PathBuf::from(value("--out").unwrap_or_else(|| "fixtures/synthetic".into()));
+    if args.iter().any(|arg| arg == "--payslip-faults") {
+        let _ = fs::remove_dir_all(out.join("gehalt"));
+        payslip_faults(&mut Rng(seed.max(1)), &Writer { root: out.clone() });
+        println!(
+            "Gehaltsabrechnungen der Fehlerbilder von #85 geschrieben nach {}",
+            out.display()
+        );
+        return;
+    }
     generate(seed, &out, engine());
     println!(
         "Korpus mit Startwert {seed} geschrieben nach {}",

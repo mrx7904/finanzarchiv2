@@ -56,6 +56,21 @@
 - Generated corpus, `npm run measure -- --reader code`: every field of the 12 payslips right, 12 of 12 each, and the 25 invoices still 25 of 25 each (`measurements/synthetic-code.json`).
 - The owner's archive (a copy of the database, `--archive`, counts only): no payslip among the 132 documents, so there is nothing to count yet. The counts of the 18 invoices are unchanged by the rule on rates (sender 18, gross 15, number 11, VAT 10, date 8, IBAN 6, net 4, rate 2, due date 1).
 
+### The payslips of #85 that carry the supposed faults, before any change
+
+Measured on 2026-12-01 on the Mac, before the reader changes, on 9 invented payslips in five layouts that carry the faults #85 supposes (`cargo run --example corpus -- --payslip-faults --out fixtures/payslip-faults`, apart from the corpus so its measurements stay): a table with the rate, the month and the sum of the year in one line (2), the label and its amount in two lines (2), a deduction after the Netto (2), the first payslip of July and its correction (2), a payment once a year in December (1). `measure --corpus fixtures/payslip-faults --out measurements/payslip-faults`:
+
+| Field | By code | In the text layer |
+|---|---|---|
+| employer | 9 of 9 | 9 of 9 |
+| period | 8 of 9 | 9 of 9 |
+| brutto, each deduction | 6 of 9 | 9 of 9 |
+| netto | 4 of 9 | 9 of 9 |
+| amount paid out (no field of the reader yet) | 0 of 2 | 2 of 2 |
+| payment once a year (no field yet) | 0 of 1 | 1 of 1 |
+
+Every value stands in the text; the reader by code misses them. These are invented layouts, not the owner's payslips, so they decide nothing yet: #85 collects the owner's faults first and measures on them before the reader changes.
+
 ## The local model reads what code cannot (#14)
 
 - After the stage `read`, the fields of the kind that no reader found (the owner's values count as found) go to the local model (`readers::model`), and since #16 the decisive values too, so two independent readers exist (`decision-checks.md`). A kind without fields (a statement, other, unknown) is never given to it. Which model reads and why stands in `decision-model.md`.
