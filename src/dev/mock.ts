@@ -38,6 +38,8 @@ const bookings = [
   booking(4, "2026-03-03", "Wohnbau Musterstadt eG", "Miete März Wohnung 3", "780,00 €", false),
   booking(5, "2026-02-12", "Stadtwerke Musterstadt", "Abschlag Strom", "85,00 €", false),
   booking(6, "2026-02-03", "Beispiel Markt", "Lebensmittel Filiale 12", "88,12 €", false),
+  // `&busy`: 400 bookings more in March 2026, for the measurement of a full month of #87.
+  ...Array.from({ length: new URLSearchParams(window.location.search).has("busy") ? 400 : 0 }, (_, at) => booking(2000 + at, `2026-03-${String(1 + (at % 28)).padStart(2, "0")}`, "Beispiel Kiosk", `Einkauf ${at + 1}`, `${(2 + (at % 9)).toFixed(2).replace(".", ",")} €`, false)),
   // Older bookings, so a jump can lead beyond the first rows loaded (#58).
   ...Array.from({ length: 300 }, (_, at) => {
     const day = new Date(Date.UTC(2026, 0, 31) - at * 86400000).toISOString().slice(0, 10);
@@ -122,6 +124,34 @@ const answers: Record<string, (args: Args) => unknown> = {
     const missing = filter.around != null && at < 0;
     const offset = at >= 0 ? Math.max(0, at - 20) : missing ? 0 : (filter.offset ?? 0);
     return { rows: found.slice(offset, offset + (filter.limit ?? 200)), offset, missing, total: found.length, income: "2.594,40 €", spending: "999,23 €" };
+  },
+  // #87: the months of "Umsätze", from the same invented bookings, under the text and the jump of the list.
+  list_booking_months: (args) => {
+    const filter = (args?.filter ?? {}) as { text?: string | null; around?: number | null; bookings?: number[] | null };
+    const cents = (amount: string) => Math.round(Number(amount.replace(" €", "").replace(/\./g, "").replace(",", ".")) * 100);
+    const named = filter.bookings ? bookings.filter((row) => filter.bookings?.includes(row.id)) : bookings;
+    const found = filter.text ? named.filter((row) => `${row.party} ${row.purpose}`.toLowerCase().includes(String(filter.text).toLowerCase())) : named;
+    const all = [...new Set(found.map((row) => row.day.slice(0, 7)))].sort().reverse();
+    const jumpedTo = filter.around == null ? null : (bookings.find((row) => row.id === filter.around)?.day.slice(0, 7) ?? null);
+    const anchor = jumpedTo ?? (args?.anchor as string | null) ?? null;
+    const shown = all.filter((month) => anchor === null || month <= anchor).slice(0, Number(args?.count ?? 3));
+    const names = ["Januar", "Februar", "März", "April", "Mai", "Juni", "Juli", "August", "September", "Oktober", "November", "Dezember"];
+    const euro = (value: number) => `${Math.floor(Math.abs(value) / 100).toLocaleString("de-DE")},${String(Math.abs(value) % 100).padStart(2, "0")} €`;
+    const months = shown.map((month) => {
+      const rows = found.filter((row) => row.day.startsWith(month));
+      const income = rows.filter((row) => row.incoming).reduce((sum, row) => sum + cents(row.amount), 0);
+      const spending = rows.filter((row) => !row.incoming).reduce((sum, row) => sum + cents(row.amount), 0);
+      const byParty = new Map<string, number>();
+      for (const row of rows.filter((one) => !one.incoming)) byParty.set(row.purpose.includes("Miete") ? "Miete und Wohnen" : row.purpose.includes("Brot") ? "Lebensmittel" : "Ohne Kategorie", (byParty.get(row.purpose.includes("Miete") ? "Miete und Wohnen" : row.purpose.includes("Brot") ? "Lebensmittel" : "Ohne Kategorie") ?? 0) + cents(row.amount));
+      return { month, title: `${names[Number(month.slice(5, 7)) - 1]} ${month.slice(0, 4)}`, count: rows.length, income, spending, incomeText: `+${euro(income)}`, spendingText: euro(spending), leftText: `${income >= spending ? "+" : "-"}${euro(income - spending)}`, shares: [...byParty].sort((a, b) => b[1] - a[1]).map(([name, sum], at) => ({ id: at + 1, name, cents: sum })), rows };
+    });
+    const days = [...new Set(months.flatMap((month) => month.rows.map((row) => row.day)))].sort().map((day) => {
+      const rows = found.filter((row) => row.day === day);
+      return { day, income: rows.filter((row) => row.incoming).reduce((sum, row) => sum + cents(row.amount), 0), spending: rows.filter((row) => !row.incoming).reduce((sum, row) => sum + cents(row.amount), 0) };
+    });
+    const first = shown[0];
+    const last = shown.at(-1);
+    return { months, days, newer: first ? (all.filter((month) => month > first).at(-1) ?? null) : null, older: last ? (all.find((month) => month < last) ?? null) : null, total: found.length, monthsWithHits: all.length };
   },
   booking_detail: (args) => {
     const row = bookings.find((booking) => booking.id === args?.booking) ?? bookings[0];

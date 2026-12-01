@@ -112,9 +112,21 @@ Turning pages and zooming closed a gap of the draft: it showed only the first pa
   - The bridge draws both balances in `--cat-4`, the money in green and the money out in the ramp in its order.
 - **Not verified yet:** the room of a view on the owner's screens (MacBook Air 13, the 1440p, the 4K and the wide 5K screen) at Klein, Mittel and Groß, read in the installed app. The thresholds are those of the drafts until the owner reads them there.
 
+## "Umsätze" in four steps (#87)
+
+**Decided:** 2026-12-01 from the drafts `Ums13` to `Ums5K`.
+
+- **Months, not pages.** The list loads months from the core (`list_booking_months`): for each month its rows, its head (count, money in and out and what is left, moves left out) and its spending by category, and the money of every day of the months shown, all under the filter of #64 (`FILTER_CONDITION` in `commands/money.rs`, the one condition of the page, the heads and the days). The window sums nothing: `monthGroups` and `centsOf` left `money/describe.ts`.
+- **S** is one list, months under each other, the next months loading as the end comes near. **From M on** the months stand side by side, the newest at the left, each scrolling by itself under its head, below a strip of the days of these months (`DayStrip` of #84). "Früher" and "Später" in the top bar and the keys `,` and `.` (#72) move the months by one; a click on a day scrolls its month to it and marks its rows.
+- **How many months:** the most, up to six, that stay at least 520 px wide (`monthCount`), so the count follows the room and not the step alone. The detail beside them is the width the owner gave it at S and M, 1,040 px at L to hold the page of the document whole, 400 px at XL with the document small. That gives 3 months at the reference of M, 4 at L and 6 at XL. A column stops at 760 px, what is left stays empty at the right.
+- **The rows** carry their category from L on. Left and right move the choice to the nearest day of the neighbor month. A jump to one booking (#58) makes its month the first.
+- **The detail** counts the bookings of the chosen party in the months shown from M on.
+
 ## The check of the views
 
 `npm run check:views` (#51) opens every built view and sub page with the stand-in of the core in light and dark at 960 × 600, 1440 × 900 and 2560 × 1440, and every list empty, failing and loading, and fails on: running out sideways, a covered control, the content below a quarter of the height at 1440 × 900 (an empty state excepted), more than one primary button in the top bar, a state word outside rule 11. Since #55 it also counts the calls of `page_image` over 3 seconds for a question of "Prüfen" and a document in Dokumente at 150 % at 1600 × 900, at most 2 per page and one per thumbnail of the list, and the browser shows its scroll bars, because a hidden scroll bar hid the loop of #55 (`--still` runs this probe alone). Since #56 it opens an invented document of 32 pages at 100 % and fails when more than 4 of its pages are asked, a page is asked twice at one width while scrolling to the last, or the count does not end at "32 von 32". Since #60 it opens Dokumente with 5,000 invented rows and fails when the list takes more than 300 ms to show, a frame while scrolling takes more than 50 ms, or End does not choose the last row: a long list draws only the rows in view (`ui/virtual.ts`). Since #64 it scrolls "Umsätze" to its end and fails unless all 306 invented bookings show.
+
+Since #87 it counts the months side by side of "Umsätze" at each reference size (1, 3, 4, 6) and fails on a row of a month wider than 760 px, and its probe of #64 counts the 306 invented bookings shown after scrolling to the end.
 
 Since #84 it opens every view also at the eight sizes 1280 × 832, 1470 × 956, 1710 × 1112, 1920 × 1080, 2560 × 1440, 3440 × 1440, 3840 × 2160 and 5120 × 1440, and fails on:
 

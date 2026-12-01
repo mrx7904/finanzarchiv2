@@ -204,6 +204,7 @@ pub fn builder() -> tauri_specta::Builder<tauri::Wry> {
             names::rename_document,
             money::list_accounts,
             money::list_bookings,
+            money::list_booking_months,
             money::set_needs_no_document,
             money::booking_detail,
             money::link_to_booking,

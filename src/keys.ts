@@ -31,6 +31,8 @@ export const KEYS = {
   large: { keys: [" "], what: "Groß lesen", where: "Dokumente" },
   remove: { keys: ["Delete", "Backspace"], what: "Löschen …", where: "Dokumente" },
   pages: { keys: ["ArrowLeft", "ArrowRight", "PageUp", "PageDown"], what: "Seite zurück und weiter", where: "Groß lesen" },
+  earlier: { keys: [","], editsText: true, what: "Einen Monat früher", where: "Umsätze" },
+  later: { keys: ["."], editsText: true, what: "Einen Monat später", where: "Umsätze" },
   next: { keys: ["j"], what: "Nächste Frage", where: "Prüfen" },
   previous: { keys: ["k"], what: "Vorige Frage", where: "Prüfen" },
   answer: { keys: ["1", "2", "3", "4", "5", "6", "7", "8", "9"], what: "Lesart wählen", where: "Prüfen" },

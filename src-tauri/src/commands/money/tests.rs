@@ -614,3 +614,170 @@ fn a_cell_of_category_by_month_and_a_part_of_a_week_open_the_bookings_that_make_
         }
     }
 }
+
+#[test]
+fn the_head_of_a_month_is_the_sum_of_its_rows_and_the_days_sum_to_the_months_under_any_filter() {
+    let dir = tempfile::tempdir().unwrap();
+    let archive::Opened::Ready(ready) =
+        archive::open(&dir.path().join(archive::FILE_NAME), testing::t0()).unwrap()
+    else {
+        panic!("not ready")
+    };
+    let conn = ready.connection();
+    let food = {
+        conn.execute("INSERT INTO categories (name, direction, position) VALUES ('Testkategorie Essen', 'out', 99)", []).unwrap();
+        conn.last_insert_rowid()
+    };
+    let mut seed: u64 = 87;
+    let mut next = || {
+        seed = seed
+            .wrapping_mul(6_364_136_223_846_793_005)
+            .wrapping_add(1_442_695_040_888_963_407);
+        seed >> 33
+    };
+    let mut ids = Vec::new();
+    for day in 0..365_u64 {
+        let date = jiff::civil::date(2026, 1, 1)
+            .checked_add(jiff::Span::new().days(i64::try_from(day).unwrap()))
+            .unwrap();
+        for _ in 0..(next() % 3) {
+            let cents = i64::try_from(next() % 15_000).unwrap() + 1;
+            let incoming = next() % 6 == 0;
+            let purpose = if next() % 2 == 0 {
+                "Markt Einkauf"
+            } else {
+                "Sonstiges"
+            };
+            let id = booking(
+                conn,
+                &date.to_string(),
+                if incoming { cents * 10 } else { -cents },
+                None,
+                purpose,
+            );
+            if next() % 3 == 0 {
+                conn.execute(
+                    "UPDATE bookings SET category_id = ?2 WHERE id = ?1",
+                    params![id, food],
+                )
+                .unwrap();
+            }
+            ids.push(id);
+        }
+    }
+    // Two halves of a move count in no head.
+    conn.execute(
+        "INSERT INTO booking_pairs (out_booking, in_booking, rule, inputs, decided_at) VALUES (?1, ?2, 'move.test:1', '{}', 'x')",
+        params![ids[3], ids[4]],
+    )
+    .unwrap();
+    let cents_of = |row: &BookingRow| -> i64 {
+        let shown: i64 = row
+            .amount
+            .trim_end_matches(" €")
+            .replace(['.', ','], "")
+            .parse()
+            .unwrap();
+        shown.abs()
+    };
+    for filter in [
+        filter(None),
+        BookingFilter {
+            text: Some("Markt".into()),
+            ..filter(None)
+        },
+        BookingFilter {
+            category: Some(u32::try_from(food).unwrap()),
+            ..filter(None)
+        },
+    ] {
+        let shown = months::booking_months(conn, &filter, Some("2026-10".into()), 4).unwrap();
+        assert_eq!(
+            shown
+                .months
+                .iter()
+                .map(|month| month.month.as_str())
+                .collect::<Vec<_>>(),
+            ["2026-10", "2026-09", "2026-08", "2026-07"]
+        );
+        assert_eq!(
+            (shown.newer.as_deref(), shown.older.as_deref()),
+            (Some("2026-11"), Some("2026-06"))
+        );
+        for month in &shown.months {
+            assert_eq!(
+                u32::try_from(month.rows.len()).unwrap(),
+                month.count,
+                "{}",
+                month.month
+            );
+            assert!(
+                month
+                    .rows
+                    .iter()
+                    .all(|row| row.day.starts_with(&month.month))
+            );
+            let counted = month.rows.iter().filter(|row| row.movement.is_none());
+            let (income, spending) = counted.fold((0, 0), |(income, spending), row| {
+                if row.incoming {
+                    (income + cents_of(row), spending)
+                } else {
+                    (income, spending + cents_of(row))
+                }
+            });
+            assert_eq!(
+                (i64::from(month.income), i64::from(month.spending)),
+                (income, spending),
+                "{}",
+                month.month
+            );
+            assert_eq!(
+                month
+                    .shares
+                    .iter()
+                    .map(|share| i64::from(share.cents))
+                    .sum::<i64>(),
+                spending,
+                "{}",
+                month.month
+            );
+            let days = shown
+                .days
+                .iter()
+                .filter(|day| day.day.starts_with(&month.month));
+            let (day_in, day_out) = days.fold((0, 0), |(a, b), day| {
+                (a + i64::from(day.income), b + i64::from(day.spending))
+            });
+            assert_eq!(
+                (day_in, day_out),
+                (income, spending),
+                "the days of {}",
+                month.month
+            );
+        }
+        if filter.text.is_some() {
+            assert!(
+                shown
+                    .months
+                    .iter()
+                    .flat_map(|month| &month.rows)
+                    .all(|row| row.purpose.contains("Markt"))
+            );
+        }
+    }
+    // A jump to one booking makes its month the first.
+    let jumped = months::booking_months(
+        conn,
+        &filter(Some(u32::try_from(ids[10]).unwrap())),
+        None,
+        3,
+    )
+    .unwrap();
+    assert_eq!(jumped.months[0].month, "2026-01");
+    assert!(
+        jumped.months[0]
+            .rows
+            .iter()
+            .any(|row| i64::from(row.id) == ids[10])
+    );
+}

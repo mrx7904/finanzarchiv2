@@ -63,6 +63,7 @@ export const commands = {
 	renameDocument: (document: number, name: string, options?: InvokeOptions) => typedError<string | null, CommandError>(__TAURI_INVOKE("rename_document", { document, name }, options)),
 	listAccounts: (options?: InvokeOptions) => typedError<AccountRow_Serialize[], CommandError>(__TAURI_INVOKE("list_accounts", undefined, options)),
 	listBookings: (filter: BookingFilter_Deserialize, options?: InvokeOptions) => typedError<BookingPage_Serialize, CommandError>(__TAURI_INVOKE("list_bookings", { filter }, options)),
+	listBookingMonths: (filter: BookingFilter_Deserialize, anchor: string | null, count: number, options?: InvokeOptions) => typedError<BookingMonths_Serialize, CommandError>(__TAURI_INVOKE("list_booking_months", { filter, anchor, count }, options)),
 	/**  "Braucht keinen Beleg" (#63), for the booking or for every booking of its party, and its undoing. */
 	setNeedsNoDocument: (booking: number, party: boolean, needs: boolean, options?: InvokeOptions) => typedError<BookingDetail_Serialize, CommandError>(__TAURI_INVOKE("set_needs_no_document", { booking, party, needs }, options)),
 	bookingDetail: (booking: number, options?: InvokeOptions) => typedError<BookingDetail_Serialize, CommandError>(__TAURI_INVOKE("booking_detail", { booking }, options)),
@@ -528,6 +529,30 @@ export type BookingFilter_Serialize = {
 	exceptCategories: number[] | null,
 };
 
+export type BookingMonths = BookingMonths_Serialize | BookingMonths_Deserialize;
+
+export type BookingMonths_Deserialize = {
+	months: MonthColumn_Deserialize[],
+	days: DayMoney[],
+	/**  The next later month with bookings, for "Später", and the next earlier one, for "Früher". */
+	newer?: string | null,
+	older?: string | null,
+	/**  How many bookings and how many months the filter finds in all, for the line of counts. */
+	total: number,
+	monthsWithHits: number,
+};
+
+export type BookingMonths_Serialize = {
+	months: MonthColumn_Serialize[],
+	days: DayMoney[],
+	/**  The next later month with bookings, for "Später", and the next earlier one, for "Früher". */
+	newer: string | null,
+	older: string | null,
+	/**  How many bookings and how many months the filter finds in all, for the line of counts. */
+	total: number,
+	monthsWithHits: number,
+};
+
 export type BookingPage = BookingPage_Serialize | BookingPage_Deserialize;
 
 export type BookingPage_Deserialize = {
@@ -734,6 +759,13 @@ export type CommandError = {
 export type DayCents = {
 	day: string,
 	cents: number,
+};
+
+/**  The money of one day, moves left out. */
+export type DayMoney = {
+	day: string,
+	income: number,
+	spending: number,
 };
 
 /**  A document as the detail of a booking shows it: what it is and what was read from it. */
@@ -1298,6 +1330,58 @@ export type ModelStatus_Serialize = {
 	defaultWorkers: number,
 	/**  "Ohne Modell lesen" (#76). */
 	withoutModel: boolean,
+};
+
+/**  A month of "Umsätze": its head and its rows, newest first. */
+export type MonthColumn = MonthColumn_Serialize | MonthColumn_Deserialize;
+
+/**  A month of "Umsätze": its head and its rows, newest first. */
+export type MonthColumn_Deserialize = {
+	/**  `YYYY-MM`. */
+	month: string,
+	title: string,
+	count: number,
+	/**  Money in and out, moves left out, as whole cents and as text. */
+	income: number,
+	spending: number,
+	incomeText: string,
+	spendingText: string,
+	leftText: string,
+	shares: MonthShare_Deserialize[],
+	rows: BookingRow_Deserialize[],
+};
+
+/**  A month of "Umsätze": its head and its rows, newest first. */
+export type MonthColumn_Serialize = {
+	/**  `YYYY-MM`. */
+	month: string,
+	title: string,
+	count: number,
+	/**  Money in and out, moves left out, as whole cents and as text. */
+	income: number,
+	spending: number,
+	incomeText: string,
+	spendingText: string,
+	leftText: string,
+	shares: MonthShare_Serialize[],
+	rows: BookingRow_Serialize[],
+};
+
+/**  The spending of one category in a month, the one without a category with `id` null. */
+export type MonthShare = MonthShare_Serialize | MonthShare_Deserialize;
+
+/**  The spending of one category in a month, the one without a category with `id` null. */
+export type MonthShare_Deserialize = {
+	id?: number | null,
+	name: string,
+	cents: number,
+};
+
+/**  The spending of one category in a month, the one without a category with `id` null. */
+export type MonthShare_Serialize = {
+	id: number | null,
+	name: string,
+	cents: number,
 };
 
 /**  A move a booking is half of. */

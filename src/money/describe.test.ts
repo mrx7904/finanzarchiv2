@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { periodChoices, periodLabel, periodRange, shownLine, accountState, amountText, bankLine, bookingFilter, bookingWho, cardLine, centsOf, formatIsoDay, monthGroups, moneyPath, partyYearLine } from "./describe";
+import { periodChoices, periodLabel, periodRange, accountState, amountText, bankLine, bookingFilter, bookingWho, cardLine, formatIsoDay, monthCount, monthsLine, moneyPath, partyYearLine } from "./describe";
 
 describe("Konten and Umsätze", () => {
   it("says the bank's last balance with its day", () => {
@@ -47,22 +47,18 @@ describe("an opened booking", () => {
 
 describe("Konten and Umsätze as designed (#48)", () => {
   it("reads and writes amounts in whole cents, money in with a +", () => {
-    expect(centsOf("1.234,56 €")).toBe(123456);
-    expect(centsOf("-0,05 €")).toBe(-5);
     expect(amountText(259440)).toBe("+2.594,40 €");
     expect(amountText(-7800, false)).toBe("78,00 €");
     expect(amountText(7800, false)).toBe("78,00 €");
   });
-  it("groups the bookings by month, newest first, with the month's sums", () => {
-    const groups = monthGroups([
-      { day: "2026-03-28", amount: "2.594,40 €", incoming: true },
-      { day: "2026-03-01", amount: "780,00 €", incoming: false },
-      { day: "2026-02-12", amount: "34,12 €", incoming: false },
-    ]);
-    expect(groups.map((g) => [g.title, g.income, g.spending, g.rows.length])).toEqual([
-      ["März 2026", 259440, 78000, 2],
-      ["Februar 2026", 0, 3412, 1],
-    ]);
+  it("puts as many months side by side as stay at least 520 px wide, at most six (#87)", () => {
+    // The room of the months at the reference sizes: the view less its padding, the detail and the gap to it.
+    expect(monthCount(2328 - 48 - 340 - 16)).toBe(3);
+    expect(monthCount(3608 - 48 - 1040 - 16)).toBe(4);
+    expect(monthCount(4888 - 48 - 400 - 16)).toBe(6);
+    expect(monthCount(1056)).toBe(2);
+    expect(monthCount(1055)).toBe(1);
+    expect(monthCount(9000)).toBe(6);
   });
   it("says how an account stands against its bank", () => {
     expect(accountState({ findings: [], bankBalance: "1,00 €" }).label).toBe("stimmt");
@@ -90,7 +86,7 @@ describe("the filters of Umsätze (#64)", () => {
   });
 
   it("count how many show of how many were found", () => {
-    expect(shownLine(200, 2331)).toBe("200 von 2.331 Buchungen");
-    expect(shownLine(6, 6)).toBe("6 Buchungen");
+    expect(monthsLine(2331, 13)).toBe("2.331 Buchungen in 13 Monaten");
+    expect(monthsLine(1, 1)).toBe("1 Buchung in 1 Monat");
   });
 });

@@ -52,6 +52,9 @@ const BLOCKS = {
     XL: ["figures", "weeks", "grid", "bridge", "wofuer", "payees", "balance", "salary", "recurring", "notable", "years", "categoryYears", "history"],
   },
 };
+/** The months side by side of "Umsätze" (#87) at the reference size of each step, and the greatest width of their rows. */
+const COLUMNS = { "view=accounts&bookings=all": { S: 1, M: 3, L: 4, XL: 6 } };
+const MONTH_ROW_MOST = 760;
 /** The drag of #84: these views, something chosen in each, from 1,280 to 5,120 px and back. */
 const DRAG = { from: 1280, to: 5120, by: 40, height: 1440, views: [["view=documents", 2], ["view=accounts&bookings=all", 2], ["view=accounts&recurring", 1], ["view=review", 0], ["view=evaluations", -1]] };
 const THEMES = ["light", "dark"];
@@ -81,7 +84,7 @@ const FITTED = ["view=documents", "view=accounts&bookings=all", "view=review", "
 const WORDS = ["prüfen", "doppelt?", "fehlt", "bestätigt", "stimmt", "vollständig", "gelesen", "läuft", "beendet", "ohne Bank", "gestiegen", "bezahlt", "offen", "überfällig"];
 
 /** Runs in the page: every rule, each finding one sentence. `expected` is the step the size gives, `reference` whether it is the size of a draft. */
-const rulesFor = ({ expected = null, reference = false, blocks = null } = {}) => `(() => {
+const rulesFor = ({ expected = null, reference = false, blocks = null, columns = null } = {}) => `(() => {
   const out = [];
   const W = innerWidth, H = innerHeight;
   const content = document.querySelector("[data-content]");
@@ -91,6 +94,12 @@ const rulesFor = ({ expected = null, reference = false, blocks = null } = {}) =>
   if (listRow > ${ROW_MOST.list} + 1) out.push("a row of a list is " + Math.round(listRow) + " px wide, at most ${ROW_MOST.list}");
   const tableRow = widest("tr, [role=row]");
   if (tableRow > ${ROW_MOST.table} + 1) out.push("a row of a table is " + Math.round(tableRow) + " px wide, at most ${ROW_MOST.table}");
+  const monthRow = widest("[data-month] [role=option]");
+  if (monthRow > ${MONTH_ROW_MOST} + 1) out.push("a row of a month is " + Math.round(monthRow) + " px wide, at most ${MONTH_ROW_MOST}");
+  if (${JSON.stringify(columns)} !== null && content) {
+    const counted = Number(content.querySelector("[data-columns]")?.dataset.columns ?? 0);
+    if (counted !== ${JSON.stringify(columns)}) out.push(counted + " months side by side, the table of #87 gives ${columns}");
+  }
   const stepped = content && content.querySelector("[data-steps]");
   if (${reference} && stepped && stepped.scrollHeight > stepped.clientHeight + 1) out.push("the view scrolls at its reference size by " + (stepped.scrollHeight - stepped.clientHeight) + " px");
   if (${JSON.stringify(blocks)} && content) {
@@ -188,12 +197,16 @@ const PLANTS = {
   axis: `(() => { const f = document.createElement("figure"); f.dataset.chart = "stacked"; document.querySelector("[data-content]").append(f); })()`,
   scrolls: `(() => { const c = document.querySelector("[data-content]"); const v = document.createElement("div"); v.dataset.steps = ""; v.style.cssText = "height:300px;overflow:auto;flex:none"; v.append(Object.assign(document.createElement("div"), { style: "height:900px;width:2400px" })); c.prepend(v); })()`,
   blocks: `(() => { const b = document.createElement("section"); b.dataset.block = "extra"; document.querySelector("[data-content]").append(b); })()`,
+  month: `(() => { const m = document.createElement("div"); m.dataset.month = "2026-03"; const o = document.createElement("div"); o.setAttribute("role", "option"); o.style.width = "${MONTH_ROW_MOST + 100}px"; m.append(o); document.querySelector("[data-content]").append(m); })()`,
+  columns: `document.querySelector("[data-content]").append(Object.assign(document.createElement("div"), { dataset: { columns: "2" } }))`,
   color: `(() => { const f = document.createElement("figure"); f.dataset.chart = "course"; f.innerHTML = '<span style="display:block;width:20px;height:20px;background:#2a78d6"></span>'; document.querySelector("[data-content]").append(f); })()`,
 };
 /** The size a plant is tried at: the size of the rule it breaks. */
 const PLANT_SIZE = { step: [2560, 1440, "S"], empty: [2560, 1440, "M"], scrolls: [2560, 1440, "M"] };
 /** The blocks a plant is held against. */
 const PLANT_BLOCKS = { blocks: [] };
+/** The months a plant is held against. */
+const PLANT_COLUMNS = { columns: 3 };
 
 /**
  * The probe of #55: a question of "Prüfen" at 1600 × 900 with the scroll bars shown, counted over 3 seconds. A page
@@ -414,20 +427,39 @@ async function main() {
       if (typeof frame !== "number" || frame < 0 || frame > FLUID.frameMs) found.push(`documents ${FLUID.rows} rows: a frame of ${frame} ms while scrolling, at most ${FLUID.frameMs}`);
       return found;
     };
-    /** The probe of #64: "Umsätze" loads its next rows as the list scrolls to its end, until all show. */
+    /** The probe of #87: a month of 400 bookings scrolls in its column without a frame over 50 ms. */
+    const busyMonth = async () => {
+      await open("mock&busy&view=accounts&bookings=all", [2560, 1440], "light", 1500);
+      const frame = await evaluate(`(async () => {
+        const column = document.querySelector('[data-month="2026-03"] .overflow-y-auto');
+        if (!column) return -1;
+        let last = performance.now(), worst = 0;
+        for (let step = 0; step < 60; step += 1) {
+          column.scrollTop += 400;
+          await new Promise((r) => requestAnimationFrame(r));
+          const now = performance.now();
+          worst = Math.max(worst, now - last);
+          last = now;
+        }
+        return Math.round(worst);
+      })()`);
+      console.log(`busy month: the longest frame while scrolling a month of 400 bookings ${frame} ms, at most ${FLUID.frameMs}`);
+      return frame < 0 || frame > FLUID.frameMs ? [`bookings: a month of 400 bookings scrolls with a frame of ${frame} ms, at most ${FLUID.frameMs}`] : [];
+    };
+    /** The probe of #64: "Umsätze" loads its next months as the list scrolls to its end, until all 306 bookings show (#87: as months at S). */
     const endless = async () => {
       await open("mock&view=accounts&bookings=all", [1440, 900], "light", 1500);
-      const line = await evaluate(`(async () => {
+      const shown = await evaluate(`(async () => {
         const section = document.querySelector('section[aria-label="Umsätze"]');
-        const list = section?.querySelector('[role=listbox][aria-label="Umsätze"]')?.parentElement;
-        for (let step = 0; step < 30 && list; step += 1) {
+        const list = section?.querySelector("[data-month]")?.parentElement;
+        for (let step = 0; step < 40 && list; step += 1) {
           list.scrollTop = list.scrollHeight;
           await new Promise((r) => setTimeout(r, 120));
         }
-        return [...(section?.querySelectorAll("span") ?? [])].find((s) => /Buchungen/.test(s.textContent))?.textContent ?? "";
+        return section?.querySelectorAll("[data-booking]").length ?? 0;
       })()`);
-      console.log(`endless: "${line}"`);
-      return String(line).startsWith("306 Buchungen") ? [] : [`bookings: scrolled to the end, the count reads "${line}"`];
+      console.log(`endless: ${shown} bookings shown after scrolling to the end`);
+      return shown === 306 ? [] : [`bookings: scrolled to the end, ${shown} of 306 bookings show`];
     };
     const rules = async () => (await page.send("Runtime.evaluate", { expression: RULES, returnByValue: true })).result.value ?? ["the rules did not run"];
     /** What is chosen in the view: the selected row, a pressed or checked choice, in the view or its top bar (the year of "Auswertungen"). */
@@ -468,7 +500,7 @@ async function main() {
         const [width, height, expected] = PLANT_SIZE[rule] ?? [1440, 900, null];
         await open("mock&view=documents", [width, height], "light");
         await page.send("Runtime.evaluate", { expression: plant });
-        const found = (await page.send("Runtime.evaluate", { expression: rulesFor({ expected, reference: rule === "empty" || rule === "scrolls", blocks: PLANT_BLOCKS[rule] ?? null }), returnByValue: true })).result.value ?? ["the rules did not run"];
+        const found = (await page.send("Runtime.evaluate", { expression: rulesFor({ expected, reference: rule === "empty" || rule === "scrolls", blocks: PLANT_BLOCKS[rule] ?? null, columns: PLANT_COLUMNS[rule] ?? null }), returnByValue: true })).result.value ?? ["the rules did not run"];
         const ok = found.length > 0;
         console.log(`${ok ? "ok  " : "FAIL"} ${rule}${ok ? `: ${found[0]}` : " was not found"}`);
         if (!ok) findings.push(rule);
@@ -487,6 +519,7 @@ async function main() {
       findings.push(...(await scrolling()));
       findings.push(...(await fluid()));
       findings.push(...(await endless()));
+      findings.push(...(await busyMonth()));
       if (process.argv.includes("--still")) {
         // Only the probe of #55, for measuring.
       } else {
@@ -496,7 +529,8 @@ async function main() {
             await open(`mock&${view}`, [width, height], theme, 700);
             const reference = REFERENCES.includes(`${width}×${height}`);
             const blocks = reference ? (BLOCKS[view]?.[expected] ?? null) : null;
-            const found = (await page.send("Runtime.evaluate", { expression: rulesFor({ expected, reference, blocks }), returnByValue: true })).result.value ?? ["the rules did not run"];
+            const columns = reference ? (COLUMNS[view]?.[expected] ?? null) : null;
+            const found = (await page.send("Runtime.evaluate", { expression: rulesFor({ expected, reference, blocks, columns }), returnByValue: true })).result.value ?? ["the rules did not run"];
             for (const one of found) findings.push(`${view} ${width}×${height} ${theme}: ${one}`);
           }
         }

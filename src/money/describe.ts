@@ -55,13 +55,6 @@ export function cardLine(kind: string, number: string | null | undefined, day: s
   return [kind, number ? `Nr. ${number}` : null, day ? formatIsoDay(day) : null, amount].filter(Boolean).join(" · ");
 }
 
-/** Whole cents of an amount as the core writes it ("1.234,56 €", "-0,05 €"), so sums stay exact (#48). */
-export function centsOf(text: string): number {
-  const negative = text.trim().startsWith("-");
-  const digits = text.replace(/[^\d]/g, "");
-  return (negative ? -1 : 1) * Number(digits || "0");
-}
-
 /** Cents as the window shows them, money in with a "+" and money out without a sign (rule 13). */
 export function amountText(cents: number, incoming = cents > 0): string {
   const magnitude = Math.abs(cents);
@@ -70,25 +63,6 @@ export function amountText(cents: number, incoming = cents > 0): string {
   return incoming ? `+${text}` : text;
 }
 
-const MONTHS = ["Januar", "Februar", "März", "April", "Mai", "Juni", "Juli", "August", "September", "Oktober", "November", "Dezember"];
-
-/** The bookings grouped by month, newest first, each month with its money in and out. */
-export function monthGroups<T extends { day: string; amount: string; incoming: boolean }>(rows: T[]): { key: string; title: string; income: number; spending: number; rows: T[] }[] {
-  const groups: { key: string; title: string; income: number; spending: number; rows: T[] }[] = [];
-  for (const row of rows) {
-    const key = row.day.slice(0, 7);
-    let group = groups.find((one) => one.key === key);
-    if (!group) {
-      group = { key, title: `${MONTHS[Number(key.slice(5, 7)) - 1] ?? ""} ${key.slice(0, 4)}`, income: 0, spending: 0, rows: [] };
-      groups.push(group);
-    }
-    group.rows.push(row);
-    const cents = Math.abs(centsOf(row.amount));
-    if (row.incoming) group.income += cents;
-    else group.spending += cents;
-  }
-  return groups.sort((a, b) => (a.key < b.key ? 1 : a.key > b.key ? -1 : 0));
-}
 
 /** An account against its bank: "stimmt", "prüfen" when something does not match, "ohne Bank" without a balance of it. */
 export function accountState(account: { findings: string[]; bankBalance?: string | null }): { tone: "ok" | "warn" | "neutral"; label: string } {
@@ -148,6 +122,14 @@ export const DIRECTIONS: { value: string; label: string }[] = [
 ];
 
 /** "120 von 2.331 Buchungen": how many show of how many the filters find. */
-export function shownLine(shown: number, total: number): string {
-  return shown >= total ? `${total.toLocaleString("de-DE")} Buchungen` : `${shown.toLocaleString("de-DE")} von ${total.toLocaleString("de-DE")} Buchungen`;
+/** How many month columns fit the room (#87): the most, up to six, that stay at least 520 px wide. */
+export const MONTH_COLUMN = { least: 520, most: 760, gap: 16, max: 6 } as const;
+export function monthCount(width: number): number {
+  for (let count = MONTH_COLUMN.max; count > 1; count -= 1) if ((width - (count - 1) * MONTH_COLUMN.gap) / count >= MONTH_COLUMN.least) return count;
+  return 1;
+}
+
+/** "306 Buchungen in 13 Monaten", the line of counts of the months shown. */
+export function monthsLine(total: number, months: number): string {
+  return `${total.toLocaleString("de-DE")} ${total === 1 ? "Buchung" : "Buchungen"} in ${months} ${months === 1 ? "Monat" : "Monaten"}`;
 }
