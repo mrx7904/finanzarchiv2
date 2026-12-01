@@ -74,15 +74,25 @@ fn amount_on(lines: &[Line], labels: &[&str], field: &'static str) -> Option<Val
     })
 }
 
+/// The date of the line with the label, else of the next line when the label stands alone there:
+/// a table of two columns breaks "Rechnungsdatum /Lieferdatum 05 Oktober 2026" after its first
+/// word (#103).
 fn date_on(lines: &[Line], labels: &[&str], field: &'static str) -> Option<Value> {
     labels.iter().find_map(|label| {
-        lines
-            .iter()
-            .filter(|line| has_label(&line.text.to_lowercase(), label))
-            .find_map(|line| {
-                let (printed, date) = first_date(&line.text)?;
-                Some(Value::on(field, printed, Normalized::Date(date), line))
+        lines.iter().enumerate().find_map(|(at, line)| {
+            if !has_label(&line.text.to_lowercase(), label) {
+                return None;
+            }
+            let on = |line: &Line| {
+                first_date(&line.text)
+                    .map(|(printed, date)| Value::on(field, printed, Normalized::Date(date), line))
+            };
+            on(line).or_else(|| {
+                let alone = line.text.trim().to_lowercase().trim_end_matches(':').trim() == *label;
+                let next = lines.get(at + 1).filter(|next| next.page == line.page)?;
+                alone.then(|| on(next)).flatten()
             })
+        })
     })
 }
 
@@ -614,6 +624,31 @@ mod tests {
         );
         assert_eq!(value(&values, "invoice_number"), None);
         assert_eq!(value(&values, "vat"), None);
+    }
+
+    #[test]
+    fn a_date_whose_label_stands_alone_is_on_the_next_line() {
+        // Invented, in the shape of a table of two columns broken after its label (#103).
+        let values = InvoiceCode.read(&input(&[
+            "Rechnung",
+            "Verkauft von  Beispiel Händler GmbH",
+            "Rechnungsdatum",
+            "/Lieferdatum  05 Oktober 2026",
+            "Zahlbetrag  19,99 €",
+        ]));
+        assert_eq!(
+            value(&values, "invoice_date"),
+            Some(&Normalized::Date(jiff::civil::date(2026, 10, 5)))
+        );
+        let none = InvoiceCode.read(&input(&[
+            "Rechnungsdatum siehe unten",
+            "Lieferung am 05.10.2026",
+        ]));
+        assert_eq!(
+            value(&none, "invoice_date"),
+            None,
+            "only a label that stands alone looks further"
+        );
     }
 }
 
