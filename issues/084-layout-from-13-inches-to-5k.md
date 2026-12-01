@@ -61,10 +61,10 @@ As drawn in the drafts (`docs/entwurf-layout/mock.css` is the drawing aid, not t
 - [x] To decide with the skills `frontend-design` and `ui-libraries` and record in `knowledge/decision-ui-libraries.md` before the pieces are written: drawn by hand as `src/evaluations/charts.tsx` does today, or with a piece of the six sources. No new package without its row there.
 - [x] The ramp of the categories and the three state colors are tokens in `src/ui/tokens.css`, in light and dark. The contrast of each gray of the ramp against the panel and against its neighbor in a stack is measured in `src/ui/tokens.test.ts`.
 - [x] Every chart piece says what it shows to a screen reader in one sentence with its figures, and its parts are reached by the keyboard where they lead somewhere.
-- [ ] `knowledge/decision-views.md` says what holds now: the four steps with their thresholds, the vocabulary of charts, that an overview is no longer one column of about 1,120 px from M on, and that rule 4 ("Nothing is centered but an empty state") holds at every step. `docs/entwurf-ansichten.md` points to the new draft.
-- [ ] `npm run check:views` opens every view at 1280 × 832, 1470 × 956, 1710 × 1112, 1920 × 1080, 2560 × 1440, 3440 × 1440, 3840 × 2160 and 5120 × 1440, in light and dark, and fails on: a step other than the one the table gives, a row of a list or table beyond its greatest width, a view that leaves more than a third of its width empty at its reference size, a chart with an amount and no axis, a color outside the ramp and the three states inside a chart. Each rule has its probe that proves it can fail.
-- [ ] Dragging the window from 1,280 px to 5,120 px and back, in the check of the views: no view loses its chosen row or period, and nothing runs out sideways at any width in steps of 40 px.
-- [ ] The views not drawn in the draft (Prüfen, Wiederkehrend, Bestellungen, Einstellungen), and Start, the chat, Konten and Steuern until #89 to #92 are built, hold rule 4 of this issue at every size: their rows and columns stop at their greatest width. Their own steps are not part of this issue.
+- [x] `knowledge/decision-views.md` says what holds now: the four steps with their thresholds, the vocabulary of charts, that an overview is no longer one column of about 1,120 px from M on, and that rule 4 ("Nothing is centered but an empty state") holds at every step. `docs/entwurf-ansichten.md` points to the new draft.
+- [x] `npm run check:views` opens every view at 1280 × 832, 1470 × 956, 1710 × 1112, 1920 × 1080, 2560 × 1440, 3440 × 1440, 3840 × 2160 and 5120 × 1440, in light and dark, and fails on: a step other than the one the table gives, a row of a list or table beyond its greatest width, a view that leaves more than a third of its width empty at its reference size, a chart with an amount and no axis, a color outside the ramp and the three states inside a chart. Each rule has its probe that proves it can fail.
+- [x] Dragging the window from 1,280 px to 5,120 px and back, in the check of the views: no view loses its chosen row or period, and nothing runs out sideways at any width in steps of 40 px.
+- [x] The views not drawn in the draft (Prüfen, Wiederkehrend, Bestellungen, Einstellungen), and Start, the chat, Konten and Steuern until #89 to #92 are built, hold rule 4 of this issue at every size: their rows and columns stop at their greatest width. Their own steps are not part of this issue.
 - [ ] Seen by the owner in the showcase on the MacBook Air and on the largest screen, in light and dark.
 
 ## Evidence
@@ -83,6 +83,15 @@ In part, 2026-12-01:
 - `euros` moved from `src/evaluations/charts.tsx` to `src/ui/amount.ts` with `wholeEuros` for the labels of an axis, so that a chart, a list and a figure write an amount alike.
 
 Open: the check of the views at the eight sizes with its probes, the drag through the thresholds, rule 4 for the views without steps. Needing the owner: the room on his screens and "Seen by the owner" in the showcase.
+
+In part, 2026-12-01, later:
+
+- The AppShell measures the step of every view on its frame (`data-step`, `ViewStep`, `useViewStep` in `src/ui/step.ts`), so a view built in steps reads it and the check sees it.
+- `npm run check:views` opens every view at the eight sizes and the two of before, in light and dark, and fails on the five rules of "Done when", described in `knowledge/decision-views.md`, "The check of the views". The greatest widths are tokens (`--row-most` 1,200 px, `--table-row-most` 2,400 px). The rule of the empty third holds for a view marked `data-steps`, which #86 to #92 set as they build each view in its steps. It drags the window from 1,280 to 5,120 px and back by 40 px in five views. `--self-test`: 15 of 15 plants found, among them the six of #84 and the drag.
+- The first run found the rows of "Umsätze" and "Wiederkehrend" 4,476 px wide at 5120 × 1440. Their list column stops at `--row-most` now.
+- On this Mac without Chrome or Edge the check takes the Chrome for Testing in the cache of Playwright.
+
+Open, needing the owner: the room on his screens at Klein, Mittel and Groß, and "Seen by the owner".
 
 ## Out of scope
 

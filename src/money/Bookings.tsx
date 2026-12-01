@@ -225,7 +225,7 @@ export function Bookings({ account, onOpenDocument, text: jumped = "", filter, o
           trigger={(props) => <Button {...props} kind="plain" icon="more" label="Mehr" />}
         />
       </BarActions>
-      <div style={columnStyle("--detail", width)} className={`grid min-h-0 flex-1 gap-4 px-6 pt-4 pb-6 ${detailShown ? "grid-cols-[minmax(0,1fr)_var(--detail)]" : "grid-cols-1"}`}>
+      <div style={columnStyle("--detail", width)} className={`grid min-h-0 flex-1 gap-4 px-6 pt-4 pb-6 ${detailShown ? "grid-cols-[minmax(0,var(--row-most))_var(--detail)]" : "grid-cols-[minmax(0,var(--row-most))]"}`}>
         <section aria-label="Umsätze" className="flex min-h-0 flex-col rounded-panel bg-surface shadow-panel">
           <div className="flex flex-col gap-2 border-b border-line p-3">
             <div className="grid grid-cols-[minmax(0,1fr)_180px_140px] gap-2">

@@ -1,24 +1,50 @@
 // The check of the views (#51, knowledge/decision-views.md): every view and sub page of the app, with the stand-in of
-// the core (src/dev/mock.ts, invented data), in light and dark at 960 × 600, 1440 × 900 and 2560 × 1440, and every
-// list empty, failing and loading. It fails when something runs out of the window sideways, a control is covered, the
-// content starts below a quarter of the height at 1440 × 900 (rule 4), the top bar holds more than one primary button
-// (rule 2), or a state word is not one of rule 11. `--self-test` plants one fault per rule and fails unless each is
-// found. It drives the Edge or Chrome of the system over the DevTools protocol, so no package is added.
+// the core (src/dev/mock.ts, invented data), in light and dark at 960 × 600, 1440 × 900 and the eight sizes of #84
+// from a MacBook Air 13 to a wide 5K screen, and every list empty, failing and loading. It fails when something runs
+// out of the window sideways, a control is covered, the content starts below a quarter of the height at 1440 × 900
+// (rule 4), the top bar holds more than one primary button (rule 2), a state word is not one of rule 11, and since
+// #84 when a view takes another step than the table of #84 gives, a row of a list or a table grows beyond its greatest
+// width (`--row-most`, `--table-row-most` of tokens.css), a view built in steps leaves more than a third of its width
+// empty at its reference size, a chart with an amount has no axis, or a chart shows a color outside the ramp, the
+// three states and the lines of the panel. It drags the window from 1,280 to 5,120 px and back in steps of 40 px and
+// fails when a view loses what was chosen or runs out sideways on the way. `--self-test` plants one fault per rule and
+// fails unless each is found. It drives the Edge or Chrome of the system, or the Chrome for Testing that Playwright
+// keeps in its cache, over the DevTools protocol, so no package is added.
 //
 //   npm run check:views
 //   npm run check:views -- --self-test
 //   npm run check:views -- --still        only the probes of #55 and #56
 import { spawn } from "node:child_process";
-import { existsSync, mkdtempSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync } from "node:fs";
+import { homedir, tmpdir } from "node:os";
 import path from "node:path";
 import { createServer } from "vite";
 
+/** The sizes of the window and the step of #84 each gives with the sidebar shown, at the size Mittel. */
 const SIZES = [
-  [960, 600],
-  [1440, 900],
-  [2560, 1440],
+  [960, 600, "S"],
+  [1440, 900, "S"],
+  [1280, 832, "S"],
+  [1470, 956, "S"],
+  [1710, 1112, "S"],
+  [1920, 1080, "S"],
+  [2560, 1440, "M"],
+  [3440, 1440, "M"],
+  [3840, 2160, "L"],
+  [5120, 1440, "XL"],
 ];
+/** The reference size of each step in the drafts (docs/entwurf-layout/). */
+const REFERENCES = ["1280×832", "2560×1440", "3840×2160", "5120×1440"];
+/** The greatest width of a row, read from tokens.css so there is one number. */
+const tokensCss = readFileSync(new URL("../src/ui/tokens.css", import.meta.url), "utf8");
+const pixels = (name) => Number(new RegExp(`${name}:\\s*(\\d+)px`).exec(tokensCss)?.[1] ?? Number.NaN);
+const ROW_MOST = { list: pixels("--row-most"), table: pixels("--table-row-most") };
+/** The kinds of chart that draw an amount and so need an axis (src/ui/Charts.tsx). */
+const AMOUNT_CHARTS = ["stacked", "paired", "line", "grid", "bridge", "days"];
+/** The colors a chart may show: the ramp, the three states, and the panel with its lines, its hover and its choice. */
+const CHART_COLORS = ["--cat-1", "--cat-2", "--cat-3", "--cat-4", "--cat-5", "--cat-6", "--ok", "--warn", "--danger", "--surface", "--line", "--line-strong", "--hover", "--selected"];
+/** The drag of #84: these views, something chosen in each, from 1,280 to 5,120 px and back. */
+const DRAG = { from: 1280, to: 5120, by: 40, height: 1440, views: [["view=documents", 2], ["view=accounts&bookings=all", 2], ["view=accounts&recurring", 1], ["view=review", 0], ["view=evaluations", -1]] };
 const THEMES = ["light", "dark"];
 const VIEWS = [
   "view=documents",
@@ -45,11 +71,45 @@ const FITTED = ["view=documents", "view=accounts&bookings=all", "view=review", "
 /** The words of rule 11, "ohne Bank" that #48 added for an account without a balance of its bank, "gestiegen" of #52, the payment of an invoice of #63. */
 const WORDS = ["prüfen", "doppelt?", "fehlt", "bestätigt", "stimmt", "vollständig", "gelesen", "läuft", "beendet", "ohne Bank", "gestiegen", "bezahlt", "offen", "überfällig"];
 
-/** Runs in the page: every rule, each finding one sentence. */
-const RULES = `(() => {
+/** Runs in the page: every rule, each finding one sentence. `expected` is the step the size gives, `reference` whether it is the size of a draft. */
+const rulesFor = ({ expected = null, reference = false } = {}) => `(() => {
   const out = [];
   const W = innerWidth, H = innerHeight;
   const content = document.querySelector("[data-content]");
+  if (${JSON.stringify(expected)} && content && content.dataset.step !== ${JSON.stringify(expected)}) out.push("the step is " + content.dataset.step + ", the table of #84 gives ${expected}");
+  const widest = (selector) => Math.max(0, ...[...(content ? content.querySelectorAll(selector) : [])].filter((e) => !e.closest("[popover]")).map((e) => e.getBoundingClientRect().width));
+  const listRow = widest("[role=option], li");
+  if (listRow > ${ROW_MOST.list} + 1) out.push("a row of a list is " + Math.round(listRow) + " px wide, at most ${ROW_MOST.list}");
+  const tableRow = widest("tr, [role=row]");
+  if (tableRow > ${ROW_MOST.table} + 1) out.push("a row of a table is " + Math.round(tableRow) + " px wide, at most ${ROW_MOST.table}");
+  if (${reference} && content && content.querySelector("[data-steps]")) {
+    const box = content.getBoundingClientRect();
+    const right = Math.max(box.left, ...[...content.querySelectorAll("*")].map((e) => e.getBoundingClientRect()).filter((r) => r.width > 0 && r.height > 0).map((r) => r.right));
+    if (right - box.left < (box.width * 2) / 3) out.push("the view leaves " + Math.round(box.right - right) + " px of " + Math.round(box.width) + " empty at the right");
+  }
+  if (content) {
+    const amounts = ${JSON.stringify(AMOUNT_CHARTS)};
+    for (const chart of content.querySelectorAll("figure[data-chart]")) if (amounts.includes(chart.dataset.chart) && !chart.querySelector("[data-axis]")) out.push("a chart " + chart.dataset.chart + " with an amount and no axis");
+    const charts = content.querySelectorAll("[data-chart]");
+    if (charts.length > 0) {
+      const probe = document.createElement("span");
+      charts[0].append(probe);
+      const allowed = new Set(${JSON.stringify(CHART_COLORS)}.map((token) => { probe.style.backgroundColor = "var(" + token + ")"; return getComputedStyle(probe).backgroundColor; }));
+      probe.remove();
+      const empty = (c) => !c || c === "none" || c === "transparent" || /rgba\\(.*,\\s*0\\)$/.test(c);
+      const shapes = ["path", "rect", "circle", "line", "polyline", "polygon", "ellipse"];
+      let wrong = null;
+      for (const chart of charts) {
+        for (const el of [chart, ...chart.querySelectorAll("*")]) {
+          const s = getComputedStyle(el);
+          const colors = [s.backgroundColor, ...(shapes.includes(el.tagName.toLowerCase()) ? [s.fill, s.stroke] : [])];
+          wrong = colors.find((c) => !empty(c) && !allowed.has(c)) ?? null;
+          if (wrong) { out.push("a chart " + chart.dataset.chart + " shows " + wrong + ", outside the ramp and the three states"); break; }
+        }
+        if (wrong) break;
+      }
+    }
+  }
   if (document.documentElement.scrollWidth > W + 1) out.push("runs out sideways: the page is " + document.documentElement.scrollWidth + " px wide");
   for (const el of content ? content.querySelectorAll("*") : []) {
     const r = el.getBoundingClientRect();
@@ -93,6 +153,7 @@ const RULES = `(() => {
   }
   return out;
 })()`;
+const RULES = rulesFor();
 
 /** One fault per rule, planted into the page of Dokumente for the self-test. */
 const PLANTS = {
@@ -102,7 +163,15 @@ const PLANTS = {
   primary: `(() => { const h = document.querySelector("header"); for (let i = 0; i < 2; i += 1) { const b = document.createElement("button"); b.dataset.kind = "primary"; b.textContent = "Mehr"; h.append(b); } })()`,
   select: `document.querySelector("[data-content]").append(document.createElement("select"))`,
   word: `(() => { const s = document.createElement("span"); s.dataset.state = ""; s.textContent = "erledigt"; document.querySelector("[data-content]").append(s); })()`,
+  step: `document.querySelector("[data-content]").dataset.step = "XL"`,
+  row: `(() => { const l = document.createElement("div"); l.setAttribute("role", "listbox"); const o = document.createElement("div"); o.setAttribute("role", "option"); o.style.width = "${ROW_MOST.list + 200}px"; l.append(o); document.querySelector("[data-content]").append(l); })()`,
+  table: `(() => { const t = document.createElement("div"); t.setAttribute("role", "row"); t.style.width = "${ROW_MOST.table + 200}px"; document.querySelector("[data-content]").append(t); })()`,
+  empty: `(() => { const c = document.querySelector("[data-content]"); c.firstElementChild?.setAttribute("data-steps", ""); c.style.paddingRight = "70%"; })()`,
+  axis: `(() => { const f = document.createElement("figure"); f.dataset.chart = "stacked"; document.querySelector("[data-content]").append(f); })()`,
+  color: `(() => { const f = document.createElement("figure"); f.dataset.chart = "course"; f.innerHTML = '<span style="display:block;width:20px;height:20px;background:#2a78d6"></span>'; document.querySelector("[data-content]").append(f); })()`,
 };
+/** The size a plant is tried at: the size of the rule it breaks. */
+const PLANT_SIZE = { step: [2560, 1440, "S"], empty: [2560, 1440, "M"] };
 
 /**
  * The probe of #55: a question of "Prüfen" at 1600 × 900 with the scroll bars shown, counted over 3 seconds. A page
@@ -118,6 +187,23 @@ const TWICE = "window.__asked.push(window.__asked.find((key) => key.startsWith(\
 const FLUID = { rows: 5000, openMs: 300, frameMs: 50 };
 const FLICKER = `setInterval(() => window.__TAURI_INTERNALS__.invoke("page_image", { document: 2, page: 1, width: 640 }), 50)`;
 
+/** The Chrome for Testing that Playwright keeps in its cache, newest first, on a machine without Chrome or Edge. */
+function playwrightChromes() {
+  const caches = [path.join(homedir(), "Library/Caches/ms-playwright"), path.join(homedir(), ".cache/ms-playwright"), path.join(homedir(), "AppData/Local/ms-playwright")];
+  return caches.flatMap((cache) => {
+    if (!existsSync(cache)) return [];
+    return readdirSync(cache)
+      .filter((name) => /^chromium-\d+$/.test(name))
+      .sort((a, b) => Number(b.split("-")[1]) - Number(a.split("-")[1]))
+      .flatMap((name) => [
+        path.join(cache, name, "chrome-mac-arm64/Google Chrome for Testing.app/Contents/MacOS/Google Chrome for Testing"),
+        path.join(cache, name, "chrome-mac/Google Chrome for Testing.app/Contents/MacOS/Google Chrome for Testing"),
+        path.join(cache, name, "chrome-linux/chrome"),
+        path.join(cache, name, "chrome-win/chrome.exe"),
+      ]);
+  });
+}
+
 function browserPath() {
   const candidates = [
     process.env.CHECK_VIEWS_BROWSER,
@@ -126,6 +212,7 @@ function browserPath() {
     "C:/Program Files/Google/Chrome/Application/chrome.exe",
     "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
     "/Applications/Microsoft Edge.app/Contents/MacOS/Microsoft Edge",
+    ...playwrightChromes(),
     "/usr/bin/google-chrome",
     "/usr/bin/chromium",
   ].filter(Boolean);
@@ -321,12 +408,45 @@ async function main() {
       return String(line).startsWith("306 Buchungen") ? [] : [`bookings: scrolled to the end, the count reads "${line}"`];
     };
     const rules = async () => (await page.send("Runtime.evaluate", { expression: RULES, returnByValue: true })).result.value ?? ["the rules did not run"];
+    /** What is chosen in the view: the selected row, a pressed or checked choice, in the view or its top bar (the year of "Auswertungen"). */
+    const CHOSEN = `[...document.querySelectorAll(":is([data-content], header) :is([aria-selected=true], [aria-pressed=true], [aria-checked=true])")].filter((e) => !e.closest("[popover]")).map((e) => (e.getAttribute("aria-label") || e.textContent).trim().slice(0, 60)).sort().join(" | ")`;
+    const SIDEWAYS = `(() => { const W = innerWidth; if (document.documentElement.scrollWidth > W + 1) return document.documentElement.scrollWidth; for (const el of document.querySelectorAll("[data-content] *")) { const r = el.getBoundingClientRect(); if (r.width > 0 && r.height > 0 && r.right > W + 1) return Math.round(r.right); } return 0; })()`;
+    /** The drag of #84: a row or a period chosen, then the window from narrow to wide and back. `plant` loses the choice on the way. */
+    const drag = async (plant) => {
+      const found = [];
+      for (const [view, row] of plant ? DRAG.views.slice(0, 1) : DRAG.views) {
+        await open(`mock&${view}`, [DRAG.from, DRAG.height], "light", 1200);
+        // The list of the view, not the closed list of a filter, which is a listbox too (#74).
+        if (row >= 0) await evaluate(`[...document.querySelectorAll("[data-content] [role=listbox][aria-label] [role=option]")].filter((e) => !e.closest("[popover]"))[${row}]?.click()`);
+        await sleep(400);
+        const before = await evaluate(CHOSEN);
+        const widths = [];
+        for (let width = DRAG.from; width <= DRAG.to; width += DRAG.by) widths.push(width);
+        let wide = null;
+        for (const width of [...widths, ...[...widths].reverse()]) {
+          await page.send("Emulation.setDeviceMetricsOverride", { width, height: DRAG.height, deviceScaleFactor: 1, mobile: false });
+          await evaluate("new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)))");
+          if (plant && width === DRAG.to) await evaluate(`document.querySelectorAll("[data-content] [aria-selected=true], [data-content] [aria-pressed=true], [data-content] [aria-checked=true]").forEach((e) => e.removeAttribute(e.hasAttribute("aria-selected") ? "aria-selected" : e.hasAttribute("aria-pressed") ? "aria-pressed" : "aria-checked"))`);
+          const out = await evaluate(SIDEWAYS);
+          if (out && !wide) wide = `${view} dragged to ${width} px: runs out sideways to ${out} px`;
+        }
+        await sleep(300);
+        const after = await evaluate(CHOSEN);
+        console.log(`drag: ${view} chosen "${before}"${after === before ? " kept" : ` became "${after}"`}`);
+        if (wide) found.push(wide);
+        // A view with nothing to choose (-1) is dragged for running out sideways only.
+        if (!before && row >= 0) found.push(`${view}: nothing chosen before the drag`);
+        else if (after !== before) found.push(`${view} dragged from ${DRAG.from} to ${DRAG.to} px and back: the choice "${before}" became "${after}"`);
+      }
+      return found;
+    };
 
     if (selfTest) {
       for (const [rule, plant] of Object.entries(PLANTS)) {
-        await open("mock&view=documents", [1440, 900], "light");
+        const [width, height, expected] = PLANT_SIZE[rule] ?? [1440, 900, null];
+        await open("mock&view=documents", [width, height], "light");
         await page.send("Runtime.evaluate", { expression: plant });
-        const found = await rules();
+        const found = (await page.send("Runtime.evaluate", { expression: rulesFor({ expected, reference: rule === "empty" }), returnByValue: true })).result.value ?? ["the rules did not run"];
         const ok = found.length > 0;
         console.log(`${ok ? "ok  " : "FAIL"} ${rule}${ok ? `: ${found[0]}` : " was not found"}`);
         if (!ok) findings.push(rule);
@@ -337,6 +457,9 @@ async function main() {
       const scrolled = await scrolling(TWICE);
       console.log(`${scrolled.length > 0 ? "ok  " : "FAIL"} scrolling${scrolled.length > 0 ? `: ${scrolled[0]}` : " was not found"}`);
       if (scrolled.length === 0) findings.push("scrolling");
+      const dragged = await drag(true);
+      console.log(`${dragged.length > 0 ? "ok  " : "FAIL"} drag${dragged.length > 0 ? `: ${dragged[0]}` : " was not found"}`);
+      if (dragged.length === 0) findings.push("drag");
     } else {
       findings.push(...(await still()));
       findings.push(...(await scrolling()));
@@ -346,13 +469,16 @@ async function main() {
         // Only the probe of #55, for measuring.
       } else {
       for (const view of VIEWS) {
-        for (const size of SIZES) {
+        for (const [width, height, expected] of SIZES) {
           for (const theme of THEMES) {
-            await open(`mock&${view}`, size, theme);
-            for (const found of await rules()) findings.push(`${view} ${size.join("×")} ${theme}: ${found}`);
+            await open(`mock&${view}`, [width, height], theme, 700);
+            const reference = REFERENCES.includes(`${width}×${height}`);
+            const found = (await page.send("Runtime.evaluate", { expression: rulesFor({ expected, reference }), returnByValue: true })).result.value ?? ["the rules did not run"];
+            for (const one of found) findings.push(`${view} ${width}×${height} ${theme}: ${one}`);
           }
         }
       }
+      findings.push(...(await drag(false)));
       for (const view of FITTED) {
         for (const fit of FITS) {
           await open(`mock&${view}&${fit}`, [1440, 900], "light");

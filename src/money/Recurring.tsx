@@ -35,7 +35,7 @@ export function RecurringPage({ onBookings, onBooking }: { onBookings: (text: st
   }
   const sums = recurringSums(rows ?? []);
   return (
-    <div style={columnStyle("--detail", width)} className="grid min-h-0 flex-1 grid-cols-[minmax(0,1fr)_var(--detail)] gap-4 px-6 pt-4 pb-6">
+    <div style={columnStyle("--detail", width)} className="grid min-h-0 flex-1 grid-cols-[minmax(0,var(--row-most))_var(--detail)] gap-4 px-6 pt-4 pb-6">
       <section aria-label="Wiederkehrend" className="flex min-h-0 flex-col rounded-panel bg-surface shadow-panel">
         <div className="flex items-baseline gap-4 border-b border-line p-4">
           <span className="text-[26px] leading-tight font-semibold tabular-nums">{amountText(sums.month, false)}</span>

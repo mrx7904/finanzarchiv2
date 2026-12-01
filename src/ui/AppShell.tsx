@@ -8,11 +8,12 @@
 // guide (v2.tauri.app/learn/window-customization, MIT): a drag region and three buttons calling the window API. The
 // buttons follow the caption buttons of Windows 11 (46 px wide, close turning red), the bar the unified toolbar of
 // macOS apps.
-import { createContext, useContext, useEffect, useState, type ReactNode } from "react";
+import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { Icon } from "./icons";
 import { cn } from "./motion";
 import { PathNav, type PathSegment } from "./Path";
+import { ViewStep, useStep } from "./step";
 import { closeWindow, isWindowMaximized, minimizeWindow, toggleMaximizeWindow, windowSystem, type WindowSystem } from "./window";
 
 type AppShellProps = {
@@ -44,6 +45,8 @@ export function BarActions({ children }: { children: ReactNode }) {
 
 export function AppShell({ path, actions, sidebar, appName, children, system = windowSystem(), onBack, rail = false }: AppShellProps) {
   const [slot, setSlot] = useState<HTMLElement | null>(null);
+  const content = useRef<HTMLDivElement>(null);
+  const step = useStep(content);
   return (
     <div className="flex h-full min-h-0 overflow-hidden bg-canvas font-sans text-body text-fg">
       {sidebar && (
@@ -60,7 +63,9 @@ export function AppShell({ path, actions, sidebar, appName, children, system = w
       <div className="flex min-w-0 flex-1 flex-col">
         <TopBar path={path} actions={actions} system={system} insetForTrafficLights={!sidebar && system === "mac"} onBack={onBack} slot={setSlot} />
         <BarSlot.Provider value={slot}>
-          <div data-content className="flex min-h-0 flex-1 flex-col">{children}</div>
+          <div ref={content} data-content data-step={step} className="flex min-h-0 flex-1 flex-col">
+            <ViewStep.Provider value={step}>{children}</ViewStep.Provider>
+          </div>
         </BarSlot.Provider>
       </div>
     </div>

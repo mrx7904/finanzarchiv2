@@ -1,4 +1,4 @@
-import { useEffect, useState, type RefObject } from "react";
+import { createContext, useContext, useEffect, useState, type RefObject } from "react";
 
 // The four steps of a view (#84, knowledge/decision-views.md): a larger screen shows more, not the same larger. The step
 // follows the room the view really has, after the sidebar, a folded column and the size Klein, Mittel or Groß (#53),
@@ -36,4 +36,12 @@ export function useStep(view: RefObject<HTMLElement | null>): Step {
     return () => observer.disconnect();
   }, [view]);
   return step;
+}
+
+/** The step of the view in the frame of the window, measured once by the AppShell for every view. */
+export const ViewStep = createContext<Step>("S");
+
+/** The step of the view this piece stands in. */
+export function useViewStep(): Step {
+  return useContext(ViewStep);
 }
