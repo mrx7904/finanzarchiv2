@@ -141,9 +141,11 @@ const PAYSLIP: &[&str] = &[
 ];
 
 /// A German social insurance number: twelve characters, a letter in the ninth place (#113).
-static SOCIAL_NUMBER: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| {
-    regex::Regex::new(r"\b\d{8}[a-z]\d{3}\b").unwrap_or_else(|_| unreachable!("a fixed pattern"))
-});
+pub(crate) static SOCIAL_NUMBER: std::sync::LazyLock<regex::Regex> =
+    std::sync::LazyLock::new(|| {
+        regex::Regex::new(r"\b\d{8}[a-z]\d{3}\b")
+            .unwrap_or_else(|_| unreachable!("a fixed pattern"))
+    });
 /// The period of a whole year as a certificate of the wage tax prints it: "01.01.-31.12." (#113).
 static YEAR_PERIOD: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| {
     regex::Regex::new(r"\b01\.01\.\s?-\s?31\.12\.")

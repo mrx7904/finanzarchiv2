@@ -85,7 +85,7 @@ fn rejoined(text: &str) -> Option<String> {
     if words.len() > 1 {
         return Some(words.join(" "));
     }
-    let word = words.into_iter().next()?;
+    let word = capitals_apart(&words.into_iter().next()?);
     Some(
         GLUED_FORMS
             .iter()
@@ -95,6 +95,23 @@ fn rejoined(text: &str) -> Option<String> {
                 |form| format!("{} {form}", &word[..word.len() - form.len()]),
             ),
     )
+}
+
+/// Capitals at the start of a word joined to a word of its own apart again (#118): letters spaced
+/// apart lose the space between "VR" and "Bank", so "VRBankeG" is "VR BankeG".
+fn capitals_apart(word: &str) -> String {
+    let chars: Vec<char> = word.chars().collect();
+    let run = chars.iter().take_while(|c| c.is_uppercase()).count();
+    if run >= 3 && chars.get(run).is_some_and(|c| c.is_lowercase()) {
+        let split = run - 1;
+        let (head, tail) = chars.split_at(split);
+        return format!(
+            "{} {}",
+            head.iter().collect::<String>(),
+            tail.iter().collect::<String>()
+        );
+    }
+    word.to_owned()
 }
 
 /// The name in a line as read: letters spaced apart joined again, a personnel or customer number
@@ -155,6 +172,13 @@ const TITLES: &[&str] = &[
     "zahlungsbeleg",
     "gutschrift",
     "kassenbon",
+    "auftragsbestätigung",
+    "bestellbestätigung",
+    "lieferschein",
+    "bestätigung",
+    "datum",
+    "überweisungsinformationen",
+    "überweisung",
 ];
 /// Labels of a form whose value is the owner or a recipient, never the sender.
 const LABELS: &[&str] = &[
@@ -163,6 +187,13 @@ const LABELS: &[&str] = &[
     "auftraggeber",
     "zahlungsempfänger",
     "empfänger",
+    "mitarbeiter",
+    "name",
+    "kunde",
+    "unser zeichen",
+    "kontakt",
+    "ihr zeichen",
+    "auftragsart",
 ];
 
 /// Whether a line is an address: a street with its number or a postcode with its town.
@@ -194,7 +225,9 @@ pub(crate) fn no_sender(text: &str) -> Option<bool> {
             .strip_prefix(label)
             .is_some_and(|rest| rest.is_empty() || !rest.starts_with(char::is_alphanumeric))
     });
-    (TITLES.contains(&first) || label || address(text)).then_some(false)
+    // A request to the reader ("Bitte … angeben") is no name either (#118).
+    let request = lower.split_whitespace().any(|word| word == "bitte");
+    (TITLES.contains(&first) || label || request || address(text)).then_some(false)
 }
 
 #[cfg(test)]
@@ -225,6 +258,11 @@ mod tests {
             "MMS E-Commerce GmbH"
         );
         assert_eq!(clean("B e i s p i e l B a n k e G"), "BeispielBank eG");
+        assert_eq!(
+            clean("V R B a n k e G"),
+            "VR Bank eG",
+            "capitals of their own (#118)"
+        );
         assert_eq!(
             clean("A B C Immobilien GmbH"),
             "A B C Immobilien GmbH",

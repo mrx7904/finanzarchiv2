@@ -217,6 +217,7 @@ Order of work: #83 first, since every other change has to pass the check on the 
 | [#115](115-overlapping-statements-reckon-whole.md) | A statement reckons with every booking printed on it | FA-27 | #97, #91 | done |
 | [#116](116-card-shops-and-other-spending.md) | Card payments at a till belong to their shop, "Sonstige Ausgaben" is the last choice | FA-30 | #111, #105 | done |
 | [#117](117-party-twins.md) | Parties that are one stand as one | FA-30 | #98, #110, #116 | done |
+| [#118](118-papers-named-and-dated.md) | Every document is dated and named, the recipient is never its sender | FA-18, FA-15 | #99, #110 | done |
 
 **This block is done when the owner opens "Auswertungen", "Umsätze", Dokumente, Start, the chat, Konten and Steuern on the MacBook Air, the 1440p screen, the 4K screen and the wide 5K screen and finds on each what its draft shows, with every figure leading to its bookings, Start shows the days around today on one line of time, the chat opens what an answer worked out beside the talk, and the salary of the last full year stands right in "Auswertungen" with at most one payslip in ten waiting.**
 

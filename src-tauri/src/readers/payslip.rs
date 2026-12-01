@@ -302,7 +302,7 @@ fn period(lines: &[Line]) -> Option<Value> {
 /// next with "-" or in lower case ("Beispiel Berufskleidungs" and "-Service GmbH") and is joined
 /// when only both lines give its legal form (#110).
 fn employer(lines: &[Line]) -> Option<Value> {
-    let line = super::head_line(lines, TITLE)?;
+    let line = super::head_line(lines, TITLE, &[])?;
     let first = line.text.trim();
     let mut name = super::name::clean(first);
     let next = lines
@@ -395,6 +395,8 @@ mod tests {
             kind: Kind::Payslip,
             lines,
             e_invoice: None,
+            known: Vec::new(),
+            own: Vec::new(),
         }
     }
 

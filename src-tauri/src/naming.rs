@@ -29,13 +29,25 @@ pub fn default_template(kind: Kind) -> Option<&'static str> {
         Kind::Invoice | Kind::Receipt => Some("{datum}_{absender}_{thema}"),
         Kind::Payslip => Some("{monat}_{absender}_Gehaltsabrechnung"),
         Kind::Statement => Some("{datum}_{absender}_Kontoauszug"),
-        Kind::Payroll | Kind::Delivery | Kind::Notice | Kind::Contract => None,
+        // A paper is named like an invoice, its title as topic (#118).
+        Kind::Payroll | Kind::Delivery | Kind::Notice | Kind::Contract => {
+            Some("{datum}_{absender}_{thema}")
+        }
         Kind::Other | Kind::Unknown => None,
     }
 }
 
 /// The kinds that have a template, in the order the owner sees them.
-pub const NAMED_KINDS: [Kind; 4] = [Kind::Invoice, Kind::Receipt, Kind::Payslip, Kind::Statement];
+pub const NAMED_KINDS: [Kind; 8] = [
+    Kind::Invoice,
+    Kind::Receipt,
+    Kind::Payslip,
+    Kind::Statement,
+    Kind::Payroll,
+    Kind::Delivery,
+    Kind::Notice,
+    Kind::Contract,
+];
 
 fn setting(kind: Kind) -> String {
     format!("name.template.{}", kind.code())
@@ -166,6 +178,8 @@ pub fn safe(text: &str) -> String {
         .chars()
         .map(|c| match c {
             '/' | '\\' | ':' | '*' | '?' | '"' | '<' | '>' | '|' => ' ',
+            // A trademark's sign is no part of a name (#118).
+            '®' | '™' | '©' => ' ',
             c if c.is_control() => ' ',
             c => c,
         })
@@ -203,6 +217,7 @@ fn filling(kind: Kind, chosen: &BTreeMap<String, Seen>) -> BTreeMap<&'static str
     let get = |field: &str| chosen.get(field).map(|seen| seen.value.clone());
     let mut filled = BTreeMap::new();
     if let Some(date) = get("invoice_date")
+        .or_else(|| get("date"))
         .or_else(|| get("period_to"))
         .or_else(|| get("period").map(|month| format!("{month}-01")))
     {
@@ -220,8 +235,9 @@ fn filling(kind: Kind, chosen: &BTreeMap<String, Seen>) -> BTreeMap<&'static str
     } else {
         filled.insert("thema", kind_word(kind).to_owned());
     }
-    // What was bought tells an invoice apart better than its number (#103).
-    if let Some(item) = get("item") {
+    // What was bought tells an invoice apart better than its number (#103), what a paper is tells
+    // it apart (#118).
+    if let Some(item) = get("item").or_else(|| get("title")) {
         filled.insert("thema", item);
     }
     if let Some(cents) = get("gross")
@@ -515,5 +531,45 @@ mod tests {
                 prop_assert!(!name.ends_with('.') && !name.ends_with(' '));
             }
         }
+    }
+
+    #[test]
+    fn a_paper_is_named_by_its_date_sender_and_title() {
+        // #118: the kinds of #99 are named like an invoice.
+        for kind in [Kind::Payroll, Kind::Delivery, Kind::Notice, Kind::Contract] {
+            let template = default_template(kind).unwrap();
+            assert_eq!(
+                render(
+                    template,
+                    &filling(
+                        kind,
+                        &chosen(&[
+                            ("date", "2025-01-24"),
+                            ("sender", "Beispielwerk GmbH"),
+                            ("title", "SV-Meldung"),
+                        ])
+                    )
+                )
+                .as_deref(),
+                Some("2025-01-24_Beispielwerk_SV-Meldung")
+            );
+        }
+        assert_eq!(NAMED_KINDS.len(), 8);
+    }
+
+    #[test]
+    fn a_trademarks_sign_is_no_part_of_a_name() {
+        assert_eq!(safe("BEISPIEL KING®_Rechnung"), "BEISPIEL KING _Rechnung");
+        assert_eq!(
+            render(
+                "{datum}_{absender}_{thema}",
+                &filling(
+                    Kind::Invoice,
+                    &chosen(&[("invoice_date", "2026-10-30"), ("sender", "BEISPIEL KING®")])
+                )
+            )
+            .as_deref(),
+            Some("2026-10-30_BEISPIEL KING_Rechnung")
+        );
     }
 }

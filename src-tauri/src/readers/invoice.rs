@@ -22,6 +22,7 @@ const DATE: &[&str] = &[
     "invoice date",
     "date of issue",
     "datum",
+    "buchungsdatum",
 ];
 const DUE: &[&str] = &[
     "zahlbar bis",
@@ -90,10 +91,11 @@ fn amount_on(lines: &[Line], labels: &[&str], field: &'static str) -> Option<Val
     })
 }
 
-/// The date of the line with the label, else of the next line when the label stands alone there:
-/// a table of two columns breaks "Rechnungsdatum /Lieferdatum 05 Oktober 2026" after its first
-/// word (#103).
-fn date_on(lines: &[Line], labels: &[&str], field: &'static str) -> Option<Value> {
+/// The date of the line with the label, else, when the label stands alone there, of the next line
+/// or of a date alone on one of the three lines below: a table of two columns breaks
+/// "Rechnungsdatum /Lieferdatum 05 Oktober 2026" after its first word (#103), a head of a letter
+/// puts "Datum" over a column whose date stands two lines further down (#118).
+pub(super) fn date_on(lines: &[Line], labels: &[&str], field: &'static str) -> Option<Value> {
     labels.iter().find_map(|label| {
         lines.iter().enumerate().find_map(|(at, line)| {
             if !has_label(&line.text.to_lowercase(), label) {
@@ -105,8 +107,23 @@ fn date_on(lines: &[Line], labels: &[&str], field: &'static str) -> Option<Value
             };
             on(line).or_else(|| {
                 let alone = line.text.trim().to_lowercase().trim_end_matches(':').trim() == *label;
-                let next = lines.get(at + 1).filter(|next| next.page == line.page)?;
-                alone.then(|| on(next)).flatten()
+                if !alone {
+                    return None;
+                }
+                let below: Vec<&Line> = lines[at + 1..]
+                    .iter()
+                    .take(3)
+                    .filter(|next| next.page == line.page)
+                    .collect();
+                below.first().and_then(|next| on(next)).or_else(|| {
+                    below.iter().find_map(|next| {
+                        // A symbol a PDF set before the date ("\u{f02e} 02.03.2026") is no part of it.
+                        let text = next.text.trim_matches(|c: char| !c.is_alphanumeric());
+                        first_date(text)
+                            .filter(|(printed, _)| printed.len() == text.len())
+                            .and_then(|_| on(next))
+                    })
+                })
             })
         })
     })
@@ -197,6 +214,10 @@ fn vat(lines: &[Line]) -> Vec<Value> {
 /// Who sold names the sender of a marketplace invoice: the seller invoices, the marketplace only
 /// sells on its behalf (#103).
 const SELLER: &[&str] = &["verkauft von", "sold by"];
+/// Who the money goes to, in the bank details of an invoice: the firm that wrote it (#118). Only a
+/// name with a legal form, never the owner's.
+const PAYEE: &[&str] = &["empfänger:", "zahlungsempfänger:", "kontoinhaber:"];
+
 /// Who declares the tax invoices, when no seller is named (#103).
 const INVOICER: &[&str] = &["umsatzsteuer erklärt durch"];
 
@@ -218,10 +239,17 @@ fn named_after<'a>(lines: &'a [Line], labels: &[&str]) -> Option<(&'a str, &'a L
 /// The seller of "Verkauft von", else who declares the tax, else the first line of the first page
 /// that is no label, no date and no amount: on a letter the name of the sender stands at the top.
 /// The model reads it where this guess is wrong.
-fn sender(lines: &[Line]) -> Option<Value> {
+fn sender(lines: &[Line], own: &[String]) -> Option<Value> {
+    let head = super::head_line(lines, &["rechnung"], own).map(|line| (line.text.trim(), line));
+    // A firm at the top is the sender; else the firm the money goes to, before a line that only
+    // could be a name (#118).
+    let firm_at_head =
+        head.filter(|(name, _)| super::name::has_legal_form(&super::name::clean(name)));
     named_after(lines, SELLER)
         .or_else(|| named_after(lines, INVOICER))
-        .or_else(|| super::head_line(lines, &["rechnung"]).map(|line| (line.text.trim(), line)))
+        .or(firm_at_head)
+        .or_else(|| named_after(lines, PAYEE).filter(|(name, _)| super::name::has_legal_form(name)))
+        .or(head)
         .map(|(name, line)| {
             let name = super::name::clean(name);
             Value::on("sender", name.clone(), Normalized::Text(name), line)
@@ -355,7 +383,7 @@ impl Reader for InvoiceCode {
             amount_on(lines, NET, "net"),
             amount_on(lines, GROSS, "gross"),
             iban_of(lines),
-            sender(lines),
+            sender(lines, &input.own),
             order_number(lines),
             item(lines),
         ]
@@ -391,6 +419,8 @@ mod tests {
             kind: Kind::Invoice,
             lines,
             e_invoice: None,
+            known: Vec::new(),
+            own: Vec::new(),
         }
     }
 

@@ -7,6 +7,7 @@ pub mod image;
 pub mod invoice;
 pub mod model;
 pub mod name;
+pub mod paper;
 pub mod parse;
 pub mod paypal;
 pub mod payslip;
@@ -18,7 +19,7 @@ use rusqlite::{Connection, params};
 use crate::money::Cents;
 
 /// Raised when a reader reads differently, so older documents are read again at the next start.
-pub const READERS_VERSION: i64 = 9;
+pub const READERS_VERSION: i64 = 10;
 
 /// A line of a page with its place, as the stage `text` stored it.
 #[derive(Debug, Clone, PartialEq)]
@@ -31,13 +32,18 @@ pub struct Line {
     pub top: f64,
 }
 
-/// What a reader gets: the kind, the lines of every page, top to bottom, and the XML of an
-/// e-invoice when the PDF carries one.
+/// What a reader gets: the kind, the lines of every page, top to bottom, the XML of an e-invoice
+/// when the PDF carries one, and the names of the parties the archive knows, the employers of the
+/// payslips first, for the sender of a paper (#118).
 #[derive(Debug, Clone, PartialEq)]
 pub struct Input {
     pub kind: crate::kinds::Kind,
     pub lines: Vec<Line>,
     pub e_invoice: Option<Vec<u8>>,
+    pub known: Vec<String>,
+    /// The owner's names, as the moves between own accounts print them: a line with one of them and
+    /// the address below it are the recipient's, never the sender's (#118).
+    pub own: Vec<String>,
 }
 
 /// A value in its normalized form. Amounts are cents, dates are dates, the rest is text.
@@ -172,25 +178,93 @@ pub fn save(
     Ok(())
 }
 
-/// The first line of page 1 that is no date, no amount, no label with a code and does not start
-/// with one of the given words: on a letter the name of the sender stands at the top. A salutation,
-/// a title, a label of the owner and an address are no sender, and the name below a salutation that
-/// stands alone is the recipient's (#110).
-pub(crate) fn head_line<'a>(lines: &'a [Line], refused_starts: &[&str]) -> Option<&'a Line> {
-    let mut recipient = false;
-    lines.iter().filter(|line| line.page == 1).find(|line| {
-        if std::mem::take(&mut recipient) {
-            return false;
+/// A postcode with its town at the start of a line: the last line of an address.
+static POSTCODE: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| {
+    regex::Regex::new(r"(?i)^\s*(?:d-)?\d{5}\s+\p{L}")
+        .unwrap_or_else(|_| unreachable!("a fixed pattern"))
+});
+
+/// The words of a name or a line as they are compared: lower case, letters and figures, without
+/// legal forms.
+fn name_words(text: &str) -> Vec<String> {
+    const FORMS: &[&str] = &[
+        "gmbh", "ggmbh", "mbh", "ag", "se", "kg", "co", "ohg", "ev", "eg", "ug", "kgaa", "gbr",
+    ];
+    text.to_lowercase()
+        .split(|c: char| !c.is_alphanumeric())
+        .filter(|word| !word.is_empty() && !FORMS.contains(word))
+        .map(str::to_owned)
+        .collect()
+}
+
+/// Whether a line names someone (#118): the first two words of the name stand side by side in it,
+/// or its only word of five letters or more does. A name a line breaks after two words is found.
+pub(crate) fn names_in(line: &str, name: &str) -> bool {
+    let wanted = name_words(name);
+    let wanted = &wanted[..wanted.len().min(2)];
+    match wanted {
+        [] => false,
+        [one] if one.chars().count() < 5 => false,
+        _ => name_words(line)
+            .windows(wanted.len())
+            .any(|window| window == wanted),
+    }
+}
+
+/// The lines of page 1 that address the recipient (#118): a salutation that stands alone and the
+/// lines below it down to the postcode, at most four; and a line with one of the owner's names and
+/// the lines below it down to the postcode, at most three.
+pub(crate) fn recipient_lines(lines: &[Line], own: &[String]) -> std::collections::HashSet<usize> {
+    let mut marked = std::collections::HashSet::new();
+    let first: Vec<usize> = (0..lines.len()).filter(|at| lines[*at].page == 1).collect();
+    for (place, at) in first.iter().enumerate() {
+        let text = &lines[*at].text;
+        let reach = if name::no_sender(text) == Some(true) {
+            5
+        } else if own.iter().any(|name| names_in(text, name)) {
+            4
+        } else {
+            continue;
+        };
+        marked.insert(*at);
+        let below = &first[place + 1..(place + reach).min(first.len())];
+        match below
+            .iter()
+            .position(|next| POSTCODE.is_match(&lines[*next].text))
+        {
+            Some(end) => marked.extend(&below[..=end]),
+            None if reach == 5 => marked.extend(below.first()),
+            None => {}
         }
-        if let Some(alone) = name::no_sender(&line.text) {
-            recipient = alone;
-            return false;
-        }
-        could_be_a_name(&line.text) && {
-            let lower = line.text.trim().to_lowercase();
-            !refused_starts.iter().any(|start| lower.starts_with(start))
-        }
-    })
+    }
+    marked
+}
+
+/// The first line of page 1 that is no date, no amount, no label with a code, no more than six
+/// words and does not start with one of the given words: on a letter the name of the sender stands
+/// at the top. A salutation, a title, a label of the owner and an address are no sender, and
+/// neither is the address of the recipient (#110, #118).
+pub(crate) fn head_line<'a>(
+    lines: &'a [Line],
+    refused_starts: &[&str],
+    own: &[String],
+) -> Option<&'a Line> {
+    let recipient = recipient_lines(lines, own);
+    lines
+        .iter()
+        .enumerate()
+        .filter(|(_, line)| line.page == 1)
+        .find(|(at, line)| {
+            !recipient.contains(at)
+                && name::no_sender(&line.text).is_none()
+                && could_be_a_name(&line.text)
+                && name::clean(&line.text).split_whitespace().count() <= 6
+                && {
+                    let lower = line.text.trim().to_lowercase();
+                    !refused_starts.iter().any(|start| lower.starts_with(start))
+                }
+        })
+        .map(|(_, line)| line)
 }
 
 /// Whether a text could name a person or a firm: letters, and no date, no amount and no label with
@@ -222,8 +296,64 @@ pub fn for_kind(kind: crate::kinds::Kind) -> Vec<Box<dyn Reader>> {
         }
         crate::kinds::Kind::Payslip => vec![Box::new(payslip::PayslipCode)],
         crate::kinds::Kind::Statement => vec![Box::new(crate::statements::StatementCode)],
+        kind if kind.paper() => vec![Box::new(paper::PaperCode)],
         _ => Vec::new(),
     }
+}
+
+/// The names a paper's sender is looked for by (#118): the employers the payslips name, the most
+/// often first, then the senders with a legal form of invoices and receipts. Each cleaned, at most
+/// six words.
+pub fn known_names(conn: &Connection) -> rusqlite::Result<Vec<String>> {
+    let mut names: Vec<String> = Vec::new();
+    for (kinds, field) in [
+        ("'payslip'", "employer"),
+        ("'invoice', 'receipt'", "sender"),
+    ] {
+        let found: Vec<String> = conn
+            .prepare(&format!(
+                "SELECT v.value FROM field_values v JOIN documents d ON d.id = v.document_id
+                 WHERE d.kind IN ({kinds}) AND v.field = '{field}'
+                 GROUP BY v.value ORDER BY count(*) DESC, length(v.value) DESC"
+            ))?
+            .query_map([], |row| row.get(0))?
+            .collect::<rusqlite::Result<_>>()?;
+        for name in found {
+            let name = name::clean(&name);
+            let fits = name.split_whitespace().count() <= 6
+                && (field == "employer" || name::has_legal_form(&name));
+            if fits && !names.contains(&name) {
+                names.push(name);
+            }
+        }
+    }
+    Ok(names)
+}
+
+/// The owner's names (#118): the other sides of the moves between own accounts, printed at least
+/// twice, of two to four words of letters.
+pub fn own_names(conn: &Connection) -> rusqlite::Result<Vec<String>> {
+    let sides: Vec<String> = conn
+        .prepare(
+            "SELECT b.other_side FROM bookings b
+             WHERE b.other_side IS NOT NULL AND EXISTS (SELECT 1 FROM booking_pairs m
+                 WHERE (m.out_booking = b.id OR m.in_booking = b.id) AND m.undone_at IS NULL)
+             GROUP BY lower(b.other_side) HAVING count(*) >= 2 ORDER BY count(*) DESC LIMIT 5",
+        )?
+        .query_map([], |row| row.get(0))?
+        .collect::<rusqlite::Result<_>>()?;
+    Ok(sides
+        .into_iter()
+        .map(|side| side.split_whitespace().collect::<Vec<_>>().join(" "))
+        .filter(|side| {
+            let words: Vec<&str> = side.split_whitespace().collect();
+            (2..=4).contains(&words.len())
+                && words.iter().all(|word| {
+                    word.chars()
+                        .all(|c| c.is_alphabetic() || c == '-' || c == ',')
+                })
+        })
+        .collect())
 }
 
 /// Runs the readers of the kind and stores their values with the version of the readers. An
@@ -238,6 +368,12 @@ pub fn read_document(
         kind,
         lines: lines_of(conn, document)?,
         e_invoice: e_invoice::attachment_of(conn, document)?,
+        known: if kind.paper() {
+            known_names(conn)?
+        } else {
+            Vec::new()
+        },
+        own: own_names(conn)?,
     };
     let mut readers = for_kind(kind);
     // A mail of PayPal is read by the reader of its payments, never by the one of invoices (#32).
