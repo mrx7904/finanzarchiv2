@@ -172,8 +172,8 @@ pub fn run() -> ExitCode {
                     if parties::refold(ready.connection(), jiff::Timestamp::now()).is_err() {
                         log::problem("Die Partner ließen sich nicht neu zusammenfassen");
                     }
-                    if statements::join_overlapping_csv(ready.connection()).is_err() {
-                        log::problem("Überlappende CSV-Exporte ließen sich nicht abgleichen");
+                    if statements::overlap::join_all(ready.connection()).is_err() {
+                        log::problem("Überlappende Kontoauszüge ließen sich nicht abgleichen");
                     }
                     // The moves are looked for again once, with the rules of #108.
                     if moves::find(ready.connection(), jiff::Timestamp::now()).is_err() {

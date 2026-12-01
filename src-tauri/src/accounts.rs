@@ -102,26 +102,25 @@ pub fn balance_on(conn: &Connection, account: i64, day: Date) -> rusqlite::Resul
 /// The balance the archive counts at the end of a statement: the opening plus the bookings of
 /// every statement of the account up to this one, each counted with its own statement. A bank
 /// that dates a booking with the day of the statement before so does not move it into that one.
-pub fn counted_through(
-    conn: &Connection,
-    account: i64,
-    statement: i64,
-) -> rusqlite::Result<Option<Cents>> {
-    let Some(opening) = opening(conn, account)? else {
-        return Ok(None);
-    };
-    let amounts: Vec<i64> = conn
-        .prepare(
-            "SELECT b.amount_cents FROM bookings b JOIN statements s ON s.id = b.statement_id
-             JOIN statements this ON this.id = ?2
-             WHERE b.account_id = ?1 AND b.replaced_by IS NULL AND s.opening_day >= ?3
-             AND (s.closing_day < this.closing_day OR (s.closing_day = this.closing_day AND s.id <= this.id))",
-        )?
-        .query_map(params![account, statement, opening.day.to_string()], |row| row.get(0))?
-        .collect::<rusqlite::Result<_>>()?;
-    Ok(amounts.into_iter().try_fold(opening.balance, |sum, cents| {
-        sum.checked_add(Cents::new(cents))
-    }))
+/// Of statements that overlap, the newer ones up to this one count (#122): a later statement does
+/// not take a booking away from the reckoning of an earlier one. The statements come oldest first.
+fn counted_through(
+    opening: Opening,
+    statements: &[crate::statements::overlap::Covered],
+) -> Option<Cents> {
+    let opening_day = opening.day.to_string();
+    let up_to: Vec<&crate::statements::overlap::Covered> = statements
+        .iter()
+        .filter(|statement| statement.opening_day >= opening_day)
+        .collect();
+    let replaced = crate::statements::overlap::assign(&up_to);
+    up_to
+        .iter()
+        .flat_map(|statement| &statement.bookings)
+        .filter(|booking| !replaced.contains_key(&booking.id))
+        .try_fold(opening.balance, |sum, booking| {
+            sum.checked_add(Cents::new(booking.amount))
+        })
 }
 
 /// What does not match between the archive and the bank, in German for the owner.
@@ -184,22 +183,23 @@ impl Finding {
 /// Every finding of an account, oldest first: the balance on each closing day of a statement
 /// against the bank's, and each gap between two statements.
 pub fn findings(conn: &Connection, account: i64) -> rusqlite::Result<Vec<Finding>> {
-    if opening(conn, account)?.is_none() {
+    let Some(opening) = opening(conn, account)? else {
         return Ok(vec![Finding::NoOpening]);
-    }
-    let statements: Vec<(i64, String, String, i64, i64)> = conn
-        .prepare("SELECT id, opening_day, closing_day, opening_cents, closing_cents FROM statements WHERE account_id = ?1 ORDER BY closing_day, id")?
-        .query_map([account], |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?, row.get(3)?, row.get(4)?)))?
-        .collect::<rusqlite::Result<_>>()?;
+    };
+    let statements = crate::statements::overlap::load(conn, account)?;
     let mut found = Vec::new();
     let mut before: Option<(Date, Cents)> = None;
-    for (statement, opening_day, closing_day, opening_cents, closing_cents) in statements {
-        let (Some(opening_day), Some(closing_day)) =
-            (parse_day(&opening_day), parse_day(&closing_day))
-        else {
+    for (at, statement) in statements.iter().enumerate() {
+        let (Some(opening_day), Some(closing_day)) = (
+            parse_day(&statement.opening_day),
+            parse_day(&statement.closing_day),
+        ) else {
             continue;
         };
-        let (opening_cents, closing_cents) = (Cents::new(opening_cents), Cents::new(closing_cents));
+        let (opening_cents, closing_cents) = (
+            Cents::new(statement.opening_cents),
+            Cents::new(statement.closing_cents),
+        );
         if let Some((after, closing)) = before {
             // A statement may start on the day the one before ended, or cover days of it (a CSV
             // over PDF months). Only a later start or another balance is a gap.
@@ -212,7 +212,7 @@ pub fn findings(conn: &Connection, account: i64) -> rusqlite::Result<Vec<Finding
                 });
             }
         }
-        if let Some(counted) = counted_through(conn, account, statement)?
+        if let Some(counted) = counted_through(opening, &statements[..=at])
             && counted != closing_cents
         {
             found.push(Finding::Differs {

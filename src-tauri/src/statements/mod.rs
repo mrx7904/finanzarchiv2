@@ -4,6 +4,7 @@
 
 pub mod layout_a;
 pub mod layout_b;
+pub mod overlap;
 
 use jiff::Timestamp;
 use jiff::civil::Date;
@@ -196,7 +197,8 @@ pub fn store(
     // their links, moves and the owner's categories (#32). Its account follows a bank read
     // otherwise (#110).
     if let Some(kept) = unchanged(conn, document, &statement)? {
-        account_of(conn, &statement.iban, statement.bank.as_deref(), now)?;
+        let account = account_of(conn, &statement.iban, statement.bank.as_deref(), now)?;
+        overlap::join(conn, account)?;
         return Ok(Some(kept));
     }
     forget(conn, document)?;
@@ -243,7 +245,7 @@ pub fn store(
             booking.line.top
         ])?;
     }
-    join_twins(conn, account, id, statement.layout == layout_b::NAME)?;
+    overlap::join(conn, account)?;
     crate::accounts::refresh_opening(conn, account)?;
     crate::moves::give_way(
         conn,
@@ -307,6 +309,24 @@ fn detach(conn: &Connection, statement: i64) -> rusqlite::Result<()> {
     Ok(())
 }
 
+/// What hangs on the bookings of a statement about to go goes back to a twin of an older statement
+/// that gave way to it, the newest such one, so it is not lost with them (#122).
+fn hand_back(conn: &Connection, statement: i64) -> rusqlite::Result<()> {
+    let back: Vec<(i64, i64)> = conn
+        .prepare(
+            "SELECT b.id, (SELECT o.id FROM bookings o JOIN statements s ON s.id = o.statement_id
+                           WHERE o.replaced_by = b.id AND o.id <> b.id ORDER BY s.closing_day DESC, s.id DESC LIMIT 1)
+             FROM bookings b WHERE b.statement_id = ?1 AND b.replaced_by IS NULL",
+        )?
+        .query_map([statement], |row| Ok((row.get(0)?, row.get::<_, Option<i64>>(1)?)))?
+        .filter_map(|row| row.map(|(from, to)| to.map(|to| (from, to))).transpose())
+        .collect::<rusqlite::Result<_>>()?;
+    for (from, to) in back {
+        overlap::hand_over(conn, from, to)?;
+    }
+    Ok(())
+}
+
 /// The bookings another statement replaced by one of this statement count again, before this
 /// statement's bookings go.
 fn release(conn: &Connection, statement: i64) -> rusqlite::Result<()> {
@@ -315,113 +335,6 @@ fn release(conn: &Connection, statement: i64) -> rusqlite::Result<()> {
         [statement],
     )?;
     Ok(())
-}
-
-/// CSV before PDF (#21): a booking of another statement of the same account with the same day and
-/// amount is the same booking when it is the only such one of the day on both sides. The CSV's
-/// booking counts, the PDF's is kept as replaced by it. Returns how many were joined.
-fn join_twins(
-    conn: &Connection,
-    account: i64,
-    statement: i64,
-    csv: bool,
-) -> rusqlite::Result<usize> {
-    let mut joined = if csv {
-        join_csv_twins(conn, account, statement)?
-    } else {
-        0
-    };
-    let mine: Vec<(i64, String, i64)> = conn
-        .prepare("SELECT id, day, amount_cents FROM bookings WHERE statement_id = ?1 AND replaced_by IS NULL")?
-        .query_map([statement], |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)))?
-        .collect::<rusqlite::Result<_>>()?;
-    for (id, day, amount) in &mine {
-        if mine
-            .iter()
-            .filter(|(_, d, a)| d == day && a == amount)
-            .count()
-            != 1
-        {
-            continue;
-        }
-        let others: Vec<(i64, String)> = conn
-            .prepare(
-                "SELECT b.id, s.layout FROM bookings b JOIN statements s ON s.id = b.statement_id
-                 WHERE b.account_id = ?1 AND b.statement_id <> ?2 AND b.day = ?3 AND b.amount_cents = ?4 AND b.replaced_by IS NULL",
-            )?
-            .query_map(params![account, statement, day, amount], |row| Ok((row.get(0)?, row.get(1)?)))?
-            .collect::<rusqlite::Result<_>>()?;
-        let [(other, layout)] = others.as_slice() else {
-            continue;
-        };
-        let other_csv = layout == layout_b::NAME;
-        let (replaced, by) = match (csv, other_csv) {
-            (true, false) => (*other, *id),
-            (false, true) => (*id, *other),
-            _ => continue,
-        };
-        conn.execute(
-            "UPDATE bookings SET replaced_by = ?2 WHERE id = ?1",
-            params![replaced, by],
-        )?;
-        joined += 1;
-    }
-    Ok(joined)
-}
-
-/// Two CSV exports of one account that overlap (#97): a bank's export repeats each booking of the
-/// days both cover with the same day, amount, other side and purpose. The booking of the export read
-/// later gives way to the one already there, pair by pair, so a day with two equal bookings keeps two.
-/// Removing the earlier export lets the later one's count again (`release`).
-fn join_csv_twins(conn: &Connection, account: i64, statement: i64) -> rusqlite::Result<usize> {
-    type Key = (String, i64, Option<String>, String);
-    let rows = |sql: &str| -> rusqlite::Result<Vec<(i64, Key)>> {
-        conn.prepare(sql)?
-            .query_map(params![account, statement], |row| {
-                Ok((
-                    row.get(0)?,
-                    (row.get(1)?, row.get(2)?, row.get(3)?, row.get(4)?),
-                ))
-            })?
-            .collect()
-    };
-    let mine = rows(
-        "SELECT id, day, amount_cents, other_side, purpose FROM bookings
-         WHERE account_id = ?1 AND statement_id = ?2 AND replaced_by IS NULL ORDER BY position, id",
-    )?;
-    let mut others: Vec<(i64, Key)> = rows(&format!(
-        "SELECT b.id, b.day, b.amount_cents, b.other_side, b.purpose FROM bookings b JOIN statements s ON s.id = b.statement_id
-         WHERE b.account_id = ?1 AND b.statement_id <> ?2 AND b.replaced_by IS NULL AND s.layout = '{}' ORDER BY b.id",
-        layout_b::NAME
-    ))?;
-    let mut joined = 0;
-    for (id, key) in mine {
-        let Some(at) = others.iter().position(|(_, other)| *other == key) else {
-            continue;
-        };
-        let (by, _) = others.remove(at);
-        conn.execute(
-            "UPDATE bookings SET replaced_by = ?2 WHERE id = ?1",
-            params![id, by],
-        )?;
-        joined += 1;
-    }
-    Ok(joined)
-}
-
-/// Joins the overlapping CSV exports read before #97, once at each start: each CSV statement in the
-/// order it was read, so the earlier export's bookings count. Returns how many were joined.
-pub fn join_overlapping_csv(conn: &Connection) -> rusqlite::Result<usize> {
-    let statements: Vec<(i64, i64)> = conn
-        // The newest first, so its twins give way and the export read earlier counts (#115).
-        .prepare("SELECT id, account_id FROM statements WHERE layout = ?1 ORDER BY id DESC")?
-        .query_map([layout_b::NAME], |row| Ok((row.get(0)?, row.get(1)?)))?
-        .collect::<rusqlite::Result<_>>()?;
-    let mut joined = 0;
-    for (statement, account) in statements {
-        joined += join_csv_twins(conn, account, statement)?;
-    }
-    Ok(joined)
 }
 
 /// Removes what was read of a document as a statement, when it is no statement any more.
@@ -441,6 +354,7 @@ pub fn forget(conn: &Connection, document: i64) -> rusqlite::Result<()> {
         )
         .optional()?;
     if let Some(earlier) = earlier {
+        hand_back(conn, earlier)?;
         release(conn, earlier)?;
         detach(conn, earlier)?;
     }
@@ -454,6 +368,7 @@ pub fn forget(conn: &Connection, document: i64) -> rusqlite::Result<()> {
     )?;
     conn.execute("DELETE FROM statements WHERE document_id = ?1", [document])?;
     if let Some(account) = account {
+        overlap::join(conn, account)?;
         crate::accounts::refresh_opening(conn, account)?;
     }
     Ok(())

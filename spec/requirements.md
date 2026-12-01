@@ -158,9 +158,9 @@ A bank statement as PDF is read by code in the layout of its bank: the account (
 
 Issue: #20
 
-### FA-26 Statements as CSV, CSV before PDF
+### FA-26 Statements as CSV, the newer statement counts
 
-A CSV export of a bank is taken in when it reads as a statement of a known layout, proved by its balances like a PDF. Where a CSV and a PDF cover the same days of an account, the bookings are not doubled, and the CSV counts.
+A CSV export of a bank is taken in when it reads as a statement of a known layout, proved by its balances like a PDF. Where two statements of an account cover the same days, PDF or CSV, the bookings are not doubled, and in those days the bookings of the newer statement count (#122).
 
 Issue: #21
 
