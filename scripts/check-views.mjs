@@ -6,7 +6,7 @@
 // #84 when a view takes another step than the table of #84 gives, a row of a list or a table grows beyond its greatest
 // width (`--row-most`, `--table-row-most` of tokens.css), a view built in steps leaves more than a third of its width
 // empty at its reference size, a chart with an amount has no axis, or a chart shows a color outside the ramp, the
-// three states and the lines of the panel. It drags the window from 1,280 to 5,120 px and back in steps of 40 px and
+// three states and the lines of the panel, or since #94 a read value is cut beside its mark and its buttons. It drags the window from 1,280 to 5,120 px and back in steps of 40 px and
 // fails when a view loses what was chosen or runs out sideways on the way. `--self-test` plants one fault per rule and
 // fails unless each is found. It drives the Edge or Chrome of the system, or the Chrome for Testing that Playwright
 // keeps in its cache, over the DevTools protocol, so no package is added.
@@ -259,6 +259,12 @@ const rulesFor = ({ expected = null, reference = false, blocks = null, columns =
     const first = [...content.querySelectorAll("section, nav, form, .rounded-panel, [role=listbox], p, h2, [role=status]")].find((e) => e.getBoundingClientRect().height > 0);
     if (first && first.getBoundingClientRect().top > H / 4) out.push("the content starts at " + Math.round(first.getBoundingClientRect().top) + " px");
   }
+  // A read value is never cut or squeezed away beside its mark and its buttons (#94).
+  for (const value of document.querySelectorAll("[data-read-value]")) {
+    const r = value.getBoundingClientRect();
+    if (r.height === 0 && r.width === 0) continue;
+    if (r.width < 48 || value.scrollWidth > value.clientWidth + 1) out.push("a value cut to " + Math.round(r.width) + " px: " + value.textContent.trim().slice(0, 30));
+  }
   const header = document.querySelector("header");
   const primaries = header ? header.querySelectorAll("button[data-kind=primary]").length : 0;
   if (primaries > 1) out.push(primaries + " primary buttons in the top bar");
@@ -294,6 +300,7 @@ const PLANTS = {
   gap: `(() => { const c = document.querySelector("[data-content]"); const v = document.createElement("div"); v.dataset.steps = ""; v.style.cssText = "height:600px;flex:none;padding-bottom:24px"; const col = document.createElement("div"); col.dataset.column = ""; col.style.height = "200px"; v.append(col); c.prepend(v); })()`,
   line: `(() => { const r = document.createElement("div"); r.dataset.account = ""; r.style.height = "90px"; document.querySelector("[data-content]").append(r); })()`,
   notice: `(() => { const t = document.createElement("div"); t.dataset.taxes = ""; document.querySelector("[data-content]").append(t); })()`,
+  value: `(() => { const v = document.createElement("span"); v.dataset.readValue = ""; v.style.cssText = "display:block;width:12px;overflow:hidden;white-space:nowrap"; v.textContent = "Beispiel Musikhaus"; document.querySelector("[data-content]").append(v); })()`,
   color: `(() => { const f = document.createElement("figure"); f.dataset.chart = "course"; f.innerHTML = '<span style="display:block;width:20px;height:20px;background:#2a78d6"></span>'; document.querySelector("[data-content]").append(f); })()`,
 };
 /** The size a plant is tried at: the size of the rule it breaks. */

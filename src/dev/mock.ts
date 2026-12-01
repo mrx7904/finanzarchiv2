@@ -105,7 +105,9 @@ const answers: Record<string, (args: Args) => unknown> = {
       args?.document === 3
         ? []
         : [
-            { field: "sender", name: "Absender", value: "Beispiel Musik", amount: false, source: "read", reader: "Code", page: 1, mark: [0.08, 0.13, 0.5, 0.025] },
+            // #94: a sender the owner gave, without a page, and a long number, as the owner's archive had them.
+            { field: "sender", name: "Absender", value: "Beispiel Musikhaus Notenblatt und Saiten GmbH", amount: false, source: "owner", reader: "Du", page: null, mark: null },
+            { field: "order_number", name: "Bestellung", value: "428-5550193-2207164-BEISPIEL", amount: false, source: "read", reader: "Code", page: 1, mark: [0.08, 0.2, 0.4, 0.025] },
             { field: "invoice_date", name: "Datum", value: "02.03.2026", amount: false, source: "read", reader: "Modell", page: 1, mark: null },
             { field: "net", name: "Netto", value: "100,00 €", amount: true, source: "sender", reader: "E-Rechnung", page: null, mark: null },
             { field: "gross", name: "Brutto", value: "119,00 €", amount: true, source: "checked", reader: "Code", page: 1, mark: [0.08, 0.43, 0.6, 0.025] },

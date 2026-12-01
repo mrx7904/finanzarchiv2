@@ -193,6 +193,7 @@ Order of work: #83 first, since every other change has to pass the check on the 
 | [#91](091-accounts-in-four-steps.md) | Konten in four steps: every account against the bank, month by month | FA-91 | #84, #48, #22, #23, #36, #58 | in part: built, the owner looks; "Auszug hinzufügen" with its account and month open |
 | [#92](092-taxes-in-four-steps.md) | Steuern in four steps: the return as its forms, each amount with its reckoning | FA-92 | #84, #41, #58 | built, the owner looks |
 | [#93](093-a-month-shown-twice.md) | A month of "Umsätze" is never shown twice | FA-87 | #87 | done |
+| [#94](094-values-of-a-document-shown-whole.md) | The values of a document are shown whole | FA-88 | #88, #61 | done |
 
 **This block is done when the owner opens "Auswertungen", "Umsätze", Dokumente, Start, the chat, Konten and Steuern on the MacBook Air, the 1440p screen, the 4K screen and the wide 5K screen and finds on each what its draft shows, with every figure leading to its bookings, Start shows the days around today on one line of time, the chat opens what an answer worked out beside the talk, and the salary of the last full year stands right in "Auswertungen" with at most one payslip in ten waiting.**
 

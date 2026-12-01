@@ -29,29 +29,37 @@ type ValueRowProps = {
 
 export function ValueRow({ name, value, source, amount = false, actions, by, onSelect }: ValueRowProps) {
   const shown = source ? sources[source] : undefined;
+  // The value has the whole width beside its name and wraps, never cut (#94): where it stands and what the owner can
+  // do with it follow on a line of their own under the value.
   const label = (
     <>
       <span className="w-24 shrink-0 text-small text-fg-muted">{name}</span>
-      <span className={cn("min-w-0 flex-1 truncate text-fg", amount && "text-right font-medium tabular-nums")}>{value}</span>
+      <span data-read-value className={cn("min-w-0 flex-1 break-words text-fg", amount && "text-right font-medium tabular-nums")}>
+        {value}
+      </span>
     </>
   );
   return (
-    <div className="flex min-h-9 items-center gap-3 border-b border-line py-1.5 last:border-b-0">
+    <div className="flex flex-col gap-1 border-b border-line py-2 last:border-b-0">
       {onSelect ? (
-        <button type="button" onClick={onSelect} title="Auf der Seite zeigen" className="-mx-1 flex min-w-0 flex-1 items-center gap-3 rounded-row px-1 text-left transition-quick hover:bg-hover">
+        <button type="button" onClick={onSelect} title="Auf der Seite zeigen" className="-mx-1 flex min-w-0 items-baseline gap-3 rounded-row px-1 text-left transition-quick hover:bg-hover">
           {label}
         </button>
       ) : (
-        label
+        <div className="flex min-w-0 items-baseline gap-3">{label}</div>
       )}
-      {shown && (
-        <span className={cn("inline-flex shrink-0 items-center gap-1.5 text-small whitespace-nowrap text-fg-muted", !by && "w-24")}>
-          <span aria-hidden className={cn("size-2 shrink-0 rounded-full", shown.dot)} />
-          {shown.word}
-          {by && <span>· {by}</span>}
-        </span>
+      {(shown || actions) && (
+        <div className="flex min-h-7 flex-wrap items-center gap-x-3 gap-y-1 pl-27">
+          {shown && (
+            <span data-mark className="inline-flex flex-1 items-center gap-1.5 text-small whitespace-nowrap text-fg-muted">
+              <span aria-hidden className={cn("size-2 shrink-0 rounded-full", shown.dot)} />
+              {shown.word}
+              {by && <span>· {by}</span>}
+            </span>
+          )}
+          {actions && <span className="ml-auto flex shrink-0 gap-1">{actions}</span>}
+        </div>
       )}
-      {actions && <span className="flex shrink-0 gap-1">{actions}</span>}
     </div>
   );
 }
