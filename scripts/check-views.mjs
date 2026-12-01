@@ -467,6 +467,11 @@ async function main() {
       await page.send("Page.navigate", { url: `http://localhost:1431/?${query}` });
       await loaded;
       await sleep(settle);
+      // Under load a view may still measure itself: wait until the size of the content stands for two frames (#114).
+      await page.send("Runtime.evaluate", {
+        expression: `new Promise((done) => { let last = ""; let still = 0; const look = (tries) => { const c = document.querySelector("[data-content]"); const now = c ? [...c.querySelectorAll("[data-block], figure")].map((e) => Math.round(e.getBoundingClientRect().height)).join(",") : ""; still = now === last ? still + 1 : 0; last = now; if (still >= 2 || tries > 60) done(); else requestAnimationFrame(() => look(tries + 1)); }; requestAnimationFrame(() => look(0)); })`,
+        awaitPromise: true,
+      });
     };
     const evaluate = async (expression) => (await page.send("Runtime.evaluate", { expression, returnByValue: true, awaitPromise: true })).result.value;
     const click = (text) => `[...document.querySelectorAll("button, [role=option]")].find((b) => b.textContent.trim() === ${JSON.stringify(text)} || b.getAttribute("aria-label") === ${JSON.stringify(text)})?.click()`;
