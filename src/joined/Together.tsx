@@ -13,7 +13,13 @@ export const OpenJoined = createContext<((card: JoinedCard) => void) | null>(nul
 
 type Of = { document: number; booking?: undefined } | { booking: number; document?: undefined };
 
-export function Together({ of, onChanged }: { of: Of; onChanged?: () => void }) {
+/**
+ * How much the section shows: "summary" the count and the picture on demand (the detail of S and of "Umsätze"),
+ * "list" what belongs together as rows (M of Dokumente), "chain" each join with its reason (L and XL, #88).
+ */
+export type TogetherShape = "summary" | "list" | "chain";
+
+export function Together({ of, onChanged, shape = "summary" }: { of: Of; onChanged?: () => void; shape?: TogetherShape }) {
   const open = useContext(OpenJoined);
   const [joined, setJoined] = useState<JoinedRow | null>(null);
   const [failure, setFailure] = useState<string | null>(null);
@@ -79,6 +85,24 @@ export function Together({ of, onChanged }: { of: Of; onChanged?: () => void }) 
           {others === 0 ? "Nichts verknüpft" : others === 1 ? "Mit einem weiteren verknüpft" : `Mit ${others} weiteren verknüpft`}
         </span>
       ) : null}
+      {shape !== "summary" && others > 0 && (
+        <ul aria-label="Gehört zusammen" className="flex flex-col">
+          {cards.slice(1).map((card) => {
+            const line = lines.find((one) => one.from === card.key || one.to === card.key);
+            const full = joined?.cards.find((one) => one.key === card.key);
+            return (
+              <li key={card.key} className="border-t border-line">
+                <button type="button" onClick={() => full && open?.(full)} className="flex w-full items-baseline gap-2 py-1.5 text-left text-small transition-quick hover:bg-hover">
+                  <span className="w-24 shrink-0 text-fg-muted">{card.kind}</span>
+                  <span className="min-w-0 flex-1 truncate">{card.name}</span>
+                  {card.amount && <span className="shrink-0 tabular-nums">{card.amount}</span>}
+                </button>
+                {shape === "chain" && line && <p className="pb-1.5 pl-26 text-small text-fg-muted">{line.why}</p>}
+              </li>
+            );
+          })}
+        </ul>
+      )}
       <Dialog open={shown} onClose={() => setShown(false)} size="wide" title="Zusammenhang" actions={<Button onClick={() => setShown(false)}>Schließen</Button>}>
         <ColumnsPicture
           cards={cards}

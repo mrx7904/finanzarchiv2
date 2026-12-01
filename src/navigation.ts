@@ -103,7 +103,7 @@ export function navFromUrl(nav: Nav, search: string): Nav {
   const view = params.get("view");
   if (view !== "documents" && view !== "review" && view !== "accounts" && view !== "settings" && view !== "evaluations" && view !== "start" && view !== "taxes" && view !== "chat") return nav;
   const places = { ...nav.places };
-  if (view === "documents") places.documents = { focus: null, orders: params.has("orders") };
+  if (view === "documents") places.documents = { focus: params.has("focus") ? Number(params.get("focus")) : null, orders: params.has("orders") };
   if (view === "accounts") {
     const bookings = params.get("bookings");
     places.accounts = { bookingsOf: bookings === null ? undefined : bookings === "all" ? null : { id: Number(bookings), name: "Konto" }, text: "", recurring: params.has("recurring") };

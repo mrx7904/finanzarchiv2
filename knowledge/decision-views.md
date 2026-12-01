@@ -122,9 +122,22 @@ Turning pages and zooming closed a gap of the draft: it showed only the first pa
 - **The rows** carry their category from L on. Left and right move the choice to the nearest day of the neighbor month. A jump to one booking (#58) makes its month the first.
 - **The detail** counts the bookings of the chosen party in the months shown from M on.
 
+## Dokumente in four steps (#88)
+
+**Decided:** 2026-12-01 from the drafts `Dok13` to `Dok5K`.
+
+- **What the core could give on the day,** as the issue asks to verify first: the values with their correction (#61), the text and its hits (#62), paid and open (#63) and what belongs together (#73) were built. The place of a value (FA-15) was stored but not handed to the window: `document_detail` now gives each value its reader in German, its page and its place as fractions of the page. New in the core (`commands/document_view/sender.rs`): `documents_by_month`, `sender_documents` and `page_text`.
+- **S** stays as before: list, page, values, the booking that paid as a card, "Zusammenhang" with its count, "Warum?" and "Rückgängig", one row "n weitere Dokumente von …".
+- **From M on** the list is a table. A column appears only while the name keeps 280 px (`documentColumns`: state, date, amount, kind, sender, paid, in this order), and the heads of name, date and amount sort the list. A value names its reader, from L on also its page, and a click on a value with a place turns the page to it and marks the place as "Prüfen" does (#57). Beside them "Gehört zusammen" (the joined things as rows, from L on each with its reason) and "Vom selben Absender" (the amounts of its last twelve documents as bars, from L on its last ten invoices with date, number, amount and the day paid). A statement shows its account, its period and whether its bookings reach the balance of the bank in place of a sender.
+- **L** adds the strip of the documents per month by kind above everything and the text of the page, the lines that carry a value marked and leading to its place. The strip counts a document in the month of the day the list gives it (its date, else the day it came in), so a bar sets "Zeitraum" to that month and the list shows what the bar counts.
+- **XL** shows two pages side by side, turned two at a time, and the values, the chain, the text and the sender as columns of their own; no strip, as the height is that of 1440p.
+- **Left out, with the reason:** the small images of the pages beside the page at L (the page view of #56 scrolls through all pages instead); the room a document of one page leaves at XL stays with its page column instead of going to the columns beside it.
+
 ## The check of the views
 
 `npm run check:views` (#51) opens every built view and sub page with the stand-in of the core in light and dark at 960 × 600, 1440 × 900 and 2560 × 1440, and every list empty, failing and loading, and fails on: running out sideways, a covered control, the content below a quarter of the height at 1440 × 900 (an empty state excepted), more than one primary button in the top bar, a state word outside rule 11. Since #55 it also counts the calls of `page_image` over 3 seconds for a question of "Prüfen" and a document in Dokumente at 150 % at 1600 × 900, at most 2 per page and one per thumbnail of the list, and the browser shows its scroll bars, because a hidden scroll bar hid the loop of #55 (`--still` runs this probe alone). Since #56 it opens an invented document of 32 pages at 100 % and fails when more than 4 of its pages are asked, a page is asked twice at one width while scrolling to the last, or the count does not end at "32 von 32". Since #60 it opens Dokumente with 5,000 invented rows and fails when the list takes more than 300 ms to show, a frame while scrolling takes more than 50 ms, or End does not choose the last row: a long list draws only the rows in view (`ui/virtual.ts`). Since #64 it scrolls "Umsätze" to its end and fails unless all 306 invented bookings show.
+
+Since #88 it opens Dokumente with an invoice, a statement and a waiting document chosen (`&focus=`), compares the blocks of the invoice at the reference sizes with the table of #88, and counts the calls of `page_image` at XL for a statement of three pages: two pages side by side, asked once each, besides one call per small image of the list.
 
 Since #87 it counts the months side by side of "Umsätze" at each reference size (1, 3, 4, 6) and fails on a row of a month wider than 760 px, and its probe of #64 counts the 306 invented bookings shown after scrolling to the end.
 

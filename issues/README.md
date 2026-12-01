@@ -187,7 +187,7 @@ Order of work: #83 first, since every other change has to pass the check on the 
 | [#85](085-payslips-read-and-evaluated-right.md) | Payslips are read and evaluated right | FA-85 | #13, #35 | open |
 | [#86](086-evaluations-in-four-steps.md) | "Auswertungen" in four steps | FA-86 | #84, #64, #65 | built, the owner looks; measured on his archive open |
 | [#87](087-bookings-in-four-steps.md) | "Umsätze" in four steps | FA-87 | #84, #58, #64 | built, the owner looks |
-| [#88](088-documents-in-four-steps.md) | Dokumente in four steps | FA-88 | #84, #56, #61, #62, #63, #73 | open |
+| [#88](088-documents-in-four-steps.md) | Dokumente in four steps | FA-88 | #84, #56, #61, #62, #63, #73 | built, the owner looks; measured on his archive open |
 | [#89](089-start-in-four-steps.md) | Start in four steps: the days around today on one line of time | FA-89 | #84, #40, #34, #36, #63 | open |
 | [#90](090-chat-in-four-steps.md) | The chat in four steps, after the model of Claude Desktop | FA-90 | #84, #42, #58, #64 | open |
 | [#91](091-accounts-in-four-steps.md) | Konten in four steps: every account against the bank, month by month | FA-91 | #84, #48, #22, #23, #36, #58 | open |

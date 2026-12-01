@@ -6,7 +6,7 @@
 // screen reader, and where a part leads somewhere (`onChoose`) the parts are buttons reached by Tab once and moved
 // through by the arrow keys.
 import type { CSSProperties, KeyboardEvent, ReactNode } from "react";
-import { euros, wholeEuros } from "./amount";
+import { euros, euros as eurosOf, wholeEuros } from "./amount";
 import {
   axisTicks,
   bridge,
@@ -81,13 +81,13 @@ function Chart({ kind, sentence, className, onKeyDown, children }: { kind: strin
 }
 
 /** The labelled round lines of an axis, the zero line stronger, behind a plot that starts after the gutter. */
-export function Axis({ axis, children }: { axis: Ticks; children: ReactNode }) {
+export function Axis({ axis, label = wholeEuros, children }: { axis: Ticks; label?: (tick: number) => string; children: ReactNode }) {
   return (
     <div className="relative h-full min-h-0">
       <div data-axis aria-hidden className="pointer-events-none absolute inset-0">
         {axis.ticks.map((tick) => (
           <div key={tick} className={cn("absolute right-0 left-0 border-t", tick === 0 ? "border-line-strong" : "border-line")} style={{ bottom: pct(share(tick, axis)) }}>
-            <span className="absolute left-0 -translate-y-1/2 bg-surface pr-2 text-[11px] leading-[14px] text-fg-muted tabular-nums">{wholeEuros(tick)}</span>
+            <span className="absolute left-0 -translate-y-1/2 bg-surface pr-2 text-[11px] leading-[14px] text-fg-muted tabular-nums">{label(tick)}</span>
           </div>
         ))}
       </div>
@@ -129,17 +129,21 @@ export type StackColumn = { label: string; parts: number[]; income?: number | nu
 
 /** Stacked bars: each column the categories in the order of the ramp, the income of the column as a green mark. With
  *  `onChoosePart` each part of a stack leads to its own bookings, a column and its category. */
-export function StackedBars({ title, categories, columns, chosen = null, onChoose, onChoosePart, height = 220, legend = true, every }: { title: string; categories: string[]; columns: StackColumn[]; chosen?: number | null; onChoose?: (column: number) => void; onChoosePart?: (column: number, part: number) => void; height?: number; legend?: boolean; every?: number }) {
+export function StackedBars({ title, categories, columns, chosen = null, onChoose, onChoosePart, height = 220, legend = true, every, unit = "cents" }: { title: string; categories: string[]; columns: StackColumn[]; chosen?: number | null; onChoose?: (column: number) => void; onChoosePart?: (column: number, part: number) => void; height?: number; legend?: boolean; every?: number; unit?: "cents" | "count" }) {
+  // Counts, such as documents that came in, stand on an axis of whole numbers: the geometry takes them as hundredths.
+  const scale = unit === "count" ? 100 : 1;
+  const euros = unit === "count" ? (value: number) => `${Math.round(value / scale).toLocaleString("de-DE")}` : eurosOf;
+  columns = scale === 1 ? columns : columns.map((column) => ({ ...column, parts: column.parts.map((part) => part * scale), income: column.income == null ? column.income : column.income * scale }));
   const totals = columns.map((column) => column.parts.reduce((sum, cents) => sum + Math.max(0, cents), 0));
   const axis = axisTicks([...totals, ...columns.map((column) => column.income ?? 0)]);
   const hasIncome = columns.some((column) => (column.income ?? 0) > 0);
   const describe = (column: StackColumn, at: number) =>
     [`${column.label}: ${euros(totals[at] ?? 0)}`, ...column.parts.flatMap((cents, index) => (cents > 0 ? [`${categories[index] ?? ""} ${euros(cents)}`] : [])), ...(column.income ? [`Einnahmen ${euros(column.income)}`] : [])].join(", ");
   return (
-    <Chart kind="stacked" sentence={columnsSentence(title, columns.map((column, at) => ({ label: column.label, cents: totals[at] ?? 0 })))} onKeyDown={(onChoose ?? onChoosePart) && ((event) => moveFocus(event))}>
+    <Chart kind="stacked" sentence={columnsSentence(title, columns.map((column, at) => ({ label: column.label, cents: totals[at] ?? 0 })), euros)} onKeyDown={(onChoose ?? onChoosePart) && ((event) => moveFocus(event))}>
       {legend && <ChartLegend entries={[...categories.map((name, index) => ({ name, color: rampColor(index) })), ...(hasIncome ? [{ name: "Einnahmen", color: "var(--ok)", line: true }] : [])]} />}
       <div className="pt-2" style={{ height }}>
-        <Axis axis={axis}>
+        <Axis axis={axis} label={unit === "count" ? euros : undefined}>
           <div className="flex h-full">
             {columns.map((column, at) => (
               <Part key={`${column.label}-${at}`} label={describe(column, at)} chosen={chosen === at} onChoose={onChoosePart ? undefined : onChoose && (() => onChoose(at))} holdsParts={Boolean(onChoosePart)} stop={at === (chosen ?? 0)} className="relative block h-full min-w-0 flex-1">

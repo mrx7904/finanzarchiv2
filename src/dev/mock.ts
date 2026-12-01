@@ -105,13 +105,31 @@ const answers: Record<string, (args: Args) => unknown> = {
       args?.document === 3
         ? []
         : [
-            { field: "sender", name: "Absender", value: "Beispiel Musik", amount: false, source: "read" },
-            { field: "invoice_date", name: "Datum", value: "02.03.2026", amount: false, source: "read" },
-            { field: "net", name: "Netto", value: "100,00 €", amount: true, source: "sender" },
-            { field: "gross", name: "Brutto", value: "119,00 €", amount: true, source: "checked" },
+            { field: "sender", name: "Absender", value: "Beispiel Musik", amount: false, source: "read", reader: "Code", page: 1, mark: [0.08, 0.13, 0.5, 0.025] },
+            { field: "invoice_date", name: "Datum", value: "02.03.2026", amount: false, source: "read", reader: "Modell", page: 1, mark: null },
+            { field: "net", name: "Netto", value: "100,00 €", amount: true, source: "sender", reader: "E-Rechnung", page: null, mark: null },
+            { field: "gross", name: "Brutto", value: "119,00 €", amount: true, source: "checked", reader: "Code", page: 1, mark: [0.08, 0.43, 0.6, 0.025] },
           ],
     paidBy: args?.document === 1 ? [{ booking: 7, account: 1, accountName: "Girokonto", day: "2026-03-05", amount: "119,00 €", incoming: false }] : [],
   }),
+  // #88: the documents that came in per month, the sender of a document and the text of a page, invented.
+  documents_by_month: () =>
+    ["2025-11", "2025-12", "2026-01", "2026-02", "2026-03"].map((month, at) => ({ month, kinds: ["invoice", "receipt", "statement", "payslip", "other"].map((kind, k) => ({ kind, count: (at * 3 + k * 2) % 7 })) })),
+  sender_documents: (args) =>
+    args?.document === 1 || args?.document === 4
+      ? {
+          party: 11,
+          name: args?.document === 1 ? "Beispiel Musik" : "Stadtwerke Musterstadt",
+          statement: null,
+          documents: Array.from({ length: 12 }, (_, at) => ({ id: at === 0 ? Number(args?.document) : 500 + at, name: `Rechnung ${at === 0 ? "aktuell" : 12 - at}`, kind: "invoice", day: `20${at > 2 ? 25 : 26}-${String(((14 - at) % 12) + 1).padStart(2, "0")}-02`, number: `R-${2026 - (at > 2 ? 1 : 0)}-${String(at + 1).padStart(3, "0")}`, cents: 8500 + (at % 3) * 200, amount: `${(85 + (at % 3) * 2).toFixed(2).replace(".", ",")} €`, paid: at === 0 ? null : `20${at > 2 ? 25 : 26}-${String(((14 - at) % 12) + 1).padStart(2, "0")}-06` })),
+        }
+      : args?.document === 3 || args?.document === 6
+        ? { party: null, name: null, documents: [], statement: { account: 1, accountName: "Girokonto", from: "2026-02-01", to: "2026-02-28", opening: "2.257,55 €", closing: "2.345,67 €", matches: true } }
+        : { party: null, name: null, documents: [], statement: null },
+  page_text: (args) =>
+    Number(args?.page ?? 1) > 1
+      ? []
+      : ["Beispiel GmbH · Musterstraße 1 · 12345 Musterstadt", "Rechnung RE-2026-0315", "Datum 02.03.2026", "Pos. 1  Gitarrensaiten          10,00 €", "Netto                           100,00 €", "Umsatzsteuer 19 %                19,00 €", "Brutto                          119,00 €"].map((text, at) => ({ line: at + 1, text, value: at === 6 ? "Bruttobetrag" : at === 0 ? "Absender" : null, field: at === 6 ? "gross" : at === 0 ? "sender" : null })),
   document_checks: (args) => ({ state: args?.document === 2 ? "waiting" : "filed", rule: "file.checks:1", decidedAt: "2026-03-04T08:01:00Z", checks: [{ check: "check:sum", field: "gross", passed: true, detail: "Netto und Umsatzsteuer ergeben das Brutto." }] }),
   list_orders: () => orders,
   order_invoice_candidates: () => [{ document: 4, name: "Rechnung Stadtwerke Musterstadt 2026-02", gross: "85,00 €", day: "2026-02-18" }],

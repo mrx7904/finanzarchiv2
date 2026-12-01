@@ -8,6 +8,8 @@ use serde::Serialize;
 use specta::Type;
 use tauri::State;
 
+use rusqlite::OptionalExtension;
+
 use super::CommandError;
 use crate::archive::Opened;
 use crate::checks;
@@ -31,7 +33,7 @@ const FIELDS: [(&str, &str, bool); 13] = [
 ];
 
 /// A read value: its name, the value as the window shows it, and where it stands.
-#[derive(Debug, Clone, Serialize, Type, PartialEq, Eq)]
+#[derive(Debug, Clone, Serialize, Type, PartialEq)]
 #[serde(rename_all = "camelCase")]
 pub struct DocumentValue {
     pub field: String,
@@ -40,6 +42,72 @@ pub struct DocumentValue {
     pub amount: bool,
     /// "read", "checked", "sender" or "owner".
     pub source: String,
+    /// Who read the value that counts, in German ("Code", "Modell", "E-Rechnung", "Bild", "Du") (#88).
+    pub reader: String,
+    /// The page the value stands on and its place there as fractions of the page (left, top, width, height), when the
+    /// archive stored one (FA-15).
+    pub page: Option<u32>,
+    pub mark: Option<Vec<f64>>,
+}
+
+/// The reader of a value as the window names it.
+fn reader_word(family: &str) -> &'static str {
+    match family {
+        "owner" => "Du",
+        "e-invoice" => "E-Rechnung",
+        "code" => "Code",
+        "model" => "Modell",
+        _ => "Bild",
+    }
+}
+
+/// A stored place: its page, the box of the value and the size of the page.
+type Place = (
+    Option<i64>,
+    Option<f64>,
+    Option<f64>,
+    Option<f64>,
+    Option<f64>,
+    Option<f64>,
+    Option<f64>,
+);
+
+/// The page and the place of the value that counts, the first the archive stored for it.
+fn place_of(
+    conn: &rusqlite::Connection,
+    document: i64,
+    field: &str,
+    value: &str,
+) -> Result<(Option<u32>, Option<Vec<f64>>), CommandError> {
+    let found: Option<Place> = conn
+        .query_row(
+            "SELECT fv.page, fv.left, fv.bottom, fv.right, fv.top, p.width, p.height FROM field_values fv
+             LEFT JOIN pages p ON p.document_id = fv.document_id AND p.number = fv.page
+             WHERE fv.document_id = ?1 AND fv.field = ?2 AND fv.value = ?3 AND fv.page IS NOT NULL
+             ORDER BY fv.top IS NULL, fv.id LIMIT 1",
+            rusqlite::params![document, field, value],
+            |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?, row.get(3)?, row.get(4)?, row.get(5)?, row.get(6)?)),
+        )
+        .optional()
+        .map_err(internal)?;
+    let Some((page, left, bottom, right, top, width, height)) = found else {
+        return Ok((None, None));
+    };
+    let page = page.and_then(|page| u32::try_from(page).ok());
+    let mark = match (left, bottom, right, top, width, height) {
+        (Some(left), Some(bottom), Some(right), Some(top), Some(width), Some(height))
+            if width > 0.0 && height > 0.0 =>
+        {
+            Some(vec![
+                left / width,
+                (height - top) / height,
+                (right - left) / width,
+                (top - bottom) / height,
+            ])
+        }
+        _ => None,
+    };
+    Ok((page, mark))
 }
 
 /// A booking that paid a document.
@@ -55,7 +123,7 @@ pub struct PaidBy {
     pub incoming: bool,
 }
 
-#[derive(Debug, Clone, Serialize, Type, PartialEq, Eq)]
+#[derive(Debug, Clone, Serialize, Type, PartialEq)]
 #[serde(rename_all = "camelCase")]
 pub struct DocumentDetail {
     pub values: Vec<DocumentValue>,
@@ -114,15 +182,22 @@ pub fn detail(conn: &rusqlite::Connection, document: i64) -> Result<DocumentDeta
             } else {
                 seen.value.clone()
             };
-            Some(DocumentValue {
-                field: (*field).to_owned(),
-                name: (*name).to_owned(),
+            Some((*field, *name, *amount, value, seen))
+        })
+        .map(|(field, name, amount, value, seen)| {
+            let (page, mark) = place_of(conn, document, field, &seen.value)?;
+            Ok(DocumentValue {
+                field: field.to_owned(),
+                name: name.to_owned(),
                 value,
-                amount: *amount,
+                amount,
                 source: source_of(seen.family, passed.iter().any(|done| done == field)).to_owned(),
+                reader: reader_word(seen.family).to_owned(),
+                page,
+                mark,
             })
         })
-        .collect();
+        .collect::<Result<_, CommandError>>()?;
     let paid_by = conn
         .prepare(
             "SELECT b.id, b.account_id, a.name, b.day, b.amount_cents FROM links l
@@ -359,6 +434,45 @@ pub fn assign_order_invoice(
             .map_err(internal)?
             .then_some(())
             .ok_or_else(CommandError::not_found)
+    })
+}
+
+pub mod sender;
+
+/// The documents that came in per month by kind, for the strip of Dokumente at L (#88).
+#[tauri::command(async)]
+#[specta::specta]
+pub fn documents_by_month(
+    archive: State<'_, Arc<Mutex<Opened>>>,
+    reading: State<'_, super::Reading>,
+) -> Result<Vec<sender::MonthIn>, CommandError> {
+    super::read(&reading, &archive, sender::months_in)
+}
+
+/// The sender of a document and its documents (#88).
+#[tauri::command(async)]
+#[specta::specta]
+pub fn sender_documents(
+    archive: State<'_, Arc<Mutex<Opened>>>,
+    reading: State<'_, super::Reading>,
+    document: u32,
+) -> Result<sender::SenderRow, CommandError> {
+    super::read(&reading, &archive, |conn| {
+        sender::of_document(conn, i64::from(document))
+    })
+}
+
+/// The text of a page with the lines that carry a value (#88).
+#[tauri::command(async)]
+#[specta::specta]
+pub fn page_text(
+    archive: State<'_, Arc<Mutex<Opened>>>,
+    reading: State<'_, super::Reading>,
+    document: u32,
+    page: u32,
+) -> Result<Vec<sender::TextLine>, CommandError> {
+    super::read(&reading, &archive, |conn| {
+        sender::page_text(conn, i64::from(document), i64::from(page))
     })
 }
 

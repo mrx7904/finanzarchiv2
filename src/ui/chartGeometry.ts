@@ -101,12 +101,12 @@ export function extremes(values: { label: string; cents: number }[]): { high: { 
   return { high, low };
 }
 
-/** A chart of columns: its title, the span, the highest and the lowest column. */
-export function columnsSentence(title: string, columns: { label: string; cents: number }[]): string {
+/** A chart of columns: its title, the span, the highest and the lowest column, in euros or as counts. */
+export function columnsSentence(title: string, columns: { label: string; cents: number }[], format: (value: number) => string = euros): string {
   const ends = extremes(columns);
   if (!ends) return `${title}: keine Werte.`;
   const span = columns.length > 1 ? `${columns[0]?.label} bis ${columns.at(-1)?.label}` : (columns[0]?.label ?? "");
-  return `${title}, ${span}: am höchsten ${ends.high.label} mit ${euros(ends.high.cents)}, am niedrigsten ${ends.low.label} mit ${euros(ends.low.cents)}.`;
+  return `${title}, ${span}: am höchsten ${ends.high.label} mit ${format(ends.high.cents)}, am niedrigsten ${ends.low.label} mit ${format(ends.low.cents)}.`;
 }
 
 /** A course: from the first to the last value, and its highest point. */

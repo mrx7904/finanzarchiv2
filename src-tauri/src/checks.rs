@@ -79,7 +79,7 @@ fn family(reader: &str) -> Option<&'static str> {
     FAMILIES.into_iter().find(|family| *family == name)
 }
 
-fn label(field: &str) -> &'static str {
+pub fn label(field: &str) -> &'static str {
     match field {
         "gross" => "Bruttobetrag",
         "net" => "Nettobetrag",

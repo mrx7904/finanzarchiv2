@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { RANGE, folderCounts, countsLine, dayOf, inPeriod, kindsOf, marked, periodOptions, sortRows, downloadsLine, filterRows, formatDay, mailParts, mailboxLine, orderCountsLine, orderState, ordersLine, kindLabel, rowDetail, rowMark, rowState, textStateLabel, filingLine, stateLabel } from "./describe";
+import { RANGE, folderCounts, countsLine, dayOf, inPeriod, kindsOf, marked, periodOptions, sortRows, downloadsLine, filterRows, formatDay, mailParts, mailboxLine, orderCountsLine, orderState, ordersLine, kindLabel, rowDetail, rowMark, rowState, textStateLabel, filingLine, stateLabel, documentColumns } from "./describe";
 
 describe("the list of documents", () => {
   it("names every kind in German", () => {
@@ -169,5 +169,16 @@ describe("finding and ordering documents (#62)", () => {
   it("marks the words of the search in the line, umlauts folded", () => {
     expect(marked("Bäckerei Müller", "muller")).toEqual([{ text: "Bäckerei ", hit: false }, { text: "Müller", hit: true }]);
     expect(marked("Pos. 1 Gitarrensaiten", "gitarre").filter((part) => part.hit).map((part) => part.text)).toEqual(["Gitarre"]);
+  });
+});
+
+describe("the table of Dokumente (#88)", () => {
+  it("shows a column only where the name keeps 280 px", () => {
+    expect(documentColumns(280)).toEqual([]);
+    expect(documentColumns(280 + 104 + 12)).toEqual(["state"]);
+    expect(documentColumns(280 + 104 + 12 - 1)).toEqual([]);
+    expect(documentColumns(600)).toEqual(["state", "day"]);
+    expect(documentColumns(900)).toEqual(["state", "day", "amount", "kind"]);
+    expect(documentColumns(1400)).toEqual(["state", "day", "amount", "kind", "sender", "paid"]);
   });
 });

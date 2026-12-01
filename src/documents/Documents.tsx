@@ -1,10 +1,11 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { type CSSProperties, type ReactNode, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { type DocumentDetail, type DocumentRow_Serialize as DocumentRow, type FieldChoice, type SearchHit, commands } from "../bindings";
 import type { ReviewAt } from "../review/Review";
 import { queuedLine } from "../intake/describe";
 import { useIntakeChanged } from "../intake/useIntakeChanged";
-import { BarActions, Button, columnStyle, Consequences, readFlag, useColumn, writeLayout, Dialog, EmptyState, Failure, Icon, List, ListRow, LoadingRows, Menu, SelectField, TextField, ValueRow, readChoice, useWindow, type ValueSource } from "../ui";
-import { ORDERS, ORDER_LABELS, RANGE, type Order, countsLine, filterRows, hasState, inPeriod, kindLabel, kindsOf, marked, periodOptions, rowDetail, rowMark, sortRows } from "./describe";
+import { BarActions, Button, Capsule, columnStyle, Consequences, euros, readFlag, useColumn, writeLayout, Dialog, EmptyState, Failure, Icon, List, ListRow, LoadingRows, Menu, SelectField, TextField, ValueRow, atLeast, cn, readChoice, useViewStep, useWindow, type Step, type ValueSource } from "../ui";
+import { DOCUMENT_COLUMNS, ORDERS, ORDER_LABELS, RANGE, type DocumentColumn, type Order, countsLine, dayOf, documentColumns, filterRows, formatDay, hasState, inPeriod, kindLabel, kindsOf, marked, periodOptions, rowDetail, rowMark, sortRows } from "./describe";
+import { MonthStrip, SenderBlock, TextBlock } from "./Beside";
 import { Filing } from "./Filing";
 import { isKey } from "../keys";
 import { keepPicked, pick as pickRows } from "./pick";
@@ -18,7 +19,11 @@ import { Together } from "../joined/Together";
 
 // "Dokumente" as designed (#46, knowledge/decision-views.md): the list with its search, kind and state at the left,
 // the page of the chosen document, and its values with where each stands, the booking that paid it, "Warum?" and
-// "Rückgängig". Three columns from 1300 px, below that the values stand under the page. The top bar holds
+// "Rückgängig". Three columns from 1300 px, below that the values stand under the page. In four steps (#88,
+// docs/entwurf-layout/Dok*.dc.html): from M on the list is a table whose columns follow its width, the values name
+// their reader and lead to their place on the page, and beside them stand what belongs together and the sender; from
+// L on the strip of the months above, the chain with each reason, the sender's invoices and the text of the page; at
+// XL two pages side by side and each part as a column of its own. The top bar holds
 // "Importieren" and "…"; the menu at the document holds "Umbenennen …", "Öffnen", "Datei im Ordner zeigen" and
 // "Löschen …". Strg and Umschalt with a click choose several rows, which the column of values then acts on (#72).
 
@@ -101,6 +106,24 @@ export function Documents({ focus = null, onChoose, onJump, onOpenBooking, onOrd
   /** Several rows chosen by Strg and Umschalt (#72); one row is the chosen one alone. */
   const [picked, setPicked] = useState<number[]>(focus !== null ? [focus] : []);
   const anchor = useRef<number | null>(focus);
+  /** The step of the view (#88), and the value whose place the page marks: chosen in the values or in the text. */
+  const step = useViewStep();
+  const wide = atLeast(step, "M");
+  const [mark, setMark] = useState<{ document: number; field: string; page: number; box: (number | null)[] | null } | null>(null);
+  /** Where each value of the chosen document stands, so a line of the text leads to its place too. */
+  const [places, setPlaces] = useState<Record<string, { page: number; box: (number | null)[] | null }>>({});
+  /** The width of the list, so the table shows the columns it holds (#88). */
+  const listBox = useRef<HTMLElement>(null);
+  const [listRoom, setListRoom] = useState(0);
+  useLayoutEffect(() => {
+    const element = listBox.current;
+    if (!element) return;
+    const measure = () => setListRoom(element.clientWidth);
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(element);
+    return () => observer.disconnect();
+  });
   /** The documents "Entf" asks to delete. */
   const [removing, setRemoving] = useState<number[] | null>(null);
   /** The row this view told the app it chose: coming back as `focus`, it leaves the choice of several alone. */
@@ -222,15 +245,29 @@ export function Documents({ focus = null, onChoose, onJump, onOpenBooking, onOrd
       {barActions}
       {large && selected && selected.fileType !== "mail" && <ReadLarge document={selected.id} name={selected.name} pages={selected.pages ?? 1} onClose={() => setLarge(false)} />}
       <div
-        style={columnStyle("--list", listWidth)}
-        className={`grid min-h-0 flex-1 grid-cols-[var(--list)_minmax(320px,1fr)] gap-4 px-6 pt-4 pb-6 min-[1300px]:grid-rows-1 ${valuesShown ? "grid-rows-[minmax(0,1fr)_auto] min-[1300px]:grid-cols-[var(--list)_minmax(320px,1fr)_minmax(280px,340px)]" : "grid-rows-1"}`}
+        data-steps
+        style={{ ...columnStyle("--list", listWidth), ...(wide ? LAYOUT[step] : {}) } as CSSProperties}
+        className={cn(
+          "grid min-h-0 flex-1 gap-4 px-6 pt-4 pb-6",
+          !wide && `grid-cols-[var(--list)_minmax(320px,1fr)] min-[1300px]:grid-rows-1 ${valuesShown ? "grid-rows-[minmax(320px,1fr)_minmax(0,45%)] min-[1300px]:grid-cols-[var(--list)_minmax(320px,1fr)_minmax(280px,340px)]" : "grid-rows-1"}`,
+        )}
       >
-        <section aria-label="Dokumente" className={`relative flex min-h-0 flex-col rounded-panel bg-surface shadow-panel min-[1300px]:row-span-1 ${valuesShown ? "row-span-2" : ""}`}>
-          {listDivider}
+        {step === "L" && (
+          <section data-block="strip" aria-label="Dokumente je Monat" style={{ gridArea: "strip" }} className="min-w-0 rounded-panel bg-surface px-4 pt-3 pb-2 shadow-panel">
+            <MonthStrip
+              chosen={selected ? dayOf(selected).slice(0, 7) : null}
+              onMonth={(month) => {
+                setPeriod(month);
+              }}
+            />
+          </section>
+        )}
+        <section ref={listBox} data-block="list" aria-label="Dokumente" style={wide ? { gridArea: "list" } : undefined} className={cn("relative flex min-h-0 flex-col rounded-panel bg-surface shadow-panel", !wide && `min-[1300px]:row-span-1 ${valuesShown ? "row-span-2" : ""}`)}>
+          {!wide && listDivider}
           <div className="flex flex-col gap-2 border-b border-line p-3">
             <TextField label="Suchen" value={search} onChange={setSearch} icon="search" clearable placeholder="Text, Absender, Nummer, Betrag" data-search />
             <Failure text={searchFailure} />
-            <div className="grid grid-cols-2 gap-2">
+            <div className={cn("grid gap-2", wide ? "grid-cols-4" : "grid-cols-2")}>
               <SelectField label="Art" value={kind} onChange={setKind} options={[{ value: "", label: "Jede Art" }, ...kindsOf(rows ?? []).map((value) => ({ value, label: kindLabel(value) }))]} />
               <SelectField
                 label="Zustand"
@@ -267,6 +304,9 @@ export function Documents({ focus = null, onChoose, onJump, onOpenBooking, onOrd
               states={state !== "hide"}
               hits={hits}
               search={search}
+              columns={wide ? documentColumns(listRoom - 24) : null}
+              order={order}
+              onOrder={setOrder}
               onChoose={choose}
               onLarge={() => setLarge(true)}
               onOpen={openFile}
@@ -275,22 +315,29 @@ export function Documents({ focus = null, onChoose, onJump, onOpenBooking, onOrd
           )}
         </section>
 
-        <section
-          aria-label="Seite"
-          className="flex min-h-[320px] flex-col items-center justify-center overflow-hidden rounded-panel bg-surface p-4 shadow-panel"
-        >
+        <section data-block="page" aria-label="Seite" style={wide ? { gridArea: "page" } : undefined} className="flex min-h-[320px] flex-col items-center justify-center overflow-hidden rounded-panel bg-surface p-4 shadow-panel">
           {selected ? (
             selected.fileType === "mail" ? (
               <MailText key={selected.id} document={selected.id} />
+            ) : step === "XL" && (selected.pages ?? 1) > 1 ? (
+              <TwoPages key={selected.id} document={selected.id} name={selected.name} pages={selected.pages ?? 1} mark={mark?.document === selected.id ? mark : null} onLarge={() => setLarge(true)} />
             ) : (
-              <PageView key={selected.id} document={selected.id} name={selected.name} pages={selected.pages ?? 1} page={hits?.get(selected.id)?.page ?? 1} onLarge={() => setLarge(true)} />
+              <PageView
+                key={`${selected.id}-${mark?.document === selected.id ? mark.page : 0}`}
+                document={selected.id}
+                name={selected.name}
+                pages={selected.pages ?? 1}
+                page={mark?.document === selected.id ? mark.page : (hits?.get(selected.id)?.page ?? 1)}
+                onLarge={() => setLarge(true)}
+                overlay={(page) => markOn(mark, selected.id, page)}
+              />
             )
           ) : (
             <p className="self-center text-fg-muted">Kein Dokument gewählt</p>
           )}
         </section>
 
-        <section aria-label="Angaben" className={`${valuesShown ? "flex" : "hidden"} min-h-0 flex-col overflow-y-auto rounded-panel bg-surface shadow-panel min-[1300px]:col-start-3 min-[1300px]:row-start-1`}>
+        <section data-block="values" aria-label="Angaben" style={wide ? { gridArea: "values" } : undefined} className={cn(valuesShown || wide ? "flex" : "hidden", "min-h-0 flex-col overflow-y-auto rounded-panel bg-surface shadow-panel", !wide && "min-[1300px]:col-start-3 min-[1300px]:row-start-1")}>
           {picked.length > 1 ? (
             <SeveralPanel
               documents={picked}
@@ -301,20 +348,53 @@ export function Documents({ focus = null, onChoose, onJump, onOpenBooking, onOrd
               }}
             />
           ) : selected && (
-            <Values
-              key={`${selected.id}-${selected.state}`}
-              row={selected}
-              onChanged={() => void reload()}
-              onDeleted={() => {
-                setChosen(null);
-                void reload();
-              }}
-              onJump={(document) => (onJump ? onJump(document) : setChosen(document))}
-              onOpenBooking={onOpenBooking}
-              onQuestion={onQuestion}
-            />
+            <>
+              <Values
+                key={`${selected.id}-${selected.state}`}
+                row={selected}
+                step={step}
+                onMark={(value) => setMark({ document: selected.id, ...value })}
+                onPlaces={setPlaces}
+                onChanged={() => void reload()}
+                onDeleted={() => {
+                  setChosen(null);
+                  void reload();
+                }}
+                onJump={(document) => (onJump ? onJump(document) : setChosen(document))}
+                onOpenBooking={onOpenBooking}
+                onQuestion={onQuestion}
+              />
+              {!wide && (
+                <div className="px-4 pb-4">
+                  <SenderBlock document={selected.id} step={step} onOpen={(document) => (onJump ? onJump(document) : setChosen(document))} />
+                </div>
+              )}
+            </>
           )}
         </section>
+
+        {wide && selected && picked.length <= 1 && (
+          <>
+            <Beside name="together" title="Gehört zusammen" area="together">
+              <Together of={{ document: selected.id }} shape={atLeast(step, "L") ? "chain" : "list"} onChanged={() => void reload()} />
+            </Beside>
+            <Beside name="sender" title={selected.kind === "statement" ? "Konto" : "Vom selben Absender"} area="sender">
+              <SenderBlock document={selected.id} step={step} onOpen={(document) => (onJump ? onJump(document) : setChosen(document))} />
+            </Beside>
+            {atLeast(step, "L") && selected.fileType !== "mail" && (
+              <Beside name="text" title={`Text der Seite ${mark?.document === selected.id ? mark.page : 1}`} area="text">
+                <TextBlock
+                  document={selected.id}
+                  page={mark?.document === selected.id ? mark.page : 1}
+                  onValue={(field) => {
+                    const place = places[field];
+                    if (place) setMark({ document: selected.id, field, ...place });
+                  }}
+                />
+              </Beside>
+            )}
+          </>
+        )}
       </div>
       <DeleteSeveral
         open={removing !== null}
@@ -329,6 +409,63 @@ export function Documents({ focus = null, onChoose, onJump, onOpenBooking, onOrd
   );
 }
 
+/** The places of the blocks from M on (#88), as the drafts Dok1440, Dok4K and Dok5K set them. */
+const LAYOUT: Record<Step, CSSProperties> = {
+  S: {},
+  M: { gridTemplateColumns: "minmax(0,560px) minmax(0,1fr) minmax(400px,460px) minmax(320px,420px)", gridTemplateRows: "minmax(0,1fr) minmax(0,1fr)", gridTemplateAreas: '"list page values together" "list page values sender"' },
+  L: { gridTemplateColumns: "minmax(0,760px) minmax(0,1fr) minmax(420px,480px) minmax(360px,520px)", gridTemplateRows: "auto repeat(3, minmax(0,1fr))", gridTemplateAreas: '"strip strip strip strip" "list page values together" "list page values sender" "list page values text"' },
+  XL: { gridTemplateColumns: "minmax(0,640px) minmax(0,1fr) minmax(420px,460px) minmax(320px,420px) minmax(320px,440px)", gridTemplateRows: "minmax(0,1fr) minmax(0,1fr)", gridTemplateAreas: '"list page values text sender" "list page together text sender"' },
+};
+
+/** A block beside the document from M on: its title and what it shows, scrolling by itself. */
+function Beside({ name, title, area, children }: { name: string; title: string; area: string; children: ReactNode }) {
+  return (
+    <section data-block={name} aria-label={title} style={{ gridArea: area }} className="flex min-h-0 min-w-0 flex-col gap-2 overflow-y-auto rounded-panel bg-surface p-4 shadow-panel">
+      <h2 className="text-heading font-semibold">{title}</h2>
+      {children}
+    </section>
+  );
+}
+
+/** The marked place of a value on its page, drawn as "Prüfen" draws it (#57). */
+function markOn(mark: { document: number; page: number; box: (number | null)[] | null } | null, document: number, page: number) {
+  if (!mark || mark.document !== document || mark.page !== page || !mark.box) return null;
+  const share = (at: number) => `${(mark.box?.[at] ?? 0) * 100}%`;
+  return <span aria-hidden data-mark className="absolute rounded-[2px] bg-warn/20 shadow-[0_0_0_2px_var(--warn)]" style={{ left: share(0), top: share(1), width: share(2), height: share(3) }} />;
+}
+
+/** Two pages side by side at the whole height (XL), turned two at a time; "Groß lesen" reads one large. */
+function TwoPages({ document, name, pages, mark, onLarge }: { document: number; name: string; pages: number; mark: { document: number; page: number; box: (number | null)[] | null } | null; onLarge: () => void }) {
+  const [first, setFirst] = useState(() => (mark ? mark.page - ((mark.page - 1) % 2) : 1));
+  useEffect(() => {
+    if (mark) setFirst(mark.page - ((mark.page - 1) % 2));
+  }, [mark]);
+  const shown = [first, first + 1].filter((page) => page <= pages);
+  return (
+    <div className="flex min-h-0 w-full flex-1 flex-col items-center gap-2">
+      <div className="grid min-h-0 w-full flex-1 grid-cols-2 gap-4">
+        {shown.map((page) => (
+          <PageImage key={page} document={document} page={page} label={`Seite ${page} von ${name}`} fit overlay={markOn(mark, document, page)} />
+        ))}
+      </div>
+      <div className="flex items-center gap-2 text-small">
+        <Button size="small" kind="plain" disabled={first <= 1} onClick={() => setFirst(Math.max(1, first - 2))}>
+          ‹ Zurück
+        </Button>
+        <span className="text-fg-muted tabular-nums">
+          {shown.join(" und ")} von {pages}
+        </span>
+        <Button size="small" kind="plain" disabled={first + 2 > pages} onClick={() => setFirst(first + 2)}>
+          Weiter ›
+        </Button>
+        <Button size="small" kind="plain" onClick={onLarge}>
+          Groß lesen
+        </Button>
+      </div>
+    </div>
+  );
+}
+
 /**
  * The rows of Dokumente, drawn only where they are in view (#60): 5,000 documents open and scroll like fifty. A row
  * chosen from outside, such as by a jump, is scrolled into view.
@@ -340,13 +477,18 @@ type RowsProps = {
   states: boolean;
   hits: Map<number, SearchHit> | null;
   search: string;
+  /** From M on the list is a table with these columns (#88), null for the rows of S. */
+  columns?: DocumentColumn[] | null;
+  /** The order the head of a column sets, where the column has one. */
+  order?: Order;
+  onOrder?: (order: Order) => void;
   onChoose: (document: number, mods: { toggle: boolean; range: boolean }) => void;
   onLarge: () => void;
   onOpen: (document: number) => void;
   onRemove: (document: number) => void;
 };
 
-function DocumentRows({ rows, chosen, picked, states, hits, search, onChoose, onLarge, onOpen, onRemove }: RowsProps) {
+function DocumentRows({ rows, chosen, picked, states, hits, search, columns = null, order, onOrder, onChoose, onLarge, onOpen, onRemove }: RowsProps) {
   const view = useRef<HTMLDivElement>(null);
   /** The modifiers of the click that chooses a row; a choice by the keys has none. */
   const mods = useRef({ toggle: false, range: false });
@@ -373,8 +515,17 @@ function DocumentRows({ rows, chosen, picked, states, hits, search, onChoose, on
     const focus = () => view.current?.querySelector<HTMLElement>('[aria-selected="true"]')?.focus();
     requestAnimationFrame(() => requestAnimationFrame(focus));
   };
+  const template = columns ? { gridTemplateColumns: `minmax(0,1fr) ${columns.map((key) => `${DOCUMENT_COLUMNS.find((one) => one.key === key)?.width ?? 96}px`).join(" ")}` } : undefined;
   return (
     <div ref={view} className="min-h-0 flex-1 overflow-y-auto" onKeyDownCapture={onKeyDownCapture}>
+      {columns && (
+        <div className="sticky top-0 z-10 grid gap-3 bg-surface/95 px-3.5 pt-2 pb-1 text-small text-fg-muted backdrop-blur-sm" style={template}>
+          <HeadCell label="Name" order="name" current={order} onOrder={onOrder} />
+          {columns.map((key) => (
+            <HeadCell key={key} label={DOCUMENT_COLUMNS.find((one) => one.key === key)?.label ?? key} order={key === "day" ? "day" : key === "amount" ? "amount" : undefined} current={order} onOrder={onOrder} right={key === "amount" || key === "paid"} />
+          ))}
+        </div>
+      )}
       <List label="Dokumente">
         {at.above > 0 && <div aria-hidden style={{ height: at.above }} />}
         {rows.slice(at.start, at.end).map((row) => (
@@ -394,6 +545,9 @@ function DocumentRows({ rows, chosen, picked, states, hits, search, onChoose, on
               event.preventDefault();
             }}
           >
+            {columns ? (
+              <TableRow row={row} columns={columns} template={template} states={states} selected={chosen === row.id || picked.includes(row.id)} onSelect={() => chooseRow(row.id)} />
+            ) : (
             <ListRow
               title={row.name}
               detail={(() => {
@@ -412,6 +566,7 @@ function DocumentRows({ rows, chosen, picked, states, hits, search, onChoose, on
               selected={chosen === row.id || picked.includes(row.id)}
               onSelect={() => chooseRow(row.id)}
             />
+            )}
           </div>
         ))}
         {at.below > 0 && <div aria-hidden style={{ height: at.below }} />}
@@ -420,8 +575,59 @@ function DocumentRows({ rows, chosen, picked, states, hits, search, onChoose, on
   );
 }
 
+/** The head of a column of the table: a button where the column has an order (#62), else its name. */
+function HeadCell({ label, order, current, onOrder, right = false }: { label: string; order?: Order; current?: Order; onOrder?: (order: Order) => void; right?: boolean }) {
+  if (!order || !onOrder) return <span className={cn("truncate", right && "text-right")}>{label}</span>;
+  return (
+    <button type="button" aria-pressed={current === order} onClick={() => onOrder(order)} className={cn("truncate rounded-[4px] text-left hover:text-fg", right && "text-right", current === order && "font-medium text-fg")}>
+      {label}
+    </button>
+  );
+}
+
+/** A row of the table of Dokumente (#88): the name and the columns that fit, one line of 44 px. */
+function TableRow({ row, columns, template, states, selected, onSelect }: { row: DocumentRow; columns: DocumentColumn[]; template?: CSSProperties; states: boolean; selected: boolean; onSelect: () => void }) {
+  const cell = (key: DocumentColumn) => {
+    if (key === "state") return states ? <Capsule tone={rowMark(row).tone}>{rowMark(row).label}</Capsule> : <span />;
+    if (key === "day") return <span className="tabular-nums text-fg-muted">{formatDay(dayOf(row))}</span>;
+    if (key === "amount") return <span className="text-right font-medium tabular-nums">{row.cents === null ? "" : euros(row.cents)}</span>;
+    if (key === "kind") return <span className="truncate text-fg-muted">{kindLabel(row.kind)}</span>;
+    if (key === "sender") return <span className="truncate text-fg-muted">{row.sender ?? ""}</span>;
+    return <span className="text-right tabular-nums text-fg-muted">{row.payment === "paid" && row.paymentDay ? formatDay(row.paymentDay) : ""}</span>;
+  };
+  return (
+    <div
+      role="option"
+      aria-selected={selected}
+      tabIndex={selected ? 0 : -1}
+      onClick={onSelect}
+      onKeyDown={(event) => {
+        if (event.target !== event.currentTarget) return;
+        if (event.key === "Enter" || event.key === " ") {
+          event.preventDefault();
+          onSelect();
+        }
+      }}
+      className={cn("grid h-11 cursor-default items-center gap-3 rounded-row px-2.5 text-body outline-offset-[-2px] transition-quick select-none", selected ? "bg-selected" : "hover:bg-hover")}
+      style={template}
+    >
+      <span className="truncate font-medium">{row.name}</span>
+      {columns.map((key) => (
+        <span key={key} className="flex min-w-0 flex-col">
+          {cell(key)}
+        </span>
+      ))}
+    </div>
+  );
+}
+
 type ValuesProps = {
   row: DocumentRow;
+  step: Step;
+  /** A value chosen: its page turns and its place is marked (#88). */
+  onMark: (value: { field: string; page: number; box: (number | null)[] | null }) => void;
+  /** Where each value stands, once the values are loaded. */
+  onPlaces: (places: Record<string, { page: number; box: (number | null)[] | null }>) => void;
   onChanged: () => void;
   onDeleted: () => void;
   onJump: (document: number) => void;
@@ -431,7 +637,7 @@ type ValuesProps = {
 
 const KINDS = ["invoice", "receipt", "payslip", "statement", "other"];
 
-function Values({ row, onChanged, onDeleted, onJump, onOpenBooking, onQuestion }: ValuesProps) {
+function Values({ row, step, onMark, onPlaces, onChanged, onDeleted, onJump, onOpenBooking, onQuestion }: ValuesProps) {
   const [detail, setDetail] = useState<DocumentDetail | null>(null);
   const [renaming, setRenaming] = useState(false);
   const [deleting, setDeleting] = useState(false);
@@ -510,8 +716,10 @@ function Values({ row, onChanged, onDeleted, onJump, onOpenBooking, onQuestion }
     setFailure(null);
     void commands.documentDetail(row.id).then((result) => {
       if (!current) return;
-      if (result.status === "ok") setDetail(result.data);
-      else setFailure(result.error.message);
+      if (result.status === "ok") {
+        setDetail(result.data);
+        onPlaces(Object.fromEntries(result.data.values.flatMap((value) => (value.page ? [[value.field, { page: value.page, box: value.mark ?? null }]] : []))));
+      } else setFailure(result.error.message);
     });
     return () => {
       current = false;
@@ -563,6 +771,8 @@ function Values({ row, onChanged, onDeleted, onJump, onOpenBooking, onQuestion }
                 value={value.value}
                 source={value.source as ValueSource}
                 amount={value.amount}
+                by={atLeast(step, "M") ? `${value.reader}${atLeast(step, "L") && value.page ? `, S. ${value.page}` : ""}` : undefined}
+                onSelect={value.page ? () => onMark({ field: value.field, page: value.page ?? 1, box: value.mark ?? null }) : undefined}
                 actions={
                   <>
                     {value.source === "owner" && (
@@ -635,7 +845,7 @@ function Values({ row, onChanged, onDeleted, onJump, onOpenBooking, onQuestion }
         </button>
       )}
 
-      <Together of={{ document: row.id }} onChanged={onChanged} />
+      {!atLeast(step, "M") && <Together of={{ document: row.id }} onChanged={onChanged} />}
 
       <Filing document={row.id} onChanged={onChanged} onQuestion={onQuestion ? () => void toQuestion() : undefined} />
       <Dialog

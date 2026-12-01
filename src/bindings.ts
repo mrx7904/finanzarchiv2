@@ -137,7 +137,13 @@ export const commands = {
 	/**  "Im Ordner zeigen" of the last export. */
 	revealExport: (options?: InvokeOptions) => typedError<null, CommandError>(__TAURI_INVOKE("reveal_export", undefined, options)),
 	/**  The read values of a document and the bookings that paid it. */
-	documentDetail: (document: number, options?: InvokeOptions) => typedError<DocumentDetail, CommandError>(__TAURI_INVOKE("document_detail", { document }, options)),
+	documentDetail: (document: number, options?: InvokeOptions) => typedError<DocumentDetail_Serialize, CommandError>(__TAURI_INVOKE("document_detail", { document }, options)),
+	/**  The documents that came in per month by kind, for the strip of Dokumente at L (#88). */
+	documentsByMonth: (options?: InvokeOptions) => typedError<MonthIn[], CommandError>(__TAURI_INVOKE("documents_by_month", undefined, options)),
+	/**  The sender of a document and its documents (#88). */
+	senderDocuments: (document: number, options?: InvokeOptions) => typedError<SenderRow_Serialize, CommandError>(__TAURI_INVOKE("sender_documents", { document }, options)),
+	/**  The text of a page with the lines that carry a value (#88). */
+	pageText: (document: number, page: number, options?: InvokeOptions) => typedError<TextLine_Serialize[], CommandError>(__TAURI_INVOKE("page_text", { document, page }, options)),
 	/**
 	 *  "Löschen …": the document and every row about it go, a statement with its bookings. The file
 	 *  goes to the Papierkorb of the archive.
@@ -161,9 +167,9 @@ export const commands = {
 	 *  "Ändern" of a value (#61): the owner's value, parsed as in "Prüfen"; the document is checked again. Returns the
 	 *  values as they stand now.
 	 */
-	correctValue: (document: number, field: string, text: string, options?: InvokeOptions) => typedError<DocumentDetail, CommandError>(__TAURI_INVOKE("correct_value", { document, field, text }, options)),
+	correctValue: (document: number, field: string, text: string, options?: InvokeOptions) => typedError<DocumentDetail_Serialize, CommandError>(__TAURI_INVOKE("correct_value", { document, field, text }, options)),
 	/**  "Rückgängig" of a correction: the read value counts again. */
-	undoCorrection: (document: number, field: string, options?: InvokeOptions) => typedError<DocumentDetail, CommandError>(__TAURI_INVOKE("undo_correction", { document, field }, options)),
+	undoCorrection: (document: number, field: string, options?: InvokeOptions) => typedError<DocumentDetail_Serialize, CommandError>(__TAURI_INVOKE("undo_correction", { document, field }, options)),
 	/**  "Art ändern …": the document becomes the kind and is read and checked again. */
 	changeKind: (document: number, kind: string, options?: InvokeOptions) => typedError<null, CommandError>(__TAURI_INVOKE("change_kind", { document, kind }, options)),
 	/**  The fields of the document's kind that the window can show, for "Wert hinzufügen". */
@@ -834,8 +840,15 @@ export type DocumentChecks_Serialize = {
 	checks: CheckRow_Serialize[],
 };
 
-export type DocumentDetail = {
-	values: DocumentValue[],
+export type DocumentDetail = DocumentDetail_Serialize | DocumentDetail_Deserialize;
+
+export type DocumentDetail_Deserialize = {
+	values: DocumentValue_Deserialize[],
+	paidBy: PaidBy[],
+};
+
+export type DocumentDetail_Serialize = {
+	values: DocumentValue_Serialize[],
 	paidBy: PaidBy[],
 };
 
@@ -908,13 +921,42 @@ export type DocumentRow_Serialize = {
 };
 
 /**  A read value: its name, the value as the window shows it, and where it stands. */
-export type DocumentValue = {
+export type DocumentValue = DocumentValue_Serialize | DocumentValue_Deserialize;
+
+/**  A read value: its name, the value as the window shows it, and where it stands. */
+export type DocumentValue_Deserialize = {
 	field: string,
 	name: string,
 	value: string,
 	amount: boolean,
 	/**  "read", "checked", "sender" or "owner". */
 	source: string,
+	/**  Who read the value that counts, in German ("Code", "Modell", "E-Rechnung", "Bild", "Du") (#88). */
+	reader: string,
+	/**
+	 *  The page the value stands on and its place there as fractions of the page (left, top, width, height), when the
+	 *  archive stored one (FA-15).
+	 */
+	page?: number | null,
+	mark?: (number | null)[] | null,
+};
+
+/**  A read value: its name, the value as the window shows it, and where it stands. */
+export type DocumentValue_Serialize = {
+	field: string,
+	name: string,
+	value: string,
+	amount: boolean,
+	/**  "read", "checked", "sender" or "owner". */
+	source: string,
+	/**  Who read the value that counts, in German ("Code", "Modell", "E-Rechnung", "Bild", "Du") (#88). */
+	reader: string,
+	/**
+	 *  The page the value stands on and its place there as fractions of the page (left, top, width, height), when the
+	 *  archive stored one (FA-15).
+	 */
+	page: number | null,
+	mark: (number | null)[] | null,
 };
 
 /**  The downloads as "Ordner" shows them: switched on or not, and what they gave. */
@@ -1231,6 +1273,11 @@ export type JoinedRow_Serialize = {
 	lines: JoinedLine_Serialize[],
 };
 
+export type KindCount = {
+	kind: string,
+	count: number,
+};
+
 /**  A file a watched folder holds that made no job, with its reason (#78). */
 export type LeftOutRow = {
 	name: string,
@@ -1365,6 +1412,14 @@ export type MonthColumn_Serialize = {
 	leftText: string,
 	shares: MonthShare_Serialize[],
 	rows: BookingRow_Serialize[],
+};
+
+/**  One month of the strip: how many documents it holds, by kind. */
+export type MonthIn = {
+	/**  `YYYY-MM`. */
+	month: string,
+	/**  Kind and count, in the order of the kinds of the archive. */
+	kinds: KindCount[],
 };
 
 /**  The spending of one category in a month, the one without a category with `id` null. */
@@ -1788,6 +1843,67 @@ export type SearchHit_Serialize = {
 	line: string | null,
 };
 
+/**  A document of the same sender. */
+export type SenderDocument = SenderDocument_Serialize | SenderDocument_Deserialize;
+
+/**  A document of the same sender. */
+export type SenderDocument_Deserialize = {
+	id: number,
+	name: string,
+	kind: string,
+	/**  ISO day of the document, else the day it came in. */
+	day: string,
+	number?: string | null,
+	/**  The gross amount the archive chose, as whole cents and as text. */
+	cents?: number | null,
+	amount?: string | null,
+	/**  ISO day of the booking that paid it. */
+	paid?: string | null,
+};
+
+/**  A document of the same sender. */
+export type SenderDocument_Serialize = {
+	id: number,
+	name: string,
+	kind: string,
+	/**  ISO day of the document, else the day it came in. */
+	day: string,
+	number: string | null,
+	/**  The gross amount the archive chose, as whole cents and as text. */
+	cents: number | null,
+	amount: string | null,
+	/**  ISO day of the booking that paid it. */
+	paid: string | null,
+};
+
+/**
+ *  The sender of a document and its documents, the newest first, the document itself among them; a statement names
+ *  its account instead.
+ */
+export type SenderRow = SenderRow_Serialize | SenderRow_Deserialize;
+
+/**
+ *  The sender of a document and its documents, the newest first, the document itself among them; a statement names
+ *  its account instead.
+ */
+export type SenderRow_Deserialize = {
+	party?: number | null,
+	name?: string | null,
+	documents: SenderDocument_Deserialize[],
+	statement?: StatementOf | null,
+};
+
+/**
+ *  The sender of a document and its documents, the newest first, the document itself among them; a statement names
+ *  its account instead.
+ */
+export type SenderRow_Serialize = {
+	party: number | null,
+	name: string | null,
+	documents: SenderDocument_Serialize[],
+	statement: StatementOf | null,
+};
+
 export type SnapshotInfo = {
 	name: string,
 	/**  UTC, ISO 8601. */
@@ -1808,6 +1924,19 @@ export type SpellingRow = {
 	spelling: string,
 	bookings: number,
 	documents: number,
+};
+
+/**  A statement in place of a sender: its account, its period and its balance against what its bookings sum. */
+export type StatementOf = {
+	account: number,
+	accountName: string,
+	/**  ISO days. */
+	from: string,
+	to: string,
+	opening: string,
+	closing: string,
+	/**  Whether the opening and the bookings give the closing the bank printed. */
+	matches: boolean,
 };
 
 /**  The statement a booking was read from. */
@@ -1976,6 +2105,27 @@ export type TaxYearRow_Serialize = {
 	erstausbildung: TaxAmount,
 	haushaltReduction: TaxAmount | null,
 	handwerkerReduction: TaxAmount | null,
+};
+
+/**  A line of the text of a page, with the value it carries. */
+export type TextLine = TextLine_Serialize | TextLine_Deserialize;
+
+/**  A line of the text of a page, with the value it carries. */
+export type TextLine_Deserialize = {
+	line: number,
+	text: string,
+	/**  The German name of the field whose value the archive read on this line, such as "Bruttobetrag", and its key. */
+	value?: string | null,
+	field?: string | null,
+};
+
+/**  A line of the text of a page, with the value it carries. */
+export type TextLine_Serialize = {
+	line: number,
+	text: string,
+	/**  The German name of the field whose value the archive read on this line, such as "Bruttobetrag", and its key. */
+	value: string | null,
+	field: string | null,
 };
 
 /**  What lies in the Papierkorb beside the archive (#67). */

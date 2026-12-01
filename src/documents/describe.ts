@@ -249,3 +249,28 @@ export function marked(line: string, search: string): { text: string; hit: boole
   }
   return parts;
 }
+
+/** The columns of the table of Dokumente from M on (#88), in the order they appear as the list grows. */
+export const DOCUMENT_COLUMNS = [
+  { key: "state", label: "Zustand", width: 104 },
+  { key: "day", label: "Datum", width: 92 },
+  { key: "amount", label: "Betrag", width: 112 },
+  { key: "kind", label: "Art", width: 120 },
+  { key: "sender", label: "Absender", width: 180 },
+  { key: "paid", label: "Bezahlt", width: 96 },
+] as const;
+export type DocumentColumn = (typeof DOCUMENT_COLUMNS)[number]["key"];
+/** The name keeps at least this much, a column more appears only beside it. */
+export const NAME_LEAST = 280;
+
+/** The columns that fit a list of this width, each with its gap, the name keeping 280 px. */
+export function documentColumns(width: number, gap = 12): DocumentColumn[] {
+  const shown: DocumentColumn[] = [];
+  let left = width - NAME_LEAST;
+  for (const column of DOCUMENT_COLUMNS) {
+    if (left < column.width + gap) break;
+    left -= column.width + gap;
+    shown.push(column.key);
+  }
+  return shown;
+}

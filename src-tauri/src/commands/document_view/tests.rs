@@ -90,6 +90,50 @@ fn a_value_says_where_it_stands_and_the_booking_that_paid_it_stands_beside() {
     assert_eq!(found.paid_by.len(), 1);
     assert_eq!(found.paid_by[0].amount, "119,00 €");
     assert_eq!(found.paid_by[0].day, "2026-03-05");
+    // Each value names its reader and its page (#88); a value the owner typed stands on no page.
+    let readers: Vec<(&str, &str, Option<u32>)> = found
+        .values
+        .iter()
+        .map(|v| (v.name.as_str(), v.reader.as_str(), v.page))
+        .collect();
+    assert_eq!(
+        readers,
+        vec![
+            ("Absender", "Du", None),
+            ("Datum", "Code", Some(1)),
+            ("Netto", "E-Rechnung", Some(1)),
+            ("Brutto", "Code", Some(1))
+        ]
+    );
+    assert!(
+        found.values.iter().all(|v| v.mark.is_none()),
+        "no box was stored"
+    );
+}
+
+#[test]
+fn a_value_with_its_box_marks_its_place_as_fractions_of_the_page() {
+    let dir = tempfile::tempdir().unwrap();
+    let ready = ready(dir.path());
+    let conn = ready.connection();
+    let document = invoice(conn, 2, &[]);
+    conn.execute(
+        "INSERT INTO pages (document_id, number, width, height) VALUES (?1, 2, 600.0, 800.0)",
+        [document],
+    )
+    .unwrap();
+    conn.execute(
+        "INSERT INTO field_values (document_id, field, printed, value, reader, page, left, bottom, right, top, read_at) VALUES (?1, 'gross', '85,00', '8500', 'code:5', 2, 60.0, 600.0, 180.0, 620.0, 'x')",
+        [document],
+    )
+    .unwrap();
+    let found = detail(conn, document).unwrap();
+    let gross = found.values.iter().find(|v| v.field == "gross").unwrap();
+    assert_eq!(gross.page, Some(2));
+    assert_eq!(
+        gross.mark.as_deref(),
+        Some([0.1, 0.225, 0.2, 0.025].as_slice())
+    );
 }
 
 #[test]

@@ -45,6 +45,13 @@ const AMOUNT_CHARTS = ["stacked", "paired", "line", "grid", "bridge", "days"];
 const CHART_COLORS = ["--cat-1", "--cat-2", "--cat-3", "--cat-4", "--cat-5", "--cat-6", "--ok", "--warn", "--danger", "--surface", "--line", "--line-strong", "--hover", "--selected"];
 /** The blocks a view built in steps shows at the reference size of each step, as its issue's table says (#86 on). */
 const BLOCKS = {
+  // An invoice of one page that was paid (#88): a document of two pages and a waiting one are opened beside it.
+  "view=documents&focus=1": {
+    S: ["list", "page", "values"],
+    M: ["list", "page", "values", "together", "sender"],
+    L: ["strip", "list", "page", "values", "together", "sender", "text"],
+    XL: ["list", "page", "values", "together", "sender", "text"],
+  },
   "view=evaluations": {
     S: ["figures", "months", "wofuer", "balance", "recurring", "notable"],
     M: ["figures", "months", "wofuer", "balance", "salary", "recurring", "notable"],
@@ -61,6 +68,9 @@ const THEMES = ["light", "dark"];
 const VIEWS = [
   "view=documents",
   "view=documents&drop",
+  "view=documents&focus=1",
+  "view=documents&focus=3",
+  "view=documents&focus=2",
   "view=documents&orders",
   "view=review",
   "view=accounts",
@@ -427,6 +437,20 @@ async function main() {
       if (typeof frame !== "number" || frame < 0 || frame > FLUID.frameMs) found.push(`documents ${FLUID.rows} rows: a frame of ${frame} ms while scrolling, at most ${FLUID.frameMs}`);
       return found;
     };
+    /** The probe of #88: at XL a statement of three pages shows two side by side, each asked once, beside one call per small image of the list. */
+    const twoPages = async () => {
+      await open("mock&view=documents&focus=3", [5120, 1440], "light", 600);
+      // The calls are counted from the load of the page on, the reload of `open` gives a fresh count.
+      await sleep(2500);
+      const calls = await evaluate("window.__calls.page_image ?? 0");
+      const thumbs = await evaluate(`document.querySelectorAll("[data-content] [role=listbox][aria-label=Dokumente] [role=option]").length`);
+      const pages = await evaluate(`document.querySelectorAll('[data-block="page"] img').length`);
+      console.log(`two pages: ${pages} pages shown, ${calls} call(s) of page_image after opening, at most ${2 + thumbs}`);
+      const found = [];
+      if (pages !== 2) found.push(`documents XL: ${pages} pages side by side, 2 expected`);
+      if (calls > 2 + thumbs) found.push(`documents XL: ${calls} calls of page_image, at most ${2 + thumbs}`);
+      return found;
+    };
     /** The probe of #87: a month of 400 bookings scrolls in its column without a frame over 50 ms. */
     const busyMonth = async () => {
       await open("mock&busy&view=accounts&bookings=all", [2560, 1440], "light", 1500);
@@ -480,7 +504,8 @@ async function main() {
         for (const width of [...widths, ...[...widths].reverse()]) {
           await page.send("Emulation.setDeviceMetricsOverride", { width, height: DRAG.height, deviceScaleFactor: 1, mobile: false });
           await evaluate("new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)))");
-          if (plant && width === DRAG.to) await evaluate(`document.querySelectorAll("[data-content] [aria-selected=true], [data-content] [aria-pressed=true], [data-content] [aria-checked=true]").forEach((e) => e.removeAttribute(e.hasAttribute("aria-selected") ? "aria-selected" : e.hasAttribute("aria-pressed") ? "aria-pressed" : "aria-checked"))`);
+          // The plant loses the choice as a fault would: another row is chosen at the widest width.
+          if (plant && width === DRAG.to) await evaluate(`[...document.querySelectorAll("[data-content] [role=listbox][aria-label] [role=option]")].find((e) => !e.closest("[popover]") && e.getAttribute("aria-selected") !== "true")?.click()`);
           const out = await evaluate(SIDEWAYS);
           if (out && !wide) wide = `${view} dragged to ${width} px: runs out sideways to ${out} px`;
         }
@@ -520,6 +545,7 @@ async function main() {
       findings.push(...(await fluid()));
       findings.push(...(await endless()));
       findings.push(...(await busyMonth()));
+      findings.push(...(await twoPages()));
       if (process.argv.includes("--still")) {
         // Only the probe of #55, for measuring.
       } else {
