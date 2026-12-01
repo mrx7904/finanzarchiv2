@@ -64,7 +64,7 @@ What the core gave, verified first: each statement with its period, opening and 
 - The window: `src/money/Accounts.tsx` by step, `src/money/konten.ts` with its tests (the months at and below 14 px a field, the rows of the table between 30 and 90 px). Seen in Chromium at 1280 × 832, 2560 × 1440, 3840 × 2160 and 5120 × 1440 with four invented accounts: the fields, the yellow and the outlined months, the table filling its column.
 - `npm run check:views` compares blocks and months at the reference sizes, fails on a column more than 24 px short of the bottom and on a second line at S (two new plants).
 
-In part, named here: a field leads to its statement in Dokumente and a statement that differs to "Prüfen", but "Auszug hinzufügen" opens the import without setting the account and the month (the import has no such place yet), a row of the table opens the statement and not its bookings in "Umsätze", and a pair of moves opens all bookings, not its own. The fields are reached by Tab one by one rather than moved through by the arrows. Open: the measurement on a copy of the owner's archive, "Seen by the owner".
+In part, named here: a field leads to its statement in Dokumente and a statement that differs to "Prüfen"; since 2026-12-01 a row of the table opens the bookings of its statement in "Umsätze" (the account and the period of the statement) and a pair of moves exactly its own bookings (`Pair::bookings`, held by `account_months::tests`). "Auszug hinzufügen" still opens the import without setting the account and the month, since the import has no such place yet. The fields are reached by Tab one by one rather than moved through by the arrows. Open: the measurement on a copy of the owner's archive, "Seen by the owner".
 
 ## Out of scope
 

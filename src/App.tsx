@@ -364,6 +364,7 @@ export function App() {
                 onOpen={(account) =>
                   dispatch({ type: "set", spot: { view: "accounts", place: { bookingsOf: account ? { id: account.id, name: account.name } : null, text: "" } } })
                 }
+                onBookings={(account, filter) => dispatch({ type: "jump", to: { view: "accounts", place: { bookingsOf: account, text: "", filter } } })}
               />
             ) : (
               <Bookings

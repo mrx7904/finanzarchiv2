@@ -50,6 +50,8 @@ export function Taxes({ onOpenDocument, onOpenBooking }: { onOpenDocument: (docu
   const [changing, setChanging] = useState<TaxEntryRow | null>(null);
   const [assigning, setAssigning] = useState<number | null>(null);
   const [profileOpen, setProfileOpen] = useState(false);
+  // A month of "Wann bezahlt wurde" chosen: its entries are marked in the year and alone in the table by day (#92).
+  const [paidMonth, setPaidMonth] = useState<number | null>(null);
   const exporting = useExport();
   // failure: both answers go to `useExport`, which shows a failure above the view.
   const exportYear = () => exporting.run(() => commands.exportTaxYear(year), () => commands.exportTaxYearAnyway(year));
@@ -72,6 +74,7 @@ export function Taxes({ onOpenDocument, onOpenBooking }: { onOpenDocument: (docu
     setRow(null);
     setChosenSection(null);
     setChosenEntry(null);
+    setPaidMonth(null);
     void load(year);
   }, [year, load]);
   useEffect(() => {
@@ -191,7 +194,7 @@ export function Taxes({ onOpenDocument, onOpenBooking }: { onOpenDocument: (docu
   const werbungskosten = row && <PauschBar row={row} year={year} />;
 
   const entryLine = (one: TaxEntryRow, owner: TaxSectionRow | undefined) => (
-    <button key={key(one)} type="button" aria-label={reckoningSentence(one.label, one.reckoning, one.counted.text, work(owner))} aria-pressed={entry ? key(one) === key(entry) : false} onClick={() => choose(one)} className={cn("grid min-h-9 w-full grid-cols-[minmax(0,1fr)_6.5rem] items-center gap-3 rounded-row px-2 py-1 text-left text-small transition-quick hover:bg-hover", entry && key(one) === key(entry) && "bg-selected")}>
+    <button key={key(one)} type="button" aria-label={reckoningSentence(one.label, one.reckoning, one.counted.text, work(owner))} aria-pressed={entry ? key(one) === key(entry) : false} onClick={() => choose(one)} className={cn("grid min-h-9 w-full grid-cols-[minmax(0,1fr)_6.5rem] items-center gap-3 rounded-row px-2 py-1 text-left text-small transition-quick hover:bg-hover", entry && key(one) === key(entry) && "bg-selected", paidMonth !== null && Number(one.day.slice(5, 7)) === paidMonth && "shadow-[inset_2px_0_0_var(--cat-1)]")}>
       <span className="flex min-w-0 flex-col">
         <span className="truncate">{one.label}</span>
         <span className="truncate text-fg-muted">
@@ -294,9 +297,11 @@ export function Taxes({ onOpenDocument, onOpenBooking }: { onOpenDocument: (docu
   const monthsBlock = wide && row && (
     <Block name="months" label="Wann bezahlt wurde">
       <Heading title="Wann bezahlt wurde" hint="Das Jahr der Zahlung entscheidet, nicht das der Rechnung" />
-      <PaidMonths row={row} onMonth={(month) => {
+      <PaidMonths row={row} chosen={paidMonth} onMonth={(month) => {
+        const again = month === paidMonth;
+        setPaidMonth(again ? null : month);
         const first = row.byDay.find((one) => Number(one.day.slice(5, 7)) === month);
-        if (first) choose(first);
+        if (first && !again) choose(first);
       }} />
     </Block>
   );
@@ -305,7 +310,14 @@ export function Taxes({ onOpenDocument, onOpenBooking }: { onOpenDocument: (docu
 
   const byDay = large && row && (
     <Block name="byday" label="Dieselben Belege nach dem Tag der Zahlung">
-      <Heading title="Dieselben Belege, nach dem Tag der Zahlung" hint={`${documents(row.byDay.length)} · jeder zählt in genau einem Abschnitt`} />
+      <div className="flex items-start justify-between gap-3">
+        <Heading title="Dieselben Belege, nach dem Tag der Zahlung" hint={paidMonth === null ? `${documents(row.byDay.length)} · jeder zählt in genau einem Abschnitt` : `nur ${MONTHS[paidMonth - 1]}, bezahlt in diesem Monat`} />
+        {paidMonth !== null && (
+          <Button size="small" kind="plain" onClick={() => setPaidMonth(null)}>
+            Alle Monate
+          </Button>
+        )}
+      </div>
       <div role="table" aria-label="Belege nach dem Tag der Zahlung" className="min-h-0 flex-1 overflow-y-auto text-small">
         <div role="row" className="grid h-8 grid-cols-[6rem_minmax(0,1.3fr)_minmax(0,1fr)_minmax(0,1.6fr)_6.5rem] items-center gap-3 px-2 text-fg-muted">
           <span role="columnheader">Bezahlt</span>
@@ -316,7 +328,7 @@ export function Taxes({ onOpenDocument, onOpenBooking }: { onOpenDocument: (docu
             Zählt
           </span>
         </div>
-        {row.byDay.map((one) => {
+        {row.byDay.filter((one) => paidMonth === null || Number(one.day.slice(5, 7)) === paidMonth).map((one) => {
           const owner = sections.find((other) => other.category.key === one.category);
           return (
             <button key={key(one)} type="button" role="row" onClick={() => choose(one)} className={cn("grid h-9 w-full grid-cols-[6rem_minmax(0,1.3fr)_minmax(0,1fr)_minmax(0,1.6fr)_6.5rem] items-center gap-3 border-t border-line px-2 text-left tabular-nums transition-quick hover:bg-hover", entry && key(one) === key(entry) && "bg-selected")}>
@@ -562,7 +574,7 @@ function MarkedPage({ document, label, detail }: { document: number; label: stri
 }
 
 /** "Wann bezahlt wurde": the months as a chart with its axis and as a table; a month far above the others cut and named. */
-function PaidMonths({ row, onMonth }: { row: TaxYearRow; onMonth: (month: number) => void }) {
+function PaidMonths({ row, chosen, onMonth }: { row: TaxYearRow; chosen: number | null; onMonth: (month: number) => void }) {
   const gross = row.months.map((month) => month.gross.cents);
   const { values, cut } = monthsAxis(gross);
   const axis = axisTicks(values, 3);
@@ -574,7 +586,7 @@ function PaidMonths({ row, onMonth }: { row: TaxYearRow; onMonth: (month: number
           <Axis axis={axis}>
             <div className="flex h-full">
               {row.months.map((month, at) => (
-                <button key={month.month} type="button" disabled={month.count === 0} aria-label={`${MONTHS[at]}: ${documents(month.count)}, ${month.gross.text}`} title={`${MONTHS[at]}: ${month.gross.text}`} onClick={() => onMonth(month.month)} className="relative block h-full min-w-0 flex-1 rounded-[4px] hover:bg-hover">
+                <button key={month.month} type="button" disabled={month.count === 0} aria-pressed={chosen === month.month} aria-label={`${MONTHS[at]}: ${documents(month.count)}, ${month.gross.text}`} title={`${MONTHS[at]}: ${month.gross.text}`} onClick={() => onMonth(month.month)} className={cn("relative block h-full min-w-0 flex-1 rounded-[4px] hover:bg-hover", chosen === month.month && "bg-selected")}>
                   <span className="absolute bottom-0 left-1/2 w-[55%] max-w-8 -translate-x-1/2 rounded-t-[3px]" style={{ height: `${Math.min(1, share(month.gross.cents, axis)) * 100}%`, background: rampColor(1) }} />
                   {at === cut && <span className="absolute top-0 left-1/2 h-1 w-[55%] max-w-8 -translate-x-1/2 bg-surface" style={{ boxShadow: "0 1px 0 var(--line-strong)" }} />}
                 </button>

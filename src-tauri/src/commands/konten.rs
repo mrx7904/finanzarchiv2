@@ -171,6 +171,8 @@ pub struct PairRow {
     pub cents: i32,
     pub text: String,
     pub unsure: u32,
+    /// The bookings of the pair's moves, which "Umsätze" opens (#91).
+    pub bookings: Vec<u32>,
 }
 
 /// The moves between own accounts of a year, by pair (#91).
@@ -194,6 +196,11 @@ pub fn account_pairs(
                     cents: cents(pair.cents)?,
                     text: Cents::new(pair.cents).to_string(),
                     unsure: pair.unsure,
+                    bookings: pair
+                        .bookings
+                        .into_iter()
+                        .map(id32)
+                        .collect::<Result<_, CommandError>>()?,
                 })
             })
             .collect()

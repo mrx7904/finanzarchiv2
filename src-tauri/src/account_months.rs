@@ -269,31 +269,39 @@ pub struct Pair {
     pub count: u32,
     pub cents: i64,
     pub unsure: u32,
+    /// Both halves of every move of the pair, so the pair can open exactly its bookings in "Umsätze" (#91).
+    pub bookings: Vec<i64>,
 }
 
+/// A move as `pairs` reads it: from, to, the amount, whether its other half is missing, its two bookings.
+type MoveRow = (String, Option<String>, i64, bool, i64, Option<i64>);
+
 pub fn pairs(conn: &Connection, year: i16) -> rusqlite::Result<Vec<Pair>> {
-    let rows: Vec<(String, Option<String>, i64, bool)> = conn
+    let rows: Vec<MoveRow> = conn
         .prepare(
-            "SELECT ao.name, ai.name, -o.amount_cents, m.in_booking IS NULL
+            "SELECT ao.name, ai.name, -o.amount_cents, m.in_booking IS NULL, m.out_booking, m.in_booking
              FROM booking_pairs m
              JOIN bookings o ON o.id = m.out_booking JOIN accounts ao ON ao.id = o.account_id
              LEFT JOIN bookings i ON i.id = m.in_booking LEFT JOIN accounts ai ON ai.id = i.account_id
              WHERE m.undone_at IS NULL AND o.replaced_by IS NULL AND o.day >= ?1 AND o.day <= ?2",
         )?
-        .query_map(params![date(year, 1, 1).to_string(), date(year, 12, 31).to_string()], |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?, row.get(3)?)))?
+        .query_map(params![date(year, 1, 1).to_string(), date(year, 12, 31).to_string()], |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?, row.get(3)?, row.get(4)?, row.get(5)?)))?
         .collect::<rusqlite::Result<_>>()?;
     let mut by_pair: BTreeMap<(String, Option<String>), Pair> = BTreeMap::new();
-    for (from, to, cents, unsure) in rows {
+    for (from, to, cents, unsure, out_booking, in_booking) in rows {
         let pair = by_pair.entry((from.clone(), to.clone())).or_insert(Pair {
             from,
             to,
             count: 0,
             cents: 0,
             unsure: 0,
+            bookings: Vec::new(),
         });
         pair.count += 1;
         pair.cents += cents;
         pair.unsure += u32::from(unsure);
+        pair.bookings.push(out_booking);
+        pair.bookings.extend(in_booking);
     }
     let mut out: Vec<Pair> = by_pair.into_values().collect();
     out.sort_by_key(|pair| std::cmp::Reverse(pair.cents));

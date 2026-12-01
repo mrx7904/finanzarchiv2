@@ -1832,6 +1832,8 @@ export type PairRow_Deserialize = {
 	cents: number,
 	text: string,
 	unsure: number,
+	/**  The bookings of the pair's moves, which "Umsätze" opens (#91). */
+	bookings: number[],
 };
 
 /**  The moves between two own accounts in a year. */
@@ -1843,6 +1845,8 @@ export type PairRow_Serialize = {
 	cents: number,
 	text: string,
 	unsure: number,
+	/**  The bookings of the pair's moves, which "Umsätze" opens (#91). */
+	bookings: number[],
 };
 
 /**  The invoice of a PayPal receipt, or the PayPal receipt of an invoice. */

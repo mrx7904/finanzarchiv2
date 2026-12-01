@@ -208,6 +208,16 @@ fn the_moves_by_pair_are_the_moves_the_evaluations_leave_out() {
         (3, 40_000, 0)
     );
     assert_eq!(
+        found[0].bookings.len(),
+        6,
+        "both halves of each of the three moves"
+    );
+    assert_eq!(
+        found[1].bookings.len(),
+        1,
+        "a move without its other half has one booking"
+    );
+    assert_eq!(
         (
             found[1].to.as_deref(),
             found[1].count,

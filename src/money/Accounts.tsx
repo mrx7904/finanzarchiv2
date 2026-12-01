@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useState } from "react";
 import { type AccountMonthsRow, type AccountRow, type PairRow, type StatementRow, commands } from "../bindings";
 import { useIntakeChanged } from "../intake/useIntakeChanged";
+import type { BookingJump } from "../navigation";
 import { BarActions, Button, EmptyState, Failure, atLeast, cn, useViewStep } from "../ui";
 import { accountState, amountText } from "./describe";
 import { CreateAccount } from "./HandDialogs";
@@ -39,7 +40,7 @@ function useHeight(): [(element: HTMLElement | null) => void, number, number] {
   return [setElement, size.width, size.height];
 }
 
-export function Accounts({ onOpen, onRecurring, onOpenDocument, onReview }: { onOpen: (account: AccountRow | null) => void; onRecurring?: () => void; onOpenDocument: (document: number) => void; onReview: () => void }) {
+export function Accounts({ onOpen, onBookings, onRecurring, onOpenDocument, onReview }: { onOpen: (account: AccountRow | null) => void; onBookings: (account: { id: number; name: string } | null, filter: BookingJump) => void; onRecurring?: () => void; onOpenDocument: (document: number) => void; onReview: () => void }) {
   const step = useViewStep();
   const wide = atLeast(step, "M");
   const [recurring, setRecurring] = useState<{ count: number; month: number } | null>(null);
@@ -216,7 +217,7 @@ export function Accounts({ onOpen, onRecurring, onOpenDocument, onReview }: { on
           <button
             key={statement.statement}
             type="button"
-            onClick={() => (statement.difference ? onReview() : onOpenDocument(statement.document))}
+            onClick={() => (statement.difference ? onReview() : chosenAccount && onBookings({ id: chosenAccount.id, name: chosenAccount.name }, { from: statement.from, to: statement.to, label: `Auszug ${day(statement.from)} bis ${day(statement.to)}` }))}
             style={{ height: rows.height }}
             className={cn("grid w-full items-center gap-2 border-t border-line text-left text-small tabular-nums transition-quick hover:bg-hover", wide ? "grid-cols-[minmax(0,1.4fr)_3.5rem_repeat(3,minmax(0,1fr))_6rem]" : "grid-cols-[minmax(0,1fr)_minmax(0,1fr)_5rem]")}
           >
@@ -293,7 +294,7 @@ export function Accounts({ onOpen, onRecurring, onOpenDocument, onReview }: { on
         <p className="text-small text-fg-muted">Keine Umbuchungen in {year}</p>
       ) : (
         pairs.map((pair) => (
-          <button key={`${pair.from}-${pair.to ?? ""}`} type="button" onClick={() => onOpen(null)} className="flex h-10 items-center gap-3 border-t border-line text-left text-small transition-quick hover:bg-hover">
+          <button key={`${pair.from}-${pair.to ?? ""}`} type="button" onClick={() => onBookings(null, { bookings: pair.bookings, label: `${pair.from} → ${pair.to ?? "ohne Gegenbuchung"}` })} className="flex h-10 items-center gap-3 border-t border-line text-left text-small transition-quick hover:bg-hover">
             <span className="min-w-0 flex-1 truncate">
               {pair.from} → {pair.to ?? "ein Konto ohne Auszüge"}
             </span>

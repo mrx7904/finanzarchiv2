@@ -326,8 +326,8 @@ const answers: Record<string, (args: Args) => unknown> = {
       return { statement: 100 + at, document: 3, from: `2026-${pad(Math.max(1, month))}-01`, to: `2026-${pad(Math.max(1, month))}-28`, count: 20 + at, opening: "2.257,55 €", came: "+2.594,40 €", went: "-2.506,28 €", computed: "2.345,67 €", bank: differs ? "2.346,67 €" : "2.345,67 €", difference: differs ? "1,00 €" : null };
     }),
   account_pairs: () => [
-    { from: "Girokonto", to: "Tagesgeld", count: 10, cents: 500000, text: "5.000,00 €", unsure: 0 },
-    { from: "Girokonto", to: null, count: 1, cents: 7000, text: "70,00 €", unsure: 1 },
+    { from: "Girokonto", to: "Tagesgeld", count: 10, cents: 500000, text: "5.000,00 €", unsure: 0, bookings: [1, 2] },
+    { from: "Girokonto", to: null, count: 1, cents: 7000, text: "70,00 €", unsure: 1, bookings: [3] },
   ],
   balance_days: (args) => {
     const from = new Date(String(args?.from ?? "2026-01-01"));
