@@ -46,6 +46,7 @@
 - The intake takes a `.csv` only when its bytes read as layout B (`FileType::Csv`, detected from the content, never the name). Any other CSV is refused at the door as before.
 - Its lines are kept as the lines of one page (`text_state` `table`), so the readers, the checks and the name work on it as on a PDF. The stage `classified` gives it the kind statement by its layout.
 - The table `documents` was built anew to allow `csv` (migration 0012). Since then the migration runner turns the foreign keys off while migrations run and checks them with `PRAGMA foreign_key_check` before each commit, as SQLite recommends for a changed CHECK.
+- **Two CSV exports that overlap (#97, 2026-12-01):** a booking of a CSV with the same day, amount, other side and purpose as a counting booking of another CSV of its account is the same booking, pair by pair, so a day with two equal bookings keeps two. The booking of the export stored later gives way (`replaced_by`), and removing the earlier export lets it count again. The exports read before are joined once at each start (`join_overlapping_csv`). Found on the owner's archive: two exports per account three weeks apart, 63 bookings counted twice.
 - **CSV before PDF:** a booking of another statement of the same account with the same day and amount is the same booking, when it is the only such one of the day on both sides. The CSV's booking counts, the PDF's stays as `replaced_by` it. Reading a statement again, or removing it, lets the bookings it replaced count again.
 
 ### Measured on 2026-11-26

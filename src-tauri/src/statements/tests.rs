@@ -404,3 +404,96 @@ fn a_statement_read_again_keeps_its_bookings_and_what_hangs_on_them() {
         .unwrap();
     assert_eq!(broken, 0);
 }
+
+/// The export of the same account a week later: it repeats the 20th and adds two equal bookings of the 25th.
+const CSV_LATER: &str = "Umsatzanzeige;Datei erstellt am: 08.02.2026 08:00
+
+IBAN;DE89 3704 0044 0532 0130 00
+Kontoname;Girokonto
+Bank;Beispielbank
+Kunde;Erika Musterfrau
+Zeitraum;18.01.2026 - 07.02.2026
+Saldo;1.049,00;EUR
+
+Sortierung;Datum absteigend
+
+Buchung;Valuta;Auftraggeber/Empfänger;Buchungstext;Verwendungszweck;Referenz;Saldo;Währung;Betrag;Währung
+25.01.2026;25.01.2026;Kleingeld Sparen;Gutschrift;Aufrundung;;1.049,00;EUR;-0,50;EUR
+25.01.2026;25.01.2026;Kleingeld Sparen;Gutschrift;Aufrundung;;1.049,50;EUR;-0,50;EUR
+20.01.2026;20.01.2026;Muster Bäckerei;Lastschrift;Brot \"Vollkorn\";;1.050,00;EUR;-20,00;EUR
+";
+
+#[test]
+fn two_csv_exports_that_overlap_count_each_booking_once() {
+    let dir = tempfile::tempdir().unwrap();
+    let crate::archive::Opened::Ready(ready) = crate::archive::open(
+        &dir.path().join(crate::archive::FILE_NAME),
+        crate::testing::t0(),
+    )
+    .unwrap() else {
+        panic!("not ready")
+    };
+    let conn = ready.connection();
+    let mut documents = Vec::new();
+    for number in 1..=2 {
+        conn.execute(
+            "INSERT INTO documents (sha256, file_type, kind, original_name, size_bytes, source, imported_at) VALUES (?1, 'csv', 'statement', 'a', 1, 'dialog', 'x')",
+            params![format!("{number:064x}")],
+        )
+        .unwrap();
+        documents.push(conn.last_insert_rowid());
+    }
+    let counting = |conn: &Connection| -> (i64, i64) {
+        conn.query_row(
+            "SELECT count(*) FILTER (WHERE replaced_by IS NULL), count(*) FILTER (WHERE replaced_by IS NOT NULL) FROM bookings",
+            [],
+            |row| Ok((row.get(0)?, row.get(1)?)),
+        )
+        .unwrap()
+    };
+    store(conn, documents[0], &csv_lines(CSV), crate::testing::t0())
+        .unwrap()
+        .unwrap();
+    store(
+        conn,
+        documents[1],
+        &csv_lines(CSV_LATER),
+        crate::testing::t0(),
+    )
+    .unwrap()
+    .unwrap();
+    assert_eq!(
+        counting(conn),
+        (4, 1),
+        "the 15th, the 20th once and both equal bookings of the 25th"
+    );
+    assert_eq!(
+        join_overlapping_csv(conn).unwrap(),
+        0,
+        "joined once, never again"
+    );
+    store(
+        conn,
+        documents[1],
+        &csv_lines(CSV_LATER),
+        crate::testing::t0(),
+    )
+    .unwrap()
+    .unwrap();
+    assert_eq!(counting(conn), (4, 1), "read again, never doubled");
+    forget(conn, documents[0]).unwrap();
+    assert_eq!(
+        counting(conn),
+        (3, 0),
+        "without the earlier export the later one's booking counts again"
+    );
+    // Read before #97: both stored without a join, the pass at start joins them.
+    store(conn, documents[0], &csv_lines(CSV), crate::testing::t0())
+        .unwrap()
+        .unwrap();
+    conn.execute("UPDATE bookings SET replaced_by = NULL", [])
+        .unwrap();
+    assert_eq!(counting(conn), (5, 0));
+    assert_eq!(join_overlapping_csv(conn).unwrap(), 1);
+    assert_eq!(counting(conn), (4, 1));
+}
