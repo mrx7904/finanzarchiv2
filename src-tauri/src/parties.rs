@@ -450,9 +450,10 @@ static PAYEE_AFTER: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new
 });
 
 /// The shop of a card payment a payment service took at the till, as the bank prints it (#111):
-/// "Beispiel Bar/Beispielstr. 1/Koeln/DE 02.04.2026 um 01:06:50 Uhr …".
+/// "Beispiel Bar/Beispielstr. 1/Koeln/DE 02.04.2026 um 01:06:50 Uhr …", and abroad with the time
+/// of the place (#116): "Beispiel Shop/BEISPIELSTADT/NL/1 30.01.2026 / 12:31 Ortszeit …".
 static PAYEE_AT_TILL: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| {
-    regex::Regex::new(r"^\s*([^/]+?)\s*/.*\b\d{2}\.\d{2}\.\d{4}\s+um\s+\d{2}:\d{2}")
+    regex::Regex::new(r"^\s*([^/]+?)\s*/.*\b\d{2}\.\d{2}\.\d{4}\s+(?:um\s+|/\s*)\d{2}:\d{2}")
         .unwrap_or_else(|_| unreachable!("a fixed pattern"))
 });
 /// The shop a card paid over PayPal, named after the service by the card: "VISA PAYPAL *BEISPIEL" (#111).

@@ -83,7 +83,8 @@ Ein Geschäft, ein Restaurant, ein Händler oder ein Dienst bekommt die Kategori
 auch wenn der Name nur ungefähr zeigt, was dort gekauft wird. \
 Eine Kartenzahlung (VISA, Mastercard oder girocard vor dem Namen) ist ein Einkauf in dem genannten Geschäft, \
 auch im Ausland mit Kurs, nie eine Bankgebühr. \
-Sonstige Ausgaben nur für Händler mit gemischtem Sortiment oder ein Geschäft, zu dem keine andere Kategorie passt. \
+Sonstige Ausgaben ist die letzte Wahl: nur für Händler mit gemischtem Sortiment oder ein Geschäft, zu dem keine andere Kategorie passt, \
+nie für ein Restaurant, einen Imbiss, ein Kino, einen Buchladen, ein Hotel, eine Fahrt oder einen Laden für Lebensmittel. \
 Antworte keine nur für eine Privatperson (ein Vor- und Nachname), ein eigenes Konto \
 oder einen Zahlungsdienst, dessen Empfänger unbekannt ist. Erfinde nichts.";
 
@@ -118,6 +119,14 @@ const RULES: &[(&str, &[&str])] = &[
             "chocolaterie",
             "hussel",
             "hellofresh",
+            "frischecenter",
+            "frischemarkt",
+            "supermarkt",
+            "hofladen",
+            "bioladen",
+            "feinkost",
+            "wochenmarkt",
+            "markthalle",
         ],
     ),
     (
@@ -139,6 +148,12 @@ const RULES: &[(&str, &[&str])] = &[
             "xxxlutz",
             "tedi ",
             "woolworth",
+            "dyson",
+            "nanu-nana",
+            "butlers",
+            "möbel",
+            "büromöbel",
+            "haushaltswaren",
         ],
     ),
     (
@@ -192,6 +207,25 @@ const RULES: &[(&str, &[&str])] = &[
             "mensa ",
             "vapiano",
             "nordsee",
+            "dürüm",
+            "ramen",
+            "noodle",
+            "steakhouse",
+            "tapas",
+            "taqueria",
+            "mexican",
+            "cantina",
+            "falafel",
+            "curry",
+            "wok ",
+            "thai ",
+            "dim sum",
+            "biergarten",
+            "kneipe",
+            "pub ",
+            "konditorei",
+            "patisserie",
+            "uber eats",
         ],
     ),
     (
@@ -233,6 +267,12 @@ const RULES: &[(&str, &[&str])] = &[
             "deutschlandticket",
             "taxi",
             "voi technology",
+            "uber ",
+            "uber payments",
+            "bolt ",
+            "free now",
+            "freenow",
+            "lime ",
         ],
     ),
     (
@@ -260,6 +300,12 @@ const RULES: &[(&str, &[&str])] = &[
             "sky deutschland",
             "waipu",
             "zattoo",
+            "hetzner",
+            "strato",
+            "ionos",
+            "github",
+            "jetbrains",
+            "google ",
         ],
     ),
     (
@@ -284,6 +330,24 @@ const RULES: &[(&str, &[&str])] = &[
             "bowling",
             "boulder",
             "kletterhalle",
+            "filmpalast",
+            "filmtheater",
+            "lichtspiel",
+            "cinema",
+            "cinestar",
+            "freizeitpark",
+            "trampolin",
+            "minigolf",
+            "escape room",
+            "zoo ",
+            "tierpark",
+            "buchhandlung",
+            "bücher",
+            "thalia deutschland",
+            "thalia.de",
+            "hugendubel",
+            "mayersche",
+            "decathlon",
         ],
     ),
     (
@@ -334,6 +398,10 @@ const RULES: &[(&str, &[&str])] = &[
             "schuhe",
             "schuhhaus",
             "modehaus",
+            "adidas",
+            "nike ",
+            "puma ",
+            "jack wolfskin",
         ],
     ),
     (
@@ -363,6 +431,8 @@ const RULES: &[(&str, &[&str])] = &[
             "fachhochschule",
             "universität",
             "volkshochschule",
+            "verlag",
+            "fachbuch",
         ],
     ),
     (
@@ -375,6 +445,17 @@ const RULES: &[(&str, &[&str])] = &[
             "booking.com",
             "ferienwohnung",
             "lufthansa",
+            "sixt gmbh",
+            "sixt se",
+            "sixt rent",
+            "europcar",
+            "avis ",
+            "mietwagen",
+            "autovermietung",
+            "rent a car",
+            "car rental",
+            "rentalcars",
+            "resort",
             "eurowings",
             "ryanair",
             "easyjet",
@@ -439,6 +520,37 @@ fn holds(lower: &str, word: &str) -> bool {
     crate::readers::parse::has_label(&format!("{lower} "), word)
 }
 
+/// A name or a word of a rule as the rules compare them (#116): lower case, the umlauts written
+/// out, so a bank's spelling without them ("Beispiel Dueruem") finds "dürüm".
+fn folded(text: &str) -> String {
+    text.to_lowercase()
+        .replace('ä', "ae")
+        .replace('ö', "oe")
+        .replace('ü', "ue")
+        .replace('ß', "ss")
+}
+
+/// A folded text without its spaces.
+fn squeezed(folded: &str) -> String {
+    folded.split_whitespace().collect()
+}
+
+/// The least length of a word of a rule that is also found inside a name whose spaces are taken
+/// out (#116): long enough that it names its trade inside another word.
+const SQUEEZED_LEAST: usize = 7;
+
+/// Whether a folded name holds a word of a rule: at the start of one of its words, or, for a long
+/// word without an end of its own, anywhere in the name without spaces, as a statement prints a
+/// name with a space torn into a word ("Beispiel Filmp alast") or a trade joined to the name
+/// ("Beispielapotheke").
+fn named(folded_name: &str, squeezed_name: &str, word: &str) -> bool {
+    let word = folded(word);
+    holds(folded_name, &word)
+        || (!word.ends_with(' ')
+            && word.chars().count() >= SQUEEZED_LEAST
+            && squeezed_name.contains(&squeezed(&word)))
+}
+
 /// The category a rule gives a name, when one does: `Some(None)` when the rule's category does not
 /// fit the direction of the party's bookings (money saved that comes in on the savings account),
 /// so neither the rule nor the model gives one.
@@ -460,11 +572,12 @@ pub fn by_rule(
                 .map(|(id, _, _)| *id),
         );
     }
-    let lower = name.to_lowercase();
+    let folded = folded(name);
+    let squeezed = squeezed(&folded);
     let (category, _) = RULES
         .iter()
         .flat_map(|(category, words)| words.iter().map(move |word| (*category, *word)))
-        .filter(|(_, word)| holds(&lower, word))
+        .filter(|(_, word)| named(&folded, &squeezed, word))
         .max_by_key(|(_, word)| word.len())?;
     Some(in_direction(category, incoming, categories))
 }
@@ -541,7 +654,9 @@ fn looks_like_fees(name: &str, purposes: &[String]) -> bool {
 
 /// Payment services: their payee tells the category, never their own name. "amazon pay " ends with
 /// its word: "Amazon Pay" pays other shops, while "Amazon Payments Europe" collects for Amazon's
-/// own shop and is that shop (#111).
+/// own shop and is that shop (#111). The processors of card payments at a till are services too
+/// (#116): a bank prints "DZ BANK AG", "PAYONE GmbH" or only "Lastschrift aus Kartenzahlung" as
+/// the other side and the shop in the purpose.
 const PAYMENT_SERVICES: &[&str] = &[
     "paypal",
     "klarna",
@@ -553,6 +668,13 @@ const PAYMENT_SERVICES: &[&str] = &[
     "stripe",
     "adyen",
     "mollie",
+    "dz bank",
+    "payone",
+    "concardis",
+    "nexi ",
+    "worldline",
+    "sumup",
+    "lastschrift aus kartenzahlung",
 ];
 
 /// Whether a party is a payment service, which gets no category of its own.
@@ -852,8 +974,8 @@ pub fn pass(archive: &Mutex<Opened>, model: &dyn LocalModel, limit: u32) -> Opti
 
 /// Puts the rules above what the model gave before them (#100), once at each start: a party the
 /// model categorized, or asked and answered none for (#111), and a rule knows takes the rule's
-/// category, or none where it does not fit the direction. The owner's choice is never touched, nor
-/// a payment service. Returns how many changed.
+/// category, or none where it does not fit the direction. The owner's choice is never touched, and
+/// a payment service loses the model's category (#116). Returns how many changed.
 pub fn rules_over_model(conn: &Connection) -> rusqlite::Result<usize> {
     let categories = categories(conn)?;
     let parties: Vec<(i64, String, Option<i64>, i64, i64)> = conn
@@ -880,7 +1002,15 @@ pub fn rules_over_model(conn: &Connection) -> rusqlite::Result<usize> {
         .find(|(_, name, _)| name == FEES)
         .map(|(id, _, _)| *id);
     for (party, name, category, incoming, outgoing) in parties {
+        // A payment service gets no category of its own, also one the model gave it before it was
+        // known as one (#116); it stays asked.
         if payment_service(&name) {
+            if category.is_some() {
+                changed += conn.execute(
+                    "UPDATE parties SET category_id = NULL, category_by = NULL WHERE id = ?1 AND category_by = 'model'",
+                    [party],
+                )?;
+            }
             continue;
         }
         // The model's fee for a party that looks like no bank is asked again (#105).
@@ -958,6 +1088,61 @@ pub fn ask_again_once(conn: &Connection) -> rusqlite::Result<usize> {
     conn.execute(
         "INSERT INTO settings (key, value) VALUES (?1, '1') ON CONFLICT (key) DO UPDATE SET value = excluded.value",
         [ASKED_AGAIN],
+    )?;
+    Ok(again)
+}
+
+/// The setting that marks the parties in "Sonstige Ausgaben" as asked once again (#116).
+const OTHER_ASKED_AGAIN: &str = "categorize.other_asked_again";
+
+/// The category the model chose too often while it was not yet its last choice (#116).
+const OTHER: &str = "Sonstige Ausgaben";
+
+/// Asks the model once again, with the question of #116 that makes "Sonstige Ausgaben" its last
+/// choice, for every party it put there and no rule knows: its category and its mark of being
+/// asked are taken, once per archive, so the next pass asks it. Never a party the owner chose or a
+/// party only of moves between own accounts. Returns how many wait to be asked.
+pub fn ask_other_again_once(conn: &Connection) -> rusqlite::Result<usize> {
+    let done: Option<String> = conn
+        .query_row(
+            "SELECT value FROM settings WHERE key = ?1",
+            [OTHER_ASKED_AGAIN],
+            |row| row.get(0),
+        )
+        .optional()?;
+    if done.is_some() {
+        return Ok(0);
+    }
+    let categories = categories(conn)?;
+    let parties: Vec<(i64, String, i64, i64)> = conn
+        .prepare(
+            "SELECT p.id, p.name,
+                (SELECT count(*) FROM bookings b WHERE b.party_id = p.id AND b.amount_cents > 0),
+                (SELECT count(*) FROM bookings b WHERE b.party_id = p.id AND b.amount_cents < 0)
+             FROM parties p JOIN categories c ON c.id = p.category_id
+             WHERE p.category_by = 'model' AND c.name = ?1
+               AND EXISTS (SELECT 1 FROM bookings b WHERE b.party_id = p.id AND b.replaced_by IS NULL
+                   AND NOT EXISTS (SELECT 1 FROM booking_pairs m
+                       WHERE (m.out_booking = b.id OR m.in_booking = b.id) AND m.undone_at IS NULL))",
+        )?
+        .query_map([OTHER], |row| {
+            Ok((row.get(0)?, row.get(1)?, row.get(2)?, row.get(3)?))
+        })?
+        .collect::<rusqlite::Result<_>>()?;
+    let mut again = 0;
+    for (party, name, incoming, outgoing) in parties {
+        if rule_of(conn, party, &name, incoming > outgoing, &categories)?.is_some() {
+            continue;
+        }
+        again += conn.execute(
+            "UPDATE parties SET category_id = NULL, category_by = NULL, category_asked_at = NULL
+             WHERE id = ?1 AND category_by = 'model'",
+            [party],
+        )?;
+    }
+    conn.execute(
+        "INSERT INTO settings (key, value) VALUES (?1, '1') ON CONFLICT (key) DO UPDATE SET value = excluded.value",
+        [OTHER_ASKED_AGAIN],
     )?;
     Ok(again)
 }

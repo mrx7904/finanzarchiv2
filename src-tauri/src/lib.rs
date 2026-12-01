@@ -230,6 +230,12 @@ pub fn run() -> ExitCode {
                     if categorize::ask_again_once(ready.connection()).is_err() {
                         log::problem("Partner ohne Kategorie ließen sich nicht erneut vormerken");
                     }
+                    // #116: parties the model put in "Sonstige Ausgaben" are asked once more, with it as the last choice.
+                    if categorize::ask_other_again_once(ready.connection()).is_err() {
+                        log::problem(
+                            "Partner unter Sonstige Ausgaben ließen sich nicht erneut vormerken",
+                        );
+                    }
                     // #32: two mails of one PayPal payment are one, a PayPal mail finds its seller's
                     // invoice, an invoice its order.
                     if payments::merge_twins(ready.connection(), &root, jiff::Timestamp::now())

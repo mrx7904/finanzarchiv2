@@ -815,3 +815,167 @@ fn a_booking_of_paypal_without_its_payee_takes_the_seller_of_its_linked_document
         assert_eq!(crate::parties::payees_by_documents(conn).unwrap(), 0);
     });
 }
+
+#[test]
+fn a_card_processor_is_a_payment_service_and_the_shop_its_payee() {
+    // Invented purposes in the shapes a bank prints a card payment at a till (#116).
+    for (other_side, purpose, wanted) in [
+        (
+            "DZ BANK AG",
+            "Beispiel Shop B.V./BEISPIELSTADT/NL/1 30.01.2026 / 12:31 OrtszeitCICC/FPIN 00000",
+            "Beispiel Shop B.V.",
+        ),
+        (
+            "PAYONE GmbH",
+            "BEISPIEL KUECHE/Beispielweg 3/Beispielstadt/DE 10.07.2026 um 18:17:33 Uhr 00000000/000000/EC",
+            "BEISPIEL KUECHE",
+        ),
+        (
+            "Lastschrift aus Kartenzahlung",
+            "BEISPIEL KUECHE/BEISPIELSTADT/DE 30.12.2025 um 19:33:33 Uhr 00000000/000000/ECTL/NPIN",
+            "BEISPIEL KUECHE",
+        ),
+    ] {
+        assert!(payment_service(other_side), "{other_side}");
+        assert_eq!(
+            crate::parties::payee_of(other_side, purpose).as_deref(),
+            Some(wanted),
+            "{other_side}"
+        );
+    }
+    assert_eq!(
+        crate::parties::payee_of("DZ BANK AG", "Beispiel Shop 30.01.2026 / 12:31 Ortszeit"),
+        None,
+        "no till, no payee"
+    );
+}
+
+#[test]
+fn rules_find_a_word_spelled_without_umlauts_or_torn_by_a_space() {
+    let dir = tempfile::tempdir().unwrap();
+    let archive = opened(dir.path());
+    with_conn(&archive, |conn| {
+        let categories = categories(conn).unwrap();
+        let rule = |name: &str| -> Option<String> {
+            by_rule(name, false, &categories).map(|chosen| {
+                categories
+                    .iter()
+                    .find(|(id, _, _)| Some(*id) == chosen)
+                    .map_or("keine".to_owned(), |(_, name, _)| name.clone())
+            })
+        };
+        // Invented names (#116).
+        for (name, wanted) in [
+            ("Beispiel Dueruem", "Restaurant und Café"),
+            ("VISA RAMEN BEISPIEL", "Restaurant und Café"),
+            ("Beispiel Union Filmp alast GmbH", "Freizeit und Hobby"),
+            ("BEISPIELAPOTHEKE", "Gesundheit und Apotheke"),
+            ("0123 BEISPIEL FRISCHECENTER", "Lebensmittel"),
+            ("VISA BEISPIEL BUEROMOEBEL", "Drogerie und Haushalt"),
+            ("Uber Payments BV", "Bus und Bahn"),
+            ("Uber Eats Beispiel", "Restaurant und Café"),
+            ("Beispiel Verlag GmbH", "Bildung"),
+            ("VISA BEISPIEL HOTEL", "Reisen und Urlaub"),
+        ] {
+            assert_eq!(rule(name).as_deref(), Some(wanted), "{name}");
+        }
+        for name in ["Beispielbar", "Max Burger", "Erika Hertz", "Beispiel Grill"] {
+            assert_eq!(rule(name), None, "{name}: the model decides");
+        }
+    });
+}
+
+#[test]
+fn a_payment_service_loses_the_category_the_model_gave_it() {
+    let dir = tempfile::tempdir().unwrap();
+    let archive = opened(dir.path());
+    with_conn(&archive, |conn| {
+        let processor = party_with_bookings(
+            conn,
+            "DZ BANK",
+            -4_000,
+            &["2026-08-01"],
+            "Beispiel ohne Kasse",
+        );
+        let other: i64 = conn
+            .query_row(
+                "SELECT id FROM categories WHERE name = 'Sonstige Ausgaben'",
+                [],
+                |row| row.get(0),
+            )
+            .unwrap();
+        conn.execute("UPDATE parties SET category_id = ?2, category_by = 'model', category_asked_at = 'x' WHERE id = ?1", params![processor, other]).unwrap();
+        assert_eq!(rules_over_model(conn).unwrap(), 1);
+        assert_eq!(
+            category_of_party(conn, processor),
+            (None, None, true),
+            "asked, none"
+        );
+        assert_eq!(rules_over_model(conn).unwrap(), 0, "once");
+    });
+}
+
+#[test]
+fn a_party_the_model_put_in_other_spending_is_asked_once_again_and_never_the_owners() {
+    let dir = tempfile::tempdir().unwrap();
+    let archive = opened(dir.path());
+    with_conn(&archive, |conn| {
+        let other: i64 = conn
+            .query_row(
+                "SELECT id FROM categories WHERE name = 'Sonstige Ausgaben'",
+                [],
+                |row| row.get(0),
+            )
+            .unwrap();
+        let cinema = party_with_bookings(
+            conn,
+            "BEISPIEL ERLEBNISWELT",
+            -1_200,
+            &["2026-08-01"],
+            "Karten",
+        );
+        let shop = party_with_bookings(
+            conn,
+            "AMAZON EU S.A R.L.",
+            -2_000,
+            &["2026-08-02"],
+            "Bestellung",
+        );
+        let owners = party_with_bookings(conn, "Beispiel Laden", -900, &["2026-08-03"], "Einkauf");
+        for (party, by) in [(cinema, "model"), (shop, "model"), (owners, "owner")] {
+            conn.execute(
+                "UPDATE parties SET category_id = ?2, category_by = ?3, category_asked_at = 'x' WHERE id = ?1",
+                params![party, other, by],
+            )
+            .unwrap();
+        }
+        assert_eq!(
+            ask_other_again_once(conn).unwrap(),
+            1,
+            "only the shop no rule knows"
+        );
+        assert_eq!(
+            category_of_party(conn, cinema),
+            (None, None, false),
+            "waits to be asked"
+        );
+        assert_eq!(
+            category_of_party(conn, shop).0.as_deref(),
+            Some("Sonstige Ausgaben"),
+            "a rule knows it"
+        );
+        assert_eq!(category_of_party(conn, owners).1.as_deref(), Some("owner"));
+        conn.execute(
+            "UPDATE parties SET category_id = ?2, category_by = 'model', category_asked_at = 'x' WHERE id = ?1",
+            params![cinema, other],
+        )
+        .unwrap();
+        assert_eq!(ask_other_again_once(conn).unwrap(), 0, "once per archive");
+    });
+}
+
+#[test]
+fn other_spending_is_the_models_last_choice() {
+    assert!(SYSTEM.contains("Sonstige Ausgaben ist die letzte Wahl"));
+    assert!(SYSTEM.contains("nie für ein Restaurant"));
+}
