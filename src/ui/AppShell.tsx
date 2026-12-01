@@ -90,7 +90,7 @@ export function TopBar({ path, actions, system, insetForTrafficLights, onBack, s
       className={cn(
         "flex h-(--bar-height) shrink-0 items-center gap-3 border-b border-line bg-canvas select-none",
         insetForTrafficLights ? "pl-(--traffic-lights-width)" : "pl-6",
-        buttons ? "pr-0" : "pr-4",
+        buttons ? "pr-0" : "pr-6",
       )}
     >
       {/* A drag region holds only on the element that carries it: the bar and the free gap carry it, the path does not,

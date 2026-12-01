@@ -201,6 +201,7 @@ Order of work: #83 first, since every other change has to pass the check on the 
 | [#99](099-kinds-of-papers.md) | Papers without money have kinds of their own | FA-14, FA-21 | #10, #17 | done |
 | [#100](100-what-a-small-model-reads.md) | What a small model reads is taken kindly and checked by rules | FA-19, FA-46 | #14, #43, #76 | done |
 | [#105](105-card-settlements-and-fees.md) | A card's settlement is no fee, a fee is no shop | FA-46 | #43, #98, #100 | done |
+| [#106](106-the-bar-flush-with-the-panels.md) | The controls of the top bar end where the panels end | FA-84 | #84, #86 | done |
 
 **This block is done when the owner opens "Auswertungen", "Umsätze", Dokumente, Start, the chat, Konten and Steuern on the MacBook Air, the 1440p screen, the 4K screen and the wide 5K screen and finds on each what its draft shows, with every figure leading to its bookings, Start shows the days around today on one line of time, the chat opens what an answer worked out beside the talk, and the salary of the last full year stands right in "Auswertungen" with at most one payslip in ten waiting.**
 
