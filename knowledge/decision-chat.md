@@ -14,6 +14,9 @@
 - **The history in chats.** The last six turns go with a question, so "Und 2025?" works. A chat is titled by its first question and deleted whole with its messages.
 - **To the window:** `list_chats`, `chat_messages`, `ask_chat` (async, the model on a worker thread), `delete_chat`. The view "Chat" is built with the frame (#44, #45), after `decision-views.md`.
 
+- **The steps while the model works (#90, 2026-12-01).** The answer still comes whole, checked before it is kept. Each lookup is told to the window as it finishes (`chat::answer_watched`, the event `ChatStepDone`), so the steps stand under the question while the model works; they are the same steps the answer keeps, in their order (`chat::tests::each_lookup_is_told_as_it_finishes_in_the_order_it_ran`).
+- **The marks (#90, 2026-12-01).** The bookings a sentence names are one mark that opens "Umsätze" with exactly these bookings; a single booking opens itself, a document opens itself (`src/chat/panes.ts`, `groupMarks`). In "Quellen" a document shows the page of the amount the answer took from it, marked where the archive stored its place.
+
 ## Measured on 2026-11-27
 
 `chat::tests` with a model that plays given steps: the read-only connection refuses a write, an answer that copies its amount with its booking as source, one correction and then the sentence without numbers, the fixed sentence when nothing was found, a number without a lookup refused, four lookups at most, the tax notice and the history in the prompt, an unknown category, chats kept and deleted whole, the check without sign.

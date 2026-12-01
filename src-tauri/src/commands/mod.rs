@@ -324,7 +324,8 @@ pub fn builder() -> tauri_specta::Builder<tauri::Wry> {
             documents::IntakeChanged,
             documents::DropHover,
             documents::Dropped,
-            crate::menu::MenuChosen
+            crate::menu::MenuChosen,
+            chat::ChatStepDone
         ])
         // The widths the core renders a page at, so the window asks only for those (#55).
         .constant("PAGE_WIDTHS", crate::previews::WIDTHS)

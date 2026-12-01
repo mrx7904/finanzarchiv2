@@ -61,3 +61,15 @@ export function sentencesWithMarks(text: string, proofs: { amount: string; sourc
   if (last) last.marks.push(...rest);
   return out;
 }
+
+/** The marks of a sentence as the owner clicks them (#90): each document alone, the bookings of the sentence as one
+ *  mark that opens exactly these bookings in "Umsätze", a single booking as itself. */
+export type Mark = { kind: "document"; at: number } | { kind: "booking"; at: number } | { kind: "bookings"; ats: number[] };
+
+export function groupMarks(marks: number[], sources: { document?: number | null; booking?: number | null }[]): Mark[] {
+  const bookings = marks.filter((at) => typeof sources[at]?.booking === "number");
+  const out: Mark[] = marks.filter((at) => typeof sources[at]?.document === "number").map((at) => ({ kind: "document", at }));
+  if (bookings.length === 1) out.push({ kind: "booking", at: bookings[0] ?? 0 });
+  if (bookings.length > 1) out.push({ kind: "bookings", ats: bookings });
+  return out;
+}

@@ -3,7 +3,7 @@
 // with "Übersicht" and "Buchungen" to switch at M and both at once from L on. And "Quellen": the sources of the chosen
 // answer as cards with the amounts they prove.
 import { useEffect, useState } from "react";
-import { type Breakdown, type BookingRow, type ChatMessageRow, commands } from "../bindings";
+import { type Breakdown, type BookingRow, type ChatMessageRow, type DocumentDetail_Serialize, commands } from "../bindings";
 import type { BookingJump } from "../navigation";
 import { PageImage } from "../documents/PageImage";
 import { useExport } from "../export/useExport";
@@ -207,7 +207,7 @@ export function SourcesWindow({ message, onOpenDocument, onOpenBooking, onClose 
               onClick={() => (typeof source.document === "number" ? onOpenDocument(source.document) : typeof source.booking === "number" && onOpenBooking(source.booking))}
               className={cn("flex items-start gap-3 rounded-control p-2 text-left shadow-[inset_0_0_0_1px_var(--line)] transition-quick hover:bg-hover")}
             >
-              {typeof source.document === "number" ? <PageImage document={source.document} page={1} width={96} label={`Seite 1 von ${source.label}`} className="w-16 shrink-0 rounded-[3px]" /> : <Icon name="card" size={16} className="mt-0.5 text-fg-muted" />}
+              {typeof source.document === "number" ? <SourcePage document={source.document} label={source.label} amounts={message.proofs.filter((proof) => proof.sources.includes(at)).map((proof) => proof.amount)} /> : <Icon name="card" size={16} className="mt-0.5 text-fg-muted" />}
               <span className="flex min-w-0 flex-col">
                 <span className="text-small text-fg-muted">{typeof source.document === "number" ? "Dokument" : "Buchung"}</span>
                 <span className="truncate text-small font-medium">{source.label}</span>
@@ -230,3 +230,35 @@ export function SourcesWindow({ message, onOpenDocument, onOpenBooking, onClose 
     </section>
   );
 }
+
+/** The page of a source document at the width it is shown, with the amount the answer took from it marked where the
+ *  archive stored its place (#90, FA-15): the value whose amount the answer names, else the gross. */
+function SourcePage({ document, label, amounts }: { document: number; label: string; amounts: string[] }) {
+  const [detail, setDetail] = useState<DocumentDetail_Serialize | null>(null);
+  useEffect(() => {
+    let current = true;
+    // failure: the first page stands without a mark, the card still leads to the document.
+    void commands.documentDetail(document).then((result) => current && setDetail(result.status === "ok" ? result.data : null));
+    return () => {
+      current = false;
+    };
+  }, [document]);
+  const plain = (text: string) => text.replace(/\s/g, "");
+  const placed = detail?.values.filter((value) => value.page != null && value.mark) ?? [];
+  const value = placed.find((one) => amounts.some((amount) => plain(amount) === plain(one.value))) ?? placed.find((one) => one.field === "gross");
+  const page = value?.page ?? 1;
+  const mark = value?.mark;
+  return (
+    <span className="relative block h-28 w-20 shrink-0 overflow-hidden rounded-[3px] bg-hover">
+      <PageImage
+        document={document}
+        page={page}
+        fit
+        label={`Seite ${page} von ${label}`}
+        className="h-full"
+        overlay={mark ? <span aria-hidden data-mark className="absolute rounded-[2px] bg-accent/20 shadow-[0_0_0_2px_var(--accent)]" style={{ left: `${(mark[0] ?? 0) * 100}%`, top: `${(mark[1] ?? 0) * 100}%`, width: `${(mark[2] ?? 0) * 100}%`, height: `${(mark[3] ?? 0) * 100}%` }} /> : undefined}
+      />
+    </span>
+  );
+}
+

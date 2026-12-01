@@ -189,7 +189,7 @@ Order of work: #83 first, since every other change has to pass the check on the 
 | [#87](087-bookings-in-four-steps.md) | "Umsätze" in four steps | FA-87 | #84, #58, #64 | built, the owner looks |
 | [#88](088-documents-in-four-steps.md) | Dokumente in four steps | FA-88 | #84, #56, #61, #62, #63, #73 | built, the owner looks; measured on his archive open |
 | [#89](089-start-in-four-steps.md) | Start in four steps: the days around today on one line of time | FA-89 | #84, #40, #34, #36, #63 | built, the owner looks; measured on his archive open |
-| [#90](090-chat-in-four-steps.md) | The chat in four steps, after the model of Claude Desktop | FA-90 | #84, #42, #58, #64 | in part: built, the owner looks; steps live while the model works, a mark for several bookings and the place in "Quellen" open |
+| [#90](090-chat-in-four-steps.md) | The chat in four steps, after the model of Claude Desktop | FA-90 | #84, #42, #58, #64 | in part: built, the owner looks; the split by recipient and the light months of an "Aufstellung" open |
 | [#91](091-accounts-in-four-steps.md) | Konten in four steps: every account against the bank, month by month | FA-91 | #84, #48, #22, #23, #36, #58 | in part: built, the owner looks; "Auszug hinzufügen" with its account and month open |
 | [#92](092-taxes-in-four-steps.md) | Steuern in four steps: the return as its forms, each amount with its reckoning | FA-92 | #84, #41, #58 | built, the owner looks |
 | [#93](093-a-month-shown-twice.md) | A month of "Umsätze" is never shown twice | FA-87 | #87 | done |

@@ -4,9 +4,10 @@
 
 use std::sync::{Arc, Mutex};
 
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use specta::Type;
 use tauri::State;
+use tauri_specta::Event as _;
 
 use super::CommandError;
 use crate::archive::Opened;
@@ -27,7 +28,7 @@ pub struct ChatRow {
 }
 
 /// A lookup of an answer as it ran (#90).
-#[derive(Debug, Clone, Serialize, Type, PartialEq, Eq)]
+#[derive(Debug, Clone, Serialize, Deserialize, Type, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
 pub struct ChatStep {
     pub tool: String,
@@ -198,10 +199,18 @@ pub fn delete_chat(archive: State<'_, Arc<Mutex<Opened>>>, chat: u32) -> Result<
     })
 }
 
+/// A lookup of the answer being made, sent as it finishes (#90).
+#[derive(Debug, Clone, Serialize, Deserialize, Type, tauri_specta::Event)]
+#[serde(rename_all = "camelCase")]
+pub struct ChatStepDone {
+    pub step: ChatStep,
+}
+
 /// Asks the archive, in a new chat or one that exists. The answer is checked before it is kept.
 #[tauri::command]
 #[specta::specta]
 pub async fn ask_chat(
+    app: tauri::AppHandle,
     archive: State<'_, Arc<Mutex<Opened>>>,
     intake: State<'_, Arc<Intake>>,
     chat: Option<u32>,
@@ -229,8 +238,28 @@ pub async fn ask_chat(
         let today = jiff::tz::Offset::UTC
             .to_datetime(jiff::Timestamp::now())
             .date();
-        chat::answer_in(&conn, model.as_ref(), &asked, &history, today, range)
-            .map_err(|error| CommandError::refused(error.to_string()))
+        // Each lookup is told to the window as it finishes (#90).
+        let on_step = |step: &chat::StepRun| {
+            let _ = ChatStepDone {
+                step: ChatStep {
+                    tool: step.tool.clone(),
+                    asked: step.asked.clone(),
+                    found: step.found.clone(),
+                    ms: u32::try_from(step.ms).unwrap_or(u32::MAX),
+                },
+            }
+            .emit(&app);
+        };
+        chat::answer_watched(
+            &conn,
+            model.as_ref(),
+            &asked,
+            &history,
+            today,
+            range,
+            &on_step,
+        )
+        .map_err(|error| CommandError::refused(error.to_string()))
     })
     .await
     .map_err(|_| CommandError::internal())??;

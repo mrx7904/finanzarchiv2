@@ -278,6 +278,7 @@ export const commands = {
 
 /** Events */
 export const events = {
+	chatStepDone: makeEvent<ChatStepDone, ChatStepDone>("chat-step-done"),
 	dropHover: makeEvent<DropHover, DropHover>("drop-hover"),
 	dropped: makeEvent<Dropped, Dropped>("dropped"),
 	intakeChanged: makeEvent<IntakeChanged, IntakeChanged>("intake-changed"),
@@ -986,6 +987,11 @@ export type ChatStep = {
 	asked: string,
 	found: string,
 	ms: number,
+};
+
+/**  A lookup of the answer being made, sent as it finishes (#90). */
+export type ChatStepDone = {
+	step: ChatStep,
 };
 
 /**  One result of a check, as "Warum?" shows it. */

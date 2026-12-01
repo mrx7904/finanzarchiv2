@@ -187,6 +187,37 @@ fn at_most_four_lookups_then_the_model_must_answer() {
 }
 
 #[test]
+fn each_lookup_is_told_as_it_finishes_in_the_order_it_ran() {
+    let dir = tempfile::tempdir().unwrap();
+    let (_ready, conn) = archive_with_bookings(dir.path());
+    let model = Scripted::new(&[
+        json!({ "action": "lookup", "tool": "partei", "query": "Wohnbau", "year": 2026 }),
+        json!({ "action": "lookup", "tool": "partei", "query": "Gitarren", "year": 2026 }),
+        json!({ "action": "answer", "text": "Die Miete ging an Wohnbau Musterstadt." }),
+    ]);
+    let told = std::cell::RefCell::new(Vec::new());
+    let answer = answer_watched(
+        &conn,
+        &model,
+        "Wohin ging die Miete?",
+        &[],
+        today(),
+        None,
+        &|step| {
+            told.borrow_mut().push(step.clone());
+        },
+    )
+    .unwrap();
+    let told = told.into_inner();
+    assert_eq!(told.len(), 2);
+    assert_eq!(
+        told, answer.steps,
+        "the steps told are the steps kept, in their order"
+    );
+    assert!(told[0].asked.starts_with("Wohnbau"));
+}
+
+#[test]
 fn an_answer_on_taxes_carries_the_notice_and_the_history_goes_with_the_question() {
     let dir = tempfile::tempdir().unwrap();
     let (ready, conn) = archive_with_bookings(dir.path());

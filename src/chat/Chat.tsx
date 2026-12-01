@@ -1,10 +1,10 @@
 import { type FormEvent, type KeyboardEvent, useCallback, useEffect, useRef, useState } from "react";
 import { useModelMissing } from "../intake/useModelMissing";
-import { type ChatMessageRow, type ChatRow, commands } from "../bindings";
+import { type ChatMessageRow, type ChatRow, type ChatStep, commands, events } from "../bindings";
 import type { BookingJump } from "../navigation";
 import { BarActions, Button, Dialog, Failure, Icon, Menu, SelectField, Spinner, TextField, cn, columnStyle, useColumn, useViewStep } from "../ui";
 import { BreakdownCard, BreakdownWindow, SourcesWindow, useBreakdown } from "./Breakdown";
-import { chatGroups, panesOf, sentencesWithMarks } from "./panes";
+import { type Mark, chatGroups, groupMarks, panesOf, sentencesWithMarks } from "./panes";
 
 // "Chat" (#42, knowledge/decision-chat.md) in four steps (#90, docs/entwurf-layout/Chat*.dc.html), after what Claude
 // Desktop does and not how it looks: the chats at the left by "Angeheftet", "Heute", "Letzte 7 Tage" and "Früher", the
@@ -19,6 +19,14 @@ export function Chat({ onOpenDocument, onOpenBooking, onBookings }: { onOpenDocu
   const [messages, setMessages] = useState<ChatMessageRow[]>([]);
   const [question, setQuestion] = useState("");
   const [asking, setAsking] = useState<string | null>(null);
+  // The lookups of the answer being made, as the core tells them (#90).
+  const [liveSteps, setLiveSteps] = useState<ChatStep[]>([]);
+  useEffect(() => {
+    const stop = events.chatStepDone.listen((event) => setLiveSteps((before) => [...before, event.payload.step]));
+    return () => {
+      void stop.then((unlisten) => unlisten());
+    };
+  }, []);
   const [error, setError] = useState<string | null>(null);
   const [listFailed, setListFailed] = useState<string | null>(null);
   const [deleteFailed, setDeleteFailed] = useState<string | null>(null);
@@ -104,6 +112,7 @@ export function Chat({ onOpenDocument, onOpenBooking, onBookings }: { onOpenDocu
   const askText = async (text: string) => {
     if (!text || asking) return;
     setAsking(text);
+    setLiveSteps([]);
     setQuestion("");
     setError(null);
     const result = await commands.askChat(chosen, text, range ? Number(range) : null);
@@ -164,6 +173,7 @@ export function Chat({ onOpenDocument, onOpenBooking, onBookings }: { onOpenDocu
                 card={panes.breakdown === "card"}
                 onOpenDocument={onOpenDocument}
                 onOpenBooking={onOpenBooking}
+                onBookings={onBookings}
                 onBreakdown={(index) => setOpen({ message: message.id, index })}
                 onAgain={() => {
                   const asked = questionOf(message);
@@ -175,9 +185,20 @@ export function Chat({ onOpenDocument, onOpenBooking, onBookings }: { onOpenDocu
           {asking && (
             <>
               <Question text={asking} />
+              {liveSteps.length > 0 && (
+                <ol aria-label="Schritte bisher" className="flex flex-col gap-0.5 border-l border-line pl-3 text-small">
+                  {liveSteps.map((step, at) => (
+                    <li key={at}>
+                      <span className="font-medium">{step.tool}</span>
+                      <span className="text-fg-muted"> · {step.asked} · </span>
+                      <span>{step.found}</span>
+                    </li>
+                  ))}
+                </ol>
+              )}
               <p role="status" className="inline-flex items-center gap-2 text-fg-muted">
                 <Spinner />
-                Sieht in deinem Archiv nach …
+                {liveSteps.length === 0 ? "Sieht in deinem Archiv nach …" : "Sieht weiter nach …"}
               </p>
             </>
           )}
@@ -378,13 +399,30 @@ function Question({ text }: { text: string }) {
   return <p className="max-w-[80%] self-end rounded-[14px] bg-selected px-3.5 py-2 whitespace-pre-wrap">{text}</p>;
 }
 
-function Answer({ message, unfolded, card, onOpenDocument, onOpenBooking, onBreakdown, onAgain }: { message: ChatMessageRow; unfolded: boolean; card: boolean; onOpenDocument: (document: number) => void; onOpenBooking: (booking: number) => void; onBreakdown: (index: number) => void; onAgain: () => void }) {
+function Answer({ message, unfolded, card, onOpenDocument, onOpenBooking, onBookings, onBreakdown, onAgain }: { message: ChatMessageRow; unfolded: boolean; card: boolean; onOpenDocument: (document: number) => void; onOpenBooking: (booking: number) => void; onBookings: (jump: BookingJump) => void; onBreakdown: (index: number) => void; onAgain: () => void }) {
   const [stepsOpen, setStepsOpen] = useState(unfolded);
   const [copied, setCopied] = useState(false);
   useEffect(() => setStepsOpen(unfolded), [unfolded]);
   const seconds = message.steps.reduce((sum, step) => sum + step.ms, 0) / 1000;
   const parts = sentencesWithMarks(message.text, message.proofs, message.sources.length);
-  const mark = (at: number) => {
+  const mark = (one: Mark) => {
+    if (one.kind === "bookings") {
+      const ids = one.ats.flatMap((at) => (typeof message.sources[at]?.booking === "number" ? [message.sources[at]?.booking as number] : []));
+      const words = `${ids.length} Buchungen`;
+      return (
+        <button
+          key={`m${one.ats.join("-")}`}
+          type="button"
+          title={one.ats.map((at) => message.sources[at]?.label ?? "").join(", ")}
+          onClick={() => onBookings({ bookings: ids, label: `${words} der Antwort` })}
+          className="mx-0.5 inline-flex h-5 max-w-48 items-center gap-1 rounded-full bg-canvas px-1.5 align-middle text-[11px] text-fg-muted shadow-[inset_0_0_0_1px_var(--line)] transition-quick hover:text-fg"
+        >
+          <Icon name="card" size={11} />
+          <span className="truncate">{words}</span>
+        </button>
+      );
+    }
+    const at = one.at;
     const source = message.sources[at];
     if (!source) return null;
     return (
@@ -425,7 +463,7 @@ function Answer({ message, unfolded, card, onOpenDocument, onOpenBooking, onBrea
         {parts.map((part, at) => (
           <span key={at}>
             {part.text}
-            {part.marks.map(mark)}
+            {groupMarks(part.marks, message.sources).map(mark)}
           </span>
         ))}
       </p>

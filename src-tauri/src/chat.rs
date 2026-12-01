@@ -638,6 +638,19 @@ pub fn answer_in(
     today: Date,
     range: Option<i32>,
 ) -> Result<Answer, ModelError> {
+    answer_watched(conn, model, question, history, today, range, &|_| {})
+}
+
+/// `answer_in`, telling each lookup as it finishes (#90), so the window shows the steps while the model works.
+pub fn answer_watched(
+    conn: &Connection,
+    model: &dyn LocalModel,
+    question: &str,
+    history: &[(String, String)],
+    today: Date,
+    range: Option<i32>,
+    on_step: &dyn Fn(&StepRun),
+) -> Result<Answer, ModelError> {
     let system = system(today);
     let mut prompt = String::new();
     for (owner, archive) in history.iter().rev().take(HISTORY).rev() {
@@ -697,6 +710,9 @@ pub fn answer_in(
                 },
                 ms: u64::try_from(started.elapsed().as_millis()).unwrap_or(u64::MAX),
             });
+            if let Some(done) = steps.last() {
+                on_step(done);
+            }
             found_by_step.push((found.amounts.clone(), found.sources.clone()));
             if !outside
                 && !found.empty
