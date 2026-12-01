@@ -34,8 +34,10 @@ export function RecurringPage({ onBookings, onBooking }: { onBookings: (text: st
     );
   }
   const sums = recurringSums(rows ?? []);
+  // The list grows to the greatest width of a row, the payment takes what is left up to 640 px (#101): its history of
+  // twelve bars and its lines read no better wider, and what is left beyond stays empty at the right.
   return (
-    <div style={columnStyle("--detail", width)} className="grid min-h-0 flex-1 grid-cols-[minmax(0,var(--row-most))_var(--detail)] gap-4 px-6 pt-4 pb-6">
+    <div style={columnStyle("--detail", width)} className="grid min-h-0 flex-1 grid-cols-[minmax(0,var(--row-most))_minmax(var(--detail),1fr)] gap-4 px-6 pt-4 pb-6">
       <section aria-label="Wiederkehrend" className="flex min-h-0 flex-col rounded-panel bg-surface shadow-panel">
         <div className="flex items-baseline gap-4 border-b border-line p-4">
           <span className="text-[26px] leading-tight font-semibold tabular-nums">{amountText(sums.month, false)}</span>
@@ -64,7 +66,7 @@ export function RecurringPage({ onBookings, onBooking }: { onBookings: (text: st
           )}
         </div>
       </section>
-      <section aria-label="Zahlung" className="relative flex min-h-0 flex-col gap-4 overflow-y-auto rounded-panel bg-surface p-4 shadow-panel">
+      <section aria-label="Zahlung" className="relative flex min-h-0 max-w-160 flex-col gap-4 overflow-y-auto rounded-panel bg-surface p-4 shadow-panel">
         {divider}
         {selected ? (
           <>

@@ -3,7 +3,7 @@
 // gets narrower than its least width, and the width is kept on the computer per view.
 // After the idea of the column resizers listed on 21st.dev (idea only): a thin handle that shows on hover and focus.
 import { type CSSProperties, type KeyboardEvent, type PointerEvent, type ReactNode, useState } from "react";
-import { clampWidth, readNumber, write } from "./layout";
+import { clampWidth, dragStart, readNumber, write } from "./layout";
 import { cn } from "./motion";
 
 type ColumnOptions = {
@@ -26,10 +26,13 @@ export function useColumn({ key, initial, least, most, side = "left", label }: C
     write(key, held === initial ? null : held);
   };
   const sign = side === "left" ? 1 : -1;
+  // A column that takes what its neighbor leaves (#101) can show wider than the width it was given. A drag starts from
+  // what it shows, so the line moves with the first pixel and not only once the given width has caught up.
+  const shown = (line: HTMLElement) => dragStart(width, line.parentElement?.getBoundingClientRect().width ?? width, least, most);
   const onPointerDown = (event: PointerEvent<HTMLDivElement>) => {
     event.preventDefault();
     const start = event.clientX;
-    const from = width;
+    const from = shown(event.currentTarget);
     const target = event.currentTarget;
     target.setPointerCapture(event.pointerId);
     const move = (moved: globalThis.PointerEvent) => setWidth(from + sign * (moved.clientX - start));
@@ -40,11 +43,11 @@ export function useColumn({ key, initial, least, most, side = "left", label }: C
     target.addEventListener("pointermove", move);
     target.addEventListener("pointerup", up);
   };
-  const onKeyDown = (event: KeyboardEvent) => {
+  const onKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
     const step = { ArrowLeft: -16, ArrowRight: 16 }[event.key];
     if (step === undefined) return;
     event.preventDefault();
-    setWidth(width + sign * step);
+    setWidth(shown(event.currentTarget) + sign * step);
   };
   const divider = (
     <div

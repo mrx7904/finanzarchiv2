@@ -125,6 +125,7 @@ Turning pages and zooming closed a gap of the draft: it showed only the first pa
 - **Months, not pages.** The list loads months from the core (`list_booking_months`): for each month its rows, its head (count, money in and out and what is left, moves left out) and its spending by category, and the money of every day of the months shown, all under the filter of #64 (`FILTER_CONDITION` in `commands/money.rs`, the one condition of the page, the heads and the days). The window sums nothing: `monthGroups` and `centsOf` left `money/describe.ts`.
 - **S** is one list, months under each other, the next months loading as the end comes near. **From M on** the months stand side by side, the newest at the left, each scrolling by itself under its head, below a strip of the days of these months (`DayStrip` of #84). "Früher" and "Später" in the top bar and the keys `,` and `.` (#72) move the months by one; a click on a day scrolls its month to it and marks its rows.
 - **How many months:** the most, up to six, that stay at least 520 px wide (`monthCount`), so the count follows the room and not the step alone. The detail beside them is the width the owner gave it at S and M, 1,040 px at L to hold the page of the document whole, 400 px at XL with the document small. That gives 3 months at the reference of M, 4 at L and 6 at XL. A column stops at 760 px, what is left stays empty at the right.
+- **At S the one list is no month column** (#101): it grows to `--row-most` as every list does, and the detail takes what is left beside it, at least the width the owner gave it, so a window between two steps leaves nothing empty at the right. The grid gives the list its room first, and the line between them starts a drag from the width the detail shows (`dragStart`). "Wiederkehrend" does the same with its detail up to 640 px. The owner on 2026-12-01 at about 1,730 px: "ungenutzter Platz hier".
 - **The rows** carry their category from L on. Left and right move the choice to the nearest day of the neighbor month. A jump to one booking (#58) makes its month the first.
 - **The detail** counts the bookings of the chosen party in the months shown from M on.
 
@@ -218,7 +219,7 @@ Since #89 it compares the lanes of the line of time of Start at the reference si
 
 Since #88 it opens Dokumente with an invoice, a statement and a waiting document chosen (`&focus=`), compares the blocks of the invoice at the reference sizes with the table of #88, and counts the calls of `page_image` at XL for a statement of three pages: two pages side by side, asked once each, besides one call per small image of the list.
 
-Since #87 it counts the months side by side of "Umsätze" at each reference size (1, 3, 4, 6) and fails on a row of a month wider than 760 px, and its probe of #64 counts the 306 invented bookings shown after scrolling to the end.
+Since #87 it counts the months side by side of "Umsätze" at each reference size (1, 3, 4, 6) and fails on a row of a month wider than 760 px where the month stands as a column (`data-month-column`, #101), and its probe of #64 counts the 306 invented bookings shown after scrolling to the end.
 
 Since #84 it opens every view also at the eight sizes 1280 × 832, 1470 × 956, 1710 × 1112, 1920 × 1080, 2560 × 1440, 3440 × 1440, 3840 × 2160 and 5120 × 1440, and fails on:
 

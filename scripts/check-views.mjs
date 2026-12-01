@@ -92,7 +92,10 @@ const BLOCKS = {
 const ACCOUNT_MONTHS = { "view=accounts": { S: 12, M: 24, L: 60, XL: 60 } };
 /** The lanes of the line of time of Start (#89) at the reference size of each step. */
 const LANES = { "view=start": { S: [], M: ["payments", "documents"], L: ["payments", "documents", "spending"], XL: ["payments", "documents", "spending"] } };
-/** The months side by side of "Umsätze" (#87) at the reference size of each step, and the greatest width of their rows. */
+/**
+ * The months side by side of "Umsätze" (#87) at the reference size of each step, and the greatest width of the rows of
+ * a month that stands as a column. The one list of S holds its rows to `--row-most` as every list does (#101).
+ */
 const COLUMNS = { "view=accounts&bookings=all": { S: 1, M: 3, L: 4, XL: 6 } };
 const MONTH_ROW_MOST = 760;
 /** The drag of #84: these views, something chosen in each, from 1,280 to 5,120 px and back. */
@@ -143,7 +146,7 @@ const rulesFor = ({ expected = null, reference = false, blocks = null, columns =
   if (listRow > ${ROW_MOST.list} + 1) out.push("a row of a list is " + Math.round(listRow) + " px wide, at most ${ROW_MOST.list}");
   const tableRow = widest("tr, [role=row]");
   if (tableRow > ${ROW_MOST.table} + 1) out.push("a row of a table is " + Math.round(tableRow) + " px wide, at most ${ROW_MOST.table}");
-  const monthRow = widest("[data-month] [role=option]");
+  const monthRow = widest("[data-month-column] [role=option]");
   if (monthRow > ${MONTH_ROW_MOST} + 1) out.push("a row of a month is " + Math.round(monthRow) + " px wide, at most ${MONTH_ROW_MOST}");
   if (${JSON.stringify(columns)} !== null && content) {
     const counted = Number(content.querySelector("[data-columns]")?.dataset.columns ?? 0);
@@ -306,7 +309,7 @@ const PLANTS = {
   axis: `(() => { const f = document.createElement("figure"); f.dataset.chart = "stacked"; document.querySelector("[data-content]").append(f); })()`,
   scrolls: `(() => { const c = document.querySelector("[data-content]"); const v = document.createElement("div"); v.dataset.steps = ""; v.style.cssText = "height:300px;overflow:auto;flex:none"; v.append(Object.assign(document.createElement("div"), { style: "height:900px;width:2400px" })); c.prepend(v); })()`,
   blocks: `(() => { const b = document.createElement("section"); b.dataset.block = "extra"; document.querySelector("[data-content]").append(b); })()`,
-  month: `(() => { const m = document.createElement("div"); m.dataset.month = "2026-03"; const o = document.createElement("div"); o.setAttribute("role", "option"); o.style.width = "${MONTH_ROW_MOST + 100}px"; m.append(o); document.querySelector("[data-content]").append(m); })()`,
+  month: `(() => { const m = document.createElement("div"); m.dataset.month = "2026-03"; m.dataset.monthColumn = ""; const o = document.createElement("div"); o.setAttribute("role", "option"); o.style.width = "${MONTH_ROW_MOST + 100}px"; m.append(o); document.querySelector("[data-content]").append(m); })()`,
   columns: `(() => { const c = document.createElement("div"); c.dataset.columns = "2"; document.querySelector("[data-content]").append(c); })()`,
   overlap: `(() => { const f = document.createElement("figure"); f.dataset.chart = "timeline"; f.dataset.daysBack = "7"; f.dataset.daysAhead = "16"; f.innerHTML = '<div data-lane="payments" style="position:relative;height:40px"><button data-entry style="position:absolute;left:0;width:80px;height:20px"></button><button data-entry style="position:absolute;left:40px;width:80px;height:20px"></button></div><div data-axis></div>'; document.querySelector("[data-content]").append(f); })()`,
   gap: `(() => { const c = document.querySelector("[data-content]"); const v = document.createElement("div"); v.dataset.steps = ""; v.style.cssText = "height:600px;flex:none;padding-bottom:24px"; const col = document.createElement("div"); col.dataset.column = ""; col.style.height = "200px"; v.append(col); c.prepend(v); })()`,

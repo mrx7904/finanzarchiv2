@@ -114,6 +114,8 @@ export function Bookings({ account, onOpenDocument, text: jumped = "", filter, o
     return () => observer.disconnect();
   }, []);
   const count = wide ? monthCount(room - (detailShown ? detailWidth + 16 : 0)) : S_MONTHS;
+  // At S the list grows to the greatest width of a row and the detail takes what is left beside it (#101), so a window
+  // between the steps leaves no room empty at the right; the line between them still sets the detail's least width.
 
   /** The filter of what the view shows now: its own choices and what a jump set. */
   const filterNow = (offset: number, limit?: number) => {
@@ -351,7 +353,7 @@ export function Bookings({ account, onOpenDocument, text: jumped = "", filter, o
         data-steps
         data-columns={wide ? shownMonths.length : 1}
         style={columnStyle("--detail", detailWidth)}
-        className={cn("grid min-h-0 flex-1 gap-4 px-6 pt-4 pb-6", wide ? "grid-cols-[minmax(0,1fr)_auto]" : detailShown ? "grid-cols-[minmax(0,760px)_var(--detail)]" : "grid-cols-[minmax(0,760px)]")}
+        className={cn("grid min-h-0 flex-1 gap-4 px-6 pt-4 pb-6", wide ? "grid-cols-[minmax(0,1fr)_auto]" : detailShown ? "grid-cols-[minmax(0,var(--row-most))_minmax(var(--detail),1fr)]" : "grid-cols-[minmax(0,var(--row-most))]")}
       >
         <section aria-label="Umsätze" className={cn("flex min-h-0 flex-col rounded-panel bg-surface shadow-panel", wide && "max-w-[calc(6*var(--month-most)+5*16px)]")} style={{ ["--month-most" as string]: "760px" }}>
           <div className="flex flex-col gap-2 border-b border-line p-3">
@@ -425,7 +427,7 @@ export function Bookings({ account, onOpenDocument, text: jumped = "", filter, o
               <LoadingRows loading={failure === null} density="dense" rows={12} />
             ) : wide ? (
               shownMonths.map((month) => (
-                <div key={month.month} data-month={month.month} className="flex min-h-0 min-w-0 flex-col border-line not-last:border-r">
+                <div key={month.month} data-month={month.month} data-month-column className="flex min-h-0 min-w-0 flex-col border-line not-last:border-r">
                   <MonthHead month={month} step={step} />
                   <div className="min-h-0 flex-1 overflow-y-auto">{monthRows(month)}</div>
                 </div>
