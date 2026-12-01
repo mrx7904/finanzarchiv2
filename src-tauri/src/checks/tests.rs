@@ -441,3 +441,50 @@ fn a_receipt_waiting_only_for_a_tax_is_filed_at_start_and_a_held_one_is_left() {
     );
     assert_eq!(recheck_missing_tax(conn, testing::t0()).unwrap(), 0, "once");
 }
+
+#[test]
+fn a_sum_read_by_code_that_adds_up_outweighs_a_model_that_reads_otherwise() {
+    let dir = tempfile::tempdir().unwrap();
+    let ready = ready(dir.path());
+    let conn = ready.connection();
+    let slip = |number: u8, lohnsteuer: &str, cents: &str| {
+        let payslip = document(conn, number, Kind::Payslip);
+        for (field, printed, stored) in [
+            ("brutto", "4.000,00", "400000"),
+            ("lohnsteuer", lohnsteuer, cents),
+            ("netto", "3.480,00", "348000"),
+            ("employer", "Muster AG", "Muster AG"),
+            (
+                "period",
+                "03.26",
+                if number == 1 { "2026-03" } else { "2026-04" },
+            ),
+        ] {
+            value(conn, payslip, "code:7", field, printed, stored, true);
+        }
+        // The small model reads an estimate of the Netto and the sum of the year as the Brutto.
+        value(conn, payslip, "model:klein", "netto", "57,05", "5705", true);
+        value(
+            conn,
+            payslip,
+            "model:klein",
+            "brutto",
+            "9.482,30",
+            "948230",
+            true,
+        );
+        payslip
+    };
+    let adds_up = slip(1, "520,00", "52000");
+    assert_eq!(
+        failed(&judge(conn, adds_up).unwrap()),
+        Vec::<&str>::new(),
+        "the sum proves the code"
+    );
+    let off = slip(2, "500,00", "50000");
+    let failing = failed(&judge(conn, off).unwrap());
+    assert!(
+        failing.contains(&SUM) && failing.contains(&AGREE),
+        "without the sum the model's word still counts: {failing:?}"
+    );
+}

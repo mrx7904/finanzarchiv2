@@ -74,7 +74,16 @@ const PAYSLIP: &[Field] = &[
         "Arbeitnehmeranteil Pflegeversicherung",
         Form::Amount,
     ),
-    ("netto", "Auszahlungsbetrag, Netto", Form::Amount),
+    (
+        "netto",
+        "Gesetzliches Netto vor Abzügen und Erstattungen nach dem Netto",
+        Form::Amount,
+    ),
+    (
+        "auszahlung",
+        "Auszahlungsbetrag oder Überweisungsbetrag",
+        Form::Amount,
+    ),
 ];
 
 /// The fields of a kind. A kind without fields is not given to the model.

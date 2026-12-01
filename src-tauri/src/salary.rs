@@ -23,6 +23,9 @@ pub const FIELDS: [(&str, &str); 9] = [
     ("pflegeversicherung", "Pflegeversicherung"),
 ];
 
+/// What a payslip paid out, kept beside the amounts the window shows (#85).
+const PAID_OUT: [&str; 1] = ["auszahlung"];
+
 /// One month of the range of the payslips.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Month {
@@ -45,11 +48,15 @@ impl Month {
         self.payslips.is_empty()
     }
 
-    /// What the bookings brought minus the Netto, when both are known and they differ.
+    /// What the bookings brought minus what was paid out, else the Netto, when both are known and
+    /// they differ (#85: a deduction or a refund after the Netto is no difference).
     pub fn difference(&self) -> Option<i64> {
-        let netto = *self.amounts.get("netto")?;
+        let expected = *self
+            .amounts
+            .get(PAID_OUT[0])
+            .or_else(|| self.amounts.get("netto"))?;
         let paid = self.paid?;
-        (paid != netto).then_some(paid - netto)
+        (paid != expected).then_some(paid - expected)
     }
 }
 
@@ -92,7 +99,7 @@ pub fn months(conn: &Connection) -> rusqlite::Result<Vec<Month>> {
             ..Month::default()
         });
         entry.payslips.push(payslip);
-        for (field, _) in FIELDS {
+        for field in FIELDS.iter().map(|(field, _)| *field).chain(PAID_OUT) {
             if let Some(cents) = chosen
                 .get(field)
                 .and_then(|seen| seen.value.parse::<i64>().ok())

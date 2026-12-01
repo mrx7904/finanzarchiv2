@@ -8,7 +8,7 @@
 - **Nine amounts**, in this order and with these names: Brutto, Netto, Lohnsteuer, Solidaritätszuschlag, Kirchensteuer and the four social insurances (`salary::FIELDS`). A field a payslip does not print is absent, not zero.
 - **By month and year.** A payslip counts in the month its period names (`YYYY-MM`). Two payslips of one month, two employers, are summed. A payslip without a period is left out of the months.
 - **"fehlt", never zero.** Every month from the first payslip's to the last's is shown, a month without one is missing and has no amounts. Months before the first and after the last show nothing. A year counts its missing months.
-- **Netto against the booking.** What the bookings linked to the month's payslips brought (#24, active links) stands beside the Netto, and a difference is named as the bookings minus the Netto.
+- **The payout against the booking (#85).** What the bookings linked to the month's payslips brought (#24, active links) is held against what the payslip paid out (`auszahlung`), else its Netto, and a difference is named as the bookings minus that. A deduction or a refund after the Netto is no difference. The link of a payslip to its booking (`links`) looks for the payout too.
 - **To the window** as `SalaryYearRow` (`salary_years`): cents as `i32` and as German text. The section is part of Auswertungen (#38), not a view of its own (`decision-views.md`). Since #65 it opens the page "Gehalt" under Auswertungen with every amount per month, the sums of the year and the bookings that paid a month (`Month::bookings`).
 
 ## Measured on 2026-11-27

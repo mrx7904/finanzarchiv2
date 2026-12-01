@@ -610,10 +610,13 @@ fn card(
     let chosen = crate::checks::chosen(&crate::checks::values(conn, document).map_err(database)?);
     let text = |field: &str| chosen.get(field).map(|seen| seen.printed.clone());
     let payslip = kind == "payslip";
-    let amount = chosen
-        .get(if payslip { "netto" } else { "gross" })
-        .and_then(|seen| seen.value.parse::<i64>().ok())
-        .map(|cents| Cents::new(cents).to_string());
+    let amount = (if payslip {
+        chosen.get("auszahlung").or_else(|| chosen.get("netto"))
+    } else {
+        chosen.get("gross")
+    })
+    .and_then(|seen| seen.value.parse::<i64>().ok())
+    .map(|cents| Cents::new(cents).to_string());
     Ok(DocumentCard {
         link: id32(link)?,
         document: id32(document)?,

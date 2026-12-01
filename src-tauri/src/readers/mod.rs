@@ -17,7 +17,7 @@ use rusqlite::{Connection, params};
 use crate::money::Cents;
 
 /// Raised when a reader reads differently, so older documents are read again at the next start.
-pub const READERS_VERSION: i64 = 6;
+pub const READERS_VERSION: i64 = 7;
 
 /// A line of a page with its place, as the stage `text` stored it.
 #[derive(Debug, Clone, PartialEq)]
@@ -288,13 +288,34 @@ pub fn read_document(
 
 /// Reads again every document an older version of the readers read. Returns how many.
 pub fn read_outdated(conn: &Connection, now: Timestamp) -> rusqlite::Result<usize> {
-    let documents: Vec<(i64, String)> = conn
-        .prepare("SELECT id, kind FROM documents WHERE text_state IS NOT NULL AND kind_signals IS NOT NULL AND read_version < ?1")?
-        .query_map([READERS_VERSION], |row| Ok((row.get(0)?, row.get(1)?)))?
+    use crate::kinds::Kind;
+    let documents: Vec<(i64, String, String)> = conn
+        .prepare("SELECT id, kind, kind_signals FROM documents WHERE text_state IS NOT NULL AND kind_signals IS NOT NULL AND read_version < ?1")?
+        .query_map([READERS_VERSION], |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)))?
         .collect::<rusqlite::Result<_>>()?;
     let tx = conn.unchecked_transaction()?;
-    for (id, kind) in &documents {
-        read_document(&tx, *id, crate::kinds::Kind::from_code(kind), now)?;
+    for (id, kind, signals) in &documents {
+        let mut kind = Kind::from_code(kind);
+        // A payslip the signals did not know and a certificate taken for a payslip find their kind
+        // (#85), unless the owner chose it.
+        if matches!(kind, Kind::Other | Kind::Unknown | Kind::Payslip) && signals != "[\"owner\"]" {
+            let lines = crate::documents::lines_of(&tx, *id)?;
+            let found = crate::kinds::classify(lines.iter().map(String::as_str));
+            if found.kind != kind
+                && (found.kind.paper()
+                    || matches!(found.kind, Kind::Payslip | Kind::Receipt | Kind::Other))
+            {
+                crate::documents::set_kind(&tx, *id, found.kind, &found.signals)?;
+                kind = found.kind;
+            }
+        }
+        read_document(&tx, *id, kind, now)?;
+        // A waiting document is checked again with what was read now, unless the owner holds it.
+        tx.execute(
+            "UPDATE documents SET state = 'open' WHERE id = ?1 AND state = 'waiting'
+             AND NOT EXISTS (SELECT 1 FROM field_values v WHERE v.document_id = ?1 AND v.reader = 'owner' AND v.field = 'hold' AND v.value = '1')",
+            [id],
+        )?;
     }
     tx.commit()?;
     Ok(documents.len())

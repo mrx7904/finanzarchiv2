@@ -16,7 +16,7 @@ use crate::checks;
 use crate::money::Cents;
 
 /// The fields the window shows, in this order, with their German names. Amounts are cents.
-const FIELDS: [(&str, &str, bool); 13] = [
+const FIELDS: [(&str, &str, bool); 15] = [
     ("sender", "Absender", false),
     ("employer", "Arbeitgeber", false),
     ("invoice_number", "Nummer", false),
@@ -29,6 +29,8 @@ const FIELDS: [(&str, &str, bool); 13] = [
     ("gross", "Brutto", true),
     ("brutto", "Brutto", true),
     ("netto", "Netto", true),
+    ("erstattung", "Erstattung", true),
+    ("auszahlung", "Auszahlung", true),
     ("iban", "IBAN", false),
 ];
 

@@ -87,6 +87,8 @@ pub fn label(field: &str) -> &'static str {
         "vat_rate" => "Steuersatz",
         "brutto" => "Brutto",
         "netto" => "Netto",
+        "auszahlung" => "Auszahlung",
+        "erstattung" => "Erstattung",
         "sender" => "Absender",
         "invoice_number" => "Rechnungsnummer",
         "employer" => "Arbeitgeber",
@@ -294,11 +296,16 @@ pub fn invoice_sum(
 }
 
 /// The deductions of a payslip that come off the Brutto.
+/// A deduction given back, as a settlement of the year's wage tax, is a negative deduction (#85).
 pub const DEDUCTIONS: &[&str] = &[
     "lohnsteuer",
+    "lohnsteuer_ausgleich",
     "solidaritaetszuschlag",
+    "solidaritaetszuschlag_ausgleich",
     "kirchensteuer",
+    "kirchensteuer_ausgleich",
     "krankenversicherung",
+    "zusatzbeitrag",
     "rentenversicherung",
     "arbeitslosenversicherung",
     "pflegeversicherung",
@@ -476,7 +483,29 @@ pub fn judge(conn: &Connection, document: i64) -> rusqlite::Result<Verdict> {
                             .iter()
                             .filter_map(|field| cents(&chosen, field))
                             .collect();
-                        outcomes.push(payslip_sum(brutto, &deductions, netto));
+                        let sum = payslip_sum(brutto, &deductions, netto);
+                        // The owner's word (#85): Brutto less every deduction to the cent, each read
+                        // from its line by the code, proves the code's Brutto and Netto. A model that
+                        // reads them otherwise is wrong, and the slip needs no second reader.
+                        let by_code = ["brutto", "netto"]
+                            .iter()
+                            .chain(DEDUCTIONS)
+                            .filter_map(|field| chosen.get(*field))
+                            .all(|seen| seen.on_a_line && matches!(seen.family, "code" | "owner"));
+                        if sum.passed && by_code {
+                            for outcome in outcomes.iter_mut().filter(|outcome| {
+                                outcome.check == AGREE
+                                    && !outcome.passed
+                                    && matches!(outcome.field, Some("brutto" | "netto"))
+                            }) {
+                                outcome.passed = true;
+                                outcome.detail = format!(
+                                    "{} Brutto minus Abzüge ergibt das Netto, das bestätigt den Code.",
+                                    outcome.detail
+                                );
+                            }
+                        }
+                        outcomes.push(sum);
                     }
                 }
                 _ => {

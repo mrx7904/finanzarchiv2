@@ -98,9 +98,12 @@ fn open_documents(conn: &Connection) -> rusqlite::Result<Vec<Document>> {
             })
             .unwrap_or_default();
         let document = if kind == Kind::Payslip {
-            let (Some(cents), Some(month)) =
-                (get("netto").and_then(|v| v.parse().ok()), get("period"))
-            else {
+            let (Some(cents), Some(month)) = (
+                get("auszahlung")
+                    .or_else(|| get("netto"))
+                    .and_then(|v| v.parse().ok()),
+                get("period"),
+            ) else {
                 continue;
             };
             let Some(first) = day(&format!("{month}-01")) else {

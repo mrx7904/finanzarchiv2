@@ -75,6 +75,22 @@ Measured on 2026-12-01 on the Mac, before the reader changes, on 9 invented pays
 
 Every value stands in the text; the reader by code misses them. These are invented layouts, not the owner's payslips, so they decide nothing yet: #85 collects the owner's faults first and measures on them before the reader changes.
 
+### The owner's payslips (#85), 2026-12-01
+
+The owner's archive held 40 payslips of one employer in two layouts; all 26 the archive took as payslips waited in "Prüfen", 14 more were taken for other documents. Collected on a read-only copy of the archive, counts only:
+
+- **A layout by wage types** (from the second year on): each line a label cut after 17 letters, six figures of the wage type glued to it or after a space, then the amounts of the month and of the year, a deduction marked by a minus after it ("28,16-"), a rate before it, the employer's share after "Arbg.", sums marked "*". The month stands in the head as "MM.YY/1". The reader took the estimate of the Netto ("Netto-Hochr.") for the Netto, the sum of the year for the Brutto, and found no month; the model of 8 GB took the month of entry for the month.
+- **A table with a column "Jahreswerte"** (the first year): the reader took the last amount of a line, the sum of the year, and the additional contribution to the health insurance was no field.
+- **After the Netto** stand a saving deducted, a refund of costs of training and an earlier month settled: the payout differs from the Netto in 37 of 40.
+- **A settlement of the year's wage tax** gives back a part, printed without a minus.
+- **Two certificates** carried the words of a payslip: the yearly certificate of the wage tax and a notice to the social insurance.
+
+Decided with the owner on the same day: **a sum read by code that adds up files a payslip** ("Rechnung reicht"): Brutto less every deduction to the cent, each from its line by the code, proves the code's Brutto and Netto, and a model that reads them otherwise is wrong (`checks`, the outcome of `check:agree` is passed with the reason). **The payout is a field of its own** (`auszahlung`), and so is a **refund after the Netto** (`erstattung`), the owner's word: "nimm die Erstattung für Studium bzw. Fortbildung extra auf". The Netto is the legal Netto; a slip that prints only its payout gives it as both.
+
+The reader since (`READERS_VERSION` 7): a slip of at least four lines of wage types with a Netto is read by its wage types — the month amount of a deduction is the first with a minus, a settlement of the year without a minus is given back (`lohnsteuer_ausgleich`, `kirchensteuer_ausgleich`, `solidaritaetszuschlag_ausgleich`, negative deductions), Brutto, Netto and payout are the amounts marked "*", lines with "davon" belong to the line above, the month comes from "MM.YY/1" in the head. A slip with a column of the year takes the first amount of a line; the additional contribution is `zusatzbeitrag`. A line of a base ("…brutto") is no deduction wherever the word stands. The kind knows "Überweisungsbetra…", "Gesamt - Brutto" and "Entgeltbescheinigung"; the two certificates are other documents. At the next start every document is read again, a payslip and a document taken for another find their kind anew unless the owner chose it, and what waited is checked again.
+
+Measured with the reader on the copy: 38 of 39 add up to the cent with month, payout and refund; the one that does not is the yearly certificate, no payslip. Tests with invented slips of both layouts in `readers::payslip::tests`, the rule of the sum in `checks::tests`.
+
 ## The local model reads what code cannot (#14)
 
 - After the stage `read`, the fields of the kind that no reader found (the owner's values count as found) go to the local model (`readers::model`), and since #16 the decisive values too, so two independent readers exist (`decision-checks.md`). A kind without fields (a statement, other, unknown) is never given to it. Which model reads and why stands in `decision-model.md`.
