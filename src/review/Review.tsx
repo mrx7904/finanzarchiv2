@@ -189,6 +189,10 @@ export function Review({ at, onAt, onAnswered, focusing = false, onFocus }: Revi
     // A statement that does not add up is answered as an undone filing is (#144): file it, or hold it back.
     const isUndone = question.key === "check:undone" || question.key === "check:balance";
     const isLink = question.key === "link:choose";
+    // A receipt and an invoice of another gross (#163): the invoice stands as the one reading, the answer is yes or no.
+    const isPair = question.key === "link:pair";
+    // A filed document without a date (#163) is asked for it, or left without one.
+    const isDate = question.key === "link:date";
     const at_ = questions.findIndex((other) => other.document === question.document && other.key === question.key);
     const nextQuestion = questions.find((other, number) => number > at_ && other.document !== question.document) ?? null;
     return (
@@ -221,7 +225,8 @@ export function Review({ at, onAt, onAnswered, focusing = false, onFocus }: Revi
         <div className="flex min-h-0 flex-col gap-4 overflow-y-auto rounded-panel bg-surface p-5 shadow-panel">
           <span className="truncate text-small text-fg-muted">{question.name}</span>
           <p className="text-[22px] leading-snug font-semibold">{question.text}</p>
-          {first && !isLink ? <p className="text-small text-fg-muted">Gelesen von {question.readings.map((reading) => `${reading.reader}: ${reading.shown}`).join(", ")}</p> : null}
+          {first && isPair ? <p className="text-body">{first.shown}</p> : null}
+          {first && !isLink && !isPair ? <p className="text-small text-fg-muted">Gelesen von {question.readings.map((reading) => `${reading.reader}: ${reading.shown}`).join(", ")}</p> : null}
           {isKind ? (
             <div className="flex flex-wrap gap-2">
               {KINDS.map((kind) => (
@@ -240,6 +245,35 @@ export function Review({ at, onAt, onAnswered, focusing = false, onFocus }: Revi
               <div>
                 <Button size="small" kind="plain" busy={busy} onClick={() => send({ answer: "no" })}>
                   Keine davon
+                </Button>
+              </div>
+            </div>
+          ) : isPair ? (
+            <div className="flex gap-2">
+              <Button kind="primary" busy={busy} onClick={() => send({ answer: "yes" })}>
+                Ja
+              </Button>
+              <Button busy={busy} onClick={() => send({ answer: "no" })}>
+                Nein
+              </Button>
+            </div>
+          ) : isDate ? (
+            <div className="flex flex-col gap-2">
+              <form
+                className="flex items-end gap-2"
+                onSubmit={(event) => {
+                  event.preventDefault();
+                  send({ answer: "typed", text: typed });
+                }}
+              >
+                <TextField label="Datum" value={typed} onChange={setTyped} className="flex-1" />
+                <Button type="submit" kind="primary" busy={busy}>
+                  Übernehmen
+                </Button>
+              </form>
+              <div>
+                <Button size="small" kind="plain" busy={busy} onClick={() => send({ answer: "no" })}>
+                  Ohne Datum
                 </Button>
               </div>
             </div>
