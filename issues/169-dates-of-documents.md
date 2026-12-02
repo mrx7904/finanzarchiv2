@@ -29,9 +29,9 @@ The owner on 2026-12-02, with a screenshot of Dokumente: "Das Datum der Dokument
 
 ## Done when
 
-- [ ] Tests with invented documents, failing on the code before: a model date 20 years before the mail goes to Prüfen with the reason and the right candidate first; "17.7.06.2026" is read as the 17th of June 2026; a contract without a date is asked; a plausible date files as before.
+- [x] Tests with invented documents, failing on the code before: a model date 20 years before the mail goes to Prüfen with the reason and the right candidate first; "17.7.06.2026" is read as the 17th of June 2026; a contract without a date is asked; a plausible date files as before.
 - [ ] On a copy of the owner's archive after the build: the documents with an implausible date and those without one, before and after, counts only, in `decision-reading.md`.
-- [ ] The check passes.
+- [x] The check passes (2026-12-02: 775 files, 0 errors; cargo test 544 passed, 5 ignored, plus 3; vitest 354). The six tests of `dates::tests` pass.
 
 ## Out of scope
 
