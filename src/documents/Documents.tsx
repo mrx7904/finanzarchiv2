@@ -694,6 +694,8 @@ function Values({ row, step, onMark, onPlaces, onChanged, onDeleted, onJump, onO
   /** "Von jemand anderem bezahlt …" of an open or overdue invoice (#166), and the "Warum?" of its decision. */
   const [paying, setPaying] = useState(false);
   const [payerWhy, setPayerWhy] = useState(false);
+  /** The "Warum?" of "Bezahlt über ein Konto ohne Auszüge" (#167). */
+  const [outsideWhy, setOutsideWhy] = useState(false);
   const [failure, setFailure] = useState<string | null>(null);
   const [deleteFailed, setDeleteFailed] = useState<string | null>(null);
   /** The field being corrected or added, its text and why it was refused (#61). */
@@ -802,6 +804,20 @@ function Values({ row, step, onMark, onPlaces, onChanged, onDeleted, onJump, onO
     onChanged();
   };
 
+  /** "Bezahlt über ein Konto ohne Auszüge" (#167) and its "Rückgängig": the core decides whether the invoice may
+   * be marked and what then counts, the window sends the owner's word. */
+  const markOutside = async (on: boolean) => {
+    const result = on ? await commands.markPaidOutside(row.id) : await commands.undoPaidOutside(row.id);
+    if (result.status === "error") {
+      setFailure(result.error.message);
+      return;
+    }
+    setFailure(null);
+    setOutsideWhy(false);
+    setRevision((before) => before + 1);
+    onChanged();
+  };
+
   const statement = row.kind === "statement";
   const paid = (detail?.paidBy.length ?? 0) > 0;
   return (
@@ -822,7 +838,12 @@ function Values({ row, step, onMark, onPlaces, onChanged, onDeleted, onJump, onO
               setKinding(true);
             } },
             { label: "Für die Steuer …", icon: "scale", onSelect: () => setTaxing(true) },
-            ...(row.state === "filed" && (row.payment === "open" || row.payment === "overdue") ? [{ label: "Von jemand anderem bezahlt …", onSelect: () => setPaying(true) }] : []),
+            ...(row.state === "filed" && (row.payment === "open" || row.payment === "overdue")
+              ? [
+                  { label: "Von jemand anderem bezahlt …", onSelect: () => setPaying(true) },
+                  { label: "Bezahlt über ein Konto ohne Auszüge", onSelect: () => void markOutside(true) },
+                ]
+              : []),
             { label: "Öffnen", onSelect: () => void openFile() },
             { label: "Datei im Ordner zeigen", icon: "folder", onSelect: () => void reveal() },
             { label: "Löschen …", icon: "trash", danger: true, onSelect: () => setDeleting(true) },
@@ -924,6 +945,24 @@ function Values({ row, step, onMark, onPlaces, onChanged, onDeleted, onJump, onO
             </Button>
           </div>
           {payerWhy && <p className="text-small text-fg-muted">{detail.payer.why}</p>}
+        </div>
+      )}
+
+      {detail?.outside && (
+        <div className="flex flex-col gap-1 px-2 py-1.5">
+          <div className="flex items-baseline gap-2">
+            <span className="min-w-0 flex-1 truncate">Bezahlt über ein Konto ohne Auszüge</span>
+            <span className="font-medium tabular-nums">{detail.outside.amount}</span>
+          </div>
+          <div className="flex gap-2">
+            <Button size="small" kind="plain" onClick={() => setOutsideWhy(!outsideWhy)} aria-expanded={outsideWhy}>
+              Warum?
+            </Button>
+            <Button size="small" kind="plain" onClick={() => void markOutside(false)}>
+              Rückgängig
+            </Button>
+          </div>
+          {outsideWhy && <p className="text-small text-fg-muted">{detail.outside.why}</p>}
         </div>
       )}
 

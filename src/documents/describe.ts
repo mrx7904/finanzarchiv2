@@ -125,11 +125,13 @@ export function rowState(state: string): { tone: "ok" | "warn" | "danger" | "neu
 }
 
 /** Of a filed invoice (#63): paid, open or overdue, as the core decided. */
-export type Paid = { payment?: string | null; paymentDay?: string | null; paidBy?: string | null };
+export type Paid = { payment?: string | null; paymentDay?: string | null; paidBy?: string | null; paidOutside?: boolean | null };
 
 /** The mark of a row: the payment of a filed invoice, else its state. */
 export function rowMark(row: { state: string } & Paid): { tone: "ok" | "warn" | "danger" | "neutral"; label: string } {
   if (row.state === "filed" && row.payment === "paid") return { tone: "ok", label: "bezahlt" };
+  // A credit note whose money came in (#167), as the core says.
+  if (row.state === "filed" && row.payment === "credited") return { tone: "ok", label: "erstattet" };
   if (row.state === "filed" && row.payment === "open") return { tone: "neutral", label: "offen" };
   if (row.state === "filed" && row.payment === "overdue") return { tone: "danger", label: "überfällig" };
   return rowState(row.state);
@@ -146,6 +148,9 @@ export function rowDetail(row: { kind: string; day?: string | null } & Paid): st
   const day = row.paymentDay ? civilDay(row.paymentDay) : null;
   // Another person paid it for the owner (#166): who, as the core says.
   if (row.payment === "paid" && row.paidBy) return `${kindLabel(row.kind)} · bezahlt von ${row.paidBy}`;
+  // The owner said an account without statements paid it (#167).
+  if (row.payment === "paid" && row.paidOutside) return `${kindLabel(row.kind)} · bezahlt, Konto ohne Auszüge`;
+  if (day && row.payment === "credited") return `${kindLabel(row.kind)} · erstattet am ${day}`;
   if (day && row.payment === "paid") return `${kindLabel(row.kind)} · bezahlt am ${day}`;
   if (day && row.payment === "open") return `${kindLabel(row.kind)} · fällig am ${day}`;
   if (day && row.payment === "overdue") return `${kindLabel(row.kind)} · fällig seit ${day}`;

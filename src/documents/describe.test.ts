@@ -122,6 +122,16 @@ describe("a row of Dokumente (#46)", () => {
     expect(filterRows([byOther], "", "", "überfällig")).toEqual([]);
   });
 
+  it("names an account without statements and a credit note whose money came in (#167)", () => {
+    const outside = { ...row("filed"), payment: "paid", paymentDay: "2026-03-02", paidOutside: true };
+    expect(rowMark(outside)).toEqual({ tone: "ok", label: "bezahlt" });
+    expect(rowDetail(outside)).toBe("Rechnung · bezahlt, Konto ohne Auszüge");
+    expect(filterRows([outside], "", "", "offen")).toEqual([]);
+    const credited = { ...row("filed"), payment: "credited", paymentDay: "2026-10-09" };
+    expect(rowMark(credited)).toEqual({ tone: "ok", label: "erstattet" });
+    expect(rowDetail(credited)).toBe("Rechnung · erstattet am 09.10.2026");
+  });
+
   it("falls into a period from a day to a day, either end open (#62)", () => {
     const row = { day: "2026-03-15", importedAt: "2026-04-01T08:00:00Z" };
     expect(inPeriod(row, RANGE, "2026-03-01", "2026-03-31")).toBe(true);

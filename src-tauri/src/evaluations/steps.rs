@@ -42,9 +42,9 @@ const IN_BALANCE: &str = "(a.opening_day IS NOT NULL AND (b.day > a.opening_day
 fn counted(conn: &Connection, from: Date, to: Date) -> rusqlite::Result<Vec<Counted>> {
     let mut statement = conn.prepare(&format!(
         "SELECT b.day, b.amount_cents, iif(b.no_category, NULL, coalesce(b.category_id, p.category_id)), c.direction, c.name,
-                {IN_BALANCE}
+                coalesce({IN_BALANCE}, 0)
          FROM {PIECES} b
-         JOIN accounts a ON a.id = b.account_id
+         LEFT JOIN accounts a ON a.id = b.account_id
          LEFT JOIN parties p ON p.id = b.party_id
          LEFT JOIN categories c ON c.id = iif(b.no_category, NULL, coalesce(b.category_id, p.category_id))
          WHERE b.replaced_by IS NULL AND (b.whole OR b.amount_cents <> 0)

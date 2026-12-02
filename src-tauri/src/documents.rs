@@ -512,6 +512,7 @@ pub fn delete_rows(conn: &Connection, root: &Path, id: i64) -> rusqlite::Result<
             "e_invoices",
             "links",
             "paid_by",
+            "paid_outside",
             "link_questions",
             "intake_jobs",
             "tax_assignments",

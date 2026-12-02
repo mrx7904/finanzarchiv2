@@ -208,6 +208,8 @@ pub fn builder() -> tauri_specta::Builder<tauri::Wry> {
             paid_by::paid_by_offer,
             paid_by::mark_paid_by,
             paid_by::undo_paid_by,
+            paid_by::mark_paid_outside,
+            paid_by::undo_paid_outside,
             names::name_templates,
             names::set_name_template,
             names::rename_document,

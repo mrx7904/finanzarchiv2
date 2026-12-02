@@ -71,13 +71,16 @@ const documents = [
 
 // #63: document 1 is paid, 4 is overdue. #166: document 8 was paid by another person, until "Rückgängig".
 let mockPaidBy: Record<number, { name: string; share: string; day: string }> = { 8: { name: "Erika Beispiel", share: "599,50 €", day: "2026-06-28" } };
+// #167: the invoices the owner said an account without statements paid, none at the start.
+let mockOutside: number[] = [];
 function payment(id: number) {
-  const none = { paidBy: null, ownShare: null };
+  const none = { paidBy: null, ownShare: null, paidOutside: false };
   return id === 1 ? { payment: "paid", paymentDay: "2026-03-05", ...none } : id === 4 ? { payment: "overdue", paymentDay: "2026-03-06", ...none } : id === 8 ? { payment: "overdue", paymentDay: "2026-03-16", ...none } : { payment: null, paymentDay: null, ...none };
 }
 /** The row of a document with who paid it for the owner, as the core would say it now. */
 function withPayer<T extends { id: number }>(row: T) {
   const payer = mockPaidBy[row.id];
+  if (mockOutside.includes(row.id)) return { ...row, payment: "paid", paymentDay: MOCK_TODAY, paidOutside: true };
   return payer ? { ...row, payment: "paid", paymentDay: payer.day, paidBy: payer.name, ownShare: payer.share } : row;
 }
 // The invented persons the owner transferred money to, with the transfers in the window of the invoice.
@@ -174,6 +177,14 @@ const answers: Record<string, (args: Args) => unknown> = {
     mockPaidBy = { ...mockPaidBy, [Number(args?.document)]: { name: person?.name ?? "", share: `${(cents / 100).toLocaleString("de-DE", { minimumFractionDigits: 2 })} €`, day: ticked.map((one) => one.day).sort().at(-1) ?? MOCK_TODAY } };
     return null;
   },
+  mark_paid_outside: (args) => {
+    mockOutside = [...mockOutside, Number(args?.document)];
+    return null;
+  },
+  undo_paid_outside: (args) => {
+    mockOutside = mockOutside.filter((id) => id !== Number(args?.document));
+    return null;
+  },
   undo_paid_by: (args) => {
     mockPaidBy = Object.fromEntries(Object.entries(mockPaidBy).filter(([id]) => Number(id) !== args?.document));
     return null;
@@ -234,6 +245,7 @@ const answers: Record<string, (args: Args) => unknown> = {
           ],
     paidBy: args?.document === 1 ? [{ booking: 7, account: 1, accountName: "Girokonto", day: "2026-03-05", amount: "119,00 €", incoming: false }] : [],
     payer: mockPaidBy[Number(args?.document)] ? { party: 21, name: mockPaidBy[Number(args?.document)]?.name ?? "", share: mockPaidBy[Number(args?.document)]?.share ?? "", why: "Du hast es am 02.12.2026 so entschieden." } : null,
+    outside: mockOutside.includes(Number(args?.document)) ? { amount: "119,00 €", why: "Du hast es am 02.12.2026 so entschieden." } : null,
   }),
   // #88: the documents that came in per month, the sender of a document and the text of a page, invented.
   documents_by_month: () =>

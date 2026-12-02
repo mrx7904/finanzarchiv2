@@ -58,6 +58,13 @@ export const commands = {
 	markPaidBy: (document: number, party: number, bookings: number[], options?: InvokeOptions) => typedError<null, CommandError>(__TAURI_INVOKE("mark_paid_by", { document, party, bookings }, options)),
 	/**  "Rückgängig" of "bezahlt von …": the invoice is open again, its transfers are free. */
 	undoPaidBy: (document: number, options?: InvokeOptions) => typedError<null, CommandError>(__TAURI_INVOKE("undo_paid_by", { document }, options)),
+	/**
+	 *  "Bezahlt über ein Konto ohne Auszüge" (#167): the owner says an account the archive has no statements of paid
+	 *  the invoice. It counts as paid, and its amount as spending on the day of the invoice.
+	 */
+	markPaidOutside: (document: number, options?: InvokeOptions) => typedError<null, CommandError>(__TAURI_INVOKE("mark_paid_outside", { document }, options)),
+	/**  "Rückgängig" of "Bezahlt über ein Konto ohne Auszüge": the invoice is open again. */
+	undoPaidOutside: (document: number, options?: InvokeOptions) => typedError<null, CommandError>(__TAURI_INVOKE("undo_paid_outside", { document }, options)),
 	/**  The templates of the names with their placeholders. */
 	nameTemplates: (options?: InvokeOptions) => typedError<NameTemplates, CommandError>(__TAURI_INVOKE("name_templates", undefined, options)),
 	/**
@@ -1208,6 +1215,8 @@ export type DocumentDetail_Deserialize = {
 	paidBy: PaidBy[],
 	/**  The person who paid the invoice for the owner (#166). */
 	payer?: Payer | null,
+	/**  The owner's word that an account without statements paid it (#167). */
+	outside?: PaidOutside | null,
 };
 
 export type DocumentDetail_Serialize = {
@@ -1215,6 +1224,8 @@ export type DocumentDetail_Serialize = {
 	paidBy: PaidBy[],
 	/**  The person who paid the invoice for the owner (#166). */
 	payer: Payer | null,
+	/**  The owner's word that an account without statements paid it (#167). */
+	outside: PaidOutside | null,
 };
 
 export type DocumentRow = DocumentRow_Serialize | DocumentRow_Deserialize;
@@ -1249,7 +1260,10 @@ export type DocumentRow_Deserialize = {
 	/**  Who sent it and its number, for the quick search. */
 	sender?: string | null,
 	number?: string | null,
-	/**  Of a filed invoice (#63): "paid", "open" or "overdue", null when no booking is to be expected. */
+	/**
+	 *  Of a filed invoice (#63): "paid", "open" or "overdue", "credited" for a credit note whose money came in
+	 *  (#167), null when no booking is to be expected.
+	 */
 	payment?: string | null,
 	/**  The day paid, or the day due, ISO. */
 	paymentDay?: string | null,
@@ -1257,6 +1271,8 @@ export type DocumentRow_Deserialize = {
 	paidBy?: string | null,
 	/**  What the owner transferred to that person for it, "250,00 €". */
 	ownShare?: string | null,
+	/**  Whether the owner said an account without statements paid it (#167), with `payment` "paid". */
+	paidOutside: boolean,
 };
 
 export type DocumentRow_Serialize = {
@@ -1289,7 +1305,10 @@ export type DocumentRow_Serialize = {
 	/**  Who sent it and its number, for the quick search. */
 	sender: string | null,
 	number: string | null,
-	/**  Of a filed invoice (#63): "paid", "open" or "overdue", null when no booking is to be expected. */
+	/**
+	 *  Of a filed invoice (#63): "paid", "open" or "overdue", "credited" for a credit note whose money came in
+	 *  (#167), null when no booking is to be expected.
+	 */
 	payment: string | null,
 	/**  The day paid, or the day due, ISO. */
 	paymentDay: string | null,
@@ -1297,6 +1316,8 @@ export type DocumentRow_Serialize = {
 	paidBy: string | null,
 	/**  What the owner transferred to that person for it, "250,00 €". */
 	ownShare: string | null,
+	/**  Whether the owner said an account without statements paid it (#167), with `payment` "paid". */
+	paidOutside: boolean,
 };
 
 /**  A read value: its name, the value as the window shows it, and where it stands. */
@@ -2014,6 +2035,17 @@ export type PaidByTransfer = {
 	purpose: string,
 	/**  Whether the archive ticks it first. */
 	ticked: boolean,
+};
+
+/**
+ *  An invoice paid from an account without statements: the decision with its "Warum?", undone by
+ *  `undo_paid_outside`.
+ */
+export type PaidOutside = {
+	/**  What counts as spending, "59,90 €". */
+	amount: string,
+	/**  "Warum?": who decided it and when. */
+	why: string,
 };
 
 /**  The moves between two own accounts in a year. */

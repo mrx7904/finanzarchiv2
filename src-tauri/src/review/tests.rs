@@ -635,3 +635,63 @@ fn a_near_booking_and_a_receipt_of_another_gross_are_questions_of_their_own() {
     );
     assert!(questions(conn, PAIR).unwrap().is_empty());
 }
+
+#[test]
+fn a_settlement_and_a_booking_before_the_date_say_what_they_are() {
+    // #167: the question names why this booking is asked about, and "Ja" takes the document's own amount.
+    let dir = tempfile::tempdir().unwrap();
+    let ready = ready(dir.path());
+    let conn = ready.connection();
+    let filed = |number: u8, gross: &str, day: &str| {
+        let id = document(conn, number, Kind::Invoice);
+        conn.execute("UPDATE documents SET state = 'filed' WHERE id = ?1", [id])
+            .unwrap();
+        value(conn, id, "code:3", "gross", gross, gross);
+        value(conn, id, "code:3", "invoice_date", day, day);
+        value(
+            conn,
+            id,
+            "code:3",
+            "sender",
+            "Muster Technik",
+            "Muster Technik",
+        );
+        id
+    };
+    let by_card = filed(1, "4990", "2026-07-03");
+    let settlement = booking(conn, "2026-07-28", -25_000, "MASTERCARD Abrechnung");
+    let at_the_counter = filed(2, "3790", "2026-08-20");
+    let early = booking(conn, "2026-08-12", -3_790, "Kartenzahlung");
+    for (asked, candidate) in [(by_card, settlement), (at_the_counter, early)] {
+        conn.execute(
+            "INSERT INTO link_questions (document_id, candidates, asked_at) VALUES (?1, ?2, 'x')",
+            params![asked, serde_json::json!([candidate]).to_string()],
+        )
+        .unwrap();
+    }
+    let asked = questions(conn, LINK).unwrap();
+    let text_of = |document: i64| {
+        asked
+            .iter()
+            .find(|question| question.document == document)
+            .map(|question| question.text.clone())
+            .unwrap()
+    };
+    assert_eq!(
+        text_of(by_card),
+        "Mit Kreditkarte bezahlt. Gehört das Dokument von „Muster Technik“ zu dieser Abrechnung?"
+    );
+    assert_eq!(
+        text_of(at_the_counter),
+        "Buchung 8 Tage vor dem Datum. Welche Buchung hat das Dokument von „Muster Technik“ bezahlt?"
+    );
+    answer(conn, by_card, LINK, &Answer::Yes, testing::t0()).unwrap();
+    let part: i64 = conn
+        .query_row(
+            "SELECT cents FROM links WHERE document_id = ?1 AND undone_at IS NULL",
+            [by_card],
+            |row| row.get(0),
+        )
+        .unwrap();
+    assert_eq!(part, -4_990, "its own amount of the settlement");
+}
