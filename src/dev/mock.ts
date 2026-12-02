@@ -410,7 +410,8 @@ const answers: Record<string, (args: Args) => unknown> = {
       years: Array.from({ length: 5 }, (_, at) => ({ year: year - at, income: income - at * 120000, spending: total(spent) - at * 90000, months: Array.from({ length: 12 }, (_, month) => base.map((cents, row) => Math.round(cents * (1 + (((month * 7 + row * 3) % 9) - 4) / 14) * (1 - at * 0.05)))), categories: [...spent.map((cents) => Math.round(cents * (1 - at * 0.06))), 0] })),
     };
   },
-  // #89: the days around an invented today, the 31 October 2026: booked back, expected ahead from the recurring runs.
+  // #89: the days around an invented today, the 31 October 2026: booked back to the last statement, the 28 October,
+  // and expected after it (#172): the recurring runs, a bill in its window, a usual week and the span around them.
   start_days: (args) => {
     const back = Number(args?.back ?? 7);
     const ahead = Number(args?.ahead ?? 16);
@@ -418,6 +419,8 @@ const answers: Record<string, (args: Args) => unknown> = {
     const iso = (at: number) => new Date(today + at * 86400000).toISOString().slice(0, 10);
     const euro = (value: number) => `${value < 0 ? "-" : ""}${Math.floor(Math.abs(value) / 100).toLocaleString("de-DE")},${String(Math.abs(value) % 100).padStart(2, "0")} €`;
     let balance = 412300;
+    // The last statement ends three days before today.
+    const KNOWN = -3;
     const booked = Array.from({ length: back + 1 }, (_, index) => {
       const at = index - back;
       const day = iso(at);
@@ -427,26 +430,43 @@ const answers: Record<string, (args: Args) => unknown> = {
       if (dom === 3) rows.push({ booking: 3000 + index, name: "Wohnbau Musterstadt eG", cents: -78000, text: "-780,00 €", recurring: true });
       if (dom === 21) rows.push({ booking: 4000 + index, name: "Beispiel Musik", cents: -1199, text: "-11,99 €", recurring: true });
       const small = at % 3 === 0 ? 2400 + (Math.abs(at) % 7) * 310 : 0;
-      balance += rows.reduce((sum, row) => sum + row.cents, 0) - small;
+      if (at <= KNOWN) balance += rows.reduce((sum, row) => sum + row.cents, 0) - small;
       // `&busy`: 60 documents more came in today, as after a large import, for the crowded day of #95.
       const many = at === 0 && new URLSearchParams(window.location.search).has("busy") ? Array.from({ length: 60 }, (_, n) => ({ document: 5000 + n, name: `Beispiel Dokument ${n + 1}`, state: n % 4 === 0 ? "waiting" : "filed", line: n % 4 === 0 ? "wartet auf Prüfung" : "abgelegt" })) : [];
       const documents = at === -2 ? [{ document: 1, name: "Rechnung Beispiel Musik 2026-03", state: "filed", line: "abgelegt, bezahlt am 05.03.2026" }] : at === 0 ? [{ document: 2, name: "Quittung Beispiel Markt", state: "waiting", line: "wartet auf Prüfung" }, ...many] : [];
-      return { day, balance, booked: rows, documents, spending: [rows.some((row) => row.cents === -78000) ? 78000 : 0, small, 0, 0, 0, rows.some((row) => row.cents === -1199) ? 1199 : 0] };
+      return { day, balance, booked: at <= KNOWN ? rows : [], documents, spending: at <= KNOWN ? [rows.some((row) => row.cents === -78000) ? 78000 : 0, small, 0, 0, 0, rows.some((row) => row.cents === -1199) ? 1199 : 0] : [0, 0, 0, 0, 0, 0] };
     });
-    let expected = balance;
-    const expectedDays = Array.from({ length: ahead }, (_, index) => {
-      const day = iso(index + 1);
+    // What is expected after the last statement: each payment on its likeliest day, and in the span at the worst and
+    // the best day of its window with the smallest and the largest of its amounts.
+    const span = { low: new Map<string, number>(), high: new Map<string, number>() };
+    const count = (map: Map<string, number>, day: string, cents: number) => map.set(day, (map.get(day) ?? 0) + cents);
+    const paymentDays = Array.from({ length: ahead - KNOWN }, (_, index) => {
+      const at = KNOWN + 1 + index;
+      const day = iso(at);
       const dom = Number(day.slice(8, 10));
+      const exact = { earliest: day, latest: day, exact: true, about: false, least: null, most: null };
       const payments = [
-        ...(dom === 28 ? [{ party: 1, name: "Beispiel Software GmbH", cents: 259440, text: "+2.594,40 €", incoming: true }] : []),
-        ...(dom === 3 ? [{ party: 12, name: "Wohnbau Musterstadt eG", cents: -78000, text: "-780,00 €", incoming: false }] : []),
-        ...(dom === 21 ? [{ party: 11, name: "Beispiel Musik", cents: -1199, text: "-11,99 €", incoming: false }] : []),
-        ...(dom === 15 ? [{ party: 14, name: "Stadtwerke Musterstadt", cents: -8500, text: "-85,00 €", incoming: false }] : []),
+        ...(dom === 28 ? [{ party: 1, name: "Beispiel Software GmbH", cents: 259440, text: "+2.594,40 €", incoming: true, ...exact }] : []),
+        ...(dom === 3 ? [{ party: 12, name: "Wohnbau Musterstadt eG", cents: -78000, text: "-780,00 €", incoming: false, ...exact }] : []),
+        ...(dom === 21 ? [{ party: 11, name: "Beispiel Musik", cents: -1199, text: "-11,99 €", incoming: false, ...exact }] : []),
+        ...(dom === 10 ? [{ party: 14, name: "Stadtwerke Musterstadt", cents: -8500, text: "-85,00 €", incoming: false, earliest: iso(at - 3), latest: iso(at + 4), exact: false, about: true, least: -9100, most: -7900 }] : []),
       ];
-      expected += payments.reduce((sum, payment) => sum + payment.cents, 0);
-      return { day, payments, expectedBalance: expected };
+      for (const one of payments) {
+        count(span.low, one.incoming ? one.latest : one.earliest, one.least ?? one.cents);
+        count(span.high, one.incoming ? one.earliest : one.latest, one.most ?? one.cents);
+      }
+      return { day, payments: payments.map(({ least: _least, most: _most, ...row }) => row) };
     });
-    return { today: iso(0), balance, balanceText: euro(balance), groups: ["Miete und Wohnen", "Lebensmittel", "Auto und Tanken", "Versicherungen", "Freizeit"].map((name, at) => ({ id: at + 1, name, rest: false })).concat([{ id: null as unknown as number, name: "Übrige", rest: true }]), booked, expected: expectedDays, nextSalary: "2026-11-28", outUntilSalary: "1.240,00 €", lowestUntilSalary: "312,40 €", lowestDay: "2026-11-27" };
+    // A usual week costs 180 €, a thrifty one 120 € and a dear one 260 €.
+    let [expected, low, high] = [balance, balance, balance];
+    const expectedDays = paymentDays.map(({ day, payments }) => {
+      expected += payments.reduce((sum, payment) => sum + payment.cents, 0) - 2571;
+      low += (span.low.get(day) ?? 0) - 3714;
+      high += (span.high.get(day) ?? 0) - 1714;
+      return { day, payments, expectedBalance: expected, low, high };
+    });
+    const awaited = [{ name: "Gehaltsabrechnung Oktober", earliest: iso(-6), latest: iso(0) }, { name: "Gehaltsabrechnung November", earliest: iso(25), latest: iso(31) }].filter((one) => one.latest >= iso(-back) && one.earliest <= iso(ahead));
+    return { today: iso(0), knownUntil: iso(KNOWN), awaited, balance, balanceText: euro(balance), groups: ["Miete und Wohnen", "Lebensmittel", "Auto und Tanken", "Versicherungen", "Freizeit"].map((name, at) => ({ id: at + 1, name, rest: false })).concat([{ id: null as unknown as number, name: "Übrige", rest: true }]), booked, expected: expectedDays, nextSalary: "2026-11-28", outUntilSalary: "1.240,00 €", lowestUntilSalary: "312,40 €", lowestDay: "2026-11-27" };
   },
   // #91: four accounts, one of which differs, one misses a quarter and one is kept without statements.
   account_months: (args) => {

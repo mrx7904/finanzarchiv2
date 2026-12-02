@@ -13,6 +13,14 @@
 - **"Ist keine" stays.** The owner's no is a row of `recurring_none`, named by party, direction, rhythm and the first day of the run, which survive a statement read again (the booking ids may not). No foreign key: a merged party leaves rows that name nothing.
 - **To the window** as `RecurringRow` (`list_recurring`, `not_recurring`): cents as `i32` and as German text, days as `YYYY-MM-DD`. The page is #52, the section in Auswertungen #38.
 
+## The window and the span of a run (#172, 2026-12-02)
+
+A run says how many days its last 12 payments came before and after the day the rhythm gave (`early`, `late`), and the least and the most of its last 6 amounts. Up to 4 days between the earliest and the latest it has its day (`exact`), else a window; amounts that differ make the next one "etwa". Start draws both (`decision-views.md`, "Start expects in spans"). "Wiederkehrend" shows the next day as before.
+
+## Money in that is alone in its rhythm (#172, 2026-12-02)
+
+A booking of money in that is the only one of its party in the rhythm after the last payment is the next payment of the run whatever its amount. Before, a month that paid much more than the one before, a bonus, ended a salary: its amount was not near the last and did not come again, the month after was not near the old amount either, so the chain stopped and the run counted as ended two months later. On a copy of the owner's archive Start expected no salary for that reason. Money out keeps the rule of the near amount: a purchase of another size at a shop visited once a month is not the contract (`recurring::tests`, a salary with a bonus month, spending that jumps once).
+
 ## Measured on 2026-11-27
 
 `recurring::tests` with invented bookings: monthly with its next day and its year, quarterly and yearly a few days late, a changed amount and a price that jumps by 70 % and stays, a bill that differs every month, a missed month with a one-off bill between, one that stopped, a salary, purchases every few days, two contracts of one party, a move between own accounts, ended by the last statement and not by today, the owner's no.

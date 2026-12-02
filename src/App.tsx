@@ -323,6 +323,7 @@ export function App() {
             onBooking={openBooking}
             onBookings={(filter) => dispatch({ type: "jump", to: { view: "accounts", place: { bookingsOf: null, text: "", filter } } })}
             onRecurring={() => dispatch({ type: "jump", to: { view: "accounts", place: { bookingsOf: undefined, text: "", recurring: true } } })}
+            onSalary={() => openEvaluations("gehalt")}
             onTarget={(target) => {
               if (target.view === "review") dispatch({ type: "go", view: "review" });
               else if (target.view === "evaluations") dispatch({ type: "go", view: "evaluations" });

@@ -499,6 +499,13 @@ export type ArchiveInfo = {
 /**  The state of the archive as the window shows it. */
 export type ArchiveStatus = { state: "ready" } | { state: "damaged"; snapshots: SnapshotInfo[] } | { state: "missing"; snapshots: SnapshotInfo[] };
 
+/**  A payslip that is due, in the window it is awaited in. Not a document (#172). */
+export type AwaitedRow = {
+	name: string,
+	earliest: string,
+	latest: string,
+};
+
 export type BackgroundRow = {
 	/**  "Mit dem Computer starten": what the system says, not what the archive remembers. */
 	startWithComputer: boolean,
@@ -1388,11 +1395,13 @@ export type ErrorKind =
 /**  The owner's answer was not taken, the message says why (#17). */
 "refused";
 
-/**  A day ahead, as expected from the recurring payments alone. */
+/**  A day after the last known one: the balance expected at its end and the span it lies in (#172). */
 export type ExpectedDayRow = {
 	day: string,
 	payments: ExpectedPaymentRow[],
 	expectedBalance: number,
+	low: number,
+	high: number,
 };
 
 /**  A payment a recurring run makes expected. Not a booking: the window draws it dashed and names it "erwartet". */
@@ -1402,6 +1411,12 @@ export type ExpectedPaymentRow = {
 	cents: number,
 	text: string,
 	incoming: boolean,
+	/**  The window of days the run kept so far, ISO days; the same day twice for a payment that has its day (#172). */
+	earliest: string,
+	latest: string,
+	exact: boolean,
+	/**  Its last amounts differed: the amount is about the last one. */
+	about: boolean,
 };
 
 /**  What an export did. */
@@ -2569,7 +2584,10 @@ export type StartDaysRow_Deserialize = {
 	balanceText?: string | null,
 	groups: SpendingGroup_Deserialize[],
 	booked: BookedDayRow_Deserialize[],
+	/**  The last day the statements reach: the balance is booked up to it and expected after it. */
+	knownUntil: string,
 	expected: ExpectedDayRow[],
+	awaited: AwaitedRow[],
 	nextSalary?: string | null,
 	/**  What goes out until the next salary and the lowest balance until then, reckoned by the core (#133). */
 	outUntilSalary?: string | null,
@@ -2584,7 +2602,10 @@ export type StartDaysRow_Serialize = {
 	balanceText: string | null,
 	groups: SpendingGroup_Serialize[],
 	booked: BookedDayRow_Serialize[],
+	/**  The last day the statements reach: the balance is booked up to it and expected after it. */
+	knownUntil: string,
 	expected: ExpectedDayRow[],
+	awaited: AwaitedRow[],
 	nextSalary: string | null,
 	/**  What goes out until the next salary and the lowest balance until then, reckoned by the core (#133). */
 	outUntilSalary: string | null,
