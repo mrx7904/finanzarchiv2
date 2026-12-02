@@ -33,14 +33,25 @@ Konten und Steuern folgten als Letzte. Der Besitzer dazu: „mir gefallen die L�
 | L | fünf Jahre, warum ein Auszug nicht stimmt, mit der Seite, und die Umbuchungen zwischen den eigenen Konten | alle Abschnitte in zwei Spalten, dieselben Belege nach dem Tag der Zahlung, das Jahr neben dem nächsten |
 | XL | dasselbe als vier Spalten | dasselbe als fünf Spalten |
 
-Als Letzte kam Einstellungen (#164). Der Besitzer am 2026-12-02: „Analysiere das Frontend der Einstellungen und lege ein neues Design dafür an“. Anders als die anderen Ansichten hat sie viele Seiten. Jede Datei zeigt deshalb die Seiten Überblick, Ordner, Postfächer (leer, leer mit Dialog nur in S, mit zwei Postfächern), Modell, Kategorien und Partner. Ein Klick auf einen Eintrag der Seitenliste wechselt die Seite, ohne Skript (`:has()` und ein Radiofeld je Seite, `mock.css`, Abschnitt `.e-`). Die gestrichelte Wahl neben dem Titel von Postfächer ist Zeichenhilfe und nicht Teil der App. Die Seitenliste ist in Gruppen ohne Titel geteilt (Überblick, dann Ordner und Postfächer, dann Modell, Namen, Kategorien und Partner, dann Archiv, Hintergrund und Darstellung, Über am Fuß) und trägt Zeichen, die ihre Seite nennen.
+Als Letzte kam Einstellungen (#164), in zwei Runden. Der Besitzer am 2026-12-02: „Analysiere das Frontend der Einstellungen und lege ein neues Design dafür an“. Die erste Runde füllte die großen Stufen mit Verläufen, Zählungen und einer Seite „Überblick“. Der Besitzer dazu: „Ich möchte keine Auswertungen in den Einstellungen. Ich möchte einfach ein intuitives Einstellungs UI.“ Und zu den ersten Farben: „Warum sind da auf einmal Farben? Das passt nicht zum Theme der App.“
 
-| Stufe | Seitenliste | Überblick | Ordner und Postfächer | Modell | Kategorien | Partner |
-|---|---|---|---|---|---|---|
-| S | Zeichen, Name, roter Punkt bei einem Problem | vier Zustandszeilen, Kennzahlen, Sicherungen | der gewählte Ordner mit seinen ausgelassenen Dateien unter der Liste, leeres Postfach als `EmptyState` mit Dialog | Werte, zwei Schalter, die Modelle als Liste | Liste mit Buchungen und Anteil, daneben das Detail | Liste mit Detail, Schreibweisen, Kategorie |
-| M | dazu der Wert je Seite | vier Kacheln mit Verlauf, Sicherungen, Eingang der 30 Tage, Archiv | Detail mit Verlauf der Monate, übernommen und ausgelassen, Form neben dem leeren Postfach, Runden je Postfach | dazu was wartet und was zuletzt gelesen wurde, gelesen je Tag | Tabelle mit Art, Summe und Monaten, Detail mit Monaten, Partnern, Buchungen | Tabelle mit Kategorie, Dokumenten, Summe, Detail mit Dokumenten und Buchungen |
-| L | dazu eine Zeile Zustand unter dem Namen | 90 Tage, zwei Verläufe, Dokumente nach Art, Ordner und Postfächer | 36 Monate, Gründe, beide Listen nebeneinander, Belege nach Absender | zwei Verläufe über 90 Tage | dazu der größte Partner, wer die Kategorie wählte, Monate je Zeile | dazu wer die Kategorie wählte, Monate je Zeile, 36 Monate |
-| XL | wie L | 180 Tage, vier Spalten | drei Spalten, Gründe und Verlauf nach Ordner, Zuletzt übernommen als eigene Spalte | Zuletzt gelesen als eigene Spalte, 180 Tage | Detail als zwei Spalten | Detail als zwei Spalten |
+Die zweite Runde zeigt deshalb schlichte Einstellungen in der Art der Systemeinstellungen. Links eine Liste der zehn Seiten in drei Gruppen ohne Titel (Ordner und Postfächer, dann Modell, Namen, Kategorien und Partner, dann Archiv, Hintergrund, Darstellung und Über), jede mit einem Zeichen, das ihre Seite nennt. Rechts die gewählte Seite als Abschnitte aus Karten, jede Zeile ein kurzes Wort links und ihr Bedienelement rechts (Schalter, Auswahl, Segmente, Knopf, Wert). Der Titel der Seite steht im Pfad der Leiste (Regel 1), nicht noch einmal darunter. Jede Seite ist in jeder Datei gezeichnet und mit einem Klick in der Liste erreichbar, ohne Skript (`:has()` und ein Radiofeld je Seite, `mock.css`, Abschnitt `.e-`).
+
+- **Keine Auswertung.** Kein Diagramm, kein Verlauf, keine Zählung von Buchungen oder Dokumenten, keine Anteile, keine Kacheln. Größere Stufen zeigen dieselben Einstellungen, nur mit mehr Raum.
+- **Zustand nur in der Zeile seiner Einstellung.** Was in Ordnung ist („wird beobachtet“, „verbunden“, „bereit“) ist ein graues Wort ohne Farbe. Ein Problem ist die einzige Farbe auf dem Bild: der rote Punkt (`--danger`) an der Seite in der Liste und in der Zeile, dazu oben auf der Seite eine neutrale Zeile mit dem Knopf, der es behebt. Sonst nur Grau von „Graphit“, ein eingeschalteter Schalter ist weiß.
+- **Ein „i“ mit Tooltip** (beim Überfahren) steht nur, wo ein Wort nicht reicht. Das Menü „…“ einer Zeile erscheint beim Überfahren: Ordner „Öffnen“, „Ausgelassene zeigen“, „Verlegen …“ (Eingang) oder „Entfernen …“, Postfach „Anmeldung prüfen“ und „Entfernen …“.
+- **Leere Zustände und Dialoge.** Ordner und Postfächer ohne Eintrag zeigen `EmptyState`. Die gestrichelte Wahl neben dem Titel (grau) ist Zeichenhilfe und nicht Teil der App: „Mit Einträgen“, „Leer“ und in S „Hinzufügen“, das den Dialog zeigt (ein Pfad und „Wählen …“, bei Gmail Adresse und App-Passwort).
+- **Was von der heutigen Seite fehlt.** Die Zahlen von Archiv (Dokumente, Buchungen, Konten), die Zählung der Ordner und der Postfächer und „Warten auf das Modell“ sind Auswertung und stehen nicht mehr da. „Einrichten“ von Modell erscheint nur, wenn das Modell fehlt, und ist nicht gezeichnet.
+- **Neue Bausteine bei einer Wahl:** die Kacheln mit kleinem Bild in Darstellung, das „Kategorie hinzufügen“ als Dialog in S und M und als Karte neben dem Editor in L und XL.
+
+| Stufe | Seitenliste | Seite | Kategorien | Partner |
+|---|---|---|---|---|
+| S | 208 px, Zeichen, Name, roter Punkt | eine Spalte der Breite des Fensters, Abschnitte untereinander | Liste mit Ausgaben und Einnahmen, daneben der Editor (Name, Art, Entfernen) | Liste mit Suche, daneben Name, Kategorie, Zusammenführen und die Schreibweisen |
+| M | 272 px | zwei Spalten zu 920 px, jeder Abschnitt in einer eigenen Spalte | Liste von 560 px, Editor von 780 px | dasselbe, Liste 560 px |
+| L | 320 px, höhere Zeilen | zwei Spalten zu 1.040 px, weitere Zeilenhöhe | Liste, Editor und die Karte „Neue Kategorie“ nebeneinander, die Zeilen füllen die Höhe | Liste, Editor und die Schreibweisen als eigene Spalte |
+| XL | 320 px | drei Spalten zu 1.000 px, damit nichts scrollt | wie L, breiter | wie L, breiter |
+
+Seiten mit weniger Abschnitten als Spalten (Ordner, Modell, Namen, Postfächer) lassen den Rest rechts frei, wie es `decision-views.md` für die Stufen vorsieht.
 
 ## Die Bilder ansehen
 
