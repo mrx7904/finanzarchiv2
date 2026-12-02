@@ -134,6 +134,7 @@ export const commands = {
 	taxBeside: (year: number, options?: InvokeOptions) => typedError<TaxBesideRow_Serialize, CommandError>(__TAURI_INVOKE("tax_beside", { year }, options)),
 	/**  Assigns a document or a booking, or changes its assignment. */
 	assignTax: (input: TaxAssignmentInput_Deserialize, options?: InvokeOptions) => typedError<null, CommandError>(__TAURI_INVOKE("assign_tax", { input }, options)),
+	taxAssignment: (document: number | null, booking: number | null, options?: InvokeOptions) => typedError<TaxAssignmentRow_Serialize | null, CommandError>(__TAURI_INVOKE("tax_assignment", { document, booking }, options)),
 	unassignTax: (document: number | null, booking: number | null, options?: InvokeOptions) => typedError<null, CommandError>(__TAURI_INVOKE("unassign_tax", { document, booking }, options)),
 	setTaxProfile: (year: number, profile: TaxProfileRow, options?: InvokeOptions) => typedError<null, CommandError>(__TAURI_INVOKE("set_tax_profile", { year, profile }, options)),
 	listChats: (options?: InvokeOptions) => typedError<ChatRow_Serialize[], CommandError>(__TAURI_INVOKE("list_chats", undefined, options)),
@@ -2594,6 +2595,25 @@ export type TaxAssignmentInput_Deserialize = {
 export type TaxAssignmentInput_Serialize = {
 	document: number | null,
 	booking: number | null,
+	category: string,
+	sharePercent: number,
+	refundedCents: number,
+	labourCents: number | null,
+};
+
+/**  The assignment of a document or a booking as it stands, for "Zuordnung ändern …" (#128). */
+export type TaxAssignmentRow = TaxAssignmentRow_Serialize | TaxAssignmentRow_Deserialize;
+
+/**  The assignment of a document or a booking as it stands, for "Zuordnung ändern …" (#128). */
+export type TaxAssignmentRow_Deserialize = {
+	category: string,
+	sharePercent: number,
+	refundedCents: number,
+	labourCents?: number | null,
+};
+
+/**  The assignment of a document or a booking as it stands, for "Zuordnung ändern …" (#128). */
+export type TaxAssignmentRow_Serialize = {
 	category: string,
 	sharePercent: number,
 	refundedCents: number,

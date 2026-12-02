@@ -247,6 +247,7 @@ pub fn builder() -> tauri_specta::Builder<tauri::Wry> {
             taxes::tax_year,
             taxes::tax_beside,
             taxes::assign_tax,
+            taxes::tax_assignment,
             taxes::unassign_tax,
             taxes::set_tax_profile,
             chat::list_chats,

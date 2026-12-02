@@ -15,12 +15,12 @@ Found in the bug hunt of the night to 2026-12-02, which the owner asked for ("Ge
 
 ## Done when
 
-- [ ] Every amount and number field of Steuern keeps the text as typed and reads it once, with the German reader `typedCents`; a text that is no amount is refused with a reason.
-- [ ] "Zuordnung ändern …" opens with the entry's category, share, refund and labour.
-- [ ] `taxes::entries` skips a booking whose linked document is assigned, and a booking that no longer counts.
-- [ ] The group sums the capped Erstausbildung.
-- [ ] Tests.
+- [x] Every amount and number field of Steuern keeps the text as typed and reads it once, with the German reader `typedCents`; a text that is no amount is refused with a reason.
+- [x] "Zuordnung ändern …" opens with the entry's category, share, refund and labour.
+- [x] `taxes::entries` skips a booking whose linked document is assigned, and a booking that no longer counts.
+- [x] The group sums the capped Erstausbildung.
+- [x] Tests.
 
 ## Evidence
 
-Open.
+Built, 2026-12-02. `taxes::tests::a_payment_assigned_on_both_sides_before_its_link_counts_once` and the capped group in `erstausbildung_is_capped_…`; `readProfile` and `assignmentAmounts` in `src/taxes/steuern.test.ts`. The dialogs were checked by typecheck and lint only. Counts of the check in the commit.

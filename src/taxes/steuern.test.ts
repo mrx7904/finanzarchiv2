@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { aloneSentence, commuteLine, homeofficeLine, monthsAxis, ratesLine, reckoningLine } from "./steuern";
+import { aloneSentence, assignmentAmounts, commuteLine, homeofficeLine, monthsAxis, profileTexts, ratesLine, readProfile, reckoningLine } from "./steuern";
 
 const amount = (cents: number) => ({ cents, text: `${Math.floor(cents / 100).toLocaleString("de-DE")},${String(cents % 100).padStart(2, "0")} €` });
 
@@ -35,5 +35,23 @@ describe("Steuern in four steps (#92)", () => {
   it("says in one sentence where a section has a document in one year only", () => {
     expect(aloneSentence({ label: "Handwerkerleistung", has: 2025, lacks: 2026, last: "2025-11-08" }, true)).toBe("Für 2026 fehlt noch ein Beleg für Handwerkerleistung, 2025 kam der letzte im November.");
     expect(aloneSentence({ label: "Fachliteratur", has: 2026, lacks: 2025, last: "2026-02-11" }, true)).toBe("Für 2025 fehlt ein Beleg für Fachliteratur, 2026 kam der letzte im Februar.");
+  });
+});
+
+describe("amounts typed in Steuern (#128)", () => {
+  const base = { commuteKm: 0, commuteDays: 0, ownCar: true, employerCommuteCents: 0, homeofficeDays: 0 };
+  it("reads the profile once, with a German amount, and refuses what is no number", () => {
+    expect(readProfile({ commuteKm: "18", commuteDays: "200", homeofficeDays: "20", employerCommuteCents: "12,50" }, base)).toEqual({
+      profile: { ...base, commuteKm: 18, commuteDays: 200, homeofficeDays: 20, employerCommuteCents: 1_250 },
+    });
+    expect(readProfile({ commuteKm: "18,5", commuteDays: "0", homeofficeDays: "0", employerCommuteCents: "0" }, base)).toHaveProperty("error");
+    expect(readProfile({ commuteKm: "18", commuteDays: "0", homeofficeDays: "0", employerCommuteCents: "-3" }, base)).toHaveProperty("error");
+    expect(profileTexts({ ...base, employerCommuteCents: 1_250 }).employerCommuteCents).toBe("12,50");
+  });
+  it("reads refund and labour as German amounts", () => {
+    expect(assignmentAmounts("1.234,56", "")).toEqual({ refundedCents: 123_456, labourCents: null });
+    expect(assignmentAmounts("1.200", "450")).toEqual({ refundedCents: 120_000, labourCents: 45_000 });
+    expect(assignmentAmounts("", "")).toEqual({ refundedCents: 0, labourCents: null });
+    expect(assignmentAmounts("zwölf", "")).toHaveProperty("error");
   });
 });

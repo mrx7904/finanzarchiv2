@@ -377,9 +377,15 @@ pub fn year_row(conn: &rusqlite::Connection, year: i32) -> Result<TaxYearRow, Co
                     }
                     continue;
                 }
+                // The Erstausbildung counts up to its cap, as its own line does (#128).
+                let section_counted = if section.category.key == "erstausbildung" {
+                    found.erstausbildung
+                } else {
+                    section.counted
+                };
                 match groups.iter_mut().find(|(one, _)| *one == group) {
-                    Some((_, counted)) => *counted += section.counted,
-                    None => groups.push((group, section.counted)),
+                    Some((_, counted)) => *counted += section_counted,
+                    None => groups.push((group, section_counted)),
                 }
             }
             groups
@@ -525,6 +531,41 @@ pub fn tax_beside(
 ) -> Result<TaxBesideRow, CommandError> {
     super::read(&reading, &archive, |conn| {
         beside_row(conn, year, super::recurring::today())
+    })
+}
+
+/// The assignment of a document or a booking as it stands, for "Zuordnung ändern …" (#128).
+#[derive(Debug, Clone, Serialize, Type, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct TaxAssignmentRow {
+    pub category: String,
+    pub share_percent: u32,
+    pub refunded_cents: u32,
+    pub labour_cents: Option<u32>,
+}
+
+#[tauri::command(async)]
+#[specta::specta]
+pub fn tax_assignment(
+    archive: State<'_, Arc<Mutex<Opened>>>,
+    reading: State<'_, super::Reading>,
+    document: Option<u32>,
+    booking: Option<u32>,
+) -> Result<Option<TaxAssignmentRow>, CommandError> {
+    let target = on(document, booking)?;
+    super::read(&reading, &archive, |conn| {
+        let cents = |n: i64| u32::try_from(n).map_err(|_| CommandError::internal());
+        taxes::assignment_of(conn, target)
+            .map_err(|_| CommandError::internal())?
+            .map(|found| {
+                Ok(TaxAssignmentRow {
+                    category: found.category,
+                    share_percent: cents(found.share_percent)?,
+                    refunded_cents: cents(found.refunded_cents)?,
+                    labour_cents: found.labour_cents.map(cents).transpose()?,
+                })
+            })
+            .transpose()
     })
 }
 

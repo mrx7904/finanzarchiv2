@@ -33,3 +33,11 @@ Left out of 1.0 for now, each a later step when the owner asks: the proposals of
 `taxes::tests` with invented invoices and bookings: share, refund and labour share, the owner's own third, the year paid against the invoice date, one assignment per payment, the lump sums of 1.0's check by hand (18 km × 150 days × 0,38 € less 120 € = 906,00 €, 60 days at home = 360,00 €), the two rates of 2025 and the cap without a car, a year without values, the § 35a reductions and their caps, a donation above 300 €, Erstausbildung capped, no line number in any category.
 
 Nothing on the owner's archive yet: it holds no tax assignment until the owner makes one in the view.
+
+## Amounts as typed, a payment once (#128, 2026-12-02)
+
+Found in the bug hunt of the night:
+- The fields of the tax profile and of "Für die Steuer …" read their text on every key and with a dot as the decimal sign, so "12,50" became 1.250 € and "1.234,56" became 0. Now each keeps the text as typed and reads it once when saved, with the German reader of amounts (`typedCents`); kilometres and days are whole numbers, a text that is none is refused with its reason.
+- "Zuordnung ändern …" opened with defaults and overwrote the share and the refund. It now starts from the assignment as it stands (`tax_assignment`).
+- `assign` refuses a second assignment of one payment only when document and booking are linked at that moment. When both were assigned before they were linked, the booking's entry is left out (`taxes::entries`), and so is one on a booking that no longer counts.
+- The group "Sonderausgaben" and the year beside it sum the Erstausbildung capped, as its own line does.

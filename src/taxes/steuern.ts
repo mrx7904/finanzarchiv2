@@ -1,4 +1,5 @@
-import type { TaxAloneRow, TaxCommuteRow_Serialize as TaxCommuteRow, TaxHomeofficeRow, TaxReckoningRow_Serialize as TaxReckoningRow } from "../bindings";
+import type { TaxAloneRow, TaxCommuteRow_Serialize as TaxCommuteRow, TaxHomeofficeRow, TaxProfileRow, TaxReckoningRow_Serialize as TaxReckoningRow } from "../bindings";
+import { centsText, typedCents } from "../money/hand";
 
 // The words of Steuern in four steps (#92). The core gives every amount with its parts; these write the parts as the
 // line the owner reads, and pick the round top of the chart of the months. Nothing here reckons what counts.
@@ -62,4 +63,40 @@ export function aloneSentence(alone: TaxAloneRow, running: boolean): string {
   const month = MONTHS[Number(alone.last.slice(5, 7)) - 1] ?? "";
   const still = running && alone.lacks > alone.has ? "fehlt noch" : "fehlt";
   return `Für ${alone.lacks} ${still} ein Beleg für ${alone.label}, ${alone.has} kam der letzte im ${month}.`;
+}
+
+/** The fields of the tax profile as the owner types them (#128): numbers as text, read once when saved. */
+export type ProfileTexts = { commuteKm: string; commuteDays: string; homeofficeDays: string; employerCommuteCents: string };
+
+export function profileTexts(profile: TaxProfileRow): ProfileTexts {
+  return {
+    commuteKm: String(profile.commuteKm),
+    commuteDays: String(profile.commuteDays),
+    homeofficeDays: String(profile.homeofficeDays),
+    employerCommuteCents: centsText(profile.employerCommuteCents),
+  };
+}
+
+/** The profile from what was typed, or why not: whole numbers for kilometres and days, a German amount in euros. */
+export function readProfile(texts: ProfileTexts, base: TaxProfileRow): { profile: TaxProfileRow } | { error: string } {
+  const whole = (text: string) => (/^\d+$/.test(text.trim()) ? Number(text.trim()) : null);
+  const km = whole(texts.commuteKm);
+  if (km === null) return { error: "Bitte die Kilometer zur Arbeit als ganze Zahl eingeben, etwa 18." };
+  const office = whole(texts.commuteDays);
+  const home = whole(texts.homeofficeDays);
+  if (office === null || home === null) return { error: "Bitte die Tage als ganze Zahl eingeben." };
+  const cents = typedCents(texts.employerCommuteCents);
+  if (cents === null || texts.employerCommuteCents.trim().startsWith("-")) return { error: "Bitte den Zuschuss als Betrag eingeben, etwa 12,50." };
+  return { profile: { ...base, commuteKm: km, commuteDays: office, homeofficeDays: home, employerCommuteCents: cents } };
+}
+
+/** "Erstattet" and "Lohnanteil" of "Für die Steuer …" as German amounts, the labour empty when none is typed (#128). */
+export function assignmentAmounts(refunded: string, labour: string): { refundedCents: number; labourCents: number | null } | { error: string } {
+  const amount = (text: string) => (text.trim().startsWith("-") ? null : typedCents(text.trim() === "" ? "0" : text));
+  const refundedCents = amount(refunded);
+  if (refundedCents === null) return { error: "Bitte „Erstattet“ als Betrag eingeben, etwa 1.234,56." };
+  if (labour.trim() === "") return { refundedCents, labourCents: null };
+  const labourCents = amount(labour);
+  if (labourCents === null) return { error: "Bitte den Lohnanteil als Betrag eingeben, etwa 450,00." };
+  return { refundedCents, labourCents };
 }

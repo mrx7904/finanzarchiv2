@@ -313,6 +313,27 @@ fn assigned(conn: &Connection, column: &str, id: i64) -> rusqlite::Result<bool> 
     )
 }
 
+/// The assignment as it stands, for "Zuordnung ändern …" to start from (#128).
+pub fn assignment_of(conn: &Connection, on: On) -> rusqlite::Result<Option<Assignment>> {
+    let (column, id) = match on {
+        On::Document(document) => ("document_id", document),
+        On::Booking(booking) => ("booking_id", booking),
+    };
+    conn.query_row(
+        &format!("SELECT category, share_percent, refunded_cents, labour_cents FROM tax_assignments WHERE {column} = ?1"),
+        [id],
+        |row| {
+            Ok(Assignment {
+                category: row.get(0)?,
+                share_percent: row.get(1)?,
+                refunded_cents: row.get(2)?,
+                labour_cents: row.get(3)?,
+            })
+        },
+    )
+    .optional()
+}
+
 /// Assigns, or changes the assignment. A payment is assigned once: on its document when it has one
 /// assigned, never on both.
 pub fn assign(
@@ -581,11 +602,19 @@ fn entries(conn: &Connection, values: Option<&YearValues>) -> rusqlite::Result<V
                 (On::Document(document), day, gross.abs())
             }
             (None, Some(booking)) => {
-                let (day, cents): (String, i64) = conn.query_row(
-                    "SELECT day, amount_cents FROM bookings WHERE id = ?1",
+                // A payment counts once (#128): a booking that no longer counts, or whose linked
+                // document is assigned itself (both assigned before they were linked), is left out.
+                let (day, cents, replaced, document_assigned): (String, i64, bool, bool) = conn.query_row(
+                    "SELECT day, amount_cents, replaced_by IS NOT NULL,
+                            EXISTS (SELECT 1 FROM links l JOIN tax_assignments t ON t.document_id = l.document_id
+                                    WHERE l.booking_id = b.id AND l.undone_at IS NULL)
+                     FROM bookings b WHERE id = ?1",
                     [booking],
-                    |row| Ok((row.get(0)?, row.get(1)?)),
+                    |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?, row.get(3)?)),
                 )?;
+                if replaced || document_assigned {
+                    continue;
+                }
                 let Some(day) = day_of(&day) else {
                     continue;
                 };
