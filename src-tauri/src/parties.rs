@@ -375,7 +375,22 @@ pub fn refold(conn: &Connection, now: Timestamp) -> rusqlite::Result<usize> {
         let mut parties: Vec<i64> = members.iter().map(|(_, party, _)| *party).collect();
         parties.sort_unstable();
         parties.dedup();
-        if parties.len() > 1 {
+        // Two parties with different categories of the owner stay two (#148): one choice of the owner was lost.
+        let owners: std::collections::BTreeSet<Option<i64>> = parties
+            .iter()
+            .map(|party| {
+                conn.query_row(
+                    "SELECT category_id FROM parties WHERE id = ?1 AND category_by = 'owner'",
+                    [party],
+                    |row| row.get::<_, Option<i64>>(0),
+                )
+                .optional()
+            })
+            .collect::<rusqlite::Result<Vec<_>>>()?
+            .into_iter()
+            .flatten()
+            .collect();
+        if parties.len() > 1 && owners.len() <= 1 {
             let mut weighted = parties
                 .iter()
                 .map(|party| Ok((weight(*party)?, *party)))
@@ -798,6 +813,16 @@ pub fn merge(conn: &Connection, from: i64, into: i64, now: Timestamp) -> rusqlit
     )?;
     tx.execute(
         "UPDATE documents SET party_id = ?2 WHERE party_id = ?1",
+        params![from, into],
+    )?;
+    // What the owner said of the party absorbed goes with it (#148): "Braucht keinen Beleg" and "ist keine".
+    tx.execute(
+        "UPDATE parties SET needs_no_document = max(needs_no_document, (SELECT needs_no_document FROM parties WHERE id = ?1)) WHERE id = ?2",
+        params![from, into],
+    )?;
+    tx.execute(
+        "INSERT OR IGNORE INTO recurring_none (party_id, incoming, rhythm, since, decided_at)
+         SELECT ?2, incoming, rhythm, since, decided_at FROM recurring_none WHERE party_id = ?1",
         params![from, into],
     )?;
     let detail = serde_json::json!({ "from": from, "into": into, "aliases": aliases, "bookings": bookings, "documents": documents, "category": category });

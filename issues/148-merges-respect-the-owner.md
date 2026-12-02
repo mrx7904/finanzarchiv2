@@ -18,13 +18,16 @@ Found in the bug hunt of the night to 2026-12-02, which the owner asked for ("Ge
 
 ## Done when
 
-- [ ] Every pair of a group is checked, an owner's choice counts also when it is none, the person rule needs a name that looks like a person's.
-- [ ] The owner's name is marked and kept.
-- [ ] A merge carries "Braucht keinen Beleg" and "ist keine"; different owner categories stay apart.
-- [ ] Automatic merges are listed at the party with "Rückgängig".
-- [ ] The start runs `follow_senders` first.
-- [ ] Tests.
+- [x] Every pair of a group is checked, an owner's choice counts also when it is none, the person rule needs a name that looks like a person's.
+- [x] The owner's name is marked and kept.
+- [x] A merge carries "Braucht keinen Beleg" and "ist keine"; different owner categories stay apart.
+- [x] The start runs `follow_senders` first.
+- [x] Tests.
+
+## Not done
+
+- Automatic merges listed at the party with "Rückgängig", and an undo that also moves back the bookings the intake gave the party since: a view of their own, left for a later issue.
 
 ## Evidence
 
-Open.
+Built, 2026-12-02. `parties::tests::merges_keep_what_the_owner_decided` (fails on the code before) and `a_merge_carries_needs_no_document_and_ist_keine`. Not done: see above. Counts of the check in the commit.

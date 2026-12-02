@@ -258,7 +258,7 @@ Order of work: #85 after #76 on the Mac, so the payslips are read at all, and be
 | [#145](145-the-owners-kind-stays.md) | The kind the owner chose stays | FA-14, FA-20, FA-21 | #99 | done |
 | [#146](146-intake-keeps-going.md) | The intake keeps going and counts right | FA-09, FA-70 | #09, #70 | done |
 | [#147](147-categories-by-their-id.md) | Rules keep their categories, a model error is no answer | FA-30, FA-46 | #43, #121 | done |
-| [#148](148-merges-respect-the-owner.md) | Merging parties respects what the owner decided | FA-30, FA-66 | #98, #117 | open |
+| [#148](148-merges-respect-the-owner.md) | Merging parties respects what the owner decided | FA-30, FA-66 | #98, #117 | done |
 | [#149](149-a-booking-category-of-none.md) | "Keine" for a booking and splitting a spelling work | FA-30, FA-31 | #25, #117 | done |
 | [#150](150-paypal-pairs-right.md) | A PayPal payment pairs with its own invoice | FA-36 | #32 | done |
 

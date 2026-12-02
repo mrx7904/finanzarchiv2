@@ -335,11 +335,23 @@ pub fn alike(shorter: &[String], longer: &[String]) -> bool {
                 .iter()
                 .all(|word| word.chars().all(char::is_alphabetic) && word.chars().count() >= 2)
     };
+    // The words between the first and the last relate (#148): "Max Mustermann" and "Max Peter Mustermann" are one
+    // person, "Autohaus Meyer Hamburg" and "Autohaus Schulz Hamburg" two shops.
+    let middle = |words: &[String]| -> Vec<String> {
+        words
+            .get(1..words.len().saturating_sub(1))
+            .unwrap_or(&[])
+            .iter()
+            .map(|word| plain_vowels(word))
+            .collect()
+    };
+    let (short_middle, long_middle) = (middle(shorter), middle(longer));
     person(shorter)
         && person(longer)
         && plain_vowels(first) == plain_vowels(&longer[0])
         && shorter.last().map(|word| plain_vowels(word))
             == longer.last().map(|word| plain_vowels(word))
+        && short_middle.iter().all(|word| long_middle.contains(word))
 }
 
 /// A party as `merge_alike` weighs it.
@@ -356,6 +368,17 @@ struct Party {
 
 /// Whether a party's name is one of its spellings, so the app named it and may name it again.
 pub fn named_by_app(conn: &Connection, party: i64, name: &str) -> rusqlite::Result<bool> {
+    // A name the owner gave is the owner's, whatever it folds like (#148).
+    let by_owner: bool = conn
+        .query_row(
+            "SELECT name_by_owner FROM parties WHERE id = ?1",
+            [party],
+            |row| row.get(0),
+        )
+        .unwrap_or(false);
+    if by_owner {
+        return Ok(false);
+    }
     let folded = super::fold(name);
     let spellings: Vec<String> = conn
         .prepare("SELECT spelling FROM party_aliases WHERE party_id = ?1")?
@@ -443,45 +466,52 @@ pub fn merge_alike(conn: &Connection, now: Timestamp) -> rusqlite::Result<usize>
             bookings,
         })
         .collect();
-    // Groups by joining every pair that is alike.
-    let mut group: Vec<usize> = (0..parties.len()).collect();
-    fn root(group: &mut [usize], mut at: usize) -> usize {
-        while group[at] != at {
-            group[at] = group[group[at]];
-            at = group[at];
-        }
-        at
-    }
+    // Two parties may stand in one group: not kept apart, both or neither a payment service, no two rules.
+    let may_join = |one: &Party, other: &Party| {
+        !apart.contains(&(one.id, other.id))
+            && one.service == other.service
+            && !matches!((one.rule, other.rule), (Some(a), Some(b)) if a != b)
+    };
+    // Groups by joining pairs that are alike, as long as every two members of the joined group may stand together
+    // (#148): joined pair by pair, a third alike both brought together what the owner had kept apart.
+    let mut group_of: Vec<usize> = (0..parties.len()).collect();
+    let mut groups: BTreeMap<usize, Vec<usize>> =
+        (0..parties.len()).map(|at| (at, vec![at])).collect();
     for a in 0..parties.len() {
         for b in a + 1..parties.len() {
-            let (one, other) = (&parties[a], &parties[b]);
-            if apart.contains(&(one.id, other.id))
-                || one.service != other.service
-                || matches!((one.rule, other.rule), (Some(a), Some(b)) if a != b)
-                || !alike(&one.words, &other.words)
+            let (ga, gb) = (group_of[a], group_of[b]);
+            if ga == gb || !alike(&parties[a].words, &parties[b].words) {
+                continue;
+            }
+            let (left, right) = (&groups[&ga], &groups[&gb]);
+            if !left
+                .iter()
+                .all(|x| right.iter().all(|y| may_join(&parties[*x], &parties[*y])))
             {
                 continue;
             }
-            let (ra, rb) = (root(&mut group, a), root(&mut group, b));
-            group[ra] = rb;
+            let moved = groups.remove(&gb).unwrap_or_default();
+            for at in &moved {
+                group_of[*at] = ga;
+            }
+            groups.entry(ga).or_default().extend(moved);
         }
-    }
-    let mut groups: BTreeMap<usize, Vec<usize>> = BTreeMap::new();
-    for at in 0..parties.len() {
-        let r = root(&mut group, at);
-        groups.entry(r).or_default().push(at);
     }
     let mut merged = 0;
     for members in groups.values().filter(|members| members.len() > 1) {
-        let mut chosen: Vec<i64> = members
+        // The owner's choice counts also when it is none (#148): it was overwritten by the model's category.
+        let mut chosen: Vec<Option<i64>> = members
             .iter()
-            .filter_map(|at| parties[*at].category)
+            .map(|at| &parties[*at])
+            .filter(|party| party.category.is_some() || party.by_owner)
+            .map(|party| party.category)
             .collect();
         chosen.sort_unstable();
         chosen.dedup();
         if chosen.len() > 1 {
             continue;
         }
+        let chosen: Vec<i64> = chosen.into_iter().flatten().collect();
         let into = *members
             .iter()
             .max_by_key(|at| {
@@ -504,7 +534,8 @@ pub fn merge_alike(conn: &Connection, now: Timestamp) -> rusqlite::Result<usize>
             && let Some(category) = chosen.first()
         {
             conn.execute(
-                "UPDATE parties SET category_id = ?2, category_by = 'model' WHERE id = ?1 AND category_id IS NULL",
+                "UPDATE parties SET category_id = ?2, category_by = 'model' WHERE id = ?1 AND category_id IS NULL
+                 AND (category_by IS NULL OR category_by <> 'owner')",
                 params![into.id, category],
             )?;
         }

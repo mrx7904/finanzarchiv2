@@ -216,16 +216,21 @@ pub fn run() -> ExitCode {
                             "Die Empfänger von PayPal-Buchungen ließen sich nicht zuordnen",
                         );
                     }
+                    // #117: a document belongs to its sender as read now, before the payees follow the
+                    // documents (#148): the other way round a booking went to the party of a stale sender.
+                    if parties::follow_senders(ready.connection(), jiff::Timestamp::now()).is_err()
+                    {
+                        log::problem("Doppelte Partner ließen sich nicht zusammenführen");
+                    }
                     // #111: a booking of PayPal without its payee takes the seller of its document.
                     if parties::payees_by_documents(ready.connection()).is_err() {
                         log::problem(
                             "Die Empfänger aus verknüpften Belegen ließen sich nicht zuordnen",
                         );
                     }
-                    // #117: a document belongs to its sender as read now, a party is named by a
-                    // spelling in use, the stores of a chain by the chain, names that are one are merged.
-                    if parties::follow_senders(ready.connection(), jiff::Timestamp::now()).is_err()
-                        || parties::near::name_by_use(ready.connection()).is_err()
+                    // A party is named by a spelling in use, the stores of a chain by the chain, names that are one
+                    // are merged.
+                    if parties::near::name_by_use(ready.connection()).is_err()
                         || parties::near::name_chains(ready.connection()).is_err()
                         || parties::near::merge_alike(ready.connection(), jiff::Timestamp::now())
                             .is_err()
