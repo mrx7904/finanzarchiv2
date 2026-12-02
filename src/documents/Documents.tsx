@@ -341,6 +341,7 @@ export function Documents({ focus = null, onChoose, onJump, onOpenBooking, onOrd
           {picked.length > 1 ? (
             <SeveralPanel
               documents={picked}
+              statements={(rows ?? []).filter((row) => picked.includes(row.id) && row.kind === "statement").length}
               onChanged={() => void reload()}
               onDeleted={() => {
                 setChosen(null);
@@ -418,6 +419,7 @@ export function Documents({ focus = null, onChoose, onJump, onOpenBooking, onOrd
       <DeleteSeveral
         open={removing !== null}
         documents={removing ?? []}
+        statements={(rows ?? []).filter((row) => (removing ?? []).includes(row.id) && row.kind === "statement").length}
         onClose={() => setRemoving(null)}
         onDeleted={() => {
           setChosen(null);
@@ -900,7 +902,14 @@ function Values({ row, step, onMark, onPlaces, onChanged, onDeleted, onJump, onO
         title="Dokument löschen?"
         actions={
           <>
-            <Button onClick={() => setDeleting(false)}>Abbrechen</Button>
+            <Button
+              onClick={() => {
+                setDeleting(false);
+                setDeleteFailed(null);
+              }}
+            >
+              Abbrechen
+            </Button>
             <Button
               kind="danger"
               icon="trash"

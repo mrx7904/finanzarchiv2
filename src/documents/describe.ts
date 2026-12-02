@@ -287,3 +287,13 @@ export function documentColumns(width: number, gap = 12): DocumentColumn[] {
   }
   return shown;
 }
+
+/** What goes and what stays when documents are deleted (#129): the bookings of a statement go with it. */
+export function deleteConsequences(count: number, statements: number): { goes: string[]; stays: string[] } {
+  const one = count === 1;
+  const goes = [one ? "Das Dokument und seine Seiten" : `${count} Dokumente und ihre Seiten`, "Die gelesenen Werte", "Ihre Verknüpfungen mit Buchungen"];
+  if (statements > 0) goes.push(statements === 1 ? (one ? "Die Buchungen des Kontoauszugs" : "Die Buchungen des Kontoauszugs darunter") : `Die Buchungen der ${statements} Kontoauszüge darunter`);
+  const stays = [one ? "Die Datei im Papierkorb des Archivs" : "Die Dateien im Papierkorb des Archivs"];
+  if (statements < count) stays.push(statements > 0 ? "Die Buchungen, die die anderen bezahlt haben" : "Die Buchungen im Konto");
+  return { goes, stays };
+}

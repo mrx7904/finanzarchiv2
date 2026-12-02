@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { RANGE, folderCounts, countsLine, dayOf, inPeriod, kindsOf, marked, periodOptions, sortRows, downloadsLine, filterRows, formatDay, mailParts, mailboxLine, orderCountsLine, orderState, ordersLine, kindLabel, rowDetail, rowMark, rowState, textStateLabel, filingLine, stateLabel, documentColumns } from "./describe";
+import { RANGE, folderCounts, countsLine, dayOf, inPeriod, kindsOf, marked, periodOptions, sortRows, downloadsLine, filterRows, formatDay, mailParts, mailboxLine, orderCountsLine, orderState, ordersLine, kindLabel, rowDetail, rowMark, rowState, textStateLabel, filingLine, stateLabel, documentColumns, deleteConsequences } from "./describe";
 
 describe("the list of documents", () => {
   it("names every kind in German", () => {
@@ -185,5 +185,16 @@ describe("the table of Dokumente (#88)", () => {
     expect(documentColumns(600)).toEqual(["state", "day"]);
     expect(documentColumns(900)).toEqual(["state", "day", "amount", "kind"]);
     expect(documentColumns(1400)).toEqual(["state", "day", "amount", "kind", "sender", "paid"]);
+  });
+});
+
+describe("deleteConsequences (#129)", () => {
+  it("names the bookings of a statement as going", () => {
+    expect(deleteConsequences(1, 1).goes).toContain("Die Buchungen des Kontoauszugs");
+    expect(deleteConsequences(1, 1).stays).toEqual(["Die Datei im Papierkorb des Archivs"]);
+    expect(deleteConsequences(3, 0).stays).toContain("Die Buchungen im Konto");
+    const mixed = deleteConsequences(3, 2);
+    expect(mixed.goes).toContain("Die Buchungen der 2 Kontoauszüge darunter");
+    expect(mixed.stays).toContain("Die Buchungen, die die anderen bezahlt haben");
   });
 });

@@ -2,14 +2,14 @@ import { useState } from "react";
 import { commands } from "../bindings";
 import { AssignTax } from "../taxes/Taxes";
 import { Button, Consequences, Dialog, Failure, SelectField } from "../ui";
-import { KINDS, kindLabel } from "./describe";
+import { KINDS, deleteConsequences, kindLabel } from "./describe";
 
 // What fits several documents chosen at once in Dokumente (#72): their count and "Löschen …", "Für die Steuer …" and
 // "Art ändern …". None of the three can be undone for one document either, so neither can it for several; the dialog
 // of deleting names the count and what goes.
 
 
-export function SeveralPanel({ documents, onChanged, onDeleted }: { documents: number[]; onChanged: () => void; onDeleted: () => void }) {
+export function SeveralPanel({ documents, statements, onChanged, onDeleted }: { documents: number[]; statements: number; onChanged: () => void; onDeleted: () => void }) {
   const [deleting, setDeleting] = useState(false);
   const [taxing, setTaxing] = useState(false);
   const [kinding, setKinding] = useState(false);
@@ -70,15 +70,20 @@ export function SeveralPanel({ documents, onChanged, onDeleted }: { documents: n
       >
         <SelectField label="Art" value={kind} onChange={setKind} options={KINDS.map((value) => ({ value, label: kindLabel(value) }))} />
       </Dialog>
-      <DeleteSeveral open={deleting} documents={documents} onClose={() => setDeleting(false)} onDeleted={onDeleted} />
+      <DeleteSeveral open={deleting} documents={documents} statements={statements} onClose={() => setDeleting(false)} onDeleted={onDeleted} />
     </div>
   );
 }
 
 /** The question before several documents go, also for one chosen by "Entf" in the list. */
-export function DeleteSeveral({ open, documents, onClose, onDeleted }: { open: boolean; documents: number[]; onClose: () => void; onDeleted: () => void }) {
+export function DeleteSeveral({ open, documents, statements, onClose, onDeleted }: { open: boolean; documents: number[]; statements: number; onClose: () => void; onDeleted: () => void }) {
   const [failed, setFailed] = useState<string | null>(null);
   const one = documents.length === 1;
+  const consequences = deleteConsequences(documents.length, statements);
+  const close = () => {
+    setFailed(null);
+    onClose();
+  };
   const remove = async () => {
     const result = await commands.deleteDocuments(documents);
     if (result.status === "error") {
@@ -92,25 +97,19 @@ export function DeleteSeveral({ open, documents, onClose, onDeleted }: { open: b
   return (
     <Dialog
       open={open}
-      onClose={() => {
-        setFailed(null);
-        onClose();
-      }}
+      onClose={close}
       size="narrow"
       title={one ? "Dokument löschen?" : `${documents.length} Dokumente löschen?`}
       actions={
         <>
-          <Button onClick={onClose}>Abbrechen</Button>
+          <Button onClick={close}>Abbrechen</Button>
           <Button kind="danger" icon="trash" onClick={() => void remove()}>
             Löschen
           </Button>
         </>
       }
     >
-      <Consequences
-        goes={[one ? "Das Dokument und seine Seiten" : `${documents.length} Dokumente und ihre Seiten`, "Die gelesenen Werte", "Ihre Verknüpfungen mit Buchungen"]}
-        stays={[one ? "Die Datei im Papierkorb des Archivs" : "Die Dateien im Papierkorb des Archivs", "Die Buchungen im Konto"]}
-      />
+      <Consequences goes={consequences.goes} stays={consequences.stays} />
       <Failure text={failed} />
     </Dialog>
   );
