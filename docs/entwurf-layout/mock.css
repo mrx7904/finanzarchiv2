@@ -293,7 +293,8 @@
 .e-nav label{display:flex;align-items:center;gap:10px;padding:0 8px;border-radius:10px;color:var(--fg);cursor:pointer;white-space:nowrap}
 .e-nav label:hover{background:var(--hover)}
 .e-nav label.on{background:var(--selected);font-weight:500}
-.e-ic{flex:none;border-radius:8px;display:inline-flex;align-items:center;justify-content:center;background:var(--surface);box-shadow:inset 0 0 0 1px var(--line-strong);color:var(--muted)}
+/* The icons of the list of pages stand plain, as the icons of the sidebar and of the settings of today do, no tile around them. */
+.e-ic{flex:none;display:inline-flex;align-items:center;justify-content:center;color:var(--muted)}
 .e-nav .on .e-ic{color:var(--fg)}
 .e-pd{display:inline-flex;padding-right:4px}
 /* A page: its problem line, then the columns of its sections. */
@@ -379,7 +380,11 @@
 .e-tv .ln{position:absolute;left:36%;height:7%;width:54%;border-radius:3px;background:var(--c);opacity:.7}
 .e-tv.aa{aspect-ratio:16/8;display:flex;align-items:center;justify-content:center;background:var(--field);color:var(--fg)}
 /* The dashed choice beside the title is a drawing aid and not part of the app. */
-.e-aid{display:inline-flex;gap:2px;padding:2px;border-radius:8px;outline:1px dashed var(--line-strong);outline-offset:1px;font-size:12px;margin-right:8px;letter-spacing:0;font-weight:500}
+/* The drawing aid stands apart from the window in a corner, marked as a draft, so the bar holds only what the app holds. */
+.e-win .main{position:relative}
+.e-aidw{position:absolute;right:16px;bottom:16px;z-index:5;display:flex;align-items:center;gap:8px;padding:4px 4px 4px 10px;border-radius:10px;background:var(--raised,var(--surface));box-shadow:0 0 0 1px var(--line-strong),0 4px 16px rgb(0 0 0/.35)}
+.e-aidl{font-size:11px;color:var(--muted);letter-spacing:.02em}
+.e-aid{display:inline-flex;gap:2px;padding:2px;border-radius:8px;outline:1px dashed var(--line-strong);outline-offset:1px;font-size:12px;letter-spacing:0;font-weight:500}
 .e-aid label{padding:0 8px;line-height:24px;border-radius:6px;color:var(--muted);cursor:pointer}
 .e-aid label.on{background:var(--selected);color:var(--fg)}
 .e-lab .e-i:hover::after{top:20px}
