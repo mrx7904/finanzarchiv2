@@ -4,7 +4,7 @@ import { useIntakeChanged } from "../intake/useIntakeChanged";
 import type { BookingJump } from "../navigation";
 import { BarActions, Button, EmptyState, Failure, LoadingRows, atLeast, cn, useViewStep } from "../ui";
 import { accountState, amountText } from "./describe";
-import { CreateAccount, RemoveAccount } from "./HandDialogs";
+import { CreateAccount, DepotValue, RemoveAccount } from "./HandDialogs";
 import { AccountKind } from "./KindDialog";
 import { monthsFor, tableRows } from "./konten";
 import { recurringSums } from "./recurrence";
@@ -60,6 +60,7 @@ export function Accounts({ onOpen, onBookings, onRecurring, onOpenDocument, onRe
   const [creating, setCreating] = useState(false);
   const [removing, setRemoving] = useState(false);
   const [kindOpen, setKindOpen] = useState(false);
+  const [valuing, setValuing] = useState(false);
   const [failure, setFailure] = useState<string | null>(null);
   /** The months and the statements fail apart from the list (#132), each cleared by its own answer (#151), and load again
    *  with it. */
@@ -295,6 +296,29 @@ export function Accounts({ onOpen, onBookings, onRecurring, onOpenDocument, onRe
             void reload();
           }}
         />
+      )}
+      {/* A depot kept by hand (#160): what was paid in and what the owner says it is worth, kept apart by the core. */}
+      {chosenAccount?.depot && (
+        <div data-depot className="flex flex-col text-small tabular-nums">
+          <div className="flex justify-between border-t border-line py-1.5">
+            <span className="text-fg-muted">Eingezahlt</span>
+            <span>{chosenAccount.depot.paidIn}</span>
+          </div>
+          <div className="flex justify-between border-t border-line py-1.5">
+            <span className="text-fg-muted">{chosenAccount.depot.valueDay ? `Wert am ${day(chosenAccount.depot.valueDay)}` : "Wert"}</span>
+            <span className={chosenAccount.depot.value ? "font-medium" : "text-fg-muted"}>{chosenAccount.depot.value ?? "noch keiner"}</span>
+          </div>
+          <Button size="small" className="mt-1 self-start" onClick={() => setValuing(true)}>
+            Wert am …
+          </Button>
+          <DepotValue
+            open={valuing}
+            account={chosenAccount}
+            last={chosenAccount.depot.valueDay != null && chosenAccount.depot.valueCents != null ? { day: chosenAccount.depot.valueDay, cents: chosenAccount.depot.valueCents } : null}
+            onClose={() => setValuing(false)}
+            onSaved={() => void reload()}
+          />
+        </div>
       )}
       <div ref={tableBox} className="-mx-2 min-h-0 flex-1 overflow-y-auto">
         {wide && (

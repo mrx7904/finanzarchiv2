@@ -31,6 +31,20 @@ fn id32(id: i64) -> Result<u32, CommandError> {
     u32::try_from(id).map_err(|_| CommandError::internal())
 }
 
+/// A depot as Konten shows it (#160): "eingezahlt" and "Wert" with the day of the value. `balance` of its account is
+/// the value plus what was paid in or taken out after its day.
+#[derive(Debug, Clone, Serialize, Type, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct DepotRow {
+    /// The opening and every deposit and withdrawal, as "1.234,56 €".
+    pub paid_in: String,
+    /// The last value the owner entered, none before the first.
+    pub value: Option<String>,
+    /// Its ISO day and whole cents, for "Wert am …" to start from.
+    pub value_day: Option<String>,
+    pub value_cents: Option<i32>,
+}
+
 /// An account as "Konten" shows it.
 #[derive(Debug, Clone, Serialize, Type, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
@@ -53,6 +67,8 @@ pub struct AccountRow {
     /// `account_kind_options`.
     pub kind: String,
     pub expects: String,
+    /// For a depot kept by hand (#160): what was paid in and what the owner says it is worth, kept apart.
+    pub depot: Option<DepotRow>,
     /// Whether the owner may set its opening balance: its statements give none, or the owner set it (#68).
     pub opening_free: bool,
     /// The opening the owner set, for "Startsaldo …" to start from (#127): ISO day and whole cents.
@@ -77,7 +93,23 @@ pub fn list_accounts(
                 let owners = opening.filter(|opening| opening.by_owner);
                 let (kind, expects) =
                     crate::accounts::kinds::of(conn, account.id).map_err(database)?;
+                let depot = crate::depot::of(conn, account.id, jiff::civil::date(9999, 12, 31))
+                    .map_err(database)?
+                    .map(|depot| {
+                        Ok::<_, CommandError>(DepotRow {
+                            paid_in: depot.paid_in.to_string(),
+                            value: depot.value.map(|(_, cents)| cents.to_string()),
+                            value_day: depot.value.map(|(day, _)| day.to_string()),
+                            value_cents: depot
+                                .value
+                                .map(|(_, cents)| i32::try_from(cents.value()))
+                                .transpose()
+                                .map_err(|_| CommandError::internal())?,
+                        })
+                    })
+                    .transpose()?;
                 Ok(AccountRow {
+                    depot,
                     kind: kind.code().to_owned(),
                     expects: expects.code().to_owned(),
                     id: id32(account.id)?,

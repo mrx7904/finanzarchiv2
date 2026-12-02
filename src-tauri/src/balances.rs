@@ -70,11 +70,18 @@ pub fn of_account(conn: &Connection, account: i64) -> rusqlite::Result<Vec<Day>>
             bank.insert(day, Cents::new(cents));
         }
     }
+    // What the owner says a depot is worth at the end of a day (#160) takes the place of what was counted up to
+    // it, and the bookings after it count on, as in `accounts::balance_on`.
+    let values: BTreeMap<Date, Cents> = crate::depot::values(conn, account)?
+        .into_iter()
+        .filter(|(day, _)| *day >= opening.day)
+        .collect();
     let last = bookings
         .last()
         .map(|(day, _)| *day)
         .into_iter()
         .chain(bank.keys().next_back().copied())
+        .chain(values.keys().next_back().copied())
         .fold(opening.day, Date::max);
     let mut days = Vec::new();
     let mut running = opening.balance.value();
@@ -86,6 +93,9 @@ pub fn of_account(conn: &Connection, account: i64) -> rusqlite::Result<Vec<Day>>
         {
             running += cents;
             at += 1;
+        }
+        if let Some(value) = values.get(&day) {
+            running = value.value();
         }
         days.push(Day {
             day,

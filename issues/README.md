@@ -284,7 +284,7 @@ Order of work: #85 after #76 on the Mac, so the payslips are read at all, and be
 | # | Title | Requirements | Depends on | Status |
 |---|---|---|---|---|
 | [#159](159-kinds-of-accounts.md) | An account says what statements it expects | FA-93, FA-91, FA-27, FA-43 | #68, #91, #132 | built, the owner looks |
-| [#160](160-a-depot-by-hand.md) | A depot kept by hand | FA-94, FA-68, FA-28, FA-37, FA-40 | #68, #159 | open |
+| [#160](160-a-depot-by-hand.md) | A depot kept by hand | FA-94, FA-68, FA-28, FA-37, FA-40 | #68, #159 | built, the owner looks |
 | [#161](161-time-of-a-mail-round.md) | Where the time of a mail round goes is measured | FA-95, FA-35, FA-70 | #31, #70, #152 | open |
 | [#162](162-a-faster-mail-round.md) | A mail round does no work it does not need | FA-95, FA-35, FA-19 | #161 | open |
 | [#163](163-receipts-invoices-and-bookings.md) | Receipts, invoices and bookings link where a person would | FA-29, FA-36, FA-22 | #156, #161 | built, measurement open |

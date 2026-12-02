@@ -81,7 +81,10 @@ export const commands = {
 	setStartWithComputer: (on: boolean, options?: InvokeOptions) => typedError<null, CommandError>(__TAURI_INVOKE("set_start_with_computer", { on }, options)),
 	/**  "Beim Schließen weiterlaufen": closing the window leaves the app with its icon in the tray. */
 	setKeepRunning: (on: boolean, options?: InvokeOptions) => typedError<null, CommandError>(__TAURI_INVOKE("set_keep_running", { on }, options)),
-	/**  "Konto anlegen …": an account without statements, "cash" or "other", with its opening balance on a day. */
+	/**
+	 *  "Konto anlegen …": an account without statements, "cash", "depot" (#160) or "other", with its opening balance on a
+	 *  day.
+	 */
 	createHandAccount: (name: string, kind: string, openingCents: number, openingDay: string, options?: InvokeOptions) => typedError<number, CommandError>(__TAURI_INVOKE("create_hand_account", { name, kind, openingCents, openingDay }, options)),
 	/**  "Startsaldo …": the balance an account started with, where its statements give none. Stored as the owner's value. */
 	setOpeningBalance: (account: number, cents: number, on: string, options?: InvokeOptions) => typedError<null, CommandError>(__TAURI_INVOKE("set_opening_balance", { account, cents, on }, options)),
@@ -93,13 +96,21 @@ export const commands = {
 	undoHandChange: (change: number, options?: InvokeOptions) => typedError<null, CommandError>(__TAURI_INVOKE("undo_hand_change", { change }, options)),
 	/**
 	 *  "Umbuchung nach …": a booking of a statement moved money into an account without statements. Returns the pair,
-	 *  which `undo_move` takes back.
+	 *  which `undo_move` takes back. With `always` ("Künftig immer", #160) later bookings to the same payee are moved
+	 *  there by themselves, those already in the archive at once; taking the pair back ends that rule.
 	 */
-	moveToHandAccount: (booking: number, account: number, options?: InvokeOptions) => typedError<number, CommandError>(__TAURI_INVOKE("move_to_hand_account", { booking, account }, options)),
+	moveToHandAccount: (booking: number, account: number, always: boolean, options?: InvokeOptions) => typedError<number, CommandError>(__TAURI_INVOKE("move_to_hand_account", { booking, account, always }, options)),
 	/**  What "Konto entfernen …" would take with it, for its question (#123). */
 	handAccountRemoval: (account: number, options?: InvokeOptions) => typedError<AccountRemoval, CommandError>(__TAURI_INVOKE("hand_account_removal", { account }, options)),
 	/**  "Konto entfernen …": an account without statements goes with its bookings by hand and its moves (#123). */
 	removeHandAccount: (account: number, options?: InvokeOptions) => typedError<AccountRemoval, CommandError>(__TAURI_INVOKE("remove_hand_account", { account }, options)),
+	/**
+	 *  "Wert am …" (#160): what a depot is worth at the end of a day, whole cents, a value of the owner. A value of the
+	 *  same day is replaced.
+	 */
+	setDepotValue: (account: number, cents: number, on: string, options?: InvokeOptions) => typedError<null, CommandError>(__TAURI_INVOKE("set_depot_value", { account, cents, on }, options)),
+	/**  Takes the value of a depot on a day away again (#160). */
+	removeDepotValue: (account: number, on: string, options?: InvokeOptions) => typedError<null, CommandError>(__TAURI_INVOKE("remove_depot_value", { account, on }, options)),
 	evaluationYears: (options?: InvokeOptions) => typedError<number[], CommandError>(__TAURI_INVOKE("evaluation_years", undefined, options)),
 	evaluationPeriod: (from: string, to: string, options?: InvokeOptions) => typedError<PeriodRow_Serialize, CommandError>(__TAURI_INVOKE("evaluation_period", { from, to }, options)),
 	evaluationSteps: (from: string, to: string, options?: InvokeOptions) => typedError<StepsRow_Serialize, CommandError>(__TAURI_INVOKE("evaluation_steps", { from, to }, options)),
@@ -398,6 +409,8 @@ export type AccountRow_Deserialize = {
 	 */
 	kind: string,
 	expects: string,
+	/**  For a depot kept by hand (#160): what was paid in and what the owner says it is worth, kept apart. */
+	depot?: DepotRow_Deserialize | null,
 	/**  Whether the owner may set its opening balance: its statements give none, or the owner set it (#68). */
 	openingFree: boolean,
 	/**  The opening the owner set, for "Startsaldo …" to start from (#127): ISO day and whole cents. */
@@ -427,6 +440,8 @@ export type AccountRow_Serialize = {
 	 */
 	kind: string,
 	expects: string,
+	/**  For a depot kept by hand (#160): what was paid in and what the owner says it is worth, kept apart. */
+	depot: DepotRow_Serialize | null,
 	/**  Whether the owner may set its opening balance: its statements give none, or the owner set it (#68). */
 	openingFree: boolean,
 	/**  The opening the owner set, for "Startsaldo …" to start from (#127): ISO day and whole cents. */
@@ -1078,6 +1093,40 @@ export type DayMoney = {
 	day: string,
 	income: number,
 	spending: number,
+};
+
+/**
+ *  A depot as Konten shows it (#160): "eingezahlt" and "Wert" with the day of the value. `balance` of its account is
+ *  the value plus what was paid in or taken out after its day.
+ */
+export type DepotRow = DepotRow_Serialize | DepotRow_Deserialize;
+
+/**
+ *  A depot as Konten shows it (#160): "eingezahlt" and "Wert" with the day of the value. `balance` of its account is
+ *  the value plus what was paid in or taken out after its day.
+ */
+export type DepotRow_Deserialize = {
+	/**  The opening and every deposit and withdrawal, as "1.234,56 €". */
+	paidIn: string,
+	/**  The last value the owner entered, none before the first. */
+	value?: string | null,
+	/**  Its ISO day and whole cents, for "Wert am …" to start from. */
+	valueDay?: string | null,
+	valueCents?: number | null,
+};
+
+/**
+ *  A depot as Konten shows it (#160): "eingezahlt" and "Wert" with the day of the value. `balance` of its account is
+ *  the value plus what was paid in or taken out after its day.
+ */
+export type DepotRow_Serialize = {
+	/**  The opening and every deposit and withdrawal, as "1.234,56 €". */
+	paidIn: string,
+	/**  The last value the owner entered, none before the first. */
+	value: string | null,
+	/**  Its ISO day and whole cents, for "Wert am …" to start from. */
+	valueDay: string | null,
+	valueCents: number | null,
 };
 
 /**  A document as the detail of a booking shows it: what it is and what was read from it. */
