@@ -23,6 +23,8 @@ use crate::ollama::LocalModel;
 pub const STAGING: &str = "Mail-Eingang";
 const EVERY: Duration = Duration::from_secs(15 * 60);
 const FIRST_AFTER: Duration = Duration::from_secs(60);
+/// The longest a round may read one mailbox, the local model included. What it noted stays taken.
+const ROUND_LIMIT: Duration = Duration::from_secs(20 * 60);
 
 pub fn place_of(conn: &Connection, id: i64) -> rusqlite::Result<Place> {
     conn.query_row(
@@ -147,7 +149,6 @@ pub fn orders_read(conn: &Connection, hash: &str) -> rusqlite::Result<bool> {
 struct ArchiveLedger<'a> {
     reader: &'a Reader,
     mailbox: i64,
-    taken: Vec<PathBuf>,
 }
 
 impl round::Ledger for ArchiveLedger<'_> {
@@ -171,11 +172,16 @@ impl round::Ledger for ArchiveLedger<'_> {
 
     fn note(&mut self, looked: &Looked) {
         let mailbox = self.mailbox;
-        if let Some(paths) = self
+        let Some(paths) = self
             .reader
             .with(|conn, staging| keep(conn, staging, mailbox, looked, Timestamp::now()))
-        {
-            self.taken.extend(paths);
+        else {
+            return;
+        };
+        // The files go to the intake at once (#142): a mail noted as taken is known and never looked
+        // at again, so a round that broke off after it must not leave its files without a job.
+        if !paths.is_empty() && self.reader.intake.enqueue(&paths, Source::Mail).is_err() {
+            crate::log::problem("Dateien einer Mail kamen nicht in den Eingang");
         }
     }
 
@@ -236,6 +242,14 @@ impl Reader {
         if self.busy.swap(true, Ordering::SeqCst) {
             return false;
         }
+        // Not busy any more however the round ends, also by a panic (#142).
+        struct Done<'a>(&'a AtomicBool);
+        impl Drop for Done<'_> {
+            fn drop(&mut self) {
+                self.0.store(false, Ordering::SeqCst);
+            }
+        }
+        let _done = Done(&self.busy);
         let _ = self.with(tidy);
         let mailboxes = self.with(|conn, _| super::list(conn)).unwrap_or_default();
         if let Ok(runtime) = tokio::runtime::Builder::new_current_thread()
@@ -253,7 +267,6 @@ impl Reader {
                 });
             }
         }
-        self.busy.store(false, Ordering::SeqCst);
         true
     }
 
@@ -274,31 +287,31 @@ impl Reader {
         let mut ledger = ArchiveLedger {
             reader: self,
             mailbox: id,
-            taken: Vec::new(),
         };
         let stream = tokio::time::timeout(Duration::from_secs(30), super::connect_gmail())
             .await
             .map_err(|_| MailError::Timeout)??;
-        let (left, counts) = round::read(
-            stream,
-            address,
-            &password,
-            &place,
-            since,
-            self.model.as_deref(),
-            &mut ledger,
+        // A half-open connection would block the read for good, and every later round with it (#142).
+        let (left, counts) = tokio::time::timeout(
+            ROUND_LIMIT,
+            round::read(
+                stream,
+                address,
+                &password,
+                &place,
+                since,
+                self.model.as_deref(),
+                &mut ledger,
+            ),
         )
-        .await?;
-        let taken = ledger.taken;
+        .await
+        .map_err(|_| MailError::Timeout)??;
         let _ = self.with(|conn, _| {
             conn.execute(
                 "UPDATE mailboxes SET folder = ?2, uid_validity = ?3, last_uid = ?4 WHERE id = ?1",
                 params![id, left.folder, left.uid_validity, left.last_uid],
             )
         });
-        if !taken.is_empty() {
-            let _ = self.intake.enqueue(&taken, Source::Mail);
-        }
         Ok(counts)
     }
 
@@ -308,7 +321,8 @@ impl Reader {
         std::thread::spawn(move || {
             std::thread::sleep(FIRST_AFTER);
             loop {
-                me.round();
+                // A panic ends the round, not the reading of mail (#142); it is logged by the hook.
+                let _ = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| me.round()));
                 std::thread::sleep(EVERY);
             }
         });

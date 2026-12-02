@@ -22,6 +22,11 @@ static SENTENCE: LazyLock<Regex> = LazyLock::new(|| {
         .unwrap_or_else(|_| unreachable!("a fixed pattern"))
 });
 
+/// "Zahlung an" in a subject, found without lowercasing it: a lowered text can differ in length,
+/// and its index cut the subject inside a letter (#142).
+static PAID_TO: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(r"(?i)zahlung an ").unwrap_or_else(|_| unreachable!("a fixed pattern"))
+});
 static CODE: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(r"\b([0-9A-Z]{12,20})\b").unwrap_or_else(|_| unreachable!("a fixed pattern"))
 });
@@ -129,8 +134,8 @@ pub fn read_payment(lines: &[Line]) -> Option<Payment> {
         .or_else(|| {
             lines.iter().take(6).find_map(|line| {
                 let subject = line.text.strip_prefix("Betreff:")?;
-                let at = subject.to_lowercase().rfind("zahlung an ")?;
-                let name = tidy_name(&subject[at + "zahlung an ".len()..])?;
+                let at = PAID_TO.find_iter(subject).last()?.end();
+                let name = tidy_name(&subject[at..])?;
                 Some(Value::on(
                     "sender",
                     name.clone(),
@@ -323,6 +328,26 @@ mod tests {
         );
         assert_eq!(stored(&values, "order_number").as_deref(), Some("B1X2Y3"));
         assert_eq!(stored(&values, VIA).as_deref(), Some("PayPal"));
+    }
+
+    #[test]
+    fn a_subject_with_letters_whose_lowercase_is_longer_is_cut_right() {
+        // "İ" lowers to two letters, so an index of the lowered text lay one byte off (#142).
+        let values = PayPalCode.read(&Input {
+            kind: Kind::Receipt,
+            lines: lines(&[
+                "Von: PayPal <service@paypal.de>",
+                "Betreff: İİİ Beleg für Ihre Zahlung an Beispiel Musik AB",
+                "Gesamtbetrag 9,99 € EUR",
+            ]),
+            e_invoice: None,
+            known: Vec::new(),
+            own: Vec::new(),
+        });
+        assert_eq!(
+            stored(&values, "sender").as_deref(),
+            Some("Beispiel Musik AB")
+        );
     }
 
     #[test]
