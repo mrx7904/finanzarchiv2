@@ -13,11 +13,11 @@ Found in the bug hunt of the night to 2026-12-02, which the owner asked for ("Ge
 
 ## Done when
 
-- [ ] A mail is noted only together with its jobs, and a staged file of a known mail without a job is queued, not tidied.
-- [ ] Each round has a timeout and `busy` is reset whatever happens.
-- [ ] The subject is searched without changing its length; the mail and watcher threads catch a panic.
-- [ ] Tests.
+- [x] A mail is noted only together with its jobs, and a staged file of a known mail without a job is queued, not tidied.
+- [x] Each round has a timeout and `busy` is reset whatever happens.
+- [x] The subject is searched without changing its length; the mail and watcher threads catch a panic.
+- [x] Tests.
 
 ## Evidence
 
-Open.
+Built, 2026-12-02. `mail::reader::tests::a_mail_noted_as_taken_has_its_jobs_at_once` and `readers::paypal::tests::a_subject_with_letters_whose_lowercase_is_longer_is_cut_right` (fails on the code before with a wrong cut). The timeout of a round and the guard of `busy` are not tested against a hanging server. Counts of the check in the commit.

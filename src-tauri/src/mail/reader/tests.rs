@@ -337,3 +337,36 @@ fn a_keychain_that_refuses_is_told_at_its_mailbox_and_the_round_goes_on() {
         "the round went on"
     );
 }
+
+#[test]
+fn a_mail_noted_as_taken_has_its_jobs_at_once() {
+    // A round that breaks off after a mail was noted must not leave its files without a job (#142):
+    // the mail is known and never looked at again.
+    let dir = tempfile::tempdir().unwrap();
+    let archive = Arc::new(open(dir.path()));
+    let mailbox = with(&archive, mailbox);
+    let intake = crate::intake::Intake::new(Arc::clone(&archive), Box::new(|| {}));
+    let reader = Reader::new(Arc::clone(&archive), intake, None, Box::new(Refusing));
+    let mut ledger = ArchiveLedger {
+        reader: &reader,
+        mailbox,
+    };
+    round::Ledger::note(
+        &mut ledger,
+        &looked(
+            'a',
+            "Übernommen",
+            Some(Kind::Invoice),
+            vec![("Rechnung.pdf".into(), b"%PDF-1.4 invented".to_vec())],
+        ),
+    );
+    let queued: i64 = with(&archive, |conn| {
+        conn.query_row(
+            "SELECT count(*) FROM intake_jobs WHERE source = 'mail'",
+            [],
+            |row| row.get(0),
+        )
+        .unwrap()
+    });
+    assert_eq!(queued, 1);
+}
