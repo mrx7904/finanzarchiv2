@@ -275,6 +275,7 @@ Order of work: #85 after #76 on the Mac, so the payslips are read at all, and be
 | [#155](155-split-text-and-included-tax.md) | A text layer split inside its words is read whole, a tax included without its rate adds up | FA-10, FA-14, FA-16, FA-21 | #152, #153 | done |
 | [#156](156-fewer-link-questions.md) | A booking that surely paid a document is linked without asking | FA-29, FA-36 | #24, #32, #150, #155 | done |
 | [#157](157-names-of-senders.md) | A sender is named as a person would, not by an address or a label | FA-16, FA-23, FA-36 | #110, #118, #154, #155 | done |
+| [#158](158-open-after-the-mail.md) | What stays open after the work on the mail | FA-29, FA-35, FA-47 | #152 to #157 | open |
 
 **Status:** Cut on 2026-12-02 from the owner's running app at the owner's word ("prüfe bitte mal die Probleme, die dabei auftreten"): each cause of a document from mail that waited was traced to its line of code.
 
