@@ -597,7 +597,7 @@ fn sender(lines: &[Line], own: &[String]) -> Option<Value> {
     let head = match &from {
         Some((name, line)) => Some((name.as_str(), *line)),
         None if super::mail_head(lines) > 0 => None,
-        None => super::head_line(lines, &["rechnung", "invoice", "receipt"], own)
+        None => super::head_line(lines, &["rechnung", "invoice", "receipt", "factura"], own)
             .map(|line| (line.text.trim(), line)),
     };
     // A firm at the top is the sender; else the firm the money goes to, before a line that only
@@ -1463,6 +1463,48 @@ mod tests {
         assert_eq!(cents(&values, "net"), Some(6_700));
         assert_eq!(cents(&values, "vat"), Some(1_273));
         assert_eq!(value(&values, "vat_rate"), Some(&Normalized::Percent(19)));
+    }
+
+    #[test]
+    fn the_owners_address_in_two_columns_and_a_long_firm_at_the_head() {
+        // Invented, in the shape of #157.
+        let mut owned = input(&[
+            "Beispiel Goldschmiede und Uhren seit 1901 GmbH • Musterstraße 4 • 12345 Musterstadt Rechnung",
+            "Max Muster",
+            "Liefer-/Rechnungsdatum 11.03.2027",
+            "Musterweg 7",
+            "Kunden-Nr. 1234567",
+            "54321 Beispielstadt Bestell-Nr. 7654321A",
+            "Rechnungs-Nr. 123456",
+            "Rechnungsbetrag €  30,00",
+        ]);
+        owned.own = vec!["Max Muster".into()];
+        assert_eq!(
+            value(&InvoiceCode.read(&owned), "sender"),
+            Some(&Normalized::Text(
+                "Beispiel Goldschmiede und Uhren seit 1901 GmbH".into()
+            ))
+        );
+        owned.lines.remove(0);
+        assert_ne!(
+            value(&InvoiceCode.read(&owned), "sender"),
+            Some(&Normalized::Text("Musterweg 7".into())),
+            "the owner's street is never the sender"
+        );
+    }
+
+    #[test]
+    fn factura_is_a_title_and_no_sender() {
+        let values = InvoiceCode.read(&input(&[
+            "Factura /",
+            "Rechnung",
+            "Factura n.º / Rechnungsnummer: 0000001234",
+            "Total factura / Summe inkl. Stu:  120,00 EUR",
+        ]));
+        assert_ne!(
+            value(&values, "sender"),
+            Some(&Normalized::Text("Factura".into()))
+        );
     }
 }
 

@@ -20,7 +20,7 @@ use rusqlite::{Connection, params};
 use crate::money::Cents;
 
 /// Raised when a reader reads differently, so older documents are read again at the next start.
-pub const READERS_VERSION: i64 = 14;
+pub const READERS_VERSION: i64 = 15;
 
 /// A line of a page with its place, as the stage `text` stored it.
 #[derive(Debug, Clone, PartialEq)]
@@ -138,11 +138,10 @@ pub fn lines_of(conn: &Connection, document: i64) -> rusqlite::Result<Vec<Line>>
         })
     })?;
     let mut lines: Vec<Line> = lines.collect::<rusqlite::Result<_>>()?;
-    // A text layer split inside its words is read mended (#155).
-    if mend::is_split(lines.iter().map(|line| line.text.as_str())) {
-        for line in &mut lines {
-            line.text = mend::mend(&line.text);
-        }
+    // A text layer split inside its words is read mended (#155), one that set letters twice once (#157).
+    let texts: Vec<String> = mend::mended(lines.iter().map(|line| line.text.clone()).collect());
+    for (line, text) in lines.iter_mut().zip(texts) {
+        line.text = text;
     }
     Ok(lines)
 }
@@ -230,7 +229,8 @@ pub(crate) fn recipient_lines(lines: &[Line], own: &[String]) -> std::collection
         let reach = if name::no_sender(text) == Some(true) {
             5
         } else if own.iter().any(|name| names_in(text, name)) {
-            4
+            // A line of the other column may stand between the name and the street (#157).
+            5
         } else {
             continue;
         };
@@ -268,7 +268,12 @@ pub(crate) fn head_line<'a>(
                 && !recipient.contains(at)
                 && name::no_sender(&line.text).is_none()
                 && could_be_a_name(&line.text)
-                && name::clean(&line.text).split_whitespace().count() <= 6
+                && {
+                    // A firm with its legal form may have a longer name (#157).
+                    let name = name::clean(&line.text);
+                    let words = name.split_whitespace().count();
+                    words <= 6 || (words <= 9 && name::has_legal_form(&name))
+                }
                 && {
                     let lower = line.text.trim().to_lowercase();
                     !refused_starts.iter().any(|start| lower.starts_with(start))

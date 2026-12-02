@@ -14,7 +14,8 @@ static AMOUNT: LazyLock<Regex> = LazyLock::new(|| {
         .unwrap_or_else(|_| unreachable!("a fixed pattern"))
 });
 static NUMERIC_DATE: LazyLock<Regex> = LazyLock::new(|| {
-    Regex::new(r"\b(\d{1,2})\.(\d{1,2})\.(\d{4}|\d{2})\b")
+    // "06-05-2026" as a Spanish invoice writes it (#157), the same day, month and year.
+    Regex::new(r"\b(\d{1,2})\.(\d{1,2})\.(\d{4}|\d{2})\b|\b(\d{1,2})-(\d{1,2})-(\d{4})\b")
         .unwrap_or_else(|_| unreachable!("a fixed pattern"))
 });
 static WORD_DATE: LazyLock<Regex> = LazyLock::new(|| {
@@ -138,19 +139,23 @@ static SPACED_SIGN: LazyLock<Regex> = LazyLock::new(|| {
 pub fn first_date(line: &str) -> Option<(String, Date)> {
     // The first match that is a date (#141): "12.34.56" in a phone number came first and hid a date later on the line.
     let numeric = NUMERIC_DATE.captures_iter(line).find_map(|found| {
-        let day: i8 = found[1].parse().ok()?;
-        let month: i8 = found[2].parse().ok()?;
-        let year: i16 = match found[3].len() {
+        // The dotted form in the first three groups, the dashed in the next three (#157).
+        let first = if found.get(1).is_some() { 1 } else { 4 };
+        let part = |at: usize| found.get(first + at).map(|part| part.as_str());
+        let day: i8 = part(0)?.parse().ok()?;
+        let month: i8 = part(1)?.parse().ok()?;
+        let year_text = part(2)?;
+        let year: i16 = match year_text.len() {
             // Two digits are of this century up to 69, of the last from 70 on (#141): "01.04.98" is 1998.
             2 => {
-                let short = found[3].parse::<i16>().ok()?;
+                let short = year_text.parse::<i16>().ok()?;
                 if short >= 70 {
                     1900 + short
                 } else {
                     2000 + short
                 }
             }
-            _ => found[3].parse().ok()?,
+            _ => year_text.parse().ok()?,
         };
         Some((
             found.get(0)?.start(),
@@ -303,7 +308,7 @@ pub fn labelled_code(line: &str) -> bool {
             ["nummer", "nr", "-id", "referenz", "kennung", "number"]
                 .iter()
                 .any(|end| word.ends_with(end))
-                || ["id", "no", "iban", "bic"].contains(&word.as_str())
+                || ["id", "no", "iban", "bic", "nif", "cif"].contains(&word.as_str())
         })
 }
 
@@ -506,5 +511,25 @@ mod tests {
             Some(jiff::civil::date(2026, 7, 1))
         );
         assert_eq!(first_date("May the 4th"), None);
+    }
+
+    #[test]
+    fn a_date_with_dashes_is_read_day_first() {
+        // Invented, in the shape of #157.
+        assert_eq!(
+            first_date("Fecha factura / Rechnungsdatum:  07-04-2027").map(|(_, day)| day),
+            Some(jiff::civil::date(2027, 4, 7))
+        );
+        assert_eq!(
+            first_date("Bestellung 2027-04-07"),
+            None,
+            "a year first is no such date"
+        );
+    }
+
+    #[test]
+    fn a_spanish_tax_number_is_a_labelled_code() {
+        // Invented, in the shape of #157.
+        assert!(labelled_code("NIF: B12345678"));
     }
 }
