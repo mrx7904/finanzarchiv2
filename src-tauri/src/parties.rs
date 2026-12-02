@@ -575,8 +575,13 @@ static PAYEE_BEFORE: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::ne
     regex::Regex::new(r"\.\s+([^,.\s][^,]*?),\s*Ihr\b")
         .unwrap_or_else(|_| unreachable!("a fixed pattern"))
 });
+// The bank wraps a purpose at a fixed width and so may split a word: "Ihr Einka uf bei" (seen by the
+// owner on 2026-12-02, a tip booking that kept the link of another seller's receipt). Each letter of
+// the three words may stand apart from the next by one space.
 static PAYEE_AFTER: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| {
-    regex::Regex::new(r"(?i)\bIhr Einkauf bei\s+(.+?)(?:\s+(?:EREF|MREF|CRED|IBAN|BIC)\b|$)")
+    regex::Regex::new(
+        r"(?i)\bI ?h ?r\s+E ?i ?n ?k ?a ?u ?f\s+b ?e ?i\s+(.+?)(?:\s+(?:EREF|MREF|CRED|IBAN|BIC)\b|$)",
+    )
         .unwrap_or_else(|_| unreachable!("a fixed pattern"))
 });
 
