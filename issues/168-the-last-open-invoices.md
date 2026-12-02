@@ -31,3 +31,7 @@ Counted on 2026-12-02 on a read-only copy of the owner's archive after 0.8.1 (co
 ## Out of scope
 
 - The invoices that wait for an answer of the owner ("Von jemand anderem bezahlt …", "Bezahlt über ein Konto ohne Auszüge").
+
+## Built
+
+2026-12-02: Required 1 to 6 are built with a test each, unverified: the tests and the check were not run in the session that built them, they run with the coordinator. Nothing is measured on a copy of the owner's archive yet. What was decided while building stands in `knowledge/decision-payments.md`, "The last open invoices (#168)".

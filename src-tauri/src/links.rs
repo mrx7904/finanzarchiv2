@@ -89,6 +89,12 @@ pub mod parameters {
     pub const EARLY_DAYS: i64 = 14;
     /// Days after the date of an invoice the settlement of the credit card it names may lie (#167).
     pub const SETTLED_WITHIN: i64 = 45;
+    /// Days before the date of an invoice that names no means of payment the settlement of a credit card may lie
+    /// when the invoice names no day of its order (#168): a card is charged at the order.
+    pub const SETTLED_BEFORE: i64 = 45;
+    /// Days after its date an invoice without a booking and without a means of payment is asked against the
+    /// settlements of a credit card (#168). One that names the day of its order is asked at once.
+    pub const OLD_AFTER: i64 = 30;
     /// Days the parts of one invoice lie apart at most (#167): a ride and its tip.
     pub const PARTS_DAYS: i32 = 2;
     /// More receipts or bookings of one payee than this in the days of an invoice are not tried as its parts.
@@ -149,8 +155,55 @@ struct Document {
     credit: bool,
     /// The sender as the document names it, for the receipts that may be its parts (#167).
     sender: String,
+    /// The day of the order an invoice names (#168), never after its date.
+    ordered: Option<Date>,
     from: Date,
     until: Date,
+}
+
+impl Document {
+    /// Whether the document names the payee of a booking (#168): the booking's party is its own, or a word of its
+    /// sender stands in the name the booking prints, or the whole folded sender does.
+    fn named_by(&self, party: Option<i64>, name: &str) -> bool {
+        named_by(self.party, &self.sender, &self.words, party, name)
+    }
+
+    /// Whether another document is one of the same party (#168): the same party, or the same name.
+    fn same_party(&self, other: &Document) -> bool {
+        (self.party.is_some() && self.party == other.party)
+            || crate::payments::names_match(&self.sender, &other.sender)
+    }
+}
+
+/// The words of a sender's or employer's name that may tell its bookings: long enough, no legal form, no word of
+/// a payment service.
+fn words_of(sender: &str) -> Vec<String> {
+    crate::naming::without_legal_form(sender)
+        .to_lowercase()
+        .split(|c: char| !c.is_alphanumeric())
+        .filter(|word| word.chars().count() >= parameters::MIN_WORD)
+        .filter(|word| !parameters::COMMON_WORDS.contains(word))
+        .map(str::to_owned)
+        .collect()
+}
+
+/// Whether a document of this party, sender and words is the one a booking names by its party or by the name it
+/// prints (#168).
+fn named_by(
+    own: Option<i64>,
+    sender: &str,
+    words: &[String],
+    party: Option<i64>,
+    name: &str,
+) -> bool {
+    if own.is_some() && own == party {
+        return true;
+    }
+    let text = alnum(name);
+    let folded = crate::parties::fold(sender);
+    words.iter().any(|word| text.contains(&alnum(word)))
+        || (folded.chars().count() >= parameters::MIN_WORD
+            && crate::parties::fold(name).contains(folded.as_str()))
 }
 
 /// The two or three of the candidates (id, day, amount) that lie within two days of each other and whose amounts
@@ -258,18 +311,7 @@ fn open_documents(conn: &Connection) -> rusqlite::Result<Vec<Document>> {
         let sender = get("sender")
             .or_else(|| get("employer"))
             .unwrap_or_default();
-        let words: Vec<String> = Some(sender.clone())
-            .filter(|name| !name.is_empty())
-            .map(|name| {
-                crate::naming::without_legal_form(&name)
-                    .to_lowercase()
-                    .split(|c: char| !c.is_alphanumeric())
-                    .filter(|word| word.chars().count() >= parameters::MIN_WORD)
-                    .filter(|word| !parameters::COMMON_WORDS.contains(word))
-                    .map(str::to_owned)
-                    .collect()
-            })
-            .unwrap_or_default();
+        let words = words_of(&sender);
         let document = if kind == Kind::Payslip {
             let (Some(cents), Some(month)) = (
                 get("auszahlung")
@@ -296,6 +338,7 @@ fn open_documents(conn: &Connection) -> rusqlite::Result<Vec<Document>> {
                 means: None,
                 credit: false,
                 sender,
+                ordered: None,
                 from: first,
                 until: plus(last, parameters::SALARY_DAYS_AFTER_MONTH),
             }
@@ -341,6 +384,9 @@ fn open_documents(conn: &Connection) -> rusqlite::Result<Vec<Document>> {
                 means: named,
                 credit,
                 sender,
+                ordered: get(crate::readers::invoice::ORDER_DATE)
+                    .and_then(|v| day(&v))
+                    .filter(|ordered| *ordered <= issued),
                 from: plus(issued, -parameters::DAYS_BEFORE),
                 until: plus(due.max(issued), parameters::DAYS_AFTER),
             }
@@ -376,9 +422,23 @@ struct Booking {
     purpose: String,
     /// What the bank calls the booking: "Kartenzahlung", "Lastschrift".
     kind: String,
+    /// The shop a PayPal booking names after "Ihr Einkauf bei" (#168): its payee.
+    bought_at: Option<String>,
 }
 
 impl Booking {
+    /// Whether a PayPal booking names a payee that is not the document's (#168): the rule of the one PayPal booking
+    /// leaves it to the document it names.
+    fn names_another(&self, document: &Document) -> bool {
+        self.paypal()
+            && self
+                .bought_at
+                .as_deref()
+                .is_some_and(|name| !document.named_by(self.party, name))
+            // A document that names no sender cannot be told from the payee: it is left as it was.
+            && !(document.sender.is_empty() && document.party.is_none())
+    }
+
     fn paypal(&self) -> bool {
         self.purpose.to_lowercase().contains("paypal")
     }
@@ -506,6 +566,169 @@ fn release_balance(conn: &Connection, now: Timestamp) -> rusqlite::Result<()> {
     Ok(())
 }
 
+/// A PayPal booking that names its payee ("Ihr Einkauf bei …") lets go of the document of another sender the rule
+/// of the one PayPal booking gave it before the purpose was read so (#168), and the other document of its pair of
+/// that booking. The owner's links stay: only what that rule made is let go, and the rules look again.
+fn release_named(conn: &Connection, now: Timestamp) -> rusqlite::Result<()> {
+    // The link, its document with its party, the booking with its party, its other side and its purpose.
+    type Row = (
+        i64,
+        i64,
+        Option<i64>,
+        i64,
+        Option<i64>,
+        Option<String>,
+        String,
+    );
+    let rows: Vec<Row> = conn
+        .prepare(
+            "SELECT l.id, d.id, d.party_id, b.id, b.party_id, b.other_side, b.purpose FROM links l
+             JOIN documents d ON d.id = l.document_id JOIN bookings b ON b.id = l.booking_id
+             WHERE l.undone_at IS NULL AND l.rule = ?1 AND b.purpose LIKE '%Ihr Einkauf bei%' ORDER BY l.id",
+        )?
+        .query_map([RULE_PAYPAL], |row| {
+            Ok((
+                row.get(0)?,
+                row.get(1)?,
+                row.get(2)?,
+                row.get(3)?,
+                row.get(4)?,
+                row.get(5)?,
+                row.get(6)?,
+            ))
+        })?
+        .collect::<rusqlite::Result<_>>()?;
+    for (link, document, own, booking, party, other, purpose) in rows {
+        if !format!("{} {purpose}", other.unwrap_or_default())
+            .to_lowercase()
+            .contains("paypal")
+        {
+            continue;
+        }
+        let Some(name) = crate::parties::bought_at(&purpose) else {
+            continue;
+        };
+        let chosen = crate::checks::chosen(&crate::checks::values(conn, document)?);
+        let sender = chosen
+            .get("sender")
+            .map(|seen| seen.value.clone())
+            .unwrap_or_default();
+        // A document that names no sender cannot be told from the payee: it keeps its link.
+        if (sender.is_empty() && own.is_none())
+            || named_by(own, &sender, &words_of(&sender), party, &name)
+        {
+            continue;
+        }
+        conn.execute(
+            "UPDATE links SET undone_at = ?2 WHERE id = ?1",
+            params![link, now.to_string()],
+        )?;
+        // The other document of its pair took the booking from it, not from the booking's own words.
+        conn.execute(
+            "UPDATE links SET undone_at = ?3 WHERE undone_at IS NULL AND booking_id = ?2 AND rule IN (?4, ?5)
+             AND document_id IN (SELECT invoice_id FROM receipts_of WHERE receipt_id = ?1 AND undone_at IS NULL
+                                 UNION SELECT receipt_id FROM receipts_of WHERE invoice_id = ?1 AND undone_at IS NULL)",
+            params![document, booking, now.to_string(), RULE_PAIR, crate::payments::RULE_LINK],
+        )?;
+    }
+    Ok(())
+}
+
+/// A booking a rule linked is no candidate of another document's open question any more (#168): the question
+/// loses it, and goes when nothing is left to ask about.
+fn forget_candidate(conn: &Connection, booking: i64) -> rusqlite::Result<()> {
+    let open: Vec<(i64, String)> = conn
+        .prepare("SELECT document_id, candidates FROM link_questions WHERE answered_at IS NULL")?
+        .query_map([], |row| Ok((row.get(0)?, row.get(1)?)))?
+        .collect::<rusqlite::Result<_>>()?;
+    for (document, candidates) in open {
+        let ids: Vec<i64> = serde_json::from_str(&candidates).unwrap_or_default();
+        if !ids.contains(&booking) {
+            continue;
+        }
+        let left: Vec<i64> = ids.into_iter().filter(|id| *id != booking).collect();
+        if left.is_empty() {
+            conn.execute(
+                "DELETE FROM link_questions WHERE document_id = ?1 AND answered_at IS NULL",
+                [document],
+            )?;
+        } else {
+            conn.execute(
+                "UPDATE link_questions SET candidates = ?2 WHERE document_id = ?1 AND answered_at IS NULL",
+                params![document, json!(left).to_string()],
+            )?;
+        }
+    }
+    Ok(())
+}
+
+/// A filed invoice with one booking of its whole amount (#168): it may be the part of a whole, the ride of a ride
+/// with a tip.
+struct Paid {
+    id: i64,
+    party: Option<i64>,
+    sender: String,
+    on: Date,
+    cents: i64,
+    booking: i64,
+    booked: Date,
+}
+
+/// The filed invoices each linked to exactly one booking, with its whole amount.
+fn paid_invoices(conn: &Connection) -> rusqlite::Result<Vec<Paid>> {
+    // The invoice, its party, the booking, the part of it the invoice took, and its day.
+    type Row = (i64, Option<i64>, i64, i64, String);
+    let rows: Vec<Row> = conn
+        .prepare(
+            "SELECT d.id, d.party_id, l.booking_id, l.cents, b.day FROM documents d
+             JOIN links l ON l.document_id = d.id AND l.undone_at IS NULL
+             JOIN bookings b ON b.id = l.booking_id AND b.replaced_by IS NULL
+             WHERE d.state = 'filed' AND d.kind = 'invoice' AND l.rule <> ?1
+             AND (SELECT count(*) FROM links o WHERE o.document_id = d.id AND o.undone_at IS NULL) = 1
+             AND NOT EXISTS (SELECT 1 FROM field_values v WHERE v.document_id = d.id AND v.field = ?2)
+             ORDER BY d.id",
+        )?
+        .query_map(
+            params![crate::paid_by::RULE_LINK, means::CREDIT_NOTE],
+            |row| {
+                Ok((
+                    row.get(0)?,
+                    row.get(1)?,
+                    row.get(2)?,
+                    row.get(3)?,
+                    row.get(4)?,
+                ))
+            },
+        )?
+        .collect::<rusqlite::Result<_>>()?;
+    let mut found = Vec::new();
+    for (id, party, booking, part, booked) in rows {
+        let chosen = crate::checks::chosen(&crate::checks::values(conn, id)?);
+        let get = |field: &str| chosen.get(field).map(|seen| seen.value.clone());
+        let (Some(gross), Some(on), Some(booked)) = (
+            get("gross").and_then(|value| value.parse::<i64>().ok()),
+            get("invoice_date").and_then(|value| day(&value)),
+            day(&booked),
+        ) else {
+            continue;
+        };
+        // Only a booking of the whole amount: a part of a settlement or of a payment for several is none.
+        if part != -gross {
+            continue;
+        }
+        found.push(Paid {
+            id,
+            party,
+            sender: get("sender").unwrap_or_default(),
+            on,
+            cents: -gross,
+            booking,
+            booked,
+        });
+    }
+    Ok(found)
+}
+
 /// The invoices that look for no booking of their own amount (#167): the receipt of a pair was paid from PayPal's
 /// balance, or the invoice was paid in parts and takes the bookings of its receipts.
 fn paid_by_receipts(conn: &Connection) -> rusqlite::Result<Vec<i64>> {
@@ -534,6 +757,7 @@ fn free_bookings(conn: &Connection) -> rusqlite::Result<Vec<Booking>> {
                 day: day(&on)?,
                 cents,
                 party,
+                bought_at: crate::parties::bought_at(&purpose),
                 purpose: format!("{} {purpose}", other.unwrap_or_default()),
                 kind,
             })
@@ -565,6 +789,11 @@ fn link(
 pub fn find(conn: &Connection, now: Timestamp) -> rusqlite::Result<(usize, usize)> {
     // A receipt paid from PayPal's balance gives back the bank booking a rule gave it (#167).
     release_balance(conn, now)?;
+    // A PayPal booking that names its payee gives back the document of another sender (#168).
+    release_named(conn, now)?;
+    // A receipt and an invoice that name one order are a pair, their gross a little apart (#168): made first, so
+    // the invoice takes the receipt's booking and never looks for one of its own amount.
+    crate::payments::pair_by_order(conn, now)?;
     // A receipt and its invoice stand for one payment (#163): the one without a link takes the
     // other's booking before any rule looks for one of its own amount.
     let mut made = crate::payments::share_bookings(conn, now)?;
@@ -573,6 +802,8 @@ pub fn find(conn: &Connection, now: Timestamp) -> rusqlite::Result<(usize, usize
     let settled = settlements(conn)?;
     // The receipts that may be the parts of an invoice (#167), read when the first invoice asks for them.
     let mut receipts: Option<Vec<Receipt>> = None;
+    // The day an invoice counts as old from (#168).
+    let today = now.to_zoned_datetime(jiff::tz::TimeZone::UTC).date();
     let mut linked: Vec<i64> = Vec::new();
     let mut used: Vec<i64> = Vec::new();
     // 1. Numbers in a purpose: the documents a booking names, when their amounts make its own.
@@ -667,6 +898,24 @@ pub fn find(conn: &Connection, now: Timestamp) -> rusqlite::Result<(usize, usize
         {
             continue;
         }
+        // The nearer document wins (#168): a booking that another open document of the same party and amount could
+        // take as well, and whose date lies nearer to it, is left to that one. This month's booking of a
+        // subscription goes to this month's invoice, and last month's invoice looks further.
+        let nearer = |booking: &Booking| {
+            let own = (booking.day - document.on).get_days().abs();
+            documents.iter().any(|other| {
+                other.id != document.id
+                    && other.cents == document.cents
+                    && !linked.contains(&other.id)
+                    && partner.get(&document.id) != Some(&other.id)
+                    && !(other.kind == Kind::Invoice && by_receipts.contains(&other.id))
+                    && document.same_party(other)
+                    && booking.day >= other.from
+                    && booking.day <= other.until
+                    && takes(other, booking)
+                    && (booking.day - other.on).get_days().abs() < own
+            })
+        };
         let in_days: Vec<&Booking> = bookings
             .iter()
             .filter(|booking| {
@@ -674,6 +923,7 @@ pub fn find(conn: &Connection, now: Timestamp) -> rusqlite::Result<(usize, usize
                     && booking.day >= document.from
                     && booking.day <= document.until
                     && takes(document, booking)
+                    && !nearer(booking)
             })
             .collect();
         let by_party: Vec<&Booking> = in_days
@@ -707,11 +957,14 @@ pub fn find(conn: &Connection, now: Timestamp) -> rusqlite::Result<(usize, usize
             };
             (second - first >= parameters::NEAREST_GAP).then(|| one.clone())
         };
-        // A PayPal receipt and the one PayPal booking of its amount in its days (#156).
+        // A PayPal receipt and the one PayPal booking of its amount in its days (#156). A booking that names its
+        // payee ("Ihr Einkauf bei …") is taken only by a document of that party or name (#168).
         let paypal: Vec<&Booking> = in_days
             .iter()
             .copied()
-            .filter(|booking| document.paypal && booking.paypal())
+            .filter(|booking| {
+                document.paypal && booking.paypal() && !booking.names_another(document)
+            })
             .collect();
         let sure = match (by_party.as_slice(), by_name.as_slice()) {
             ([one], _) => Some((
@@ -819,7 +1072,23 @@ pub fn find(conn: &Connection, now: Timestamp) -> rusqlite::Result<(usize, usize
                 })
                 .map(|booking| (booking.id, booking.day, booking.cents))
                 .collect();
-            if let Some(parts) = parts_of(&named, document.cents) {
+            // A booking that is the whole amount of another open invoice of the payee and day is that one's
+            // (#168): the invoice of a ride beside the invoice of the ride with its tip. The whole is found below,
+            // once its part is linked.
+            let of_a_sibling = |parts: &[i64]| {
+                documents.iter().any(|other| {
+                    other.id != document.id
+                        && other.kind == Kind::Invoice
+                        && other.on == document.on
+                        && !linked.contains(&other.id)
+                        && document.same_party(other)
+                        && bookings.iter().any(|booking| {
+                            parts.contains(&booking.id) && booking.cents == other.cents
+                        })
+                })
+            };
+            let parts = parts_of(&named, document.cents).filter(|parts| !of_a_sibling(parts));
+            if let Some(parts) = parts {
                 for part in &parts {
                     let Some(booking) = bookings.iter().find(|booking| booking.id == *part) else {
                         continue;
@@ -903,7 +1172,40 @@ pub fn find(conn: &Connection, now: Timestamp) -> rusqlite::Result<(usize, usize
                     booking.id,
                 )
             });
-            // One kind of question at a time: the exact amount before the date, then the settlement, then a near one.
+            // An invoice that names no means of payment (#168): a card is charged at the order, so its settlement
+            // can lie before the date. With the day of its order, or once it is old, it is asked against the
+            // settlements from that day (else 45 days before its date) to 45 days after its date that still hold its
+            // amount. Never linked by itself.
+            let mut unnamed: Vec<&Settlement> = settled
+                .iter()
+                .filter(|settlement| {
+                    document.kind == Kind::Invoice
+                        && !document.credit
+                        && document.cents < 0
+                        && document.means.is_none()
+                        && !partner.contains_key(&document.id)
+                        && (document.ordered.is_some()
+                            || plus(document.on, parameters::OLD_AFTER) < today)
+                        && settlement.day
+                            >= document
+                                .ordered
+                                .unwrap_or_else(|| plus(document.on, -parameters::SETTLED_BEFORE))
+                        && settlement.day <= plus(document.on, parameters::SETTLED_WITHIN)
+                        && settlement.left >= -document.cents
+                })
+                .collect();
+            // After the day of the order the first settlement comes first, without it the nearest to the date.
+            if document.ordered.is_none() {
+                unnamed.sort_by_key(|settlement| {
+                    (
+                        (settlement.day - document.on).get_days().abs(),
+                        settlement.day,
+                        settlement.id,
+                    )
+                });
+            }
+            // One kind of question at a time: the exact amount before the date, then the settlement of the card it
+            // names, then a near one, then the settlements of a card it does not name.
             let candidates: Vec<i64> = if !early.is_empty() {
                 early
                     .iter()
@@ -912,11 +1214,17 @@ pub fn find(conn: &Connection, now: Timestamp) -> rusqlite::Result<(usize, usize
                     .collect()
             } else if let Some(settlement) = settlement {
                 vec![settlement]
-            } else {
+            } else if !close.is_empty() {
                 close
                     .iter()
                     .take(parameters::MAX_CANDIDATES)
                     .map(|booking| booking.id)
+                    .collect()
+            } else {
+                unnamed
+                    .iter()
+                    .take(parameters::MAX_CANDIDATES)
+                    .map(|settlement| settlement.id)
                     .collect()
             };
             if candidates.is_empty() {
@@ -929,6 +1237,73 @@ pub fn find(conn: &Connection, now: Timestamp) -> rusqlite::Result<(usize, usize
             )?;
             questions += 1;
         }
+    }
+    // 3. A whole made of a part and a tip (#168): a service sends one invoice of the ride and one of the ride with
+    // its tip, and books the two apart. The invoice of the ride has its booking, so the whole finds neither part
+    // free. It takes the booking of the smaller invoice of its payee and day and the one free booking of the payee
+    // within two days of it that makes up its amount. Two choices are no sure one.
+    let by_receipts = paid_by_receipts(conn)?;
+    let mut paid: Option<Vec<Paid>> = None;
+    for document in &documents {
+        if linked.contains(&document.id)
+            || document.kind != Kind::Invoice
+            || document.credit
+            || partner.contains_key(&document.id)
+            || by_receipts.contains(&document.id)
+        {
+            continue;
+        }
+        if paid.is_none() {
+            paid = Some(paid_invoices(conn)?);
+        }
+        // The smaller invoice, the booking that paid it and its day, and the free booking of the rest.
+        let mut found: Vec<(&Paid, i64, i64, Date)> = Vec::new();
+        for part in paid.iter().flatten().filter(|part| {
+            part.id != document.id
+                && part.on == document.on
+                && part.cents.signum() == document.cents.signum()
+                && part.cents.abs() < document.cents.abs()
+                && ((document.party.is_some() && part.party == document.party)
+                    || crate::payments::names_match(&part.sender, &document.sender))
+        }) {
+            let rest = document.cents - part.cents;
+            for booking in bookings.iter().filter(|booking| {
+                booking.cents == rest
+                    && booking.id != part.booking
+                    && (booking.day - part.booked).get_days().abs() <= parameters::PARTS_DAYS
+                    && takes(document, booking)
+                    && document.named_by(booking.party, &booking.purpose)
+            }) {
+                found.push((part, booking.id, booking.cents, booking.day));
+            }
+        }
+        let [(part, second, second_cents, second_day)] = found[..] else {
+            continue;
+        };
+        for (booking, cents, on) in [
+            (part.booking, part.cents, part.booked),
+            (second, second_cents, second_day),
+        ] {
+            link(
+                conn,
+                document.id,
+                booking,
+                cents,
+                RULE_PARTS,
+                json!({ "party": document.party, "cents": document.cents, "whole_of": part.id, "part": cents, "day": on.to_string() }),
+                now,
+            )?;
+            made += 1;
+        }
+        linked.push(document.id);
+        conn.execute(
+            "DELETE FROM link_questions WHERE document_id = ?1 AND answered_at IS NULL",
+            [document.id],
+        )?;
+        bookings.retain(|candidate| candidate.id != second);
+        // The booking is no longer asked about for another document, and the smaller invoice says what it is.
+        forget_candidate(conn, second)?;
+        crate::checks::name_part(conn, part.id)?;
     }
     // A receipt linked by its number in this pass gives its booking to its invoice as well (#163).
     made += crate::payments::share_bookings(conn, now)?;
@@ -1099,6 +1474,8 @@ fn amount_of(conn: &Connection, document: i64) -> rusqlite::Result<Option<i64>> 
 pub enum Asked {
     /// The settlement of the credit card the invoice names: the document would take its own amount of it.
     Settlement,
+    /// A settlement of a credit card for an invoice that names no means of payment (#168).
+    MaybeSettlement,
     /// A booking of the exact amount this many days before the date of the document.
     Early(i32),
 }
@@ -1119,7 +1496,15 @@ pub fn asked_as(conn: &Connection, document: i64) -> rusqlite::Result<Option<Ask
     )?;
     let text = format!("{} {purpose}", first.3.as_deref().unwrap_or_default());
     if crate::parties::card_settlement(&text) && first.2.abs() > own.abs() {
-        return Ok(Some(Asked::Settlement));
+        // Whether the invoice itself names the card (#167), or the archive only tries one (#168).
+        let named = crate::checks::chosen(&crate::checks::values(conn, document)?)
+            .get(means::PAID_WITH)
+            .is_some_and(|seen| seen.value == means::CREDIT_CARD);
+        return Ok(Some(if named {
+            Asked::Settlement
+        } else {
+            Asked::MaybeSettlement
+        }));
     }
     if first.2 != own {
         return Ok(None);

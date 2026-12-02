@@ -408,6 +408,10 @@ fn link_question(conn: &Connection, document: i64) -> rusqlite::Result<Option<Qu
         Some(crate::links::Asked::Settlement) => {
             format!("Mit Kreditkarte bezahlt. Gehört das Dokument{sender} zu dieser Abrechnung?")
         }
+        // The invoice names no means of payment (#168): the archive tries the settlements around it.
+        Some(crate::links::Asked::MaybeSettlement) => format!(
+            "Vielleicht mit Kreditkarte bezahlt. Gehört das Dokument{sender} zu dieser Abrechnung?"
+        ),
         Some(crate::links::Asked::Early(days)) => format!(
             "Buchung {days} Tage vor dem Datum. Welche Buchung hat das Dokument{sender} bezahlt?"
         ),
