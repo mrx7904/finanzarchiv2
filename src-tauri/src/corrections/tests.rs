@@ -251,3 +251,61 @@ fn a_link_is_held_against_the_corrected_amount() {
     correct(conn, id, "gross", "59,99", testing::t0()).unwrap();
     assert_eq!(open(conn), 0);
 }
+
+#[test]
+fn a_link_holds_against_its_own_part_and_a_payslip_against_its_payout() {
+    let dir = tempfile::tempdir().unwrap();
+    let ready = ready(dir.path());
+    let conn = ready.connection();
+    let id = disputed(conn, 1);
+    correct(conn, id, "gross", "49,99", testing::t0()).unwrap();
+    let account = crate::statements::account_of(
+        conn,
+        "DE89370400440532013000",
+        Some("Beispielbank eG"),
+        testing::t0(),
+    )
+    .unwrap();
+    // One booking paid this invoice and another of 20,00 €: the link holds 49,99 € of it.
+    conn.execute(
+        "INSERT INTO bookings (account_id, position, day, amount_cents, kind, purpose) VALUES (?1, 0, '2026-03-05', -6999, 'Lastschrift', 'R-17 R-18')",
+        [account],
+    )
+    .unwrap();
+    let booking = conn.last_insert_rowid();
+    conn.execute(
+        "INSERT INTO links (document_id, booking_id, cents, rule, inputs, decided_at) VALUES (?1, ?2, -4999, 'link.number:1', '{}', 'x')",
+        params![id, booking],
+    )
+    .unwrap();
+    let open = |conn: &Connection, document: i64| -> i64 {
+        conn.query_row(
+            "SELECT count(*) FROM links WHERE document_id = ?1 AND undone_at IS NULL",
+            [document],
+            |row| row.get(0),
+        )
+        .unwrap()
+    };
+    correct(conn, id, "gross", "49,99", testing::t0()).unwrap();
+    assert_eq!(open(conn, id), 1, "its part still fits (#137)");
+
+    // A payslip linked on its payout keeps the link when its Netto is corrected.
+    let slip = document(conn, 2, Kind::Payslip);
+    value(conn, slip, "code:3", "netto", "3.000,00", "300000");
+    value(conn, slip, "code:3", "auszahlung", "2.950,00", "295000");
+    conn.execute(
+        "INSERT INTO bookings (account_id, position, day, amount_cents, kind, purpose) VALUES (?1, 0, '2026-03-30', 295000, 'Lohn', '')",
+        [account],
+    )
+    .unwrap();
+    let salary = conn.last_insert_rowid();
+    conn.execute(
+        "INSERT INTO links (document_id, booking_id, cents, rule, inputs, decided_at) VALUES (?1, ?2, 295000, 'link.payslip:1', '{}', 'x')",
+        params![slip, salary],
+    )
+    .unwrap();
+    correct(conn, slip, "netto", "3.000,00", testing::t0()).unwrap();
+    assert_eq!(open(conn, slip), 1, "held against the payout");
+    correct(conn, slip, "auszahlung", "2.900,00", testing::t0()).unwrap();
+    assert_eq!(open(conn, slip), 0, "a changed payout releases it");
+}

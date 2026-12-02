@@ -36,6 +36,9 @@ pub struct Month {
     pub payslips: Vec<i64>,
     /// The amounts by field, summed over the payslips; a field no payslip has is absent.
     pub amounts: BTreeMap<&'static str, i64>,
+    /// What the payslips paid out, each its payout, else its Netto (#137): two payslips of which one
+    /// prints no payout gave a false difference when the fields were summed first.
+    pub expected: Option<i64>,
     /// What the bookings linked to the payslips brought.
     pub paid: Option<i64>,
     /// Those bookings, the oldest first (#65).
@@ -51,10 +54,7 @@ impl Month {
     /// What the bookings brought minus what was paid out, else the Netto, when both are known and
     /// they differ (#85: a deduction or a refund after the Netto is no difference).
     pub fn difference(&self) -> Option<i64> {
-        let expected = *self
-            .amounts
-            .get(PAID_OUT[0])
-            .or_else(|| self.amounts.get("netto"))?;
+        let expected = self.expected?;
         let paid = self.paid?;
         (paid != expected).then_some(paid - expected)
     }
@@ -99,6 +99,14 @@ pub fn months(conn: &Connection) -> rusqlite::Result<Vec<Month>> {
             ..Month::default()
         });
         entry.payslips.push(payslip);
+        let cents_of = |field: &str| {
+            chosen
+                .get(field)
+                .and_then(|seen| seen.value.parse::<i64>().ok())
+        };
+        if let Some(out) = cents_of(PAID_OUT[0]).or_else(|| cents_of("netto")) {
+            entry.expected = Some(entry.expected.unwrap_or(0) + out);
+        }
         for field in FIELDS.iter().map(|(field, _)| *field).chain(PAID_OUT) {
             if let Some(cents) = chosen
                 .get(field)

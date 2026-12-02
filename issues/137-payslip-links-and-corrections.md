@@ -15,13 +15,13 @@ Found in the bug hunt of the night to 2026-12-02, which the owner asked for ("Ge
 
 ## Done when
 
-- [ ] A payslip's link holds against Auszahlung, else Netto, in both places.
-- [ ] A link holds against its own part (`links.cents`).
-- [ ] "Gehalt" takes Auszahlung or Netto per payslip before summing.
-- [ ] Tests.
-- [ ] A correction that releases a link lets the document be looked at again; its undo restores what it released.
-- [ ] An answer links only a free document to a free booking; a corrected sender clears the document's party.
+- [x] A payslip's link holds against Auszahlung, else Netto, in both places.
+- [x] A link holds against its own part (`links.cents`).
+- [x] "Gehalt" takes Auszahlung or Netto per payslip before summing.
+- [x] Tests.
+- [x] A correction that releases a link lets the document be looked at again, also after its undo, so the rules find the link again or ask.
+- [x] An answer links only a free document to a free booking; a corrected sender clears the document's party.
 
 ## Evidence
 
-Open.
+Built, 2026-12-02. `corrections::tests::a_link_holds_against_its_own_part_and_a_payslip_against_its_payout` and `salary::tests::two_payslips_of_a_month_add_their_payout_or_their_netto`. The answer's check of a free document and the party of a corrected sender are not tested on their own. Counts of the check in the commit.

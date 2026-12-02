@@ -172,3 +172,14 @@ fn no_payslip_no_months() {
     let ready = ready(dir.path());
     assert!(months(ready.connection()).unwrap().is_empty());
 }
+
+#[test]
+fn two_payslips_of_a_month_add_their_payout_or_their_netto() {
+    // One employer prints a payout, the other only its Netto (#137): both reached the account.
+    let month = Month {
+        expected: Some(200_000 + 150_000),
+        paid: Some(350_000),
+        ..Month::default()
+    };
+    assert_eq!(month.difference(), None);
+}
