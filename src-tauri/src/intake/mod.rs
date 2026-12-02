@@ -3,7 +3,7 @@
 
 pub mod jobs;
 
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::fs;
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -595,6 +595,9 @@ fn hold_for_model(archive: &Mutex<Opened>, job: &Job, reason: &str) -> Result<St
 /// Why a job failed whose step panicked (#70). The intake line shows it.
 pub const BROKEN: &str = "Beim Einlesen brach etwas ab.";
 pub const MODEL_REST: Duration = Duration::from_secs(30);
+/// How often the model may run out of time on one job (#162). Then the job goes on without it, to "Prüfen" with the
+/// values code read, instead of being asked for 180 s again and again.
+pub const MODEL_TIMEOUTS: u32 = 3;
 
 /// The queue of the running app: its workers, the pause and who hears about changes.
 pub struct Intake {
@@ -612,6 +615,10 @@ pub struct Intake {
     rest: Mutex<Duration>,
     /// How often a worker took a job, for the test of the rest.
     attempts: std::sync::atomic::AtomicUsize,
+    /// How often the model ran out of time on a job, while the app runs (#162).
+    timeouts: Mutex<HashMap<i64, u32>>,
+    /// Held while the queue has work, so the model stays loaded between the jobs (#162).
+    working: Mutex<Option<crate::ollama::AtWork>>,
 }
 
 /// The rest after a refused write.
@@ -634,6 +641,8 @@ impl Intake {
             model_missing: AtomicBool::new(false),
             rest: Mutex::new(DATABASE_REST),
             attempts: std::sync::atomic::AtomicUsize::new(0),
+            timeouts: Mutex::new(HashMap::new()),
+            working: Mutex::new(None),
         })
     }
 
@@ -663,17 +672,21 @@ impl Intake {
     pub fn end(&self, wait: Duration) -> bool {
         self.paused.store(true, Ordering::SeqCst);
         let deadline = Instant::now() + wait;
-        while Instant::now() < deadline {
-            if self
+        let mut free = false;
+        while !free && Instant::now() < deadline {
+            free = self
                 .claimed
                 .lock()
-                .map_or(true, |claimed| claimed.is_empty())
-            {
-                return true;
+                .map_or(true, |claimed| claimed.is_empty());
+            if !free {
+                std::thread::sleep(Duration::from_millis(20));
             }
-            std::thread::sleep(Duration::from_millis(20));
         }
-        false
+        // The app ends: the model is not kept for the queue any longer (#162).
+        if let Ok(mut working) = self.working.lock() {
+            *working = None;
+        }
+        free
     }
 
     /// The local model, when one was set.
@@ -762,7 +775,17 @@ impl Intake {
                 Some(job) if !self.is_paused() => {
                     // A stop for the database or a closed archive leaves the job where it was.
                     self.attempts.fetch_add(1, Ordering::SeqCst);
-                    let model = self.model.get().map(|model| model.as_ref());
+                    if let Ok(mut working) = self.working.lock()
+                        && working.is_none()
+                    {
+                        *working = Some(crate::ollama::at_work(self.model.get()));
+                    }
+                    // A job the model ran out of time on too often goes on as if there were no model (#162).
+                    let model = self
+                        .model
+                        .get()
+                        .map(|model| model.as_ref())
+                        .filter(|_| !self.gave_up_on_model(&job));
                     // A panic of one job ends that job, not the worker (#70): it is logged by the hook of the
                     // panic, the job fails, the lock it may have poisoned is cleared, and the queue goes on.
                     let ended = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
@@ -781,6 +804,7 @@ impl Intake {
                         self.fail_broken(&job);
                         Err(Stopped::Database)
                     });
+                    self.count_timeout(&job, ended == Ok(Stage::Model));
                     if ended == Ok(Stage::Model) {
                         self.rest_model();
                         if self.waits_for_a_missing_model(&job) {
@@ -804,8 +828,56 @@ impl Intake {
                     if let (Some(job), Ok(mut set)) = (claimed, self.claimed.lock()) {
                         set.remove(&job.id);
                     }
+                    self.rest_from_work();
                     self.sleep();
                 }
+            }
+        }
+    }
+
+    /// The queue has nothing to do for any worker: the model is no longer kept for it (#162). Checked under the lock
+    /// a worker takes when it begins, so work that begins now is not ended here.
+    fn rest_from_work(&self) {
+        let Ok(mut working) = self.working.lock() else {
+            return;
+        };
+        if self.claimed.lock().is_ok_and(|claimed| claimed.is_empty()) {
+            *working = None;
+        }
+    }
+
+    /// Whether the model ran out of time on this job `MODEL_TIMEOUTS` times.
+    fn gave_up_on_model(&self, job: &Job) -> bool {
+        self.timeouts.lock().is_ok_and(|timeouts| {
+            timeouts
+                .get(&job.id)
+                .is_some_and(|count| *count >= MODEL_TIMEOUTS)
+        })
+    }
+
+    /// Counts a job the model ran out of time on, by the reason it keeps. Any other end forgets the count.
+    fn count_timeout(&self, job: &Job, waits: bool) {
+        let out_of_time = waits && {
+            let guard = crate::archive::lock(&self.archive);
+            match &*guard {
+                Opened::Ready(ready) => ready
+                    .connection()
+                    .query_row(
+                        "SELECT error FROM intake_jobs WHERE id = ?1",
+                        [job.id],
+                        |row| row.get::<_, Option<String>>(0),
+                    )
+                    .ok()
+                    .flatten()
+                    .is_some_and(|reason| reason == crate::ollama::ModelError::Timeout.to_string()),
+                _ => false,
+            }
+        };
+        if let Ok(mut timeouts) = self.timeouts.lock() {
+            if out_of_time {
+                *timeouts.entry(job.id).or_default() += 1;
+            } else {
+                timeouts.remove(&job.id);
             }
         }
     }
@@ -884,10 +956,22 @@ impl Intake {
             jobs::open_jobs(ready.connection()).ok()?
         };
         let rests = self.model_rests() || self.model_missing();
+        let given_up: HashSet<i64> = self
+            .timeouts
+            .lock()
+            .map(|timeouts| {
+                timeouts
+                    .iter()
+                    .filter(|(_, count)| **count >= MODEL_TIMEOUTS)
+                    .map(|(job, _)| *job)
+                    .collect()
+            })
+            .unwrap_or_default();
         let mut claimed = self.claimed.lock().ok()?;
         let job = open
             .into_iter()
-            .filter(|job| !(rests && job.stage == Stage::Model))
+            // A job that goes on without the model does not rest for it.
+            .filter(|job| !(rests && job.stage == Stage::Model && !given_up.contains(&job.id)))
             .find(|job| !claimed.contains(&job.id))?;
         claimed.insert(job.id);
         Some(job)

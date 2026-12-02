@@ -6,6 +6,7 @@
 //! redirect and uses no proxy, so it cannot reach any other host.
 
 use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::time::{Duration, Instant};
 
 use serde_json::{Value, json};
@@ -13,6 +14,9 @@ use serde_json::{Value, json};
 pub const DEFAULT_HOST: &str = "127.0.0.1:11434";
 /// How long a model stays loaded after the last document, so a game finds the GPU free soon.
 pub const KEEP_ALIVE: &str = "1m";
+/// How long a model stays loaded after a question while a mail round or the intake has work (#162), so it is not
+/// loaded anew for the next question. When the work ends, the model is given `KEEP_ALIVE` again (`settle`).
+pub const KEEP_AT_WORK: &str = "5m";
 /// The longest one answer may take before the job waits for the model.
 pub const ANSWER_LIMIT: Duration = Duration::from_secs(180);
 
@@ -62,6 +66,31 @@ pub trait LocalModel: Send + Sync {
     fn name(&self) -> String;
     /// The answer of the model, a JSON text in the form of the schema.
     fn ask(&self, question: &Question) -> Result<String, ModelError>;
+    /// Work that asks again and again begins (#162): from now on the model is kept loaded between its questions.
+    fn work_begins(&self) {}
+    /// Such work ended. When no other is left, the model keeps only its short time again.
+    fn work_ends(&self) {}
+}
+
+/// Work that asks the model again and again: a round through the mailboxes, the intake while its queue has jobs
+/// (#162). While one is alive the model stays loaded between the questions, and the last one to go gives the GPU back
+/// after `KEEP_ALIVE`.
+pub struct AtWork(Option<Arc<dyn LocalModel>>);
+
+/// Says that work with the model begins. It ends when the returned value is dropped.
+pub fn at_work(model: Option<&Arc<dyn LocalModel>>) -> AtWork {
+    if let Some(model) = model {
+        model.work_begins();
+    }
+    AtWork(model.cloned())
+}
+
+impl Drop for AtWork {
+    fn drop(&mut self) {
+        if let Some(model) = &self.0 {
+            model.work_ends();
+        }
+    }
 }
 
 /// The base address of Ollama from `OLLAMA_HOST`: `host:port` or `http://host:port`. `0.0.0.0`, the
@@ -103,12 +132,18 @@ pub struct Installed {
 /// this one, so a new choice counts from the next question on.
 pub struct Chosen {
     current: std::sync::RwLock<Arc<Ollama>>,
+    /// How many pieces of work hold the model now (#162).
+    at_work: AtomicUsize,
+    /// A question was sent with the long time, so the model has to be given its short time when the work ends.
+    kept: AtomicBool,
 }
 
 impl Chosen {
     pub fn new(model: Ollama) -> Self {
         Self {
             current: std::sync::RwLock::new(Arc::new(model)),
+            at_work: AtomicUsize::new(0),
+            kept: AtomicBool::new(false),
         }
     }
 
@@ -129,9 +164,33 @@ impl LocalModel for Chosen {
     }
 
     fn ask(&self, question: &Question) -> Result<String, ModelError> {
-        match self.current() {
-            Some(model) => model.ask(question),
-            None => Err(ModelError::Unreachable(String::new())),
+        let Some(model) = self.current() else {
+            return Err(ModelError::Unreachable(String::new()));
+        };
+        if self.at_work.load(Ordering::SeqCst) > 0 {
+            self.kept.store(true, Ordering::SeqCst);
+            model.ask_keeping(question, KEEP_AT_WORK)
+        } else {
+            model.ask_keeping(question, KEEP_ALIVE)
+        }
+    }
+
+    fn work_begins(&self) {
+        self.at_work.fetch_add(1, Ordering::SeqCst);
+    }
+
+    fn work_ends(&self) {
+        let left = self
+            .at_work
+            .fetch_update(Ordering::SeqCst, Ordering::SeqCst, |count| {
+                Some(count.saturating_sub(1))
+            })
+            .map_or(0, |before| before.saturating_sub(1));
+        if left == 0
+            && self.kept.swap(false, Ordering::SeqCst)
+            && let Some(model) = self.current()
+        {
+            model.settle();
         }
     }
 }
@@ -206,6 +265,18 @@ impl Ollama {
         .map(|_| ())
     }
 
+    /// Gives a loaded model its short time again (#162): a request without a prompt and with `keep_alive`, which
+    /// "controls how long the model will stay loaded into memory following the request" (Ollama's `docs/api.md`, read
+    /// on 2026-12-02). Such a request loads a model that is not loaded, so it is sent only to a loaded one.
+    pub fn settle(&self) {
+        if self.loaded_bytes().is_some() {
+            let _ = self.post(
+                "/api/generate",
+                &json!({ "model": self.model, "keep_alive": KEEP_ALIVE }),
+            );
+        }
+    }
+
     /// Whether Ollama answers and has the model installed (`/api/tags`), for "Verbindung testen".
     pub fn installed(&self) -> Result<bool, ModelError> {
         Ok(self.models()?.iter().any(|model| model.name == self.model))
@@ -266,13 +337,21 @@ impl LocalModel for Ollama {
         self.model.clone()
     }
 
+    fn ask(&self, question: &Question) -> Result<String, ModelError> {
+        self.ask_keeping(question, KEEP_ALIVE)
+    }
+}
+
+impl Ollama {
+    /// A question after which the model stays loaded for `keep` (`keep_alive` of the request).
+    ///
     /// Every call is a timing line of the log (#161): how long it took here, how many page images it carried, whether
     /// an answer came, and what Ollama says it spent on loading the model, reading the prompt and writing the answer.
     /// The rest of the time the call waited: for its turn in Ollama or on the way.
-    fn ask(&self, question: &Question) -> Result<String, ModelError> {
+    pub fn ask_keeping(&self, question: &Question, keep: &str) -> Result<String, ModelError> {
         let started = Instant::now();
         let mut spent = [0; 3];
-        let answer = self.chat(question, &mut spent);
+        let answer = self.chat(question, keep, &mut spent);
         crate::log::timing_of(
             if question.images.is_empty() {
                 "model.text"
@@ -298,7 +377,12 @@ impl LocalModel for Ollama {
 impl Ollama {
     /// One question to `/api/chat`. `spent` takes the milliseconds Ollama reports for loading the model, for the
     /// prompt and for the answer (`load_duration`, `prompt_eval_duration`, `eval_duration`, in nanoseconds).
-    fn chat(&self, question: &Question, spent: &mut [u64; 3]) -> Result<String, ModelError> {
+    fn chat(
+        &self,
+        question: &Question,
+        keep: &str,
+        spent: &mut [u64; 3],
+    ) -> Result<String, ModelError> {
         let mut user = json!({ "role": "user", "content": question.prompt });
         if !question.images.is_empty() {
             user["images"] = json!(question.images);
@@ -309,7 +393,7 @@ impl Ollama {
             "format": question.schema,
             "stream": false,
             "think": false,
-            "keep_alive": KEEP_ALIVE,
+            "keep_alive": keep,
             "options": { "temperature": 0, "seed": 1 },
         });
         let (status, text) = self.post("/api/chat", &body)?;
@@ -399,6 +483,51 @@ mod tests {
         assert_eq!(body["think"], false);
         assert_eq!(body["keep_alive"], KEEP_ALIVE);
         assert_eq!(body["options"]["temperature"], 0);
+    }
+
+    #[test]
+    fn at_work_the_model_is_kept_and_gets_its_short_time_back_when_the_work_ends() {
+        // One answer for the chat and for `/api/ps`, where the model stands as loaded.
+        let (address, requests) = crate::testing::fake_server(crate::testing::http_response(
+            "200 OK",
+            "",
+            r#"{"message":{"role":"assistant","content":"{}"},"models":[{"name":"beispiel:1b","size_vram":1}]}"#,
+        ));
+        let chosen: Arc<dyn LocalModel> = Arc::new(Chosen::new(
+            Ollama::new(&address, "beispiel:1b", Duration::from_secs(5)).unwrap(),
+        ));
+        let schema = json!({});
+        let body_of = |request: &str| -> Value {
+            serde_json::from_str(request.split("\r\n\r\n").nth(1).unwrap()).unwrap()
+        };
+        chosen.ask(&question(&schema)).unwrap();
+        assert_eq!(body_of(&requests.recv().unwrap())["keep_alive"], KEEP_ALIVE);
+
+        let work = at_work(Some(&chosen));
+        let other = at_work(Some(&chosen));
+        chosen.ask(&question(&schema)).unwrap();
+        assert_eq!(
+            body_of(&requests.recv().unwrap())["keep_alive"],
+            KEEP_AT_WORK
+        );
+        drop(other);
+        assert!(
+            requests.recv_timeout(Duration::from_millis(300)).is_err(),
+            "other work still holds the model"
+        );
+        drop(work);
+        let loaded = requests.recv().unwrap();
+        assert!(loaded.starts_with("GET /api/ps "), "{loaded}");
+        let settled = requests.recv().unwrap();
+        assert!(settled.starts_with("POST /api/generate "), "{settled}");
+        let body = body_of(&settled);
+        assert_eq!(body["keep_alive"], KEEP_ALIVE);
+        assert_eq!(body["model"], "beispiel:1b");
+        assert!(body.get("prompt").is_none(), "nothing is asked");
+
+        // Work during which nothing was asked leaves the model alone.
+        drop(at_work(Some(&chosen)));
+        assert!(requests.recv_timeout(Duration::from_millis(300)).is_err());
     }
 
     #[test]

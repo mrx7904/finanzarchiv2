@@ -46,6 +46,33 @@ fn uids_of(set: &str, highest: u32) -> Vec<u32> {
     uids
 }
 
+/// The structure of a part as the answer to BODYSTRUCTURE tells it, without the optional fields after the size.
+fn structure_of(part: &mail_parser::MessagePart<'_>) -> String {
+    let kind = part.content_type();
+    let main = kind
+        .as_ref()
+        .map_or("text", |kind| kind.ctype())
+        .to_ascii_uppercase();
+    let sub = kind
+        .as_ref()
+        .and_then(|kind| kind.subtype())
+        .unwrap_or("plain")
+        .to_ascii_uppercase();
+    if part.is_multipart() {
+        let parts: String = part.children().map(|child| structure_of(&child)).collect();
+        return format!("({parts} \"{sub}\")");
+    }
+    let params = part
+        .attachment_name()
+        .map_or_else(|| "NIL".to_owned(), |name| format!("(\"NAME\" \"{name}\")"));
+    let octets = part.raw_body().len();
+    if main == "TEXT" {
+        format!("(\"TEXT\" \"{sub}\" {params} NIL NIL \"7BIT\" {octets} 1)")
+    } else {
+        format!("(\"{main}\" \"{sub}\" {params} NIL NIL \"BASE64\" {octets})")
+    }
+}
+
 fn header_of(mail: &[u8]) -> &[u8] {
     mail.windows(4)
         .position(|window| window == b"\r\n\r\n")
@@ -121,15 +148,41 @@ async fn serve(socket: TcpStream, seen: Seen, mails: Arc<Vec<Vec<u8>>>) {
                     let mail = &mails[usize::try_from(uid - 1).unwrap()];
                     if items.contains("BODY.PEEK[HEADER]") {
                         let header = header_of(mail);
+                        let structure = if items.contains("BODYSTRUCTURE") {
+                            mail_parser::MessageParser::default()
+                                .parse(mail.as_slice())
+                                .map(|message| {
+                                    format!("BODYSTRUCTURE {} ", structure_of(&message.root_part()))
+                                })
+                                .unwrap_or_default()
+                        } else {
+                            String::new()
+                        };
                         reply.extend(
                             format!(
-                                "* {uid} FETCH (UID {uid} RFC822.SIZE {} BODY[HEADER] {{{}}}\r\n",
+                                "* {uid} FETCH (UID {uid} RFC822.SIZE {} {structure}BODY[HEADER] {{{}}}\r\n",
                                 mail.len(),
                                 header.len()
                             )
                             .bytes(),
                         );
                         reply.extend(header);
+                    } else if let Some(limit) = items
+                        .split_once("BODY.PEEK[TEXT]<0.")
+                        .and_then(|(_, rest)| rest.split_once('>'))
+                        .and_then(|(limit, _)| limit.parse::<usize>().ok())
+                    {
+                        // The start of the text, as a partial fetch answers it.
+                        let text = &mail[header_of(mail).len()..];
+                        let text = &text[..text.len().min(limit)];
+                        reply.extend(
+                            format!(
+                                "* {uid} FETCH (UID {uid} BODY[TEXT]<0> {{{}}}\r\n",
+                                text.len()
+                            )
+                            .bytes(),
+                        );
+                        reply.extend(text);
                     } else {
                         reply.extend(
                             format!("* {uid} FETCH (UID {uid} BODY[] {{{}}}\r\n", mail.len())

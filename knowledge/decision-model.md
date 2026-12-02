@@ -51,3 +51,17 @@ RTX 5080 with 16 GB, Ollama 0.40.16, `npm run measure -- --reader model --model 
 
 - 1280 pixels is the width (`readers::image::WIDTH`). At 640 the small print of sender, number and IBAN is lost, and it is not faster. The page images of #06 are cached at 160, 640 and 1280, so 1280 needs no new size.
 - The owner's archive has 1 scan, not measured on its own here. It is read when the new version reads the archive.
+
+## The model stays loaded while there is work (#162, 2026-12-02)
+
+**Decided:** 2026-12-02 · applies to `ollama.rs` (`KEEP_ALIVE`, `KEEP_AT_WORK`, `at_work`, `Chosen`, `Ollama::settle`), `mail/reader.rs`, `intake/mod.rs`
+
+`KEEP_ALIVE` of "1m" unloaded the model between two rounds and, on a slow stretch, between two questions of one round, so it was loaded again and again.
+
+- What Ollama says (`docs/api.md` of `ollama/ollama`, read on 2026-12-02): `keep_alive` "controls how long the model will stay loaded into memory following the request (default: `5m`)". It is a parameter of each request, so every request sets the time anew. A request to `/api/generate` with an empty prompt loads the model, and with `keep_alive` 0 unloads it.
+- While a mail round runs, or the intake has a job in work, a question is sent with `KEEP_AT_WORK` ("5m"). Five minutes and not the 20 of a round, so a model that is asked once and then not again leaves the GPU long before the round ends.
+- When the last such work ends (`AtWork` dropped: the end of a round, a queue with no job in work, the end of the app), `Chosen` sends one request without a prompt and with `keep_alive` "1m", so the minute decided in #14 holds from then. It is sent only when a question went out with the long time, and only to a model that `/api/ps` shows as loaded, since the request would load one that is not.
+- The count of work lives in `Chosen`, the one model the workers, the mailboxes, the categories and the chat share. So a question of the chat or of the categories during a round keeps the model for five minutes too, and outside of work everything is as before. An `Ollama` used on its own, as the example `measure` does, always sends "1m".
+- A round that is killed with the app does not send the last request: the model then leaves after at most five minutes instead of one.
+
+**Not verified.** No model was loaded for this work. That a request without a prompt shortens the time of a loaded model follows from the sentence of the documentation and is not measured. The lines `model.*` of #161 show it on the owner's machine: `load_ms` stays small within a round, and `/api/ps` is empty a minute after it.
