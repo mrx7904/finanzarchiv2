@@ -781,6 +781,11 @@ pub fn undo(conn: &Connection, document: i64, now: Timestamp) -> rusqlite::Resul
             "UPDATE documents SET state = 'waiting' WHERE id = ?1",
             [document],
         )?;
+        // An earlier "Ja, ablegen" of the owner does not file it again by itself (#144).
+        tx.execute(
+            "DELETE FROM field_values WHERE document_id = ?1 AND reader = 'owner' AND field = ?2",
+            params![document, format!("{ACCEPT}{UNDONE}")],
+        )?;
         tx.execute(
             "INSERT INTO field_checks (document_id, field, check_id, passed, detail, checked_at) VALUES (?1, NULL, ?2, 0, ?3, ?4)",
             params![document, UNDONE, "Du hast das automatische Ablegen rückgängig gemacht, das Dokument wartet auf dich.", now.to_string()],

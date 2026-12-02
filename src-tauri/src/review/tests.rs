@@ -410,3 +410,52 @@ fn a_link_question_is_a_group_of_its_own_and_its_answer_links() {
     assert_eq!(linked, bookings[1]);
     assert!(questions(conn, LINK).unwrap().is_empty());
 }
+
+#[test]
+fn a_statement_that_does_not_add_up_is_asked_and_can_be_filed() {
+    let dir = tempfile::tempdir().unwrap();
+    let ready = ready(dir.path());
+    let conn = ready.connection();
+    let id = document(conn, 1, Kind::Statement);
+    // No layout the archive knows: its balance check fails.
+    checks::decide(conn, id, testing::t0()).unwrap();
+    assert_eq!(
+        groups(conn).unwrap(),
+        [("check:balance".to_owned(), 1)],
+        "it waits in a group of its own (#144)"
+    );
+    assert_eq!(group_label("check:balance"), "Kontostand geht nicht auf");
+    let asked = questions(conn, "check:balance").unwrap();
+    assert!(
+        asked[0].text.ends_with("Trotzdem ablegen?"),
+        "{}",
+        asked[0].text
+    );
+    assert_eq!(
+        answer(conn, id, "check:balance", &Answer::Yes, testing::t0()).unwrap(),
+        "filed"
+    );
+}
+
+#[test]
+fn a_second_undo_is_not_filed_again_by_the_first_yes() {
+    let dir = tempfile::tempdir().unwrap();
+    let ready = ready(dir.path());
+    let conn = ready.connection();
+    let id = disputed(conn, 1, "R-1");
+    answer(conn, id, "check:agree gross", &Answer::Yes, testing::t0()).unwrap();
+    checks::undo(conn, id, testing::t0()).unwrap();
+    assert_eq!(
+        answer(conn, id, "check:undone", &Answer::Yes, testing::t0()).unwrap(),
+        "filed"
+    );
+    checks::undo(conn, id, testing::t0()).unwrap();
+    // The next check, as after a correction, must not file it by the earlier "Ja" (#144).
+    checks::decide(conn, id, testing::t0()).unwrap();
+    let state: String = conn
+        .query_row("SELECT state FROM documents WHERE id = ?1", [id], |row| {
+            row.get(0)
+        })
+        .unwrap();
+    assert_eq!(state, "waiting");
+}

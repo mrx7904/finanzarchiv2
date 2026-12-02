@@ -58,3 +58,9 @@ On the owner's mail, 51 of 52 mail texts that failed `check:sum` were receipts t
 ## What waited without need (#113, 2026-12-01)
 
 On the owner's "prüfe alle Dokumente, die in Prüfen gelandet sind, und behebe das": a gross the code read from a line that only a gross is named by ("Rechnungsbetrag", "Zahlbetrag", "Gesamtbetrag", "Gesamtsumme", "Bruttobetrag", "Endbetrag", "zu zahlender Betrag"), and that no model read at all, passes `check:agree` with that reason – the owner's word of #85 for payslips ("Rechnung reicht") carried to invoices, since the small model of a computer with 8 GB often reads none. A tax with its rate contained in the gross adds up without a net, and a tax of zero beside a net equal to the gross adds up whatever rate a table beside it prints. A real double still waits for the owner.
+
+## A statement that does not add up is asked, an undone filing stays undone (#144, 2026-12-02)
+
+Found in the bug hunt of the night:
+- A statement that failed `check:balance` waited in no group of "Prüfen", was not counted in the sidebar or the tray, and "Zur Frage" found nothing: the owner could not answer it. It now has its group, "Kontostand geht nicht auf", after "Art unklar", with the sums in its question ("Alter Kontostand … und n Buchungen ergeben …, gedruckt ist …. Trotzdem ablegen?") and the answers of an undone filing: "Ja, ablegen" accepts it, "Nein, zurückhalten" sets it aside.
+- After a second "Rückgängig" of a filing the owner's earlier "Ja, ablegen" stayed and the next check filed the document by itself again. `checks::undo` now takes that acceptance back.

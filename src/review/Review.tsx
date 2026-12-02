@@ -172,7 +172,8 @@ export function Review({ at, onAt, onAnswered, focusing = false, onFocus }: Revi
     const point = (number: number) => ({ onMouseEnter: () => setPointed(number), onFocus: () => setPointed(number) });
     const isKind = question.key === "check:kind";
     const isDuplicate = question.key === "check:duplicate";
-    const isUndone = question.key === "check:undone";
+    // A statement that does not add up is answered as an undone filing is (#144): file it, or hold it back.
+    const isUndone = question.key === "check:undone" || question.key === "check:balance";
     const isLink = question.key === "link:choose";
     const at_ = questions.findIndex((other) => other.document === question.document && other.key === question.key);
     const nextQuestion = questions.find((other, number) => number > at_ && other.document !== question.document) ?? null;
