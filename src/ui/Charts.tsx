@@ -252,7 +252,8 @@ export function AreaLine({ title, points, height = 200, every, name = "Stand" }:
             <path d={area} fill="var(--cat-1)" fillOpacity={0.07} />
             <path d={line} fill="none" stroke="var(--cat-1)" strokeWidth={1.5} strokeLinejoin="round" vectorEffect="non-scaling-stroke" />
           </svg>
-          {last && <span aria-hidden className="absolute size-2 -translate-x-1/2 translate-y-1/2 rounded-full bg-cat-1 ring-2 ring-surface" style={{ left: "100%", bottom: pct(share(last.cents, axis)) }} />}
+          {/* A line of one value has its point in the middle, and its dot stands on it (#135). */}
+          {last && <span aria-hidden className="absolute size-2 -translate-x-1/2 translate-y-1/2 rounded-full bg-cat-1 ring-2 ring-surface" style={{ left: points.length > 1 ? "100%" : "50%", bottom: pct(share(last.cents, axis)) }} />}
           {points.length > 0 && <LinePoints title={title} points={named} axis={axis} name={name} />}
         </Axis>
       </div>
@@ -345,7 +346,7 @@ export function ChangeMark({ change }: { change: Change }) {
   );
 }
 
-export type KeyFigure = { label: string; value: string; change?: Change; note?: string; course?: number[]; courseLabels?: string[] };
+export type KeyFigure = { label: string; value: string; change?: Change; note?: string; course?: number[]; courseLabels?: string[]; /** Leads nowhere, so it is no button (#135). */ inert?: boolean };
 
 /** The band of key figures: each its value and the mark of its change, from M on with the course of its months. */
 export function FigureBand({ figures, step, onChoose }: { figures: KeyFigure[]; step: Step; onChoose?: (figure: number) => void }) {
@@ -353,9 +354,10 @@ export function FigureBand({ figures, step, onChoose }: { figures: KeyFigure[]; 
   return (
     <div role="group" aria-label="Kennzahlen" className="grid min-w-0" style={{ gridTemplateColumns: `repeat(${figures.length}, minmax(0, 1fr))` }}>
       {figures.map((figure, at) => {
-        const Box = onChoose ? "button" : "div";
+        const choosable = onChoose && !figure.inert;
+        const Box = choosable ? "button" : "div";
         return (
-        <Box key={figure.label} {...(onChoose ? { type: "button" as const, onClick: () => onChoose(at) } : {})} className={cn("flex min-w-0 items-end justify-between gap-4 text-left", wide ? "px-6 py-[18px]" : "px-4 py-3.5", at > 0 && "border-l border-line", onChoose && "transition-quick hover:bg-hover")}>
+        <Box key={figure.label} {...(choosable ? { type: "button" as const, onClick: () => onChoose(at) } : {})} className={cn("flex min-w-0 items-end justify-between gap-4 text-left", wide ? "px-6 py-[18px]" : "px-4 py-3.5", at > 0 && "border-l border-line", choosable && "transition-quick hover:bg-hover")}>
           <div className="min-w-0">
             <div className="truncate text-small text-fg-muted">{figure.label}</div>
             <div className={cn("font-semibold tracking-tight whitespace-nowrap tabular-nums", wide ? "my-0.5 text-[30px] leading-9" : "text-[22px] leading-[30px]")}>{figure.value}</div>

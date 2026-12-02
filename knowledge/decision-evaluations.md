@@ -44,7 +44,7 @@ The chart rules hold for every chart: plain HTML and SVG without a library, one 
 - **A week** is Monday to Sunday, the first and the last cut at the ends of the year, so every booking of the year falls into one week and the weeks sum to the months.
 - **The same period** of the year before: to the last day of the year, in the running year to today, and the same month and day a year before (the 29 February as the 28th). Every change of the band and of "Wofür" compares that period.
 - **The bridge** starts at the sum of all accounts at the end of the day before 1 January and ends at the end of the period. Its steps: the income, the spending of each category, the moves between own accounts on the accounts that count in the balance (those with an opening, from its day, so a move to an account without statements shows as money gone), and "Abweichung zur Bank" for what the bookings cannot explain, such as a balance the bank printed beside the counted one. So the steps always reach the last balance.
-- **The key figures:** income, spending, what is left and the balance at S, the fixed costs (the spending of the bookings of running recurring payments) from M, the spending without a document (as the filter "ohne Beleg" of #63 finds it) from L.
+- **The key figures:** income, spending, what is left and the balance at S, the fixed costs (the spending of the bookings of recurring payments in the period, also of one ended since: it was fixed then, #135) from M, the spending without a document (as the filter "ohne Beleg" of #63 finds it) from L.
 - **The window computes no sum.** It picks the months and weeks up to the end of the period, samples the balance at the end of each week for S and M, and writes a change as a percentage of the year before.
 - **What stands at which step** is the table of #86; `npm run check:views` compares the blocks (`data-block`) at the four reference sizes and fails when the view scrolls there.
 
@@ -63,3 +63,11 @@ Left out of the draft, with the reason: the mean of a payee and its course (the 
 - **"Gehalt"** follows the period: its months are those within it, its row of sums is that of the period ("Zeitraum" with the months as its title). "Spartipps" hangs on no period and has no controls.
 
 Measured: `evaluations::steps::tests` (7), among them a period across the end of a year (November to January: three months, the weeks across the new year, the bridge and the comparison with August to October) and a period of one month (running to the 10th against the 10th before, then whole against the month before). `src/evaluations/period.test.ts` (5) for the months offered, the start, the order, the labels and the words.
+
+## The evaluations add up across accounts and categories (#135, 2026-12-02)
+
+Found in the bug hunt of the night:
+- The bridge from one balance to the next counted the income and spending of accounts without an opening, or before it, which no balance counts, and showed them as "Abweichung zur Bank"; moves on an opening day were counted the same way. Both now count only the bookings the balances count (`IN_BALANCE`, the rule of `accounts::AFTER_OPENING` for every account).
+- Without a group "Übrige" a spending of another category landed on the last named group: in the five years of XL, and on Start and in the periods for a category whose purchases and refunds net to zero. A rest group is made whenever any spending falls outside the named ones, and a past year's category the chosen period does not name goes to its rest group or to none.
+- The fixed costs count the recurring payments of the period, also those ended since; the decision now says so.
+- A failed load locked Auswertungen on an error page whose "Erneut versuchen" reloaded the whole window and whose failure never cleared; it loads again. "Übrig", "Kontostand" and "Ohne Beleg" lead nowhere and are no buttons; a line of one value has its dot on its point.

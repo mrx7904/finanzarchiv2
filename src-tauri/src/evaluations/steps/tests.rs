@@ -450,3 +450,39 @@ fn a_period_of_one_month_is_that_month_against_the_month_before() {
         (date(2026, 2, 28), 50_000 - 700)
     );
 }
+
+#[test]
+fn the_bridge_counts_only_what_the_balances_count() {
+    let dir = tempfile::tempdir().unwrap();
+    let ready = ready(dir.path());
+    let conn = ready.connection();
+    let bookings = generated(conn);
+    account_with_statement(
+        conn,
+        date(2025, 12, 31),
+        date(2026, 12, 31),
+        100_000,
+        &bookings,
+    );
+    // An own account without an opening, a card account read before its statements: its spending counts in the
+    // evaluations, but in no balance, so the bridge leaves it out (#135).
+    let card = crate::statements::account_of(
+        conn,
+        "GB82WEST12345698765432",
+        Some("Beispielbank eG"),
+        testing::t0(),
+    )
+    .unwrap();
+    conn.execute(
+        "INSERT INTO bookings (account_id, position, day, amount_cents, kind, purpose) VALUES (?1, 0, '2026-06-15', -100000, 'Buchung', 'Einkauf')",
+        [card],
+    )
+    .unwrap();
+    let bridge = of_year(conn, 2026, date(2027, 1, 10)).unwrap().bridge;
+    assert_eq!(bridge.difference, 0, "no made-up difference to the bank");
+    let spent: i64 = bridge.spending.iter().map(|(_, _, cents)| cents).sum();
+    assert_eq!(
+        bridge.start + bridge.income - spent + bridge.moves,
+        bridge.end
+    );
+}

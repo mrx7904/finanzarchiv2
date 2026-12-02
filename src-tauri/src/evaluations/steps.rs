@@ -27,19 +27,30 @@ struct Counted {
     amount: i64,
     category: Option<i64>,
     category_name: Option<String>,
+    /// Whether the balances count it (#135): its account has an opening and it lies after it.
+    in_balance: bool,
 }
+
+/// The bookings of account `a` the balances count (`accounts::AFTER_OPENING` for every account at once): its account
+/// has an opening, and the booking lies after its day, belongs to its earliest statement, or is on the day an account
+/// without statements was opened.
+const IN_BALANCE: &str = "(a.opening_day IS NOT NULL AND (b.day > a.opening_day
+     OR b.statement_id IN (SELECT id FROM statements s WHERE s.account_id = a.id AND s.opening_day = a.opening_day)
+     OR (b.day = a.opening_day AND a.by_hand = 1)))";
 
 /// The bookings that count between two days, both included, moves left out.
 fn counted(conn: &Connection, from: Date, to: Date) -> rusqlite::Result<Vec<Counted>> {
-    let mut statement = conn.prepare(
-        "SELECT b.day, b.amount_cents, iif(b.no_category, NULL, coalesce(b.category_id, p.category_id)), c.direction, c.name
+    let mut statement = conn.prepare(&format!(
+        "SELECT b.day, b.amount_cents, iif(b.no_category, NULL, coalesce(b.category_id, p.category_id)), c.direction, c.name,
+                {IN_BALANCE}
          FROM bookings b
+         JOIN accounts a ON a.id = b.account_id
          LEFT JOIN parties p ON p.id = b.party_id
          LEFT JOIN categories c ON c.id = iif(b.no_category, NULL, coalesce(b.category_id, p.category_id))
          WHERE b.replaced_by IS NULL
            AND NOT EXISTS (SELECT 1 FROM booking_pairs m WHERE (m.out_booking = b.id OR m.in_booking = b.id) AND m.undone_at IS NULL)
-           AND b.day >= ?1 AND b.day <= ?2",
-    )?;
+           AND b.day >= ?1 AND b.day <= ?2"
+    ))?;
     let rows = statement.query_map(params![from.to_string(), to.to_string()], |row| {
         Ok((
             row.get::<_, String>(0)?,
@@ -47,11 +58,12 @@ fn counted(conn: &Connection, from: Date, to: Date) -> rusqlite::Result<Vec<Coun
             row.get::<_, Option<i64>>(2)?,
             row.get::<_, Option<String>>(3)?,
             row.get::<_, Option<String>>(4)?,
+            row.get::<_, bool>(5)?,
         ))
     })?;
     let mut out = Vec::new();
     for row in rows {
-        let (day, cents, category, direction, category_name) = row?;
+        let (day, cents, category, direction, category_name, in_balance) = row?;
         let Ok(day) = day.parse::<Date>() else {
             continue;
         };
@@ -62,6 +74,7 @@ fn counted(conn: &Connection, from: Date, to: Date) -> rusqlite::Result<Vec<Coun
             amount,
             category,
             category_name,
+            in_balance,
         });
     }
     Ok(out)
@@ -72,10 +85,10 @@ fn counted(conn: &Connection, from: Date, to: Date) -> rusqlite::Result<Vec<Coun
 /// left where the other account has no opening.
 fn moves(conn: &Connection, from: Date, to: Date) -> rusqlite::Result<i64> {
     conn.query_row(
-        "SELECT coalesce(sum(b.amount_cents), 0) FROM bookings b JOIN accounts a ON a.id = b.account_id
+        &format!("SELECT coalesce(sum(b.amount_cents), 0) FROM bookings b JOIN accounts a ON a.id = b.account_id
          WHERE b.replaced_by IS NULL AND b.day >= ?1 AND b.day <= ?2
-           AND a.opening_day IS NOT NULL AND b.day >= a.opening_day
-           AND EXISTS (SELECT 1 FROM booking_pairs m WHERE (m.out_booking = b.id OR m.in_booking = b.id) AND m.undone_at IS NULL)",
+           AND {IN_BALANCE}
+           AND EXISTS (SELECT 1 FROM booking_pairs m WHERE (m.out_booking = b.id OR m.in_booking = b.id) AND m.undone_at IS NULL)"),
         params![from.to_string(), to.to_string()],
         |row| row.get(0),
     )
@@ -272,9 +285,17 @@ pub fn of_period(conn: &Connection, period: Period, today: Date) -> rusqlite::Re
             rest: false,
         })
         .collect();
+    // A rest group whenever a spending falls outside the named ones (#135), also one whose category nets to zero: its
+    // days landed on the last named group before.
     let rest_needed = grid
         .iter()
-        .any(|row| !groups.iter().any(|group| group.id == row.id) && total(row) != 0);
+        .any(|row| !groups.iter().any(|group| group.id == row.id) && total(row) != 0)
+        || booked.iter().any(|one| {
+            one.side == Side::Spending
+                && !groups
+                    .iter()
+                    .any(|group| group.id.is_some() && group.id == one.category)
+        });
     if rest_needed {
         groups.push(Group {
             id: None,
@@ -333,7 +354,12 @@ pub fn of_period(conn: &Connection, period: Period, today: Date) -> rusqlite::Re
     let start_day = first.checked_sub(1.day()).unwrap_or(first);
     let start = total_on(&series, start_day);
     let end = total_on(&series, end_day);
-    let in_period: Vec<&Counted> = booked.iter().filter(|one| one.day <= end_day).collect();
+    // The bridge leads from balance to balance, so it counts what the balances count (#135): income and spending of an
+    // account without an opening, or before it, stood in it as a made-up difference to the bank.
+    let in_period: Vec<&Counted> = booked
+        .iter()
+        .filter(|one| one.day <= end_day && one.in_balance)
+        .collect();
     let income: i64 = in_period
         .iter()
         .filter(|one| one.side == Side::Income)
@@ -528,13 +554,15 @@ pub fn history(
         let mut months: [Vec<i64>; 12] = std::array::from_fn(|_| vec![0; chosen.groups.len()]);
         let mut categories = vec![0; chosen.grid.len() + 1];
         for spent in booked.iter().filter(|spent| spent.side == Side::Spending) {
+            // A category of that year the chosen period does not name goes to its rest group, never to a named one
+            // (#135); without a rest group it stands in no month of the chart.
             let group = chosen
                 .groups
                 .iter()
                 .position(|group| !group.rest && group.id.is_some() && group.id == spent.category)
-                .unwrap_or(chosen.groups.len().saturating_sub(1));
+                .or_else(|| chosen.groups.iter().position(|group| group.rest));
             let month = usize::try_from(spent.day.month() - 1).unwrap_or(0).min(11);
-            if let Some(part) = months[month].get_mut(group) {
+            if let Some(part) = group.and_then(|group| months[month].get_mut(group)) {
                 *part += spent.amount;
             }
             let row = chosen
