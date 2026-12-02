@@ -199,7 +199,9 @@ async fn a_round_takes_invoices_and_looks_at_every_mail_once() {
             left_out: 3,
             waiting: 0,
             asked: 3,
-            orders: 0
+            orders: 0,
+            heads: 5,
+            fetched: 4,
         }
     );
     assert_eq!(

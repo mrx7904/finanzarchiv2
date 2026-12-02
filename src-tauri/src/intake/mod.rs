@@ -44,6 +44,15 @@ pub enum Stopped {
     NotReady,
 }
 
+/// Writes how long a stage took when it is dropped (#161), so a stage that stops early is timed too.
+struct Timed(&'static str, Instant);
+
+impl Drop for Timed {
+    fn drop(&mut self) {
+        crate::log::timing(self.0, self.1.elapsed());
+    }
+}
+
 /// Moves one job through its stages until it is done, the queue is paused, or `kill` says stop.
 /// `kill` is asked at every `Point`. The app passes one that never stops.
 pub fn process(
@@ -65,6 +74,18 @@ pub fn process(
     }
     let mut stage = job.stage;
     while !stage.is_final() && !paused.load(Ordering::SeqCst) {
+        let since = Instant::now();
+        let step = match stage {
+            Stage::Queued => "intake.store",
+            Stage::Stored => "intake.text",
+            Stage::Text => "intake.classify",
+            Stage::Classified => "intake.read",
+            Stage::Read | Stage::Model => "intake.model",
+            Stage::Checked => "intake.check",
+            _ => "intake.advance",
+        };
+        // How long each stage of a job took (#161), also when it stopped: the guard writes at the end of the turn.
+        let _timed = Timed(step, since);
         stage = match stage {
             Stage::Queued => store(archive, pdfium, job, kill)?,
             Stage::Stored => read_text(archive, pdfium, job, kill)?,

@@ -6,7 +6,7 @@
 //! redirect and uses no proxy, so it cannot reach any other host.
 
 use std::sync::Arc;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use serde_json::{Value, json};
 
@@ -266,7 +266,39 @@ impl LocalModel for Ollama {
         self.model.clone()
     }
 
+    /// Every call is a timing line of the log (#161): how long it took here, how many page images it carried, whether
+    /// an answer came, and what Ollama says it spent on loading the model, reading the prompt and writing the answer.
+    /// The rest of the time the call waited: for its turn in Ollama or on the way.
     fn ask(&self, question: &Question) -> Result<String, ModelError> {
+        let started = Instant::now();
+        let mut spent = [0; 3];
+        let answer = self.chat(question, &mut spent);
+        crate::log::timing_of(
+            if question.images.is_empty() {
+                "model.text"
+            } else {
+                "model.image"
+            },
+            started.elapsed(),
+            &[
+                (
+                    "pages",
+                    u64::try_from(question.images.len()).unwrap_or(u64::MAX),
+                ),
+                ("answered", u64::from(answer.is_ok())),
+                ("load_ms", spent[0]),
+                ("prompt_ms", spent[1]),
+                ("eval_ms", spent[2]),
+            ],
+        );
+        answer
+    }
+}
+
+impl Ollama {
+    /// One question to `/api/chat`. `spent` takes the milliseconds Ollama reports for loading the model, for the
+    /// prompt and for the answer (`load_duration`, `prompt_eval_duration`, `eval_duration`, in nanoseconds).
+    fn chat(&self, question: &Question, spent: &mut [u64; 3]) -> Result<String, ModelError> {
         let mut user = json!({ "role": "user", "content": question.prompt });
         if !question.images.is_empty() {
             user["images"] = json!(question.images);
@@ -294,6 +326,12 @@ impl LocalModel for Ollama {
         if status != 200 {
             let reason = answer["error"].as_str().unwrap_or("ohne Grund").to_owned();
             return Err(ModelError::BadAnswer(format!("{status}: {reason}")));
+        }
+        for (at, name) in ["load_duration", "prompt_eval_duration", "eval_duration"]
+            .into_iter()
+            .enumerate()
+        {
+            spent[at] = answer[name].as_u64().unwrap_or(0) / 1_000_000;
         }
         answer["message"]["content"]
             .as_str()

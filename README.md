@@ -17,7 +17,7 @@ Version 0.7.0. Die Stufen 1 bis 5 des Konzepts sind gebaut. Was die App kann, na
 - **Chat** beantwortet Fragen über das Archiv mit einem lokalen Modell, wahlweise nur für ein Jahr. Jede Antwort zeigt, wo sie nachgeschlagen hat, ihre Quellen stehen als Marken im Satz, und wo sie über Buchungen rechnet, öffnet sich eine Aufstellung mit Monaten und Buchungen, die der Kern selbst rechnet. Chats lassen sich durchsuchen, anheften und umbenennen.
 - **Einstellungen** verwaltet Ordner, Postfächer, Namen, Kategorien, Partner (Schreibweisen, Zusammenführen, Abtrennen, Rückgängig), das Modell (Auswahl der installierten Modelle, Arbeiter, Hilfe ohne Ollama), das Archiv (mit „Protokoll im Ordner zeigen“ und dem Papierkorb), den Hintergrund (mit dem Computer starten, beim Schließen in der Menü- oder Taskleiste weiterlaufen, beides aus, bis du es einschaltest) und die Darstellung.
 
-Die App läuft in einer Instanz, schreibt ein Protokoll ohne Werte des Archivs neben das Archiv und schließt die Archivdatei beim Beenden ganz ab. Ein Fehler des Kerns steht dort, wo man gehandelt hat.
+Die App läuft in einer Instanz, schreibt ein Protokoll ohne Werte des Archivs neben das Archiv, darin auch, wie lange die Schritte einer Mailrunde und des Eingangs dauerten, und schließt die Archivdatei beim Beenden ganz ab. Ein Fehler des Kerns steht dort, wo man gehandelt hat.
 
 Unter Windows ist alles gebaut und getestet, gesehen im Fenster noch nicht jede Änderung nach 0.7.0. Auf dem Mac läuft die Prüfung nicht durchgehend (#83) und das Release liest keine PDFs (#82). Offen sind die Blöcke „After the first look“, „The first look on the Mac“ und „Asked by the owner after the first look on the Mac“ in [`issues/README.md`](issues/README.md).
 
@@ -58,6 +58,8 @@ Befehle:
 | `node scripts/release.mjs --upload` | dasselbe, danach lädt es den Installer in den Release-Entwurf der Version auf GitHub. Veröffentlicht wird der Entwurf von Hand |
 | `npm run corpus` | schreibt den erfundenen Testkorpus in `fixtures/synthetic/` neu |
 | `npm run measure` | misst die Leser am Testkorpus und, mit `CORPUS_PRIVATE`, an den eigenen Dokumenten |
+| `npm run measure -- --reader timing --log <finanzarchiv.log>` | summiert die Zeitzeilen des Protokolls: wie oft und wie lange jeder Schritt einer Mailrunde und des Eingangs lief, Zeit je Mail, Wartezeiten auf Modell und Archiv |
+| `npm run measure -- --reader waiting --archive <Kopie>` | zählt in einer Kopie des Archivs, was in „Prüfen“ wartet, nach Grund und Quelle |
 | `node scripts/check.mjs` | alle Prüfungen: Links, Anforderungen und Issues, Datenschutz, Rust (fmt, clippy, Tests), TypeScript (Typen, Lint, Tests) |
 | `node scripts/check.mjs --self-test` | zeigt, dass jede Prüfung bei einem eingebauten Fehler anschlägt |
 

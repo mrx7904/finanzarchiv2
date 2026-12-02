@@ -82,6 +82,7 @@ pub fn take(
     reason: Reason,
     now: Timestamp,
 ) -> Result<PathBuf, SnapshotError> {
+    let since = std::time::Instant::now();
     let folder = folder_of(database);
     fs::create_dir_all(&folder)?;
     let stamp = jiff::fmt::strtime::format(STAMP, now)?;
@@ -91,6 +92,7 @@ pub fn take(
     fs::rename(&partial, &target)?;
     // A long session does not carry megabytes outside the file (#77). A checkpoint that cannot run now runs later.
     let _ = super::checkpoint(conn);
+    crate::log::timing("snapshot", since.elapsed());
     Ok(target)
 }
 

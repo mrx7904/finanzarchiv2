@@ -22,10 +22,20 @@ The owner on 2026-12-02: "Prüfe, was beim Einlesen der Mails so lange dauert un
 
 ## Done when
 
-- [ ] A test proves a timing line holds no text but its fixed name and a number.
+- [x] A test proves a timing line holds no text but its fixed name and a number.
 - [ ] The log of the owner's rounds is evaluated and the table of 3 and 4 stands in `knowledge/decision-mail.md`, section "Measured on …", with counts and times only.
 - [ ] #162 and #163 are confirmed or changed by what the numbers show, written in their files.
-- [ ] The check passes.
+- [x] The check passes (2026-12-02, on main with #159, #160, #163 and #164; counts in the commit).
+
+## Status on 2026-12-02: built, measurement open
+
+Built are 1 and 2 and the two readers that make 3 and 4 a matter of two commands. No box is ticked: the tests are written and were not run in the session that built them, the coordinating session runs them and the check.
+
+- The lines: `<time> timing <step> ms=<n> <name>=<n> …` through `log::timing` and `log::timing_of`, the steps listed in `knowledge/decision-mail.md`, "The time of a round in the log". The sum of a round is the line `mail.round`.
+- The test of the first box is `log::tests::a_timing_line_holds_its_fixed_name_and_numbers_and_no_other_text`.
+- 3, after the owner's rounds ran on the installed build: `npm run measure -- --reader timing --log "<folder of the archive>/finanzarchiv.log"`. It reads `finanzarchiv.log.1` beside it first, prints the sums as JSON and writes them to `measurements/private/mail-timing.json`.
+- 4, on a copy of the archive: `npm run measure -- --reader waiting --archive "<copy of finanzarchiv.db>"`, written to `measurements/private/review-waiting.json`.
+- Open: the measurement itself (no mail round was run and the owner's archive was not read by the agent), the table in `decision-mail.md`, and with it the word on #162 and #163.
 
 ## Out of scope
 

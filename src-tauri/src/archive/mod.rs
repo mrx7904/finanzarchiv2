@@ -78,10 +78,54 @@ pub enum ArchiveError {
 /// Opens the archive at `path`: checks it, migrates it and keeps its snapshots.
 /// The archive for a moment. A panic while another thread held it does not end the app (#77): SQLite rolls back what
 /// that thread left unfinished when its transaction is dropped, so the archive is taken on as it is.
-pub fn lock(archive: &std::sync::Mutex<Opened>) -> std::sync::MutexGuard<'_, Opened> {
-    archive
+///
+/// Since #161 a wait for the archive and a hold of it over `SLOW_LOCK` are written to the log as timings, so the log
+/// says when one part of the core kept the others waiting.
+pub fn lock(archive: &std::sync::Mutex<Opened>) -> Held<'_> {
+    let asked = std::time::Instant::now();
+    let guard = archive
         .lock()
-        .unwrap_or_else(std::sync::PoisonError::into_inner)
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    let waited = asked.elapsed();
+    if waited > SLOW_LOCK {
+        crate::log::timing("lock.wait", waited);
+    }
+    Held {
+        guard,
+        since: std::time::Instant::now(),
+    }
+}
+
+/// From this long on a wait for the archive or a hold of it is worth a line in the log (#161).
+pub const SLOW_LOCK: std::time::Duration = std::time::Duration::from_millis(200);
+
+/// The archive while one part of the core holds it. It is free again when this is dropped.
+pub struct Held<'a> {
+    guard: std::sync::MutexGuard<'a, Opened>,
+    since: std::time::Instant,
+}
+
+impl std::ops::Deref for Held<'_> {
+    type Target = Opened;
+
+    fn deref(&self) -> &Opened {
+        &self.guard
+    }
+}
+
+impl std::ops::DerefMut for Held<'_> {
+    fn deref_mut(&mut self) -> &mut Opened {
+        &mut self.guard
+    }
+}
+
+impl Drop for Held<'_> {
+    fn drop(&mut self) {
+        let held = self.since.elapsed();
+        if held > SLOW_LOCK {
+            crate::log::timing("lock.hold", held);
+        }
+    }
 }
 
 /// A connection that only reads, for the commands of the window (#60). In WAL mode it reads beside a writer, so a list
