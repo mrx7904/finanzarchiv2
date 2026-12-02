@@ -82,3 +82,12 @@ Found in the bug hunt of the night:
 - **The count of bookings** of a category or a party counts a part as one, so a transfer split over two invoices counts twice there and a transfer with a rest counts once more in the total.
 - **Not changed:** the lists of bookings behind a figure (Umsätze, the filter of a category or a party, `chat` and its "Aufstellung", the days of Start, the hints) still take a booking whole by its own party. A figure of "Auswertungen" that holds such a transfer therefore leads to bookings whose sum differs by the parts. Recurring payments, balances and the bridge's moves are untouched: they never looked at a category.
 - Tested with an invented case in `evaluations::tests`, not run in the session that wrote this.
+
+## An invoice paid from an account without statements counts as spending (#167, 2026-12-02)
+
+**Decided:** 2026-12-02, Required 7 of #167 · applies to `evaluations::PIECES`, `evaluations::steps::counted`
+
+- **The one figure that is no booking.** An invoice the owner marks "Bezahlt über ein Konto ohne Auszüge" (`paid_outside`, `decision-payments.md`) was paid with the owner's money, but no booking of the archive carries it. `PIECES` holds a row for it: its gross as money out on the day of the invoice, with the party of the invoice and so that party's category, no account and a negative id. It counts in the months, the categories and the parties of `evaluations::period` and of the steps. After "Rückgängig" the row is gone.
+- **Not in the balances.** The bridge from balance to balance counts only what the balances count (`IN_BALANCE`), and a row without an account is none of it, so the steps still reach the last balance. The spending of a period is therefore larger than what its bookings explain by these invoices.
+- **Twice when the statements come.** Once the owner reads the statements of that account, the booking that paid the invoice counts as well. The decision then has to be taken back, the rules link the invoice. Nothing warns of it yet.
+- **Not changed:** the lists of bookings behind a figure show no such invoice, since it is no booking. Tested with an invented case in `paid_outside::tests`, not run in the session that wrote this.

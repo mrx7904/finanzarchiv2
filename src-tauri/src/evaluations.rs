@@ -20,6 +20,9 @@ pub use period::Period;
 /// an invoice counts by what it paid for: each part it gives an invoice (a link with the rule `reimbursement`) is a
 /// row of its own with the party of the invoice and no category of its own, so it counts in that party's category,
 /// and the booking itself keeps only what no invoice took. A booking given away whole leaves no row of its own.
+/// An invoice the owner says an account without statements paid (#167) is a row as well, although no booking carries
+/// it: its gross as money out on the day of the invoice, with the party of the invoice, no account and a negative id,
+/// so no move and no balance takes it for a booking.
 pub(crate) const PIECES: &str = "(
     SELECT b.id, b.account_id, b.statement_id, b.day, b.replaced_by, b.party_id, b.category_id, b.no_category,
            b.amount_cents - coalesce((SELECT sum(l.cents) FROM links l WHERE l.booking_id = b.id AND l.rule = 'reimbursement' AND l.undone_at IS NULL), 0) AS amount_cents,
@@ -28,7 +31,11 @@ pub(crate) const PIECES: &str = "(
     UNION ALL
     SELECT b.id, b.account_id, b.statement_id, b.day, b.replaced_by, d.party_id, NULL, 0, l.cents, 0
     FROM links l JOIN bookings b ON b.id = l.booking_id JOIN documents d ON d.id = l.document_id
-    WHERE l.rule = 'reimbursement' AND l.undone_at IS NULL)";
+    WHERE l.rule = 'reimbursement' AND l.undone_at IS NULL
+    UNION ALL
+    SELECT -o.id, NULL, NULL, o.day, NULL, d.party_id, NULL, 0, -o.cents, 1
+    FROM paid_outside o JOIN documents d ON d.id = o.document_id
+    WHERE o.undone_at IS NULL)";
 
 /// The bookings that count, with their effective category: their own, else their party's.
 fn counted() -> String {

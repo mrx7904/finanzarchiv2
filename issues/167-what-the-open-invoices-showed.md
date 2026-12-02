@@ -38,3 +38,11 @@ One more was dated 20 years too early by a misread year, so it stands as "not ex
 
 - The pairing of a receipt and its invoice by payee and day, belongs to #163.
 - Reading the statements of a credit card, a later issue once the owner has them.
+
+## Built
+
+2026-12-02, in one change, the rules in `knowledge/decision-payments.md`, "What the open invoices showed". Tests and the check were not run in the session that wrote it, and the counts on a copy of the owner's archive are not measured yet, so no box above is ticked.
+
+- 1 to 6 in `links::find`, with the three values `paid_with`, `paid_from` and `credit_note` read by code (`readers::means`, `READERS_VERSION` 16).
+- 6 as a sign on the invoice, not a kind: the reasons stand in the decision.
+- 7 as `paid_outside` (migration 0040), the commands `mark_paid_outside` and `undo_paid_outside`, and a row of `evaluations::PIECES`.

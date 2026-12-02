@@ -655,3 +655,458 @@ fn documents_and_candidates_have_a_fixed_order() {
         .collect();
     assert_eq!(candidates, [first, second]);
 }
+
+/// The live links of a document with their parts: booking, cents, rule.
+fn parts_linked(conn: &Connection, document: i64) -> Vec<(i64, i64, String)> {
+    conn.prepare("SELECT booking_id, cents, rule FROM links WHERE document_id = ?1 AND undone_at IS NULL ORDER BY booking_id")
+        .unwrap()
+        .query_map([document], |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)))
+        .unwrap()
+        .collect::<rusqlite::Result<_>>()
+        .unwrap()
+}
+
+fn candidates_of(conn: &Connection, document: i64) -> Vec<i64> {
+    question(conn, document)
+        .unwrap()
+        .unwrap_or_default()
+        .iter()
+        .map(|(id, ..)| *id)
+        .collect()
+}
+
+#[test]
+fn a_receipt_paid_from_the_balance_takes_no_bank_booking_and_pays_its_invoice() {
+    // #167 Required 1, invented: a subscription paid from PayPal's balance in April and from the bank in May.
+    let dir = tempfile::tempdir().unwrap();
+    let ready = ready(dir.path());
+    let conn = ready.connection();
+    let music = party(conn, "Muster Musik AB");
+    let receipt = document(
+        conn,
+        1,
+        Kind::Receipt,
+        music,
+        &[
+            ("gross", "899"),
+            ("invoice_date", "2026-04-12"),
+            ("sender", "Muster Musik AB"),
+            (crate::readers::paypal::VIA, "PayPal"),
+            (means::PAID_FROM, means::BALANCE),
+        ],
+    );
+    let april = document(
+        conn,
+        2,
+        Kind::Invoice,
+        music,
+        &[
+            ("gross", "899"),
+            ("invoice_date", "2026-04-11"),
+            ("sender", "Muster Musik AB"),
+        ],
+    );
+    assert_eq!(crate::payments::pair(conn, testing::t0()).unwrap(), 1);
+    let may = document(
+        conn,
+        3,
+        Kind::Invoice,
+        music,
+        &[
+            ("gross", "899"),
+            ("invoice_date", "2026-05-11"),
+            ("sender", "Muster Musik AB"),
+        ],
+    );
+    // The only bank booking is May's, inside the days of April's documents as well.
+    let booked = booking(
+        conn,
+        "2026-05-13",
+        -899,
+        None,
+        "PayPal Europe Muster Musik AB, Ihr Einkauf",
+    );
+    // What the rules did before the receipt was read as paid from the balance.
+    for (taker, rule) in [(receipt, RULE_PAYPAL), (april, crate::payments::RULE_LINK)] {
+        conn.execute(
+            "INSERT INTO links (document_id, booking_id, cents, rule, inputs, decided_at) VALUES (?1, ?2, -899, ?3, '{}', 'x')",
+            params![taker, booked, rule],
+        )
+        .unwrap();
+    }
+
+    find(conn, testing::t0()).unwrap();
+    assert!(
+        links_of(conn, receipt).is_empty(),
+        "the balance paid, no bank booking belongs to the receipt"
+    );
+    assert!(
+        links_of(conn, april).is_empty(),
+        "nor to its invoice, the receipt paid it"
+    );
+    assert_eq!(
+        links_of(conn, may),
+        [(booked, RULE_AMOUNT_NAME.to_owned())],
+        "the booking is free for the invoice it paid"
+    );
+    assert_eq!(
+        crate::payments::pair_of(conn, april).unwrap(),
+        Some((receipt, false))
+    );
+    let today: Date = "2026-12-01".parse().unwrap();
+    let payments = crate::invoices::payments(conn, today).unwrap();
+    assert_eq!(
+        payments[&april],
+        crate::invoices::Payment::Paid {
+            day: Some("2026-04-12".parse().unwrap())
+        },
+        "paid by its receipt, on the receipt's day"
+    );
+    assert_eq!(
+        find(conn, testing::t0()).unwrap(),
+        (0, 0),
+        "and it stays so at the next pass"
+    );
+}
+
+#[test]
+fn an_invoice_paid_in_parts_is_linked_to_its_receipts_and_their_bookings() {
+    // #167 Required 2, invented: a ride and its tip, each a receipt and a booking of its own.
+    let dir = tempfile::tempdir().unwrap();
+    let ready = ready(dir.path());
+    let conn = ready.connection();
+    let rides = party(conn, "Muster Fahrten BV");
+    let invoice = document(
+        conn,
+        1,
+        Kind::Invoice,
+        rides,
+        &[
+            ("gross", "2350"),
+            ("invoice_date", "2026-06-10"),
+            ("sender", "Muster Fahrten BV"),
+        ],
+    );
+    let part = |number: u8, gross: &str, day: &str| {
+        document(
+            conn,
+            number,
+            Kind::Receipt,
+            rides,
+            &[
+                ("gross", gross),
+                ("invoice_date", day),
+                ("sender", "Muster Fahrten BV"),
+            ],
+        )
+    };
+    let ride = part(2, "2000", "2026-06-10");
+    let tip = part(3, "350", "2026-06-11");
+    // A receipt of the same payee a week later is another ride.
+    let later = part(4, "350", "2026-06-18");
+    let for_ride = booking(conn, "2026-06-12", -2_000, None, "Muster Fahrten BV Fahrt");
+    let for_tip = booking(
+        conn,
+        "2026-06-12",
+        -350,
+        None,
+        "Muster Fahrten BV Trinkgeld",
+    );
+
+    let (made, asked_now) = find(conn, testing::t0()).unwrap();
+    assert_eq!(
+        (made, asked_now),
+        (4, 0),
+        "each receipt its booking, the invoice both"
+    );
+    assert_eq!(
+        parts_linked(conn, invoice),
+        [
+            (for_ride, -2_000, RULE_PARTS.to_owned()),
+            (for_tip, -350, RULE_PARTS.to_owned())
+        ]
+    );
+    let pairs: Vec<(i64, i64, String)> = conn
+        .prepare("SELECT receipt_id, invoice_id, rule FROM receipts_of WHERE undone_at IS NULL ORDER BY receipt_id")
+        .unwrap()
+        .query_map([], |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)))
+        .unwrap()
+        .collect::<rusqlite::Result<_>>()
+        .unwrap();
+    assert_eq!(
+        pairs,
+        [
+            (ride, invoice, RULE_PART_RECEIPT.to_owned()),
+            (tip, invoice, RULE_PART_RECEIPT.to_owned())
+        ],
+        "each part a decision of its own, the later receipt is none"
+    );
+    assert!(links_of(conn, later).is_empty());
+    assert_eq!(links_of(conn, ride).len(), 1);
+    assert_eq!(find(conn, testing::t0()).unwrap(), (0, 0), "never twice");
+
+    // One part taken back stays away, the other stays.
+    let link: i64 = conn
+        .query_row(
+            "SELECT id FROM links WHERE document_id = ?1 AND booking_id = ?2",
+            params![invoice, for_tip],
+            |row| row.get(0),
+        )
+        .unwrap();
+    assert!(undo(conn, link, testing::t0()).unwrap());
+    find(conn, testing::t0()).unwrap();
+    assert_eq!(
+        parts_linked(conn, invoice),
+        [(for_ride, -2_000, RULE_PARTS.to_owned())]
+    );
+}
+
+#[test]
+fn an_invoice_paid_in_parts_without_receipts_takes_the_bookings_of_its_payee() {
+    // #167 Required 2, invented: two or three bookings of one payee within two days make the gross.
+    let dir = tempfile::tempdir().unwrap();
+    let ready = ready(dir.path());
+    let conn = ready.connection();
+    let hotel = party(conn, "Muster Pension");
+    let invoice = document(
+        conn,
+        1,
+        Kind::Invoice,
+        hotel,
+        &[("gross", "18000"), ("invoice_date", "2026-06-10")],
+    );
+    let first = booking(conn, "2026-06-11", -10_000, Some(hotel), "Anzahlung");
+    let second = booking(conn, "2026-06-12", -5_000, Some(hotel), "Rest");
+    let third = booking(conn, "2026-06-13", -3_000, Some(hotel), "Kurtaxe");
+    // The amount of a part, but of another party, and one of the payee a week later.
+    booking(conn, "2026-06-12", -3_000, None, "Kaufhaus Irgendwo");
+    booking(conn, "2026-06-20", -3_000, Some(hotel), "Getränke");
+    assert_eq!(find(conn, testing::t0()).unwrap(), (3, 0));
+    assert_eq!(
+        parts_linked(conn, invoice),
+        [
+            (first, -10_000, RULE_PARTS.to_owned()),
+            (second, -5_000, RULE_PARTS.to_owned()),
+            (third, -3_000, RULE_PARTS.to_owned())
+        ]
+    );
+
+    // Two choices of parts are no sure one: nothing is linked.
+    let unsure = document(
+        conn,
+        2,
+        Kind::Invoice,
+        hotel,
+        &[("gross", "700"), ("invoice_date", "2026-09-01")],
+    );
+    booking(conn, "2026-09-02", -400, Some(hotel), "");
+    booking(conn, "2026-09-02", -300, Some(hotel), "");
+    booking(conn, "2026-09-03", -300, Some(hotel), "");
+    find(conn, testing::t0()).unwrap();
+    assert!(parts_linked(conn, unsure).is_empty());
+    assert_eq!(parts_of(&[], -700), None);
+}
+
+#[test]
+fn an_invoice_that_names_a_credit_card_is_asked_against_the_next_settlement() {
+    // #167 Required 3, invented: one booking of the month settles the card and holds several purchases.
+    let dir = tempfile::tempdir().unwrap();
+    let ready = ready(dir.path());
+    let conn = ready.connection();
+    let shop = party(conn, "Muster Technik");
+    let by_card = |number: u8, gross: &str, day: &str| {
+        document(
+            conn,
+            number,
+            Kind::Invoice,
+            shop,
+            &[
+                ("gross", gross),
+                ("invoice_date", day),
+                (means::PAID_WITH, means::CREDIT_CARD),
+            ],
+        )
+    };
+    let invoice = by_card(1, "4990", "2026-07-03");
+    // The settlement before the invoice, one too small for it, the next that holds it, and one too late.
+    booking(
+        conn,
+        "2026-06-28",
+        -30_000,
+        None,
+        "MASTERCARD Abrechnung 06",
+    );
+    let too_small = booking(conn, "2026-07-10", -4_000, None, "MASTERCARD Abrechnung");
+    let settlement = booking(
+        conn,
+        "2026-07-28",
+        -25_000,
+        None,
+        "MASTERCARD Abrechnung 07",
+    );
+    booking(
+        conn,
+        "2026-08-28",
+        -40_000,
+        None,
+        "MASTERCARD Abrechnung 08",
+    );
+    // An invoice of the amount that names no card is not asked against a settlement.
+    let plain = document(
+        conn,
+        2,
+        Kind::Invoice,
+        shop,
+        &[("gross", "4990"), ("invoice_date", "2026-07-03")],
+    );
+
+    assert_eq!(find(conn, testing::t0()).unwrap(), (0, 1));
+    assert!(links_of(conn, invoice).is_empty(), "never linked by itself");
+    assert_eq!(candidates_of(conn, invoice), [settlement]);
+    assert_eq!(asked_as(conn, invoice).unwrap(), Some(Asked::Settlement));
+    assert!(candidates_of(conn, plain).is_empty());
+
+    // The owner's "Ja" takes the invoice's own amount of the settlement, not the whole of it.
+    answer(conn, invoice, Some(settlement), testing::t0()).unwrap();
+    assert_eq!(
+        parts_linked(conn, invoice),
+        [(settlement, -4_990, RULE_OWNER.to_owned())]
+    );
+    // What is left of it, 200,10 €, no longer holds a purchase of 210,00 €, and the next one lies past 45 days.
+    let large = by_card(3, "21000", "2026-07-05");
+    // A small purchase is asked against the first settlement after it that holds it.
+    let small = by_card(4, "1000", "2026-07-06");
+    find(conn, testing::t0()).unwrap();
+    assert!(candidates_of(conn, large).is_empty());
+    assert_eq!(candidates_of(conn, small), [too_small]);
+}
+
+#[test]
+fn a_booking_of_the_amount_before_the_date_is_asked_about_and_never_linked() {
+    // #167 Required 4, invented: paid by card at the counter, the invoice written a week later.
+    let dir = tempfile::tempdir().unwrap();
+    let ready = ready(dir.path());
+    let conn = ready.connection();
+    let workshop = party(conn, "Muster Werkstatt");
+    let invoice = document(
+        conn,
+        1,
+        Kind::Invoice,
+        workshop,
+        &[("gross", "3790"), ("invoice_date", "2026-08-20")],
+    );
+    // Too early by more than 14 days, and the one a person would take.
+    booking(conn, "2026-08-01", -3_790, None, "Kartenzahlung Irgendwo");
+    let at_the_counter = booking(conn, "2026-08-12", -3_790, None, "Kartenzahlung MW 0815");
+    assert_eq!(find(conn, testing::t0()).unwrap(), (0, 1));
+    assert!(links_of(conn, invoice).is_empty(), "asked, never linked");
+    assert_eq!(candidates_of(conn, invoice), [at_the_counter]);
+    assert_eq!(asked_as(conn, invoice).unwrap(), Some(Asked::Early(8)));
+    assert_eq!(difference(conn, invoice).unwrap(), None);
+
+    // Also when the booking names the party: before the days of the rules the owner says.
+    let named = document(
+        conn,
+        2,
+        Kind::Invoice,
+        workshop,
+        &[("gross", "5100"), ("invoice_date", "2026-10-20")],
+    );
+    let early = booking(conn, "2026-10-10", -5_100, Some(workshop), "");
+    find(conn, testing::t0()).unwrap();
+    assert!(links_of(conn, named).is_empty());
+    assert_eq!(candidates_of(conn, named), [early]);
+
+    answer(conn, invoice, Some(at_the_counter), testing::t0()).unwrap();
+    assert_eq!(
+        links_of(conn, invoice),
+        [(at_the_counter, RULE_OWNER.to_owned())]
+    );
+}
+
+#[test]
+fn an_invoice_that_names_a_card_takes_no_paypal_booking_and_one_that_names_paypal_none_by_card() {
+    // #167 Required 5, invented: two invoices of one seller and amount, one paid by card, one over PayPal.
+    let dir = tempfile::tempdir().unwrap();
+    let ready = ready(dir.path());
+    let conn = ready.connection();
+    let games = party(conn, "Muster Spiele");
+    let of = |number: u8, day: &str, with: &str| {
+        document(
+            conn,
+            number,
+            Kind::Invoice,
+            games,
+            &[
+                ("gross", "2599"),
+                ("invoice_date", day),
+                (means::PAID_WITH, with),
+            ],
+        )
+    };
+    let by_card = of(1, "2026-09-02", means::CREDIT_CARD);
+    let by_paypal = of(2, "2026-09-03", means::PAYPAL);
+    let paypal = booking(
+        conn,
+        "2026-09-05",
+        -2_599,
+        Some(games),
+        "PayPal Europe Muster Spiele, Ihr Einkauf",
+    );
+    find(conn, testing::t0()).unwrap();
+    assert!(
+        links_of(conn, by_card).is_empty(),
+        "the earlier invoice names a card, the PayPal booking is not its own"
+    );
+    assert_eq!(
+        links_of(conn, by_paypal),
+        [(paypal, RULE_PARTY_AMOUNT.to_owned())]
+    );
+
+    // The other way round: a booking by card is none for an invoice that names PayPal.
+    let second_paypal = of(3, "2026-11-02", means::PAYPAL);
+    let second_card = of(4, "2026-11-03", means::CARD);
+    let card = booking(
+        conn,
+        "2026-11-05",
+        -2_599,
+        Some(games),
+        "VISA MUSTER SPIELE KAUFUMSATZ",
+    );
+    find(conn, testing::t0()).unwrap();
+    assert!(links_of(conn, second_paypal).is_empty());
+    assert_eq!(
+        links_of(conn, second_card),
+        [(card, RULE_PARTY_AMOUNT.to_owned())]
+    );
+    assert!(candidates_of(conn, second_paypal).is_empty());
+}
+
+#[test]
+fn a_credit_note_is_linked_to_the_booking_that_brought_its_amount() {
+    // #167 Required 6, invented: a return, the money back into the account.
+    let dir = tempfile::tempdir().unwrap();
+    let ready = ready(dir.path());
+    let conn = ready.connection();
+    let shop = party(conn, "Muster Versand");
+    let credit = document(
+        conn,
+        1,
+        Kind::Invoice,
+        shop,
+        &[
+            ("gross", "2500"),
+            ("invoice_date", "2026-10-05"),
+            (means::CREDIT_NOTE, "1"),
+        ],
+    );
+    // A purchase of the same amount at the same shop went out, the refund came in.
+    booking(conn, "2026-10-08", -2_500, Some(shop), "Einkauf");
+    let refund = booking(conn, "2026-10-09", 2_500, Some(shop), "Erstattung");
+    assert_eq!(find(conn, testing::t0()).unwrap(), (1, 0));
+    assert_eq!(
+        parts_linked(conn, credit),
+        [(refund, 2_500, RULE_PARTY_AMOUNT.to_owned())],
+        "money in, never the purchase that went out"
+    );
+}

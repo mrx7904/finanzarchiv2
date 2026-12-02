@@ -146,3 +146,37 @@ pub fn undo_paid_by(
             .map_err(|_| CommandError::internal())
     })
 }
+
+/// "Bezahlt über ein Konto ohne Auszüge" (#167): the owner says an account the archive has no statements of paid
+/// the invoice. It counts as paid, and its amount as spending on the day of the invoice.
+#[tauri::command(async)]
+#[specta::specta]
+pub fn mark_paid_outside(
+    archive: State<'_, Arc<Mutex<Opened>>>,
+    document: u32,
+) -> Result<(), CommandError> {
+    with_ready(&archive, |conn| {
+        crate::paid_outside::mark(conn, i64::from(document), jiff::Timestamp::now())
+            .map(|_| ())
+            .map_err(|error| match error {
+                crate::paid_outside::MarkError::Refused(refused) => {
+                    CommandError::refused(refused.to_string())
+                }
+                crate::paid_outside::MarkError::Database(_) => CommandError::internal(),
+            })
+    })
+}
+
+/// "Rückgängig" of "Bezahlt über ein Konto ohne Auszüge": the invoice is open again.
+#[tauri::command(async)]
+#[specta::specta]
+pub fn undo_paid_outside(
+    archive: State<'_, Arc<Mutex<Opened>>>,
+    document: u32,
+) -> Result<(), CommandError> {
+    with_ready(&archive, |conn| {
+        crate::paid_outside::undo(conn, i64::from(document), jiff::Timestamp::now())
+            .map(|_| ())
+            .map_err(|_| CommandError::internal())
+    })
+}
