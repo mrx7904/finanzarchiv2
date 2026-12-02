@@ -214,9 +214,10 @@ pub fn days(conn: &Connection, today: Date, back: u32, ahead: u32) -> rusqlite::
             rest: false,
         })
         .collect();
+    // A rest group whenever a spending falls outside the named ones, also of a category that nets to zero (#135).
     if ranked
         .iter()
-        .any(|(id, _, cents)| *cents != 0 && !groups.iter().any(|group| group.id == *id))
+        .any(|(id, _, _)| !groups.iter().any(|group| group.id == *id))
     {
         groups.push(Group {
             id: None,

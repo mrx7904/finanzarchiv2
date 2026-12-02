@@ -183,7 +183,7 @@ export function Overview({ data, step, ...on }: { data: OverviewData; step: Step
   return (
     <div data-steps className={cn("grid min-h-0 flex-1 px-6 pt-4 pb-6", atLeast(step, "M") ? "gap-5" : "gap-3.5")} style={{ gridTemplateColumns: layout.columns, gridTemplateRows: layout.rows, gridTemplateAreas: layout.areas.map((line) => `"${line}"`).join(" ") }}>
       <section data-block="figures" aria-label="Kennzahlen" style={{ gridArea: "figures" }} className="min-w-0 overflow-hidden rounded-panel bg-surface shadow-panel">
-        <FigureBand step={step} figures={figures} onChoose={(at) => figures[at]?.open?.()} />
+        <FigureBand step={step} figures={figures.map((figure) => ({ ...figure, inert: !figure.open }))} onChoose={(at) => figures[at]?.open?.()} />
       </section>
 
       {atLeast(step, "L") ? (

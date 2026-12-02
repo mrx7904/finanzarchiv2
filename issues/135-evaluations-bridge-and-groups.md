@@ -15,13 +15,13 @@ Found in the bug hunt of the night to 2026-12-02, which the owner asked for ("Ge
 
 ## Done when
 
-- [ ] The bridge counts the bookings the balances count.
-- [ ] A rest group is made whenever anything falls outside the named ones.
-- [ ] The fixed costs and the decision say the same.
-- [ ] "Erneut versuchen" loads again.
-- [ ] A figure without a target is no button; a single point's dot stands on it.
-- [ ] Tests.
+- [x] The bridge counts the bookings the balances count.
+- [x] A rest group is made whenever anything falls outside the named ones.
+- [x] The fixed costs and the decision say the same.
+- [x] "Erneut versuchen" loads again.
+- [x] A figure without a target is no button; a single point's dot stands on it.
+- [x] Tests.
 
 ## Evidence
 
-Open.
+Built, 2026-12-02. `evaluations::steps::tests::the_bridge_counts_only_what_the_balances_count`; the existing tests of the steps and of Start pass with the rest group per booking. The window (retry, figures without a target, the dot of one value) was checked by typecheck and lint. Counts of the check in the commit.

@@ -73,9 +73,14 @@ export function Evaluations({
     writeLayout("evaluations.to", next.to);
   };
 
+  const [history, setHistory] = useState<BalanceDaysRow | null>(null);
+  /** "Erneut versuchen" loads again (#135): it reloaded the whole window, and a failure never cleared. */
+  const [attempt, setAttempt] = useState(0);
   useEffect(() => {
     if (from === null || to === null || page) return;
     setLoaded(null);
+    setFailed(null);
+    setHistory(null);
     let current = true;
     // failure: the steps of the period fail the page, a part beside them shows its message over the figures (`firstFailure`).
     void Promise.all([commands.evaluationSteps(from, to), commands.evaluationPeriod(from, to), commands.salaryPeriod(from, to), commands.listRecurring(), commands.listHints(), commands.balanceDays(`${from}-01`, lastDayOf(to))]).then(
@@ -103,11 +108,10 @@ export function Evaluations({
     return () => {
       current = false;
     };
-  }, [from, to, page]);
+  }, [from, to, page, attempt]);
   // The balance over five years stands only at XL, so it is asked only there.
   const step = useViewStep();
   const oldest = loaded?.steps.years.at(-1)?.year ?? null;
-  const [history, setHistory] = useState<BalanceDaysRow | null>(null);
   useEffect(() => {
     if (!atLeast(step, "XL") || oldest === null || !loaded) return;
     let current = true;
@@ -143,7 +147,7 @@ export function Evaluations({
     return (
       <div className="flex flex-col items-start gap-3 px-6 pt-6">
         <p className="text-danger">{failed}</p>
-        <Button onClick={() => window.location.reload()}>Erneut versuchen</Button>
+        <Button onClick={() => setAttempt((before) => before + 1)}>Erneut versuchen</Button>
       </div>
     );
   }
