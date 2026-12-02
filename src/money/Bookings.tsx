@@ -46,6 +46,7 @@ export function Bookings({ account, onOpenDocument, text: jumped = "", filter, o
   const [withDocument, setWithDocument] = useState("");
   const [years, setYears] = useState<number[]>([]);
   const loading = useRef(false);
+  const replacing = useRef(0);
   const end = useRef<HTMLDivElement>(null);
   const [category, setCategory] = useState("");
   /** What stands in the field, and what is searched: the same 200 ms after the last key (#59). */
@@ -126,8 +127,13 @@ export function Bookings({ account, onOpenDocument, text: jumped = "", filter, o
   /** The filter of what the view shows now: its own choices and what a jump set. */
   const filterNow = (offset: number, limit?: number) => {
     const own = periodRange(period, rangeFrom, rangeTo);
-    const chosenCategory = filter?.withoutCategory ? "none" : filter?.category !== undefined ? String(filter.category) : category;
-    return { ...bookingFilter(account?.id ?? null, filter?.from ?? own.from, filter?.to ?? own.to, chosenCategory, text, offset, limit, filter?.direction ?? direction, withDocument), party: filter?.party ?? null, bookings: filter?.bookings ?? null, exceptCategories: filter?.exceptCategories ?? null };
+    // A choice the owner makes after a jump wins over the jump's of the same kind (#131): its mark showed while the
+    // jump's filter still held.
+    const jumpCategory = filter?.withoutCategory ? "none" : filter?.category !== undefined ? String(filter.category) : "";
+    const chosenCategory = category || jumpCategory;
+    const from = period ? own.from : (filter?.from ?? own.from);
+    const to = period ? own.to : (filter?.to ?? own.to);
+    return { ...bookingFilter(account?.id ?? null, from, to, chosenCategory, text, offset, limit, direction || filter?.direction || "", withDocument), party: filter?.party ?? null, bookings: filter?.bookings ?? null, exceptCategories: filter?.exceptCategories ?? null };
   };
   const exporting = useExport();
 
@@ -136,11 +142,15 @@ export function Bookings({ account, onOpenDocument, text: jumped = "", filter, o
    * or filter overtook is thrown away (#59). With a booking to stand around, its month comes first (#58).
    */
   const load = useCallback(
-    async (from: string | null, how: "replace" | "append" = "replace") => {
+    async (from: string | null, how: "replace" | "append" = "replace", months?: number) => {
       const near = how === "replace" ? around.current : undefined;
       around.current = undefined;
       const isNewest = requests.current.begin();
-      const result = await commands.listBookingMonths({ ...filterNow(0), around: near ?? null }, from, count);
+      // While a change of filter loads, the end of the list loads no more of the old one (#131).
+      if (how === "replace") replacing.current += 1;
+      const result = await commands.listBookingMonths({ ...filterNow(0), around: near ?? null }, from, months ?? count).finally(() => {
+        if (how === "replace") replacing.current -= 1;
+      });
       if (!isNewest()) return;
       if (result.status !== "ok") {
         setFailure(result.error.message);
@@ -159,6 +169,12 @@ export function Bookings({ account, onOpenDocument, text: jumped = "", filter, o
     },
     [account, period, rangeFrom, rangeTo, direction, withDocument, category, text, filter, count],
   );
+  // A change of a filter, the search, a jump or the account goes back to the newest months (#131): the month reached with
+  // "Früher" stayed, so the list looked empty and "Später" was off.
+  const filterKey = JSON.stringify([account?.id, period, rangeFrom, rangeTo, direction, withDocument, category, text, filter]);
+  useEffect(() => {
+    setAnchor(null);
+  }, [filterKey]);
   useEffect(() => {
     around.current = booking;
     if (booking !== undefined) {
@@ -186,8 +202,8 @@ export function Bookings({ account, onOpenDocument, text: jumped = "", filter, o
       else setFailure(result.error.message);
     });
   }, []);
-  /** The months shown are loaded again, the place scrolled to stays. */
-  const reloadLoaded = () => void load(anchor);
+  /** The months shown are loaded again, the place scrolled to stays: at S as many as were loaded (#131). */
+  const reloadLoaded = () => void load(anchor, "replace", wide ? undefined : Math.max(S_MONTHS, shown?.months.length ?? 0));
   useIntakeChanged(reloadLoaded);
   const rows = shown?.months.flatMap((month) => month.rows) ?? null;
   const choose = async (row: BookingRow, value: string, forParty: boolean) => {
@@ -233,7 +249,7 @@ export function Bookings({ account, onOpenDocument, text: jumped = "", filter, o
     if (wide || !target || !root) return;
     const observer = new IntersectionObserver(
       (entries) => {
-        if (!entries.some((entry) => entry.isIntersecting) || loading.current || !shown?.older) return;
+        if (!entries.some((entry) => entry.isIntersecting) || loading.current || replacing.current > 0 || !shown?.older) return;
         loading.current = true;
         void load(shown.older, "append").finally(() => {
           loading.current = false;
@@ -406,7 +422,7 @@ export function Bookings({ account, onOpenDocument, text: jumped = "", filter, o
                 title={shownMonths.length > 1 ? `${shownMonths.at(-1)?.title} bis ${shownMonths[0]?.title}` : (shownMonths[0]?.title ?? "")}
                 height={64}
                 days={shown.days.map((day) => ({ label: formatIsoDay(day.day).slice(0, 6), full: formatIsoDay(day.day), out: day.spending, income: day.income }))}
-                chosen={markedDay ? shown.days.findIndex((day) => day.day === markedDay) : null}
+                chosen={markedDay && shown.days.some((day) => day.day === markedDay) ? shown.days.findIndex((day) => day.day === markedDay) : null}
                 onChoose={(at) => {
                   const day = shown.days[at];
                   if (day) toDay(day.day);
