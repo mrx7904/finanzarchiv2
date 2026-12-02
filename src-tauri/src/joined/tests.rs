@@ -192,3 +192,15 @@ fn a_move_joins_its_two_halves_and_a_thing_alone_stands_alone() {
     assert!(joined.joins.is_empty());
     assert_eq!(of(conn, Thing::Document(9999)).unwrap(), Joined::default());
 }
+
+#[test]
+fn the_rules_that_decide_a_question_by_themselves_say_why() {
+    // #170: every automatic decision has its own sentence, never the one of an unknown rule.
+    for rule in [
+        crate::links::RULE_NEAR,
+        crate::links::RULE_EARLY,
+        crate::links::RULE_AUTHORISED,
+    ] {
+        assert_ne!(why(rule), why("unknown"), "{rule}");
+    }
+}

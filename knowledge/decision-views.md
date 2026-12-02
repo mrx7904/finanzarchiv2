@@ -156,7 +156,7 @@ Turning pages and zooming closed a gap of the draft: it showed only the first pa
 No chart of the year, no table of categories, no page of a document and no list of bookings stands on Start. The three figures of the year of 0.7.0 left it (FA-43).
 
 - **One command, two kinds of day** (`start_days`, `src-tauri/src/days.rs`): the days back as booked (the balance of all accounts, the bookings that are income or a recurring payment, the documents on the day they came with one line of what the archive did, the spending by category), the days ahead as expected in a type of its own (`ExpectedDayRow`, `expectedBalance`): the recurring payments of #34 on the days their rhythm gives and the balance they alone leave. Nothing else is guessed, nothing expected is stored.
-- **Replaced on 2026-12-02 by "Start expects in spans" below (#170):** the days ahead begin after the last known day and count the everyday spending, and the payslip that is due is announced.
+- **Replaced on 2026-12-02 by "Start expects in spans" below (#172):** the days ahead begin after the last known day and count the everyday spending, and the payslip that is due is announced.
 - **No document is announced.** The issue left to the owner whether the archive may say a document is expected. The owner left the decisions of the night to the session (2026-12-01), which decided no: it needs a rhythm per sender that no issue builds, and a wrong announcement would read as a fault of the archive. The lane of documents shows only what came.
 - **The reach follows the room** (`src/start/line.ts`, `reach`): a day at least 26 px wide at S and 38 px from M on, today at about a third. From M on the days back give way so the next salary is in sight. At S the line stays short and calm as the draft draws it, so the salary is not forced into it there; the draft of M is the one that names it.
 - **The entries of a lane** are set in rows (`placeRows`); an entry that finds no row is a mark that says its text on hover and to a screen reader. Since #95 the entries of one day without a row, when they are more than one, are one mark together ("59 weitere Dokumente am …") that opens Dokumente, the bookings of the day or "Wiederkehrend", so a crowded day does not pile its marks on one spot.
@@ -380,7 +380,7 @@ Found in the bug hunt of the night: a month counted as covered when only the day
 
 Found in the bug hunt of the night: "Geht raus bis zum Gehalt" and "Tiefster Stand bis dahin" were summed in the window from the days of the line, which reached only as far as its width, so both stopped days before the salary; and the expected payments began tomorrow while the balance was the one of the last statement, so a payment due since then was lost. The core now reckons both up to the day before the next salary, from the day after the last known day (`recurring::known_until`), and gives none without a balance (`days::UntilSalary`). The line of days and "Kontostand heute" reload on an intake event.
 
-## Start expects in spans (#170, 2026-12-02)
+## Start expects in spans (#172, 2026-12-02)
 
 **Decided:** 2026-12-02 by the owner, who approved the plan: "bessere Prognosen", "besser Zeiträume statt genaue Daten (außer bei Abos), man kann ja nie 100% genau sein", and of the payslips of past years that stood on today "wenn dann möchte ich die anstehenden sehen". Applies to `src-tauri/src/days.rs`, `src-tauri/src/recurring.rs`, `src/start/`.
 

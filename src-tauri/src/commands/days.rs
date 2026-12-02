@@ -62,7 +62,7 @@ pub struct ExpectedPaymentRow {
     pub cents: i32,
     pub text: String,
     pub incoming: bool,
-    /// The window of days the run kept so far, ISO days; the same day twice for a payment that has its day (#170).
+    /// The window of days the run kept so far, ISO days; the same day twice for a payment that has its day (#172).
     pub earliest: String,
     pub latest: String,
     pub exact: bool,
@@ -70,7 +70,7 @@ pub struct ExpectedPaymentRow {
     pub about: bool,
 }
 
-/// A day after the last known one: the balance expected at its end and the span it lies in (#170).
+/// A day after the last known one: the balance expected at its end and the span it lies in (#172).
 #[derive(Debug, Clone, Serialize, Type, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
 pub struct ExpectedDayRow {
@@ -81,7 +81,7 @@ pub struct ExpectedDayRow {
     pub high: i32,
 }
 
-/// A payslip that is due, in the window it is awaited in. Not a document (#170).
+/// A payslip that is due, in the window it is awaited in. Not a document (#172).
 #[derive(Debug, Clone, Serialize, Type, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
 pub struct AwaitedRow {

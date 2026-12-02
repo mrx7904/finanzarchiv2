@@ -1,7 +1,7 @@
 //! The days around today on one line of time for Start (#89, FA-43): for the days back, what was booked (the balance of
 //! all accounts at the end of each day, the bookings that are income or a recurring payment, the documents on the day
 //! they came with one line of what the archive did, the spending by category), and from the day after the last known
-//! day on what is expected, in types of their own (#170): the recurring payments of #34, each in the window of days
+//! day on what is expected, in types of their own (#172): the recurring payments of #34, each in the window of days
 //! its run kept, the everyday spending of a usual week, and the balance that follows as a span from low to high. A
 //! payslip that is due is awaited in its window. Nothing expected is stored or enters an evaluation, a sum of
 //! "Umsätze" or the chat.
@@ -23,7 +23,7 @@ const GROUPS: usize = 6;
 const EVERYDAY_WEEKS: i64 = 13;
 const EVERYDAY_LEAST: i64 = 4;
 /// A document whose own day lies further before the day it came is of the past, not of these days: a payslip of last
-/// year read today stood on today (#170).
+/// year read today stood on today (#172).
 const OF_THESE_DAYS: i64 = 62;
 /// A payslip comes within these days around the days the last ones were paid on.
 const PAYSLIP_AROUND: i64 = 3;
@@ -69,7 +69,7 @@ pub struct ExpectedPayment {
     pub name: String,
     pub cents: i64,
     pub incoming: bool,
-    /// The window of days the run kept so far; one day says little for a bill that wanders (#170).
+    /// The window of days the run kept so far; one day says little for a bill that wanders (#172).
     pub earliest: Date,
     pub latest: Date,
     /// A subscription has its day: the window is no wider than a weekend moves a debit.
@@ -350,7 +350,7 @@ fn month_index(day: Date) -> i32 {
     i32::from(day.year()) * 12 + i32::from(day.month()) - 1
 }
 
-/// The payslips that are due (#170): of every month after the last filed one, no further back than `AWAITED_BACK`
+/// The payslips that are due (#172): of every month after the last filed one, no further back than `AWAITED_BACK`
 /// months, in the window of the days the last payslips were paid on, read from the bookings linked to them, else
 /// around the end of its month. Only an archive whose payslips are current awaits the next, and one without a filed
 /// payslip awaits none: it does not know the owner files them.
@@ -492,7 +492,7 @@ pub fn days(conn: &Connection, today: Date, back: u32, ahead: u32) -> rusqlite::
     };
 
     // The documents on the day they came, those of these days: one whose own day (its date, the end of its month or of
-    // the days a statement covers) lies long before came with an import of the past and is no news of the day (#170).
+    // the days a statement covers) lies long before came with an import of the past and is no news of the day (#172).
     let documents: Vec<(i64, String, String, String, Option<String>)> = conn
         .prepare(
             "SELECT d.id, coalesce(d.name, d.original_name), d.state, substr(d.imported_at, 1, 10),
@@ -568,7 +568,7 @@ pub fn days(conn: &Connection, today: Date, back: u32, ahead: u32) -> rusqlite::
     }
 
     // What is expected, from the day after the last known day: a payment due since the last statement is not lost
-    // and the days since are no booked balance (#133, #170).
+    // and the days since are no booked balance (#133, #172).
     let balance = balance_on(today);
     let known = recurring::known_until(conn, today)?;
     let tomorrow = day_after(today, 1);

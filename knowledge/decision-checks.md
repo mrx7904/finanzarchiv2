@@ -115,3 +115,52 @@ The group `link:choose` asks two things more, both about one filed document and 
 ## A part of a whole, and a card that is only tried (#168, 2026-12-02)
 
 `check:duplicate` still passes for an invoice that is the part of a whole (the invoice of a ride beside the invoice of the ride with its tip), and its sentence names the whole: "Kein Doppel, aber Teil der Rechnung „…“ über …. Das Geld zählt einmal." (`checks::whole_of`, read from the links of the whole, nothing stored for it). The rules write it at once when they find the whole (`checks::name_part`), `judge` gives the same at every later check. The group `link:choose` asks one thing more: an invoice that names no means of payment against the settlements of a credit card around it, "Vielleicht mit Kreditkarte bezahlt. Gehört das Dokument von … zu dieser Abrechnung?", answered as the settlement of #167. The pair question `link:pair` is also asked for a receipt whose order number stands in the text of an invoice of its gross. The rules stand in `decision-payments.md`, "The last open invoices".
+
+## Fewer questions (#170)
+
+**Decided:** 2026-12-02 on the owner's word ("das soll aber automatisch gehen, ich möchte so wenig prüfen müssen wie möglich"), after every open question and every waiting document of the archive was sorted by its cause on a read-only copy (0.8.3, counts only) · applies to `src-tauri/src/checks.rs`, `links.rs`, `payments::pair_questions`, `invoices.rs`, `readers/paypal.rs`, no migration, `READERS_VERSION` 18
+
+### Measured before: the 33 open questions of "Zahlung zuordnen"
+
+| Cause | Before | What happens now | Expected after |
+|---|---|---|---|
+| A booking of another payee that only lies near the amount | 9 | not asked: a near booking is a candidate only when it names the document, is PayPal's without another payee, or settles a card | 0 |
+| An authorisation of PayPal asked about a booking | 8 | never asked, linked where a rule is sure | 0 |
+| A document paid over PayPal asked about a booking by card, from before the means of payment were read | 5 | the question goes when the rules find no candidate any more | 0 |
+| A receipt paid from PayPal's balance, asked from before its text was read so | 2 | the question goes, such a receipt takes no booking | 0 |
+| A booking of the exact amount before the date | 3 | 1 not asked (paid over PayPal, the booking is no PayPal booking), 2 still asked: the payee of the booking is another name than the sender | 2 |
+| The settlement of a credit card | 4 | still asked, a settlement holds many purchases and names nobody. An invoice and its receipt are asked once | 3 |
+| One booking near the amount that names the payee, two documents point at it | 2 | still asked: which document it paid is the owner's word | 2 |
+| **Sum** | **33** | | **7** |
+
+28 of the 33 had one candidate. None of them is one the archive may decide: where the amount fits, the booking names another payee, or two documents share the booking. So the questions go because they are no questions, not because they are answered by a rule. The rules that decide (below) wait for the cases they are made for.
+
+### Measured before: the 13 waiting documents
+
+| Cause | Before | What happens now | Expected after |
+|---|---|---|---|
+| A mail that prints no amount, held for a gross and as a possible double | 6 | filed without a gross | 0 |
+| A gross only the model read, printed in the text in a line of the gross | 2 | filed (one of the two also missed a tax, below) | 0 |
+| A gross only the page image read, the text layer set apart | 1 | filed: the figures stand in the line of the gross | 0 |
+| A gross only the model read, in no line that names it | 1 | still waits | 1 |
+| A sure gross, net or tax missing | 1 | filed | 0 |
+| A date that is not plausible (#169) | 1 | still waits | 1 |
+| An amount in a foreign currency, no gross read | 1 | still waits | 1 |
+| **Sum** | **13** | | **3** |
+
+"Expected after" is reckoned from the copy by the rules below, not counted: the build was not run in the session that wrote this. The count after (Required 6 of the issue) is still to be taken on a copy after the build.
+
+### What the checks do now
+
+- **A gross only the model or the page image read** passes `check:agree`, and `check:source` for the image, when the text prints it in a line that names the gross (`checks::gross_at_a_total`, the labels of `readers::invoice::names_gross`): "… Er steht im Text in einer Zeile des Bruttobetrags." Where a text layer sets letters and figures apart ("S u m m e  i n kl .  USt  278 50  €"), the line is read without its spaces: it must hold a label of the gross, no word of the net ("ohne", "netto", "exkl", "zwischen"), and the figures of the gross alone, no figure, comma or point before or after them. That way only for a gross of a euro or more. Two readings that differ still hold the document.
+- **A net or a tax that is missing** no longer holds a document whose gross passed `check:present`, `check:source` and `check:agree`: "Netto oder Steuer fehlt, es zählt der sichere Bruttobetrag." Missing is a net without a tax, or a tax of zero without a net (`checks::sum_only_misses`). A tax that is there and fits no rate, and a net and a tax that do not make the gross, still fail.
+- **A mail that prints no amount at all** (`checks::mail_without_amount`: the text of a mail, no amount the readers know, no sign and no word of a currency) and for which no reader gave a gross is filed without one: `check:present` passes with "Die Mail nennt keinen Betrag, abgelegt ohne Bruttobetrag.", `check:duplicate` with "Ohne Betrag zählt kein Geld doppelt." It keeps its kind. An invoice without a gross is neither open nor overdue (`invoices::payments` leaves it out), and no rule looks for its booking. A PDF never passes this way: its amount may stand in a picture.
+- The waiting documents are checked again by themselves: `READERS_VERSION` 18 reads every document once more, and a waiting one goes through the checks again.
+
+### What stays asked
+
+Two or more candidates that nothing tells apart, a booking several documents point at, a booking of the amount that names another payee or nobody, the settlement of a credit card, a date that is not plausible, an amount in a foreign currency, a gross of the model that no line of the gross prints, and every document the owner answered before: a question once answered is never opened by a rule.
+
+The rules of linking stand in `decision-payments.md`, "Fewer questions".
+
+Tests with invented documents: `checks::tests::a_gross_only_the_model_or_the_image_read_is_sure_at_a_total_word_of_the_text`, `a_sure_gross_is_not_held_for_a_net_or_a_tax_that_is_missing`, `a_mail_that_prints_no_amount_is_filed_without_a_gross`, `invoices::tests::an_invoice_without_a_gross_is_neither_open_nor_overdue`. Tests and the check were not run in the session that wrote this, they run with the coordinator.

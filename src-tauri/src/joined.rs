@@ -80,11 +80,30 @@ pub fn why(rule: &str) -> &'static str {
         "link.amount-name" => "Der Betrag stimmt, und der Name des Absenders steht in der Buchung.",
         "link.payslip" => "Das Netto der Gehaltsabrechnung kam vom Arbeitgeber in ihrem Monat.",
         "link.owner" => "Du hast diese Buchung zugeordnet.",
+        "link.near" => {
+            "Die einzige Buchung nahe am Betrag, sie nennt den Absender, und kein anderes Dokument passt zu ihr."
+        }
+        "link.early" => {
+            "Der Betrag stimmt, die Buchung nennt den Absender und liegt bis 14 Tage vor dem Datum."
+        }
+        "link.authorised" => {
+            "Der Beleg hat den Betrag nur autorisiert, das ist die Abbuchung seiner Bestellung."
+        }
         "reimbursement" => "Dein Anteil an einer Rechnung, die jemand anderes bezahlt hat.",
         "link.receipt" => "Die Buchung des Zahlungsbelegs gehört auch zu seiner Rechnung.",
         "move.own-iban" => "Die Buchung nennt die IBAN eines eigenen Kontos.",
         "move.marked" => {
             "Die Bank nennt sie eine Umbuchung, die Gegenbuchung steht auf einem eigenen Konto."
+        }
+        "move.own-name" => {
+            "Die Gegenseite trägt deinen Namen, die Gegenbuchung steht am selben Tag auf einem eigenen Konto."
+        }
+        "move.own-name-alone" => {
+            "Die Gegenseite trägt deinen Namen: ein eigenes Konto, das nicht im Archiv ist."
+        }
+        "move.wallet" => "Eine Auszahlung deines PayPal-Guthabens auf dein Konto.",
+        "move.marked-alone" => {
+            "Die Bank nennt sie eine Umbuchung, das andere Konto ist nicht im Archiv."
         }
         "move.owner" => "Du hast sie in dieses Konto umgebucht.",
         "move.always" => "Du hast gesagt: an diesen Empfänger künftig immer in dieses Konto.",

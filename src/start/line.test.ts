@@ -70,7 +70,7 @@ describe("a crowded day (#95)", () => {
   });
 });
 
-describe("what is expected in a window (#170)", () => {
+describe("what is expected in a window (#172)", () => {
   it("names one day, the days of a month and days over two months", () => {
     expect(windowWords("2026-11-21", "2026-11-21")).toBe("21.11.");
     expect(windowWords("2026-11-08", "2026-11-12")).toBe("08. bis 12.11.");

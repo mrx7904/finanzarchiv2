@@ -308,11 +308,13 @@ pub fn move_to(
     let Some((day, cents, kind, other_side, purpose, Some(_statement))) = found else {
         return Err(HandError::NoMove);
     };
-    if crate::moves::is_move(conn, booking)? {
+    // A half alone the app made of the booking (#171) gives way: the owner says where the money went.
+    if crate::moves::is_move(conn, booking)? && !crate::moves::is_alone(conn, booking)? {
         return Err(HandError::AlreadyMoved);
     }
     after_opening(conn, account, day.parse().map_err(|_| HandError::NotFound)?)?;
     let tx = conn.unchecked_transaction()?;
+    crate::moves::release_alone(&tx, booking)?;
     tx.execute(
         "INSERT INTO bookings (account_id, position, day, amount_cents, kind, other_side, purpose, made_by) VALUES (?1, 0, ?2, ?3, ?4, ?5, ?6, ?7)",
         params![account, day, -cents, kind, other_side, purpose, MOVE_RULE],

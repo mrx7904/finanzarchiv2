@@ -10,7 +10,7 @@ import { Timeline, daysBetween, timelineLeast } from "./Timeline";
 // "Start" (#40, FA-43) in four steps (#89, docs/entwurf-layout/Start*.dc.html): it answers what was since the last look,
 // what waits now and what comes next, and leads into the other views without repeating them. One sentence on what waits,
 // "Als Nächstes" with one button each, and the days around today on one line of time: the balance booked at the left of
-// the last statement, after it the balance expected from the recurring payments and a usual week, with its span (#170).
+// the last statement, after it the balance expected from the recurring payments and a usual week, with its span (#172).
 // With more room the line reaches further and says more about each day. The steps are derived from the archive every
 // time and never stored; nothing expected is.
 
@@ -113,7 +113,7 @@ export function Start({ onTarget, onOpenDocument, onBooking, onBookings, onRecur
   // The figures of today from M on: the balance, what goes out until the next salary, the lowest balance until then,
   // what was filed in the last seven days and the state of the intake. Each leads to its view.
   // Both reckoned by the core up to the next salary (#133): taken from the line, they stopped where the line ended.
-  // A balance is of the day its last statement ends, and says so when that is not today (#170).
+  // A balance is of the day its last statement ends, and says so when that is not today (#172).
   const old = days !== null && days.knownUntil < days.today;
   const figures = [
     { label: old ? "Kontostand" : "Kontostand heute", value: days?.balanceText ?? "–", note: old ? `Stand ${windowWords(days.knownUntil, days.knownUntil)}` : undefined, open: () => onTarget({ view: "accounts", account: null }) },

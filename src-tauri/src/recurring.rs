@@ -110,7 +110,7 @@ pub struct Recurring {
     /// The bookings of the run, oldest first.
     pub bookings: Vec<i64>,
     /// How many days its payments came before and after the day the rhythm gave, at most: the
-    /// window in which the next one is expected (#170).
+    /// window in which the next one is expected (#172).
     pub early: i64,
     pub late: i64,
     /// The smallest and the largest of its last amounts, as booked.
@@ -192,7 +192,7 @@ fn near(a: i64, b: i64) -> bool {
 
 /// The chains of one party and direction: from each payment the next one in the rhythm, a missed
 /// one allowed, with an amount near the last or a new amount that comes again (a changed price).
-/// Money in that is alone in its rhythm is the next one whatever its amount (#170): a salary with
+/// Money in that is alone in its rhythm is the next one whatever its amount (#172): a salary with
 /// a bonus month is one salary, and ended in the month of the bonus before.
 /// Monthly first, then quarterly, then yearly, each booking in one chain at most. A chain needs
 /// three payments, and no more near amounts between its payments than half its own, so the

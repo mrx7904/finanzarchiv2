@@ -411,7 +411,7 @@ const answers: Record<string, (args: Args) => unknown> = {
     };
   },
   // #89: the days around an invented today, the 31 October 2026: booked back to the last statement, the 28 October,
-  // and expected after it (#170): the recurring runs, a bill in its window, a usual week and the span around them.
+  // and expected after it (#172): the recurring runs, a bill in its window, a usual week and the span around them.
   start_days: (args) => {
     const back = Number(args?.back ?? 7);
     const ahead = Number(args?.ahead ?? 16);

@@ -174,13 +174,13 @@ Issue: #22
 
 A booking whose other side is an own account is a move: it changes both balances and counts as neither income nor spending. The bank itself is no own account.
 
-Issue: #23
+Issue: #23, #171
 
 ### FA-29 Documents linked to their bookings
 
 An invoice, receipt or payslip is linked to the booking that paid it by rules with a stable id (amount, number in the purpose, name, days), each link a decision with "Warum?" and "Rückgängig". A link no rule is sure of is a question in "Prüfen".
 
-Issue: #24, #167, #168
+Issue: #24, #167, #168, #170
 
 ### FA-30 Parties and their categories
 
@@ -608,7 +608,7 @@ Issue: #166
 
 What Start expects begins where the statements end. The expected balance counts the recurring payments and the everyday spending of a usual week, and is shown with the span it may lie in. A recurring payment is expected in the window of days its run kept so far, on one day only where the run keeps its day as a subscription does. A payslip that is due is awaited in the window around its salary, and a document of a past year does not stand on the day it was read. FA-89 holds: nothing expected is taken for what is booked, and nothing expected is stored.
 
-Issue: #170
+Issue: #172
 
 ### FA-96 Einstellungen in four steps
 

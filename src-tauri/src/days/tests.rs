@@ -99,7 +99,7 @@ fn the_balance_expected_on_the_next_salary_is_todays_plus_the_recurring_payments
         .map(|payment| payment.cents)
         .sum();
     let on_salary = shown.expected.iter().find(|day| day.day == salary).unwrap();
-    // The purchases are no payment of their own: they count as the usual week they make (#170).
+    // The purchases are no payment of their own: they count as the usual week they make (#172).
     let week = shown.everyday.expect("ten months of purchases").usual;
     assert!(week > 0);
     let passed = i64::from((salary - today).get_days());
@@ -189,7 +189,7 @@ fn the_figures_until_the_salary_reach_it_and_start_where_the_statements_end() {
     let until = shown.until_salary.expect("a balance and a salary");
     // From 1 November to 27 December: the rents of November and December and the subscriptions of both months go
     // out; the salary of November comes in (#133). Before, only two days ahead of today counted.
-    // And the everyday spending of the 57 days between (#170).
+    // And the everyday spending of the 57 days between (#172).
     let week = shown.everyday.unwrap().usual;
     assert_eq!(until.out, 2 * 78_000 + 2 * 1_199 + week * 57 / 7);
     let balance = shown.balance.unwrap();

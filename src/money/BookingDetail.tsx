@@ -160,7 +160,8 @@ export function BookingDetail({
           Für die Steuer …
         </Button>
         <AssignTax open={taxing} booking={detail.id} onClose={() => setTaxing(false)} />
-        {detail.statement && !detail.movement && handAccounts.length > 0 ? (
+        {/* A move whose other account the archive does not know (#171) can still be moved into an account by hand. */}
+        {detail.statement && (!detail.movement || detail.movement.other === null) && handAccounts.length > 0 ? (
           <>
             <Button size="small" kind="plain" onClick={() => setMoving(true)}>
               Umbuchung nach …

@@ -1,5 +1,5 @@
 // The line of time of Start (#89, docs/entwurf-layout/Start*.dc.html): the balance of all accounts as a line of steps,
-// booked up to the last statement with a soft area, expected after it dashed inside the band it may lie in (#170),
+// booked up to the last statement with a soft area, expected after it dashed inside the band it may lie in (#172),
 // today one marked column. From M on the band of the months, the weekends and the expected days shaded, and under the
 // balance the lanes of payments and documents; from L on the spending of each day by category. What is expected is
 // dashed and named "erwartet" for the eye and the screen reader alike: a payment in the window of days its run kept,

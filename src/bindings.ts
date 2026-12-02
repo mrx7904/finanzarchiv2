@@ -499,7 +499,7 @@ export type ArchiveInfo = {
 /**  The state of the archive as the window shows it. */
 export type ArchiveStatus = { state: "ready" } | { state: "damaged"; snapshots: SnapshotInfo[] } | { state: "missing"; snapshots: SnapshotInfo[] };
 
-/**  A payslip that is due, in the window it is awaited in. Not a document (#170). */
+/**  A payslip that is due, in the window it is awaited in. Not a document (#172). */
 export type AwaitedRow = {
 	name: string,
 	earliest: string,
@@ -1395,7 +1395,7 @@ export type ErrorKind =
 /**  The owner's answer was not taken, the message says why (#17). */
 "refused";
 
-/**  A day after the last known one: the balance expected at its end and the span it lies in (#170). */
+/**  A day after the last known one: the balance expected at its end and the span it lies in (#172). */
 export type ExpectedDayRow = {
 	day: string,
 	payments: ExpectedPaymentRow[],
@@ -1411,7 +1411,7 @@ export type ExpectedPaymentRow = {
 	cents: number,
 	text: string,
 	incoming: boolean,
-	/**  The window of days the run kept so far, ISO days; the same day twice for a payment that has its day (#170). */
+	/**  The window of days the run kept so far, ISO days; the same day twice for a payment that has its day (#172). */
 	earliest: string,
 	latest: string,
 	exact: boolean,

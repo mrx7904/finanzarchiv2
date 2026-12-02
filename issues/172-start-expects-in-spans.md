@@ -1,4 +1,4 @@
-# #170 Start expects in spans and windows, and awaits the next payslip
+# #172 Start expects in spans and windows, and awaits the next payslip
 
 **Goal:** The line of time of Start says what is expected as honestly as it can be known: a balance in a span, a payment in the window of days its run kept, and the payslip that is due instead of old ones on the day they were read.
 **Requirements**: FA-98, FA-89, FA-43 · **Depends on**: #89, #133, #34, #35

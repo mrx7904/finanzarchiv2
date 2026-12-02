@@ -21,7 +21,7 @@ use rusqlite::{Connection, params};
 use crate::money::Cents;
 
 /// Raised when a reader reads differently, so older documents are read again at the next start.
-pub const READERS_VERSION: i64 = 17;
+pub const READERS_VERSION: i64 = 18;
 
 /// A line of a page with its place, as the stage `text` stored it.
 #[derive(Debug, Clone, PartialEq)]
@@ -391,16 +391,17 @@ pub fn known_names(conn: &Connection) -> rusqlite::Result<Vec<String>> {
 }
 
 /// The owner's names (#118): the other sides of the moves between own accounts, printed at least
-/// twice, of two to four words of letters.
+/// twice, of two to four words of letters. A payout of a wallet is no account of the owner's name
+/// (#171), so its other side tells none.
 pub fn own_names(conn: &Connection) -> rusqlite::Result<Vec<String>> {
     let sides: Vec<String> = conn
         .prepare(
             "SELECT b.other_side FROM bookings b
              WHERE b.other_side IS NOT NULL AND EXISTS (SELECT 1 FROM booking_pairs m
-                 WHERE (m.out_booking = b.id OR m.in_booking = b.id) AND m.undone_at IS NULL)
+                 WHERE (m.out_booking = b.id OR m.in_booking = b.id) AND m.undone_at IS NULL AND m.rule <> ?1)
              GROUP BY lower(b.other_side) HAVING count(*) >= 2 ORDER BY count(*) DESC LIMIT 5",
         )?
-        .query_map([], |row| row.get(0))?
+        .query_map([crate::moves::RULE_WALLET], |row| row.get(0))?
         .collect::<rusqlite::Result<_>>()?;
     Ok(sides
         .into_iter()
