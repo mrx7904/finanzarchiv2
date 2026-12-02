@@ -80,6 +80,15 @@ pub fn why(rule: &str) -> &'static str {
         "link.amount-name" => "Der Betrag stimmt, und der Name des Absenders steht in der Buchung.",
         "link.payslip" => "Das Netto der Gehaltsabrechnung kam vom Arbeitgeber in ihrem Monat.",
         "link.owner" => "Du hast diese Buchung zugeordnet.",
+        "link.near" => {
+            "Die einzige Buchung nahe am Betrag, sie nennt den Absender, und kein anderes Dokument passt zu ihr."
+        }
+        "link.early" => {
+            "Der Betrag stimmt, die Buchung nennt den Absender und liegt bis 14 Tage vor dem Datum."
+        }
+        "link.authorised" => {
+            "Der Beleg hat den Betrag nur autorisiert, das ist die Abbuchung seiner Bestellung."
+        }
         "reimbursement" => "Dein Anteil an einer Rechnung, die jemand anderes bezahlt hat.",
         "link.receipt" => "Die Buchung des Zahlungsbelegs gehört auch zu seiner Rechnung.",
         "move.own-iban" => "Die Buchung nennt die IBAN eines eigenen Kontos.",

@@ -168,6 +168,10 @@ pub fn payments(conn: &Connection, today: Date) -> rusqlite::Result<HashMap<i64,
             found.insert(document, Payment::Paid { day });
             continue;
         }
+        // An invoice without an amount has nothing to pay (#170): a mail that only tells of one says nothing.
+        if !chosen.contains_key("gross") {
+            continue;
+        }
         let dated = day_of("invoice_date").or_else(|| date_of(&imported_at));
         let Some(dated) = dated else {
             continue;
