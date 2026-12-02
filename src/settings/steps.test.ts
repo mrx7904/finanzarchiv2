@@ -59,11 +59,17 @@ describe("the measures of the four steps", () => {
     for (const step of STEPS) {
       const frame = frameOf(step);
       expect(2 * frame.pad[1] + frame.nav + frame.gap + frame.column).toBeLessThanOrEqual(room[step]);
-      // At S the list gives way down to 200 px (`ListPage`), so list and editor fit with the list at its least.
+      // From M on list and editor stand at their full width. At S both give way (`ListPage`: the list to 40 % of the
+      // page, the editor to what is left), and the editor keeps at least 400 px for its fields.
       for (const page of ["kategorien", "partner"] as const) {
         const widths = listFrame(page, step);
-        const list = step === "S" ? 200 : widths.list;
-        expect(2 * frame.pad[1] + frame.nav + frame.gap + list + frame.columnGap + widths.editor).toBeLessThanOrEqual(room[step]);
+        const page_ = room[step] - 2 * frame.pad[1] - frame.nav - frame.gap;
+        if (step === "S") {
+          const list = Math.max(200, Math.min(widths.list, 0.4 * page_));
+          expect(page_ - list - frame.columnGap).toBeGreaterThanOrEqual(400);
+        } else {
+          expect(widths.list + frame.columnGap + widths.editor).toBeLessThanOrEqual(page_);
+        }
       }
     }
   });
@@ -73,7 +79,7 @@ describe("the measures of the four steps", () => {
       expect(listFrame("partner", step).list).toBe(listFrame("kategorien", step).list);
       expect(listFrame("partner", step).editor).toBe(listFrame("kategorien", step).editor);
     }
-    expect(listFrame("kategorien", "M")).toMatchObject({ list: 400, editor: 560 });
+    expect(listFrame("kategorien", "M")).toMatchObject({ list: 520, editor: 800 });
     expect(Object.keys(listFrame("partner", "XL")).sort()).toEqual(["editor", "list", "row"]);
   });
 });

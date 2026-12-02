@@ -85,17 +85,17 @@ export type ListFrame = { list: number; editor: number; row: number };
 
 const LISTS: Record<ListPage, Record<Step, ListFrame>> = {
   kategorien: {
-    S: { list: 296, editor: 520, row: 40 },
-    M: { list: 400, editor: 560, row: 44 },
-    L: { list: 480, editor: 640, row: 60 },
-    XL: { list: 440, editor: 600, row: 44 },
+    S: { list: 360, editor: 640, row: 40 },
+    M: { list: 520, editor: 800, row: 44 },
+    L: { list: 600, editor: 920, row: 60 },
+    XL: { list: 560, editor: 860, row: 44 },
   },
   // The spellings of the chosen partner stand under its editor at every step.
   partner: {
-    S: { list: 296, editor: 520, row: 56 },
-    M: { list: 400, editor: 560, row: 56 },
-    L: { list: 480, editor: 640, row: 64 },
-    XL: { list: 440, editor: 600, row: 56 },
+    S: { list: 360, editor: 640, row: 56 },
+    M: { list: 520, editor: 800, row: 56 },
+    L: { list: 600, editor: 920, row: 64 },
+    XL: { list: 560, editor: 860, row: 56 },
   },
 };
 
