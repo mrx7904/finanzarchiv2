@@ -75,6 +75,8 @@ pub struct Book {
     pub orders: Vec<(String, Vec<crate::orders::Order>)>,
     pub orders_known: Vec<String>,
     pub reached: Vec<u32>,
+    /// In how many rounds the model failed on a mail, by its hash (#162).
+    pub failures: std::collections::HashMap<String, u32>,
 }
 
 impl Ledger for Book {
@@ -103,6 +105,12 @@ impl Ledger for Book {
 
     fn reached(&mut self, place: &Place) {
         self.reached.push(place.last_uid);
+    }
+
+    fn failed(&mut self, hash: &str) -> u32 {
+        let count = self.failures.entry(hash.to_owned()).or_default();
+        *count += 1;
+        *count
     }
 }
 
@@ -198,10 +206,11 @@ async fn a_round_takes_invoices_and_looks_at_every_mail_once() {
             taken: 2,
             left_out: 3,
             waiting: 0,
+            peeked: 0,
             asked: 3,
             orders: 0,
             heads: 5,
-            fetched: 4,
+            fetched: 3,
         }
     );
     assert_eq!(
@@ -255,7 +264,18 @@ async fn a_round_takes_invoices_and_looks_at_every_mail_once() {
         .iter()
         .filter(|line| line.contains("BODY.PEEK[]"))
         .count();
-    assert_eq!(whole, 4, "the newsletter was judged by its head alone");
+    assert_eq!(
+        whole, 3,
+        "the newsletter and the mail with only a picture were judged by their heads (#162)"
+    );
+    assert!(
+        !seen
+            .lock()
+            .unwrap()
+            .iter()
+            .any(|line| line.contains("UID FETCH 5 ")),
+        "nothing more of the photo was fetched"
+    );
     assert_nothing_written(&seen);
 
     // The next round starts after the last mail and finds nothing new.
@@ -312,6 +332,176 @@ async fn without_the_model_the_rest_waits_and_a_known_mail_is_not_asked_about() 
     .unwrap();
     assert_eq!((counts.looked, place.last_uid), (0, 5));
     assert!(model.prompts.lock().unwrap().is_empty());
+}
+
+async fn round(
+    at: std::net::SocketAddr,
+    place: &Place,
+    model: &Scripted,
+    book: &mut Book,
+) -> (Place, Counts) {
+    read(
+        TcpStream::connect(at).await.unwrap(),
+        "test@example.com",
+        "app-passwort",
+        place,
+        since(),
+        Some(model),
+        book,
+    )
+    .await
+    .unwrap()
+}
+
+/// #162: before, the first mail the model failed on ended the round and every later mail waited 15 minutes.
+#[tokio::test]
+async fn a_mail_the_model_fails_on_waits_alone_and_the_round_goes_on() {
+    let (at, _) = fake_server(five()).await;
+    let mut book = Book::default();
+    // The model runs out of time on the PDF invoice and answers for the two mails after it.
+    let model = Scripted::new(vec![
+        Err(crate::ollama::ModelError::Timeout),
+        kind("invoice"),
+        kind("other"),
+    ]);
+    let (place, counts) = round(at, &Place::default(), &model, &mut book).await;
+    assert_eq!(
+        (counts.looked, counts.taken, counts.waiting, counts.asked),
+        (4, 1, 1, 3),
+        "the later mails were looked at"
+    );
+    assert_eq!(
+        place.last_uid, 1,
+        "the place stays before the mail that waits"
+    );
+    let failed = head_of(&five()[1]).hash;
+    assert!(!book.noted.iter().any(|looked| looked.hash == failed));
+
+    // The next round asks about that mail alone, the others are known. An answer that is no kind fails too.
+    let model = Scripted::new(vec![Err(crate::ollama::ModelError::BadAnswer(
+        "kein JSON".into(),
+    ))]);
+    let (place, counts) = round(at, &place, &model, &mut book).await;
+    assert_eq!((counts.looked, counts.waiting, counts.asked), (0, 1, 1));
+    assert_eq!(place.last_uid, 1);
+    assert_eq!(model.prompts.lock().unwrap().len(), 1);
+
+    // After the third round in which the model failed, the mail is kept with its reason and the place moves on.
+    let model = Scripted::new(vec![Err(crate::ollama::ModelError::Timeout)]);
+    let (place, counts) = round(at, &place, &model, &mut book).await;
+    assert_eq!((counts.looked, counts.waiting, counts.taken), (1, 0, 0));
+    assert_eq!(place.last_uid, 5);
+    let kept = book
+        .noted
+        .iter()
+        .find(|looked| looked.hash == failed)
+        .unwrap();
+    assert_eq!(
+        kept.verdict,
+        "Das Modell gab in drei Runden keine Antwort, nicht übernommen."
+    );
+    assert!(kept.files.is_empty());
+
+    // It is not asked about again.
+    let model = Scripted::new(vec![]);
+    let (_, counts) = round(at, &place, &model, &mut book).await;
+    assert_eq!((counts.looked, counts.asked), (0, 0));
+    assert!(model.prompts.lock().unwrap().is_empty());
+}
+
+/// A model that is not there fails on no mail in particular: the rest waits as before, and it is asked once.
+#[tokio::test]
+async fn while_the_model_is_away_the_rest_waits_and_no_mail_counts_as_failed() {
+    let (at, _) = fake_server(five()).await;
+    let mut book = Book::default();
+    let model = Scripted::new(vec![Err(crate::ollama::ModelError::Unreachable(
+        "127.0.0.1:1".into(),
+    ))]);
+    let (place, counts) = round(at, &Place::default(), &model, &mut book).await;
+    assert_eq!(
+        (book.noted.len(), counts.waiting, place.last_uid),
+        (1, 4, 1)
+    );
+    assert_eq!(model.prompts.lock().unwrap().len(), 1);
+    assert!(book.failures.is_empty());
+}
+
+/// An HTML mail whose only content is a picture, as a shop sends it.
+fn pictured(id: &str, subject: &str) -> Vec<u8> {
+    let encoded = base64::engine::general_purpose::STANDARD.encode(testing::PNG);
+    let body = format!(
+        "--grenze\r\nContent-Type: text/html; charset=utf-8\r\n\r\n<html><body><img src=\"cid:bild\"></body></html>\r\n--grenze\r\nContent-Type: image/png; name=\"bild.png\"\r\nContent-ID: <bild>\r\nContent-Disposition: inline; filename=\"bild.png\"\r\nContent-Transfer-Encoding: base64\r\n\r\n{encoded}\r\n--grenze--"
+    );
+    mail(id, subject, "multipart/related; boundary=\"grenze\"", &body)
+}
+
+/// #162: before, every mail that was not plain text was fetched whole, and so was every mail with a broad word.
+#[tokio::test]
+async fn a_mail_with_only_a_picture_is_not_fetched_whole() {
+    let mails = vec![
+        // No word at all: judged by its head and its structure.
+        pictured("b1", "Neu bei uns"),
+        // A broad word and only a picture: judged by the start of its text.
+        pictured("b2", "Your order is on its way"),
+        // A broad word and an amount in the text: worth its whole body and a question to the model.
+        mail(
+            "b3",
+            "Danke für deine Zahlung",
+            "text/plain; charset=utf-8",
+            "Wir haben 12,00 € erhalten.",
+        ),
+        // A PDF without any word is still fetched whole.
+        with_attachment(
+            "b4",
+            "Ihre Unterlagen",
+            "R-1.pdf",
+            "application/pdf",
+            &invoice_pdf(),
+        ),
+    ];
+    let (at, seen) = fake_server(mails).await;
+    let mut book = Book::default();
+    let model = Scripted::new(vec![kind("receipt"), kind("invoice")]);
+    let (place, counts) = round(at, &Place::default(), &model, &mut book).await;
+    assert_eq!(
+        (
+            counts.looked,
+            counts.taken,
+            counts.left_out,
+            counts.peeked,
+            counts.fetched,
+            counts.asked
+        ),
+        (4, 2, 2, 2, 2, 2)
+    );
+    assert_eq!(place.last_uid, 4);
+    let lines = seen.lock().unwrap().clone();
+    let fetched = |uid: u32, item: &str| {
+        lines
+            .iter()
+            .any(|line| line.contains(&format!("UID FETCH {uid} ")) && line.contains(item))
+    };
+    assert!(!fetched(1, "BODY.PEEK["), "{lines:?}");
+    assert!(fetched(2, "BODY.PEEK[TEXT]<0."), "{lines:?}");
+    assert!(!fetched(2, "BODY.PEEK[]"), "{lines:?}");
+    assert!(fetched(3, "BODY.PEEK[TEXT]<0.") && fetched(3, "BODY.PEEK[]"));
+    assert!(fetched(4, "BODY.PEEK[]") && !fetched(4, "BODY.PEEK[TEXT]"));
+    assert_eq!(
+        book.noted[1].verdict,
+        "Kein Zeichen einer Rechnung, nicht übernommen."
+    );
+    assert_nothing_written(&seen);
+}
+
+#[test]
+fn the_structure_of_a_mail_tells_a_part_that_can_be_an_invoice() {
+    assert!(names_euro("gesamt 23,80 eur") && names_euro("eur 5,00") && names_euro("12 €"));
+    assert!(!names_euro("neues aus europa") && !names_euro("der neuro 5 kurs"));
+    let broad = head_of(b"From: Shop <info@example.com>\r\nSubject: Your order\r\n\r\n");
+    assert!(names_invoice(&broad) && !names_invoice_itself(&broad));
+    let strong =
+        head_of(b"From: Shop <info@example.com>\r\nSubject: Rechnung zu deiner Zahlung\r\n\r\n");
+    assert!(names_invoice_itself(&strong));
 }
 
 #[test]

@@ -170,7 +170,19 @@ impl round::Ledger for ArchiveLedger<'_> {
             .unwrap_or(true)
     }
 
+    fn failed(&mut self, hash: &str) -> u32 {
+        let Ok(mut failures) = self.reader.failures.lock() else {
+            return 1;
+        };
+        let count = failures.entry(hash.to_owned()).or_default();
+        *count += 1;
+        *count
+    }
+
     fn note(&mut self, looked: &Looked) {
+        if let Ok(mut failures) = self.reader.failures.lock() {
+            failures.remove(&looked.hash);
+        }
         let mailbox = self.mailbox;
         let Some(paths) = self
             .reader
@@ -231,6 +243,8 @@ pub struct Reader {
     /// How long the round of a mailbox waited for the archive, in microseconds, how often it asked for it and how
     /// often the wait was over `archive::SLOW_LOCK` (#161).
     waited: [AtomicU64; 3],
+    /// In how many rounds the model failed on a mail, by its hash, while the app runs (#162).
+    failures: Mutex<std::collections::HashMap<String, u32>>,
 }
 
 impl Reader {
@@ -247,6 +261,7 @@ impl Reader {
             secrets,
             busy: AtomicBool::new(false),
             waited: Default::default(),
+            failures: Mutex::default(),
         })
     }
 
@@ -299,6 +314,8 @@ impl Reader {
             }
         }
         let _done = Done(&self.busy);
+        // The model stays loaded between the mails of the round and gets its short time back after it (#162).
+        let _work = crate::ollama::at_work(self.model.as_ref());
         let _ = self.with(tidy);
         let mailboxes = self.with(|conn, _| super::list(conn)).unwrap_or_default();
         if let Ok(runtime) = tokio::runtime::Builder::new_current_thread()
@@ -336,6 +353,9 @@ impl Reader {
             .unwrap_or(Timestamp::UNIX_EPOCH)
             .to_zoned_datetime(jiff::tz::TimeZone::UTC)
             .date();
+        let looked_before = self
+            .with(|conn, _| totals(conn, id))
+            .map(|(looked, _)| looked);
         let mut ledger = ArchiveLedger {
             reader: self,
             mailbox: id,
@@ -360,8 +380,12 @@ impl Reader {
         else {
             // A first round through a year of mail takes longer than the limit (#152): when it got on,
             // it is no problem, the next round goes on from the batch it reached.
+            // The place stays before a mail that waits for the model alone (#162), so mails looked at count too.
             let reached = self.with(|conn, _| place_of(conn, id)).unwrap_or_default();
-            return if reached != place {
+            let looked = self
+                .with(|conn, _| totals(conn, id))
+                .map(|(looked, _)| looked);
+            return if reached != place || looked != looked_before {
                 Ok(Read::Cut)
             } else {
                 Err(MailError::Timeout.into())

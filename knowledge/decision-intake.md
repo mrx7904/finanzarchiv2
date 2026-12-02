@@ -37,3 +37,7 @@ Found in the bug hunt of the night:
 - The list of failures showed the oldest 200; it shows the newest first.
 - "PDFium fehlt" was logged before the log existed; the log starts first.
 - A PDF of which one page's text could not be read got neither text nor image reading and was never read again. The unreadable page stands without lines, the others keep theirs, and a document without readable text is a scan.
+
+## A job the model always runs out of time on ends (#162, 2026-12-02)
+
+A job whose call of the model ran out of time was held in the stage `model` and asked again every 30 s, 180 s each time, without an end. Now the worker counts, by the reason the job keeps, how often the model ran out of time on it (`Intake::timeouts`, `MODEL_TIMEOUTS` = 3). After the third time the job is taken again at once, without the rest, and goes on as if there were no model: the check decides on the values code read, so a decisive value without its second reader is a question in "Prüfen". The count lives in memory and is forgotten when the job ends in any other way. An Ollama out of reach or a model that is not installed is no timeout and waits as before. While the queue has a job in work the intake holds `ollama::AtWork`, so the model stays loaded between the jobs (`decision-model.md`).

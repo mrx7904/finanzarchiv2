@@ -15,10 +15,21 @@ The causes below were read in the code on 2026-12-02. Which of them costs the mo
 
 ## Done when
 
-- [ ] Tests against the fake IMAP server, failing on the code before: a mail whose model call fails does not stop the round, the later mails are looked at; a mail with only a picture is not fetched whole.
-- [ ] A test of the intake: a job that ran out of time three times stands in Prüfen.
+- [x] Tests against the fake IMAP server, failing on the code before: a mail whose model call fails does not stop the round, the later mails are looked at; a mail with only a picture is not fetched whole.
+- [x] A test of the intake: a job that ran out of time three times stands in Prüfen.
 - [ ] On the owner's machine a round over the same span, measured with the lines of #161: the time per mail before and after, written in `decision-mail.md`.
-- [ ] The check passes.
+- [x] The check passes (2026-12-02, on main with #159, #160, #161, #163 and #164: 756 files, 0 errors; cargo test 504 passed, 5 ignored, plus 3; vitest 303). The six new tests pass.
+
+## Status on 2026-12-02: built, measurement open
+
+Built are 1 to 4, which are faults whatever the numbers of #161 say. No box is ticked: the tests are written and were not run in the session that built them, the coordinating session runs them and the check.
+
+- 1: `mail::round::tests::a_mail_the_model_fails_on_waits_alone_and_the_round_goes_on` and `while_the_model_is_away_the_rest_waits_and_no_mail_counts_as_failed`. A model that is not there (Ollama out of reach, the model not installed, a busy server) is no failure of one mail: then the rest waits as before, since a round that fetched every mail whole to find the model gone each time would do work it does not need.
+- 2: `intake::tests::a_job_the_model_ran_out_of_time_on_three_times_goes_to_pruefen`.
+- 3: `mail::round::tests::a_mail_with_only_a_picture_is_not_fetched_whole`. The parts of a mail come from `BODYSTRUCTURE`, asked for with the heads, so no extra round trip tells whether a mail has a PDF or XML part.
+- 4: `ollama::tests::at_work_the_model_is_kept_and_gets_its_short_time_back_when_the_work_ends`. What Ollama's documentation says on `keep_alive` stands in `knowledge/decision-model.md`. Not verified against a running Ollama: no model was loaded for this work.
+- 5 waits for the numbers of #161 and is not built: it is built only if the log shows the lock as a cost (`lock.wait`, `mail.lock`, `check.parties`, `check.links`).
+- Open: the measurement on the owner's machine before and after, and the check.
 
 ## Out of scope
 
