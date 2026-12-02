@@ -96,7 +96,8 @@ The owner's archive (a copy, migrated and read again, counts only): all 3 accoun
 - A pair found by `marked` or `same-day` must be clear from both sides: each half sees only the other. Two equal bookings on the same day make no pair.
 - The bank itself is never an own account. A booking whose other side is the bank of its account (a fee, a dividend of a share of the bank) is no move, even when its purpose names an own IBAN (lesson of 1.0).
 - The moves are found after every statement read (`moves::find`). When the statement of an account arrives, a half the app made for its days gives way to the statement's own booking, and the move is found again (`moves::give_way`). Without this, the order in which statements were read made 35 halves on the owner's archive where the statements had the real ones.
-- "Rückgängig" (`moves::undo`) marks the pair undone, and the rules do not pair those bookings again. A half the app made stays for the record but counts no more. "Warum?" and "Rückgängig" in the window come with the views of #26.
+- "Rückgängig" (`moves::undo`) marks the pair undone, and the rules do not pair those bookings again. A half the app made stays for the record but counts no more.
+- **A half the app made never outlives its pair (#125, 2026-12-02).** When the statement of the other half goes or is read anew, the pair goes and the half the app made by a rule with it (`moves::detach_pairs`); before, it stayed and counted as income. When the statement of its own account arrives, an undone pair stays as the owner's decision on the other booking alone, so the rules do not pair it again, and what still points at the half (a correction, a tax assignment, a link) is cleared before it goes, so the statement is never refused by a foreign key. The cash half of the owner's "Umbuchung nach …" is the owner's and is never removed by a rule. "Warum?" and "Rückgängig" in the window come with the views of #26.
 
 ### Measured on 2026-11-26
 

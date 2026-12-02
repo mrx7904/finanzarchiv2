@@ -291,17 +291,15 @@ fn unchanged(
 }
 
 /// What refers to the bookings of a statement goes before they do: their links (found again by
-/// the rules), the moves they are half of, and the bookings in the owner's corrections.
+/// the rules), the moves they are half of with the halves the app made for them (#125), and the
+/// bookings in the owner's corrections.
 fn detach(conn: &Connection, statement: i64) -> rusqlite::Result<()> {
     let of = "(SELECT id FROM bookings WHERE statement_id = ?1)";
     conn.execute(
         &format!("DELETE FROM links WHERE booking_id IN {of}"),
         [statement],
     )?;
-    conn.execute(
-        &format!("DELETE FROM booking_pairs WHERE out_booking IN {of} OR in_booking IN {of}"),
-        [statement],
-    )?;
+    crate::moves::detach_pairs(conn, of, statement)?;
     conn.execute(
         &format!("UPDATE corrections SET booking_id = NULL WHERE booking_id IN {of}"),
         [statement],

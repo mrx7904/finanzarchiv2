@@ -13,11 +13,11 @@ Found in the bug hunt of the night to 2026-12-02, which the owner asked for ("Ge
 
 ## Done when
 
-- [ ] When a pair goes because its statement goes, a half the app made by a rule goes with it; a half of the owner's "Umbuchung nach …" stays out of this (#126 keeps it).
-- [ ] `give_way` keeps an undone pair as the record of the owner's "Rückgängig" on the statement's booking alone, so the rules do not pair it again.
-- [ ] `give_way` clears what points at the half before removing it, so no statement fails on it.
-- [ ] Tests for each of the three.
+- [x] When a pair goes because its statement goes, a half the app made by a rule goes with it; a half of the owner's "Umbuchung nach …" stays out of this (#126 keeps it).
+- [x] `give_way` keeps an undone pair as the record of the owner's "Rückgängig" on the statement's booking alone, so the rules do not pair it again.
+- [x] `give_way` clears what points at the half before removing it, so no statement fails on it.
+- [x] Tests for each of the three.
 
 ## Evidence
 
-Open.
+Built, 2026-12-02. `moves::tests::a_made_half_goes_with_the_statement_of_its_other_half` and `an_undone_move_stays_undone_and_a_category_on_the_half_blocks_nothing`; both fail on the code before (2 of 8 failed). Counts of the check in the commit.

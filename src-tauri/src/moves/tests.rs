@@ -409,3 +409,105 @@ fn saved_change_equal_moves_of_a_day_and_a_move_without_its_other_half_are_moves
     );
     assert_eq!(found.len(), 5, "searched again, never doubled");
 }
+
+/// A statement document of the giro account with one booking naming the savings IBAN (#125).
+fn statement_with_move(conn: &Connection, giro: i64) -> (i64, i64) {
+    conn.execute(
+        "INSERT INTO documents (sha256, file_type, kind, original_name, size_bytes, source, imported_at) VALUES (printf('%064d', 5), 'pdf', 'statement', 'a', 1, 'dialog', 'x')",
+        [],
+    )
+    .unwrap();
+    let document = conn.last_insert_rowid();
+    conn.execute(
+        "INSERT INTO statements (document_id, account_id, layout, opening_day, closing_day, opening_cents, closing_cents, bookings_cents, read_at) VALUES (?1, ?2, 'A', '2025-12-31', '2026-01-31', 100000, 50000, -50000, 'x')",
+        params![document, giro],
+    )
+    .unwrap();
+    let statement = conn.last_insert_rowid();
+    conn.execute(
+        "INSERT INTO bookings (account_id, statement_id, position, day, amount_cents, kind, other_side, purpose) VALUES (?1, ?2, 0, '2026-01-10', -50000, 'Überweisung', 'Erika Musterfrau', 'IBAN: GB82WEST12345698765432')",
+        params![giro, statement],
+    )
+    .unwrap();
+    (document, conn.last_insert_rowid())
+}
+
+fn made_halves(conn: &Connection) -> i64 {
+    conn.query_row(
+        "SELECT count(*) FROM bookings WHERE made_by IS NOT NULL",
+        [],
+        |row| row.get(0),
+    )
+    .unwrap()
+}
+
+#[test]
+fn a_made_half_goes_with_the_statement_of_its_other_half() {
+    let dir = tempfile::tempdir().unwrap();
+    let ready = ready(dir.path());
+    let conn = ready.connection();
+    let (giro, _) = accounts(conn);
+    let (document, _) = statement_with_move(conn, giro);
+    find(conn, testing::t0()).unwrap();
+    assert_eq!(made_halves(conn), 1);
+    crate::statements::forget(conn, document).unwrap();
+    assert_eq!(
+        made_halves(conn),
+        0,
+        "no half outlives its pair, so none counts as income"
+    );
+    let broken: i64 = conn
+        .query_row("SELECT count(*) FROM pragma_foreign_key_check", [], |row| {
+            row.get(0)
+        })
+        .unwrap();
+    assert_eq!(broken, 0);
+}
+
+#[test]
+fn an_undone_move_stays_undone_and_a_category_on_the_half_blocks_nothing() {
+    let dir = tempfile::tempdir().unwrap();
+    let ready = ready(dir.path());
+    let conn = ready.connection();
+    let (giro, savings) = accounts(conn);
+    let (_, out) = statement_with_move(conn, giro);
+    find(conn, testing::t0()).unwrap();
+    let (pair, half): (i64, i64) = conn
+        .query_row("SELECT id, in_booking FROM booking_pairs", [], |row| {
+            Ok((row.get(0)?, row.get(1)?))
+        })
+        .unwrap();
+    // The owner gave the half a category and took the move back.
+    conn.execute(
+        "INSERT INTO corrections (kind, booking_id, made_at) VALUES ('booking-category', ?1, 'x')",
+        [half],
+    )
+    .unwrap();
+    conn.execute(
+        "INSERT INTO tax_assignments (booking_id, category, made_at) VALUES (?1, 'work', 'x')",
+        [half],
+    )
+    .unwrap();
+    assert!(undo(conn, pair, testing::t0()).unwrap());
+    // The savings statement arrives with its own booking of that day.
+    let into = booking(
+        conn,
+        savings,
+        "2026-01-10",
+        50_000,
+        "Gutschrift",
+        "Erika Musterfrau",
+        "",
+    );
+    assert_eq!(
+        give_way(conn, savings, "2025-12-31", "2026-01-31").unwrap(),
+        1,
+        "the half goes though a correction and a tax assignment pointed at it"
+    );
+    assert_eq!(made_halves(conn), 0);
+    find(conn, testing::t0()).unwrap();
+    assert!(
+        !is_move(conn, out).unwrap() && !is_move(conn, into).unwrap(),
+        "the move the owner took back is not found again"
+    );
+}

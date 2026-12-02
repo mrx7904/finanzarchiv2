@@ -308,7 +308,9 @@ pub fn find(conn: &Connection, now: Timestamp) -> rusqlite::Result<usize> {
 }
 
 /// A statement read for an account covers its days: a half the app made there before gives way
-/// to the statement's own booking, and its move is found again (#23). Returns how many went.
+/// to the statement's own booking, and its move is found again (#23). Returns how many went. A pair
+/// the owner took back stays as that decision on the other booking alone, so the rules do not pair
+/// it again (#125).
 pub fn give_way(
     conn: &Connection,
     account: i64,
@@ -316,17 +318,74 @@ pub fn give_way(
     closing_day: &str,
 ) -> rusqlite::Result<usize> {
     let made: Vec<i64> = conn
-        .prepare("SELECT id FROM bookings WHERE account_id = ?1 AND made_by IS NOT NULL AND day > ?2 AND day <= ?3")?
+        .prepare(&format!(
+            "SELECT id FROM bookings WHERE account_id = ?1 AND {} AND day > ?2 AND day <= ?3",
+            by_rule("")
+        ))?
         .query_map(params![account, opening_day, closing_day], |row| row.get(0))?
         .collect::<rusqlite::Result<_>>()?;
     for id in &made {
+        // The undone pair keeps the other booking: as `in_booking` it is dropped, as `out_booking`
+        // the other half takes its place.
         conn.execute(
-            "DELETE FROM booking_pairs WHERE out_booking = ?1 OR in_booking = ?1",
+            "UPDATE booking_pairs SET out_booking = coalesce(in_booking, out_booking), in_booking = NULL
+             WHERE out_booking = ?1 AND undone_at IS NOT NULL AND in_booking IS NOT NULL",
             [id],
         )?;
-        conn.execute("DELETE FROM bookings WHERE id = ?1", [id])?;
+        conn.execute(
+            "UPDATE booking_pairs SET in_booking = NULL WHERE in_booking = ?1 AND undone_at IS NOT NULL",
+            [id],
+        )?;
+        drop_made_half(conn, *id)?;
     }
     Ok(made.len())
+}
+
+/// The condition on a booking (`b.` or none) for a half the app made by a rule, not one of the
+/// owner's "Umbuchung nach …" (#68), which is the owner's and goes only with the owner's decision.
+fn by_rule(of: &str) -> String {
+    format!(
+        "{of}made_by LIKE 'move.%' AND {of}made_by <> '{}'",
+        crate::hand::MOVE_RULE
+    )
+}
+
+/// Removes a half the app made with what still points at it: its pairs, the links and tax
+/// assignments of it, and the owner's corrections lose it. A foreign key never refuses it (#125).
+fn drop_made_half(conn: &Connection, half: i64) -> rusqlite::Result<()> {
+    for sql in [
+        "DELETE FROM booking_pairs WHERE out_booking = ?1 OR in_booking = ?1",
+        "DELETE FROM links WHERE booking_id = ?1",
+        "DELETE FROM tax_assignments WHERE booking_id = ?1",
+        "UPDATE corrections SET booking_id = NULL WHERE booking_id = ?1",
+        "UPDATE bookings SET replaced_by = NULL WHERE replaced_by = ?1 AND id <> ?1",
+        "DELETE FROM bookings WHERE id = ?1",
+    ] {
+        conn.execute(sql, [half])?;
+    }
+    Ok(())
+}
+
+/// The pairs of these bookings go, and with each the other half where the app made it by a rule:
+/// a half without its pair would count as income or spending (#125). The bookings are given as a
+/// subquery of their ids with `?1`.
+pub(crate) fn detach_pairs(conn: &Connection, of: &str, key: i64) -> rusqlite::Result<()> {
+    let halves: Vec<i64> = conn
+        .prepare(&format!(
+            "SELECT b.id FROM booking_pairs p JOIN bookings b ON b.id IN (p.out_booking, p.in_booking)
+             WHERE (p.out_booking IN {of} OR p.in_booking IN {of}) AND b.id NOT IN {of} AND {}",
+            by_rule("b.")
+        ))?
+        .query_map([key], |row| row.get(0))?
+        .collect::<rusqlite::Result<_>>()?;
+    conn.execute(
+        &format!("DELETE FROM booking_pairs WHERE out_booking IN {of} OR in_booking IN {of}"),
+        [key],
+    )?;
+    for half in halves {
+        drop_made_half(conn, half)?;
+    }
+    Ok(())
 }
 
 /// Whether a booking is half of a move, so it counts as neither income nor spending.
