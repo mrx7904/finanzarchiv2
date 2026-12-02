@@ -461,7 +461,7 @@ pub fn payers(conn: &Connection) -> rusqlite::Result<HashMap<i64, Paid>> {
                 .parse::<Timestamp>()
                 .ok()
                 // The owner's day (#140), not the day of UTC.
-                .map(|at| at.to_zoned(jiff::tz::TimeZone::system()).date())
+                .map(|at| at.to_zoned_datetime(jiff::tz::TimeZone::system()).date())
                 .or_else(|| day(&decided_at));
             (
                 document,

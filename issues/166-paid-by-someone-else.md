@@ -21,13 +21,13 @@ The owner on 2026-12-02: some of the open invoices were paid by another person, 
 
 ## Done when
 
-- [ ] Tests with invented invoices, persons and transfers, failing on the code before: an invoice with one transfer of its whole gross, one with three transfers that make about half, one with no transfer at all, a transfer split over two invoices; each is paid by the person with the right share, and "Rückgängig" gives the open state back.
-- [ ] A test of the evaluations: a linked transfer counts in the category of the invoice's party, the share of the other person counts nowhere.
-- [ ] A test of the question of 5: asked with the right transfers first, never linked by itself.
-- [ ] The migration keeps every document, link and booking (test on a database of the schema before).
-- [ ] `knowledge/decision-payments.md` has a section "Paid by someone else (#166)", FA-97 says it.
+- [x] Tests with invented invoices, persons and transfers, failing on the code before: an invoice with one transfer of its whole gross, one with three transfers that make about half, one with no transfer at all, a transfer split over two invoices; each is paid by the person with the right share, and "Rückgängig" gives the open state back.
+- [x] A test of the evaluations: a linked transfer counts in the category of the invoice's party, the share of the other person counts nowhere.
+- [x] A test of the question of 5: asked with the right transfers first, never linked by itself.
+- [x] The migration keeps every document, link and booking (test on a database of the schema before).
+- [x] `knowledge/decision-payments.md` has a section "Paid by someone else (#166)", FA-97 says it.
 - [ ] The owner marks the case of 2026-12-02 in the installed app and it leaves the open invoices.
-- [ ] The check passes.
+- [x] The check passes (2026-12-02, counts in the commit). The new tests pass; on the code before they do not compile, as the payer did not exist.
 
 ## Out of scope
 

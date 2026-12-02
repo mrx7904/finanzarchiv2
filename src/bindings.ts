@@ -52,6 +52,12 @@ export const commands = {
 	 *  the archive. The documents that waited as its duplicate are checked again.
 	 */
 	deleteDuplicate: (document: number, options?: InvokeOptions) => typedError<null, CommandError>(__TAURI_INVOKE("delete_duplicate", { document }, options)),
+	/**  The persons and their transfers for "Von jemand anderem bezahlt …" of an invoice. */
+	paidByOffer: (document: number, options?: InvokeOptions) => typedError<PaidByOffer_Serialize, CommandError>(__TAURI_INVOKE("paid_by_offer", { document }, options)),
+	/**  The owner's decision: this person paid the invoice, and the ticked transfers gave money back for it. */
+	markPaidBy: (document: number, party: number, bookings: number[], options?: InvokeOptions) => typedError<null, CommandError>(__TAURI_INVOKE("mark_paid_by", { document, party, bookings }, options)),
+	/**  "Rückgängig" of "bezahlt von …": the invoice is open again, its transfers are free. */
+	undoPaidBy: (document: number, options?: InvokeOptions) => typedError<null, CommandError>(__TAURI_INVOKE("undo_paid_by", { document }, options)),
 	/**  The templates of the names with their placeholders. */
 	nameTemplates: (options?: InvokeOptions) => typedError<NameTemplates, CommandError>(__TAURI_INVOKE("name_templates", undefined, options)),
 	/**
@@ -1200,11 +1206,15 @@ export type DocumentDetail = DocumentDetail_Serialize | DocumentDetail_Deseriali
 export type DocumentDetail_Deserialize = {
 	values: DocumentValue_Deserialize[],
 	paidBy: PaidBy[],
+	/**  The person who paid the invoice for the owner (#166). */
+	payer?: Payer | null,
 };
 
 export type DocumentDetail_Serialize = {
 	values: DocumentValue_Serialize[],
 	paidBy: PaidBy[],
+	/**  The person who paid the invoice for the owner (#166). */
+	payer: Payer | null,
 };
 
 export type DocumentRow = DocumentRow_Serialize | DocumentRow_Deserialize;
@@ -1243,6 +1253,10 @@ export type DocumentRow_Deserialize = {
 	payment?: string | null,
 	/**  The day paid, or the day due, ISO. */
 	paymentDay?: string | null,
+	/**  The person who paid the invoice for the owner (#166), with `payment` "paid". */
+	paidBy?: string | null,
+	/**  What the owner transferred to that person for it, "250,00 €". */
+	ownShare?: string | null,
 };
 
 export type DocumentRow_Serialize = {
@@ -1279,6 +1293,10 @@ export type DocumentRow_Serialize = {
 	payment: string | null,
 	/**  The day paid, or the day due, ISO. */
 	paymentDay: string | null,
+	/**  The person who paid the invoice for the owner (#166), with `payment` "paid". */
+	paidBy: string | null,
+	/**  What the owner transferred to that person for it, "250,00 €". */
+	ownShare: string | null,
 };
 
 /**  A read value: its name, the value as the window shows it, and where it stands. */
@@ -1958,6 +1976,46 @@ export type PaidBy = {
 	incoming: boolean,
 };
 
+/**  What the dialog shows for an invoice. */
+export type PaidByOffer = PaidByOffer_Serialize | PaidByOffer_Deserialize;
+
+/**  What the dialog shows for an invoice. */
+export type PaidByOffer_Deserialize = {
+	/**  The gross of the invoice, "1.000,00 €". */
+	gross: string,
+	persons: PaidByPerson[],
+	/**  The person chosen first: the only one with transfers in the window. */
+	suggested?: number | null,
+};
+
+/**  What the dialog shows for an invoice. */
+export type PaidByOffer_Serialize = {
+	/**  The gross of the invoice, "1.000,00 €". */
+	gross: string,
+	persons: PaidByPerson[],
+	/**  The person chosen first: the only one with transfers in the window. */
+	suggested: number | null,
+};
+
+/**  A private person the owner transferred money to, with the transfers in the window of the invoice. */
+export type PaidByPerson = {
+	party: number,
+	name: string,
+	transfers: PaidByTransfer[],
+};
+
+/**  A transfer of the owner to a person, a row to tick. */
+export type PaidByTransfer = {
+	booking: number,
+	/**  ISO day. */
+	day: string,
+	/**  What of the transfer no other invoice took, "250,00 €". */
+	amount: string,
+	purpose: string,
+	/**  Whether the archive ticks it first. */
+	ticked: boolean,
+};
+
 /**  The moves between two own accounts in a year. */
 export type PairRow = PairRow_Serialize | PairRow_Deserialize;
 
@@ -2061,6 +2119,16 @@ export type PastRow = {
 	months: number[][],
 	/**  Per row of `grid`, and what no row holds last. */
 	categories: number[],
+};
+
+/**  Who paid an invoice for the owner: the decision with its "Warum?", undone by `undo_paid_by`. */
+export type Payer = {
+	party: number,
+	name: string,
+	/**  The owner's share, "250,00 €". */
+	share: string,
+	/**  "Warum?": who decided it and when. */
+	why: string,
 };
 
 /**  What a period brought, and the period before for comparison. */

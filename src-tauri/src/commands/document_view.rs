@@ -256,7 +256,7 @@ pub fn detail(conn: &rusqlite::Connection, document: i64) -> Result<DocumentDeta
                 .parse::<jiff::Timestamp>()
                 .ok()
                 .map(|at| {
-                    at.to_zoned(jiff::tz::TimeZone::system())
+                    at.to_zoned_datetime(jiff::tz::TimeZone::system())
                         .date()
                         .strftime("%d.%m.%Y")
                         .to_string()
