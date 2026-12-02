@@ -92,6 +92,10 @@ pub struct StartDaysRow {
     pub booked: Vec<BookedDayRow>,
     pub expected: Vec<ExpectedDayRow>,
     pub next_salary: Option<String>,
+    /// What goes out until the next salary and the lowest balance until then, reckoned by the core (#133).
+    pub out_until_salary: Option<String>,
+    pub lowest_until_salary: Option<String>,
+    pub lowest_day: Option<String>,
 }
 
 pub fn start_days_row(
@@ -183,6 +187,18 @@ pub fn start_days_row(
             })
             .collect::<Result<_, CommandError>>()?,
         next_salary: shown.next_salary.map(|day| day.to_string()),
+        out_until_salary: shown
+            .until_salary
+            .as_ref()
+            .map(|until| Cents::new(until.out).to_string()),
+        lowest_until_salary: shown
+            .until_salary
+            .as_ref()
+            .map(|until| Cents::new(until.lowest).to_string()),
+        lowest_day: shown
+            .until_salary
+            .as_ref()
+            .map(|until| until.lowest_day.to_string()),
     })
 }
 

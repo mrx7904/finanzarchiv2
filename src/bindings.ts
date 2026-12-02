@@ -2362,6 +2362,10 @@ export type StartDaysRow_Deserialize = {
 	booked: BookedDayRow_Deserialize[],
 	expected: ExpectedDayRow[],
 	nextSalary?: string | null,
+	/**  What goes out until the next salary and the lowest balance until then, reckoned by the core (#133). */
+	outUntilSalary?: string | null,
+	lowestUntilSalary?: string | null,
+	lowestDay?: string | null,
 };
 
 /**  The days around today of Start (#89). */
@@ -2373,6 +2377,10 @@ export type StartDaysRow_Serialize = {
 	booked: BookedDayRow_Serialize[],
 	expected: ExpectedDayRow[],
 	nextSalary: string | null,
+	/**  What goes out until the next salary and the lowest balance until then, reckoned by the core (#133). */
+	outUntilSalary: string | null,
+	lowestUntilSalary: string | null,
+	lowestDay: string | null,
 };
 
 /**  A statement in place of a sender: its account, its period and its balance against what its bookings sum. */

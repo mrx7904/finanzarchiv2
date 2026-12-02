@@ -2,7 +2,7 @@ import { useEffect, useLayoutEffect, useState } from "react";
 import { type CameInRow, type StartDaysRow, commands } from "../bindings";
 import { useIntakeChanged } from "../intake/useIntakeChanged";
 import type { BookingJump } from "../navigation";
-import { Button, Icon, LoadingRows, atLeast, cn, euros, useViewStep } from "../ui";
+import { Button, Icon, LoadingRows, atLeast, cn, useViewStep } from "../ui";
 import { foldDay, moreDocuments, reach } from "./line";
 import { type Step, type StepTarget, nextSteps, startSentence } from "./steps";
 import { Timeline, daysBetween, timelineLeast } from "./Timeline";
@@ -88,6 +88,7 @@ export function Start({ onTarget, onOpenDocument, onBooking, onBookings, onRecur
   useEffect(() => {
     void load();
   }, []);
+  const [version, setVersion] = useState(0);
   useEffect(() => {
     if (lineWidth <= 0) return;
     let current = true;
@@ -101,18 +102,20 @@ export function Start({ onTarget, onOpenDocument, onBooking, onBookings, onRecur
     return () => {
       current = false;
     };
-  }, [back, ahead, lineWidth > 0]);
-  useIntakeChanged(() => void load());
+  }, [back, ahead, lineWidth > 0, version]);
+  // A statement read meanwhile changes the line and the balance too (#133).
+  useIntakeChanged(() => {
+    void load();
+    setVersion((before) => before + 1);
+  });
 
   // The figures of today from M on: the balance, what goes out until the next salary, the lowest balance until then,
   // what was filed in the last seven days and the state of the intake. Each leads to its view.
-  const untilSalary = days && days.nextSalary ? days.expected.filter((day) => day.day <= (days.nextSalary ?? "")) : [];
-  const outgoing = untilSalary.flatMap((day) => day.payments).filter((payment) => !payment.incoming);
-  const lowest = untilSalary.reduce<{ day: string; cents: number } | null>((low, day) => (low === null || day.expectedBalance < low.cents ? { day: day.day, cents: day.expectedBalance } : low), null);
+  // Both reckoned by the core up to the next salary (#133): taken from the line, they stopped where the line ended.
   const figures = [
     { label: "Kontostand heute", value: days?.balanceText ?? "–", open: () => onTarget({ view: "accounts", account: null }) },
-    { label: "Geht raus bis zum Gehalt", value: days?.nextSalary ? euros(-outgoing.reduce((sum, payment) => sum + payment.cents, 0)) : "–", note: "erwartet", open: onRecurring },
-    { label: "Tiefster Stand bis dahin", value: lowest ? euros(lowest.cents) : "–", note: "erwartet", open: onRecurring },
+    { label: "Geht raus bis zum Gehalt", value: days?.outUntilSalary ?? "–", note: "erwartet", open: onRecurring },
+    { label: "Tiefster Stand bis dahin", value: days?.lowestUntilSalary ?? "–", note: "erwartet", open: onRecurring },
     { label: "Abgelegt in 7 Tagen", value: filed === null ? "–" : String(filed), open: () => onTarget({ view: "documents", state: "bestätigt" }) },
     { label: "Eingang", value: intake === null ? "–" : intake.paused ? "angehalten" : intake.open === 0 ? "nichts offen" : `${intake.open} offen`, open: () => onTarget({ view: "review" }) },
   ];

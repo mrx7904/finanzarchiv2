@@ -13,11 +13,11 @@ Found in the bug hunt of the night to 2026-12-02, which the owner asked for ("Ge
 
 ## Done when
 
-- [ ] Both figures are reckoned by the core up to the next salary, whatever the width.
-- [ ] Payments are expected from the day after the last known day; without an opening there is no expected balance.
-- [ ] Start reloads its days on an intake event.
-- [ ] Tests in `days`.
+- [x] Both figures are reckoned by the core up to the next salary, whatever the width.
+- [x] Payments are expected from the day after the last known day; without an opening there is no expected balance.
+- [x] Start reloads its days on an intake event.
+- [x] Tests in `days`.
 
 ## Evidence
 
-Open.
+Built, 2026-12-02. `days::tests::the_figures_until_the_salary_reach_it_and_start_where_the_statements_end` (statements to 31.10., today 5.12., a line of two days ahead: the rents and subscriptions of November and December count). The reload on an intake event was checked by typecheck and lint. Counts of the check in the commit.

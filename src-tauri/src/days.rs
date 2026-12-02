@@ -86,6 +86,17 @@ pub struct StartDays {
     pub expected: Vec<ExpectedDay>,
     /// The day the next salary is expected: the first payment ahead of the largest recurring income.
     pub next_salary: Option<Date>,
+    /// Until the next salary, whatever the width of the line (#133): what the recurring payments take
+    /// out, and the lowest balance they leave with its day. Reckoned from the day after the last known
+    /// day, so a payment due since the last statement is not lost; none without a balance.
+    pub until_salary: Option<UntilSalary>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct UntilSalary {
+    pub out: i64,
+    pub lowest: i64,
+    pub lowest_day: Date,
 }
 
 fn day_after(day: Date, days: i64) -> Date {
@@ -307,6 +318,33 @@ pub fn days(conn: &Connection, today: Date, back: u32, ahead: u32) -> rusqlite::
             .into_keys()
             .next()
     });
+    let until_salary = match (balance, next_salary) {
+        (Some(balance), Some(salary)) => {
+            let known = recurring::known_until(conn, today)?;
+            let from = day_after(known, 1);
+            let due = expected_payments(&runs, from, day_after(salary, -1));
+            let mut running = balance;
+            let mut out = 0;
+            let mut lowest = (balance, today);
+            for (day, payments) in &due {
+                for payment in payments {
+                    running += payment.cents;
+                    if !payment.incoming {
+                        out += payment.cents;
+                    }
+                }
+                if running < lowest.0 {
+                    lowest = (running, *day);
+                }
+            }
+            Some(UntilSalary {
+                out: -out,
+                lowest: lowest.0,
+                lowest_day: lowest.1,
+            })
+        }
+        _ => None,
+    };
     Ok(StartDays {
         today,
         balance,
@@ -314,6 +352,7 @@ pub fn days(conn: &Connection, today: Date, back: u32, ahead: u32) -> rusqlite::
         booked,
         expected,
         next_salary,
+        until_salary,
     })
 }
 

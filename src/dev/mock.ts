@@ -389,7 +389,7 @@ const answers: Record<string, (args: Args) => unknown> = {
       expected += payments.reduce((sum, payment) => sum + payment.cents, 0);
       return { day, payments, expectedBalance: expected };
     });
-    return { today: iso(0), balance, balanceText: euro(balance), groups: ["Miete und Wohnen", "Lebensmittel", "Auto und Tanken", "Versicherungen", "Freizeit"].map((name, at) => ({ id: at + 1, name, rest: false })).concat([{ id: null as unknown as number, name: "Übrige", rest: true }]), booked, expected: expectedDays, nextSalary: "2026-11-28" };
+    return { today: iso(0), balance, balanceText: euro(balance), groups: ["Miete und Wohnen", "Lebensmittel", "Auto und Tanken", "Versicherungen", "Freizeit"].map((name, at) => ({ id: at + 1, name, rest: false })).concat([{ id: null as unknown as number, name: "Übrige", rest: true }]), booked, expected: expectedDays, nextSalary: "2026-11-28", outUntilSalary: "1.240,00 €", lowestUntilSalary: "312,40 €", lowestDay: "2026-11-27" };
   },
   // #91: four accounts, one of which differs, one misses a quarter and one is kept without statements.
   account_months: (args) => {
