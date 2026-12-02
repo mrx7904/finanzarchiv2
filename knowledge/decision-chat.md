@@ -36,3 +36,11 @@
 - **The "Aufstellung"** (`commands/breakdown.rs`) is made by the core from what a lookup over bookings ("Kategorie", "Partner", "Buchungen") asked, each time it is opened, never by the model and never stored as numbers: its title, period, count, sum, the mean per month, the highest and lowest month, each month with count, share and amount, and the bookings. It counts as "Auswertungen" does, a refund lowering its category, and a test proves its sum equals the category of "Auswertungen" and its months and bookings to the cent. Its day and sum when first made are kept, so it says when the archive changed since. It opens the same bookings in "Umsätze" and saves them as a table (#69).
 - **Left out on the session's decision** (the owner left the night's decisions to it): "Gut" and "Schlecht" under an answer, since nothing would read them and nothing leaves this machine; "＋" in the field, since asking about one document is no lookup the chat has.
 
+
+## The chat checks every amount and shows its own chat (#134, 2026-12-02)
+
+Found in the bug hunt of the night:
+- The check of amounts caught only "1.234,56 €": "rund 1.200 €", "1.234,56 EUR", "€ 1.234,56" and "12,50" passed unchecked. Every amount-like number of an answer, with cents or with a sign of the currency on either side, is now held against what the lookups returned; a year or a count is no amount.
+- A chat held to a year asked lookups without a year in the running year and refused them as outside its range. A missing year is now the chat's year, and the tools without a year are never outside it.
+- The "Aufstellung" of a lookup "buchungen" took other bookings than the answer: another year, the whole query as one text, sums with moves. Both now come from one search (`chat::booking_hits`): every word in party or purpose, in every year when none was asked (`Asked.year` is then none), and the answer's sum leaves moves out as the "Aufstellung" does.
+- Switching chats while an answer was pending wrote the old chat's talk under the new one; the pending question and its answer stay in their own chat. Choosing or deleting a chat closes what stood beside it, and each "Aufstellung" is a window of its own, so none keeps the rows of the one before.

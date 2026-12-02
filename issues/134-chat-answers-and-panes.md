@@ -15,12 +15,12 @@ Found in the bug hunt of the night to 2026-12-02, which the owner asked for ("Ge
 
 ## Done when
 
-- [ ] Every amount-like number of an answer that no lookup returned is caught.
-- [ ] A missing year in a chat held to a year is that year.
-- [ ] The "Aufstellung" lists exactly the bookings the lookup returned.
-- [ ] An answer is written only into its own chat; choosing or deleting a chat closes what stood beside it.
-- [ ] Tests.
+- [x] Every amount-like number of an answer that no lookup returned is caught.
+- [x] A missing year in a chat held to a year is that year.
+- [x] The "Aufstellung" lists exactly the bookings the lookup returned.
+- [x] An answer is written only into its own chat; choosing or deleting a chat closes what stood beside it.
+- [x] Tests.
 
 ## Evidence
 
-Open.
+Built, 2026-12-02. `chat::tests::every_way_of_writing_an_amount_is_checked`; the existing tests of the chat and the breakdown pass with the shared search. The year of a chat held to a year and the window (switching chats, closing the windows beside) were checked by typecheck and lint only. Counts of the check in the commit.

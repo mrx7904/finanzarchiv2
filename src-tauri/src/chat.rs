@@ -107,16 +107,33 @@ fn normal(amount: &str) -> String {
         .replace([' ', '\u{a0}'], "")
 }
 
+/// Every way an answer writes an amount (#134): with cents, with "€", "EUR" or "Euro" after it, or
+/// "€" before it. Before, only "1.234,56 €" was caught and "rund 1.200 €" passed unchecked.
 static AMOUNT: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| {
-    regex::Regex::new(r"\d{1,3}(?:\.\d{3})*,\d{2}\s?€")
-        .unwrap_or_else(|_| unreachable!("a fixed pattern"))
+    regex::Regex::new(
+        r"€\s?\d{1,3}(?:\.\d{3})*(?:,\d{2})?|\d{1,3}(?:\.\d{3})*(?:,\d{2})?\s?(?:€|EUR\b|Euro\b)|\d{1,3}(?:\.\d{3})*,\d{2}",
+    )
+    .unwrap_or_else(|_| unreachable!("a fixed pattern"))
 });
+
+/// An amount of an answer as the lookups write theirs ("1.234,56€"), whatever way it was written.
+fn canonical(found: &str) -> String {
+    let digits: String = found
+        .chars()
+        .filter(|c| c.is_ascii_digit() || *c == '.' || *c == ',')
+        .collect();
+    let digits = digits.trim_matches(['.', ',']);
+    match digits.split_once(',') {
+        Some((whole, cents)) => format!("{whole},{cents}€"),
+        None => format!("{digits},00€"),
+    }
+}
 
 /// The amounts an answer names that no lookup returned.
 pub fn unchecked(answer: &str, amounts: &BTreeSet<String>) -> Vec<String> {
     AMOUNT
         .find_iter(answer)
-        .map(|found| normal(found.as_str()))
+        .map(|found| canonical(found.as_str()))
         .filter(|amount| !amounts.contains(amount))
         .collect()
 }
@@ -153,6 +170,54 @@ pub fn words(query: Option<&str>) -> Vec<String> {
 pub fn contains_all(text: &str, words: &[String]) -> bool {
     let text = text.to_lowercase();
     words.iter().all(|word| text.contains(word.as_str()))
+}
+
+/// A booking a search of the chat found.
+pub struct Hit {
+    pub id: i64,
+    pub day: String,
+    pub cents: i64,
+    pub party: String,
+    pub moved: bool,
+}
+
+/// The bookings a search "buchungen" finds: every word of the query in party or purpose, in a year,
+/// a month of it, or every year. One function for the answer and its "Aufstellung" (#134).
+pub fn booking_hits(
+    conn: &Connection,
+    query: Option<&str>,
+    year: Option<i32>,
+    month: Option<i8>,
+) -> rusqlite::Result<Vec<Hit>> {
+    let wanted = words(query);
+    if wanted.is_empty() {
+        return Ok(Vec::new());
+    }
+    let prefix = match (year, month.filter(|month| (1..=12).contains(month))) {
+        (Some(year), Some(month)) => format!("{year:04}-{month:02}"),
+        (Some(year), None) => format!("{year:04}"),
+        (None, _) => String::new(),
+    };
+    let rows: Vec<(i64, String, i64, String, String, bool)> = conn
+        .prepare(
+            "SELECT b.id, b.day, b.amount_cents, coalesce(p.name, b.other_side, ''), b.purpose,
+                EXISTS (SELECT 1 FROM booking_pairs m WHERE (m.out_booking = b.id OR m.in_booking = b.id) AND m.undone_at IS NULL)
+             FROM bookings b LEFT JOIN parties p ON p.id = b.party_id
+             WHERE b.replaced_by IS NULL AND b.day LIKE ?1 || '%' ORDER BY b.day DESC, b.id DESC",
+        )?
+        .query_map([prefix], |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?, row.get(3)?, row.get(4)?, row.get(5)?)))?
+        .collect::<rusqlite::Result<_>>()?;
+    Ok(rows
+        .into_iter()
+        .filter(|(_, _, _, party, purpose, _)| contains_all(&format!("{party} {purpose}"), &wanted))
+        .map(|(id, day, cents, party, _, moved)| Hit {
+            id,
+            day,
+            cents,
+            party,
+            moved,
+        })
+        .collect())
 }
 
 /// Runs one lookup on the read-only connection.
@@ -241,38 +306,22 @@ pub fn lookup(conn: &Connection, step: &Step, today: Date) -> rusqlite::Result<F
             }
         }
         "buchungen" => {
-            let wanted = words(step.query.as_deref());
-            let prefix = match step.month.filter(|month| (1..=12).contains(month)) {
-                Some(month) => format!("{year:04}-{month:02}"),
-                None => step
-                    .year
-                    .map(|year| format!("{year:04}"))
-                    .unwrap_or_default(),
-            };
-            let rows: Vec<(i64, String, i64, String, String)> = conn
-                .prepare(
-                    "SELECT b.id, b.day, b.amount_cents, coalesce(p.name, b.other_side, ''), b.purpose FROM bookings b
-                     LEFT JOIN parties p ON p.id = b.party_id
-                     WHERE b.replaced_by IS NULL AND b.day LIKE ?1 || '%' ORDER BY b.day DESC, b.id DESC",
-                )?
-                .query_map([prefix], |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?, row.get(3)?, row.get(4)?)))?
-                .collect::<rusqlite::Result<_>>()?;
-            let hits: Vec<_> = rows
-                .into_iter()
-                .filter(|(_, _, _, party, purpose)| {
-                    !wanted.is_empty() && contains_all(&format!("{party} {purpose}"), &wanted)
-                })
-                .collect();
+            let hits = booking_hits(conn, step.query.as_deref(), step.year, step.month)?;
             found.empty = hits.is_empty();
-            let sum: i64 = hits.iter().map(|(_, _, cents, _, _)| cents).sum();
+            // Moves between own accounts are no money in or out (#134), as in the "Aufstellung".
+            let sum: i64 = hits
+                .iter()
+                .filter(|hit| !hit.moved)
+                .map(|hit| hit.cents)
+                .sum();
             if !hits.is_empty() {
                 let total = found.money(sum);
                 found.line(format!("{} Buchungen, zusammen {total}", hits.len()));
             }
-            for (id, day, cents, party, _) in hits.iter().take(10) {
-                let amount = found.money(*cents);
-                found.line(format!("{day} {party}: {amount}"));
-                found.sources.push(Source::Booking(*id));
+            for hit in hits.iter().take(10) {
+                let amount = found.money(hit.cents);
+                found.line(format!("{} {}: {amount}", hit.day, hit.party));
+                found.sources.push(Source::Booking(hit.id));
             }
         }
         "dokumente" => {
@@ -494,7 +543,8 @@ pub struct StepRun {
 pub struct Asked {
     pub tool: String,
     pub query: String,
-    pub year: i32,
+    /// None for bookings searched in every year (#134).
+    pub year: Option<i32>,
     pub month: Option<i8>,
     /// When the "Aufstellung" was first made and the sum it had then, so a changed archive is told.
     #[serde(default)]
@@ -672,9 +722,19 @@ pub fn answer_watched(
         let answer_only = lookups.len() >= MAX_LOOKUPS;
         let step = ask_step(model, &system, &prompt, answer_only)?;
         if step.action == "lookup" && !answer_only {
+            // A chat held to a year asks in that year when the model names none (#134); a tool without a
+            // year is never outside it.
+            let mut step = step;
+            if step.year.is_none() {
+                step.year = range;
+            }
             let year = step.year.unwrap_or_else(|| i32::from(today.year()));
             let started = std::time::Instant::now();
-            let outside = range.is_some_and(|range| range != year);
+            let yearless = matches!(
+                step.tool.as_deref(),
+                Some("regelmaessig" | "kontostand" | "dokumente" | "offene_rechnungen")
+            );
+            let outside = !yearless && range.is_some_and(|range| range != year);
             let found = if outside {
                 // A lookup outside the range of the field is refused before it runs.
                 Found {
@@ -721,7 +781,12 @@ pub fn answer_watched(
                 asked.push(Asked {
                     tool: tool.clone(),
                     query: step.query.clone().unwrap_or_default(),
-                    year,
+                    // The bookings were searched in every year when none was named.
+                    year: if tool == "buchungen" {
+                        step.year
+                    } else {
+                        Some(year)
+                    },
                     month: step.month,
                     made_at: String::new(),
                     sum_then: None,

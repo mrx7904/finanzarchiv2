@@ -49,7 +49,7 @@ fn an_aufstellung_sums_its_months_to_the_cent_and_its_bookings_to_their_month() 
     let asked = Asked {
         tool: "kategorie".into(),
         query: "Lebensmittel".into(),
-        year: 2026,
+        year: Some(2026),
         month: None,
         made_at: "2026-11-03T10:00:00Z".into(),
         sum_then: None,
