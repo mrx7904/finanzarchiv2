@@ -76,6 +76,13 @@ pub fn set_opening(
     Ok(())
 }
 
+/// Which bookings of account `?1` its opening on day `?2` does not hold already: those after its day,
+/// those of the earliest statement a bank dated with the day of the statement before, and on an
+/// account without statements those of its day too, as the owner opens it at the start of that day
+/// (#127): a booking by hand on the day the owner made the account counts.
+pub(crate) const AFTER_OPENING: &str = "(day > ?2 OR statement_id IN (SELECT id FROM statements WHERE account_id = ?1 AND opening_day = ?2)
+     OR (day = ?2 AND (SELECT by_hand FROM accounts WHERE id = ?1) = 1))";
+
 /// The balance at the end of a day: the opening plus the bookings after its day up to this one,
 /// those another booking replaced left out. `None` before the opening or without one.
 pub fn balance_on(conn: &Connection, account: i64, day: Date) -> rusqlite::Result<Option<Cents>> {
@@ -89,8 +96,7 @@ pub fn balance_on(conn: &Connection, account: i64, day: Date) -> rusqlite::Resul
     // with the statement before): its old balance does not hold it, so it counts.
     let amounts: Vec<i64> = conn
         .prepare(
-            "SELECT amount_cents FROM bookings WHERE account_id = ?1 AND replaced_by IS NULL AND day <= ?3
-             AND (day > ?2 OR statement_id IN (SELECT id FROM statements WHERE account_id = ?1 AND opening_day = ?2))",
+            &format!("SELECT amount_cents FROM bookings WHERE account_id = ?1 AND replaced_by IS NULL AND day <= ?3 AND {AFTER_OPENING}"),
         )?
         .query_map(params![account, opening.day.to_string(), day.to_string()], |row| row.get(0))?
         .collect::<rusqlite::Result<_>>()?;

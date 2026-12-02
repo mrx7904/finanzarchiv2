@@ -45,14 +45,13 @@ pub fn of_account(conn: &Connection, account: i64) -> rusqlite::Result<Vec<Day>>
     let Some(opening) = accounts::opening(conn, account)? else {
         return Ok(Vec::new());
     };
-    // The bookings `balance_on` counts: after the opening's day, and those of the earliest statement
-    // a bank dated with the day of the statement before.
+    // The bookings `balance_on` counts (`accounts::AFTER_OPENING`).
     let bookings: Vec<(Date, i64)> = conn
-        .prepare(
-            "SELECT day, amount_cents FROM bookings WHERE account_id = ?1 AND replaced_by IS NULL
-             AND (day > ?2 OR statement_id IN (SELECT id FROM statements WHERE account_id = ?1 AND opening_day = ?2))
+        .prepare(&format!(
+            "SELECT day, amount_cents FROM bookings WHERE account_id = ?1 AND replaced_by IS NULL AND {}
              ORDER BY day, id",
-        )?
+            accounts::AFTER_OPENING
+        ))?
         .query_map(params![account, opening.day.to_string()], |row| {
             Ok((row.get::<_, String>(0)?, row.get::<_, i64>(1)?))
         })?

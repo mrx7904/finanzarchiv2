@@ -129,13 +129,20 @@ export function RemoveAccount({ open, account, onClose, onRemoved }: { open: boo
   );
 }
 
-/** "Startsaldo …": the balance an account started with, where its statements give none. */
-export function OpeningBalance({ open, account, onClose, onSaved }: { open: boolean; account: { id: number; name: string }; onClose: () => void; onSaved: () => void }) {
+/** "Startsaldo …": the balance an account started with, where its statements give none. It opens with the value the
+ *  owner saved (#127), so looking at it and saving changes nothing. An account without statements starts at the start of
+ *  its day, one with statements at its end. */
+export function OpeningBalance({ open, account, start, byHand, onClose, onSaved }: { open: boolean; account: { id: number; name: string }; start: { day: string; cents: number } | null; byHand: boolean; onClose: () => void; onSaved: () => void }) {
   const [amount, setAmount] = useState("0");
   const [day, setDay] = useState(today());
   const [error, setError] = useState<string | undefined>();
   useEffect(() => {
-    if (open) setError(undefined);
+    if (!open) return;
+    setAmount(start ? `${start.cents < 0 ? "-" : ""}${centsText(start.cents)}` : "0");
+    setDay(start?.day ?? today());
+    setError(undefined);
+    // Only when it opens: a reload of the list beside it must not put back what the owner typed.
+    // oxlint-disable-next-line react-hooks/exhaustive-deps
   }, [open]);
   const save = async () => {
     const cents = typedCents(amount);
@@ -164,14 +171,20 @@ export function OpeningBalance({ open, account, onClose, onSaved }: { open: bool
         </>
       }
     >
-      <div className="flex flex-col gap-3">
+      <form
+        className="flex flex-col gap-3"
+        onSubmit={(event) => {
+          event.preventDefault();
+          void save();
+        }}
+      >
         <div className="grid grid-cols-2 gap-3">
           <TextField label="Betrag" inputMode="decimal" suffix="€" value={amount} onChange={setAmount} />
-          <TextField label="am Ende des Tages" type="date" value={day} onChange={setDay} />
+          <TextField label={byHand ? "am Beginn des Tages" : "am Ende des Tages"} type="date" value={day} onChange={setDay} />
         </div>
         {error && <p className="text-small text-danger">{error}</p>}
-        <p className="text-small text-fg-muted">Ein Wert von dir. Der Stand gegen die Bank rechnet ab diesem Tag.</p>
-      </div>
+        <p className="text-small text-fg-muted">{byHand ? "Ein Wert von dir. Buchungen ab diesem Tag zählen dazu." : "Ein Wert von dir. Der Stand gegen die Bank rechnet ab diesem Tag."}</p>
+      </form>
     </Dialog>
   );
 }

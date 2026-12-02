@@ -12,10 +12,10 @@ Found in the bug hunt of the night to 2026-12-02, which the owner asked for ("Ge
 
 ## Done when
 
-- [ ] The opening the owner typed is the balance at the start of its day: bookings on that day count for such an account.
-- [ ] "Startsaldo …" opens with the saved value and day, and Enter saves.
-- [ ] Tests in `hand::tests` and `accounts`.
+- [x] The opening the owner typed is the balance at the start of its day: bookings on that day count for such an account.
+- [x] "Startsaldo …" opens with the saved value and day, and Enter saves.
+- [x] Tests in `hand::tests` and `accounts`.
 
 ## Evidence
 
-Open.
+Built, 2026-12-02. `hand::tests::a_booking_by_hand_on_the_opening_day_counts_and_one_before_it_is_refused` (the balance on the opening day, the last day of `balances::of_account`, the refusal with the day). The dialog was checked by typecheck and lint only. Counts of the check in the commit.

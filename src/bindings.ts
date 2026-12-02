@@ -383,6 +383,9 @@ export type AccountRow_Deserialize = {
 	byHand: boolean,
 	/**  Whether the owner may set its opening balance: its statements give none, or the owner set it (#68). */
 	openingFree: boolean,
+	/**  The opening the owner set, for "Startsaldo …" to start from (#127): ISO day and whole cents. */
+	openingDay?: string | null,
+	openingCents?: number | null,
 };
 
 /**  An account as "Konten" shows it. */
@@ -403,6 +406,9 @@ export type AccountRow_Serialize = {
 	byHand: boolean,
 	/**  Whether the owner may set its opening balance: its statements give none, or the owner set it (#68). */
 	openingFree: boolean,
+	/**  The opening the owner set, for "Startsaldo …" to start from (#127): ISO day and whole cents. */
+	openingDay: string | null,
+	openingCents: number | null,
 };
 
 /**  What "Ordner hinzufügen …" did: the folders, or the question before a folder of more than 1,000 files (#78). */
