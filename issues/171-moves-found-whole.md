@@ -35,7 +35,7 @@ The owner on 2026-12-02 about the chart "Ausgaben je Monat, nach Kategorie": the
 
 - [x] Tests with invented accounts and bookings for 1 to 6, each failing on the code before: a chain of three accounts with the middle statement read last; two halves 2 days apart; a tie with a stranger of the same amount; a booking from the owner's full name and one from a relative of the same family name (only the first is a move); a PayPal payout.
 - [ ] On a copy of the owner's archive after the build: the income and spending per month before and after for the months that changed, counts and sums only, in `decision-evaluations.md`.
-- [ ] The check passes.
+- [x] The check passes (2026-12-02, with #170: 777 files, 0 errors; cargo test 563 passed, 5 ignored, plus 3; vitest 354).
 
 ## Built (2026-12-02, unverified: tests and check not run yet)
 
