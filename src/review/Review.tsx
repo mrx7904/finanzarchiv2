@@ -1,3 +1,4 @@
+import { useIntakeChanged } from "../intake/useIntakeChanged";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { isKey } from "../keys";
 import { newest } from "../answers";
@@ -76,11 +77,14 @@ export function Review({ at, onAt, onAnswered, focusing = false, onFocus }: Revi
       return all;
     }
     const result = await commands.reviewQuestions(key);
+    // An answer a newer request overtook is thrown away, its failure too (#139).
+    if (!isNewest()) return result.status === "ok" ? result.data : [];
     if (result.status !== "ok") {
       setLoadFailure(result.error.message);
       return [];
     }
-    if (isNewest()) setQuestions(result.data);
+    setLoadFailure(null);
+    setQuestions(result.data);
     return result.data;
   }, []);
   const [filed, setFiled] = useState<number | null>(null);
@@ -102,8 +106,15 @@ export function Review({ at, onAt, onAnswered, focusing = false, onFocus }: Revi
   }, [loadGroups]);
   useEffect(() => {
     setIndex(0);
+    // Another reason starts empty (#139): the questions of the one before stood under its title until it loaded.
+    setQuestions([]);
     if (at.group) void loadQuestions(at.group.key);
   }, [at.group, loadQuestions]);
+  // New waiting documents come in while Prüfen is open (#139).
+  useIntakeChanged(() => {
+    void loadGroups();
+    if (at.group && !at.question) void loadQuestions(at.group.key);
+  });
   useEffect(() => {
     setDenied(false);
     setTyped("");
@@ -143,6 +154,8 @@ export function Review({ at, onAt, onAnswered, focusing = false, onFocus }: Revi
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
       if (event.target instanceof HTMLInputElement) return;
+      // A key with ⌘, Strg or Alt belongs to the window, such as ⌘K of the quick search (#139).
+      if (event.metaKey || event.ctrlKey || event.altKey) return;
       // An open dialog has the keys, Prüfen does not (#59).
       if (document.querySelector("dialog[open]")) return;
       const list = at.group ? questions : groups;
@@ -337,7 +350,7 @@ export function Review({ at, onAt, onAnswered, focusing = false, onFocus }: Revi
         <Failure text={loadFailure} />
         {loadFailure && groups.length === 0 ? null : groups.length === 0 ? (
           <div className="flex flex-1 items-center justify-center py-16">
-            <EmptyState icon="check" title="Nichts zu prüfen" hint={filed !== null ? `${filed.toLocaleString("de-DE")} Dokumente sind abgelegt.` : ""} />
+            <EmptyState icon="check" title="Nichts zu prüfen" hint={filed !== null ? (filed === 1 ? "1 Dokument ist abgelegt." : `${filed.toLocaleString("de-DE")} Dokumente sind abgelegt.`) : ""} />
           </div>
         ) : (
           <>

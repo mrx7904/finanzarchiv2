@@ -304,6 +304,7 @@ export function App() {
             onOpenBooking={openBooking}
             onQuestion={(at) => dispatch({ type: "jump", to: { view: "review", place: at } })}
             onOrders={() => dispatch({ type: "set", spot: { view: "documents", place: { ...documents, orders: true } } })}
+            onWaitingChanged={countWaiting}
           />
         ) : nav.view === "chat" ? (
           <Chat onOpenDocument={openDocument} onOpenBooking={openBooking} onBookings={(filter) => dispatch({ type: "jump", to: { view: "accounts", place: { bookingsOf: null, text: "", filter } } })} />
