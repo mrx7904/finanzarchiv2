@@ -3,7 +3,7 @@
 //! `Mail-Eingang` beside the archive until the intake took them.
 
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
@@ -228,6 +228,9 @@ pub struct Reader {
     model: Option<Arc<dyn LocalModel>>,
     secrets: Box<dyn Secrets>,
     busy: AtomicBool,
+    /// How long the round of a mailbox waited for the archive, in microseconds, how often it asked for it and how
+    /// often the wait was over `archive::SLOW_LOCK` (#161).
+    waited: [AtomicU64; 3],
 }
 
 impl Reader {
@@ -243,11 +246,22 @@ impl Reader {
             model,
             secrets,
             busy: AtomicBool::new(false),
+            waited: Default::default(),
         })
     }
 
     fn with<T>(&self, run: impl FnOnce(&Connection, &Path) -> rusqlite::Result<T>) -> Option<T> {
+        let asked = std::time::Instant::now();
         let guard = crate::archive::lock(&self.archive);
+        let waited = asked.elapsed();
+        self.waited[0].fetch_add(
+            u64::try_from(waited.as_micros()).unwrap_or(u64::MAX),
+            Ordering::Relaxed,
+        );
+        self.waited[1].fetch_add(1, Ordering::Relaxed);
+        if waited > crate::archive::SLOW_LOCK {
+            self.waited[2].fetch_add(1, Ordering::Relaxed);
+        }
         let Opened::Ready(ready) = &*guard else {
             return None;
         };
@@ -256,6 +270,20 @@ impl Reader {
             .parent()
             .map_or_else(|| PathBuf::from(STAGING), |dir| dir.join(STAGING));
         run(ready.connection(), &staging).ok()
+    }
+
+    /// One line of the log on how long the round of a mailbox waited for the archive (#161). The count starts anew, also
+    /// without a line, before a mailbox is read.
+    fn log_waits(&self, write: bool) {
+        let [micros, asked, slow] = [0, 1, 2].map(|at| self.waited[at].swap(0, Ordering::Relaxed));
+        if !write {
+            return;
+        }
+        crate::log::timing_of(
+            "mail.lock",
+            Duration::from_micros(micros),
+            &[("asked", asked), ("slow", slow)],
+        );
     }
 
     /// Reads every mailbox once. Returns `false` when a round was running already.
@@ -278,7 +306,9 @@ impl Reader {
             .build()
         {
             for mailbox in mailboxes {
+                self.log_waits(false);
                 let outcome = runtime.block_on(self.read_one(mailbox.id, &mailbox.address));
+                self.log_waits(true);
                 let through = matches!(outcome, Ok(Read::Through));
                 let problem = outcome.err().map(|error| error.to_string());
                 let _ = self.with(|conn, _| {

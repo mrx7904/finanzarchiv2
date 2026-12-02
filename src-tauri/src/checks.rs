@@ -656,16 +656,21 @@ fn duplicate_of(
     kind: Kind,
     key: &[String],
 ) -> rusqlite::Result<Option<i64>> {
+    let since = std::time::Instant::now();
     let others: Vec<i64> = conn
         .prepare("SELECT id FROM documents WHERE id <> ?1 AND kind = ?2 ORDER BY id")?
         .query_map(params![document, kind.code()], |row| row.get(0))?
         .collect::<rusqlite::Result<_>>()?;
+    let compared = u64::try_from(others.len()).unwrap_or(u64::MAX);
+    let mut same = None;
     for other in others {
         if identity(kind, &chosen(&values(conn, other)?)).as_deref() == Some(key) {
-            return Ok(Some(other));
+            same = Some(other);
+            break;
         }
     }
-    Ok(None)
+    crate::log::timing_of("check.duplicate", since.elapsed(), &[("others", compared)]);
+    Ok(same)
 }
 
 /// Every check of a document, and whether it is filed.
@@ -943,9 +948,13 @@ pub fn decide(conn: &Connection, document: i64, now: Timestamp) -> rusqlite::Res
     if verdict.filed() {
         crate::naming::name_document(conn, document)?;
         // A filed document's sender is a party, as the other side of a booking is (#25).
+        let since = std::time::Instant::now();
         crate::parties::assign(conn, now)?;
+        crate::log::timing("check.parties", since.elapsed());
         // A filed document looks for the booking that paid it (#24).
+        let since = std::time::Instant::now();
         crate::links::find(conn, now)?;
+        crate::log::timing("check.links", since.elapsed());
     }
     Ok(verdict)
 }
