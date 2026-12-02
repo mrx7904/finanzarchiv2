@@ -778,3 +778,243 @@ fn net_tax_and_rate_the_code_read_on_their_lines_prove_its_gross() {
         "a tax alone proves no gross"
     );
 }
+
+/// What makes a document no double and gives it its date: a sender and a number, as code read them.
+fn named(conn: &Connection, document: i64, number: &str) {
+    value(
+        conn,
+        document,
+        "code:17",
+        "sender",
+        "Beispiel Versand",
+        "Beispiel Versand",
+        true,
+    );
+    value(
+        conn,
+        document,
+        "code:17",
+        "invoice_number",
+        number,
+        number,
+        true,
+    );
+}
+
+#[test]
+fn a_gross_only_the_model_or_the_image_read_is_sure_at_a_total_word_of_the_text() {
+    // #170 Required 4, invented: no code read the gross, but the text prints it in a line of the gross.
+    let dir = tempfile::tempdir().unwrap();
+    let archive = ready(dir.path());
+    let conn = archive.connection();
+    let by_model = |number: u8, texts: &[&str]| {
+        let id = document(conn, number, Kind::Receipt);
+        lines(conn, id, texts);
+        value(conn, id, "model:beispiel", "gross", "12,50", "1250", true);
+        named(conn, id, &format!("B-{number}"));
+        id
+    };
+    let at_a_total = by_model(1, &["Beispiel Versand", "Zahlbetrag 12,50 €"]);
+    let verdict = judge(conn, at_a_total).unwrap();
+    assert_eq!(
+        failed(&verdict),
+        Vec::<&str>::new(),
+        "{:?}",
+        verdict.outcomes
+    );
+    assert!(verdict.outcomes.iter().any(|outcome| {
+        outcome.check == AGREE
+            && outcome.detail
+                == "Den Bruttobetrag hat nur das Modell gelesen, ein zweiter Leser fehlt. Er steht im Text in einer Zeile des Bruttobetrags."
+    }));
+    // The line of an item, the line of the net and a text without the amount prove nothing.
+    for (number, texts) in [
+        (2, ["Beispiel Versand", "1 Artikel 12,50 €"]),
+        (3, ["Beispiel Versand", "Summe netto 12,50 €"]),
+        (4, ["Beispiel Versand", "Zahlbetrag 21,50 €"]),
+    ] {
+        let id = by_model(number, &texts);
+        assert_eq!(failed(&judge(conn, id).unwrap()), [AGREE], "{texts:?}");
+    }
+    // Two readings that differ still hold the document, whatever the text prints.
+    let differing = by_model(5, &["Beispiel Versand", "Zahlbetrag 12,50 €"]);
+    value(
+        conn,
+        differing,
+        "image:beispiel",
+        "gross",
+        "12,80",
+        "1280",
+        false,
+    );
+    assert!(failed(&judge(conn, differing).unwrap()).contains(&AGREE));
+
+    // Only the page image read it, and the text layer set its letters and figures apart.
+    let by_image = |number: u8, texts: &[&str]| {
+        let id = document(conn, number, Kind::Invoice);
+        lines(conn, id, texts);
+        value(
+            conn,
+            id,
+            "image:beispiel",
+            "gross",
+            "278,50",
+            "27850",
+            false,
+        );
+        named(conn, id, &format!("B-{number}"));
+        id
+    };
+    let split = by_image(
+        6,
+        &[
+            "Beispiel Lampe  1  278 50  € 1 9  %  278 50  €",
+            "S u m m e  i n kl .  USt  278 50  €",
+        ],
+    );
+    let verdict = judge(conn, split).unwrap();
+    assert_eq!(
+        failed(&verdict),
+        Vec::<&str>::new(),
+        "{:?}",
+        verdict.outcomes
+    );
+    // The figures inside a larger number, and the line of the net, are not it.
+    for (number, text) in [
+        (7, "S u m m e  i n kl .  USt  1 278 50  €"),
+        (8, "S u m m e  oh n e  USt  278 50  €"),
+        (9, "Beispiel Lampe  1  278 50  €"),
+    ] {
+        let id = by_image(number, &[text]);
+        let failing = failed(&judge(conn, id).unwrap());
+        assert!(
+            failing.contains(&SOURCE) && failing.contains(&AGREE),
+            "{text}: {failing:?}"
+        );
+    }
+}
+
+#[test]
+fn a_sure_gross_is_not_held_for_a_net_or_a_tax_that_is_missing() {
+    // #170 Required 4, invented: a voucher whose table prints a net and a tax of zero.
+    let dir = tempfile::tempdir().unwrap();
+    let archive = ready(dir.path());
+    let conn = archive.connection();
+    let sure = |number: u8, gross: (&str, &str)| {
+        let id = document(conn, number, Kind::Invoice);
+        for reader in ["code:17", "model:beispiel"] {
+            value(conn, id, reader, "gross", gross.0, gross.1, true);
+        }
+        named(conn, id, &format!("R-{number}"));
+        id
+    };
+    let voucher = sure(1, ("45,00", "4500"));
+    value(conn, voucher, "code:17", "net", "0,00", "0", true);
+    value(conn, voucher, "code:17", "vat", "0,00", "0", true);
+    value(conn, voucher, "code:17", "vat_rate", "0 %", "0", true);
+    let verdict = judge(conn, voucher).unwrap();
+    assert_eq!(
+        failed(&verdict),
+        Vec::<&str>::new(),
+        "{:?}",
+        verdict.outcomes
+    );
+    assert!(verdict.outcomes.iter().any(|outcome| {
+        outcome.check == SUM
+            && outcome.detail == "Netto oder Steuer fehlt, es zählt der sichere Bruttobetrag."
+    }));
+    // A net without its tax.
+    let net_only = sure(2, ("119,00", "11900"));
+    value(conn, net_only, "code:17", "net", "100,00", "10000", true);
+    assert!(judge(conn, net_only).unwrap().filed());
+
+    // A tax that is there and does not fit still holds the document, and so does a sum that does not add up.
+    let wrong_tax = sure(3, ("50,00", "5000"));
+    value(conn, wrong_tax, "code:17", "vat", "40,00", "4000", true);
+    assert_eq!(failed(&judge(conn, wrong_tax).unwrap()), [SUM]);
+    let wrong_sum = sure(4, ("119,00", "11900"));
+    value(conn, wrong_sum, "code:17", "net", "100,00", "10000", true);
+    value(conn, wrong_sum, "code:17", "vat", "20,00", "2000", true);
+    assert_eq!(failed(&judge(conn, wrong_sum).unwrap()), [SUM]);
+    // A gross that is not sure is helped by nothing: the net alone leaves the sum open.
+    let unsure = document(conn, 5, Kind::Invoice);
+    value(
+        conn,
+        unsure,
+        "model:beispiel",
+        "gross",
+        "119,00",
+        "11900",
+        true,
+    );
+    value(conn, unsure, "code:17", "net", "100,00", "10000", true);
+    named(conn, unsure, "R-5");
+    let failing = failed(&judge(conn, unsure).unwrap());
+    assert!(
+        failing.contains(&AGREE) && failing.contains(&SUM),
+        "{failing:?}"
+    );
+}
+
+#[test]
+fn a_mail_that_prints_no_amount_is_filed_without_a_gross() {
+    // #170 Required 4, invented: a mail that tells of an invoice in a portal, taken for an invoice by the model.
+    let dir = tempfile::tempdir().unwrap();
+    let archive = ready(dir.path());
+    let conn = archive.connection();
+    let mail = |number: u8, last: &str, file_type: &str| {
+        let id = document(conn, number, Kind::Invoice);
+        conn.execute(
+            "UPDATE documents SET file_type = ?2 WHERE id = ?1",
+            params![id, file_type],
+        )
+        .unwrap();
+        lines(
+            conn,
+            id,
+            &[
+                "Von: Beispiel Praxis <service@example.com>",
+                "Datum: 09.02.2026 08:30",
+                "Betreff: Ihre Rechnung 4711",
+                "Ihre Rechnung liegt im Portal für Sie bereit.",
+                last,
+            ],
+        );
+        id
+    };
+    let told = mail(1, "Freundliche Grüße", "mail");
+    let verdict = decide(conn, told, testing::t0()).unwrap();
+    assert_eq!(
+        failed(&verdict),
+        Vec::<&str>::new(),
+        "{:?}",
+        verdict.outcomes
+    );
+    assert_eq!(verdict.rule, Some(RULE_CHECKED));
+    assert!(verdict.outcomes.iter().any(|outcome| {
+        outcome.check == PRESENT
+            && outcome.detail == "Die Mail nennt keinen Betrag, abgelegt ohne Bruttobetrag."
+    }));
+    assert!(
+        verdict
+            .outcomes
+            .iter()
+            .any(|outcome| outcome.check == DUPLICATE
+                && outcome.detail == "Ohne Betrag zählt kein Geld doppelt.")
+    );
+    // A mail that names money no reader could read still waits: an amount, a sign, a currency.
+    for (number, last) in [
+        (2, "Zu zahlen sind 49,90"),
+        (3, "Bitte überweisen Sie 50 €"),
+        (4, "Price / Preis 450 Kč"),
+    ] {
+        let failing = failed(&judge(conn, mail(number, last, "mail")).unwrap());
+        assert!(
+            failing.contains(&PRESENT) && failing.contains(&DUPLICATE),
+            "{last}: {failing:?}"
+        );
+    }
+    // So does a PDF: its amount may stand in a picture.
+    let failing = failed(&judge(conn, mail(5, "Freundliche Grüße", "pdf")).unwrap());
+    assert!(failing.contains(&PRESENT), "{failing:?}");
+}

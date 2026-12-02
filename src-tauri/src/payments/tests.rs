@@ -448,3 +448,30 @@ fn a_receipt_of_another_gross_is_asked_about_and_once_paired_shares_one_booking(
     assert!(pair_questions(conn).unwrap().is_empty());
     assert_eq!(pair_of(conn, other).unwrap(), None);
 }
+
+#[test]
+fn an_authorisation_of_another_gross_is_not_asked_about_an_invoice() {
+    // #170 Required 3, invented: 20 € authorised at the pump, 19,61 € on the invoice of the same days.
+    let dir = tempfile::tempdir().unwrap();
+    let ready = ready(dir.path());
+    let conn = ready.connection();
+    let values = |gross: &'static str| {
+        [
+            ("sender", "Beispiel Tankstelle"),
+            ("gross", gross),
+            ("invoice_date", "2026-11-21"),
+        ]
+    };
+    document(conn, 1, "invoice", "filed", &values("1961"));
+    let receipt = document(conn, 2, "receipt", "filed", &values("2000"));
+    assert_eq!(pair_questions(conn).unwrap().len(), 1, "a receipt is asked");
+    conn.execute(
+        "INSERT INTO field_values (document_id, field, printed, value, reader, page, top, read_at) VALUES (?1, ?2, '1', '1', 'code:6', 1, 700.0, 'x')",
+        params![receipt, crate::readers::paypal::AUTHORISED],
+    )
+    .unwrap();
+    assert!(
+        pair_questions(conn).unwrap().is_empty(),
+        "what was authorised is not what was paid"
+    );
+}

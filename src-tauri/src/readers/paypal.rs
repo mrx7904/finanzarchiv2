@@ -304,6 +304,29 @@ pub fn read_payment(lines: &[Line]) -> Option<Payment> {
 /// The field that marks a document as a payment over PayPal.
 pub const VIA: &str = "paid_via";
 
+/// The field that marks a PayPal mail that only authorises an amount (#170): the seller charges later, and often
+/// less than was authorised.
+pub const AUTHORISED: &str = "authorised";
+
+/// PayPal's sentence and subject of an authorisation: "Sie haben 10,00 € EUR an … autorisiert", "Betreff: Sie
+/// haben eine Zahlung autorisiert". "Wenn Sie diese Zahlung nicht autorisiert haben" at the foot of a mail is none.
+static AUTHORISES: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(r"(?i)^(?:betreff:\s*)?(?:sie haben|du hast)\s.*\bautorisiert\.?$")
+        .unwrap_or_else(|_| unreachable!("a fixed pattern"))
+});
+
+/// The line by which a PayPal mail says it only authorises an amount (#170): its sentence or subject, or the
+/// label "Autorisierter Betrag". A till's "Autorisierung erfolgt" is a payment and no mail of PayPal.
+pub fn authorises(lines: &[Line]) -> Option<&Line> {
+    if !from_paypal(lines) {
+        return None;
+    }
+    lines.iter().find(|line| {
+        let text = line.text.trim();
+        AUTHORISES.is_match(text) || starts_with_label(text, "autorisierter betrag")
+    })
+}
+
 /// The reader of PayPal's mails. It stands in for the reader of invoices on such a mail.
 pub struct PayPalCode;
 
@@ -342,6 +365,15 @@ impl Reader for PayPalCode {
             _ => None,
         });
         values.extend(super::means::from_balance(&input.lines, paid));
+        // Only authorised (#170): the rules link it where a booking fits and never ask about it.
+        if let Some(line) = authorises(&input.lines) {
+            values.push(Value::on(
+                AUTHORISED,
+                line.text.trim(),
+                Normalized::Text("1".into()),
+                line,
+            ));
+        }
         values
     }
 }
@@ -415,6 +447,49 @@ mod tests {
         assert_eq!(stored(&from_bank, crate::readers::means::PAID_FROM), None);
         let partly = read("PayPal-Guthaben 3,00 € EUR");
         assert_eq!(stored(&partly, crate::readers::means::PAID_FROM), None);
+    }
+
+    #[test]
+    fn a_mail_that_only_authorises_an_amount_is_marked_and_a_payment_is_not() {
+        // #170, invented: PayPal's sentence, its subject and its label of an authorisation.
+        let read = |extra: &[&str]| {
+            let mut text = mail("service@paypal.de");
+            text.extend(lines(extra));
+            PayPalCode.read(&Input {
+                kind: Kind::Receipt,
+                lines: text,
+                e_invoice: None,
+                known: Vec::new(),
+                own: Vec::new(),
+            })
+        };
+        for line in [
+            "Sie haben 10,00 € EUR an Beispiel Tankstelle autorisiert",
+            "Betreff: Sie haben eine Zahlung autorisiert",
+            "Autorisierter Betrag: €10,00 EUR",
+        ] {
+            assert_eq!(
+                stored(&read(&[line]), AUTHORISED).as_deref(),
+                Some("1"),
+                "{line}"
+            );
+        }
+        // A payment, the foot of every mail, and a till's slip that is no mail of PayPal.
+        assert_eq!(stored(&read(&[]), AUTHORISED), None);
+        assert_eq!(
+            stored(
+                &read(&["Wenn Sie diese Zahlung nicht autorisiert haben, melden Sie sich."]),
+                AUTHORISED
+            ),
+            None
+        );
+        assert!(
+            authorises(&lines(&[
+                "Von: Muster Markt <kasse@example.com>",
+                "*** Autorisierung erfolgt ***"
+            ]))
+            .is_none()
+        );
     }
 
     #[test]
