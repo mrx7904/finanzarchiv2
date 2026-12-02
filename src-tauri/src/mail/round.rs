@@ -6,6 +6,7 @@
 
 use std::collections::HashMap;
 use std::fmt::Debug;
+use std::time::Instant;
 
 use futures_util::TryStreamExt;
 use mail_parser::{MessageParser, MessagePart};
@@ -97,6 +98,52 @@ pub struct Counts {
     pub asked: u32,
     /// Orders of Amazon the mails told (#32).
     pub orders: u32,
+    /// Heads read, of known mails too (#161).
+    pub heads: u32,
+    /// Mails fetched whole (#161).
+    pub fetched: u32,
+}
+
+fn number(count: usize) -> u64 {
+    u64::try_from(count).unwrap_or(u64::MAX)
+}
+
+/// The sum of a round (#161): one line of the log when the round ends, however it ends. A round cut by its time
+/// limit is dropped where it stands, so the line is written at the drop.
+struct Sum {
+    started: Instant,
+    counts: Counts,
+    /// Mails the search found that the round did not pass yet.
+    ahead: u32,
+}
+
+impl Sum {
+    fn passed(&mut self) {
+        self.ahead = self.ahead.saturating_sub(1);
+    }
+
+    fn whole_fetched(&mut self, since: Instant, bytes: usize) {
+        self.counts.fetched += 1;
+        crate::log::timing_of("mail.fetch", since.elapsed(), &[("bytes", number(bytes))]);
+    }
+}
+
+impl Drop for Sum {
+    fn drop(&mut self) {
+        crate::log::timing_of(
+            "mail.round",
+            self.started.elapsed(),
+            &[
+                ("heads", u64::from(self.counts.heads)),
+                ("fetches", u64::from(self.counts.fetched)),
+                ("model", u64::from(self.counts.asked)),
+                ("looked", u64::from(self.counts.looked)),
+                ("taken", u64::from(self.counts.taken)),
+                ("left_out", u64::from(self.counts.left_out)),
+                ("waiting", u64::from(self.ahead)),
+            ],
+        );
+    }
 }
 
 /// "26.11.2026" of an RFC 3339 time, "2026-11-26T10:15:00+01:00".
@@ -394,7 +441,14 @@ pub fn judge(
     let names: Vec<String> = pdfs.iter().map(|(name, _)| name.clone()).collect();
     let model = model?;
     *asked += 1;
-    let kind = ask_kind(model, head, &names, &text)?;
+    let since = Instant::now();
+    let kind = ask_kind(model, head, &names, &text);
+    crate::log::timing_of(
+        "mail.ask_kind",
+        since.elapsed(),
+        &[("answered", u64::from(kind.is_some()))],
+    );
+    let kind = kind?;
     if !money(kind) {
         return Some(Looked {
             orders,
@@ -456,6 +510,11 @@ pub async fn read<S>(
 where
     S: AsyncRead + AsyncWrite + Unpin + Debug + Send,
 {
+    let mut round = Sum {
+        started: Instant::now(),
+        counts: Counts::default(),
+        ahead: 0,
+    };
     let mut client = async_imap::Client::new(ReadOnly::new(stream));
     match client.read_response().await {
         Ok(Some(_greeting)) => {}
@@ -501,10 +560,16 @@ where
         .filter(|uid| *uid > last)
         .collect();
     uids.sort_unstable();
+    round.ahead = u32::try_from(uids.len()).unwrap_or(u32::MAX);
+    crate::log::timing_of(
+        "mail.open",
+        round.started.elapsed(),
+        &[("found", number(uids.len()))],
+    );
 
-    let mut counts = Counts::default();
     'round: for batch in uids.chunks(BATCH) {
         let set: Vec<String> = batch.iter().map(u32::to_string).collect();
+        let since = Instant::now();
         let fetched: Vec<_> = session
             .uid_fetch(set.join(","), "(UID RFC822.SIZE BODY.PEEK[HEADER])")
             .await
@@ -512,6 +577,12 @@ where
             .try_collect()
             .await
             .map_err(classify)?;
+        crate::log::timing_of(
+            "mail.heads",
+            since.elapsed(),
+            &[("mails", number(fetched.len()))],
+        );
+        round.counts.heads += u32::try_from(fetched.len()).unwrap_or(0);
         let heads: HashMap<u32, (u32, Head)> = fetched
             .iter()
             .filter_map(|fetch| {
@@ -525,12 +596,14 @@ where
             let Some((size, head)) = heads.get(uid) else {
                 // Gone since the search: nothing to look at.
                 last = *uid;
+                round.passed();
                 continue;
             };
             let amazon = crate::orders::from_amazon(&head.from);
             if ledger.known(&head.hash) {
                 // A mail of Amazon looked at before #32 is read once more for its orders.
                 if amazon && *size <= LARGEST && !ledger.orders_read(&head.hash) {
+                    let since = Instant::now();
                     let whole: Vec<_> = session
                         .uid_fetch(uid.to_string(), "(UID BODY.PEEK[])")
                         .await
@@ -538,6 +611,13 @@ where
                         .try_collect()
                         .await
                         .map_err(classify)?;
+                    round.whole_fetched(
+                        since,
+                        whole
+                            .first()
+                            .and_then(|fetch| fetch.body())
+                            .map_or(0, <[u8]>::len),
+                    );
                     let orders = whole
                         .first()
                         .and_then(|fetch| fetch.body())
@@ -558,16 +638,18 @@ where
                             crate::orders::read(&texts)
                         })
                         .unwrap_or_default();
-                    counts.orders += u32::try_from(orders.len()).unwrap_or(0);
+                    round.counts.orders += u32::try_from(orders.len()).unwrap_or(0);
                     ledger.note_orders(&head.hash, &orders);
                 }
                 last = *uid;
+                round.passed();
                 continue;
             }
             let paypal = head.from.to_lowercase().contains("paypal");
             let verdict = if *size > LARGEST {
                 Some(looked(head, "Zu groß zum Lesen, nicht übernommen."))
             } else if head.attached || names_invoice(head) || amazon || paypal {
+                let since = Instant::now();
                 let whole: Vec<_> = session
                     .uid_fetch(uid.to_string(), "(UID BODY.PEEK[])")
                     .await
@@ -575,10 +657,17 @@ where
                     .try_collect()
                     .await
                     .map_err(classify)?;
-                match whole.first().and_then(|fetch| fetch.body()) {
-                    Some(raw) => judge(model, head, raw, &mut counts.asked, &|code| {
-                        ledger.paid_before(code)
-                    }),
+                let raw = whole.first().and_then(|fetch| fetch.body());
+                round.whole_fetched(since, raw.map_or(0, <[u8]>::len));
+                match raw {
+                    Some(raw) => {
+                        let since = Instant::now();
+                        let verdict = judge(model, head, raw, &mut round.counts.asked, &|code| {
+                            ledger.paid_before(code)
+                        });
+                        crate::log::timing("mail.judge", since.elapsed());
+                        verdict
+                    }
                     None => Some(looked(head, "Die Mail ließ sich nicht lesen.")),
                 }
             } else {
@@ -589,19 +678,23 @@ where
             };
             let Some(verdict) = verdict else {
                 // The model did not answer: this mail and every later one wait for the next round.
-                counts.waiting = u32::try_from(uids.iter().filter(|later| **later >= *uid).count())
-                    .unwrap_or(u32::MAX);
+                round.counts.waiting =
+                    u32::try_from(uids.iter().filter(|later| **later >= *uid).count())
+                        .unwrap_or(u32::MAX);
                 break 'round;
             };
+            let since = Instant::now();
             ledger.note(&verdict);
-            counts.looked += 1;
-            counts.orders += u32::try_from(verdict.orders.len()).unwrap_or(0);
+            crate::log::timing("mail.note", since.elapsed());
+            round.counts.looked += 1;
+            round.counts.orders += u32::try_from(verdict.orders.len()).unwrap_or(0);
             if verdict.files.is_empty() {
-                counts.left_out += 1;
+                round.counts.left_out += 1;
             } else {
-                counts.taken += 1;
+                round.counts.taken += 1;
             }
             last = *uid;
+            round.passed();
         }
         ledger.reached(&Place {
             folder: Some(folder.clone()),
@@ -616,7 +709,7 @@ where
             uid_validity: opened.uid_validity,
             last_uid: last,
         },
-        counts,
+        round.counts,
     ))
 }
 

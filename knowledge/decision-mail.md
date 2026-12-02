@@ -71,3 +71,38 @@ Seen in the owner's app: the first round through a year of one mailbox stopped a
 - The place (folder, UIDVALIDITY, last UID) is kept after each batch of 50 heads (`Ledger::reached`), so a round cut off goes on from the last batch it finished. A batch the model left waiting is not kept, the end of the round keeps the place before it as before.
 - A round cut by `ROUND_LIMIT` after its place moved on is no problem: the mailbox says nothing, its "gelesen" stays at the last round that read through. A round whose place did not move in 20 minutes stays "antwortet nicht".
 - "Prüfen" showed a question about a mail kept as its text beside an image of its page, which a mail has not (38 failed loads in the log). A question now says whether its document is such a mail (`ReviewQuestion::mail`) and shows its head and text as Dokumente does.
+
+## The time of a round in the log (#161, 2026-12-02)
+
+**Decided:** 2026-12-02 · applies to `log.rs`, `measured.rs`, `mail/round.rs`, `mail/reader.rs`, `intake/mod.rs`, `ollama.rs`, `checks.rs`, `archive/mod.rs`, `archive/snapshots.rs`, the example `measure`
+
+The owner asked what takes so long when the mails are read and what lands in Prüfen. Nothing logged a duration, so the log got a second kind of line: `<time> timing <step> ms=<n> <name>=<n> …`. The step and the names are `&'static str` of the code and the values are `u64`, so the types keep every value of the archive out, as they do for `log::problem`. The time of a line is the end of its step.
+
+| Step | What it times | Numbers |
+|---|---|---|
+| `mail.open` | login, list of folders, `EXAMINE` and the search | `found`: mails the search gave |
+| `mail.heads` | one command for a batch of heads | `mails` |
+| `mail.fetch` | one mail fetched whole | `bytes` |
+| `mail.judge` | a whole mail parsed, turned into text and judged, `mail.ask_kind` included | |
+| `mail.ask_kind` | the call of the model for the kind of a mail | `answered` 0 or 1 |
+| `mail.note` | keeping a mail: the row, the staged files, the jobs of the intake | |
+| `mail.lock` | per mailbox, how long its round waited for the archive in all | `asked`, `slow`: waits over 200 ms |
+| `mail.round` | the sum of a round of one mailbox, written however it ends, also when it is cut by its 20 minutes or fails | `heads`, `fetches`, `model`, `looked`, `taken`, `left_out`, `waiting` |
+| `intake.store`, `.text`, `.classify`, `.read`, `.model`, `.check`, `.advance` | one stage of one job, also when it stopped | |
+| `model.text`, `model.image` | one call of `/api/chat` | `pages`, `answered`, and what Ollama reports for itself: `load_ms`, `prompt_ms`, `eval_ms` |
+| `check.duplicate` | `duplicate_of` | `others`: documents compared |
+| `check.parties`, `check.links` | `parties::assign`, `links::find` after a document was filed | |
+| `snapshot` | one snapshot of the archive | |
+| `lock.wait`, `lock.hold` | a wait for the archive's lock and a hold of it, only over 200 ms (`archive::SLOW_LOCK`), from every part of the core | |
+
+- `archive::lock` returns `archive::Held`, which stands for the guard of the mutex and writes `lock.hold` when it is dropped. Every part of the core takes the archive through it, so no caller changed.
+- What a call of the model waited is its time less `load_ms`, `prompt_ms` and `eval_ms`: its turn in Ollama, which answers one question at a time, and the way there. A `load_ms` from 1 s on counts as a model loaded anew.
+- A round counts as "beside the intake" when a stage of the intake ended between its start and its end.
+- The log holds 5 MB and one older file. A first round through a year writes a few thousand lines of about 80 bytes, so both files together hold it, and the evaluation reads the older file first.
+
+**How it is evaluated.** After the owner's rounds on the installed build:
+
+- `npm run measure -- --reader timing --log "<folder of the archive>/finanzarchiv.log"` prints per step count, time, mean, longest and share (a step `mail.*` of the time of all rounds, a stage `intake.*` of all stages, a part `check.*` of the stage `intake.check`), the time per mail of the rounds alone and beside the intake, and the waits for the model and the lock. Written to `measurements/private/mail-timing.json`.
+- `npm run measure -- --reader waiting --archive "<copy of finanzarchiv.db>"` counts what waits in Prüfen by its first reason (UNDONE, KIND, BALANCE, PRESENT, SOURCE, AGREE, SUM, DUPLICATE, then LINK for the questions about a payment) and by source. Written to `measurements/private/review-waiting.json`.
+
+**Not measured yet.** The agent ran no mail round, did not log in to Gmail and did not read the owner's archive. The section "Measured on …" with the table of the owner's rounds follows once the build with these lines ran there. The tests of this change were written and not run in the session that wrote them.

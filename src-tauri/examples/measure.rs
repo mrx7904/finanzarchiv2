@@ -17,6 +17,10 @@
 //! the last days, read only, with the app passwords of the keychain, and counts the verdicts.
 //! `--reader commands --archive <copy> [--files <folder of PDFs> --count 200]` times the commands the views call at
 //! start on the reading connection, and with `--files` the longest wait for the lock while that many copies are imported.
+//! `--reader timing --log <finanzarchiv.log>` sums the timing lines of the app's log (#161): per step how often and
+//! how long, the time per mail of the rounds with and without the intake beside them, the waits for the model and the
+//! lock. `--reader waiting --archive <copy>` counts the documents in "Prüfen" by reason and source. Both print their
+//! result, write it to `private/` and need neither PDFium nor the model.
 
 // An example speaks on the console, the app does not (#70).
 #![allow(clippy::print_stdout, clippy::print_stderr)]
@@ -2419,6 +2423,40 @@ fn measure_commands(database: &Path, files: Option<&Path>, count: usize, out: &P
     write(&out.join("private").join("commands.json"), &result);
 }
 
+/// The timing lines of the app's log (#161), summed. The older file the log was moved aside to is read first. Counts
+/// and times only.
+fn measure_timing(log: &Path, out: &Path) {
+    let older = fs::read_to_string(log.with_extension("log.1")).unwrap_or_default();
+    let Ok(newer) = fs::read_to_string(log) else {
+        eprintln!("Das Protokoll ließ sich nicht lesen");
+        std::process::exit(1);
+    };
+    let summary = finanzarchiv2_lib::measured::summarize(older.lines().chain(newer.lines()));
+    let result = finanzarchiv2_lib::measured::to_json(&summary);
+    println!(
+        "{}",
+        serde_json::to_string_pretty(&result).unwrap_or_default()
+    );
+    write(&out.join("private").join("mail-timing.json"), &result);
+}
+
+/// The documents that wait in "Prüfen" in a copy of the archive, by reason and source (#161). Counts only.
+fn measure_waiting(database: &Path, out: &Path) {
+    let counts =
+        rusqlite::Connection::open_with_flags(database, rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY)
+            .and_then(|conn| finanzarchiv2_lib::measured::waiting(&conn));
+    let Ok(counts) = counts else {
+        eprintln!("Die Kopie der Datenbank ließ sich nicht lesen");
+        std::process::exit(1);
+    };
+    let result = finanzarchiv2_lib::measured::waiting_json(&counts);
+    println!(
+        "{}",
+        serde_json::to_string_pretty(&result).unwrap_or_default()
+    );
+    write(&out.join("private").join("review-waiting.json"), &result);
+}
+
 fn write(path: &Path, result: &Value) {
     if let Some(dir) = path.parent() {
         let _ = fs::create_dir_all(dir);
@@ -2439,6 +2477,22 @@ fn main() {
     };
     let corpus = PathBuf::from(value("--corpus").unwrap_or_else(|| "fixtures/synthetic".into()));
     let out = PathBuf::from(value("--out").unwrap_or_else(|| "measurements".into()));
+    if value("--reader").as_deref() == Some("timing") {
+        let Some(log) = value("--log") else {
+            eprintln!("--reader timing braucht --log <finanzarchiv.log>");
+            std::process::exit(1);
+        };
+        measure_timing(Path::new(&log), &out);
+        return;
+    }
+    if value("--reader").as_deref() == Some("waiting") {
+        let Some(database) = value("--archive") else {
+            eprintln!("--reader waiting braucht --archive <Kopie der Datenbank>");
+            std::process::exit(1);
+        };
+        measure_waiting(Path::new(&database), &out);
+        return;
+    }
     let root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("pdfium");
     let Ok(pdfium) = pdf::init(&[pdf::platform_folder(&root)]) else {
         eprintln!("PDFium fehlt, bitte `node scripts/fetch-pdfium.mjs` ausführen");
