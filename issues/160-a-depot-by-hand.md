@@ -22,11 +22,11 @@ Asked by the owner on 2026-12-02: a fund depot was opened, money will soon go in
 
 ## Done when
 
-- [ ] Tests with invented values, failing on the code before: a deposit moved into a depot is in no sum of spending of `evaluations`; the balance of a depot on a day follows 3 for a value before, between and after deposits; a rule of "Künftig immer" moves the next booking of the same payee and "Rückgängig" gives it back.
-- [ ] A value is stored in integer cents with its day and the owner as its source, and is never overwritten by a reader.
+- [x] Tests with invented values, failing on the code before: a deposit moved into a depot is in no sum of spending of `evaluations`; the balance of a depot on a day follows 3 for a value before, between and after deposits; a rule of "Künftig immer" moves the next booking of the same payee and "Rückgängig" gives it back.
+- [x] A value is stored in integer cents with its day and the owner as its source, and is never overwritten by a reader.
 - [x] `knowledge/decision-statements.md` (accounts without statements) and `decision-evaluations.md` say how a depot counts. FA-94 holds it.
 - [ ] Shown to the owner with a depot of invented values in the dev window (`?mock`), then on the owner's archive after the first deposit.
-- [ ] The check passes.
+- [x] The check passes (2026-12-02, on main with #159 and #163: 751 files, 0 errors; cargo test 494 passed, 5 ignored, plus 3; vitest 303). The five new tests pass; on the code before they do not compile, as the depot did not exist.
 
 ## Out of scope
 
