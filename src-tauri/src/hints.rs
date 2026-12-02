@@ -35,9 +35,11 @@ const FEES: &str = "Bankgebühren";
 const ABOVE_SHARE: i64 = 4;
 const ABOVE_CENTS: i64 = 10_000;
 
-/// A word of a letter that cancels.
+/// A word of a letter that cancels (#136): "Kündigung" as a word of its own, its confirmation, or
+/// "gekündigt". Before, any word that began so counted, also "Kündigungsfrist" printed on every invoice.
 static CANCELLED: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| {
-    regex::Regex::new(r"(?i)\bkündigung").unwrap_or_else(|_| unreachable!("a fixed pattern"))
+    regex::Regex::new(r"(?i)\b(?:kündigung|kündigungsbestätigung|gekündigt)\b")
+        .unwrap_or_else(|_| unreachable!("a fixed pattern"))
 });
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
@@ -103,11 +105,31 @@ fn month_name(day: Date) -> &'static str {
     MONTHS[usize::from(day.month().unsigned_abs()) - 1]
 }
 
-/// The category of each party, by the name the rules know it by (#147).
-fn party_categories(conn: &Connection) -> rusqlite::Result<BTreeMap<i64, String>> {
-    conn.prepare("SELECT p.id, coalesce(c.rule_key, c.name) FROM parties p JOIN categories c ON c.id = p.category_id")?
-        .query_map([], |row| Ok((row.get(0)?, row.get(1)?)))?
-        .collect()
+/// The category of each running payment's party, by the name the rules know it by (#147): the one of
+/// its last booking, its own where the owner set one, else its party's (#136).
+fn party_categories(
+    conn: &Connection,
+    running: &[&Recurring],
+) -> rusqlite::Result<BTreeMap<i64, String>> {
+    let mut out = BTreeMap::new();
+    for one in running {
+        let Some(last) = one.bookings.iter().max() else {
+            continue;
+        };
+        let name: Option<String> = conn
+            .query_row(
+                "SELECT coalesce(c.rule_key, c.name) FROM bookings b LEFT JOIN parties p ON p.id = b.party_id
+                 JOIN categories c ON c.id = iif(b.no_category, NULL, coalesce(b.category_id, p.category_id))
+                 WHERE b.id = ?1",
+                [last],
+                |row| row.get(0),
+            )
+            .optional()?;
+        if let Some(name) = name {
+            out.insert(one.party, name);
+        }
+    }
+    Ok(out)
 }
 
 fn rose(running: &[&Recurring], categories: &BTreeMap<i64, String>) -> Vec<Hint> {
@@ -283,7 +305,8 @@ fn above(conn: &Connection, until: Date) -> rusqlite::Result<Vec<Hint>> {
 /// A letter of the party that cancels, with its day: the invoice date read, else the day it came.
 fn cancellations(conn: &Connection, party: i64) -> rusqlite::Result<Vec<(i64, Date)>> {
     let documents: Vec<(i64, String)> = conn
-        .prepare("SELECT id, imported_at FROM documents WHERE party_id = ?1 AND kind NOT IN ('statement', 'payslip')")?
+        // An invoice or a receipt bills, it does not cancel (#136).
+        .prepare("SELECT id, imported_at FROM documents WHERE party_id = ?1 AND kind NOT IN ('statement', 'payslip', 'invoice', 'receipt')")?
         .query_map([party], |row| Ok((row.get(0)?, row.get(1)?)))?
         .collect::<rusqlite::Result<_>>()?;
     let mut found = Vec::new();
@@ -296,13 +319,12 @@ fn cancellations(conn: &Connection, party: i64) -> rusqlite::Result<Vec<(i64, Da
         if !cancels {
             continue;
         }
-        let dated: Option<String> = conn
-            .query_row(
-                "SELECT value FROM field_values WHERE document_id = ?1 AND field = 'invoice_date' ORDER BY id LIMIT 1",
-                [id],
-                |row| row.get(0),
-            )
-            .optional()?;
+        // The date that counts, the owner's above the readers' (#136).
+        let chosen = crate::checks::chosen(&crate::checks::values(conn, id)?);
+        let dated: Option<String> = chosen
+            .get("invoice_date")
+            .or_else(|| chosen.get("date"))
+            .map(|seen| seen.value.clone());
         let day = dated
             .and_then(|day| day.parse::<Date>().ok())
             .or_else(|| imported_at.get(..10).and_then(|day| day.parse().ok()));
@@ -316,7 +338,11 @@ fn cancellations(conn: &Connection, party: i64) -> rusqlite::Result<Vec<(i64, Da
 fn still_runs(conn: &Connection, running: &[&Recurring]) -> rusqlite::Result<Vec<Hint>> {
     let mut hints = Vec::new();
     for one in running.iter().filter(|one| !one.incoming) {
-        for (document, day) in cancellations(conn, one.party)? {
+        // One hint per run, of its earliest cancellation (#136).
+        let first = cancellations(conn, one.party)?
+            .into_iter()
+            .min_by_key(|(_, day)| *day);
+        if let Some((document, day)) = first {
             // A cancellation ends with the period: one more payment is no hint.
             let after: Vec<i64> = days_after(conn, &one.bookings, one.rhythm.months(), day)?;
             if after.is_empty() {
@@ -381,7 +407,7 @@ pub fn found(conn: &Connection, today: Date) -> rusqlite::Result<Vec<Hint>> {
     let until = recurring::known_until(conn, today)?;
     let all = recurring::found(conn, today)?;
     let running: Vec<&Recurring> = all.iter().filter(|one| !one.ended).collect();
-    let categories = party_categories(conn)?;
+    let categories = party_categories(conn, &running)?;
     let mut hints = rose(&running, &categories);
     hints.extend(twice(&running, &categories));
     hints.extend(fees(conn, until)?);

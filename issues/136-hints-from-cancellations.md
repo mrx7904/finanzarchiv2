@@ -13,11 +13,11 @@ Found in the bug hunt of the night to 2026-12-02, which the owner asked for ("Ge
 
 ## Done when
 
-- [ ] Only words that cancel count, invoices and receipts are no cancellation, one hint per run.
-- [ ] The day is `checks::chosen`.
-- [ ] The category is the bookings' own where set.
-- [ ] Tests.
+- [x] Only words that cancel count, invoices and receipts are no cancellation, one hint per run.
+- [x] The day is `checks::chosen`.
+- [x] The category is the bookings' own where set.
+- [x] Tests.
 
 ## Evidence
 
-Open.
+Built, 2026-12-02. `hints::tests::an_invoice_that_names_its_notice_period_is_no_cancellation`; the existing test of a cancellation still finds its hint. Counts of the check in the commit.
