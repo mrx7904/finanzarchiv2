@@ -356,6 +356,115 @@ fn gross_stands_twice(conn: &Connection, document: i64) -> rusqlite::Result<bool
     }))
 }
 
+/// The labels of a gross as a text layer prints them that sets every letter apart (#170), without their spaces.
+const SQUEEZED_GROSS: &[&str] = &[
+    "rechnungsbetrag",
+    "zahlbetrag",
+    "gesamtbetrag",
+    "gesamtsumme",
+    "gesamtpreis",
+    "bruttobetrag",
+    "endbetrag",
+    "zuzahlenderbetrag",
+    "summe",
+    "gesamt",
+    "total",
+];
+
+/// The words that make such a line the line of the net or of a part.
+const SQUEEZED_NET: &[&str] = &["netto", "ohne", "exkl", "excl", "zwischen"];
+
+/// Whether a line whose amounts cannot be read as printed names the gross and prints these figures (#170): a
+/// text layer that sets "S u m m e  i n kl .  USt  278 50  €". The figures must stand alone, so the "278 50" of
+/// "1 278 50" is none.
+fn squeezed_total(text: &str, figures: &str) -> bool {
+    if !crate::readers::parse::amounts(text).is_empty() {
+        return false;
+    }
+    let squeezed: String = text
+        .to_lowercase()
+        .chars()
+        .filter(|c| !c.is_whitespace())
+        .collect();
+    if SQUEEZED_NET.iter().any(|word| squeezed.contains(word))
+        || !SQUEEZED_GROSS.iter().any(|label| squeezed.contains(label))
+    {
+        return false;
+    }
+    let part_of_a_number = |c: char| c.is_ascii_digit() || c == ',' || c == '.';
+    squeezed.match_indices(figures).any(|(at, _)| {
+        !squeezed[..at]
+            .chars()
+            .next_back()
+            .is_some_and(part_of_a_number)
+            && !squeezed[at + figures.len()..]
+                .chars()
+                .next()
+                .is_some_and(part_of_a_number)
+    })
+}
+
+/// Whether the gross stands in the text of the document as an amount at a total word (#170): a line that names
+/// the gross prints it. Then a gross only the model or the page image read needs no second reader, the line is it.
+fn gross_at_a_total(conn: &Connection, document: i64, gross: Cents) -> rusqlite::Result<bool> {
+    // The text as it is read, mended where its PDF split it (#155).
+    let texts = crate::documents::lines_of(conn, document)?;
+    if texts.iter().any(|text| {
+        crate::readers::invoice::names_gross(text)
+            && crate::readers::parse::amounts(text)
+                .iter()
+                .any(|(_, cents)| *cents == gross)
+    }) {
+        return Ok(true);
+    }
+    // Figures set apart are told only for an amount of a euro or more: "000" stands in every "10 00".
+    if gross.value() < 100 {
+        return Ok(false);
+    }
+    let figures = format!("{}{:02}", gross.value() / 100, gross.value() % 100);
+    Ok(texts.iter().any(|text| squeezed_total(text, &figures)))
+}
+
+/// The signs and the words of a currency, by which a line names money without an amount the readers know.
+const CURRENCY_SIGNS: &[char] = &['€', '$', '£'];
+const CURRENCY_WORDS: &[&str] = &[
+    "eur", "euro", "usd", "chf", "gbp", "czk", "kč", "pln", "zł", "sek", "dkk", "nok",
+];
+
+/// Whether the text of a mail prints no amount at all (#170): no amount a reader knows, no sign and no word of a
+/// currency. Such a mail tells of an invoice or of a parcel and is none to wait for a gross. Only the text of a
+/// mail counts, never a PDF: its amount may stand in a picture.
+fn mail_without_amount(conn: &Connection, document: i64) -> rusqlite::Result<bool> {
+    let mail: bool = conn.query_row(
+        "SELECT file_type = 'mail' FROM documents WHERE id = ?1",
+        [document],
+        |row| row.get(0),
+    )?;
+    if !mail {
+        return Ok(false);
+    }
+    let texts = crate::documents::lines_of(conn, document)?;
+    Ok(!texts.is_empty()
+        && !texts.iter().any(|text| {
+            let lower = text.to_lowercase();
+            !crate::readers::parse::amounts(text).is_empty()
+                || lower.contains(CURRENCY_SIGNS)
+                || lower
+                    .split(|c: char| !c.is_alphanumeric())
+                    .any(|word| CURRENCY_WORDS.contains(&word))
+        }))
+}
+
+/// Whether the sum of an invoice can fail only because the net or the tax is missing (#170): a net without a
+/// tax, or a tax of zero without a net. A tax that is there and does not fit is no such case.
+fn sum_only_misses(net: Option<Cents>, vat: Option<Cents>) -> bool {
+    match (net, vat) {
+        (Some(_), None) => true,
+        (None, Some(vat)) => vat == Cents::ZERO,
+        _ => false,
+    }
+}
+
 /// Whether the text of a document names a tax anywhere (#152).
 fn names_a_tax(conn: &Connection, document: i64) -> rusqlite::Result<bool> {
     // The text as it is read, mended where its PDF split it (#155).
@@ -849,7 +958,21 @@ pub fn judge(conn: &Connection, document: i64) -> rusqlite::Result<Verdict> {
                     }
                 ),
             ));
+            // A mail that prints no amount is no invoice or receipt to wait for one (#170): it is filed without a
+            // gross, and no money counts twice by it.
+            let amountless = kind != Kind::Payslip
+                && !values.contains_key("gross")
+                && mail_without_amount(conn, document)?;
             for field in decisive(kind) {
+                if amountless {
+                    outcomes.push(Outcome::of(
+                        PRESENT,
+                        Some(*field),
+                        true,
+                        "Die Mail nennt keinen Betrag, abgelegt ohne Bruttobetrag.".into(),
+                    ));
+                    continue;
+                }
                 outcomes.extend(decisive_checks(field, values.get(*field)));
             }
             // A gross the code read from a line only a gross is named by, and that no model read at
@@ -884,6 +1007,32 @@ pub fn judge(conn: &Connection, document: i64) -> rusqlite::Result<Verdict> {
                     outcome.passed = true;
                     outcome.detail = format!(
                         "{} Er steht ein zweites Mal im Text, in einer Zeile des Bruttobetrags.",
+                        outcome.detail
+                    );
+                }
+            }
+            // A gross only the model or the page image read stands in the text at a total word (#170): that line
+            // is its second reader. Two readings that differ still hold the document.
+            let unseconded = values.get("gross").is_some_and(|seen| {
+                seen.first().is_some_and(|first| {
+                    seen.iter().all(|one| {
+                        matches!(one.family, "model" | "image") && one.value == first.value
+                    })
+                })
+            });
+            if kind != Kind::Payslip
+                && unseconded
+                && let Some(gross) = cents(&chosen, "gross")
+                && gross_at_a_total(conn, document, gross)?
+            {
+                for outcome in outcomes.iter_mut().filter(|outcome| {
+                    matches!(outcome.check, AGREE | SOURCE)
+                        && !outcome.passed
+                        && outcome.field == Some("gross")
+                }) {
+                    outcome.passed = true;
+                    outcome.detail = format!(
+                        "{} Er steht im Text in einer Zeile des Bruttobetrags.",
                         outcome.detail
                     );
                 }
@@ -939,6 +1088,26 @@ pub fn judge(conn: &Connection, document: i64) -> rusqlite::Result<Verdict> {
                                 );
                             }
                         }
+                        // A gross that is sure is not held for a net or a tax nobody read (#170): the gross is
+                        // what was paid. A sum that is there and does not add up still holds the document.
+                        let gross_sure = outcomes
+                            .iter()
+                            .filter(|outcome| {
+                                outcome.field == Some("gross")
+                                    && matches!(outcome.check, PRESENT | SOURCE | AGREE)
+                            })
+                            .all(|outcome| outcome.passed);
+                        if gross_sure && sum_only_misses(net, vat) {
+                            for outcome in outcomes
+                                .iter_mut()
+                                .filter(|outcome| outcome.check == SUM && !outcome.passed)
+                            {
+                                outcome.passed = true;
+                                outcome.detail =
+                                    "Netto oder Steuer fehlt, es zählt der sichere Bruttobetrag."
+                                        .into();
+                            }
+                        }
                     }
                 }
             }
@@ -951,6 +1120,8 @@ pub fn judge(conn: &Connection, document: i64) -> rusqlite::Result<Verdict> {
                         None => Outcome::of(DUPLICATE, None, true, "Kein anderes Dokument gleicht ihm.".into()),
                     },
                 },
+                // Without an amount no money counts twice (#170), and the same mail is known by its content.
+                None if amountless => Outcome::of(DUPLICATE, None, true, "Ohne Betrag zählt kein Geld doppelt.".into()),
                 None => Outcome::of(DUPLICATE, None, false, "Ohne Absender, Nummer oder Datum lässt sich ein Doppel nicht ausschließen.".into()),
             });
             // A date that cannot be the document's own never files it by itself (#169). A payslip's

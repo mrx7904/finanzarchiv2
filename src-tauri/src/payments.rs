@@ -457,9 +457,15 @@ pub fn pair_questions(conn: &Connection) -> rusqlite::Result<Vec<Asked>> {
              AND NOT EXISTS (SELECT 1 FROM receipts_of p WHERE p.receipt_id = r.id)
              AND NOT EXISTS (SELECT 1 FROM receipts_of p WHERE p.invoice_id = i.id AND p.undone_at IS NULL)
              AND NOT EXISTS (SELECT 1 FROM field_values p WHERE p.document_id = i.id AND p.field = ?2)
+             AND NOT EXISTS (SELECT 1 FROM field_values a WHERE a.document_id = r.id AND a.field = ?3)
              ORDER BY r.id, i.id",
         )?
-        .query_map(params![DAYS, VIA], |row| Ok((row.get(0)?, row.get(1)?)))?
+        .query_map(
+            // A receipt that only authorises an amount asks nothing (#170): what was authorised is not what was
+            // paid, so another gross is no doubt about it.
+            params![DAYS, VIA, crate::readers::paypal::AUTHORISED],
+            |row| Ok((row.get(0)?, row.get(1)?)),
+        )?
         .collect::<rusqlite::Result<_>>()?;
     // Per receipt its fitting invoices: how far the amounts and the days lie apart, the invoice, its day and gross.
     let mut fitting: std::collections::BTreeMap<i64, Vec<(i64, i32, i64, String)>> =

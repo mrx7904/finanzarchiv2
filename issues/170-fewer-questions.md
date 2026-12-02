@@ -24,3 +24,16 @@ The owner on 2026-12-02, after a case was left to a question: "das soll aber aut
 - [ ] Tests with invented documents and bookings for 2 to 5, each failing on the code before, and one that keeps a real doubt asked.
 - [ ] The tables of 1 and 6 in `decision-checks.md`, counts only.
 - [ ] The check passes.
+
+## Built (2026-12-02, unverified)
+
+Tests and the check were not run in the session that built this, they run with the coordinator. Nothing above is ticked.
+
+- **1, measured:** the tables by cause stand in `knowledge/decision-checks.md`, "Fewer questions": 33 open questions and 13 waiting documents before, 7 and 3 expected after, reckoned from the copy and not counted.
+- **2:** `link.near:1` and `link.early:1` decide the one candidate whose payee is the document's own and that no other document points at. On the copy none of the 28 questions with one candidate was such a case: the booking named another payee, or two documents shared it. 26 questions go because they were none (a booking of another payee near the amount, candidates of an older pass that no longer fit, a pair asked twice).
+- **3:** a PayPal mail that only authorises is marked by code (`authorised`), linked where a rule is sure, never asked, and takes the final charge of its order by `link.authorised:1`. A till's "Autorisierung erfolgt" is a payment and is left as it is.
+- **4:** a gross of the model or the image in a line of the gross, a sure gross without net or tax, a mail without any amount.
+- **5:** left asked on purpose: two candidates nothing tells apart, a booking two documents point at, a booking of the amount that names another payee or nobody, the settlement of a credit card, a date that is not plausible, a foreign currency, a gross of the model no line of the gross prints, and every answered question.
+- **6, count after:** open, to be taken on a copy after the build.
+
+The rules stand in `knowledge/decision-payments.md` and `knowledge/decision-checks.md`, both "Fewer questions".

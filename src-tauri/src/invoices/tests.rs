@@ -32,6 +32,29 @@ fn day(text: &str) -> Date {
 }
 
 #[test]
+fn an_invoice_without_a_gross_is_neither_open_nor_overdue() {
+    // #170: a mail that only tells of an invoice is filed without an amount, and nothing is to pay for it.
+    let dir = tempfile::tempdir().unwrap();
+    let Opened::Ready(ready) =
+        archive::open(&dir.path().join(archive::FILE_NAME), testing::t0()).unwrap()
+    else {
+        panic!("not ready")
+    };
+    let conn = ready.connection();
+    let with_gross = invoice(conn, 1, "2026-10-01", None);
+    let without = invoice(conn, 2, "2026-10-01", None);
+    conn.execute(
+        "DELETE FROM field_values WHERE document_id = ?1 AND field = 'gross'",
+        [without],
+    )
+    .unwrap();
+    let found = payments(conn, day("2026-11-27")).unwrap();
+    assert!(found.contains_key(&with_gross));
+    assert!(!found.contains_key(&without), "it says nothing");
+    assert_eq!(overdue(conn, day("2026-11-27")).unwrap(), 0);
+}
+
+#[test]
 fn an_invoice_is_paid_by_a_link_or_a_receipt_open_overdue_or_no_longer_expected() {
     let dir = tempfile::tempdir().unwrap();
     let Opened::Ready(ready) =
