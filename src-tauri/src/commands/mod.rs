@@ -215,6 +215,8 @@ pub fn builder() -> tauri_specta::Builder<tauri::Wry> {
             money::link_to_booking,
             money::list_orders,
             money::rename_account,
+            money::account_kind_options,
+            money::set_account_kind,
             background::background_settings,
             background::set_start_with_computer,
             background::set_keep_running,

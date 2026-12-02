@@ -570,7 +570,7 @@ Issue: #90
 
 ### FA-91 Konten in four steps
 
-Konten shows for every account, month by month, whether its statement is there and agrees with the bank, with the balance at the end of each statement above the months. With more room the months reach further back, and the view says why a statement does not agree and what moved between the owner's own accounts. A month is called missing only where the account's own rhythm expects a statement. At a reference size no column of the view ends above its lower edge.
+Konten shows for every account, month by month, whether its statement is there and agrees with the bank, with the balance at the end of each statement above the months. With more room the months reach further back, and the view says why a statement does not agree and what moved between the owner's own accounts. A month is called missing only where the account's own rhythm expects a statement, which is the rhythm of its statements or the one the owner set for the account (FA-93). At a reference size no column of the view ends above its lower edge.
 
 Issue: #91
 

@@ -7,6 +7,8 @@ use rusqlite::{Connection, OptionalExtension, params};
 
 use crate::money::Cents;
 
+pub mod kinds;
+
 /// The opening of an account: the balance at the end of a day.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Opening {
@@ -187,12 +189,14 @@ impl Finding {
 }
 
 /// Every finding of an account, oldest first: the balance on each closing day of a statement
-/// against the bank's, and each gap between two statements.
+/// against the bank's, and each gap between two statements the account's rhythm expects one in
+/// (#159): none for an account that expects no statements.
 pub fn findings(conn: &Connection, account: i64) -> rusqlite::Result<Vec<Finding>> {
     let Some(opening) = opening(conn, account)? else {
         return Ok(vec![Finding::NoOpening]);
     };
     let statements = crate::statements::overlap::load(conn, account)?;
+    let (_, expects) = kinds::of(conn, account)?;
     let mut found = Vec::new();
     let mut before: Option<(Date, Cents)> = None;
     for (at, statement) in statements.iter().enumerate() {
@@ -209,7 +213,12 @@ pub fn findings(conn: &Connection, account: i64) -> rusqlite::Result<Vec<Finding
         if let Some((after, closing)) = before {
             // A statement may start on the day the one before ended, or cover days of it (a CSV
             // over PDF months). Only a later start or another balance is a gap.
-            if opening_day > after || (opening_day == after && opening_cents != closing) {
+            let apart = if opening_day > after {
+                expects.expects_between(after, opening_day)
+            } else {
+                opening_day == after && opening_cents != closing && expects != kinds::Expects::None
+            };
+            if apart {
                 found.push(Finding::Gap {
                     after,
                     until: opening_day,
