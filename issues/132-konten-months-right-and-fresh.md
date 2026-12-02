@@ -13,11 +13,11 @@ Found in the bug hunt of the night to 2026-12-02, which the owner asked for ("Ge
 
 ## Done when
 
-- [ ] A month counts as covered only by a statement whose days after its old balance reach into it.
-- [ ] Months and statements reload with the accounts.
-- [ ] A move alone is shown in its own direction.
-- [ ] Tests.
+- [x] A month counts as covered only by a statement whose days after its old balance reach into it.
+- [x] Months and statements reload with the accounts.
+- [x] A move alone is shown in its own direction.
+- [x] Tests.
 
 ## Evidence
 
-Open.
+Built, 2026-12-02. `account_months::tests::a_month_is_covered_only_by_the_days_after_the_old_balance` and `a_move_alone_that_came_in_stands_in_its_own_direction`. The reload of the months in Konten was checked by typecheck and lint. Counts of the check in the commit.

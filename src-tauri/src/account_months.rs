@@ -125,7 +125,9 @@ fn covered(statements: &[Reckoning]) -> Vec<(Date, usize)> {
         let mut month = month_of(statement.from);
         while month <= statement.to {
             let end = month.last_of_month();
-            if end >= statement.from
+            // `from` is the day of the old balance, the statement speaks for the days after it (#132): a
+            // March statement from 28.02. covers no February, the month before the first is not covered.
+            if end > statement.from
                 && end <= statement.to
                 && !out.iter().any(|(known, _)| *known == month)
             {
@@ -278,16 +280,23 @@ pub struct Pair {
 /// A move as `pairs` reads it: from, to, the amount, whether its other half is missing, its two bookings.
 type MoveRow = (String, Option<String>, i64, bool, i64, Option<i64>);
 
+/// Where a move alone came from when it came into an own account (#132).
+const UNKNOWN_SOURCE: &str = "ein Konto ohne Auszüge";
+
 pub fn pairs(conn: &Connection, year: i16) -> rusqlite::Result<Vec<Pair>> {
     let rows: Vec<MoveRow> = conn
         .prepare(
-            "SELECT ao.name, ai.name, -o.amount_cents, m.in_booking IS NULL, m.out_booking, m.in_booking
+            // A move alone that came in stands in its own direction (#132): into its account, from one
+            // the archive has no statement of. Before, it was a move out with a negative amount.
+            "SELECT CASE WHEN m.in_booking IS NULL AND o.amount_cents > 0 THEN ?3 ELSE ao.name END,
+                    CASE WHEN m.in_booking IS NULL AND o.amount_cents > 0 THEN ao.name ELSE ai.name END,
+                    abs(o.amount_cents), m.in_booking IS NULL, m.out_booking, m.in_booking
              FROM booking_pairs m
              JOIN bookings o ON o.id = m.out_booking JOIN accounts ao ON ao.id = o.account_id
              LEFT JOIN bookings i ON i.id = m.in_booking LEFT JOIN accounts ai ON ai.id = i.account_id
              WHERE m.undone_at IS NULL AND o.replaced_by IS NULL AND o.day >= ?1 AND o.day <= ?2",
         )?
-        .query_map(params![date(year, 1, 1).to_string(), date(year, 12, 31).to_string()], |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?, row.get(3)?, row.get(4)?, row.get(5)?)))?
+        .query_map(params![date(year, 1, 1).to_string(), date(year, 12, 31).to_string(), UNKNOWN_SOURCE], |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?, row.get(3)?, row.get(4)?, row.get(5)?)))?
         .collect::<rusqlite::Result<_>>()?;
     let mut by_pair: BTreeMap<(String, Option<String>), Pair> = BTreeMap::new();
     for (from, to, cents, unsure, out_booking, in_booking) in rows {

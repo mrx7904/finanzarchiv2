@@ -238,3 +238,80 @@ fn the_moves_by_pair_are_the_moves_the_evaluations_leave_out() {
         "no move counts as spending"
     );
 }
+
+#[test]
+fn a_month_is_covered_only_by_the_days_after_the_old_balance() {
+    let dir = tempfile::tempdir().unwrap();
+    let ready = ready(dir.path());
+    let conn = ready.connection();
+    let giro = account(conn, "DE89370400440532013000");
+    // January and March, each from the day of the old balance at the end of the month before; February is missing.
+    statement(
+        conn,
+        1,
+        giro,
+        date(2025, 12, 31),
+        date(2026, 1, 31),
+        100_000,
+        -1_000,
+        0,
+    );
+    statement(
+        conn,
+        2,
+        giro,
+        date(2026, 2, 28),
+        date(2026, 3, 31),
+        90_000,
+        -1_000,
+        0,
+    );
+    let rows = months(conn, date(2026, 4, 10), date(2025, 12, 1), 4).unwrap();
+    let states: Vec<(Date, MonthState)> = rows[0]
+        .months
+        .iter()
+        .map(|month| (month.month, month.state))
+        .collect();
+    assert_eq!(states[1], (date(2026, 1, 1), MonthState::Agrees));
+    assert_eq!(states[2], (date(2026, 2, 1), MonthState::Missing), "#132");
+    assert_eq!(states[3], (date(2026, 3, 1), MonthState::Agrees));
+    assert_ne!(
+        states[0].1,
+        MonthState::Agrees,
+        "the month before the first is no statement's"
+    );
+}
+
+#[test]
+fn a_move_alone_that_came_in_stands_in_its_own_direction() {
+    let dir = tempfile::tempdir().unwrap();
+    let ready = ready(dir.path());
+    let conn = ready.connection();
+    let giro = account(conn, "DE89370400440532013000");
+    let id = statement(
+        conn,
+        1,
+        giro,
+        date(2026, 2, 28),
+        date(2026, 3, 31),
+        0,
+        30_000,
+        0,
+    );
+    let booking: i64 = conn
+        .query_row(
+            "SELECT id FROM bookings WHERE statement_id = ?1",
+            [id],
+            |row| row.get(0),
+        )
+        .unwrap();
+    conn.execute(
+        "INSERT INTO booking_pairs (out_booking, in_booking, rule, inputs, decided_at) VALUES (?1, NULL, 'move.marked-alone:1', '{}', 'x')",
+        [booking],
+    )
+    .unwrap();
+    let found = pairs(conn, 2026).unwrap();
+    assert_eq!(found[0].to.as_deref(), Some("Beispielbank …3000"));
+    assert_eq!(found[0].from, UNKNOWN_SOURCE);
+    assert_eq!(found[0].cents, 30_000, "#132");
+}

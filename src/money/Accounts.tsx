@@ -59,12 +59,16 @@ export function Accounts({ onOpen, onBookings, onRecurring, onOpenDocument, onRe
   const [creating, setCreating] = useState(false);
   const [removing, setRemoving] = useState(false);
   const [failure, setFailure] = useState<string | null>(null);
+  /** The months and the statements fail apart from the list (#132), and load again with it. */
+  const [partFailure, setPartFailure] = useState<string | null>(null);
+  const [version, setVersion] = useState(0);
   const [rowsBox, rowsWidth] = useHeight();
   const [tableBox, , tableHeight] = useHeight();
   // The fields take what is left of a row after its name, its state and its balance.
   const count = monthsFor(step, Math.max(0, rowsWidth - (wide ? 420 : 300)));
 
   const reload = useCallback(async () => {
+    setVersion((before) => before + 1);
     const [listed, balances, recurringRows] = await Promise.all([commands.listAccounts(), commands.balancesByMonth(), commands.listRecurring()]);
     if (listed.status === "ok") {
       setAccounts(listed.data);
@@ -89,25 +93,27 @@ export function Accounts({ onOpen, onBookings, onRecurring, onOpenDocument, onRe
     let current = true;
     void commands.accountMonths(count).then((result) => {
       if (!current) return;
-      if (result.status === "ok") setMonths(result.data);
-      else setFailure(result.error.message);
+      if (result.status === "ok") {
+        setMonths(result.data);
+        setPartFailure(null);
+      } else setPartFailure(result.error.message);
     });
     return () => {
       current = false;
     };
-  }, [count]);
+  }, [count, version]);
   useEffect(() => {
     if (chosen === null) return;
     let current = true;
     void commands.accountStatements(chosen).then((result) => {
       if (!current) return;
       if (result.status === "ok") setStatements(result.data);
-      else setFailure(result.error.message);
+      else setPartFailure(result.error.message);
     });
     return () => {
       current = false;
     };
-  }, [chosen]);
+  }, [chosen, version]);
   const year = new Date().getFullYear();
   useEffect(() => {
     if (!atLeast(step, "L")) return;
@@ -187,9 +193,9 @@ export function Accounts({ onOpen, onBookings, onRecurring, onOpenDocument, onRe
           {queued ? ` · ${queued}` : ""}
         </span>
       </div>
-      {failure && (
+      {(failure ?? partFailure) && (
         <div className="flex items-center gap-3">
-          <Failure text={failure} />
+          <Failure text={failure ?? partFailure} />
           <Button size="small" onClick={() => void reload()}>
             Erneut versuchen
           </Button>
