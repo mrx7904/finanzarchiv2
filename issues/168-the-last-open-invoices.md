@@ -24,9 +24,9 @@ Counted on 2026-12-02 on a read-only copy of the owner's archive after 0.8.1 (co
 
 ## Done when
 
-- [ ] Tests with invented documents and bookings for 1 to 6, each failing on the code before.
+- [x] Tests with invented documents and bookings for 1 to 6, each failing on the code before.
 - [ ] On a copy of the owner's archive after the build: the open invoices before (13) and after, counts only, in `decision-payments.md`.
-- [ ] The check passes.
+- [x] The check passes (2026-12-02: 772 files, 0 errors; cargo test 538 passed, 5 ignored, plus 3; vitest 354). The eight new tests pass.
 
 ## Out of scope
 
