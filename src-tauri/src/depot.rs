@@ -232,13 +232,15 @@ pub fn apply_rules(conn: &Connection, now: Timestamp) -> rusqlite::Result<usize>
         return Ok(0);
     }
     let open: Vec<Open> = conn
-        .prepare(
+        .prepare(&format!(
             // A pair of any state keeps a booking out: an active one is a move already, an undone one is the owner's no.
+            // Only a half alone the app made (#171) gives way: the owner's rule knows where the money went.
             "SELECT b.id, b.day, b.amount_cents, b.kind, b.other_side, b.purpose, b.party_id FROM bookings b
              WHERE b.replaced_by IS NULL AND b.made_by IS NULL AND b.statement_id IS NOT NULL AND b.amount_cents < 0
-               AND NOT EXISTS (SELECT 1 FROM booking_pairs p WHERE p.out_booking = b.id OR p.in_booking = b.id)
+               AND NOT EXISTS (SELECT 1 FROM booking_pairs p WHERE (p.out_booking = b.id OR p.in_booking = b.id) AND NOT ({}))
              ORDER BY b.day, b.id",
-        )?
+            crate::moves::alone_pair("p.")
+        ))?
         .query_map([], |row| {
             Ok((
                 row.get(0)?,
@@ -276,6 +278,7 @@ pub fn apply_rules(conn: &Connection, now: Timestamp) -> rusqlite::Result<usize>
         }
         // No transaction of its own: the search of the moves runs inside the one of the stage that read a statement.
         let tx = conn;
+        crate::moves::release_alone(tx, booking)?;
         tx.execute(
             "INSERT INTO bookings (account_id, position, day, amount_cents, kind, other_side, purpose, made_by) VALUES (?1, 0, ?2, ?3, ?4, ?5, ?6, ?7)",
             params![account, day, -cents, kind, other_side, purpose, RULE_ALWAYS],

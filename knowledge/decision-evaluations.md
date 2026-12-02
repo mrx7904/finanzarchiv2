@@ -91,3 +91,13 @@ Found in the bug hunt of the night:
 - **Not in the balances.** The bridge from balance to balance counts only what the balances count (`IN_BALANCE`), and a row without an account is none of it, so the steps still reach the last balance. The spending of a period is therefore larger than what its bookings explain by these invoices.
 - **Twice when the statements come.** Once the owner reads the statements of that account, the booking that paid the invoice counts as well. The decision then has to be taken back, the rules link the invoice. Nothing warns of it yet.
 - **Not changed:** the lists of bookings behind a figure show no such invoice, since it is no booking. Tested with an invented case in `paid_outside::tests`, not run in the session that wrote this.
+
+## Moves with one side in the archive count nowhere (#171, 2026-12-02)
+
+**Decided:** 2026-12-02 by the owner's word on Required 5 and 6 of #171 · applies to `moves::find`; no query of the evaluations changed
+
+- **What the owner saw.** In "Ausgaben je Monat, nach Kategorie" the income of two months was far too high. In one, a move through three own accounts counted once as income and once as spending, because a pair by amount made before the middle account was read kept its two halves from their real ones. In the other the peak was real income.
+- **What counts no more.** Money from or to the owner's own full name without another half in the archive, and a payout of the PayPal balance to the bank, are moves (`move.own-name-alone:1`, `move.wallet:1`, `decision-statements.md`, "Moves found whole (#171)"). Each is a pair without `in_booking`, so the condition every sum already uses (no pair holds the booking) leaves it out of income and spending, of the categories, the parties and the hints, as it has left out `move.marked-alone:1` since #108.
+- **The bridge still reaches the balance.** Its step of the moves sums every paired booking on the accounts that count, so a half alone shows there as money that came from or went to an account outside, and the booking stays in the balance of its own account.
+- **Estimated before and after** on a copy of the owner's archive, by a script that ports the rules, since the session that wrote this ran no build (counts only): of 81 months with bookings 27 change; 56 bookings more count as moves, 51 of them money in and 5 money out; no booking that was a move counts again. The income and spending per month before and after, measured with the built app, are open.
+- Tested with invented accounts in `moves::tests`, not run in the session that wrote this.
