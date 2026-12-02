@@ -21,9 +21,9 @@ The owner on 2026-12-02, after a case was left to a question: "das soll aber aut
 
 ## Done when
 
-- [ ] Tests with invented documents and bookings for 2 to 5, each failing on the code before, and one that keeps a real doubt asked.
+- [x] Tests with invented documents and bookings for 2 to 5, each failing on the code before, and one that keeps a real doubt asked.
 - [ ] The tables of 1 and 6 in `decision-checks.md`, counts only.
-- [ ] The check passes.
+- [x] The check passes (2026-12-02: 776 files, 0 errors; cargo test 555 passed, 5 ignored, plus 3; vitest 354).
 
 ## Built (2026-12-02, unverified)
 
