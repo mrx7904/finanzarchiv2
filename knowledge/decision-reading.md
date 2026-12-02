@@ -133,3 +133,7 @@ The small model of a computer with 8 GB copies values loosely: an amount with a 
 - Windows: `Windows.Media.Ocr` (WinRT, since Windows 10 10240, learn.microsoft.com/uwp/api/windows.media.ocr.ocrengine) recognizes the languages installed on the machine. On the owner's PC it offers `de-DE` with images up to 10,000 pixels (asked with `OcrEngine.AvailableRecognizerLanguages` and `MaxImageDimension`). It gives lines and words with their boxes.
 - macOS: `VNRecognizeTextRequest` of Vision (since macOS 10.15, developer.apple.com) with `recognitionLevel`, `usesLanguageCorrection` and `automaticallyDetectsLanguage`, also with boxes.
 - Either would give a scan real lines with boxes. Then the code readers and the text model would read it like any PDF with text, and "the value stands in its line" would hold for scans too. The vision model reads all 5 scans of the corpus right without it, so it is not built. It is the next step if the owner's scans show findings, or if the owner asks.
+
+## The kind the owner chose stays (#145, 2026-12-02)
+
+Found in the bug hunt of the night: a scan re-read after an update asked the image model without its kind and stored the kind the model saw over the owner's, and the hints of mail re-kinded a waiting mail document whose kind the owner had set to "Sonstiges". Now `documents::set_kind` changes a kind with the owner's signal only for another answer of the owner, the image model is told the owner's kind, and `apply_hints` leaves such documents alone.

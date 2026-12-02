@@ -368,6 +368,7 @@ pub fn apply_hints(conn: &Connection, now: Timestamp) -> rusqlite::Result<usize>
             "SELECT d.id, j.path, d.original_name FROM documents d
              JOIN intake_jobs j ON j.document_id = d.id AND j.source = 'mail'
              WHERE d.source = 'mail' AND d.kind IN ('other', 'unknown') AND d.state <> 'filed'
+             AND (d.kind_signals IS NULL OR d.kind_signals NOT LIKE '%\"owner\"%')
              AND NOT EXISTS (SELECT 1 FROM intake_jobs a WHERE a.document_id = d.id AND a.stage NOT IN ('filed', 'waiting', 'failed'))
              GROUP BY d.id",
         )?
