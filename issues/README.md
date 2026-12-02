@@ -235,7 +235,7 @@ Order of work: #85 after #76 on the Mac, so the payslips are read at all, and be
 
 | # | Title | Requirements | Depends on | Status |
 |---|---|---|---|---|
-| [#125](125-move-halves-go-with-their-pair.md) | A half of a move the app made goes with its pair | FA-28 | #23, #108 | open |
+| [#125](125-move-halves-go-with-their-pair.md) | A half of a move the app made goes with its pair | FA-28 | #23, #108 | done |
 | [#126](126-reading-again-keeps-decisions.md) | Reading a statement again keeps the owner's decisions | FA-25, FA-15 | #20, #32, #122 | open |
 | [#127](127-opening-day-of-an-account-by-hand.md) | A booking by hand on the opening day counts | FA-68, FA-27 | #68 | open |
 | [#128](128-tax-amounts-and-sums.md) | Tax amounts are read as German amounts and counted once | FA-44, FA-92 | #41, #92 | open |
