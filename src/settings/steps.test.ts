@@ -120,7 +120,7 @@ describe("the sections of a page in the columns of its step", () => {
       for (const step of STEPS) {
         const columns = sectionColumns(page, step);
         expect(columns).toEqual(expected[page][step]);
-        expect([...columns.flat()].sort()).toEqual([...PAGE_SECTIONS[page]].sort());
+        expect(columns.flat().sort()).toEqual([...PAGE_SECTIONS[page]].sort());
         expect(columns.length).toBeLessThanOrEqual(frameOf(step).columns);
       }
     });
