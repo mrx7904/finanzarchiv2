@@ -788,3 +788,138 @@ fn two_pdf_statements_that_overlap_count_each_booking_once_the_newer_first() {
         .unwrap();
     assert_eq!(broken, 0);
 }
+
+#[test]
+fn a_statement_read_again_with_changed_bookings_keeps_the_owners_decisions() {
+    let (_dir, ready, documents) = archive_with(&["pdf"]);
+    let conn = ready.connection();
+    conn.execute(
+        "INSERT INTO documents (sha256, file_type, kind, original_name, size_bytes, source, imported_at) VALUES (?1, 'pdf', 'invoice', 'a.pdf', 1, 'dialog', 'x')",
+        params![format!("{:064x}", 98)],
+    )
+    .unwrap();
+    let invoice = conn.last_insert_rowid();
+    store(conn, documents[0], &sample(), crate::testing::t0())
+        .unwrap()
+        .unwrap();
+    let rent = |conn: &Connection| -> i64 {
+        conn.query_row(
+            "SELECT id FROM bookings WHERE amount_cents = -112050",
+            [],
+            |row| row.get(0),
+        )
+        .unwrap()
+    };
+    let before = rent(conn);
+    let salary: i64 = conn
+        .query_row(
+            "SELECT id FROM bookings WHERE amount_cents = 100000",
+            [],
+            |row| row.get(0),
+        )
+        .unwrap();
+    // The owner's decisions on the rent: a link, a category, "Braucht keinen Beleg", a tax assignment.
+    conn.execute(
+        "INSERT INTO links (document_id, booking_id, cents, rule, inputs, decided_at) VALUES (?1, ?2, -112050, 'link.owner:1', '{}', 'x')",
+        params![invoice, before],
+    )
+    .unwrap();
+    conn.execute(
+        "INSERT INTO categories (name, direction, position) VALUES ('Wohnen zur Probe', 'out', 99)",
+        [],
+    )
+    .unwrap();
+    let category = conn.last_insert_rowid();
+    conn.execute(
+        "UPDATE bookings SET category_id = ?2, needs_no_document = 1 WHERE id = ?1",
+        params![before, category],
+    )
+    .unwrap();
+    conn.execute(
+        "INSERT INTO tax_assignments (booking_id, category, made_at) VALUES (?1, 'arbeitsmittel', 'x')",
+        [before],
+    )
+    .unwrap();
+    // And an open question that offers the salary.
+    conn.execute(
+        "INSERT INTO link_questions (document_id, candidates, asked_at) VALUES (?1, ?2, 'x')",
+        params![invoice, format!("[{salary}]")],
+    )
+    .unwrap();
+
+    // A better reader reads the purpose of the rent otherwise.
+    let changed: Vec<Line> = sample()
+        .into_iter()
+        .map(|mut line| {
+            if line.text == "Miete Januar" {
+                line.text = "Miete Januar 2026".into();
+            }
+            line
+        })
+        .collect();
+    store(conn, documents[0], &changed, crate::testing::t0())
+        .unwrap()
+        .unwrap();
+    let after = rent(conn);
+    assert_ne!(after, before, "the rent was booked anew");
+    let kept: (i64, Option<i64>, i64, i64) = conn
+        .query_row(
+            "SELECT (SELECT booking_id FROM links), category_id, needs_no_document, (SELECT booking_id FROM tax_assignments) FROM bookings WHERE id = ?1",
+            [after],
+            |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?, row.get(3)?)),
+        )
+        .unwrap();
+    assert_eq!(
+        kept,
+        (after, Some(category), 1, after),
+        "the decisions went with it (#126)"
+    );
+    let candidates: String = conn
+        .query_row("SELECT candidates FROM link_questions", [], |row| {
+            row.get(0)
+        })
+        .unwrap();
+    let salary_now: i64 = conn
+        .query_row(
+            "SELECT id FROM bookings WHERE amount_cents = 100000",
+            [],
+            |row| row.get(0),
+        )
+        .unwrap();
+    assert_eq!(
+        candidates,
+        format!("[{salary_now}]"),
+        "the question offers the new booking"
+    );
+    assert_eq!(counting(conn), (3, 0), "nothing doubled");
+    let broken: i64 = conn
+        .query_row("SELECT count(*) FROM pragma_foreign_key_check", [], |row| {
+            row.get(0)
+        })
+        .unwrap();
+    assert_eq!(broken, 0);
+}
+
+#[test]
+fn a_statement_read_again_writes_its_head_anew() {
+    let (_dir, ready, documents) = archive_with(&["pdf"]);
+    let conn = ready.connection();
+    store(conn, documents[0], &sample(), crate::testing::t0())
+        .unwrap()
+        .unwrap();
+    // The same bookings, another number: the head follows (#126).
+    let renumbered: Vec<Line> = sample()
+        .into_iter()
+        .map(|mut line| {
+            line.text = line.text.replace("Nr. 1/2026", "Nr. 7/2026");
+            line
+        })
+        .collect();
+    store(conn, documents[0], &renumbered, crate::testing::t0())
+        .unwrap()
+        .unwrap();
+    let number: String = conn
+        .query_row("SELECT number FROM statements", [], |row| row.get(0))
+        .unwrap();
+    assert_eq!(number, "7/2026");
+}

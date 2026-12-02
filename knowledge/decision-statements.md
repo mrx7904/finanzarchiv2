@@ -21,6 +21,7 @@
 
   Reading again replaces all of it.
 - The first statement of an IBAN makes its account (`accounts`), named by the bank without its legal form and the last four characters of the IBAN.
+- **Reading again keeps the owner's decisions (#126, 2026-12-02).** Read again for the same account, a statement keeps its row and its head (days, balances, number) is written anew. Bookings that read exactly as before stay. When any reads otherwise, the new bookings come in beside the old, each old booking hands what hangs on it to its new one (the same day and amount, the same text first, pair by pair, by `overlap::hand_over`: the owner's category and "Braucht keinen Beleg", links, moves also undone ones and the owner's "Umbuchung nach …", corrections, tax assignments), open questions of "Zahlung zuordnen" offer the new bookings, and only then the old ones go. Before, every booking went with all of it as soon as one booking read otherwise. Read for another account, the statement is read as new.
 - The statements filed in stage 2 by `file.statement:1` are checked again at the next start (`checks::supersede_statement_rule`): the old decision is marked undone (which `check:undone` does not count), the document waits for the checks, and `READERS_VERSION` 4 reads its bookings.
 
 ## Measured on 2026-11-26
