@@ -39,7 +39,7 @@ What else was seen:
 - [x] The four drafts are in `docs/entwurf-layout/` and open in a browser at their size.
 - [x] The owner chose; the decision stands in `decision-views.md` with the date and the owner's words.
 - [x] FA-96 says what the chosen design owes.
-- [ ] The check passes (links, no personal data).
+- [x] The check passes (links, no personal data): 2026-12-02, 767 files, 0 errors.
 
 ## What the drafts propose (2026-12-02, the owner chooses first)
 
