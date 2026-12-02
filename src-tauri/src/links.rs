@@ -996,7 +996,7 @@ pub fn find(conn: &Connection, now: Timestamp) -> rusqlite::Result<(usize, usize
     }
     bookings.retain(|booking| !used.contains(&booking.id));
     // 2. The amount with the party in the days, or a payslip's Netto from its employer.
-    let mut questions = 0;
+    let mut questions: usize = 0;
     // An invoice and its receipt, each the other's partner (#156).
     crate::payments::pair_by_number(conn, now)?;
     let partner = partners(conn)?;
