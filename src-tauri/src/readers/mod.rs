@@ -5,6 +5,7 @@
 pub mod e_invoice;
 pub mod image;
 pub mod invoice;
+pub mod means;
 pub mod mend;
 pub mod model;
 pub mod name;
@@ -20,7 +21,7 @@ use rusqlite::{Connection, params};
 use crate::money::Cents;
 
 /// Raised when a reader reads differently, so older documents are read again at the next start.
-pub const READERS_VERSION: i64 = 15;
+pub const READERS_VERSION: i64 = 16;
 
 /// A line of a page with its place, as the stage `text` stored it.
 #[derive(Debug, Clone, PartialEq)]

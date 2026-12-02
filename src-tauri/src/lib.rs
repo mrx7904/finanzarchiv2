@@ -35,6 +35,7 @@ pub mod ollama;
 pub mod orders;
 pub mod pages;
 pub mod paid_by;
+pub mod paid_outside;
 pub mod parties;
 pub mod payments;
 pub mod pdf;

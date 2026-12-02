@@ -100,7 +100,8 @@ pub struct DocumentRow {
     /// Who sent it and its number, for the quick search.
     pub sender: Option<String>,
     pub number: Option<String>,
-    /// Of a filed invoice (#63): "paid", "open" or "overdue", null when no booking is to be expected.
+    /// Of a filed invoice (#63): "paid", "open" or "overdue", "credited" for a credit note whose money came in
+    /// (#167), null when no booking is to be expected.
     pub payment: Option<String>,
     /// The day paid, or the day due, ISO.
     pub payment_day: Option<String>,
@@ -108,6 +109,8 @@ pub struct DocumentRow {
     pub paid_by: Option<String>,
     /// What the owner transferred to that person for it, "250,00 €".
     pub own_share: Option<String>,
+    /// Whether the owner said an account without statements paid it (#167), with `payment` "paid".
+    pub paid_outside: bool,
 }
 
 /// A document found by the search of Dokumente (#62), with the line of a page that matched.
@@ -531,6 +534,7 @@ pub fn document_rows(conn: &rusqlite::Connection) -> Result<Vec<DocumentRow>, Co
                 own_share: payment
                     .and_then(crate::invoices::Payment::payer)
                     .map(|(_, share)| crate::money::Cents::new(share).to_string()),
+                paid_outside: payment.is_some_and(crate::invoices::Payment::outside),
             })
         })
         .collect()

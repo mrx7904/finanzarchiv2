@@ -100,3 +100,7 @@ After "Zahlung zuordnen" two more groups stand in "Prüfen", both about filed do
 ## A fourth group of filed documents (#166, 2026-12-02)
 
 "Von jemand anderem bezahlt?" (`link:paid-by`) stands after "Datum fehlt": an invoice overdue for 30 days that a private person may have paid, with the owner's transfers to that person. "Von … bezahlt …" opens the dialog of Dokumente, "Nein" is a value of the owner (`paid_by_none`). As the other groups about filed documents it holds no document back and is computed when "Prüfen" is opened, with the owner's day as today. The rules stand in `decision-payments.md`, "Paid by someone else".
+
+## Two more questions of "Zahlung zuordnen" (#167, 2026-12-02)
+
+The group `link:choose` asks two things more, both about one filed document and one or a few bookings, answered as every question of the group: the settlement of the credit card an invoice names ("Mit Kreditkarte bezahlt. Gehört das Dokument von … zu dieser Abrechnung?"), whose "Ja" links the invoice's own amount of it, and a booking of the exact amount before the days the rules link in ("Buchung 8 Tage vor dem Datum. Welche Buchung hat das Dokument von … bezahlt?"). Which of the two a stored question is, the core tells from its first booking (`links::asked_as`), nothing is stored for it. "Bezahlt über ein Konto ohne Auszüge" at an invoice is a decision of the owner with "Warum?" and "Rückgängig", a row of `paid_outside` and no row of `decisions`, for the reason `paid_by` is none (#166). The rules stand in `decision-payments.md`, "What the open invoices showed".

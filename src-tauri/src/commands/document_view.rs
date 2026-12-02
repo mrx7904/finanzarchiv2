@@ -133,6 +133,19 @@ pub struct DocumentDetail {
     pub paid_by: Vec<PaidBy>,
     /// The person who paid the invoice for the owner (#166).
     pub payer: Option<Payer>,
+    /// The owner's word that an account without statements paid it (#167).
+    pub outside: Option<PaidOutside>,
+}
+
+/// An invoice paid from an account without statements: the decision with its "Warum?", undone by
+/// `undo_paid_outside`.
+#[derive(Debug, Clone, Serialize, Type, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct PaidOutside {
+    /// What counts as spending, "59,90 €".
+    pub amount: String,
+    /// "Warum?": who decided it and when.
+    pub why: String,
 }
 
 /// Who paid an invoice for the owner: the decision with its "Warum?", undone by `undo_paid_by`.
@@ -174,6 +187,20 @@ pub fn source_of(family: &str, checked: bool) -> &'static str {
         _ if checked => "checked",
         _ => "read",
     }
+}
+
+/// The owner's day (#140) of a stored moment as "02.12.2026", empty when it is no moment.
+fn local_day(moment: &str) -> String {
+    moment
+        .parse::<jiff::Timestamp>()
+        .ok()
+        .map(|at| {
+            at.to_zoned_datetime(jiff::tz::TimeZone::system())
+                .date()
+                .strftime("%d.%m.%Y")
+                .to_string()
+        })
+        .unwrap_or_default()
 }
 
 pub fn detail(conn: &rusqlite::Connection, document: i64) -> Result<DocumentDetail, CommandError> {
@@ -218,7 +245,9 @@ pub fn detail(conn: &rusqlite::Connection, document: i64) -> Result<DocumentDeta
     let paid_by = conn
         .prepare(
             // A transfer to the person who paid the invoice shows the part it gives this invoice (#166).
-            "SELECT b.id, b.account_id, a.name, b.day, iif(l.rule = 'reimbursement', l.cents, b.amount_cents) FROM links l
+            // So does a settlement of a credit card the owner chose for an invoice (#167): the invoice's own amount.
+            "SELECT b.id, b.account_id, a.name, b.day,
+                    iif(l.rule = 'reimbursement' OR (l.rule = 'link.owner:1' AND abs(l.cents) < abs(b.amount_cents)), l.cents, b.amount_cents) FROM links l
              JOIN bookings b ON b.id = l.booking_id JOIN accounts a ON a.id = b.account_id
              WHERE l.document_id = ?1 AND l.undone_at IS NULL ORDER BY b.day",
         )
@@ -270,10 +299,21 @@ pub fn detail(conn: &rusqlite::Connection, document: i64) -> Result<DocumentDeta
             })
         })
         .transpose()?;
+    let outside = crate::paid_outside::marked(conn)
+        .map_err(internal)?
+        .remove(&document)
+        .map(|marked| PaidOutside {
+            amount: Cents::new(marked.cents).to_string(),
+            why: format!(
+                "Du hast es am {} so entschieden.",
+                local_day(&marked.decided_at)
+            ),
+        });
     Ok(DocumentDetail {
         values,
         paid_by,
         payer,
+        outside,
     })
 }
 

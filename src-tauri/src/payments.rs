@@ -47,7 +47,7 @@ fn paypal_documents(conn: &Connection) -> rusqlite::Result<Vec<i64>> {
 /// The least length of a folded name found inside another (#150): "hm" (H&M) is no part of "schmidt".
 const CONTAINED_LEAST: usize = 4;
 
-fn names_match(payee: &str, sender: &str) -> bool {
+pub(crate) fn names_match(payee: &str, sender: &str) -> bool {
     let (payee, sender) = (crate::parties::fold(payee), crate::parties::fold(sender));
     if payee.is_empty() || sender.is_empty() {
         return false;
@@ -183,15 +183,23 @@ pub(crate) fn share_bookings(conn: &Connection, now: Timestamp) -> rusqlite::Res
     let pairs: Vec<(i64, i64, bool, i64, i64)> = conn
         .prepare(
             "SELECT l.document_id, p.other, l.document_id = p.receipt_id, l.booking_id, l.cents
-             FROM (SELECT receipt_id, receipt_id AS linked, invoice_id AS other FROM receipts_of WHERE undone_at IS NULL
+             FROM (SELECT receipt_id, receipt_id AS linked, invoice_id AS other FROM receipts_of WHERE undone_at IS NULL AND rule <> ?1
                    UNION ALL
-                   SELECT receipt_id, invoice_id AS linked, receipt_id AS other FROM receipts_of WHERE undone_at IS NULL) p
+                   SELECT receipt_id, invoice_id AS linked, receipt_id AS other FROM receipts_of WHERE undone_at IS NULL AND rule <> ?1) p
              JOIN links l ON l.document_id = p.linked AND l.undone_at IS NULL AND l.rule <> 'reimbursement'
              WHERE NOT EXISTS (SELECT 1 FROM links i WHERE i.document_id = p.other AND i.undone_at IS NULL)
              AND NOT EXISTS (SELECT 1 FROM link_questions q WHERE q.document_id = p.other AND q.answered_at IS NOT NULL)
+             AND NOT EXISTS (SELECT 1 FROM field_values v WHERE v.document_id = p.other AND v.field = ?2 AND v.value = ?3)
              ORDER BY p.receipt_id, l.id",
         )?
-        .query_map([], |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?, row.get(3)?, row.get(4)?)))?
+        .query_map(
+            params![
+                crate::links::RULE_PART_RECEIPT,
+                crate::readers::means::PAID_FROM,
+                crate::readers::means::BALANCE
+            ],
+            |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?, row.get(3)?, row.get(4)?)),
+        )?
         .collect::<rusqlite::Result<_>>()?;
     let mut taken: Vec<i64> = Vec::new();
     for (linked, other, from_receipt, booking, cents) in pairs {
@@ -214,7 +222,46 @@ pub(crate) fn share_bookings(conn: &Connection, now: Timestamp) -> rusqlite::Res
         )?;
         taken.push(other);
     }
-    Ok(taken.len())
+    Ok(taken.len() + share_parts(conn, now)?)
+}
+
+/// An invoice paid in parts takes the booking of each receipt that is one of its parts (#167), with that receipt's
+/// part of the money. A part the owner took back is not made again, and an invoice the owner answered or marked is
+/// left alone. Returns the links made.
+fn share_parts(conn: &Connection, now: Timestamp) -> rusqlite::Result<usize> {
+    let parts: Vec<(i64, i64, i64, i64)> = conn
+        .prepare(
+            "SELECT p.invoice_id, p.receipt_id, l.booking_id, l.cents FROM receipts_of p
+             JOIN links l ON l.document_id = p.receipt_id AND l.undone_at IS NULL AND l.rule <> 'reimbursement'
+             WHERE p.undone_at IS NULL AND p.rule = ?1
+             AND NOT EXISTS (SELECT 1 FROM links i WHERE i.document_id = p.invoice_id AND i.booking_id = l.booking_id)
+             AND NOT EXISTS (SELECT 1 FROM link_questions q WHERE q.document_id = p.invoice_id AND q.answered_at IS NOT NULL)
+             AND NOT EXISTS (SELECT 1 FROM paid_by o WHERE o.document_id = p.invoice_id AND o.undone_at IS NULL)
+             AND NOT EXISTS (SELECT 1 FROM paid_outside o WHERE o.document_id = p.invoice_id AND o.undone_at IS NULL)
+             ORDER BY p.invoice_id, l.id",
+        )?
+        .query_map([crate::links::RULE_PART_RECEIPT], |row| {
+            Ok((row.get(0)?, row.get(1)?, row.get(2)?, row.get(3)?))
+        })?
+        .collect::<rusqlite::Result<_>>()?;
+    for (invoice, receipt, booking, cents) in &parts {
+        conn.execute(
+            "INSERT INTO links (document_id, booking_id, cents, rule, inputs, decided_at) VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
+            params![
+                invoice,
+                booking,
+                cents,
+                crate::links::RULE_PARTS,
+                json!({ "receipt": receipt, "part": cents }).to_string(),
+                now.to_string()
+            ],
+        )?;
+        conn.execute(
+            "DELETE FROM link_questions WHERE document_id = ?1 AND answered_at IS NULL",
+            [invoice],
+        )?;
+    }
+    Ok(parts.len())
 }
 
 /// A receipt that may belong to an invoice of another gross (#163): the receipt, the invoice, and

@@ -22,6 +22,10 @@ pub enum Payment {
         day: Option<Date>,
         share: i64,
     },
+    /// Paid from an account the archive has no statements of (#167), as the owner said: the day of the invoice.
+    Outside { day: Option<Date> },
+    /// A credit note whose money came into an account on that day (#167).
+    Credited { day: Option<Date> },
     /// Not paid yet, due on that day.
     Open { due: Date },
     /// Not paid, and the day it was due has passed.
@@ -34,7 +38,8 @@ impl Payment {
     /// The word of the state in the window.
     pub fn word(&self) -> Option<&'static str> {
         match self {
-            Self::Paid { .. } | Self::PaidBy { .. } => Some("bezahlt"),
+            Self::Paid { .. } | Self::PaidBy { .. } | Self::Outside { .. } => Some("bezahlt"),
+            Self::Credited { .. } => Some("erstattet"),
             Self::Open { .. } => Some("offen"),
             Self::Overdue { .. } => Some("überfällig"),
             Self::NotExpected => None,
@@ -44,7 +49,8 @@ impl Payment {
     /// The state as the window receives it.
     pub fn code(&self) -> Option<&'static str> {
         match self {
-            Self::Paid { .. } | Self::PaidBy { .. } => Some("paid"),
+            Self::Paid { .. } | Self::PaidBy { .. } | Self::Outside { .. } => Some("paid"),
+            Self::Credited { .. } => Some("credited"),
             Self::Open { .. } => Some("open"),
             Self::Overdue { .. } => Some("overdue"),
             Self::NotExpected => None,
@@ -54,7 +60,10 @@ impl Payment {
     /// The day the word goes with: the day paid, or the day due.
     pub fn day(&self) -> Option<Date> {
         match self {
-            Self::Paid { day } | Self::PaidBy { day, .. } => *day,
+            Self::Paid { day }
+            | Self::PaidBy { day, .. }
+            | Self::Outside { day }
+            | Self::Credited { day } => *day,
             Self::Open { due } | Self::Overdue { due } => Some(*due),
             Self::NotExpected => None,
         }
@@ -66,6 +75,11 @@ impl Payment {
             Self::PaidBy { name, share, .. } => Some((name.as_str(), *share)),
             _ => None,
         }
+    }
+
+    /// Whether the owner said it was paid from an account without statements (#167).
+    pub fn outside(&self) -> bool {
+        matches!(self, Self::Outside { .. })
     }
 }
 
@@ -102,6 +116,12 @@ pub fn payments(conn: &Connection, today: Date) -> rusqlite::Result<HashMap<i64,
     )?;
     let first_statement = first_statement.as_deref().and_then(date_of);
     let mut paid_by_other = crate::paid_by::payers(conn)?;
+    let outside = crate::paid_outside::marked(conn)?;
+    // The credit notes (#167): no invoice to pay, so never open or overdue.
+    let credit_notes: std::collections::HashSet<i64> = conn
+        .prepare("SELECT DISTINCT v.document_id FROM field_values v WHERE v.field = ?1")?
+        .query_map([crate::readers::means::CREDIT_NOTE], |row| row.get(0))?
+        .collect::<rusqlite::Result<_>>()?;
     let mut found = HashMap::new();
     for (document, imported_at) in invoices {
         // The owner's decision comes first (#166): its transfers are links too, but they are the owner's share, not
@@ -114,6 +134,22 @@ pub fn payments(conn: &Connection, today: Date) -> rusqlite::Result<HashMap<i64,
                     name: paid.name,
                     day: paid.day,
                     share: paid.share,
+                },
+            );
+            continue;
+        }
+        // So does the owner's word that an account without statements paid it (#167).
+        if let Some(marked) = outside.get(&document) {
+            found.insert(document, Payment::Outside { day: marked.day });
+            continue;
+        }
+        // A credit note says something only once its money came in (#167).
+        if credit_notes.contains(&document) {
+            found.insert(
+                document,
+                match paid_by_link.get(&document) {
+                    Some(day) => Payment::Credited { day: *day },
+                    None => Payment::NotExpected,
                 },
             );
             continue;

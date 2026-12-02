@@ -266,12 +266,14 @@ pub struct Offer {
     pub suggested: Option<i64>,
 }
 
-/// Whether an invoice can be marked: nothing paid it yet, neither a booking, a receipt nor another person.
+/// Whether an invoice can be marked: nothing paid it yet, neither a booking, a receipt, another person nor an
+/// account without statements (#167).
 fn unpaid(conn: &Connection, document: i64) -> rusqlite::Result<bool> {
     conn.query_row(
         "SELECT NOT EXISTS (SELECT 1 FROM links WHERE document_id = ?1 AND undone_at IS NULL)
             AND NOT EXISTS (SELECT 1 FROM receipts_of WHERE invoice_id = ?1 AND undone_at IS NULL)
-            AND NOT EXISTS (SELECT 1 FROM paid_by WHERE document_id = ?1 AND undone_at IS NULL)",
+            AND NOT EXISTS (SELECT 1 FROM paid_by WHERE document_id = ?1 AND undone_at IS NULL)
+            AND NOT EXISTS (SELECT 1 FROM paid_outside WHERE document_id = ?1 AND undone_at IS NULL)",
         [document],
         |row| row.get(0),
     )

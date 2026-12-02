@@ -564,6 +564,76 @@ mod tests {
         );
     }
 
+    /// #167: an archive of the schema before migration 40 keeps every document, link and payer, and gets
+    /// `paid_outside`.
+    #[test]
+    fn the_migration_of_paid_outside_keeps_every_document_link_and_payer() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join(FILE_NAME);
+        let before: Vec<(u32, &'static str)> = migrations::MIGRATIONS
+            .iter()
+            .copied()
+            .filter(|(number, _)| *number < 40)
+            .collect();
+        let counts = |conn: &Connection| -> Vec<i64> {
+            ["documents", "bookings", "links", "paid_by", "field_values"]
+                .iter()
+                .map(|table| {
+                    conn.query_row(&format!("SELECT count(*) FROM {table}"), [], |row| {
+                        row.get(0)
+                    })
+                    .unwrap()
+                })
+                .collect()
+        };
+        let filled = {
+            let Opened::Ready(old) = open_with(&path, t0(), &before).unwrap() else {
+                panic!("not ready")
+            };
+            let conn = old.connection();
+            assert!(
+                conn.prepare("SELECT 1 FROM paid_outside").is_err(),
+                "the schema before has no such decision"
+            );
+            conn.execute_batch(
+                "INSERT INTO parties (name, created_at) VALUES ('Erika Beispiel', 'x'), ('Muster Pension', 'x');
+                 INSERT INTO accounts (name, created_at) VALUES ('Girokonto', 'x');
+                 INSERT INTO documents (sha256, file_type, kind, original_name, size_bytes, source, imported_at, state, party_id)
+                 VALUES ('0000000000000000000000000000000000000000000000000000000000000001', 'pdf', 'invoice', 'r1.pdf', 1, 'dialog', '2026-03-02T08:00:00Z', 'filed', 2),
+                        ('0000000000000000000000000000000000000000000000000000000000000002', 'pdf', 'invoice', 'r2.pdf', 1, 'dialog', '2026-03-04T08:00:00Z', 'filed', 2),
+                        ('0000000000000000000000000000000000000000000000000000000000000003', 'pdf', 'invoice', 'r3.pdf', 1, 'dialog', '2026-03-06T08:00:00Z', 'filed', 2);
+                 INSERT INTO field_values (document_id, field, printed, value, reader, read_at) VALUES (3, 'gross', '180,00', '18000', 'code:5', 'x');
+                 INSERT INTO bookings (account_id, position, day, amount_cents, kind, other_side, purpose, party_id)
+                 VALUES (1, 0, '2026-03-10', -48000, 'Lastschrift', 'Muster Pension', 'R-1', 2);
+                 INSERT INTO links (document_id, booking_id, cents, rule, inputs, decided_at) VALUES (1, 1, -48000, 'link.party-amount:1', '{}', 'x');
+                 INSERT INTO paid_by (document_id, party_id, rule, inputs, decided_at) VALUES (2, 1, 'paid-by.owner:1', '{}', 'x');",
+            )
+            .unwrap();
+            counts(conn)
+        };
+        assert_eq!(filled, [3, 1, 1, 1, 1]);
+
+        let archive = ready(&path, later(1));
+        let conn = archive.connection();
+        assert!(migrations::applied(conn).unwrap() >= 40);
+        assert_eq!(counts(conn), filled);
+        let marked: i64 = conn
+            .query_row("SELECT count(*) FROM paid_outside", [], |row| row.get(0))
+            .unwrap();
+        assert_eq!(
+            marked, 0,
+            "nothing is paid outside before the owner says so"
+        );
+        // The new table takes a decision on a document of before, one at a time, and no amount of nothing.
+        let insert = "INSERT INTO paid_outside (document_id, cents, day, rule, inputs, decided_at) VALUES (3, ?1, '2026-03-06', 'paid-outside.owner:1', '{}', 'x')";
+        assert!(conn.execute(insert, [0]).is_err(), "an amount above zero");
+        conn.execute(insert, [18_000]).unwrap();
+        assert!(
+            conn.execute(insert, [18_000]).is_err(),
+            "one decision at a time"
+        );
+    }
+
     #[test]
     fn a_migration_of_an_archive_with_data_takes_a_snapshot_first() {
         let dir = tempfile::tempdir().unwrap();

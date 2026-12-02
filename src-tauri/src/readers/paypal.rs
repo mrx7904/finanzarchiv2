@@ -336,6 +336,12 @@ impl Reader for PayPalCode {
                 first,
             ));
         }
+        // Paid from PayPal's balance alone (#167): no booking of a bank belongs to it.
+        let paid = payment.amount.as_ref().and_then(|value| match value.value {
+            Normalized::Cents(cents) => Some(cents),
+            _ => None,
+        });
+        values.extend(super::means::from_balance(&input.lines, paid));
         values
     }
 }
@@ -383,6 +389,32 @@ mod tests {
             .iter()
             .find(|value| value.field == field)
             .map(|value| value.value.stored())
+    }
+
+    #[test]
+    fn a_payment_from_the_balance_alone_is_marked_and_one_from_the_bank_is_not() {
+        // #167, invented: the source of the money stands under "Bezahlt mit".
+        let read = |source: &str| {
+            let mut text = mail("service@paypal.de");
+            text.extend(lines(&["Bezahlt mit", source]));
+            PayPalCode.read(&Input {
+                kind: Kind::Receipt,
+                lines: text,
+                e_invoice: None,
+                known: Vec::new(),
+                own: Vec::new(),
+            })
+        };
+        let from_balance = read("PayPal-Guthaben 9,99 € EUR");
+        assert_eq!(
+            stored(&from_balance, crate::readers::means::PAID_FROM).as_deref(),
+            Some(crate::readers::means::BALANCE)
+        );
+        assert_eq!(stored(&from_balance, VIA).as_deref(), Some("PayPal"));
+        let from_bank = read("Bankkonto x-1234 9,99 € EUR");
+        assert_eq!(stored(&from_bank, crate::readers::means::PAID_FROM), None);
+        let partly = read("PayPal-Guthaben 3,00 € EUR");
+        assert_eq!(stored(&partly, crate::readers::means::PAID_FROM), None);
     }
 
     #[test]

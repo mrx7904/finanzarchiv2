@@ -403,16 +403,28 @@ fn link_question(conn: &Connection, document: i64) -> rusqlite::Result<Option<Qu
             }
         })
         .collect();
-    // A booking of another amount is asked about with how far it is off (#163).
-    let off = crate::links::difference(conn, document)?
-        .map(|cents| format!("Betrag weicht um {} ab. ", Cents::new(cents)))
-        .unwrap_or_default();
+    // The settlement of the credit card an invoice names, and a booking before the date, say what they are (#167).
+    let text = match crate::links::asked_as(conn, document)? {
+        Some(crate::links::Asked::Settlement) => {
+            format!("Mit Kreditkarte bezahlt. Gehört das Dokument{sender} zu dieser Abrechnung?")
+        }
+        Some(crate::links::Asked::Early(days)) => format!(
+            "Buchung {days} Tage vor dem Datum. Welche Buchung hat das Dokument{sender} bezahlt?"
+        ),
+        None => {
+            // A booking of another amount is asked about with how far it is off (#163).
+            let off = crate::links::difference(conn, document)?
+                .map(|cents| format!("Betrag weicht um {} ab. ", Cents::new(cents)))
+                .unwrap_or_default();
+            format!("{off}Welche Buchung hat das Dokument{sender} bezahlt?")
+        }
+    };
     Ok(Some(Question {
         document,
         name,
         key: LINK.to_owned(),
         field: Some("booking".into()),
-        text: format!("{off}Welche Buchung hat das Dokument{sender} bezahlt?"),
+        text,
         readings,
         page: 1,
         pages: page_count(conn, document)?,

@@ -168,10 +168,16 @@ fn hold_links(
     cents: i64,
     now: Timestamp,
 ) -> rusqlite::Result<()> {
-    let released = conn.execute(
-        // The owner's share of an invoice another person paid is a part by design (#166) and stays.
-        "UPDATE links SET undone_at = ?3 WHERE document_id = ?1 AND undone_at IS NULL AND abs(cents) <> abs(?2) AND rule <> ?4",
-        params![document, cents, now.to_string(), crate::paid_by::RULE_LINK],
+    let mut released = conn.execute(
+        // The owner's share of an invoice another person paid is a part by design (#166) and stays. So are the parts
+        // of an invoice paid in two or three (#167), which hold together, below.
+        "UPDATE links SET undone_at = ?3 WHERE document_id = ?1 AND undone_at IS NULL AND abs(cents) <> abs(?2) AND rule NOT IN (?4, ?5)",
+        params![document, cents, now.to_string(), crate::paid_by::RULE_LINK, crate::links::RULE_PARTS],
+    )?;
+    released += conn.execute(
+        "UPDATE links SET undone_at = ?3 WHERE document_id = ?1 AND undone_at IS NULL AND rule = ?4
+         AND (SELECT sum(abs(p.cents)) FROM links p WHERE p.document_id = ?1 AND p.undone_at IS NULL AND p.rule = ?4) <> abs(?2)",
+        params![document, cents, now.to_string(), crate::links::RULE_PARTS],
     )?;
     if released > 0 {
         conn.execute(
