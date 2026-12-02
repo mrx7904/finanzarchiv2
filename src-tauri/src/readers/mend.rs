@@ -72,10 +72,55 @@ pub fn mend(text: &str) -> String {
         .join(" ")
 }
 
-/// The lines of a document as they are read: mended when its text is split, else as stored.
+/// A word with letters a PDF set twice (#157): a capital with its small letter repeated at once
+/// ("ReRechnung"), or a letter with its point repeated at once ("Nr.r.").
+fn doubled_at(word: &str) -> Option<usize> {
+    let chars: Vec<char> = word.chars().collect();
+    (0..chars.len().saturating_sub(3)).find(|&at| {
+        let pair = (chars[at], chars[at + 1]);
+        let syllable = pair.0.is_uppercase() && pair.1.is_lowercase();
+        let pointed = pair.0.is_alphabetic() && pair.1 == '.';
+        (syllable || pointed) && (chars[at + 2], chars[at + 3]) == pair
+    })
+}
+
+/// The words with letters set twice a document needs before it is read with them once.
+const DOUBLED_WORDS: usize = 3;
+
+/// Whether a document's PDF set letters twice.
+pub fn is_doubled<'a>(texts: impl IntoIterator<Item = &'a str>) -> bool {
+    texts
+        .into_iter()
+        .flat_map(str::split_whitespace)
+        .filter(|word| doubled_at(word).is_some())
+        .count()
+        >= DOUBLED_WORDS
+}
+
+/// A line with the letters set twice set once: "BeispielReReich" reads "BeispielReich".
+pub fn undouble(text: &str) -> String {
+    text.split(' ')
+        .map(|word| {
+            let mut chars: Vec<char> = word.chars().collect();
+            while let Some(at) = doubled_at(&chars.iter().collect::<String>()) {
+                chars.drain(at..at + 2);
+            }
+            chars.into_iter().collect::<String>()
+        })
+        .collect::<Vec<_>>()
+        .join(" ")
+}
+
+/// The lines of a document as they are read: mended when its text is split, with letters set
+/// twice set once, else as stored.
 pub fn mended(texts: Vec<String>) -> Vec<String> {
-    if is_split(texts.iter().map(String::as_str)) {
+    let texts = if is_split(texts.iter().map(String::as_str)) {
         texts.iter().map(|text| mend(text)).collect()
+    } else {
+        texts
+    };
+    if is_doubled(texts.iter().map(String::as_str)) {
+        texts.iter().map(|text| undouble(text)).collect()
     } else {
         texts
     }
@@ -139,6 +184,40 @@ mod tests {
             lines,
             ["Rechnung", "Summe 12,50 €"],
             "a text not split is kept"
+        );
+    }
+
+    #[test]
+    fn letters_set_twice_are_read_once() {
+        // Invented, in the shape of #157.
+        let lines: Vec<String> = [
+            "BeispielReReich",
+            "TeTel.: 0123456789",
+            "ReRechnungsnr.r.: RE1234",
+            "Kundennr.r.: 4321",
+            "z.B. Musterweg 7",
+        ]
+        .iter()
+        .map(|text| (*text).to_owned())
+        .collect();
+        assert_eq!(
+            mended(lines),
+            [
+                "BeispielReich",
+                "Tel.: 0123456789",
+                "Rechnungsnr.: RE1234",
+                "Kundennr.: 4321",
+                "z.B. Musterweg 7"
+            ]
+        );
+        let once = vec![
+            "Beispiel Barbara GmbH".to_owned(),
+            "Rechnungsnr.: 12".to_owned(),
+        ];
+        assert_eq!(
+            mended(once.clone()),
+            once,
+            "a text without such words is kept"
         );
     }
 }

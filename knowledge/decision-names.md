@@ -62,3 +62,14 @@ Of the owner's mail texts, 23 were named by the head of their mail ("Von: Beispi
 - A PayPal refund names who gives back ("Deine Rückzahlung über … von Beispiel Spiele wurde veranlasst").
 - A number of the model with a "•" or with three words of letters or more is no number (`model::normalize`), and a number the model gave before that is refused now is dropped when the document is read again (`model::drop_refused_numbers`), so the bank of a refund no longer names it.
 - Readers' version 13. On a copy of the owner's archive: 0 names of the head, an address or a masked account, from 23; no document changed its state.
+
+## A sender is named as a person would, not by an address or a label (#157, 2026-12-02)
+
+Readers' version 15.
+
+- The lines of the recipient reach five lines below the owner's name, so a line of the other column between name and street no longer leaves the street to be the sender.
+- A head line that ends in a legal form may have up to nine words; without one, six stay the limit.
+- **Letters set twice** (`mend::undouble`): a document with three words or more whose PDF set a capital with its small letter twice ("ReRe") or a letter with its point twice ("r.r.") is read with them once, as a split one is read mended (#155).
+- In a PayPal mail a label followed by a hyphen ("Händler-Transaktions-ID:") is no label.
+- "Factura" heads an invoice and names no sender; "06-05-2027" is a date, day first; a street with its number after a comma ("Via Esempio, 12") is an address; "Contactos", "Contacto" and "Contact" are labels; "NIF" and "CIF" label a code.
+- Not done: a Spanish invoice whose firm stands only in its mail and web address keeps a poor sender.

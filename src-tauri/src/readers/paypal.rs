@@ -101,11 +101,12 @@ impl Payment {
 
 fn starts_with_label(text: &str, label: &str) -> bool {
     let lower = text.to_lowercase();
+    // A hyphen goes on with the word: "Händler-Transaktions-ID:" is no line of the seller (#157).
     lower.starts_with(label)
         && lower[label.len()..]
             .chars()
             .next()
-            .is_none_or(|c| !c.is_alphanumeric())
+            .is_none_or(|c| !c.is_alphanumeric() && c != '-')
 }
 
 /// Reads the payment of a PayPal mail, `None` when the mail is not from PayPal.
@@ -556,5 +557,19 @@ mod tests {
             stored(&refund, "sender").as_deref(),
             Some("Beispiel Spiele")
         );
+    }
+
+    #[test]
+    fn a_label_with_a_hyphen_is_no_line_of_the_seller() {
+        // Invented, in the shape of #157.
+        let paid = read(&[
+            "Betreff: Ihr PayPal-Beleg",
+            "Sie haben €18,00 EUR an Beispiel Pizza gezahlt",
+            "Ihr Transaktionscode:",
+            "1AB23456CD7890123",
+            "Händler-Transaktions-ID:",
+            "123456",
+        ]);
+        assert_eq!(stored(&paid, "sender").as_deref(), Some("Beispiel Pizza"));
     }
 }

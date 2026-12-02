@@ -205,6 +205,10 @@ const LABELS: &[&str] = &[
     "kunde",
     "unser zeichen",
     "kontakt",
+    // The same label in Spanish and English (#157).
+    "contactos",
+    "contacto",
+    "contact",
     "ihr zeichen",
     "auftragsart",
 ];
@@ -216,6 +220,8 @@ fn address(text: &str) -> bool {
             r"(?i)^(?:d-)?\d{5}\s+\p{L}",
             r"|^(?:(?:am|an der|im|in der|auf der|zum|zur|alte|große|kleine|neue|hohe|lange)\s+)?",
             r"[\p{L}.\-]*(?:straße|strasse|str\.|weg|allee|platz|gasse|damm|ring|ufer|chaussee)\s*\d",
+            // A street with its number after a comma, as Spain and Italy write it: "Via Roma, 12" (#157).
+            r"|^[\p{L}.'\- ]+,\s*\d{1,4}\b",
         ))
     });
     ADDRESS.is_match(text.trim()) && !has_legal_form(text)
@@ -377,6 +383,17 @@ mod tests {
             clean("service@example.com <service@example.com>"),
             "service@example.com <service@example.com>",
             "an address alone stays as it was"
+        );
+    }
+
+    #[test]
+    fn a_street_with_its_number_after_a_comma_is_an_address() {
+        // Invented, in the shape of #157.
+        assert_eq!(no_sender("Via Esempio, 12 PR 1, 00100 Roma"), Some(false));
+        assert_eq!(
+            no_sender("Beispiel Werke GmbH, 12 Filialen"),
+            None,
+            "a firm stays"
         );
     }
 }
