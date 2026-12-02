@@ -77,8 +77,9 @@ pub fn create_account(
         return Err(HandError::Name);
     }
     conn.execute(
-        "INSERT INTO accounts (iban, bank, name, kind, opening_cents, opening_day, opening_source, created_at, by_hand)
-         VALUES (NULL, NULL, ?1, ?2, ?3, ?4, 'owner', ?5, 1)",
+        // No statement can ever reach it, so it expects none (#159).
+        "INSERT INTO accounts (iban, bank, name, kind, opening_cents, opening_day, opening_source, created_at, by_hand, expects)
+         VALUES (NULL, NULL, ?1, ?2, ?3, ?4, 'owner', ?5, 1, 'none')",
         params![name, kind.code(), opening.value(), day.to_string(), now.to_string()],
     )?;
     Ok(conn.last_insert_rowid())

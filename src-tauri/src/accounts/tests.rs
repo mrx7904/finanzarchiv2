@@ -307,3 +307,80 @@ fn an_account_takes_a_new_name_but_no_empty_and_no_taken_one() {
         .unwrap();
     assert_eq!(kept, "Girokonto");
 }
+
+#[test]
+fn an_account_that_expects_no_statements_has_no_gap() {
+    let dir = tempfile::tempdir().unwrap();
+    let ready = ready(dir.path());
+    let conn = ready.connection();
+    let id = account(conn);
+    // Two statements of cooperative shares, a year and more apart.
+    statement(
+        conn,
+        1,
+        id,
+        date(2025, 1, 1),
+        date(2025, 1, 31),
+        16_000,
+        &[],
+    );
+    statement(
+        conn,
+        2,
+        id,
+        date(2026, 3, 1),
+        date(2026, 3, 31),
+        16_000,
+        &[],
+    );
+    let gaps = |conn: &Connection| {
+        findings(conn, id)
+            .unwrap()
+            .iter()
+            .filter(|finding| finding.is_gap())
+            .count()
+    };
+    assert_eq!(gaps(conn), 1, "a Girokonto misses the statements between");
+    assert_eq!(
+        kinds::of(conn, id).unwrap(),
+        (kinds::Kind::Giro, kinds::Expects::AsStatements)
+    );
+
+    assert!(kinds::set(conn, id, kinds::Kind::Shares, kinds::Expects::None).unwrap());
+    assert!(
+        findings(conn, id).unwrap().is_empty(),
+        "no gap where none is expected"
+    );
+
+    // Yearly: more than a year between the two is a gap, a year or less is none.
+    assert!(kinds::set(conn, id, kinds::Kind::Shares, kinds::Expects::Yearly).unwrap());
+    assert_eq!(gaps(conn), 1);
+    statement(
+        conn,
+        3,
+        id,
+        date(2025, 12, 1),
+        date(2025, 12, 31),
+        16_000,
+        &[],
+    );
+    assert_eq!(gaps(conn), 0);
+}
+
+#[test]
+fn each_kind_has_its_code_its_word_and_its_default() {
+    use kinds::{Expects, Kind};
+    for kind in Kind::ALL {
+        assert_eq!(Kind::parse(kind.code()), Some(kind));
+        assert!(!kind.label().is_empty());
+    }
+    for expects in Expects::ALL {
+        assert_eq!(Expects::parse(expects.code()), Some(expects));
+    }
+    assert_eq!(Kind::Giro.default_expects(), Expects::AsStatements);
+    assert_eq!(Kind::Savings.default_expects(), Expects::AsStatements);
+    assert_eq!(Kind::Card.default_expects(), Expects::AsStatements);
+    assert_eq!(Kind::Shares.default_expects(), Expects::None);
+    assert_eq!(Kind::Depot.default_expects(), Expects::None);
+    assert_eq!(Kind::parse("gold"), None);
+}

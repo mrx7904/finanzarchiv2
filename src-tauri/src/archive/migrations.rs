@@ -77,6 +77,10 @@ pub const MIGRATIONS: &[(u32, &str)] = &[
         36,
         include_str!("../../migrations/0036_party_name_by_owner.sql"),
     ),
+    (
+        37,
+        include_str!("../../migrations/0037_kinds_of_accounts.sql"),
+    ),
 ];
 
 #[derive(Debug, thiserror::Error)]
@@ -169,5 +173,139 @@ mod tests {
             )
             .unwrap();
         assert_eq!(tables, 0);
+    }
+
+    /// The schema as it stood before migration `number`.
+    fn before(number: u32) -> Connection {
+        let mut conn = Connection::open_in_memory().unwrap();
+        let earlier: Vec<(u32, &str)> = MIGRATIONS
+            .iter()
+            .copied()
+            .filter(|(own, _)| *own < number)
+            .collect();
+        apply(&mut conn, &earlier).unwrap();
+        conn
+    }
+
+    fn only(number: u32) -> Vec<(u32, &'static str)> {
+        MIGRATIONS
+            .iter()
+            .copied()
+            .filter(|(own, _)| *own == number)
+            .collect()
+    }
+
+    #[test]
+    fn the_kinds_of_accounts_keep_every_account_and_booking() {
+        let mut conn = before(37);
+        conn.execute_batch(
+            "INSERT INTO accounts (id, iban, bank, name, kind, opening_cents, opening_day, opening_source, created_at, by_hand)
+             VALUES (1, 'DE89370400440532013000', 'Beispielbank eG', 'Beispielbank 3000', 'giro', 100000, '2026-01-01', 'statement', 'x', 0),
+                    (2, NULL, NULL, 'Bargeld', 'cash', 5000, '2026-02-01', 'owner', 'x', 1),
+                    (7, 'GB82WEST12345698765432', 'Beispielbank eG', 'Anteile', 'other', NULL, NULL, NULL, 'x', 0);
+             INSERT INTO documents (id, sha256, file_type, kind, original_name, size_bytes, source, imported_at)
+             VALUES (1, '0000000000000000000000000000000000000000000000000000000000000001', 'pdf', 'statement', 'a', 1, 'dialog', 'x');
+             INSERT INTO statements (id, document_id, account_id, layout, opening_day, closing_day, opening_cents, closing_cents, bookings_cents, read_at)
+             VALUES (1, 1, 1, 'A', '2026-01-01', '2026-01-31', 100000, 98000, -2000, 'x');
+             INSERT INTO bookings (id, account_id, statement_id, position, day, amount_cents, kind, purpose)
+             VALUES (1, 1, 1, 0, '2026-01-15', -2000, 'Buchung', ''), (2, 2, NULL, 0, '2026-02-03', -450, 'Von Hand', ''), (3, 7, NULL, 0, '2026-03-01', 16000, 'Buchung', '');",
+        )
+        .unwrap();
+
+        apply(&mut conn, &only(37)).unwrap();
+
+        assert_eq!(applied(&conn).unwrap(), 37);
+        type Kept = (
+            i64,
+            Option<String>,
+            String,
+            String,
+            Option<i64>,
+            i64,
+            String,
+        );
+        let accounts: Vec<Kept> = conn
+            .prepare("SELECT id, iban, name, kind, opening_cents, by_hand, expects FROM accounts ORDER BY id")
+            .unwrap()
+            .query_map([], |row| {
+                Ok((
+                    row.get(0)?,
+                    row.get(1)?,
+                    row.get(2)?,
+                    row.get(3)?,
+                    row.get(4)?,
+                    row.get(5)?,
+                    row.get(6)?,
+                ))
+            })
+            .unwrap()
+            .collect::<rusqlite::Result<_>>()
+            .unwrap();
+        let kept = |id: i64,
+                    iban: Option<&str>,
+                    name: &str,
+                    kind: &str,
+                    opening: Option<i64>,
+                    by_hand: i64,
+                    expects: &str|
+         -> Kept {
+            (
+                id,
+                iban.map(str::to_owned),
+                name.to_owned(),
+                kind.to_owned(),
+                opening,
+                by_hand,
+                expects.to_owned(),
+            )
+        };
+        assert_eq!(
+            accounts,
+            [
+                kept(
+                    1,
+                    Some("DE89370400440532013000"),
+                    "Beispielbank 3000",
+                    "giro",
+                    Some(100_000),
+                    0,
+                    "statements"
+                ),
+                kept(2, None, "Bargeld", "cash", Some(5_000), 1, "none"),
+                kept(
+                    7,
+                    Some("GB82WEST12345698765432"),
+                    "Anteile",
+                    "other",
+                    None,
+                    0,
+                    "statements"
+                ),
+            ]
+        );
+        let bookings: Vec<(i64, i64, i64)> = conn
+            .prepare("SELECT b.id, a.id, b.amount_cents FROM bookings b JOIN accounts a ON a.id = b.account_id ORDER BY b.id")
+            .unwrap()
+            .query_map([], |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)))
+            .unwrap()
+            .collect::<rusqlite::Result<_>>()
+            .unwrap();
+        assert_eq!(bookings, [(1, 1, -2_000), (2, 2, -450), (3, 7, 16_000)]);
+        // The new kinds are allowed, an unknown one is not, and the next account takes the next id.
+        conn.execute(
+            "UPDATE accounts SET kind = 'shares', expects = 'none' WHERE id = 7",
+            [],
+        )
+        .unwrap();
+        assert!(
+            conn.execute("UPDATE accounts SET kind = 'gold' WHERE id = 7", [])
+                .is_err()
+        );
+        conn.execute(
+            "INSERT INTO accounts (name, kind, created_at) VALUES ('Depot', 'depot', 'x')",
+            [],
+        )
+        .unwrap();
+        assert_eq!(conn.last_insert_rowid(), 8);
     }
 }

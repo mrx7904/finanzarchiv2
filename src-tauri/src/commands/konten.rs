@@ -37,7 +37,8 @@ pub struct AccountMonthRow {
 pub struct AccountMonthsRow {
     pub id: u32,
     pub name: String,
-    /// "monatlich", "vierteljährlich", or none without statements.
+    /// "monatlich", "vierteljährlich" or "jährlich", the rhythm in use; none without statements and for an account
+    /// that expects none (#159).
     pub rhythm: Option<String>,
     pub months: Vec<AccountMonthRow>,
 }
@@ -70,10 +71,10 @@ pub fn months_row(
                 id: id32(account.id)?,
                 name: account.name,
                 rhythm: account.rhythm.map(|months| {
-                    if months >= 3 {
-                        "vierteljährlich"
-                    } else {
-                        "monatlich"
+                    match months {
+                        12.. => "jährlich",
+                        3.. => "vierteljährlich",
+                        _ => "monatlich",
                     }
                     .to_owned()
                 }),

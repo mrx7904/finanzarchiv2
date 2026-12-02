@@ -16,7 +16,7 @@ pub enum MonthState {
     Agrees,
     /// A statement covers it and its bookings do not give the balance the bank printed.
     Differs,
-    /// The account's rhythm expects a statement and none covers it.
+    /// The account's rhythm expects a statement and none covers it; never with the rhythm "keine" (#159).
     Missing,
     /// The account is kept without statements, its opening typed by the owner (#68).
     WithoutStatements,
@@ -42,7 +42,8 @@ pub struct Month {
 pub struct AccountMonths {
     pub id: i64,
     pub name: String,
-    /// How many months a statement of the account covers, 1 or 3, none without statements.
+    /// How many months lie between two statements of the account: 1, 3 or 12, as the owner set it or as most of its
+    /// statements show (#159). None without statements and for an account that expects none.
     pub rhythm: Option<u8>,
     pub months: Vec<Month>,
 }
@@ -157,8 +158,11 @@ pub fn months(
     for (id, name, source) in accounts {
         let list = statements(conn, id)?;
         let spans = covered(&list);
-        let rhythm = if list.is_empty() {
+        let (_, expects) = crate::accounts::kinds::of(conn, id)?;
+        let rhythm = if list.is_empty() || expects == crate::accounts::kinds::Expects::None {
             None
+        } else if let Some(fixed) = expects.months() {
+            Some(i32::from(fixed))
         } else {
             // How many months a statement covers, as most of the account's statements do.
             let mut lengths: Vec<usize> = (0..list.len())
@@ -218,8 +222,16 @@ pub fn months(
                             if month > began && month < running =>
                         {
                             // Between two statements every uncovered month is missing; after the last one a month is
-                            // missing once a whole rhythm has passed since it, the running month never.
-                            month < last || months_between(last, month) >= i64::from(rhythm)
+                            // missing once a whole rhythm has passed since it, the running month never. A yearly
+                            // statement leaves the months of its year open, also between two (#159).
+                            let since = spans
+                                .iter()
+                                .rev()
+                                .map(|(known, _)| *known)
+                                .find(|known| *known < month)
+                                .unwrap_or(last);
+                            (rhythm < 12 && month < last)
+                                || months_between(since, month) >= i64::from(rhythm)
                         }
                         _ => false,
                     };
