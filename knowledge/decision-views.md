@@ -334,3 +334,7 @@ Variant A and the switch left the showcase and the code.
 - **Folding the sections of an overview** (what was filed on Start, the categories of Auswertungen): it makes a calm view restless, and an overview is short enough to scroll.
 - **A fold at 1200 px wide:** with the size Groß a window of 1440 px is 1252 px wide, and three columns left the page 145 px. The fold stands at 1300 px, and #53 holds the page at 320 px at least.
 - **Toasts** for feedback (Sonner stays out): in 1.0 one covered the actions of a row.
+
+## Deleting says truly what goes (#129, 2026-12-02)
+
+Found in the bug hunt of the night: the question before deleting several documents, also one chosen by "Entf", said "Die Buchungen im Konto" stay, while the bookings of a statement go with it. The question now names them as going whenever a statement is among the documents (`deleteConsequences`), and "Abbrechen" clears a failure as Escape does. The deletion of several documents is one change (`documents::in_savepoint`, a savepoint so it nests): a failure in the middle leaves every document as it was, and the files go to the Papierkorb only once the change holds. The page images of a deleted document go with it, its name in the Papierkorb is cut to 120 letters and numbered when taken, and a file that cannot be moved is logged. Moves and links are looked for again afterwards.

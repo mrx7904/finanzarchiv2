@@ -402,3 +402,59 @@ fn a_row_another_export_took_over_leads_to_the_booking_that_counts() {
         .unwrap();
     assert_eq!(counting, 1, "the booking of the 20th counts once");
 }
+
+#[test]
+fn deleting_several_documents_is_one_change_and_takes_their_page_images() {
+    let dir = tempfile::tempdir().unwrap();
+    let archive = std::sync::Mutex::new(Opened::Ready(ready(dir.path())));
+    let (first, second, root) = {
+        let guard = archive.lock().unwrap();
+        let Opened::Ready(ready) = &*guard else {
+            panic!("ready")
+        };
+        let conn = ready.connection();
+        let first = invoice(conn, 1, &[("gross", "8900", "code:5")]);
+        let second = invoice(conn, 2, &[("gross", "1200", "code:5")]);
+        (first, second, crate::documents::archive_root(ready.path()))
+    };
+    // A page image of the first, named by its hash as the cache names them.
+    let cache = root.parent().unwrap().join(crate::previews::FOLDER);
+    std::fs::create_dir_all(&cache).unwrap();
+    let image = cache.join(format!("{:064x}-1-640.png", 1));
+    std::fs::write(&image, b"png").unwrap();
+    let count = |archive: &std::sync::Mutex<Opened>| -> i64 {
+        let guard = archive.lock().unwrap();
+        let Opened::Ready(ready) = &*guard else {
+            panic!("ready")
+        };
+        ready
+            .connection()
+            .query_row("SELECT count(*) FROM documents", [], |row| row.get(0))
+            .unwrap()
+    };
+    // The third does not exist: nothing goes (#129).
+    let missing = u32::try_from(second + 100).unwrap();
+    assert!(
+        delete_all(
+            &archive,
+            &[
+                u32::try_from(first).unwrap(),
+                u32::try_from(second).unwrap(),
+                missing
+            ]
+        )
+        .is_err()
+    );
+    assert_eq!(count(&archive), 2, "a failure in the middle leaves both");
+    assert!(image.exists());
+    delete_all(
+        &archive,
+        &[
+            u32::try_from(first).unwrap(),
+            u32::try_from(second).unwrap(),
+        ],
+    )
+    .unwrap();
+    assert_eq!(count(&archive), 0);
+    assert!(!image.exists(), "the pages of a deleted document go too");
+}

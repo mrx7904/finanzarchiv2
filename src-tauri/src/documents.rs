@@ -451,66 +451,136 @@ fn mail_arrivals(conn: &Connection) -> rusqlite::Result<std::collections::HashMa
 /// can be undone by hand until the owner empties it (#17).
 pub const TRASH_FOLDER: &str = "Papierkorb";
 
+/// Runs `run` in a savepoint: all of it, or nothing of it. Unlike a transaction it nests, so a
+/// deletion of several documents is one change made of the deletions of each (#129).
+pub(crate) fn in_savepoint<T>(
+    conn: &Connection,
+    run: impl FnOnce() -> rusqlite::Result<T>,
+) -> rusqlite::Result<T> {
+    conn.execute_batch("SAVEPOINT whole")?;
+    match run() {
+        Ok(value) => {
+            conn.execute_batch("RELEASE whole")?;
+            Ok(value)
+        }
+        Err(error) => {
+            let _ = conn.execute_batch("ROLLBACK TO whole; RELEASE whole");
+            Err(error)
+        }
+    }
+}
+
+/// What is left of a deleted document once its rows are gone: its original and its hash, for the
+/// Papierkorb and the previews.
+pub struct Gone {
+    sha256: String,
+    original: String,
+    stored: Option<PathBuf>,
+}
+
 /// Removes a document from the archive: its row and every row about it, in one transaction. The
 /// original moves to `Papierkorb` beside the archive folder under its hash and original name.
-/// Returns where the original went, `None` when it was already missing.
+/// Returns where the original went, `None` when it was already missing or could not be moved.
 pub fn delete(conn: &Connection, root: &Path, id: i64) -> rusqlite::Result<Option<PathBuf>> {
+    let gone = delete_rows(conn, root, id)?;
+    Ok(gone.to_trash(root))
+}
+
+/// The rows of `delete`, in a savepoint, leaving the files to `Gone::to_trash` once the change holds.
+pub fn delete_rows(conn: &Connection, root: &Path, id: i64) -> rusqlite::Result<Gone> {
     let (sha256, original): (String, String) = conn.query_row(
         "SELECT sha256, original_name FROM documents WHERE id = ?1",
         [id],
         |row| Ok((row.get(0)?, row.get(1)?)),
     )?;
-    let stored = stored_of(conn, root, id)?;
-    let tx = conn.unchecked_transaction()?;
-    for table in [
-        "field_values",
-        "field_checks",
-        "page_lines",
-        "pages",
-        "decisions",
-        "e_invoices",
-        "links",
-        "link_questions",
-        "intake_jobs",
-        "tax_assignments",
-    ] {
-        tx.execute(&format!("DELETE FROM {table} WHERE document_id = ?1"), [id])?;
-    }
-    tx.execute(
-        "DELETE FROM receipts_of WHERE receipt_id = ?1 OR invoice_id = ?1",
-        [id],
-    )?;
-    tx.execute(
-        "UPDATE orders SET document_id = NULL WHERE document_id = ?1",
-        [id],
-    )?;
-    tx.execute("DELETE FROM documents WHERE id = ?1", [id])?;
-    // A watched folder or a mailbox does not bring it back (#27).
-    tx.execute(
-        "INSERT OR IGNORE INTO deleted_sources (sha256, deleted_at) VALUES (?1, ?2)",
-        rusqlite::params![sha256, Timestamp::now().to_string()],
-    )?;
-    tx.commit()?;
-    let Some((path, _)) = stored.filter(|(path, _)| path.exists()) else {
-        return Ok(None);
-    };
-    let trash = trash_folder(root);
-    let safe_name: String = original
-        .chars()
-        .map(|c| {
-            if "/\\:*?\"<>|".contains(c) || c.is_control() {
-                '_'
-            } else {
-                c
+    let stored = stored_of(conn, root, id)?.map(|(path, _)| path);
+    in_savepoint(conn, || {
+        for table in [
+            "field_values",
+            "field_checks",
+            "page_lines",
+            "pages",
+            "decisions",
+            "e_invoices",
+            "links",
+            "link_questions",
+            "intake_jobs",
+            "tax_assignments",
+        ] {
+            conn.execute(&format!("DELETE FROM {table} WHERE document_id = ?1"), [id])?;
+        }
+        conn.execute(
+            "DELETE FROM receipts_of WHERE receipt_id = ?1 OR invoice_id = ?1",
+            [id],
+        )?;
+        conn.execute(
+            "UPDATE orders SET document_id = NULL WHERE document_id = ?1",
+            [id],
+        )?;
+        conn.execute("DELETE FROM documents WHERE id = ?1", [id])?;
+        // A watched folder or a mailbox does not bring it back (#27).
+        conn.execute(
+            "INSERT OR IGNORE INTO deleted_sources (sha256, deleted_at) VALUES (?1, ?2)",
+            rusqlite::params![sha256, Timestamp::now().to_string()],
+        )?;
+        Ok(())
+    })?;
+    Ok(Gone {
+        sha256,
+        original,
+        stored,
+    })
+}
+
+/// The longest original name kept in the Papierkorb, so the name with its hash fits every file system.
+const TRASH_NAME_MOST: usize = 120;
+
+impl Gone {
+    /// Moves the original to the Papierkorb and removes its page images (#129): they are the pages
+    /// of a document the owner deleted. Returns where the original went.
+    pub fn to_trash(self, root: &Path) -> Option<PathBuf> {
+        if let Some(cache) = root.parent().map(|dir| dir.join(crate::previews::FOLDER))
+            && let Ok(images) = std::fs::read_dir(cache)
+        {
+            let prefix = format!("{}-", self.sha256);
+            for image in images.flatten() {
+                if image.file_name().to_string_lossy().starts_with(&prefix) {
+                    let _ = std::fs::remove_file(image.path());
+                }
             }
-        })
-        .collect();
-    let target = trash.join(format!("{}_{safe_name}", &sha256[..sha256.len().min(12)]));
-    // The rows are gone. A file that cannot be moved stays where it was, unused.
-    if std::fs::create_dir_all(&trash).is_ok() && std::fs::rename(&path, &target).is_ok() {
-        return Ok(Some(target));
+        }
+        let path = self.stored.filter(|path| path.exists())?;
+        let trash = trash_folder(root);
+        let safe_name: String = self
+            .original
+            .chars()
+            .map(|c| {
+                if "/\\:*?\"<>|".contains(c) || c.is_control() {
+                    '_'
+                } else {
+                    c
+                }
+            })
+            .take(TRASH_NAME_MOST)
+            .collect();
+        let short = &self.sha256[..self.sha256.len().min(12)];
+        // A name taken by an earlier file of the same hash gets a number, never overwrites it.
+        let target = (1..)
+            .map(|n| {
+                trash.join(if n == 1 {
+                    format!("{short}_{safe_name}")
+                } else {
+                    format!("{short}_{n}_{safe_name}")
+                })
+            })
+            .find(|candidate| !candidate.exists())?;
+        // The rows are gone. A file that cannot be moved stays where it was, unused, and says so.
+        if std::fs::create_dir_all(&trash).is_ok() && std::fs::rename(&path, &target).is_ok() {
+            return Some(target);
+        }
+        crate::log::problem("Ein gelöschtes Dokument kam nicht in den Papierkorb");
+        None
     }
-    Ok(None)
 }
 
 /// The Papierkorb beside the archive folder `root`.

@@ -272,11 +272,23 @@ fn delete_all(archive: &Mutex<Opened>, documents: &[u32]) -> Result<(), CommandE
     with_ready(archive, |ready| {
         let conn = ready.connection();
         let root = crate::documents::archive_root(ready.path());
-        for document in documents {
-            let id = i64::from(*document);
-            crate::statements::forget(conn, id).map_err(internal)?;
-            crate::documents::delete(conn, &root, id).map_err(internal)?;
+        // One change for all of them (#129): a failure in the middle leaves every document as it was.
+        let gone = crate::documents::in_savepoint(conn, || {
+            let mut gone = Vec::new();
+            for document in documents {
+                let id = i64::from(*document);
+                crate::statements::forget(conn, id)?;
+                gone.push(crate::documents::delete_rows(conn, &root, id)?);
+            }
+            Ok(gone)
+        })
+        .map_err(internal)?;
+        for one in gone {
+            one.to_trash(&root);
         }
+        // What the deleted bookings were half of or paid is looked for again.
+        crate::moves::find(conn, jiff::Timestamp::now()).map_err(internal)?;
+        crate::links::find(conn, jiff::Timestamp::now()).map_err(internal)?;
         // A document that waited as the twin of one of these is judged again.
         let twins: Vec<i64> = conn
             .prepare(

@@ -15,12 +15,12 @@ Found in the bug hunt of the night to 2026-12-02, which the owner asked for ("Ge
 
 ## Done when
 
-- [ ] The question lists the bookings as going whenever a statement is among the documents.
-- [ ] Abbrechen clears the failure as Escape does.
-- [ ] The deletion runs in one transaction and moves and links are looked for after it.
-- [ ] The previews of a deleted document go with it.
-- [ ] A name in the Papierkorb is shortened to fit and numbered when taken, a failure is logged.
+- [x] The question lists the bookings as going whenever a statement is among the documents.
+- [x] Abbrechen clears the failure as Escape does.
+- [x] The deletion runs in one transaction and moves and links are looked for after it.
+- [x] The previews of a deleted document go with it.
+- [x] A name in the Papierkorb is shortened to fit and numbered when taken, a failure is logged.
 
 ## Evidence
 
-Open.
+Built, 2026-12-02. `commands::document_view::tests::deleting_several_documents_is_one_change_and_takes_their_page_images` (a failure on the third keeps both others, the page image goes) and `deleteConsequences` in `src/documents/describe.test.ts`. Counts of the check in the commit.
