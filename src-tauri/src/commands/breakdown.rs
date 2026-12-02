@@ -207,7 +207,18 @@ pub fn of(conn: &Connection, asked: &Asked) -> Result<Option<Breakdown>, Command
         _ => return Ok(None),
     };
     let last_month = to.get(0..7).map(str::to_owned);
-    let shown = booking_months(conn, &filter, last_month, 12)?;
+    let mut shown = booking_months(conn, &filter, last_month, 12)?;
+    // A search over every year holds more than the 12 months a call gives (#151): the older ones are fetched too, so the
+    // "Aufstellung" sums what the answer summed.
+    if asked.year.is_none() {
+        let mut older = shown.older.clone();
+        for _ in 0..20 {
+            let Some(anchor) = older.take() else { break };
+            let more = booking_months(conn, &filter, Some(anchor), 12)?;
+            older = more.older.clone();
+            shown.months.extend(more.months);
+        }
+    }
     if shown.months.is_empty() {
         return Ok(None);
     }

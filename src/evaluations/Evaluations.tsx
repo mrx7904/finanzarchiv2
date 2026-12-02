@@ -47,12 +47,14 @@ export function Evaluations({
   const [years, setYears] = useState<number[] | null>(null);
   const [loaded, setLoaded] = useState<Loaded | null>(null);
   const [failed, setFailed] = useState<string | null>(null);
+  /** "Erneut versuchen" loads again (#135), the years too (#151): it reloaded the whole window, and a failure never cleared. */
+  const [attempt, setAttempt] = useState(0);
   useEffect(() => {
     void commands.evaluationYears().then((result) => {
       if (result.status === "ok") setYears(result.data);
       else setFailed(result.error.message);
     });
-  }, []);
+  }, [attempt]);
   // The switch and the months stay on the computer, as the order of Dokumente does (#62); the year stays while the app
   // runs, so a restart opens the newest year.
   const [spanOn, setSpanOn] = useState(() => readFlag("evaluations.period", false));
@@ -74,8 +76,6 @@ export function Evaluations({
   };
 
   const [history, setHistory] = useState<BalanceDaysRow | null>(null);
-  /** "Erneut versuchen" loads again (#135): it reloaded the whole window, and a failure never cleared. */
-  const [attempt, setAttempt] = useState(0);
   useEffect(() => {
     if (from === null || to === null || page) return;
     setLoaded(null);
@@ -147,7 +147,14 @@ export function Evaluations({
     return (
       <div className="flex flex-col items-start gap-3 px-6 pt-6">
         <p className="text-danger">{failed}</p>
-        <Button onClick={() => setAttempt((before) => before + 1)}>Erneut versuchen</Button>
+        <Button
+          onClick={() => {
+            setFailed(null);
+            setAttempt((before) => before + 1);
+          }}
+        >
+          Erneut versuchen
+        </Button>
       </div>
     );
   }

@@ -130,7 +130,8 @@ fn write(conn: &Connection, id: i64, booking: &Booking, now: Timestamp) -> Resul
     let party = crate::parties::party_of(conn, &booking.party, None, now)?;
     let other_side = Some(booking.party.trim()).filter(|text| !text.is_empty());
     conn.execute(
-        "UPDATE bookings SET day = ?2, amount_cents = ?3, other_side = ?4, purpose = ?5, party_id = ?6, category_id = ?7 WHERE id = ?1",
+        // The dialog's category is the booking's own; "Keine" of the list before it ends (#151).
+        "UPDATE bookings SET day = ?2, amount_cents = ?3, other_side = ?4, purpose = ?5, party_id = ?6, category_id = ?7, no_category = 0 WHERE id = ?1",
         params![id, day.to_string(), booking.cents, other_side, booking.purpose.trim(), party, booking.category],
     )?;
     Ok(())
@@ -215,7 +216,11 @@ pub fn change(
         [id],
         |row| row.get(0),
     )?;
-    after_opening(conn, account, validate(booking)?)?;
+    // A booking made before #127 may stand before the opening; it can still be changed as long as its day stays (#151).
+    let day = validate(booking)?;
+    if booking.day != before.day {
+        after_opening(conn, account, day)?;
+    }
     let tx = conn.unchecked_transaction()?;
     write(&tx, id, booking, now)?;
     let change = record(&tx, id, &before, false, now)?;

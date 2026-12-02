@@ -219,6 +219,14 @@ export function Documents({ focus = null, onChoose, onJump, onOpenBooking, onOrd
     </BarActions>
   );
 
+  // A document that cannot be read large ends "Groß lesen" (#138): it stayed set and opened by itself on the next PDF.
+  // Above the early returns, so the hooks are the same in every render (#151).
+  const chosenRow = rows?.find((row) => row.id === chosen) ?? null;
+  const largeFits = chosenRow !== null && chosenRow.fileType !== "mail" && chosenRow.fileType !== "csv";
+  useEffect(() => {
+    if (large && !largeFits) setLarge(false);
+  }, [large, largeFits]);
+
   if (failed) {
     return (
       <>
@@ -257,11 +265,6 @@ export function Documents({ focus = null, onChoose, onJump, onOpenBooking, onOrd
   const shown = sortRows(filterRows(found, "", kind === "unknown" ? "" : kind, state === "hide" ? "" : state).filter((row) => kind !== "unknown" || !["invoice", "receipt", "statement", "payslip", "other"].includes(row.kind)), order);
   shownRef.current = shown;
   const selected = rows?.find((row) => row.id === chosen) ?? null;
-  // A document that cannot be read large ends "Groß lesen" (#138): it stayed set and opened by itself on the next PDF.
-  const largeFits = selected !== null && selected.fileType !== "mail" && selected.fileType !== "csv";
-  useEffect(() => {
-    if (large && !largeFits) setLarge(false);
-  }, [large, largeFits]);
   return (
     <>
       {barActions}

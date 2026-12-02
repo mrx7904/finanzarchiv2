@@ -240,7 +240,7 @@ pub(crate) fn hand_over_as(
     }
     conn.execute(
         "UPDATE bookings SET
-             category_id = coalesce(category_id, (SELECT category_id FROM bookings WHERE id = ?1)),
+             category_id = CASE WHEN no_category = 1 THEN category_id ELSE coalesce(category_id, (SELECT category_id FROM bookings WHERE id = ?1)) END,
              needs_no_document = max(needs_no_document, (SELECT needs_no_document FROM bookings WHERE id = ?1)),
              no_category = CASE WHEN category_id IS NULL THEN max(no_category, (SELECT no_category FROM bookings WHERE id = ?1)) ELSE no_category END
          WHERE id = ?2",

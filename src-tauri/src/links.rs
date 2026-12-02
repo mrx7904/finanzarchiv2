@@ -353,6 +353,29 @@ pub fn answer(
             |row| row.get(0),
         )
     };
+    // A candidate that gave way to a twin since it was offered is that twin (#151); one that went is no answer, the
+    // question goes so the rules look again, rather than reading as "unpaid".
+    let booking = match booking {
+        Some(booking) if !counts(booking)? => {
+            let twin: Option<i64> = tx
+                .query_row(
+                    "SELECT replaced_by FROM bookings WHERE id = ?1 AND replaced_by <> id",
+                    [booking],
+                    |row| row.get(0),
+                )
+                .optional()?;
+            if twin.is_none() {
+                tx.execute(
+                    "DELETE FROM link_questions WHERE document_id = ?1",
+                    [document],
+                )?;
+                tx.commit()?;
+                return Ok(());
+            }
+            twin
+        }
+        other => other,
+    };
     if let Some(booking) = booking.filter(|_| free)
         && counts(booking)?
     {

@@ -163,7 +163,11 @@ fn rose(running: &[&Recurring], categories: &BTreeMap<i64, String>) -> Vec<Hint>
         .collect()
 }
 
-fn twice(running: &[&Recurring], categories: &BTreeMap<i64, String>) -> Vec<Hint> {
+fn twice(
+    conn: &Connection,
+    running: &[&Recurring],
+    categories: &BTreeMap<i64, String>,
+) -> Vec<Hint> {
     let mut by_category: BTreeMap<&str, Vec<&Recurring>> = BTreeMap::new();
     for one in running.iter().filter(|one| !one.incoming) {
         if let Some(name) = categories.get(&one.party)
@@ -190,7 +194,7 @@ fn twice(running: &[&Recurring], categories: &BTreeMap<i64, String>) -> Vec<Hint
                     .map(i64::to_string)
                     .collect::<Vec<_>>()
                     .join(","),
-                subject: category.to_owned(),
+                subject: shown_name(conn, category),
                 line: format!(
                     "{} laufend: {}, zusammen {} im Jahr",
                     ones.len(),
@@ -208,6 +212,16 @@ fn twice(running: &[&Recurring], categories: &BTreeMap<i64, String>) -> Vec<Hint
         .collect()
 }
 
+/// The name the owner sees of a category the rules know by `key` (#151).
+fn shown_name(conn: &Connection, key: &str) -> String {
+    conn.query_row(
+        "SELECT name FROM categories WHERE coalesce(rule_key, name) = ?1 ORDER BY id LIMIT 1",
+        [key],
+        |row| row.get(0),
+    )
+    .unwrap_or_else(|_| key.to_owned())
+}
+
 /// The bookings that count with their effective category, between two days.
 fn spending(
     conn: &Connection,
@@ -215,7 +229,8 @@ fn spending(
     to: Date,
 ) -> rusqlite::Result<Vec<(i64, i64, Option<String>)>> {
     conn.prepare(
-        "SELECT b.id, b.amount_cents, c.name FROM bookings b
+        // The key the rules know a category by, so a renamed one stays what it was to the hints (#151).
+        "SELECT b.id, b.amount_cents, coalesce(c.rule_key, c.name) FROM bookings b
          LEFT JOIN parties p ON p.id = b.party_id
          LEFT JOIN categories c ON c.id = iif(b.no_category, NULL, coalesce(b.category_id, p.category_id))
          WHERE b.replaced_by IS NULL AND b.day >= ?1 AND b.day <= ?2
@@ -241,7 +256,7 @@ fn fees(conn: &Connection, until: Date) -> rusqlite::Result<Vec<Hint>> {
         kind: Kind::Fees,
         key: format!("fees:{}", until.year()),
         numbers: format!("{sum}:{}", rows.len()),
-        subject: FEES.to_owned(),
+        subject: shown_name(conn, FEES),
         line: format!(
             "{}: {} in {} Buchungen",
             until.year(),
@@ -286,7 +301,7 @@ fn above(conn: &Connection, until: Date) -> rusqlite::Result<Vec<Hint>> {
                 kind: Kind::Above,
                 key: format!("above:{}:{category}", until.year()),
                 numbers: format!("{cents}:{was}"),
-                subject: category.clone(),
+                subject: shown_name(conn, &category),
                 line: format!(
                     "{} bis {}: {} statt {}",
                     until.year(),
@@ -409,7 +424,7 @@ pub fn found(conn: &Connection, today: Date) -> rusqlite::Result<Vec<Hint>> {
     let running: Vec<&Recurring> = all.iter().filter(|one| !one.ended).collect();
     let categories = party_categories(conn, &running)?;
     let mut hints = rose(&running, &categories);
-    hints.extend(twice(&running, &categories));
+    hints.extend(twice(conn, &running, &categories));
     hints.extend(fees(conn, until)?);
     hints.extend(above(conn, until)?);
     hints.extend(still_runs(conn, &running)?);

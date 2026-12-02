@@ -558,7 +558,7 @@ fn folded(text: &str) -> String {
 /// "Aldinger" is no Aldi and "Wolters" no Wolt, while "ALDI-SUED" still is.
 const ALSO_NAMES: &[&str] = &[
     "aldi", "norma", "wolt", "shell", "zara", "cafe", "café", "toom", "esso", "avia", "takko",
-    "denns", "hussel", "budni", "tegut", "famila", "globus",
+    "denns", "hussel", "tegut", "famila", "globus",
 ];
 
 /// Whether a lowered text holds a word as a whole word: no letter or digit before or after it.

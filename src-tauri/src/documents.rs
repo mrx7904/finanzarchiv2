@@ -464,7 +464,11 @@ pub(crate) fn in_savepoint<T>(
     conn.execute_batch("SAVEPOINT whole")?;
     match run() {
         Ok(value) => {
-            conn.execute_batch("RELEASE whole")?;
+            // A release that fails would leave the connection in a transaction for good (#151).
+            if let Err(error) = conn.execute_batch("RELEASE whole") {
+                let _ = conn.execute_batch("ROLLBACK TO whole; RELEASE whole");
+                return Err(error);
+            }
             Ok(value)
         }
         Err(error) => {

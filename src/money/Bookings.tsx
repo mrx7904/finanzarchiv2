@@ -174,6 +174,7 @@ export function Bookings({ account, onOpenDocument, text: jumped = "", filter, o
   const filterKey = JSON.stringify([account?.id, period, rangeFrom, rangeTo, direction, withDocument, category, text, filter]);
   useEffect(() => {
     setAnchor(null);
+    setRemoval(null);
   }, [filterKey]);
   useEffect(() => {
     around.current = booking;
@@ -277,6 +278,8 @@ export function Bookings({ account, onOpenDocument, text: jumped = "", filter, o
   const selectRow = (row: BookingRow) => {
     const next = pick({ chosen, picked, anchor: anchorRow.current }, row.id, mods.current, rows?.map((one) => one.id) ?? []);
     mods.current = { toggle: false, range: false };
+    // Another row chosen ends the offer to take a removal back (#151).
+    setRemoval(null);
     setChosenHere(next.chosen);
     setPicked(next.picked);
     anchorRow.current = next.anchor;
@@ -507,12 +510,15 @@ export function Bookings({ account, onOpenDocument, text: jumped = "", filter, o
                 onOpenDocument={onOpenDocument}
                 onRemoved={(change) => {
                   setRemoval({ change, booking: selected.id });
+                  // The removed booking is chosen no more, also not among several (#151).
+                  setPicked([]);
                   reloadLoaded();
                 }}
               />
             </>
           ) : (
             removal ? (
+              <div className="flex flex-col gap-2">
               <div className="flex items-center gap-2">
                 <span>Buchung gelöscht.</span>
                 <Button
@@ -533,6 +539,9 @@ export function Bookings({ account, onOpenDocument, text: jumped = "", filter, o
                 >
                   Rückgängig
                 </Button>
+              </div>
+              {/* A "Rückgängig" refused says why where it was asked (#151). */}
+              <Failure text={categoryFailure} />
               </div>
             ) : (
               <p className="text-fg-muted">{missing ? "Die Buchung gibt es nicht mehr" : "Keine Buchung gewählt"}</p>
