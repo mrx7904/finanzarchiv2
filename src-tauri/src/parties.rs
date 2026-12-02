@@ -636,6 +636,19 @@ pub fn payee_of(other_side: &str, purpose: &str) -> Option<String> {
     .then_some(found)
 }
 
+/// The shop a PayPal booking names after "Ihr Einkauf bei" (#168), the SEPA references behind it left out. `None`
+/// when the purpose prints the words without a name.
+pub fn bought_at(purpose: &str) -> Option<String> {
+    let found = PAYEE_AFTER.captures(purpose)?;
+    let named = SEPA_KEYS
+        .iter()
+        .filter_map(|key| found[1].find(key))
+        .min()
+        .map_or(&found[1], |at| &found[1][..at]);
+    let named = named.trim().trim_end_matches(['…', '.', ',']).trim();
+    (named.chars().any(char::is_alphabetic) && !is_reference(named)).then(|| named.to_owned())
+}
+
 /// The bookings of a payment service that were given the service as their party get their payee
 /// (#43), once. Returns how many.
 pub fn payees(conn: &Connection, now: Timestamp) -> rusqlite::Result<usize> {

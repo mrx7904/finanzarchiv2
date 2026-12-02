@@ -660,9 +660,23 @@ fn a_settlement_and_a_booking_before_the_date_say_what_they_are() {
     };
     let by_card = filed(1, "4990", "2026-07-03");
     let settlement = booking(conn, "2026-07-28", -25_000, "MASTERCARD Abrechnung");
+    value(
+        conn,
+        by_card,
+        "code:3",
+        crate::readers::means::PAID_WITH,
+        "Kreditkarte",
+        crate::readers::means::CREDIT_CARD,
+    );
     let at_the_counter = filed(2, "3790", "2026-08-20");
     let early = booking(conn, "2026-08-12", -3_790, "Kartenzahlung");
-    for (asked, candidate) in [(by_card, settlement), (at_the_counter, early)] {
+    // #168: an invoice that names no means of payment is asked against a settlement as a guess.
+    let unnamed = filed(3, "2590", "2026-07-05");
+    for (asked, candidate) in [
+        (by_card, settlement),
+        (at_the_counter, early),
+        (unnamed, settlement),
+    ] {
         conn.execute(
             "INSERT INTO link_questions (document_id, candidates, asked_at) VALUES (?1, ?2, 'x')",
             params![asked, serde_json::json!([candidate]).to_string()],
@@ -684,6 +698,10 @@ fn a_settlement_and_a_booking_before_the_date_say_what_they_are() {
     assert_eq!(
         text_of(at_the_counter),
         "Buchung 8 Tage vor dem Datum. Welche Buchung hat das Dokument von „Muster Technik“ bezahlt?"
+    );
+    assert_eq!(
+        text_of(unnamed),
+        "Vielleicht mit Kreditkarte bezahlt. Gehört das Dokument von „Muster Technik“ zu dieser Abrechnung?"
     );
     answer(conn, by_card, LINK, &Answer::Yes, testing::t0()).unwrap();
     let part: i64 = conn

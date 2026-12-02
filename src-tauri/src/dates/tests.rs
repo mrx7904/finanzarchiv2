@@ -214,8 +214,9 @@ fn a_date_that_is_not_plausible_stays_the_owners_when_typed() {
     let dir = tempfile::tempdir().unwrap();
     let ready = ready(dir.path());
     let conn = ready.connection();
-    // An old invoice taken in late: the owner says its date is right.
+    // An invoice of a mail that names a day years before: the owner says its date is right.
     let id = invoice(conn, 1, "open");
+    from_mail(conn, id, 1, MAIL);
     value(
         conn,
         id,
@@ -264,11 +265,18 @@ fn a_plausible_date_files_as_before() {
             .iter()
             .any(|outcome| outcome.check == checks::PLAUSIBLE && outcome.passed)
     );
-    // Without a mail the day it was taken in counts, the 25th of November 2026.
-    let days_after = dated(2, "2026-11-27");
-    let years_before = dated(3, "2024-01-15");
-    let too_late = dated(4, "2026-12-05");
-    let too_early = dated(5, "2023-11-10");
+    // Of a mail: from 3 years before its day to 3 days after.
+    let mailed = |number: u8, day: &str| {
+        let id = dated(number, day);
+        from_mail(conn, id, number, MAIL);
+        id
+    };
+    let days_after = mailed(2, "2026-06-21");
+    let years_before = mailed(3, "2023-06-18");
+    let too_late = mailed(4, "2026-06-22");
+    let too_early = mailed(5, "2023-06-17");
+    // Without a mail no day of arrival says anything of the date: a paper of years ago taken in from a folder files.
+    let from_a_folder = dated(7, "2015-03-02");
     // No date: nothing to check, the filed document is asked for it.
     let undated_one = invoice(conn, 6, "open");
     let filed = |id: i64| checks::decide(conn, id, testing::t0()).unwrap().filed();
@@ -276,6 +284,7 @@ fn a_plausible_date_files_as_before() {
     assert!(filed(years_before));
     assert!(!filed(too_late));
     assert!(!filed(too_early));
+    assert!(filed(from_a_folder));
     assert!(filed(undated_one));
     assert_eq!(undated(conn).unwrap(), [undated_one]);
     assert!(plausible(date(2026, 6, 21), date(2026, 6, 18)));

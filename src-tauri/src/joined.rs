@@ -95,6 +95,9 @@ pub fn why(rule: &str) -> &'static str {
         "receipt.seller-invoice" => {
             "Gleicher Betrag, Datum binnen 10 Tagen, und der Name des Verkäufers oder die Bestellnummer."
         }
+        "receipt.same-order" => {
+            "Dieselbe Bestellnummer, die Beträge liegen höchstens 1 % oder 1 € auseinander."
+        }
         "order.number" => "Die Bestellnummer steht in der Rechnung.",
         "statement" => "Die Buchung steht in diesem Kontoauszug.",
         "account" => "Die Buchung ist auf diesem Konto.",

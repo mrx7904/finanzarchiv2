@@ -758,3 +758,25 @@ fn a_merge_carries_needs_no_document_and_ist_keine() {
         .unwrap();
     assert_eq!((needs, none), (1, 1), "#148");
 }
+
+#[test]
+fn a_paypal_purpose_names_the_shop_after_ihr_einkauf_bei() {
+    // #168 Required 4: the name after the words is the payee, the SEPA references behind it are none.
+    assert_eq!(
+        bought_at(
+            "1043123456789/PP.1234.PP/. Beispiel Musik AB, Ihr Einkauf bei Beispiel Musik AB EREF: 1043 MREF: ABC"
+        )
+        .as_deref(),
+        Some("Beispiel Musik AB")
+    );
+    assert_eq!(
+        bought_at("PP.1234.PP . , Ihr Einkauf bei Beispiel Kino").as_deref(),
+        Some("Beispiel Kino")
+    );
+    assert_eq!(
+        bought_at("1031234567890/PP.1234.PP/. , Ihr Einkauf bei EREF: 103 1234567890 MREF: ABC"),
+        None,
+        "the words without a name"
+    );
+    assert_eq!(bought_at("Miete Januar"), None);
+}

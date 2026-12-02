@@ -73,19 +73,12 @@ pub fn mail_day(conn: &Connection, document: i64) -> rusqlite::Result<Option<Dat
     Ok(None)
 }
 
-/// The day a document arrived: the day its mail came, else the day it was taken in.
+/// The day a document arrived, for a document a mailbox took: the day its mail came. A document
+/// taken in from a folder, by dropping or by the dialog has none, because the owner may take in the
+/// papers of years at once, and the day it was taken in says nothing of its date (the owner on
+/// 2026-12-02 emptied the archive and read every folder anew).
 pub fn arrived(conn: &Connection, document: i64) -> rusqlite::Result<Option<Date>> {
-    if let Some(day) = mail_day(conn, document)? {
-        return Ok(Some(day));
-    }
-    let imported: Option<String> = conn
-        .query_row(
-            "SELECT imported_at FROM documents WHERE id = ?1",
-            [document],
-            |row| row.get(0),
-        )
-        .optional()?;
-    Ok(imported.and_then(|at| local_day(&at)))
+    mail_day(conn, document)
 }
 
 /// The field that carries the date of a document that is asked for it: invoices and receipts,

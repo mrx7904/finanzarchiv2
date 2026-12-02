@@ -357,9 +357,42 @@ static AMAZON_ORDER: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::ne
     regex::Regex::new(r"\b\d{3}-\d{7}-\d{7}\b").unwrap_or_else(|_| unreachable!("a fixed pattern"))
 });
 
+/// Whether a token can be an order number: long enough, with a digit, and not a date as a whole.
+fn is_order(token: &str) -> bool {
+    token.len() >= 5
+        && token.chars().any(|c| c.is_ascii_digit())
+        && first_date(token).is_none_or(|(printed, _)| printed.len() != token.len())
+}
+
+/// The value under a label of a head line (#168): "Rechnungsdatum Bestellnummer Bestelldatum Zahlungsmittel" with
+/// the values on the line under it, each word of the head over its value. A head is a few capitalised words
+/// without a digit, so a sentence that names the label is none. `None` when the two lines do not have the same
+/// number of words: then nothing says which value stands under which label.
+fn under_head<'a>(lines: &'a [Line], at: usize, label: &str) -> Option<(&'a str, &'a Line)> {
+    let head = lines.get(at)?;
+    let words: Vec<&str> = head.text.split_whitespace().collect();
+    if words.len() > 6
+        || !words.iter().all(|word| {
+            word.chars().next().is_some_and(char::is_uppercase)
+                && !word.chars().any(|c| c.is_ascii_digit())
+        })
+    {
+        return None;
+    }
+    let column = words
+        .iter()
+        .position(|word| word.to_lowercase().starts_with(label))?;
+    let under = lines[at + 1..]
+        .iter()
+        .find(|next| !next.text.trim().is_empty())
+        .filter(|next| next.page == head.page)?;
+    let values: Vec<&str> = under.text.split_whitespace().collect();
+    (values.len() == words.len()).then(|| (values[column], under))
+}
+
 /// The order number of an invoice (#32): Amazon's form wherever it stands, else the token after
-/// "Bestellnummer" or "Bestellnr.". It finds the order mail of the invoice and the booking that
-/// names it.
+/// "Bestellnummer" or "Bestellnr.", else the one under that label of a head line (#168). It finds the order mail
+/// of the invoice and the booking that names it.
 pub fn order_number(lines: &[Line]) -> Option<Value> {
     lines
         .iter()
@@ -374,21 +407,53 @@ pub fn order_number(lines: &[Line]) -> Option<Value> {
         })
         .or_else(|| {
             ["bestellnummer", "bestellnr"].iter().find_map(|label| {
-                lines.iter().find_map(|line| {
+                lines.iter().enumerate().find_map(|(at, line)| {
                     let rest = after_label(&line.text, label)?;
-                    let token = rest
+                    let beside = rest
                         .split_whitespace()
-                        .next()?
-                        .trim_end_matches([',', ';', '.']);
-                    (token.len() >= 5 && token.chars().any(|c| c.is_ascii_digit())).then(|| {
-                        Value::on(
-                            "order_number",
-                            token,
-                            Normalized::Text(token.to_owned()),
-                            line,
-                        )
-                    })
+                        .next()
+                        .map(|token| token.trim_end_matches([',', ';', '.']))
+                        .filter(|token| {
+                            token.len() >= 5 && token.chars().any(|c| c.is_ascii_digit())
+                        })
+                        .map(|token| (token, line));
+                    let (token, on) = beside.or_else(|| {
+                        under_head(lines, at, label)
+                            .map(|(token, under)| (token.trim_end_matches([',', ';', '.']), under))
+                            .filter(|(token, _)| is_order(token))
+                    })?;
+                    Some(Value::on(
+                        "order_number",
+                        token,
+                        Normalized::Text(token.to_owned()),
+                        on,
+                    ))
                 })
+            })
+        })
+}
+
+/// The field of the day an invoice says it was ordered on (#168).
+pub const ORDER_DATE: &str = "order_date";
+
+/// The day of the order an invoice names (#168): the date after "Bestelldatum" on its line, else the one under
+/// that label of a head line. A card is charged at the order, so its settlement can lie before the invoice.
+pub fn order_date(lines: &[Line]) -> Option<Value> {
+    ["bestelldatum", "bestellt am", "order date"]
+        .iter()
+        .find_map(|label| {
+            lines.iter().enumerate().find_map(|(at, line)| {
+                if !has_label(&line.text.to_lowercase(), label) {
+                    return None;
+                }
+                let beside = after_label(&line.text, label)
+                    .and_then(first_date)
+                    .map(|found| (found, line));
+                let ((printed, date), on) = beside.or_else(|| {
+                    let (token, under) = under_head(lines, at, label)?;
+                    first_date(token).map(|found| (found, under))
+                })?;
+                Some(Value::on(ORDER_DATE, printed, Normalized::Date(date), on))
             })
         })
 }
@@ -755,6 +820,8 @@ impl Reader for InvoiceCode {
             iban_of(lines),
             sender(lines, &input.own),
             order_number(lines),
+            // The day of the order (#168): a card is charged then, before the invoice is written.
+            order_date(lines),
             item(lines),
             // How it says it was paid, and whether it is a credit note (#167): by its words, never by the model.
             super::means::paid_with(lines),
@@ -1611,5 +1678,49 @@ mod order_tests {
             Some("B-2026-0815")
         );
         assert_eq!(order_number(&[line("Rechnung R-1")]), None);
+    }
+
+    #[test]
+    fn a_head_line_gives_the_order_number_and_the_order_date_under_it() {
+        // #168 Required 3 and 6, invented: a table whose labels stand on one line and whose values on the next.
+        let table = [
+            line("Rechnung R-2026-0042"),
+            line("Rechnungsdatum Bestellnummer Bestelldatum Zahlungsmittel"),
+            line("12.03.2026 WEB-4711-2233 08.01.2026 Onlinezahlung"),
+            line("Gesamtbetrag 59,90 €"),
+        ];
+        assert_eq!(
+            order_number(&table)
+                .map(|value| value.value.stored())
+                .as_deref(),
+            Some("WEB-4711-2233")
+        );
+        assert_eq!(
+            order_date(&table)
+                .map(|value| value.value.stored())
+                .as_deref(),
+            Some("2026-01-08")
+        );
+        // The label and its value on one line, as before.
+        let beside = [line("Bestelldatum: 09.11.2026"), line("Summe 12,00 €")];
+        assert_eq!(
+            order_date(&beside)
+                .map(|value| value.value.stored())
+                .as_deref(),
+            Some("2026-11-09")
+        );
+        // A sentence that names the label is no head line, and a line of other length says nothing.
+        let sentence = [
+            line("Bitte nennen Sie bei Fragen Ihre Bestellnummer"),
+            line("Kundendienst werktags von 9 bis 17 Uhr"),
+        ];
+        assert_eq!(order_number(&sentence), None);
+        let uneven = [
+            line("Rechnungsdatum Bestellnummer Bestelldatum"),
+            line("12.03.2026 WEB-4711-2233"),
+        ];
+        assert_eq!(order_number(&uneven), None);
+        assert_eq!(order_date(&uneven), None);
+        assert_eq!(order_date(&[line("Rechnung R-1")]), None);
     }
 }
