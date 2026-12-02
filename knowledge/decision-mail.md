@@ -106,3 +106,26 @@ The owner asked what takes so long when the mails are read and what lands in Pr�
 - `npm run measure -- --reader waiting --archive "<copy of finanzarchiv.db>"` counts what waits in Prüfen by its first reason (UNDONE, KIND, BALANCE, PRESENT, SOURCE, AGREE, SUM, DUPLICATE, then LINK for the questions about a payment) and by source. Written to `measurements/private/review-waiting.json`.
 
 **Not measured yet.** The agent ran no mail round, did not log in to Gmail and did not read the owner's archive. The section "Measured on …" with the table of the owner's rounds follows once the build with these lines ran there. The tests of this change were written and not run in the session that wrote them.
+
+## A round does no work it does not need (#162, 2026-12-02)
+
+**Decided:** 2026-12-02 · applies to `mail/round.rs`, `mail/reader.rs`, `mail/fake.rs`
+
+Three faults of the round, built before the numbers of #161 since they are faults whatever those say. This replaces two sentences above: "When it does not answer, the mail and every later one wait" and "a mail that is neither plain text nor text with its HTML … Only those are fetched whole".
+
+- **One failed answer stops one mail.** `ask_kind` says why it has no kind (`round::Unanswered`):
+  - `Failed`: the model was there and gave no usable answer or none within its 180 s. The mail waits alone and the round goes on. The place of the mailbox stays before the first such mail, so the next round asks about it again and passes the mails after it as known by their hash, at the cost of their heads. After the model failed in three rounds (`GIVE_UP`) the mail is kept with the verdict "Das Modell gab in drei Runden keine Antwort, nicht übernommen." and is not asked about again. It is not taken, also when it has a PDF: the issue asked for the reason to be kept, not the file.
+  - `Away`: there is no model, Ollama is out of reach, the model is not installed or the server is busy. No mail in particular failed, so this mail and every later one wait as before and nothing is counted. A round that went on would fetch every later mail whole only to find the model gone each time.
+  - The count of failed rounds lives in memory (`Reader::failures`), so it starts anew with the app. No migration.
+  - A round cut by its 20 minutes counts as one that got on when it looked at mails, also when its place did not move (`reader::read_one`), since the place stays before a mail that waits.
+- **Fetched whole only what can be an invoice.** The heads are asked for with `BODYSTRUCTURE`, in the same command. A mail is fetched whole when
+  - a part is a PDF or XML (subtype `pdf` or `xml`, a name ending in `.pdf` or `.xml`), or could be either: `application/octet-stream`, or a name in an encoded word, which is not decoded here,
+  - or subject or sender has a word of an invoice that is not broad,
+  - or it comes from PayPal or Amazon.
+  A mail with only a broad word (`BROAD`: `zahlung`, `payment`, `order`) and no such part gets its text looked at first: `BODY.PEEK[TEXT]<0.32768>`, read together with its head as a mail cut short. It is fetched whole only when that text has a word of an invoice that is not broad or an amount in euro. Every other mail is left by its head. A server that tells no structure is treated as before: anything but text is fetched.
+- `mail::guard` lets both through unchanged: `BODYSTRUCTURE` is no `BODY[`, and the partial fetch is a `BODY.PEEK`.
+- New in the log: `mail.peek` with its bytes, and `peeks` in `mail.round`. `waiting` of `mail.round` counts the mails that wait alone and those the round did not reach.
+
+Tests against the fake server, written and not run in the session that wrote them: a mail the model fails on waits alone through two rounds and is kept after the third, a model that is away leaves the rest waiting and is asked once, a mail with only a picture is not fetched whole (none without a word, the start of its text with a broad word), a PDF without a word still is.
+
+**Not decided here.** Item 5 of #162, the check that holds the lock over the whole archive, waits for the numbers of #161. The time per mail before and after is measured on the owner's machine.

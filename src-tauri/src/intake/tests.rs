@@ -1132,3 +1132,58 @@ fn the_failed_jobs_are_listed_newest_first() {
         .collect();
     assert_eq!(names, ["neu.pdf", "alt.pdf"], "#146");
 }
+
+/// #162: a job whose call of the model ran out of time three times is not held for ever. It goes on without the
+/// model and stands in "Prüfen" with the values code read.
+#[test]
+fn a_job_the_model_ran_out_of_time_on_three_times_goes_to_pruefen() {
+    let dir = tempfile::tempdir().unwrap();
+    let archive = Arc::new(open(&dir.path().join(archive::FILE_NAME)));
+    let source = tempfile::tempdir().unwrap();
+    let intake = Intake::new(Arc::clone(&archive), Box::new(|| {}));
+    let model = Arc::new(Refusing {
+        error: |_| crate::ollama::ModelError::Timeout,
+        asked: std::sync::atomic::AtomicUsize::new(0),
+    });
+    intake.set_model(Arc::clone(&model) as Arc<dyn LocalModel>);
+    intake.start(1, Some(testing::pdfium()));
+    intake
+        .enqueue(&[invoice_file(source.path())], Source::Dialog)
+        .unwrap();
+    until(|| {
+        // The rest of 30 s between two questions is ended again and again, so the test does not wait for it.
+        intake.end_model_rest();
+        count(
+            &archive,
+            "SELECT count(*) FROM intake_jobs WHERE stage = 'waiting'",
+        ) == 1
+    });
+    assert_eq!(
+        model.asked.load(Ordering::SeqCst),
+        usize::try_from(MODEL_TIMEOUTS).unwrap(),
+        "asked three times, then no more"
+    );
+    assert_eq!(
+        count(
+            &archive,
+            "SELECT count(*) FROM intake_jobs WHERE stage = 'model'"
+        ),
+        0
+    );
+    assert_eq!(
+        count(
+            &archive,
+            "SELECT count(*) FROM documents WHERE state = 'waiting'"
+        ),
+        1,
+        "the document waits for the owner"
+    );
+    // What code read is there: the gross of the invoice.
+    assert!(
+        count(
+            &archive,
+            "SELECT count(*) FROM field_values WHERE field = 'gross' AND reader LIKE 'code:%'"
+        ) >= 1
+    );
+    intake.set_paused(true);
+}

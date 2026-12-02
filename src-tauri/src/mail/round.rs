@@ -8,6 +8,7 @@ use std::collections::HashMap;
 use std::fmt::Debug;
 use std::time::Instant;
 
+use async_imap::imap_proto::{BodyParams, BodyStructure};
 use futures_util::TryStreamExt;
 use mail_parser::{MessageParser, MessagePart};
 use serde_json::json;
@@ -18,7 +19,7 @@ use super::guard::ReadOnly;
 use super::{MailError, classify};
 use crate::downloads::{kind_word, money};
 use crate::kinds::Kind;
-use crate::ollama::{LocalModel, Question};
+use crate::ollama::{LocalModel, ModelError, Question};
 
 /// How far back the first round of a mailbox reads.
 pub const REACH_DAYS: i64 = 365;
@@ -46,6 +47,15 @@ const WORDS: &[&str] = &[
     "billing",
     "faktura",
 ];
+
+/// The words among `WORDS` that name much more than invoices (#162). A mail that has only such a word, and no part
+/// that can be a document, is judged by the start of its text before it is fetched whole.
+const BROAD: &[&str] = &["zahlung", "payment", "order"];
+/// How much of the text of such a mail is fetched to judge it.
+const PEEK: usize = 32 * 1024;
+/// After the model failed on a mail in this many rounds, the mail is kept with its reason and not asked about again.
+pub const GIVE_UP: u32 = 3;
+const GAVE_UP: &str = "Das Modell gab in drei Runden keine Antwort, nicht übernommen.";
 
 /// Where a mailbox was left: the folder, its UIDVALIDITY and the last UID looked at.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
@@ -84,6 +94,19 @@ pub trait Ledger {
     fn note_orders(&mut self, hash: &str, orders: &[crate::orders::Order]);
     /// Keeps where the round is after each batch, so a round cut off goes on from there (#152).
     fn reached(&mut self, _place: &Place) {}
+    /// The model failed on this mail (#162). Returns in how many rounds it did so far, this one counted.
+    fn failed(&mut self, _hash: &str) -> u32 {
+        1
+    }
+}
+
+/// Why a mail got no verdict (#162).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Unanswered {
+    /// There is no model, or it is not there now: this mail and every later one wait.
+    Away,
+    /// The model was there and failed on this mail, with no usable answer or none in time: the mail waits alone.
+    Failed,
 }
 
 /// What a round did.
@@ -94,6 +117,8 @@ pub struct Counts {
     pub left_out: u32,
     /// Mails left for the next round, since the model did not answer.
     pub waiting: u32,
+    /// Mails judged by the start of their text before a whole fetch (#162).
+    pub peeked: u32,
     /// Mails that went to the model.
     pub asked: u32,
     /// Orders of Amazon the mails told (#32).
@@ -136,11 +161,15 @@ impl Drop for Sum {
             &[
                 ("heads", u64::from(self.counts.heads)),
                 ("fetches", u64::from(self.counts.fetched)),
+                ("peeks", u64::from(self.counts.peeked)),
                 ("model", u64::from(self.counts.asked)),
                 ("looked", u64::from(self.counts.looked)),
                 ("taken", u64::from(self.counts.taken)),
                 ("left_out", u64::from(self.counts.left_out)),
-                ("waiting", u64::from(self.ahead)),
+                (
+                    "waiting",
+                    u64::from(self.counts.waiting) + u64::from(self.ahead),
+                ),
             ],
         );
     }
@@ -229,6 +258,86 @@ pub fn names_invoice(head: &Head) -> bool {
     WORDS.iter().any(|word| text.contains(word))
 }
 
+/// Whether subject or sender names an invoice by a word that is not a broad one (#162).
+fn names_invoice_itself(head: &Head) -> bool {
+    let text = format!("{} {}", head.subject, head.from).to_lowercase();
+    WORDS
+        .iter()
+        .any(|word| !BROAD.contains(word) && text.contains(word))
+}
+
+/// Whether a name among the parameters of a part is that of a PDF or an XML file. A name in an encoded word cannot
+/// be read here, so it may be one.
+fn names_document(params: &BodyParams<'_>) -> bool {
+    params.iter().flatten().any(|(_, value)| {
+        let value = value.to_ascii_lowercase();
+        value.ends_with(".pdf") || value.ends_with(".xml") || value.starts_with("=?")
+    })
+}
+
+/// Whether a mail has a part that can be an invoice (#162), by its structure as the server tells it: a PDF, an XML
+/// file, or a file of unknown type, which may be either.
+fn carries_document(structure: &BodyStructure<'_>) -> bool {
+    match structure {
+        BodyStructure::Multipart { bodies, .. } => bodies.iter().any(carries_document),
+        BodyStructure::Message { body, .. } => carries_document(body),
+        BodyStructure::Basic { common, .. } | BodyStructure::Text { common, .. } => {
+            let main = common.ty.ty.to_ascii_lowercase();
+            let sub = common.ty.subtype.to_ascii_lowercase();
+            sub == "pdf"
+                || sub == "xml"
+                || (main == "application" && sub == "octet-stream")
+                || names_document(&common.ty.params)
+                || common
+                    .disposition
+                    .as_ref()
+                    .is_some_and(|disposition| names_document(&disposition.params))
+        }
+    }
+}
+
+/// Whether a text in lower case names an amount in euro: the sign, or "eur" beside a number.
+fn names_euro(text: &str) -> bool {
+    text.contains('€')
+        || text.match_indices("eur").any(|(at, word)| {
+            let before = text[..at].trim_end().chars().next_back();
+            let after = &text[at + word.len()..];
+            before.is_some_and(|sign| sign.is_ascii_digit())
+                || (after.starts_with(' ')
+                    && after
+                        .trim_start()
+                        .chars()
+                        .next()
+                        .is_some_and(|sign| sign.is_ascii_digit()))
+        })
+}
+
+/// Whether the start of the text of a mail speaks of an invoice (#162): a word of one that is not broad, or an amount
+/// in euro. `header` and `start` are the head of the mail and the first bytes after it, read together as a mail cut
+/// short.
+fn text_names_invoice(header: &[u8], start: &[u8]) -> bool {
+    let mut raw = header.to_vec();
+    raw.extend_from_slice(start);
+    let Some(message) = MessageParser::default().parse(raw.as_slice()) else {
+        return false;
+    };
+    let text = super::text::body_of(&message).to_lowercase();
+    names_euro(&text)
+        || WORDS
+            .iter()
+            .any(|word| !BROAD.contains(word) && text.contains(word))
+}
+
+/// What the round knows of a mail from the batch of heads.
+struct Seen {
+    size: u32,
+    head: Head,
+    /// The head as the server gave it, to read the start of the text with it.
+    header: Vec<u8>,
+    /// Whether a part can be an invoice. `None` when the server told no structure.
+    document: Option<bool>,
+}
+
 fn is_pdf(part: &MessagePart<'_>) -> bool {
     let named = part
         .attachment_name()
@@ -263,13 +372,13 @@ eine Gehaltsabrechnung (payslip), ein Zahlungsbeleg oder eine Quittung (receipt)
 oder etwas anderes (other), etwa Werbung, ein Newsletter, eine Versandbestätigung oder eine Nachricht. \
 Eine Mail, die eine Rechnung im Anhang trägt, ist eine Rechnung. Erfinde nichts.";
 
-/// Asks the model for the kind of a mail. `None` when it did not answer.
+/// Asks the model for the kind of a mail, and says why when it gave none.
 pub fn ask_kind(
     model: &dyn LocalModel,
     head: &Head,
     attachments: &[String],
     text: &str,
-) -> Option<Kind> {
+) -> Result<Kind, Unanswered> {
     let schema = json!({
         "type": "object",
         "properties": { "kind": { "type": "string", "enum": ["invoice", "payslip", "receipt", "statement", "other"] } },
@@ -294,9 +403,16 @@ pub fn ask_kind(
             schema: &schema,
             images: &[],
         })
-        .ok()?;
-    let answer: serde_json::Value = serde_json::from_str(&answer).ok()?;
-    Some(Kind::from_code(answer["kind"].as_str()?))
+        .map_err(|error| match error {
+            ModelError::Timeout | ModelError::BadAnswer(_) => Unanswered::Failed,
+            _ => Unanswered::Away,
+        })?;
+    let answer: serde_json::Value =
+        serde_json::from_str(&answer).map_err(|_| Unanswered::Failed)?;
+    answer["kind"]
+        .as_str()
+        .map(Kind::from_code)
+        .ok_or(Unanswered::Failed)
 }
 
 fn looked(head: &Head, verdict: &str) -> Looked {
@@ -339,17 +455,17 @@ fn lines_of(file: &str) -> Vec<crate::readers::Line> {
         .collect()
 }
 
-/// Judges a whole mail. `None` when it has to wait for the model.
+/// Judges a whole mail, or says why it has to wait for the model.
 pub fn judge(
     model: Option<&dyn LocalModel>,
     head: &Head,
     raw: &[u8],
     asked: &mut u32,
     paid_before: &dyn Fn(&str) -> bool,
-) -> Option<Looked> {
+) -> Result<Looked, Unanswered> {
     let parser = MessageParser::default();
     let Some(message) = parser.parse(raw) else {
-        return Some(looked(head, "Die Mail ließ sich nicht lesen."));
+        return Ok(looked(head, "Die Mail ließ sich nicht lesen."));
     };
     let text = super::text::body_of(&message);
     let recipient = message
@@ -386,7 +502,7 @@ pub fn judge(
     {
         let code = payment.code_text();
         if code.as_deref().is_some_and(paid_before) {
-            return Some(Looked {
+            return Ok(Looked {
                 paypal_code: code,
                 ..looked(
                     head,
@@ -394,7 +510,7 @@ pub fn judge(
                 )
             });
         }
-        return Some(Looked {
+        return Ok(Looked {
             verdict: "Übernommen als Text der Mail (eine PayPal-Zahlung, vom Code gelesen).".into(),
             kind: Some(Kind::Receipt),
             files: vec![(text_name(), file.clone().into_bytes())],
@@ -421,7 +537,7 @@ pub fn judge(
         .collect();
     if pdfs.is_empty() && !orders.is_empty() {
         let numbers: Vec<&str> = orders.iter().map(|order| order.number.as_str()).collect();
-        return Some(Looked {
+        return Ok(Looked {
             orders: orders.clone(),
             ..looked(
                 head,
@@ -433,31 +549,31 @@ pub fn judge(
         });
     }
     if pdfs.is_empty() && !names_invoice(head) {
-        return Some(looked(
+        return Ok(looked(
             head,
             "Kein Zeichen einer Rechnung, nicht übernommen.",
         ));
     }
     let names: Vec<String> = pdfs.iter().map(|(name, _)| name.clone()).collect();
-    let model = model?;
+    let model = model.ok_or(Unanswered::Away)?;
     *asked += 1;
     let since = Instant::now();
     let kind = ask_kind(model, head, &names, &text);
     crate::log::timing_of(
         "mail.ask_kind",
         since.elapsed(),
-        &[("answered", u64::from(kind.is_some()))],
+        &[("answered", u64::from(kind.is_ok()))],
     );
     let kind = kind?;
     if !money(kind) {
-        return Some(Looked {
+        return Ok(Looked {
             orders,
             ..looked(head, "Laut Modell kein Beleg, nicht übernommen.")
         });
     }
     if !pdfs.is_empty() {
         let count = pdfs.len();
-        return Some(Looked {
+        return Ok(Looked {
             verdict: format!(
                 "Übernommen: {} (laut Modell {}).",
                 if count == 1 {
@@ -474,7 +590,7 @@ pub fn judge(
         });
     }
     let name = text_name();
-    Some(Looked {
+    Ok(Looked {
         verdict: format!(
             "Übernommen als Text der Mail (laut Modell {}).",
             kind_word(kind)
@@ -567,11 +683,16 @@ where
         &[("found", number(uids.len()))],
     );
 
+    // A mail the model failed on waits (#162): from it on the place does not move, whatever is looked at after it.
+    let mut held = false;
     'round: for batch in uids.chunks(BATCH) {
         let set: Vec<String> = batch.iter().map(u32::to_string).collect();
         let since = Instant::now();
         let fetched: Vec<_> = session
-            .uid_fetch(set.join(","), "(UID RFC822.SIZE BODY.PEEK[HEADER])")
+            .uid_fetch(
+                set.join(","),
+                "(UID RFC822.SIZE BODYSTRUCTURE BODY.PEEK[HEADER])",
+            )
             .await
             .map_err(classify)?
             .try_collect()
@@ -583,22 +704,31 @@ where
             &[("mails", number(fetched.len()))],
         );
         round.counts.heads += u32::try_from(fetched.len()).unwrap_or(0);
-        let heads: HashMap<u32, (u32, Head)> = fetched
+        let heads: HashMap<u32, Seen> = fetched
             .iter()
             .filter_map(|fetch| {
+                let header = fetch.header()?;
                 Some((
                     fetch.uid?,
-                    (fetch.size.unwrap_or(0), head_of(fetch.header()?)),
+                    Seen {
+                        size: fetch.size.unwrap_or(0),
+                        head: head_of(header),
+                        header: header.to_vec(),
+                        document: fetch.bodystructure().map(carries_document),
+                    },
                 ))
             })
             .collect();
         for uid in batch {
-            let Some((size, head)) = heads.get(uid) else {
+            let Some(seen) = heads.get(uid) else {
                 // Gone since the search: nothing to look at.
-                last = *uid;
+                if !held {
+                    last = *uid;
+                }
                 round.passed();
                 continue;
             };
+            let (size, head) = (&seen.size, &seen.head);
             let amazon = crate::orders::from_amazon(&head.from);
             if ledger.known(&head.hash) {
                 // A mail of Amazon looked at before #32 is read once more for its orders.
@@ -641,14 +771,46 @@ where
                     round.counts.orders += u32::try_from(orders.len()).unwrap_or(0);
                     ledger.note_orders(&head.hash, &orders);
                 }
-                last = *uid;
+                if !held {
+                    last = *uid;
+                }
                 round.passed();
                 continue;
             }
             let paypal = head.from.to_lowercase().contains("paypal");
+            // Fetched whole only what can be an invoice (#162): a part that can be one, a word of an invoice, or a
+            // sender code reads. Where the server told no structure, anything but text may carry a PDF, as before.
+            let whole = seen.document.unwrap_or(head.attached)
+                || names_invoice_itself(head)
+                || amazon
+                || paypal;
+            let whole = if whole || *size > LARGEST || !names_invoice(head) {
+                whole
+            } else {
+                // Only a broad word: the start of the text says whether the mail is worth its whole body.
+                let since = Instant::now();
+                let peeked: Vec<_> = session
+                    .uid_fetch(uid.to_string(), format!("(UID BODY.PEEK[TEXT]<0.{PEEK}>)"))
+                    .await
+                    .map_err(classify)?
+                    .try_collect()
+                    .await
+                    .map_err(classify)?;
+                let start = peeked
+                    .first()
+                    .and_then(|fetch| fetch.text())
+                    .unwrap_or_default();
+                crate::log::timing_of(
+                    "mail.peek",
+                    since.elapsed(),
+                    &[("bytes", number(start.len()))],
+                );
+                round.counts.peeked += 1;
+                text_names_invoice(&seen.header, start)
+            };
             let verdict = if *size > LARGEST {
-                Some(looked(head, "Zu groß zum Lesen, nicht übernommen."))
-            } else if head.attached || names_invoice(head) || amazon || paypal {
+                Ok(looked(head, "Zu groß zum Lesen, nicht übernommen."))
+            } else if whole {
                 let since = Instant::now();
                 let whole: Vec<_> = session
                     .uid_fetch(uid.to_string(), "(UID BODY.PEEK[])")
@@ -668,20 +830,33 @@ where
                         crate::log::timing("mail.judge", since.elapsed());
                         verdict
                     }
-                    None => Some(looked(head, "Die Mail ließ sich nicht lesen.")),
+                    None => Ok(looked(head, "Die Mail ließ sich nicht lesen.")),
                 }
             } else {
-                Some(looked(
+                Ok(looked(
                     head,
                     "Kein Zeichen einer Rechnung, nicht übernommen.",
                 ))
             };
-            let Some(verdict) = verdict else {
-                // The model did not answer: this mail and every later one wait for the next round.
-                round.counts.waiting =
-                    u32::try_from(uids.iter().filter(|later| **later >= *uid).count())
-                        .unwrap_or(u32::MAX);
-                break 'round;
+            let verdict = match verdict {
+                Ok(verdict) => verdict,
+                Err(Unanswered::Away) => {
+                    // The model is not there: this mail and every later one wait for the next round.
+                    round.counts.waiting += round.ahead;
+                    round.ahead = 0;
+                    break 'round;
+                }
+                Err(Unanswered::Failed) => {
+                    // The model failed on this one mail (#162): it waits alone and the round goes on. The place
+                    // stays before it, so the next round asks about it again and passes the later mails as known.
+                    if ledger.failed(&head.hash) < GIVE_UP {
+                        round.counts.waiting += 1;
+                        held = true;
+                        round.passed();
+                        continue;
+                    }
+                    looked(head, GAVE_UP)
+                }
             };
             let since = Instant::now();
             ledger.note(&verdict);
@@ -693,7 +868,9 @@ where
             } else {
                 round.counts.taken += 1;
             }
-            last = *uid;
+            if !held {
+                last = *uid;
+            }
             round.passed();
         }
         ledger.reached(&Place {
