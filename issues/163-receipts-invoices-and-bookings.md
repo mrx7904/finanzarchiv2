@@ -37,3 +37,16 @@ The owner on 2026-12-02: "Prüfe auch, wie die Belege und Rechnungen verknüpft 
 
 - Reading the totals of Amazon orders (0 of 39 read in #156), a later issue.
 - Card payments whose merchant the bank names otherwise, stays with #158.
+
+## Evidence
+
+Built on 2026-12-02, UNVERIFIED: at the owner's word no test, no check and no build ran in the session that wrote the code. The boxes stay open until the check has run.
+
+- Tests written with invented values, not run: `links::tests::a_booking_near_the_amount_is_asked_about_and_never_linked` (1), `payments::tests::a_receipt_of_another_gross_is_asked_about_and_once_paired_shares_one_booking` (2), `links::tests::the_shipments_of_one_order_each_take_the_booking_of_their_amount` (3), `links::tests::documents_and_candidates_have_a_fixed_order` (4), `review::tests::a_filed_document_without_a_date_is_asked_for_it` (5), and `review::tests::a_near_booking_and_a_receipt_of_another_gross_are_questions_of_their_own` for the wording in "Prüfen". None was run on the code before.
+- The three new queries were tried by hand in an empty SQLite with invented rows.
+- Not measured on a copy of the owner's archive: it needs a build.
+
+Deviations:
+- "The sum of a known fee" is read as a payment service's fee of 2,49 % and 0,39 €, figures assumed and not looked up.
+- The question of 2. is computed from the documents and not stored, so no migration was needed. "Nein" is kept as an undone pair of `receipts_of`.
+- An order still keeps one invoice in "Bestellungen".
