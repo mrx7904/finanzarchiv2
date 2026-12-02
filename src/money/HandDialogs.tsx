@@ -1,12 +1,14 @@
 import { useEffect, useState } from "react";
 import { type AccountRemoval, type CategoryRow, type HandBookingInput_Deserialize as HandBookingInput, commands } from "../bindings";
 import { Button, Consequences, Dialog, Failure, Segmented, SelectField, TextField } from "../ui";
+import { localDay } from "../ui/day";
 import { centsText, signed, typedCents } from "./hand";
 
 // The dialogs of accounts without statements (#68, knowledge/decision-statements.md): "Konto anlegen …", "Startsaldo …"
 // and a booking by hand. Only an account without statements takes bookings by hand, so nothing is booked twice.
 
-const today = () => new Date().toISOString().slice(0, 10);
+// The owner's day, not the one of UTC (#130): just after midnight that was yesterday.
+const today = () => localDay(new Date());
 
 /** "Konto anlegen …": an account without statements, cash or other, with the balance it starts with on a day. */
 export function CreateAccount({ open, onClose, onCreated }: { open: boolean; onClose: () => void; onCreated: (account: number) => void }) {
@@ -209,7 +211,10 @@ export function HandBooking({ open, account, start, categories, onClose, onSaved
     setPurpose(start?.purpose ?? "");
     setCategory(start?.category == null ? "" : String(start.category));
     setError(undefined);
-  }, [open, start]);
+    // Only when it opens (#130): `start` is made anew on every render of the list beside it, and a reload by the intake
+    // put back what the owner had typed.
+    // oxlint-disable-next-line react-hooks/exhaustive-deps
+  }, [open]);
   const save = async () => {
     const cents = typedCents(amount);
     if (cents === null || cents === 0) {
@@ -254,7 +259,15 @@ export function HandBooking({ open, account, start, categories, onClose, onSaved
           void save();
         }}
       >
-        <Segmented label="Richtung" value={incoming ? "in" : "out"} onChange={(value) => setIncoming(value === "in")} options={[{ value: "out", label: "Ausgabe" }, { value: "in", label: "Einnahme" }]} />
+        <Segmented
+          label="Richtung"
+          value={incoming ? "in" : "out"}
+          onChange={(value) => {
+            setIncoming(value === "in");
+            // A category of the other direction would be saved unseen (#130).
+            if (category && !categories.some((row) => String(row.id) === category && row.direction === value)) setCategory("");
+          }}
+          options={[{ value: "out", label: "Ausgabe" }, { value: "in", label: "Einnahme" }]} />
         <div className="grid grid-cols-2 gap-3">
           <TextField label="Tag" type="date" value={day} onChange={setDay} />
           <TextField label="Betrag" inputMode="decimal" suffix="€" value={amount} onChange={setAmount} />

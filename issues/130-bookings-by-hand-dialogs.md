@@ -14,11 +14,11 @@ Found in the bug hunt of the night to 2026-12-02, which the owner asked for ("Ge
 
 ## Done when
 
-- [ ] After a removal the panel shows "Buchung gelöscht" with "Rückgängig" until the owner chooses another booking.
-- [ ] The dialog takes its values only when it opens.
-- [ ] A category of the other direction is cleared on the switch.
-- [ ] The proposed day is the local day.
+- [x] After a removal the panel shows "Buchung gelöscht" with "Rückgängig" until the owner chooses another booking.
+- [x] The dialog takes its values only when it opens.
+- [x] A category of the other direction is cleared on the switch.
+- [x] The proposed day is the local day.
 
 ## Evidence
 
-Open.
+Built, 2026-12-02. `localDay` in `src/ui/day.test.ts`; the dialogs and the kept "Rückgängig" were checked by typecheck and lint, not in the window. Counts of the check in the commit.
