@@ -36,3 +36,14 @@ The owner on 2026-12-02 about the chart "Ausgaben je Monat, nach Kategorie": the
 - [ ] Tests with invented accounts and bookings for 1 to 6, each failing on the code before: a chain of three accounts with the middle statement read last; two halves 2 days apart; a tie with a stranger of the same amount; a booking from the owner's full name and one from a relative of the same family name (only the first is a move); a PayPal payout.
 - [ ] On a copy of the owner's archive after the build: the income and spending per month before and after for the months that changed, counts and sums only, in `decision-evaluations.md`.
 - [ ] The check passes.
+
+## Built (2026-12-02, unverified: tests and check not run yet)
+
+- 1 and 7: every search takes the pairs by amount or name and the halves alone back and finds them anew, after each statement and at each start; a pair found again keeps its id and time. Pairs by an own IBAN, the owner's moves and every pair taken back stay.
+- 2: rounds over all free bookings, an own IBAN first, then the owner's full name (`move.own-name:1`), the bank's mark, the same day.
+- 3: of several that fit, the only one that speaks of the booking wins, and the pair must be as clear from its side.
+- 4: a pair by an own IBAN on the same day, else within 3 bank days or on the same value day.
+- 5 and 6: `move.own-name-alone:1` and `move.wallet:1`, stored as a pair without its other half. Besides "INSTANT TRANSFER" the wallet rule takes a purpose that begins with "ABBUCHUNG VOM PAYPAL-KONTO" (11 more on the copy, the plain payout of the balance); a refund that names its shop stays.
+- Not done here: the measurement with the built app, and the check.
+
+The decisions: `knowledge/decision-statements.md`, "Moves found whole (#171)".

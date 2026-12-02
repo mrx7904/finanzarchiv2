@@ -86,6 +86,16 @@ pub fn why(rule: &str) -> &'static str {
         "move.marked" => {
             "Die Bank nennt sie eine Umbuchung, die Gegenbuchung steht auf einem eigenen Konto."
         }
+        "move.own-name" => {
+            "Die Gegenseite trägt deinen Namen, die Gegenbuchung steht am selben Tag auf einem eigenen Konto."
+        }
+        "move.own-name-alone" => {
+            "Die Gegenseite trägt deinen Namen: ein eigenes Konto, das nicht im Archiv ist."
+        }
+        "move.wallet" => "Eine Auszahlung deines PayPal-Guthabens auf dein Konto.",
+        "move.marked-alone" => {
+            "Die Bank nennt sie eine Umbuchung, das andere Konto ist nicht im Archiv."
+        }
         "move.owner" => "Du hast sie in dieses Konto umgebucht.",
         "move.always" => "Du hast gesagt: an diesen Empfänger künftig immer in dieses Konto.",
         "move.same-day" => {
