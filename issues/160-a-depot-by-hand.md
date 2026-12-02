@@ -24,7 +24,7 @@ Asked by the owner on 2026-12-02: a fund depot was opened, money will soon go in
 
 - [ ] Tests with invented values, failing on the code before: a deposit moved into a depot is in no sum of spending of `evaluations`; the balance of a depot on a day follows 3 for a value before, between and after deposits; a rule of "Künftig immer" moves the next booking of the same payee and "Rückgängig" gives it back.
 - [ ] A value is stored in integer cents with its day and the owner as its source, and is never overwritten by a reader.
-- [ ] `knowledge/decision-statements.md` (accounts without statements) and `decision-evaluations.md` say how a depot counts. FA-94 holds it.
+- [x] `knowledge/decision-statements.md` (accounts without statements) and `decision-evaluations.md` say how a depot counts. FA-94 holds it.
 - [ ] Shown to the owner with a depot of invented values in the dev window (`?mock`), then on the owner's archive after the first deposit.
 - [ ] The check passes.
 

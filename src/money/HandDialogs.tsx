@@ -1,16 +1,21 @@
 import { useEffect, useState } from "react";
 import { type AccountRemoval, type CategoryRow, type HandBookingInput_Deserialize as HandBookingInput, commands } from "../bindings";
-import { Button, Consequences, Dialog, Failure, Segmented, SelectField, TextField } from "../ui";
+import { Button, Consequences, Dialog, Failure, Segmented, SelectField, Switch, TextField } from "../ui";
 import { localDay } from "../ui/day";
 import { centsText, signed, typedCents } from "./hand";
 
 // The dialogs of accounts without statements (#68, knowledge/decision-statements.md): "Konto anlegen …", "Startsaldo …"
-// and a booking by hand. Only an account without statements takes bookings by hand, so nothing is booked twice.
+// and a booking by hand. Only an account without statements takes bookings by hand, so nothing is booked twice. Since
+// #160 also a depot: "Wert am …", and "Umbuchung nach …" with "Künftig immer".
 
 // The owner's day, not the one of UTC (#130): just after midnight that was yesterday.
 const today = () => localDay(new Date());
 
-/** "Konto anlegen …": an account without statements, cash or other, with the balance it starts with on a day. */
+/** The name "Konto anlegen …" proposes for a kind, replaced only while the owner has typed none of their own. */
+const KIND_NAMES: Record<string, string> = { cash: "Bargeld", depot: "Depot", other: "" };
+
+/** "Konto anlegen …": an account without statements, cash, a depot (#160) or other, with the balance it starts with on
+ *  a day. */
 export function CreateAccount({ open, onClose, onCreated }: { open: boolean; onClose: () => void; onCreated: (account: number) => void }) {
   const [name, setName] = useState("Bargeld");
   const [kind, setKind] = useState("cash");
@@ -60,13 +65,144 @@ export function CreateAccount({ open, onClose, onCreated }: { open: boolean; onC
         }}
       >
         <TextField label="Name" value={name} onChange={setName} />
-        <Segmented label="Art" value={kind} onChange={setKind} options={[{ value: "cash", label: "Bargeld" }, { value: "other", label: "Anderes Konto" }]} />
+        <Segmented
+          label="Art"
+          value={kind}
+          onChange={(value) => {
+            if (name.trim() === (KIND_NAMES[kind] ?? "")) setName(KIND_NAMES[value] ?? "");
+            setKind(value);
+          }}
+          options={[{ value: "cash", label: "Bargeld" }, { value: "depot", label: "Depot" }, { value: "other", label: "Anderes" }]}
+        />
         <div className="grid grid-cols-2 gap-3">
           <TextField label="Startsaldo" inputMode="decimal" suffix="€" value={opening} onChange={setOpening} />
           <TextField label="am" type="date" value={day} onChange={setDay} />
         </div>
         {error && <p className="text-small text-danger">{error}</p>}
         <p className="text-small text-fg-muted">Es nimmt Buchungen von Hand und nie einen Kontoauszug. Geld von der Bank hierher ist eine Umbuchung an ihrer Buchung.</p>
+      </form>
+    </Dialog>
+  );
+}
+
+/** "Umbuchung nach …" (#68, #160): the booking of a statement moved money into an account without statements. With
+ *  "Künftig immer" the core moves every later booking to the same payee there by itself, as for a savings plan. */
+export function MoveTo({ open, booking, accounts, onClose, onMoved }: { open: boolean; booking: number; accounts: { id: number; name: string }[]; onClose: () => void; onMoved: () => void }) {
+  const [account, setAccount] = useState("");
+  const [always, setAlways] = useState(false);
+  const [failed, setFailed] = useState<string | null>(null);
+  useEffect(() => {
+    if (!open) return;
+    setAccount(String(accounts[0]?.id ?? ""));
+    setAlways(false);
+    setFailed(null);
+    // Only when it opens: a reload of the list beside it must not put back what the owner chose.
+    // oxlint-disable-next-line react-hooks/exhaustive-deps
+  }, [open]);
+  const move = async () => {
+    if (!account) return;
+    const moved = await commands.moveToHandAccount(booking, Number(account), always);
+    if (moved.status === "ok") {
+      onClose();
+      onMoved();
+    } else setFailed(moved.error.message);
+  };
+  return (
+    <Dialog
+      open={open}
+      onClose={onClose}
+      size="narrow"
+      title="Wohin geht die Umbuchung?"
+      actions={
+        <>
+          <Button onClick={onClose}>Abbrechen</Button>
+          <Button kind="primary" disabled={!account} onClick={() => void move()}>
+            Umbuchen
+          </Button>
+        </>
+      }
+    >
+      <form
+        className="flex flex-col gap-3"
+        onSubmit={(event) => {
+          event.preventDefault();
+          void move();
+        }}
+      >
+        <SelectField label="Konto" value={account} onChange={setAccount} options={accounts.map((one) => ({ value: String(one.id), label: one.name }))} />
+        <Switch label="Künftig immer" checked={always} onChange={setAlways} />
+        <Failure text={failed} />
+      </form>
+    </Dialog>
+  );
+}
+
+/** "Wert am …" (#160): what a depot is worth at the end of a day, as often as the owner likes. It opens with the last
+ *  value, and that one can be taken away again. */
+export function DepotValue({ open, account, last, onClose, onSaved }: { open: boolean; account: { id: number; name: string }; last: { day: string; cents: number } | null; onClose: () => void; onSaved: () => void }) {
+  const [amount, setAmount] = useState("");
+  const [day, setDay] = useState(today());
+  const [error, setError] = useState<string | undefined>();
+  useEffect(() => {
+    if (!open) return;
+    setAmount(last ? `${last.cents < 0 ? "-" : ""}${centsText(last.cents)}` : "");
+    setDay(today());
+    setError(undefined);
+    // Only when it opens: a reload of the list beside it must not put back what the owner typed.
+    // oxlint-disable-next-line react-hooks/exhaustive-deps
+  }, [open]);
+  const save = async () => {
+    const cents = typedCents(amount);
+    if (cents === null) {
+      setError("Bitte den Wert als Betrag eingeben, etwa 1.234,56.");
+      return;
+    }
+    const result = await commands.setDepotValue(account.id, amount.trim().startsWith("-") ? -cents : cents, day);
+    if (result.status === "ok") {
+      onClose();
+      onSaved();
+    } else setError(result.error.message);
+  };
+  const removeLast = async () => {
+    if (!last) return;
+    const result = await commands.removeDepotValue(account.id, last.day);
+    if (result.status === "ok") {
+      onClose();
+      onSaved();
+    } else setError(result.error.message);
+  };
+  return (
+    <Dialog
+      open={open}
+      onClose={onClose}
+      size="narrow"
+      title={`Was ist ${account.name} wert?`}
+      actions={
+        <>
+          {last && (
+            <Button kind="plain" onClick={() => void removeLast()}>
+              Wert vom {last.day.split("-").reverse().join(".")} entfernen
+            </Button>
+          )}
+          <Button onClick={onClose}>Abbrechen</Button>
+          <Button kind="primary" onClick={() => void save()}>
+            Sichern
+          </Button>
+        </>
+      }
+    >
+      <form
+        className="flex flex-col gap-3"
+        onSubmit={(event) => {
+          event.preventDefault();
+          void save();
+        }}
+      >
+        <div className="grid grid-cols-2 gap-3">
+          <TextField label="Wert" inputMode="decimal" suffix="€" value={amount} onChange={setAmount} />
+          <TextField label="am Ende des Tages" type="date" value={day} onChange={setDay} />
+        </div>
+        {error && <p className="text-small text-danger">{error}</p>}
       </form>
     </Dialog>
   );
