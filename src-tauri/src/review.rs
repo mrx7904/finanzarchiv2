@@ -40,6 +40,8 @@ pub fn group_label(key: &str) -> String {
         BALANCE => "Kontostand geht nicht auf".into(),
         DUPLICATE => "Mögliches Doppel".into(),
         LINK => "Zahlung zuordnen".into(),
+        PAIR => "Beleg und Rechnung".into(),
+        DATE => "Datum fehlt".into(),
         _ => "Sonstiges".into(),
     }
 }
@@ -89,6 +91,12 @@ fn waiting(conn: &Connection) -> rusqlite::Result<Vec<i64>> {
 /// The group of the documents for which more than one booking fits (#24).
 pub const LINK: &str = "link:choose";
 
+/// The group of the receipts that may belong to an invoice of another gross (#163).
+pub const PAIR: &str = "link:pair";
+
+/// The group of the filed documents without a date, which no booking can be found for (#163).
+pub const DATE: &str = "link:date";
+
 /// The groups with how many documents wait in each, in the order of `ORDER`, then the link questions.
 pub fn groups(conn: &Connection) -> rusqlite::Result<Vec<(String, u32)>> {
     let mut counts: Vec<(String, u32)> = Vec::new();
@@ -109,6 +117,14 @@ pub fn groups(conn: &Connection) -> rusqlite::Result<Vec<(String, u32)>> {
     let asked = u32::try_from(crate::links::asked(conn)?.len()).unwrap_or(u32::MAX);
     if asked > 0 {
         counts.push((LINK.to_owned(), asked));
+    }
+    let pairs = u32::try_from(crate::payments::pair_questions(conn)?.len()).unwrap_or(u32::MAX);
+    if pairs > 0 {
+        counts.push((PAIR.to_owned(), pairs));
+    }
+    let undated = u32::try_from(crate::links::undated(conn)?.len()).unwrap_or(u32::MAX);
+    if undated > 0 {
+        counts.push((DATE.to_owned(), undated));
     }
     Ok(counts)
 }
@@ -378,12 +394,16 @@ fn link_question(conn: &Connection, document: i64) -> rusqlite::Result<Option<Qu
             }
         })
         .collect();
+    // A booking of another amount is asked about with how far it is off (#163).
+    let off = crate::links::difference(conn, document)?
+        .map(|cents| format!("Betrag weicht um {} ab. ", Cents::new(cents)))
+        .unwrap_or_default();
     Ok(Some(Question {
         document,
         name,
         key: LINK.to_owned(),
         field: Some("booking".into()),
-        text: format!("Welche Buchung hat das Dokument{sender} bezahlt?"),
+        text: format!("{off}Welche Buchung hat das Dokument{sender} bezahlt?"),
         readings,
         page: 1,
         pages: page_count(conn, document)?,
@@ -391,8 +411,79 @@ fn link_question(conn: &Connection, document: i64) -> rusqlite::Result<Option<Qu
     }))
 }
 
+fn name_of(conn: &Connection, document: i64) -> rusqlite::Result<String> {
+    conn.query_row(
+        "SELECT coalesce(name, original_name) FROM documents WHERE id = ?1",
+        [document],
+        |row| row.get(0),
+    )
+}
+
+/// Whether a receipt belongs to an invoice of another gross (#163): the receipt is shown, the
+/// invoice stands as the one reading, with its day, gross and name.
+fn pair_question(conn: &Connection, asked: &crate::payments::Asked) -> rusqlite::Result<Question> {
+    let day = asked.day.parse::<jiff::civil::Date>().map_or_else(
+        |_| asked.day.clone(),
+        |day| day.strftime("%d.%m.%Y").to_string(),
+    );
+    Ok(Question {
+        document: asked.receipt,
+        name: name_of(conn, asked.receipt)?,
+        key: PAIR.to_owned(),
+        field: Some("invoice".into()),
+        text: "Gehört dieser Beleg zu dieser Rechnung?".to_owned(),
+        readings: vec![Reading {
+            reader: "Rechnung".into(),
+            printed: format!(
+                "{day} · {} · {}",
+                Cents::new(asked.cents),
+                name_of(conn, asked.invoice)?
+            ),
+            value: asked.invoice.to_string(),
+            page: None,
+            rect: None,
+            size: None,
+        }],
+        page: 1,
+        pages: page_count(conn, asked.receipt)?,
+        mail: is_mail(conn, asked.receipt)?,
+    })
+}
+
+/// The date of a filed document that has none (#163).
+fn date_question(conn: &Connection, document: i64) -> rusqlite::Result<Question> {
+    let chosen = checks::chosen(&checks::values(conn, document)?);
+    let sender = chosen
+        .get("sender")
+        .map(|seen| format!(" von „{}“", seen.printed))
+        .unwrap_or_default();
+    Ok(Question {
+        document,
+        name: name_of(conn, document)?,
+        key: DATE.to_owned(),
+        field: Some("invoice_date".into()),
+        text: format!("Welches Datum hat das Dokument{sender}?"),
+        readings: Vec::new(),
+        page: 1,
+        pages: page_count(conn, document)?,
+        mail: is_mail(conn, document)?,
+    })
+}
+
 /// The questions of a group, oldest document first.
 pub fn questions(conn: &Connection, key: &str) -> rusqlite::Result<Vec<Question>> {
+    if key == PAIR {
+        return crate::payments::pair_questions(conn)?
+            .iter()
+            .map(|asked| pair_question(conn, asked))
+            .collect();
+    }
+    if key == DATE {
+        return crate::links::undated(conn)?
+            .into_iter()
+            .map(|document| date_question(conn, document))
+            .collect();
+    }
     if key == LINK {
         let mut found = Vec::new();
         for document in crate::links::asked(conn)? {
@@ -519,6 +610,42 @@ pub fn answer(
         };
         crate::links::answer(conn, document, chosen, now)?;
         return Ok("filed".into());
+    }
+    if key == PAIR {
+        let belongs = match answer {
+            Answer::Yes => true,
+            Answer::No => false,
+            _ => return Err(Refused::Mismatch.into()),
+        };
+        if !crate::payments::answer_pair(conn, document, belongs, now)? {
+            return Err(Refused::Mismatch.into());
+        }
+        return Ok("filed".into());
+    }
+    if key == DATE {
+        if !crate::links::undated(conn)?.contains(&document) {
+            return Err(Refused::Mismatch.into());
+        }
+        return match answer {
+            // The date is a value of the owner as a correction at the document is, and the rules look for the booking.
+            Answer::Typed(text) => {
+                crate::corrections::correct(conn, document, "invoice_date", text, now)
+            }
+            // "Ohne Datum": the document stays as it is and is not asked again.
+            Answer::No => {
+                store_owner(
+                    conn,
+                    document,
+                    crate::links::NO_DATE,
+                    "ohne Datum",
+                    "1",
+                    None,
+                    now,
+                )?;
+                Ok("filed".into())
+            }
+            _ => Err(Refused::Mismatch.into()),
+        };
     }
     let tx = conn.unchecked_transaction()?;
     let kind = kind_of(&tx, document)?;

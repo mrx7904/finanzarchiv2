@@ -130,7 +130,11 @@ pub fn review_questions(
                         .map(|reading| ReviewReading {
                             reader: reading.reader.clone(),
                             printed: reading.printed.clone(),
-                            shown: if question.field.as_deref() == Some("booking") {
+                            // A booking or an invoice asked about is shown as its line, its value is its id.
+                            shown: if matches!(
+                                question.field.as_deref(),
+                                Some("booking" | "invoice")
+                            ) {
                                 reading.printed.clone()
                             } else {
                                 shown(question.field.as_deref(), &reading.value)
