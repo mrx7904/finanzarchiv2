@@ -21,6 +21,7 @@ export function BookingDetail({
   onCategory,
   onChanged,
   onOpenDocument,
+  onRemoved,
   failure: outside = null,
 }: {
   booking: number;
@@ -30,6 +31,8 @@ export function BookingDetail({
   onCategory: (value: string, forParty: boolean) => void;
   onChanged: () => void;
   onOpenDocument: (document: number) => void;
+  /** A booking by hand was removed (#130): the list keeps its "Rückgängig", as the booking leaves it. */
+  onRemoved: (change: number) => void;
   /** A failure of what the list did for this booking, such as choosing its category (#59). */
   failure?: string | null;
 }) {
@@ -86,14 +89,14 @@ export function BookingDetail({
   /** "Braucht keinen Beleg" (#63), for this booking or every booking of its party, and its undoing. */
   const needsNone = async (party: boolean, needs: boolean) => settle(await commands.setNeedsNoDocument(booking, party, needs));
   const spending = !detail.incoming && !detail.movement;
+  const handStart = { id: detail.id, day: detail.day, cents: detail.cents, party: detail.otherSide ?? "", purpose: detail.purpose, category: detail.category ?? null };
   const removeIt = async () => {
     const removed = await commands.removeHandBooking(booking);
     if (removed.status === "error") {
       setFailure(removed.error.message);
       return;
     }
-    setLastChange({ id: removed.data, words: "Buchung gelöscht." });
-    settle(await commands.bookingDetail(booking));
+    onRemoved(removed.data);
   };
   const takeBack = async () => {
     if (!lastChange) return;
@@ -187,7 +190,7 @@ export function BookingDetail({
           <HandBooking
             open={editing}
             account={null}
-            start={{ id: detail.id, day: detail.day, cents: detail.cents, party: detail.otherSide ?? "", purpose: detail.purpose, category: detail.category ?? null }}
+            start={handStart}
             categories={categories}
             onClose={() => setEditing(false)}
             onSaved={(change) => {

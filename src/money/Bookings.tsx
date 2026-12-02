@@ -64,7 +64,10 @@ export function Bookings({ account, onOpenDocument, text: jumped = "", filter, o
   const [picked, setPicked] = useState<number[]>(booking !== undefined ? [booking] : []);
   const anchorRow = useRef<number | null>(booking ?? null);
   const mods = useRef({ toggle: false, range: false });
+  /** A booking by hand just removed, with its "Rückgängig" (#130): it left the list, its offer stays here. */
+  const [removal, setRemoval] = useState<{ change: number; booking: number } | null>(null);
   const setChosen = (id: number | null) => {
+    if (id !== null) setRemoval(null);
     setChosenHere(id);
     setPicked(id === null ? [] : [id]);
     anchorRow.current = id;
@@ -486,10 +489,38 @@ export function Bookings({ account, onOpenDocument, text: jumped = "", filter, o
                 onChanged={reloadLoaded}
                 failure={categoryFailure}
                 onOpenDocument={onOpenDocument}
+                onRemoved={(change) => {
+                  setRemoval({ change, booking: selected.id });
+                  reloadLoaded();
+                }}
               />
             </>
           ) : (
-            <p className="text-fg-muted">{missing ? "Die Buchung gibt es nicht mehr" : "Keine Buchung gewählt"}</p>
+            removal ? (
+              <div className="flex items-center gap-2">
+                <span>Buchung gelöscht.</span>
+                <Button
+                  size="small"
+                  kind="plain"
+                  onClick={() =>
+                    void commands.undoHandChange(removal.change).then((result) => {
+                      if (result.status === "error") {
+                        setCategoryFailure(result.error.message);
+                        return;
+                      }
+                      const back = removal.booking;
+                      setRemoval(null);
+                      setChosen(back);
+                      reloadLoaded();
+                    })
+                  }
+                >
+                  Rückgängig
+                </Button>
+              </div>
+            ) : (
+              <p className="text-fg-muted">{missing ? "Die Buchung gibt es nicht mehr" : "Keine Buchung gewählt"}</p>
+            )
           )}
         </section>
         {/* The detail folds away by a hill on its edge and comes back by one on the list's, as the values of a document
