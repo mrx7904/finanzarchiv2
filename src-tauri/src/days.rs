@@ -317,5 +317,11 @@ pub fn days(conn: &Connection, today: Date, back: u32, ahead: u32) -> rusqlite::
     })
 }
 
+/// The owner's day: today in the time zone of the machine (#140). The day of UTC was yesterday
+/// between midnight and one or two in the night, and on New Year's night the new year counted as over.
+pub fn local_today() -> jiff::civil::Date {
+    jiff::ZonedDateTime::now().date()
+}
+
 #[cfg(test)]
 mod tests;

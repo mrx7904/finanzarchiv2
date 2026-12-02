@@ -1,3 +1,4 @@
+import { localDay } from "../ui/day";
 /** The German label of a kind of document (#10). */
 export function kindLabel(kind: string): string {
   const labels: Record<string, string> = {
@@ -20,6 +21,8 @@ export const KINDS = ["invoice", "receipt", "statement", "payslip", "payroll", "
 
 /** "25.11.2026", in the time zone of the computer. */
 export function formatDay(iso: string): string {
+  // A civil day stays the day it names (#140): parsed as a moment it was midnight of UTC, the day before west of it.
+  if (/^\d{4}-\d{2}-\d{2}$/.test(iso)) return civilDay(iso);
   return new Intl.DateTimeFormat("de-DE", { day: "2-digit", month: "2-digit", year: "numeric" }).format(new Date(iso));
 }
 
@@ -193,7 +196,8 @@ export function orderCountsLine(orders: { invoice: number | null; noInvoice: boo
 
 /** The day a document is filed under in time (#62): its own date, else the day it came. */
 export function dayOf(row: { day?: string | null; importedAt: string }): string {
-  return row.day ?? row.importedAt.slice(0, 10);
+  // The local day it came (#140): the day of UTC put a document of the night into the day before.
+  return row.day ?? localDay(new Date(row.importedAt));
 }
 
 const MONTHS = ["Januar", "Februar", "März", "April", "Mai", "Juni", "Juli", "August", "September", "Oktober", "November", "Dezember"];

@@ -12,10 +12,10 @@ Found in the bug hunt of the night to 2026-12-02, which the owner asked for ("Ge
 
 ## Done when
 
-- [ ] One function for today in the core, `jiff::Zoned::now().date()`, used everywhere.
-- [ ] One function for today and for the local day of a time stamp in the window, used everywhere.
-- [ ] Tests.
+- [x] One function for today in the core, `jiff::Zoned::now().date()`, used everywhere.
+- [x] One function for today and for the local day of a time stamp in the window, used everywhere.
+- [x] Tests.
 
 ## Evidence
 
-Open.
+Built, 2026-12-02. `localDay` (`src/ui/day.test.ts`), `dayOf` and `formatDay` of a document of the night (`src/documents/describe.test.ts`); the core's four places take `days::local_today()`. Counts of the check in the commit.

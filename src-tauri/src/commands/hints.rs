@@ -62,9 +62,7 @@ fn with_ready<T>(
 #[tauri::command(async)]
 #[specta::specta]
 pub fn list_hints(archive: State<'_, Arc<Mutex<Opened>>>) -> Result<Vec<HintRow>, CommandError> {
-    let today = jiff::tz::Offset::UTC
-        .to_datetime(jiff::Timestamp::now())
-        .date();
+    let today = crate::days::local_today();
     with_ready(&archive, |conn| {
         hints::found(conn, today)
             .map_err(|_| CommandError::internal())?

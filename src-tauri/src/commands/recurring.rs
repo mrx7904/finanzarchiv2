@@ -117,9 +117,7 @@ fn with_ready<T>(
 }
 
 pub(super) fn today() -> jiff::civil::Date {
-    jiff::tz::Offset::UTC
-        .to_datetime(jiff::Timestamp::now())
-        .date()
+    crate::days::local_today()
 }
 
 /// The recurring payments, the running first.

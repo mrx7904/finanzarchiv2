@@ -198,3 +198,10 @@ describe("deleteConsequences (#129)", () => {
     expect(mixed.stays).toContain("Die Buchungen, die die anderen bezahlt haben");
   });
 });
+
+describe("the local day (#140)", () => {
+  it("dates a document of the night by the owner's day and writes a civil day as it is", () => {
+    expect(dayOf({ importedAt: new Date(2026, 11, 2, 0, 30).toISOString() })).toBe("2026-12-02");
+    expect(formatDay("2026-12-02")).toBe("02.12.2026");
+  });
+});
