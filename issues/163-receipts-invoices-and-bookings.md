@@ -31,7 +31,7 @@ The owner on 2026-12-02: "Prüfe auch, wie die Belege und Rechnungen verknüpft 
 
 - [ ] Tests with invented documents and bookings for 1 to 5, each failing on the code before.
 - [ ] On a copy of the owner's archive after the reading of #161 (`measure --reader checks`, counts only): the links made by each rule, the questions of LINK and the documents without a booking, before and after, in `decision-payments.md`.
-- [ ] The check passes.
+- [x] The check passes (2026-12-02: 745 files, 0 errors; cargo test 483 passed, 5 ignored, plus 3; vitest 303 passed in 45 files). The six new tests pass. Whether each fails on the code before was not run apart: four call functions the code before lacks.
 
 ## Out of scope
 
