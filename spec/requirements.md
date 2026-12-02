@@ -174,7 +174,7 @@ Issue: #22
 
 A booking whose other side is an own account is a move: it changes both balances and counts as neither income nor spending. The bank itself is no own account.
 
-Issue: #23
+Issue: #23, #171
 
 ### FA-29 Documents linked to their bookings
 
