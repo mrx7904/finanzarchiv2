@@ -261,10 +261,16 @@ pub(crate) fn normalize(form: Form, printed: &str) -> Option<(String, Normalized
             let name = super::name::clean(printed);
             Some((name.clone(), Normalized::Text(name)))
         }
-        Form::Number => printed
-            .chars()
-            .any(|c| c.is_ascii_digit())
-            .then(|| (printed.to_owned(), Normalized::Text(printed.to_owned()))),
+        // A number is no line of words and never a masked account: the model gave a refund's
+        // "Beispielbank eG Musterstadt ••1234" as its number (#154).
+        Form::Number => (printed.chars().any(|c| c.is_ascii_digit())
+            && !printed.contains('•')
+            && printed
+                .split_whitespace()
+                .filter(|word| word.chars().filter(|c| c.is_alphabetic()).count() >= 2)
+                .count()
+                < 3)
+        .then(|| (printed.to_owned(), Normalized::Text(printed.to_owned()))),
         Form::Date => first_date(printed).map(|(printed, date)| (printed, Normalized::Date(date))),
         Form::Amount => {
             loose_amount(printed).map(|(printed, cents)| (printed, Normalized::Cents(cents)))
@@ -372,6 +378,28 @@ pub fn take(answer: &str, fields: &[Field], lines: &[Line]) -> Result<Read, Mode
         });
     }
     Ok(read)
+}
+
+/// Drops the numbers a model gave before that code refuses now (#154), so a document read again
+/// is not named by them. Returns how many.
+pub fn drop_refused_numbers(conn: &rusqlite::Connection, document: i64) -> rusqlite::Result<usize> {
+    let numbers: Vec<&str> = Kind::ALL
+        .into_iter()
+        .flat_map(fields_of)
+        .filter(|(_, _, form)| *form == Form::Number)
+        .map(|(name, _, _)| *name)
+        .collect();
+    let read: Vec<(i64, String, String)> = conn
+        .prepare("SELECT id, field, printed FROM field_values WHERE document_id = ?1 AND reader LIKE 'model:%'")?
+        .query_map([document], |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)))?
+        .collect::<rusqlite::Result<_>>()?;
+    let mut dropped = 0;
+    for (id, field, printed) in read {
+        if numbers.contains(&field.as_str()) && normalize(Form::Number, &printed).is_none() {
+            dropped += conn.execute("DELETE FROM field_values WHERE id = ?1", [id])?;
+        }
+    }
+    Ok(dropped)
 }
 
 /// The check under which a value the model gave and code dropped is kept, with its reason.
@@ -669,5 +697,22 @@ pub(crate) mod tests {
                 .all(|value| !matches!(value.field, "net" | "vat")),
             "the same amount over two lines"
         );
+    }
+
+    #[test]
+    fn a_line_of_words_or_a_masked_account_is_no_number() {
+        for (printed, taken) in [
+            ("Beispielbank eG Musterstadt-Nord ••1234", false),
+            ("Konto Beispiel Bank 1234", false),
+            ("R-2026-0042", true),
+            ("Nr. 2026 / 77", true),
+            ("ML4K71KTKW", true),
+        ] {
+            assert_eq!(
+                normalize(Form::Number, printed).is_some(),
+                taken,
+                "{printed}"
+            );
+        }
     }
 }

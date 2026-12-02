@@ -128,6 +128,7 @@ fn sender(input: &Input) -> Option<Value> {
             .map(|line| (name.clone(), *line))
     });
     known
+        .or_else(|| super::mail_sender(&input.lines))
         .or_else(|| {
             super::head_line(&input.lines, &[], &input.own)
                 .map(|line| (super::name::clean(&line.text), line))

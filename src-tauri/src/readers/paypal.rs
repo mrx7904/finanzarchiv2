@@ -23,6 +23,13 @@ static SENTENCE: LazyLock<Regex> = LazyLock::new(|| {
         .unwrap_or_else(|_| unreachable!("a fixed pattern"))
 });
 
+/// Who gives back in a refund: "Deine Rückzahlung über 3,50 € EUR von Beispiel Spiele wurde
+/// veranlasst" (#154).
+static REFUND_FROM: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(r"(?i)rückzahlung über .+? von (.+?) wurde\b")
+        .unwrap_or_else(|_| unreachable!("a fixed pattern"))
+});
+
 /// "Zahlung an" in a subject, found without lowercasing it: a lowered text can differ in length,
 /// and its index cut the subject inside a letter (#142).
 static PAID_TO: LazyLock<Regex> = LazyLock::new(|| {
@@ -138,6 +145,17 @@ pub fn read_payment(lines: &[Line]) -> Option<Payment> {
                 Normalized::Text(name),
                 line,
             ))
+        })
+        .or_else(|| {
+            lines.iter().find_map(|line| {
+                let name = tidy_name(&REFUND_FROM.captures(&line.text)?[1])?;
+                Some(Value::on(
+                    "sender",
+                    name.clone(),
+                    Normalized::Text(name),
+                    line,
+                ))
+            })
         })
         .or_else(|| {
             // "Zahlung an" on a line of its own, the payee on the next (#153).
@@ -525,5 +543,18 @@ mod tests {
             "Rückzahlung insgesamt 3,50 € EUR",
         ]);
         assert_eq!(stored(&refund, "gross").as_deref(), Some("350"));
+    }
+
+    #[test]
+    fn a_refund_names_who_gives_back() {
+        let refund = read(&[
+            "Betreff: Rückzahlung",
+            "Deine Rückzahlung über 3,50 € EUR von Beispiel Spiele wurde veranlasst",
+            "Rückzahlung insgesamt 3,50 € EUR",
+        ]);
+        assert_eq!(
+            stored(&refund, "sender").as_deref(),
+            Some("Beispiel Spiele")
+        );
     }
 }

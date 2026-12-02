@@ -19,7 +19,7 @@ use rusqlite::{Connection, params};
 use crate::money::Cents;
 
 /// Raised when a reader reads differently, so older documents are read again at the next start.
-pub const READERS_VERSION: i64 = 12;
+pub const READERS_VERSION: i64 = 13;
 
 /// A line of a page with its place, as the stage `text` stored it.
 #[derive(Debug, Clone, PartialEq)]
@@ -250,12 +250,14 @@ pub(crate) fn head_line<'a>(
     own: &[String],
 ) -> Option<&'a Line> {
     let recipient = recipient_lines(lines, own);
+    let head_of_mail = mail_head(lines);
     lines
         .iter()
         .enumerate()
         .filter(|(_, line)| line.page == 1)
         .find(|(at, line)| {
-            !recipient.contains(at)
+            *at >= head_of_mail
+                && !recipient.contains(at)
                 && name::no_sender(&line.text).is_none()
                 && could_be_a_name(&line.text)
                 && name::clean(&line.text).split_whitespace().count() <= 6
@@ -265,6 +267,41 @@ pub(crate) fn head_line<'a>(
                 }
         })
         .map(|(_, line)| line)
+}
+
+/// The labels of the head of a mail kept as its text (#31), in the order it writes them.
+const MAIL_HEAD: &[&str] = &["Von:", "An:", "Datum:", "Betreff:", "Anhänge:"];
+
+/// How many lines the head of a mail kept as its text takes, 0 for any other document: the head is
+/// never the head of a letter (#154).
+pub(crate) fn mail_head(lines: &[Line]) -> usize {
+    if !lines
+        .first()
+        .is_some_and(|line| line.text.starts_with("Von:"))
+    {
+        return 0;
+    }
+    lines
+        .iter()
+        .take_while(|line| MAIL_HEAD.iter().any(|label| line.text.starts_with(label)))
+        .count()
+}
+
+/// The sender of a mail kept as its text: the name its "Von:" line shows, "Beispiel Shop" of
+/// "Von: Beispiel Shop <noreply@example.com>" (#154). A line that shows only an address names nobody.
+pub(crate) fn mail_sender(lines: &[Line]) -> Option<(String, &Line)> {
+    if mail_head(lines) == 0 {
+        return None;
+    }
+    let line = lines.first()?;
+    let from = line.text.strip_prefix("Von:")?.trim();
+    let shown = match from.split_once('<') {
+        Some((shown, _)) => shown,
+        None if from.contains('@') => return None,
+        None => from,
+    };
+    let name = name::clean(shown.trim().trim_matches(['"', '\'']).trim());
+    could_be_a_name(&name).then_some((name, line))
 }
 
 /// Whether a text could name a person or a firm: letters, and no date, no amount and no label with
@@ -499,6 +536,7 @@ pub fn read_outdated(conn: &Connection, now: Timestamp) -> rusqlite::Result<usiz
         };
         let sender_before = sender_of(&tx)?;
         read_document(&tx, *id, kind, now)?;
+        model::drop_refused_numbers(&tx, *id)?;
         // A sender read otherwise finds its party anew (#103). The owner's sender counts before
         // any reader, so it never changes here.
         if sender_of(&tx)? != sender_before {
@@ -719,7 +757,24 @@ mod tests {
         )
         .unwrap();
         documents::set_kind(conn, id, crate::kinds::Kind::Payslip, &["mail:model"]).unwrap();
+        // The model took the bank line of a refund for its number (#154).
+        conn.execute(
+            "INSERT INTO field_values (document_id, field, printed, value, reader, read_at) VALUES (?1, 'invoice_number', 'Beispielbank eG Musterstadt ••1234', 'x', 'model:beispiel', 'x')",
+            [id],
+        )
+        .unwrap();
         read_outdated(conn, testing::t0()).unwrap();
+        let numbers: i64 = conn
+            .query_row(
+                "SELECT count(*) FROM field_values WHERE document_id = ?1 AND reader LIKE 'model:%'",
+                [id],
+                |row| row.get(0),
+            )
+            .unwrap();
+        assert_eq!(
+            numbers, 0,
+            "a number refused now is dropped on reading again"
+        );
         let kind: String = conn
             .query_row("SELECT kind FROM documents WHERE id = ?1", [id], |row| {
                 row.get(0)

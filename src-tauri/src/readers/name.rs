@@ -119,7 +119,17 @@ fn capitals_apart(word: &str) -> String {
 /// ended after its legal form. A result of fewer than two letters gives back the line as it was.
 pub fn clean(text: &str) -> String {
     let before = text.trim();
-    let joined = rejoined(before).unwrap_or_else(|| before.to_owned());
+    // The head of a mail is no part of a name: "Von: Beispiel <noreply@example.com>" (#154).
+    let unlabelled = ["von:", "from:"]
+        .iter()
+        .find_map(|label| {
+            before
+                .get(..label.len())
+                .filter(|start| start.eq_ignore_ascii_case(label))
+                .map(|_| before[label.len()..].trim_start())
+        })
+        .unwrap_or(before);
+    let joined = rejoined(unlabelled).unwrap_or_else(|| unlabelled.to_owned());
     let mut words: Vec<&str> = joined.split_whitespace().collect();
     // A number of five figures before a town is its postcode, before a firm a personnel number.
     while words.len() > 1
@@ -142,8 +152,9 @@ pub fn clean(text: &str) -> String {
     {
         name.truncate(form.end());
     }
+    // A cut address leaves its bracket: "Beispiel <", "Beispiel Verein (" (#154).
     let name = name
-        .trim_end_matches(|c: char| c.is_whitespace() || ",;:·|•-–/".contains(c))
+        .trim_end_matches(|c: char| c.is_whitespace() || ",;:·|•-–/<([".contains(c))
         .trim();
     if letters(name) < 2 {
         before.to_owned()
@@ -347,5 +358,21 @@ mod tests {
         assert_eq!(no_sender("Beispiel Haustechnik Musterweg 1"), None);
         assert_eq!(no_sender("Anwaltskanzlei Beispiel"), None);
         assert_eq!(no_sender("Herrmann Beispiel GmbH"), None);
+    }
+
+    #[test]
+    fn what_only_addresses_a_name_goes() {
+        // Invented, in the shapes of #154.
+        assert_eq!(clean("Von: Beispiel <noreply@example.com>"), "Beispiel");
+        assert_eq!(
+            clean("Beispiel Verein (service@example.org)"),
+            "Beispiel Verein"
+        );
+        assert_eq!(clean("Beispiel Zahlungen <"), "Beispiel Zahlungen");
+        assert_eq!(
+            clean("service@example.com <service@example.com>"),
+            "service@example.com <service@example.com>",
+            "an address alone stays as it was"
+        );
     }
 }

@@ -52,3 +52,13 @@
 - **Date:** after a label ("Ausstellungsdatum", "Ausgestellt am", "Erstellt am", "Bescheiddatum", "Datum"); else after the town of a letter ("Beispielstadt, 14.03.2025"); else a date alone on its line; else the end of the period a line certifies. Page 1 only, and never a line of a birth.
 - **Sender:** a name the archive read before, found on page 1 outside the recipient's address. The employers of the payslips come first, then the senders with a legal form of invoices and receipts. A name is found by its first two words side by side, so an employer a column breaks after two words is found. Else a head line with a legal form, else none.
 - Why: the papers had no name. The names of the parties could not serve, since old readings left spellings that are headings.
+
+## A mail is named by its sender, not by its head (#154, 2026-12-02)
+
+Of the owner's mail texts, 23 were named by the head of their mail ("Von: Beispiel <…>", "Von"), by a mail address with its brackets, or by a refund's bank line with the masked account.
+
+- The sender of a mail kept as its text is the name its "Von:" line shows (`readers::mail_sender`), after a seller, an invoicer or a payee its text names. A "Von:" line with an address alone names nobody, and the head of a mail (Von, An, Datum, Betreff, Anhänge) is never the head of a letter (`readers::mail_head`). Papers of a mail take the same sender.
+- `name::clean` drops a leading "Von:" or "From:" and the bracket a cut address leaves ("Beispiel <", "Beispiel Verein ("). A text that is only an address stays as it was.
+- A PayPal refund names who gives back ("Deine Rückzahlung über … von Beispiel Spiele wurde veranlasst").
+- A number of the model with a "•" or with three words of letters or more is no number (`model::normalize`), and a number the model gave before that is refused now is dropped when the document is read again (`model::drop_refused_numbers`), so the bank of a refund no longer names it.
+- Readers' version 13. On a copy of the owner's archive: 0 names of the head, an address or a masked account, from 23; no document changed its state.

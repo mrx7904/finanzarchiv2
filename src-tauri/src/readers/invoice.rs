@@ -520,7 +520,13 @@ fn named_after<'a>(lines: &'a [Line], labels: &[&str]) -> Option<(&'a str, &'a L
 /// that is no label, no date and no amount: on a letter the name of the sender stands at the top.
 /// The model reads it where this guess is wrong.
 fn sender(lines: &[Line], own: &[String]) -> Option<Value> {
-    let head = super::head_line(lines, &["rechnung"], own).map(|line| (line.text.trim(), line));
+    // A mail kept as its text names its sender in its "Von:" line, never in its head (#154).
+    let from = super::mail_sender(lines);
+    let head = match &from {
+        Some((name, line)) => Some((name.as_str(), *line)),
+        None if super::mail_head(lines) > 0 => None,
+        None => super::head_line(lines, &["rechnung"], own).map(|line| (line.text.trim(), line)),
+    };
     // A firm at the top is the sender; else the firm the money goes to, before a line that only
     // could be a name (#118).
     let firm_at_head =
@@ -1288,6 +1294,32 @@ mod tests {
         });
         assert_eq!(cents(&values, "net"), Some(3_700));
         assert_eq!(cents(&values, "vat"), Some(310));
+    }
+
+    #[test]
+    fn a_mail_text_is_sent_by_the_name_its_von_line_shows() {
+        // Invented, in the shape of #154: the head of a mail is no head of a letter.
+        let mail = |from: &str| {
+            InvoiceCode.read(&input(&[
+                from,
+                "An: test@example.com",
+                "Datum: 07.01.2026 06:12",
+                "Betreff: Deine Rechnung",
+                "",
+                "Rechnung",
+                "Rechnungsnummer R-1",
+                "Gesamtbetrag 4,99 €",
+            ]))
+        };
+        assert_eq!(
+            value(&mail("Von: Beispiel Shop <noreply@example.com>"), "sender"),
+            Some(&Normalized::Text("Beispiel Shop".into()))
+        );
+        assert_eq!(
+            value(&mail("Von: noreply@example.com"), "sender"),
+            None,
+            "an address alone names nobody, the head is never the sender"
+        );
     }
 }
 
