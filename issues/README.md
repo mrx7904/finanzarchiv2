@@ -222,6 +222,7 @@ Order of work: #83 first, since every other change has to pass the check on the 
 | [#120](120-list-shows-the-document-date.md) | The list shows the date of the document | FA-62 | #62, #118 | done |
 | [#121](121-shopping-and-electronics.md) | Retailers and electronics get a category of their own | FA-30 | #116 | done |
 | [#122](122-newer-statement-counts.md) | Of overlapping statements the newer one counts | FA-26, FA-27 | #97, #115 | done |
+| [#123](123-remove-account-by-hand.md) | An account made by hand can be removed | FA-68 | #68 | done |
 
 **This block is done when the owner opens "Auswertungen", "Umsätze", Dokumente, Start, the chat, Konten and Steuern on the MacBook Air, the 1440p screen, the 4K screen and the wide 5K screen and finds on each what its draft shows, with every figure leading to its bookings, Start shows the days around today on one line of time, the chat opens what an answer worked out beside the talk, and the salary of the last full year stands right in "Auswertungen" with at most one payslip in ten waiting.**
 

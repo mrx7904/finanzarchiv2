@@ -35,6 +35,8 @@ pub enum HandError {
     NoMove,
     #[error("Diese Buchung ist schon eine Umbuchung.")]
     AlreadyMoved,
+    #[error("Ein Konto mit Kontoauszügen geht nur mit seinen Auszügen.")]
+    NotRemovable,
     #[error("Nicht gefunden.")]
     NotFound,
     #[error(transparent)]
@@ -296,6 +298,53 @@ pub fn move_to(
     let pair = tx.last_insert_rowid();
     tx.commit()?;
     Ok(pair)
+}
+
+/// What goes with an account without statements when it is removed: its bookings by hand and its moves. The booking of a
+/// statement on the other side of a move stays, and counts again as the bank printed it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Removal {
+    pub bookings: i64,
+    pub moves: i64,
+}
+
+const OF_ACCOUNT: &str = "(SELECT id FROM bookings WHERE account_id = ?1)";
+
+/// What `remove_account` would take with it, for the question before it.
+pub fn removal_of(conn: &Connection, account: i64) -> Result<Removal, HandError> {
+    if !is_by_hand(conn, account)? {
+        return Err(HandError::NotRemovable);
+    }
+    Ok(conn.query_row(
+        &format!(
+            "SELECT (SELECT count(*) FROM bookings WHERE account_id = ?1 AND made_by = '{BY_OWNER}' AND replaced_by IS NULL),
+                    (SELECT count(*) FROM booking_pairs WHERE undone_at IS NULL AND (out_booking IN {OF_ACCOUNT} OR in_booking IN {OF_ACCOUNT}))"
+        ),
+        [account],
+        |row| Ok(Removal { bookings: row.get(0)?, moves: row.get(1)? }),
+    )?)
+}
+
+/// Removes an account without statements with all it holds (#123): its bookings by hand and their changes, the halves
+/// of its moves with the moves, the documents' links and the tax assignments of its bookings. An account with
+/// statements is refused, it goes only with them.
+pub fn remove_account(conn: &Connection, account: i64) -> Result<Removal, HandError> {
+    let removal = removal_of(conn, account)?;
+    let tx = conn.unchecked_transaction()?;
+    for sql in [
+        "DELETE FROM booking_pairs WHERE out_booking IN {of} OR in_booking IN {of}",
+        "DELETE FROM links WHERE booking_id IN {of}",
+        "DELETE FROM tax_assignments WHERE booking_id IN {of}",
+        "DELETE FROM hand_changes WHERE booking_id IN {of}",
+        "UPDATE corrections SET booking_id = NULL WHERE booking_id IN {of}",
+        "UPDATE bookings SET replaced_by = NULL WHERE replaced_by IN {of}",
+        "DELETE FROM bookings WHERE account_id = ?1",
+        "DELETE FROM accounts WHERE id = ?1",
+    ] {
+        tx.execute(&sql.replace("{of}", OF_ACCOUNT), [account])?;
+    }
+    tx.commit()?;
+    Ok(removal)
 }
 
 #[cfg(test)]

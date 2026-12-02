@@ -225,6 +225,8 @@ pub fn builder() -> tauri_specta::Builder<tauri::Wry> {
             hand::remove_hand_booking,
             hand::undo_hand_change,
             hand::move_to_hand_account,
+            hand::hand_account_removal,
+            hand::remove_hand_account,
             evaluations::evaluation_years,
             evaluations::evaluation_period,
             evaluations::evaluation_steps,

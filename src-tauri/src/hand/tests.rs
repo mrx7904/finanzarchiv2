@@ -247,3 +247,118 @@ fn a_booking_of_a_statement_is_never_changed_by_hand_and_a_move_into_cash_counts
     assert!(crate::moves::undo(conn, pair, testing::t0()).unwrap());
     assert!(live(conn, cash).is_empty());
 }
+
+#[test]
+fn an_account_without_statements_is_removed_with_its_bookings_and_moves() {
+    let dir = tempfile::tempdir().unwrap();
+    let ready = ready(dir.path());
+    let conn = ready.connection();
+    let giro = crate::statements::account_of(
+        conn,
+        "DE89370400440532013000",
+        Some("Beispielbank eG"),
+        testing::t0(),
+    )
+    .unwrap();
+    conn.execute(
+        "INSERT INTO documents (sha256, file_type, kind, original_name, size_bytes, source, imported_at) VALUES (printf('%064d', 7), 'pdf', 'statement', 'a', 1, 'dialog', 'x')",
+        [],
+    )
+    .unwrap();
+    let document = conn.last_insert_rowid();
+    conn.execute(
+        "INSERT INTO statements (document_id, account_id, layout, opening_day, closing_day, opening_cents, closing_cents, bookings_cents, read_at) VALUES (?1, ?2, 'A', '2026-03-01', '2026-03-31', 100000, 80000, -20000, 'x')",
+        params![document, giro],
+    )
+    .unwrap();
+    let statement = conn.last_insert_rowid();
+    conn.execute(
+        "INSERT INTO bookings (account_id, statement_id, position, day, amount_cents, kind, purpose) VALUES (?1, ?2, 0, '2026-03-10', -20000, 'Auszahlung', 'Geldautomat')",
+        params![giro, statement],
+    )
+    .unwrap();
+    let withdrawal = conn.last_insert_rowid();
+    assert!(
+        matches!(remove_account(conn, giro), Err(HandError::NotRemovable)),
+        "an account with statements goes only with them"
+    );
+
+    let cash = create_account(
+        conn,
+        "Bargeld",
+        HandKind::Cash,
+        Cents::new(0),
+        date(2026, 3, 1),
+        testing::t0(),
+    )
+    .unwrap();
+    move_to(conn, withdrawal, cash, testing::t0()).unwrap();
+    let bread = add(
+        conn,
+        cash,
+        &spent("2026-03-12", -450, "Bäckerei"),
+        testing::t0(),
+    )
+    .unwrap();
+    let gone = add(
+        conn,
+        cash,
+        &spent("2026-03-13", -100, "Kiosk"),
+        testing::t0(),
+    )
+    .unwrap();
+    change(
+        conn,
+        bread,
+        &spent("2026-03-12", -500, "Bäckerei"),
+        testing::t0(),
+    )
+    .unwrap();
+    remove(conn, gone, testing::t0()).unwrap();
+    conn.execute(
+        "INSERT INTO tax_assignments (booking_id, category, made_at) VALUES (?1, 'work', 'x')",
+        [bread],
+    )
+    .unwrap();
+    conn.execute(
+        "INSERT INTO corrections (kind, booking_id, made_at) VALUES ('booking-category', ?1, 'x')",
+        [bread],
+    )
+    .unwrap();
+    assert_eq!(
+        removal_of(conn, cash).unwrap(),
+        Removal {
+            bookings: 1,
+            moves: 1
+        },
+        "the bread counts, the removed booking and the half of the move do not"
+    );
+
+    assert_eq!(
+        remove_account(conn, cash).unwrap(),
+        Removal {
+            bookings: 1,
+            moves: 1
+        }
+    );
+    let left: (i64, i64, i64, i64) = conn
+        .query_row(
+            "SELECT (SELECT count(*) FROM accounts WHERE id = ?1), (SELECT count(*) FROM bookings WHERE account_id = ?1),
+                    (SELECT count(*) FROM booking_pairs), (SELECT count(*) FROM tax_assignments)",
+            [cash],
+            |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?, row.get(3)?)),
+        )
+        .unwrap();
+    assert_eq!(left, (0, 0, 0, 0));
+    assert!(
+        !crate::moves::is_move(conn, withdrawal).unwrap(),
+        "the withdrawal counts as the bank printed it"
+    );
+    assert_eq!(live(conn, giro), [("2026-03-10".to_owned(), -20_000)]);
+    let broken: i64 = conn
+        .query_row("SELECT count(*) FROM pragma_foreign_key_check", [], |row| {
+            row.get(0)
+        })
+        .unwrap();
+    assert_eq!(broken, 0);
+}

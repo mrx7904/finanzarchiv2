@@ -92,6 +92,10 @@ export const commands = {
 	 *  which `undo_move` takes back.
 	 */
 	moveToHandAccount: (booking: number, account: number, options?: InvokeOptions) => typedError<number, CommandError>(__TAURI_INVOKE("move_to_hand_account", { booking, account }, options)),
+	/**  What "Konto entfernen …" would take with it, for its question (#123). */
+	handAccountRemoval: (account: number, options?: InvokeOptions) => typedError<AccountRemoval, CommandError>(__TAURI_INVOKE("hand_account_removal", { account }, options)),
+	/**  "Konto entfernen …": an account without statements goes with its bookings by hand and its moves (#123). */
+	removeHandAccount: (account: number, options?: InvokeOptions) => typedError<AccountRemoval, CommandError>(__TAURI_INVOKE("remove_hand_account", { account }, options)),
 	evaluationYears: (options?: InvokeOptions) => typedError<number[], CommandError>(__TAURI_INVOKE("evaluation_years", undefined, options)),
 	evaluationPeriod: (from: string, to: string, options?: InvokeOptions) => typedError<PeriodRow_Serialize, CommandError>(__TAURI_INVOKE("evaluation_period", { from, to }, options)),
 	evaluationSteps: (from: string, to: string, options?: InvokeOptions) => typedError<StepsRow_Serialize, CommandError>(__TAURI_INVOKE("evaluation_steps", { from, to }, options)),
@@ -350,6 +354,12 @@ export type AccountMonthsRow_Serialize = {
 	/**  "monatlich", "vierteljährlich", or none without statements. */
 	rhythm: string | null,
 	months: AccountMonthRow_Serialize[],
+};
+
+/**  What goes with an account without statements: its bookings by hand and its moves. */
+export type AccountRemoval = {
+	bookings: number,
+	moves: number,
 };
 
 /**  An account as "Konten" shows it. */

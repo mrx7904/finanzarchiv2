@@ -154,6 +154,53 @@ pub fn change_hand_booking(
     })
 }
 
+/// What goes with an account without statements: its bookings by hand and its moves.
+#[derive(Debug, Clone, Serialize, Type, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct AccountRemoval {
+    pub bookings: u32,
+    pub moves: u32,
+}
+
+impl From<hand::Removal> for AccountRemoval {
+    fn from(removal: hand::Removal) -> Self {
+        let count = |n: i64| u32::try_from(n).unwrap_or(u32::MAX);
+        Self {
+            bookings: count(removal.bookings),
+            moves: count(removal.moves),
+        }
+    }
+}
+
+/// What "Konto entfernen …" would take with it, for its question (#123).
+#[tauri::command(async)]
+#[specta::specta]
+pub fn hand_account_removal(
+    archive: State<'_, Arc<Mutex<Opened>>>,
+    account: u32,
+) -> Result<AccountRemoval, CommandError> {
+    with_ready(&archive, |conn| {
+        hand::removal_of(conn, i64::from(account))
+            .map(AccountRemoval::from)
+            .map_err(refused)
+    })
+}
+
+/// "Konto entfernen …": an account without statements goes with its bookings by hand and its moves (#123).
+#[tauri::command(async)]
+#[specta::specta]
+pub fn remove_hand_account(
+    archive: State<'_, Arc<Mutex<Opened>>>,
+    account: u32,
+) -> Result<AccountRemoval, CommandError> {
+    with_ready(&archive, |conn| {
+        let removal = hand::remove_account(conn, i64::from(account)).map_err(refused)?;
+        // A document linked to a booking that went looks for its booking again.
+        crate::links::find(conn, jiff::Timestamp::now()).map_err(|_| CommandError::internal())?;
+        Ok(AccountRemoval::from(removal))
+    })
+}
+
 /// Removes a booking by hand; returns the change for "Rückgängig".
 #[tauri::command(async)]
 #[specta::specta]

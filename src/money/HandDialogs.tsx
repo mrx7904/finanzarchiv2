@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
-import { type CategoryRow, type HandBookingInput_Deserialize as HandBookingInput, commands } from "../bindings";
-import { Button, Dialog, Segmented, SelectField, TextField } from "../ui";
+import { type AccountRemoval, type CategoryRow, type HandBookingInput_Deserialize as HandBookingInput, commands } from "../bindings";
+import { Button, Consequences, Dialog, Failure, Segmented, SelectField, TextField } from "../ui";
 import { centsText, signed, typedCents } from "./hand";
 
 // The dialogs of accounts without statements (#68, knowledge/decision-statements.md): "Konto anlegen …", "Startsaldo …"
@@ -66,6 +66,65 @@ export function CreateAccount({ open, onClose, onCreated }: { open: boolean; onC
         {error && <p className="text-small text-danger">{error}</p>}
         <p className="text-small text-fg-muted">Es nimmt Buchungen von Hand und nie einen Kontoauszug. Geld von der Bank hierher ist eine Umbuchung an ihrer Buchung.</p>
       </form>
+    </Dialog>
+  );
+}
+
+/** What goes with an account without statements, in words for the question before it (#123). */
+export function removalGoes(name: string, removal: AccountRemoval): string[] {
+  const goes = [`Das Konto ${name}`];
+  if (removal.bookings > 0) goes.push(removal.bookings === 1 ? "Eine Buchung von Hand" : `${removal.bookings} Buchungen von Hand`);
+  if (removal.moves > 0) goes.push(removal.moves === 1 ? "Eine Umbuchung in dieses Konto" : `${removal.moves} Umbuchungen in dieses Konto`);
+  return goes;
+}
+
+/** "Konto entfernen …": an account without statements goes with its bookings by hand and its moves (#123). */
+export function RemoveAccount({ open, account, onClose, onRemoved }: { open: boolean; account: { id: number; name: string }; onClose: () => void; onRemoved: () => void }) {
+  const [removal, setRemoval] = useState<AccountRemoval | null>(null);
+  const [failed, setFailed] = useState<string | null>(null);
+  useEffect(() => {
+    if (!open) return;
+    let current = true;
+    setRemoval(null);
+    setFailed(null);
+    void commands.handAccountRemoval(account.id).then((result) => {
+      if (!current) return;
+      if (result.status === "ok") setRemoval(result.data);
+      else setFailed(result.error.message);
+    });
+    return () => {
+      current = false;
+    };
+  }, [open, account.id]);
+  const remove = async () => {
+    const result = await commands.removeHandAccount(account.id);
+    if (result.status === "ok") {
+      onClose();
+      onRemoved();
+    } else setFailed(result.error.message);
+  };
+  return (
+    <Dialog
+      open={open}
+      onClose={onClose}
+      size="narrow"
+      title={`${account.name} entfernen?`}
+      actions={
+        <>
+          <Button onClick={onClose}>Abbrechen</Button>
+          <Button kind="danger" icon="trash" disabled={removal === null} onClick={() => void remove()}>
+            Entfernen
+          </Button>
+        </>
+      }
+    >
+      {removal && (
+        <Consequences
+          goes={removalGoes(account.name, removal)}
+          stays={removal.moves > 0 ? ["Die Buchungen der Kontoauszüge, sie zählen wieder als Ausgabe oder Einnahme"] : undefined}
+        />
+      )}
+      <Failure text={failed} />
     </Dialog>
   );
 }
