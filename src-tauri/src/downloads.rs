@@ -150,9 +150,12 @@ pub fn switch_on(conn: &Connection, dir: &Path, now: Timestamp) -> rusqlite::Res
         return Ok(0);
     }
     let tx = conn.unchecked_transaction()?;
+    // A folder the owner watches, or the inbox, stays theirs (#143): the command refuses before.
+    if watched_already(&tx, dir)? {
+        return Ok(0);
+    }
     tx.execute(
-        "INSERT INTO watched_folders (path, is_downloads, recursive, added_at) VALUES (?1, 1, 0, ?2)
-         ON CONFLICT (path) DO UPDATE SET is_downloads = 1, recursive = 0",
+        "INSERT INTO watched_folders (path, is_downloads, recursive, added_at) VALUES (?1, 1, 0, ?2)",
         params![dir.to_string_lossy(), now.to_string()],
     )?;
     let folder: i64 = tx.query_row(
@@ -180,6 +183,18 @@ pub fn switch_on(conn: &Connection, dir: &Path, now: Timestamp) -> rusqlite::Res
     }
     tx.commit()?;
     Ok(existing.len())
+}
+
+/// Whether the folder is watched already as a folder of the owner or as the inbox.
+pub fn watched_already(conn: &Connection, dir: &Path) -> rusqlite::Result<bool> {
+    Ok(conn
+        .query_row(
+            "SELECT 1 FROM watched_folders WHERE path = ?1 AND is_downloads = 0",
+            [dir.to_string_lossy()],
+            |_| Ok(()),
+        )
+        .optional()?
+        .is_some())
 }
 
 pub fn switch_off(conn: &Connection) -> rusqlite::Result<()> {

@@ -14,12 +14,12 @@ Found in the bug hunt of the night to 2026-12-02, which the owner asked for ("Ge
 
 ## Done when
 
-- [ ] Marks and jobs are written in one transaction per portion.
-- [ ] The inbox takes over a watched folder's row.
-- [ ] The downloads only flag and unflag a folder the owner watches.
-- [ ] Linked folders are walked once.
-- [ ] Tests.
+- [x] Marks and jobs are written in one transaction per portion.
+- [x] The inbox takes over a watched folder's row.
+- [x] The downloads only flag and unflag a folder the owner watches.
+- [x] Linked folders are walked once.
+- [x] Tests.
 
 ## Evidence
 
-Open.
+Built, 2026-12-02. `folders::tests::the_inbox_moves_onto_a_watched_folder_and_the_downloads_never_take_one` and `a_link_to_a_folder_above_is_not_walked`; the jobs of a portion are written with its marks, which the existing tests of a watched folder pass through. Counts of the check in the commit.

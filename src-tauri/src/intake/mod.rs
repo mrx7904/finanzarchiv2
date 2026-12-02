@@ -719,6 +719,12 @@ impl Intake {
         Ok(count)
     }
 
+    /// Wakes the workers for jobs another part wrote into the queue in its own transaction (#143).
+    pub fn wake(&self) {
+        self.wake.1.notify_all();
+        (self.on_change)();
+    }
+
     pub fn set_paused(&self, paused: bool) {
         self.paused.store(paused, Ordering::SeqCst);
         self.wake.1.notify_all();

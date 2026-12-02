@@ -303,6 +303,13 @@ pub fn set_downloads(
                 .path()
                 .download_dir()
                 .map_err(|_| CommandError::not_found())?;
+            if crate::downloads::watched_already(ready.connection(), &dir)
+                .map_err(|_| CommandError::internal())?
+            {
+                return Err(CommandError::refused(
+                    "Der Download-Ordner wird schon beobachtet, als Ordner oder als Eingangsordner. Dort bleibt er so, wie er ist.".to_owned(),
+                ));
+            }
             crate::downloads::switch_on(ready.connection(), &dir, jiff::Timestamp::now())
                 .map_err(|_| CommandError::internal())?;
         } else {

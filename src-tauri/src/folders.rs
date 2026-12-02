@@ -284,15 +284,18 @@ pub fn move_inbox(conn: &Connection, archive_dir: &Path, path: &Path) -> Result<
         return Err(FolderError::InsideArchive);
     }
     let tx = conn.unchecked_transaction()?;
-    tx.execute("DELETE FROM seen_files WHERE folder_id IN (SELECT id FROM watched_folders WHERE is_inbox = 1)", [])?;
-    tx.execute("DELETE FROM watched_folders WHERE is_inbox = 1", [])?;
+    let path = path.to_string_lossy();
+    tx.execute("DELETE FROM seen_files WHERE folder_id IN (SELECT id FROM watched_folders WHERE is_inbox = 1 AND path <> ?1)", [&path])?;
     tx.execute(
-        "DELETE FROM watched_folders WHERE path = ?1",
-        [path.to_string_lossy()],
+        "DELETE FROM watched_folders WHERE is_inbox = 1 AND path <> ?1",
+        [&path],
     )?;
+    // A folder watched already becomes the inbox with what it saw (#143); deleting it failed on its
+    // seen files.
     tx.execute(
-        "INSERT INTO watched_folders (path, is_inbox, added_at) VALUES (?1, 1, ?2)",
-        params![path.to_string_lossy(), Timestamp::now().to_string()],
+        "INSERT INTO watched_folders (path, is_inbox, added_at) VALUES (?1, 1, ?2)
+         ON CONFLICT (path) DO UPDATE SET is_inbox = 1",
+        params![path, Timestamp::now().to_string()],
     )?;
     tx.commit()?;
     Ok(())
@@ -336,6 +339,10 @@ fn files_in(folder: &Folder) -> Vec<PathBuf> {
     fn walk(dir: &Path, recursive: bool, found: &mut Vec<PathBuf>) {
         for entry in std::fs::read_dir(dir).into_iter().flatten().flatten() {
             let path = entry.path();
+            // A linked folder is not walked (#143): a link to a folder above walked it again and again.
+            if entry.file_type().is_ok_and(|kind| kind.is_symlink()) && path.is_dir() {
+                continue;
+            }
             if path.is_dir() {
                 if recursive && wanted(&path) {
                     walk(&path, recursive, found);
@@ -642,12 +649,10 @@ impl Watcher {
                 (path, verdict)
             })
             .collect();
-        let mut taken = Vec::new();
+        let mut taken = 0;
         // In portions, so a first reading of many files never holds the archive long (#78).
         for portion in verdicts.chunks(PORTION) {
-            let Ok(guard) = self.archive.lock() else {
-                break;
-            };
+            let guard = crate::archive::lock(&self.archive);
             let Opened::Ready(ready) = &*guard else {
                 break;
             };
@@ -655,6 +660,7 @@ impl Watcher {
             let Ok(tx) = ready.connection().unchecked_transaction() else {
                 break;
             };
+            let mut portion_taken = Vec::new();
             for (path, verdict) in portion {
                 let Some(folder) = folder_of(&folders, path) else {
                     continue;
@@ -673,21 +679,37 @@ impl Watcher {
                         ],
                     );
                     if take {
-                        taken.push(path.clone());
+                        portion_taken.push(path.clone());
                     }
                 }
             }
+            // The jobs are written with the marks (#143): a file marked as seen always has its job, also
+            // when the app ends before the last portion.
+            if !portion_taken.is_empty()
+                && crate::intake::jobs::enqueue(
+                    &tx,
+                    &portion_taken,
+                    Source::Folder,
+                    Timestamp::now(),
+                )
+                .is_err()
+            {
+                crate::log::problem("Dateien eines Ordners kamen nicht in den Eingang");
+                continue;
+            }
             if tx.commit().is_err() {
                 crate::log::problem("Die gesehenen Dateien eines Ordners ließen sich nicht merken");
+                continue;
             }
+            taken += portion_taken.len();
             drop(guard);
             // The lock is not fair: taken again at once, a command that waits for it would lose every time.
             std::thread::sleep(Duration::from_millis(2));
         }
-        if !taken.is_empty() {
-            let _ = self.intake.enqueue(&taken, Source::Folder);
+        if taken > 0 {
+            self.intake.wake();
         }
-        taken.len()
+        taken
     }
 
     /// Runs the rounds until the app ends.

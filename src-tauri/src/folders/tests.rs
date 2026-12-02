@@ -444,3 +444,58 @@ fn a_folder_the_system_refuses_is_told_apart_from_one_that_is_gone() {
     }
     assert_ne!(REFUSED, GONE);
 }
+
+#[test]
+fn the_inbox_moves_onto_a_watched_folder_and_the_downloads_never_take_one() {
+    let dir = tempfile::tempdir().unwrap();
+    let archive_dir = dir.path().join("archiv");
+    let archive = opened(&archive_dir);
+    let documents = dir.path().join("Dokumente");
+    let watched = dir.path().join("Belege");
+    std::fs::create_dir_all(&watched).unwrap();
+    std::fs::write(watched.join("a.pdf"), testing::pdf(&["Rechnung R-1"])).unwrap();
+    with(&archive, |conn| {
+        ensure_inbox(conn, &documents, testing::t0()).unwrap();
+        let id = add(conn, &archive_dir, &watched, testing::t0()).unwrap();
+        mark_seen(conn, id, &watched.join("a.pdf"), testing::t0()).unwrap();
+        // Before #143 this failed on the seen file of the watched folder.
+        move_inbox(conn, &archive_dir, &watched).unwrap();
+        let (inbox, rows): (i64, i64) = conn
+            .query_row(
+                "SELECT (SELECT is_inbox FROM watched_folders WHERE path = ?1), (SELECT count(*) FROM watched_folders)",
+                [watched.to_string_lossy()],
+                |row| Ok((row.get(0)?, row.get(1)?)),
+            )
+            .unwrap();
+        assert_eq!((inbox, rows), (1, 1));
+        assert!(crate::downloads::watched_already(conn, &watched).unwrap());
+        assert_eq!(
+            crate::downloads::switch_on(conn, &watched, testing::t0()).unwrap(),
+            0
+        );
+        crate::downloads::switch_off(conn).unwrap();
+        let still: i64 = conn
+            .query_row(
+                "SELECT count(*) FROM watched_folders WHERE path = ?1 AND is_inbox = 1",
+                [watched.to_string_lossy()],
+                |row| row.get(0),
+            )
+            .unwrap();
+        assert_eq!(
+            still, 1,
+            "switching the downloads off never deletes the inbox"
+        );
+    });
+}
+
+#[cfg(unix)]
+#[test]
+fn a_link_to_a_folder_above_is_not_walked() {
+    let dir = tempfile::tempdir().unwrap();
+    let folder = dir.path().join("Belege");
+    std::fs::create_dir_all(folder.join("2026")).unwrap();
+    std::fs::write(folder.join("2026").join("a.pdf"), b"%PDF").unwrap();
+    std::os::unix::fs::symlink(&folder, folder.join("2026").join("zurück")).unwrap();
+    let files = crate::documents::expand(std::slice::from_ref(&folder));
+    assert_eq!(files, [folder.join("2026").join("a.pdf")], "#143");
+}
