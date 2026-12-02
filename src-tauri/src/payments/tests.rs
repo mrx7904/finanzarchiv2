@@ -335,3 +335,116 @@ fn an_invoice_is_the_receipt_of_one_payment_and_takes_a_booking_linked_later() {
     );
     assert!(names_match("Beispiel Musik AB", "Beispiel Musik"));
 }
+
+#[test]
+fn a_receipt_of_another_gross_is_asked_about_and_once_paired_shares_one_booking() {
+    // #163, invented: the payment service's mail shows the amount with its fee, the seller's invoice without.
+    let dir = tempfile::tempdir().unwrap();
+    let ready = ready(dir.path());
+    let conn = ready.connection();
+    let receipt = paypal(
+        conn,
+        1,
+        "Beispiel Musik AB",
+        "1039",
+        "2026-11-20",
+        "1AB23456CD7890123",
+    );
+    let invoice = document(
+        conn,
+        2,
+        "invoice",
+        "filed",
+        &[
+            ("sender", "Beispiel Musik"),
+            ("gross", "1000"),
+            ("invoice_date", "2026-11-19"),
+        ],
+    );
+    // Too far off in its amount, by another seller, and too late: none of them is asked about.
+    for (number, sender, gross, day) in [
+        (3, "Beispiel Musik", "2000", "2026-11-19"),
+        (4, "Anderer Laden", "1000", "2026-11-19"),
+        (5, "Beispiel Musik", "1010", "2026-12-30"),
+    ] {
+        document(
+            conn,
+            number,
+            "invoice",
+            "filed",
+            &[("sender", sender), ("gross", gross), ("invoice_date", day)],
+        );
+    }
+    assert_eq!(
+        pair(conn, testing::t0()).unwrap(),
+        0,
+        "another gross is no pair by itself"
+    );
+    assert_eq!(
+        pair_questions(conn).unwrap(),
+        [Asked {
+            receipt,
+            invoice,
+            day: "2026-11-19".into(),
+            cents: 1000
+        }]
+    );
+    let account =
+        crate::statements::account_of(conn, "DE89370400440532013000", None, testing::t0()).unwrap();
+    let mut bookings = Vec::new();
+    // The payment with its fee, and next month's booking of the invoice's own amount.
+    for (day, cents) in [("2026-11-22", -1039), ("2026-12-19", -1000)] {
+        conn.execute(
+            "INSERT INTO bookings (account_id, position, day, amount_cents, kind, purpose) VALUES (?1, 0, ?2, ?3, 'Lastschrift', 'PayPal Europe Ihr Einkauf bei Beispiel Musik')",
+            params![account, day, cents],
+        )
+        .unwrap();
+        bookings.push(conn.last_insert_rowid());
+    }
+    assert!(answer_pair(conn, receipt, true, testing::t0()).unwrap());
+    assert_eq!(pair_of(conn, receipt).unwrap(), Some((invoice, true)));
+    assert!(pair_questions(conn).unwrap().is_empty(), "answered");
+    let booking_of = |document: i64| -> Vec<i64> {
+        conn.prepare("SELECT booking_id FROM links WHERE document_id = ?1 AND undone_at IS NULL")
+            .unwrap()
+            .query_map([document], |row| row.get(0))
+            .unwrap()
+            .collect::<rusqlite::Result<_>>()
+            .unwrap()
+    };
+    assert_eq!(booking_of(receipt), [bookings[0]]);
+    assert_eq!(
+        booking_of(invoice),
+        [bookings[0]],
+        "one payment, one booking, never next month's of the invoice's amount"
+    );
+    assert!(
+        !answer_pair(conn, receipt, true, testing::t0()).unwrap(),
+        "no question, no answer"
+    );
+
+    // "Nein" leaves the receipt the payment itself and asks no more.
+    let other = paypal(
+        conn,
+        6,
+        "Beispiel Kino",
+        "1275",
+        "2026-11-20",
+        "9ZY87654XW3210987",
+    );
+    document(
+        conn,
+        7,
+        "invoice",
+        "filed",
+        &[
+            ("sender", "Beispiel Kino"),
+            ("gross", "1250"),
+            ("invoice_date", "2026-11-21"),
+        ],
+    );
+    assert_eq!(pair_questions(conn).unwrap().len(), 1);
+    assert!(answer_pair(conn, other, false, testing::t0()).unwrap());
+    assert!(pair_questions(conn).unwrap().is_empty());
+    assert_eq!(pair_of(conn, other).unwrap(), None);
+}

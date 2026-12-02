@@ -90,6 +90,7 @@ pub fn why(rule: &str) -> &'static str {
         "move.same-day" => {
             "Derselbe Betrag ging am selben Tag von einem eigenen Konto ab und auf einem anderen ein."
         }
+        "receipt.owner" => "Du hast den Beleg dieser Rechnung zugeordnet.",
         "receipt.seller-invoice" => {
             "Gleicher Betrag, Datum binnen 10 Tagen, und der Name des Verkäufers oder die Bestellnummer."
         }

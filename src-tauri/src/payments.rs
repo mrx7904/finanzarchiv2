@@ -16,6 +16,8 @@ pub const RULE_PAIR: &str = "receipt.seller-invoice:1";
 pub const RULE_LINK: &str = "link.receipt:1";
 /// A receipt and an invoice with the same invoice number and gross (#156).
 pub const RULE_SAME_NUMBER: &str = "receipt.same-number:1";
+/// The owner said in "Prüfen" that a receipt belongs to an invoice of another gross (#163).
+pub const RULE_OWNER: &str = "receipt.owner:1";
 /// The days between the payment and the seller's invoice, either way.
 pub const DAYS: i64 = 10;
 
@@ -174,30 +176,173 @@ pub fn pair_by_number(conn: &Connection, now: Timestamp) -> rusqlite::Result<usi
 
 /// The booking a paired PayPal mail is linked to paid its invoice as well, also when the mail was
 /// linked only after it was paired (#150): at every pass, an invoice of a pair without a link takes
-/// its receipt's booking.
-fn share_bookings(conn: &Connection, now: Timestamp) -> rusqlite::Result<usize> {
-    let pairs: Vec<(i64, i64, i64, i64)> = conn
+/// its receipt's booking. And the other way round (#163): a receipt whose invoice is linked takes
+/// that booking, so it never takes next month's of the same amount. Returns the links made.
+pub(crate) fn share_bookings(conn: &Connection, now: Timestamp) -> rusqlite::Result<usize> {
+    // The linked document of a pair, the other one, whether the linked one is the receipt, its booking and its part.
+    let pairs: Vec<(i64, i64, bool, i64, i64)> = conn
         .prepare(
-            "SELECT r.receipt_id, r.invoice_id, l.booking_id, l.cents FROM receipts_of r
-             JOIN links l ON l.document_id = r.receipt_id AND l.undone_at IS NULL
-             WHERE r.undone_at IS NULL
-             AND NOT EXISTS (SELECT 1 FROM links i WHERE i.document_id = r.invoice_id AND i.undone_at IS NULL)
-             AND NOT EXISTS (SELECT 1 FROM link_questions q WHERE q.document_id = r.invoice_id AND q.answered_at IS NOT NULL)",
+            "SELECT l.document_id, p.other, l.document_id = p.receipt_id, l.booking_id, l.cents
+             FROM (SELECT receipt_id, receipt_id AS linked, invoice_id AS other FROM receipts_of WHERE undone_at IS NULL
+                   UNION ALL
+                   SELECT receipt_id, invoice_id AS linked, receipt_id AS other FROM receipts_of WHERE undone_at IS NULL) p
+             JOIN links l ON l.document_id = p.linked AND l.undone_at IS NULL
+             WHERE NOT EXISTS (SELECT 1 FROM links i WHERE i.document_id = p.other AND i.undone_at IS NULL)
+             AND NOT EXISTS (SELECT 1 FROM link_questions q WHERE q.document_id = p.other AND q.answered_at IS NOT NULL)
+             ORDER BY p.receipt_id, l.id",
         )?
-        .query_map([], |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?, row.get(3)?)))?
+        .query_map([], |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?, row.get(3)?, row.get(4)?)))?
         .collect::<rusqlite::Result<_>>()?;
-    for (receipt, invoice, booking, cents) in &pairs {
+    let mut taken: Vec<i64> = Vec::new();
+    for (linked, other, from_receipt, booking, cents) in pairs {
+        if taken.contains(&other) {
+            continue;
+        }
+        let (rule, inputs) = if from_receipt {
+            (RULE_LINK, json!({ "receipt": linked }))
+        } else {
+            (crate::links::RULE_PAIR, json!({ "pair": linked }))
+        };
         conn.execute(
             "INSERT INTO links (document_id, booking_id, cents, rule, inputs, decided_at) VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
-            params![invoice, booking, cents, RULE_LINK, json!({ "receipt": receipt }).to_string(), now.to_string()],
+            params![other, booking, cents, rule, inputs.to_string(), now.to_string()],
         )?;
         // Its open question is answered by the link (#151).
         conn.execute(
             "DELETE FROM link_questions WHERE document_id = ?1 AND answered_at IS NULL",
-            [invoice],
+            [other],
         )?;
+        taken.push(other);
     }
-    Ok(pairs.len())
+    Ok(taken.len())
+}
+
+/// A receipt that may belong to an invoice of another gross (#163): the receipt, the invoice, and
+/// the invoice's day and gross for the question.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Asked {
+    pub receipt: i64,
+    pub invoice: i64,
+    pub day: String,
+    pub cents: i64,
+}
+
+/// The receipts asked about in "Prüfen" (#163): a filed receipt without a pair whose payee and day
+/// fit a filed invoice of another gross, the two no further apart than a booking asked about lies
+/// from its document (`links::near`). A fee, a discount or another currency makes them differ, so
+/// the owner says whether they are one payment. Each receipt is asked about one invoice, the
+/// nearest in amount, then in days, and each invoice once. Nothing is stored: the question is
+/// there as long as its documents say so.
+pub fn pair_questions(conn: &Connection) -> rusqlite::Result<Vec<Asked>> {
+    // Any reading narrows the choice in one query, the values that count decide below.
+    let close: Vec<(i64, i64)> = conn
+        .prepare(
+            "SELECT DISTINCT r.id, i.id FROM documents r
+             JOIN documents i ON i.kind = 'invoice' AND i.state = 'filed' AND i.id <> r.id
+             JOIN field_values rg ON rg.document_id = r.id AND rg.field = 'gross'
+             JOIN field_values ig ON ig.document_id = i.id AND ig.field = 'gross'
+             JOIN field_values rd ON rd.document_id = r.id AND rd.field = 'invoice_date'
+             JOIN field_values iv ON iv.document_id = i.id AND iv.field = 'invoice_date'
+             WHERE r.kind = 'receipt' AND r.state = 'filed'
+             AND rg.value <> ig.value
+             AND abs(julianday(rd.value) - julianday(iv.value)) <= ?1
+             AND NOT EXISTS (SELECT 1 FROM receipts_of p WHERE p.receipt_id = r.id)
+             AND NOT EXISTS (SELECT 1 FROM receipts_of p WHERE p.invoice_id = i.id AND p.undone_at IS NULL)
+             AND NOT EXISTS (SELECT 1 FROM field_values p WHERE p.document_id = i.id AND p.field = ?2)
+             ORDER BY r.id, i.id",
+        )?
+        .query_map(params![DAYS, VIA], |row| Ok((row.get(0)?, row.get(1)?)))?
+        .collect::<rusqlite::Result<_>>()?;
+    // Per receipt its fitting invoices: how far the amounts and the days lie apart, the invoice, its day and gross.
+    let mut fitting: std::collections::BTreeMap<i64, Vec<(i64, i32, i64, String)>> =
+        std::collections::BTreeMap::new();
+    for (receipt, invoice) in close {
+        let (Some(paid), Some(billed)) = (
+            value(conn, receipt, "gross")?.and_then(|gross| gross.parse::<i64>().ok()),
+            value(conn, invoice, "gross")?.and_then(|gross| gross.parse::<i64>().ok()),
+        ) else {
+            continue;
+        };
+        if !crate::links::near(billed, paid) {
+            continue;
+        }
+        let (Some(paid_on), Some(issued)) = (
+            day(value(conn, receipt, "invoice_date")?),
+            day(value(conn, invoice, "invoice_date")?),
+        ) else {
+            continue;
+        };
+        let apart = (issued - paid_on).get_days().abs();
+        if apart > DAYS as i32 {
+            continue;
+        }
+        let payee = value(conn, receipt, "sender")?.unwrap_or_default();
+        let sender = value(conn, invoice, "sender")?.unwrap_or_default();
+        if !names_match(&payee, &sender) {
+            continue;
+        }
+        fitting.entry(receipt).or_default().push((
+            (paid - billed).abs(),
+            apart,
+            invoice,
+            issued.to_string(),
+        ));
+    }
+    let mut asked = Vec::new();
+    let mut taken: Vec<i64> = Vec::new();
+    for (receipt, mut invoices) in fitting {
+        invoices.sort();
+        let Some((_, _, invoice, day)) = invoices
+            .into_iter()
+            .find(|(_, _, invoice, _)| !taken.contains(invoice))
+        else {
+            continue;
+        };
+        let Some(cents) =
+            value(conn, invoice, "gross")?.and_then(|gross| gross.parse::<i64>().ok())
+        else {
+            continue;
+        };
+        taken.push(invoice);
+        asked.push(Asked {
+            receipt,
+            invoice,
+            day,
+            cents,
+        });
+    }
+    Ok(asked)
+}
+
+/// The owner's answer to whether a receipt belongs to the invoice asked about (#163). "Ja" pairs
+/// them, and the rules give both one booking. "Nein" is kept as an undone pair, so the receipt
+/// stays the payment itself and is not asked again. Returns whether the question was there.
+pub fn answer_pair(
+    conn: &Connection,
+    receipt: i64,
+    belongs: bool,
+    now: Timestamp,
+) -> rusqlite::Result<bool> {
+    let Some(asked) = pair_questions(conn)?
+        .into_iter()
+        .find(|asked| asked.receipt == receipt)
+    else {
+        return Ok(false);
+    };
+    conn.execute(
+        "INSERT INTO receipts_of (receipt_id, invoice_id, rule, decided_at, undone_at) VALUES (?1, ?2, ?3, ?4, ?5)",
+        params![
+            receipt,
+            asked.invoice,
+            RULE_OWNER,
+            now.to_string(),
+            (!belongs).then(|| now.to_string())
+        ],
+    )?;
+    if belongs {
+        crate::links::find(conn, now)?;
+    }
+    Ok(true)
 }
 
 /// The receipt and the invoice a document is part of, for the window: the other document and
