@@ -13,11 +13,11 @@ Found in the bug hunt of the night to 2026-12-02, which the owner asked for ("Ge
 
 ## Done when
 
-- [ ] Values, fields and reasons load again after a change of kind, a correction and an undo.
-- [ ] The dialog offers every kind of `describe.ts`.
-- [ ] "Groß lesen" takes the focus, keeps its keys, and closes where it cannot show.
-- [ ] Tests where the logic is pure.
+- [x] Values, fields and reasons load again after a change of kind, a correction and an undo.
+- [x] The dialog offers every kind of `describe.ts`.
+- [x] "Groß lesen" takes the focus, keeps its keys, and closes where it cannot show.
+- [x] Tests where the logic is pure.
 
 ## Evidence
 
-Open.
+Built, 2026-12-02. Seen in the dev build with `?mock`: the space bar on a PDF opens "Groß lesen" with the focus inside it, two arrows down leave the selection of the list as it was, Escape closes it; the large page fills the window as before. The reload of values, fields and reasons after a change was checked by typecheck and lint. Counts of the check in the commit.

@@ -292,6 +292,14 @@ export function ReadLarge({ document, name, pages, onClose }: { document: number
   const reader = useReader({ document, pages, start: 1, startZoom: "fit" });
   const { page, goTo } = reader;
   const nav = useRef<HTMLElement>(null);
+  // A modal dialog of the system (#138): it takes the focus and keeps it, so the arrows and Entf never reach the list
+  // behind it.
+  const box = useRef<HTMLDialogElement>(null);
+  useEffect(() => {
+    const dialog = box.current;
+    if (dialog && !dialog.open) dialog.showModal();
+    return () => dialog?.close();
+  }, []);
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
       if (event.key === "Escape") onClose();
@@ -307,7 +315,15 @@ export function ReadLarge({ document, name, pages, onClose }: { document: number
     nav.current?.querySelector('[aria-current="page"]')?.scrollIntoView({ block: "nearest" });
   }, [page]);
   return (
-    <div role="dialog" aria-modal="true" aria-label={`${name} groß lesen`} className="fixed inset-0 z-40 flex flex-col bg-canvas">
+    <dialog
+      ref={box}
+      aria-label={`${name} groß lesen`}
+      onCancel={(event) => {
+        event.preventDefault();
+        onClose();
+      }}
+      className="fixed inset-0 z-40 m-0 flex h-full max-h-none w-full max-w-none flex-col border-0 bg-canvas p-0 text-fg"
+    >
       <header className="flex h-(--bar-height) shrink-0 items-center gap-3 border-b border-line px-4">
         <span className="min-w-0 flex-1 truncate font-medium">{name}</span>
         <PageTools page={page} pages={pages} zoom={reader.zoom} onPage={goTo} onZoom={reader.zoomTo} />
@@ -327,6 +343,6 @@ export function ReadLarge({ document, name, pages, onClose }: { document: number
         )}
         <Pages reader={reader} document={document} name={name} pages={pages} className="flex-1 p-6" />
       </div>
-    </div>
+    </dialog>
   );
 }

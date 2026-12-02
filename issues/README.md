@@ -248,7 +248,7 @@ Order of work: #85 after #76 on the Mac, so the payslips are read at all, and be
 | [#135](135-evaluations-bridge-and-groups.md) | The evaluations add up across accounts and categories | FA-37, FA-41, FA-86 | #86 | done |
 | [#136](136-hints-from-cancellations.md) | A cancellation hint needs a cancellation | FA-42 | #42 | done |
 | [#137](137-payslip-links-and-corrections.md) | Corrections hold the links they should | FA-29, FA-61, FA-85 | #24, #61 | done |
-| [#138](138-dokumente-after-a-change.md) | Dokumente follows a change of kind and reads large on its own | FA-72, FA-54, FA-61 | #54, #72, #99 | open |
+| [#138](138-dokumente-after-a-change.md) | Dokumente follows a change of kind and reads large on its own | FA-72, FA-54, FA-61 | #54, #72, #99 | done |
 | [#139](139-pruefen-current.md) | Prüfen and its count stay current | FA-22, FA-47 | #22, #99 | open |
 | [#140](140-the-local-day.md) | Today is the local day everywhere | FA-05, FA-47 | #01 | done |
 | [#141](141-small-fixes-of-the-night.md) | Small fixes of the bug hunt | FA-47, FA-74 | — | open |

@@ -5,7 +5,7 @@ import { filingLine } from "./describe";
 
 // "Warum?" and "Rückgängig" of #16: why a document was filed by itself, or why it waits.
 /** `onQuestion`: "Zur Frage" of a waiting document leads to its first question in "Prüfen" (#61). */
-export function Filing({ document, onChanged, onQuestion }: { document: number; onChanged: () => void; onQuestion?: () => void }) {
+export function Filing({ document, revision = 0, onChanged, onQuestion }: { document: number; revision?: number; onChanged: () => void; onQuestion?: () => void }) {
   const [checks, setChecks] = useState<DocumentChecks | null>(null);
   const [why, setWhy] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -23,7 +23,8 @@ export function Filing({ document, onChanged, onQuestion }: { document: number; 
     return () => {
       current = false;
     };
-  }, [document]);
+    // The reasons load again after a correction or a change of kind (#138).
+  }, [document, revision]);
 
   if (checks === null) return <Failure text={failure} />;
   const failed = checks.checks.filter((check) => !check.passed);
