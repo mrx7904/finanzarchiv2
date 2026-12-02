@@ -721,10 +721,13 @@ pub fn set_kind(
     kind: crate::kinds::Kind,
     signals: &[&str],
 ) -> rusqlite::Result<()> {
+    let by_owner = signals.contains(&"owner");
     let signals = serde_json::to_string(signals).unwrap_or_else(|_| "[]".into());
+    // The kind the owner chose stays (#145): no reader, model or hint of a mail changes it.
     conn.execute(
-        "UPDATE documents SET kind = ?2, kind_signals = ?3 WHERE id = ?1",
-        rusqlite::params![id, kind.code(), signals],
+        "UPDATE documents SET kind = ?2, kind_signals = ?3 WHERE id = ?1
+         AND (?4 OR kind_signals IS NULL OR kind_signals NOT LIKE '%\"owner\"%')",
+        rusqlite::params![id, kind.code(), signals, by_owner],
     )?;
     Ok(())
 }
@@ -945,5 +948,34 @@ mod tests {
             .filter(|r| r.outcome == Outcome::Refused(Refusal::UnknownType))
             .count();
         assert_eq!((added, refused), (2, 1));
+    }
+
+    #[test]
+    fn the_kind_the_owner_chose_stays() {
+        let fixture = fixture();
+        let conn = fixture.archive.connection();
+        conn.execute(
+            "INSERT INTO documents (sha256, file_type, kind, original_name, size_bytes, source, imported_at) VALUES (printf('%064d', 3), 'pdf', 'unknown', 'a.pdf', 1, 'dialog', 'x')",
+            [],
+        )
+        .unwrap();
+        let id = conn.last_insert_rowid();
+        set_kind(conn, id, crate::kinds::Kind::Invoice, &["owner"]).unwrap();
+        // A reader, the image model or a mail's hint tells another kind (#145).
+        set_kind(conn, id, crate::kinds::Kind::Other, &["image"]).unwrap();
+        set_kind(conn, id, crate::kinds::Kind::Receipt, &["mail:model"]).unwrap();
+        let kind: String = conn
+            .query_row("SELECT kind FROM documents WHERE id = ?1", [id], |row| {
+                row.get(0)
+            })
+            .unwrap();
+        assert_eq!(kind, "invoice");
+        set_kind(conn, id, crate::kinds::Kind::Payslip, &["owner"]).unwrap();
+        let kind: String = conn
+            .query_row("SELECT kind FROM documents WHERE id = ?1", [id], |row| {
+                row.get(0)
+            })
+            .unwrap();
+        assert_eq!(kind, "payslip", "the owner changes it");
     }
 }

@@ -12,9 +12,9 @@ Found in the bug hunt of the night to 2026-12-02, which the owner asked for ("Ge
 
 ## Done when
 
-- [ ] A kind with the owner's signal is never changed by a reader and is handed to the image model.
-- [ ] Tests.
+- [x] A kind with the owner's signal is never changed by a reader and is handed to the image model.
+- [x] Tests.
 
 ## Evidence
 
-Open.
+Built, 2026-12-02. `documents::tests::the_kind_the_owner_chose_stays` (a reader, the image and a mail's hint leave it, the owner changes it). The path through the image model is not tested end to end. Counts of the check in the commit.

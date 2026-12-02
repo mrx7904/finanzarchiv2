@@ -356,14 +356,16 @@ struct Asked {
     lines: Vec<readers::Line>,
     found: Vec<String>,
     scan: bool,
+    /// The owner chose the kind, so the image is read in it and never asked for another (#145).
+    owner_kind: bool,
     stored: Option<(PathBuf, documents::FileType)>,
 }
 
 fn asked(conn: &rusqlite::Connection, root: &std::path::Path, id: i64) -> rusqlite::Result<Asked> {
-    let (kind, state): (String, Option<String>) = conn.query_row(
-        "SELECT kind, text_state FROM documents WHERE id = ?1",
+    let (kind, state, signals): (String, Option<String>, Option<String>) = conn.query_row(
+        "SELECT kind, text_state, kind_signals FROM documents WHERE id = ?1",
         [id],
-        |row| Ok((row.get(0)?, row.get(1)?)),
+        |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)),
     )?;
     let kind = kinds::Kind::from_code(&kind);
     let found: Vec<String> = conn
@@ -392,6 +394,7 @@ fn asked(conn: &rusqlite::Connection, root: &std::path::Path, id: i64) -> rusqli
         fields,
         found,
         scan: matches!(state.as_deref(), Some("scan" | "image")),
+        owner_kind: signals.is_some_and(|signals| signals.contains("\"owner\"")),
         stored: documents::stored_of(conn, root, id)?,
     })
 }
@@ -468,7 +471,7 @@ fn read_by_model(
                 .unwrap_or_default(),
             _ => Vec::new(),
         };
-        let kind = (!asked.scan).then_some(asked.kind);
+        let kind = (!asked.scan || asked.owner_kind).then_some(asked.kind);
         match readers::image::ask(model, kind, &lacking, &pngs) {
             Err(error) if wait(&error).is_some() => {
                 return hold_for_model(archive, job, &error.to_string());
