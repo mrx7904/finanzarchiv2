@@ -362,3 +362,37 @@ fn an_account_without_statements_is_removed_with_its_bookings_and_moves() {
         .unwrap();
     assert_eq!(broken, 0);
 }
+
+#[test]
+fn a_booking_by_hand_on_the_opening_day_counts_and_one_before_it_is_refused() {
+    let dir = tempfile::tempdir().unwrap();
+    let ready = ready(dir.path());
+    let conn = ready.connection();
+    let cash = create_account(
+        conn,
+        "Bargeld",
+        HandKind::Cash,
+        Cents::new(5_000),
+        date(2026, 3, 1),
+        testing::t0(),
+    )
+    .unwrap();
+    add(
+        conn,
+        cash,
+        &spent("2026-03-01", -1_250, "Bäckerei"),
+        testing::t0(),
+    )
+    .unwrap();
+    assert_eq!(
+        crate::accounts::balance_on(conn, cash, date(2026, 3, 1)).unwrap(),
+        Some(Cents::new(3_750)),
+        "the owner opens the account at the start of its day (#127)"
+    );
+    let days = crate::balances::of_account(conn, cash).unwrap();
+    assert_eq!(days.last().map(|day| day.counted), Some(Cents::new(3_750)));
+    assert!(matches!(
+        add(conn, cash, &spent("2026-02-28", -100, "Kiosk"), testing::t0()),
+        Err(HandError::BeforeOpening(day)) if day == "01.03.2026"
+    ));
+}

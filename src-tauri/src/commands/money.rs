@@ -51,6 +51,9 @@ pub struct AccountRow {
     pub by_hand: bool,
     /// Whether the owner may set its opening balance: its statements give none, or the owner set it (#68).
     pub opening_free: bool,
+    /// The opening the owner set, for "Startsaldo …" to start from (#127): ISO day and whole cents.
+    pub opening_day: Option<String>,
+    pub opening_cents: Option<i32>,
 }
 
 #[tauri::command(async)]
@@ -66,6 +69,8 @@ pub fn list_accounts(
         listed
             .into_iter()
             .map(|account| {
+                let opening = crate::accounts::opening(conn, account.id).map_err(database)?;
+                let owners = opening.filter(|opening| opening.by_owner);
                 Ok(AccountRow {
                     id: id32(account.id)?,
                     name: account.name,
@@ -83,9 +88,12 @@ pub fn list_accounts(
                         .map(crate::accounts::Finding::sentence)
                         .collect(),
                     by_hand: crate::hand::is_by_hand(conn, account.id).map_err(database)?,
-                    opening_free: crate::accounts::opening(conn, account.id)
-                        .map_err(database)?
-                        .is_none_or(|opening| opening.by_owner),
+                    opening_free: opening.is_none_or(|opening| opening.by_owner),
+                    opening_day: owners.map(|opening| opening.day.to_string()),
+                    opening_cents: owners
+                        .map(|opening| i32::try_from(opening.balance.value()))
+                        .transpose()
+                        .map_err(|_| CommandError::internal())?,
                 })
             })
             .collect()

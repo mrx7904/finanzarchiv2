@@ -509,7 +509,7 @@ export function Bookings({ account, onOpenDocument, text: jumped = "", filter, o
       </div>
       {account && <RenameAccount open={renaming} account={account} onClose={() => setRenaming(false)} onRenamed={(name) => onRenamed?.(name)} />}
       {account && accountRow?.byHand && <RemoveAccount open={removing} account={account} onClose={() => setRemoving(false)} onRemoved={() => onRemoved?.()} />}
-      {account && <OpeningBalance open={opening} account={account} onClose={() => setOpening(false)} onSaved={reloadLoaded} />}
+      {account && <OpeningBalance open={opening} account={account} start={accountRow?.openingDay != null && accountRow.openingCents != null ? { day: accountRow.openingDay, cents: accountRow.openingCents } : null} byHand={accountRow?.byHand ?? false} onClose={() => setOpening(false)} onSaved={reloadLoaded} />}
       <HandBooking open={adding} account={account?.id ?? null} start={null} categories={categories} onClose={() => setAdding(false)} onSaved={reloadLoaded} />
     </>
   );

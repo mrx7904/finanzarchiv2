@@ -35,6 +35,10 @@ pub enum HandError {
     NoMove,
     #[error("Diese Buchung ist schon eine Umbuchung.")]
     AlreadyMoved,
+    #[error(
+        "Das Konto beginnt mit seinem Startsaldo am {0}. Eine Buchung davor zählt in keinem Stand."
+    )]
+    BeforeOpening(String),
     #[error("Ein Konto mit Kontoauszügen geht nur mit seinen Auszügen.")]
     NotRemovable,
     #[error("Nicht gefunden.")]
@@ -92,6 +96,17 @@ pub fn is_by_hand(conn: &Connection, account: i64) -> rusqlite::Result<bool> {
         == Some(1))
 }
 
+/// Refuses a day before the opening of an account without statements (#127): its balance would never
+/// hold the booking, while income and spending would.
+fn after_opening(conn: &Connection, account: i64, day: Date) -> Result<(), HandError> {
+    match crate::accounts::opening(conn, account)? {
+        Some(opening) if day < opening.day => Err(HandError::BeforeOpening(
+            opening.day.strftime("%d.%m.%Y").to_string(),
+        )),
+        _ => Ok(()),
+    }
+}
+
 /// A booking by hand as the owner enters it: money in positive, money out negative.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Booking {
@@ -132,6 +147,7 @@ pub fn add(
         return Err(HandError::HasStatements);
     }
     let day = validate(booking)?;
+    after_opening(conn, account, day)?;
     let tx = conn.unchecked_transaction()?;
     tx.execute(
         "INSERT INTO bookings (account_id, position, day, amount_cents, kind, purpose, made_by) VALUES (?1, 0, ?2, ?3, 'Von Hand', '', ?4)",
@@ -194,6 +210,12 @@ pub fn change(
     now: Timestamp,
 ) -> Result<i64, HandError> {
     let before = current(conn, id)?;
+    let account: i64 = conn.query_row(
+        "SELECT account_id FROM bookings WHERE id = ?1",
+        [id],
+        |row| row.get(0),
+    )?;
+    after_opening(conn, account, validate(booking)?)?;
     let tx = conn.unchecked_transaction()?;
     write(&tx, id, booking, now)?;
     let change = record(&tx, id, &before, false, now)?;
@@ -280,6 +302,7 @@ pub fn move_to(
     if crate::moves::is_move(conn, booking)? {
         return Err(HandError::AlreadyMoved);
     }
+    after_opening(conn, account, day.parse().map_err(|_| HandError::NotFound)?)?;
     let tx = conn.unchecked_transaction()?;
     tx.execute(
         "INSERT INTO bookings (account_id, position, day, amount_cents, kind, other_side, purpose, made_by) VALUES (?1, 0, ?2, ?3, ?4, ?5, ?6, ?7)",
