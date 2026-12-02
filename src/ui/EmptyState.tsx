@@ -1,5 +1,5 @@
 // What a list shows when it has nothing: an icon in a small box, one line that says what is missing, one that says what
-// to do, and the action that does it. It rises in once with a short fade, so it reads as the answer to what was just
+// to do (left out where the button says it, as in Einstellungen since #165), and the action that does it. It rises in once with a short fade, so it reads as the answer to what was just
 // done (a filter, an import) and not as a broken view.
 // The look of the empty answer (icon in an inset box, title, hint) is adapted from Beautiful UI "Search List"
 // (github.com/slev12397/beautiful-ui, components/primitives/SearchList.tsx, MIT, Copyright (c) 2026 Shane Levine),
@@ -13,7 +13,7 @@ import { cn, m, quick } from "./motion";
 type EmptyStateProps = {
   icon: IconName;
   title: string;
-  hint: string;
+  hint?: string;
   /** One or two buttons. */
   actions?: ReactNode;
   className?: string;
@@ -32,7 +32,7 @@ export function EmptyState({ icon, title, hint, actions, className }: EmptyState
         <Icon name={icon} size={18} />
       </span>
       <p className="font-medium text-fg">{title}</p>
-      <p className="max-w-80 text-fg-muted">{hint}</p>
+      {hint && <p className="max-w-80 text-fg-muted">{hint}</p>}
       {actions && <div className="mt-4 flex gap-2">{actions}</div>}
     </m.div>
   );

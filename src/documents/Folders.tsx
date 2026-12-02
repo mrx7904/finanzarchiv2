@@ -1,13 +1,15 @@
 import { useEffect, useState } from "react";
 import { type DownloadsState, type FolderCount, type FolderRow, type LeftOutRow, commands } from "../bindings";
-import { ConfirmRemove, EmptyPanel, LoadFailure, LoadingPanel, Page, Panel, Row, Section } from "../settings/Page";
-import { Button, Dialog, Failure, Switch } from "../ui";
-import { downloadsLine, folderCounts } from "./describe";
+import { ConfirmRemove, EmptyPanel, LoadFailure, LoadingPanel, Page, Panel, ProblemLine, Row, Section, StateWord } from "../settings/Page";
+import { firstProblem, folderState } from "../settings/steps";
+import { Button, Dialog, Failure, Menu, Switch, type MenuEntry } from "../ui";
 
 // "Ordner" of #27, a page of Einstellungen since #49: the watched folders with the inbox first. A file saved into one
 // of them comes into the archive by itself, nothing in them is moved or deleted. Since #78 a file the archive does not
-// read makes no job: each folder counts what it took and left out, and a folder of more than 1,000 files is counted
-// before it is watched.
+// read makes no job, and a folder of more than 1,000 files is counted before it is watched.
+// Since #165 a folder is one row: its path, "wird beobachtet" as a gray word or the dot of a problem, "Öffnen" and a
+// menu with the rest. What a folder took and left out is no longer counted here (no figures, #164); the files left
+// out show under the folders when the menu asks for them.
 export function FoldersPage() {
   const [removing, setRemoving] = useState<FolderRow | null>(null);
   const [folders, setFolders] = useState<FolderRow[] | null>(null);
@@ -79,96 +81,101 @@ export function FoldersPage() {
       Ordner hinzufügen …
     </Button>
   );
+  const entries = (folder: FolderRow): MenuEntry[] => [
+    { label: "Öffnen", icon: "open", onSelect: () => void open(folder.id) },
+    ...(folder.leftOut > 0 ? [{ label: shownOut?.folder === folder.id ? "Ausgelassene ausblenden" : "Ausgelassene zeigen", onSelect: () => void showOut(folder.id) }] : []),
+    folder.isInbox ? { label: "Verlegen …", onSelect: () => void run(() => commands.moveInbox()) } : { label: "Entfernen …", icon: "trash", danger: true, onSelect: () => setRemoving(folder) },
+  ];
+  const wrong = firstProblem(folders ?? []);
+  const outOf = shownOut ? (folders?.find((folder) => folder.id === shownOut.folder) ?? null) : null;
 
   return (
-    <Page actions={addButton("primary")}>
-      <Section title="Beobachtete Ordner">
-        {unread && folders === null ? (
-          <LoadFailure text={unread} onRetry={load} />
-        ) : folders === null ? (
-          <LoadingPanel rows={2} />
-        ) : folders.length === 0 ? (
-          <EmptyPanel icon="folder" title="Kein Ordner beobachtet" hint="Was in einen beobachteten Ordner kommt, nimmt das Archiv von selbst auf." actions={addButton("secondary")} />
-        ) : (
-          <Panel>
-            <ul className="flex flex-col">
-              {folders.map((folder) => {
-                const counts = folderCounts(folder);
-                return (
-                  <li key={folder.id} className="flex flex-col border-b border-line py-2.5 last:border-b-0">
-                    <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
-                      <span className="flex min-w-0 flex-1 basis-56 flex-col">
-                        <span title={folder.path} className="truncate text-body">
-                          {folder.path}
-                        </span>
-                        {/* The state and the counts break between each other, never inside one. */}
-                        <span className="flex flex-wrap gap-x-1 text-small text-fg-muted tabular-nums">
-                          <span className={folder.problem ? "text-danger" : undefined}>{folder.problem ?? (folder.isInbox ? "Eingang, von Anfang an beobachtet" : "Beobachtet, mit Unterordnern")}</span>
-                          {counts && <span className="whitespace-nowrap">· {counts}</span>}
-                        </span>
-                      </span>
-                      <span className="-mr-2 flex shrink-0 flex-wrap justify-end gap-1">
-                        {folder.problem && (
-                          <Button size="small" kind="plain" onClick={() => void run(() => commands.recheckFolders())}>
-                            Erneut prüfen
-                          </Button>
-                        )}
-                        {folder.leftOut > 0 && (
-                          <Button size="small" kind="plain" aria-expanded={shownOut?.folder === folder.id} onClick={() => void showOut(folder.id)}>
-                            {shownOut?.folder === folder.id ? "Ausgelassene ausblenden" : "Ausgelassene"}
-                          </Button>
-                        )}
-                        <Button size="small" kind="plain" icon="folder" onClick={() => void open(folder.id)}>
-                          Öffnen
-                        </Button>
-                        {folder.isInbox ? (
-                          <Button size="small" kind="plain" onClick={() => void run(() => commands.moveInbox())}>
-                            Verlegen …
-                          </Button>
-                        ) : (
-                          <Button size="small" kind="plain" icon="trash" onClick={() => setRemoving(folder)}>
-                            Entfernen …
-                          </Button>
-                        )}
-                      </span>
-                    </div>
-                    {shownOut?.folder === folder.id && (
-                      <ul aria-label="Ausgelassen" className="mt-2 flex max-h-48 flex-col overflow-y-auto border-t border-line pt-1.5 text-small">
-                        {shownOut.rows.map((row) => (
-                          <li key={row.name} className="flex min-h-6 items-center justify-between gap-3">
-                            <span title={row.name} className="min-w-0 truncate">
-                              {row.name}
-                            </span>
-                            <span className="shrink-0 text-fg-muted">{row.reason}</span>
-                          </li>
-                        ))}
-                      </ul>
-                    )}
-                  </li>
-                );
-              })}
-            </ul>
-          </Panel>
-        )}
-        <Failure text={error} className="px-4" />
-      </Section>
-      <Section title="Downloads">
-        {downloadsError && downloads === null ? (
-          <LoadFailure text={downloadsError} onRetry={load} />
-        ) : (
-          <Panel>
-            <Row name="Downloads beobachten" help={downloads ? downloadsLine(downloads) : undefined}>
-              <Switch label="Downloads beobachten" hideLabel checked={downloads?.on ?? false} disabled={downloads === null} onChange={(on) => void switchDownloads(() => commands.setDownloads(on))} />
-              {downloads?.on && downloads.lying > 0 ? (
-                <Button size="small" kind="plain" onClick={() => void switchDownloads(() => commands.recheckDownloads())}>
-                  Vorhandene prüfen
+    <Page
+      id="ordner"
+      actions={addButton("primary")}
+      problem={
+        wrong ? (
+          <ProblemLine
+            text={wrong.problem}
+            action={
+              <Button size="small" onClick={() => void run(() => commands.recheckFolders())}>
+                Erneut prüfen
+              </Button>
+            }
+          />
+        ) : undefined
+      }
+      sections={{
+        ordner: (
+          <Section title="Beobachtete Ordner">
+            {unread && folders === null ? (
+              <LoadFailure text={unread} onRetry={load} />
+            ) : folders === null ? (
+              <LoadingPanel rows={2} />
+            ) : folders.length === 0 ? (
+              <EmptyPanel icon="folder" title="Kein Ordner beobachtet" actions={addButton("secondary")} />
+            ) : (
+              <Panel>
+                {folders.map((folder) => (
+                  <Row key={folder.id} name={folder.path} icon="folder" tag={folder.isInbox ? "Eingang" : undefined}>
+                    <StateWord state={folderState(folder)} />
+                    <span className="-mr-2 flex shrink-0 items-center gap-0.5">
+                      <Button size="small" kind="plain" icon="open" label={`${folder.path} öffnen`} title="Öffnen" onClick={() => void open(folder.id)} />
+                      <Menu align="end" entries={entries(folder)} trigger={(props) => <Button {...props} size="small" kind="plain" icon="more" label={`Mehr zu ${folder.path}`} title="Mehr" />} />
+                    </span>
+                  </Row>
+                ))}
+              </Panel>
+            )}
+            <Failure text={error} className="px-4" />
+          </Section>
+        ),
+        ausgelassen:
+          shownOut && outOf ? (
+            <Section
+              title="Ausgelassen"
+              actions={
+                <Button size="small" kind="plain" onClick={() => setShownOut(null)}>
+                  Ausblenden
                 </Button>
-              ) : null}
-            </Row>
-          </Panel>
-        )}
-        {downloads !== null && <Failure text={downloadsError} className="px-4" />}
-      </Section>
+              }
+            >
+              <Panel>
+                <Row name="Ordner" icon="folder" dense>
+                  {outOf.path}
+                </Row>
+                {shownOut.rows.map((row) => (
+                  <Row key={row.name} name={row.name} dense>
+                    {row.reason}
+                  </Row>
+                ))}
+              </Panel>
+            </Section>
+          ) : undefined,
+        downloads: (
+          <Section title="Downloads">
+            {downloadsError && downloads === null ? (
+              <LoadFailure text={downloadsError} onRetry={load} />
+            ) : (
+              <Panel>
+                <Row name="Downloads beobachten" info="Nimmt aus den Downloads nur auf, was wie eine Rechnung, Gehaltsabrechnung, Quittung oder ein Kontoauszug aussieht">
+                  <Switch label="Downloads beobachten" hideLabel checked={downloads?.on ?? false} disabled={downloads === null} onChange={(on) => void switchDownloads(() => commands.setDownloads(on))} />
+                </Row>
+                {/* Files that lay there before the switch was turned on are looked at only when the owner asks. */}
+                {downloads?.on && downloads.lying > 0 ? (
+                  <Row name="Vorhandene prüfen">
+                    <Button size="small" onClick={() => void switchDownloads(() => commands.recheckDownloads())}>
+                      Prüfen
+                    </Button>
+                  </Row>
+                ) : null}
+              </Panel>
+            )}
+            {downloads !== null && <Failure text={downloadsError} className="px-4" />}
+          </Section>
+        ),
+      }}
+    >
       <Dialog
         open={asking !== null}
         onClose={() => setAsking(null)}

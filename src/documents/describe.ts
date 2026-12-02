@@ -70,26 +70,6 @@ export function filingLine(state: string, rule: string | null, decidedAt: string
   return "Noch nicht geprüft.";
 }
 
-/** What the downloads gave (#28): off, or how many files were taken and left out. */
-export function downloadsLine(state: { on: boolean; taken: number; leftOut: number; lying: number }): string {
-  // The switch beside it says on or off (#114), the line says what it takes or what it gave.
-  if (!state.on) return "Eingeschaltet nimmt das Archiv aus den Downloads nur, was wie eine Rechnung, Gehaltsabrechnung, Quittung oder ein Kontoauszug aussieht.";
-  const parts = [`${state.taken} übernommen`, `${state.leftOut} ausgelassen`];
-  if (state.lying > 0) parts.push(`${state.lying} lagen schon da`);
-  return `${parts.join(", ")}.`;
-}
-
-/** How a mailbox stands (#29, #31): why its last login failed, or what its rounds gave. */
-export function mailboxLine(mailbox: { checkedAt: string | null; problem: string | null; readAt: string | null; looked: number; taken: number }): string {
-  if (mailbox.problem) return mailbox.problem;
-  if (mailbox.readAt) {
-    const mails = mailbox.looked === 1 ? "1 Mail" : `${mailbox.looked} Mails`;
-    return `Nur lesend, zuletzt gelesen am ${formatDay(mailbox.readAt)}: ${mails} angesehen, ${mailbox.taken} mit Beleg.`;
-  }
-  if (mailbox.checkedAt) return "Nur lesend angemeldet, wird gleich gelesen.";
-  return "Noch nicht geprüft.";
-}
-
 /** The head and the text of a mail kept as its text (#31): "Von: …" lines up to the first empty line. */
 export function mailParts(text: string): { head: [string, string][]; body: string } {
   const lines = text.split("\n");
@@ -180,13 +160,6 @@ export function filterRows<T extends { name: string; originalName: string; kind:
       hasState(row, state) &&
       words.every((word) => `${row.name} ${row.originalName}`.toLowerCase().includes(word)),
   );
-}
-
-/** "12 übernommen · 3 ausgelassen" of a watched folder (#78), nothing before its first file. */
-export function folderCounts(folder: { taken: number; leftOut: number }): string {
-  if (folder.taken + folder.leftOut === 0) return "";
-  const taken = `${folder.taken.toLocaleString("de-DE")} übernommen`;
-  return folder.leftOut > 0 ? `${taken} · ${folder.leftOut.toLocaleString("de-DE")} ausgelassen` : taken;
 }
 
 /** The state of an order: "vollständig" with an invoice or when it needs none, else "fehlt" (#46). */

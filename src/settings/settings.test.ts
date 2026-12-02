@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { searchEntries } from "../App";
 import { matchScore } from "../ui/search";
+import { settingsPages } from "./steps";
 import { applyTheme, chooseTheme, storedTheme } from "./theme";
 
 describe("the pages of Einstellungen", () => {
@@ -20,6 +21,13 @@ describe("the pages of Einstellungen", () => {
     expect(found("Sicherungen")).toContain("settings:archiv");
     expect(found("dunkel")).toContain("settings:darstellung");
     expect(found("Lizenzen")).toContain("settings:ueber");
+    expect(found("Schreibweisen")).toContain("settings:partner");
+    expect(found("Autostart")).toContain("settings:hintergrund");
+  });
+
+  it("are all in the quick search, each once, in the order of the list (#165)", () => {
+    expect(entries.filter((entry) => entry.id.startsWith("settings:")).map((entry) => entry.id)).toEqual(settingsPages.map((page) => `settings:${page.id}`));
+    expect(settingsPages).toHaveLength(10);
   });
 });
 
