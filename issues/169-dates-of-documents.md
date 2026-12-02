@@ -19,6 +19,14 @@ The owner on 2026-12-02, with a screenshot of Dokumente: "Das Datum der Dokument
 3. **No date, asked.** Every filed invoice or receipt without a date is asked for it in Prüfen (#163 Required 5), and so is every contract and delivery note without one, with the day its mail came offered first. "Ohne Datum" stays possible.
 4. **Read again.** The documents already filed are checked once by 1 at the next start (as `readers::read_outdated` does), so the date of 2006 and the 13 without a date stand in Prüfen afterwards.
 
+## Built (2026-12-02, unverified: tests and check not run yet)
+
+- 1: the check `check:date` and the group "Datum unplausibel" with the dates offered (`checks::date_check`, `dates::candidates`).
+- 2: `dates::mend_split` in `readers::lines_of`.
+- 3: `dates::undated` asks contracts and delivery notes too, the day of the mail offered first.
+- 4: `dates::recheck_once` at the start, without reading every document again. `READERS_VERSION` is not raised.
+- Tests: `src-tauri/src/dates/tests.rs`. The rules stand in `knowledge/decision-reading.md`, "Plausible dates (#169)".
+
 ## Done when
 
 - [ ] Tests with invented documents, failing on the code before: a model date 20 years before the mail goes to Prüfen with the reason and the right candidate first; "17.7.06.2026" is read as the 17th of June 2026; a contract without a date is asked; a plausible date files as before.

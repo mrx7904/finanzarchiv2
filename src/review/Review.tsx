@@ -164,7 +164,10 @@ export function Review({ at, onAt, onAnswered, focusing = false, onFocus }: Revi
       // An open dialog has the keys, Prüfen does not (#59).
       if (document.querySelector("dialog[open]")) return;
       const list = at.group ? questions : groups;
-      const action = reviewKey(event.key, { count: list.length, index, open: at.question !== null, readings: denied || at.question?.key === "link:choose" ? readings.length : 0 });
+      // The bookings of a payment and the dates offered for a document (#169) are picked by their number at once.
+      const key = at.question?.key ?? "";
+      const picked = denied || key === "link:choose" || key === "link:date" || key.startsWith("check:date");
+      const action = reviewKey(event.key, { count: list.length, index, open: at.question !== null, readings: picked ? readings.length : 0 });
       if (action.kind === "move") setIndex(action.index);
       else if (action.kind === "open") {
         if (at.group) open(questions[index]);
@@ -195,8 +198,10 @@ export function Review({ at, onAt, onAnswered, focusing = false, onFocus }: Revi
     const isLink = question.key === "link:choose";
     // A receipt and an invoice of another gross (#163): the invoice stands as the one reading, the answer is yes or no.
     const isPair = question.key === "link:pair";
-    // A filed document without a date (#163) is asked for it, or left without one.
-    const isDate = question.key === "link:date";
+    // A filed document without a date (#163) is asked for it, or left without one. A date that cannot be the
+    // document's own (#169) is asked the same way, with the dates the core offers.
+    const noDate = question.key === "link:date";
+    const isDate = noDate || question.key.startsWith("check:date");
     // An overdue invoice another person may have paid (#166): the person stands as the reader of each transfer.
     const isPaidBy = question.key === "link:paid-by";
     const at_ = questions.findIndex((other) => other.document === question.document && other.key === question.key);
@@ -241,7 +246,7 @@ export function Review({ at, onAt, onAnswered, focusing = false, onFocus }: Revi
               ))}
             </ul>
           ) : null}
-          {first && !isLink && !isPair && !isPaidBy ? <p className="text-small text-fg-muted">Gelesen von {question.readings.map((reading) => `${reading.reader}: ${reading.shown}`).join(", ")}</p> : null}
+          {first && !isLink && !isPair && !isPaidBy && !isDate ? <p className="text-small text-fg-muted">Gelesen von {question.readings.map((reading) => `${reading.reader}: ${reading.shown}`).join(", ")}</p> : null}
           {isKind ? (
             <div className="flex flex-wrap gap-2">
               {KINDS.map((kind) => (
@@ -283,6 +288,15 @@ export function Review({ at, onAt, onAnswered, focusing = false, onFocus }: Revi
             </div>
           ) : isDate ? (
             <div className="flex flex-col gap-2">
+              {question.readings.length > 0 ? (
+                <div className="flex flex-wrap gap-2">
+                  {question.readings.map((reading, number) => (
+                    <Button key={`${reading.reader}-${reading.shown}`} busy={busy} {...point(number)} onClick={() => send({ answer: "reading", index: number })}>
+                      {`${number + 1} · ${reading.shown} (${reading.reader})`}
+                    </Button>
+                  ))}
+                </div>
+              ) : null}
               <form
                 className="flex items-end gap-2"
                 onSubmit={(event) => {
@@ -295,11 +309,13 @@ export function Review({ at, onAt, onAnswered, focusing = false, onFocus }: Revi
                   Übernehmen
                 </Button>
               </form>
-              <div>
-                <Button size="small" kind="plain" busy={busy} onClick={() => send({ answer: "no" })}>
-                  Ohne Datum
-                </Button>
-              </div>
+              {noDate ? (
+                <div>
+                  <Button size="small" kind="plain" busy={busy} onClick={() => send({ answer: "no" })}>
+                    Ohne Datum
+                  </Button>
+                </div>
+              ) : null}
             </div>
           ) : isDuplicate ? (
             <div className="flex gap-2">

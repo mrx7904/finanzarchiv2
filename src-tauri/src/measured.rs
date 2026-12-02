@@ -248,7 +248,7 @@ pub fn to_json(summary: &Summary) -> Value {
 }
 
 /// The reasons of "Prüfen" in the order a document is grouped by (`review.rs`), as #161 names them.
-const REASONS: [(&str, &str); 8] = [
+const REASONS: [(&str, &str); 9] = [
     (UNDONE, "UNDONE"),
     (KIND, "KIND"),
     (BALANCE, "BALANCE"),
@@ -257,6 +257,7 @@ const REASONS: [(&str, &str); 8] = [
     (AGREE, "AGREE"),
     (SUM, "SUM"),
     (DUPLICATE, "DUPLICATE"),
+    (crate::checks::PLAUSIBLE, "DATE"),
 ];
 
 /// A group of documents that wait in "Prüfen" for the same reason, from the same source.
