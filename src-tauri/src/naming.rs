@@ -74,13 +74,17 @@ pub enum TemplateError {
     Unknown(String, String),
     #[error("Die Vorlage braucht mindestens einen Platzhalter.")]
     Empty,
+    /// The archive refused to keep it (#141): before, the window said it was kept.
+    #[error("Die Vorlage ließ sich nicht sichern.")]
+    Database,
 }
 
 /// Stores the owner's template of a kind, an empty one restores the default.
 pub fn set_template(conn: &Connection, kind: Kind, template: &str) -> Result<(), TemplateError> {
     let template = template.trim();
     if template.is_empty() {
-        let _ = conn.execute("DELETE FROM settings WHERE key = ?1", [setting(kind)]);
+        conn.execute("DELETE FROM settings WHERE key = ?1", [setting(kind)])
+            .map_err(|_| TemplateError::Database)?;
         return Ok(());
     }
     let used = placeholders(template);
@@ -97,10 +101,11 @@ pub fn set_template(conn: &Connection, kind: Kind, template: &str) -> Result<(),
             .collect();
         return Err(TemplateError::Unknown(unknown.clone(), known.join(", ")));
     }
-    let _ = conn.execute(
+    conn.execute(
         "INSERT INTO settings (key, value) VALUES (?1, ?2) ON CONFLICT (key) DO UPDATE SET value = excluded.value",
         params![setting(kind), template],
-    );
+    )
+    .map_err(|_| TemplateError::Database)?;
     Ok(())
 }
 

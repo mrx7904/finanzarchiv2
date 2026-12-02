@@ -156,7 +156,9 @@ pub fn join(conn: &Connection, account: i64) -> rusqlite::Result<usize> {
         if want == booking.replaced_by {
             continue;
         }
-        if booking.replaced_by.is_none()
+        // A booking that counted, or gave way to itself, hands over to the twin it gives way to now (#141): from itself
+        // to a twin it kept its links and moves on a booking that no longer counts.
+        if booking.replaced_by.is_none_or(|was| was == booking.id)
             && let Some(twin) = want
             && twin != booking.id
         {
@@ -190,9 +192,21 @@ pub fn join_all(conn: &Connection) -> rusqlite::Result<usize> {
 /// assignment, its own category and "Braucht keinen Beleg". Where the twin already has a link to
 /// the same document, a move or a tax assignment, the twin's stays.
 pub(crate) fn hand_over(conn: &Connection, from: i64, to: i64) -> rusqlite::Result<()> {
+    hand_over_as(conn, from, to, false)
+}
+
+/// `hand_over`, the values of `from` winning where `fresh`: a booking handing back what it held while it counted has
+/// the owner's latest word (#141); the old values of the twin it goes back to are stale.
+pub(crate) fn hand_over_as(
+    conn: &Connection,
+    from: i64,
+    to: i64,
+    fresh: bool,
+) -> rusqlite::Result<()> {
+    // Only a live link of the twin stands in the way: an undone one cost the document its link for good (#141).
     conn.execute(
         "UPDATE links SET booking_id = ?2 WHERE booking_id = ?1
-         AND document_id NOT IN (SELECT document_id FROM links WHERE booking_id = ?2)",
+         AND document_id NOT IN (SELECT document_id FROM links WHERE booking_id = ?2 AND undone_at IS NULL)",
         params![from, to],
     )?;
     conn.execute("DELETE FROM links WHERE booking_id = ?1", [from])?;
@@ -213,6 +227,17 @@ pub(crate) fn hand_over(conn: &Connection, from: i64, to: i64) -> rusqlite::Resu
          AND NOT EXISTS (SELECT 1 FROM tax_assignments WHERE booking_id = ?2)",
         params![from, to],
     )?;
+    if fresh {
+        conn.execute(
+            "UPDATE bookings SET
+                 category_id = (SELECT category_id FROM bookings WHERE id = ?1),
+                 needs_no_document = (SELECT needs_no_document FROM bookings WHERE id = ?1),
+                 no_category = (SELECT no_category FROM bookings WHERE id = ?1)
+             WHERE id = ?2",
+            params![from, to],
+        )?;
+        return Ok(());
+    }
     conn.execute(
         "UPDATE bookings SET
              category_id = coalesce(category_id, (SELECT category_id FROM bookings WHERE id = ?1)),

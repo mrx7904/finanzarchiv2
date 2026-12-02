@@ -86,11 +86,20 @@ static SPACED_SIGN: LazyLock<Regex> = LazyLock::new(|| {
 
 /// The first date of a line as printed and as a date: "20.11.2026", "1.3.26", "5. März 2026".
 pub fn first_date(line: &str) -> Option<(String, Date)> {
-    let numeric = NUMERIC_DATE.captures(line).and_then(|found| {
+    // The first match that is a date (#141): "12.34.56" in a phone number came first and hid a date later on the line.
+    let numeric = NUMERIC_DATE.captures_iter(line).find_map(|found| {
         let day: i8 = found[1].parse().ok()?;
         let month: i8 = found[2].parse().ok()?;
         let year: i16 = match found[3].len() {
-            2 => 2000 + found[3].parse::<i16>().ok()?,
+            // Two digits are of this century up to 69, of the last from 70 on (#141): "01.04.98" is 1998.
+            2 => {
+                let short = found[3].parse::<i16>().ok()?;
+                if short >= 70 {
+                    1900 + short
+                } else {
+                    2000 + short
+                }
+            }
             _ => found[3].parse().ok()?,
         };
         Some((
@@ -364,5 +373,22 @@ mod tests {
         assert_eq!(day("3. Sept. 2026").as_deref(), Some("2026-09-03"));
         assert_eq!(day("1 Okt 2026").as_deref(), Some("2026-10-01"));
         assert_eq!(day("Mai 2026"), None, "a month alone is no day");
+    }
+
+    #[test]
+    fn a_date_later_on_the_line_and_a_year_of_two_digits_are_read() {
+        // #141: an invalid first match hid the date, and "98" was 2098.
+        assert_eq!(
+            first_date("Tel. 12.34.56, Datum 01.04.2026").map(|(_, day)| day),
+            Some(jiff::civil::date(2026, 4, 1))
+        );
+        assert_eq!(
+            first_date("Vertrag vom 01.04.98").map(|(_, day)| day),
+            Some(jiff::civil::date(1998, 4, 1))
+        );
+        assert_eq!(
+            first_date("Rechnung vom 1.3.26").map(|(_, day)| day),
+            Some(jiff::civil::date(2026, 3, 1))
+        );
     }
 }

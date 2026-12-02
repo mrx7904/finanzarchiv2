@@ -56,6 +56,19 @@ fn folded(column: &str) -> String {
         ("ẞ", "ss"),
         ("é", "e"),
         ("É", "e"),
+        // The same letters as `fold` (#141): "Crème" typed exactly did not find a party named so.
+        ("á", "a"),
+        ("à", "a"),
+        ("â", "a"),
+        ("ó", "o"),
+        ("ò", "o"),
+        ("ô", "o"),
+        ("ú", "u"),
+        ("ù", "u"),
+        ("û", "u"),
+        ("è", "e"),
+        ("ê", "e"),
+        ("ë", "e"),
     ] {
         sql = format!("replace({sql}, '{from}', '{to}')");
     }

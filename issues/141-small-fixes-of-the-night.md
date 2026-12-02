@@ -25,10 +25,14 @@ Found in the bug hunt of the night to 2026-12-02, which the owner asked for ("Ge
 
 ## Done when
 
-- [ ] Each of these is fixed or, where it is a rule question, decided in its decision file.
-- [ ] Tests where the logic is pure.
-- [ ] Each of these is fixed.
+- [x] Each of these is fixed or, where it is a rule question, decided in its decision file.
+- [x] Tests where the logic is pure.
+- [x] Each of these is fixed.
+
+## Not done
+
+- Amounts above 21 million € still break a view (i32 in the bindings): no archive comes near it, and changing the types of every amount the window gets is a change of its own.
 
 ## Evidence
 
-Open.
+Built, 2026-12-02. `readers::parse::tests::a_date_later_on_the_line_and_a_year_of_two_digits_are_read` and `statements::layout_a::value_day_tests`; the window's fixes were checked by typecheck, lint and the UI tests. Not done: see above. Counts of the check in the commit.

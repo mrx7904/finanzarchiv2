@@ -215,7 +215,7 @@ export function Start({ onTarget, onOpenDocument, onBooking, onBookings, onRecur
       <section data-block="days" aria-label="Die Tage um heute" className="flex min-h-0 flex-col gap-2 overflow-y-auto">
         <span className="text-small font-medium text-fg-muted">Die Tage um heute</span>
         <ul className="flex flex-col rounded-panel bg-surface shadow-panel">
-          {[...days.booked.slice(-2).map((day) => ({ day: day.day, expected: false, rows: [...day.booked.map((one) => ({ key: `b${one.booking}`, name: one.name, figure: one.text, dot: one.cents > 0 ? "bg-ok" : null, muted: false, open: () => onBooking(one.booking) })), ...documentRows(day.documents)] })), ...days.expected.map((day) => ({ day: day.day, expected: true, rows: day.payments.map((one) => ({ key: `e${day.day}${one.party}`, name: one.name, figure: one.text, dot: null, muted: false, open: onRecurring })) }))]
+          {[...days.booked.slice(-2).map((day) => ({ day: day.day, expected: false, rows: [...day.booked.map((one) => ({ key: `b${one.booking}`, name: one.name, figure: one.text, dot: one.cents > 0 ? "bg-ok" : null, muted: false, open: () => onBooking(one.booking) })), ...documentRows(day.documents)] })), ...days.expected.map((day) => ({ day: day.day, expected: true, rows: day.payments.map((one, n) => ({ key: `e${day.day}${one.party}-${n}`, name: one.name, figure: one.text, dot: null, muted: false, open: onRecurring })) }))]
             .filter((day) => day.rows.length > 0)
             .map((day) => (
               <li key={day.day} className="border-b border-line px-4 py-2 last:border-b-0">

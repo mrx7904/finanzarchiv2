@@ -41,6 +41,13 @@ export function TemplatesPage() {
     }
     setErrors(failed);
     setSaved(Object.keys(failed).length === 0);
+    // What is kept now is what the next "Sichern" compares with (#141): saving back the first template said
+    // "Gesichert" without saving.
+    if (Object.keys(failed).length === 0) {
+      // failure: the templates stay as they were shown, the next "Sichern" sends what differs from them.
+      const result = await commands.nameTemplates();
+      if (result.status === "ok") setTemplates(result.data);
+    }
   };
 
   return (

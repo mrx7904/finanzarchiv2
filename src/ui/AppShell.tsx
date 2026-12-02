@@ -37,6 +37,8 @@ type AppShellProps = {
   onRail?: () => void;
   /** The keys that fold the sidebar, named in the handle's tip. */
   railKeys?: string;
+  /** The keys of "Zurück" on this system (#141): the tip named Alt+← also on the Mac. */
+  backKeys?: string;
 };
 
 /** Where a view puts its actions: the top bar (rule 2 of knowledge/decision-views.md). */
@@ -48,7 +50,7 @@ export function BarActions({ children }: { children: ReactNode }) {
   return slot ? createPortal(children, slot) : null;
 }
 
-export function AppShell({ path, actions, sidebar, appName, children, system = windowSystem(), onBack, rail = false, onRail, railKeys }: AppShellProps) {
+export function AppShell({ path, actions, sidebar, appName, children, system = windowSystem(), onBack, rail = false, onRail, railKeys, backKeys }: AppShellProps) {
   const [slot, setSlot] = useState<HTMLElement | null>(null);
   const content = useRef<HTMLDivElement>(null);
   const step = useStep(content);
@@ -77,7 +79,7 @@ export function AppShell({ path, actions, sidebar, appName, children, system = w
         </aside>
       )}
       <div className="flex min-w-0 flex-1 flex-col">
-        <TopBar path={path} actions={actions} system={system} insetForTrafficLights={!sidebar && system === "mac"} onBack={onBack} slot={setSlot} />
+        <TopBar path={path} actions={actions} system={system} insetForTrafficLights={!sidebar && system === "mac"} onBack={onBack} backKeys={backKeys} slot={setSlot} />
         <BarSlot.Provider value={slot}>
           <div ref={content} data-content data-step={step} className="flex min-h-0 flex-1 flex-col">
             <ViewStep.Provider value={step}>{children}</ViewStep.Provider>
@@ -94,11 +96,12 @@ type TopBarProps = {
   system: WindowSystem;
   insetForTrafficLights: boolean;
   onBack?: () => void;
+  backKeys?: string;
   /** Receives the element the actions of a view are drawn into. */
   slot?: (element: HTMLElement | null) => void;
 };
 
-export function TopBar({ path, actions, system, insetForTrafficLights, onBack, slot }: TopBarProps) {
+export function TopBar({ path, actions, system, insetForTrafficLights, onBack, backKeys, slot }: TopBarProps) {
   const buttons = system === "windows";
   return (
     <header
@@ -115,7 +118,7 @@ export function TopBar({ path, actions, system, insetForTrafficLights, onBack, s
         <button
           type="button"
           aria-label="Zurück"
-          title="Zurück (Alt+←)"
+          title={backKeys ? `Zurück (${backKeys})` : "Zurück"}
           onClick={onBack}
           className="-mr-1 flex size-7 shrink-0 items-center justify-center rounded-control text-fg-muted transition-quick hover:bg-hover hover:text-fg"
         >

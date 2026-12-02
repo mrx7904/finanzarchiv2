@@ -72,6 +72,16 @@ export function Documents({ focus = null, onChoose, onJump, onOpenBooking, onOrd
     setOrderHere(chosen);
     writeLayout("documents.order", chosen === "new" ? null : chosen);
   };
+  // A filter whose value left its options, as when the last statement was deleted, is cleared (#141): the field read
+  // "Jede Art" while the list stayed empty.
+  useEffect(() => {
+    if (!rows) return;
+    if (kind && !kindsOf(rows).includes(kind)) setKind("");
+    if (period && period !== RANGE && !periodOptions(rows).some((option) => "value" in option && option.value === period)) setPeriod("");
+  }, [rows, kind, period]);
+  // A document the intake files during a search is found by it too (#141).
+  const [searched, setSearched] = useState(0);
+  useIntakeChanged(() => setSearched((before) => before + 1));
   // The core searches the text, the window waits 200 ms after the last key and keeps only the newest answer.
   useEffect(() => {
     const text = search.trim();
@@ -94,7 +104,7 @@ export function Documents({ focus = null, onChoose, onJump, onOpenBooking, onOrd
       current = false;
       window.clearTimeout(timer);
     };
-  }, [search]);
+  }, [search, searched]);
   const [queued, setQueued] = useState<string | null>(null);
   const exporting = useExport();
   /** The rows the filters leave, for "Als Tabelle exportieren …" of the menu, which is drawn before them. */
@@ -241,7 +251,9 @@ export function Documents({ focus = null, onChoose, onJump, onOpenBooking, onOrd
   }
 
   // "Zustand ausblenden" filters nothing, it only hides the states (rule 25).
-  const found = rows ? rows.filter((row) => (hits === null ? search.trim() === "" : hits.has(row.id)) && inPeriod(row, period, rangeFrom, rangeTo)) : [];
+  // While the first answer of a search is out, the list stays as it was (#141): it read "0 Dokumente" for a moment, and
+  // for good when the search failed.
+  const found = rows ? rows.filter((row) => (hits === null ? true : hits.has(row.id)) && inPeriod(row, period, rangeFrom, rangeTo)) : [];
   const shown = sortRows(filterRows(found, "", kind === "unknown" ? "" : kind, state === "hide" ? "" : state).filter((row) => kind !== "unknown" || !["invoice", "receipt", "statement", "payslip", "other"].includes(row.kind)), order);
   shownRef.current = shown;
   const selected = rows?.find((row) => row.id === chosen) ?? null;

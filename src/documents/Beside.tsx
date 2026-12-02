@@ -100,7 +100,7 @@ export function SenderBlock({ document, step, onOpen }: { document: number; step
           legend={false}
           height={140}
           categories={["Betrag"]}
-          chosen={course.findIndex((one) => one.id === document)}
+          chosen={course.some((one) => one.id === document) ? course.findIndex((one) => one.id === document) : null}
           columns={course.map((one) => ({ label: formatDay(one.day).slice(0, 6), full: formatDay(one.day), parts: [one.cents ?? 0] }))}
           onChoose={(at) => {
             const one = course[at];
