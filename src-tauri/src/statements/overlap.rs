@@ -216,7 +216,8 @@ pub(crate) fn hand_over(conn: &Connection, from: i64, to: i64) -> rusqlite::Resu
     conn.execute(
         "UPDATE bookings SET
              category_id = coalesce(category_id, (SELECT category_id FROM bookings WHERE id = ?1)),
-             needs_no_document = max(needs_no_document, (SELECT needs_no_document FROM bookings WHERE id = ?1))
+             needs_no_document = max(needs_no_document, (SELECT needs_no_document FROM bookings WHERE id = ?1)),
+             no_category = CASE WHEN category_id IS NULL THEN max(no_category, (SELECT no_category FROM bookings WHERE id = ?1)) ELSE no_category END
          WHERE id = ?2",
         params![from, to],
     )?;

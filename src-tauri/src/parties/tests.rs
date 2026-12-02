@@ -639,3 +639,39 @@ fn an_archive_of_before_gets_the_category_of_shopping_once_after_clothes() {
         .unwrap();
     assert!(!add_shopping_once(conn).unwrap(), "never again");
 }
+
+#[test]
+fn keine_for_one_booking_holds_against_its_partys_category() {
+    let dir = tempfile::tempdir().unwrap();
+    let ready = ready(dir.path());
+    let conn = ready.connection();
+    let ids = bookings(
+        conn,
+        &[("Muster Bäckerei", "Brot"), ("Muster Bäckerei", "Geschenk")],
+    );
+    assign(conn, testing::t0()).unwrap();
+    let food: i64 = conn
+        .query_row(
+            "SELECT id FROM categories WHERE name = 'Lebensmittel'",
+            [],
+            |row| row.get(0),
+        )
+        .unwrap();
+    choose_category(conn, ids[0], Some(food), true, testing::t0()).unwrap();
+    choose_category(conn, ids[1], None, false, testing::t0()).unwrap();
+    assert_eq!(category_of(conn, ids[1]).unwrap(), None, "#149");
+    assert_eq!(category_of(conn, ids[0]).unwrap(), Some(food));
+    // "Für alle von …" lets it follow its party again.
+    choose_category(conn, ids[1], Some(food), true, testing::t0()).unwrap();
+    assert_eq!(category_of(conn, ids[1]).unwrap(), Some(food));
+}
+
+#[test]
+fn a_marked_spelling_counts_and_splits_its_own_bookings() {
+    assert!(of_spelling("REWE Markt GmbH", "REWE Markt GmbH", "rewe#12"));
+    assert!(
+        !of_spelling("REWE City", "REWE Markt GmbH", "rewe#12"),
+        "#149"
+    );
+    assert!(of_spelling("Rewe", "REWE", "rewe"));
+}

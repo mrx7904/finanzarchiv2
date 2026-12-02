@@ -69,6 +69,10 @@ pub const MIGRATIONS: &[(u32, &str)] = &[
         34,
         include_str!("../../migrations/0034_category_rule_keys.sql"),
     ),
+    (
+        35,
+        include_str!("../../migrations/0035_booking_no_category.sql"),
+    ),
 ];
 
 #[derive(Debug, thiserror::Error)]

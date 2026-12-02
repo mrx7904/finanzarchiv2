@@ -169,9 +169,9 @@ pub fn days(conn: &Connection, today: Date, back: u32, ahead: u32) -> rusqlite::
     // The bookings of the days back: money in and the payments of recurring runs are named, all count in the spending.
     let rows: Vec<BookingOfDay> = conn
         .prepare(
-            "SELECT b.id, b.day, b.amount_cents, p.name, b.other_side, coalesce(b.category_id, p.category_id), c.direction, c.name,
+            "SELECT b.id, b.day, b.amount_cents, p.name, b.other_side, iif(b.no_category, NULL, coalesce(b.category_id, p.category_id)), c.direction, c.name,
                 EXISTS (SELECT 1 FROM booking_pairs m WHERE (m.out_booking = b.id OR m.in_booking = b.id) AND m.undone_at IS NULL)
-             FROM bookings b LEFT JOIN parties p ON p.id = b.party_id LEFT JOIN categories c ON c.id = coalesce(b.category_id, p.category_id)
+             FROM bookings b LEFT JOIN parties p ON p.id = b.party_id LEFT JOIN categories c ON c.id = iif(b.no_category, NULL, coalesce(b.category_id, p.category_id))
              WHERE b.replaced_by IS NULL AND b.day >= ?1 AND b.day <= ?2 ORDER BY b.day, b.id",
         )?
         .query_map(params![first.to_string(), today.to_string()], |row| {

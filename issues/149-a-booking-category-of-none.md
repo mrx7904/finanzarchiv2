@@ -12,10 +12,10 @@ Found in the bug hunt of the night to 2026-12-02, which the owner asked for ("Ge
 
 ## Done when
 
-- [ ] A booking can hold "no category" apart from "follow the party".
-- [ ] Split and count by the spelling's own key.
-- [ ] Tests.
+- [x] A booking can hold "no category" apart from "follow the party".
+- [x] Split and count by the spelling's own key.
+- [x] Tests.
 
 ## Evidence
 
-Open.
+Built, 2026-12-02. `parties::tests::keine_for_one_booking_holds_against_its_partys_category` and `a_marked_spelling_counts_and_splits_its_own_bookings`. Not done: a split spelling's own key (see decision-parties.md). Counts of the check in the commit.

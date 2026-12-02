@@ -265,18 +265,18 @@ const AROUND_BEFORE: u32 = 20;
 
 /// The bookings a filter of "Umsätze" finds: the tables, the condition and its twelve values, so a page, the heads of
 /// its months and its days count the same bookings (#64, #87).
-pub(crate) const FILTER_JOINED: &str = "FROM bookings b LEFT JOIN parties p ON p.id = b.party_id LEFT JOIN categories c ON c.id = coalesce(b.category_id, p.category_id)";
+pub(crate) const FILTER_JOINED: &str = "FROM bookings b LEFT JOIN parties p ON p.id = b.party_id LEFT JOIN categories c ON c.id = iif(b.no_category, NULL, coalesce(b.category_id, p.category_id))";
 pub(crate) const FILTER_CONDITION: &str = "b.replaced_by IS NULL
              AND (?1 IS NULL OR b.account_id = ?1)
              AND (?2 IS NULL OR b.day >= ?2) AND (?3 IS NULL OR b.day <= ?3)
-             AND (?4 IS NULL OR coalesce(b.category_id, p.category_id) = ?4)
+             AND (?4 IS NULL OR iif(b.no_category, NULL, coalesce(b.category_id, p.category_id)) = ?4)
              AND (?5 IS NULL OR b.other_side LIKE ?5 OR b.purpose LIKE ?5 OR p.name LIKE ?5 OR abs(b.amount_cents) = ?8)
              AND (?6 IS NULL
                   OR (?6 = 'moves' AND EXISTS (SELECT 1 FROM booking_pairs m WHERE (m.out_booking = b.id OR m.in_booking = b.id) AND m.undone_at IS NULL))
                   OR (?6 IN ('in', 'out')
                       AND NOT EXISTS (SELECT 1 FROM booking_pairs m WHERE (m.out_booking = b.id OR m.in_booking = b.id) AND m.undone_at IS NULL)
                       AND (CASE WHEN b.amount_cents >= 0 THEN coalesce(c.direction, '') <> 'out' ELSE coalesce(c.direction, '') = 'in' END) = (?6 = 'in')))
-             AND (coalesce(?7, 0) = 0 OR coalesce(b.category_id, p.category_id) IS NULL)
+             AND (coalesce(?7, 0) = 0 OR iif(b.no_category, NULL, coalesce(b.category_id, p.category_id)) IS NULL)
              AND (?9 IS NULL
                   OR (?9 = 'with' AND EXISTS (SELECT 1 FROM links l WHERE l.booking_id = b.id AND l.undone_at IS NULL))
                   OR (?9 = 'without' AND b.amount_cents < 0
@@ -285,8 +285,8 @@ pub(crate) const FILTER_CONDITION: &str = "b.replaced_by IS NULL
                       AND b.needs_no_document = 0 AND coalesce(p.needs_no_document, 0) = 0))
              AND (?10 IS NULL OR (?10 = 0 AND b.party_id IS NULL) OR b.party_id = ?10)
              AND (?11 IS NULL OR b.id IN (SELECT value FROM json_each(?11)))
-             AND (?12 IS NULL OR coalesce(b.category_id, p.category_id) IS NULL
-                  OR coalesce(b.category_id, p.category_id) NOT IN (SELECT value FROM json_each(?12)))";
+             AND (?12 IS NULL OR iif(b.no_category, NULL, coalesce(b.category_id, p.category_id)) IS NULL
+                  OR iif(b.no_category, NULL, coalesce(b.category_id, p.category_id)) NOT IN (SELECT value FROM json_each(?12)))";
 
 /// The values of `FILTER_CONDITION`, `?1` to `?12`.
 pub(crate) fn filter_values(filter: &BookingFilter) -> Vec<rusqlite::types::Value> {
@@ -386,9 +386,9 @@ pub fn bookings_page(
         };
         let rows: Vec<RawBooking> = conn
             .prepare(&format!(
-                "SELECT b.id, a.name, b.day, p.name, b.other_side, b.purpose, b.kind, b.amount_cents, b.category_id, p.category_id, s.document_id, b.page
+                "SELECT b.id, a.name, b.day, p.name, b.other_side, b.purpose, b.kind, b.amount_cents, b.category_id, iif(b.no_category, NULL, p.category_id), s.document_id, b.page
                  FROM bookings b JOIN accounts a ON a.id = b.account_id LEFT JOIN parties p ON p.id = b.party_id
-                 LEFT JOIN categories c ON c.id = coalesce(b.category_id, p.category_id)
+                 LEFT JOIN categories c ON c.id = iif(b.no_category, NULL, coalesce(b.category_id, p.category_id))
                  LEFT JOIN statements s ON s.id = b.statement_id
                  WHERE {condition} ORDER BY b.day DESC, b.id DESC LIMIT {limit} OFFSET {offset}"
             ))

@@ -18,10 +18,10 @@ pub use period::Period;
 
 /// The bookings that count, with their effective category: their own, else their party's.
 const COUNTED: &str = "
-    SELECT b.id, b.day, b.amount_cents, coalesce(b.category_id, p.category_id) AS category, c.direction, c.name, p.id, p.name
+    SELECT b.id, b.day, b.amount_cents, iif(b.no_category, NULL, coalesce(b.category_id, p.category_id)) AS category, c.direction, c.name, p.id, p.name
     FROM bookings b
     LEFT JOIN parties p ON p.id = b.party_id
-    LEFT JOIN categories c ON c.id = coalesce(b.category_id, p.category_id)
+    LEFT JOIN categories c ON c.id = iif(b.no_category, NULL, coalesce(b.category_id, p.category_id))
     WHERE b.replaced_by IS NULL
       AND NOT EXISTS (SELECT 1 FROM booking_pairs m WHERE (m.out_booking = b.id OR m.in_booking = b.id) AND m.undone_at IS NULL)
       AND b.day >= ?1 AND b.day <= ?2";
