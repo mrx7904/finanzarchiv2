@@ -195,7 +195,7 @@ fn spending(
     conn.prepare(
         "SELECT b.id, b.amount_cents, c.name FROM bookings b
          LEFT JOIN parties p ON p.id = b.party_id
-         LEFT JOIN categories c ON c.id = coalesce(b.category_id, p.category_id)
+         LEFT JOIN categories c ON c.id = iif(b.no_category, NULL, coalesce(b.category_id, p.category_id))
          WHERE b.replaced_by IS NULL AND b.day >= ?1 AND b.day <= ?2
            AND NOT EXISTS (SELECT 1 FROM booking_pairs m WHERE (m.out_booking = b.id OR m.in_booking = b.id) AND m.undone_at IS NULL)
            AND (c.direction IS NULL OR c.direction = 'out')",

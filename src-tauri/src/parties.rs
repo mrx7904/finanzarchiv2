@@ -718,7 +718,7 @@ pub fn payees_by_documents(conn: &Connection) -> rusqlite::Result<usize> {
 /// The category of a booking: its own, else its party's.
 pub fn category_of(conn: &Connection, booking: i64) -> rusqlite::Result<Option<i64>> {
     conn.query_row(
-        "SELECT coalesce(b.category_id, p.category_id) FROM bookings b LEFT JOIN parties p ON p.id = b.party_id WHERE b.id = ?1",
+        "SELECT iif(b.no_category, NULL, coalesce(b.category_id, p.category_id)) FROM bookings b LEFT JOIN parties p ON p.id = b.party_id WHERE b.id = ?1",
         [booking],
         |row| row.get(0),
     )
@@ -747,7 +747,7 @@ pub fn choose_category(
             )?;
             // The booking follows its party from now on.
             tx.execute(
-                "UPDATE bookings SET category_id = NULL WHERE id = ?1",
+                "UPDATE bookings SET category_id = NULL, no_category = 0 WHERE id = ?1",
                 [booking],
             )?;
             tx.execute(
@@ -756,8 +756,9 @@ pub fn choose_category(
             )?;
         }
         _ => {
+            // "Keine" for one booking holds against its party's category (#149).
             tx.execute(
-                "UPDATE bookings SET category_id = ?2 WHERE id = ?1",
+                "UPDATE bookings SET category_id = ?2, no_category = ?2 IS NULL WHERE id = ?1",
                 params![booking, category],
             )?;
             tx.execute(
@@ -834,8 +835,10 @@ pub fn split(conn: &Connection, alias: i64, now: Timestamp) -> rusqlite::Result<
         .query_map([from], |row| {
             Ok((row.get::<_, i64>(0)?, row.get::<_, Option<String>>(1)?))
         })?
+        // A spelling `refold` marked ("key#id") matches nothing by its key (#149): its bookings are those of that
+        // very spelling.
         .filter_map(|row| match row {
-            Ok((id, Some(other))) if fold(&other) == folded => Some(Ok(id)),
+            Ok((id, Some(other))) if of_spelling(&other, &spelling, &folded) => Some(Ok(id)),
             Ok(_) => None,
             Err(error) => Some(Err(error)),
         })
@@ -854,6 +857,16 @@ pub fn split(conn: &Connection, alias: i64, now: Timestamp) -> rusqlite::Result<
     let id = tx.last_insert_rowid();
     tx.commit()?;
     Ok(id)
+}
+
+/// Whether a text of a booking or a document is of a spelling: by its folded key, or, for a spelling
+/// marked by `refold`, by the spelling itself.
+pub(crate) fn of_spelling(text: &str, spelling: &str, folded: &str) -> bool {
+    if folded.contains('#') {
+        text.trim().eq_ignore_ascii_case(spelling.trim())
+    } else {
+        fold(text) == folded
+    }
 }
 
 /// Takes a merge or split back: what moved goes back where it came from.

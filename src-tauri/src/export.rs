@@ -356,7 +356,7 @@ pub fn bookings(conn: &Connection, ids: &[i64], path: &Path) -> Result<Written, 
             .query_row(
                 "SELECT b.day, a.name, p.name, b.other_side, b.purpose, b.kind, b.amount_cents, c.name
                  FROM bookings b JOIN accounts a ON a.id = b.account_id LEFT JOIN parties p ON p.id = b.party_id
-                 LEFT JOIN categories c ON c.id = coalesce(b.category_id, p.category_id) WHERE b.id = ?1",
+                 LEFT JOIN categories c ON c.id = iif(b.no_category, NULL, coalesce(b.category_id, p.category_id)) WHERE b.id = ?1",
                 [id],
                 |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?, row.get(3)?, row.get(4)?, row.get(5)?, row.get(6)?, row.get(7)?)),
             )

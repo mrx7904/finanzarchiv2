@@ -143,7 +143,7 @@ pub fn of(conn: &Connection, asked: &Asked) -> Result<Option<Breakdown>, Command
                 .max_by_key(|(id, _, _)| {
                     booked(
                         conn,
-                        "coalesce(b.category_id, p.category_id)",
+                        "iif(b.no_category, NULL, coalesce(b.category_id, p.category_id))",
                         *id,
                         &from,
                         &to,

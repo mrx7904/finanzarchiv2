@@ -141,7 +141,7 @@ pub fn booking_months(
             .map_err(database)?;
         let shares = conn
             .prepare(&format!(
-                "SELECT coalesce(b.category_id, p.category_id), c.name, -sum(b.amount_cents) {FILTER_JOINED}
+                "SELECT iif(b.no_category, NULL, coalesce(b.category_id, p.category_id)), c.name, -sum(b.amount_cents) {FILTER_JOINED}
                  WHERE {FILTER_CONDITION} AND substr(b.day, 1, 7) = ?13 AND b.amount_cents < 0 AND {NO_MOVE}
                  GROUP BY 1 ORDER BY 3 DESC, 2"
             ))

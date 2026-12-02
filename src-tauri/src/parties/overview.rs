@@ -7,7 +7,7 @@ use std::collections::HashMap;
 use jiff::Timestamp;
 use rusqlite::{Connection, params};
 
-use super::{clean_name, fold};
+use super::clean_name;
 
 /// Why a name was not taken. German, for the owner.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
@@ -119,14 +119,21 @@ pub fn spellings(conn: &Connection, party: i64) -> rusqlite::Result<Vec<Spelling
         .query_map([party], |row| row.get(0))?
         .collect::<rusqlite::Result<_>>()?;
     for (spelling, folded) in &mut found {
-        spelling.bookings = count(&sides, folded);
-        spelling.documents = count(&senders, folded);
+        spelling.bookings = count(&sides, &spelling.spelling, folded);
+        spelling.documents = count(&senders, &spelling.spelling, folded);
     }
     Ok(found.into_iter().map(|(spelling, _)| spelling).collect())
 }
 
-fn count(texts: &[String], folded: &str) -> u32 {
-    u32::try_from(texts.iter().filter(|text| fold(text) == folded).count()).unwrap_or(u32::MAX)
+/// How many texts are of a spelling, also of one `refold` marked (#149).
+fn count(texts: &[String], spelling: &str, folded: &str) -> u32 {
+    u32::try_from(
+        texts
+            .iter()
+            .filter(|text| crate::parties::of_spelling(text, spelling, folded))
+            .count(),
+    )
+    .unwrap_or(u32::MAX)
 }
 
 /// "Umbenennen …": the name the window shows. A spelling read later joins the party by its alias and keeps the name.
