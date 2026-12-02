@@ -558,7 +558,7 @@ Issue: #88
 
 ### FA-89 Start in four steps
 
-Start says what waits and shows the days around today on one line of time: the balance that was booked, the balance expected from the recurring payments alone, and the payments and documents on their day. With more room the line reaches further back and ahead and says more about each day. What is expected is never taken for what is booked, and Start repeats no other view.
+Start says what waits and shows the days around today on one line of time: the balance that was booked, the balance expected from the recurring payments (since FA-98 with the everyday spending, as a span), and the payments and documents on their day. With more room the line reaches further back and ahead and says more about each day. What is expected is never taken for what is booked, and Start repeats no other view.
 
 Issue: #89
 
@@ -603,6 +603,12 @@ Issue: #161, #162
 An invoice another person paid for the owner counts as paid by that person once the owner says so. The owner's transfers to that person for it, whole or in part, are linked to it as the owner's share, and only that share counts as the owner's spending, in the category of the invoice. Prüfen asks where transfers to one person fit an overdue invoice, never deciding by itself.
 
 Issue: #166
+
+### FA-98 What Start expects is a span
+
+What Start expects begins where the statements end. The expected balance counts the recurring payments and the everyday spending of a usual week, and is shown with the span it may lie in. A recurring payment is expected in the window of days its run kept so far, on one day only where the run keeps its day as a subscription does. A payslip that is due is awaited in the window around its salary, and a document of a past year does not stand on the day it was read. FA-89 holds: nothing expected is taken for what is booked, and nothing expected is stored.
+
+Issue: #170
 
 ### FA-96 Einstellungen in four steps
 

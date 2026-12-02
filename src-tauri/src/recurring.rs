@@ -109,9 +109,50 @@ pub struct Recurring {
     pub ended: bool,
     /// The bookings of the run, oldest first.
     pub bookings: Vec<i64>,
+    /// How many days its payments came before and after the day the rhythm gave, at most: the
+    /// window in which the next one is expected (#170).
+    pub early: i64,
+    pub late: i64,
+    /// The smallest and the largest of its last amounts, as booked.
+    pub least: i64,
+    pub most: i64,
+}
+
+/// The payments a window is measured over: a year of a monthly run.
+const WINDOW_PAYMENTS: usize = 12;
+/// The amounts the span of the next amount is taken from: half a year of a monthly run.
+const SPAN_AMOUNTS: usize = 6;
+/// Up to this many days between the earliest and the latest a payment still has its day: a
+/// weekend or a holiday moves a debit, the day of a subscription is known all the same.
+const EXACT_DAYS: i64 = 4;
+
+/// How early and how late the payments of a run came, each against the day the rhythm gave from
+/// the payment before it, which is how the next day is reckoned.
+fn window_of(rhythm: Rhythm, run: &[(Date, i64)]) -> (i64, i64) {
+    let recent = &run[run.len().saturating_sub(WINDOW_PAYMENTS)..];
+    recent.windows(2).fold((0, 0), |(early, late), pair| {
+        let (before, after) = (pair[0].0, pair[1].0);
+        let times = if rhythm.fits_missed((after - before).get_days()) {
+            2
+        } else {
+            1
+        };
+        let off = i64::from((after - rhythm.after(before, times)).get_days());
+        (early.max(-off), late.max(off))
+    })
 }
 
 impl Recurring {
+    /// Whether the next payment has its day, as a subscription does, or only a window of days.
+    pub fn exact(&self) -> bool {
+        self.early + self.late <= EXACT_DAYS
+    }
+
+    /// Whether its last amounts differ, so the next one is only about the last.
+    pub fn varies(&self) -> bool {
+        self.least != self.most
+    }
+
     /// "seit März 2026 2,00 € mehr", the change as the window shows it.
     pub fn change_text(&self) -> Option<String> {
         let change = self.change?;
@@ -151,6 +192,8 @@ fn near(a: i64, b: i64) -> bool {
 
 /// The chains of one party and direction: from each payment the next one in the rhythm, a missed
 /// one allowed, with an amount near the last or a new amount that comes again (a changed price).
+/// Money in that is alone in its rhythm is the next one whatever its amount (#170): a salary with
+/// a bonus month is one salary, and ended in the month of the bonus before.
 /// Monthly first, then quarterly, then yearly, each booking in one chain at most. A chain needs
 /// three payments, and no more near amounts between its payments than half its own, so the
 /// purchases at a shop are no recurring payment.
@@ -174,17 +217,21 @@ fn chains(bookings: &[(Date, i64)]) -> Vec<(Rhythm, Vec<usize>)> {
                     })
                 };
                 let next = [false, true].into_iter().find_map(|missed| {
-                    (cursor + 1..bookings.len())
-                        .filter(|j| !used[*j])
-                        .filter(|j| {
-                            let days = gap(cursor, *j);
-                            if missed {
-                                rhythm.fits_missed(days)
-                            } else {
-                                rhythm.fits(days)
-                            }
-                        })
-                        .filter(|j| near(last, bookings[*j].1) || comes_again(*j))
+                    let in_rhythm = || {
+                        (cursor + 1..bookings.len())
+                            .filter(|j| !used[*j])
+                            .filter(move |j| {
+                                let days = gap(cursor, *j);
+                                if missed {
+                                    rhythm.fits_missed(days)
+                                } else {
+                                    rhythm.fits(days)
+                                }
+                            })
+                    };
+                    let alone = last >= 0 && in_rhythm().count() == 1;
+                    in_rhythm()
+                        .filter(|j| alone || near(last, bookings[*j].1) || comes_again(*j))
                         .min_by_key(|j| (bookings[*j].1 - last).abs())
                 });
                 let Some(next) = next else {
@@ -296,6 +343,10 @@ pub fn found(conn: &Connection, today: Date) -> rusqlite::Result<Vec<Recurring>>
                     continue;
                 }
                 let ended = until > rhythm.after(last, 2);
+                let (early, late) = window_of(rhythm, &run);
+                let amounts = run[run.len().saturating_sub(SPAN_AMOUNTS)..]
+                    .iter()
+                    .map(|(_, cents)| *cents);
                 found.push(Recurring {
                     party,
                     name: name.clone(),
@@ -310,6 +361,10 @@ pub fn found(conn: &Connection, today: Date) -> rusqlite::Result<Vec<Recurring>>
                     change: change_of(&run),
                     ended,
                     bookings: picked.iter().map(|j| ids[*j]).collect(),
+                    early,
+                    late,
+                    least: amounts.clone().min().unwrap_or(cents),
+                    most: amounts.max().unwrap_or(cents),
                 });
             }
         }

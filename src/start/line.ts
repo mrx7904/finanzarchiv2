@@ -52,3 +52,30 @@ export function foldDay<T>(items: T[], most: number): { shown: T[]; more: number
 export function moreDocuments(more: number): string {
   return more === 1 ? "und 1 weiteres Dokument" : `und ${more} weitere Dokumente`;
 }
+
+/** The days of a window in words: one day "21.11.", days of one month "08. bis 12.11.", else "28.11. bis 02.12." (#170). */
+export function windowWords(earliest: string, latest: string): string {
+  const short = (iso: string) => `${iso.slice(8, 10)}.${iso.slice(5, 7)}.`;
+  if (earliest === latest) return short(earliest);
+  return earliest.slice(0, 7) === latest.slice(0, 7) ? `${earliest.slice(8, 10)}. bis ${short(latest)}` : `${short(earliest)} bis ${short(latest)}`;
+}
+
+/** A line of steps through the heights of the days `from` to `to`: a height holds for its day, a day without one is left out. */
+export function stepPath(heights: (number | null)[], from: number, to: number): string {
+  const parts: string[] = [];
+  for (let at = Math.max(0, from); at <= to; at += 1) {
+    const y = heights[at];
+    if (y === null || y === undefined) continue;
+    parts.push(`${parts.length === 0 ? "M" : "L"}${at},${y} L${at + 1},${y}`);
+  }
+  return parts.join(" ");
+}
+
+/** The band between two lines of steps, closed: along the upper one and back along the lower one (#170). */
+export function bandPath(upper: (number | null)[], lower: (number | null)[]): string {
+  const days = upper.flatMap((y, at) => (y === null || lower[at] === null || lower[at] === undefined ? [] : [at]));
+  if (days.length === 0) return "";
+  const there = days.map((at) => `${at},${upper[at]} L${at + 1},${upper[at]}`).join(" L");
+  const back = days.toReversed().map((at) => `${at + 1},${lower[at]} L${at},${lower[at]}`).join(" L");
+  return `M${there} L${back} Z`;
+}

@@ -1,5 +1,5 @@
-//! The command of the line of time of Start (#89): the days back as booked and the days ahead as expected, in types of
-//! their own, whole cents for the chart and German text for reading.
+//! The command of the line of time of Start (#89): the days back as booked and the days after the last known one as
+//! expected, in types of their own, whole cents for the chart and German text for reading.
 
 use std::sync::{Arc, Mutex};
 
@@ -62,15 +62,32 @@ pub struct ExpectedPaymentRow {
     pub cents: i32,
     pub text: String,
     pub incoming: bool,
+    /// The window of days the run kept so far, ISO days; the same day twice for a payment that has its day (#170).
+    pub earliest: String,
+    pub latest: String,
+    pub exact: bool,
+    /// Its last amounts differed: the amount is about the last one.
+    pub about: bool,
 }
 
-/// A day ahead, as expected from the recurring payments alone.
+/// A day after the last known one: the balance expected at its end and the span it lies in (#170).
 #[derive(Debug, Clone, Serialize, Type, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
 pub struct ExpectedDayRow {
     pub day: String,
     pub payments: Vec<ExpectedPaymentRow>,
     pub expected_balance: i32,
+    pub low: i32,
+    pub high: i32,
+}
+
+/// A payslip that is due, in the window it is awaited in. Not a document (#170).
+#[derive(Debug, Clone, Serialize, Type, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct AwaitedRow {
+    pub name: String,
+    pub earliest: String,
+    pub latest: String,
 }
 
 #[derive(Debug, Clone, Serialize, Type, PartialEq, Eq)]
@@ -90,7 +107,10 @@ pub struct StartDaysRow {
     pub balance_text: Option<String>,
     pub groups: Vec<SpendingGroup>,
     pub booked: Vec<BookedDayRow>,
+    /// The last day the statements reach: the balance is booked up to it and expected after it.
+    pub known_until: String,
     pub expected: Vec<ExpectedDayRow>,
+    pub awaited: Vec<AwaitedRow>,
     pub next_salary: Option<String>,
     /// What goes out until the next salary and the lowest balance until then, reckoned by the core (#133).
     pub out_until_salary: Option<String>,
@@ -179,13 +199,29 @@ pub fn start_days_row(
                                 cents: cents(one.cents)?,
                                 text: Cents::new(one.cents).to_string(),
                                 incoming: one.incoming,
+                                earliest: one.earliest.to_string(),
+                                latest: one.latest.to_string(),
+                                exact: one.exact,
+                                about: one.least != one.most,
                             })
                         })
                         .collect::<Result<_, CommandError>>()?,
                     expected_balance: cents(day.balance)?,
+                    low: cents(day.low)?,
+                    high: cents(day.high)?,
                 })
             })
             .collect::<Result<_, CommandError>>()?,
+        known_until: shown.known.to_string(),
+        awaited: shown
+            .awaited
+            .iter()
+            .map(|one| AwaitedRow {
+                name: one.name.clone(),
+                earliest: one.earliest.to_string(),
+                latest: one.latest.to_string(),
+            })
+            .collect(),
         next_salary: shown.next_salary.map(|day| day.to_string()),
         out_until_salary: shown
             .until_salary

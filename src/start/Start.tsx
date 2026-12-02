@@ -3,20 +3,21 @@ import { type CameInRow, type StartDaysRow, commands } from "../bindings";
 import { useIntakeChanged } from "../intake/useIntakeChanged";
 import type { BookingJump } from "../navigation";
 import { Button, Icon, LoadingRows, atLeast, cn, useViewStep } from "../ui";
-import { foldDay, moreDocuments, reach } from "./line";
+import { foldDay, moreDocuments, reach, windowWords } from "./line";
 import { type Step, type StepTarget, nextSteps, startSentence } from "./steps";
 import { Timeline, daysBetween, timelineLeast } from "./Timeline";
 
 // "Start" (#40, FA-43) in four steps (#89, docs/entwurf-layout/Start*.dc.html): it answers what was since the last look,
 // what waits now and what comes next, and leads into the other views without repeating them. One sentence on what waits,
 // "Als Nächstes" with one button each, and the days around today on one line of time: the balance booked at the left of
-// today, the balance the recurring payments make expected at the right. With more room the line reaches further and
-// says more about each day. The steps are derived from the archive every time and never stored; nothing expected is.
+// the last statement, after it the balance expected from the recurring payments and a usual week, with its span (#170).
+// With more room the line reaches further and says more about each day. The steps are derived from the archive every
+// time and never stored; nothing expected is.
 
 /** The documents a day shows in the list at S before the rest is one row that opens Dokumente (#95). */
 const DAY_DOCUMENTS = 5;
 
-export function Start({ onTarget, onOpenDocument, onBooking, onBookings, onRecurring }: { onTarget: (target: StepTarget) => void; onOpenDocument: (document: number) => void; onBooking: (booking: number) => void; onBookings: (jump: BookingJump) => void; onRecurring: () => void }) {
+export function Start({ onTarget, onOpenDocument, onBooking, onBookings, onRecurring, onSalary }: { onTarget: (target: StepTarget) => void; onOpenDocument: (document: number) => void; onBooking: (booking: number) => void; onBookings: (jump: BookingJump) => void; onRecurring: () => void; onSalary: () => void }) {
   const [steps, setSteps] = useState<Step[] | null>(null);
   const [days, setDays] = useState<StartDaysRow | null>(null);
   const [daysFailure, setDaysFailure] = useState<string | null>(null);
@@ -112,8 +113,10 @@ export function Start({ onTarget, onOpenDocument, onBooking, onBookings, onRecur
   // The figures of today from M on: the balance, what goes out until the next salary, the lowest balance until then,
   // what was filed in the last seven days and the state of the intake. Each leads to its view.
   // Both reckoned by the core up to the next salary (#133): taken from the line, they stopped where the line ended.
+  // A balance is of the day its last statement ends, and says so when that is not today (#170).
+  const old = days !== null && days.knownUntil < days.today;
   const figures = [
-    { label: "Kontostand heute", value: days?.balanceText ?? "–", open: () => onTarget({ view: "accounts", account: null }) },
+    { label: old ? "Kontostand" : "Kontostand heute", value: days?.balanceText ?? "–", note: old ? `Stand ${windowWords(days.knownUntil, days.knownUntil)}` : undefined, open: () => onTarget({ view: "accounts", account: null }) },
     { label: "Geht raus bis zum Gehalt", value: days?.outUntilSalary ?? "–", note: "erwartet", open: onRecurring },
     { label: "Tiefster Stand bis dahin", value: days?.lowestUntilSalary ?? "–", note: "erwartet", open: onRecurring },
     { label: "Abgelegt in 7 Tagen", value: filed === null ? "–" : String(filed), open: () => onTarget({ view: "documents", state: "bestätigt" }) },
@@ -191,6 +194,7 @@ export function Start({ onTarget, onOpenDocument, onBooking, onBookings, onRecur
             height={room.height}
             onBooking={onBooking}
             onRecurring={onRecurring}
+            onAwaited={onSalary}
             onDocument={(document, waits) => (waits ? onTarget({ view: "review" }) : onOpenDocument(document))}
             onSpending={(day) => onBookings({ from: day, to: day, direction: "out", label: `Ausgaben am ${day.split("-").reverse().join(".")}` })}
             onMore={(lane, day, expected) => (lane === "documents" ? onTarget({ view: "documents" }) : expected ? onRecurring() : onBookings({ from: day, to: day, label: `Umsätze am ${day.split("-").reverse().join(".")}` }))}
@@ -210,17 +214,33 @@ export function Start({ onTarget, onOpenDocument, onBooking, onBookings, onRecur
       ...(more > 0 ? [{ key: "more", name: moreDocuments(more), figure: "", dot: null, muted: true, open: () => onTarget({ view: "documents" }) }] : []),
     ];
   };
+  // What is expected, each under the days of its window, the nearest first; a window that is over is left to the line.
+  const expectedGroups = days
+    ? [
+        ...days.expected.flatMap((day) => day.payments.map((one, n) => ({ day: day.day, earliest: one.exact ? day.day : one.earliest, latest: one.exact ? day.day : one.latest, row: { key: `e${day.day}${one.party}-${n}`, name: one.name, figure: `${one.about ? "etwa " : ""}${one.text}`, dot: null, muted: false, open: onRecurring } }))),
+        ...days.awaited.map((one, n) => ({ day: one.earliest, earliest: one.earliest, latest: one.latest, row: { key: `a${n}`, name: one.name, figure: "", dot: null, muted: false, open: onSalary } })),
+      ]
+        .filter((one) => one.latest >= days.today)
+        .sort((a, b) => a.day.localeCompare(b.day))
+        .reduce<{ day: string; when: string; expected: boolean; rows: { key: string; name: string; figure: string; dot: string | null; muted: boolean; open: () => void }[] }[]>((groups, one) => {
+          const when = windowWords(one.earliest, one.latest);
+          const group = groups.find((before) => before.when === when);
+          if (group) group.rows.push(one.row);
+          else groups.push({ day: one.day, when, expected: true, rows: [one.row] });
+          return groups;
+        }, [])
+    : [];
   const list =
     !wide && days ? (
       <section data-block="days" aria-label="Die Tage um heute" className="flex min-h-0 flex-col gap-2 overflow-y-auto">
         <span className="text-small font-medium text-fg-muted">Die Tage um heute</span>
         <ul className="flex flex-col rounded-panel bg-surface shadow-panel">
-          {[...days.booked.slice(-2).map((day) => ({ day: day.day, expected: false, rows: [...day.booked.map((one) => ({ key: `b${one.booking}`, name: one.name, figure: one.text, dot: one.cents > 0 ? "bg-ok" : null, muted: false, open: () => onBooking(one.booking) })), ...documentRows(day.documents)] })), ...days.expected.map((day) => ({ day: day.day, expected: true, rows: day.payments.map((one, n) => ({ key: `e${day.day}${one.party}-${n}`, name: one.name, figure: one.text, dot: null, muted: false, open: onRecurring })) }))]
+          {[...days.booked.slice(-2).map((day) => ({ day: day.day, when: day.day === days.today ? "Heute" : day.day.split("-").reverse().join("."), expected: false, rows: [...day.booked.map((one) => ({ key: `b${one.booking}`, name: one.name, figure: one.text, dot: one.cents > 0 ? "bg-ok" : null, muted: false, open: () => onBooking(one.booking) })), ...documentRows(day.documents)] })), ...expectedGroups]
             .filter((day) => day.rows.length > 0)
             .map((day) => (
-              <li key={day.day} className="border-b border-line px-4 py-2 last:border-b-0">
+              <li key={`${day.day}${day.when}`} className="border-b border-line px-4 py-2 last:border-b-0">
                 <span className="text-small text-fg-muted">
-                  {day.day === days.today ? "Heute" : day.day.split("-").reverse().join(".")}
+                  {day.when}
                   {day.expected ? " · erwartet" : ""}
                 </span>
                 {day.rows.map((row) => (

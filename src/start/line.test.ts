@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { foldDay, moreDocuments, placeRows, reach } from "./line";
+import { bandPath, foldDay, moreDocuments, placeRows, reach, stepPath, windowWords } from "./line";
 import { timelineLeast } from "./Timeline";
 
 describe("the reach of the line of time (#89)", () => {
@@ -67,5 +67,24 @@ describe("a crowded day (#95)", () => {
     expect(timelineLeast("M")).toBe(354);
     expect(timelineLeast("L")).toBe(518);
     expect(timelineLeast("XL")).toBe(518);
+  });
+});
+
+describe("what is expected in a window (#170)", () => {
+  it("names one day, the days of a month and days over two months", () => {
+    expect(windowWords("2026-11-21", "2026-11-21")).toBe("21.11.");
+    expect(windowWords("2026-11-08", "2026-11-12")).toBe("08. bis 12.11.");
+    expect(windowWords("2026-11-28", "2026-12-02")).toBe("28.11. bis 02.12.");
+  });
+
+  it("draws a line of steps and leaves out a day without a height", () => {
+    expect(stepPath([10, null, 30], 0, 2)).toBe("M0,10 L1,10 L2,30 L3,30");
+    expect(stepPath([10, 20, 30], 1, 1)).toBe("M1,20 L2,20");
+    expect(stepPath([null, null], 0, 1)).toBe("");
+  });
+
+  it("closes the band along the upper line and back along the lower", () => {
+    expect(bandPath([null, 10, 20], [null, 30, 50])).toBe("M1,10 L2,10 L2,20 L3,20 L3,50 L2,50 L2,30 L1,30 Z");
+    expect(bandPath([null], [null])).toBe("");
   });
 });

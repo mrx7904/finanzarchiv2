@@ -361,3 +361,105 @@ fn purchases_at_a_shop_every_few_days_are_no_recurring_payment() {
             .is_empty()
     );
 }
+
+#[test]
+fn a_subscription_has_its_day_and_a_bill_that_wanders_has_a_window() {
+    let dir = tempfile::tempdir().unwrap();
+    let ready = ready(dir.path());
+    let conn = ready.connection();
+    let giro = account(conn);
+    let music = party(conn, "Beispiel Musik");
+    let power = party(conn, "Stadtwerke Musterstadt");
+    // The subscription comes on the 3rd, once a day late; the bill between the 8th and the 12th.
+    for (month, sub, bill, cents) in [
+        (6, 3, 10, -8_500),
+        (7, 3, 8, -9_100),
+        (8, 4, 12, -8_500),
+        (9, 3, 9, -7_900),
+        (10, 3, 12, -8_800),
+        (11, 3, 10, -8_500),
+    ] {
+        book(
+            conn,
+            giro,
+            music,
+            &format!("2026-{month:02}-{sub:02}"),
+            -1_099,
+        );
+        book(
+            conn,
+            giro,
+            power,
+            &format!("2026-{month:02}-{bill:02}"),
+            cents,
+        );
+    }
+    let found = found(conn, today()).unwrap();
+    let music = found.iter().find(|run| run.party == music).unwrap();
+    assert_eq!((music.early, music.late), (1, 1));
+    assert!(music.exact());
+    assert!(!music.varies());
+    let power = found.iter().find(|run| run.party == power).unwrap();
+    // 10 → 8 is two days early, 8 → 12 four days late, 12 → 9 three early, 9 → 12 three late, 12 → 10 two early.
+    assert_eq!((power.early, power.late), (3, 4));
+    assert!(!power.exact());
+    assert_eq!((power.least, power.most), (-9_100, -7_900));
+    assert!(power.varies());
+}
+
+#[test]
+fn a_missed_payment_does_not_widen_the_window() {
+    let dir = tempfile::tempdir().unwrap();
+    let ready = ready(dir.path());
+    let conn = ready.connection();
+    let giro = account(conn);
+    let music = party(conn, "Beispiel Musik");
+    for month in [5, 6, 7, 9, 10, 11] {
+        book(conn, giro, music, &format!("2026-{month:02}-03"), -1_099);
+    }
+    let found = found(conn, today()).unwrap();
+    assert_eq!(found.len(), 1);
+    assert_eq!((found[0].early, found[0].late), (0, 0));
+}
+
+#[test]
+fn a_salary_with_a_bonus_month_stays_one_salary() {
+    let dir = tempfile::tempdir().unwrap();
+    let ready = ready(dir.path());
+    let conn = ready.connection();
+    let giro = account(conn);
+    let employer = party(conn, "Beispiel Software GmbH");
+    // October pays three quarters more, November a little less than October: neither is near the month before.
+    for (month, cents) in [
+        (6, 259_440),
+        (7, 259_440),
+        (8, 259_440),
+        (9, 259_440),
+        (10, 454_020),
+        (11, 395_000),
+    ] {
+        book(conn, giro, employer, &format!("2026-{month:02}-23"), cents);
+    }
+    let found = found(conn, today()).unwrap();
+    assert_eq!(found.len(), 1);
+    assert_eq!(found[0].count, 6);
+    assert!(!found[0].ended);
+    assert_eq!(found[0].next, Some(day("2026-12-23")));
+    assert_eq!((found[0].least, found[0].most), (259_440, 454_020));
+}
+
+#[test]
+fn spending_that_jumps_once_is_still_no_payment_of_the_run() {
+    let dir = tempfile::tempdir().unwrap();
+    let ready = ready(dir.path());
+    let conn = ready.connection();
+    let giro = account(conn);
+    let shop = party(conn, "Beispiel Markt");
+    // Alone in its rhythm, but money out: a purchase of another size is not taken for the contract.
+    for (month, cents) in [(6, -2_000), (7, -2_000), (8, -2_000), (9, -9_000)] {
+        book(conn, giro, shop, &format!("2026-{month:02}-05"), cents);
+    }
+    let found = found(conn, day("2026-09-20")).unwrap();
+    assert_eq!(found.len(), 1);
+    assert_eq!(found[0].count, 3);
+}
