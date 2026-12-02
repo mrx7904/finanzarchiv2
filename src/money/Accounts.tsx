@@ -4,7 +4,7 @@ import { useIntakeChanged } from "../intake/useIntakeChanged";
 import type { BookingJump } from "../navigation";
 import { BarActions, Button, EmptyState, Failure, LoadingRows, atLeast, cn, useViewStep } from "../ui";
 import { accountState, amountText } from "./describe";
-import { CreateAccount } from "./HandDialogs";
+import { CreateAccount, RemoveAccount } from "./HandDialogs";
 import { monthsFor, tableRows } from "./konten";
 import { recurringSums } from "./recurrence";
 
@@ -57,6 +57,7 @@ export function Accounts({ onOpen, onBookings, onRecurring, onOpenDocument, onRe
   const [total, setTotal] = useState<{ text: string; day: string } | null>(null);
   const [queued, setQueued] = useState<string | null>(null);
   const [creating, setCreating] = useState(false);
+  const [removing, setRemoving] = useState(false);
   const [failure, setFailure] = useState<string | null>(null);
   const [rowsBox, rowsWidth] = useHeight();
   const [tableBox, , tableHeight] = useHeight();
@@ -251,7 +252,28 @@ export function Accounts({ onOpen, onBookings, onRecurring, onOpenDocument, onRe
   const statementTable = (
     <section data-block="statements" aria-label={`Auszüge ${chosenAccount?.name ?? ""}`} className="flex min-h-0 flex-col gap-2 rounded-panel bg-surface p-4 shadow-panel">
       {/* Nothing is named while the accounts load or failed: the panel beside says why. */}
-      {(chosenAccount || (accounts !== null && accounts.length > 0)) && <span className="font-semibold">{chosenAccount ? `${chosenAccount.name}, Auszug für Auszug` : "Kein Konto gewählt"}</span>}
+      {(chosenAccount || (accounts !== null && accounts.length > 0)) && (
+        <div className="flex items-center justify-between gap-2">
+          <span className="truncate font-semibold">{chosenAccount ? (chosenAccount.byHand ? `${chosenAccount.name}, ohne Kontoauszug` : `${chosenAccount.name}, Auszug für Auszug`) : "Kein Konto gewählt"}</span>
+          {/* An account the owner made goes the way it came (#123); one with statements goes only with them. */}
+          {chosenAccount?.byHand && (
+            <Button size="small" kind="plain" icon="trash" onClick={() => setRemoving(true)}>
+              Konto entfernen …
+            </Button>
+          )}
+        </div>
+      )}
+      {chosenAccount?.byHand && (
+        <RemoveAccount
+          open={removing}
+          account={chosenAccount}
+          onClose={() => setRemoving(false)}
+          onRemoved={() => {
+            setChosen(null);
+            void reload();
+          }}
+        />
+      )}
       <div ref={tableBox} className="-mx-2 min-h-0 flex-1 overflow-y-auto">
         {wide && (
           <div className="grid h-8 grid-cols-[minmax(0,1.4fr)_3.5rem_repeat(3,minmax(0,1fr))_6rem] items-center gap-2 px-2 text-small text-fg-muted">

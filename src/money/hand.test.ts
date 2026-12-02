@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { removalGoes } from "./HandDialogs";
 import { centsText, signed, typedCents } from "./hand";
 
 describe("amounts typed for a booking by hand (#68)", () => {
@@ -19,5 +20,13 @@ describe("amounts typed for a booking by hand (#68)", () => {
     expect(signed(1250, false)).toBe(-1250);
     expect(signed(-1250, true)).toBe(1250);
     expect(centsText(-123456)).toBe("1234,56");
+  });
+});
+
+describe("removalGoes (#123)", () => {
+  it("names the account, then its bookings and moves where it has any", () => {
+    expect(removalGoes("Bargeld", { bookings: 0, moves: 0 })).toEqual(["Das Konto Bargeld"]);
+    expect(removalGoes("Bargeld", { bookings: 1, moves: 1 })).toEqual(["Das Konto Bargeld", "Eine Buchung von Hand", "Eine Umbuchung in dieses Konto"]);
+    expect(removalGoes("Bargeld", { bookings: 12, moves: 3 })).toEqual(["Das Konto Bargeld", "12 Buchungen von Hand", "3 Umbuchungen in dieses Konto"]);
   });
 });

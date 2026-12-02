@@ -424,7 +424,7 @@ Issue: #67
 
 ### FA-68 Money without a statement
 
-An account can be given its opening balance. Once the owner decided for it, accounts without statements take bookings by hand, which no statement can double.
+An account can be given its opening balance. Once the owner decided for it, accounts without statements take bookings by hand, which no statement can double. Such an account can be removed again with what it holds (#123).
 
 Issue: #68
 

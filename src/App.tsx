@@ -367,6 +367,7 @@ export function App() {
                 onRenamed={(name) =>
                   accounts.bookingsOf && dispatch({ type: "set", spot: { view: "accounts", place: { ...accounts, bookingsOf: { ...accounts.bookingsOf, name } } } })
                 }
+                onRemoved={() => dispatch({ type: "set", spot: { view: "accounts", place: { bookingsOf: undefined, text: "" } } })}
               />
             )}
           </>
