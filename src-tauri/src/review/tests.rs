@@ -476,3 +476,162 @@ fn a_second_undo_is_not_filed_again_by_the_first_yes() {
         .unwrap();
     assert_eq!(state, "waiting");
 }
+
+/// A booking of the account of the tests.
+fn booking(conn: &Connection, day: &str, cents: i64, other_side: &str) -> i64 {
+    let account =
+        crate::statements::account_of(conn, "DE89370400440532013000", None, testing::t0()).unwrap();
+    conn.execute(
+        "INSERT INTO bookings (account_id, position, day, amount_cents, kind, other_side, purpose) VALUES (?1, 0, ?2, ?3, 'Lastschrift', ?4, '')",
+        params![account, day, cents, other_side],
+    )
+    .unwrap();
+    conn.last_insert_rowid()
+}
+
+#[test]
+fn a_filed_document_without_a_date_is_asked_for_it() {
+    // #163: without a date no rule finds the booking, and nothing said so.
+    let dir = tempfile::tempdir().unwrap();
+    let ready = ready(dir.path());
+    let conn = ready.connection();
+    let id = disputed(conn, 1, "R-1");
+    assert_eq!(
+        answer(conn, id, "check:agree gross", &Answer::Yes, testing::t0()).unwrap(),
+        "filed"
+    );
+    let paid = booking(conn, "2026-03-05", -4999, "Beispiel Stadtwerke");
+    assert_eq!(groups(conn).unwrap(), [(DATE.to_owned(), 1)]);
+    assert_eq!(group_label(DATE), "Datum fehlt");
+    let asked = questions(conn, DATE).unwrap();
+    assert_eq!(asked.len(), 1);
+    assert_eq!(asked[0].document, id);
+    assert_eq!(
+        asked[0].text,
+        "Welches Datum hat das Dokument von „Beispiel Stadtwerke GmbH“?"
+    );
+    assert!(matches!(
+        answer(
+            conn,
+            id,
+            DATE,
+            &Answer::Typed("irgendwann".into()),
+            testing::t0()
+        ),
+        Err(AnswerError::Refused(_))
+    ));
+    assert_eq!(
+        answer(
+            conn,
+            id,
+            DATE,
+            &Answer::Typed("03.03.2026".into()),
+            testing::t0()
+        )
+        .unwrap(),
+        "filed"
+    );
+    let linked: i64 = conn
+        .query_row(
+            "SELECT booking_id FROM links WHERE document_id = ?1 AND undone_at IS NULL",
+            [id],
+            |row| row.get(0),
+        )
+        .unwrap();
+    assert_eq!(linked, paid, "with its date the rules find its booking");
+    assert!(groups(conn).unwrap().is_empty());
+
+    // "Ohne Datum" leaves the document as it is and asks no more.
+    let other = disputed(conn, 2, "R-2");
+    answer(
+        conn,
+        other,
+        "check:agree gross",
+        &Answer::Yes,
+        testing::t0(),
+    )
+    .unwrap();
+    assert_eq!(groups(conn).unwrap(), [(DATE.to_owned(), 1)]);
+    assert_eq!(
+        answer(conn, other, DATE, &Answer::No, testing::t0()).unwrap(),
+        "filed"
+    );
+    assert!(groups(conn).unwrap().is_empty());
+    assert!(matches!(
+        answer(conn, other, DATE, &Answer::No, testing::t0()),
+        Err(AnswerError::Refused(Refused::Mismatch))
+    ));
+}
+
+#[test]
+fn a_near_booking_and_a_receipt_of_another_gross_are_questions_of_their_own() {
+    // #163: the amount that is off stands in the question, and the pair is asked with yes or no.
+    let dir = tempfile::tempdir().unwrap();
+    let ready = ready(dir.path());
+    let conn = ready.connection();
+    let filed = |number: u8, kind: Kind, gross: &str, day: &str| {
+        let id = document(conn, number, kind);
+        conn.execute("UPDATE documents SET state = 'filed' WHERE id = ?1", [id])
+            .unwrap();
+        value(conn, id, "code:3", "gross", gross, gross);
+        value(conn, id, "code:3", "invoice_date", day, day);
+        value(
+            conn,
+            id,
+            "code:3",
+            "sender",
+            "Beispiel Musik",
+            "Beispiel Musik",
+        );
+        id
+    };
+    let invoice = filed(1, Kind::Invoice, "1000", "2026-11-19");
+    let receipt = filed(2, Kind::Receipt, "1039", "2026-11-20");
+    let near = booking(conn, "2026-11-22", -1039, "Kartenzahlung");
+    conn.execute(
+        "INSERT INTO link_questions (document_id, candidates, asked_at) VALUES (?1, ?2, 'x')",
+        params![invoice, serde_json::json!([near]).to_string()],
+    )
+    .unwrap();
+    let asked = questions(conn, LINK).unwrap();
+    assert_eq!(
+        asked[0].text,
+        format!(
+            "Betrag weicht um {} ab. Welche Buchung hat das Dokument von „Beispiel Musik“ bezahlt?",
+            Cents::new(39)
+        )
+    );
+
+    assert!(groups(conn).unwrap().contains(&(PAIR.to_owned(), 1)));
+    assert_eq!(group_label(PAIR), "Beleg und Rechnung");
+    let pairs = questions(conn, PAIR).unwrap();
+    assert_eq!(pairs.len(), 1);
+    assert_eq!(pairs[0].document, receipt);
+    assert_eq!(pairs[0].text, "Gehört dieser Beleg zu dieser Rechnung?");
+    assert_eq!(pairs[0].readings.len(), 1, "the invoice asked about");
+    assert_eq!(pairs[0].readings[0].value, invoice.to_string());
+    assert!(
+        pairs[0].readings[0].printed.starts_with("19.11.2026 · "),
+        "{}",
+        pairs[0].readings[0].printed
+    );
+    assert!(matches!(
+        answer(
+            conn,
+            receipt,
+            PAIR,
+            &Answer::Typed("ja".into()),
+            testing::t0()
+        ),
+        Err(AnswerError::Refused(Refused::Mismatch))
+    ));
+    assert_eq!(
+        answer(conn, receipt, PAIR, &Answer::Yes, testing::t0()).unwrap(),
+        "filed"
+    );
+    assert_eq!(
+        crate::payments::pair_of(conn, receipt).unwrap(),
+        Some((invoice, true))
+    );
+    assert!(questions(conn, PAIR).unwrap().is_empty());
+}

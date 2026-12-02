@@ -220,10 +220,14 @@ const answers: Record<string, (args: Args) => unknown> = {
   list_orders: () => orders,
   order_invoice_candidates: () => [{ document: 4, name: "Rechnung Stadtwerke Musterstadt 2026-02", gross: "85,00 €", day: "2026-02-18" }],
   list_accounts: () => [
-    { id: 1, name: "Girokonto", iban: "DE89370400440532013000", balance: "2.345,67 €", bankBalance: "2.345,67 €", bankDay: "2026-02-28", findings: ["Am 31.03.2026 zeigt die Bank 2.346,67 €, das Archiv zählt 2.345,67 €."], missingStatement: false, byHand: false, openingFree: false },
-    { id: 2, name: "Tagesgeld", iban: "GB82WEST12345698765432", balance: "5.120,00 €", bankBalance: "5.120,00 €", bankDay: "2026-06-30", findings: ["Zwischen dem 30.06.2026 und dem 01.10.2026 fehlt ein Kontoauszug."], missingStatement: true, byHand: false, openingFree: false },
-    { id: 3, name: "Kreditkarte", iban: "DE00120300000000202051", balance: "-312,40 €", bankBalance: "-312,40 €", bankDay: "2026-10-31", findings: [], missingStatement: false, byHand: false, openingFree: false },
-    { id: 4, name: "Bargeld", iban: null, balance: "200,00 €", bankBalance: null, bankDay: null, findings: [], missingStatement: false, byHand: true, openingFree: true },
+    { id: 1, name: "Girokonto", iban: "DE89370400440532013000", balance: "2.345,67 €", bankBalance: "2.345,67 €", bankDay: "2026-02-28", findings: ["Am 31.03.2026 zeigt die Bank 2.346,67 €, das Archiv zählt 2.345,67 €."], missingStatement: false, byHand: false, openingFree: false, kind: "giro", expects: "statements", depot: null },
+    { id: 2, name: "Tagesgeld", iban: "GB82WEST12345698765432", balance: "5.120,00 €", bankBalance: "5.120,00 €", bankDay: "2026-06-30", findings: ["Zwischen dem 30.06.2026 und dem 01.10.2026 fehlt ein Kontoauszug."], missingStatement: true, byHand: false, openingFree: false, kind: "savings", expects: "statements", depot: null },
+    { id: 3, name: "Kreditkarte", iban: "DE00120300000000202051", balance: "-312,40 €", bankBalance: "-312,40 €", bankDay: "2026-10-31", findings: [], missingStatement: false, byHand: false, openingFree: false, kind: "card", expects: "statements", depot: null },
+    { id: 4, name: "Bargeld", iban: null, balance: "200,00 €", bankBalance: null, bankDay: null, findings: [], missingStatement: false, byHand: true, openingFree: true, kind: "cash", expects: "none", depot: null },
+    // #159: cooperative shares with one yearly statement and no rhythm, so no month is missing and Start has no step.
+    { id: 5, name: "Geschäftsanteile", iban: "DE00500105170000000042", balance: "160,00 €", bankBalance: "160,00 €", bankDay: "2025-12-31", findings: [], missingStatement: false, byHand: false, openingFree: false, kind: "shares", expects: "none", depot: null },
+    // #160: a fund depot kept by hand, 12 rates of 150,00 € paid in and a value the owner entered.
+    { id: 6, name: "Fondsdepot", iban: null, balance: "1.914,30 €", bankBalance: null, bankDay: null, findings: [], missingStatement: false, byHand: true, openingFree: true, kind: "depot", expects: "none", depot: { paidIn: "1.800,00 €", value: "1.914,30 €", valueDay: "2026-10-31", valueCents: 191430 } },
   ],
   list_bookings: (args) => {
     const filter = (args?.filter ?? {}) as { offset?: number; limit?: number; around?: number | null; text?: string | null; bookings?: number[] | null };
@@ -410,10 +414,12 @@ const answers: Record<string, (args: Args) => unknown> = {
       row(2, "Tagesgeld", "vierteljährlich", (month, at) => (at === count - 1 ? "none" : month >= "2026-07" ? "missing" : month < "2025-01" ? "none" : "agrees"), 500000),
       row(3, "Kreditkarte", "monatlich", (_, at) => (at === count - 1 ? "none" : "agrees"), 20000),
       row(4, "Bargeld", null, (month) => (month >= "2026-01" ? "without" : "none"), 0),
+      row(5, "Geschäftsanteile", null, (month) => (month === "2025-12" ? "agrees" : "none"), 16000),
+      row(6, "Fondsdepot", null, (month) => (month >= "2025-11" ? "without" : "none"), 0),
     ];
   },
   account_statements: (args) =>
-    Array.from({ length: Number(args?.account) === 4 ? 0 : 12 }, (_, at) => {
+    Array.from({ length: [4, 6].includes(Number(args?.account)) ? 0 : Number(args?.account) === 5 ? 1 : 12 }, (_, at) => {
       const month = 10 - at;
       const differs = month === 3 && Number(args?.account) === 1;
       const pad = (value: number) => String(value).padStart(2, "0");
@@ -603,6 +609,13 @@ const answers: Record<string, (args: Args) => unknown> = {
   assign_tax: () => null,
   unassign_tax: () => null,
   rename_account: () => null,
+  account_kind_options: () => ({
+    kinds: [["giro", "Girokonto", "statements"], ["savings", "Tagesgeld oder Sparkonto", "statements"], ["card", "Kreditkarte", "statements"], ["shares", "Geschäftsanteile", "none"], ["depot", "Depot", "none"], ["cash", "Bargeld", "none"], ["other", "Anderes", "statements"]].map(([code, label, expects]) => ({ code, label, expects })),
+    rhythms: [["statements", "wie die Auszüge"], ["monthly", "monatlich"], ["quarterly", "vierteljährlich"], ["yearly", "jährlich"], ["none", "keine"]].map(([code, label]) => ({ code, label, expects: null })),
+  }),
+  set_account_kind: () => null,
+  set_depot_value: () => null,
+  remove_depot_value: () => null,
   list_folders: () => [{ id: 1, path: "D:\\Beispiel\\Eingang", isInbox: true, problem: null, taken: 12, leftOut: 3 }],
   folder_left_out: () => [{ name: "Tabelle.xlsx", reason: "andere Art" }, { name: "Foto.heic", reason: "andere Art" }, { name: "Notizen.txt", reason: "andere Art" }],
   add_folder: () => ({ folders: [{ id: 1, path: "D:\\Beispiel\\Eingang", isInbox: true, problem: null, taken: 12, leftOut: 3 }], ask: { files: 10000, readable: 500 } }),

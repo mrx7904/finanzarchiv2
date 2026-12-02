@@ -51,6 +51,8 @@ pub enum HandError {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum HandKind {
     Cash,
+    /// A fund depot kept by hand (#160): its value is entered by the owner (`depot`).
+    Depot,
     Other,
 }
 
@@ -58,6 +60,7 @@ impl HandKind {
     fn code(self) -> &'static str {
         match self {
             HandKind::Cash => "cash",
+            HandKind::Depot => "depot",
             HandKind::Other => "other",
         }
     }
@@ -77,8 +80,9 @@ pub fn create_account(
         return Err(HandError::Name);
     }
     conn.execute(
-        "INSERT INTO accounts (iban, bank, name, kind, opening_cents, opening_day, opening_source, created_at, by_hand)
-         VALUES (NULL, NULL, ?1, ?2, ?3, ?4, 'owner', ?5, 1)",
+        // No statement can ever reach it, so it expects none (#159).
+        "INSERT INTO accounts (iban, bank, name, kind, opening_cents, opening_day, opening_source, created_at, by_hand, expects)
+         VALUES (NULL, NULL, ?1, ?2, ?3, ?4, 'owner', ?5, 1, 'none')",
         params![name, kind.code(), opening.value(), day.to_string(), now.to_string()],
     )?;
     Ok(conn.last_insert_rowid())
@@ -364,6 +368,9 @@ pub fn remove_account(conn: &Connection, account: i64) -> Result<Removal, HandEr
         "DELETE FROM links WHERE booking_id IN {of}",
         "DELETE FROM tax_assignments WHERE booking_id IN {of}",
         "DELETE FROM hand_changes WHERE booking_id IN {of}",
+        // The values of a depot and the rules of "Künftig immer" into it (#160).
+        "DELETE FROM depot_values WHERE account_id = ?1",
+        "DELETE FROM move_rules WHERE account_id = ?1",
         "UPDATE corrections SET booking_id = NULL WHERE booking_id IN {of}",
         "UPDATE bookings SET replaced_by = NULL WHERE replaced_by IN {of}",
         "DELETE FROM bookings WHERE account_id = ?1",

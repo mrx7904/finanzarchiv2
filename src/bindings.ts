@@ -72,12 +72,19 @@ export const commands = {
 	listOrders: (options?: InvokeOptions) => typedError<OrderRow_Serialize[], CommandError>(__TAURI_INVOKE("list_orders", undefined, options)),
 	/**  "Konto umbenennen …" (#48). */
 	renameAccount: (account: number, name: string, options?: InvokeOptions) => typedError<null, CommandError>(__TAURI_INVOKE("rename_account", { account, name }, options)),
+	/**  The kinds and rhythms of "Kontoart …" with the rhythm each kind starts with (#159). */
+	accountKindOptions: (options?: InvokeOptions) => typedError<KindOptions_Serialize, CommandError>(__TAURI_INVOKE("account_kind_options", undefined, options)),
+	/**  "Kontoart …" (#159): the kind of an account and the statements it expects, by their codes. */
+	setAccountKind: (account: number, kind: string, expects: string, options?: InvokeOptions) => typedError<null, CommandError>(__TAURI_INVOKE("set_account_kind", { account, kind, expects }, options)),
 	backgroundSettings: (options?: InvokeOptions) => typedError<BackgroundRow, CommandError>(__TAURI_INVOKE("background_settings", undefined, options)),
 	/**  "Mit dem Computer starten": the system starts the app without a window, only with its icon in the tray. */
 	setStartWithComputer: (on: boolean, options?: InvokeOptions) => typedError<null, CommandError>(__TAURI_INVOKE("set_start_with_computer", { on }, options)),
 	/**  "Beim Schließen weiterlaufen": closing the window leaves the app with its icon in the tray. */
 	setKeepRunning: (on: boolean, options?: InvokeOptions) => typedError<null, CommandError>(__TAURI_INVOKE("set_keep_running", { on }, options)),
-	/**  "Konto anlegen …": an account without statements, "cash" or "other", with its opening balance on a day. */
+	/**
+	 *  "Konto anlegen …": an account without statements, "cash", "depot" (#160) or "other", with its opening balance on a
+	 *  day.
+	 */
 	createHandAccount: (name: string, kind: string, openingCents: number, openingDay: string, options?: InvokeOptions) => typedError<number, CommandError>(__TAURI_INVOKE("create_hand_account", { name, kind, openingCents, openingDay }, options)),
 	/**  "Startsaldo …": the balance an account started with, where its statements give none. Stored as the owner's value. */
 	setOpeningBalance: (account: number, cents: number, on: string, options?: InvokeOptions) => typedError<null, CommandError>(__TAURI_INVOKE("set_opening_balance", { account, cents, on }, options)),
@@ -89,13 +96,21 @@ export const commands = {
 	undoHandChange: (change: number, options?: InvokeOptions) => typedError<null, CommandError>(__TAURI_INVOKE("undo_hand_change", { change }, options)),
 	/**
 	 *  "Umbuchung nach …": a booking of a statement moved money into an account without statements. Returns the pair,
-	 *  which `undo_move` takes back.
+	 *  which `undo_move` takes back. With `always` ("Künftig immer", #160) later bookings to the same payee are moved
+	 *  there by themselves, those already in the archive at once; taking the pair back ends that rule.
 	 */
-	moveToHandAccount: (booking: number, account: number, options?: InvokeOptions) => typedError<number, CommandError>(__TAURI_INVOKE("move_to_hand_account", { booking, account }, options)),
+	moveToHandAccount: (booking: number, account: number, always: boolean, options?: InvokeOptions) => typedError<number, CommandError>(__TAURI_INVOKE("move_to_hand_account", { booking, account, always }, options)),
 	/**  What "Konto entfernen …" would take with it, for its question (#123). */
 	handAccountRemoval: (account: number, options?: InvokeOptions) => typedError<AccountRemoval, CommandError>(__TAURI_INVOKE("hand_account_removal", { account }, options)),
 	/**  "Konto entfernen …": an account without statements goes with its bookings by hand and its moves (#123). */
 	removeHandAccount: (account: number, options?: InvokeOptions) => typedError<AccountRemoval, CommandError>(__TAURI_INVOKE("remove_hand_account", { account }, options)),
+	/**
+	 *  "Wert am …" (#160): what a depot is worth at the end of a day, whole cents, a value of the owner. A value of the
+	 *  same day is replaced.
+	 */
+	setDepotValue: (account: number, cents: number, on: string, options?: InvokeOptions) => typedError<null, CommandError>(__TAURI_INVOKE("set_depot_value", { account, cents, on }, options)),
+	/**  Takes the value of a depot on a day away again (#160). */
+	removeDepotValue: (account: number, on: string, options?: InvokeOptions) => typedError<null, CommandError>(__TAURI_INVOKE("remove_depot_value", { account, on }, options)),
 	evaluationYears: (options?: InvokeOptions) => typedError<number[], CommandError>(__TAURI_INVOKE("evaluation_years", undefined, options)),
 	evaluationPeriod: (from: string, to: string, options?: InvokeOptions) => typedError<PeriodRow_Serialize, CommandError>(__TAURI_INVOKE("evaluation_period", { from, to }, options)),
 	evaluationSteps: (from: string, to: string, options?: InvokeOptions) => typedError<StepsRow_Serialize, CommandError>(__TAURI_INVOKE("evaluation_steps", { from, to }, options)),
@@ -344,7 +359,10 @@ export type AccountMonthsRow = AccountMonthsRow_Serialize | AccountMonthsRow_Des
 export type AccountMonthsRow_Deserialize = {
 	id: number,
 	name: string,
-	/**  "monatlich", "vierteljährlich", or none without statements. */
+	/**
+	 *  "monatlich", "vierteljährlich" or "jährlich", the rhythm in use; none without statements and for an account
+	 *  that expects none (#159).
+	 */
 	rhythm?: string | null,
 	months: AccountMonthRow_Deserialize[],
 };
@@ -352,7 +370,10 @@ export type AccountMonthsRow_Deserialize = {
 export type AccountMonthsRow_Serialize = {
 	id: number,
 	name: string,
-	/**  "monatlich", "vierteljährlich", or none without statements. */
+	/**
+	 *  "monatlich", "vierteljährlich" or "jährlich", the rhythm in use; none without statements and for an account
+	 *  that expects none (#159).
+	 */
 	rhythm: string | null,
 	months: AccountMonthRow_Serialize[],
 };
@@ -382,6 +403,14 @@ export type AccountRow_Deserialize = {
 	missingStatement: boolean,
 	/**  An account without statements, which takes bookings by hand (#68). */
 	byHand: boolean,
+	/**
+	 *  The kind of the account and the statements it expects, as "Kontoart …" chooses them (#159): the codes of
+	 *  `account_kind_options`.
+	 */
+	kind: string,
+	expects: string,
+	/**  For a depot kept by hand (#160): what was paid in and what the owner says it is worth, kept apart. */
+	depot?: DepotRow_Deserialize | null,
 	/**  Whether the owner may set its opening balance: its statements give none, or the owner set it (#68). */
 	openingFree: boolean,
 	/**  The opening the owner set, for "Startsaldo …" to start from (#127): ISO day and whole cents. */
@@ -405,6 +434,14 @@ export type AccountRow_Serialize = {
 	missingStatement: boolean,
 	/**  An account without statements, which takes bookings by hand (#68). */
 	byHand: boolean,
+	/**
+	 *  The kind of the account and the statements it expects, as "Kontoart …" chooses them (#159): the codes of
+	 *  `account_kind_options`.
+	 */
+	kind: string,
+	expects: string,
+	/**  For a depot kept by hand (#160): what was paid in and what the owner says it is worth, kept apart. */
+	depot: DepotRow_Serialize | null,
 	/**  Whether the owner may set its opening balance: its statements give none, or the owner set it (#68). */
 	openingFree: boolean,
 	/**  The opening the owner set, for "Startsaldo …" to start from (#127): ISO day and whole cents. */
@@ -1058,6 +1095,40 @@ export type DayMoney = {
 	spending: number,
 };
 
+/**
+ *  A depot as Konten shows it (#160): "eingezahlt" and "Wert" with the day of the value. `balance` of its account is
+ *  the value plus what was paid in or taken out after its day.
+ */
+export type DepotRow = DepotRow_Serialize | DepotRow_Deserialize;
+
+/**
+ *  A depot as Konten shows it (#160): "eingezahlt" and "Wert" with the day of the value. `balance` of its account is
+ *  the value plus what was paid in or taken out after its day.
+ */
+export type DepotRow_Deserialize = {
+	/**  The opening and every deposit and withdrawal, as "1.234,56 €". */
+	paidIn: string,
+	/**  The last value the owner entered, none before the first. */
+	value?: string | null,
+	/**  Its ISO day and whole cents, for "Wert am …" to start from. */
+	valueDay?: string | null,
+	valueCents?: number | null,
+};
+
+/**
+ *  A depot as Konten shows it (#160): "eingezahlt" and "Wert" with the day of the value. `balance` of its account is
+ *  the value plus what was paid in or taken out after its day.
+ */
+export type DepotRow_Serialize = {
+	/**  The opening and every deposit and withdrawal, as "1.234,56 €". */
+	paidIn: string,
+	/**  The last value the owner entered, none before the first. */
+	value: string | null,
+	/**  Its ISO day and whole cents, for "Wert am …" to start from. */
+	valueDay: string | null,
+	valueCents: number | null,
+};
+
 /**  A document as the detail of a booking shows it: what it is and what was read from it. */
 export type DocumentCard = DocumentCard_Serialize | DocumentCard_Deserialize;
 
@@ -1604,9 +1675,43 @@ export type JoinedRow_Serialize = {
 	lines: JoinedLine_Serialize[],
 };
 
+/**  A choice of "Kontoart …": its code and its German word. */
+export type KindChoice = KindChoice_Serialize | KindChoice_Deserialize;
+
+/**  A choice of "Kontoart …": its code and its German word. */
+export type KindChoice_Deserialize = {
+	code: string,
+	label: string,
+	/**  For a kind: the rhythm it expects until the owner says otherwise. None for a rhythm. */
+	expects?: string | null,
+};
+
+/**  A choice of "Kontoart …": its code and its German word. */
+export type KindChoice_Serialize = {
+	code: string,
+	label: string,
+	/**  For a kind: the rhythm it expects until the owner says otherwise. None for a rhythm. */
+	expects: string | null,
+};
+
 export type KindCount = {
 	kind: string,
 	count: number,
+};
+
+/**  The kinds of accounts and the rhythms of statements "Kontoart …" offers (#159). */
+export type KindOptions = KindOptions_Serialize | KindOptions_Deserialize;
+
+/**  The kinds of accounts and the rhythms of statements "Kontoart …" offers (#159). */
+export type KindOptions_Deserialize = {
+	kinds: KindChoice_Deserialize[],
+	rhythms: KindChoice_Deserialize[],
+};
+
+/**  The kinds of accounts and the rhythms of statements "Kontoart …" offers (#159). */
+export type KindOptions_Serialize = {
+	kinds: KindChoice_Serialize[],
+	rhythms: KindChoice_Serialize[],
 };
 
 /**  A file a watched folder holds that made no job, with its reason (#78). */

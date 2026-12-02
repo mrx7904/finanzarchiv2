@@ -31,6 +31,20 @@ fn id32(id: i64) -> Result<u32, CommandError> {
     u32::try_from(id).map_err(|_| CommandError::internal())
 }
 
+/// A depot as Konten shows it (#160): "eingezahlt" and "Wert" with the day of the value. `balance` of its account is
+/// the value plus what was paid in or taken out after its day.
+#[derive(Debug, Clone, Serialize, Type, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct DepotRow {
+    /// The opening and every deposit and withdrawal, as "1.234,56 €".
+    pub paid_in: String,
+    /// The last value the owner entered, none before the first.
+    pub value: Option<String>,
+    /// Its ISO day and whole cents, for "Wert am …" to start from.
+    pub value_day: Option<String>,
+    pub value_cents: Option<i32>,
+}
+
 /// An account as "Konten" shows it.
 #[derive(Debug, Clone, Serialize, Type, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
@@ -49,6 +63,12 @@ pub struct AccountRow {
     pub missing_statement: bool,
     /// An account without statements, which takes bookings by hand (#68).
     pub by_hand: bool,
+    /// The kind of the account and the statements it expects, as "Kontoart …" chooses them (#159): the codes of
+    /// `account_kind_options`.
+    pub kind: String,
+    pub expects: String,
+    /// For a depot kept by hand (#160): what was paid in and what the owner says it is worth, kept apart.
+    pub depot: Option<DepotRow>,
     /// Whether the owner may set its opening balance: its statements give none, or the owner set it (#68).
     pub opening_free: bool,
     /// The opening the owner set, for "Startsaldo …" to start from (#127): ISO day and whole cents.
@@ -71,7 +91,27 @@ pub fn list_accounts(
             .map(|account| {
                 let opening = crate::accounts::opening(conn, account.id).map_err(database)?;
                 let owners = opening.filter(|opening| opening.by_owner);
+                let (kind, expects) =
+                    crate::accounts::kinds::of(conn, account.id).map_err(database)?;
+                let depot = crate::depot::of(conn, account.id, jiff::civil::date(9999, 12, 31))
+                    .map_err(database)?
+                    .map(|depot| {
+                        Ok::<_, CommandError>(DepotRow {
+                            paid_in: depot.paid_in.to_string(),
+                            value: depot.value.map(|(_, cents)| cents.to_string()),
+                            value_day: depot.value.map(|(day, _)| day.to_string()),
+                            value_cents: depot
+                                .value
+                                .map(|(_, cents)| i32::try_from(cents.value()))
+                                .transpose()
+                                .map_err(|_| CommandError::internal())?,
+                        })
+                    })
+                    .transpose()?;
                 Ok(AccountRow {
+                    depot,
+                    kind: kind.code().to_owned(),
+                    expects: expects.code().to_owned(),
                     id: id32(account.id)?,
                     name: account.name,
                     iban: account.iban,
@@ -1006,6 +1046,77 @@ pub fn rename_account(
             crate::accounts::RenameError::Database(_) => CommandError::internal(),
             other => CommandError::refused(other.to_string()),
         })
+    })
+}
+
+/// A choice of "Kontoart …": its code and its German word.
+#[derive(Debug, Clone, Serialize, Type, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct KindChoice {
+    pub code: String,
+    pub label: String,
+    /// For a kind: the rhythm it expects until the owner says otherwise. None for a rhythm.
+    pub expects: Option<String>,
+}
+
+/// The kinds of accounts and the rhythms of statements "Kontoart …" offers (#159).
+#[derive(Debug, Clone, Serialize, Type, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct KindOptions {
+    pub kinds: Vec<KindChoice>,
+    pub rhythms: Vec<KindChoice>,
+}
+
+pub fn kind_options() -> KindOptions {
+    use crate::accounts::kinds::{Expects, Kind};
+    KindOptions {
+        kinds: Kind::ALL
+            .into_iter()
+            .map(|kind| KindChoice {
+                code: kind.code().to_owned(),
+                label: kind.label().to_owned(),
+                expects: Some(kind.default_expects().code().to_owned()),
+            })
+            .collect(),
+        rhythms: Expects::ALL
+            .into_iter()
+            .map(|expects| KindChoice {
+                code: expects.code().to_owned(),
+                label: expects.label().to_owned(),
+                expects: None,
+            })
+            .collect(),
+    }
+}
+
+/// The kinds and rhythms of "Kontoart …" with the rhythm each kind starts with (#159).
+#[tauri::command(async)]
+#[specta::specta]
+pub fn account_kind_options() -> Result<KindOptions, CommandError> {
+    Ok(kind_options())
+}
+
+/// "Kontoart …" (#159): the kind of an account and the statements it expects, by their codes.
+#[tauri::command(async)]
+#[specta::specta]
+pub fn set_account_kind(
+    archive: State<'_, Arc<Mutex<Opened>>>,
+    account: u32,
+    kind: String,
+    expects: String,
+) -> Result<(), CommandError> {
+    use crate::accounts::kinds::{self, Expects, Kind};
+    let (Some(kind), Some(expects)) = (Kind::parse(&kind), Expects::parse(&expects)) else {
+        return Err(CommandError::refused(
+            "Diese Kontoart gibt es nicht.".to_owned(),
+        ));
+    };
+    with_ready(&archive, |conn| {
+        match kinds::set(conn, i64::from(account), kind, expects) {
+            Ok(true) => Ok(()),
+            Ok(false) => Err(CommandError::refused("Nicht gefunden.".to_owned())),
+            Err(_) => Err(CommandError::internal()),
+        }
     })
 }
 

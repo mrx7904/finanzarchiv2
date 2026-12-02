@@ -11,6 +11,7 @@ pub mod checks;
 pub mod commands;
 pub mod corrections;
 pub mod days;
+pub mod depot;
 pub mod documents;
 pub mod downloads;
 pub mod evaluations;

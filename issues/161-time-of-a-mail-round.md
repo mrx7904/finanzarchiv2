@@ -22,10 +22,10 @@ The owner on 2026-12-02: "Prüfe, was beim Einlesen der Mails so lange dauert un
 
 ## Done when
 
-- [ ] A test proves a timing line holds no text but its fixed name and a number.
+- [x] A test proves a timing line holds no text but its fixed name and a number.
 - [ ] The log of the owner's rounds is evaluated and the table of 3 and 4 stands in `knowledge/decision-mail.md`, section "Measured on …", with counts and times only.
 - [ ] #162 and #163 are confirmed or changed by what the numbers show, written in their files.
-- [ ] The check passes.
+- [x] The check passes (2026-12-02, on main with #159, #160, #163 and #164; counts in the commit).
 
 ## Status on 2026-12-02: built, measurement open
 

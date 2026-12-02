@@ -283,12 +283,12 @@ Order of work: #85 after #76 on the Mac, so the payslips are read at all, and be
 
 | # | Title | Requirements | Depends on | Status |
 |---|---|---|---|---|
-| [#159](159-kinds-of-accounts.md) | An account says what statements it expects | FA-93, FA-91, FA-27, FA-43 | #68, #91, #132 | open |
-| [#160](160-a-depot-by-hand.md) | A depot kept by hand | FA-94, FA-68, FA-28, FA-37, FA-40 | #68, #159 | open |
+| [#159](159-kinds-of-accounts.md) | An account says what statements it expects | FA-93, FA-91, FA-27, FA-43 | #68, #91, #132 | built, the owner looks |
+| [#160](160-a-depot-by-hand.md) | A depot kept by hand | FA-94, FA-68, FA-28, FA-37, FA-40 | #68, #159 | built, the owner looks |
 | [#161](161-time-of-a-mail-round.md) | Where the time of a mail round goes is measured | FA-95, FA-35, FA-70 | #31, #70, #152 | built, measurement open |
 | [#162](162-a-faster-mail-round.md) | A mail round does no work it does not need | FA-95, FA-35, FA-19 | #161 | built, measurement open |
-| [#163](163-receipts-invoices-and-bookings.md) | Receipts, invoices and bookings link where a person would | FA-29, FA-36, FA-22 | #156, #161 | open |
-| [#164](164-settings-drafted-in-four-steps.md) | Einstellungen drafted in four steps, chosen by the owner | FA-96, FA-50, FA-84 | #49, #84, #114 | open |
+| [#163](163-receipts-invoices-and-bookings.md) | Receipts, invoices and bookings link where a person would | FA-29, FA-36, FA-22 | #156, #161 | built, measurement open |
+| [#164](164-settings-drafted-in-four-steps.md) | Einstellungen drafted in four steps, chosen by the owner | FA-96, FA-50, FA-84 | #49, #84, #114 | drafted, the owner chooses |
 | [#165](165-settings-in-four-steps.md) | Einstellungen in four steps | FA-96, FA-50, FA-49, FA-84 | #164 | open |
 
 **Status:** Cut on 2026-12-02 at the owner's word, after the archive was emptied to be read anew: four things the owner noticed, each traced to its code. Order of work: #159, then #160; #161 before #162 and #163; #164 before #165. The three lines are independent of each other.
