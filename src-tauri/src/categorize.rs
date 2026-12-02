@@ -519,17 +519,23 @@ const RULES: &[(&str, &[&str])] = &[
     ),
 ];
 
-/// The id of a category in a direction: `None` when it does not fit the direction.
+/// The verdict of a rule for a category in a direction: `Some(None)` when it does not fit the
+/// direction, `None` (no verdict) when the owner removed it (#147), so the model is asked instead.
 fn in_direction(
     category: &str,
     incoming: bool,
     categories: &[(i64, String, String)],
-) -> Option<i64> {
+) -> Option<Option<i64>> {
     let wanted = if incoming { "in" } else { "out" };
-    categories
-        .iter()
-        .find(|(_, name, direction)| name == category && direction == wanted)
-        .map(|(id, _, _)| *id)
+    if !categories.iter().any(|(_, name, _)| name == category) {
+        return None;
+    }
+    Some(
+        categories
+            .iter()
+            .find(|(_, name, direction)| name == category && direction == wanted)
+            .map(|(id, _, _)| *id),
+    )
 }
 
 /// Whether a lowered text holds a word at the start of one of its words. A word ending in a space
@@ -548,6 +554,22 @@ fn folded(text: &str) -> String {
         .replace('ß', "ss")
 }
 
+/// Words of the rules that are also names of persons (#147): they count only as a whole word, so
+/// "Aldinger" is no Aldi and "Wolters" no Wolt, while "ALDI-SUED" still is.
+const ALSO_NAMES: &[&str] = &[
+    "aldi", "norma", "wolt", "shell", "zara", "cafe", "café", "toom", "esso", "avia", "takko",
+    "denns", "hussel", "budni", "tegut", "famila", "globus",
+];
+
+/// Whether a lowered text holds a word as a whole word: no letter or digit before or after it.
+fn whole(lower: &str, word: &str) -> bool {
+    lower.match_indices(word).any(|(at, found)| {
+        let before = lower[..at].chars().next_back();
+        let after = lower[at + found.len()..].chars().next();
+        before.is_none_or(|c| !c.is_alphanumeric()) && after.is_none_or(|c| !c.is_alphanumeric())
+    })
+}
+
 /// A folded text without its spaces.
 fn squeezed(folded: &str) -> String {
     folded.split_whitespace().collect()
@@ -563,6 +585,9 @@ const SQUEEZED_LEAST: usize = 7;
 /// ("Beispielapotheke").
 fn named(folded_name: &str, squeezed_name: &str, word: &str) -> bool {
     let word = folded(word);
+    if ALSO_NAMES.contains(&word.as_str()) {
+        return whole(folded_name, &word);
+    }
     holds(folded_name, &word)
         || (!word.ends_with(' ')
             && word.chars().count() >= SQUEEZED_LEAST
@@ -583,12 +608,7 @@ pub fn by_rule(
         return Some(None);
     }
     if name == crate::parties::BANK_FEE {
-        return Some(
-            categories
-                .iter()
-                .find(|(_, name, direction)| name == FEES && direction == "out")
-                .map(|(id, _, _)| *id),
-        );
+        return in_direction(FEES, false, categories);
     }
     let folded = folded(name);
     let squeezed = squeezed(&folded);
@@ -597,7 +617,7 @@ pub fn by_rule(
         .flat_map(|(category, words)| words.iter().map(move |word| (*category, *word)))
         .filter(|(_, word)| named(&folded, &squeezed, word))
         .max_by_key(|(_, word)| word.len())?;
-    Some(in_direction(category, incoming, categories))
+    in_direction(category, incoming, categories)
 }
 
 /// The category of money taken from a cash machine.
@@ -646,7 +666,7 @@ pub fn rule_of(
         return Ok(Some(chosen));
     }
     if cash_machine(conn, party)? {
-        return Ok(Some(in_direction(CASH, incoming, categories)));
+        return Ok(in_direction(CASH, incoming, categories));
     }
     Ok(None)
 }
@@ -698,9 +718,8 @@ const PAYMENT_SERVICES: &[&str] = &[
 /// Whether a party is a payment service, which gets no category of its own.
 pub fn payment_service(name: &str) -> bool {
     let name = format!("{} ", name.to_lowercase());
-    PAYMENT_SERVICES
-        .iter()
-        .any(|service| name.contains(service))
+    // At the start of a word, never inside one (#147): "Kamollie" is no Mollie.
+    PAYMENT_SERVICES.iter().any(|service| holds(&name, service))
 }
 
 /// The name of a shop without what a card payment puts around it, in the case the bank printed
@@ -899,8 +918,10 @@ pub fn context_of(conn: &Connection, party: i64) -> rusqlite::Result<Context> {
 }
 
 /// The categories as the model gets them.
+/// The categories by the name the rules and the model know them by: the key a category was seeded
+/// with, which stays when the owner renames it (#147), else its name.
 pub fn categories(conn: &Connection) -> rusqlite::Result<Vec<(i64, String, String)>> {
-    conn.prepare("SELECT id, name, direction FROM categories ORDER BY direction, position, id")?
+    conn.prepare("SELECT id, coalesce(rule_key, name), direction FROM categories ORDER BY direction, position, id")?
         .query_map([], |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)))?
         .collect()
 }
@@ -978,10 +999,10 @@ pub fn pass(archive: &Mutex<Opened>, model: &dyn LocalModel, limit: u32) -> Opti
             });
             continue;
         }
-        let chosen = match ask(model, context, &categories) {
-            Ok(chosen) => chosen,
-            Err(error) if error.should_wait() => return None,
-            Err(_) => None,
+        // Only an answer counts as one (#147): an error, also an unusable reply, is no "keine", the
+        // party waits for the next pass.
+        let Ok(chosen) = ask(model, context, &categories) else {
+            return None;
         };
         with(archive, |conn| {
             keep(conn, context.party, chosen, Timestamp::now())
@@ -1139,7 +1160,7 @@ pub fn ask_other_again_once(conn: &Connection) -> rusqlite::Result<usize> {
                 (SELECT count(*) FROM bookings b WHERE b.party_id = p.id AND b.amount_cents > 0),
                 (SELECT count(*) FROM bookings b WHERE b.party_id = p.id AND b.amount_cents < 0)
              FROM parties p JOIN categories c ON c.id = p.category_id
-             WHERE p.category_by = 'model' AND c.name = ?1
+             WHERE p.category_by = 'model' AND coalesce(c.rule_key, c.name) = ?1
                AND EXISTS (SELECT 1 FROM bookings b WHERE b.party_id = p.id AND b.replaced_by IS NULL
                    AND NOT EXISTS (SELECT 1 FROM booking_pairs m
                        WHERE (m.out_booking = b.id OR m.in_booking = b.id) AND m.undone_at IS NULL))",

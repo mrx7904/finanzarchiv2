@@ -27,6 +27,8 @@ pub enum ModelError {
     NotInstalled(String),
     #[error("Die Antwort des Modells war unbrauchbar ({0}).")]
     BadAnswer(String),
+    #[error("Ollama konnte gerade nicht antworten ({0}).")]
+    Busy(u16),
     #[error("OLLAMA_HOST „{0}“ ist keine Adresse, die über http erreichbar ist.")]
     BadHost(String),
 }
@@ -41,7 +43,7 @@ impl ModelError {
     pub fn should_wait(&self) -> bool {
         matches!(
             self,
-            Self::Unreachable(_) | Self::Timeout | Self::NotInstalled(_)
+            Self::Unreachable(_) | Self::Timeout | Self::NotInstalled(_) | Self::Busy(_)
         )
     }
 }
@@ -279,6 +281,10 @@ impl LocalModel for Ollama {
             "options": { "temperature": 0, "seed": 1 },
         });
         let (status, text) = self.post("/api/chat", &body)?;
+        // A server that fails or is busy (500, 503) answers later, it gave no answer (#147).
+        if status >= 500 {
+            return Err(ModelError::Busy(status));
+        }
         let answer: Value = serde_json::from_str(&text)
             .map_err(|error| ModelError::BadAnswer(error.to_string()))?;
         if status == 404 {

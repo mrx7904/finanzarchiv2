@@ -987,3 +987,80 @@ fn other_spending_is_the_models_last_choice() {
     assert!(!hint("Sonstige Ausgaben").contains("Amazon"));
     assert!(SYSTEM.contains("nie für ein Restaurant"));
 }
+
+#[test]
+fn a_renamed_category_keeps_its_rules_and_a_removed_one_gives_no_verdict() {
+    let dir = tempfile::tempdir().unwrap();
+    let archive = opened(dir.path());
+    with_conn(&archive, |conn| {
+        crate::parties::seed_categories(conn).unwrap();
+        let party = party_with_bookings(conn, "REWE Beispielmarkt", -2_450, &["2026-01-05"], "");
+        let food: i64 = conn
+            .query_row(
+                "SELECT id FROM categories WHERE name = 'Lebensmittel'",
+                [],
+                |row| row.get(0),
+            )
+            .unwrap();
+        crate::parties::rename_category(conn, food, "Supermarkt").unwrap();
+        conn.execute(
+            "UPDATE parties SET category_id = ?2, category_by = 'model', category_asked_at = 'x' WHERE id = ?1",
+            params![party, food],
+        )
+        .unwrap();
+        rules_over_model(conn).unwrap();
+        let kept: Option<i64> = conn
+            .query_row(
+                "SELECT category_id FROM parties WHERE id = ?1",
+                [party],
+                |row| row.get(0),
+            )
+            .unwrap();
+        assert_eq!(kept, Some(food), "the rule still knows it (#147)");
+    });
+    let categories = vec![(1, "Sparen und Anlegen".to_owned(), "out".to_owned())];
+    assert_eq!(
+        by_rule("REWE Beispielmarkt", false, &categories),
+        None,
+        "its category went: no verdict, the model is asked"
+    );
+}
+
+#[test]
+fn an_error_of_the_model_is_no_answer() {
+    let dir = tempfile::tempdir().unwrap();
+    let archive = opened(dir.path());
+    with_conn(&archive, |conn| {
+        party_with_bookings(conn, "Beispiel Musik AB", -999, &["2026-01-05"], "Abo");
+    });
+    let broken = Scripted::new(vec![Err(ModelError::BadAnswer("500".into()))]);
+    assert_eq!(pass(&archive, &broken, 40), None, "it waits (#147)");
+    let asked: Option<String> = with_conn(&archive, |conn| {
+        conn.query_row("SELECT category_asked_at FROM parties", [], |row| {
+            row.get(0)
+        })
+        .unwrap()
+    });
+    assert_eq!(asked, None, "and is asked again");
+    assert!(ModelError::Busy(503).should_wait());
+}
+
+#[test]
+fn a_word_of_the_rules_that_is_also_a_name_counts_only_whole() {
+    let categories = vec![
+        (1, "Lebensmittel".to_owned(), "out".to_owned()),
+        (2, "Essen bestellt".to_owned(), "out".to_owned()),
+    ];
+    assert_eq!(
+        by_rule("Martina Aldinger", false, &categories),
+        None,
+        "#147"
+    );
+    assert_eq!(
+        by_rule("ALDI-SUED Beispielstadt", false, &categories),
+        Some(Some(1))
+    );
+    assert_eq!(by_rule("Beispiel Wolters", false, &categories), None);
+    assert!(!payment_service("Beispiel Kamollie"), "never inside a word");
+    assert!(payment_service("Mollie B.V."));
+}

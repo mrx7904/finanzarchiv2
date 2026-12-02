@@ -77,7 +77,7 @@ pub fn add_shopping_once(conn: &Connection) -> rusqlite::Result<bool> {
     if added {
         let after: Option<i64> = conn
             .query_row(
-                "SELECT position FROM categories WHERE name = 'Kleidung' AND direction = 'out'",
+                "SELECT position FROM categories WHERE coalesce(rule_key, name) = 'Kleidung' AND direction = 'out'",
                 [],
                 |row| row.get(0),
             )
@@ -95,7 +95,7 @@ pub fn add_shopping_once(conn: &Connection) -> rusqlite::Result<bool> {
             [position],
         )?;
         conn.execute(
-            "INSERT INTO categories (name, direction, position) VALUES (?1, 'out', ?2)",
+            "INSERT INTO categories (name, direction, position, rule_key) VALUES (?1, 'out', ?2, ?1)",
             params![SHOPPING, position],
         )?;
     }
@@ -123,7 +123,7 @@ pub fn seed_categories(conn: &Connection) -> rusqlite::Result<usize> {
     }
     for (position, (name, direction)) in DEFAULT_CATEGORIES.iter().enumerate() {
         conn.execute(
-            "INSERT INTO categories (name, direction, position) VALUES (?1, ?2, ?3)",
+            "INSERT INTO categories (name, direction, position, rule_key) VALUES (?1, ?2, ?3, ?1)",
             params![name, direction, i64::try_from(position).unwrap_or(i64::MAX)],
         )?;
     }
