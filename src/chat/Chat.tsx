@@ -2,7 +2,7 @@ import { type FormEvent, type KeyboardEvent, useCallback, useEffect, useRef, use
 import { useModelMissing } from "../intake/useModelMissing";
 import { type ChatMessageRow, type ChatRow, type ChatStep, commands, events } from "../bindings";
 import type { BookingJump } from "../navigation";
-import { BarActions, Button, Dialog, Failure, Icon, Menu, SelectField, Spinner, TextField, cn, columnStyle, useColumn, useViewStep } from "../ui";
+import { BarActions, Button, Dialog, EdgeHill, Failure, Icon, Menu, SelectField, Spinner, TextField, cn, columnStyle, useColumn, useViewStep } from "../ui";
 import { BreakdownCard, BreakdownWindow, SourcesWindow, useBreakdown } from "./Breakdown";
 import { type Mark, chatGroups, groupMarks, panesOf, sentencesWithMarks } from "./panes";
 
@@ -289,7 +289,7 @@ export function Chat({ onOpenDocument, onOpenBooking, onBookings }: { onOpenDocu
             ))
           )}
         </section>
-        <div className={cn("grid min-h-0 min-w-0 gap-4", sideBySide ? (panes.sources && sourcesShown ? (panes.windows > 1 && pinned ? "grid-cols-[minmax(0,1fr)_minmax(360px,520px)_minmax(360px,520px)_minmax(280px,380px)]" : "grid-cols-[minmax(0,1fr)_minmax(380px,560px)_minmax(280px,380px)]") : "grid-cols-[minmax(0,1fr)_minmax(380px,560px)]") : "grid-cols-1")}>
+        <div className={cn("relative grid min-h-0 min-w-0 gap-4", sideBySide ? (panes.sources && sourcesShown ? (panes.windows > 1 && pinned ? "grid-cols-[minmax(0,1fr)_minmax(360px,520px)_minmax(360px,520px)_minmax(280px,380px)]" : "grid-cols-[minmax(0,1fr)_minmax(380px,560px)_minmax(280px,380px)]") : "grid-cols-[minmax(0,1fr)_minmax(380px,560px)]") : "grid-cols-1")}>
           {panes.breakdown === "card" && breakdownOpen ? (
             <div className="flex min-h-0 flex-col gap-2">
               <Button kind="plain" icon="back" className="self-start" onClick={() => setOpen(null)}>
@@ -302,7 +302,20 @@ export function Chat({ onOpenDocument, onOpenBooking, onBookings }: { onOpenDocu
           )}
           {sideBySide && <OpenBreakdown at={open} shape={panes.breakdown} pinned={pinned !== null && pinned.message === open?.message && pinned.index === open?.index} onPin={panes.windows > 1 ? () => setPinned(pinned ? null : open) : undefined} onClose={() => setOpen(null)} onBookings={onBookings} onBooking={onOpenBooking} />}
           {sideBySide && panes.windows > 1 && pinned && (pinned.message !== open?.message || pinned.index !== open?.index) && <OpenBreakdown at={pinned} shape={panes.breakdown} pinned onPin={() => setPinned(null)} onClose={() => setPinned(null)} onBookings={onBookings} onBooking={onOpenBooking} />}
-          {sideBySide && panes.sources && sourcesShown && <SourcesWindow message={openMessage} onOpenDocument={onOpenDocument} onOpenBooking={onOpenBooking} onClose={() => setSourcesShown(false)} />}
+          {sideBySide && panes.sources && sourcesShown && <SourcesWindow message={openMessage} onOpenDocument={onOpenDocument} onOpenBooking={onOpenBooking} />}
+          {/* "Quellen" fold away by a hill on their edge and come back by one on the edge of the window beside them, as
+              every column at the right does (#124). Both stand in the last column of the grid. */}
+          {sideBySide && panes.sources && (
+            <EdgeHill
+              grows={sourcesShown ? "left" : "right"}
+              points={sourcesShown ? "right" : "left"}
+              fill="var(--surface)"
+              label={sourcesShown ? "Quellen ausblenden" : "Quellen einblenden"}
+              title={sourcesShown ? "Quellen ausblenden" : "Quellen einblenden"}
+              onClick={() => setSourcesShown(!sourcesShown)}
+              className={cn("col-start-[-2] col-end-[-1] row-start-1 row-end-2", sourcesShown ? "right-full peer-hover/sources:opacity-100" : "left-full peer-hover/beside:opacity-100")}
+            />
+          )}
         </div>
       </div>
       <Dialog
