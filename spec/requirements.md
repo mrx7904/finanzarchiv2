@@ -579,3 +579,27 @@ Issue: #91
 Steuern shows the year as the forms of the return, each section with its documents and for each the reckoning of what counts, written from the parts the core gives. With more room every section stands open beside the document, the tax profile, the months of payment and the next year. The rules of FA-44 hold: sums and no tax, never presented as settled.
 
 Issue: #92
+
+### FA-93 Kinds of accounts and the statements they expect
+
+Every account has a kind (Girokonto, Tagesgeld oder Sparkonto, Kreditkarte, Geschäftsanteile, Depot, Bargeld, Anderes) and an expected rhythm of statements (as its statements show, monthly, quarterly, yearly or none), which the owner can change. A month or a gap is called missing only where that rhythm expects a statement, so an account of cooperative shares without monthly statements shows none.
+
+Issue: #159
+
+### FA-94 A depot kept by hand
+
+A fund depot is an account by hand. Money from an own account into it is a move, never spending, and can be made a rule for the payee of a savings plan. The owner enters the value of the depot on a day; its balance is the last value plus the moves after it, and it counts in the sum of all accounts. No price or holding is fetched from outside.
+
+Issue: #160
+
+### FA-95 A mail round that is measured and keeps going
+
+How long each step of a mail round and of the intake takes is written to the log as fixed names and numbers, never a value of the archive. One mail the model cannot answer does not stop the round, and a mail is fetched whole only when it can carry an invoice.
+
+Issue: #161, #162
+
+### FA-96 Einstellungen in four steps
+
+Einstellungen follows the drafts the owner chose: with more room its pages show more (the state of folders, mailboxes, the model and the snapshots together, categories and parties as lists with their figures), not the same column larger. Every list of a page is a list of the design system with its empty, loading and error state.
+
+Issue: #164, #165
