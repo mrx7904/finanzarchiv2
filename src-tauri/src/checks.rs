@@ -673,6 +673,45 @@ fn duplicate_of(
     Ok(same)
 }
 
+/// The invoice a document is a part of (#168): the whole of a ride and its tip took this invoice's booking and
+/// one more, so the two invoices name one payment and its money counts once, in its bookings.
+pub fn whole_of(conn: &Connection, document: i64) -> rusqlite::Result<Option<i64>> {
+    conn.query_row(
+        "SELECT document_id FROM links WHERE undone_at IS NULL AND rule = ?1 AND json_extract(inputs, '$.whole_of') = ?2
+         ORDER BY id LIMIT 1",
+        params![crate::links::RULE_PARTS, document],
+        |row| row.get(0),
+    )
+    .optional()
+}
+
+/// What the duplicate check says of a document that is a part of a whole (#168).
+fn part_detail(conn: &Connection, whole: i64) -> rusqlite::Result<String> {
+    let name: String = conn.query_row(
+        "SELECT coalesce(name, original_name) FROM documents WHERE id = ?1",
+        [whole],
+        |row| row.get(0),
+    )?;
+    let gross = cents(&chosen(&values(conn, whole)?), "gross")
+        .map(|gross| format!(" über {gross}"))
+        .unwrap_or_default();
+    Ok(format!(
+        "Kein Doppel, aber Teil der Rechnung „{name}“{gross}. Das Geld zählt einmal."
+    ))
+}
+
+/// The duplicate check of a filed part names its whole as soon as the rules found it (#168), without waiting for
+/// the next time the document is checked.
+pub fn name_part(conn: &Connection, document: i64) -> rusqlite::Result<()> {
+    if let Some(whole) = whole_of(conn, document)? {
+        conn.execute(
+            "UPDATE field_checks SET detail = ?3 WHERE document_id = ?1 AND check_id = ?2 AND passed = 1",
+            params![document, DUPLICATE, part_detail(conn, whole)?],
+        )?;
+    }
+    Ok(())
+}
+
 /// Every check of a document, and whether it is filed.
 pub struct Verdict {
     pub rule: Option<&'static str>,
@@ -861,7 +900,11 @@ pub fn judge(conn: &Connection, document: i64) -> rusqlite::Result<Verdict> {
             outcomes.push(match identity(kind, &chosen) {
                 Some(key) => match duplicate_of(conn, document, kind, &key)? {
                     Some(_) => Outcome::of(DUPLICATE, None, false, "Ein anderes Dokument hat denselben Absender, dieselbe Nummer und denselben Betrag.".into()),
-                    None => Outcome::of(DUPLICATE, None, true, "Kein anderes Dokument gleicht ihm.".into()),
+                    // The invoice of a ride beside the invoice of the ride with its tip is no double, and says so (#168).
+                    None => match whole_of(conn, document)? {
+                        Some(whole) => Outcome::of(DUPLICATE, None, true, part_detail(conn, whole)?),
+                        None => Outcome::of(DUPLICATE, None, true, "Kein anderes Dokument gleicht ihm.".into()),
+                    },
                 },
                 None => Outcome::of(DUPLICATE, None, false, "Ohne Absender, Nummer oder Datum lässt sich ein Doppel nicht ausschließen.".into()),
             });

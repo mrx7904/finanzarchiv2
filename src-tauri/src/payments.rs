@@ -60,6 +60,88 @@ pub(crate) fn names_match(payee: &str, sender: &str) -> bool {
     short == long || (short.chars().count() >= CONTAINED_LEAST && long.contains(short.as_str()))
 }
 
+/// A receipt and an invoice with the same order number whose gross differs a little (#168).
+pub const RULE_SAME_ORDER: &str = "receipt.same-order:1";
+/// The days between a payment from PayPal's balance and the seller's invoice when only the first word of the
+/// names or a number in the text joins them (#168), and between a receipt and an invoice asked about for a number.
+pub const CLOSE_DAYS: i32 = 3;
+/// A number shorter than this is not looked for in the text of a document (#168): a run of digits of that length
+/// stands in any phone number.
+const TEXT_NUMBER_LEAST: usize = 6;
+/// The same order number pairs a receipt and an invoice whose gross differs by at most this many percent, or by
+/// this many cents (#168): a rounding, a fee of a cent.
+const ORDER_PERCENT: i64 = 1;
+const ORDER_CENTS: i64 = 100;
+
+/// A number as it is compared with a text: its letters and digits, lowered.
+fn folded(text: &str) -> String {
+    text.chars()
+        .filter(|c| c.is_alphanumeric())
+        .collect::<String>()
+        .to_lowercase()
+}
+
+/// The text of a document as a number is looked for in it: its letters and digits, lowered, line after line.
+fn folded_text(conn: &Connection, document: i64) -> rusqlite::Result<String> {
+    Ok(folded(
+        &crate::documents::lines_of(conn, document)?.join(" "),
+    ))
+}
+
+/// The first word of a name, when it can tell a seller (#168): no legal form, long enough, no word every payment
+/// company carries.
+fn first_word(name: &str) -> Option<String> {
+    let lowered = crate::naming::without_legal_form(name).to_lowercase();
+    lowered
+        .split(|c: char| !c.is_alphanumeric())
+        .find(|word| !word.is_empty())
+        .filter(|word| {
+            word.chars().count() >= crate::links::parameters::MIN_WORD
+                && !crate::links::parameters::COMMON_WORDS.contains(word)
+        })
+        .map(str::to_owned)
+}
+
+/// Whether a receipt names the payment company of an invoice's seller (#168): both names begin with the same
+/// word, or a number of the one stands in the text of the other (the order or the invoice number of the invoice
+/// in the receipt, the order number of the receipt in the invoice).
+fn same_seller(
+    conn: &Connection,
+    receipt: i64,
+    payee: &str,
+    invoice: i64,
+    sender: &str,
+) -> rusqlite::Result<bool> {
+    if first_word(payee).is_some_and(|word| first_word(sender).as_deref() == Some(word.as_str())) {
+        return Ok(true);
+    }
+    let long = |number: Option<String>| {
+        number
+            .map(|number| folded(&number))
+            .filter(|number| number.len() >= TEXT_NUMBER_LEAST)
+    };
+    let of_invoice: Vec<String> = [
+        long(value(conn, invoice, "order_number")?),
+        long(value(conn, invoice, "invoice_number")?),
+    ]
+    .into_iter()
+    .flatten()
+    .collect();
+    if !of_invoice.is_empty() {
+        let text = folded_text(conn, receipt)?;
+        if of_invoice
+            .iter()
+            .any(|number| text.contains(number.as_str()))
+        {
+            return Ok(true);
+        }
+    }
+    Ok(match long(value(conn, receipt, "order_number")?) {
+        Some(order) => folded_text(conn, invoice)?.contains(order.as_str()),
+        None => false,
+    })
+}
+
 /// Pairs every PayPal mail without its seller's invoice to the one invoice that fits. Returns how
 /// many pairs it made.
 pub fn pair(conn: &Connection, now: Timestamp) -> rusqlite::Result<usize> {
@@ -84,6 +166,9 @@ pub fn pair(conn: &Connection, now: Timestamp) -> rusqlite::Result<usize> {
         };
         let payee = value(conn, receipt, "sender")?.unwrap_or_default();
         let order = value(conn, receipt, "order_number")?;
+        // Paid from PayPal's balance (#168): the mail may name the payment company of the seller.
+        let balance = value(conn, receipt, crate::readers::means::PAID_FROM)?.as_deref()
+            == Some(crate::readers::means::BALANCE);
         // An invoice paired with another payment already is not offered again (#150): two payments of one amount to
         // one seller made one invoice the receipt of both.
         let invoices: Vec<i64> = conn
@@ -104,7 +189,8 @@ pub fn pair(conn: &Connection, now: Timestamp) -> rusqlite::Result<usize> {
             let Some(issued) = day(value(conn, invoice, "invoice_date")?) else {
                 continue;
             };
-            if (issued - paid).get_days().abs() > DAYS as i32 {
+            let apart = (issued - paid).get_days().abs();
+            if apart > DAYS as i32 {
                 continue;
             }
             let sender = value(conn, invoice, "sender")?.unwrap_or_default();
@@ -118,7 +204,12 @@ pub fn pair(conn: &Connection, now: Timestamp) -> rusqlite::Result<usize> {
                 }
                 None => false,
             };
-            if numbered || names_match(&payee, &sender) {
+            if numbered
+                || names_match(&payee, &sender)
+                || (balance
+                    && apart <= CLOSE_DAYS
+                    && same_seller(conn, receipt, &payee, invoice, &sender)?)
+            {
                 fitting.push(invoice);
             }
         }
@@ -169,6 +260,75 @@ pub fn pair_by_number(conn: &Connection, now: Timestamp) -> rusqlite::Result<usi
             params![receipt, invoice, RULE_SAME_NUMBER, now.to_string()],
         )?;
         taken.extend([receipt, invoice]);
+        made += 1;
+    }
+    Ok(made)
+}
+
+/// A receipt and an invoice that name the same order number are one payment also when their gross differs a
+/// little (#168): by at most 1 % or 1 €, within the days of a pair. The receipt's amount is what was paid, so the
+/// invoice waits for the receipt's booking (`links::find`). Exactly one invoice must fit. Returns how many were
+/// paired.
+pub fn pair_by_order(conn: &Connection, now: Timestamp) -> rusqlite::Result<usize> {
+    // Any reading narrows the choice in one query, the values that count decide below.
+    let found: Vec<(i64, i64)> = conn
+        .prepare(
+            "SELECT r.id, i.id FROM documents r JOIN documents i ON i.kind = 'invoice' AND i.id <> r.id
+             JOIN field_values ro ON ro.document_id = r.id AND ro.field = 'order_number'
+             JOIN field_values io ON io.document_id = i.id AND io.field = 'order_number' AND io.value = ro.value
+             WHERE r.kind = 'receipt'
+             AND NOT EXISTS (SELECT 1 FROM receipts_of p WHERE p.receipt_id = r.id)
+             AND NOT EXISTS (SELECT 1 FROM receipts_of p WHERE p.invoice_id = i.id AND p.undone_at IS NULL)
+             GROUP BY r.id, i.id ORDER BY r.id, i.id",
+        )?
+        .query_map([], |row| Ok((row.get(0)?, row.get(1)?)))?
+        .collect::<rusqlite::Result<_>>()?;
+    let mut fitting: std::collections::BTreeMap<i64, Vec<i64>> = std::collections::BTreeMap::new();
+    for (receipt, invoice) in found {
+        let order = value(conn, receipt, "order_number")?;
+        if order
+            .as_deref()
+            .is_none_or(|order| folded(order).len() < crate::links::parameters::MIN_NUMBER)
+            || order != value(conn, invoice, "order_number")?
+        {
+            continue;
+        }
+        let (Some(paid), Some(billed)) = (
+            value(conn, receipt, "gross")?.and_then(|gross| gross.parse::<i64>().ok()),
+            value(conn, invoice, "gross")?.and_then(|gross| gross.parse::<i64>().ok()),
+        ) else {
+            continue;
+        };
+        let allowed = (billed.abs().saturating_mul(ORDER_PERCENT) / 100).max(ORDER_CENTS);
+        if paid.signum() != billed.signum() || (paid - billed).abs() > allowed {
+            continue;
+        }
+        let (Some(paid_on), Some(issued)) = (
+            day(value(conn, receipt, "invoice_date")?),
+            day(value(conn, invoice, "invoice_date")?),
+        ) else {
+            continue;
+        };
+        if (issued - paid_on).get_days().abs() > DAYS as i32 {
+            continue;
+        }
+        fitting.entry(receipt).or_default().push(invoice);
+    }
+    let mut made = 0;
+    let mut taken: Vec<i64> = Vec::new();
+    for (receipt, invoices) in fitting {
+        // Two invoices of one order, its shipments, are no sure pair.
+        let [invoice] = invoices[..] else {
+            continue;
+        };
+        if taken.contains(&invoice) {
+            continue;
+        }
+        conn.execute(
+            "INSERT INTO receipts_of (receipt_id, invoice_id, rule, decided_at) VALUES (?1, ?2, ?3, ?4)",
+            params![receipt, invoice, RULE_SAME_ORDER, now.to_string()],
+        )?;
+        taken.push(invoice);
         made += 1;
     }
     Ok(made)
@@ -264,7 +424,7 @@ fn share_parts(conn: &Connection, now: Timestamp) -> rusqlite::Result<usize> {
     Ok(parts.len())
 }
 
-/// A receipt that may belong to an invoice of another gross (#163): the receipt, the invoice, and
+/// A receipt that may belong to an invoice (#163, #168): the receipt, the invoice, and
 /// the invoice's day and gross for the question.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Asked {
@@ -278,7 +438,8 @@ pub struct Asked {
 /// fit a filed invoice of another gross, the two no further apart than a booking asked about lies
 /// from its document (`links::near`). A fee, a discount or another currency makes them differ, so
 /// the owner says whether they are one payment. Each receipt is asked about one invoice, the
-/// nearest in amount, then in days, and each invoice once. Nothing is stored: the question is
+/// nearest in amount, then in days, and each invoice once. So is a receipt whose order number stands
+/// in the text of an invoice of its gross within 3 days (#168). Nothing is stored: the question is
 /// there as long as its documents say so.
 pub fn pair_questions(conn: &Connection) -> rusqlite::Result<Vec<Asked>> {
     // Any reading narrows the choice in one query, the values that count decide below.
@@ -334,6 +495,52 @@ pub fn pair_questions(conn: &Connection) -> rusqlite::Result<Vec<Asked>> {
             invoice,
             issued.to_string(),
         ));
+    }
+    // A receipt whose order number stands in the text of an invoice of its gross within 3 days (#168), however the
+    // two name the seller: the reader of the invoice did not take the number, so no rule pairs them.
+    let by_text: Vec<(i64, i64)> = conn
+        .prepare(
+            "SELECT DISTINCT r.id, i.id FROM documents r
+             JOIN documents i ON i.kind = 'invoice' AND i.state = 'filed' AND i.id <> r.id
+             JOIN field_values ro ON ro.document_id = r.id AND ro.field = 'order_number'
+             JOIN field_values rg ON rg.document_id = r.id AND rg.field = 'gross'
+             JOIN field_values ig ON ig.document_id = i.id AND ig.field = 'gross' AND ig.value = rg.value
+             JOIN field_values rd ON rd.document_id = r.id AND rd.field = 'invoice_date'
+             JOIN field_values iv ON iv.document_id = i.id AND iv.field = 'invoice_date'
+             WHERE r.kind = 'receipt' AND r.state = 'filed'
+             AND abs(julianday(rd.value) - julianday(iv.value)) <= ?1
+             AND NOT EXISTS (SELECT 1 FROM receipts_of p WHERE p.receipt_id = r.id)
+             AND NOT EXISTS (SELECT 1 FROM receipts_of p WHERE p.invoice_id = i.id AND p.undone_at IS NULL)
+             AND NOT EXISTS (SELECT 1 FROM field_values p WHERE p.document_id = i.id AND p.field = ?2)
+             ORDER BY r.id, i.id",
+        )?
+        .query_map(params![CLOSE_DAYS, VIA], |row| Ok((row.get(0)?, row.get(1)?)))?
+        .collect::<rusqlite::Result<_>>()?;
+    for (receipt, invoice) in by_text {
+        let Some(order) = value(conn, receipt, "order_number")?
+            .map(|order| folded(&order))
+            .filter(|order| order.len() >= TEXT_NUMBER_LEAST)
+        else {
+            continue;
+        };
+        let paid = value(conn, receipt, "gross")?;
+        if paid.is_none() || paid != value(conn, invoice, "gross")? {
+            continue;
+        }
+        let (Some(paid_on), Some(issued)) = (
+            day(value(conn, receipt, "invoice_date")?),
+            day(value(conn, invoice, "invoice_date")?),
+        ) else {
+            continue;
+        };
+        let apart = (issued - paid_on).get_days().abs();
+        if apart > CLOSE_DAYS || !folded_text(conn, invoice)?.contains(order.as_str()) {
+            continue;
+        }
+        fitting
+            .entry(receipt)
+            .or_default()
+            .push((0, apart, invoice, issued.to_string()));
     }
     let mut asked = Vec::new();
     let mut taken: Vec<i64> = Vec::new();
