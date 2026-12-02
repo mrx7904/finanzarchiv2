@@ -297,12 +297,11 @@ fn gross_stands_twice(conn: &Connection, document: i64) -> rusqlite::Result<bool
     let Ok(gross) = value.parse::<i64>().map(Cents::new) else {
         return Ok(false);
     };
-    let lines: Vec<(i64, f64, String)> = conn
-        .prepare("SELECT page, top, text FROM page_lines WHERE document_id = ?1")?
-        .query_map([document], |row| {
-            Ok((row.get(0)?, row.get(1)?, row.get(2)?))
-        })?
-        .collect::<rusqlite::Result<_>>()?;
+    // The text as it is read, mended where its PDF split it (#155).
+    let lines: Vec<(i64, f64, String)> = crate::readers::lines_of(conn, document)?
+        .into_iter()
+        .map(|line| (i64::from(line.page), line.top, line.text))
+        .collect();
     Ok(lines.iter().any(|(on_page, on_top, text)| {
         let own = page == Some(*on_page) && top.is_some_and(|top| (top - on_top).abs() < 0.5);
         !own && crate::readers::invoice::names_gross(text)
@@ -314,10 +313,8 @@ fn gross_stands_twice(conn: &Connection, document: i64) -> rusqlite::Result<bool
 
 /// Whether the text of a document names a tax anywhere (#152).
 fn names_a_tax(conn: &Connection, document: i64) -> rusqlite::Result<bool> {
-    let texts: Vec<String> = conn
-        .prepare("SELECT text FROM page_lines WHERE document_id = ?1")?
-        .query_map([document], |row| row.get(0))?
-        .collect::<rusqlite::Result<_>>()?;
+    // The text as it is read, mended where its PDF split it (#155).
+    let texts = crate::documents::lines_of(conn, document)?;
     Ok(texts.iter().any(|text| {
         let lower = text.to_lowercase();
         lower.contains("steuer")
@@ -345,7 +342,9 @@ fn sum_parts(
     let net = cents(chosen, "net")
         .filter(|_| !made_up("net"))
         .filter(|net| *net != Cents::ZERO || gross == Cents::ZERO)
-        .filter(|net| by_owner || *net != gross || vat.is_none_or(|vat| vat == Cents::ZERO));
+        .filter(|net| by_owner || *net != gross || vat.is_none_or(|vat| vat == Cents::ZERO))
+        // A net equal to the tax is the tax read twice (#155: the model's net, the code's tax).
+        .filter(|net| by_owner || vat.is_none_or(|vat| vat != *net));
     let rate = chosen
         .get("vat_rate")
         .filter(|rate| {
@@ -399,6 +398,45 @@ fn code_proves_gross(values: &BTreeMap<String, Vec<Seen>>) -> bool {
         && amount("net").is_none_or(|net| net.checked_add(vat) == Some(gross))
 }
 
+/// The rate at which a tax is contained in a gross within a cent: the rate printed, else 19 % or
+/// 7 % when none is (#155).
+fn included_rate(gross: Cents, vat: Cents, rate: Option<u32>) -> Option<u32> {
+    let rates = rate.map_or_else(|| vec![19, 7], |rate| vec![rate]);
+    rates.into_iter().find(|rate| {
+        let expected = (i128::from(gross.value()) * i128::from(*rate) + i128::from(100 + rate) / 2)
+            .div_euclid(i128::from(100 + rate));
+        vat != Cents::ZERO && (expected - i128::from(vat.value())).abs() <= 1
+    })
+}
+
+/// Whether the code's own net and tax, each from its line, make the code's gross and the tax fits
+/// the code's rate (#155): three lines that agree prove the gross as a payslip's sum does (#109).
+/// Only for a gross no other reader read differently.
+fn code_sum_adds_up(values: &BTreeMap<String, Vec<Seen>>) -> bool {
+    let code = |field: &str| {
+        values.get(field).and_then(|seen| {
+            seen.iter()
+                .find(|one| one.family == "code" && one.on_a_line)
+        })
+    };
+    let amount = |field: &str| {
+        code(field)
+            .and_then(|seen| seen.value.parse().ok())
+            .map(Cents::new)
+    };
+    let (Some(gross), Some(net), Some(vat), Some(rate)) = (
+        amount("gross"),
+        amount("net"),
+        amount("vat"),
+        code("vat_rate").and_then(|seen| seen.value.parse::<u32>().ok()),
+    ) else {
+        return false;
+    };
+    vat != Cents::ZERO
+        && net != gross
+        && invoice_sum(Some(net), Some(vat), gross, Some(rate)).passed
+}
+
 pub fn invoice_sum(
     net: Option<Cents>,
     vat: Option<Cents>,
@@ -420,20 +458,17 @@ pub fn invoice_sum(
             true,
             "Keine Steuer berechnet, Netto und Brutto sind gleich.".into(),
         ),
-        // The tax with its rate makes the gross, the net was not read (#113).
-        (None, Some(vat))
-            if rate.is_some_and(|rate| {
-                let expected = (i128::from(gross.value()) * i128::from(rate)
-                    + i128::from(100 + rate) / 2)
-                    .div_euclid(i128::from(100 + rate));
-                (expected - i128::from(vat.value())).abs() <= 1
-            }) =>
-        {
-            outcome(
-                true,
-                format!("Die Steuer {vat} ist im Bruttobetrag {gross} enthalten."),
-            )
-        }
+        // The tax with its rate makes the gross, the net was not read (#113). Without a rate
+        // printed, the German rates are tried: "(enthält MwSt. in Höhe von 0,64 €)" (#155).
+        (None, Some(vat)) if included_rate(gross, vat, rate).is_some() => outcome(
+            true,
+            match (rate, included_rate(gross, vat, rate)) {
+                (None, Some(found)) => {
+                    format!("Die Steuer {vat} ist zu {found} % im Bruttobetrag {gross} enthalten.")
+                }
+                _ => format!("Die Steuer {vat} ist im Bruttobetrag {gross} enthalten."),
+            },
+        ),
         (Some(net), Some(vat)) => {
             if net.checked_add(vat) != Some(gross) {
                 return outcome(
@@ -740,6 +775,16 @@ pub fn judge(conn: &Connection, document: i64) -> rusqlite::Result<Verdict> {
                     outcome.passed = true;
                     outcome.detail = format!(
                         "{} Er steht in einer Zeile, die nur ein Bruttobetrag so nennt.",
+                        outcome.detail
+                    );
+                }
+            } else if kind != Kind::Payslip && only_code && code_sum_adds_up(&values) {
+                for outcome in outcomes.iter_mut().filter(|outcome| {
+                    outcome.check == AGREE && !outcome.passed && outcome.field == Some("gross")
+                }) {
+                    outcome.passed = true;
+                    outcome.detail = format!(
+                        "{} Netto und Steuer, die der Code in eigenen Zeilen las, ergeben ihn zum Steuersatz.",
                         outcome.detail
                     );
                 }

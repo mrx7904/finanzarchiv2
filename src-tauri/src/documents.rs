@@ -719,7 +719,10 @@ pub fn lines_of(conn: &Connection, id: i64) -> rusqlite::Result<Vec<String>> {
     let mut statement =
         conn.prepare("SELECT text FROM page_lines WHERE document_id = ?1 ORDER BY page, line")?;
     let lines = statement.query_map([id], |row| row.get(0))?;
-    lines.collect()
+    // A text layer split inside its words is read mended (#155).
+    Ok(crate::readers::mend::mended(
+        lines.collect::<rusqlite::Result<_>>()?,
+    ))
 }
 
 /// Sets the kind of a document and the signals it rests on.

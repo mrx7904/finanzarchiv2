@@ -21,6 +21,11 @@ static WORD_DATE: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(r"(?i)\b(\d{1,2})\s?[./]?\s*(januar|februar|märz|april|mai|juni|juli|august|september|oktober|november|dezember|jan|feb|mär|mrz|apr|jun|jul|aug|sept|sep|okt|nov|dez)\.?\s+(\d{4})\b")
         .unwrap_or_else(|_| unreachable!("a fixed pattern"))
 });
+/// An English date: "March 18 2026", "Mar 18, 2026" (#155).
+static ENGLISH_DATE: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(r"(?i)\b(january|february|march|april|may|june|july|august|september|october|november|december|jan|feb|mar|apr|jun|jul|aug|sept|sep|oct|nov|dec)\.?\s+(\d{1,2}),?\s+(\d{4})\b")
+        .unwrap_or_else(|_| unreachable!("a fixed pattern"))
+});
 static IBAN: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(r"\b[A-Z]{2}\d{2}(?: ?[A-Z0-9]{4}){3,7}(?: ?[A-Z0-9]{1,3})?\b")
         .unwrap_or_else(|_| unreachable!("a fixed pattern"))
@@ -163,7 +168,21 @@ pub fn first_date(line: &str) -> Option<(String, Date)> {
             Date::new(year, i8::try_from(month + 1).ok()?, day).ok()?,
         ))
     });
-    [numeric, word]
+    let english = ENGLISH_DATE.captures(line).and_then(|found| {
+        let month = [
+            "jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec",
+        ]
+        .iter()
+        .position(|start| found[1].to_lowercase().starts_with(start))?;
+        let day: i8 = found[2].parse().ok()?;
+        let year: i16 = found[3].parse().ok()?;
+        Some((
+            found.get(0)?.start(),
+            found[0].to_owned(),
+            Date::new(year, i8::try_from(month + 1).ok()?, day).ok()?,
+        ))
+    });
+    [numeric, word, english]
         .into_iter()
         .flatten()
         .min_by_key(|(at, _, _)| *at)
@@ -474,5 +493,18 @@ mod tests {
         assert_eq!(found.len(), 1);
         assert_eq!(found[0].0, "79,00");
         assert_eq!(found[0].1.value(), 7_900);
+    }
+
+    #[test]
+    fn an_english_date_is_read() {
+        assert_eq!(
+            first_date("Date of issue March 18 2026").map(|(_, day)| day),
+            Some(jiff::civil::date(2026, 3, 18))
+        );
+        assert_eq!(
+            first_date("Date paid Jul 1, 2026").map(|(_, day)| day),
+            Some(jiff::civil::date(2026, 7, 1))
+        );
+        assert_eq!(first_date("May the 4th"), None);
     }
 }

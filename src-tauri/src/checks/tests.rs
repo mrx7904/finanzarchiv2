@@ -720,3 +720,61 @@ fn a_gross_only_code_read_counts_twice_when_a_line_of_the_gross_prints_it_again(
     value(conn, once, "code:12", "gross", "2,00", "200", true);
     assert!(failed(&judge(conn, once).unwrap()).contains(&AGREE));
 }
+
+#[test]
+fn a_tax_included_without_its_rate_adds_up_at_a_german_rate() {
+    use crate::money::Cents;
+    // Invented, in the shape of #155: "(enthält MwSt. in Höhe von 0,64 €)".
+    let included = invoice_sum(None, Some(Cents::new(64)), Cents::new(399), None);
+    assert!(included.passed, "{}", included.detail);
+    assert!(included.detail.contains("19 %"));
+    assert!(
+        invoice_sum(None, Some(Cents::new(26)), Cents::new(399), None).passed,
+        "7 %"
+    );
+    assert!(!invoice_sum(None, Some(Cents::new(100)), Cents::new(399), None).passed);
+}
+
+#[test]
+fn a_net_equal_to_the_tax_is_none() {
+    // Invented, in the shape of #155: the model's net is the code's tax.
+    let dir = tempfile::tempdir().unwrap();
+    let archive = ready(dir.path());
+    let conn = archive.connection();
+    let id = document(conn, 1, Kind::Receipt);
+    lines(
+        conn,
+        id,
+        &["Gesamt: 21,99 €", "(enthält MwSt. in Höhe von 3,51 €)"],
+    );
+    for reader in ["code:14", "model:beispiel"] {
+        value(conn, id, reader, "gross", "21,99", "2199", true);
+    }
+    value(conn, id, "code:14", "vat", "3,51", "351", true);
+    value(conn, id, "model:beispiel", "net", "3,51", "351", true);
+    let verdict = judge(conn, id).unwrap();
+    assert!(!failed(&verdict).contains(&SUM), "{:?}", verdict.outcomes);
+}
+
+#[test]
+fn net_tax_and_rate_the_code_read_on_their_lines_prove_its_gross() {
+    // Invented, in the shape of #155: no model read a gross, the code read all three and the rate.
+    let dir = tempfile::tempdir().unwrap();
+    let archive = ready(dir.path());
+    let conn = archive.connection();
+    let id = document(conn, 1, Kind::Invoice);
+    value(conn, id, "code:14", "gross", "€107.10", "10710", true);
+    value(conn, id, "code:14", "net", "€90.00", "9000", true);
+    value(conn, id, "code:14", "vat", "€17.10", "1710", true);
+    value(conn, id, "code:14", "vat_rate", "19%", "19", true);
+    let verdict = judge(conn, id).unwrap();
+    assert!(!failed(&verdict).contains(&AGREE), "{:?}", verdict.outcomes);
+    let no_net = document(conn, 2, Kind::Invoice);
+    value(conn, no_net, "code:14", "gross", "€107.10", "10710", true);
+    value(conn, no_net, "code:14", "vat", "€17.10", "1710", true);
+    value(conn, no_net, "code:14", "vat_rate", "19%", "19", true);
+    assert!(
+        failed(&judge(conn, no_net).unwrap()).contains(&AGREE),
+        "a tax alone proves no gross"
+    );
+}

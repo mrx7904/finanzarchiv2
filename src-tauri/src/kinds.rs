@@ -121,6 +121,8 @@ const INVOICE: &[&str] = &[
     "zahlbar bis",
     "zahlungsziel",
     "invoice",
+    "invoice number",
+    "amount due",
 ];
 
 const PAYSLIP: &[&str] = &[

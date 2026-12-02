@@ -86,3 +86,9 @@ Found in the bug hunt of the night:
 - **A model that took the code's tax for the gross** no longer holds the document when the code's own tax and rate prove the code's gross (`checks::code_proves_gross`): every other gross equals the code's tax, the tax is contained in the code's gross at the rate to the cent, and with the code's net, net and tax make the gross. Seen on seven subscription mails where the model read 0,80 € as the gross of 4,99 €. Any other reading that differs still holds the document, as an image's 17,90 € beside the code's 11,90 € does.
 - **A net equal to the gross beside a tax** is the gross read as the net, whoever read it but the owner, and is left out of the sum (#113 did this for the model's own tax only).
 - **A gross only code read stands twice** (`checks::gross_stands_twice`) when another line of the text names the gross by a label and prints the same amount: PayPal's sentence "Sie haben eine Zahlung über 2,00 €" and its "Summe 2,00 € EUR".
+
+## A tax without its rate, a net equal to the tax, the code's sum on three lines (#155, 2026-12-02)
+
+- **A tax included without its rate** ("(enthält MwSt. in Höhe von 0,64 €)", no net) adds up when it is contained in the gross at 19 % or at 7 % to the cent (`checks::included_rate`); the detail names the rate found.
+- **A net equal to the tax** is the tax read twice, whoever read it but the owner, and is left out of the sum.
+- **The code's sum on three lines proves its gross** (`checks::code_sum_adds_up`) when no other reader read the gross: net, tax, rate and gross each read by code from a line, net plus tax is the gross and the tax fits the rate. As a payslip's sum proves the code (#109). A tax alone with its rate proves no gross; any reader that reads the gross otherwise still holds the document. On the owner's archive this filed exactly two documents, an invoice and its receipt whose model read no gross.
