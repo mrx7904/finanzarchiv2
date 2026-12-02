@@ -182,7 +182,7 @@ impl LocalModel for Chosen {
     fn work_ends(&self) {
         let left = self
             .at_work
-            .fetch_update(Ordering::SeqCst, Ordering::SeqCst, |count| {
+            .try_update(Ordering::SeqCst, Ordering::SeqCst, |count| {
                 Some(count.saturating_sub(1))
             })
             .map_or(0, |before| before.saturating_sub(1));

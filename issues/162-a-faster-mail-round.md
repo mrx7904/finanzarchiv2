@@ -15,10 +15,10 @@ The causes below were read in the code on 2026-12-02. Which of them costs the mo
 
 ## Done when
 
-- [ ] Tests against the fake IMAP server, failing on the code before: a mail whose model call fails does not stop the round, the later mails are looked at; a mail with only a picture is not fetched whole.
-- [ ] A test of the intake: a job that ran out of time three times stands in Prüfen.
+- [x] Tests against the fake IMAP server, failing on the code before: a mail whose model call fails does not stop the round, the later mails are looked at; a mail with only a picture is not fetched whole.
+- [x] A test of the intake: a job that ran out of time three times stands in Prüfen.
 - [ ] On the owner's machine a round over the same span, measured with the lines of #161: the time per mail before and after, written in `decision-mail.md`.
-- [ ] The check passes.
+- [x] The check passes (2026-12-02, on main with #159, #160, #161, #163 and #164: 756 files, 0 errors; cargo test 504 passed, 5 ignored, plus 3; vitest 303). The six new tests pass.
 
 ## Status on 2026-12-02: built, measurement open
 
