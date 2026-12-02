@@ -483,7 +483,7 @@ fn tax_after(text: &str, label: &str) -> Option<(String, Cents)> {
     let base = amounts(part)
         .into_iter()
         .filter(|(printed, _)| {
-            // The base the tax is reckoned of: "von 20,00 €", "on €18.00" (#155).
+            // The base the tax is reckoned of: "von 20,00 €", "on €11.00" (#155).
             part.find(printed.as_str()).is_none_or(|found| {
                 let before = part[..found].trim_end().to_lowercase();
                 let word = before.rsplit([' ', '(']).next().unwrap_or("");
@@ -1403,22 +1403,22 @@ mod tests {
             "I nvoice",
             "I nvoice  n u mber  ABCD12 -0001",
             "Beisp iel PBC Bill  to",
-            "Date  of  iss u e  M a rch  1 8 2026",
-            "€21 .42  d ue  Ma rch  1 8 2026",
-            "S u btota l  €1 8 .00",
-            "Tota l  excl udi ng  ta x  €1 8 .00",
-            "Ta x  (1 9%  o n  €1 8 .00)  €3 .42",
-            "Tota l  €21 .42",
-            "Amou nt  d ue  €21 .42",
+            "Date  of  iss u e  M a rch  9 2027",
+            "€13 .09  d ue  Ma rch  9 2027",
+            "S u btota l  €1 1 .00",
+            "Tota l  excl udi ng  ta x  €1 1 .00",
+            "Ta x  (1 9%  o n  €1 1 .00)  €2 .09",
+            "Tota l  €13 .09",
+            "Amou nt  d ue  €13 .09",
         ]
         .iter()
         .map(|text| crate::readers::mend::mend(text))
         .collect();
         let texts: Vec<&str> = lines.iter().map(String::as_str).collect();
         let values = InvoiceCode.read(&input(&texts));
-        assert_eq!(cents(&values, "gross"), Some(2_142));
-        assert_eq!(cents(&values, "net"), Some(1_800));
-        assert_eq!(cents(&values, "vat"), Some(342), "never the base after on");
+        assert_eq!(cents(&values, "gross"), Some(1_309));
+        assert_eq!(cents(&values, "net"), Some(1_100));
+        assert_eq!(cents(&values, "vat"), Some(209), "never the base after on");
         assert_eq!(value(&values, "vat_rate"), Some(&Normalized::Percent(19)));
         assert_eq!(
             value(&values, "sender"),
@@ -1426,7 +1426,7 @@ mod tests {
         );
         assert_eq!(
             value(&values, "invoice_date"),
-            Some(&Normalized::Date(date(2026, 3, 18)))
+            Some(&Normalized::Date(date(2027, 3, 9)))
         );
         assert_eq!(
             crate::kinds::classify(texts.iter().copied()).kind,
@@ -1438,16 +1438,16 @@ mod tests {
     fn a_vat_set_twice_over_itself_is_the_tax() {
         // Invented, in the shape of #155: "VAT" with its letters set twice.
         let line =
-            crate::readers::mend::mend("VAVAT AT  -  Ge rm a ny  (1 9%  o n  €9 .00)  €1 .71");
+            crate::readers::mend::mend("VAVAT AT  -  Ge rm a ny  (1 9%  o n  €7 .00)  €1 .33");
         let values = InvoiceCode.read(&input(&[
             "Beispiel PBC",
-            "Total excluding tax €9.00",
+            "Total excluding tax €7.00",
             &line,
-            "Total €10.71",
+            "Total €8.33",
         ]));
-        assert_eq!(cents(&values, "vat"), Some(171));
-        assert_eq!(cents(&values, "net"), Some(900));
-        assert_eq!(cents(&values, "gross"), Some(1_071));
+        assert_eq!(cents(&values, "vat"), Some(133));
+        assert_eq!(cents(&values, "net"), Some(700));
+        assert_eq!(cents(&values, "gross"), Some(833));
     }
 
     #[test]

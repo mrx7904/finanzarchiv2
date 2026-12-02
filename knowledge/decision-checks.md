@@ -89,6 +89,6 @@ Found in the bug hunt of the night:
 
 ## A tax without its rate, a net equal to the tax, the code's sum on three lines (#155, 2026-12-02)
 
-- **A tax included without its rate** ("(enthält MwSt. in Höhe von 0,64 €)", no net) adds up when it is contained in the gross at 19 % or at 7 % to the cent (`checks::included_rate`); the detail names the rate found.
+- **A tax included without its rate** ("(enthält MwSt. in Höhe von 0,96 €)", no net) adds up when it is contained in the gross at 19 % or at 7 % to the cent (`checks::included_rate`); the detail names the rate found.
 - **A net equal to the tax** is the tax read twice, whoever read it but the owner, and is left out of the sum.
 - **The code's sum on three lines proves its gross** (`checks::code_sum_adds_up`) when no other reader read the gross: net, tax, rate and gross each read by code from a line, net plus tax is the gross and the tax fits the rate. As a payslip's sum proves the code (#109). A tax alone with its rate proves no gross; any reader that reads the gross otherwise still holds the document. On the owner's archive this filed exactly two documents, an invoice and its receipt whose model read no gross.

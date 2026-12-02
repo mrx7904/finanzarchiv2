@@ -459,7 +459,7 @@ pub fn invoice_sum(
             "Keine Steuer berechnet, Netto und Brutto sind gleich.".into(),
         ),
         // The tax with its rate makes the gross, the net was not read (#113). Without a rate
-        // printed, the German rates are tried: "(enthält MwSt. in Höhe von 0,64 €)" (#155).
+        // printed, the German rates are tried: "(enthält MwSt. in Höhe von 0,96 €)" (#155).
         (None, Some(vat)) if included_rate(gross, vat, rate).is_some() => outcome(
             true,
             match (rate, included_rate(gross, vat, rate)) {

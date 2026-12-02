@@ -21,7 +21,7 @@ static WORD_DATE: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(r"(?i)\b(\d{1,2})\s?[./]?\s*(januar|februar|märz|april|mai|juni|juli|august|september|oktober|november|dezember|jan|feb|mär|mrz|apr|jun|jul|aug|sept|sep|okt|nov|dez)\.?\s+(\d{4})\b")
         .unwrap_or_else(|_| unreachable!("a fixed pattern"))
 });
-/// An English date: "March 18 2026", "Mar 18, 2026" (#155).
+/// An English date: "March 9 2027", "Mar 9, 2027" (#155).
 static ENGLISH_DATE: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(r"(?i)\b(january|february|march|april|may|june|july|august|september|october|november|december|jan|feb|mar|apr|jun|jul|aug|sept|sep|oct|nov|dec)\.?\s+(\d{1,2}),?\s+(\d{4})\b")
         .unwrap_or_else(|_| unreachable!("a fixed pattern"))
@@ -498,8 +498,8 @@ mod tests {
     #[test]
     fn an_english_date_is_read() {
         assert_eq!(
-            first_date("Date of issue March 18 2026").map(|(_, day)| day),
-            Some(jiff::civil::date(2026, 3, 18))
+            first_date("Date of issue March 9 2027").map(|(_, day)| day),
+            Some(jiff::civil::date(2027, 3, 9))
         );
         assert_eq!(
             first_date("Date paid Jul 1, 2026").map(|(_, day)| day),

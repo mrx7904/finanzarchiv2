@@ -724,15 +724,15 @@ fn a_gross_only_code_read_counts_twice_when_a_line_of_the_gross_prints_it_again(
 #[test]
 fn a_tax_included_without_its_rate_adds_up_at_a_german_rate() {
     use crate::money::Cents;
-    // Invented, in the shape of #155: "(enthält MwSt. in Höhe von 0,64 €)".
-    let included = invoice_sum(None, Some(Cents::new(64)), Cents::new(399), None);
+    // Invented, in the shape of #155: "(enthält MwSt. in Höhe von 0,96 €)".
+    let included = invoice_sum(None, Some(Cents::new(96)), Cents::new(599), None);
     assert!(included.passed, "{}", included.detail);
     assert!(included.detail.contains("19 %"));
     assert!(
-        invoice_sum(None, Some(Cents::new(26)), Cents::new(399), None).passed,
+        invoice_sum(None, Some(Cents::new(39)), Cents::new(599), None).passed,
         "7 %"
     );
-    assert!(!invoice_sum(None, Some(Cents::new(100)), Cents::new(399), None).passed);
+    assert!(!invoice_sum(None, Some(Cents::new(150)), Cents::new(599), None).passed);
 }
 
 #[test]
@@ -745,13 +745,13 @@ fn a_net_equal_to_the_tax_is_none() {
     lines(
         conn,
         id,
-        &["Gesamt: 21,99 €", "(enthält MwSt. in Höhe von 3,51 €)"],
+        &["Gesamt: 14,99 €", "(enthält MwSt. in Höhe von 2,39 €)"],
     );
     for reader in ["code:14", "model:beispiel"] {
-        value(conn, id, reader, "gross", "21,99", "2199", true);
+        value(conn, id, reader, "gross", "14,99", "1499", true);
     }
-    value(conn, id, "code:14", "vat", "3,51", "351", true);
-    value(conn, id, "model:beispiel", "net", "3,51", "351", true);
+    value(conn, id, "code:14", "vat", "2,39", "239", true);
+    value(conn, id, "model:beispiel", "net", "2,39", "239", true);
     let verdict = judge(conn, id).unwrap();
     assert!(!failed(&verdict).contains(&SUM), "{:?}", verdict.outcomes);
 }
@@ -763,15 +763,15 @@ fn net_tax_and_rate_the_code_read_on_their_lines_prove_its_gross() {
     let archive = ready(dir.path());
     let conn = archive.connection();
     let id = document(conn, 1, Kind::Invoice);
-    value(conn, id, "code:14", "gross", "€107.10", "10710", true);
-    value(conn, id, "code:14", "net", "€90.00", "9000", true);
-    value(conn, id, "code:14", "vat", "€17.10", "1710", true);
+    value(conn, id, "code:14", "gross", "€95.20", "9520", true);
+    value(conn, id, "code:14", "net", "€80.00", "8000", true);
+    value(conn, id, "code:14", "vat", "€15.20", "1520", true);
     value(conn, id, "code:14", "vat_rate", "19%", "19", true);
     let verdict = judge(conn, id).unwrap();
     assert!(!failed(&verdict).contains(&AGREE), "{:?}", verdict.outcomes);
     let no_net = document(conn, 2, Kind::Invoice);
-    value(conn, no_net, "code:14", "gross", "€107.10", "10710", true);
-    value(conn, no_net, "code:14", "vat", "€17.10", "1710", true);
+    value(conn, no_net, "code:14", "gross", "€95.20", "9520", true);
+    value(conn, no_net, "code:14", "vat", "€15.20", "1520", true);
     value(conn, no_net, "code:14", "vat_rate", "19%", "19", true);
     assert!(
         failed(&judge(conn, no_net).unwrap()).contains(&AGREE),

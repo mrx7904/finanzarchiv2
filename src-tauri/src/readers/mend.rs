@@ -1,4 +1,4 @@
-//! A text layer a PDF split inside its words (#155): "I nvoice  n u mber  DADP-0001", "€1 8 .00".
+//! A text layer a PDF split inside its words (#155): "I nvoice  n u mber  ABCD-0001", "€1 1 .00".
 //! Such a PDF parts its words by two spaces or more and breaks inside a word with one. The stored
 //! text stays as the PDF gave it; what reads a document reads it mended.
 
@@ -35,7 +35,7 @@ fn joins(before: &str, piece: &str) -> bool {
         || ".,%)-–".contains(first)
         || (lone_before && before.chars().all(char::is_alphabetic))
         || before.ends_with(['(', '€'])
-        // A figure right after the euro goes on with the next group: "€1 07.10" (#155).
+        // A figure right after the euro goes on with the next group: "€9 5.20" (#155).
         || (figures > 0
             && before
                 .strip_prefix('€')
@@ -93,20 +93,20 @@ mod tests {
             "Invoice number ABCD12-0001"
         );
         assert_eq!(
-            mend("€21 .42  d ue  Ma rch  1 8 2026"),
-            "€21.42 due March 18 2026"
+            mend("€13 .09  d ue  Ma rch  1 4 2027"),
+            "€13.09 due March 14 2027"
         );
         assert_eq!(
-            mend("Ta x  (1 9%  o n  €1 8 .00)  €3 .42"),
-            "Tax (19% on €18.00) €3.42"
+            mend("Ta x  (1 9%  o n  €1 1 .00)  €2 .09"),
+            "Tax (19% on €11.00) €2.09"
         );
         assert_eq!(
-            mend("Tota l  excl udi ng  ta x  €1 8 .00"),
-            "Total excluding tax €18.00"
+            mend("Tota l  excl udi ng  ta x  €1 1 .00"),
+            "Total excluding tax €11.00"
         );
         assert_eq!(mend("Beisp iel PBC Bill  to"), "Beispiel PBC Bill to");
         assert_eq!(mend("U nited  States Ge rm a ny"), "United States Germany");
-        assert_eq!(mend("Tota l  €1 07.1 0"), "Total €107.10");
+        assert_eq!(mend("Tota l  €9 5.2 0"), "Total €95.20");
         assert_eq!(
             mend("datum MwSt netto brutto"),
             "datum MwSt netto brutto",
@@ -118,8 +118,8 @@ mod tests {
     fn only_a_text_with_many_lone_small_letters_is_split() {
         let split = [
             "I nvoice  n u mber  1",
-            "Date  d u e  M a rch  1 8",
-            "S u btota l  €1 8 .00",
+            "Date  d u e  M a rch  1 4",
+            "S u btota l  €1 1 .00",
         ];
         let many: Vec<&str> = split.iter().copied().cycle().take(9).collect();
         assert!(is_split(many.iter().copied()));
