@@ -36,10 +36,29 @@ What else was seen:
 
 ## Done when
 
-- [ ] The four drafts are in `docs/entwurf-layout/` and open in a browser at their size.
+- [x] The four drafts are in `docs/entwurf-layout/` and open in a browser at their size.
 - [ ] The owner chose; the decision stands in `decision-views.md` with the date and the owner's words.
 - [ ] FA-96 says what the chosen design owes.
 - [ ] The check passes (links, no personal data).
+
+## What the drafts propose (2026-12-02, the owner chooses first)
+
+The four drafts are one design in four steps, `Einst13` (S), `Einst1440` (M), `Einst4K` (L) and `Einst5K` (XL), each with the pages Überblick, Ordner, Postfächer (empty, with a mailbox, and at S the dialog), Modell, Kategorien and Partner. They open on their own and also through `ansehen.html?f=Einst13.dc.html`. A page is chosen in the list of pages by a click, no script. Measured in the browser at each size: nothing runs out sideways, every column reaches the lower edge, a list that has fewer rows than room is not left with a gap. Nothing is decided in `decision-views.md` and FA-96 is unchanged.
+
+**Grouping of the list of pages** (answers 6): groups parted by a gap without a title, as the sidebar is, and an icon that says its page. Überblick, then Ordner and Postfächer (what comes in), then Modell, Namen, Kategorien and Partner (how it is read and ordered), then Archiv, Hintergrund and Darstellung (the archive and the window), and Über alone at the foot. Eleven entries, one new: Überblick (finding 8), the page Einstellungen opens on. New icons for `src/ui/icons.tsx`, drawn for this app: pulse, chip (Modell), name field (Namen), tag (Kategorien), person (Partner), archive box, power (Hintergrund), contrast (Darstellung), info (Über), and for rows pencil, merge, refresh and copy. At S the entry shows its icon, its name and the red dot of a problem, from M on its value (for example "2 von 3", "bereit", "26"), from L on a second line of state.
+
+**What each step shows** (answers 1):
+
+| Step | Überblick (8) | Ordner (5) | Postfächer (4) | Modell | Kategorien (2) | Partner (3) |
+|---|---|---|---|---|---|---|
+| S | four rows of state with a dot (folders, mailboxes, model, snapshot), the key figures, the snapshots | the folders as a `List` with the chosen one marked, "n ausgelassen" as a chip, open and "…" at the row, Downloads as one row with its switch and three counts, the files left out of the chosen folder below | `EmptyState` with "Gmail hinzufügen …", which opens a dialog of two fields | the values, two switches, the segmented workers, the models as a `List` | the `List` of 26 categories in two groups with bookings and a share bar, the chosen one beside it with its name, kind, months and last bookings | the list with its detail beside it, spellings, category with who chose it |
+| M | four tiles with a course of 30 days, snapshots, what came in over 30 days, archive and what waits | detail of the folder over the width: figures, 12 months, files left out, and the list of what was taken last | the form stands beside the empty state, with a mailbox: the rounds as a table and a chart, the mails by sender | what waits, what was read last, reads per day | a table with kind, sum and a course of 12 months, the detail with the largest partners | a table with category, documents and the sum of the year, the detail with spellings, documents and bookings, the first partner is chosen so no panel stands empty |
+| L | 90 days, reads per day, archive by kind, folders and mailboxes | 36 months, the reasons a file is left out, both lists side by side | the rounds over 96 steps, the senders | two courses over 90 days | the largest partner and who chose the category per row, 36 months | who chose the category and a course per row, 36 months |
+| XL | 180 days in a column of its own | three columns, the course by folder, "Zuletzt übernommen" as a column | three columns | "Zuletzt gelesen" as a column, 180 days | the detail in two columns | the detail in two columns |
+
+**Fewer words** (answers 4 and 5): the three text buttons of a folder row became icons at the row ("Öffnen", the menu "…" with "Verlegen …" or "Entfernen …") and a chip for "Ausgelassene", the sentence under "Downloads beobachten" became three counts, the two sentences of help of the Gmail form became an "i" mark and "nur lesend", the model's two help lines became "i" marks. The empty mailbox keeps the one sentence rule 14 asks for.
+
+**What the core must give that it does not yet** (for #165, to be cut once the owner chose): per category the bookings, the sum of the year and the months. Per party the sum of the year and the months. Per folder the files taken per month and the reasons for those left out. Per mailbox the rounds with what they looked at and took. Per document how long reading took and who read it. The documents taken in per day by source. None of it exists as a command today. A step may leave out what the core cannot give yet.
 
 ## Out of scope
 

@@ -85,9 +85,32 @@ pub fn set_opening(
 pub(crate) const AFTER_OPENING: &str = "(day > ?2 OR statement_id IN (SELECT id FROM statements WHERE account_id = ?1 AND opening_day = ?2)
      OR (day = ?2 AND (SELECT by_hand FROM accounts WHERE id = ?1) = 1))";
 
-/// The balance at the end of a day: the opening plus the bookings after its day up to this one,
-/// those another booking replaced left out. `None` before the opening or without one.
+/// The balance at the end of a day. `None` before the opening or without one. For a depot with a value
+/// the owner entered up to the day (#160) it is the last such value plus the bookings after the value's
+/// day, since what a depot is worth is not what was paid in. For every other account it is what its
+/// bookings count (`counted_on`).
 pub fn balance_on(conn: &Connection, account: i64, day: Date) -> rusqlite::Result<Option<Cents>> {
+    let Some(opening) = opening(conn, account)? else {
+        return Ok(None);
+    };
+    if day < opening.day {
+        return Ok(None);
+    }
+    if let Some((valued, value)) = crate::depot::value_on(conn, account, day)? {
+        let after: i64 = conn.query_row(
+            "SELECT coalesce(sum(amount_cents), 0) FROM bookings WHERE account_id = ?1 AND replaced_by IS NULL AND day > ?2 AND day <= ?3",
+            params![account, valued.to_string(), day.to_string()],
+            |row| row.get(0),
+        )?;
+        return Ok(value.checked_add(Cents::new(after)));
+    }
+    counted_on(conn, account, day)
+}
+
+/// What the bookings of an account count at the end of a day: the opening plus the bookings after its
+/// day up to this one, those another booking replaced left out. `None` before the opening or without
+/// one. For a depot this is what was paid in.
+pub fn counted_on(conn: &Connection, account: i64, day: Date) -> rusqlite::Result<Option<Cents>> {
     let Some(opening) = opening(conn, account)? else {
         return Ok(None);
     };
