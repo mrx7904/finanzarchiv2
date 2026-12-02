@@ -31,7 +31,7 @@ One more was dated 20 years too early by a misread year, so it stands as "not ex
 ## Done when
 
 - [x] Tests with invented documents and bookings for 1 to 7, each failing on the code before.
-- [ ] On a copy of the owner's archive: the open invoices before and after, counts only, in `decision-payments.md`.
+- [x] On a copy of the owner's archive: the open invoices before and after, counts only, in `decision-payments.md`.
 - [x] The check passes (2026-12-02: 767 files, 0 errors; cargo test 530 passed, 5 ignored, plus 3; vitest 305). The new tests pass; most call what the code before lacked (`readers::means`, `paid_outside`).
 
 ## Out of scope

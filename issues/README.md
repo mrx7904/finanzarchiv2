@@ -291,9 +291,9 @@ Order of work: #85 after #76 on the Mac, so the payslips are read at all, and be
 | [#164](164-settings-drafted-in-four-steps.md) | Einstellungen drafted in four steps, chosen by the owner | FA-96, FA-50, FA-84 | #49, #84, #114 | done |
 | [#165](165-settings-in-four-steps.md) | Einstellungen in four steps | FA-96, FA-50, FA-49, FA-84 | #164 | built, the owner looks |
 | [#166](166-paid-by-someone-else.md) | An invoice someone else paid | FA-97, FA-29, FA-21, FA-37 | #24, #63, #163 | built, the owner looks |
-| [#167](167-what-the-open-invoices-showed.md) | What the open invoices showed | FA-29, FA-36, FA-22 | #105, #156, #163 | built, measurement open |
-| [#168](168-the-last-open-invoices.md) | The last open invoices that were paid | FA-29, FA-36 | #163, #167 | built, measurement open |
-| [#169](169-dates-of-documents.md) | A document's date is plausible or asked | FA-16, FA-22 | #152, #155, #163 | built, measurement open |
+| [#167](167-what-the-open-invoices-showed.md) | What the open invoices showed | FA-29, FA-36, FA-22 | #105, #156, #163 | done |
+| [#168](168-the-last-open-invoices.md) | The last open invoices that were paid | FA-29, FA-36 | #163, #167 | done |
+| [#169](169-dates-of-documents.md) | A document's date is plausible or asked | FA-16, FA-22 | #152, #155, #163 | done |
 
 **Status:** Cut on 2026-12-02 at the owner's word, after the archive was emptied to be read anew: four things the owner noticed, each traced to its code. Order of work: #159, then #160; #161 before #162 and #163; #164 before #165. The three lines are independent of each other.
 
