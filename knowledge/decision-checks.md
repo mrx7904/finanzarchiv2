@@ -72,3 +72,11 @@ Found in the bug hunt of the night:
 - A payslip is linked on its payout, else its Netto, while a correction held its link against the Netto only: correcting the Netto undid a right link, correcting the payout checked nothing. Both fields now hold the link against the payout, else the Netto, and "Gehalt" takes the payout or the Netto per payslip before it sums them, so two employers in one month, one printing no payout, give no false difference.
 - A released link of the owner never came back, as the answered question kept the rules away from the document. A released link now takes the document's question with it and the rules look at once; after "Rückgängig" of the correction they look again too, they do not restore by themselves what the owner released.
 - An answer in "Zahlung zuordnen" links only a document that is still free to a booking that still counts, and a corrected sender gives the document its party anew.
+
+## What goes into the sum (#152, 2026-12-02)
+
+`checks::sum_parts` gives `invoice_sum` its net, tax and rate:
+
+- A net or a tax only the model read, on a document whose text names no tax ("steuer" anywhere, or the words MwSt, USt, VAT, Tax), is one it made up and is left out. Seen on PayPal mails that paid part from the bank and part from the balance: the model took the first part for the tax.
+- A net of zero beside a gross that is not zero is a "Zwischensumme 0,00 €" and no net.
+- Beside a net, a rate counts only from the reader of the tax (or from the owner). The rate of one row of a till's table of rates (the model's "19 %") judged the tax of the whole receipt (the code's total row) and failed it. Without a net the rate of any reader still proves a tax included in the gross (#113).

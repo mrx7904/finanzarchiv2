@@ -86,7 +86,7 @@ Issue: #09
 
 ### FA-14 The kind of a document by code
 
-Code decides from the printed signals of the text whether a document is an invoice, a payslip, a receipt (Zahlungsbeleg), a bank statement or something else, and says "unknown" when the signals of two kinds are equally strong. The kind is stored with the signals it rests on.
+Code decides from the printed signals of the text whether a document is an invoice, a payslip, a receipt (Zahlungsbeleg), a bank statement or something else, and says "unknown" when the signals of two kinds are equally strong. The kind is stored with the signals it rests on. Terms of business that name themselves in their title are a paper of the contract, whatever words of an invoice their text uses.
 
 Issue: #10
 
@@ -98,7 +98,7 @@ Issue: #11
 
 ### FA-16 Invoices read by code
 
-Code reads the invoice number, the invoice date, the net, the rate and amount of VAT, the gross, the due date, the IBAN and the sender of an invoice from its labelled lines, as printed, and turns amounts and dates into `Cents` and dates in code.
+Code reads the invoice number, the invoice date, the net, the rate and amount of VAT, the gross, the due date, the IBAN and the sender of an invoice from its labelled lines, as printed, and turns amounts and dates into `Cents` and dates in code. A till receipt gives net, tax and gross from the total row of its table of taxes. An amount in English print counts on a document when the euro stands beside it.
 
 Issue: #11
 
@@ -116,7 +116,7 @@ Issue: #13
 
 ### FA-19 The local model reads what code cannot
 
-The local model on Ollama reads the fields code left empty, with a JSON schema for its answer, copying amounts and dates as printed and naming the line each value stands on. It is never asked how sure it is. Without a running Ollama a document waits for it and does not fail. Which model reads is chosen by measurement on the generated and the owner's corpus.
+The local model on Ollama reads the fields code left empty, with a JSON schema for its answer, copying amounts and dates as printed and naming the line each value stands on. It is never asked how sure it is. A tax or a net only the model gives, on a document that names no tax, is not counted. Without a running Ollama a document waits for it and does not fail. Which model reads is chosen by measurement on the generated and the owner's corpus.
 
 Issue: #14
 
@@ -134,7 +134,7 @@ Issue: #16
 
 ### FA-22 The review as questions
 
-What waits is shown in "Prüfen", grouped by reason, mostly as questions to answer with yes or no, with the page beside the values. A correction is stored as a value of the owner and the document goes on through the checks.
+What waits is shown in "Prüfen", grouped by reason, mostly as questions to answer with yes or no, with the page beside the values. A correction is stored as a value of the owner and the document goes on through the checks. A mail kept as its text is shown as its text.
 
 Issue: #17
 
@@ -216,7 +216,7 @@ Issue: #29, #30
 
 ### FA-35 Invoices from mail
 
-A mail that is an invoice, a receipt or a payslip is found and its PDF attachment, or the mail itself as a PDF without anything it would load from outside, goes through the intake. Every mail is looked at once.
+A mail that is an invoice, a receipt or a payslip is found and its PDF attachment, or the mail itself as a PDF without anything it would load from outside, goes through the intake. Every mail is looked at once. A round that runs out of time goes on where it stopped.
 
 Issue: #31
 

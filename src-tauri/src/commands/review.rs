@@ -49,6 +49,8 @@ pub struct ReviewQuestion {
     pub page: u32,
     /// The pages of the document (#57).
     pub pages: u32,
+    /// A mail kept as its text: its text is shown in place of a page (#152).
+    pub mail: bool,
 }
 
 /// What the owner answered.
@@ -152,6 +154,7 @@ pub fn review_questions(
                     text: question.text,
                     page: question.page,
                     pages: question.pages,
+                    mail: question.mail,
                 })
             })
             .collect()

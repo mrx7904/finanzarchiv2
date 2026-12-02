@@ -139,6 +139,8 @@ pub struct Question {
     pub page: u32,
     /// The pages of the document, so every page can be reached (#57).
     pub pages: u32,
+    /// A mail kept as its text has no page to show, its text is shown (#152).
+    pub mail: bool,
 }
 
 fn reader_label(reader: &str) -> String {
@@ -209,6 +211,14 @@ fn page_size(conn: &Connection, document: i64, page: u32) -> rusqlite::Result<Op
 }
 
 /// The pages of a document, at least one.
+fn is_mail(conn: &Connection, document: i64) -> rusqlite::Result<bool> {
+    conn.query_row(
+        "SELECT file_type = 'mail' FROM documents WHERE id = ?1",
+        [document],
+        |row| row.get(0),
+    )
+}
+
 fn page_count(conn: &Connection, document: i64) -> rusqlite::Result<u32> {
     let pages: Option<i64> = conn.query_row(
         "SELECT coalesce(pages, (SELECT max(number) FROM pages WHERE document_id = ?1)) FROM documents WHERE id = ?1",
@@ -328,6 +338,7 @@ fn question(conn: &Connection, document: i64, key: &str) -> rusqlite::Result<Que
         readings,
         page,
         pages,
+        mail: is_mail(conn, document)?,
     })
 }
 
@@ -376,6 +387,7 @@ fn link_question(conn: &Connection, document: i64) -> rusqlite::Result<Option<Qu
         readings,
         page: 1,
         pages: page_count(conn, document)?,
+        mail: is_mail(conn, document)?,
     }))
 }
 

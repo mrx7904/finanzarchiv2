@@ -74,6 +74,7 @@ pub struct Book {
     pub noted: Vec<Looked>,
     pub orders: Vec<(String, Vec<crate::orders::Order>)>,
     pub orders_known: Vec<String>,
+    pub reached: Vec<u32>,
 }
 
 impl Ledger for Book {
@@ -98,6 +99,10 @@ impl Ledger for Book {
 
     fn note_orders(&mut self, hash: &str, orders: &[crate::orders::Order]) {
         self.orders.push((hash.to_owned(), orders.to_vec()));
+    }
+
+    fn reached(&mut self, place: &Place) {
+        self.reached.push(place.last_uid);
     }
 }
 
@@ -484,4 +489,34 @@ async fn paypal_is_read_by_code_once_and_amazon_tells_its_orders() {
     assert_eq!(known.orders[0].1[0].number, "302-1234567-7654321");
     assert_eq!(known.orders[0].1[0].day.as_deref(), Some("2026-11-24"));
     assert_eq!(counts.orders, 1);
+}
+
+#[tokio::test]
+async fn a_round_keeps_where_it_is_after_each_batch() {
+    // A round cut off by its time goes on from the last batch it finished (#152).
+    let mails: Vec<Vec<u8>> = (1..=120)
+        .map(|n| {
+            mail(
+                &format!("n{n}"),
+                "Neuigkeiten der Woche",
+                "text/plain",
+                "Hallo",
+            )
+        })
+        .collect();
+    let (at, _) = fake_server(mails).await;
+    let mut book = Book::default();
+    let (place, counts) = read(
+        TcpStream::connect(at).await.unwrap(),
+        "test@example.com",
+        "app-passwort",
+        &Place::default(),
+        since(),
+        None,
+        &mut book,
+    )
+    .await
+    .unwrap();
+    assert_eq!((counts.looked, place.last_uid), (120, 120));
+    assert_eq!(book.reached, [50, 100, 120]);
 }

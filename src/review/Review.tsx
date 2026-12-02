@@ -4,6 +4,7 @@ import { isKey } from "../keys";
 import { newest } from "../answers";
 import { type ReviewAnswer, type ReviewGroup, type ReviewQuestion, commands } from "../bindings";
 import { PageImage } from "../documents/PageImage";
+import { MailText } from "../documents/MailText";
 import { PageView } from "../documents/PageView";
 import { KINDS, kindLabel } from "../documents/describe";
 import { BarActions, Button, Dialog, EmptyState, Failure, List, ListRow, TextField, columnStyle, useColumn } from "../ui";
@@ -203,15 +204,19 @@ export function Review({ at, onAt, onAnswered, focusing = false, onFocus }: Revi
       </BarActions>
       <section className="grid min-h-0 w-full flex-1 grid-cols-[minmax(0,1fr)_minmax(320px,440px)] gap-4 px-6 pt-4 pb-6">
         <div className="flex min-h-0 flex-col rounded-panel bg-surface p-3 shadow-panel">
-          <PageView
-            key={`${question.document}-${question.key}`}
-            document={question.document}
-            name={question.name}
-            pages={Math.max(question.pages, question.page, 1)}
-            page={markedPage}
-            startZoom={100}
-            overlay={(page) => (marked?.mark && page === markedPage ? <span aria-hidden data-mark className="absolute rounded-[2px] bg-accent/20 shadow-[0_0_0_2px_var(--accent)]" style={markStyle(marked.mark)} /> : null)}
-          />
+          {question.mail ? (
+            <MailText key={question.document} document={question.document} className="max-h-none min-h-0 flex-1" />
+          ) : (
+            <PageView
+              key={`${question.document}-${question.key}`}
+              document={question.document}
+              name={question.name}
+              pages={Math.max(question.pages, question.page, 1)}
+              page={markedPage}
+              startZoom={100}
+              overlay={(page) => (marked?.mark && page === markedPage ? <span aria-hidden data-mark className="absolute rounded-[2px] bg-accent/20 shadow-[0_0_0_2px_var(--accent)]" style={markStyle(marked.mark)} /> : null)}
+            />
+          )}
         </div>
         <div className="flex min-h-0 flex-col gap-4 overflow-y-auto rounded-panel bg-surface p-5 shadow-panel">
           <span className="truncate text-small text-fg-muted">{question.name}</span>
@@ -332,7 +337,11 @@ export function Review({ at, onAt, onAnswered, focusing = false, onFocus }: Revi
           </List>
         </div>
         <div className="flex min-h-0 items-center justify-center overflow-hidden rounded-panel bg-surface p-4 shadow-panel">
-          {chosen ? <PageImage key={chosen.document} document={chosen.document} page={chosen.page} label={`Seite ${chosen.page} von ${chosen.name}`} fit /> : null}
+          {chosen?.mail ? (
+            <MailText key={chosen.document} document={chosen.document} className="max-h-full w-full" />
+          ) : chosen ? (
+            <PageImage key={chosen.document} document={chosen.document} page={chosen.page} label={`Seite ${chosen.page} von ${chosen.name}`} fit />
+          ) : null}
         </div>
       </section>
     );

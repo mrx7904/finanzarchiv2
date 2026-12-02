@@ -323,6 +323,13 @@ pub fn take(answer: &str, fields: &[Field], lines: &[Line]) -> Result<Read, Mode
             )));
             continue;
         };
+        // A small model copies the number the question set before the line ("173: …", #152).
+        let printed = printed
+            .strip_prefix(&format!("{number}:"))
+            .map_or(printed, str::trim_start);
+        if printed.is_empty() {
+            continue;
+        }
         if !fold(&line.text).contains(&fold(printed)) {
             read.findings.push(finding(format!(
                 "„{printed}“ steht nicht in Zeile {number}, das Modell hat es nicht abgeschrieben."
@@ -492,6 +499,33 @@ pub(crate) mod tests {
                 top: 711.0 - 20.0 * index as f64,
             })
             .collect()
+    }
+
+    #[test]
+    fn a_value_copied_with_the_number_of_its_line_is_taken_without_it() {
+        // A small model copied "4: " from the numbered question (#152).
+        let lines = lines(&[
+            "Beispiel GmbH",
+            "Rechnung",
+            "Datum 3. März 2026",
+            "Zu zahlen: 19,99 EUR",
+        ]);
+        let answer = json!({
+            "gross": { "printed": "4: Zu zahlen: 19,99", "line": 4 },
+            "sender": { "printed": "1:Beispiel GmbH", "line": 1 },
+            "invoice_number": { "printed": "2:", "line": 2 },
+        })
+        .to_string();
+        let read = take(&answer, INVOICE, &lines).unwrap();
+        let gross = read
+            .values
+            .iter()
+            .find(|value| value.field == "gross")
+            .unwrap();
+        assert_eq!(gross.value, Normalized::Cents(Cents::new(1_999)));
+        assert_eq!(gross.printed, "19,99");
+        assert!(read.values.iter().any(|value| value.field == "sender"));
+        assert!(read.findings.is_empty(), "{:?}", read.findings);
     }
 
     #[test]

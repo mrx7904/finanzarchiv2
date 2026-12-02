@@ -137,3 +137,15 @@ The small model of a computer with 8 GB copies values loosely: an amount with a 
 ## The kind the owner chose stays (#145, 2026-12-02)
 
 Found in the bug hunt of the night: a scan re-read after an update asked the image model without its kind and stored the kind the model saw over the owner's, and the hints of mail re-kinded a waiting mail document whose kind the owner had set to "Sonstiges". Now `documents::set_kind` changes a kind with the owner's signal only for another answer of the owner, the image model is told the owner's kind, and `apply_hints` leaves such documents alone.
+
+## What came by mail, read as printed (#152, 2026-12-02)
+
+Found in the owner's running app after the first round through a mailbox: of 140 documents from mail, 51 waited. The first 13 were traced to their lines of code. The readers' version is 11, so every document is read again at the next start.
+
+- **The gross of a split label.** When the strongest gross label stands on several lines, the amount that is another of them plus the tax read is the gross ("Gesamtsumme 40,00 €" over "(Netto):" and later "Gesamtsumme: 47,60 €"). Without such a pair the first still wins. Without any label, a price alone on its line above "Einschließlich Mehrwertsteuer …" (at most two lines up) is the gross, as a subscription's mail prints label and amount on lines of their own.
+- **A weak gross label** ("gesamt", "summe", "total", "betrag") never counts on a line that names the net or the tax by any of their labels, "Umsatzsteuer (Gesamt) 3,80 €" is the tax.
+- **The tax of its line** is the last amount after its label, cut at the label of the net or a strong gross, without a base after "von". "MwSt. 8,00 € (19%), Nettobetrag 42,10 €" gives 8,00, "Umsatzsteuer 19 % von 1.234,56 = 234,57" still 234,57. A line whose lowering changes its length (letters outside ASCII) keeps the last amount.
+- **A till's table of taxes** ("Steuer % Netto Steuer Brutto", a row per rate, a total row "Gesamtbetrag 37,00 3,10 40,10"): the total row gives net, tax and gross by the last three columns of the head, only when they add up. It gives no rate, there is one per row.
+- **Amounts in English print** count in `parse::amounts` when the euro stands beside them: "€2.75", "EUR 1,234.50", "2.75 €". Exactly two figures after the point and the euro make it no German thousands, a figure or point touching it ("12.05.2026") makes it none. A bare "2.75" stays unread, and `Cents::parse_de` still refuses it where the owner types. "Amount paid" is a label of the gross.
+- **Terms of business** that name themselves in the first three lines ("Allgemeine Geschäftsbedingungen", "Widerrufsbelehrung") are a `contract` paper before any count: their text speaks of "Rechnungsbetrag" and "Umsatzsteuer". Reading again classifies an invoice anew only when it turns out to be terms.
+- **The model's line number.** A small model copies "173: " from the numbered question into its value. A value that starts with the number of the line it names is taken without it.

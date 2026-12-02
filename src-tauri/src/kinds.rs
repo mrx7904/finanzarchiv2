@@ -232,17 +232,33 @@ fn found(text: &str, signals: &[&'static str]) -> Vec<&'static str> {
         .collect()
 }
 
+/// The titles of terms of business (#152). Their text speaks of "Rechnungsbetrag" and
+/// "Umsatzsteuer" and is no invoice; sent beside an invoice they are a paper of the contract.
+pub const TERMS: &[&str] = &["allgemeine geschäftsbedingungen", "widerrufsbelehrung"];
+
 /// The kind of a document from the lines of its pages.
 pub fn classify<'a>(lines: impl IntoIterator<Item = &'a str>) -> Classified {
-    let text = lines
-        .into_iter()
-        .map(str::to_lowercase)
-        .collect::<Vec<_>>()
-        .join("\n");
+    let lines: Vec<String> = lines.into_iter().map(str::to_lowercase).collect();
+    let text = lines.join("\n");
     if text.trim().is_empty() {
         return Classified {
             kind: Kind::Unknown,
             signals: Vec::new(),
+        };
+    }
+    // Terms name themselves in their title, the first lines of the first page.
+    let title = lines
+        .iter()
+        .filter(|line| !line.trim().is_empty())
+        .take(3)
+        .cloned()
+        .collect::<Vec<_>>()
+        .join("\n");
+    let terms = found(&title, TERMS);
+    if !terms.is_empty() {
+        return Classified {
+            kind: Kind::Contract,
+            signals: terms,
         };
     }
     // A certificate of the year or a notice of the social insurance carries the words of a payslip
@@ -315,6 +331,29 @@ mod tests {
 
     fn kind(lines: &[&str]) -> Kind {
         classify(lines.iter().copied()).kind
+    }
+
+    #[test]
+    fn terms_of_business_are_a_paper_of_the_contract_and_no_invoice() {
+        // Invented, in the shape of terms sent beside an invoice (#152).
+        let terms = classify([
+            "Allgemeine Geschäftsbedingungen und Widerrufsbelehrung",
+            "1. Diese AGB gelten zwischen dem Beispiel Hof und dem Kunden.",
+            "Alle Preise einschließlich der gesetzlichen Umsatzsteuer.",
+            "3. Der Rechnungsbetrag wird mit Zugang der Rechnung fällig.",
+        ]);
+        assert_eq!(terms.kind, Kind::Contract);
+        assert_eq!(
+            kind(&[
+                "Beispiel Hof GmbH",
+                "Rechnung",
+                "Rechnungsnummer R-1",
+                "Umsatzsteuer 19 % 1,90",
+                "Es gelten unsere Allgemeinen Geschäftsbedingungen und die Widerrufsbelehrung.",
+            ]),
+            Kind::Invoice,
+            "an invoice that names its terms below stays an invoice"
+        );
     }
 
     #[test]

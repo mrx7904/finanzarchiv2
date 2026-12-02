@@ -19,7 +19,7 @@ use rusqlite::{Connection, params};
 use crate::money::Cents;
 
 /// Raised when a reader reads differently, so older documents are read again at the next start.
-pub const READERS_VERSION: i64 = 10;
+pub const READERS_VERSION: i64 = 11;
 
 /// A line of a page with its place, as the stage `text` stored it.
 #[derive(Debug, Clone, PartialEq)]
@@ -454,10 +454,20 @@ pub fn read_outdated(conn: &Connection, now: Timestamp) -> rusqlite::Result<usiz
         let mut kind = Kind::from_code(kind);
         // A payslip the signals did not know and a certificate taken for a payslip find their kind
         // (#85), unless the owner chose it.
-        if matches!(kind, Kind::Other | Kind::Unknown | Kind::Payslip) && signals != "[\"owner\"]" {
+        // So do terms of business taken for an invoice (#152).
+        if matches!(
+            kind,
+            Kind::Other | Kind::Unknown | Kind::Payslip | Kind::Invoice
+        ) && signals != "[\"owner\"]"
+        {
             let lines = crate::documents::lines_of(&tx, *id)?;
             let found = crate::kinds::classify(lines.iter().map(String::as_str));
+            let terms = found
+                .signals
+                .iter()
+                .any(|signal| crate::kinds::TERMS.contains(signal));
             if found.kind != kind
+                && (kind != Kind::Invoice || terms)
                 && (found.kind.paper()
                     || matches!(found.kind, Kind::Payslip | Kind::Receipt | Kind::Other))
             {

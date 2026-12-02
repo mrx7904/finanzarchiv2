@@ -566,3 +566,89 @@ fn a_tax_with_its_rate_and_no_tax_beside_a_table_of_rates_add_up() {
         .passed
     );
 }
+
+/// The lines of one page of a document, as the stage `text` stored them.
+fn lines(conn: &Connection, document: i64, texts: &[&str]) {
+    conn.execute(
+        "INSERT INTO pages (document_id, number, width, height) VALUES (?1, 1, 595.0, 842.0)",
+        [document],
+    )
+    .unwrap();
+    for (at, text) in texts.iter().enumerate() {
+        conn.execute(
+            "INSERT INTO page_lines (document_id, page, line, text, left, bottom, right, top) VALUES (?1, 1, ?2, ?3, 0, 0, 1, 1)",
+            params![document, i64::try_from(at).unwrap() + 1, text],
+        )
+        .unwrap();
+    }
+}
+
+#[test]
+fn a_tax_and_a_net_of_zero_the_model_made_up_are_no_part_of_the_sum() {
+    // Invented, in the shape of a PayPal mail of 2026-12-02 (#152): paid part from the bank, part
+    // from the balance, the model took the first part for the tax and "Zwischensumme 0,00" for the net.
+    let dir = tempfile::tempdir().unwrap();
+    let archive = ready(dir.path());
+    let conn = archive.connection();
+    let id = document(conn, 1, Kind::Receipt);
+    lines(
+        conn,
+        id,
+        &[
+            "Sie haben 50,00 € EUR an Beispiel Hof gezahlt",
+            "Zwischensumme 0,00 € EUR",
+            "Gesamtbetrag 50,00 € EUR",
+            "40,00 € EUR",
+            "10,00 € EUR",
+        ],
+    );
+    for reader in ["code:11", "model:beispiel"] {
+        value(conn, id, reader, "gross", "50,00", "5000", true);
+    }
+    value(conn, id, "model:beispiel", "vat", "40,00", "4000", true);
+    value(conn, id, "model:beispiel", "net", "0,00", "0", true);
+    let verdict = judge(conn, id).unwrap();
+    assert!(!failed(&verdict).contains(&SUM), "{:?}", verdict.outcomes);
+
+    // A document that names a tax keeps the model's tax in its sum.
+    let taxed = document(conn, 2, Kind::Receipt);
+    lines(
+        conn,
+        taxed,
+        &["Gesamtbetrag 50,00 €", "enthaltene MwSt. 40,00 €"],
+    );
+    for reader in ["code:11", "model:beispiel"] {
+        value(conn, taxed, reader, "gross", "50,00", "5000", true);
+    }
+    value(conn, taxed, "model:beispiel", "vat", "40,00", "4000", true);
+    assert!(failed(&judge(conn, taxed).unwrap()).contains(&SUM));
+}
+
+#[test]
+fn the_rate_of_another_reader_never_judges_a_tax_beside_its_net() {
+    // A till's table of rates (#152): code read the total row, the model the rate of one row.
+    let dir = tempfile::tempdir().unwrap();
+    let archive = ready(dir.path());
+    let conn = archive.connection();
+    let id = document(conn, 1, Kind::Receipt);
+    lines(
+        conn,
+        id,
+        &[
+            "Steuer % Netto Steuer Brutto",
+            "Gesamtbetrag 37,00 3,10 40,10",
+        ],
+    );
+    for reader in ["code:11", "model:beispiel"] {
+        value(conn, id, reader, "gross", "40,10", "4010", true);
+    }
+    value(conn, id, "code:11", "net", "37,00", "3700", true);
+    value(conn, id, "code:11", "vat", "3,10", "310", true);
+    value(conn, id, "model:beispiel", "vat_rate", "19,0%", "19", true);
+    let verdict = judge(conn, id).unwrap();
+    assert!(!failed(&verdict).contains(&SUM), "{:?}", verdict.outcomes);
+
+    // The code's own rate still judges its tax.
+    value(conn, id, "code:11", "vat_rate", "19 %", "19", true);
+    assert!(failed(&judge(conn, id).unwrap()).contains(&SUM));
+}

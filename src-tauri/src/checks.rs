@@ -281,6 +281,50 @@ fn gross_by_strong_label(conn: &Connection, document: i64) -> rusqlite::Result<b
     }))
 }
 
+/// Whether the text of a document names a tax anywhere (#152).
+fn names_a_tax(conn: &Connection, document: i64) -> rusqlite::Result<bool> {
+    let texts: Vec<String> = conn
+        .prepare("SELECT text FROM page_lines WHERE document_id = ?1")?
+        .query_map([document], |row| row.get(0))?
+        .collect::<rusqlite::Result<_>>()?;
+    Ok(texts.iter().any(|text| {
+        let lower = text.to_lowercase();
+        lower.contains("steuer")
+            || ["mwst", "ust", "vat", "tax"]
+                .iter()
+                .any(|word| crate::readers::parse::has_label(&lower, word))
+    }))
+}
+
+/// The net, the tax and the rate the sum of an invoice is reckoned with (#152). A net or a tax only
+/// the model read, on a document that names no tax, is one it made up: a PayPal mail that paid part
+/// from the bank and part from the balance. A net of zero beside a gross is a "Zwischensumme 0,00 €".
+/// Beside a net, a rate counts only from the reader of the tax, so the rate of one row of a till's
+/// table of rates never judges the tax of the whole.
+fn sum_parts(
+    chosen: &BTreeMap<String, Seen>,
+    gross: Cents,
+    names_a_tax: bool,
+) -> (Option<Cents>, Option<Cents>, Option<u32>) {
+    let made_up =
+        |field: &str| !names_a_tax && chosen.get(field).is_some_and(|seen| seen.family == "model");
+    let net = cents(chosen, "net")
+        .filter(|_| !made_up("net"))
+        .filter(|net| *net != Cents::ZERO || gross == Cents::ZERO);
+    let vat = cents(chosen, "vat").filter(|_| !made_up("vat"));
+    let rate = chosen
+        .get("vat_rate")
+        .filter(|rate| {
+            net.is_none()
+                || rate.family == "owner"
+                || chosen
+                    .get("vat")
+                    .is_some_and(|vat| vat.family == rate.family)
+        })
+        .and_then(|seen| seen.value.parse().ok());
+    (net, vat, rate)
+}
+
 pub fn invoice_sum(
     net: Option<Cents>,
     vat: Option<Cents>,
@@ -659,15 +703,9 @@ pub fn judge(conn: &Connection, document: i64) -> rusqlite::Result<Verdict> {
                 }
                 _ => {
                     if let Some(gross) = cents(&chosen, "gross") {
-                        let rate = chosen
-                            .get("vat_rate")
-                            .and_then(|seen| seen.value.parse().ok());
-                        outcomes.push(invoice_sum(
-                            cents(&chosen, "net"),
-                            cents(&chosen, "vat"),
-                            gross,
-                            rate,
-                        ));
+                        let (net, vat, rate) =
+                            sum_parts(&chosen, gross, names_a_tax(conn, document)?);
+                        outcomes.push(invoice_sum(net, vat, gross, rate));
                     }
                 }
             }
