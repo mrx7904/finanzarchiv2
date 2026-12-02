@@ -139,8 +139,9 @@ fn count(texts: &[String], spelling: &str, folded: &str) -> u32 {
 /// "Umbenennen …": the name the window shows. A spelling read later joins the party by its alias and keeps the name.
 pub fn rename(conn: &Connection, party: i64, name: &str) -> Result<(), RenameError> {
     let name = clean_name(name).map_err(|_| RenameError::Empty)?;
+    // The owner's name stays, also when it folds like a spelling (#148).
     conn.execute(
-        "UPDATE parties SET name = ?2 WHERE id = ?1",
+        "UPDATE parties SET name = ?2, name_by_owner = 1 WHERE id = ?1",
         params![party, name],
     )?;
     Ok(())

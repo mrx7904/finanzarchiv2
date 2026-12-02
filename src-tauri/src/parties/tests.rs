@@ -675,3 +675,86 @@ fn a_marked_spelling_counts_and_splits_its_own_bookings() {
     );
     assert!(of_spelling("Rewe", "REWE", "rewe"));
 }
+
+#[test]
+fn merges_keep_what_the_owner_decided() {
+    let dir = tempfile::tempdir().unwrap();
+    let ready = ready(dir.path());
+    let conn = ready.connection();
+    let ids = bookings(
+        conn,
+        &[
+            ("Autohaus Meyer Beispielstadt", "1"),
+            ("Autohaus Schulz Beispielstadt", "2"),
+            ("Beispielhof", "3"),
+            ("Beispielhof Nord", "4"),
+            ("Beispielhof Nord Süd", "5"),
+            ("Beispielgarten", "6"),
+            ("Beispielgarten Mitte", "7"),
+        ],
+    );
+    assign(conn, testing::t0()).unwrap();
+    let parties: Vec<i64> = ids.iter().map(|id| party(conn, *id).unwrap()).collect();
+    // The owner took back the merge of "Beispielhof" and "Beispielhof Nord Süd"; "Beispielhof Nord" is alike both.
+    let merged = merge(conn, parties[4], parties[2], testing::t0()).unwrap();
+    assert!(undo(conn, merged, testing::t0()).unwrap());
+    // The owner chose no category for "Beispielgarten"; the model gave the other one a category.
+    conn.execute(
+        "UPDATE parties SET category_id = NULL, category_by = 'owner' WHERE id = ?1",
+        [parties[5]],
+    )
+    .unwrap();
+    conn.execute(
+        "UPDATE parties SET category_id = 2, category_by = 'model' WHERE id = ?1",
+        [parties[6]],
+    )
+    .unwrap();
+    near::merge_alike(conn, testing::t0()).unwrap();
+    assert_ne!(party(conn, ids[0]), party(conn, ids[1]), "two shops (#148)");
+    assert_ne!(
+        party(conn, ids[2]),
+        party(conn, ids[4]),
+        "a third alike both does not join what the owner kept apart"
+    );
+    assert_ne!(
+        party(conn, ids[5]),
+        party(conn, ids[6]),
+        "the owner's none is a choice"
+    );
+    assert_eq!(
+        crate::naming::without_legal_form("Beispiel GmbH + Co KG"),
+        "Beispiel"
+    );
+}
+
+#[test]
+fn a_merge_carries_needs_no_document_and_ist_keine() {
+    let dir = tempfile::tempdir().unwrap();
+    let ready = ready(dir.path());
+    let conn = ready.connection();
+    let ids = bookings(
+        conn,
+        &[("Beispiel Verein", "1"), ("Beispielverein eV", "2")],
+    );
+    assign(conn, testing::t0()).unwrap();
+    let (from, into) = (party(conn, ids[1]).unwrap(), party(conn, ids[0]).unwrap());
+    conn.execute(
+        "UPDATE parties SET needs_no_document = 1 WHERE id = ?1",
+        [from],
+    )
+    .unwrap();
+    conn.execute(
+        "INSERT INTO recurring_none (party_id, incoming, rhythm, since, decided_at) VALUES (?1, 0, 'monthly', '2026-01-01', 'x')",
+        [from],
+    )
+    .unwrap();
+    merge(conn, from, into, testing::t0()).unwrap();
+    let (needs, none): (i64, i64) = conn
+        .query_row(
+            "SELECT (SELECT needs_no_document FROM parties WHERE id = ?1), (SELECT count(*) FROM recurring_none WHERE party_id = ?1)",
+            [into],
+            |row| Ok((row.get(0)?, row.get(1)?)),
+        )
+        .unwrap();
+    assert_eq!((needs, none), (1, 1), "#148");
+}

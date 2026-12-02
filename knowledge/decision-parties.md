@@ -100,3 +100,16 @@ Found in the bug hunt of the night:
 Found in the bug hunt of the night:
 - "Keine" for one booking wrote no category, which follows the party, so the party's category still showed and counted while the window said it was taken. A booking now holds "no category" apart from "follow the party" (`bookings.no_category`, migration 35); every query of the effective category reads `iif(b.no_category, NULL, coalesce(b.category_id, p.category_id))`. A category chosen for the booking, or "Für alle von …", ends it; a twin that takes over the booking's place takes it too.
 - A spelling `refold` marked ("key#id") matched no text by its key, so splitting it off moved no booking and Partner showed it with 0 bookings. Such a spelling now counts and takes the bookings and documents of that very spelling (`parties::of_spelling`). Not done: giving the split spelling its own key, as the key belongs to the spelling kept; its later bookings go by that key to the party it was split from.
+
+## Merging parties respects what the owner decided (#148, 2026-12-02)
+
+Found in the bug hunt of the night:
+- `merge_alike` joined pairs one by one, so a third party alike two others brought together what the owner had kept apart, and two rules or a payment service and a shop could meet through a third. A pair now joins two groups only when every two of their members may stand together.
+- The owner's "no category" was no choice to it: the model's category of an alike party was set on it. It now counts as a choice, so the two stay apart, and a group's category is never set on a party whose category the owner chose.
+- "Autohaus Meyer Beispielstadt" and "Autohaus Schulz Beispielstadt" counted as one person's names; the words between the first and the last must now be found in the longer name too.
+- The owner's "Umbenennen …" was named back at the next start when the new name folded like a spelling; a name the owner gave is marked (`parties.name_by_owner`, migration 36) and kept.
+- A merge lost "Braucht keinen Beleg" and "ist keine" of the party it absorbed; both go with it. `refold` merged two parties with different categories of the owner; they stay two.
+- At start the payees of PayPal bookings followed their documents before the documents followed their senders; `follow_senders` runs first now.
+- "GmbH & Co. KG" written as "& Co KG", "+ Co. KG" or "u. Co. KG" folds as one.
+
+Not done: the automatic merges listed at a party with "Rückgängig", and an undo that also moves back bookings the intake gave the party since.

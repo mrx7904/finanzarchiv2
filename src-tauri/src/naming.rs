@@ -149,8 +149,15 @@ const LEGAL_FORMS: &[&str] = &[
 ];
 
 /// The sender without its legal form at the end: "Beispiel Stadtwerke GmbH" gives "Beispiel Stadtwerke".
+/// "GmbH & Co. KG" as it is written otherwise: "GmbH & Co KG", "GmbH & Co.KG", "GmbH + Co. KG", "GmbH u. Co. KG" (#148).
+static CO_KG: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| {
+    regex::Regex::new(r"(?i)\bgmbh\s*(?:&|\+|u\.|und)\s*co\.?\s*kg\b")
+        .unwrap_or_else(|_| unreachable!("a fixed pattern"))
+});
+
 pub fn without_legal_form(sender: &str) -> String {
-    let mut name = sender.trim().trim_end_matches(',').trim().to_owned();
+    let written = CO_KG.replace_all(sender, "GmbH & Co. KG");
+    let mut name = written.trim().trim_end_matches(',').trim().to_owned();
     loop {
         let lower = name.to_lowercase();
         let Some(form) = LEGAL_FORMS.iter().find(|form| {
