@@ -42,6 +42,15 @@ export function Chat({ onOpenDocument, onOpenBooking, onBookings }: { onOpenDocu
   const [open, setOpen] = useState<{ message: number; index: number } | null>(null);
   const [pinned, setPinned] = useState<{ message: number; index: number } | null>(null);
   const [sourcesShown, setSourcesShown] = useState(true);
+  /** The chat the pending question was asked in, so it stands only there (#134). */
+  const [askingIn, setAskingIn] = useState<number | null>(null);
+  const chosenNow = useRef(chosen);
+  useEffect(() => {
+    chosenNow.current = chosen;
+    // What stood beside the talk belongs to the chat chosen before (#134).
+    setOpen(null);
+    setPinned(null);
+  }, [chosen]);
   const modelMissing = useModelMissing();
   const end = useRef<HTMLDivElement>(null);
   const [width, divider] = useColumn({ key: "chat.list", initial: 280, least: 220, most: 440, side: "left", label: "Breite der Chats" });
@@ -111,18 +120,25 @@ export function Chat({ onOpenDocument, onOpenBooking, onBookings }: { onOpenDocu
 
   const askText = async (text: string) => {
     if (!text || asking) return;
+    const askedIn = chosen;
     setAsking(text);
+    setAskingIn(askedIn);
     setLiveSteps([]);
     setQuestion("");
     setError(null);
-    const result = await commands.askChat(chosen, text, range ? Number(range) : null);
+    const result = await commands.askChat(askedIn, text, range ? Number(range) : null);
     setAsking(null);
+    // The owner chose another chat meanwhile (#134): the answer stays in its own chat, nothing of it stands here.
+    if (chosenNow.current !== askedIn) {
+      void loadChats();
+      return;
+    }
     if (result.status !== "ok") {
       setError(result.error.message);
       setQuestion(text);
       return;
     }
-    if (chosen !== result.data.chat) setChosen(result.data.chat);
+    if (askedIn !== result.data.chat) setChosen(result.data.chat);
     else {
       const listed = await commands.chatMessages(result.data.chat);
       if (listed.status === "ok") setMessages(listed.data);
@@ -152,7 +168,7 @@ export function Chat({ onOpenDocument, onOpenBooking, onBookings }: { onOpenDocu
       <div className="min-h-0 flex-1 overflow-y-auto">
         {/* The one column of the app that stands in the middle: a talk is read like a letter (decision-views.md). */}
         <div className="mx-auto flex w-full max-w-[780px] flex-col gap-6 px-6 py-6">
-          {messages.length === 0 && !asking && (
+          {messages.length === 0 && !(asking && askingIn === chosen) && (
             <div className="flex flex-col gap-3">
               <p className="text-[22px] leading-snug font-semibold">Was möchtest du über dein Archiv wissen?</p>
               {starters.map((starter) => (
@@ -182,7 +198,7 @@ export function Chat({ onOpenDocument, onOpenBooking, onBookings }: { onOpenDocu
               />
             ),
           )}
-          {asking && (
+          {asking && askingIn === chosen && (
             <>
               <Question text={asking} />
               {liveSteps.length > 0 && (
@@ -295,13 +311,13 @@ export function Chat({ onOpenDocument, onOpenBooking, onBookings }: { onOpenDocu
               <Button kind="plain" icon="back" className="self-start" onClick={() => setOpen(null)}>
                 Zurück zum Chat
               </Button>
-              <OpenBreakdown at={open} shape="card" onClose={() => setOpen(null)} onBookings={onBookings} onBooking={onOpenBooking} />
+              <OpenBreakdown key={`${open?.message}-${open?.index}`} at={open} shape="card" onClose={() => setOpen(null)} onBookings={onBookings} onBooking={onOpenBooking} />
             </div>
           ) : (
             talk
           )}
-          {sideBySide && <OpenBreakdown at={open} shape={panes.breakdown} pinned={pinned !== null && pinned.message === open?.message && pinned.index === open?.index} onPin={panes.windows > 1 ? () => setPinned(pinned ? null : open) : undefined} onClose={() => setOpen(null)} onBookings={onBookings} onBooking={onOpenBooking} />}
-          {sideBySide && panes.windows > 1 && pinned && (pinned.message !== open?.message || pinned.index !== open?.index) && <OpenBreakdown at={pinned} shape={panes.breakdown} pinned onPin={() => setPinned(null)} onClose={() => setPinned(null)} onBookings={onBookings} onBooking={onOpenBooking} />}
+          {sideBySide && <OpenBreakdown key={`${open?.message}-${open?.index}`} at={open} shape={panes.breakdown} pinned={pinned !== null && pinned.message === open?.message && pinned.index === open?.index} onPin={panes.windows > 1 ? () => setPinned(pinned ? null : open) : undefined} onClose={() => setOpen(null)} onBookings={onBookings} onBooking={onOpenBooking} />}
+          {sideBySide && panes.windows > 1 && pinned && (pinned.message !== open?.message || pinned.index !== open?.index) && <OpenBreakdown key={`${pinned.message}-${pinned.index}`} at={pinned} shape={panes.breakdown} pinned onPin={() => setPinned(null)} onClose={() => setPinned(null)} onBookings={onBookings} onBooking={onOpenBooking} />}
           {sideBySide && panes.sources && sourcesShown && <SourcesWindow message={openMessage} onOpenDocument={onOpenDocument} onOpenBooking={onOpenBooking} />}
           {/* "Quellen" fold away by a hill on their edge and come back by one on the edge of the window beside them, as
               every column at the right does (#124). Both stand in the last column of the grid. */}

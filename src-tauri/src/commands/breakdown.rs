@@ -99,15 +99,17 @@ fn booked(conn: &Connection, column: &str, id: i64, from: &str, to: &str) -> i64
 /// The "Aufstellung" of what a lookup asked, or none when the lookup names nothing the archive holds.
 pub fn of(conn: &Connection, asked: &Asked) -> Result<Option<Breakdown>, CommandError> {
     let wanted = words(Some(&asked.query));
-    let (from, to) = match asked.month.filter(|month| (1..=12).contains(month)) {
-        Some(month) => (
-            format!("{}-{month:02}-01", asked.year),
-            format!("{}-{month:02}-31", asked.year),
+    // A search in every year reaches from the first day the archive could hold to the last.
+    let (from, to) = match (
+        asked.year,
+        asked.month.filter(|month| (1..=12).contains(month)),
+    ) {
+        (Some(year), Some(month)) => (
+            format!("{year}-{month:02}-01"),
+            format!("{year}-{month:02}-31"),
         ),
-        None => (
-            format!("{}-01-01", asked.year),
-            format!("{}-12-31", asked.year),
-        ),
+        (Some(year), None) => (format!("{year}-01-01"), format!("{year}-12-31")),
+        (None, _) => ("0001-01-01".to_owned(), "9999-12-31".to_owned()),
     };
     let base = BookingFilter {
         account: None,
@@ -183,13 +185,25 @@ pub fn of(conn: &Connection, asked: &Asked) -> Result<Option<Breakdown>, Command
                 name,
             )
         }
-        "buchungen" if !asked.query.trim().is_empty() => (
-            BookingFilter {
-                text: Some(asked.query.trim().to_owned()),
-                ..base
-            },
-            format!("„{}“", asked.query.trim()),
-        ),
+        // Exactly the bookings the answer found (#134): the whole query as one text found others.
+        "buchungen" if !asked.query.trim().is_empty() => {
+            let hits = crate::chat::booking_hits(conn, Some(&asked.query), asked.year, asked.month)
+                .map_err(database)?;
+            if hits.is_empty() {
+                return Ok(None);
+            }
+            (
+                BookingFilter {
+                    bookings: Some(
+                        hits.iter()
+                            .filter_map(|hit| u32::try_from(hit.id).ok())
+                            .collect(),
+                    ),
+                    ..base
+                },
+                format!("„{}“", asked.query.trim()),
+            )
+        }
         _ => return Ok(None),
     };
     let last_month = to.get(0..7).map(str::to_owned);
@@ -289,7 +303,10 @@ pub fn of(conn: &Connection, asked: &Asked) -> Result<Option<Breakdown>, Command
         )
     });
     Ok(Some(Breakdown {
-        title: format!("{title} {}", asked.year),
+        title: match asked.year {
+            Some(year) => format!("{title} {year}"),
+            None => title,
+        },
         period: if first == last {
             month_name(&first)
         } else {

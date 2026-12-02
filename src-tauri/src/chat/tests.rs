@@ -438,3 +438,26 @@ fn a_chat_is_found_by_its_words_pinned_renamed_and_held_to_a_year() {
         ("Was kostete die Miete?", Some(2026))
     );
 }
+
+#[test]
+fn every_way_of_writing_an_amount_is_checked() {
+    let amounts: BTreeSet<String> = ["1.234,56€".to_owned(), "1.200,00€".to_owned()].into();
+    // Each of these names an amount no lookup returned (#134).
+    for answer in [
+        "Es waren rund 1.300 €.",
+        "Es waren 1.234,57 EUR.",
+        "Es waren € 99,00.",
+        "Es waren 12,50 im Monat.",
+        "Es waren 45 Euro.",
+    ] {
+        assert_eq!(unchecked(answer, &amounts).len(), 1, "{answer}");
+    }
+    // These were returned, however they are written; a year or a count is no amount.
+    for answer in [
+        "Es waren 1.234,56 € in 2026.",
+        "Es waren rund 1.200 €, in 3 Buchungen.",
+        "Es waren € 1.234,56.",
+    ] {
+        assert!(unchecked(answer, &amounts).is_empty(), "{answer}");
+    }
+}
