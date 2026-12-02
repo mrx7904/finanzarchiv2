@@ -10,7 +10,7 @@ use std::time::Duration;
 use jiff::Timestamp;
 use rusqlite::{Connection, OptionalExtension, params};
 
-use super::round::{self, Counts, Looked, Place};
+use super::round::{self, Looked, Place};
 use super::secrets::Secrets;
 use super::{MailError, MailboxError};
 use crate::archive::Opened;
@@ -190,6 +190,27 @@ impl round::Ledger for ArchiveLedger<'_> {
             .reader
             .with(|conn, _| crate::orders::note(conn, hash, orders, Timestamp::now()));
     }
+
+    fn reached(&mut self, place: &Place) {
+        let mailbox = self.mailbox;
+        let _ = self.reader.with(|conn, _| keep_place(conn, mailbox, place));
+    }
+}
+
+fn keep_place(conn: &Connection, mailbox: i64, place: &Place) -> rusqlite::Result<usize> {
+    conn.execute(
+        "UPDATE mailboxes SET folder = ?2, uid_validity = ?3, last_uid = ?4 WHERE id = ?1",
+        params![mailbox, place.folder, place.uid_validity, place.last_uid],
+    )
+}
+
+/// How a mailbox's turn in a round ended.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Read {
+    /// Every new mail was looked at.
+    Through,
+    /// The round's time ran out after some mails; the next round goes on where this one stopped (#152).
+    Cut,
 }
 
 /// What the mailboxes gave so far: mails looked at and taken.
@@ -258,11 +279,12 @@ impl Reader {
         {
             for mailbox in mailboxes {
                 let outcome = runtime.block_on(self.read_one(mailbox.id, &mailbox.address));
+                let through = matches!(outcome, Ok(Read::Through));
                 let problem = outcome.err().map(|error| error.to_string());
                 let _ = self.with(|conn, _| {
                     conn.execute(
-                        "UPDATE mailboxes SET problem = ?2, checked_at = ?3, read_at = CASE WHEN ?2 IS NULL THEN ?3 ELSE read_at END WHERE id = ?1",
-                        params![mailbox.id, problem, Timestamp::now().to_string()],
+                        "UPDATE mailboxes SET problem = ?2, checked_at = ?3, read_at = CASE WHEN ?4 THEN ?3 ELSE read_at END WHERE id = ?1",
+                        params![mailbox.id, problem, Timestamp::now().to_string(), through],
                     )
                 });
             }
@@ -270,7 +292,7 @@ impl Reader {
         true
     }
 
-    async fn read_one(&self, id: i64, address: &str) -> Result<Counts, MailboxError> {
+    async fn read_one(&self, id: i64, address: &str) -> Result<Read, MailboxError> {
         let password = self
             .secrets
             .get(address)
@@ -292,7 +314,7 @@ impl Reader {
             .await
             .map_err(|_| MailError::Timeout)??;
         // A half-open connection would block the read for good, and every later round with it (#142).
-        let (left, counts) = tokio::time::timeout(
+        let Ok(read) = tokio::time::timeout(
             ROUND_LIMIT,
             round::read(
                 stream,
@@ -305,14 +327,19 @@ impl Reader {
             ),
         )
         .await
-        .map_err(|_| MailError::Timeout)??;
-        let _ = self.with(|conn, _| {
-            conn.execute(
-                "UPDATE mailboxes SET folder = ?2, uid_validity = ?3, last_uid = ?4 WHERE id = ?1",
-                params![id, left.folder, left.uid_validity, left.last_uid],
-            )
-        });
-        Ok(counts)
+        else {
+            // A first round through a year of mail takes longer than the limit (#152): when it got on,
+            // it is no problem, the next round goes on from the batch it reached.
+            let reached = self.with(|conn, _| place_of(conn, id)).unwrap_or_default();
+            return if reached != place {
+                Ok(Read::Cut)
+            } else {
+                Err(MailError::Timeout.into())
+            };
+        };
+        let (left, _) = read?;
+        let _ = self.with(|conn, _| keep_place(conn, id, &left));
+        Ok(Read::Through)
     }
 
     /// A round at start, after a minute, and every 15 minutes after.

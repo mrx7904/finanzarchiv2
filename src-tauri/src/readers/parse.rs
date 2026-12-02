@@ -55,13 +55,56 @@ const MONTHS: [&str; 12] = [
 /// amount, so "Krankenversicherung 300,00 7,30 %" gives 300,00 (lesson of 1.0: a rate read as
 /// the deduction).
 pub fn amounts(line: &str) -> Vec<(String, Cents)> {
-    AMOUNT
+    let mut found: Vec<(usize, String, Cents)> = AMOUNT
         .find_iter(line)
         .filter(|found| !line[found.end()..].trim_start().starts_with('%'))
         .filter_map(|found| {
             Cents::parse_de(found.as_str())
                 .ok()
-                .map(|cents| (found.as_str().to_owned(), cents))
+                .map(|cents| (found.start(), found.as_str().to_owned(), cents))
+        })
+        .collect();
+    found.extend(english_amounts(line));
+    found.sort_by_key(|(at, _, _)| *at);
+    found
+        .into_iter()
+        .map(|(_, printed, cents)| (printed, cents))
+        .collect()
+}
+
+/// An amount in English print with the euro beside it (#152): "€2.75", "EUR 1,234.50", "2.75 €".
+/// Exactly two figures after the point and the euro make it no German thousands; a bare "2.75"
+/// stays unread.
+static ENGLISH: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(r"(?i)(?:€|\beur)\s?(\d{1,3}(?:,\d{3})+|\d+)\.(\d{2})|(\d{1,3}(?:,\d{3})+|\d+)\.(\d{2})\s?(?:€|eur\b)")
+        .unwrap_or_else(|_| unreachable!("a fixed pattern"))
+});
+
+fn english_amounts(line: &str) -> Vec<(usize, String, Cents)> {
+    ENGLISH
+        .captures_iter(line)
+        .filter_map(|found| {
+            let whole = found.get(0)?;
+            let (number, cents) = match (found.get(1), found.get(2)) {
+                (Some(number), Some(cents)) => (number, cents),
+                _ => (found.get(3)?, found.get(4)?),
+            };
+            // No figure or point may go on before or after: "1.234.56" and "12.05.2026" are no amounts.
+            let touching = |c: char| c.is_ascii_digit() || c == '.' || c == ',';
+            if line[..number.start()]
+                .chars()
+                .next_back()
+                .is_some_and(touching)
+                || line[cents.end()..].chars().next().is_some_and(touching)
+            {
+                return None;
+            }
+            let value = Cents::parse_decimal(&format!(
+                "{}.{}",
+                number.as_str().replace(',', ""),
+                cents.as_str()
+            ))?;
+            Some((whole.start(), whole.as_str().trim().to_owned(), value))
         })
         .collect()
 }
@@ -210,8 +253,13 @@ pub fn percent(line: &str) -> Option<(String, u32)> {
 /// Whether a lowered line holds the label at the start of a word, so "datum" is not found in
 /// "geburtsdatum".
 pub fn has_label(lower: &str, label: &str) -> bool {
-    lower.match_indices(label).any(|(at, _)| {
-        lower[..at]
+    label_at(lower, label).is_some()
+}
+
+/// Where a lowered line holds the label at the start of a word, the first time.
+pub fn label_at(lower: &str, label: &str) -> Option<usize> {
+    lower.match_indices(label).map(|(at, _)| at).find(|at| {
+        lower[..*at]
             .chars()
             .next_back()
             .is_none_or(|before| !before.is_alphanumeric())
@@ -389,6 +437,32 @@ mod tests {
         assert_eq!(
             first_date("Rechnung vom 1.3.26").map(|(_, day)| day),
             Some(jiff::civil::date(2026, 3, 1))
+        );
+    }
+
+    #[test]
+    fn an_amount_in_english_print_needs_the_euro_beside_it() {
+        let printed = |line: &str| {
+            amounts(line)
+                .into_iter()
+                .map(|(printed, cents)| (printed, cents.value()))
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(printed("Amount paid €2.75"), [("€2.75".to_owned(), 275)]);
+        assert_eq!(
+            printed("Total EUR 1,234.50"),
+            [("EUR 1,234.50".to_owned(), 123_450)]
+        );
+        assert_eq!(printed("Total 2.75 €"), [("2.75 €".to_owned(), 275)]);
+        assert!(
+            printed("Version 2.75").is_empty(),
+            "a bare point is no amount"
+        );
+        assert!(printed("€ 12.05.2026").is_empty(), "a date is no amount");
+        assert_eq!(
+            printed("Summe € 1.234,56 und 2.75 €"),
+            [("1.234,56".to_owned(), 123_456), ("2.75 €".to_owned(), 275)],
+            "German print stays as it was, both in their order"
         );
     }
 }

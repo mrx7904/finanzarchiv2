@@ -265,6 +265,14 @@ Order of work: #85 after #76 on the Mac, so the payslips are read at all, and be
 
 **Status:** Cut on 2026-12-02 from the findings of six agents that read the code area by area at the owner's word. Each issue groups the findings of one place; the most harmful first.
 
+## What the first round through the mail showed
+
+| # | Title | Requirements | Depends on | Status |
+|---|---|---|---|---|
+| [#152](152-mail-documents-read-right.md) | What comes by mail is read right | FA-14, FA-16, FA-19, FA-21, FA-22, FA-35 | #31, #142 | done |
+
+**Status:** Cut on 2026-12-02 from the owner's running app at the owner's word ("prüfe bitte mal die Probleme, die dabei auftreten"): each cause of a document from mail that waited was traced to its line of code.
+
 ## Later stages
 
 Stage 6 of `spec/concept.md` is cut into issues when its turn comes.

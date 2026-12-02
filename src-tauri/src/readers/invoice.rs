@@ -1,7 +1,10 @@
 //! The code reader of invoices (FA-16): values from their labelled lines, as printed.
 
-use super::parse::{after_label, amounts, first_date, has_label, iban, last_amount, percent};
+use super::parse::{
+    after_label, amounts, first_date, has_label, iban, label_at, last_amount, percent,
+};
 use super::{Input, Line, Normalized, Reader, Value};
+use crate::money::Cents;
 
 /// Labels of each field, the stronger first. Lower case, compared with the lowered line.
 const NUMBER: &[&str] = &[
@@ -46,6 +49,7 @@ const GROSS: &[&str] = &[
     "offener betrag",
     "zu zahlen",
     "amount due",
+    "amount paid",
     "brutto",
     "gesamt",
     "summe",
@@ -54,6 +58,17 @@ const GROSS: &[&str] = &[
 ];
 /// Weak labels of the gross that also stand on the line of the net or the tax.
 const WEAK_GROSS: &[&str] = &["gesamt", "summe", "total", "betrag"];
+/// The words on a line that bar a weak label of the gross: the line names the net or the tax
+/// ("Umsatzsteuer (Gesamt) 3,80 €" is the tax, #152).
+const NOT_GROSS: &[&str] = &[
+    "netto",
+    "nettobetrag",
+    "mwst",
+    "ust",
+    "steuer",
+    "umsatzsteuer",
+    "mehrwertsteuer",
+];
 
 /// The text of a line whose letters a PDF spread apart ("B ruttobetrag Gesamt 759,96 EUR"), joined
 /// to find a label in it (#113); `None` for a line set normally.
@@ -67,28 +82,98 @@ fn spread(text: &str) -> Option<String> {
 
 pub struct InvoiceCode;
 
+/// The amounts of every line the strongest label found names, top to bottom.
+fn amounts_on(lines: &[Line], labels: &[&str], field: &'static str) -> Vec<Value> {
+    labels
+        .iter()
+        .map(|label| {
+            lines
+                .iter()
+                .filter(|line| {
+                    let lower = line.text.to_lowercase();
+                    // A long label of the gross in a line spread apart (#113).
+                    let spread_gross = field == "gross"
+                        && label.len() >= 10
+                        && !label.contains(' ')
+                        && spread(&line.text).is_some_and(|tight| tight.contains(label));
+                    (has_label(&lower, label) || spread_gross)
+                        && !(WEAK_GROSS.contains(label)
+                            && NOT_GROSS.iter().any(|other| has_label(&lower, other)))
+                })
+                .filter_map(|line| {
+                    let (printed, cents) = last_amount(&line.text)?;
+                    Some(Value::on(field, printed, Normalized::Cents(cents), line))
+                })
+                .collect::<Vec<_>>()
+        })
+        .find(|found| !found.is_empty())
+        .unwrap_or_default()
+}
+
 fn amount_on(lines: &[Line], labels: &[&str], field: &'static str) -> Option<Value> {
-    labels.iter().find_map(|label| {
-        lines
+    amounts_on(lines, labels, field).into_iter().next()
+}
+
+fn cents_of(value: &Value) -> Option<Cents> {
+    match value.value {
+        Normalized::Cents(cents) => Some(cents),
+        _ => None,
+    }
+}
+
+/// The gross: of the lines its strongest label names, the one whose amount is another of them plus
+/// the tax ("Gesamtsumme 40,00 €" over "(Netto):" and "Gesamtsumme: 47,60 €", #152), else the first.
+/// Without a label, the price alone above "Einschließlich Mehrwertsteuer …".
+fn gross(lines: &[Line], vat: Option<Cents>) -> Option<Value> {
+    let found = amounts_on(lines, GROSS, "gross");
+    let summed = vat.and_then(|vat| {
+        found.iter().position(|candidate| {
+            found.iter().any(|other| {
+                cents_of(other)
+                    .and_then(|other| other.checked_add(vat))
+                    .is_some_and(|sum| Some(sum) == cents_of(candidate))
+            })
+        })
+    });
+    match summed {
+        Some(at) => found.into_iter().nth(at),
+        None => found.into_iter().next(),
+    }
+    .or_else(|| gross_above_included_tax(lines))
+}
+
+/// A price printed alone on its line, with the tax it includes on one of the next lines: "4,99 €"
+/// over "Einschließlich Mehrwertsteuer in Höhe von 19 % 0,80 €" (#152).
+fn gross_above_included_tax(lines: &[Line]) -> Option<Value> {
+    let at = lines.iter().position(|line| {
+        let lower = line.text.to_lowercase();
+        ["einschließlich", "inkl", "inklusive"]
             .iter()
-            .filter(|line| {
-                let lower = line.text.to_lowercase();
-                // A long label of the gross in a line spread apart (#113).
-                let spread_gross = field == "gross"
-                    && label.len() >= 10
-                    && !label.contains(' ')
-                    && spread(&line.text).is_some_and(|tight| tight.contains(label));
-                (has_label(&lower, label) || spread_gross)
-                    && !(WEAK_GROSS.contains(label)
-                        && ["netto", "mwst", "ust", "steuer"]
-                            .iter()
-                            .any(|other| has_label(&lower, other)))
-            })
-            .find_map(|line| {
-                let (printed, cents) = last_amount(&line.text)?;
-                Some(Value::on(field, printed, Normalized::Cents(cents), line))
-            })
-    })
+            .any(|word| has_label(&lower, word))
+            && ["mehrwertsteuer", "mwst", "umsatzsteuer", "ust"]
+                .iter()
+                .any(|word| has_label(&lower, word))
+    })?;
+    let line = &lines[at];
+    lines[..at]
+        .iter()
+        .rev()
+        .filter(|above| above.page == line.page && !above.text.trim().is_empty())
+        .take(2)
+        .find_map(|above| {
+            let found = amounts(&above.text);
+            let [(printed, cents)] = found.as_slice() else {
+                return None;
+            };
+            let rest = above.text.replace(printed.as_str(), "");
+            let alone = rest
+                .trim()
+                .trim_matches(|c: char| c == '€' || c.is_whitespace())
+                .trim_end_matches("EUR")
+                .trim()
+                .is_empty();
+            alone.then(|| Value::on("gross", printed.clone(), Normalized::Cents(*cents), above))
+        })
 }
 
 /// The date of the line with the label, else, when the label stands alone there, of the next line
@@ -188,11 +273,14 @@ fn invoice_number(lines: &[Line]) -> Option<Value> {
 }
 
 fn vat(lines: &[Line]) -> Vec<Value> {
-    let Some(line) = VAT.iter().find_map(|label| {
-        lines.iter().find(|line| {
-            let lower = line.text.to_lowercase();
-            has_label(&lower, label) && last_amount(&line.text).is_some()
-        })
+    let Some((line, label)) = VAT.iter().find_map(|label| {
+        lines
+            .iter()
+            .find(|line| {
+                let lower = line.text.to_lowercase();
+                has_label(&lower, label) && last_amount(&line.text).is_some()
+            })
+            .map(|line| (line, *label))
     }) else {
         return Vec::new();
     };
@@ -205,10 +293,94 @@ fn vat(lines: &[Line]) -> Vec<Value> {
             line,
         ));
     }
-    if let Some((printed, cents)) = last_amount(&line.text) {
+    if let Some((printed, cents)) = tax_after(&line.text, label).or_else(|| last_amount(&line.text))
+    {
         values.push(Value::on("vat", printed, Normalized::Cents(cents), line));
     }
     values
+}
+
+/// The tax of its line (#152): the last amount after its label and before the label of the net or
+/// of a strong gross, never the base it is reckoned of ("19 % von 1.234,56 = 234,57", "zzgl. 3,80 €
+/// von 20,00 €"). "MwSt. 8,00 € (19%), Nettobetrag 42,10 €" gives 8,00.
+fn tax_after(text: &str, label: &str) -> Option<(String, Cents)> {
+    let lower = text.to_lowercase();
+    // Lowering changes byte lengths only outside ASCII; a line where it did keeps the old reading.
+    if lower.len() != text.len() {
+        return None;
+    }
+    let at = label_at(&lower, label)? + label.len();
+    let rest = &lower[at..];
+    let end = NET
+        .iter()
+        .chain(GROSS.iter().filter(|label| !WEAK_GROSS.contains(label)))
+        .filter_map(|other| label_at(rest, other))
+        .min()
+        .unwrap_or(rest.len());
+    let part = &text[at..at + end];
+    let base = amounts(part)
+        .into_iter()
+        .filter(|(printed, _)| {
+            part.find(printed.as_str())
+                .is_none_or(|found| !part[..found].trim_end().to_lowercase().ends_with("von"))
+        })
+        .collect::<Vec<_>>();
+    base.into_iter().next_back()
+}
+
+/// The tax table of a till receipt (#152): a head "Steuer % Netto Steuer Brutto", a row per rate and
+/// a row of the total, "Gesamtbetrag 37,00 3,10 40,10", whose three amounts are net, tax and gross
+/// in the order of the head. Taken only when they add up; with a rate per row there is no one rate.
+fn tax_table(lines: &[Line]) -> Option<[Value; 3]> {
+    let column = |word: &str| match word.trim_matches(|c: char| !c.is_alphanumeric()) {
+        "netto" => Some("net"),
+        "steuer" | "mwst" | "ust" => Some("vat"),
+        "brutto" => Some("gross"),
+        _ => None,
+    };
+    lines.iter().enumerate().find_map(|(at, head)| {
+        let lower = head.text.to_lowercase();
+        let named: Vec<&str> = lower.split_whitespace().filter_map(column).collect();
+        if named.len() < 3 || !amounts(&head.text).is_empty() {
+            return None;
+        }
+        let order = &named[named.len() - 3..];
+        if !(order.contains(&"net") && order.contains(&"vat") && order.contains(&"gross")) {
+            return None;
+        }
+        lines[at + 1..]
+            .iter()
+            .take(8)
+            .filter(|row| row.page == head.page)
+            .find_map(|row| {
+                let lower = row.text.to_lowercase();
+                if !["gesamtbetrag", "gesamt", "summe", "total"]
+                    .iter()
+                    .any(|label| lower.trim_start().starts_with(label))
+                {
+                    return None;
+                }
+                let found = amounts(&row.text);
+                let [a, b, c] = found.as_slice() else {
+                    return None;
+                };
+                let by = |field: &str| {
+                    order
+                        .iter()
+                        .zip([a, b, c])
+                        .find(|(name, _)| **name == field)
+                        .map(|(_, amount)| amount)
+                };
+                let (net, vat, gross) = (by("net")?, by("vat")?, by("gross")?);
+                (net.1.checked_add(vat.1) == Some(gross.1)).then(|| {
+                    [("net", net), ("vat", vat), ("gross", gross)].map(
+                        |(field, (printed, cents))| {
+                            Value::on(field, printed.clone(), Normalized::Cents(*cents), row)
+                        },
+                    )
+                })
+            })
+    })
 }
 
 /// Who sold names the sender of a marketplace invoice: the seller invoices, the marketplace only
@@ -376,12 +548,22 @@ impl Reader for InvoiceCode {
 
     fn read(&self, input: &Input) -> Vec<Value> {
         let lines = &input.lines;
+        // A till receipt's table of taxes gives net, tax and gross at once (#152).
+        let (net, tax, table_gross) = match tax_table(lines) {
+            Some([net, vat, gross]) => (Some(net), vec![vat], Some(gross)),
+            None => (amount_on(lines, NET, "net"), vat(lines), None),
+        };
+        let tax_cents = tax
+            .iter()
+            .find(|value| value.field == "vat")
+            .and_then(cents_of);
+        let gross = gross(lines, tax_cents).or(table_gross);
         let mut values: Vec<Value> = [
             invoice_number(lines),
             date_on(lines, DATE, "invoice_date"),
             date_on(lines, DUE, "due_date"),
-            amount_on(lines, NET, "net"),
-            amount_on(lines, GROSS, "gross"),
+            net,
+            gross,
             iban_of(lines),
             sender(lines, &input.own),
             order_number(lines),
@@ -390,7 +572,7 @@ impl Reader for InvoiceCode {
         .into_iter()
         .flatten()
         .collect();
-        values.extend(vat(lines));
+        values.extend(tax);
         values
     }
 }
@@ -789,6 +971,126 @@ mod tests {
             value(&receipt, "gross"),
             Some(&Normalized::Cents(crate::money::Cents::new(31_383)))
         );
+    }
+    fn cents(values: &[Value], field: &str) -> Option<i64> {
+        match value(values, field) {
+            Some(Normalized::Cents(cents)) => Some(cents.value()),
+            _ => None,
+        }
+    }
+
+    #[test]
+    fn a_gross_label_split_over_two_lines_takes_the_amount_that_holds_the_tax() {
+        // Invented, in the shape of a shop's mail of 2026-12-02 (#152).
+        let values = InvoiceCode.read(&input(&[
+            "Beispiel Hofladen GmbH",
+            "Gewählte Zahlungsart: PayPal Gesamtsumme 40,00 €",
+            "Gewählte Versandart: Paket (Netto):",
+            "zzgl. 19% MwSt.:  7,60 €",
+            "Gesamtsumme:  47,60 €",
+        ]));
+        assert_eq!(cents(&values, "gross"), Some(4_760));
+        assert_eq!(cents(&values, "vat"), Some(760));
+    }
+
+    #[test]
+    fn a_weak_gross_label_on_the_line_of_the_tax_is_the_tax() {
+        let values = InvoiceCode.read(&input(&[
+            "Beispiel Verein e.V.",
+            "Zwischensumme (Netto)  20,00 €",
+            "Umsatzsteuer (Gesamt)  3,80 €",
+            "Umsatzsteuer  zzgl. 3,80 € von 20,00 € (19%)",
+            "Summe  23,80 €",
+        ]));
+        assert_eq!(cents(&values, "gross"), Some(2_380));
+        assert_eq!(cents(&values, "vat"), Some(380));
+    }
+
+    #[test]
+    fn the_tax_is_the_amount_after_its_label_never_its_base_or_the_net_beside_it() {
+        let values = InvoiceCode.read(&input(&[
+            "Beispiel Versand GmbH",
+            "Rechnungsbetrag €  50,10",
+            "Im Gesamtbetrag enthaltene MwSt. 8,00 € (19%), Nettobetrag 42,10 €",
+        ]));
+        assert_eq!(cents(&values, "vat"), Some(800));
+        assert_eq!(cents(&values, "net"), Some(4_210));
+        assert_eq!(value(&values, "vat_rate"), Some(&Normalized::Percent(19)));
+        let base = InvoiceCode.read(&input(&["Umsatzsteuer zzgl. 3,80 € von 20,00 € (19%)"]));
+        assert_eq!(cents(&base, "vat"), Some(380));
+        let old = InvoiceCode.read(&input(&["Umsatzsteuer 19 % von 1.234,56 = 234,57 EUR"]));
+        assert_eq!(cents(&old, "vat"), Some(23_457));
+    }
+
+    #[test]
+    fn the_total_row_of_a_tills_tax_table_gives_net_tax_and_gross() {
+        // Invented, in the shape of a supermarket's receipt sent by mail (#152).
+        let values = InvoiceCode.read(&input(&[
+            "BEISPIEL MARKT",
+            "BROT 2,00 B",
+            "SAFT 4,00 A",
+            "SUMME EUR 40,10",
+            "Betrag EUR 40,10",
+            "Steuer % Netto Steuer Brutto",
+            "A= 19,0% 3,36 0,64 4,00",
+            "B= 7,0% 33,64 2,46 36,10",
+            "Gesamtbetrag 37,00 3,10 40,10",
+        ]));
+        assert_eq!(cents(&values, "net"), Some(3_700));
+        assert_eq!(cents(&values, "vat"), Some(310));
+        assert_eq!(cents(&values, "gross"), Some(4_010));
+        assert_eq!(
+            value(&values, "vat_rate"),
+            None,
+            "two rates are no one rate"
+        );
+        let wrong = InvoiceCode.read(&input(&[
+            "Steuer % Netto Steuer Brutto",
+            "Gesamtbetrag 37,00 3,10 41,10",
+        ]));
+        assert_eq!(
+            cents(&wrong, "net"),
+            None,
+            "a total that does not add up is not taken"
+        );
+    }
+
+    #[test]
+    fn a_price_alone_above_the_tax_it_includes_is_the_gross() {
+        // Invented, in the shape of a subscription's mail (#152): labels and amounts on lines of their own.
+        let values = InvoiceCode.read(&input(&[
+            "Beispiel Cloud",
+            "Beispiel Abo (Monatlich)",
+            "",
+            "4,99 €",
+            "",
+            "Einschließlich Mehrwertsteuer in Höhe von 19 %0,80 €",
+            "Zwischensumme",
+            "4,19 €",
+        ]));
+        assert_eq!(cents(&values, "gross"), Some(499));
+        assert_eq!(cents(&values, "vat"), Some(80));
+        let labelled = InvoiceCode.read(&input(&[
+            "Rechnungsbetrag 12,00 €",
+            "7,50 €",
+            "inkl. MwSt. 1,20 €",
+        ]));
+        assert_eq!(
+            cents(&labelled, "gross"),
+            Some(1_200),
+            "a label of the gross comes first"
+        );
+    }
+
+    #[test]
+    fn an_english_receipt_is_read_with_the_euro_beside_its_amount() {
+        let values = InvoiceCode.read(&input(&[
+            "Beispiel Schließfach GmbH",
+            "Amount paid",
+            "€2.75",
+            "- Amount paid : €2.75",
+        ]));
+        assert_eq!(cents(&values, "gross"), Some(275));
     }
 }
 

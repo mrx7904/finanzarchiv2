@@ -81,6 +81,8 @@ pub trait Ledger {
     fn note(&mut self, looked: &Looked);
     /// Keeps the orders of a mail looked at before.
     fn note_orders(&mut self, hash: &str, orders: &[crate::orders::Order]);
+    /// Keeps where the round is after each batch, so a round cut off goes on from there (#152).
+    fn reached(&mut self, _place: &Place) {}
 }
 
 /// What a round did.
@@ -601,6 +603,11 @@ where
             }
             last = *uid;
         }
+        ledger.reached(&Place {
+            folder: Some(folder.clone()),
+            uid_validity: opened.uid_validity,
+            last_uid: last,
+        });
     }
     let _ = session.logout().await;
     Ok((

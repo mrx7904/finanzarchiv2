@@ -63,3 +63,11 @@ Whether the 10 are all invoices and the 268 hold none was not checked mail by ma
 ## A round that breaks off loses nothing (#142, 2026-12-02)
 
 Found in the bug hunt of the night: a mail was noted as taken (known, its files staged) before its files had a job, which came only at the end of the round. A round that broke off after it, by a lost connection or by quitting, left the files without a job, the next round tidied them away, and the known mail was never looked at again. Now each mail's files go to the intake as soon as the mail is noted. A round reads each mailbox for at most 20 minutes (`ROUND_LIMIT`, the local model included), since only the connect had a timeout and a half-open connection blocked every later round; `busy` is reset however a round ends, and a panic ends the round, not the reading of mail. The name of a payee in the subject of a PayPal mail is found without lowering the subject, whose length can change.
+
+## A round goes on where its time ran out, "Prüfen" shows a mail (#152, 2026-12-02)
+
+Seen in the owner's app: the first round through a year of one mailbox stopped after its 20 minutes at the ninth month, the mailbox showed "imap.gmail.com antwortet nicht." with a red dot, and its place was still the start, since it was kept only at the end of a round. The next round would have read the heads of every known mail again and stopped at the same limit.
+
+- The place (folder, UIDVALIDITY, last UID) is kept after each batch of 50 heads (`Ledger::reached`), so a round cut off goes on from the last batch it finished. A batch the model left waiting is not kept, the end of the round keeps the place before it as before.
+- A round cut by `ROUND_LIMIT` after its place moved on is no problem: the mailbox says nothing, its "gelesen" stays at the last round that read through. A round whose place did not move in 20 minutes stays "antwortet nicht".
+- "Prüfen" showed a question about a mail kept as its text beside an image of its page, which a mail has not (38 failed loads in the log). A question now says whether its document is such a mail (`ReviewQuestion::mail`) and shows its head and text as Dokumente does.

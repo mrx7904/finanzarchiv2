@@ -2137,6 +2137,8 @@ export type ReviewQuestion_Deserialize = {
 	page: number,
 	/**  The pages of the document (#57). */
 	pages: number,
+	/**  A mail kept as its text: its text is shown in place of a page (#152). */
+	mail: boolean,
 };
 
 /**  A question about a waiting document. */
@@ -2151,6 +2153,8 @@ export type ReviewQuestion_Serialize = {
 	page: number,
 	/**  The pages of the document (#57). */
 	pages: number,
+	/**  A mail kept as its text: its text is shown in place of a page (#152). */
+	mail: boolean,
 };
 
 /**  One reading of the field a question is about. */

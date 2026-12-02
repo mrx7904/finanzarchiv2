@@ -122,6 +122,23 @@ fn every_reading_knows_its_own_page_and_the_question_all_pages() {
     assert_eq!(asked[0].readings[0].size, Some((595.0, 842.0)));
     assert_eq!(asked[0].readings[1].page, Some(2));
     assert_eq!(asked[0].readings[1].size, Some((842.0, 595.0)));
+    assert!(!asked[0].mail);
+}
+
+#[test]
+fn a_mail_kept_as_its_text_is_asked_about_with_its_text() {
+    // "Prüfen" asked for a page image of a mail, which has none (#152).
+    let dir = tempfile::tempdir().unwrap();
+    let ready = ready(dir.path());
+    let conn = ready.connection();
+    let id = disputed(conn, 1, "R-1");
+    conn.execute(
+        "UPDATE documents SET file_type = 'mail' WHERE id = ?1",
+        [id],
+    )
+    .unwrap();
+    let asked = questions(conn, "check:agree gross").unwrap();
+    assert!(asked[0].mail);
 }
 
 #[test]

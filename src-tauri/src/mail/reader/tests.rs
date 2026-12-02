@@ -155,9 +155,14 @@ fn an_attachment_takes_the_kind_of_its_mail_only_when_it_was_the_only_file() {
         ),
     );
     assert_eq!(
-        document(&archive, "agb.pdf").1,
+        document(&archive, "unterlagen.pdf").1,
         "other",
         "two files: no hint"
+    );
+    assert_eq!(
+        document(&archive, "agb.pdf").1,
+        "contract",
+        "terms are a paper of the contract by their title (#152)"
     );
     let alone = testing::pdf(&["Ihre Unterlagen zum Monat"]);
     take(
