@@ -13,10 +13,10 @@
 
 ## Done when
 
-- [ ] `npm test` has a test per page that the step decides what it shows, with invented data.
+- [x] `npm test` has a test per page that the step decides what it shows, with invented data.
 - [ ] Screenshots of the dev window (`?mock`) at 1280 × 832, 2560 × 1440, 3840 × 2160 and 5120 × 1440 for each page match the drafts; at no size does a page run out of the window sideways, and no column ends above the lower edge where the draft fills it.
-- [ ] `README.md` and `decision-views.md` say the new Einstellungen.
-- [ ] The check passes; the owner looks at it in the installed app on the Windows PC and the Mac.
+- [x] `README.md` and `decision-views.md` say the new Einstellungen.
+- [ ] The check passes; the owner looks at it in the installed app on the Windows PC and the Mac. Check on 2026-12-02: 771 files, 0 errors; cargo test 530 passed, 5 ignored, plus 3; vitest 355 passed. Seen in `?mock`: Ordner, Kategorien, Partner and Archiv at S, Archiv at L and XL, as drafted; the other pages and M not yet.
 
 ## Built (2026-12-02), unverified
 
