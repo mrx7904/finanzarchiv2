@@ -59,3 +59,14 @@ On a copy of the owner's archive, 2026-11-30, counts only (`measure --reader com
 
 - No total was read of the 39 Amazon orders: their mails print it otherwise than at the start of a line. The order number, which matches invoice and booking, was read in all.
 - The payee is missing in 9 of the 80 PayPal mails of the archive, in the text and in the subject.
+
+## A PayPal payment pairs with its own invoice (#150, 2026-12-02)
+
+Found in the bug hunt of the night:
+- One invoice was paired with two PayPal mails of the same amount to the same seller; an invoice paired already is no longer offered.
+- Pairing read the first stored reading of a field, not the owner's correction; it reads the value that counts (`checks::chosen`).
+- The invoice of a pair took the booking of its PayPal mail only when the mail was linked before pairing; at every pass an invoice of a pair without a link takes its receipt's booking (`share_bookings`), unless the owner answered its question.
+- `merge_twins` deleted a twin the owner had worked on beyond a value (a name, a link, a tax assignment); such a twin is kept.
+- A folded name of fewer than 4 letters is no part of another ("hm" of H&M in "schmidt").
+
+Not done: "Rückgängig" of a pair, and orders still match an invoice by any reading of its order number, which is printed on the invoice either way.

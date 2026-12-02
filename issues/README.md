@@ -260,7 +260,7 @@ Order of work: #85 after #76 on the Mac, so the payslips are read at all, and be
 | [#147](147-categories-by-their-id.md) | Rules keep their categories, a model error is no answer | FA-30, FA-46 | #43, #121 | done |
 | [#148](148-merges-respect-the-owner.md) | Merging parties respects what the owner decided | FA-30, FA-66 | #98, #117 | open |
 | [#149](149-a-booking-category-of-none.md) | "Keine" for a booking and splitting a spelling work | FA-30, FA-31 | #25, #117 | done |
-| [#150](150-paypal-pairs-right.md) | A PayPal payment pairs with its own invoice | FA-36 | #32 | open |
+| [#150](150-paypal-pairs-right.md) | A PayPal payment pairs with its own invoice | FA-36 | #32 | done |
 
 **Status:** Cut on 2026-12-02 from the findings of six agents that read the code area by area at the owner's word. Each issue groups the findings of one place; the most harmful first.
 

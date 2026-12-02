@@ -258,3 +258,80 @@ fn two_mails_of_one_payment_are_one() {
     assert!(!left.contains(&second));
     assert_eq!(merge_twins(conn, &root, testing::t0()).unwrap(), 0);
 }
+
+#[test]
+fn an_invoice_is_the_receipt_of_one_payment_and_takes_a_booking_linked_later() {
+    let dir = tempfile::tempdir().unwrap();
+    let ready = ready(dir.path());
+    let conn = ready.connection();
+    let first = paypal(
+        conn,
+        1,
+        "Beispiel Musik AB",
+        "999",
+        "2026-11-20",
+        "1AB23456CD7890123",
+    );
+    let second = paypal(
+        conn,
+        2,
+        "Beispiel Musik AB",
+        "999",
+        "2026-11-22",
+        "2AB23456CD7890124",
+    );
+    let invoice = document(
+        conn,
+        3,
+        "invoice",
+        "filed",
+        &[
+            ("sender", "Beispiel Musik"),
+            ("gross", "999"),
+            ("invoice_date", "2026-11-19"),
+        ],
+    );
+    assert_eq!(
+        pair(conn, testing::t0()).unwrap(),
+        1,
+        "one invoice, one payment (#150)"
+    );
+    let paired: i64 = conn
+        .query_row(
+            "SELECT count(*) FROM receipts_of WHERE invoice_id = ?1",
+            [invoice],
+            |row| row.get(0),
+        )
+        .unwrap();
+    assert_eq!(paired, 1);
+    // The mail is linked to its booking only after it was paired: the invoice takes the booking at the next pass.
+    let account =
+        crate::statements::account_of(conn, "DE89370400440532013000", None, testing::t0()).unwrap();
+    conn.execute(
+        "INSERT INTO bookings (account_id, position, day, amount_cents, kind, purpose) VALUES (?1, 0, '2026-11-21', -999, 'Lastschrift', 'PayPal')",
+        [account],
+    )
+    .unwrap();
+    let booking = conn.last_insert_rowid();
+    conn.execute(
+        "INSERT INTO links (document_id, booking_id, cents, rule, inputs, decided_at) VALUES (?1, ?2, -999, 'link.test:1', '{}', 'x')",
+        params![first, booking],
+    )
+    .unwrap();
+    pair(conn, testing::t0()).unwrap();
+    let linked: Option<i64> = conn
+        .query_row(
+            "SELECT booking_id FROM links WHERE document_id = ?1 AND undone_at IS NULL",
+            [invoice],
+            |row| row.get(0),
+        )
+        .optional()
+        .unwrap();
+    assert_eq!(linked, Some(booking));
+    let _ = second;
+    assert!(
+        !names_match("H&M", "Schmidt GmbH"),
+        "a short name inside another is none"
+    );
+    assert!(names_match("Beispiel Musik AB", "Beispiel Musik"));
+}

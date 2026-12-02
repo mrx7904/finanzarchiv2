@@ -17,13 +17,14 @@ pub const RULE_LINK: &str = "link.receipt:1";
 /// The days between the payment and the seller's invoice, either way.
 pub const DAYS: i64 = 10;
 
+/// The value of a field that counts (#150): the owner's above the readers', as the checks choose it.
+/// Before, the first stored reading was taken, also one the owner had corrected.
 fn value(conn: &Connection, document: i64, field: &str) -> rusqlite::Result<Option<String>> {
-    conn.query_row(
-        "SELECT value FROM field_values WHERE document_id = ?1 AND field = ?2 ORDER BY id LIMIT 1",
-        params![document, field],
-        |row| row.get(0),
+    Ok(
+        crate::checks::chosen(&crate::checks::values(conn, document)?)
+            .get(field)
+            .map(|seen| seen.value.clone()),
     )
-    .optional()
 }
 
 fn day(text: Option<String>) -> Option<Date> {
@@ -39,9 +40,20 @@ fn paypal_documents(conn: &Connection) -> rusqlite::Result<Vec<i64>> {
     .collect()
 }
 
+/// The least length of a folded name found inside another (#150): "hm" (H&M) is no part of "schmidt".
+const CONTAINED_LEAST: usize = 4;
+
 fn names_match(payee: &str, sender: &str) -> bool {
     let (payee, sender) = (crate::parties::fold(payee), crate::parties::fold(sender));
-    !payee.is_empty() && !sender.is_empty() && (payee.contains(&sender) || sender.contains(&payee))
+    if payee.is_empty() || sender.is_empty() {
+        return false;
+    }
+    let (short, long) = if payee.len() <= sender.len() {
+        (&payee, &sender)
+    } else {
+        (&sender, &payee)
+    };
+    short == long || (short.chars().count() >= CONTAINED_LEAST && long.contains(short.as_str()))
 }
 
 /// Pairs every PayPal mail without its seller's invoice to the one invoice that fits. Returns how
@@ -68,16 +80,23 @@ pub fn pair(conn: &Connection, now: Timestamp) -> rusqlite::Result<usize> {
         };
         let payee = value(conn, receipt, "sender")?.unwrap_or_default();
         let order = value(conn, receipt, "order_number")?;
+        // An invoice paired with another payment already is not offered again (#150): two payments of one amount to
+        // one seller made one invoice the receipt of both.
         let invoices: Vec<i64> = conn
             .prepare(
                 "SELECT DISTINCT v.document_id FROM field_values v JOIN documents d ON d.id = v.document_id
                  WHERE v.field = 'gross' AND v.value = ?1 AND d.kind = 'invoice' AND d.id <> ?2
-                 AND NOT EXISTS (SELECT 1 FROM field_values p WHERE p.document_id = d.id AND p.field = ?3)",
+                 AND NOT EXISTS (SELECT 1 FROM field_values p WHERE p.document_id = d.id AND p.field = ?3)
+                 AND NOT EXISTS (SELECT 1 FROM receipts_of r WHERE r.invoice_id = d.id AND r.undone_at IS NULL)",
             )?
             .query_map(params![gross, receipt, VIA], |row| row.get(0))?
             .collect::<rusqlite::Result<_>>()?;
         let mut fitting = Vec::new();
         for invoice in invoices {
+            // Its gross as it counts now, not only as some reader read it.
+            if value(conn, invoice, "gross")?.as_deref() != Some(gross.as_str()) {
+                continue;
+            }
             let Some(issued) = day(value(conn, invoice, "invoice_date")?) else {
                 continue;
             };
@@ -106,33 +125,33 @@ pub fn pair(conn: &Connection, now: Timestamp) -> rusqlite::Result<usize> {
             "INSERT INTO receipts_of (receipt_id, invoice_id, rule, decided_at) VALUES (?1, ?2, ?3, ?4)",
             params![receipt, invoice, RULE_PAIR, now.to_string()],
         )?;
-        // The booking the PayPal mail was linked to paid the invoice as well.
-        let booking: Option<(i64, i64)> = conn
-            .query_row(
-                "SELECT booking_id, cents FROM links WHERE document_id = ?1 AND undone_at IS NULL LIMIT 1",
-                [receipt],
-                |row| Ok((row.get(0)?, row.get(1)?)),
-            )
-            .optional()?;
-        let invoice_linked: bool = conn
-            .query_row(
-                "SELECT 1 FROM links WHERE document_id = ?1 AND undone_at IS NULL",
-                [invoice],
-                |_| Ok(()),
-            )
-            .optional()?
-            .is_some();
-        if let Some((booking, cents)) = booking
-            && !invoice_linked
-        {
-            conn.execute(
-                "INSERT INTO links (document_id, booking_id, cents, rule, inputs, decided_at) VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
-                params![invoice, booking, cents, RULE_LINK, json!({ "receipt": receipt }).to_string(), now.to_string()],
-            )?;
-        }
         made += 1;
     }
+    share_bookings(conn, now)?;
     Ok(made)
+}
+
+/// The booking a paired PayPal mail is linked to paid its invoice as well, also when the mail was
+/// linked only after it was paired (#150): at every pass, an invoice of a pair without a link takes
+/// its receipt's booking.
+fn share_bookings(conn: &Connection, now: Timestamp) -> rusqlite::Result<usize> {
+    let pairs: Vec<(i64, i64, i64, i64)> = conn
+        .prepare(
+            "SELECT r.receipt_id, r.invoice_id, l.booking_id, l.cents FROM receipts_of r
+             JOIN links l ON l.document_id = r.receipt_id AND l.undone_at IS NULL
+             WHERE r.undone_at IS NULL
+             AND NOT EXISTS (SELECT 1 FROM links i WHERE i.document_id = r.invoice_id AND i.undone_at IS NULL)
+             AND NOT EXISTS (SELECT 1 FROM link_questions q WHERE q.document_id = r.invoice_id AND q.answered_at IS NOT NULL)",
+        )?
+        .query_map([], |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?, row.get(3)?)))?
+        .collect::<rusqlite::Result<_>>()?;
+    for (receipt, invoice, booking, cents) in &pairs {
+        conn.execute(
+            "INSERT INTO links (document_id, booking_id, cents, rule, inputs, decided_at) VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
+            params![invoice, booking, cents, RULE_LINK, json!({ "receipt": receipt }).to_string(), now.to_string()],
+        )?;
+    }
+    Ok(pairs.len())
 }
 
 /// The receipt and the invoice a document is part of, for the window: the other document and
@@ -185,14 +204,15 @@ pub fn merge_twins(conn: &Connection, root: &Path, now: Timestamp) -> rusqlite::
             continue;
         };
         for twin in twins {
-            let touched: bool = conn
-                .query_row(
-                    "SELECT 1 FROM field_values WHERE document_id = ?1 AND reader = 'owner' LIMIT 1",
-                    [twin],
-                    |_| Ok(()),
-                )
-                .optional()?
-                .is_some();
+            // The owner's work on a twin keeps it (#150): a value, a name, a link or a tax assignment of the owner.
+            let touched: bool = conn.query_row(
+                "SELECT EXISTS (SELECT 1 FROM field_values WHERE document_id = ?1 AND reader = 'owner')
+                     OR EXISTS (SELECT 1 FROM documents WHERE id = ?1 AND name_by_owner = 1)
+                     OR EXISTS (SELECT 1 FROM links WHERE document_id = ?1 AND rule = ?2 AND undone_at IS NULL)
+                     OR EXISTS (SELECT 1 FROM tax_assignments WHERE document_id = ?1)",
+                params![twin, crate::links::RULE_OWNER],
+                |row| row.get(0),
+            )?;
             if !touched && crate::documents::delete(conn, root, *twin).is_ok() {
                 gone += 1;
             }
