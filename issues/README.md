@@ -242,7 +242,7 @@ Order of work: #85 after #76 on the Mac, so the payslips are read at all, and be
 | [#129](129-delete-says-what-goes.md) | Deleting says truly what goes, and goes whole | FA-72, FA-59 | #72 | done |
 | [#130](130-bookings-by-hand-dialogs.md) | The dialogs of bookings by hand keep what is typed | FA-68 | #68 | done |
 | [#131](131-umsaetze-filters-and-months.md) | Umsätze keeps its months and filters together | FA-64, FA-87 | #64, #87 | done |
-| [#132](132-konten-months-right-and-fresh.md) | Konten shows each month right and current | FA-91, FA-27, FA-28 | #91, #108 | open |
+| [#132](132-konten-months-right-and-fresh.md) | Konten shows each month right and current | FA-91, FA-27, FA-28 | #91, #108 | done |
 | [#133](133-start-figures-to-the-salary.md) | Start reckons to the salary from what is known | FA-43, FA-89 | #89 | open |
 | [#134](134-chat-answers-and-panes.md) | The chat checks every amount and shows its own chat | FA-45, FA-90 | #44, #90 | open |
 | [#135](135-evaluations-bridge-and-groups.md) | The evaluations add up across accounts and categories | FA-37, FA-41, FA-86 | #86 | open |
