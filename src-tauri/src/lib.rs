@@ -125,6 +125,10 @@ pub fn run() -> ExitCode {
         .invoke_handler(commands.invoke_handler())
         .setup(move |app| {
             commands.mount_events(app);
+            let folder = app.path().app_data_dir()?;
+            // The log beside the archive, before anything can fail (#70), also before PDFium is looked for (#146).
+            log::to_file(&folder);
+            log::on_panic();
             let pdfium_at = pdfium_folders(app.handle());
             let pdfium = pdf::init(&pdfium_at).ok();
             if pdfium.is_none() {
@@ -133,10 +137,6 @@ pub fn run() -> ExitCode {
                     pdf::missing_kind(&pdfium_at),
                 );
             }
-            let folder = app.path().app_data_dir()?;
-            // The log beside the archive, before anything can fail (#70).
-            log::to_file(&folder);
-            log::on_panic();
             let path = folder.join(archive::FILE_NAME);
             let opened = archive::open(&path, jiff::Timestamp::now())?;
             // The window may load the cached pages and nothing else of the disk (#60).
@@ -289,8 +289,7 @@ pub fn run() -> ExitCode {
             }
             // The inbox folder and every watched folder (#27): made at start, read once, then watched.
             if let Ok(documents_dir) = app.path().document_dir()
-                && let Ok(guard) = archive.lock()
-                && let archive::Opened::Ready(ready) = &*guard
+                && let archive::Opened::Ready(ready) = &*archive::lock(&archive)
                 && folders::ensure_inbox(ready.connection(), &documents_dir, jiff::Timestamp::now())
                     .is_err()
             {

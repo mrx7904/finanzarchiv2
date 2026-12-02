@@ -219,8 +219,11 @@ pub fn listed(conn: &Connection, open: bool, limit: u32) -> rusqlite::Result<Vec
     } else {
         "stage = 'failed'"
     };
+    // The open jobs in the order they run, the failures newest first (#146): after a large refused
+    // import the new ones were never shown.
+    let order = if open { "id" } else { "id DESC" };
     let mut statement = conn.prepare(&format!(
-        "SELECT id, name, stage, error FROM intake_jobs WHERE {filter} ORDER BY id LIMIT ?1"
+        "SELECT id, name, stage, error FROM intake_jobs WHERE {filter} ORDER BY {order} LIMIT ?1"
     ))?;
     let rows = statement.query_map([limit], |row| {
         let stage: String = row.get(2)?;

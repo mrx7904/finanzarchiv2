@@ -1106,3 +1106,29 @@ fn without_the_model_a_document_goes_on_and_waits_for_the_owner() {
         "a decisive value without its second reader is a question"
     );
 }
+
+#[test]
+fn the_failed_jobs_are_listed_newest_first() {
+    let dir = tempfile::tempdir().unwrap();
+    let crate::archive::Opened::Ready(ready) = crate::archive::open(
+        &dir.path().join(crate::archive::FILE_NAME),
+        crate::testing::t0(),
+    )
+    .unwrap() else {
+        panic!("not ready")
+    };
+    let conn = ready.connection();
+    for name in ["alt.pdf", "neu.pdf"] {
+        conn.execute(
+            "INSERT INTO intake_jobs (source, path, name, stage, error, created_at, updated_at) VALUES ('dialog', ?1, ?1, 'failed', 'kaputt', 'x', 'x')",
+            [name],
+        )
+        .unwrap();
+    }
+    let names: Vec<String> = jobs::listed(conn, false, 200)
+        .unwrap()
+        .into_iter()
+        .map(|job| job.name)
+        .collect();
+    assert_eq!(names, ["neu.pdf", "alt.pdf"], "#146");
+}

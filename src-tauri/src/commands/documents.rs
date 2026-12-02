@@ -270,10 +270,7 @@ fn job_row(job: jobs::Listed) -> Result<JobRow, CommandError> {
 #[tauri::command(async)]
 #[specta::specta]
 pub fn intake_overview(intake: State<'_, Arc<Intake>>) -> Result<IntakeOverview, CommandError> {
-    let guard = intake
-        .archive()
-        .lock()
-        .map_err(|_| CommandError::internal())?;
+    let guard = crate::archive::lock(intake.archive());
     let Opened::Ready(ready) = &*guard else {
         return Err(CommandError::archive_not_ready());
     };
@@ -313,10 +310,7 @@ pub fn set_intake_paused(intake: State<'_, Arc<Intake>>, paused: bool) {
 #[specta::specta]
 pub fn dismiss_failed(intake: State<'_, Arc<Intake>>) -> Result<(), CommandError> {
     {
-        let guard = intake
-            .archive()
-            .lock()
-            .map_err(|_| CommandError::internal())?;
+        let guard = crate::archive::lock(intake.archive());
         let Opened::Ready(ready) = &*guard else {
             return Err(CommandError::archive_not_ready());
         };

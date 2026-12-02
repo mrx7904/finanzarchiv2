@@ -509,9 +509,7 @@ impl Watcher {
     }
 
     fn folders(&self) -> Vec<Folder> {
-        let Ok(guard) = self.archive.lock() else {
-            return Vec::new();
-        };
+        let guard = crate::archive::lock(&self.archive);
         let Opened::Ready(ready) = &*guard else {
             return Vec::new();
         };
@@ -524,9 +522,7 @@ impl Watcher {
         let folders = self.folders();
         // What was seen of each folder, read in one short hold of the lock; the walk of the disk runs without it (#78).
         let seen: HashMap<i64, HashMap<String, (i64, String)>> = {
-            let Ok(guard) = self.archive.lock() else {
-                return;
-            };
+            let guard = crate::archive::lock(&self.archive);
             let Opened::Ready(ready) = &*guard else {
                 return;
             };
@@ -589,9 +585,7 @@ impl Watcher {
                 }
             }
         }
-        if let Ok(guard) = self.archive.lock()
-            && let Opened::Ready(ready) = &*guard
-        {
+        if let Opened::Ready(ready) = &*crate::archive::lock(&self.archive) {
             for (folder, problem) in problems {
                 let _ = set_problem(ready.connection(), folder, problem);
             }

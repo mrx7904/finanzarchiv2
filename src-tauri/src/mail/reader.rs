@@ -382,7 +382,7 @@ pub fn apply_hints(conn: &Connection, now: Timestamp) -> rusqlite::Result<usize>
         let tx = conn.unchecked_transaction()?;
         crate::documents::set_kind(&tx, id, kind, &[HINT_SIGNAL])?;
         tx.execute(
-            "INSERT INTO intake_jobs (source, path, name, stage, document_id, created_at, updated_at) VALUES ('mail', ?1, ?2, 'classified', ?3, ?4, ?4)",
+            "INSERT INTO intake_jobs (source, path, name, stage, document_id, known, created_at, updated_at) VALUES ('mail', ?1, ?2, 'classified', ?3, 1, ?4, ?4)",
             params![path, name, id, now.to_string()],
         )?;
         tx.commit()?;

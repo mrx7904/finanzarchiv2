@@ -16,13 +16,13 @@ Found in the bug hunt of the night to 2026-12-02, which the owner asked for ("Ge
 
 ## Done when
 
-- [ ] `archive::lock` everywhere.
-- [ ] A job whose document went ends quietly.
-- [ ] Requeued jobs count as known; the newest failures first.
-- [ ] The log starts before anything is logged.
-- [ ] The readable pages are kept, an unreadable page makes the document a scan.
-- [ ] Tests.
+- [x] `archive::lock` everywhere.
+- [x] A job whose document went ends quietly.
+- [x] Requeued jobs count as known; the newest failures first.
+- [x] The log starts before anything is logged.
+- [x] The readable pages are kept, an unreadable page makes the document a scan.
+- [x] Tests.
 
 ## Evidence
 
-Open.
+Built, 2026-12-02. `folders::tests::a_poisoned_lock_does_not_stop_a_watched_folder` and `intake::tests::the_failed_jobs_are_listed_newest_first`. Not tested on their own: the quiet end of a job whose document went, the count of requeued jobs, the order of the log at start and a page whose text PDFium refuses (no such file in the corpus). Counts of the check in the commit.

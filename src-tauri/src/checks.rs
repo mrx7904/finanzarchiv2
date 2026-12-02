@@ -862,7 +862,8 @@ pub fn requeue_unchecked(
             .map(|(path, _)| path.to_string_lossy().into_owned())
             .unwrap_or_default();
         tx.execute(
-            "INSERT INTO intake_jobs (source, path, name, stage, document_id, created_at, updated_at) VALUES ('dialog', ?1, ?2, 'read', ?3, ?4, ?4)",
+            // Known: a document read again is not "aufgenommen" today (#146).
+            "INSERT INTO intake_jobs (source, path, name, stage, document_id, known, created_at, updated_at) VALUES ('dialog', ?1, ?2, 'read', ?3, 1, ?4, ?4)",
             params![path, name, id, now.to_string()],
         )?;
     }

@@ -42,21 +42,27 @@ pub fn read(pdfium: &Pdfium, bytes: &[u8]) -> Result<Vec<PageText>, PageError> {
         .map_err(|_| PageError::Unreadable)?;
     let mut pages = Vec::new();
     for (index, page) in document.pages().iter().enumerate() {
-        let text = page.text().map_err(|_| PageError::Unreadable)?;
-        let segments = text
-            .segments()
-            .iter()
-            .map(|segment| {
-                let bounds = segment.bounds();
-                Line {
-                    text: segment.text(),
-                    left: bounds.left().value,
-                    bottom: bounds.bottom().value,
-                    right: bounds.right().value,
-                    top: bounds.top().value,
-                }
-            })
-            .collect();
+        // A page whose text cannot be read stands without lines (#146): the readable pages are kept,
+        // and a document of no readable text is a scan, read as an image. Before, one such page left
+        // the whole document unread for good.
+        let segments = page.text().map_or_else(
+            |_| Vec::new(),
+            |text| {
+                text.segments()
+                    .iter()
+                    .map(|segment| {
+                        let bounds = segment.bounds();
+                        Line {
+                            text: segment.text(),
+                            left: bounds.left().value,
+                            bottom: bounds.bottom().value,
+                            right: bounds.right().value,
+                            top: bounds.top().value,
+                        }
+                    })
+                    .collect()
+            },
+        );
         pages.push(PageText {
             number: u32::try_from(index + 1).unwrap_or(u32::MAX),
             width: page.width().value,

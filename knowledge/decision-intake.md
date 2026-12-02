@@ -27,3 +27,13 @@ On 2026-11-25 on Windows 11:
 
 - Dropping files on the window (built on the window event, needs a real drag).
 - Driving the folder dialog by UI Automation worked once in #04 and failed several times here: the dialog's name field was not found in time. The kill tests above replace that way of testing.
+
+## The intake keeps going and counts right (#146, 2026-12-02)
+
+Found in the bug hunt of the night:
+- The watcher of folders, three helpers of the intake, "Eingang" and the start took the archive's lock in a way that stops for good after one panic of a command holding it: settled files were dropped and "Eingang" failed. Every place takes it with `archive::lock`, which takes a poisoned lock on.
+- A job whose document the owner deleted while it was being read rested its worker 10 s and logged a false write failure; it now ends quietly.
+- Documents queued again after an update (`requeue_unchecked`, the hints of mail) counted as "heute aufgenommen"; such jobs are known.
+- The list of failures showed the oldest 200; it shows the newest first.
+- "PDFium fehlt" was logged before the log existed; the log starts first.
+- A PDF of which one page's text could not be read got neither text nor image reading and was never read again. The unreadable page stands without lines, the others keep theirs, and a document without readable text is a scan.
