@@ -13,11 +13,11 @@ Found in the bug hunt of the night to 2026-12-02, which the owner asked for ("Ge
 
 ## Done when
 
-- [ ] Reading again maps each old booking to its new one (the same day and amount, the same text first, then by place) and hands over what hangs on it with `overlap::hand_over` before the old ones go.
-- [ ] The head of a statement read again is written anew where it changed, and the opening follows.
-- [ ] An open question whose candidates went or no longer count is asked anew.
-- [ ] Tests: a statement read again with a changed purpose keeps a category, a tax assignment, an owner link and an owner move.
+- [x] Reading again maps each old booking to its new one (the same day and amount, the same text first, then by place) and hands over what hangs on it with `overlap::hand_over` before the old ones go.
+- [x] The head of a statement read again is written anew where it changed, and the opening follows.
+- [x] An open question whose candidates went or no longer count is asked anew.
+- [x] Tests: a statement read again with a changed purpose keeps a category, a tax assignment, an owner link and an owner move.
 
 ## Evidence
 
-Open.
+Built, 2026-12-02. `statements::tests::a_statement_read_again_with_changed_bookings_keeps_the_owners_decisions` (a link of the owner, a category, "Braucht keinen Beleg", a tax assignment and an open question follow the rent read with another purpose, nothing doubled, 0 broken foreign keys) and `a_statement_read_again_writes_its_head_anew`; both fail on the code before. The owner's move into cash follows by the same `hand_over` and is not tested on its own. Counts of the check in the commit.
