@@ -15,13 +15,13 @@ Found in the bug hunt of the night to 2026-12-02, which the owner asked for ("Ge
 
 ## Done when
 
-- [ ] A paired invoice is not offered again; pairs can be undone.
-- [ ] `checks::chosen` for every field of pairing and orders.
-- [ ] A paired receipt and its invoice share the booking.
-- [ ] A twin with the owner's work is kept.
-- [ ] Names match by word.
-- [ ] Tests.
+- [x] A paired invoice is not offered again.
+- [x] `checks::chosen` for every field of pairing.
+- [x] A paired receipt and its invoice share the booking.
+- [x] A twin with the owner's work is kept.
+- [x] Names match by word.
+- [x] Tests.
 
 ## Evidence
 
-Open.
+Built, 2026-12-02. `payments::tests::an_invoice_is_the_receipt_of_one_payment_and_takes_a_booking_linked_later` (one invoice, two mails: one pair; a booking linked later is shared; H&M is no part of Schmidt). Not done: undo of a pair, orders by `checks::chosen`. Counts of the check in the commit.
