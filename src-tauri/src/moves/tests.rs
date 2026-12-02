@@ -810,6 +810,8 @@ fn money_from_the_owners_full_name_is_a_move_and_a_relatives_is_not() {
     let conn = ready.connection();
     let (giro, savings) = accounts(conn);
     known_owner(conn, giro, savings);
+    // The owner is known from the pairs by an own IBAN, so the first search makes them.
+    find(conn, testing::t0()).unwrap();
     assert_eq!(
         owner_names(conn).unwrap(),
         [vec!["beispiel".to_owned(), "erika".to_owned()]]
