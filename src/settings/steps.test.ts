@@ -16,7 +16,7 @@ import {
   pdfState,
   problemPages,
   renamed,
-  sectionColumns,
+  sectionsOf,
   settingsPages,
   type SectionPage,
 } from "./steps";
@@ -47,82 +47,41 @@ describe("the list of pages of Einstellungen (#165)", () => {
 });
 
 describe("the measures of the four steps", () => {
-  it("are those the owner chose: the list of pages, the columns and their width", () => {
+  it("are those the owner chose: the list of pages, the width of the one column and the rows", () => {
     expect(STEPS.map((step) => frameOf(step).nav)).toEqual([208, 272, 320, 320]);
-    expect(STEPS.map((step) => frameOf(step).columns)).toEqual([1, 2, 2, 3]);
-    expect(STEPS.slice(1).map((step) => frameOf(step).column)).toEqual([920, 1040, 1000]);
+    expect(STEPS.map((step) => frameOf(step).column)).toEqual([760, 880, 1040, 960]);
     expect(STEPS.map((step) => frameOf(step).row)).toEqual([46, 54, 60, 50]);
   });
 
   it("fit the room of the view at each reference size", () => {
     // The room of a view is the window less the sidebar of 232 px.
     const room: Record<Step, number> = { S: 1280 - 232, M: 2560 - 232, L: 3840 - 232, XL: 5120 - 232 };
-    for (const step of STEPS.slice(1)) {
-      const frame = frameOf(step);
-      const needed = 2 * frame.pad[1] + frame.nav + frame.gap + frame.columns * frame.column + (frame.columns - 1) * frame.columnGap;
-      expect(needed).toBeLessThanOrEqual(room[step]);
-    }
     for (const step of STEPS) {
+      const frame = frameOf(step);
+      expect(2 * frame.pad[1] + frame.nav + frame.gap + frame.column).toBeLessThanOrEqual(room[step]);
+      // At S the list gives way down to 200 px (`ListPage`), so list and editor fit with the list at its least.
       for (const page of ["kategorien", "partner"] as const) {
-        const frame = frameOf(step);
         const widths = listFrame(page, step);
-        const columns = [widths.list, widths.editor, ...(widths.third === null ? [] : [widths.third])];
-        const needed = 2 * frame.pad[1] + frame.nav + frame.gap + (step === "S" ? widths.list : columns.reduce((sum, width) => sum + width, 0)) + (columns.length - 1) * frame.columnGap;
-        expect(needed).toBeLessThanOrEqual(room[step]);
+        const list = step === "S" ? 200 : widths.list;
+        expect(2 * frame.pad[1] + frame.nav + frame.gap + list + frame.columnGap + widths.editor).toBeLessThanOrEqual(room[step]);
       }
     }
   });
 
-  it("give Kategorien and Partner a list of 560 px and an editor of 780 px at M, and Partner a third column from L on", () => {
-    expect(listFrame("kategorien", "M")).toMatchObject({ list: 560, editor: 780, third: null });
-    expect(listFrame("partner", "M")).toMatchObject({ list: 560, editor: 780, third: null });
-    expect(listFrame("partner", "S").third).toBeNull();
-    expect(listFrame("partner", "L").third).toBe(700);
-    expect(listFrame("partner", "XL").third).toBe(1000);
-    expect(STEPS.map((step) => listFrame("kategorien", step).third)).toEqual([null, null, null, null]);
+  it("give Kategorien and Partner the same list and editor at every step, no third column", () => {
+    for (const step of STEPS) {
+      expect(listFrame("partner", step).list).toBe(listFrame("kategorien", step).list);
+      expect(listFrame("partner", step).editor).toBe(listFrame("kategorien", step).editor);
+    }
+    expect(listFrame("kategorien", "M")).toMatchObject({ list: 400, editor: 560 });
+    expect(Object.keys(listFrame("partner", "XL")).sort()).toEqual(["editor", "list", "row"]);
   });
 });
 
-describe("the sections of a page in the columns of its step", () => {
-  const expected: Record<SectionPage, Record<Step, string[][]>> = {
-    ordner: {
-      S: [["ordner", "ausgelassen", "downloads"]],
-      M: [["ordner", "ausgelassen"], ["downloads"]],
-      L: [["ordner", "ausgelassen"], ["downloads"]],
-      XL: [["ordner", "ausgelassen"], ["downloads"]],
-    },
-    postfaecher: { S: [["postfaecher"]], M: [["postfaecher"]], L: [["postfaecher"]], XL: [["postfaecher"]] },
-    modell: {
-      S: [["modell", "lesen", "einrichten"]],
-      M: [["modell", "einrichten"], ["lesen"]],
-      L: [["modell", "einrichten"], ["lesen"]],
-      XL: [["modell", "einrichten"], ["lesen"]],
-    },
-    namen: { S: [["vorlagen", "platzhalter"]], M: [["vorlagen"], ["platzhalter"]], L: [["vorlagen"], ["platzhalter"]], XL: [["vorlagen"], ["platzhalter"]] },
-    archiv: {
-      S: [["ort", "papierkorb", "sicherungen"]],
-      M: [["ort", "papierkorb"], ["sicherungen"]],
-      L: [["ort", "papierkorb"], ["sicherungen"]],
-      XL: [["ort"], ["papierkorb"], ["sicherungen"]],
-    },
-    hintergrund: { S: [["start", "schliessen"]], M: [["start"], ["schliessen"]], L: [["start"], ["schliessen"]], XL: [["start"], ["schliessen"]] },
-    darstellung: { S: [["farbschema", "groesse"]], M: [["farbschema"], ["groesse"]], L: [["farbschema"], ["groesse"]], XL: [["farbschema"], ["groesse"]] },
-    ueber: {
-      S: [["finanzarchiv", "tasten", "lizenzen"]],
-      M: [["finanzarchiv", "lizenzen"], ["tasten"]],
-      L: [["finanzarchiv", "lizenzen"], ["tasten"]],
-      XL: [["finanzarchiv", "lizenzen"], ["tasten"]],
-    },
-  };
-
+describe("the sections of a page", () => {
   for (const page of Object.keys(PAGE_SECTIONS) as SectionPage[]) {
-    it(`${page}: the step decides the columns, and every section stands in exactly one`, () => {
-      for (const step of STEPS) {
-        const columns = sectionColumns(page, step);
-        expect(columns).toEqual(expected[page][step]);
-        expect(columns.flat().sort()).toEqual([...PAGE_SECTIONS[page]].sort());
-        expect(columns.length).toBeLessThanOrEqual(frameOf(step).columns);
-      }
+    it(`${page}: one under the other, each once, in the order of the page`, () => {
+      expect(sectionsOf(page)).toEqual([...PAGE_SECTIONS[page]]);
     });
   }
 

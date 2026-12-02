@@ -218,6 +218,8 @@ No chart of the year, no table of categories, no page of a document and no list 
 - **Kategorien and Partner** are a `List` with the editor of the chosen one beside it (name, kind or category, spellings, merge, remove). Adding is the button of the bar at every size.
 - **The steps:** S (1280 × 832) one column beside a list of pages of 208 px. M (2560 × 1440) two columns of sections of 920 px, the list 272 px, Kategorien and Partner a list of 560 px and an editor of 780 px. L (3840 × 2160) two columns of 1,040 px, the list 320 px, Partner its spellings as a third column. XL (5120 × 1440) three columns of 1,000 px, so no page scrolls; a page with fewer sections than columns leaves the right empty, as calm room and not as a fault.
 
+**One column in the middle (2026-12-02).** The owner, after looking at the built pages: "Bitte die Einstellungen untereinander in der Mitte (außer der linken Auswahl natürlich)." Every page is one column of its sections, centred in the room right of the list of pages, at most 760 px at S, 880 at M, 1,040 at L and 960 at XL. Kategorien and Partner keep the list with the editor beside it, centred as one block (list 296 to 480 px, editor 520 to 640 px), the spellings of a partner under its editor at every step. The columns side by side of the drafts at M, L and XL are given up.
+
 **As built (#165, 2026-12-02)**, where the build departs from the drafts or fills a gap they left:
 
 - **No new command.** "Ordner hinzufügen …" opens the picker of the system at once, as before, and not the dialog with a path the draft drew: a path typed by hand would need a command of its own. The archive folder and the folder of the snapshots have no "Im Ordner zeigen", the core has no command for either. "Besteht aus" left Archiv with the counts, as in the draft.
@@ -227,9 +229,8 @@ No chart of the year, no table of categories, no page of a document and no list 
 - **Removing a category asks first** ("Entfernen …", what goes and what stays). The draft drew the button with its three dots, the page before removed at once.
 - **The kind of a category is a value**, as drawn. The core has no command that changes it.
 - **Partner has no button in the bar**: a partner arises from a booking. The count of partners under the search and the line that the model is missing left the list. The first partner, and the first category, is chosen from the start, so no panel stands empty beside a list.
-- **Über stays in two columns at XL**, as drawn: the version with the licences, and the keys in a column of their own. "Einrichten" of Modell, which the drafts do not draw, stands under "Lokales Modell" while the model is missing.
-- **S stops at 920 px.** The draft gives S one column of the window's width. Between the reference of S and 1,800 px a row would pull its name and its control far apart, so the column stops at the width of a column of M. In a narrow window a control moves under its name instead of running out sideways, and the list of Kategorien and Partner gives way down to 200 px.
-- **The tiles of Darstellung** draw their small window from the tokens of the scheme they stand for (`data-theme` on the picture), no colour of their own.
+- "Einrichten" of Modell, which the drafts do not draw, stands under "Lokales Modell" while the model is missing.
+- **The tiles of Darstellung** draw their small window from the tokens of the scheme they stand for (`data-theme` on the picture), no colour of their own. The tokens are declared on every element with `data-theme` as well as on the root, because the build lowers `light-dark()` into custom properties that resolve where a token is declared: declared on the root alone, "Hell" showed dark in the installed app (seen by the owner on 2026-12-02, fixed the same day).
 - **Not marked `data-steps`.** The check fails a view with that mark that leaves more than a third of its width empty, and here the right stays empty on purpose. The columns carry `data-settings-column`, the frame `data-settings` with its step.
 
 ## The check of the views

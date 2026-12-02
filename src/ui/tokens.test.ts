@@ -90,3 +90,14 @@ describe("the token file", () => {
     expect(unpaired).toEqual([]);
   });
 });
+
+describe("a subtree with a scheme of its own", () => {
+  // The build lowers light-dark() into custom properties that a token resolves where it is declared, so the tokens must
+  // be declared again on every element with data-theme, or "Hell" in Darstellung shows dark in the installed app.
+  it("declares the tokens on [data-theme] as well as on the root", () => {
+    const css = readFileSync(new URL("./tokens.css", import.meta.url), "utf8");
+    const block = css.slice(css.search(/:root,\s*\[data-theme\]\s*\{/));
+    expect(css).toMatch(/:root,\s*\[data-theme\]\s*\{/);
+    expect(block.slice(0, block.indexOf("\n}"))).toContain("--canvas: light-dark(");
+  });
+});
