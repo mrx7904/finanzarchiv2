@@ -144,6 +144,15 @@ pub fn lines_of(conn: &Connection, document: i64) -> rusqlite::Result<Vec<Line>>
     for (line, text) in lines.iter_mut().zip(texts) {
         line.text = text;
     }
+    // A date the text layer split is read as the one day it can be for the day the document
+    // arrived (#169), so code and the model read the same date.
+    if lines.iter().any(|line| crate::dates::has_split(&line.text))
+        && let Some(arrived) = crate::dates::arrived(conn, document)?
+    {
+        for line in &mut lines {
+            line.text = crate::dates::mend_split(&line.text, arrived);
+        }
+    }
     Ok(lines)
 }
 

@@ -98,6 +98,12 @@ pub fn review_groups(
 }
 
 fn shown(field: Option<&str>, value: &str) -> String {
+    // A date offered for a document (#169) reads as a date is written.
+    if matches!(field, Some("invoice_date" | "date"))
+        && let Ok(day) = value.parse::<jiff::civil::Date>()
+    {
+        return day.strftime("%d.%m.%Y").to_string();
+    }
     let amount = !matches!(
         field,
         Some("sender" | "employer" | "invoice_number" | "period" | "iban")

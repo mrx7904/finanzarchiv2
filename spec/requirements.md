@@ -100,7 +100,7 @@ Issue: #11
 
 Code reads the invoice number, the invoice date, the net, the rate and amount of VAT, the gross, the due date, the IBAN and the sender of an invoice from its labelled lines, as printed, and turns amounts and dates into `Cents` and dates in code. A till receipt gives net, tax and gross from the total row of its table of taxes. An amount in English print counts on a document when the euro stands beside it.
 
-Issue: #11
+Issue: #11, #169
 
 ### FA-17 E-invoices from their XML
 

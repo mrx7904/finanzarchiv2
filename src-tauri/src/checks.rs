@@ -40,6 +40,8 @@ pub const SUM: &str = "check:sum";
 pub const DUPLICATE: &str = "check:duplicate";
 pub const UNDONE: &str = "check:undone";
 pub const BALANCE: &str = "check:balance";
+/// The date of an invoice or a receipt can be its own for the day the document arrived (#169).
+pub const PLAUSIBLE: &str = "check:date";
 
 /// Readers in the order their value counts: the owner, the sender's own data, code, the text
 /// model, the image.
@@ -93,6 +95,7 @@ pub fn label(field: &str) -> &'static str {
         "invoice_number" => "Rechnungsnummer",
         "employer" => "Arbeitgeber",
         "period" => "Monat",
+        "invoice_date" => "Datum",
         _ => "Wert",
     }
 }
@@ -246,6 +249,48 @@ fn decisive_checks(field: &'static str, seen: Option<&Vec<Seen>>) -> Vec<Outcome
         ),
     });
     outcomes
+}
+
+/// Whether the date that counts can be the document's own (#169): it lies between three years
+/// before and three days after the day the document arrived. The owner's date stands above it, a
+/// document without a date is asked for it once it is filed, and without a day of arrival nothing
+/// can be said.
+fn date_check(
+    conn: &Connection,
+    document: i64,
+    chosen: &BTreeMap<String, Seen>,
+) -> rusqlite::Result<Option<Outcome>> {
+    const FIELD: &str = "invoice_date";
+    let Some(seen) = chosen.get(FIELD) else {
+        return Ok(None);
+    };
+    if seen.family == "owner" {
+        return Ok(Some(Outcome::of(
+            PLAUSIBLE,
+            Some(FIELD),
+            true,
+            "Das Datum hast du bestätigt.".into(),
+        )));
+    }
+    let (Ok(date), Some(arrived)) = (
+        seen.value.parse::<jiff::civil::Date>(),
+        crate::dates::arrived(conn, document)?,
+    ) else {
+        return Ok(None);
+    };
+    let print = |day: jiff::civil::Date| day.strftime("%d.%m.%Y").to_string();
+    let passed = crate::dates::plausible(date, arrived);
+    let fits = if passed { "passt" } else { "passt nicht" };
+    Ok(Some(Outcome::of(
+        PLAUSIBLE,
+        Some(FIELD),
+        passed,
+        format!(
+            "Das Datum {} {fits} zum Eingang am {}.",
+            print(date),
+            print(arrived)
+        ),
+    )))
 }
 
 /// Net plus VAT is the gross to the cent, and the VAT fits the rate within a cent. A net equal to
@@ -908,6 +953,11 @@ pub fn judge(conn: &Connection, document: i64) -> rusqlite::Result<Verdict> {
                 },
                 None => Outcome::of(DUPLICATE, None, false, "Ohne Absender, Nummer oder Datum lässt sich ein Doppel nicht ausschließen.".into()),
             });
+            // A date that cannot be the document's own never files it by itself (#169). A payslip's
+            // month comes from its own reader.
+            if kind != Kind::Payslip {
+                outcomes.extend(date_check(conn, document, &chosen)?);
+            }
         }
         // A paper without values of money is kept by its kind alone (#99).
         Kind::Payroll | Kind::Delivery | Kind::Notice | Kind::Contract => {

@@ -10,6 +10,7 @@ pub mod chat;
 pub mod checks;
 pub mod commands;
 pub mod corrections;
+pub mod dates;
 pub mod days;
 pub mod depot;
 pub mod documents;
@@ -192,6 +193,10 @@ pub fn run() -> ExitCode {
                     }
                     if checks::recheck_payslips_once(ready.connection()).is_err() {
                         log::problem("Die Gehaltsabrechnungen ließen sich nicht neu prüfen");
+                    }
+                    // #169: the documents already filed are checked once for a plausible date.
+                    if dates::recheck_once(ready.connection(), jiff::Timestamp::now()).is_err() {
+                        log::problem("Die Daten der Dokumente ließen sich nicht prüfen");
                     }
                     let root = documents::archive_root(ready.path());
                     if checks::requeue_unchecked(ready.connection(), &root, jiff::Timestamp::now())
