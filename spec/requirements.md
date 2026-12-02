@@ -180,7 +180,7 @@ Issue: #23
 
 An invoice, receipt or payslip is linked to the booking that paid it by rules with a stable id (amount, number in the purpose, name, days), each link a decision with "Warum?" and "Rückgängig". A link no rule is sure of is a question in "Prüfen".
 
-Issue: #24
+Issue: #24, #167
 
 ### FA-30 Parties and their categories
 
@@ -597,6 +597,12 @@ Issue: #160
 How long each step of a mail round and of the intake takes is written to the log as fixed names and numbers, never a value of the archive. One mail the model cannot answer does not stop the round, and a mail is fetched whole only when it can carry an invoice.
 
 Issue: #161, #162
+
+### FA-97 An invoice someone else paid
+
+An invoice another person paid for the owner counts as paid by that person once the owner says so. The owner's transfers to that person for it, whole or in part, are linked to it as the owner's share, and only that share counts as the owner's spending, in the category of the invoice. Prüfen asks where transfers to one person fit an overdue invoice, never deciding by itself.
+
+Issue: #166
 
 ### FA-96 Einstellungen in four steps
 
