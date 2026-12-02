@@ -25,7 +25,7 @@ Seen by the owner on 2026-12-02: an account of cooperative shares at their bank 
 - [ ] Tests in `account_months/tests.rs` with invented accounts, failing on the code before: an account with one statement and the rhythm "keine" has no month "fehlt"; with "jährlich" the 11 months after its statement are not "fehlt" and the 13th is; a Girokonto with a gap of one month between two statements still shows it.
 - [ ] A test of `accounts::findings`: no `Gap` for an account with "keine".
 - [ ] The migration keeps every account and booking (test on a database of the schema before).
-- [ ] `knowledge/decision-statements.md` has a section "Kinds of accounts (#159)", FA-91 and FA-93 say it.
+- [x] `knowledge/decision-statements.md` has a section "Kinds of accounts (#159)", FA-91 and FA-93 say it.
 - [ ] On the owner's archive: the account of shares shows no "fehlt" after its kind was set, and no step for it stands on Start (checked in the installed app).
 - [ ] The check passes.
 

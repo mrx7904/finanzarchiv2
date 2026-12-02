@@ -315,3 +315,159 @@ fn a_move_alone_that_came_in_stands_in_its_own_direction() {
     assert_eq!(found[0].from, UNKNOWN_SOURCE);
     assert_eq!(found[0].cents, 30_000, "#132");
 }
+
+fn expect(conn: &Connection, account: i64, kind: &str, expects: &str) {
+    use crate::accounts::kinds::{self, Expects, Kind};
+    assert!(
+        kinds::set(
+            conn,
+            account,
+            Kind::parse(kind).unwrap(),
+            Expects::parse(expects).unwrap()
+        )
+        .unwrap()
+    );
+}
+
+fn states_of(rows: &[AccountMonths], id: i64) -> Vec<MonthState> {
+    rows.iter()
+        .find(|one| one.id == id)
+        .unwrap()
+        .months
+        .iter()
+        .map(|month| month.state)
+        .collect()
+}
+
+#[test]
+fn an_account_that_expects_no_statements_has_no_missing_month() {
+    let dir = tempfile::tempdir().unwrap();
+    let ready = ready(dir.path());
+    let conn = ready.connection();
+    // Cooperative shares: one statement of January 2025, off by 1,00 €, and nothing since.
+    let shares = account(conn, "DE89370400440532013000");
+    statement(
+        conn,
+        1,
+        shares,
+        date(2024, 12, 31),
+        date(2025, 1, 31),
+        16_000,
+        0,
+        100,
+    );
+    crate::accounts::refresh_opening(conn, shares).unwrap();
+    let today = date(2026, 6, 20);
+    let first = date(2024, 12, 1);
+
+    let before = months(conn, today, first, 19).unwrap();
+    assert!(
+        states_of(&before, shares).contains(&MonthState::Missing),
+        "as a Girokonto every month after its statement is missing"
+    );
+
+    expect(conn, shares, "shares", "none");
+    let rows = months(conn, today, first, 19).unwrap();
+    let states = states_of(&rows, shares);
+    assert!(!states.contains(&MonthState::Missing));
+    // The month its statement covers keeps its state, here "weicht ab".
+    assert_eq!(states[1], MonthState::Differs);
+    assert!(
+        states[2..].iter().all(|state| *state == MonthState::None),
+        "{states:?}"
+    );
+    assert_eq!(rows[0].rhythm, Option::None);
+}
+
+#[test]
+fn a_yearly_account_misses_a_month_only_a_year_after_the_last_one_covered() {
+    let dir = tempfile::tempdir().unwrap();
+    let ready = ready(dir.path());
+    let conn = ready.connection();
+    let shares = account(conn, "DE89370400440532013000");
+    statement(
+        conn,
+        1,
+        shares,
+        date(2024, 12, 31),
+        date(2025, 1, 31),
+        16_000,
+        0,
+        0,
+    );
+    crate::accounts::refresh_opening(conn, shares).unwrap();
+    expect(conn, shares, "shares", "yearly");
+    // From January 2025 on: the covered month, the eleven after it, then January and February 2026.
+    let rows = months(conn, date(2026, 6, 20), date(2025, 1, 1), 14).unwrap();
+    let states = states_of(&rows, shares);
+    assert_eq!(states[0], MonthState::Agrees);
+    assert!(
+        states[1..=11]
+            .iter()
+            .all(|state| *state == MonthState::None),
+        "the eleven months after its statement are not missing: {states:?}"
+    );
+    assert_eq!(states[12], MonthState::Missing, "a whole year has passed");
+    assert_eq!(states[13], MonthState::Missing, "the thirteenth month");
+    assert_eq!(rows[0].rhythm, Some(12));
+
+    // Between two yearly statements the months of the year stay open too.
+    statement(
+        conn,
+        2,
+        shares,
+        date(2025, 12, 31),
+        date(2026, 1, 31),
+        16_000,
+        0,
+        0,
+    );
+    let rows = months(conn, date(2026, 6, 20), date(2025, 1, 1), 14).unwrap();
+    let states = states_of(&rows, shares);
+    assert!(!states.contains(&MonthState::Missing), "{states:?}");
+    assert_eq!(states[12], MonthState::Agrees);
+}
+
+#[test]
+fn a_girokonto_still_shows_a_gap_of_one_month_and_a_fixed_rhythm_is_used() {
+    let dir = tempfile::tempdir().unwrap();
+    let ready = ready(dir.path());
+    let conn = ready.connection();
+    let giro = account(conn, "DE89370400440532013000");
+    for (number, month) in [(1, 1), (2, 3)] {
+        statement(
+            conn,
+            number,
+            giro,
+            date(2026, month, 1).yesterday().unwrap(),
+            date(2026, month, 1).last_of_month(),
+            100_000,
+            -1_000,
+            0,
+        );
+    }
+    crate::accounts::refresh_opening(conn, giro).unwrap();
+    let shown = |conn: &Connection| {
+        let rows = months(conn, date(2026, 8, 10), date(2026, 1, 1), 8).unwrap();
+        (states_of(&rows, giro), rows[0].rhythm)
+    };
+    use MonthState::*;
+    let (states, rhythm) = shown(conn);
+    assert_eq!(
+        states,
+        [
+            Agrees, Missing, Agrees, Missing, Missing, Missing, Missing, None
+        ]
+    );
+    assert_eq!(rhythm, Some(1));
+
+    // Quarterly by the owner's word, though its statements cover a month each: the gap between two statements stays,
+    // after the last one a month is missing once a quarter has passed.
+    expect(conn, giro, "giro", "quarterly");
+    let (states, rhythm) = shown(conn);
+    assert_eq!(
+        states,
+        [Agrees, Missing, Agrees, None, None, Missing, Missing, None]
+    );
+    assert_eq!(rhythm, Some(3));
+}
