@@ -12,10 +12,10 @@ Found in the bug hunt of the night to 2026-12-02, which the owner asked for ("Ge
 
 ## Done when
 
-- [ ] `check:balance` has its group with the sums and an answer.
-- [ ] "Rückgängig" clears the owner's earlier acceptance.
-- [ ] Tests.
+- [x] `check:balance` has its group with the sums and an answer.
+- [x] "Rückgängig" clears the owner's earlier acceptance.
+- [x] Tests.
 
 ## Evidence
 
-Open.
+Built, 2026-12-02. `review::tests::a_statement_that_does_not_add_up_is_asked_and_can_be_filed` and `a_second_undo_is_not_filed_again_by_the_first_yes`; both fail on the code before. Counts of the check in the commit.

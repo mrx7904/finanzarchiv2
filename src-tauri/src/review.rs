@@ -5,13 +5,16 @@
 use jiff::Timestamp;
 use rusqlite::{Connection, OptionalExtension, params};
 
-use crate::checks::{self, ACCEPT, AGREE, DUPLICATE, KIND, PRESENT, SOURCE, SUM, UNDONE};
+use crate::checks::{self, ACCEPT, AGREE, BALANCE, DUPLICATE, KIND, PRESENT, SOURCE, SUM, UNDONE};
 use crate::kinds::Kind;
 use crate::money::Cents;
 use crate::readers::model::{Form, fields_of};
 
-/// The reasons in the order a document is grouped by: its first failed check in this list.
-const ORDER: [&str; 7] = [UNDONE, KIND, PRESENT, SOURCE, AGREE, SUM, DUPLICATE];
+/// The reasons in the order a document is grouped by: its first failed check in this list. A
+/// statement whose balance does not add up has its group (#144); before, it waited in none.
+const ORDER: [&str; 8] = [
+    UNDONE, KIND, BALANCE, PRESENT, SOURCE, AGREE, SUM, DUPLICATE,
+];
 
 /// The key of a group: the check, and the field for the checks of a value (`check:agree gross`).
 fn key(check: &str, field: Option<&str>) -> String {
@@ -34,6 +37,7 @@ pub fn group_label(key: &str) -> String {
         SOURCE => format!("{name} nur aus dem Bild"),
         AGREE => format!("{name} ungleich gelesen"),
         SUM => "Summe geht nicht auf".into(),
+        BALANCE => "Kontostand geht nicht auf".into(),
         DUPLICATE => "Mögliches Doppel".into(),
         LINK => "Zahlung zuordnen".into(),
         _ => "Sonstiges".into(),
@@ -268,6 +272,18 @@ fn question(conn: &Connection, document: i64, key: &str) -> rusqlite::Result<Que
             "Du hast das Ablegen rückgängig gemacht. Soll es doch abgelegt werden?".to_owned()
         }
         (DUPLICATE, _, _) => format!("Ist das ein eigenes Dokument{sender} und kein Doppel?"),
+        (BALANCE, _, _) => match crate::statements::difference_of(conn, document)? {
+            Some((opening, sum, closing, count)) => {
+                let reached = opening
+                    .checked_add(sum)
+                    .map_or_else(|| "zu viel".to_owned(), |reached| reached.to_string());
+                format!(
+                    "Alter Kontostand {opening} und {count} Buchungen ergeben {reached}, gedruckt ist {closing}. Trotzdem ablegen?"
+                )
+            }
+            None => "Den Aufbau dieses Kontoauszugs kennt das Archiv nicht. Trotzdem ablegen?"
+                .to_owned(),
+        },
         (SUM, _, _) => {
             let get = |field: &str| {
                 chosen
@@ -516,9 +532,11 @@ pub fn answer(
             crate::readers::read_document(&tx, document, *chosen, now)?;
         }
         (KIND, _) => return Err(Refused::Mismatch.into()),
-        (UNDONE | DUPLICATE, Answer::Yes) => accept(&tx)?,
+        (UNDONE | DUPLICATE | BALANCE, Answer::Yes) => accept(&tx)?,
         // "Nein, nicht ablegen": the document is set aside, unfiled, and leaves "Prüfen".
-        (UNDONE, Answer::No) => store_owner(&tx, document, HOLD, "zurückgehalten", "1", None, now)?,
+        (UNDONE | BALANCE, Answer::No) => {
+            store_owner(&tx, document, HOLD, "zurückgehalten", "1", None, now)?;
+        }
         // A duplicate is answered with "Nein" by deleting it, `delete_duplicate`.
         (DUPLICATE, _) => return Err(Refused::Mismatch.into()),
         (SUM, Answer::Yes) => accept(&tx)?,
