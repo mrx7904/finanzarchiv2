@@ -231,6 +231,39 @@ Order of work: #83 first, since every other change has to pass the check on the 
 
 Order of work: #85 after #76 on the Mac, so the payslips are read at all, and before #65 draws the page "Gehalt". #84 after #74. Then #87 after #58 and #64, then #86 after #65, and #88 last, after #56, #61, #62, #63 and #73, since its larger steps show what those build. #89 after #63, so an overdue invoice can be told, and #90 after #58 and #64, so a source can lead to its bookings and back. Both can be built beside #86 to #88, they share no view with them. #91 and #92 after #58, each beside the others. #91 shows an account without statements only as #68 makes it.
 
+## The bug hunt of the night to 2026-12-02
+
+| # | Title | Requirements | Depends on | Status |
+|---|---|---|---|---|
+| [#125](125-move-halves-go-with-their-pair.md) | A half of a move the app made goes with its pair | FA-28 | #23, #108 | open |
+| [#126](126-reading-again-keeps-decisions.md) | Reading a statement again keeps the owner's decisions | FA-25, FA-15 | #20, #32, #122 | open |
+| [#127](127-opening-day-of-an-account-by-hand.md) | A booking by hand on the opening day counts | FA-68, FA-27 | #68 | open |
+| [#128](128-tax-amounts-and-sums.md) | Tax amounts are read as German amounts and counted once | FA-44, FA-92 | #41, #92 | open |
+| [#129](129-delete-says-what-goes.md) | Deleting says truly what goes, and goes whole | FA-72, FA-59 | #72 | open |
+| [#130](130-bookings-by-hand-dialogs.md) | The dialogs of bookings by hand keep what is typed | FA-68 | #68 | open |
+| [#131](131-umsaetze-filters-and-months.md) | Umsätze keeps its months and filters together | FA-64, FA-87 | #64, #87 | open |
+| [#132](132-konten-months-right-and-fresh.md) | Konten shows each month right and current | FA-91, FA-27, FA-28 | #91, #108 | open |
+| [#133](133-start-figures-to-the-salary.md) | Start reckons to the salary from what is known | FA-43, FA-89 | #89 | open |
+| [#134](134-chat-answers-and-panes.md) | The chat checks every amount and shows its own chat | FA-45, FA-90 | #44, #90 | open |
+| [#135](135-evaluations-bridge-and-groups.md) | The evaluations add up across accounts and categories | FA-37, FA-41, FA-86 | #86 | open |
+| [#136](136-hints-from-cancellations.md) | A cancellation hint needs a cancellation | FA-42 | #42 | open |
+| [#137](137-payslip-links-and-corrections.md) | Corrections hold the links they should | FA-29, FA-61, FA-85 | #24, #61 | open |
+| [#138](138-dokumente-after-a-change.md) | Dokumente follows a change of kind and reads large on its own | FA-72, FA-54, FA-61 | #54, #72, #99 | open |
+| [#139](139-pruefen-current.md) | Prüfen and its count stay current | FA-22, FA-47 | #22, #99 | open |
+| [#140](140-the-local-day.md) | Today is the local day everywhere | FA-05, FA-47 | #01 | open |
+| [#141](141-small-fixes-of-the-night.md) | Small fixes of the bug hunt | FA-47, FA-74 | — | open |
+| [#142](142-mail-survives-a-broken-round.md) | Mail survives a broken round | FA-34, FA-35 | #29, #31 | open |
+| [#143](143-folders-queue-what-they-mark.md) | Watched folders queue what they mark | FA-32, FA-33, FA-78 | #78 | open |
+| [#144](144-a-statement-that-does-not-add-up.md) | A statement that does not add up is asked in Prüfen | FA-21, FA-22, FA-25 | #20, #99 | open |
+| [#145](145-the-owners-kind-stays.md) | The kind the owner chose stays | FA-14, FA-20, FA-21 | #99 | open |
+| [#146](146-intake-keeps-going.md) | The intake keeps going and counts right | FA-09, FA-70 | #09, #70 | open |
+| [#147](147-categories-by-their-id.md) | Rules keep their categories, a model error is no answer | FA-30, FA-46 | #43, #121 | open |
+| [#148](148-merges-respect-the-owner.md) | Merging parties respects what the owner decided | FA-30, FA-66 | #98, #117 | open |
+| [#149](149-a-booking-category-of-none.md) | "Keine" for a booking and splitting a spelling work | FA-30, FA-31 | #25, #117 | open |
+| [#150](150-paypal-pairs-right.md) | A PayPal payment pairs with its own invoice | FA-36 | #32 | open |
+
+**Status:** Cut on 2026-12-02 from the findings of six agents that read the code area by area at the owner's word. Each issue groups the findings of one place; the most harmful first.
+
 ## Later stages
 
 Stage 6 of `spec/concept.md` is cut into issues when its turn comes.
