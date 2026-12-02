@@ -473,3 +473,185 @@ fn a_common_word_of_a_name_tells_no_party() {
         "no link by a common word"
     );
 }
+
+#[test]
+fn a_booking_near_the_amount_is_asked_about_and_never_linked() {
+    // #163, invented: a payment service took its fee, so no booking has the invoice's amount.
+    let dir = tempfile::tempdir().unwrap();
+    let ready = ready(dir.path());
+    let conn = ready.connection();
+    let tools = party(conn, "Beispiel Werkzeug");
+    let invoice = document(
+        conn,
+        1,
+        Kind::Invoice,
+        tools,
+        &[
+            ("gross", "1000"),
+            ("invoice_date", "2026-03-01"),
+            ("sender", "Beispiel Werkzeug"),
+        ],
+    );
+    let closer = booking(
+        conn,
+        "2026-03-02",
+        -1_020,
+        None,
+        "Kartenzahlung Muster Kiosk",
+    );
+    let named = booking(
+        conn,
+        "2026-03-03",
+        -1_039,
+        None,
+        "Beispiel Werkzeug Einkauf",
+    );
+    booking(
+        conn,
+        "2026-03-04",
+        -1_500,
+        None,
+        "Beispiel Werkzeug Einkauf",
+    );
+    booking(
+        conn,
+        "2026-03-05",
+        1_010,
+        None,
+        "Beispiel Werkzeug Gutschrift",
+    );
+    assert_eq!(find(conn, testing::t0()).unwrap(), (0, 1));
+    assert!(links_of(conn, invoice).is_empty(), "never linked by itself");
+    let candidates: Vec<i64> = question(conn, invoice)
+        .unwrap()
+        .unwrap()
+        .iter()
+        .map(|(id, ..)| *id)
+        .collect();
+    assert_eq!(
+        candidates,
+        [named, closer],
+        "the booking that names the sender first, none too far off or the other way"
+    );
+    assert_eq!(difference(conn, invoice).unwrap(), Some(39));
+
+    assert!(near(-10_000, -10_300), "3 %");
+    assert!(!near(-10_000, -10_301));
+    assert!(near(-500, -551), "a fee of 2,49 % and 0,39 €");
+    assert!(!near(-500, -552));
+    assert!(!near(-500, -500), "the amount itself is not near, it is it");
+    assert!(!near(-500, 510), "money the other way");
+}
+
+#[test]
+fn the_shipments_of_one_order_each_take_the_booking_of_their_amount() {
+    // #163, invented: one order, three invoices, each charged by itself with the order's number.
+    let dir = tempfile::tempdir().unwrap();
+    let ready = ready(dir.path());
+    let conn = ready.connection();
+    let shop = party(conn, "Beispiel Versand");
+    let order = "302-1234567-7654321";
+    let invoice = |number: u8, gross: &str, day: &str, order: &str| {
+        document(
+            conn,
+            number,
+            Kind::Invoice,
+            shop,
+            &[
+                ("gross", gross),
+                ("invoice_date", day),
+                ("order_number", order),
+            ],
+        )
+    };
+    let small = invoice(1, "1000", "2026-05-02", order);
+    let unpaid = invoice(2, "700", "2026-05-03", order);
+    let large = invoice(3, "2500", "2026-05-04", order);
+    let for_large = booking(
+        conn,
+        "2026-05-05",
+        -2_500,
+        None,
+        "Versand 302-1234567-7654321",
+    );
+    let for_small = booking(
+        conn,
+        "2026-05-06",
+        -1_000,
+        None,
+        "Versand 302-1234567-7654321",
+    );
+    // Another order: one charge for two of its three invoices.
+    let other = "028-7654321-1234567";
+    let first = invoice(4, "300", "2026-05-10", other);
+    let second = invoice(5, "400", "2026-05-10", other);
+    let third = invoice(6, "500", "2026-05-10", other);
+    let for_two = booking(
+        conn,
+        "2026-05-12",
+        -900,
+        None,
+        "Versand 028-7654321-1234567",
+    );
+    assert_eq!(find(conn, testing::t0()).unwrap(), (4, 0));
+    assert_eq!(links_of(conn, small), [(for_small, RULE_NUMBER.to_owned())]);
+    assert_eq!(links_of(conn, large), [(for_large, RULE_NUMBER.to_owned())]);
+    assert!(links_of(conn, unpaid).is_empty());
+    assert!(links_of(conn, first).is_empty());
+    assert_eq!(links_of(conn, second), [(for_two, RULE_NUMBER.to_owned())]);
+    assert_eq!(
+        links_of(conn, third),
+        [(for_two, RULE_NUMBER.to_owned())],
+        "a sum of some of the order's invoices"
+    );
+}
+
+#[test]
+fn documents_and_candidates_have_a_fixed_order() {
+    // #163: of two documents of one amount the earlier takes the booking, whichever came in first.
+    let dir = tempfile::tempdir().unwrap();
+    let ready = ready(dir.path());
+    let conn = ready.connection();
+    let shop = party(conn, "Muster Shop");
+    let later = document(
+        conn,
+        1,
+        Kind::Invoice,
+        shop,
+        &[("gross", "1500"), ("invoice_date", "2026-06-20")],
+    );
+    let earlier = document(
+        conn,
+        2,
+        Kind::Invoice,
+        shop,
+        &[("gross", "1500"), ("invoice_date", "2026-06-01")],
+    );
+    let paid = booking(conn, "2026-06-22", -1_500, Some(shop), "");
+    find(conn, testing::t0()).unwrap();
+    assert_eq!(
+        links_of(conn, earlier),
+        [(paid, RULE_PARTY_AMOUNT.to_owned())],
+        "by date, then id"
+    );
+    assert!(links_of(conn, later).is_empty());
+
+    // The bookings asked about stand by their day, not by when their statement was read.
+    let asked_about = document(
+        conn,
+        3,
+        Kind::Invoice,
+        shop,
+        &[("gross", "4200"), ("invoice_date", "2026-09-01")],
+    );
+    let second = booking(conn, "2026-09-20", -4_200, Some(shop), "");
+    let first = booking(conn, "2026-09-03", -4_200, Some(shop), "");
+    find(conn, testing::t0()).unwrap();
+    let candidates: Vec<i64> = question(conn, asked_about)
+        .unwrap()
+        .unwrap()
+        .iter()
+        .map(|(id, ..)| *id)
+        .collect();
+    assert_eq!(candidates, [first, second]);
+}

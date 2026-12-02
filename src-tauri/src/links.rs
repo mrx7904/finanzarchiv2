@@ -68,6 +68,29 @@ pub mod parameters {
     /// How much further than the nearest the next booking must lie for the nearest to be sure: a
     /// subscription's next booking lies a month on, two payments of one bill lie closer (#156).
     pub const NEAREST_GAP: i32 = 20;
+    /// A booking this many percent off a document's amount is asked about, never linked (#163): a
+    /// discount, a conversion of currency, a part rounded otherwise.
+    pub const NEAR_PERCENT: i64 = 3;
+    /// A payment service's fee, its share of the amount in hundredths of a percent and its fixed
+    /// part in cents: a booking off by no more than both together is asked about as well (#163).
+    pub const FEE_SHARE: i64 = 249;
+    pub const FEE_FIXED: i64 = 39;
+    /// More documents than this named by one booking are matched only as all of them or as one:
+    /// every choice of some of them is tried, and their number doubles with each document.
+    pub const MAX_NAMED: usize = 12;
+}
+
+/// Whether an amount is not the expected one but near it (#163): the same direction, and off by at
+/// most 3 % or by a payment service's fee. Such a booking is asked about, never linked by itself.
+pub fn near(expected: i64, actual: i64) -> bool {
+    if expected == actual || expected == 0 || expected.signum() != actual.signum() {
+        return false;
+    }
+    let amount = expected.abs();
+    let percent = amount.saturating_mul(parameters::NEAR_PERCENT) / 100;
+    let fee = (amount.saturating_mul(parameters::FEE_SHARE) / 10_000)
+        .saturating_add(parameters::FEE_FIXED);
+    (actual - expected).abs() <= percent.max(fee)
 }
 
 /// What a document brings to the rules.
@@ -87,6 +110,41 @@ struct Document {
     paypal: bool,
     from: Date,
     until: Date,
+}
+
+/// The documents among those a booking names whose amounts make its own (#163): one invoice of an
+/// order with several, or some of them. The fewest documents win, then the earliest, so the same
+/// archive gives the same links.
+fn paid_by<'a>(named: &[&'a Document], cents: i64) -> Option<Vec<&'a Document>> {
+    if named.len() > parameters::MAX_NAMED {
+        let all: i64 = named.iter().map(|document| document.cents).sum();
+        return if all == cents {
+            Some(named.to_vec())
+        } else {
+            named
+                .iter()
+                .find(|document| document.cents == cents)
+                .map(|document| vec![*document])
+        };
+    }
+    let mut best: Option<Vec<usize>> = None;
+    for chosen in 1_u32..(1_u32 << named.len()) {
+        let picked: Vec<usize> = (0..named.len())
+            .filter(|index| (chosen >> *index) & 1 == 1)
+            .collect();
+        let sum: i64 = picked.iter().map(|index| named[*index].cents).sum();
+        if sum != cents {
+            continue;
+        }
+        let better = match &best {
+            Some(have) => (picked.len(), &picked) < (have.len(), have),
+            None => true,
+        };
+        if better {
+            best = Some(picked);
+        }
+    }
+    best.map(|picked| picked.into_iter().map(|index| named[index]).collect())
 }
 
 fn alnum(text: &str) -> String {
@@ -186,6 +244,8 @@ fn open_documents(conn: &Connection) -> rusqlite::Result<Vec<Document>> {
         };
         documents.push(document);
     }
+    // A fixed order (#163): of two documents of one amount the earlier takes the booking, at every pass.
+    documents.sort_by_key(|document| (document.on, document.id));
     Ok(documents)
 }
 
@@ -214,7 +274,7 @@ fn free_bookings(conn: &Connection) -> rusqlite::Result<Vec<Booking>> {
         )?
         .query_map([], |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?, row.get(3)?, row.get(4)?, row.get(5)?)))?
         .collect::<rusqlite::Result<_>>()?;
-    Ok(rows
+    let mut bookings: Vec<Booking> = rows
         .into_iter()
         .filter_map(|(id, on, cents, party, purpose, other)| {
             Some(Booking {
@@ -225,7 +285,10 @@ fn free_bookings(conn: &Connection) -> rusqlite::Result<Vec<Booking>> {
                 purpose: format!("{} {purpose}", other.unwrap_or_default()),
             })
         })
-        .collect())
+        .collect();
+    // A fixed order (#163), which the candidates of a question keep.
+    bookings.sort_by_key(|booking| (booking.day, booking.id));
+    Ok(bookings)
 }
 
 fn link(
@@ -247,11 +310,13 @@ fn link(
 /// Runs the rules over every filed document without a link. Returns the links made and the
 /// questions asked.
 pub fn find(conn: &Connection, now: Timestamp) -> rusqlite::Result<(usize, usize)> {
+    // A receipt and its invoice stand for one payment (#163): the one without a link takes the
+    // other's booking before any rule looks for one of its own amount.
+    let mut made = crate::payments::share_bookings(conn, now)?;
     let documents = open_documents(conn)?;
     let mut bookings = free_bookings(conn)?;
     let mut linked: Vec<i64> = Vec::new();
     let mut used: Vec<i64> = Vec::new();
-    let mut made = 0;
     // 1. Numbers in a purpose: the documents a booking names, when their amounts make its own.
     let mut by_booking: BTreeMap<i64, Vec<&Document>> = BTreeMap::new();
     for document in documents
@@ -275,28 +340,38 @@ pub fn find(conn: &Connection, now: Timestamp) -> rusqlite::Result<(usize, usize
             }
         }
     }
-    for (booking, named) in &by_booking {
-        let Some(found) = bookings.iter().find(|candidate| candidate.id == *booking) else {
+    // The bookings in their order, each against the documents it names that no booking before it
+    // paid (#163): an order's shipments are charged one by one, each naming the order.
+    for found in &bookings {
+        let Some(named) = by_booking.get(&found.id) else {
             continue;
         };
-        let sum: i64 = named.iter().map(|document| document.cents).sum();
-        if sum != found.cents || named.iter().any(|document| linked.contains(&document.id)) {
+        let free: Vec<&Document> = named
+            .iter()
+            .copied()
+            .filter(|document| !linked.contains(&document.id))
+            .collect();
+        let Some(paid) = paid_by(&free, found.cents) else {
             continue;
-        }
-        for document in named {
+        };
+        for document in paid {
             link(
                 conn,
                 document.id,
-                *booking,
+                found.id,
                 document.cents,
                 RULE_NUMBER,
                 json!({ "number": document.number, "cents": document.cents, "day": found.day.to_string() }),
                 now,
             )?;
             linked.push(document.id);
+            conn.execute(
+                "DELETE FROM link_questions WHERE document_id = ?1 AND answered_at IS NULL",
+                [document.id],
+            )?;
             made += 1;
         }
-        used.push(*booking);
+        used.push(found.id);
     }
     bookings.retain(|booking| !used.contains(&booking.id));
     // 2. The amount with the party in the days, or a payslip's Netto from its employer.
@@ -306,6 +381,17 @@ pub fn find(conn: &Connection, now: Timestamp) -> rusqlite::Result<(usize, usize
     let partner = partners(conn)?;
     for document in &documents {
         if linked.contains(&document.id) {
+            continue;
+        }
+        // The invoice of a pair whose receipt shows another amount waits for its receipt (#163): the receipt is what
+        // was paid, and the invoice's own amount would find next month's booking.
+        if document.kind == Kind::Invoice
+            && let Some(receipt) = partner
+                .get(&document.id)
+                .and_then(|other| documents.iter().find(|open| open.id == *other))
+            && receipt.kind == Kind::Receipt
+            && receipt.cents != document.cents
+        {
             continue;
         }
         let in_days: Vec<&Booking> = bookings
@@ -424,8 +510,52 @@ pub fn find(conn: &Connection, now: Timestamp) -> rusqlite::Result<(usize, usize
                 params![document.id, json!(candidates).to_string(), now.to_string()],
             )?;
             questions += 1;
+        } else {
+            // No booking of the amount, but one near it (#163): a fee, a discount, another currency. It is asked
+            // about, the one that names the document first, then the nearest amount.
+            let names = |booking: &Booking| {
+                let text = alnum(&booking.purpose);
+                (document.party.is_some() && booking.party == document.party)
+                    || document
+                        .words
+                        .iter()
+                        .any(|word| text.contains(&alnum(word)))
+                    || (document.paypal && booking.purpose.to_lowercase().contains("paypal"))
+            };
+            let mut close: Vec<&Booking> = bookings
+                .iter()
+                .filter(|booking| {
+                    near(document.cents, booking.cents)
+                        && booking.day >= document.from
+                        && booking.day <= document.until
+                })
+                .collect();
+            if close.is_empty() {
+                continue;
+            }
+            close.sort_by_key(|booking| {
+                (
+                    !names(booking),
+                    (booking.cents - document.cents).abs(),
+                    booking.day,
+                    booking.id,
+                )
+            });
+            let candidates: Vec<i64> = close
+                .iter()
+                .take(parameters::MAX_CANDIDATES)
+                .map(|booking| booking.id)
+                .collect();
+            conn.execute(
+                "INSERT INTO link_questions (document_id, candidates, asked_at) VALUES (?1, ?2, ?3)
+                 ON CONFLICT (document_id) DO UPDATE SET candidates = excluded.candidates, answered_at = NULL",
+                params![document.id, json!(candidates).to_string(), now.to_string()],
+            )?;
+            questions += 1;
         }
     }
+    // A receipt linked by its number in this pass gives its booking to its invoice as well (#163).
+    made += crate::payments::share_bookings(conn, now)?;
     Ok((made, questions))
 }
 
@@ -541,6 +671,53 @@ pub fn question(conn: &Connection, document: i64) -> rusqlite::Result<Option<Vec
         }
     }
     Ok(Some(found))
+}
+
+/// By how many cents the first booking asked about misses the document's amount (#163), none when
+/// it is the amount: "Betrag weicht um … ab" in the question.
+pub fn difference(conn: &Connection, document: i64) -> rusqlite::Result<Option<i64>> {
+    let Some(first) = question(conn, document)?.and_then(|asked| asked.first().cloned()) else {
+        return Ok(None);
+    };
+    let kind: String = conn.query_row(
+        "SELECT kind FROM documents WHERE id = ?1",
+        [document],
+        |row| row.get(0),
+    )?;
+    let chosen = crate::checks::chosen(&crate::checks::values(conn, document)?);
+    let get = |field: &str| {
+        chosen
+            .get(field)
+            .and_then(|seen| seen.value.parse::<i64>().ok())
+    };
+    let expected = if Kind::from_code(&kind) == Kind::Payslip {
+        get("auszahlung").or_else(|| get("netto"))
+    } else {
+        get("gross")
+    };
+    Ok(expected
+        .map(|cents| (first.2.abs() - cents.abs()).abs())
+        .filter(|difference| *difference != 0))
+}
+
+/// The field under which the owner leaves a document without a date (#163).
+pub const NO_DATE: &str = "no_date";
+
+/// The filed invoices and receipts with an amount and no date (#163), oldest first: without a date
+/// no rule finds their booking, so the owner is asked for it. One the owner linked, answered or
+/// left without a date is not asked.
+pub fn undated(conn: &Connection) -> rusqlite::Result<Vec<i64>> {
+    conn.prepare(
+        "SELECT d.id FROM documents d WHERE d.state = 'filed' AND d.kind IN ('invoice', 'receipt')
+         AND EXISTS (SELECT 1 FROM field_values v WHERE v.document_id = d.id AND v.field = 'gross')
+         AND NOT EXISTS (SELECT 1 FROM field_values v WHERE v.document_id = d.id AND v.field = 'invoice_date')
+         AND NOT EXISTS (SELECT 1 FROM field_values v WHERE v.document_id = d.id AND v.reader = 'owner' AND v.field = ?1)
+         AND NOT EXISTS (SELECT 1 FROM links l WHERE l.document_id = d.id AND l.undone_at IS NULL)
+         AND NOT EXISTS (SELECT 1 FROM link_questions q WHERE q.document_id = d.id AND q.answered_at IS NOT NULL)
+         ORDER BY d.imported_at, d.id",
+    )?
+    .query_map([NO_DATE], |row| row.get(0))?
+    .collect()
 }
 
 /// The documents with an open link question.

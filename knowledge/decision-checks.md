@@ -92,3 +92,7 @@ Found in the bug hunt of the night:
 - **A tax included without its rate** ("(enthält MwSt. in Höhe von 0,96 €)", no net) adds up when it is contained in the gross at 19 % or at 7 % to the cent (`checks::included_rate`); the detail names the rate found.
 - **A net equal to the tax** is the tax read twice, whoever read it but the owner, and is left out of the sum.
 - **The code's sum on three lines proves its gross** (`checks::code_sum_adds_up`) when no other reader read the gross: net, tax, rate and gross each read by code from a line, net plus tax is the gross and the tax fits the rate. As a payslip's sum proves the code (#109). A tax alone with its rate proves no gross; any reader that reads the gross otherwise still holds the document. On the owner's archive this filed exactly two documents, an invoice and its receipt whose model read no gross.
+
+## Three questions of linking (#163, 2026-12-02)
+
+After "Zahlung zuordnen" two more groups stand in "Prüfen", both about filed documents, so neither holds a document back: "Beleg und Rechnung" (`link:pair`, "Gehört dieser Beleg zu dieser Rechnung?", answered "Ja" or "Nein") and "Datum fehlt" (`link:date`, "Welches Datum hat das Dokument von …?", answered with a date or "Ohne Datum"). A question of "Zahlung zuordnen" about a booking of another amount starts with "Betrag weicht um … ab.". The rules stand in `decision-payments.md`, "Linking where a person would".
