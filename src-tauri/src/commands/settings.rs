@@ -259,6 +259,16 @@ pub fn choose_model(
     if name.is_empty() {
         return Err(CommandError::refused("Welches Modell?".into()));
     }
+    // Only a model of this machine (#141): a remote one would send the text of documents away. The window offers only
+    // local ones; the core holds to it as well, where Ollama answers.
+    if let Ok(asked) = crate::ollama::Ollama::from_env(&name)
+        && let Ok(local) = asked.models()
+        && !local.iter().any(|model| model.name == name)
+    {
+        return Err(CommandError::refused(
+            "Dieses Modell ist nicht auf diesem Rechner installiert.".into(),
+        ));
+    }
     {
         let opened = crate::archive::lock(&archive);
         let Opened::Ready(ready) = &*opened else {

@@ -3,7 +3,7 @@
 // From M on the band of the months, the weekends and the days ahead shaded, and under the balance the lanes of payments
 // and documents; from L on the spending of each day by category. What is expected is dashed and named "erwartet" for the
 // eye and the screen reader alike. Every entry leads on, and the days are walked by the keyboard.
-import { type KeyboardEvent, useState } from "react";
+import { type KeyboardEvent, useEffect, useState } from "react";
 import type { StartDaysRow } from "../bindings";
 import { Axis, atLeast, axisTicks, cn, euros, rampColor, share, type Step } from "../ui";
 import { placeRows } from "./line";
@@ -70,7 +70,7 @@ export function Timeline({ data, step, width, height, onBooking, onRecurring, on
       balance: day.expectedBalance,
       expected: true,
       spending: [],
-      entries: day.payments.map((one): Entry => ({ key: `e${day.day}${one.party}`, lane: "payments", name: one.name, detail: `${one.text}, in ${daysBetween(data.today, day.day)} Tagen`, tone: one.incoming ? "in" : "out", expected: true, open: onRecurring })),
+      entries: day.payments.map((one, n): Entry => ({ key: `e${day.day}${one.party}-${n}`, lane: "payments", name: one.name, detail: `${one.text}, in ${daysBetween(data.today, day.day)} Tagen`, tone: one.incoming ? "in" : "out", expected: true, open: onRecurring })),
     })),
   ];
   const today = data.booked.length - 1;
@@ -84,6 +84,10 @@ export function Timeline({ data, step, width, height, onBooking, onRecurring, on
   const laneHeight = laneHeightAt(step);
   const chartHeight = Math.max(CHART_LEAST, height - besideChart(step));
   const [focus, setFocus] = useState(today);
+  // A narrower window has fewer days (#141): a focus beyond them took the line out of the reach of the keyboard.
+  useEffect(() => {
+    setFocus(today);
+  }, [today, days.length]);
 
   // The line of steps: a balance holds for its day and changes at the next.
   const y = (cents: number) => 100 - share(cents, axis) * 100;

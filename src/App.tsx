@@ -104,6 +104,8 @@ export function App() {
       const size = sizeStep(readSize(), step);
       writeLayout("size", size === "mittel" ? null : size);
       void applySize(size);
+      // Einstellungen › Darstellung follows the keys (#141).
+      window.dispatchEvent(new CustomEvent("finanzarchiv:size", { detail: size }));
     };
     return {
       settings: () => dispatch({ type: "go", view: "settings" }),
@@ -172,7 +174,11 @@ export function App() {
     }, 150);
   }, []);
   const openSearch = useCallback(() => {
+    // An answer to the text of the search before, or its failure, never stands in the search opened now (#141).
+    if (queryTimer.current !== null) clearTimeout(queryTimer.current);
+    asked.current += 1;
     setFindings(null);
+    setSearchFailure(null);
     setSearching(true);
   }, []);
   useQuickSearchKey(openSearch);
@@ -217,6 +223,7 @@ export function App() {
         rail={rail}
         onRail={ready ? () => setRail(!rail) : undefined}
         railKeys={keyLabel(KEYS.sidebar, isMac)}
+        backKeys={keyLabel(KEYS.back, isMac)}
         onBack={nav.back.length > 0 ? back : undefined}
         path={
           !ready

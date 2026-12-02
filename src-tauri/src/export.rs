@@ -300,7 +300,10 @@ pub fn documents(conn: &Connection, ids: &[i64], path: &Path) -> Result<Written,
         lines.push(vec![
             name,
             kind_label(&kind).to_owned(),
+            // The date the list shows (#120, #141): of an invoice, of a paper, of a statement's end, of a payslip's month.
             value("invoice_date")
+                .or_else(|| value("date"))
+                .or_else(|| value("period_to"))
                 .or_else(|| value("period").map(|month| format!("{month}-01")))
                 .map(|iso| day(&iso))
                 .unwrap_or_default(),

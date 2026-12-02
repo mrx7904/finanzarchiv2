@@ -390,7 +390,7 @@ export function Overview({ data, step, ...on }: { data: OverviewData; step: Step
           {shownRecurring.map((payment) => {
             const states = statesOf(payment);
             return (
-              <div key={`${payment.party}-${payment.since}`} className={cn("grid shrink-0 items-center border-t border-line py-1 text-small", atLeast(step, "M") ? "grid-cols-[minmax(0,7rem)_minmax(0,1fr)_5rem] gap-3" : "grid-cols-[minmax(0,1fr)_auto] gap-x-3")}>
+              <div key={`${payment.party}-${payment.incoming}-${payment.rhythm}-${payment.since}`} className={cn("grid shrink-0 items-center border-t border-line py-1 text-small", atLeast(step, "M") ? "grid-cols-[minmax(0,7rem)_minmax(0,1fr)_5rem] gap-3" : "grid-cols-[minmax(0,1fr)_auto] gap-x-3")}>
                 <span className="truncate">{payment.name}</span>
                 {!atLeast(step, "M") && <span className="text-right tabular-nums">{payment.text}</span>}
                 <div className={atLeast(step, "M") ? "min-w-0" : "col-span-2 min-w-0"}>

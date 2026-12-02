@@ -78,6 +78,17 @@ fn in_year(day_text: &str, month_text: &str, closing: Date) -> Option<Date> {
     Date::new(year, month, day_text.parse().ok()?).ok()
 }
 
+/// The day of value of a booking: the year of its day, a year on or back where that is nearer (#141). A booking of
+/// 30.12. whose value is 02.01. is valued in the next year, which `in_year` never gave.
+fn value_day(day_text: &str, month_text: &str, on: Date) -> Option<Date> {
+    let day: i8 = day_text.parse().ok()?;
+    let month: i8 = month_text.parse().ok()?;
+    [on.year(), on.year() + 1, on.year() - 1]
+        .into_iter()
+        .filter_map(|year| Date::new(year, month, day).ok())
+        .min_by_key(|candidate| (*candidate - on).get_days().abs())
+}
+
 /// Reads a statement of layout A. `None` when the lines are not one, or a part is missing.
 pub fn read(lines: &[Line]) -> Option<Statement> {
     if !recognizes(lines) {
@@ -147,7 +158,7 @@ pub fn read(lines: &[Line]) -> Option<Statement> {
         }
         if let Some(found) = BOOKING.captures(text) {
             let on = in_year(&found[1], &found[2], closing_day)?;
-            let value = in_year(&found[3], &found[4], closing_day);
+            let value = value_day(&found[3], &found[4], on);
             bookings.push(Booking {
                 day: on,
                 value_day: value,
@@ -191,4 +202,25 @@ pub fn read(lines: &[Line]) -> Option<Statement> {
         closing: closing_cents,
         bookings,
     })
+}
+
+#[cfg(test)]
+mod value_day_tests {
+    use super::*;
+
+    #[test]
+    fn a_value_day_in_january_of_a_december_booking_is_of_the_next_year() {
+        // #141: it took the year of the closing day.
+        let on = jiff::civil::date(2026, 12, 30);
+        assert_eq!(
+            value_day("02", "01", on),
+            Some(jiff::civil::date(2027, 1, 2))
+        );
+        assert_eq!(value_day("30", "12", on), Some(on));
+        let early = jiff::civil::date(2027, 1, 2);
+        assert_eq!(
+            value_day("31", "12", early),
+            Some(jiff::civil::date(2026, 12, 31))
+        );
+    }
 }

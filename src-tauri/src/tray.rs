@@ -58,6 +58,8 @@ fn build<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<()> {
         &[&open, &pause, &PredefinedMenuItem::separator(app)?, &quit],
     )?;
     let toggled = pause.clone();
+    // Kept, so a pause switched in the window renames it too (#141).
+    app.manage(PauseItem(pause.clone()));
     let mut builder = TrayIconBuilder::with_id(TRAY)
         .menu(&menu)
         .show_menu_on_left_click(false)
@@ -91,10 +93,17 @@ fn build<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<()> {
     Ok(())
 }
 
-/// Says on the icon what waits in "Prüfen" and whether the intake is paused.
+/// The item of the menu that pauses the intake or lets it go on.
+struct PauseItem<R: Runtime>(MenuItem<R>);
+
+/// Says on the icon what waits in "Prüfen" and whether the intake is paused, and names the item of
+/// the pause by its state: paused in the window, it offered "Eingang pausieren" and let it go on (#141).
 pub fn update<R: Runtime>(app: &AppHandle<R>, waiting: u32, paused: bool) {
     if let Some(tray) = app.tray_by_id(TRAY) {
         let _ = tray.set_tooltip(Some(tray_words(waiting, paused)));
         let _ = tray.set_title(tray_title(waiting));
+    }
+    if let Some(item) = app.try_state::<PauseItem<R>>() {
+        let _ = item.0.set_text(pause_words(paused));
     }
 }

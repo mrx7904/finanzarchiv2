@@ -35,6 +35,17 @@ export const settingsPages: { id: SettingsPageId; label: string; icon: IconName;
 export function Settings({ page, onPage, onBookings, version }: { page: SettingsPageId; onPage: (page: SettingsPageId) => void; onBookings?: (filter: BookingJump) => void; version: string | null }) {
   // A problem of a folder or a mailbox shows in the list of pages too.
   const [problems, setProblems] = useState<Set<SettingsPageId>>(new Set());
+  // Looked at again when the owner comes back to the window, so a problem fixed meanwhile loses its dot (#141).
+  const [looked, setLooked] = useState(0);
+  useEffect(() => {
+    const again = () => setLooked((before) => before + 1);
+    window.addEventListener("focus", again);
+    window.addEventListener("click", again);
+    return () => {
+      window.removeEventListener("focus", again);
+      window.removeEventListener("click", again);
+    };
+  }, []);
   useEffect(() => {
     // failure: a list that failed marks nothing here, its own page shows the failure.
     void Promise.all([commands.listFolders(), commands.listMailboxes()]).then(([folders, mailboxes]) => {
@@ -43,7 +54,7 @@ export function Settings({ page, onPage, onBookings, version }: { page: Settings
       if (mailboxes.status === "ok" && mailboxes.data.some((mailbox) => mailbox.problem)) found.add("postfaecher");
       setProblems(found);
     });
-  }, [page]);
+  }, [page, looked]);
   return (
     <div className="grid min-h-0 flex-1 grid-cols-[200px_minmax(0,1fr)] gap-6 px-6 pt-4">
       <nav aria-label="Seiten der Einstellungen" className="flex min-h-0 flex-col gap-px overflow-y-auto pb-6">
@@ -390,6 +401,11 @@ function BackgroundPage() {
 function LookPage() {
   const [theme, setTheme] = useState<Theme>(storedTheme());
   const [size, setSize] = useState<Size>(readSize());
+  useEffect(() => {
+    const follow = () => setSize(readSize());
+    window.addEventListener("finanzarchiv:size", follow);
+    return () => window.removeEventListener("finanzarchiv:size", follow);
+  }, []);
   return (
     <Page>
       <Section title="Fenster">

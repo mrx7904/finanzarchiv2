@@ -459,7 +459,7 @@ fn hand_back(conn: &Connection, statement: i64) -> rusqlite::Result<()> {
         .filter_map(|row| row.map(|(from, to)| to.map(|to| (from, to))).transpose())
         .collect::<rusqlite::Result<_>>()?;
     for (from, to) in back {
-        overlap::hand_over(conn, from, to)?;
+        overlap::hand_over_as(conn, from, to, true)?;
     }
     Ok(())
 }
