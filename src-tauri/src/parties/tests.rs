@@ -779,4 +779,12 @@ fn a_paypal_purpose_names_the_shop_after_ihr_einkauf_bei() {
         "the words without a name"
     );
     assert_eq!(bought_at("Miete Januar"), None);
+    // The bank wraps a purpose at a fixed width and splits a word: the words are found all the same.
+    assert_eq!(
+        bought_at(
+            "1049123456789/PP.1234.PP/. Beispiel Fahrten BV, Ihr Einka uf bei Beispiel Fahr ten BV EREF: 1049 MREF: ABC"
+        )
+        .as_deref(),
+        Some("Beispiel Fahr ten BV")
+    );
 }
