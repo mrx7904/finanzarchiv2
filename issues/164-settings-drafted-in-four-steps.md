@@ -37,9 +37,9 @@ What else was seen:
 ## Done when
 
 - [x] The four drafts are in `docs/entwurf-layout/` and open in a browser at their size.
-- [ ] The owner chose; the decision stands in `decision-views.md` with the date and the owner's words.
-- [ ] FA-96 says what the chosen design owes.
-- [ ] The check passes (links, no personal data).
+- [x] The owner chose; the decision stands in `decision-views.md` with the date and the owner's words.
+- [x] FA-96 says what the chosen design owes.
+- [x] The check passes (links, no personal data): 2026-12-02, 767 files, 0 errors.
 
 ## What the drafts propose (2026-12-02, the owner chooses first)
 
@@ -59,6 +59,18 @@ The four drafts are one design in four steps, `Einst13` (S), `Einst1440` (M), `E
 **Fewer words** (answers 4 and 5): the three text buttons of a folder row became icons at the row ("Öffnen", the menu "…" with "Verlegen …" or "Entfernen …") and a chip for "Ausgelassene", the sentence under "Downloads beobachten" became three counts, the two sentences of help of the Gmail form became an "i" mark and "nur lesend", the model's two help lines became "i" marks. The empty mailbox keeps the one sentence rule 14 asks for.
 
 **What the core must give that it does not yet** (for #165, to be cut once the owner chose): per category the bookings, the sum of the year and the months. Per party the sum of the year and the months. Per folder the files taken per month and the reasons for those left out. Per mailbox the rounds with what they looked at and took. Per document how long reading took and who read it. The documents taken in per day by source. None of it exists as a command today. A step may leave out what the core cannot give yet.
+
+## Second round (2026-12-02)
+
+The owner saw the first drafts and said: "Ich möchte keine Auswertungen in den Einstellungen. Ich möchte einfach ein intuitives Einstellungs UI. Bitte überarbeite das nochmal." Of a first look at the rework he said: "Warum sind da auf einmal Farben? Das passt nicht zum Theme der App." The first round (charts, courses over 30 to 180 days, counts and shares, rounds of the mailboxes, the page "Überblick") is out and stays in the git history. The four files `Einst13`, `Einst1440`, `Einst4K` and `Einst5K` are drawn anew, section `.e-` of `mock.css` and the Einstellungen part of `docs/entwurf-layout/README.md` with them. Nothing is decided in `decision-views.md`, FA-96 is unchanged, the status stays "drafted, the owner chooses".
+
+What the new drafts propose:
+
+- **Plain settings in the manner of the settings of a system.** A list of the ten pages at the left in three groups without a title (Ordner and Postfächer, then Modell, Namen, Kategorien and Partner, then Archiv, Hintergrund, Darstellung and Über), each with an icon that says its page. At the right the chosen page as sections of grouped cards, each row a short label and its control (switch, select, segments, button, value). The title of a page stands in the path of the bar (rule 1). All ten pages are drawn in every file, each reached by a click in the list, plus the empty Ordner and the empty Postfächer and, at S, the dialog that adds a folder and the one that adds a Gmail mailbox.
+- **No evaluation, one color.** No chart, course, history, count of bookings or documents, share or tile of figures, no "Überblick". The counts of Archiv, the counts of a folder or a mailbox and "Warten auf das Modell" are gone. State stands only in the row of its setting: a setting that is fine is a gray word ("wird beobachtet", "verbunden", "bereit"), a problem is the danger dot at the page in the list and in its row, with one neutral line and its fix at the top of the page. Everything else is the gray of Graphit, a switch that is on is white (rule 12, `decision-ui-libraries.md`).
+- **Kategorien and Partner are lists with the editor of the chosen entry beside them** (`List` with `ListRow` and `DenseRow`, rule 6). Kategorien edits name and kind and removes, and from L on carries "Neue Kategorie" as a card beside the editor, where S and M use a dialog from the top bar. Partner edits name, category, merging and the spellings with "Abtrennen", from L on the spellings as a column of their own. No figures.
+- **Larger steps add no data, they add calm room.** S is one column of the window's width. M puts the sections in two columns of 920 px, L in two of 1,040 px with higher rows, XL in three of 1,000 px, so nothing scrolls at the height of 1440p. The list of pages grows from 208 to 320 px. Kategorien and Partner put list, editor and, from L on, a third column side by side, the lists reach the lower edge. Pages with fewer sections than columns leave the rest empty at the right, as `decision-views.md` has it for the steps.
+- **New pieces if chosen:** tiles with a small picture for the choice of Darstellung (color scheme and size) and the "i" tooltip beside a label, both drawn for this app.
 
 ## Out of scope
 

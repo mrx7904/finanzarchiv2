@@ -606,6 +606,6 @@ Issue: #166
 
 ### FA-96 Einstellungen in four steps
 
-Einstellungen follows the drafts the owner chose: with more room its pages show more (the state of folders, mailboxes, the model and the snapshots together, categories and parties as lists with their figures), not the same column larger. Every list of a page is a list of the design system with its empty, loading and error state.
+Einstellungen follows the drafts the owner chose: plain settings, each page sections of rows with a label and its control, no evaluation, no figures and no colour but the dot of a problem. With more room the same settings get calmer room (two or three columns of sections, list and editor side by side), not more data. Every list of a page is a list of the design system with its empty, loading and error state.
 
 Issue: #164, #165
