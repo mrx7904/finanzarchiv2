@@ -29,13 +29,30 @@ fn kind_of(conn: &Connection, document: i64) -> rusqlite::Result<Kind> {
     .map(|code| Kind::from_code(&code))
 }
 
-/// The amount a link of the document is held against: the gross of an invoice or a receipt, the netto of a payslip.
-fn linked_field(kind: Kind) -> &'static str {
+/// Whether a correction of the field changes the amount a link of the document is held against:
+/// the gross of an invoice or a receipt, the payout or the Netto of a payslip (#137).
+fn linked_field(kind: Kind, field: &str) -> bool {
     if kind == Kind::Payslip {
-        "netto"
+        matches!(field, "auszahlung" | "netto")
     } else {
-        "gross"
+        field == "gross"
     }
+}
+
+/// The amount the links of the document are held against as it stands: for a payslip its payout,
+/// else its Netto, as the rules link it (`links::find`).
+fn linked_amount(conn: &Connection, document: i64, kind: Kind) -> rusqlite::Result<Option<i64>> {
+    let chosen = checks::chosen(&checks::values(conn, document)?);
+    let cents = |field: &str| {
+        chosen
+            .get(field)
+            .and_then(|seen| seen.value.parse::<i64>().ok())
+    };
+    Ok(if kind == Kind::Payslip {
+        cents("auszahlung").or_else(|| cents("netto"))
+    } else {
+        cents("gross")
+    })
 }
 
 /// The value the owner typed for a field of the document, parsed as in "Prüfen". Returns the state after the checks,
@@ -56,8 +73,18 @@ pub fn correct(
     let (printed, value) = crate::review::typed(form, text)?;
     let tx = conn.unchecked_transaction()?;
     crate::review::store_owner(&tx, document, field, &printed, &value, None, now)?;
-    if field == linked_field(kind) {
-        hold_links(&tx, document, &value, now)?;
+    if linked_field(kind, field)
+        && let Some(cents) = linked_amount(&tx, document, kind)?
+    {
+        hold_links(&tx, document, cents, now)?;
+    }
+    // A corrected sender is the document's party anew (#137): `parties::assign` fills only an empty one.
+    if matches!(field, "sender" | "employer") {
+        tx.execute(
+            "UPDATE documents SET party_id = NULL WHERE id = ?1",
+            [document],
+        )?;
+        crate::parties::assign(&tx, now)?;
     }
     let state = decide(&tx, document, now)?;
     tx.commit()?;
@@ -80,11 +107,17 @@ pub fn undo(
     if gone == 0 {
         return Err(Refused::Value("Diesen Wert hast du nicht geändert.".into()).into());
     }
-    if field == linked_field(kind) {
-        let chosen = checks::chosen(&checks::values(&tx, document)?);
-        if let Some(seen) = chosen.get(field) {
-            hold_links(&tx, document, &seen.value.clone(), now)?;
-        }
+    if linked_field(kind, field)
+        && let Some(cents) = linked_amount(&tx, document, kind)?
+    {
+        hold_links(&tx, document, cents, now)?;
+    }
+    if matches!(field, "sender" | "employer") {
+        tx.execute(
+            "UPDATE documents SET party_id = NULL WHERE id = ?1",
+            [document],
+        )?;
+        crate::parties::assign(&tx, now)?;
     }
     let state = decide(&tx, document, now)?;
     tx.commit()?;
@@ -125,28 +158,26 @@ pub fn change_kind(
     Ok(state)
 }
 
-/// A link whose booking no longer fits the amount is released, so the rules look again: they link the document to the
-/// booking that fits, or ask which one it is.
+/// A link that no longer fits the amount is released, so the rules look again: they link the document to the booking
+/// that fits, or ask which one it is. A link holds against its own part of the booking (#137), so an invoice paid
+/// together with others keeps it. The document's question, also one the owner answered, goes with a released link, so
+/// the rules look at it at all; then they look.
 fn hold_links(
     conn: &Connection,
     document: i64,
-    value: &str,
+    cents: i64,
     now: Timestamp,
 ) -> rusqlite::Result<()> {
-    let Ok(cents) = value.parse::<i64>() else {
-        return Ok(());
-    };
-    let links: Vec<(i64, i64)> = conn
-        .prepare("SELECT l.id, b.amount_cents FROM links l JOIN bookings b ON b.id = l.booking_id WHERE l.document_id = ?1 AND l.undone_at IS NULL")?
-        .query_map([document], |row| Ok((row.get(0)?, row.get(1)?)))?
-        .collect::<rusqlite::Result<_>>()?;
-    for (link, booked) in links {
-        if booked.abs() != cents.abs() {
-            conn.execute(
-                "UPDATE links SET undone_at = ?2 WHERE id = ?1",
-                params![link, now.to_string()],
-            )?;
-        }
+    let released = conn.execute(
+        "UPDATE links SET undone_at = ?3 WHERE document_id = ?1 AND undone_at IS NULL AND abs(cents) <> abs(?2)",
+        params![document, cents, now.to_string()],
+    )?;
+    if released > 0 {
+        conn.execute(
+            "DELETE FROM link_questions WHERE document_id = ?1",
+            [document],
+        )?;
+        crate::links::find(conn, now)?;
     }
     Ok(())
 }

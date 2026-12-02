@@ -339,7 +339,23 @@ pub fn answer(
     now: Timestamp,
 ) -> rusqlite::Result<()> {
     let tx = conn.unchecked_transaction()?;
-    if let Some(booking) = booking {
+    // A document linked meanwhile, or a booking that no longer counts, is linked no more (#137): the question was a
+    // snapshot, and a document would stand with two live links.
+    let free: bool = tx.query_row(
+        "SELECT NOT EXISTS (SELECT 1 FROM links WHERE document_id = ?1 AND undone_at IS NULL)",
+        [document],
+        |row| row.get(0),
+    )?;
+    let counts = |booking: i64| -> rusqlite::Result<bool> {
+        tx.query_row(
+            "SELECT EXISTS (SELECT 1 FROM bookings WHERE id = ?1 AND replaced_by IS NULL)",
+            [booking],
+            |row| row.get(0),
+        )
+    };
+    if let Some(booking) = booking.filter(|_| free)
+        && counts(booking)?
+    {
         let cents: i64 = tx.query_row(
             "SELECT amount_cents FROM bookings WHERE id = ?1",
             [booking],

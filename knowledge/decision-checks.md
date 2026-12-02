@@ -64,3 +64,11 @@ On the owner's "prüfe alle Dokumente, die in Prüfen gelandet sind, und behebe 
 Found in the bug hunt of the night:
 - A statement that failed `check:balance` waited in no group of "Prüfen", was not counted in the sidebar or the tray, and "Zur Frage" found nothing: the owner could not answer it. It now has its group, "Kontostand geht nicht auf", after "Art unklar", with the sums in its question ("Alter Kontostand … und n Buchungen ergeben …, gedruckt ist …. Trotzdem ablegen?") and the answers of an undone filing: "Ja, ablegen" accepts it, "Nein, zurückhalten" sets it aside.
 - After a second "Rückgängig" of a filing the owner's earlier "Ja, ablegen" stayed and the next check filed the document by itself again. `checks::undo` now takes that acceptance back.
+
+## Corrections hold the links they should (#137, 2026-12-02)
+
+Found in the bug hunt of the night:
+- A correction held the document's links against the whole amount of the booking, so an invoice paid together with others lost its link on any correction; a link now holds against its own part (`links.cents`).
+- A payslip is linked on its payout, else its Netto, while a correction held its link against the Netto only: correcting the Netto undid a right link, correcting the payout checked nothing. Both fields now hold the link against the payout, else the Netto, and "Gehalt" takes the payout or the Netto per payslip before it sums them, so two employers in one month, one printing no payout, give no false difference.
+- A released link of the owner never came back, as the answered question kept the rules away from the document. A released link now takes the document's question with it and the rules look at once; after "Rückgängig" of the correction they look again too, they do not restore by themselves what the owner released.
+- An answer in "Zahlung zuordnen" links only a document that is still free to a booking that still counts, and a corrected sender gives the document its party anew.
