@@ -6,8 +6,8 @@ import { PageImage } from "../documents/PageImage";
 import { StatementTable } from "../documents/StatementTable";
 import { kindLabel } from "../documents/describe";
 import { AssignTax } from "../taxes/Taxes";
-import { Button, Failure, Menu, SelectField } from "../ui";
-import { HandBooking } from "./HandDialogs";
+import { Button, Failure, SelectField } from "../ui";
+import { HandBooking, MoveTo } from "./HandDialogs";
 import { cardLine, formatIsoDay, partyYearLine } from "./describe";
 
 // An opened booking of "Umsätze" (#26, the owner's word of 2026-11-26): the booking itself, the
@@ -45,6 +45,7 @@ export function BookingDetail({
   const [editing, setEditing] = useState(false);
   const [lastChange, setLastChange] = useState<{ id: number; words: string } | null>(null);
   const [handAccounts, setHandAccounts] = useState<AccountRow[]>([]);
+  const [moving, setMoving] = useState(false);
   useEffect(() => {
     // failure: without the list no "Umbuchung nach …" is offered, the booking itself stands.
     void commands.listAccounts().then((result) => setHandAccounts(result.status === "ok" ? result.data.filter((row) => row.byHand) : []));
@@ -108,14 +109,7 @@ export function BookingDetail({
     setLastChange(null);
     settle(await commands.bookingDetail(booking));
   };
-  const moveTo = async (account: number) => {
-    const moved = await commands.moveToHandAccount(booking, account);
-    if (moved.status === "error") {
-      setFailure(moved.error.message);
-      return;
-    }
-    settle(await commands.bookingDetail(booking));
-  };
+  const afterMove = async () => settle(await commands.bookingDetail(booking));
   const undoMove = async (pair: number) => {
     const undone = await commands.undoMove(pair);
     if (undone.status === "error") {
@@ -167,14 +161,19 @@ export function BookingDetail({
         </Button>
         <AssignTax open={taxing} booking={detail.id} onClose={() => setTaxing(false)} />
         {detail.statement && !detail.movement && handAccounts.length > 0 ? (
-          <Menu
-            entries={handAccounts.map((account) => ({ label: account.name, onSelect: () => void moveTo(account.id) }))}
-            trigger={(props) => (
-              <Button {...props} size="small" kind="plain">
-                Umbuchung nach …
-              </Button>
-            )}
-          />
+          <>
+            <Button size="small" kind="plain" onClick={() => setMoving(true)}>
+              Umbuchung nach …
+            </Button>
+            {/* "Künftig immer" may have moved other bookings of the list too (#160), so the list loads again. */}
+            <MoveTo
+              open={moving}
+              booking={booking}
+              accounts={handAccounts}
+              onClose={() => setMoving(false)}
+              onMoved={() => void afterMove()}
+            />
+          </>
         ) : null}
       </div>
 

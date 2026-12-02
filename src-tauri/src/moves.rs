@@ -30,7 +30,7 @@ struct Candidate {
     purpose: String,
 }
 
-fn ibans_in(text: &str) -> Vec<String> {
+pub(crate) fn ibans_in(text: &str) -> Vec<String> {
     // Every IBAN with a valid check sum, wherever it stands in the text.
     let mut found = Vec::new();
     let mut rest = text;
@@ -304,6 +304,9 @@ pub fn find(conn: &Connection, now: Timestamp) -> rusqlite::Result<usize> {
         record(conn, out_booking, Some(in_booking), rule, inputs, now)?;
         made += 1;
     }
+    // Last, what the owner made a rule of with "Künftig immer" (#160): a move between two own accounts with
+    // statements stays what the rules above found.
+    made += crate::depot::apply_rules(conn, now)?;
     Ok(made)
 }
 
@@ -424,6 +427,8 @@ pub fn undo(conn: &Connection, pair: i64, now: Timestamp) -> rusqlite::Result<bo
         "UPDATE booking_pairs SET undone_at = ?2 WHERE id = ?1",
         params![pair, now.to_string()],
     )?;
+    // A "Künftig immer" that came with this move ends with it (#160).
+    crate::depot::end_rule_of(&tx, pair, now)?;
     for booking in [Some(out), into].into_iter().flatten() {
         let made: Option<String> = tx.query_row(
             "SELECT made_by FROM bookings WHERE id = ?1",

@@ -2,6 +2,7 @@ import { type KeyboardEvent, useCallback, useEffect, useLayoutEffect, useRef, us
 import { newest } from "../answers";
 import { type AccountRow, type BookingMonths, type BookingRow, type CategoryRow, type MonthColumn, commands } from "../bindings";
 import { HandBooking, OpeningBalance, RemoveAccount } from "./HandDialogs";
+import { AccountKind } from "./KindDialog";
 import { appendMonths } from "./loaded";
 import { PageImage } from "../documents/PageImage";
 import { isKey } from "../keys";
@@ -84,6 +85,7 @@ export function Bookings({ account, onOpenDocument, text: jumped = "", filter, o
   const [accountRow, setAccountRow] = useState<AccountRow | null>(null);
   const [opening, setOpening] = useState(false);
   const [adding, setAdding] = useState(false);
+  const [kindOpen, setKindOpen] = useState(false);
   useEffect(() => {
     if (!account) {
       setAccountRow(null);
@@ -91,7 +93,7 @@ export function Bookings({ account, onOpenDocument, text: jumped = "", filter, o
     }
     // failure: the menu offers only what every account has; the list itself says what failed.
     void commands.listAccounts().then((result) => setAccountRow(result.status === "ok" ? (result.data.find((row) => row.id === account.id) ?? null) : null));
-  }, [account, opening]);
+  }, [account, opening, kindOpen]);
   const list = useRef<HTMLDivElement>(null);
   /** The booking the next load is to stand around, once, so a later search does not jump back to it. */
   const around = useRef<number | undefined>(booking);
@@ -357,6 +359,7 @@ export function Bookings({ account, onOpenDocument, text: jumped = "", filter, o
           entries={[
             { label: "Als Tabelle exportieren …", icon: "upload", onSelect: () => void exporting.run(() => commands.exportBookings({ ...filterNow(0), around: null })) },
             ...(account ? [{ label: "Konto umbenennen …", onSelect: () => setRenaming(true) }] : []),
+            ...(accountRow ? [{ label: "Kontoart …", onSelect: () => setKindOpen(true) }] : []),
             ...(accountRow?.openingFree ? [{ label: "Startsaldo …", onSelect: () => setOpening(true) }] : []),
             ...(accountRow?.byHand ? [{ label: "Konto entfernen …", icon: "trash" as const, danger: true, onSelect: () => setRemoving(true) }] : []),
           ]}
@@ -564,6 +567,7 @@ export function Bookings({ account, onOpenDocument, text: jumped = "", filter, o
         />
       </div>
       {account && <RenameAccount open={renaming} account={account} onClose={() => setRenaming(false)} onRenamed={(name) => onRenamed?.(name)} />}
+      {accountRow && <AccountKind open={kindOpen} account={accountRow} onClose={() => setKindOpen(false)} onSaved={reloadLoaded} />}
       {account && accountRow?.byHand && <RemoveAccount open={removing} account={account} onClose={() => setRemoving(false)} onRemoved={() => onRemoved?.()} />}
       {account && <OpeningBalance open={opening} account={account} start={accountRow?.openingDay != null && accountRow.openingCents != null ? { day: accountRow.openingDay, cents: accountRow.openingCents } : null} byHand={accountRow?.byHand ?? false} onClose={() => setOpening(false)} onSaved={reloadLoaded} />}
       <HandBooking open={adding} account={account?.id ?? null} start={null} categories={categories} onClose={() => setAdding(false)} onSaved={reloadLoaded} />

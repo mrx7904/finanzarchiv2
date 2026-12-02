@@ -86,6 +86,8 @@ pub fn why(rule: &str) -> &'static str {
         "move.marked" => {
             "Die Bank nennt sie eine Umbuchung, die Gegenbuchung steht auf einem eigenen Konto."
         }
+        "move.owner" => "Du hast sie in dieses Konto umgebucht.",
+        "move.always" => "Du hast gesagt: an diesen Empfänger künftig immer in dieses Konto.",
         "move.same-day" => {
             "Derselbe Betrag ging am selben Tag von einem eigenen Konto ab und auf einem anderen ein."
         }
