@@ -1,12 +1,5 @@
 // What the page "Partner" (#66) derives from the rows of the core, kept pure for its tests.
 
-/** "12 Buchungen · 1 Dokument". */
-export function partyCounts(row: { bookings: number; documents: number }): string {
-  const bookings = `${row.bookings.toLocaleString("de-DE")} ${row.bookings === 1 ? "Buchung" : "Buchungen"}`;
-  if (row.documents === 0) return bookings;
-  return `${bookings} · ${row.documents.toLocaleString("de-DE")} ${row.documents === 1 ? "Dokument" : "Dokumente"}`;
-}
-
 /** The parties whose name or a spelling holds every word of the search, folded like the core folds a spelling. */
 export function findParties<T extends { name: string; spellings: string[] }>(parties: T[], search: string): T[] {
   const words = fold(search).split(" ").filter(Boolean);

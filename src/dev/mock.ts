@@ -710,21 +710,61 @@ const answers: Record<string, (args: Args) => unknown> = {
 /** `?mock=empty`, `?mock=error` or `?mock=slow`: the lists answer empty, with an error, or after 1.5 s (#51). `?mock=nopage` renders no page (#55). */
 const mode = new URLSearchParams(window.location.search).get("mock") ?? "";
 const LISTS = ["list_documents", "list_accounts", "list_orders", "review_groups", "list_bookings", "list_booking_months", "list_recurring"];
-const settingsView = new URLSearchParams(window.location.search).get("view") === "settings";
+const settingsParam = new URLSearchParams(window.location.search).get("view") === "settings";
+/** Whether Einstellungen is the view shown: opened by the address, or reached by a click in the window (#165). */
+const settingsView = () => settingsParam || document.querySelector("[data-settings]") !== null;
 /** What the pages of Einstellungen read, and which of it is a list that can be empty (#114). */
 const SETTINGS_READS = ["list_folders", "downloads_state", "list_mailboxes", "name_templates", "list_categories", "list_parties", "model_status", "list_models", "archive_info", "trash_info", "background_settings"];
 const SETTINGS_LISTS = ["list_folders", "list_mailboxes", "list_categories", "list_parties"];
+/** Invented partners for Einstellungen › Partner, enough that the list reaches the lower edge and scrolls (#165). */
+const SETTINGS_PARTIES = ["Beispiel Markt", "Bäckerei Muster", "Stadtwerke Musterstadt", ...["Beispiel", "Muster", "Probe", "Demo"].flatMap((first) => ["Buchhandlung", "Garten", "Kino", "Möbel", "Fitness", "Optik", "Apotheke", "Werkstatt"].map((second) => `${first} ${second}`))].map((name, at) => ({
+  id: at + 1,
+  name,
+  category: at % 5 === 1 ? null : (at % 26) + 1,
+  categoryBy: at % 5 === 1 ? null : at % 2 === 0 ? "model" : "owner",
+  bookings: 0,
+  documents: 0,
+  spellings: [name.toUpperCase(), `${name} GmbH`],
+}));
 /**
- * In Einstellungen a second folder with a long name and a problem, and a mailbox, so their rows, the mark of a
- * problem in the list of pages and the actions of a row are seen. Start keeps its answers.
+ * In Einstellungen (#165) every page has something to show: three folders, one of them not reachable, two mailboxes,
+ * one of them without its login, so the dot of a problem stands at both pages, in their rows and as the line at the
+ * top, the downloads watched with files that lay there, every template of a name, and partners enough to scroll.
+ * Start keeps its answers.
  */
 const SETTINGS_ANSWERS: Record<string, (args: Args) => unknown> = {
   list_folders: () => [
     { id: 1, path: "D:\\Beispiel\\Eingang", isInbox: true, problem: null, taken: 12, leftOut: 3 },
-    { id: 2, path: "D:\\Beispiel\\Scans aus dem Arbeitszimmer\\Belege und Quittungen des laufenden Jahres", isInbox: false, problem: "Der Ordner ist nicht erreichbar.", taken: 1200, leftOut: 0 },
+    { id: 2, path: "D:\\Beispiel\\Belege", isInbox: false, problem: null, taken: 40, leftOut: 0 },
+    { id: 3, path: "E:\\Beispiel\\Scans aus dem Arbeitszimmer\\Belege und Quittungen des laufenden Jahres", isInbox: false, problem: "Der Ordner ist nicht erreichbar.", taken: 1200, leftOut: 0 },
   ],
   recheck_folders: () => SETTINGS_ANSWERS.list_folders?.({}),
-  list_mailboxes: () => [{ id: 1, address: "beispiel.postfach@example.com", checkedAt: "2026-11-30T08:00:00Z", problem: null, readAt: "2026-11-30T08:05:00Z", looked: 412, taken: 9 }],
+  downloads_state: () => ({ on: true, taken: 6, leftOut: 20, lying: 4 }),
+  list_mailboxes: () => [
+    { id: 1, address: "beispiel.postfach@example.com", checkedAt: "2026-11-30T08:00:00Z", problem: null, readAt: "2026-11-30T08:05:00Z", looked: 412, taken: 9 },
+    { id: 2, address: "muster@example.com", checkedAt: "2026-11-30T08:00:00Z", problem: "Gmail hat die Anmeldung abgelehnt.", readAt: null, looked: 0, taken: 0 },
+  ],
+  test_mailbox: () => SETTINGS_ANSWERS.list_mailboxes?.({}),
+  open_folder: () => null,
+  set_downloads: (args) => ({ on: Boolean(args?.on), taken: 6, leftOut: 20, lying: args?.on ? 4 : 0 }),
+  recheck_downloads: () => ({ on: true, taken: 10, leftOut: 20, lying: 0 }),
+  add_category: () => answers.list_categories?.({}),
+  rename_category: () => answers.list_categories?.({}),
+  remove_category: () => answers.list_categories?.({}),
+  set_name_template: () => null,
+  name_templates: () => ({
+    templates: ["invoice", "receipt", "statement", "payslip", "payroll", "delivery", "notice", "contract"].map((kind) => ({ kind, template: "", defaultTemplate: kind === "statement" ? "{datum}_{absender}_Kontoauszug" : kind === "payslip" ? "{monat}_{absender}_Gehaltsabrechnung" : "{datum}_{absender}_{thema}" })),
+    placeholders: [
+      { name: "datum", meaning: "2026-03-14" },
+      { name: "monat", meaning: "2026-03" },
+      { name: "absender", meaning: "Beispiel Strom" },
+      { name: "thema", meaning: "Abschlag März" },
+      { name: "nummer", meaning: "RE-4711" },
+      { name: "betrag", meaning: "84,20" },
+    ],
+  }),
+  list_parties: () => SETTINGS_PARTIES,
+  party_spellings: (args) => (SETTINGS_PARTIES.find((party) => party.id === args?.party)?.spellings ?? []).map((spelling, at) => ({ id: Number(args?.party) * 10 + at, spelling, bookings: 0, documents: 0 })),
 };
 
 let callbacks = 0;
@@ -748,12 +788,12 @@ const internals = {
     }
     // Einstellungen (#114): what its pages read answers empty, failing or late too, only in that view, so the other
     // views keep their answers.
-    if (settingsView && SETTINGS_READS.includes(command)) {
+    if (settingsView() && SETTINGS_READS.includes(command)) {
       if (mode === "empty" && SETTINGS_LISTS.includes(command)) return [];
       if (mode === "error") throw { kind: "internal", message: "Das ließ sich nicht laden." };
       if (mode === "slow") await new Promise((resolve) => setTimeout(resolve, 1500));
     }
-    const settled = settingsView ? SETTINGS_ANSWERS[command] : undefined;
+    const settled = settingsView() ? SETTINGS_ANSWERS[command] : undefined;
     if (settled) return settled(args);
     const answer = answers[command];
     if (!answer) throw { kind: "internal", message: `Im Mock gibt es ${command} nicht.` };

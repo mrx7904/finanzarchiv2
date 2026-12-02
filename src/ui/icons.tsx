@@ -86,6 +86,48 @@ const paths = {
       <path d="M2.5 7.5h15M2.5 12h15M7.5 7.5v9" />
     </>
   ),
+  // The pages of Einstellungen (#165): each icon says its page.
+  chip: (
+    <>
+      <rect x="5.5" y="5.5" width="9" height="9" rx="1.5" />
+      <path d="M8 2.5v3M12 2.5v3M8 14.5v3M12 14.5v3M2.5 8h3M2.5 12h3M14.5 8h3M14.5 12h3" />
+    </>
+  ),
+  nameField: (
+    <>
+      <rect x="2.5" y="5.5" width="15" height="9" rx="1.5" />
+      <path d="M8 8v4M6.5 8h3M6.5 12h3" />
+    </>
+  ),
+  tag: (
+    <>
+      <path d="M3 3.5h6.5l7.5 7.5-6 6L3.5 9.5z" />
+      <circle cx="6.5" cy="7" r="1" />
+    </>
+  ),
+  person: (
+    <>
+      <circle cx="10" cy="7" r="3" />
+      <path d="M4 17c0-3.3 2.7-5.5 6-5.5s6 2.2 6 5.5" />
+    </>
+  ),
+  archive: <path d="M3 5h14v3.5H3zM4.5 8.5v7a1 1 0 0 0 1 1h9a1 1 0 0 0 1-1v-7M8 11.5h4" />,
+  power: <path d="M10 3v6.5M5.8 5.8a6 6 0 1 0 8.4 0" />,
+  contrast: (
+    <>
+      <circle cx="10" cy="10" r="6.5" />
+      <path d="M10 3.5a6.5 6.5 0 0 1 0 13z" fill="currentColor" />
+    </>
+  ),
+  info: (
+    <>
+      <circle cx="10" cy="10" r="7" />
+      <path d="M10 9v5" />
+      <circle cx="10" cy="6.4" r="0.6" fill="currentColor" />
+    </>
+  ),
+  open: <path d="M8 4.5H4.5a1 1 0 0 0-1 1v10a1 1 0 0 0 1 1h10a1 1 0 0 0 1-1V12M11.5 3.5h5v5M16.5 3.5 9 11" />,
+  refresh: <path d="M16 10a6 6 0 1 1-1.8-4.3M16 3.5v3.2h-3.2" />,
 } satisfies Record<string, ReactNode>;
 
 export type IconName = keyof typeof paths;

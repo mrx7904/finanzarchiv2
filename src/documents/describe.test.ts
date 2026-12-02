@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { RANGE, folderCounts, countsLine, dayOf, inPeriod, kindsOf, marked, periodOptions, sortRows, downloadsLine, filterRows, formatDay, mailParts, mailboxLine, orderCountsLine, orderState, ordersLine, kindLabel, rowDetail, rowMark, rowState, textStateLabel, filingLine, stateLabel, documentColumns, deleteConsequences } from "./describe";
+import { RANGE, countsLine, dayOf, inPeriod, kindsOf, marked, periodOptions, sortRows, filterRows, formatDay, mailParts, orderCountsLine, orderState, ordersLine, kindLabel, rowDetail, rowMark, rowState, textStateLabel, filingLine, stateLabel, documentColumns, deleteConsequences } from "./describe";
 
 describe("the list of documents", () => {
   it("names every kind in German", () => {
@@ -42,27 +42,6 @@ describe("the filing of #16", () => {
     expect(filingLine("filed", "file.checks-passed:1", "2026-11-26T08:00:00Z")).toBe("Von selbst abgelegt am 26.11.2026, alle Prüfungen bestanden.");
     expect(filingLine("filed", "file.statement:1", "2026-11-26T08:00:00Z")).toBe("Als Kontoauszug abgelegt am 26.11.2026.");
     expect(filingLine("waiting", null, null)).toBe("Wartet auf dich, weil:");
-  });
-});
-
-describe("the downloads of #28", () => {
-  it("says what they gave", () => {
-    expect(downloadsLine({ on: false, taken: 0, leftOut: 0, lying: 0 })).toMatch(/^Eingeschaltet nimmt/);
-    expect(downloadsLine({ on: true, taken: 3, leftOut: 12, lying: 40 })).toBe("3 übernommen, 12 ausgelassen, 40 lagen schon da.");
-    expect(downloadsLine({ on: true, taken: 1, leftOut: 0, lying: 0 })).toBe("1 übernommen, 0 ausgelassen.");
-  });
-});
-
-describe("the mailboxes of #29", () => {
-  it("says why a login failed, or when it worked", () => {
-    const none = { readAt: null, looked: 0, taken: 0 };
-    expect(mailboxLine({ ...none, checkedAt: "2026-11-26T10:00:00Z", problem: "Gmail hat die Anmeldung abgelehnt." })).toBe("Gmail hat die Anmeldung abgelehnt.");
-    expect(mailboxLine({ ...none, checkedAt: "2026-11-26T10:00:00Z", problem: null })).toBe("Nur lesend angemeldet, wird gleich gelesen.");
-    expect(mailboxLine({ ...none, checkedAt: null, problem: null })).toBe("Noch nicht geprüft.");
-    expect(mailboxLine({ checkedAt: null, problem: null, readAt: "2026-11-26T10:00:00Z", looked: 412, taken: 9 })).toBe(
-      `Nur lesend, zuletzt gelesen am ${formatDay("2026-11-26T10:00:00Z")}: 412 Mails angesehen, 9 mit Beleg.`,
-    );
-    expect(mailboxLine({ checkedAt: null, problem: null, readAt: "2026-11-26T10:00:00Z", looked: 1, taken: 0 })).toContain("1 Mail angesehen");
   });
 });
 
@@ -139,12 +118,6 @@ describe("a row of Dokumente (#46)", () => {
     expect(inPeriod(row, RANGE, "", "2026-03-15")).toBe(true);
     expect(inPeriod(row, RANGE, "", "")).toBe(true);
     expect(inPeriod({ day: null, importedAt: "2026-04-01T08:00:00Z" }, RANGE, "2026-04-01", "2026-04-01")).toBe(true);
-  });
-
-  it("counts what a watched folder took and left out (#78)", () => {
-    expect(folderCounts({ taken: 0, leftOut: 0 })).toBe("");
-    expect(folderCounts({ taken: 12, leftOut: 0 })).toBe("12 übernommen");
-    expect(folderCounts({ taken: 1200, leftOut: 3 })).toBe("1.200 übernommen · 3 ausgelassen");
   });
 
   it("is left by a search, a kind and a state", () => {

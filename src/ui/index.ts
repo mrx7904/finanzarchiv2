@@ -1,7 +1,7 @@
 // The design system of #07. Views import from here.
 export { Button, Spinner, type ButtonKind } from "./Button";
 export { Consequences, Dialog, focusFirst } from "./Dialog";
-export { Segmented, Switch } from "./Choice";
+export { Segmented, Switch, nextOption } from "./Choice";
 export { LOADING_DELAY_MS, LoadingRows, useDelayed } from "./Loading";
 export { ValueRow, type ValueSource } from "./Values";
 export { EmptyState } from "./EmptyState";

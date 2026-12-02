@@ -18,6 +18,16 @@
 - [ ] `README.md` and `decision-views.md` say the new Einstellungen.
 - [ ] The check passes; the owner looks at it in the installed app on the Windows PC and the Mac.
 
+## Built (2026-12-02), unverified
+
+Built on the branch `feat/165-settings-in-four-steps`. **The tests and the check were not run by the session that built it**, the coordinating session runs them, the bindings and the screenshots. Nothing above is ticked.
+
+- **The frame:** `src/settings/steps.ts` holds the measures of each step, the groups of the list, which section of a page stands in which column and the word of state of a row, pure and tested. `Page.tsx` lays a page out by it (`Page` for sections, `ListPage` for a list with its editor), `PageList.tsx` is the list of pages. The step comes from `useViewStep`.
+- **No command and no type of the core was added or changed.** Required 4 names figures the first drafts added; the chosen drafts show none, so nothing new is asked of the core.
+- **What is gone because it is a figure:** the counts of Archiv (Dokumente, Buchungen, Konten) and its list of snapshots, what a folder and the downloads took and left out, what a mailbox looked at and took, "Warten auf das Modell", the count of partners and of their bookings and documents, the count in the heads of Kategorien.
+- **Where the build departs from the drafts**, each with its reason, stands in `decision-views.md`, "Einstellungen in four steps (#164)", under "As built".
+- **Not done:** `scripts/check-views.mjs` got no rule of its own for Einstellungen. The view is not marked `data-steps`, because that mark fails a view that leaves more than a third of its width empty, and the decision leaves the right empty on purpose.
+
 ## Out of scope
 
 - Settings that are not there yet, belong to the issue that brings them.

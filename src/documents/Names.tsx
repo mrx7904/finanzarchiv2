@@ -5,7 +5,8 @@ import { Button, TextField } from "../ui";
 import { kindLabel } from "./describe";
 
 // Names by template of #18: the template of each kind, a page of Einstellungen since #49. A document is renamed by
-// "Umbenennen …" at the document (#46).
+// "Umbenennen …" at the document (#46). Since #165 the templates and the placeholders are two sections that stand side
+// by side from M on, and an empty field shows the template that holds then as its placeholder, without a line of help.
 
 /** The page "Namen" of Einstellungen (#49): one template per kind and the placeholders it may use. */
 export function TemplatesPage() {
@@ -52,6 +53,7 @@ export function TemplatesPage() {
 
   return (
     <Page
+      id="namen"
       actions={
         <>
           {saved && <span className="text-small text-fg-muted">Gesichert</span>}
@@ -60,47 +62,48 @@ export function TemplatesPage() {
           </Button>
         </>
       }
-    >
-      {unread && templates === null ? (
-        <LoadFailure text={unread} onRetry={load} />
-      ) : templates === null ? (
-        <LoadingPanel rows={3} />
-      ) : (
-        <>
-          <Section title="Vorlagen">
-            <Panel>
-              {templates.templates.map((entry) => (
-                <Row key={entry.kind} name={kindLabel(entry.kind)}>
-                  <TextField
-                    label={kindLabel(entry.kind)}
-                    hideLabel
-                    value={drafts[entry.kind] ?? ""}
-                    placeholder={entry.defaultTemplate}
-                    onChange={(value) => {
-                      setDrafts({ ...drafts, [entry.kind]: value });
-                      setSaved(false);
-                    }}
-                    hint={`Leer gilt „${entry.defaultTemplate}“`}
-                    error={errors[entry.kind]}
-                    className="w-full"
-                  />
-                </Row>
-              ))}
-            </Panel>
-          </Section>
-          {templates.placeholders.length > 0 && (
-            <Section title="Platzhalter">
-              <Panel>
-                {templates.placeholders.map((placeholder) => (
-                  <Row key={placeholder.name} name={<code className="text-fg">{`{${placeholder.name}}`}</code>}>
-                    {placeholder.meaning}
-                  </Row>
-                ))}
-              </Panel>
-            </Section>
-          )}
-        </>
-      )}
-    </Page>
+      sections={
+        unread && templates === null
+          ? { vorlagen: <LoadFailure text={unread} onRetry={load} /> }
+          : templates === null
+            ? { vorlagen: <LoadingPanel rows={3} /> }
+            : {
+                vorlagen: (
+                  <Section title="Vorlagen">
+                    <Panel>
+                      {templates.templates.map((entry) => (
+                        <Row key={entry.kind} name={kindLabel(entry.kind)}>
+                          <TextField
+                            label={kindLabel(entry.kind)}
+                            hideLabel
+                            value={drafts[entry.kind] ?? ""}
+                            placeholder={entry.defaultTemplate}
+                            onChange={(value) => {
+                              setDrafts({ ...drafts, [entry.kind]: value });
+                              setSaved(false);
+                            }}
+                            error={errors[entry.kind]}
+                            className="w-75 max-w-full"
+                          />
+                        </Row>
+                      ))}
+                    </Panel>
+                  </Section>
+                ),
+                platzhalter:
+                  templates.placeholders.length > 0 ? (
+                    <Section title="Platzhalter">
+                      <Panel>
+                        {templates.placeholders.map((placeholder) => (
+                          <Row key={placeholder.name} dense name={<code className="text-fg">{`{${placeholder.name}}`}</code>}>
+                            {placeholder.meaning}
+                          </Row>
+                        ))}
+                      </Panel>
+                    </Section>
+                  ) : undefined,
+              }
+      }
+    />
   );
 }

@@ -21,9 +21,3 @@ export function setupSteps(status: { reached: boolean; installed: boolean; name:
 export function modelLabel(model: { name: string; size: string; default: boolean }): string {
   return `${model.name} · ${model.size}${model.default ? " · Standard" : ""}`;
 }
-
-/** "3 Dokumente warten auf das Modell", nothing when none waits. */
-export function waitingLine(waiting: number): string | null {
-  if (waiting === 0) return null;
-  return waiting === 1 ? "1 Dokument wartet" : `${waiting.toLocaleString("de-DE")} Dokumente warten`;
-}
