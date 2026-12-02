@@ -23,6 +23,14 @@ pub const RULE_AMOUNT_NAME: &str = "link.amount-name:1";
 pub const RULE_PAYSLIP: &str = "link.payslip:1";
 /// The owner chose the booking in "Prüfen".
 pub const RULE_OWNER: &str = "link.owner:1";
+/// Of several bookings of the amount that name the party or the sender, the nearest to the
+/// document's date, the next one 20 days further or more (#156): a subscription's booking of this
+/// month beside the next month's.
+pub const RULE_NEAREST: &str = "link.nearest:1";
+/// A receipt paid over PayPal and the one PayPal booking of its amount in its days (#156).
+pub const RULE_PAYPAL: &str = "link.paypal:1";
+/// The other document of a pair of an invoice and its receipt takes the same booking (#156).
+pub const RULE_PAIR: &str = "link.pair:1";
 
 /// The parameters of the rules, in one place.
 pub mod parameters {
@@ -38,6 +46,28 @@ pub mod parameters {
     pub const MIN_WORD: usize = 4;
     /// At most this many bookings are offered in a question.
     pub const MAX_CANDIDATES: usize = 5;
+    /// Words of a name that tell no party: they stand in the names of payment services and their
+    /// branches (a payment service's "Payment" beside a shop's "Payment GmbH", #156).
+    pub const COMMON_WORDS: &[&str] = &[
+        "payment",
+        "payments",
+        "europe",
+        "european",
+        "deutschland",
+        "germany",
+        "ireland",
+        "limited",
+        "services",
+        "service",
+        "international",
+        "online",
+        "group",
+        "holding",
+        "company",
+    ];
+    /// How much further than the nearest the next booking must lie for the nearest to be sure: a
+    /// subscription's next booking lies a month on, two payments of one bill lie closer (#156).
+    pub const NEAREST_GAP: i32 = 20;
 }
 
 /// What a document brings to the rules.
@@ -51,6 +81,10 @@ struct Document {
     order: Option<String>,
     /// The words of the sender's or employer's name that may tell its bookings.
     words: Vec<String>,
+    /// The day of the document: an invoice's date, a payslip's last day of its month.
+    on: Date,
+    /// Paid over PayPal, as its mail says (#32).
+    paypal: bool,
     from: Date,
     until: Date,
 }
@@ -70,14 +104,15 @@ fn plus(day: Date, days: i64) -> Date {
     day.checked_add(jiff::Span::new().days(days)).unwrap_or(day)
 }
 
-/// The filed invoices, receipts and payslips without a link and never asked about (a question the
-/// owner answered, or a link undone, leaves a document to the owner), with what the rules need.
+/// The filed invoices, receipts and payslips without a link whose question the owner has not
+/// answered (an answered question, or a link undone, leaves a document to the owner), with what
+/// the rules need. A question still open is decided again (#156).
 fn open_documents(conn: &Connection) -> rusqlite::Result<Vec<Document>> {
     let rows: Vec<(i64, String, Option<i64>)> = conn
         .prepare(
             "SELECT id, kind, party_id FROM documents d WHERE state = 'filed' AND kind IN ('invoice', 'receipt', 'payslip')
              AND NOT EXISTS (SELECT 1 FROM links l WHERE l.document_id = d.id AND l.undone_at IS NULL)
-             AND NOT EXISTS (SELECT 1 FROM link_questions q WHERE q.document_id = d.id)",
+             AND NOT EXISTS (SELECT 1 FROM link_questions q WHERE q.document_id = d.id AND q.answered_at IS NOT NULL)",
         )?
         .query_map([], |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)))?
         .collect::<rusqlite::Result<_>>()?;
@@ -93,6 +128,7 @@ fn open_documents(conn: &Connection) -> rusqlite::Result<Vec<Document>> {
                     .to_lowercase()
                     .split(|c: char| !c.is_alphanumeric())
                     .filter(|word| word.chars().count() >= parameters::MIN_WORD)
+                    .filter(|word| !parameters::COMMON_WORDS.contains(word))
                     .map(str::to_owned)
                     .collect()
             })
@@ -118,6 +154,8 @@ fn open_documents(conn: &Connection) -> rusqlite::Result<Vec<Document>> {
                 number: None,
                 order: None,
                 words,
+                on: last,
+                paypal: false,
                 from: first,
                 until: plus(last, parameters::SALARY_DAYS_AFTER_MONTH),
             }
@@ -140,6 +178,8 @@ fn open_documents(conn: &Connection) -> rusqlite::Result<Vec<Document>> {
                 order: get("order_number")
                     .filter(|number| alnum(number).len() >= parameters::MIN_NUMBER),
                 words,
+                on: issued,
+                paypal: get(crate::readers::paypal::VIA).is_some(),
                 from: plus(issued, -parameters::DAYS_BEFORE),
                 until: plus(due.max(issued), parameters::DAYS_AFTER),
             }
@@ -156,6 +196,7 @@ type BookingRow = (i64, String, i64, Option<i64>, String, Option<String>);
 pub type Candidate = (i64, String, i64, Option<String>);
 
 /// A booking the rules may link: not replaced, no move, not linked yet.
+#[derive(Clone)]
 struct Booking {
     id: i64,
     day: Date,
@@ -260,10 +301,13 @@ pub fn find(conn: &Connection, now: Timestamp) -> rusqlite::Result<(usize, usize
     bookings.retain(|booking| !used.contains(&booking.id));
     // 2. The amount with the party in the days, or a payslip's Netto from its employer.
     let mut questions = 0;
-    for document in documents
-        .iter()
-        .filter(|document| !linked.contains(&document.id))
-    {
+    // An invoice and its receipt, each the other's partner (#156).
+    crate::payments::pair_by_number(conn, now)?;
+    let partner = partners(conn)?;
+    for document in &documents {
+        if linked.contains(&document.id) {
+            continue;
+        }
         let in_days: Vec<&Booking> = bookings
             .iter()
             .filter(|booking| {
@@ -288,18 +332,45 @@ pub fn find(conn: &Connection, now: Timestamp) -> rusqlite::Result<(usize, usize
                     .any(|word| text.contains(&alnum(word)))
             })
             .collect();
+        // The nearest of several that name the party or the sender, when the next is a week further (#156).
+        let nearest = |named: &[&Booking]| -> Option<Booking> {
+            if named.len() < 2 || document.kind == Kind::Payslip {
+                return None;
+            }
+            let mut by_distance: Vec<(i32, &Booking)> = named
+                .iter()
+                .map(|booking| ((booking.day - document.on).get_days().abs(), *booking))
+                .collect();
+            by_distance.sort_by_key(|(distance, _)| *distance);
+            let [(first, one), (second, _), ..] = by_distance[..] else {
+                return None;
+            };
+            (second - first >= parameters::NEAREST_GAP).then(|| one.clone())
+        };
+        // A PayPal receipt and the one PayPal booking of its amount in its days (#156).
+        let paypal: Vec<&Booking> = in_days
+            .iter()
+            .copied()
+            .filter(|booking| document.paypal && booking.purpose.to_lowercase().contains("paypal"))
+            .collect();
         let sure = match (by_party.as_slice(), by_name.as_slice()) {
             ([one], _) => Some((
-                *one,
+                (*one).clone(),
                 if document.kind == Kind::Payslip {
                     RULE_PAYSLIP
                 } else {
                     RULE_PARTY_AMOUNT
                 },
             )),
-            ([], [one]) => Some((*one, RULE_AMOUNT_NAME)),
+            ([], [one]) => Some(((*one).clone(), RULE_AMOUNT_NAME)),
             _ => None,
-        };
+        }
+        .or_else(|| nearest(&by_party).map(|one| (one, RULE_NEAREST)))
+        .or_else(|| nearest(&by_name).map(|one| (one, RULE_NEAREST)))
+        .or_else(|| match paypal.as_slice() {
+            [one] => Some(((*one).clone(), RULE_PAYPAL)),
+            _ => None,
+        });
         if let Some((one, rule)) = sure {
             let booking = one.id;
             link(
@@ -311,6 +382,33 @@ pub fn find(conn: &Connection, now: Timestamp) -> rusqlite::Result<(usize, usize
                 json!({ "party": document.party, "cents": document.cents, "day": one.day.to_string() }),
                 now,
             )?;
+            linked.push(document.id);
+            // A question still open is answered by the link (#156).
+            conn.execute(
+                "DELETE FROM link_questions WHERE document_id = ?1 AND answered_at IS NULL",
+                [document.id],
+            )?;
+            // The other of an invoice and its receipt was paid by the same booking (#156).
+            if let Some(&other) = partner.get(&document.id)
+                && !linked.contains(&other)
+                && documents.iter().any(|open| open.id == other)
+            {
+                link(
+                    conn,
+                    other,
+                    booking,
+                    document.cents,
+                    RULE_PAIR,
+                    json!({ "pair": document.id }),
+                    now,
+                )?;
+                linked.push(other);
+                conn.execute(
+                    "DELETE FROM link_questions WHERE document_id = ?1 AND answered_at IS NULL",
+                    [other],
+                )?;
+                made += 1;
+            }
             bookings.retain(|candidate| candidate.id != booking);
             made += 1;
         } else if !in_days.is_empty() {
@@ -322,13 +420,27 @@ pub fn find(conn: &Connection, now: Timestamp) -> rusqlite::Result<(usize, usize
                 .collect();
             conn.execute(
                 "INSERT INTO link_questions (document_id, candidates, asked_at) VALUES (?1, ?2, ?3)
-                 ON CONFLICT (document_id) DO UPDATE SET candidates = excluded.candidates, asked_at = excluded.asked_at, answered_at = NULL",
+                 ON CONFLICT (document_id) DO UPDATE SET candidates = excluded.candidates, answered_at = NULL",
                 params![document.id, json!(candidates).to_string(), now.to_string()],
             )?;
             questions += 1;
         }
     }
     Ok((made, questions))
+}
+
+/// The other document of each pair of an invoice and its receipt, both ways.
+fn partners(conn: &Connection) -> rusqlite::Result<BTreeMap<i64, i64>> {
+    let rows: Vec<(i64, i64)> = conn
+        .prepare("SELECT receipt_id, invoice_id FROM receipts_of WHERE undone_at IS NULL")?
+        .query_map([], |row| Ok((row.get(0)?, row.get(1)?)))?
+        .collect::<rusqlite::Result<_>>()?;
+    let mut found = BTreeMap::new();
+    for (receipt, invoice) in rows {
+        found.insert(receipt, invoice);
+        found.insert(invoice, receipt);
+    }
+    Ok(found)
 }
 
 /// The owner's answer to a link question: the booking that paid it, or none.

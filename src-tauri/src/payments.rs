@@ -14,6 +14,8 @@ use crate::readers::paypal::VIA;
 
 pub const RULE_PAIR: &str = "receipt.seller-invoice:1";
 pub const RULE_LINK: &str = "link.receipt:1";
+/// A receipt and an invoice with the same invoice number and gross (#156).
+pub const RULE_SAME_NUMBER: &str = "receipt.same-number:1";
 /// The days between the payment and the seller's invoice, either way.
 pub const DAYS: i64 = 10;
 
@@ -128,6 +130,45 @@ pub fn pair(conn: &Connection, now: Timestamp) -> rusqlite::Result<usize> {
         made += 1;
     }
     share_bookings(conn, now)?;
+    Ok(made)
+}
+
+/// A receipt that names the number of an invoice of its gross is that invoice's receipt (#156): a
+/// shop sends both with one invoice number. Returns how many were paired.
+pub fn pair_by_number(conn: &Connection, now: Timestamp) -> rusqlite::Result<usize> {
+    let found: Vec<(i64, i64)> = conn
+        .prepare(
+            "SELECT r.id, i.id FROM documents r JOIN documents i ON i.kind = 'invoice' AND i.id <> r.id
+             JOIN field_values rn ON rn.document_id = r.id AND rn.field = 'invoice_number'
+             JOIN field_values inn ON inn.document_id = i.id AND inn.field = 'invoice_number' AND inn.value = rn.value
+             WHERE r.kind = 'receipt'
+             AND NOT EXISTS (SELECT 1 FROM receipts_of p WHERE p.receipt_id = r.id)
+             AND NOT EXISTS (SELECT 1 FROM receipts_of p WHERE p.invoice_id = i.id AND p.undone_at IS NULL)
+             GROUP BY r.id, i.id",
+        )?
+        .query_map([], |row| Ok((row.get(0)?, row.get(1)?)))?
+        .collect::<rusqlite::Result<_>>()?;
+    let mut made = 0;
+    let mut taken: Vec<i64> = Vec::new();
+    for (receipt, invoice) in found {
+        // The number as it counts, and the same gross, each once.
+        let number = value(conn, receipt, "invoice_number")?;
+        if taken.contains(&receipt)
+            || taken.contains(&invoice)
+            || number.is_none()
+            || number != value(conn, invoice, "invoice_number")?
+            || value(conn, receipt, "gross")?.is_none()
+            || value(conn, receipt, "gross")? != value(conn, invoice, "gross")?
+        {
+            continue;
+        }
+        conn.execute(
+            "INSERT INTO receipts_of (receipt_id, invoice_id, rule, decided_at) VALUES (?1, ?2, ?3, ?4)",
+            params![receipt, invoice, RULE_SAME_NUMBER, now.to_string()],
+        )?;
+        taken.extend([receipt, invoice]);
+        made += 1;
+    }
     Ok(made)
 }
 

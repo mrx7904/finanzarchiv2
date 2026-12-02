@@ -261,6 +261,11 @@ pub fn run() -> ExitCode {
                     {
                         log::problem("PayPal und Bestellungen ließen sich nicht abgleichen");
                     }
+                    // #156: the open questions which booking paid a document are decided again
+                    // with the rules of this version.
+                    if links::find(ready.connection(), jiff::Timestamp::now()).is_err() {
+                        log::problem("Dokumente ließen sich nicht ihren Buchungen zuordnen");
+                    }
                     (
                         intake::jobs::workers(ready.connection()),
                         readers::model::configured(ready.connection()),
