@@ -165,3 +165,13 @@ Of the 10 without a link, 7 have no booking of their amount in the statements re
 - **The dialogs of bookings by hand keep what is typed (#130, 2026-12-02).** After "Löschen" of a booking by hand the list reloaded without it and its "Rückgängig" went with the detail; Umsätze now keeps "Buchung gelöscht. Rückgängig" in the detail's place until another booking is chosen. "Buchung ändern" took its values on every render of the list beside it, so a reload by the intake put back what the owner typed; it takes them only when it opens. Switching between Ausgabe and Einnahme clears a category of the other direction, which was saved unseen. The dialogs propose the local day (`localDay`), not the one of UTC.
 - **"Startsaldo …"** in the menu of an account in Umsätze sets the balance it started with where its statements give none, as a value of the owner; one that comes from the first statement is never written over by it.
 
+
+## Fewer questions which booking paid a document (#156, 2026-12-02)
+
+The owner counted 45 in "Prüfen" where 9 documents waited: 36 were questions which booking paid a document. Traced on the owner's archive:
+
+- **The nearest of several sure bookings** (`link.nearest:1`): when more than one booking of the amount in the days names the party or the sender, the one nearest the document's date is linked when the next lies 20 days further or more (`parameters::NEAREST_GAP`), as a subscription's next booking lies a month on. Two bookings closer together are still asked (a ride booked twice in two days).
+- **A PayPal receipt and its one PayPal booking** (`link.paypal:1`): a receipt paid over PayPal (`paid_via`) whose days hold exactly one booking of its amount whose purpose names PayPal. The bank writes "…, Ihr Einkauf bei" without the payee for payments to persons.
+- **An invoice and its receipt with one number** are a pair (`payments::pair_by_number`, `receipt.same-number:1`), and the other of a pair takes the booking the first was linked to (`link.pair:1`), so the receipt never takes this month's booking and the invoice the next month's.
+- **Common words tell no party** (`parameters::COMMON_WORDS`): "Payment", "Europe", "Limited", "Services" and the like are no part of a name a booking is matched by. A payment service's receipt had been matched by "Payment" to the booking of a shop whose payment provider is a "Payment GmbH".
+- **An open question is decided again** at each pass of the rules, and the rules pass once at each start: a rule that is sure now links and the question goes. An answered question and an undone link stay the owner's.

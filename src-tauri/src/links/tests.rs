@@ -272,3 +272,204 @@ fn a_word_of_the_sender_links_and_an_amount_alone_is_only_a_question() {
     assert_eq!(asked(conn).unwrap(), [anonymous]);
     assert!(links_of(conn, anonymous).is_empty());
 }
+
+#[test]
+fn the_nearest_of_a_subscriptions_bookings_is_linked_and_two_close_ones_are_asked() {
+    // Invented, in the shape of #156: this month's and next month's booking both name the sender.
+    let dir = tempfile::tempdir().unwrap();
+    let ready = ready(dir.path());
+    let conn = ready.connection();
+    let music = party(conn, "Beispiel Musik AB");
+    let receipt = document(
+        conn,
+        1,
+        Kind::Receipt,
+        music,
+        &[
+            ("gross", "899"),
+            ("invoice_date", "2026-04-12"),
+            ("sender", "Beispiel Musik AB"),
+        ],
+    );
+    let this_month = booking(
+        conn,
+        "2026-04-14",
+        -899,
+        None,
+        "PayPal Europe Beispiel Musik AB, Ihr Einkauf",
+    );
+    booking(
+        conn,
+        "2026-05-15",
+        -899,
+        None,
+        "PayPal Europe Beispiel Musik AB, Ihr Einkauf",
+    );
+    assert_eq!(find(conn, testing::t0()).unwrap(), (1, 0));
+    assert_eq!(
+        links_of(conn, receipt),
+        [(this_month, RULE_NEAREST.to_owned())]
+    );
+
+    let rides = party(conn, "Beispiel Fahrten BV");
+    let ride = document(
+        conn,
+        2,
+        Kind::Receipt,
+        rides,
+        &[
+            ("gross", "250"),
+            ("invoice_date", "2026-02-03"),
+            ("sender", "Beispiel Fahrten BV"),
+        ],
+    );
+    booking(conn, "2026-02-05", -250, None, "Beispiel Fahrten BV");
+    booking(conn, "2026-02-06", -250, None, "Beispiel Fahrten BV");
+    assert_eq!(find(conn, testing::t0()).unwrap(), (0, 1));
+    assert_eq!(
+        asked(conn).unwrap(),
+        [ride],
+        "a day apart is no sure choice"
+    );
+}
+
+#[test]
+fn a_paypal_receipt_takes_its_one_paypal_booking() {
+    let dir = tempfile::tempdir().unwrap();
+    let ready = ready(dir.path());
+    let conn = ready.connection();
+    let person = party(conn, "Erika Beispiel");
+    let receipt = document(
+        conn,
+        1,
+        Kind::Receipt,
+        person,
+        &[
+            ("gross", "1250"),
+            ("invoice_date", "2026-11-03"),
+            ("sender", "Erika Beispiel"),
+            (crate::readers::paypal::VIA, "PayPal"),
+        ],
+    );
+    let paid = booking(
+        conn,
+        "2026-11-05",
+        -1_250,
+        None,
+        "PayPal Europe S.a.r.l. 1234/PP.1111.PP/. , Ihr Einkauf bei",
+    );
+    booking(
+        conn,
+        "2026-11-10",
+        -1_250,
+        None,
+        "Kartenzahlung Muster Kiosk",
+    );
+    assert_eq!(find(conn, testing::t0()).unwrap(), (1, 0));
+    assert_eq!(links_of(conn, receipt), [(paid, RULE_PAYPAL.to_owned())]);
+}
+
+#[test]
+fn an_invoice_and_its_receipt_with_one_number_take_one_booking() {
+    let dir = tempfile::tempdir().unwrap();
+    let ready = ready(dir.path());
+    let conn = ready.connection();
+    let cloud = party(conn, "Beispiel Cloud PBC");
+    let values = [
+        ("gross", "1309"),
+        ("invoice_date", "2026-07-02"),
+        ("invoice_number", "ABCD12-0016"),
+        ("sender", "Beispiel Cloud PBC"),
+    ];
+    let invoice = document(conn, 1, Kind::Invoice, cloud, &values);
+    let receipt = document(conn, 2, Kind::Receipt, cloud, &values);
+    let paid = booking(
+        conn,
+        "2026-07-06",
+        -1_309,
+        None,
+        "VISA BEISPIEL CLOUD KAUFUMSATZ",
+    );
+    booking(
+        conn,
+        "2026-08-04",
+        -1_309,
+        None,
+        "VISA BEISPIEL CLOUD KAUFUMSATZ",
+    );
+    let (made, asked_now) = find(conn, testing::t0()).unwrap();
+    assert_eq!((made, asked_now), (2, 0));
+    let invoice_links = links_of(conn, invoice);
+    let receipt_links = links_of(conn, receipt);
+    assert_eq!(invoice_links.len(), 1);
+    assert_eq!(receipt_links.len(), 1);
+    assert_eq!(invoice_links[0].0, paid);
+    assert_eq!(receipt_links[0].0, paid, "never next month's booking");
+}
+
+#[test]
+fn an_open_question_is_decided_again_and_an_answered_one_stays() {
+    let dir = tempfile::tempdir().unwrap();
+    let ready = ready(dir.path());
+    let conn = ready.connection();
+    let music = party(conn, "Beispiel Musik AB");
+    let values = |day: &'static str| {
+        [
+            ("gross", "899"),
+            ("invoice_date", day),
+            ("sender", "Beispiel Musik AB"),
+        ]
+    };
+    let open = document(conn, 1, Kind::Receipt, music, &values("2026-04-12"));
+    let answered = document(conn, 2, Kind::Receipt, music, &values("2026-06-12"));
+    for (document, answered_at) in [(open, None), (answered, Some("x"))] {
+        conn.execute(
+            "INSERT INTO link_questions (document_id, candidates, asked_at, answered_at) VALUES (?1, '[]', 'x', ?2)",
+            params![document, answered_at],
+        )
+        .unwrap();
+    }
+    booking(conn, "2026-04-14", -899, None, "Beispiel Musik AB");
+    booking(conn, "2026-05-15", -899, None, "Beispiel Musik AB");
+    booking(conn, "2026-06-14", -899, None, "Beispiel Musik AB");
+    booking(conn, "2026-07-15", -899, None, "Beispiel Musik AB");
+    find(conn, testing::t0()).unwrap();
+    assert_eq!(links_of(conn, open).len(), 1, "a rule sure now answers it");
+    assert!(asked(conn).unwrap().is_empty());
+    assert!(
+        links_of(conn, answered).is_empty(),
+        "the owner's answer stays"
+    );
+}
+
+#[test]
+fn a_common_word_of_a_name_tells_no_party() {
+    // Invented, in the shape of #156: "Payment" in a payment service's name and in a shop's.
+    let dir = tempfile::tempdir().unwrap();
+    let ready = ready(dir.path());
+    let conn = ready.connection();
+    let service = party(conn, "Beispiel Payment Ireland Limited");
+    let receipt = document(
+        conn,
+        1,
+        Kind::Receipt,
+        service,
+        &[
+            ("gross", "1349"),
+            ("invoice_date", "2026-10-09"),
+            ("sender", "Beispiel Payment Ireland Limited"),
+        ],
+    );
+    booking(
+        conn,
+        "2026-11-03",
+        -1_349,
+        None,
+        "Muster Payment GmbH Baumarkt",
+    );
+    find(conn, testing::t0()).unwrap();
+    assert!(
+        links_of(conn, receipt).is_empty(),
+        "no link by a common word"
+    );
+}
