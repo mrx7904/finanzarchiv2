@@ -225,7 +225,14 @@ pub fn beside(conn: &Connection, year: i32, today: Date) -> rusqlite::Result<Bes
         year.sections
             .iter()
             .find(|section| section.category.key == category.key)
-            .map(|section| section.counted)
+            // The Erstausbildung counts up to its cap, as the year's own line does (#128).
+            .map(|section| {
+                if section.category.key == "erstausbildung" {
+                    year.erstausbildung
+                } else {
+                    section.counted
+                }
+            })
     };
     let mut lines = Vec::new();
     let mut alone = Vec::new();

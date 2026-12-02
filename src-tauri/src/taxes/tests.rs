@@ -334,6 +334,15 @@ fn erstausbildung_is_capped_and_every_category_names_form_and_section_without_li
     )
     .unwrap();
     assert_eq!(year(conn, 2026).unwrap().erstausbildung, 600_000);
+    // Its group sums it capped too (#128).
+    let row = crate::commands::taxes::year_row(conn, 2026).unwrap();
+    assert_eq!(
+        row.groups
+            .iter()
+            .map(|group| group.counted.cents)
+            .collect::<Vec<_>>(),
+        [600_000]
+    );
     for category in CATEGORIES {
         assert!(
             category.elster.contains(" · ") || category.elster.starts_with("Anlage"),
@@ -595,5 +604,66 @@ fn the_year_beside_the_next_names_each_section_with_both_sums_and_forecasts_noth
             shown.alone[0].last
         ),
         ("handwerker", 2025, 2026, date(2025, 11, 8))
+    );
+}
+
+#[test]
+fn a_payment_assigned_on_both_sides_before_its_link_counts_once() {
+    let dir = tempfile::tempdir().unwrap();
+    let ready = ready(dir.path());
+    let conn = ready.connection();
+    let bill = invoice(conn, 1, 12_000, "2026-03-01");
+    let paid = booking(conn, "2026-03-05", -12_000);
+    // Both assigned while they were not linked, which `assign` allows.
+    assign(
+        conn,
+        On::Document(bill),
+        &assignment("arbeitsmittel"),
+        testing::t0(),
+    )
+    .unwrap();
+    assign(
+        conn,
+        On::Booking(paid),
+        &assignment("arbeitsmittel"),
+        testing::t0(),
+    )
+    .unwrap();
+    link(conn, bill, paid, -12_000);
+    let counted: i64 = year(conn, 2026)
+        .unwrap()
+        .sections
+        .iter()
+        .flat_map(|section| &section.entries)
+        .map(|entry| entry.counted)
+        .sum();
+    assert_eq!(counted, 12_000, "the payment counts once (#128)");
+    assert_eq!(
+        assignment_of(conn, On::Document(bill)).unwrap(),
+        Some(assignment("arbeitsmittel")),
+        "the assignment as it stands, for \"Zuordnung ändern …\""
+    );
+    // A booking that no longer counts counts for the taxes no more.
+    let other = booking(conn, "2026-04-02", -3_000);
+    assign(
+        conn,
+        On::Booking(other),
+        &assignment("arbeitsmittel"),
+        testing::t0(),
+    )
+    .unwrap();
+    conn.execute(
+        "UPDATE bookings SET replaced_by = id WHERE id = ?1",
+        [other],
+    )
+    .unwrap();
+    assert_eq!(
+        year(conn, 2026)
+            .unwrap()
+            .sections
+            .iter()
+            .flat_map(|section| &section.entries)
+            .count(),
+        1
     );
 }

@@ -3,7 +3,8 @@ import { type DocumentDetail_Serialize as DocumentDetail, type DocumentRow_Seria
 import { PageImage } from "../documents/PageImage";
 import { useExport } from "../export/useExport";
 import { Axis, BarActions, Button, Dialog, EmptyState, Failure, LoadingRows, Segmented, SelectField, Switch, TextField, atLeast, axisTicks, cn, rampColor, share, useViewStep } from "../ui";
-import { MONTHS, MONTH_LETTERS, aloneSentence, commuteLine, day, homeofficeLine, monthsAxis, ratesLine, reckoningLine, reckoningSentence } from "./steuern";
+import { MONTHS, MONTH_LETTERS, type ProfileTexts, aloneSentence, assignmentAmounts, commuteLine, day, homeofficeLine, monthsAxis, profileTexts, ratesLine, readProfile, reckoningLine, reckoningSentence } from "./steuern";
+import { centsText } from "../money/hand";
 
 // "Steuern" (#41, knowledge/decision-taxes.md) in four steps (#92, docs/entwurf-layout/Steuern*.dc.html): the year as
 // the forms of the return, each section with what counts in it and why. S: the sections with their sums, the bar of
@@ -708,17 +709,22 @@ function Beside({ beside }: { beside: TaxBesideRow | null }) {
 /** The tax profile, what no document shows, with the two lump sums written out from it. */
 function ProfileForm({ row, year, onSaved }: { row: TaxYearRow; year: number; onSaved: () => void }) {
   const [profile, setProfile] = useState<TaxProfileRow>(row.profile);
+  // The numbers stay as typed until they are saved (#128): read on every key, "12,50" lost its comma.
+  const [texts, setTexts] = useState<ProfileTexts>(() => profileTexts(row.profile));
   const [saved, setSaved] = useState(false);
   const [profileFailure, setProfileFailure] = useState<string | null>(null);
-  useEffect(() => setProfile(row.profile), [row.profile]);
-  const number = (field: keyof TaxProfileRow, label: string, euros = false) => (
+  useEffect(() => {
+    setProfile(row.profile);
+    setTexts(profileTexts(row.profile));
+  }, [row.profile]);
+  const number = (field: keyof ProfileTexts, label: string, euros = false) => (
     <TextField
       label={label}
-      inputMode="numeric"
-      value={String(euros ? Number(profile[field]) / 100 : profile[field])}
+      inputMode={euros ? "decimal" : "numeric"}
+      suffix={euros ? "€" : undefined}
+      value={texts[field]}
       onChange={(value) => {
-        const parsed = Math.max(0, Math.round(Number(value.replace(",", ".")) * (euros ? 100 : 1)) || 0);
-        setProfile({ ...profile, [field]: parsed });
+        setTexts({ ...texts, [field]: value });
         setSaved(false);
       }}
     />
@@ -728,7 +734,12 @@ function ProfileForm({ row, year, onSaved }: { row: TaxYearRow; year: number; on
       className="flex flex-col gap-3"
       onSubmit={(event) => {
         event.preventDefault();
-        void commands.setTaxProfile(year, profile).then((result) => {
+        const read = readProfile(texts, profile);
+        if ("error" in read) {
+          setProfileFailure(read.error);
+          return;
+        }
+        void commands.setTaxProfile(year, read.profile).then((result) => {
           if (result.status === "ok") {
             setSaved(true);
             setProfileFailure(null);
@@ -741,7 +752,7 @@ function ProfileForm({ row, year, onSaved }: { row: TaxYearRow; year: number; on
         {number("commuteKm", "Kilometer zur Arbeit")}
         {number("commuteDays", "Tage im Büro")}
         {number("homeofficeDays", "Tage zu Hause")}
-        {number("employerCommuteCents", "Zuschuss Arbeitsweg in €", true)}
+        {number("employerCommuteCents", "Zuschuss Arbeitsweg", true)}
       </div>
       <Switch label="Eigenes Auto" checked={profile.ownCar} onChange={(ownCar) => setProfile({ ...profile, ownCar })} />
       {row.commute ? (
@@ -825,19 +836,45 @@ export function AssignTax({ open, document, documents, booking, onClose }: { ope
     setError(undefined);
     // failure: the command has no failure of its own, a fault of the bridge leaves the list empty and says so.
     void commands.taxCategories().then(setCategories, () => setError("Die Kategorien ließen sich nicht laden."));
-  }, [open]);
-  const cents = (text: string) => Math.max(0, Math.round(Number(text.replace(",", ".")) * 100) || 0);
+    // "Zuordnung ändern …" starts from the assignment as it stands, so saving keeps what it does not change (#128).
+    setCategory("");
+    setShare("100");
+    setRefunded("0");
+    setLabour("");
+    if (document === undefined && booking === undefined) return;
+    let current = true;
+    void commands.taxAssignment(document ?? null, booking ?? null).then((result) => {
+      if (!current) return;
+      if (result.status === "error") {
+        setError(result.error.message);
+        return;
+      }
+      const found = result.data;
+      if (!found) return;
+      setCategory(found.category);
+      setShare(String(found.sharePercent));
+      setRefunded(centsText(found.refundedCents));
+      setLabour(found.labourCents === null ? "" : centsText(found.labourCents));
+    });
+    return () => {
+      current = false;
+    };
+  }, [open, document, booking]);
   const chosen = categories.find((one) => one.key === category);
   const save = async () => {
+    const amounts = assignmentAmounts(refunded, chosen?.key === "handwerker" ? labour : "");
+    if ("error" in amounts) {
+      setError(amounts.error);
+      return;
+    }
+    const percent = /^\d+$/.test(share.trim()) ? Number(share.trim()) : NaN;
+    if (!(percent >= 1 && percent <= 100)) {
+      setError("Bitte den Anteil als ganze Zahl von 1 bis 100 eingeben.");
+      return;
+    }
     const targets = documents && documents.length > 0 ? documents.map((one) => ({ document: one, booking: null })) : [{ document: document ?? null, booking: booking ?? null }];
     for (const target of targets) {
-      const result = await commands.assignTax({
-        ...target,
-        category,
-        sharePercent: Math.min(100, Math.max(1, Number(share) || 100)),
-        refundedCents: cents(refunded),
-        labourCents: labour ? cents(labour) : null,
-      });
+      const result = await commands.assignTax({ ...target, category, sharePercent: percent, ...amounts });
       if (result.status === "error") {
         setError(result.error.message);
         return;

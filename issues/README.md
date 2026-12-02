@@ -238,7 +238,7 @@ Order of work: #85 after #76 on the Mac, so the payslips are read at all, and be
 | [#125](125-move-halves-go-with-their-pair.md) | A half of a move the app made goes with its pair | FA-28 | #23, #108 | done |
 | [#126](126-reading-again-keeps-decisions.md) | Reading a statement again keeps the owner's decisions | FA-25, FA-15 | #20, #32, #122 | open |
 | [#127](127-opening-day-of-an-account-by-hand.md) | A booking by hand on the opening day counts | FA-68, FA-27 | #68 | done |
-| [#128](128-tax-amounts-and-sums.md) | Tax amounts are read as German amounts and counted once | FA-44, FA-92 | #41, #92 | open |
+| [#128](128-tax-amounts-and-sums.md) | Tax amounts are read as German amounts and counted once | FA-44, FA-92 | #41, #92 | done |
 | [#129](129-delete-says-what-goes.md) | Deleting says truly what goes, and goes whole | FA-72, FA-59 | #72 | open |
 | [#130](130-bookings-by-hand-dialogs.md) | The dialogs of bookings by hand keep what is typed | FA-68 | #68 | open |
 | [#131](131-umsaetze-filters-and-months.md) | Umsätze keeps its months and filters together | FA-64, FA-87 | #64, #87 | open |
