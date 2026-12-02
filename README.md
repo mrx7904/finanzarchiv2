@@ -6,7 +6,7 @@ Finanzarchiv 2.0 ist der Neuanfang von Finanzarchiv 1.0 (Electron) auf Basis von
 
 ## Stand
 
-Version 0.7.0. Die Stufen 1 bis 5 des Konzepts sind gebaut. Was die App kann, nach den Ansichten der Seitenleiste:
+Version 0.8.0. Die Stufen 1 bis 5 des Konzepts sind gebaut. Was die App kann, nach den Ansichten der Seitenleiste:
 
 - **Start** sagt in einem Satz, was wartet, nennt die nächsten Schritte und zeigt die Tage um heute auf einer Zeitleiste: links den gebuchten Kontostand, rechts den, den die wiederkehrenden Zahlungen erwarten lassen, gestrichelt. Auf einem größeren Bildschirm reicht die Leiste weiter und zeigt Zahlungen, Dokumente und Ausgaben je Tag. Eine Abfrage, die nicht ging, steht als eigener Schritt da.
 - **Prüfen** zeigt jede Frage zu einem Dokument mit der markierten Stelle auf ihrer Seite, nach Gründen oder der Reihe nach, mit Fokus und Tasten. Dort fragt das Archiv auch, welche Buchung ein Dokument bezahlt hat (auch wenn der Betrag um eine Gebühr abweicht), ob ein Beleg zu einer Rechnung mit anderem Betrag gehört, welches Datum ein Dokument ohne Datum hat und ob eine lange überfällige Rechnung von jemand anderem bezahlt wurde, dem du Geld überwiesen hast.
@@ -19,7 +19,7 @@ Version 0.7.0. Die Stufen 1 bis 5 des Konzepts sind gebaut. Was die App kann, na
 
 Die App läuft in einer Instanz, schreibt ein Protokoll ohne Werte des Archivs neben das Archiv, darin auch, wie lange die Schritte einer Mailrunde und des Eingangs dauerten, und schließt die Archivdatei beim Beenden ganz ab. Eine Mail, zu der das Modell keine Antwort gibt, hält die Runde durch ein Postfach nicht auf: sie wartet allein und wird nach drei Runden mit ihrem Grund abgelegt. Ein Dokument, bei dem das Modell dreimal nicht rechtzeitig antwortet, wartet in „Prüfen“ mit den Werten, die der Code gelesen hat. Ein Fehler des Kerns steht dort, wo man gehandelt hat.
 
-Unter Windows ist alles gebaut und getestet, gesehen im Fenster noch nicht jede Änderung nach 0.7.0. „Von jemand anderem bezahlt“ (#166) ist gebaut, seine Tests und die Prüfung sind noch nicht gelaufen. Auf dem Mac läuft die Prüfung nicht durchgehend (#83) und das Release liest keine PDFs (#82). Offen sind die Blöcke „After the first look“, „The first look on the Mac“ und „Asked by the owner after the first look on the Mac“ in [`issues/README.md`](issues/README.md).
+Unter Windows ist alles gebaut und getestet, gesehen im Fenster noch nicht jede Änderung nach 0.7.0. Auf dem Mac läuft die Prüfung nicht durchgehend (#83) und das Release liest keine PDFs (#82). Offen sind die Blöcke „After the first look“, „The first look on the Mac“ und „Asked by the owner after the first look on the Mac“ in [`issues/README.md`](issues/README.md).
 
 - Konzept: [`spec/concept.md`](spec/concept.md)
 - Anforderungen: [`spec/requirements.md`](spec/requirements.md)
