@@ -2,17 +2,18 @@
 // 2026-12-02, knowledge/decision-views.md "Einstellungen in four steps (#164)"): a page is sections, each a panel of
 // rows, a row a short name at the left and its control at the right. A state that is fine is a gray word, a problem is
 // the danger dot with one neutral line and its fix at the top of the page, a word that needs more stands behind an
-// "i". The step of the view decides how many columns of sections stand side by side (`steps.ts`), it adds no data.
+// "i". Every page is one column of its sections in the middle of the room (the owner on 2026-12-02: "Bitte die
+// Einstellungen untereinander in der Mitte"); the step gives the column its width (`steps.ts`) and adds no data.
 // The "i" with its tip and the line of a problem are drawn for this app after the drafts `Einst13` to `Einst5K`.
 import { Fragment, type ReactNode } from "react";
 import { BarActions, Button, Consequences, Dialog, EmptyState, Failure, Icon, LoadingRows, useDelayed, useViewStep, cn, type IconName, type Step } from "../ui";
-import { frameOf, listFrame, sectionColumns, type ListPage as ListPageId, type RowState, type SectionOf, type SectionPage } from "./steps";
+import { frameOf, listFrame, sectionsOf, type ListPage as ListPageId, type RowState, type SectionOf, type SectionPage } from "./steps";
 
 type PageProps<P extends SectionPage> = {
   id: P;
   /** The actions of the page, drawn into the top bar (rule 2). */
   actions?: ReactNode;
-  /** The one line of a problem with its fix, over all columns. */
+  /** The one line of a problem with its fix, above the sections. */
   problem?: ReactNode;
   /** The sections by their name. One that is missing leaves its place to the next. */
   sections: { [S in SectionOf<P>]?: ReactNode };
@@ -22,28 +23,20 @@ type PageProps<P extends SectionPage> = {
   step?: Step;
 };
 
-/** A page of sections: one column at S, two from M on and three at XL, each as wide as its step gives it. */
+/** A page of sections: one column in the middle of the room, as wide as its step gives it. */
 export function Page<P extends SectionPage>({ id, actions, problem, sections, children, step: given }: PageProps<P>) {
   const measured = useViewStep();
   const step = given ?? measured;
   const frame = frameOf(step);
   const shown = sections as unknown as Record<string, ReactNode>;
-  const columns = (sectionColumns(id, step) as string[][]).map((keys) => keys.filter((key) => shown[key] !== undefined && shown[key] !== null && shown[key] !== false)).filter((keys) => keys.length > 0);
+  const keys = (sectionsOf(id) as string[]).filter((key) => shown[key] !== undefined && shown[key] !== null && shown[key] !== false);
   return (
     <>
       {actions && <BarActions>{actions}</BarActions>}
-      <div
-        data-page={id}
-        className="grid w-full shrink-0 items-start"
-        style={{ gridTemplateColumns: `repeat(${Math.max(1, columns.length)}, minmax(0, ${frame.column}px))`, columnGap: frame.columnGap, rowGap: frame.sectionGap }}
-      >
-        {problem && <div className="col-span-full min-w-0">{problem}</div>}
-        {columns.map((keys, at) => (
-          <div key={keys[0]} data-settings-column={at + 1} className="flex min-w-0 flex-col" style={{ gap: frame.sectionGap }}>
-            {keys.map((key) => (
-              <Fragment key={key}>{shown[key]}</Fragment>
-            ))}
-          </div>
+      <div data-page={id} data-settings-column={1} className="mx-auto flex w-full min-w-0 shrink-0 flex-col" style={{ maxWidth: frame.column, gap: frame.sectionGap }}>
+        {problem && <div className="min-w-0">{problem}</div>}
+        {keys.map((key) => (
+          <Fragment key={key}>{shown[key]}</Fragment>
         ))}
       </div>
       {children}
@@ -58,37 +51,31 @@ type ListPageProps = {
   list: ReactNode;
   /** The editor of the chosen entry. */
   editor: ReactNode;
-  /** What stands in a third column from L on, under the editor below it. */
-  third?: ReactNode;
+  /** What stands under the editor, such as the spellings of a partner. */
+  below?: ReactNode;
   children?: ReactNode;
   step?: Step;
 };
 
-/** A list with the editor of the chosen entry beside it (Kategorien, Partner). Each column scrolls by itself. */
-export function ListPage({ id, actions, list, editor, third, children, step: given }: ListPageProps) {
+/** A list with the editor of the chosen entry beside it (Kategorien, Partner), both in the middle of the room. Each scrolls by itself. */
+export function ListPage({ id, actions, list, editor, below, children, step: given }: ListPageProps) {
   const measured = useViewStep();
   const step = given ?? measured;
   const frame = frameOf(step);
   const widths = listFrame(id, step);
-  const apart = third !== undefined && third !== null && widths.third !== null;
   // The list gives way first where the page is narrow, down to 200 px, so the editor keeps its fields.
-  const tracks = [`minmax(200px, min(${widths.list}px, 40%))`, `minmax(0, ${widths.editor}px)`, ...(apart ? [`minmax(0, ${widths.third}px)`] : [])];
+  const tracks = [`minmax(200px, min(${widths.list}px, 40%))`, `minmax(0, ${widths.editor}px)`];
   return (
     <>
       {actions && <BarActions>{actions}</BarActions>}
-      <div data-page={id} className="grid min-h-0 w-full flex-1 grid-rows-[minmax(0,1fr)]" style={{ gridTemplateColumns: tracks.join(" "), columnGap: frame.columnGap, ["--row-height" as string]: `${widths.row}px` }}>
+      <div data-page={id} className="grid min-h-0 w-full flex-1 grid-rows-[minmax(0,1fr)] justify-center" style={{ gridTemplateColumns: tracks.join(" "), columnGap: frame.columnGap, ["--row-height" as string]: `${widths.row}px` }}>
         <div data-settings-column={1} className="flex min-h-0 min-w-0 flex-col">
           {list}
         </div>
         <div data-settings-column={2} className="-m-px flex min-h-0 min-w-0 flex-col overflow-y-auto p-px" style={{ gap: frame.sectionGap }}>
           {editor}
-          {!apart && third}
+          {below}
         </div>
-        {apart && (
-          <div data-settings-column={3} className="-m-px flex min-h-0 min-w-0 flex-col overflow-y-auto p-px" style={{ gap: frame.sectionGap }}>
-            {third}
-          </div>
-        )}
       </div>
       {children}
     </>

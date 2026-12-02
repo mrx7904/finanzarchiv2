@@ -1,7 +1,7 @@
 // Einstellungen in four steps (#165, knowledge/decision-views.md "Einstellungen in four steps (#164)"), pure and
-// tested in steps.test.ts: the pages and their groups, the measures of each step, which section of a page stands in
-// which column, and the one word of state a row carries. A larger step shows no more data, it gives the same settings
-// calmer room.
+// tested in steps.test.ts: the pages and their groups, the measures of each step, the sections of a page, and the one
+// word of state a row carries. A larger step shows no more data. Since the owner looked at it on 2026-12-02 ("Bitte
+// die Einstellungen untereinander in der Mitte") every page is one column of its sections in the middle of the room.
 import type { IconName, Step } from "../ui";
 
 export type SettingsPageId = "ordner" | "postfaecher" | "modell" | "namen" | "kategorien" | "partner" | "archiv" | "hintergrund" | "darstellung" | "ueber";
@@ -38,8 +38,7 @@ export type Frame = {
   pad: [number, number, number];
   /** Between the list of pages and the page. */
   gap: number;
-  /** How many columns of sections stand side by side, and the greatest width of one. */
-  columns: 1 | 2 | 3;
+  /** The greatest width of the one column of sections, which stands in the middle of the room. */
   column: number;
   columnGap: number;
   sectionGap: number;
@@ -48,12 +47,10 @@ export type Frame = {
 };
 
 const FRAMES: Record<Step, Frame> = {
-  // S has one column of the page's width in the draft. It stops at the width of a column of M, so a wide window below
-  // 1,800 px does not pull a name and its control apart.
-  S: { nav: 208, navRow: 34, navGap: 14, navIcon: 16, pad: [16, 24, 24], gap: 24, columns: 1, column: 920, columnGap: 16, sectionGap: 18, row: 46 },
-  M: { nav: 272, navRow: 40, navGap: 18, navIcon: 18, pad: [24, 32, 32], gap: 32, columns: 2, column: 920, columnGap: 32, sectionGap: 24, row: 54 },
-  L: { nav: 320, navRow: 46, navGap: 22, navIcon: 20, pad: [32, 40, 40], gap: 40, columns: 2, column: 1040, columnGap: 40, sectionGap: 28, row: 60 },
-  XL: { nav: 320, navRow: 38, navGap: 18, navIcon: 18, pad: [24, 40, 32], gap: 40, columns: 3, column: 1000, columnGap: 32, sectionGap: 24, row: 50 },
+  S: { nav: 208, navRow: 34, navGap: 14, navIcon: 16, pad: [16, 24, 24], gap: 24, column: 760, columnGap: 16, sectionGap: 18, row: 46 },
+  M: { nav: 272, navRow: 40, navGap: 18, navIcon: 18, pad: [24, 32, 32], gap: 32, column: 880, columnGap: 32, sectionGap: 24, row: 54 },
+  L: { nav: 320, navRow: 46, navGap: 22, navIcon: 20, pad: [32, 40, 40], gap: 40, column: 1040, columnGap: 40, sectionGap: 28, row: 60 },
+  XL: { nav: 320, navRow: 38, navGap: 18, navIcon: 18, pad: [24, 40, 32], gap: 40, column: 960, columnGap: 32, sectionGap: 24, row: 50 },
 };
 
 export function frameOf(step: Step): Frame {
@@ -75,45 +72,30 @@ export const PAGE_SECTIONS = {
 export type SectionPage = keyof typeof PAGE_SECTIONS;
 export type SectionOf<P extends SectionPage> = (typeof PAGE_SECTIONS)[P][number];
 
-/** Where two or three columns fit and a page does not simply give each section its own. */
-const SIDE_BY_SIDE: { [P in SectionPage]?: { two: SectionOf<P>[][]; three?: SectionOf<P>[][] } } = {
-  // The files a folder left out show only when asked for and stay under the folders.
-  ordner: { two: [["ordner", "ausgelassen"], ["downloads"]] },
-  // "Einrichten" shows only while the model is missing and stays under the model it sets up.
-  modell: { two: [["modell", "einrichten"], ["lesen"]] },
-  archiv: { two: [["ort", "papierkorb"], ["sicherungen"]], three: [["ort"], ["papierkorb"], ["sicherungen"]] },
-  // The long list of keys gets a column of its own, the licences stand under the version.
-  ueber: { two: [["finanzarchiv", "lizenzen"], ["tasten"]] },
-};
 
-/** The columns of a page at a step, each the sections that stand in it from the top. */
-export function sectionColumns<P extends SectionPage>(page: P, step: Step): SectionOf<P>[][] {
-  const sections = [...(PAGE_SECTIONS[page] as readonly string[])] as SectionOf<P>[];
-  const columns = frameOf(step).columns;
-  if (columns === 1) return [sections];
-  const placed = SIDE_BY_SIDE[page] as unknown as { two: SectionOf<P>[][]; three?: SectionOf<P>[][] } | undefined;
-  if (placed) return columns === 3 && placed.three ? placed.three : placed.two;
-  return sections.map((section) => [section]);
+/** The sections of a page from the top, one under the other at every step. */
+export function sectionsOf<P extends SectionPage>(page: P): SectionOf<P>[] {
+  return [...(PAGE_SECTIONS[page] as readonly string[])] as SectionOf<P>[];
 }
 
 export type ListPage = "kategorien" | "partner";
 
-/** A list with the editor of the chosen entry beside it: the widths of its columns and the height of a row of the list. */
-export type ListFrame = { list: number; editor: number; third: number | null; row: number };
+/** A list with the editor of the chosen entry beside it, both in the middle of the room: their widths and the height of a row of the list. */
+export type ListFrame = { list: number; editor: number; row: number };
 
 const LISTS: Record<ListPage, Record<Step, ListFrame>> = {
   kategorien: {
-    S: { list: 296, editor: 780, third: null, row: 40 },
-    M: { list: 560, editor: 780, third: null, row: 44 },
-    L: { list: 720, editor: 900, third: null, row: 60 },
-    XL: { list: 800, editor: 1000, third: null, row: 44 },
+    S: { list: 360, editor: 640, row: 40 },
+    M: { list: 520, editor: 800, row: 44 },
+    L: { list: 600, editor: 920, row: 60 },
+    XL: { list: 560, editor: 860, row: 44 },
   },
-  // From L on the spellings of the chosen partner are a column of their own.
+  // The spellings of the chosen partner stand under its editor at every step.
   partner: {
-    S: { list: 296, editor: 780, third: null, row: 56 },
-    M: { list: 560, editor: 780, third: null, row: 56 },
-    L: { list: 720, editor: 800, third: 700, row: 64 },
-    XL: { list: 840, editor: 1000, third: 1000, row: 56 },
+    S: { list: 360, editor: 640, row: 56 },
+    M: { list: 520, editor: 800, row: 56 },
+    L: { list: 600, editor: 920, row: 64 },
+    XL: { list: 560, editor: 860, row: 56 },
   },
 };
 

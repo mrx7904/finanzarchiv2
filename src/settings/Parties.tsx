@@ -209,7 +209,7 @@ export function PartiesView(props: ViewProps) {
         </ListPanel>
       }
       editor={selected && <PartyEditor {...props} party={selected} />}
-      third={selected && <PartySpellings {...props} />}
+      below={selected && <PartySpellings {...props} />}
     >
       {children}
     </ListPage>

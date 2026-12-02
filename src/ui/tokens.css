@@ -64,7 +64,14 @@
   --shadow-raised: var(--raised-shadow);
 }
 
-:root {
+/*
+ * The tokens are declared again on every element with a scheme of its own. The build lowers `light-dark()` into two
+ * custom properties that `color-scheme` switches, and a token resolves them where it is declared, so a token declared
+ * on the root alone kept the root's scheme in a subtree with `data-theme` (the pictures of "Farbschema" were all dark
+ * in the installed app, while the dev server, which does not lower, showed them right).
+ */
+:root,
+[data-theme] {
   color-scheme: light dark;
 
   /* Type: the system font (SF Pro on the Mac, Segoe UI on Windows), titles semibold and tight. */
