@@ -6,7 +6,7 @@ import { appendMonths } from "./loaded";
 import { PageImage } from "../documents/PageImage";
 import { isKey } from "../keys";
 import { useIntakeChanged } from "../intake/useIntakeChanged";
-import { BarActions, Button, columnStyle, DayStrip, DenseRow, readFlag, useColumn, writeLayout, Dialog, EmptyState, Failure, FilterMark, GroupHead, List, LoadingRows, Menu, SelectField, TextField, atLeast, cn, rampColor, useViewStep, type Step } from "../ui";
+import { BarActions, Button, EdgeHill, columnStyle, DayStrip, DenseRow, readFlag, useColumn, writeLayout, Dialog, EmptyState, Failure, FilterMark, GroupHead, List, LoadingRows, Menu, SelectField, TextField, atLeast, cn, rampColor, useViewStep, type Step } from "../ui";
 import type { BookingJump } from "../navigation";
 import { BookingDetail } from "./BookingDetail";
 import { useExport } from "../export/useExport";
@@ -328,17 +328,6 @@ export function Bookings({ account, onOpenDocument, text: jumped = "", filter, o
             Buchung von Hand …
           </Button>
         )}
-        <Button
-          kind="plain"
-          aria-pressed={detailShown}
-          className={detailShown ? "bg-selected" : undefined}
-          onClick={() => {
-            setDetailShown(!detailShown);
-            writeLayout("bookings.detail.shown", detailShown ? false : null);
-          }}
-        >
-          Detail
-        </Button>
       </BarActions>
       <BarActions>
         <Menu
@@ -357,9 +346,9 @@ export function Bookings({ account, onOpenDocument, text: jumped = "", filter, o
         data-steps
         data-columns={wide ? shownMonths.length : 1}
         style={columnStyle("--detail", detailWidth)}
-        className={cn("grid min-h-0 flex-1 gap-4 px-6 pt-4 pb-6", wide ? "grid-cols-[minmax(0,1fr)_auto]" : detailShown ? "grid-cols-[minmax(0,var(--row-most))_minmax(var(--detail),1fr)]" : "grid-cols-[minmax(0,var(--row-most))]")}
+        className={cn("relative grid min-h-0 flex-1 gap-4 px-6 pt-4 pb-6", wide ? "grid-cols-[minmax(0,1fr)_auto]" : detailShown ? "grid-cols-[minmax(0,var(--row-most))_minmax(var(--detail),1fr)]" : "grid-cols-[minmax(0,var(--row-most))]")}
       >
-        <section aria-label="Umsätze" className={cn("flex min-h-0 flex-col rounded-panel bg-surface shadow-panel", wide && "max-w-[calc(6*var(--month-most)+5*16px)]")} style={{ ["--month-most" as string]: "760px" }}>
+        <section aria-label="Umsätze" className={cn("peer/list flex min-h-0 flex-col rounded-panel bg-surface shadow-panel", wide && "max-w-[calc(6*var(--month-most)+5*16px)]")} style={{ ["--month-most" as string]: "760px" }}>
           {/* The filters fold by the width of the list, not of the window (#107): all in one line where it holds them, the
               search above the four choices where the list is narrow, as on a small window beside a wide detail. Their
               left edge is the one of the rows below. */}
@@ -463,7 +452,7 @@ export function Bookings({ account, onOpenDocument, text: jumped = "", filter, o
             {!wide && <div ref={end} aria-hidden className="h-px" />}
           </div>
         </section>
-        <section aria-label="Buchung" style={wide ? { width: detailWidth } : undefined} className={`${detailShown ? "flex" : "hidden"} relative min-h-0 flex-col gap-3 overflow-y-auto rounded-panel bg-surface p-4 shadow-panel`}>
+        <section aria-label="Buchung" style={wide ? { width: detailWidth } : undefined} className={`${detailShown ? "flex" : "hidden"} peer/detail relative min-h-0 flex-col gap-3 overflow-y-auto rounded-panel bg-surface p-4 shadow-panel`}>
           {!wide || step === "M" ? divider : null}
           {picked.length > 1 ? (
             <div className="flex flex-col gap-3">
@@ -503,6 +492,20 @@ export function Bookings({ account, onOpenDocument, text: jumped = "", filter, o
             <p className="text-fg-muted">{missing ? "Die Buchung gibt es nicht mehr" : "Keine Buchung gewählt"}</p>
           )}
         </section>
+        {/* The detail folds away by a hill on its edge and comes back by one on the list's, as the values of a document
+            do (#119, #124). Placed in the grid area of its panel with both lines named, so it stands on that edge. */}
+        <EdgeHill
+          grows={detailShown ? "left" : "right"}
+          points={detailShown ? "right" : "left"}
+          fill="var(--surface)"
+          label={detailShown ? "Buchung ausblenden" : "Buchung einblenden"}
+          title={detailShown ? "Buchung ausblenden" : "Buchung einblenden"}
+          onClick={() => {
+            setDetailShown(!detailShown);
+            writeLayout("bookings.detail.shown", detailShown ? false : null);
+          }}
+          className={detailShown ? "right-full col-start-2 col-end-3 row-start-1 row-end-2 peer-hover/detail:opacity-100" : "left-full col-start-1 col-end-2 row-start-1 row-end-2 peer-hover/list:opacity-100"}
+        />
       </div>
       {account && <RenameAccount open={renaming} account={account} onClose={() => setRenaming(false)} onRenamed={(name) => onRenamed?.(name)} />}
       {account && accountRow?.byHand && <RemoveAccount open={removing} account={account} onClose={() => setRemoving(false)} onRemoved={() => onRemoved?.()} />}

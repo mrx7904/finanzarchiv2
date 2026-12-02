@@ -113,7 +113,7 @@ export function BreakdownWindow({ made, failure, shape, pinned, onPin, onClose, 
     </div>
   );
   return (
-    <section data-block="breakdown" aria-label={`Aufstellung ${made.title}`} className="flex min-h-0 min-w-0 flex-col gap-3 overflow-y-auto rounded-panel bg-surface p-4 shadow-panel">
+    <section data-block="breakdown" aria-label={`Aufstellung ${made.title}`} className="peer/beside flex min-h-0 min-w-0 flex-col gap-3 overflow-y-auto rounded-panel bg-surface p-4 shadow-panel">
       <div className="flex items-start gap-2">
         <div className="flex min-w-0 flex-1 flex-col">
           <span className="font-semibold">{made.title}</span>
@@ -189,13 +189,11 @@ function Figure({ label, value }: { label: string; value: string }) {
 }
 
 /** "Quellen" of the chosen answer (#90): each source as a card that leads to it, the amounts each proves below. */
-export function SourcesWindow({ message, onOpenDocument, onOpenBooking, onClose }: { message: ChatMessageRow | null; onOpenDocument: (document: number) => void; onOpenBooking: (booking: number) => void; onClose: () => void }) {
+export function SourcesWindow({ message, onOpenDocument, onOpenBooking }: { message: ChatMessageRow | null; onOpenDocument: (document: number) => void; onOpenBooking: (booking: number) => void }) {
+  // It folds away by a hill on its edge and comes back by one on the "Aufstellung" beside it (#124), so it has no "×".
   return (
-    <section data-block="sources" aria-label="Quellen" className="flex min-h-0 min-w-0 flex-col gap-3 overflow-y-auto rounded-panel bg-surface p-4 shadow-panel">
-      <div className="flex items-center justify-between">
-        <span className="font-semibold">Quellen</span>
-        <Button size="small" kind="plain" icon="close" label="Quellen schließen" onClick={onClose} />
-      </div>
+    <section data-block="sources" aria-label="Quellen" className="peer/sources flex min-h-0 min-w-0 flex-col gap-3 overflow-y-auto rounded-panel bg-surface p-4 shadow-panel">
+      <span className="font-semibold">Quellen</span>
       {!message || message.sources.length === 0 ? (
         <p className="text-small text-fg-muted">Die gewählte Antwort hat keine Quellen.</p>
       ) : (
