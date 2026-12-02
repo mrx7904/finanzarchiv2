@@ -1,6 +1,6 @@
 # Entwurf: das Layout von 13 Zoll bis 5K
 
-**Stand:** 2026-11-28 · mit dem Besitzer an Bildern in echter Größe erarbeitet. Gebaut wird nach den Issues #84 und #86 bis #92 ([`issues/README.md`](../../issues/README.md)). Was am Ende gilt, steht nach #84 in [`knowledge/decision-views.md`](../../knowledge/decision-views.md).
+**Stand:** 2026-11-28 · mit dem Besitzer an Bildern in echter Größe erarbeitet. Gebaut wird nach den Issues #84, #86 bis #92 und #165 ([`issues/README.md`](../../issues/README.md)). Was am Ende gilt, steht nach #84 in [`knowledge/decision-views.md`](../../knowledge/decision-views.md).
 
 ## Der Gedanke
 
@@ -33,9 +33,18 @@ Konten und Steuern folgten als Letzte. Der Besitzer dazu: „mir gefallen die L�
 | L | fünf Jahre, warum ein Auszug nicht stimmt, mit der Seite, und die Umbuchungen zwischen den eigenen Konten | alle Abschnitte in zwei Spalten, dieselben Belege nach dem Tag der Zahlung, das Jahr neben dem nächsten |
 | XL | dasselbe als vier Spalten | dasselbe als fünf Spalten |
 
+Als Letzte kam Einstellungen (#164). Der Besitzer am 2026-12-02: „Analysiere das Frontend der Einstellungen und lege ein neues Design dafür an“. Anders als die anderen Ansichten hat sie viele Seiten. Jede Datei zeigt deshalb die Seiten Überblick, Ordner, Postfächer (leer, leer mit Dialog nur in S, mit zwei Postfächern), Modell, Kategorien und Partner. Ein Klick auf einen Eintrag der Seitenliste wechselt die Seite, ohne Skript (`:has()` und ein Radiofeld je Seite, `mock.css`, Abschnitt `.e-`). Die gestrichelte Wahl neben dem Titel von Postfächer ist Zeichenhilfe und nicht Teil der App. Die Seitenliste ist in Gruppen ohne Titel geteilt (Überblick, dann Ordner und Postfächer, dann Modell, Namen, Kategorien und Partner, dann Archiv, Hintergrund und Darstellung, Über am Fuß) und trägt Zeichen, die ihre Seite nennen.
+
+| Stufe | Seitenliste | Überblick | Ordner und Postfächer | Modell | Kategorien | Partner |
+|---|---|---|---|---|---|---|
+| S | Zeichen, Name, roter Punkt bei einem Problem | vier Zustandszeilen, Kennzahlen, Sicherungen | der gewählte Ordner mit seinen ausgelassenen Dateien unter der Liste, leeres Postfach als `EmptyState` mit Dialog | Werte, zwei Schalter, die Modelle als Liste | Liste mit Buchungen und Anteil, daneben das Detail | Liste mit Detail, Schreibweisen, Kategorie |
+| M | dazu der Wert je Seite | vier Kacheln mit Verlauf, Sicherungen, Eingang der 30 Tage, Archiv | Detail mit Verlauf der Monate, übernommen und ausgelassen, Form neben dem leeren Postfach, Runden je Postfach | dazu was wartet und was zuletzt gelesen wurde, gelesen je Tag | Tabelle mit Art, Summe und Monaten, Detail mit Monaten, Partnern, Buchungen | Tabelle mit Kategorie, Dokumenten, Summe, Detail mit Dokumenten und Buchungen |
+| L | dazu eine Zeile Zustand unter dem Namen | 90 Tage, zwei Verläufe, Dokumente nach Art, Ordner und Postfächer | 36 Monate, Gründe, beide Listen nebeneinander, Belege nach Absender | zwei Verläufe über 90 Tage | dazu der größte Partner, wer die Kategorie wählte, Monate je Zeile | dazu wer die Kategorie wählte, Monate je Zeile, 36 Monate |
+| XL | wie L | 180 Tage, vier Spalten | drei Spalten, Gründe und Verlauf nach Ordner, Zuletzt übernommen als eigene Spalte | Zuletzt gelesen als eigene Spalte, 180 Tage | Detail als zwei Spalten | Detail als zwei Spalten |
+
 ## Die Bilder ansehen
 
-Die 28 Dateien `*.dc.html` sind die Entwürfe, mit erfundenen Daten und ohne den Kern. `ansehen.html` zeigt eine davon:
+Die 32 Dateien `*.dc.html` sind die Entwürfe, mit erfundenen Daten und ohne den Kern. `ansehen.html` zeigt eine davon:
 
 1. `npx vite docs/entwurf-layout --port 1421` starten.
 2. `http://localhost:1421/ansehen.html?f=Ausw4K.dc.html` öffnen.
@@ -43,10 +52,10 @@ Die 28 Dateien `*.dc.html` sind die Entwürfe, mit erfundenen Daten und ohne den
 
 | Datei | Größe |
 |---|---|
-| `Ausw13`, `Ums13`, `Dok13`, `Start13`, `Chat13`, `Konten13`, `Steuern13` | 1280 × 832 |
-| `Ausw1440`, `Ums1440`, `Dok1440`, `Start1440`, `Chat1440`, `Konten1440`, `Steuern1440` | 2560 × 1440 |
-| `Ausw4K`, `Ums4K`, `Dok4K`, `Start4K`, `Chat4K`, `Konten4K`, `Steuern4K` | 3840 × 2160 |
-| `Ausw5K`, `Ums5K`, `Dok5K`, `Start5K`, `Chat5K`, `Konten5K`, `Steuern5K` | 5120 × 1440 |
+| `Ausw13`, `Ums13`, `Dok13`, `Start13`, `Chat13`, `Konten13`, `Steuern13`, `Einst13` | 1280 × 832 |
+| `Ausw1440`, `Ums1440`, `Dok1440`, `Start1440`, `Chat1440`, `Konten1440`, `Steuern1440`, `Einst1440` | 2560 × 1440 |
+| `Ausw4K`, `Ums4K`, `Dok4K`, `Start4K`, `Chat4K`, `Konten4K`, `Steuern4K`, `Einst4K` | 3840 × 2160 |
+| `Ausw5K`, `Ums5K`, `Dok5K`, `Start5K`, `Chat5K`, `Konten5K`, `Steuern5K`, `Einst5K` | 5120 × 1440 |
 
 ## Was die Bilder sind und was nicht
 
