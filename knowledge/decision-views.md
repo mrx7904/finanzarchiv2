@@ -354,3 +354,7 @@ Found in the bug hunt of the night: "Geht raus bis zum Gehalt" and "Tiefster Sta
 ## Dokumente follows a change of kind and reads large on its own (#138, 2026-12-02)
 
 Found in the bug hunt of the night: after "Art ändern …", a correction or its undo, the values, "Wert hinzufügen" and the reasons of filing stayed those from before; they load again after each change of the owner. The single "Art ändern …" offered 5 of the 9 kinds; it offers every kind of `describe.ts`. "Groß lesen" was a layer without focus, so the arrows also moved the selection in the list behind it and Entf and Enter reached the hidden row; it is a modal dialog of the system now, which takes and keeps the focus. A mail or a CSV ends "Groß lesen", which stayed set and opened by itself on the next PDF.
+
+## Prüfen and its count stay current (#139, 2026-12-02)
+
+Found in the bug hunt of the night: the count of "Prüfen" in the sidebar stayed after the owner corrected, filed, changed the kind of or deleted a waiting document in Dokumente, as only the intake told it; Dokumente now tells it after every reload of its list. "Prüfen" did not follow new waiting documents and reloads its reasons on an intake event. Another reason starts empty, an answer a newer request overtook is thrown away with its failure, and a failure clears on success. Keys with ⌘, Strg or Alt are left to the window, so ⌘K no longer also moves the selection. "1 Dokument ist abgelegt."

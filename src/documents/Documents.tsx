@@ -42,11 +42,15 @@ type DocumentsProps = {
   onOrders?: () => void;
   /** The state a jump chose for the filter "Zustand", such as "überfällig" from Start (#63). */
   initialState?: string;
+  /** The list was loaded again after a change, so the count of "Prüfen" follows (#139). */
+  onWaitingChanged?: () => void;
 };
 
 const states = ["prüfen", "bestätigt", "läuft", "offen", "überfällig"];
 
-export function Documents({ focus = null, onChoose, onJump, onOpenBooking, onOrders, onQuestion, initialState = "" }: DocumentsProps) {
+export function Documents({ focus = null, onChoose, onJump, onOpenBooking, onOrders, onQuestion, initialState = "", onWaitingChanged }: DocumentsProps) {
+  const waitingChanged = useRef(onWaitingChanged);
+  waitingChanged.current = onWaitingChanged;
   const [rows, setRows] = useState<DocumentRow[] | null>(null);
   const [failed, setFailed] = useState<string | null>(null);
   const [chosen, setChosenHere] = useState<number | null>(focus);
@@ -165,6 +169,8 @@ export function Documents({ focus = null, onChoose, onJump, onOpenBooking, onOrd
       const present = new Set(listed.data.map((row) => row.id));
       setPicked((before) => keepPicked({ chosen: null, picked: before, anchor: null }, present).picked);
     } else setFailed(listed.error.message);
+    // A correction, a filing undone, a kind changed or a deletion can change what waits.
+    waitingChanged.current?.();
   }, []);
   useEffect(() => {
     void reload();

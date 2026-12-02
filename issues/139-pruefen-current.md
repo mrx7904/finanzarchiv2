@@ -11,14 +11,15 @@ Found in the bug hunt of the night to 2026-12-02, which the owner asked for ("Ge
 - Opening another reason showed the previous reason's questions until it loaded, and a failure stayed.
 - Keys of Prüfen ignored ⌘ and Strg, so ⌘K also moved the selection.
 - "1 Dokumente sind abgelegt."
+- Not done: in the overview of reasons an arrow on a focused row still opens it, as the list clicks the row it moves to.
 
 ## Done when
 
-- [ ] Dokumente tells the count when it changes something; Prüfen reloads on an intake event.
-- [ ] Another reason starts empty, failures clear on success, an old answer never overwrites a newer one.
-- [ ] Keys with ⌘, Strg or Alt are left to the window.
-- [ ] The singular reads right.
+- [x] Dokumente tells the count when it changes something; Prüfen reloads on an intake event.
+- [x] Another reason starts empty, failures clear on success, an old answer never overwrites a newer one.
+- [x] Keys with ⌘, Strg or Alt are left to the window.
+- [x] The singular reads right.
 
 ## Evidence
 
-Open.
+Built, 2026-12-02. Checked by typecheck and lint; the count and the reload depend on events of the core the dev build does not send. Counts of the check in the commit.
