@@ -1,6 +1,7 @@
 // The rules of the chat in four steps (#90), pure and tested in panes.test.ts: what stands open beside the talk, how the
 // chats are grouped by their last question, and after which sentence of an answer each mark of a source stands.
 import type { Step } from "../ui";
+import { localDay } from "../ui/day";
 
 /** What stands beside the talk at each step (the table of #90). */
 export type Panes = {
@@ -25,9 +26,11 @@ const ORDER: Group[] = ["Angeheftet", "Heute", "Letzte 7 Tage", "Früher"];
 
 /** The chats under their groups, by the last question, the pinned ones first; a group without a chat is left out. */
 export function chatGroups<T extends { pinned: boolean; lastAsked: string }>(chats: T[], now: Date): { group: Group; chats: T[] }[] {
-  const today = now.toISOString().slice(0, 10);
-  const week = new Date(now.getTime() - 7 * 86_400_000).toISOString().slice(0, 10);
-  const of = (chat: T): Group => (chat.pinned ? "Angeheftet" : chat.lastAsked.slice(0, 10) >= today ? "Heute" : chat.lastAsked.slice(0, 10) > week ? "Letzte 7 Tage" : "Früher");
+  // By the owner's day (#140), not the one of UTC.
+  const today = localDay(now);
+  const week = localDay(new Date(now.getTime() - 7 * 86_400_000));
+  const asked = (chat: T) => localDay(new Date(chat.lastAsked));
+  const of = (chat: T): Group => (chat.pinned ? "Angeheftet" : asked(chat) >= today ? "Heute" : asked(chat) > week ? "Letzte 7 Tage" : "Früher");
   return ORDER.map((group) => ({ group, chats: chats.filter((chat) => of(chat) === group) })).filter((entry) => entry.chats.length > 0);
 }
 

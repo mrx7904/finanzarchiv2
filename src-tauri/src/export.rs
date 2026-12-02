@@ -271,12 +271,7 @@ pub fn documents(conn: &Connection, ids: &[i64], path: &Path) -> Result<Written,
         .map(str::to_owned)
         .to_vec(),
     ];
-    let payments = crate::invoices::payments(
-        conn,
-        jiff::tz::Offset::UTC
-            .to_datetime(jiff::Timestamp::now())
-            .date(),
-    )?;
+    let payments = crate::invoices::payments(conn, crate::days::local_today())?;
     for id in ids {
         let Some((name, kind, state, imported, original)): Option<(String, String, String, String, String)> = conn
             .query_row(

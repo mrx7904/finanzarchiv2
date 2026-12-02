@@ -235,9 +235,7 @@ pub async fn ask_chat(
     let asked = question.clone();
     let answer = tauri::async_runtime::spawn_blocking(move || {
         let conn = chat::read_only(&path).map_err(|_| CommandError::internal())?;
-        let today = jiff::tz::Offset::UTC
-            .to_datetime(jiff::Timestamp::now())
-            .date();
+        let today = crate::days::local_today();
         // Each lookup is told to the window as it finishes (#90).
         let on_step = |step: &chat::StepRun| {
             let _ = ChatStepDone {

@@ -104,3 +104,7 @@ Every change keeps its documentation current in the same change: `README.md` (Ge
 - One commit per coherent change. The message carries the evidence: what changed, the exact counts of the checks, deviations, and `UNVERIFIED` when the change could not be verified.
 - Author `mrx7904 <mrx7904@users.noreply.github.com>`, set in the local git config of this repository, because the repository is public.
 - The owner gave standing approval on 2026-11-25: once the check and its self-test are green, commit, push the branch, open a pull request and merge it into `main` without asking. One branch and one pull request per issue. Force pushes, rewriting history and anything destructive still need the owner's yes. This answers the gate in the vault's `essentials.md`, section 6, in advance.
+
+## The owner's day
+
+**Decided:** 2026-12-02 (#140). "Today" and the day of a moment are the owner's local day, never the day of UTC, which between midnight and one or two in the night is yesterday and on New Year's night took the new year as over. The core takes today from `days::local_today()`, the window from `localDay` in `src/ui/day.ts`; a civil day ("YYYY-MM-DD") is written as it is (`formatDay`), never parsed as a moment.

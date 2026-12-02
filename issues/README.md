@@ -250,7 +250,7 @@ Order of work: #85 after #76 on the Mac, so the payslips are read at all, and be
 | [#137](137-payslip-links-and-corrections.md) | Corrections hold the links they should | FA-29, FA-61, FA-85 | #24, #61 | done |
 | [#138](138-dokumente-after-a-change.md) | Dokumente follows a change of kind and reads large on its own | FA-72, FA-54, FA-61 | #54, #72, #99 | open |
 | [#139](139-pruefen-current.md) | Prüfen and its count stay current | FA-22, FA-47 | #22, #99 | open |
-| [#140](140-the-local-day.md) | Today is the local day everywhere | FA-05, FA-47 | #01 | open |
+| [#140](140-the-local-day.md) | Today is the local day everywhere | FA-05, FA-47 | #01 | done |
 | [#141](141-small-fixes-of-the-night.md) | Small fixes of the bug hunt | FA-47, FA-74 | — | open |
 | [#142](142-mail-survives-a-broken-round.md) | Mail survives a broken round | FA-34, FA-35 | #29, #31 | done |
 | [#143](143-folders-queue-what-they-mark.md) | Watched folders queue what they mark | FA-32, FA-33, FA-78 | #78 | done |
