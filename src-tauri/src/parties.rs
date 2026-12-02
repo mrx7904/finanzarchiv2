@@ -816,6 +816,11 @@ pub fn merge(conn: &Connection, from: i64, into: i64, now: Timestamp) -> rusqlit
         "UPDATE documents SET party_id = ?2 WHERE party_id = ?1",
         params![from, into],
     )?;
+    // The invoices the absorbed person paid (#166) are paid by the merged one.
+    tx.execute(
+        "UPDATE paid_by SET party_id = ?2 WHERE party_id = ?1",
+        params![from, into],
+    )?;
     // What the owner said of the party absorbed goes with it (#148): "Braucht keinen Beleg" and "ist keine".
     tx.execute(
         "UPDATE parties SET needs_no_document = max(needs_no_document, (SELECT needs_no_document FROM parties WHERE id = ?1)) WHERE id = ?2",

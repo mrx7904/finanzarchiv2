@@ -125,7 +125,7 @@ export function rowState(state: string): { tone: "ok" | "warn" | "danger" | "neu
 }
 
 /** Of a filed invoice (#63): paid, open or overdue, as the core decided. */
-export type Paid = { payment?: string | null; paymentDay?: string | null };
+export type Paid = { payment?: string | null; paymentDay?: string | null; paidBy?: string | null };
 
 /** The mark of a row: the payment of a filed invoice, else its state. */
 export function rowMark(row: { state: string } & Paid): { tone: "ok" | "warn" | "danger" | "neutral"; label: string } {
@@ -144,6 +144,8 @@ export function civilDay(iso: string): string {
  * it came, which the owner took for the document's date (#120); that day stands in the head of its values. */
 export function rowDetail(row: { kind: string; day?: string | null } & Paid): string {
   const day = row.paymentDay ? civilDay(row.paymentDay) : null;
+  // Another person paid it for the owner (#166): who, as the core says.
+  if (row.payment === "paid" && row.paidBy) return `${kindLabel(row.kind)} · bezahlt von ${row.paidBy}`;
   if (day && row.payment === "paid") return `${kindLabel(row.kind)} · bezahlt am ${day}`;
   if (day && row.payment === "open") return `${kindLabel(row.kind)} · fällig am ${day}`;
   if (day && row.payment === "overdue") return `${kindLabel(row.kind)} · fällig seit ${day}`;

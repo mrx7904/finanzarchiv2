@@ -80,6 +80,7 @@ pub fn why(rule: &str) -> &'static str {
         "link.amount-name" => "Der Betrag stimmt, und der Name des Absenders steht in der Buchung.",
         "link.payslip" => "Das Netto der Gehaltsabrechnung kam vom Arbeitgeber in ihrem Monat.",
         "link.owner" => "Du hast diese Buchung zugeordnet.",
+        "reimbursement" => "Dein Anteil an einer Rechnung, die jemand anderes bezahlt hat.",
         "link.receipt" => "Die Buchung des Zahlungsbelegs gehört auch zu seiner Rechnung.",
         "move.own-iban" => "Die Buchung nennt die IBAN eines eigenen Kontos.",
         "move.marked" => {

@@ -131,6 +131,20 @@ pub struct PaidBy {
 pub struct DocumentDetail {
     pub values: Vec<DocumentValue>,
     pub paid_by: Vec<PaidBy>,
+    /// The person who paid the invoice for the owner (#166).
+    pub payer: Option<Payer>,
+}
+
+/// Who paid an invoice for the owner: the decision with its "Warum?", undone by `undo_paid_by`.
+#[derive(Debug, Clone, Serialize, Type, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct Payer {
+    pub party: u32,
+    pub name: String,
+    /// The owner's share, "250,00 €".
+    pub share: String,
+    /// "Warum?": who decided it and when.
+    pub why: String,
 }
 
 fn with_ready<T>(
@@ -203,7 +217,8 @@ pub fn detail(conn: &rusqlite::Connection, document: i64) -> Result<DocumentDeta
         .collect::<Result<_, CommandError>>()?;
     let paid_by = conn
         .prepare(
-            "SELECT b.id, b.account_id, a.name, b.day, b.amount_cents FROM links l
+            // A transfer to the person who paid the invoice shows the part it gives this invoice (#166).
+            "SELECT b.id, b.account_id, a.name, b.day, iif(l.rule = 'reimbursement', l.cents, b.amount_cents) FROM links l
              JOIN bookings b ON b.id = l.booking_id JOIN accounts a ON a.id = b.account_id
              WHERE l.document_id = ?1 AND l.undone_at IS NULL ORDER BY b.day",
         )
@@ -232,7 +247,34 @@ pub fn detail(conn: &rusqlite::Connection, document: i64) -> Result<DocumentDeta
             })
         })
         .collect::<Result<_, CommandError>>()?;
-    Ok(DocumentDetail { values, paid_by })
+    let payer = crate::paid_by::payers(conn)
+        .map_err(internal)?
+        .remove(&document)
+        .map(|paid| {
+            let decided = paid
+                .decided_at
+                .parse::<jiff::Timestamp>()
+                .ok()
+                .map(|at| {
+                    at.to_zoned(jiff::tz::TimeZone::system())
+                        .date()
+                        .strftime("%d.%m.%Y")
+                        .to_string()
+                })
+                .unwrap_or_default();
+            Ok(Payer {
+                party: id32(paid.party)?,
+                name: paid.name,
+                share: Cents::new(paid.share).to_string(),
+                why: format!("Du hast es am {decided} so entschieden."),
+            })
+        })
+        .transpose()?;
+    Ok(DocumentDetail {
+        values,
+        paid_by,
+        payer,
+    })
 }
 
 /// The read values of a document and the bookings that paid it.

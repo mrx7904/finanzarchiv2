@@ -14,6 +14,14 @@ pub const DUE_AFTER_DAYS: i64 = 30;
 pub enum Payment {
     /// A booking paid it, or a PayPal receipt paired with it, on that day.
     Paid { day: Option<Date> },
+    /// Another person paid it for the owner (#166): who, the day of the owner's last transfer to that person for it
+    /// (else the day the owner said so), and the owner's share in cents.
+    PaidBy {
+        party: i64,
+        name: String,
+        day: Option<Date>,
+        share: i64,
+    },
     /// Not paid yet, due on that day.
     Open { due: Date },
     /// Not paid, and the day it was due has passed.
@@ -26,7 +34,7 @@ impl Payment {
     /// The word of the state in the window.
     pub fn word(&self) -> Option<&'static str> {
         match self {
-            Self::Paid { .. } => Some("bezahlt"),
+            Self::Paid { .. } | Self::PaidBy { .. } => Some("bezahlt"),
             Self::Open { .. } => Some("offen"),
             Self::Overdue { .. } => Some("überfällig"),
             Self::NotExpected => None,
@@ -36,7 +44,7 @@ impl Payment {
     /// The state as the window receives it.
     pub fn code(&self) -> Option<&'static str> {
         match self {
-            Self::Paid { .. } => Some("paid"),
+            Self::Paid { .. } | Self::PaidBy { .. } => Some("paid"),
             Self::Open { .. } => Some("open"),
             Self::Overdue { .. } => Some("overdue"),
             Self::NotExpected => None,
@@ -46,9 +54,17 @@ impl Payment {
     /// The day the word goes with: the day paid, or the day due.
     pub fn day(&self) -> Option<Date> {
         match self {
-            Self::Paid { day } => *day,
+            Self::Paid { day } | Self::PaidBy { day, .. } => *day,
             Self::Open { due } | Self::Overdue { due } => Some(*due),
             Self::NotExpected => None,
+        }
+    }
+
+    /// The person who paid it for the owner, and the owner's share in cents (#166).
+    pub fn payer(&self) -> Option<(&str, i64)> {
+        match self {
+            Self::PaidBy { name, share, .. } => Some((name.as_str(), *share)),
+            _ => None,
         }
     }
 }
@@ -85,8 +101,23 @@ pub fn payments(conn: &Connection, today: Date) -> rusqlite::Result<HashMap<i64,
         |row| row.get(0),
     )?;
     let first_statement = first_statement.as_deref().and_then(date_of);
+    let mut paid_by_other = crate::paid_by::payers(conn)?;
     let mut found = HashMap::new();
     for (document, imported_at) in invoices {
+        // The owner's decision comes first (#166): its transfers are links too, but they are the owner's share, not
+        // the payment of the invoice.
+        if let Some(paid) = paid_by_other.remove(&document) {
+            found.insert(
+                document,
+                Payment::PaidBy {
+                    party: paid.party,
+                    name: paid.name,
+                    day: paid.day,
+                    share: paid.share,
+                },
+            );
+            continue;
+        }
         if let Some(day) = paid_by_link.get(&document) {
             found.insert(document, Payment::Paid { day: *day });
             continue;

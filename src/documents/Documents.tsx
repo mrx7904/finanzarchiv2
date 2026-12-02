@@ -17,6 +17,7 @@ import { PageImage } from "./PageImage";
 import { PageView, ReadLarge } from "./PageView";
 import { StatementTable, TableMark } from "./StatementTable";
 import { Together } from "../joined/Together";
+import { PaidByDialog } from "./PaidByDialog";
 
 // "Dokumente" as designed (#46, knowledge/decision-views.md): the list with its search, kind and state at the left,
 // the page of the chosen document, and its values with where each stands, the booking that paid it, "Warum?" and
@@ -690,6 +691,9 @@ function Values({ row, step, onMark, onPlaces, onChanged, onDeleted, onJump, onO
   const [renaming, setRenaming] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const [taxing, setTaxing] = useState(false);
+  /** "Von jemand anderem bezahlt …" of an open or overdue invoice (#166), and the "Warum?" of its decision. */
+  const [paying, setPaying] = useState(false);
+  const [payerWhy, setPayerWhy] = useState(false);
   const [failure, setFailure] = useState<string | null>(null);
   const [deleteFailed, setDeleteFailed] = useState<string | null>(null);
   /** The field being corrected or added, its text and why it was refused (#61). */
@@ -786,6 +790,17 @@ function Values({ row, step, onMark, onPlaces, onChanged, onDeleted, onJump, onO
     const result = await commands.openDocument(row.id);
     setFailure(result.status === "error" ? result.error.message : null);
   };
+  /** "Rückgängig" of "bezahlt von …" (#166): the invoice is open again. */
+  const undoPayer = async () => {
+    const result = await commands.undoPaidBy(row.id);
+    if (result.status === "error") {
+      setFailure(result.error.message);
+      return;
+    }
+    setPayerWhy(false);
+    setRevision((before) => before + 1);
+    onChanged();
+  };
 
   const statement = row.kind === "statement";
   const paid = (detail?.paidBy.length ?? 0) > 0;
@@ -807,6 +822,7 @@ function Values({ row, step, onMark, onPlaces, onChanged, onDeleted, onJump, onO
               setKinding(true);
             } },
             { label: "Für die Steuer …", icon: "scale", onSelect: () => setTaxing(true) },
+            ...(row.state === "filed" && (row.payment === "open" || row.payment === "overdue") ? [{ label: "Von jemand anderem bezahlt …", onSelect: () => setPaying(true) }] : []),
             { label: "Öffnen", onSelect: () => void openFile() },
             { label: "Datei im Ordner zeigen", icon: "folder", onSelect: () => void reveal() },
             { label: "Löschen …", icon: "trash", danger: true, onSelect: () => setDeleting(true) },
@@ -892,6 +908,25 @@ function Values({ row, step, onMark, onPlaces, onChanged, onDeleted, onJump, onO
         </button>
       ))}
 
+      {detail?.payer && (
+        <div className="flex flex-col gap-1 px-2 py-1.5">
+          <div className="flex items-baseline gap-2">
+            <span className="min-w-0 flex-1 truncate">Bezahlt von {detail.payer.name}</span>
+            <span className="text-small text-fg-muted">Dein Anteil</span>
+            <span className="font-medium tabular-nums">{detail.payer.share}</span>
+          </div>
+          <div className="flex gap-2">
+            <Button size="small" kind="plain" onClick={() => setPayerWhy(!payerWhy)} aria-expanded={payerWhy}>
+              Warum?
+            </Button>
+            <Button size="small" kind="plain" onClick={() => void undoPayer()}>
+              Rückgängig
+            </Button>
+          </div>
+          {payerWhy && <p className="text-small text-fg-muted">{detail.payer.why}</p>}
+        </div>
+      )}
+
       {row.paired && (
         <button type="button" onClick={() => onJump(row.paired?.document ?? row.id)} className="flex items-center gap-2 rounded-row px-2 py-1.5 text-left transition-quick hover:bg-hover">
           <Icon name="receipt" size={16} className="text-fg-muted" />
@@ -921,6 +956,15 @@ function Values({ row, step, onMark, onPlaces, onChanged, onDeleted, onJump, onO
       </Dialog>
 
       <AssignTax open={taxing} document={row.id} onClose={() => setTaxing(false)} />
+      <PaidByDialog
+        open={paying}
+        document={row.id}
+        onClose={() => setPaying(false)}
+        onDone={() => {
+          setRevision((before) => before + 1);
+          onChanged();
+        }}
+      />
       <RenameDialog open={renaming} document={row.id} name={row.name} onClose={() => setRenaming(false)} onRenamed={onChanged} />
       <Dialog
         open={deleting}

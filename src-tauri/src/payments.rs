@@ -186,7 +186,7 @@ pub(crate) fn share_bookings(conn: &Connection, now: Timestamp) -> rusqlite::Res
              FROM (SELECT receipt_id, receipt_id AS linked, invoice_id AS other FROM receipts_of WHERE undone_at IS NULL
                    UNION ALL
                    SELECT receipt_id, invoice_id AS linked, receipt_id AS other FROM receipts_of WHERE undone_at IS NULL) p
-             JOIN links l ON l.document_id = p.linked AND l.undone_at IS NULL
+             JOIN links l ON l.document_id = p.linked AND l.undone_at IS NULL AND l.rule <> 'reimbursement'
              WHERE NOT EXISTS (SELECT 1 FROM links i WHERE i.document_id = p.other AND i.undone_at IS NULL)
              AND NOT EXISTS (SELECT 1 FROM link_questions q WHERE q.document_id = p.other AND q.answered_at IS NOT NULL)
              ORDER BY p.receipt_id, l.id",

@@ -12,7 +12,7 @@ use jiff::civil::{Date, Weekday, date};
 use super::Period;
 use rusqlite::{Connection, params};
 
-use super::{Side, side_of};
+use super::{PIECES, Side, side_of};
 use crate::balances;
 
 /// A chart has six grays (#84): the five largest categories of spending and the rest.
@@ -43,11 +43,11 @@ fn counted(conn: &Connection, from: Date, to: Date) -> rusqlite::Result<Vec<Coun
     let mut statement = conn.prepare(&format!(
         "SELECT b.day, b.amount_cents, iif(b.no_category, NULL, coalesce(b.category_id, p.category_id)), c.direction, c.name,
                 {IN_BALANCE}
-         FROM bookings b
+         FROM {PIECES} b
          JOIN accounts a ON a.id = b.account_id
          LEFT JOIN parties p ON p.id = b.party_id
          LEFT JOIN categories c ON c.id = iif(b.no_category, NULL, coalesce(b.category_id, p.category_id))
-         WHERE b.replaced_by IS NULL
+         WHERE b.replaced_by IS NULL AND (b.whole OR b.amount_cents <> 0)
            AND NOT EXISTS (SELECT 1 FROM booking_pairs m WHERE (m.out_booking = b.id OR m.in_booking = b.id) AND m.undone_at IS NULL)
            AND b.day >= ?1 AND b.day <= ?2"
     ))?;

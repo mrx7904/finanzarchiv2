@@ -77,6 +77,8 @@ pub const MIGRATIONS: &[(u32, &str)] = &[
         36,
         include_str!("../../migrations/0036_party_name_by_owner.sql"),
     ),
+    // 37 and 38 belong to #159 and #160, which are merged beside this branch.
+    (39, include_str!("../../migrations/0039_paid_by.sql")),
 ];
 
 #[derive(Debug, thiserror::Error)]

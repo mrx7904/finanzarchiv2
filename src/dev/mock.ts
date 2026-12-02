@@ -63,14 +63,37 @@ const documents = [
   { id: 6, name: "Jahresauszug Depot 2025", kind: "statement", state: "filed", importedAt: "2026-01-10T09:00:00Z", originalName: "depot_2025.pdf", day: "2025-12-31" },
   // #102: a statement exported as CSV, shown as a table in place of a page.
   { id: 7, name: "Kontoauszug Girokonto 2026-01", kind: "statement", state: "filed", importedAt: "2026-02-01T08:00:00Z", originalName: "umsaetze_girokonto.csv", day: "2026-01-30" },
+  // #166: an invoice a friend paid, and the owner transferred her about half of it in three parts.
+  { id: 8, name: "Rechnung Beispiel Reisen 2026-03", kind: "invoice", state: "filed", importedAt: "2026-03-03T09:00:00Z", originalName: "reise-2026-118.pdf", day: "2026-03-02" },
   // `&rows=5000`: as many invented documents more, for the measurement of #60.
   ...Array.from({ length: Number(new URLSearchParams(window.location.search).get("rows") ?? 0) }, (_, at) => ({ id: 1000 + at, name: `Rechnung Beispiel Handel ${String(at + 1).padStart(4, "0")}`, kind: "invoice", state: "filed", importedAt: new Date(Date.UTC(2025, 0, 1) - at * 3600000).toISOString(), originalName: `rechnung-${at + 1}.pdf` })),
 ].map((row) => ({ ...row, fileType: row.id === 7 ? "csv" : "pdf", pages: row.id === 6 ? 32 : row.id === 7 ? 1 : row.kind === "statement" ? 3 : 1, textState: row.id === 7 ? "table" : "text", nameByOwner: false, arrival: null, paired: null, ...payment(row.id) }));
 
-// #63: document 1 is paid, 4 is overdue.
+// #63: document 1 is paid, 4 is overdue. #166: document 8 was paid by another person, until "Rückgängig".
+let mockPaidBy: Record<number, { name: string; share: string; day: string }> = { 8: { name: "Erika Beispiel", share: "599,50 €", day: "2026-06-28" } };
 function payment(id: number) {
-  return id === 1 ? { payment: "paid", paymentDay: "2026-03-05" } : id === 4 ? { payment: "overdue", paymentDay: "2026-03-06" } : { payment: null, paymentDay: null };
+  const none = { paidBy: null, ownShare: null };
+  return id === 1 ? { payment: "paid", paymentDay: "2026-03-05", ...none } : id === 4 ? { payment: "overdue", paymentDay: "2026-03-06", ...none } : id === 8 ? { payment: "overdue", paymentDay: "2026-03-16", ...none } : { payment: null, paymentDay: null, ...none };
 }
+/** The row of a document with who paid it for the owner, as the core would say it now. */
+function withPayer<T extends { id: number }>(row: T) {
+  const payer = mockPaidBy[row.id];
+  return payer ? { ...row, payment: "paid", paymentDay: payer.day, paidBy: payer.name, ownShare: payer.share } : row;
+}
+// The invented persons the owner transferred money to, with the transfers in the window of the invoice.
+const mockPayers = [
+  {
+    party: 21,
+    name: "Erika Beispiel",
+    transfers: [
+      { booking: 31, day: "2026-03-10", amount: "200,00 €", purpose: "Urlaub Teil 1", ticked: true },
+      { booking: 32, day: "2026-04-15", amount: "200,00 €", purpose: "Urlaub Teil 2", ticked: true },
+      { booking: 33, day: "2026-06-28", amount: "199,50 €", purpose: "Urlaub Rest", ticked: true },
+      { booking: 34, day: "2026-05-02", amount: "12,50 €", purpose: "Pizza", ticked: false },
+    ],
+  },
+  { party: 22, name: "Jonas Muster", transfers: [] },
+];
 
 const booking = (id: number, day: string, party: string, purpose: string, amount: string, incoming: boolean) => ({
   id, account: "Girokonto", day, party, otherSide: party, purpose, kind: incoming ? "Gutschrift" : "Lastschrift", incoming, amount, category: null, categoryByParty: false, documents: [], movement: null, statement: 3, page: 1,
@@ -131,13 +154,30 @@ const orders = [
 
 const answers: Record<string, (args: Args) => unknown> = {
   app_status: () => ({ version: "0.0.0-dev", archive: { state: "ready" } }),
-  review_groups: () => [{ key: "check:agree", label: "Werte stimmen nicht überein", count: 1 }, { key: "check:kind", label: "Art unklar", count: 1 }],
+  review_groups: () => [{ key: "check:agree", label: "Werte stimmen nicht überein", count: 1 }, { key: "check:kind", label: "Art unklar", count: 1 }, ...(mockPaidBy[4] ? [] : [{ key: "link:paid-by", label: "Von jemand anderem bezahlt?", count: 1 }])],
   review_questions: (args) =>
-    args?.key === "check:kind"
+    args?.key === "link:paid-by"
+      ? mockPaidBy[4]
+        ? []
+        : [{ document: 4, key: "link:paid-by", name: "Rechnung Stadtwerke Musterstadt 2026-02", field: "transfer", text: "Hat Erika Beispiel diese Rechnung bezahlt?", page: 1, pages: 1, mail: false, readings: mockPayers[0]?.transfers.map((one) => ({ reader: "Erika Beispiel", printed: one.purpose, shown: `${one.day.split("-").reverse().join(".")} · ${one.amount} · ${one.purpose}`, page: null, mark: null })) ?? [] }]
+      : args?.key === "check:kind"
       ? [{ document: 5, key: "check:kind", name: "Gehaltsabrechnung 2026-02", text: "Was ist das für ein Dokument?", page: 1, pages: 1, readings: [] }]
       : [{ document: 2, key: "check:agree", name: "Quittung Beispiel Markt 2026-03-11", text: "Ist das Brutto 34,12 €?", page: 1, pages: 2, readings: [{ reader: "Code", printed: "34,12", shown: "34,12 €", page: 1, mark: [0.08, 0.46, 0.5, 0.03] }, { reader: "Modell", printed: "34,21", shown: "34,21 €", page: 2, mark: [0.08, 0.2, 0.5, 0.03] }] }],
   intake_overview: () => ({ paused: false, open: 2, running: [{ id: 9, name: "Rechnung_Nov.pdf", stage: "text", error: null }, { id: 10, name: "Scan_0032.pdf", stage: "queued", error: null }], failed: [], addedToday: 3, pdfMissing: null, waitingForModel: 0 }),
-  list_documents: () => documents,
+  list_documents: () => documents.map(withPayer),
+  // #166: the dialog "Von jemand anderem bezahlt …", its decision and "Rückgängig".
+  paid_by_offer: () => ({ gross: "1.200,00 €", persons: mockPayers, suggested: 21 }),
+  mark_paid_by: (args) => {
+    const person = mockPayers.find((one) => one.party === args?.party);
+    const ticked = (person?.transfers ?? []).filter((one) => (args?.bookings as number[] | undefined)?.includes(one.booking));
+    const cents = ticked.reduce((sum, one) => sum + Math.round(Number(one.amount.replace(" €", "").replace(/\./g, "").replace(",", ".")) * 100), 0);
+    mockPaidBy = { ...mockPaidBy, [Number(args?.document)]: { name: person?.name ?? "", share: `${(cents / 100).toLocaleString("de-DE", { minimumFractionDigits: 2 })} €`, day: ticked.map((one) => one.day).sort().at(-1) ?? MOCK_TODAY } };
+    return null;
+  },
+  undo_paid_by: (args) => {
+    mockPaidBy = Object.fromEntries(Object.entries(mockPaidBy).filter(([id]) => Number(id) !== args?.document));
+    return null;
+  },
   quick_search: (args) => {
     const text = String(args?.text ?? "").toLowerCase();
     const hit = (value: string) => value.toLowerCase().includes(text);
@@ -149,7 +189,7 @@ const answers: Record<string, (args: Args) => unknown> = {
       bookings: bookings.filter((row) => hit(`${row.party} ${row.purpose} ${row.amount}`)).slice(0, 20).map((row) => ({ id: row.id, name: row.party, detail: `${row.day.split("-").reverse().join(".")} · ${row.incoming ? "+" : "-"}${row.amount}` })),
     };
   },
-  overdue_invoices: () => documents.filter((row) => row.payment === "overdue").length,
+  overdue_invoices: () => documents.map(withPayer).filter((row) => row.payment === "overdue").length,
   set_needs_no_document: (args) => answers.booking_detail?.(args),
   reveal_log: () => null,
   open_document: () => null,
@@ -193,6 +233,7 @@ const answers: Record<string, (args: Args) => unknown> = {
             { field: "gross", name: "Brutto", value: "119,00 €", amount: true, source: "checked", reader: "Code", page: 1, mark: [0.08, 0.43, 0.6, 0.025] },
           ],
     paidBy: args?.document === 1 ? [{ booking: 7, account: 1, accountName: "Girokonto", day: "2026-03-05", amount: "119,00 €", incoming: false }] : [],
+    payer: mockPaidBy[Number(args?.document)] ? { party: 21, name: mockPaidBy[Number(args?.document)]?.name ?? "", share: mockPaidBy[Number(args?.document)]?.share ?? "", why: "Du hast es am 02.12.2026 so entschieden." } : null,
   }),
   // #88: the documents that came in per month, the sender of a document and the text of a page, invented.
   documents_by_month: () =>

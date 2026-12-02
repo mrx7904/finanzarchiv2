@@ -130,10 +130,10 @@ pub fn review_questions(
                         .map(|reading| ReviewReading {
                             reader: reading.reader.clone(),
                             printed: reading.printed.clone(),
-                            // A booking or an invoice asked about is shown as its line, its value is its id.
+                            // A booking, an invoice or a transfer asked about is shown as its line, its value is its id.
                             shown: if matches!(
                                 question.field.as_deref(),
-                                Some("booking" | "invoice")
+                                Some("booking" | "invoice" | "transfer")
                             ) {
                                 reading.printed.clone()
                             } else {

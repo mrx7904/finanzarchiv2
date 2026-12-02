@@ -96,3 +96,7 @@ Found in the bug hunt of the night:
 ## Three questions of linking (#163, 2026-12-02)
 
 After "Zahlung zuordnen" two more groups stand in "Prüfen", both about filed documents, so neither holds a document back: "Beleg und Rechnung" (`link:pair`, "Gehört dieser Beleg zu dieser Rechnung?", answered "Ja" or "Nein") and "Datum fehlt" (`link:date`, "Welches Datum hat das Dokument von …?", answered with a date or "Ohne Datum"). A question of "Zahlung zuordnen" about a booking of another amount starts with "Betrag weicht um … ab.". The rules stand in `decision-payments.md`, "Linking where a person would".
+
+## A fourth group of filed documents (#166, 2026-12-02)
+
+"Von jemand anderem bezahlt?" (`link:paid-by`) stands after "Datum fehlt": an invoice overdue for 30 days that a private person may have paid, with the owner's transfers to that person. "Von … bezahlt …" opens the dialog of Dokumente, "Nein" is a value of the owner (`paid_by_none`). As the other groups about filed documents it holds no document back and is computed when "Prüfen" is opened, with the owner's day as today. The rules stand in `decision-payments.md`, "Paid by someone else".

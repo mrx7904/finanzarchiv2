@@ -34,3 +34,12 @@ The owner on 2026-12-02: some of the open invoices were paid by another person, 
 - The other way round: another person pays the owner back for an invoice the owner paid. A later issue once the owner wants it.
 - Taxes of an invoice paid in part by another person: Steuern keeps the gross until the issues of Steuern decide.
 - The other 14 open invoices, belong to #167.
+
+## Built (2026-12-02, unverified)
+
+Required 1 to 5 are built on the branch `feat/166-paid-by-someone-else`, the tests are written. Nothing above is ticked: no test and no check was run in the session that built it, they run with the coordinator. What was decided while building stands in `knowledge/decision-payments.md`, "Paid by someone else (#166)", and `knowledge/decision-evaluations.md`:
+
+- The payer is a row of the new table `paid_by` (migration 0039) that is the decision itself, not a row of `decisions`, which is the filing of a document and would unfile the invoice on "Rückgängig".
+- A private person is recognised from what the archive holds, there is no column for it.
+- The core gives the parts, the oldest ticked transfer first, each what it still has until the gross is reached. The dialog has no field for an amount.
+- Only the sums of "Auswertungen" count a transfer by its invoice. The lists of bookings behind a figure still show it under the person.
