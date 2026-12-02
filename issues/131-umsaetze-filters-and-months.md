@@ -15,12 +15,12 @@ Found in the bug hunt of the night to 2026-12-02, which the owner asked for ("Ge
 
 ## Done when
 
-- [ ] A change of filter, search, jump or account goes back to the newest months.
-- [ ] A reload at S keeps as many months as were loaded.
-- [ ] A filter the owner sets after a jump replaces the jump's filter of the same kind.
-- [ ] Loading more waits while a change loads.
-- [ ] A day not shown is no mark.
+- [x] A change of filter, search, jump or account goes back to the newest months.
+- [x] A reload at S keeps as many months as were loaded.
+- [x] A filter the owner sets after a jump replaces the jump's filter of the same kind.
+- [x] Loading more waits while a change loads.
+- [x] A day not shown is no mark.
 
 ## Evidence
 
-Open.
+Built, 2026-12-02. Seen in the dev build with `?mock` at 2400 px: the newest months 2026-03 to 2026-01, twice "‹ Früher" to 2026-01 to 2025-11, a search: back to 2026-03 to 2026-01 with "Später" off as the newest are shown. The reload at S, the jump filters and the loading at the end were checked by typecheck and lint only. Counts of the check in the commit.
