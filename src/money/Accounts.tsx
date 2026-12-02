@@ -5,6 +5,7 @@ import type { BookingJump } from "../navigation";
 import { BarActions, Button, EmptyState, Failure, LoadingRows, atLeast, cn, useViewStep } from "../ui";
 import { accountState, amountText } from "./describe";
 import { CreateAccount, RemoveAccount } from "./HandDialogs";
+import { AccountKind } from "./KindDialog";
 import { monthsFor, tableRows } from "./konten";
 import { recurringSums } from "./recurrence";
 
@@ -58,6 +59,7 @@ export function Accounts({ onOpen, onBookings, onRecurring, onOpenDocument, onRe
   const [queued, setQueued] = useState<string | null>(null);
   const [creating, setCreating] = useState(false);
   const [removing, setRemoving] = useState(false);
+  const [kindOpen, setKindOpen] = useState(false);
   const [failure, setFailure] = useState<string | null>(null);
   /** The months and the statements fail apart from the list (#132), each cleared by its own answer (#151), and load again
    *  with it. */
@@ -266,14 +268,23 @@ export function Accounts({ onOpen, onBookings, onRecurring, onOpenDocument, onRe
       {(chosenAccount || (accounts !== null && accounts.length > 0)) && (
         <div className="flex items-center justify-between gap-2">
           <span className="truncate font-semibold">{chosenAccount ? (chosenAccount.byHand ? `${chosenAccount.name}, ohne Kontoauszug` : `${chosenAccount.name}, Auszug für Auszug`) : "Kein Konto gewählt"}</span>
-          {/* An account the owner made goes the way it came (#123); one with statements goes only with them. */}
-          {chosenAccount?.byHand && (
-            <Button size="small" kind="plain" icon="trash" onClick={() => setRemoving(true)}>
-              Konto entfernen …
-            </Button>
-          )}
+          <span className="flex shrink-0 items-center gap-1">
+            {/* What the account is and what statements it expects (#159): an action of the chosen account. */}
+            {chosenAccount && (
+              <Button size="small" kind="plain" onClick={() => setKindOpen(true)}>
+                Kontoart …
+              </Button>
+            )}
+            {/* An account the owner made goes the way it came (#123); one with statements goes only with them. */}
+            {chosenAccount?.byHand && (
+              <Button size="small" kind="plain" icon="trash" onClick={() => setRemoving(true)}>
+                Konto entfernen …
+              </Button>
+            )}
+          </span>
         </div>
       )}
+      {chosenAccount && <AccountKind open={kindOpen} account={chosenAccount} onClose={() => setKindOpen(false)} onSaved={() => void reload()} />}
       {chosenAccount?.byHand && (
         <RemoveAccount
           open={removing}

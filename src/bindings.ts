@@ -72,6 +72,10 @@ export const commands = {
 	listOrders: (options?: InvokeOptions) => typedError<OrderRow_Serialize[], CommandError>(__TAURI_INVOKE("list_orders", undefined, options)),
 	/**  "Konto umbenennen …" (#48). */
 	renameAccount: (account: number, name: string, options?: InvokeOptions) => typedError<null, CommandError>(__TAURI_INVOKE("rename_account", { account, name }, options)),
+	/**  The kinds and rhythms of "Kontoart …" with the rhythm each kind starts with (#159). */
+	accountKindOptions: (options?: InvokeOptions) => typedError<KindOptions_Serialize, CommandError>(__TAURI_INVOKE("account_kind_options", undefined, options)),
+	/**  "Kontoart …" (#159): the kind of an account and the statements it expects, by their codes. */
+	setAccountKind: (account: number, kind: string, expects: string, options?: InvokeOptions) => typedError<null, CommandError>(__TAURI_INVOKE("set_account_kind", { account, kind, expects }, options)),
 	backgroundSettings: (options?: InvokeOptions) => typedError<BackgroundRow, CommandError>(__TAURI_INVOKE("background_settings", undefined, options)),
 	/**  "Mit dem Computer starten": the system starts the app without a window, only with its icon in the tray. */
 	setStartWithComputer: (on: boolean, options?: InvokeOptions) => typedError<null, CommandError>(__TAURI_INVOKE("set_start_with_computer", { on }, options)),
@@ -344,7 +348,10 @@ export type AccountMonthsRow = AccountMonthsRow_Serialize | AccountMonthsRow_Des
 export type AccountMonthsRow_Deserialize = {
 	id: number,
 	name: string,
-	/**  "monatlich", "vierteljährlich", or none without statements. */
+	/**
+	 *  "monatlich", "vierteljährlich" or "jährlich", the rhythm in use; none without statements and for an account
+	 *  that expects none (#159).
+	 */
 	rhythm?: string | null,
 	months: AccountMonthRow_Deserialize[],
 };
@@ -352,7 +359,10 @@ export type AccountMonthsRow_Deserialize = {
 export type AccountMonthsRow_Serialize = {
 	id: number,
 	name: string,
-	/**  "monatlich", "vierteljährlich", or none without statements. */
+	/**
+	 *  "monatlich", "vierteljährlich" or "jährlich", the rhythm in use; none without statements and for an account
+	 *  that expects none (#159).
+	 */
 	rhythm: string | null,
 	months: AccountMonthRow_Serialize[],
 };
@@ -382,6 +392,12 @@ export type AccountRow_Deserialize = {
 	missingStatement: boolean,
 	/**  An account without statements, which takes bookings by hand (#68). */
 	byHand: boolean,
+	/**
+	 *  The kind of the account and the statements it expects, as "Kontoart …" chooses them (#159): the codes of
+	 *  `account_kind_options`.
+	 */
+	kind: string,
+	expects: string,
 	/**  Whether the owner may set its opening balance: its statements give none, or the owner set it (#68). */
 	openingFree: boolean,
 	/**  The opening the owner set, for "Startsaldo …" to start from (#127): ISO day and whole cents. */
@@ -405,6 +421,12 @@ export type AccountRow_Serialize = {
 	missingStatement: boolean,
 	/**  An account without statements, which takes bookings by hand (#68). */
 	byHand: boolean,
+	/**
+	 *  The kind of the account and the statements it expects, as "Kontoart …" chooses them (#159): the codes of
+	 *  `account_kind_options`.
+	 */
+	kind: string,
+	expects: string,
 	/**  Whether the owner may set its opening balance: its statements give none, or the owner set it (#68). */
 	openingFree: boolean,
 	/**  The opening the owner set, for "Startsaldo …" to start from (#127): ISO day and whole cents. */
@@ -1604,9 +1626,43 @@ export type JoinedRow_Serialize = {
 	lines: JoinedLine_Serialize[],
 };
 
+/**  A choice of "Kontoart …": its code and its German word. */
+export type KindChoice = KindChoice_Serialize | KindChoice_Deserialize;
+
+/**  A choice of "Kontoart …": its code and its German word. */
+export type KindChoice_Deserialize = {
+	code: string,
+	label: string,
+	/**  For a kind: the rhythm it expects until the owner says otherwise. None for a rhythm. */
+	expects?: string | null,
+};
+
+/**  A choice of "Kontoart …": its code and its German word. */
+export type KindChoice_Serialize = {
+	code: string,
+	label: string,
+	/**  For a kind: the rhythm it expects until the owner says otherwise. None for a rhythm. */
+	expects: string | null,
+};
+
 export type KindCount = {
 	kind: string,
 	count: number,
+};
+
+/**  The kinds of accounts and the rhythms of statements "Kontoart …" offers (#159). */
+export type KindOptions = KindOptions_Serialize | KindOptions_Deserialize;
+
+/**  The kinds of accounts and the rhythms of statements "Kontoart …" offers (#159). */
+export type KindOptions_Deserialize = {
+	kinds: KindChoice_Deserialize[],
+	rhythms: KindChoice_Deserialize[],
+};
+
+/**  The kinds of accounts and the rhythms of statements "Kontoart …" offers (#159). */
+export type KindOptions_Serialize = {
+	kinds: KindChoice_Serialize[],
+	rhythms: KindChoice_Serialize[],
 };
 
 /**  A file a watched folder holds that made no job, with its reason (#78). */
