@@ -27,3 +27,7 @@
 A copy of the owner's archive after the categories of #43 (`examples/measure.rs --reader hints`, counts and a sample in `measurements/private/`): 3 hints, one `rose`, one `fees` and one `above`. Few, because most recurring payments of the archive ended with July 2026 (`decision-recurring.md`).
 
 **Open:** the sample checked by the owner (`measurements/private/hints-sample.json`).
+
+## A cancellation hint needs a cancellation (#136, 2026-12-02)
+
+Found in the bug hunt of the night: any document of a party that printed a word beginning with "Kündigung" counted as a cancellation, also "Kündigungsfrist" on every monthly invoice, and each made its own hint. Now only "Kündigung" as a word of its own, "Kündigungsbestätigung" or "gekündigt" count, invoices and receipts are no cancellation, a run has one hint of its earliest cancellation, and its day is the date that counts (`checks::chosen`), not the first reader's. The categories of the hints ("nie bei Versicherungen", two of one kind) are those of each run's last booking, its own where the owner set one, by the key the rules know them by.

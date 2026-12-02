@@ -246,7 +246,7 @@ Order of work: #85 after #76 on the Mac, so the payslips are read at all, and be
 | [#133](133-start-figures-to-the-salary.md) | Start reckons to the salary from what is known | FA-43, FA-89 | #89 | done |
 | [#134](134-chat-answers-and-panes.md) | The chat checks every amount and shows its own chat | FA-45, FA-90 | #44, #90 | done |
 | [#135](135-evaluations-bridge-and-groups.md) | The evaluations add up across accounts and categories | FA-37, FA-41, FA-86 | #86 | done |
-| [#136](136-hints-from-cancellations.md) | A cancellation hint needs a cancellation | FA-42 | #42 | open |
+| [#136](136-hints-from-cancellations.md) | A cancellation hint needs a cancellation | FA-42 | #42 | done |
 | [#137](137-payslip-links-and-corrections.md) | Corrections hold the links they should | FA-29, FA-61, FA-85 | #24, #61 | done |
 | [#138](138-dokumente-after-a-change.md) | Dokumente follows a change of kind and reads large on its own | FA-72, FA-54, FA-61 | #54, #72, #99 | open |
 | [#139](139-pruefen-current.md) | Prüfen and its count stay current | FA-22, FA-47 | #22, #99 | open |

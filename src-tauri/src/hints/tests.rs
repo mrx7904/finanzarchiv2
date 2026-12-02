@@ -240,3 +240,40 @@ fn no_hint_is_advice() {
         }
     }
 }
+
+#[test]
+fn an_invoice_that_names_its_notice_period_is_no_cancellation() {
+    let dir = tempfile::tempdir().unwrap();
+    let ready = ready(dir.path());
+    let conn = ready.connection();
+    let giro = account(conn);
+    let phone = party(conn, "Beispiel Mobilfunk", Some("Internet und Telefon"));
+    monthly(conn, giro, phone, 3, 11, -2_999);
+    // Every monthly invoice prints its notice period (#136).
+    for (number, line) in [
+        (8_u8, "Kündigungsfrist: 1 Monat zum Monatsende"),
+        (9, "Ihre Kündigung ist jederzeit möglich"),
+    ] {
+        conn.execute(
+            "INSERT INTO documents (sha256, file_type, kind, original_name, size_bytes, source, imported_at, state, party_id)
+             VALUES (?1, 'pdf', 'invoice', 'r.pdf', 1, 'dialog', '2026-05-01T08:00:00Z', 'filed', ?2)",
+            params![format!("{number:064x}"), phone],
+        )
+        .unwrap();
+        let invoice = conn.last_insert_rowid();
+        conn.execute(
+            "INSERT INTO pages (document_id, number, width, height) VALUES (?1, 1, 595, 842)",
+            [invoice],
+        )
+        .unwrap();
+        conn.execute(
+            "INSERT INTO page_lines (document_id, page, line, text, left, bottom, right, top) VALUES (?1, 1, 1, ?2, 0, 0, 1, 1)",
+            params![invoice, line],
+        )
+        .unwrap();
+    }
+    let hints = found(conn, today()).unwrap();
+    assert!(!kinds(&hints).contains(&Kind::StillRuns));
+    assert!(!CANCELLED.is_match("Kündigungsfrist: 1 Monat"));
+    assert!(CANCELLED.is_match("Bestätigung Ihrer Kündigung"));
+}
