@@ -499,3 +499,32 @@ fn a_link_to_a_folder_above_is_not_walked() {
     let files = crate::documents::expand(std::slice::from_ref(&folder));
     assert_eq!(files, [folder.join("2026").join("a.pdf")], "#143");
 }
+
+#[test]
+fn a_poisoned_lock_does_not_stop_a_watched_folder() {
+    let dir = tempfile::tempdir().unwrap();
+    let archive_dir = dir.path().join("archiv");
+    let archive = opened(&archive_dir);
+    let folder = dir.path().join("Eingang");
+    std::fs::create_dir_all(&folder).unwrap();
+    std::fs::write(folder.join("a.pdf"), testing::pdf(&["Rechnung R-1"])).unwrap();
+    with(&archive, |conn| {
+        add(conn, &archive_dir, &folder, testing::t0()).unwrap()
+    });
+    // A command panicked while it held the archive (#146).
+    let held = Arc::clone(&archive);
+    let _ = std::thread::spawn(move || {
+        let _guard = held.lock().unwrap();
+        panic!("a command broke off");
+    })
+    .join();
+    assert!(archive.is_poisoned());
+    let intake = Intake::new(Arc::clone(&archive), Box::new(|| {}));
+    let watcher = Watcher::without_reports(Arc::clone(&archive), Arc::clone(&intake), None, None);
+    watcher.refresh();
+    watcher.tick();
+    std::thread::sleep(SETTLE + Duration::from_millis(300));
+    assert_eq!(watcher.tick(), 1, "the settled file is taken");
+    archive.clear_poison();
+    assert_eq!(jobs(&archive), ["a.pdf"]);
+}

@@ -766,7 +766,8 @@ impl Intake {
                             self.model_missing.store(true, Ordering::SeqCst);
                         }
                     }
-                    let refused = ended == Err(Stopped::Database);
+                    // A job whose document the owner deleted meanwhile ended, it did not fail to write (#146).
+                    let refused = ended == Err(Stopped::Database) && self.job_exists(&job);
                     if let Ok(mut claimed) = self.claimed.lock() {
                         claimed.remove(&job.id);
                     }
@@ -791,9 +792,7 @@ impl Intake {
     /// Whether the job waits because the model is not installed, by the reason it keeps (#76). An Ollama out of reach
     /// is still asked again after the rest.
     fn waits_for_a_missing_model(&self, job: &Job) -> bool {
-        let Ok(guard) = self.archive.lock() else {
-            return false;
-        };
+        let guard = crate::archive::lock(&self.archive);
         let Opened::Ready(ready) = &*guard else {
             return false;
         };
@@ -809,11 +808,23 @@ impl Intake {
             .is_some_and(|reason| crate::ollama::ModelError::is_not_installed(&reason))
     }
 
+    /// Whether the job is still in the queue: deleting its document takes it out.
+    fn job_exists(&self, job: &Job) -> bool {
+        let guard = crate::archive::lock(&self.archive);
+        let Opened::Ready(ready) = &*guard else {
+            return true;
+        };
+        ready
+            .connection()
+            .query_row("SELECT 1 FROM intake_jobs WHERE id = ?1", [job.id], |_| {
+                Ok(())
+            })
+            .is_ok()
+    }
+
     /// A job whose step panicked fails with a reason, so it is not taken again and again.
     fn fail_broken(&self, job: &Job) {
-        if let Ok(guard) = self.archive.lock()
-            && let Opened::Ready(ready) = &*guard
-        {
+        if let Opened::Ready(ready) = &*crate::archive::lock(&self.archive) {
             let _ = ready.connection().execute(
                 "UPDATE intake_jobs SET stage = 'failed', error = ?2, updated_at = ?3 WHERE id = ?1",
                 rusqlite::params![job.id, BROKEN, Timestamp::now().to_string()],
@@ -824,9 +835,7 @@ impl Intake {
     /// Once the queue is empty, a snapshot when many documents came in (#19). Under the lock of
     /// the archive, so two workers that finish together take one snapshot.
     fn snapshot_when_done(&self) {
-        let Ok(guard) = self.archive.lock() else {
-            return;
-        };
+        let guard = crate::archive::lock(&self.archive);
         let Opened::Ready(ready) = &*guard else {
             return;
         };
