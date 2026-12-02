@@ -72,3 +72,13 @@ Found in the bug hunt of the night:
 - Without a group "Übrige" a spending of another category landed on the last named group: in the five years of XL, and on Start and in the periods for a category whose purchases and refunds net to zero. A rest group is made whenever any spending falls outside the named ones, and a past year's category the chosen period does not name goes to its rest group or to none.
 - The fixed costs count the recurring payments of the period, also those ended since; the decision now says so.
 - A failed load locked Auswertungen on an error page whose "Erneut versuchen" reloaded the whole window and whose failure never cleared; it loads again. "Übrig", "Kontostand" and "Ohne Beleg" lead nowhere and are no buttons; a line of one value has its dot on its point.
+
+## A transfer for an invoice someone else paid counts by the invoice (#166, 2026-12-02)
+
+**Decided:** 2026-12-02 with the owner (FA-97) · applies to `evaluations::PIECES`, used by `evaluations::period` and `evaluations::steps`
+
+- **What left the owner counts, by what it paid for.** A transfer of the owner to a person who paid an invoice (a link with the rule `reimbursement`, `decision-payments.md`, "Paid by someone else") counts as spending in the category and under the party of the invoice, not of the person. The part of the gross the other person paid is no booking of the owner and counts nowhere.
+- **How.** The sums no longer read the table `bookings` but `PIECES`: every booking with what no invoice took of it, and one row per part with the party of the invoice and no category of its own. A transfer given away whole leaves no row of its own. The total of a period is what it was, only categories and parties change.
+- **The count of bookings** of a category or a party counts a part as one, so a transfer split over two invoices counts twice there and a transfer with a rest counts once more in the total.
+- **Not changed:** the lists of bookings behind a figure (Umsätze, the filter of a category or a party, `chat` and its "Aufstellung", the days of Start, the hints) still take a booking whole by its own party. A figure of "Auswertungen" that holds such a transfer therefore leads to bookings whose sum differs by the parts. Recurring payments, balances and the bridge's moves are untouched: they never looked at a category.
+- Tested with an invented case in `evaluations::tests`, not run in the session that wrote this.

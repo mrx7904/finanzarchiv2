@@ -104,6 +104,10 @@ pub struct DocumentRow {
     pub payment: Option<String>,
     /// The day paid, or the day due, ISO.
     pub payment_day: Option<String>,
+    /// The person who paid the invoice for the owner (#166), with `payment` "paid".
+    pub paid_by: Option<String>,
+    /// What the owner transferred to that person for it, "250,00 €".
+    pub own_share: Option<String>,
 }
 
 /// A document found by the search of Dokumente (#62), with the line of a page that matched.
@@ -521,6 +525,12 @@ pub fn document_rows(conn: &rusqlite::Connection) -> Result<Vec<DocumentRow>, Co
                 payment_day: payment
                     .and_then(crate::invoices::Payment::day)
                     .map(|day| day.to_string()),
+                paid_by: payment
+                    .and_then(crate::invoices::Payment::payer)
+                    .map(|(name, _)| name.to_owned()),
+                own_share: payment
+                    .and_then(crate::invoices::Payment::payer)
+                    .map(|(_, share)| crate::money::Cents::new(share).to_string()),
             })
         })
         .collect()

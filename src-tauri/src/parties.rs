@@ -816,6 +816,11 @@ pub fn merge(conn: &Connection, from: i64, into: i64, now: Timestamp) -> rusqlit
         "UPDATE documents SET party_id = ?2 WHERE party_id = ?1",
         params![from, into],
     )?;
+    // The invoices the absorbed person paid (#166) are paid by the merged one.
+    tx.execute(
+        "UPDATE paid_by SET party_id = ?2 WHERE party_id = ?1",
+        params![from, into],
+    )?;
     // A rule of "Künftig immer" follows its payee (#160).
     tx.execute(
         "UPDATE move_rules SET party_id = ?2 WHERE party_id = ?1",

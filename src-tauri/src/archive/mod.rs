@@ -474,6 +474,96 @@ mod tests {
         assert_eq!(rows, 5, "the rows filled come back");
     }
 
+    /// #166: an archive of the schema before migration 39 keeps every document, link and booking, and gets `paid_by`.
+    #[test]
+    fn the_migration_of_paid_by_keeps_every_document_link_and_booking() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join(FILE_NAME);
+        let before: Vec<(u32, &'static str)> = migrations::MIGRATIONS
+            .iter()
+            .copied()
+            .filter(|(number, _)| *number < 39)
+            .collect();
+        let counts = |conn: &Connection| -> Vec<i64> {
+            ["documents", "bookings", "links", "parties", "field_values"]
+                .iter()
+                .map(|table| {
+                    conn.query_row(&format!("SELECT count(*) FROM {table}"), [], |row| {
+                        row.get(0)
+                    })
+                    .unwrap()
+                })
+                .collect()
+        };
+        let filled = {
+            let Opened::Ready(old) = open_with(&path, t0(), &before).unwrap() else {
+                panic!("not ready")
+            };
+            let conn = old.connection();
+            assert!(
+                conn.prepare("SELECT 1 FROM paid_by").is_err(),
+                "the schema before has no payer"
+            );
+            conn.execute_batch(
+                "INSERT INTO parties (name, created_at) VALUES ('Erika Beispiel', 'x'), ('Beispiel Reisen', 'x');
+                 INSERT INTO accounts (name, created_at) VALUES ('Girokonto', 'x');
+                 INSERT INTO documents (sha256, file_type, kind, original_name, size_bytes, source, imported_at, state, party_id)
+                 VALUES ('0000000000000000000000000000000000000000000000000000000000000001', 'pdf', 'invoice', 'r1.pdf', 1, 'dialog', '2026-03-02T08:00:00Z', 'filed', 2),
+                        ('0000000000000000000000000000000000000000000000000000000000000002', 'pdf', 'invoice', 'r2.pdf', 1, 'dialog', '2026-03-04T08:00:00Z', 'filed', 2);
+                 INSERT INTO field_values (document_id, field, printed, value, reader, read_at) VALUES (1, 'gross', '480,00', '48000', 'code:5', 'x');
+                 INSERT INTO bookings (account_id, position, day, amount_cents, kind, other_side, purpose, party_id)
+                 VALUES (1, 0, '2026-03-10', -48000, 'Lastschrift', 'Beispiel Reisen GmbH', 'R-1', 2),
+                        (1, 1, '2026-03-20', -20000, 'Überweisung', 'Erika Beispiel', 'Reise', 1);
+                 INSERT INTO links (document_id, booking_id, cents, rule, inputs, decided_at) VALUES (1, 1, -48000, 'link.party-amount:1', '{}', 'x');",
+            )
+            .unwrap();
+            counts(conn)
+        };
+        assert_eq!(filled, [2, 2, 1, 2, 1]);
+
+        let archive = ready(&path, later(1));
+        let conn = archive.connection();
+        assert!(migrations::applied(conn).unwrap() >= 39);
+        assert_eq!(counts(conn), filled);
+        let link: (i64, i64, i64, String, Option<String>) = conn
+            .query_row(
+                "SELECT document_id, booking_id, cents, rule, undone_at FROM links",
+                [],
+                |row| {
+                    Ok((
+                        row.get(0)?,
+                        row.get(1)?,
+                        row.get(2)?,
+                        row.get(3)?,
+                        row.get(4)?,
+                    ))
+                },
+            )
+            .unwrap();
+        assert_eq!(
+            link,
+            (1, 1, -48_000, "link.party-amount:1".to_owned(), None)
+        );
+        let payers: i64 = conn
+            .query_row("SELECT count(*) FROM paid_by", [], |row| row.get(0))
+            .unwrap();
+        assert_eq!(payers, 0, "nobody is a payer before the owner says so");
+        // The new table takes a decision on the documents of before.
+        conn.execute(
+            "INSERT INTO paid_by (document_id, party_id, rule, inputs, decided_at) VALUES (2, 1, 'paid-by.owner:1', '{}', 'x')",
+            [],
+        )
+        .unwrap();
+        assert!(
+            conn.execute(
+                "INSERT INTO paid_by (document_id, party_id, rule, inputs, decided_at) VALUES (2, 1, 'paid-by.owner:1', '{}', 'x')",
+                [],
+            )
+            .is_err(),
+            "one payer at a time"
+        );
+    }
+
     #[test]
     fn a_migration_of_an_archive_with_data_takes_a_snapshot_first() {
         let dir = tempfile::tempdir().unwrap();

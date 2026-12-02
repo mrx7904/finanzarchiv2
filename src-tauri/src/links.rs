@@ -170,6 +170,7 @@ fn open_documents(conn: &Connection) -> rusqlite::Result<Vec<Document>> {
         .prepare(
             "SELECT id, kind, party_id FROM documents d WHERE state = 'filed' AND kind IN ('invoice', 'receipt', 'payslip')
              AND NOT EXISTS (SELECT 1 FROM links l WHERE l.document_id = d.id AND l.undone_at IS NULL)
+             AND NOT EXISTS (SELECT 1 FROM paid_by o WHERE o.document_id = d.id AND o.undone_at IS NULL)
              AND NOT EXISTS (SELECT 1 FROM link_questions q WHERE q.document_id = d.id AND q.answered_at IS NOT NULL)",
         )?
         .query_map([], |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)))?
@@ -713,6 +714,7 @@ pub fn undated(conn: &Connection) -> rusqlite::Result<Vec<i64>> {
          AND NOT EXISTS (SELECT 1 FROM field_values v WHERE v.document_id = d.id AND v.field = 'invoice_date')
          AND NOT EXISTS (SELECT 1 FROM field_values v WHERE v.document_id = d.id AND v.reader = 'owner' AND v.field = ?1)
          AND NOT EXISTS (SELECT 1 FROM links l WHERE l.document_id = d.id AND l.undone_at IS NULL)
+         AND NOT EXISTS (SELECT 1 FROM paid_by o WHERE o.document_id = d.id AND o.undone_at IS NULL)
          AND NOT EXISTS (SELECT 1 FROM link_questions q WHERE q.document_id = d.id AND q.answered_at IS NOT NULL)
          ORDER BY d.imported_at, d.id",
     )?
@@ -735,11 +737,16 @@ pub fn undo(conn: &Connection, link: i64, now: Timestamp) -> rusqlite::Result<bo
     )?;
     if changed > 0 {
         // The document is answered as unpaid, so the rules leave it alone.
-        let document: i64 = conn.query_row(
-            "SELECT document_id FROM links WHERE id = ?1",
+        let (document, rule): (i64, String) = conn.query_row(
+            "SELECT document_id, rule FROM links WHERE id = ?1",
             [link],
-            |row| row.get(0),
+            |row| Ok((row.get(0)?, row.get(1)?)),
         )?;
+        // A transfer taken back from an invoice another person paid (#166) only lowers the owner's share: the
+        // invoice keeps its payer, and no rule looks at it anyway.
+        if rule == crate::paid_by::RULE_LINK {
+            return Ok(true);
+        }
         conn.execute(
             "INSERT INTO link_questions (document_id, candidates, asked_at, answered_at) VALUES (?1, '[]', ?2, ?2)
              ON CONFLICT (document_id) DO UPDATE SET answered_at = excluded.answered_at",

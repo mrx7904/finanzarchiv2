@@ -169,8 +169,9 @@ fn hold_links(
     now: Timestamp,
 ) -> rusqlite::Result<()> {
     let released = conn.execute(
-        "UPDATE links SET undone_at = ?3 WHERE document_id = ?1 AND undone_at IS NULL AND abs(cents) <> abs(?2)",
-        params![document, cents, now.to_string()],
+        // The owner's share of an invoice another person paid is a part by design (#166) and stays.
+        "UPDATE links SET undone_at = ?3 WHERE document_id = ?1 AND undone_at IS NULL AND abs(cents) <> abs(?2) AND rule <> ?4",
+        params![document, cents, now.to_string(), crate::paid_by::RULE_LINK],
     )?;
     if released > 0 {
         conn.execute(

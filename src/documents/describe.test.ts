@@ -115,6 +115,12 @@ describe("a row of Dokumente (#46)", () => {
     expect(filterRows([paid, open, overdue], "", "", "offen")).toEqual([open]);
     expect(filterRows([paid, open, overdue], "", "", "bestätigt").length).toBe(3);
   });
+  it("names the person who paid an invoice for the owner (#166)", () => {
+    const byOther = { ...row("filed"), payment: "paid", paymentDay: "2026-06-28", paidBy: "Erika Beispiel" };
+    expect(rowMark(byOther)).toEqual({ tone: "ok", label: "bezahlt" });
+    expect(rowDetail(byOther)).toBe("Rechnung · bezahlt von Erika Beispiel");
+    expect(filterRows([byOther], "", "", "überfällig")).toEqual([]);
+  });
 
   it("falls into a period from a day to a day, either end open (#62)", () => {
     const row = { day: "2026-03-15", importedAt: "2026-04-01T08:00:00Z" };

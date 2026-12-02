@@ -16,15 +16,32 @@ pub mod steps;
 
 pub use period::Period;
 
-/// The bookings that count, with their effective category: their own, else their party's.
-const COUNTED: &str = "
-    SELECT b.id, b.day, b.amount_cents, iif(b.no_category, NULL, coalesce(b.category_id, p.category_id)) AS category, c.direction, c.name, p.id, p.name
+/// The bookings as they count (#166), in place of the table `bookings`. A transfer of the owner to a person who paid
+/// an invoice counts by what it paid for: each part it gives an invoice (a link with the rule `reimbursement`) is a
+/// row of its own with the party of the invoice and no category of its own, so it counts in that party's category,
+/// and the booking itself keeps only what no invoice took. A booking given away whole leaves no row of its own.
+pub(crate) const PIECES: &str = "(
+    SELECT b.id, b.account_id, b.statement_id, b.day, b.replaced_by, b.party_id, b.category_id, b.no_category,
+           b.amount_cents - coalesce((SELECT sum(l.cents) FROM links l WHERE l.booking_id = b.id AND l.rule = 'reimbursement' AND l.undone_at IS NULL), 0) AS amount_cents,
+           NOT EXISTS (SELECT 1 FROM links l WHERE l.booking_id = b.id AND l.rule = 'reimbursement' AND l.undone_at IS NULL) AS whole
     FROM bookings b
+    UNION ALL
+    SELECT b.id, b.account_id, b.statement_id, b.day, b.replaced_by, d.party_id, NULL, 0, l.cents, 0
+    FROM links l JOIN bookings b ON b.id = l.booking_id JOIN documents d ON d.id = l.document_id
+    WHERE l.rule = 'reimbursement' AND l.undone_at IS NULL)";
+
+/// The bookings that count, with their effective category: their own, else their party's.
+fn counted() -> String {
+    format!(
+        "SELECT b.id, b.day, b.amount_cents, iif(b.no_category, NULL, coalesce(b.category_id, p.category_id)) AS category, c.direction, c.name, p.id, p.name
+    FROM {PIECES} b
     LEFT JOIN parties p ON p.id = b.party_id
     LEFT JOIN categories c ON c.id = iif(b.no_category, NULL, coalesce(b.category_id, p.category_id))
-    WHERE b.replaced_by IS NULL
+    WHERE b.replaced_by IS NULL AND (b.whole OR b.amount_cents <> 0)
       AND NOT EXISTS (SELECT 1 FROM booking_pairs m WHERE (m.out_booking = b.id OR m.in_booking = b.id) AND m.undone_at IS NULL)
-      AND b.day >= ?1 AND b.day <= ?2";
+      AND b.day >= ?1 AND b.day <= ?2"
+    )
+}
 
 /// Whether a booking is income or spending, and by how much it moves that side.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -135,7 +152,7 @@ pub fn period(conn: &Connection, period: Period) -> rusqlite::Result<Totals> {
     let mut spending = vec![Sum::default(); period.months()];
     let mut categories: BTreeMap<Key, Sum> = BTreeMap::new();
     let mut parties: BTreeMap<Key, Sum> = BTreeMap::new();
-    let mut statement = conn.prepare(COUNTED)?;
+    let mut statement = conn.prepare(&counted())?;
     let rows = statement.query_map(
         params![period.first.to_string(), period.last.to_string()],
         |row| {

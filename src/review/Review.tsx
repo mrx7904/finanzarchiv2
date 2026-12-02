@@ -6,6 +6,7 @@ import { type ReviewAnswer, type ReviewGroup, type ReviewQuestion, commands } fr
 import { PageImage } from "../documents/PageImage";
 import { MailText } from "../documents/MailText";
 import { PageView } from "../documents/PageView";
+import { PaidByDialog } from "../documents/PaidByDialog";
 import { KINDS, kindLabel } from "../documents/describe";
 import { BarActions, Button, Dialog, EmptyState, Failure, List, ListRow, TextField, columnStyle, useColumn } from "../ui";
 import { SEQUENCE, inSequence, questionLine, reviewKey } from "./keys";
@@ -45,6 +46,8 @@ export function Review({ at, onAt, onAnswered, focusing = false, onFocus }: Revi
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [deleting, setDeleting] = useState(false);
+  /** "Von <Person> bezahlt …" of #166: the dialog of Dokumente, with the transfers the core ticked. */
+  const [paying, setPaying] = useState(false);
   /** The reading whose mark and page are shown: the first, or the one the owner points at (#57). */
   const [pointed, setPointed] = useState(0);
   const [listWidth, listDivider] = useColumn({ key: "review.list", initial: 380, least: 280, most: 560, label: "Breite der Liste" });
@@ -118,6 +121,7 @@ export function Review({ at, onAt, onAnswered, focusing = false, onFocus }: Revi
   });
   useEffect(() => {
     setDenied(false);
+    setPaying(false);
     setTyped("");
     setError(null);
     setPointed(0);
@@ -193,6 +197,8 @@ export function Review({ at, onAt, onAnswered, focusing = false, onFocus }: Revi
     const isPair = question.key === "link:pair";
     // A filed document without a date (#163) is asked for it, or left without one.
     const isDate = question.key === "link:date";
+    // An overdue invoice another person may have paid (#166): the person stands as the reader of each transfer.
+    const isPaidBy = question.key === "link:paid-by";
     const at_ = questions.findIndex((other) => other.document === question.document && other.key === question.key);
     const nextQuestion = questions.find((other, number) => number > at_ && other.document !== question.document) ?? null;
     return (
@@ -226,7 +232,16 @@ export function Review({ at, onAt, onAnswered, focusing = false, onFocus }: Revi
           <span className="truncate text-small text-fg-muted">{question.name}</span>
           <p className="text-[22px] leading-snug font-semibold">{question.text}</p>
           {first && isPair ? <p className="text-body">{first.shown}</p> : null}
-          {first && !isLink && !isPair ? <p className="text-small text-fg-muted">Gelesen von {question.readings.map((reading) => `${reading.reader}: ${reading.shown}`).join(", ")}</p> : null}
+          {isPaidBy ? (
+            <ul aria-label="Deine Überweisungen" className="flex flex-col text-body">
+              {question.readings.map((reading) => (
+                <li key={reading.shown} className="border-t border-line py-1.5 first:border-t-0">
+                  {reading.shown}
+                </li>
+              ))}
+            </ul>
+          ) : null}
+          {first && !isLink && !isPair && !isPaidBy ? <p className="text-small text-fg-muted">Gelesen von {question.readings.map((reading) => `${reading.reader}: ${reading.shown}`).join(", ")}</p> : null}
           {isKind ? (
             <div className="flex flex-wrap gap-2">
               {KINDS.map((kind) => (
@@ -252,6 +267,15 @@ export function Review({ at, onAt, onAnswered, focusing = false, onFocus }: Revi
             <div className="flex gap-2">
               <Button kind="primary" busy={busy} onClick={() => send({ answer: "yes" })}>
                 Ja
+              </Button>
+              <Button busy={busy} onClick={() => send({ answer: "no" })}>
+                Nein
+              </Button>
+            </div>
+          ) : isPaidBy ? (
+            <div className="flex gap-2">
+              <Button kind="primary" busy={busy} onClick={() => setPaying(true)}>
+                {`Von ${first?.reader ?? "jemand anderem"} bezahlt …`}
               </Button>
               <Button busy={busy} onClick={() => send({ answer: "no" })}>
                 Nein
@@ -350,6 +374,8 @@ export function Review({ at, onAt, onAnswered, focusing = false, onFocus }: Revi
               </>
             }
           />
+          {/* The decision is stored by the dialog: the question is settled without another call. */}
+          <PaidByDialog open={paying} document={question.document} onClose={() => setPaying(false)} onDone={() => void settle(async () => ({ status: "ok" as const }))} />
           {nextQuestion && <span className="mt-auto border-t border-line pt-3 text-small text-fg-muted">Als Nächstes: {nextQuestion.name}</span>}
         </div>
       </section>

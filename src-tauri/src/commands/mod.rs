@@ -18,6 +18,7 @@ pub mod konten;
 pub mod mail;
 pub mod money;
 pub mod names;
+pub mod paid_by;
 pub mod parties;
 pub mod recurring;
 pub mod review;
@@ -204,6 +205,9 @@ pub fn builder() -> tauri_specta::Builder<tauri::Wry> {
             review::review_questions,
             review::answer_question,
             review::delete_duplicate,
+            paid_by::paid_by_offer,
+            paid_by::mark_paid_by,
+            paid_by::undo_paid_by,
             names::name_templates,
             names::set_name_template,
             names::rename_document,
@@ -443,6 +447,8 @@ mod tests {
         assert_eq!(money::bookings_page(&reader, &filter).unwrap().total, 1);
         money::detail_of(&reader, 1).unwrap();
         documents::document_rows(&reader).unwrap();
+        // No invoice with this id: refused, and nothing was written on the way.
+        assert!(paid_by::offer_row(&reader, 1).is_err());
         documents::filed_of(&reader, "").unwrap();
         balances::balances_row(&reader).unwrap();
         evaluations::period_row(&reader, crate::evaluations::Period::year(2026).unwrap()).unwrap();

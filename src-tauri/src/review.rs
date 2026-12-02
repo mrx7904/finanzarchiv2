@@ -42,6 +42,7 @@ pub fn group_label(key: &str) -> String {
         LINK => "Zahlung zuordnen".into(),
         PAIR => "Beleg und Rechnung".into(),
         DATE => "Datum fehlt".into(),
+        PAID_BY => "Von jemand anderem bezahlt?".into(),
         _ => "Sonstiges".into(),
     }
 }
@@ -97,6 +98,9 @@ pub const PAIR: &str = "link:pair";
 /// The group of the filed documents without a date, which no booking can be found for (#163).
 pub const DATE: &str = "link:date";
 
+/// The group of the overdue invoices another person may have paid (#166).
+pub const PAID_BY: &str = "link:paid-by";
+
 /// The groups with how many documents wait in each, in the order of `ORDER`, then the link questions.
 pub fn groups(conn: &Connection) -> rusqlite::Result<Vec<(String, u32)>> {
     let mut counts: Vec<(String, u32)> = Vec::new();
@@ -125,6 +129,11 @@ pub fn groups(conn: &Connection) -> rusqlite::Result<Vec<(String, u32)>> {
     let undated = u32::try_from(crate::links::undated(conn)?.len()).unwrap_or(u32::MAX);
     if undated > 0 {
         counts.push((DATE.to_owned(), undated));
+    }
+    let paid_by = u32::try_from(crate::paid_by::questions(conn, crate::days::local_today())?.len())
+        .unwrap_or(u32::MAX);
+    if paid_by > 0 {
+        counts.push((PAID_BY.to_owned(), paid_by));
     }
     Ok(counts)
 }
@@ -470,8 +479,55 @@ fn date_question(conn: &Connection, document: i64) -> rusqlite::Result<Question>
     })
 }
 
+/// Whether another person paid an overdue invoice (#166): the person's name stands as the reader of each transfer,
+/// the ticked ones first, and the window opens the dialog of Dokumente with them. The answer is the owner's.
+fn paid_by_question(
+    conn: &Connection,
+    asked: &crate::paid_by::Asked,
+) -> rusqlite::Result<Question> {
+    let readings = asked
+        .transfers
+        .iter()
+        .map(|transfer| {
+            let day = transfer.day.parse::<jiff::civil::Date>().map_or_else(
+                |_| transfer.day.clone(),
+                |day| day.strftime("%d.%m.%Y").to_string(),
+            );
+            Reading {
+                reader: asked.name.clone(),
+                printed: format!(
+                    "{day} · {} · {}",
+                    Cents::new(transfer.free),
+                    transfer.purpose
+                ),
+                value: transfer.booking.to_string(),
+                page: None,
+                rect: None,
+                size: None,
+            }
+        })
+        .collect();
+    Ok(Question {
+        document: asked.document,
+        name: name_of(conn, asked.document)?,
+        key: PAID_BY.to_owned(),
+        field: Some("transfer".into()),
+        text: format!("Hat {} diese Rechnung bezahlt?", asked.name),
+        readings,
+        page: 1,
+        pages: page_count(conn, asked.document)?,
+        mail: is_mail(conn, asked.document)?,
+    })
+}
+
 /// The questions of a group, oldest document first.
 pub fn questions(conn: &Connection, key: &str) -> rusqlite::Result<Vec<Question>> {
+    if key == PAID_BY {
+        return crate::paid_by::questions(conn, crate::days::local_today())?
+            .iter()
+            .map(|asked| paid_by_question(conn, asked))
+            .collect();
+    }
     if key == PAIR {
         return crate::payments::pair_questions(conn)?
             .iter()
@@ -621,6 +677,43 @@ pub fn answer(
             return Err(Refused::Mismatch.into());
         }
         return Ok("filed".into());
+    }
+    if key == PAID_BY {
+        let asked = crate::paid_by::questions(conn, crate::days::local_today())?
+            .into_iter()
+            .find(|asked| asked.document == document)
+            .ok_or(Refused::Mismatch)?;
+        return match answer {
+            // "Ja": the person paid it, with the transfers the archive ticked. The dialog of the window, which lets
+            // the owner tick others, calls `paid_by::mark` itself.
+            Answer::Yes => {
+                let ticked: Vec<i64> = asked
+                    .transfers
+                    .iter()
+                    .filter(|transfer| transfer.ticked)
+                    .map(|transfer| transfer.booking)
+                    .collect();
+                match crate::paid_by::mark(conn, document, asked.party, &ticked, now) {
+                    Ok(_) => Ok("filed".into()),
+                    Err(crate::paid_by::MarkError::Refused(_)) => Err(Refused::Mismatch.into()),
+                    Err(crate::paid_by::MarkError::Database(error)) => Err(error.into()),
+                }
+            }
+            // "Nein": nobody else paid it, it stays overdue and is not asked again.
+            Answer::No => {
+                store_owner(
+                    conn,
+                    document,
+                    crate::paid_by::NOT_OTHER,
+                    "nicht von jemand anderem bezahlt",
+                    "1",
+                    None,
+                    now,
+                )?;
+                Ok("filed".into())
+            }
+            _ => Err(Refused::Mismatch.into()),
+        };
     }
     if key == DATE {
         if !crate::links::undated(conn)?.contains(&document) {
