@@ -652,3 +652,71 @@ fn the_rate_of_another_reader_never_judges_a_tax_beside_its_net() {
     value(conn, id, "code:11", "vat_rate", "19 %", "19", true);
     assert!(failed(&judge(conn, id).unwrap()).contains(&SUM));
 }
+
+#[test]
+fn a_model_that_took_the_codes_tax_for_the_gross_is_overruled_by_the_codes_own_tax() {
+    // Invented, in the shape of seven subscription mails of #153.
+    let dir = tempfile::tempdir().unwrap();
+    let archive = ready(dir.path());
+    let conn = archive.connection();
+    let mail = |number: u8, model_gross: (&str, &str)| {
+        let id = document(conn, number, Kind::Invoice);
+        value(conn, id, "code:12", "gross", "4,99", "499", true);
+        value(conn, id, "code:12", "vat", "0,80", "80", true);
+        value(conn, id, "code:12", "vat_rate", "19 %", "19", true);
+        value(
+            conn,
+            id,
+            "model:beispiel",
+            "gross",
+            model_gross.0,
+            model_gross.1,
+            true,
+        );
+        value(conn, id, "model:beispiel", "net", "4,99", "499", true);
+        id
+    };
+    let tax = mail(1, ("0,80", "80"));
+    let verdict = judge(conn, tax).unwrap();
+    assert!(!failed(&verdict).contains(&AGREE), "{:?}", verdict.outcomes);
+    assert!(
+        !failed(&verdict).contains(&SUM),
+        "a net equal to the gross beside a tax is none"
+    );
+    let other = mail(2, ("3,00", "300"));
+    assert!(
+        failed(&judge(conn, other).unwrap()).contains(&AGREE),
+        "any other reading still holds it"
+    );
+}
+
+#[test]
+fn a_gross_only_code_read_counts_twice_when_a_line_of_the_gross_prints_it_again() {
+    let dir = tempfile::tempdir().unwrap();
+    let archive = ready(dir.path());
+    let conn = archive.connection();
+    let twice = document(conn, 1, Kind::Receipt);
+    lines(
+        conn,
+        twice,
+        &[
+            "Sie haben eine Zahlung über 2,00 € EUR an Beispiel Verein gesendet",
+            "Zwischensumme 2,00 € EUR",
+            "Summe 2,00 € EUR",
+        ],
+    );
+    value(conn, twice, "code:12", "gross", "2,00", "200", true);
+    let verdict = judge(conn, twice).unwrap();
+    assert!(!failed(&verdict).contains(&AGREE), "{:?}", verdict.outcomes);
+    let once = document(conn, 2, Kind::Receipt);
+    lines(
+        conn,
+        once,
+        &[
+            "Sie haben eine Zahlung über 2,00 € EUR an Beispiel Verein gesendet",
+            "Zahlung 2,00 € EUR",
+        ],
+    );
+    value(conn, once, "code:12", "gross", "2,00", "200", true);
+    assert!(failed(&judge(conn, once).unwrap()).contains(&AGREE));
+}

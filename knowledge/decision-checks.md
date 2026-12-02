@@ -80,3 +80,9 @@ Found in the bug hunt of the night:
 - A net or a tax only the model read, on a document whose text names no tax ("steuer" anywhere, or the words MwSt, USt, VAT, Tax), is one it made up and is left out. Seen on PayPal mails that paid part from the bank and part from the balance: the model took the first part for the tax.
 - A net of zero beside a gross that is not zero is a "Zwischensumme 0,00 €" and no net.
 - Beside a net, a rate counts only from the reader of the tax (or from the owner). The rate of one row of a till's table of rates (the model's "19 %") judged the tax of the whole receipt (the code's total row) and failed it. Without a net the rate of any reader still proves a tax included in the gross (#113).
+
+## The code's gross proved, a net that is the gross (#153, 2026-12-02)
+
+- **A model that took the code's tax for the gross** no longer holds the document when the code's own tax and rate prove the code's gross (`checks::code_proves_gross`): every other gross equals the code's tax, the tax is contained in the code's gross at the rate to the cent, and with the code's net, net and tax make the gross. Seen on seven subscription mails where the model read 0,80 € as the gross of 4,99 €. Any other reading that differs still holds the document, as an image's 17,90 € beside the code's 11,90 € does.
+- **A net equal to the gross beside a tax** is the gross read as the net, whoever read it but the owner, and is left out of the sum (#113 did this for the model's own tax only).
+- **A gross only code read stands twice** (`checks::gross_stands_twice`) when another line of the text names the gross by a label and prints the same amount: PayPal's sentence "Sie haben eine Zahlung über 2,00 €" and its "Summe 2,00 € EUR".

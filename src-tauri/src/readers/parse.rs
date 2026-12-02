@@ -9,7 +9,8 @@ use regex::Regex;
 use crate::money::Cents;
 
 static AMOUNT: LazyLock<Regex> = LazyLock::new(|| {
-    Regex::new(r"[-−]?\d{1,3}(?:\.\d{3})+,\d{2}\b|[-−]?\d+,\d{2}\b")
+    // "79,00EUR": the currency glued to an amount ends it as a space would (#153).
+    Regex::new(r"[-−]?\d{1,3}(?:\.\d{3})+,\d{2}(?:EUR\b|\b)|[-−]?\d+,\d{2}(?:EUR\b|\b)")
         .unwrap_or_else(|_| unreachable!("a fixed pattern"))
 });
 static NUMERIC_DATE: LazyLock<Regex> = LazyLock::new(|| {
@@ -59,9 +60,10 @@ pub fn amounts(line: &str) -> Vec<(String, Cents)> {
         .find_iter(line)
         .filter(|found| !line[found.end()..].trim_start().starts_with('%'))
         .filter_map(|found| {
-            Cents::parse_de(found.as_str())
+            let printed = found.as_str().trim_end_matches("EUR");
+            Cents::parse_de(printed)
                 .ok()
-                .map(|cents| (found.start(), found.as_str().to_owned(), cents))
+                .map(|cents| (found.start(), printed.to_owned(), cents))
         })
         .collect();
     found.extend(english_amounts(line));
@@ -464,5 +466,13 @@ mod tests {
             [("1.234,56".to_owned(), 123_456), ("2.75 €".to_owned(), 275)],
             "German print stays as it was, both in their order"
         );
+    }
+
+    #[test]
+    fn an_amount_glued_to_its_currency_is_read() {
+        let found = amounts("1 Online Bestellung 100200300 79,00EUR");
+        assert_eq!(found.len(), 1);
+        assert_eq!(found[0].0, "79,00");
+        assert_eq!(found[0].1.value(), 7_900);
     }
 }

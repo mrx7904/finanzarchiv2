@@ -199,6 +199,9 @@ const CONTRACT: &[&str] = &[
     "versicherung",
     "kostenerstattung",
     "satzungsleistung",
+    // The papers of a rented car (#153).
+    "mietvertrag",
+    "zustandsbericht",
 ];
 
 const STATEMENT: &[&str] = &[
@@ -552,6 +555,19 @@ mod tests {
             ]),
             Kind::Payslip,
             "a payslip with its social insurance number stays a payslip"
+        );
+    }
+
+    #[test]
+    fn the_papers_of_a_rented_car_are_papers_of_the_contract() {
+        // Invented, in the shape of #153.
+        assert_eq!(
+            kind(&[
+                "Beispiel Autovermietung",
+                "ZUSTANDSBERICHT DES FAHRZEUGS",
+                "Mietvertrag Kfz-Kennzeichen Marke / Modell"
+            ]),
+            Kind::Contract
         );
     }
 }
