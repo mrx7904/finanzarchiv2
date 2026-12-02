@@ -606,6 +606,6 @@ Issue: #166
 
 ### FA-96 Einstellungen in four steps
 
-Einstellungen follows the drafts the owner chose: plain settings, each page sections of rows with a label and its control, no evaluation, no figures and no colour but the dot of a problem. With more room the same settings get calmer room (two or three columns of sections, list and editor side by side), not more data. Every list of a page is a list of the design system with its empty, loading and error state.
+Einstellungen follows the drafts the owner chose: plain settings, each page sections of rows with a label and its control, no evaluation, no figures and no colour but the dot of a problem. Every page is one column of its sections in the middle of the room, Kategorien and Partner a list with the editor beside it; more room makes the column wider, not the data more. Every list of a page is a list of the design system with its empty, loading and error state.
 
 Issue: #164, #165

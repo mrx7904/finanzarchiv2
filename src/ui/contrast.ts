@@ -31,9 +31,10 @@ export function contrast(a: string, b: string): number {
 export function readBlock(css: string, selector: string): Tokens {
   const tokens: Tokens = new Map();
   const withoutComments = css.replace(/\/\*[\s\S]*?\*\//g, "");
-  const escaped = selector.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-  for (const block of withoutComments.matchAll(new RegExp(`(?:^|\\}|;)\\s*${escaped}\\s*\\{([^{}]*)\\}`, "g"))) {
-    for (const declaration of (block[1] ?? "").matchAll(/(--[\w-]+)\s*:\s*([^;]+);/g)) {
+  // A block counts when the selector is one of its list, such as ":root" in ":root, [data-theme]".
+  for (const block of withoutComments.matchAll(/(?<=^|\}|;)\s*([^{};]+?)\s*\{([^{}]*)\}/g)) {
+    if (!(block[1] ?? "").split(",").some((one) => one.trim() === selector)) continue;
+    for (const declaration of (block[2] ?? "").matchAll(/(--[\w-]+)\s*:\s*([^;]+);/g)) {
       if (declaration[1] && declaration[2]) tokens.set(declaration[1], declaration[2].trim());
     }
   }

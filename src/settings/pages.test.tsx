@@ -9,7 +9,7 @@ import type { Step } from "../ui";
 import { EmptyPanel, Info, Page, ProblemLine, Row, StateWord } from "./Page";
 import { PageList } from "./PageList";
 import { PartiesView } from "./Parties";
-import { PAGE_SECTIONS, frameOf, sectionColumns, type SectionPage } from "./steps";
+import { PAGE_SECTIONS, frameOf, type SectionPage } from "./steps";
 
 const STEPS: Step[] = ["S", "M", "L", "XL"];
 const nothing = () => undefined;
@@ -29,39 +29,26 @@ function renderPage(page: SectionPage, step: Step, keys: readonly string[] = PAG
 
 describe("a page of sections at each step (#165)", () => {
   for (const page of Object.keys(PAGE_SECTIONS) as SectionPage[]) {
-    it(`${page}: the step decides how many columns stand side by side and what stands in each`, () => {
+    it(`${page}: one column in the middle at every step, as wide as the step gives it`, () => {
       for (const step of STEPS) {
         const html = renderPage(page, step);
-        expect(columnsOf(html)).toEqual(sectionColumns(page, step));
-        expect(html).toContain(`repeat(${sectionColumns(page, step).length}, minmax(0, ${frameOf(step).column}px))`);
+        expect(columnsOf(html)).toEqual([[...PAGE_SECTIONS[page]]]);
+        expect(html).toContain("mx-auto");
+        expect(html).toContain(`max-width:${frameOf(step).column}px`);
       }
-      // One column at S, whatever the page.
-      expect(columnsOf(renderPage(page, "S"))).toHaveLength(1);
     });
   }
 
-  it("Archiv stands in three columns at XL and in two at M and L", () => {
-    expect(columnsOf(renderPage("archiv", "M"))).toEqual([["ort", "papierkorb"], ["sicherungen"]]);
-    expect(columnsOf(renderPage("archiv", "L"))).toEqual([["ort", "papierkorb"], ["sicherungen"]]);
-    expect(columnsOf(renderPage("archiv", "XL"))).toEqual([["ort"], ["papierkorb"], ["sicherungen"]]);
-  });
-
-  it("Postfächer keeps one column at every step and leaves the right empty", () => {
-    for (const step of STEPS) expect(columnsOf(renderPage("postfaecher", step))).toEqual([["postfaecher"]]);
-  });
-
-  it("a section that is not there leaves no empty column", () => {
+  it("a section that is not there leaves no gap", () => {
     // Modell while it is ready has no "Einrichten", Ordner shows the files left out only when asked.
-    expect(columnsOf(renderPage("modell", "M", ["modell", "lesen"]))).toEqual([["modell"], ["lesen"]]);
-    expect(columnsOf(renderPage("ordner", "M", ["ordner", "downloads"]))).toEqual([["ordner"], ["downloads"]]);
-    expect(columnsOf(renderPage("namen", "L", ["vorlagen"]))).toEqual([["vorlagen"]]);
+    expect(columnsOf(renderPage("modell", "M", ["modell", "lesen"]))).toEqual([["modell", "lesen"]]);
+    expect(columnsOf(renderPage("ordner", "XL", ["ordner", "downloads"]))).toEqual([["ordner", "downloads"]]);
   });
 
-  it("puts the line of a problem over all columns, above them", () => {
+  it("puts the line of a problem above the sections", () => {
     const html = renderToStaticMarkup(<Page id="ordner" step="M" problem={<ProblemLine text="Der Ordner ist nicht erreichbar." />} sections={{ ordner: <i data-s="ordner" />, downloads: <i data-s="downloads" /> }} />);
-    expect(html).toContain("col-span-full");
-    expect(html.indexOf("data-problem-line")).toBeLessThan(html.indexOf("data-settings-column"));
     expect(html.indexOf("data-problem-line")).toBeGreaterThan(-1);
+    expect(html.indexOf("data-problem-line")).toBeLessThan(html.indexOf("data-s=\"ordner\""));
     expect(renderPage("ordner", "M")).not.toContain("data-problem-line");
   });
 });
@@ -186,10 +173,11 @@ describe("Kategorien: a list with the editor of the chosen one", () => {
   });
 
   it("the step decides the width of the list and the height of a row", () => {
-    expect(view({ step: "S" })).toContain("minmax(200px, min(296px, 40%)) minmax(0, 780px)");
-    expect(view({ step: "M" })).toContain("minmax(200px, min(560px, 40%)) minmax(0, 780px)");
-    expect(view({ step: "L" })).toContain("minmax(200px, min(720px, 40%)) minmax(0, 900px)");
-    expect(view({ step: "XL" })).toContain("minmax(200px, min(800px, 40%)) minmax(0, 1000px)");
+    expect(view({ step: "S" })).toContain("minmax(200px, min(296px, 40%)) minmax(0, 520px)");
+    expect(view({ step: "M" })).toContain("minmax(200px, min(400px, 40%)) minmax(0, 560px)");
+    expect(view({ step: "L" })).toContain("minmax(200px, min(480px, 40%)) minmax(0, 640px)");
+    expect(view({ step: "XL" })).toContain("minmax(200px, min(440px, 40%)) minmax(0, 600px)");
+    expect(view({ step: "M" })).toContain("justify-center");
     expect(view({ step: "S" })).toContain("--row-height:40px");
     expect(view({ step: "L" })).toContain("--row-height:60px");
     for (const step of STEPS) expect(view({ step }).match(/data-settings-column=/g)).toHaveLength(2);
@@ -288,26 +276,16 @@ describe("Partner: a list with the editor of the chosen one", () => {
     expect(view()).not.toContain("Rückgängig");
   });
 
-  it("the step decides the columns: the spellings under the editor at S and M, a column of their own from L on", () => {
-    for (const step of ["S", "M"] as const) {
+  it("keeps the spellings under the editor at every step, list and editor in the middle", () => {
+    for (const step of STEPS) {
       const html = view({ step });
       const columns = html.split("data-settings-column=").slice(1);
       expect(columns).toHaveLength(2);
       expect(columns[1]).toContain("Umbenennen …");
       expect(columns[1]).toContain("Schreibweisen");
+      expect(html).toContain("justify-center");
     }
-    for (const step of ["L", "XL"] as const) {
-      const html = view({ step });
-      const columns = html.split("data-settings-column=").slice(1);
-      expect(columns).toHaveLength(3);
-      expect(columns[1]).toContain("Umbenennen …");
-      expect(columns[1]).not.toContain("Schreibweisen");
-      expect(columns[2]).toContain("Schreibweisen");
-      expect(columns[2]).toContain("Abtrennen");
-    }
-    expect(view({ step: "M" })).toContain("minmax(200px, min(560px, 40%)) minmax(0, 780px)");
-    expect(view({ step: "L" })).toContain("minmax(200px, min(720px, 40%)) minmax(0, 800px) minmax(0, 700px)");
-    expect(view({ step: "XL" })).toContain("minmax(200px, min(840px, 40%)) minmax(0, 1000px) minmax(0, 1000px)");
+    expect(view({ step: "XL" })).toContain("minmax(200px, min(440px, 40%)) minmax(0, 600px)");
   });
 
   it("is empty without a partner, says when the search leaves none, and shows no editor then", () => {

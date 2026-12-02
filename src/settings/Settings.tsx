@@ -427,7 +427,7 @@ function Tiles<T extends string>({ label, value, onChange, options }: { label: s
             onClick={() => onChange(option.value)}
             className={cn("flex max-w-50 min-w-0 flex-1 flex-col items-center gap-2.5 rounded-control text-small outline-offset-4 transition-quick", on ? "text-fg" : "text-fg-muted hover:text-fg")}
           >
-            <span className={cn("relative block w-full overflow-hidden rounded-control", on ? "shadow-[0_0_0_2px_var(--fg)]" : "shadow-[inset_0_0_0_1px_var(--line-strong)]")}>{option.picture}</span>
+            <span className={cn("relative block w-full overflow-hidden rounded-control", on ? "shadow-[0_0_0_2px_var(--fg)]" : "shadow-[0_0_0_1px_var(--line-strong)]")}>{option.picture}</span>
             <span className="max-w-full truncate">{option.label}</span>
           </button>
         );
