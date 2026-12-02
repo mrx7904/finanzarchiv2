@@ -167,3 +167,24 @@ fn a_day_back_names_income_and_recurring_payments_and_sums_its_spending() {
     let all: i64 = shown.booked.iter().flat_map(|day| &day.spending).sum();
     assert_eq!(all, 78_000 + 1_199 + 3_102 + 3_221 + 3_323);
 }
+
+#[test]
+fn the_figures_until_the_salary_reach_it_and_start_where_the_statements_end() {
+    let dir = tempfile::tempdir().unwrap();
+    let ready = ready(dir.path());
+    let conn = ready.connection();
+    generated(conn);
+    // The statements end on 31 October; today is 5 December and the line of days reaches only two days ahead.
+    let today = date(2026, 12, 5);
+    let shown = days(conn, today, 7, 2).unwrap();
+    assert_eq!(shown.next_salary, Some(date(2026, 12, 28)));
+    let until = shown.until_salary.expect("a balance and a salary");
+    // From 1 November to 27 December: the rents of November and December and the subscriptions of both months go
+    // out; the salary of November comes in (#133). Before, only two days ahead of today counted.
+    assert_eq!(until.out, 2 * 78_000 + 2 * 1_199);
+    let balance = shown.balance.unwrap();
+    assert!(
+        until.lowest < balance,
+        "the payments due since the last statement count"
+    );
+}

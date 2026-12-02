@@ -346,3 +346,7 @@ Found in the bug hunt of the night: the month reached with "‹ Früher" stayed 
 ## Konten shows each month right and current (#132, 2026-12-02)
 
 Found in the bug hunt of the night: a month counted as covered when only the day of a statement's old balance fell in it, so a missing February showed as covered by the statement of March from 28.02., and the month before the first statement as "stimmt". A month is now covered only by a statement whose days after its old balance reach its last day (`account_months::covered`). The months, "Was den Konten fehlt" and the statements reload with the accounts on every intake event, and "Erneut versuchen" asks for them again; their failures stand apart from the list's. A move alone that came into an own account stood as a move out of it with a negative amount; it stands in its own direction, from "ein Konto ohne Auszüge".
+
+## Start reckons to the salary from what is known (#133, 2026-12-02)
+
+Found in the bug hunt of the night: "Geht raus bis zum Gehalt" and "Tiefster Stand bis dahin" were summed in the window from the days of the line, which reached only as far as its width, so both stopped days before the salary; and the expected payments began tomorrow while the balance was the one of the last statement, so a payment due since then was lost. The core now reckons both up to the day before the next salary, from the day after the last known day (`recurring::known_until`), and gives none without a balance (`days::UntilSalary`). The line of days and "Kontostand heute" reload on an intake event.
