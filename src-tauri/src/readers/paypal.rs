@@ -11,6 +11,7 @@ use regex::Regex;
 
 use super::parse::{after_label, first_date, last_amount};
 use super::{Input, Line, Normalized, Reader, Value};
+use crate::money::Cents;
 
 static DOMAIN: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(r"(?i)^([a-z0-9-]+\.)*paypal\.(de|com|at|ch|fr|it|es|nl|be|pl|co\.uk)$")
@@ -75,6 +76,9 @@ pub struct Payment {
     pub day: Option<Value>,
     pub code: Option<Value>,
     pub order: Option<Value>,
+    /// "Zwischensumme" and "Steuer" of a purchase, when they add up to the amount (#153).
+    pub net: Option<Value>,
+    pub vat: Option<Value>,
 }
 
 impl Payment {
@@ -103,11 +107,15 @@ pub fn read_payment(lines: &[Line]) -> Option<Payment> {
         return None;
     }
     let mut payment = Payment::default();
-    let sentence = lines.iter().find_map(|line| {
-        SENTENCE
-            .captures(line.text.trim())
-            .map(|found| (line, found[1].to_owned(), found[2].to_owned()))
-    });
+    // A refund tells the payment it gives back, "Sie haben ursprünglich am … bezahlt" (#153).
+    let sentence = lines
+        .iter()
+        .filter(|line| !line.text.to_lowercase().contains("ursprünglich"))
+        .find_map(|line| {
+            SENTENCE
+                .captures(line.text.trim())
+                .map(|found| (line, found[1].to_owned(), found[2].to_owned()))
+        });
     // The payee: the seller's line, then PayPal's sentence, then the subject.
     payment.payee = lines
         .iter()
@@ -132,6 +140,24 @@ pub fn read_payment(lines: &[Line]) -> Option<Payment> {
             ))
         })
         .or_else(|| {
+            // "Zahlung an" on a line of its own, the payee on the next (#153).
+            lines.iter().enumerate().find_map(|(at, line)| {
+                if line.text.trim().to_lowercase() != "zahlung an" {
+                    return None;
+                }
+                let next = lines[at + 1..]
+                    .iter()
+                    .find(|next| !next.text.trim().is_empty())?;
+                let name = tidy_name(&next.text)?;
+                Some(Value::on(
+                    "sender",
+                    name.clone(),
+                    Normalized::Text(name),
+                    next,
+                ))
+            })
+        })
+        .or_else(|| {
             lines.iter().take(6).find_map(|line| {
                 let subject = line.text.strip_prefix("Betreff:")?;
                 let at = PAID_TO.find_iter(subject).last()?.end();
@@ -152,14 +178,48 @@ pub fn read_payment(lines: &[Line]) -> Option<Payment> {
             Some(Value::on("gross", printed, Normalized::Cents(cents), line))
         })
         .or_else(|| {
-            lines
+            ["gesamtbetrag", "summe", "rückzahlung insgesamt"]
                 .iter()
-                .filter(|line| starts_with_label(&line.text, "gesamtbetrag"))
-                .find_map(|line| {
-                    let (printed, cents) = last_amount(&line.text)?;
-                    Some(Value::on("gross", printed, Normalized::Cents(cents), line))
+                .find_map(|label| {
+                    lines
+                        .iter()
+                        .filter(|line| starts_with_label(&line.text, label))
+                        .find_map(|line| {
+                            let (printed, cents) = last_amount(&line.text)?;
+                            Some(Value::on("gross", printed, Normalized::Cents(cents), line))
+                        })
                 })
         });
+    // The net and the tax of a purchase, only when they make the amount (#153).
+    let labelled = |labels: &[&str], field: &'static str| {
+        lines
+            .iter()
+            .filter(|line| {
+                labels
+                    .iter()
+                    .any(|label| starts_with_label(&line.text, label))
+            })
+            .find_map(|line| {
+                let (printed, cents) = last_amount(&line.text)?;
+                Some((
+                    Value::on(field, printed, Normalized::Cents(cents), line),
+                    cents,
+                ))
+            })
+    };
+    if let (Some(amount), Some((net, net_cents)), Some((vat, vat_cents))) = (
+        payment.amount.as_ref().and_then(|value| match value.value {
+            Normalized::Cents(cents) => Some(cents),
+            _ => None,
+        }),
+        labelled(&["zwischensumme"], "net"),
+        labelled(&["steuer", "umsatzsteuer", "mehrwertsteuer"], "vat"),
+    ) && net_cents != Cents::ZERO
+        && net_cents.checked_add(vat_cents) == Some(amount)
+    {
+        payment.net = Some(net);
+        payment.vat = Some(vat);
+    }
     // The day: the day of the transaction, else the day of the mail.
     payment.day = lines
         .iter()
@@ -243,6 +303,8 @@ impl Reader for PayPalCode {
             payment.day.clone(),
             payment.code.clone(),
             payment.order.clone(),
+            payment.net.clone(),
+            payment.vat.clone(),
         ]
         .into_iter()
         .flatten()
@@ -405,5 +467,63 @@ mod tests {
         let payment = read_payment(&subject_only).unwrap();
         assert_eq!(payment.payee.unwrap().value.stored(), "Beispiel Verein");
         assert!(payment.code.is_none(), "an older layout prints none");
+    }
+
+    fn read(texts: &[&str]) -> Vec<Value> {
+        let mut all = vec![
+            "Von: service@paypal.de <service@paypal.de>",
+            "An: test@example.com",
+            "Datum: 14.04.2026 09:30",
+        ];
+        all.extend_from_slice(texts);
+        PayPalCode.read(&Input {
+            kind: Kind::Receipt,
+            lines: lines(&all),
+            e_invoice: None,
+            known: Vec::new(),
+            own: Vec::new(),
+        })
+    }
+
+    #[test]
+    fn a_purchase_names_its_payee_below_its_label_and_its_sum_net_and_tax() {
+        // Invented, in the shapes of #153.
+        let bought = read(&[
+            "Betreff: Beleg für Ihre PayPal-Zahlung",
+            "Zahlung an",
+            "",
+            "Beispiel Schmuck",
+            "Versand und Verpackung 0,00 € EUR",
+            "Umsatzsteuer 0,00 € EUR",
+            "Summe 45,00 € EUR",
+        ]);
+        assert_eq!(
+            stored(&bought, "sender").as_deref(),
+            Some("Beispiel Schmuck")
+        );
+        assert_eq!(stored(&bought, "gross").as_deref(), Some("4500"));
+        assert_eq!(stored(&bought, "net"), None, "no net of zero");
+        let taxed = read(&[
+            "Sie haben 26,00 € EUR an Beispiel Apotheke autorisiert",
+            "Zahlung an",
+            "Beispiel Apotheke GmbH",
+            "Zwischensumme 21,85 €",
+            "Steuer 4,15 €",
+            "Gesamtbetrag 26,00 € EUR",
+        ]);
+        assert_eq!(stored(&taxed, "gross").as_deref(), Some("2600"));
+        assert_eq!(stored(&taxed, "net").as_deref(), Some("2185"));
+        assert_eq!(stored(&taxed, "vat").as_deref(), Some("415"));
+    }
+
+    #[test]
+    fn a_refund_is_read_by_what_it_gives_back() {
+        let refund = read(&[
+            "Betreff: Rückzahlung von Beispiel Spiele",
+            "Deine Rückzahlung über 3,50 € EUR von Beispiel Spiele wurde veranlasst",
+            "Sie haben ursprünglich am 3. Mai 2026 3,90 € EUR an Beispiel Spiele bezahlt.",
+            "Rückzahlung insgesamt 3,50 € EUR",
+        ]);
+        assert_eq!(stored(&refund, "gross").as_deref(), Some("350"));
     }
 }

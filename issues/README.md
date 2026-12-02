@@ -270,6 +270,7 @@ Order of work: #85 after #76 on the Mac, so the payslips are read at all, and be
 | # | Title | Requirements | Depends on | Status |
 |---|---|---|---|---|
 | [#152](152-mail-documents-read-right.md) | What comes by mail is read right | FA-14, FA-16, FA-19, FA-21, FA-22, FA-35 | #31, #142 | done |
+| [#153](153-the-rest-of-the-mail.md) | The rest of what waited from the mail | FA-14, FA-16, FA-21, FA-36 | #152 | done |
 
 **Status:** Cut on 2026-12-02 from the owner's running app at the owner's word ("prüfe bitte mal die Probleme, die dabei auftreten"): each cause of a document from mail that waited was traced to its line of code.
 

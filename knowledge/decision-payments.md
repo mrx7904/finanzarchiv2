@@ -70,3 +70,7 @@ Found in the bug hunt of the night:
 - A folded name of fewer than 4 letters is no part of another ("hm" of H&M in "schmidt").
 
 Not done: "Rückgängig" of a pair, and orders still match an invoice by any reading of its order number, which is printed on the invoice either way.
+
+## What PayPal's mails print besides the sentence (#153, 2026-12-02)
+
+From the mails that waited after the first round: the payee under "Zahlung an" on the next line, the amount after "Summe" or "Rückzahlung insgesamt" when the sentence is missing, a refund's sentence of the original payment never its amount, "Zwischensumme" and "Steuer" as net and tax when they make the amount. A payment mail read again is a receipt by code, whatever the model called its mail. Details in `decision-reading.md`, #153.

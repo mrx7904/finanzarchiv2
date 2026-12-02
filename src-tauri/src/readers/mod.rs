@@ -19,7 +19,7 @@ use rusqlite::{Connection, params};
 use crate::money::Cents;
 
 /// Raised when a reader reads differently, so older documents are read again at the next start.
-pub const READERS_VERSION: i64 = 11;
+pub const READERS_VERSION: i64 = 12;
 
 /// A line of a page with its place, as the stage `text` stored it.
 #[derive(Debug, Clone, PartialEq)]
@@ -454,6 +454,21 @@ pub fn read_outdated(conn: &Connection, now: Timestamp) -> rusqlite::Result<usiz
         let mut kind = Kind::from_code(kind);
         // A payslip the signals did not know and a certificate taken for a payslip find their kind
         // (#85), unless the owner chose it.
+        // A payment mail of PayPal is a receipt by code, whatever kind the model gave its mail (#153).
+        if kind != Kind::Receipt && signals != "[\"owner\"]" {
+            let mail: bool = tx.query_row(
+                "SELECT file_type = 'mail' FROM documents WHERE id = ?1",
+                [id],
+                |row| row.get(0),
+            )?;
+            if mail
+                && paypal::read_payment(&lines_of(&tx, *id)?)
+                    .is_some_and(|payment| payment.complete())
+            {
+                crate::documents::set_kind(&tx, *id, Kind::Receipt, &["paypal"])?;
+                kind = Kind::Receipt;
+            }
+        }
         // So do terms of business taken for an invoice (#152).
         if matches!(
             kind,
@@ -669,6 +684,48 @@ mod tests {
             )
             .unwrap();
         assert!(values >= 4);
+    }
+
+    #[test]
+    fn a_payment_mail_of_paypal_read_again_is_a_receipt_whatever_its_mail_was_called() {
+        // Invented, in the shape of #153: the model called the mail a payslip, code knew no payee then.
+        let dir = tempfile::tempdir().unwrap();
+        let ready = ready(dir.path());
+        let bytes = testing::pdf(&[
+            "Von: service@paypal.de <service@paypal.de>",
+            "Datum: 14.04.2026 09:30",
+            "Betreff: Beleg für Ihre PayPal-Zahlung",
+            "Zahlung an",
+            "Beispiel Kino GmbH",
+            "Summe 12,50 € EUR",
+        ]);
+        let Outcome::Added { id } = documents::import_bytes(
+            ready.connection(),
+            &dir.path().join("Archiv"),
+            Some(testing::pdfium()),
+            &bytes,
+            "m.pdf",
+            Source::Mail,
+            testing::t0(),
+        ) else {
+            panic!("not added")
+        };
+        let read = crate::pages::read(testing::pdfium(), &bytes).unwrap();
+        let conn = ready.connection();
+        documents::save_pages(conn, id, &read, "mail").unwrap();
+        conn.execute(
+            "UPDATE documents SET file_type = 'mail' WHERE id = ?1",
+            [id],
+        )
+        .unwrap();
+        documents::set_kind(conn, id, crate::kinds::Kind::Payslip, &["mail:model"]).unwrap();
+        read_outdated(conn, testing::t0()).unwrap();
+        let kind: String = conn
+            .query_row("SELECT kind FROM documents WHERE id = ?1", [id], |row| {
+                row.get(0)
+            })
+            .unwrap();
+        assert_eq!(kind, "receipt");
     }
 
     #[test]

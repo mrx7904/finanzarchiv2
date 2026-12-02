@@ -149,3 +149,17 @@ Found in the owner's running app after the first round through a mailbox: of 140
 - **Amounts in English print** count in `parse::amounts` when the euro stands beside them: "€2.75", "EUR 1,234.50", "2.75 €". Exactly two figures after the point and the euro make it no German thousands, a figure or point touching it ("12.05.2026") makes it none. A bare "2.75" stays unread, and `Cents::parse_de` still refuses it where the owner types. "Amount paid" is a label of the gross.
 - **Terms of business** that name themselves in the first three lines ("Allgemeine Geschäftsbedingungen", "Widerrufsbelehrung") are a `contract` paper before any count: their text speaks of "Rechnungsbetrag" and "Umsatzsteuer". Reading again classifies an invoice anew only when it turns out to be terms.
 - **The model's line number.** A small model copies "173: " from the numbered question into its value. A value that starts with the number of the line it names is taken without it.
+
+## The rest of what waited from the mail (#153, 2026-12-02)
+
+The 31 documents from mail that still waited after #152 were traced one by one. The readers' version is 12.
+
+- **"inkl." and "exkl." beside a tax word** (`invoice::taxes_on`): a tax word right after "inkl.", "inklusive", "einschließlich" or "incl." names the gross ("Gesamtpreis (inkl. MwSt.) EUR 900,00", "Summe inkl. USt."), one after "exkl.", "excl." or "ohne" the net ("Gesamt exkl. Steuer"). Such a line is not the tax's line when it names the gross or the net, and an "inkl." one no longer bars a weak label of the gross. "Exkl. MwSt", "exkl. USt" and "exkl. Steuer" are labels of the net. A line that names the tax alone ("Einschließlich Mehrwertsteuer in Höhe von 19 % 0,80 €") stays the tax's line.
+- **The tax's line** is the first line with a label of the tax whose amount stands after the label; a line that names the gross or the net no longer gives its last amount as the tax. "IVA" is a label of the tax.
+- **No gross of zero**: "Offener Betrag: 0,00 €" of a paid invoice is skipped, the next label counts.
+- **A label on a line of its own** takes the amount alone on the next line that is not empty (at most two lines down, the same page), for the gross and the net, as a shop's mail prints "Gesamtbetrag" over "€ 269.00".
+- **"79,00EUR"**: the currency glued to an amount ends it.
+- **A till's table of taxes** may go on onto the next page.
+- **Papers of a rented car**: "Mietvertrag" and "Zustandsbericht" are signals of a contract.
+- **PayPal** (`paypal::read_payment`): the payee under "Zahlung an" on the next line; the amount from the sentence, else "Gesamtbetrag", "Summe" or "Rückzahlung insgesamt"; a refund's "Sie haben ursprünglich am … bezahlt" is not its amount; "Zwischensumme" and "Steuer" are net and tax when they make the amount and the net is not zero. Read again, a complete PayPal payment mail is a receipt whatever the model called its mail, unless the owner chose its kind.
+- **Wait rightly**: a mail that names an invoice and prints no amount, a drop-off receipt without an amount, a receipt in Czech crowns, prices that stand only in the page's image or in a text layer that split "129,99", a net only in a table code cannot read.
