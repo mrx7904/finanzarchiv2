@@ -173,10 +173,10 @@ describe("Kategorien: a list with the editor of the chosen one", () => {
   });
 
   it("the step decides the width of the list and the height of a row", () => {
-    expect(view({ step: "S" })).toContain("minmax(200px, min(296px, 40%)) minmax(0, 520px)");
-    expect(view({ step: "M" })).toContain("minmax(200px, min(400px, 40%)) minmax(0, 560px)");
-    expect(view({ step: "L" })).toContain("minmax(200px, min(480px, 40%)) minmax(0, 640px)");
-    expect(view({ step: "XL" })).toContain("minmax(200px, min(440px, 40%)) minmax(0, 600px)");
+    expect(view({ step: "S" })).toContain("minmax(200px, min(360px, 40%)) minmax(0, 640px)");
+    expect(view({ step: "M" })).toContain("minmax(200px, min(520px, 40%)) minmax(0, 800px)");
+    expect(view({ step: "L" })).toContain("minmax(200px, min(600px, 40%)) minmax(0, 920px)");
+    expect(view({ step: "XL" })).toContain("minmax(200px, min(560px, 40%)) minmax(0, 860px)");
     expect(view({ step: "M" })).toContain("justify-center");
     expect(view({ step: "S" })).toContain("--row-height:40px");
     expect(view({ step: "L" })).toContain("--row-height:60px");
@@ -285,7 +285,7 @@ describe("Partner: a list with the editor of the chosen one", () => {
       expect(columns[1]).toContain("Schreibweisen");
       expect(html).toContain("justify-center");
     }
-    expect(view({ step: "XL" })).toContain("minmax(200px, min(440px, 40%)) minmax(0, 600px)");
+    expect(view({ step: "XL" })).toContain("minmax(200px, min(560px, 40%)) minmax(0, 860px)");
   });
 
   it("is empty without a partner, says when the search leaves none, and shows no editor then", () => {
