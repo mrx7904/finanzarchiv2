@@ -298,6 +298,6 @@ export function deleteConsequences(count: number, statements: number): { goes: s
   const goes = [one ? "Das Dokument und seine Seiten" : `${count} Dokumente und ihre Seiten`, "Die gelesenen Werte", "Ihre Verknüpfungen mit Buchungen"];
   if (statements > 0) goes.push(statements === 1 ? (one ? "Die Buchungen des Kontoauszugs" : "Die Buchungen des Kontoauszugs darunter") : `Die Buchungen der ${statements} Kontoauszüge darunter`);
   const stays = [one ? "Die Datei im Papierkorb des Archivs" : "Die Dateien im Papierkorb des Archivs"];
-  if (statements < count) stays.push(statements > 0 ? "Die Buchungen, die die anderen bezahlt haben" : "Die Buchungen im Konto");
+  if (statements < count) stays.push(statements > 0 ? "Die übrigen Buchungen im Konto, auch die, mit denen die anderen bezahlt wurden" : "Die Buchungen im Konto");
   return { goes, stays };
 }

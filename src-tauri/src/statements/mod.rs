@@ -364,6 +364,21 @@ fn rebook(conn: &Connection, id: i64, account: i64, statement: &Statement) -> ru
             }
         }
     }
+    // An old booking with no new one hands what it held back to the older twin that gave way to it (#151), as `forget`
+    // does, before that twin counts again.
+    for (from, ..) in old.iter().filter(|row| !map.contains_key(&row.0)) {
+        let twin: Option<i64> = conn
+            .query_row(
+                "SELECT o.id FROM bookings o JOIN statements s ON s.id = o.statement_id
+                 WHERE o.replaced_by = ?1 AND o.id <> ?1 ORDER BY s.closing_day DESC, s.id DESC LIMIT 1",
+                [from],
+                |row| row.get(0),
+            )
+            .optional()?;
+        if let Some(twin) = twin {
+            overlap::hand_over_as(conn, *from, twin, true)?;
+        }
+    }
     // What points at an old booking from another counts again until the join of the account.
     conn.execute(
         &format!("UPDATE bookings SET replaced_by = NULL WHERE replaced_by IN {OLD_OF}"),

@@ -163,6 +163,9 @@ export function Chat({ onOpenDocument, onOpenBooking, onBookings }: { onOpenDocu
     return at > 0 ? messages[at - 1]?.text : undefined;
   };
   const sideBySide = panes.windows > 0 && open !== null;
+  // A second column only for a pinned "Aufstellung" that is not the open one (#151): else it stood empty and "Quellen"
+  // with their hill in the wrong column.
+  const pinnedApart = pinned !== null && (pinned.message !== open?.message || pinned.index !== open?.index);
   const talk = (
     <section aria-label="Unterhaltung" className="flex min-h-0 min-w-0 flex-1 flex-col">
       <div className="min-h-0 flex-1 overflow-y-auto">
@@ -305,7 +308,7 @@ export function Chat({ onOpenDocument, onOpenBooking, onBookings }: { onOpenDocu
             ))
           )}
         </section>
-        <div className={cn("relative grid min-h-0 min-w-0 gap-4", sideBySide ? (panes.sources && sourcesShown ? (panes.windows > 1 && pinned ? "grid-cols-[minmax(0,1fr)_minmax(360px,520px)_minmax(360px,520px)_minmax(280px,380px)]" : "grid-cols-[minmax(0,1fr)_minmax(380px,560px)_minmax(280px,380px)]") : "grid-cols-[minmax(0,1fr)_minmax(380px,560px)]") : "grid-cols-1")}>
+        <div className={cn("relative grid min-h-0 min-w-0 gap-4", sideBySide ? (panes.sources && sourcesShown ? (panes.windows > 1 && pinnedApart ? "grid-cols-[minmax(0,1fr)_minmax(360px,520px)_minmax(360px,520px)_minmax(280px,380px)]" : "grid-cols-[minmax(0,1fr)_minmax(380px,560px)_minmax(280px,380px)]") : "grid-cols-[minmax(0,1fr)_minmax(380px,560px)]") : "grid-cols-1")}>
           {panes.breakdown === "card" && breakdownOpen ? (
             <div className="flex min-h-0 flex-col gap-2">
               <Button kind="plain" icon="back" className="self-start" onClick={() => setOpen(null)}>

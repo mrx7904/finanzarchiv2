@@ -295,10 +295,15 @@ export function ReadLarge({ document, name, pages, onClose }: { document: number
   // A modal dialog of the system (#138): it takes the focus and keeps it, so the arrows and Entf never reach the list
   // behind it.
   const box = useRef<HTMLDialogElement>(null);
-  useEffect(() => {
+  // Closed before it leaves the page, and the focus goes back where it was (#151): it fell to the body.
+  useLayoutEffect(() => {
     const dialog = box.current;
+    const before = window.document.activeElement instanceof HTMLElement ? window.document.activeElement : null;
     if (dialog && !dialog.open) dialog.showModal();
-    return () => dialog?.close();
+    return () => {
+      dialog?.close();
+      before?.focus();
+    };
   }, []);
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {

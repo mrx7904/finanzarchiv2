@@ -195,7 +195,7 @@ describe("deleteConsequences (#129)", () => {
     expect(deleteConsequences(3, 0).stays).toContain("Die Buchungen im Konto");
     const mixed = deleteConsequences(3, 2);
     expect(mixed.goes).toContain("Die Buchungen der 2 Kontoauszüge darunter");
-    expect(mixed.stays).toContain("Die Buchungen, die die anderen bezahlt haben");
+    expect(mixed.stays).toContain("Die übrigen Buchungen im Konto, auch die, mit denen die anderen bezahlt wurden");
   });
 });
 

@@ -268,7 +268,7 @@ pub fn ensure_inbox(
             let path = documents_dir.join(INBOX_NAME);
             conn.execute(
                 "INSERT INTO watched_folders (path, is_inbox, added_at) VALUES (?1, 1, ?2)
-                 ON CONFLICT (path) DO UPDATE SET is_inbox = 1",
+                 ON CONFLICT (path) DO UPDATE SET is_inbox = 1, is_downloads = 0, recursive = 1",
                 params![path.to_string_lossy(), now.to_string()],
             )?;
             path

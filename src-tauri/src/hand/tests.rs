@@ -396,3 +396,57 @@ fn a_booking_by_hand_on_the_opening_day_counts_and_one_before_it_is_refused() {
         Err(HandError::BeforeOpening(day)) if day == "01.03.2026"
     ));
 }
+
+#[test]
+fn the_cash_half_of_an_owner_move_stays_a_move_when_its_statement_goes() {
+    let dir = tempfile::tempdir().unwrap();
+    let ready = ready(dir.path());
+    let conn = ready.connection();
+    let giro = crate::statements::account_of(
+        conn,
+        "DE89370400440532013000",
+        Some("Beispielbank eG"),
+        testing::t0(),
+    )
+    .unwrap();
+    conn.execute(
+        "INSERT INTO documents (sha256, file_type, kind, original_name, size_bytes, source, imported_at) VALUES (printf('%064d', 7), 'pdf', 'statement', 'a', 1, 'dialog', 'x')",
+        [],
+    )
+    .unwrap();
+    let document = conn.last_insert_rowid();
+    conn.execute(
+        "INSERT INTO statements (document_id, account_id, layout, opening_day, closing_day, opening_cents, closing_cents, bookings_cents, read_at) VALUES (?1, ?2, 'A', '2026-03-01', '2026-03-31', 100000, 80000, -20000, 'x')",
+        params![document, giro],
+    )
+    .unwrap();
+    let statement = conn.last_insert_rowid();
+    conn.execute(
+        "INSERT INTO bookings (account_id, statement_id, position, day, amount_cents, kind, purpose) VALUES (?1, ?2, 0, '2026-03-10', -20000, 'Auszahlung', 'Geldautomat')",
+        params![giro, statement],
+    )
+    .unwrap();
+    let withdrawal = conn.last_insert_rowid();
+    let cash = create_account(
+        conn,
+        "Bargeld",
+        HandKind::Cash,
+        Cents::new(0),
+        date(2026, 3, 1),
+        testing::t0(),
+    )
+    .unwrap();
+    move_to(conn, withdrawal, cash, testing::t0()).unwrap();
+    let half: i64 = conn
+        .query_row(
+            "SELECT id FROM bookings WHERE account_id = ?1",
+            [cash],
+            |row| row.get(0),
+        )
+        .unwrap();
+    crate::statements::forget(conn, document).unwrap();
+    assert!(
+        crate::moves::is_move(conn, half).unwrap(),
+        "the cash that came stays a move, never income (#151)"
+    );
+}

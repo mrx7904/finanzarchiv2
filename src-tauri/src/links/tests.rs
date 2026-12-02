@@ -174,8 +174,15 @@ fn the_amount_with_the_party_links_and_two_that_fit_are_a_question() {
         .map(|(id, ..)| *id)
         .collect();
     assert_eq!(candidates, [first, second]);
+    // The chosen booking gave way to a twin of a newer statement since it was offered (#151): the twin is linked.
+    let twin = booking(conn, "2026-03-20", -4_200, Some(energy), "");
+    conn.execute(
+        "UPDATE bookings SET replaced_by = ?2 WHERE id = ?1",
+        rusqlite::params![second, twin],
+    )
+    .unwrap();
     answer(conn, twice, Some(second), testing::t0()).unwrap();
-    assert_eq!(links_of(conn, twice), [(second, RULE_OWNER.to_owned())]);
+    assert_eq!(links_of(conn, twice), [(twin, RULE_OWNER.to_owned())]);
     assert!(asked(conn).unwrap().is_empty());
 }
 

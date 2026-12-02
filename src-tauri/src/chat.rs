@@ -193,6 +193,8 @@ pub fn booking_hits(
     if wanted.is_empty() {
         return Ok(Vec::new());
     }
+    // A month without a year is of the running year (#151), as the lookups of the chat take it.
+    let year = year.or_else(|| month.map(|_| i32::from(crate::days::local_today().year())));
     let prefix = match (year, month.filter(|month| (1..=12).contains(month))) {
         (Some(year), Some(month)) => format!("{year:04}-{month:02}"),
         (Some(year), None) => format!("{year:04}"),
@@ -295,10 +297,11 @@ pub fn lookup(conn: &Connection, step: &Step, today: Date) -> rusqlite::Result<F
                 ));
             }
             if found.empty && step.tool.as_deref() == Some("kategorie") {
-                let names: Vec<String> = crate::categorize::categories(conn)?
-                    .into_iter()
-                    .map(|(_, name, _)| name)
-                    .collect();
+                // The names the owner sees and the lookup matches, not the keys of the rules (#151).
+                let names: Vec<String> = conn
+                    .prepare("SELECT name FROM categories ORDER BY direction, position, id")?
+                    .query_map([], |row| row.get(0))?
+                    .collect::<rusqlite::Result<_>>()?;
                 found.line(format!(
                     "Keine passende Kategorie. Bekannte Kategorien: {}",
                     names.join(", ")
@@ -402,7 +405,7 @@ pub fn lookup(conn: &Connection, step: &Step, today: Date) -> rusqlite::Result<F
                 if let Some(change) = one.change_text() {
                     found
                         .amounts
-                        .extend(AMOUNT.find_iter(&change).map(|m| normal(m.as_str())));
+                        .extend(AMOUNT.find_iter(&change).map(|m| canonical(m.as_str())));
                     line.push_str(&format!(", {change}"));
                 }
                 found.line(line);
@@ -613,7 +616,11 @@ fn finish(
     asked: Vec<Asked>,
 ) -> Answer {
     let mut proofs: Vec<Proof> = Vec::new();
-    for named in AMOUNT.find_iter(&text).map(|found| normal(found.as_str())) {
+    // The same form as the check (#151): the amounts it accepts get their proof.
+    for named in AMOUNT
+        .find_iter(&text)
+        .map(|found| canonical(found.as_str()))
+    {
         if proofs.iter().any(|proof| proof.amount == named) {
             continue;
         }

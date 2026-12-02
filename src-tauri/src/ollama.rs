@@ -281,8 +281,9 @@ impl LocalModel for Ollama {
             "options": { "temperature": 0, "seed": 1 },
         });
         let (status, text) = self.post("/api/chat", &body)?;
-        // A server that fails or is busy (500, 503) answers later, it gave no answer (#147).
-        if status >= 500 {
+        // A busy server (503) answers later, it gave no answer (#147). Another failure of the server is the answer's
+        // finding, so one document Ollama always fails on never holds the queue (#151).
+        if status == 503 {
             return Err(ModelError::Busy(status));
         }
         let answer: Value = serde_json::from_str(&text)

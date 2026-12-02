@@ -150,6 +150,11 @@ fn share_bookings(conn: &Connection, now: Timestamp) -> rusqlite::Result<usize> 
             "INSERT INTO links (document_id, booking_id, cents, rule, inputs, decided_at) VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
             params![invoice, booking, cents, RULE_LINK, json!({ "receipt": receipt }).to_string(), now.to_string()],
         )?;
+        // Its open question is answered by the link (#151).
+        conn.execute(
+            "DELETE FROM link_questions WHERE document_id = ?1 AND answered_at IS NULL",
+            [invoice],
+        )?;
     }
     Ok(pairs.len())
 }

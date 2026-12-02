@@ -378,6 +378,19 @@ pub(crate) fn detach_pairs(conn: &Connection, of: &str, key: i64) -> rusqlite::R
         ))?
         .query_map([key], |row| row.get(0))?
         .collect::<rusqlite::Result<_>>()?;
+    // The cash half of the owner's "Umbuchung nach …" stays a move alone (#151): without its pair it counted as income.
+    let owners = format!(
+        "(SELECT id FROM bookings WHERE made_by = '{}')",
+        crate::hand::MOVE_RULE
+    );
+    conn.execute(
+        &format!("UPDATE booking_pairs SET out_booking = in_booking, in_booking = NULL WHERE out_booking IN {of} AND in_booking IN {owners}"),
+        [key],
+    )?;
+    conn.execute(
+        &format!("UPDATE booking_pairs SET in_booking = NULL WHERE in_booking IN {of} AND out_booking IN {owners}"),
+        [key],
+    )?;
     conn.execute(
         &format!("DELETE FROM booking_pairs WHERE out_booking IN {of} OR in_booking IN {of}"),
         [key],

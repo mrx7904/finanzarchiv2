@@ -162,7 +162,8 @@ fn clean_name(name: &str) -> Result<String, CategoryError> {
 fn taken(conn: &Connection, name: &str, other_than: Option<i64>) -> rusqlite::Result<bool> {
     Ok(conn
         .query_row(
-            "SELECT id FROM categories WHERE lower(name) = lower(?1)",
+            // Also the key of a renamed category (#151): two categories would answer to one rule.
+            "SELECT id FROM categories WHERE lower(name) = lower(?1) OR lower(rule_key) = lower(?1)",
             [name],
             |row| row.get::<_, i64>(0),
         )

@@ -59,8 +59,11 @@ export function Accounts({ onOpen, onBookings, onRecurring, onOpenDocument, onRe
   const [creating, setCreating] = useState(false);
   const [removing, setRemoving] = useState(false);
   const [failure, setFailure] = useState<string | null>(null);
-  /** The months and the statements fail apart from the list (#132), and load again with it. */
-  const [partFailure, setPartFailure] = useState<string | null>(null);
+  /** The months and the statements fail apart from the list (#132), each cleared by its own answer (#151), and load again
+   *  with it. */
+  const [monthsFailure, setMonthsFailure] = useState<string | null>(null);
+  const [statementsFailure, setStatementsFailure] = useState<string | null>(null);
+  const partFailure = monthsFailure ?? statementsFailure;
   const [version, setVersion] = useState(0);
   const [rowsBox, rowsWidth] = useHeight();
   const [tableBox, , tableHeight] = useHeight();
@@ -95,8 +98,8 @@ export function Accounts({ onOpen, onBookings, onRecurring, onOpenDocument, onRe
       if (!current) return;
       if (result.status === "ok") {
         setMonths(result.data);
-        setPartFailure(null);
-      } else setPartFailure(result.error.message);
+        setMonthsFailure(null);
+      } else setMonthsFailure(result.error.message);
     });
     return () => {
       current = false;
@@ -107,8 +110,10 @@ export function Accounts({ onOpen, onBookings, onRecurring, onOpenDocument, onRe
     let current = true;
     void commands.accountStatements(chosen).then((result) => {
       if (!current) return;
-      if (result.status === "ok") setStatements(result.data);
-      else setPartFailure(result.error.message);
+      if (result.status === "ok") {
+        setStatements(result.data);
+        setStatementsFailure(null);
+      } else setStatementsFailure(result.error.message);
     });
     return () => {
       current = false;
