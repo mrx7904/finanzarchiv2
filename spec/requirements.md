@@ -180,7 +180,7 @@ Issue: #23
 
 An invoice, receipt or payslip is linked to the booking that paid it by rules with a stable id (amount, number in the purpose, name, days), each link a decision with "Warum?" and "Rückgängig". A link no rule is sure of is a question in "Prüfen".
 
-Issue: #24, #167, #168
+Issue: #24, #167, #168, #170
 
 ### FA-30 Parties and their categories
 
