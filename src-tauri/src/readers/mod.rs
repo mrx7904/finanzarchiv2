@@ -5,6 +5,7 @@
 pub mod e_invoice;
 pub mod image;
 pub mod invoice;
+pub mod mend;
 pub mod model;
 pub mod name;
 pub mod paper;
@@ -19,7 +20,7 @@ use rusqlite::{Connection, params};
 use crate::money::Cents;
 
 /// Raised when a reader reads differently, so older documents are read again at the next start.
-pub const READERS_VERSION: i64 = 13;
+pub const READERS_VERSION: i64 = 14;
 
 /// A line of a page with its place, as the stage `text` stored it.
 #[derive(Debug, Clone, PartialEq)]
@@ -136,7 +137,14 @@ pub fn lines_of(conn: &Connection, document: i64) -> rusqlite::Result<Vec<Line>>
             top: row.get(5)?,
         })
     })?;
-    lines.collect()
+    let mut lines: Vec<Line> = lines.collect::<rusqlite::Result<_>>()?;
+    // A text layer split inside its words is read mended (#155).
+    if mend::is_split(lines.iter().map(|line| line.text.as_str())) {
+        for line in &mut lines {
+            line.text = mend::mend(&line.text);
+        }
+    }
+    Ok(lines)
 }
 
 /// Replaces what the given readers read of a document, in any of their versions (`code:1` goes when
@@ -518,9 +526,13 @@ pub fn read_outdated(conn: &Connection, now: Timestamp) -> rusqlite::Result<usiz
                 .signals
                 .iter()
                 .any(|signal| crate::kinds::TERMS.contains(signal));
+            // A document of no clear kind may turn out an invoice once its text is mended (#155).
+            let unclear_to_invoice =
+                matches!(kind, Kind::Other | Kind::Unknown) && found.kind == Kind::Invoice;
             if found.kind != kind
                 && (kind != Kind::Invoice || terms)
                 && (found.kind.paper()
+                    || unclear_to_invoice
                     || matches!(found.kind, Kind::Payslip | Kind::Receipt | Kind::Other))
             {
                 crate::documents::set_kind(&tx, *id, found.kind, &found.signals)?;
@@ -781,6 +793,22 @@ mod tests {
             })
             .unwrap();
         assert_eq!(kind, "receipt");
+    }
+
+    #[test]
+    fn a_document_of_no_kind_read_again_may_turn_out_an_invoice() {
+        let dir = tempfile::tempdir().unwrap();
+        let ready = ready(dir.path());
+        let id = invoice(&ready, &dir.path().join("Archiv"));
+        let conn = ready.connection();
+        documents::set_kind(conn, id, crate::kinds::Kind::Other, &[]).unwrap();
+        read_outdated(conn, testing::t0()).unwrap();
+        let kind: String = conn
+            .query_row("SELECT kind FROM documents WHERE id = ?1", [id], |row| {
+                row.get(0)
+            })
+            .unwrap();
+        assert_eq!(kind, "invoice");
     }
 
     #[test]

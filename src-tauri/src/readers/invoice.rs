@@ -24,6 +24,7 @@ const DATE: &[&str] = &[
     "belegdatum",
     "invoice date",
     "date of issue",
+    "date paid",
     "datum",
     "buchungsdatum",
 ];
@@ -43,9 +44,21 @@ const NET: &[&str] = &[
     "exkl. mwst",
     "exkl. ust",
     "exkl. steuer",
+    "total excluding tax",
 ];
-/// "IVA" is the tax of a Spanish invoice that prints German beside it (#153).
-const VAT: &[&str] = &["umsatzsteuer", "mehrwertsteuer", "mwst", "ust", "iva"];
+/// "IVA" is the tax of a Spanish invoice that prints German beside it (#153), "Tax" and "VAT" of an
+/// English one (#155).
+const VAT: &[&str] = &[
+    "umsatzsteuer",
+    "mehrwertsteuer",
+    "mwst",
+    "ust",
+    "iva",
+    "tax",
+    "vat",
+    // "VAT" set twice over itself by one PDF, as its text layer gives it (#155).
+    "vavat at",
+];
 const GROSS: &[&str] = &[
     "rechnungsbetrag",
     "zahlbetrag",
@@ -76,6 +89,9 @@ const TAX_WORDS: &[&str] = &[
     "steuer",
     "steuern",
     "iva",
+    "tax",
+    "vat",
+    "vavat at",
 ];
 
 /// How a tax word stands on its line (#153): bare ("Umsatzsteuer 3,80 €"), or naming the value it
@@ -113,7 +129,7 @@ fn taxes_on(lower: &str, words: &[&str]) -> Vec<Tax> {
                         "inkl" | "inklusive" | "einschließlich" | "incl" | "including" => {
                             Tax::Included
                         }
-                        "exkl" | "exklusive" | "excl" | "ohne" => Tax::Excluded,
+                        "exkl" | "exklusive" | "excl" | "excluding" | "ohne" => Tax::Excluded,
                         _ => Tax::Bare,
                     }
                 })
@@ -153,6 +169,33 @@ fn bare_amount(text: &str) -> Option<(String, Cents)> {
         .trim()
         .is_empty()
         .then(|| (printed.clone(), *cents))
+}
+
+/// The amount below a head of columns (#155): "Nettowarenwert  Frachtkosten  Ust. 19,00 %
+/// Rechnungsbetrag" over "67,00  0,00  12,73  79,73" gives each head the amount of its column, when
+/// the row below has one amount for each head.
+fn column_amount(
+    lines: &[Line],
+    at: usize,
+    column: impl Fn(&str) -> bool,
+) -> Option<(String, Cents, &Line)> {
+    let heads: Vec<String> = lines[at]
+        .text
+        .split("  ")
+        .map(|head| head.trim().to_lowercase())
+        .filter(|head| !head.is_empty())
+        .collect();
+    if heads.len() < 2 {
+        return None;
+    }
+    let row = below(lines, at).next()?;
+    let found = amounts(&row.text);
+    if found.len() != heads.len() {
+        return None;
+    }
+    let index = heads.iter().position(|head| column(head))?;
+    let (printed, cents) = found.into_iter().nth(index)?;
+    Some((printed, cents, row))
 }
 
 /// The next two lines of the same page that are not empty.
@@ -199,9 +242,12 @@ fn amounts_on(lines: &[Line], labels: &[&str], field: &'static str) -> Vec<Value
                 .filter_map(|(at, line)| {
                     let (printed, cents, line) = match last_amount(&line.text) {
                         Some((printed, cents)) => (printed, cents, line),
-                        None => below(lines, at).find_map(|next| {
-                            bare_amount(&next.text).map(|(printed, cents)| (printed, cents, next))
-                        })?,
+                        None => below(lines, at)
+                            .find_map(|next| {
+                                bare_amount(&next.text)
+                                    .map(|(printed, cents)| (printed, cents, next))
+                            })
+                            .or_else(|| column_amount(lines, at, |head| has_label(head, label)))?,
                     };
                     (field != "gross" || cents != Cents::ZERO)
                         .then(|| Value::on(field, printed, Normalized::Cents(cents), line))
@@ -370,9 +416,10 @@ fn invoice_number(lines: &[Line]) -> Option<Value> {
 /// amount; another line takes it by its last amount, as "7,60 € MwSt." prints it.
 fn vat(lines: &[Line]) -> Vec<Value> {
     let found = VAT.iter().find_map(|label| {
-        lines.iter().find_map(|line| {
+        lines.iter().enumerate().find_map(|(at, line)| {
             let lower = line.text.to_lowercase();
-            if !has_label(&lower, label) {
+            // A tax word ends where its word ends: "Tax" is no part of "Taxi" (#155).
+            if taxes_on(&lower, &[label]).is_empty() {
                 return None;
             }
             let other = GROSS
@@ -388,19 +435,27 @@ fn vat(lines: &[Line]) -> Vec<Value> {
             }
             tax_after(&line.text, label)
                 .or_else(|| (!other).then(|| last_amount(&line.text)).flatten())
-                .map(|amount| (line, amount))
+                .map(|amount| (line, line, amount))
+                .or_else(|| {
+                    // A head of columns: the tax's column is the one that names its rate (#155).
+                    let named = |head: &str| {
+                        taxes_on(head, &[label]).contains(&Tax::Bare) && percent(head).is_some()
+                    };
+                    column_amount(lines, at, named)
+                        .map(|(printed, cents, row)| (line, row, (printed, cents)))
+                })
         })
     });
-    let Some((line, (printed, cents))) = found else {
+    let Some((head, line, (printed, cents))) = found else {
         return Vec::new();
     };
     let mut values = Vec::new();
-    if let Some((printed, rate)) = percent(&line.text) {
+    if let Some((printed, rate)) = percent(&head.text) {
         values.push(Value::on(
             "vat_rate",
             printed,
             Normalized::Percent(rate),
-            line,
+            head,
         ));
     }
     values.push(Value::on("vat", printed, Normalized::Cents(cents), line));
@@ -428,8 +483,12 @@ fn tax_after(text: &str, label: &str) -> Option<(String, Cents)> {
     let base = amounts(part)
         .into_iter()
         .filter(|(printed, _)| {
-            part.find(printed.as_str())
-                .is_none_or(|found| !part[..found].trim_end().to_lowercase().ends_with("von"))
+            // The base the tax is reckoned of: "von 20,00 €", "on €11.00" (#155).
+            part.find(printed.as_str()).is_none_or(|found| {
+                let before = part[..found].trim_end().to_lowercase();
+                let word = before.rsplit([' ', '(']).next().unwrap_or("");
+                !["von", "on", "of"].contains(&word)
+            })
         })
         .collect::<Vec<_>>();
     base.into_iter().next_back()
@@ -516,6 +575,19 @@ fn named_after<'a>(lines: &'a [Line], labels: &[&str]) -> Option<(&'a str, &'a L
     })
 }
 
+/// The seller of an English invoice that sets its name beside the customer's column: "Beispiel PBC
+/// Bill to" (#155).
+fn billed_by(lines: &[Line]) -> Option<(&str, &Line)> {
+    lines.iter().find_map(|line| {
+        let text = line.text.trim();
+        let name = text
+            .get(..text.len().checked_sub(" bill to".len())?)
+            .filter(|_| text.to_lowercase().ends_with(" bill to"))?
+            .trim();
+        super::could_be_a_name(name).then_some((name, line))
+    })
+}
+
 /// The seller of "Verkauft von", else who declares the tax, else the first line of the first page
 /// that is no label, no date and no amount: on a letter the name of the sender stands at the top.
 /// The model reads it where this guess is wrong.
@@ -525,7 +597,8 @@ fn sender(lines: &[Line], own: &[String]) -> Option<Value> {
     let head = match &from {
         Some((name, line)) => Some((name.as_str(), *line)),
         None if super::mail_head(lines) > 0 => None,
-        None => super::head_line(lines, &["rechnung"], own).map(|line| (line.text.trim(), line)),
+        None => super::head_line(lines, &["rechnung", "invoice", "receipt"], own)
+            .map(|line| (line.text.trim(), line)),
     };
     // A firm at the top is the sender; else the firm the money goes to, before a line that only
     // could be a name (#118).
@@ -533,6 +606,7 @@ fn sender(lines: &[Line], own: &[String]) -> Option<Value> {
         head.filter(|(name, _)| super::name::has_legal_form(&super::name::clean(name)));
     named_after(lines, SELLER)
         .or_else(|| named_after(lines, INVOICER))
+        .or_else(|| billed_by(lines))
         .or(firm_at_head)
         .or_else(|| named_after(lines, PAYEE).filter(|(name, _)| super::name::has_legal_form(name)))
         .or(head)
@@ -1320,6 +1394,75 @@ mod tests {
             None,
             "an address alone names nobody, the head is never the sender"
         );
+    }
+
+    #[test]
+    fn an_english_invoice_mended_from_its_split_text_is_read() {
+        // Invented, in the shape of #155, as `mend` gives its lines.
+        let lines: Vec<String> = [
+            "I nvoice",
+            "I nvoice  n u mber  ABCD12 -0001",
+            "Beisp iel PBC Bill  to",
+            "Date  of  iss u e  M a rch  9 2027",
+            "€13 .09  d ue  Ma rch  9 2027",
+            "S u btota l  €1 1 .00",
+            "Tota l  excl udi ng  ta x  €1 1 .00",
+            "Ta x  (1 9%  o n  €1 1 .00)  €2 .09",
+            "Tota l  €13 .09",
+            "Amou nt  d ue  €13 .09",
+        ]
+        .iter()
+        .map(|text| crate::readers::mend::mend(text))
+        .collect();
+        let texts: Vec<&str> = lines.iter().map(String::as_str).collect();
+        let values = InvoiceCode.read(&input(&texts));
+        assert_eq!(cents(&values, "gross"), Some(1_309));
+        assert_eq!(cents(&values, "net"), Some(1_100));
+        assert_eq!(cents(&values, "vat"), Some(209), "never the base after on");
+        assert_eq!(value(&values, "vat_rate"), Some(&Normalized::Percent(19)));
+        assert_eq!(
+            value(&values, "sender"),
+            Some(&Normalized::Text("Beispiel PBC".into()))
+        );
+        assert_eq!(
+            value(&values, "invoice_date"),
+            Some(&Normalized::Date(date(2027, 3, 9)))
+        );
+        assert_eq!(
+            crate::kinds::classify(texts.iter().copied()).kind,
+            Kind::Invoice
+        );
+    }
+
+    #[test]
+    fn a_vat_set_twice_over_itself_is_the_tax() {
+        // Invented, in the shape of #155: "VAT" with its letters set twice.
+        let line =
+            crate::readers::mend::mend("VAVAT AT  -  Ge rm a ny  (1 9%  o n  €7 .00)  €1 .33");
+        let values = InvoiceCode.read(&input(&[
+            "Beispiel PBC",
+            "Total excluding tax €7.00",
+            &line,
+            "Total €8.33",
+        ]));
+        assert_eq!(cents(&values, "vat"), Some(133));
+        assert_eq!(cents(&values, "net"), Some(700));
+        assert_eq!(cents(&values, "gross"), Some(833));
+    }
+
+    #[test]
+    fn a_head_of_columns_gives_each_amount_below_it() {
+        // Invented, in the shape of #155: the totals as a row under their heads.
+        let values = InvoiceCode.read(&input(&[
+            "Beispiel Geräte GmbH",
+            "Rechnungs-Nr.:  1234567",
+            "Nettowarenwert  Frachtkosten  Ust. Pflichtig  Ust. 19,00 %  Rechnungsbetrag",
+            "67,00   0,00   67,00   12,73   79,73",
+        ]));
+        assert_eq!(cents(&values, "gross"), Some(7_973));
+        assert_eq!(cents(&values, "net"), Some(6_700));
+        assert_eq!(cents(&values, "vat"), Some(1_273));
+        assert_eq!(value(&values, "vat_rate"), Some(&Normalized::Percent(19)));
     }
 }
 

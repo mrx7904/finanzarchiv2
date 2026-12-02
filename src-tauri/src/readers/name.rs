@@ -19,6 +19,8 @@ static CUT: LazyLock<Regex> = LazyLock::new(|| {
         r"\s(?:t|tel|telefon|fon|fax|phone|mobil)\.?:?\s*[+(]?\d",
         r"|\+\s?\d{2}",
         r"|[\w.+-]+@[\w-]+\.\w",
+        // A handle beside a name: "Beispiel PBC @beispiel", "(@beispiel)" (#155).
+        r"|\s\(?@\w",
         r"|\bwww\.",
         r"|\bhttps?:",
         r"|\s[·|•]\s",
@@ -369,6 +371,8 @@ mod tests {
             "Beispiel Verein"
         );
         assert_eq!(clean("Beispiel Zahlungen <"), "Beispiel Zahlungen");
+        assert_eq!(clean("Beispiel PBC @beispiel"), "Beispiel PBC");
+        assert_eq!(clean("Beispiel PBC (@beispiel)"), "Beispiel PBC");
         assert_eq!(
             clean("service@example.com <service@example.com>"),
             "service@example.com <service@example.com>",
