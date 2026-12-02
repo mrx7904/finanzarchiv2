@@ -98,9 +98,9 @@ pub fn enqueue(
         .into_iter()
         .filter(|path| !documents::is_hidden(path))
         .collect();
-    let tx = conn.unchecked_transaction()?;
-    {
-        let mut insert = tx.prepare(
+    // A savepoint, so a watched folder can write the jobs with its marks in one change (#143).
+    documents::in_savepoint(conn, || {
+        let mut insert = conn.prepare(
             "INSERT INTO intake_jobs (source, path, name, stage, created_at, updated_at) VALUES (?1, ?2, ?3, 'queued', ?4, ?4)",
         )?;
         for file in &files {
@@ -111,8 +111,8 @@ pub fn enqueue(
                 now.to_string()
             ])?;
         }
-    }
-    tx.commit()?;
+        Ok(())
+    })?;
     Ok(u32::try_from(files.len()).unwrap_or(u32::MAX))
 }
 

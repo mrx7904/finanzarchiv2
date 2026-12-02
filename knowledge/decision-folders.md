@@ -53,3 +53,11 @@ On the owner's downloads folder, read only, counts only (2026-11-26, `measure --
 | 95 | 1 (by code) | 20 | 68 | 6 | 72 s |
 
 The 20 left out by the model were not looked at one by one. Whether an invoice is among them shows once the owner switches the downloads on and runs "Vorhandene prüfen".
+
+## A watched folder queues what it marks (#143, 2026-12-02)
+
+Found in the bug hunt of the night:
+- The portions of a first reading committed their marks of seen files, while the jobs came only after the last portion and an error of them was dropped: a file marked as seen but never queued was never handed in again. Each portion now writes its jobs in the same transaction as its marks (`jobs::enqueue` runs in a savepoint), and the intake is woken afterwards.
+- Moving the inbox onto a folder already watched failed with an internal error on that folder's seen files. The folder becomes the inbox with what it saw.
+- Switching the downloads on over a folder the owner watches, or the inbox, changed it to a downloads folder, and switching them off deleted it. Now the downloads are refused there with a reason, and only a folder that is the downloads alone is removed.
+- A link to a folder above was walked again and again. Linked folders are not walked, in watched folders and in an import.

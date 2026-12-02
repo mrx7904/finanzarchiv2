@@ -253,7 +253,7 @@ Order of work: #85 after #76 on the Mac, so the payslips are read at all, and be
 | [#140](140-the-local-day.md) | Today is the local day everywhere | FA-05, FA-47 | #01 | open |
 | [#141](141-small-fixes-of-the-night.md) | Small fixes of the bug hunt | FA-47, FA-74 | — | open |
 | [#142](142-mail-survives-a-broken-round.md) | Mail survives a broken round | FA-34, FA-35 | #29, #31 | done |
-| [#143](143-folders-queue-what-they-mark.md) | Watched folders queue what they mark | FA-32, FA-33, FA-78 | #78 | open |
+| [#143](143-folders-queue-what-they-mark.md) | Watched folders queue what they mark | FA-32, FA-33, FA-78 | #78 | done |
 | [#144](144-a-statement-that-does-not-add-up.md) | A statement that does not add up is asked in Prüfen | FA-21, FA-22, FA-25 | #20, #99 | done |
 | [#145](145-the-owners-kind-stays.md) | The kind the owner chose stays | FA-14, FA-20, FA-21 | #99 | done |
 | [#146](146-intake-keeps-going.md) | The intake keeps going and counts right | FA-09, FA-70 | #09, #70 | open |

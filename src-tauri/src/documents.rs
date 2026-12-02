@@ -305,8 +305,12 @@ fn collect(path: &Path, files: &mut Vec<PathBuf>) {
         let Ok(entries) = fs::read_dir(path) else {
             return;
         };
+        // A linked folder inside is not walked (#143), a link to a folder above would never end.
         let mut children: Vec<PathBuf> = entries
             .filter_map(Result::ok)
+            .filter(|entry| {
+                !(entry.file_type().is_ok_and(|kind| kind.is_symlink()) && entry.path().is_dir())
+            })
             .map(|entry| entry.path())
             .collect();
         children.sort();
