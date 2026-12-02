@@ -4,7 +4,7 @@ import type { ReviewAt } from "../review/Review";
 import { queuedLine } from "../intake/describe";
 import { useIntakeChanged } from "../intake/useIntakeChanged";
 import { BarActions, Button, Capsule, EdgeHill, columnStyle, Consequences, euros, readFlag, useColumn, writeLayout, Dialog, EmptyState, Failure, Icon, List, ListRow, LoadingRows, Menu, SelectField, TextField, ValueRow, atLeast, cn, readChoice, useViewStep, useWindow, type Step, type ValueSource } from "../ui";
-import { DOCUMENT_COLUMNS, ORDERS, ORDER_LABELS, RANGE, type DocumentColumn, type Order, countsLine, dayOf, documentColumns, filterRows, formatDay, hasState, inPeriod, kindLabel, kindsOf, marked, periodOptions, rowDetail, rowMark, sortRows } from "./describe";
+import { DOCUMENT_COLUMNS, KINDS, ORDERS, ORDER_LABELS, RANGE, type DocumentColumn, type Order, countsLine, dayOf, documentColumns, filterRows, formatDay, hasState, inPeriod, kindLabel, kindsOf, marked, periodOptions, rowDetail, rowMark, sortRows } from "./describe";
 import { MonthStrip, SenderBlock, TextBlock } from "./Beside";
 import { Filing } from "./Filing";
 import { isKey } from "../keys";
@@ -97,6 +97,7 @@ export function Documents({ focus = null, onChoose, onJump, onOpenBooking, onOrd
   const shownRef = useRef<DocumentRow[]>([]);
   const [busy, setBusy] = useState(false);
   const [large, setLarge] = useState(false);
+
   // What the owner fits (#53): the width of the list, and whether the values show.
   const [listWidth, listDivider] = useColumn({ key: "documents.list", initial: 360, least: 280, most: 560, label: "Breite der Liste" });
   const [valuesShown, setValuesShown] = useState(() => readFlag("documents.values", true));
@@ -238,10 +239,15 @@ export function Documents({ focus = null, onChoose, onJump, onOpenBooking, onOrd
   const shown = sortRows(filterRows(found, "", kind === "unknown" ? "" : kind, state === "hide" ? "" : state).filter((row) => kind !== "unknown" || !["invoice", "receipt", "statement", "payslip", "other"].includes(row.kind)), order);
   shownRef.current = shown;
   const selected = rows?.find((row) => row.id === chosen) ?? null;
+  // A document that cannot be read large ends "Groß lesen" (#138): it stayed set and opened by itself on the next PDF.
+  const largeFits = selected !== null && selected.fileType !== "mail" && selected.fileType !== "csv";
+  useEffect(() => {
+    if (large && !largeFits) setLarge(false);
+  }, [large, largeFits]);
   return (
     <>
       {barActions}
-      {large && selected && selected.fileType !== "mail" && selected.fileType !== "csv" && <ReadLarge document={selected.id} name={selected.name} pages={selected.pages ?? 1} onClose={() => setLarge(false)} />}
+      {large && selected && largeFits && <ReadLarge document={selected.id} name={selected.name} pages={selected.pages ?? 1} onClose={() => setLarge(false)} />}
       <div
         data-steps
         style={{ ...columnStyle("--list", listWidth), ...(wide ? LAYOUT[step] : {}) } as CSSProperties}
@@ -351,7 +357,7 @@ export function Documents({ focus = null, onChoose, onJump, onOpenBooking, onOrd
           ) : selected && (
             <>
               <Values
-                key={`${selected.id}-${selected.state}`}
+                key={`${selected.id}-${selected.state}-${selected.kind}`}
                 row={selected}
                 step={step}
                 onMark={(value) => setMark({ document: selected.id, ...value })}
@@ -658,8 +664,6 @@ type ValuesProps = {
   onQuestion?: (at: ReviewAt) => void;
 };
 
-const KINDS = ["invoice", "receipt", "payslip", "statement", "other"];
-
 function Values({ row, step, onMark, onPlaces, onChanged, onDeleted, onJump, onOpenBooking, onQuestion }: ValuesProps) {
   const [detail, setDetail] = useState<DocumentDetail | null>(null);
   const [renaming, setRenaming] = useState(false);
@@ -674,13 +678,15 @@ function Values({ row, step, onMark, onPlaces, onChanged, onDeleted, onJump, onO
   const [fields, setFields] = useState<FieldChoice[]>([]);
   const [kinding, setKinding] = useState(false);
   const [kindError, setKindError] = useState<string | null>(null);
+  /** Counts the changes of the owner here, so the fields and the reasons load again after each (#138). */
+  const [revision, setRevision] = useState(0);
   useEffect(() => {
     setEditing(null);
     void commands.documentFields(row.id).then((result) => {
       if (result.status === "ok") setFields(result.data);
       else setFailure(result.error.message);
     });
-  }, [row.id]);
+  }, [row.id, revision]);
   const edit = (field: string, name: string, amount: boolean, value: string) => {
     setEditing({ field, name, amount });
     setDraft(value);
@@ -695,6 +701,7 @@ function Values({ row, step, onMark, onPlaces, onChanged, onDeleted, onJump, onO
     }
     setDetail(result.data);
     setEditing(null);
+    setRevision((before) => before + 1);
     onChanged();
   };
   const undoValue = async (field: string) => {
@@ -704,6 +711,7 @@ function Values({ row, step, onMark, onPlaces, onChanged, onDeleted, onJump, onO
       return;
     }
     setDetail(result.data);
+    setRevision((before) => before + 1);
     onChanged();
   };
   const changeKind = async (kind: string) => {
@@ -713,6 +721,7 @@ function Values({ row, step, onMark, onPlaces, onChanged, onDeleted, onJump, onO
       return;
     }
     setKinding(false);
+    setRevision((before) => before + 1);
     onChanged();
   };
   /** "Zur Frage": the first question of the document, found among the questions of its reason. */
@@ -747,7 +756,7 @@ function Values({ row, step, onMark, onPlaces, onChanged, onDeleted, onJump, onO
     return () => {
       current = false;
     };
-  }, [row.id]);
+  }, [row.id, revision]);
   const reveal = async () => {
     const result = await commands.revealDocument(row.id);
     setFailure(result.status === "error" ? result.error.message : null);
@@ -872,7 +881,7 @@ function Values({ row, step, onMark, onPlaces, onChanged, onDeleted, onJump, onO
 
       {!atLeast(step, "M") && <Together of={{ document: row.id }} onChanged={onChanged} />}
 
-      <Filing document={row.id} onChanged={onChanged} onQuestion={onQuestion ? () => void toQuestion() : undefined} />
+      <Filing document={row.id} revision={revision} onChanged={onChanged} onQuestion={onQuestion ? () => void toQuestion() : undefined} />
       <Dialog
         open={kinding}
         onClose={() => setKinding(false)}

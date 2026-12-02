@@ -350,3 +350,7 @@ Found in the bug hunt of the night: a month counted as covered when only the day
 ## Start reckons to the salary from what is known (#133, 2026-12-02)
 
 Found in the bug hunt of the night: "Geht raus bis zum Gehalt" and "Tiefster Stand bis dahin" were summed in the window from the days of the line, which reached only as far as its width, so both stopped days before the salary; and the expected payments began tomorrow while the balance was the one of the last statement, so a payment due since then was lost. The core now reckons both up to the day before the next salary, from the day after the last known day (`recurring::known_until`), and gives none without a balance (`days::UntilSalary`). The line of days and "Kontostand heute" reload on an intake event.
+
+## Dokumente follows a change of kind and reads large on its own (#138, 2026-12-02)
+
+Found in the bug hunt of the night: after "Art ändern …", a correction or its undo, the values, "Wert hinzufügen" and the reasons of filing stayed those from before; they load again after each change of the owner. The single "Art ändern …" offered 5 of the 9 kinds; it offers every kind of `describe.ts`. "Groß lesen" was a layer without focus, so the arrows also moved the selection in the list behind it and Entf and Enter reached the hidden row; it is a modal dialog of the system now, which takes and keeps the focus. A mail or a CSV ends "Groß lesen", which stayed set and opened by itself on the next PDF.
