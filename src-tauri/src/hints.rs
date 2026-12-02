@@ -103,9 +103,9 @@ fn month_name(day: Date) -> &'static str {
     MONTHS[usize::from(day.month().unsigned_abs()) - 1]
 }
 
-/// The category of each party, by name.
+/// The category of each party, by the name the rules know it by (#147).
 fn party_categories(conn: &Connection) -> rusqlite::Result<BTreeMap<i64, String>> {
-    conn.prepare("SELECT p.id, c.name FROM parties p JOIN categories c ON c.id = p.category_id")?
+    conn.prepare("SELECT p.id, coalesce(c.rule_key, c.name) FROM parties p JOIN categories c ON c.id = p.category_id")?
         .query_map([], |row| Ok((row.get(0)?, row.get(1)?)))?
         .collect()
 }

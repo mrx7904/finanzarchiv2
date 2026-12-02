@@ -13,11 +13,11 @@ Found in the bug hunt of the night to 2026-12-02, which the owner asked for ("Ge
 
 ## Done when
 
-- [ ] Rules find their category by a stable key; a rule whose category went gives no verdict.
-- [ ] Only a parsed answer is kept, errors wait.
-- [ ] Rule words end at a word's end where they are also names.
-- [ ] Tests.
+- [x] Rules find their category by a stable key; a rule whose category went gives no verdict.
+- [x] Only a parsed answer is kept, errors wait.
+- [x] Rule words end at a word's end where they are also names.
+- [x] Tests.
 
 ## Evidence
 
-Open.
+Built, 2026-12-02. `categorize::tests::a_renamed_category_keeps_its_rules_and_a_removed_one_gives_no_verdict`, `an_error_of_the_model_is_no_answer` and `a_word_of_the_rules_that_is_also_a_name_counts_only_whole`. Migration 34 is applied by every test archive. Counts of the check in the commit.

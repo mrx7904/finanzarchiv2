@@ -87,3 +87,10 @@ A copy of the owner's archive, counts only, the model unloaded afterwards:
 | Parties with a category by the model | 248 |
 | Parties without one | 64: 45 only moves between own accounts, 6 payment services, 13 others |
 | Counted bookings without a category | 398 of 1,730 (875 before #43) |
+
+## Rules keep their categories, an error of the model is no answer (#147, 2026-12-02)
+
+Found in the bug hunt of the night:
+- The rules found their category by its name. After the owner renamed "Lebensmittel", a rule said "keine" at the next start, `rules_over_model` stripped every party it had given that category, and as they were marked asked the model never looked at them again. Now every category carries the key the rules know it by (`categories.rule_key`, migration 34: the name it had then), renaming leaves the key, and a rule whose category the owner removed gives no verdict, so the model is asked. A category the owner adds has no key and no rule gives it. The model is offered the categories by the same names.
+- An error of the model (Ollama answering 500 or 503, a reply that is no JSON) was kept as the answer "keine" for good. Now only an answer counts: a server error is `ModelError::Busy`, which waits, and any error ends the pass, so the party is asked at the next one.
+- Words of the rules that are also names of persons ("aldi", "wolt", "shell", "zara", "cafe" and some more in `ALSO_NAMES`) count only as a whole word, and a payment service only at the start of a word.
