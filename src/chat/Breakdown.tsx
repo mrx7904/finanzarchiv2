@@ -6,6 +6,7 @@ import { useEffect, useState } from "react";
 import { type Breakdown, type BookingRow, type ChatMessageRow, type DocumentDetail_Serialize, commands } from "../bindings";
 import type { BookingJump } from "../navigation";
 import { PageImage } from "../documents/PageImage";
+import { PageOrMail } from "../documents/MailText";
 import { useExport } from "../export/useExport";
 import { Button, Failure, Icon, Segmented, StackedBars, cn } from "../ui";
 
@@ -232,9 +233,11 @@ export function SourcesWindow({ message, onOpenDocument, onOpenBooking }: { mess
 /** The page of a source document at the width it is shown, with the amount the answer took from it marked where the
  *  archive stored its place (#90, FA-15): the value whose amount the answer names, else the gross. */
 function SourcePage({ document, label, amounts }: { document: number; label: string; amounts: string[] }) {
-  const [detail, setDetail] = useState<DocumentDetail_Serialize | null>(null);
+  // undefined while it loads: a mail is known only by its detail, and its page is never asked for (#158).
+  const [detail, setDetail] = useState<DocumentDetail_Serialize | null | undefined>(undefined);
   useEffect(() => {
     let current = true;
+    setDetail(undefined);
     // failure: the first page stands without a mark, the card still leads to the document.
     void commands.documentDetail(document).then((result) => current && setDetail(result.status === "ok" ? result.data : null));
     return () => {
@@ -248,14 +251,16 @@ function SourcePage({ document, label, amounts }: { document: number; label: str
   const mark = value?.mark;
   return (
     <span className="relative block h-28 w-20 shrink-0 overflow-hidden rounded-[3px] bg-hover">
-      <PageImage
-        document={document}
-        page={page}
-        fit
-        label={`Seite ${page} von ${label}`}
-        className="h-full"
-        overlay={mark ? <span aria-hidden data-mark className="absolute rounded-[2px] bg-accent/20 shadow-[0_0_0_2px_var(--accent)]" style={{ left: `${(mark[0] ?? 0) * 100}%`, top: `${(mark[1] ?? 0) * 100}%`, width: `${(mark[2] ?? 0) * 100}%`, height: `${(mark[3] ?? 0) * 100}%` }} /> : undefined}
-      />
+      <PageOrMail document={document} fileType={detail === undefined ? undefined : (detail?.fileType ?? null)} large={false} className="h-full w-full">
+        <PageImage
+          document={document}
+          page={page}
+          fit
+          label={`Seite ${page} von ${label}`}
+          className="h-full"
+          overlay={mark ? <span aria-hidden data-mark className="absolute rounded-[2px] bg-accent/20 shadow-[0_0_0_2px_var(--accent)]" style={{ left: `${(mark[0] ?? 0) * 100}%`, top: `${(mark[1] ?? 0) * 100}%`, width: `${(mark[2] ?? 0) * 100}%`, height: `${(mark[3] ?? 0) * 100}%` }} /> : undefined}
+        />
+      </PageOrMail>
     </span>
   );
 }

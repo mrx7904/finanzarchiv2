@@ -507,6 +507,7 @@ pub fn delete_rows(conn: &Connection, root: &Path, id: i64) -> rusqlite::Result<
             "field_values",
             "field_checks",
             "page_lines",
+            "page_lines_mended",
             "pages",
             "decisions",
             "e_invoices",
@@ -713,7 +714,7 @@ pub fn save_pages(
         "UPDATE documents SET text_state = ?2 WHERE id = ?1",
         rusqlite::params![id, state],
     )?;
-    Ok(())
+    crate::search::mend_lines(conn, id)
 }
 
 /// The lines of every page of a document, top to bottom, page after page.
