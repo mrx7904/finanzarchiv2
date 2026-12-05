@@ -49,13 +49,22 @@ The models are an estimate of 2026-12-05 from the kind of the work, not a measur
 
 ## Done when
 
-- [ ] `knowledge/decision-clean-code.md` exists with the rules of 1, the exceptions of 2, the thresholds of 3 with the measurement they come from, the kinds of comments of 4 with every question answered, and the way of 5.
-- [ ] The count command runs on each of the eleven sections of #174 to #184 and its numbers stand as a table in the decision. Run twice on the same tree it prints the same counts.
-- [ ] A test of the count command with invented files: a function over the threshold is reported with its file and line, a function under it is not, a comment line is counted and a `//` inside a string is not.
-- [ ] The step of the linters is settled: the lints named with their source and date, or the finding that they do not exist.
-- [ ] `knowledge/conventions.md` names Clean Code as the template does, names the checklist of the decision as mandatory, and with `CLAUDE.md` points to the decision. The check of the links passes.
-- [ ] No file of `src/` or `src-tauri/src/` is changed by this issue.
-- [ ] The check passes: `node scripts/check.mjs`, with its counts in the commit message.
+- [x] `knowledge/decision-clean-code.md` exists with the rules of 1, the exceptions of 2, the thresholds of 3 with the measurement they come from, the kinds of comments of 4 with every question answered, and the way of 5.
+- [x] The count command runs on each of the eleven sections of #174 to #184 and its numbers stand as a table in the decision. Run twice on the same tree it prints the same counts.
+- [x] A test of the count command with invented files: a function over the threshold is reported with its file and line, a function under it is not, a comment line is counted and a `//` inside a string is not.
+- [x] The step of the linters is settled: the lints named with their source and date, or the finding that they do not exist.
+- [x] `knowledge/conventions.md` names Clean Code as the template does, names the checklist of the decision as mandatory, and with `CLAUDE.md` points to the decision. The check of the links passes.
+- [x] No file of `src/` or `src-tauri/src/` is changed by this issue.
+- [x] The check passes: `node scripts/check.mjs`, with its counts in the commit message.
+
+## What was done (2026-12-05)
+
+- **The decision** is `knowledge/decision-clean-code.md`: 21 rules with a broken and a kept example each, what of the book does not hold, the thresholds, the kinds of comments, the way of a decision that lives in a comment, the baseline, the linters and the checklist.
+- **The count command** is `scripts/count-code.mjs` with `scripts/code-kinds.mjs` (comment, string or code) and `scripts/code-functions.mjs` (the functions), its test `scripts/count-code.test.mjs`. It was first one file of 749 lines, over the threshold it sets, and was split.
+- **Decided on the owner's behalf**, each marked so in the decision: the four thresholds for code and for tests, the five questions on comments (a doc comment that repeats its name goes, on a command too, the number of an issue goes, the notes a tool needs stay with their reason where the tool reads it, the same kinds hold in tests, CSS and configuration, with the head of a group of tokens kept), and that the markup of a component counts into its length.
+- **How it was read.** Eleven subagents read one section each and one read the pages of the linters. Every example in the decision was opened by the session itself before it was written down. Two reports were corrected by that: the text for the closed set of an export stands in `commands/export.rs:29`, not in `export.rs`, and the copies of `ready` are 30, not 9.
+- **Open, named in the decision under "The linters":** the groups of `too_many_lines` and `too_many_arguments` and whether `too_many_lines` leaves out comments were not confirmed at the source, and the options of three rules of oxlint were not read. #185 reads them when it decides how the thresholds are held.
+- **A finding beside the issue:** `npm ci` refuses the lock file with npm 12.2.2 ("Missing: @emnapi/core@2.0.0-beta.2 from lock file"). `npm install --no-package-lock` installed what the check needs, the lock file is unchanged. Not fixed here.
 
 ## When it is done
 

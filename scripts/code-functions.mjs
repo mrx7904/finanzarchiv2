@@ -1,0 +1,204 @@
+/**
+ * The functions of a file, found by their heads and their braces (scripts/count-code.mjs, #173).
+ * `code` is the text with every comment and string blanked, so a brace in a string is no brace.
+ */
+export const OPENING = { "(": ")", "[": "]", "{": "}" };
+export const CLOSING = { ")": "(", "]": "[", "}": "{" };
+
+/** The place of the bracket that closes the one at `open`, -1 when none does. */
+export function closingOf(code, open) {
+  let depth = 0;
+  for (let i = open; i < code.length; i += 1) {
+    if (OPENING[code[i]]) depth += 1;
+    else if (CLOSING[code[i]] && (depth -= 1) === 0) return i;
+  }
+  return -1;
+}
+
+/** The place of the bracket that opens the one at `close`, -1 when none does. */
+function openingOf(code, close) {
+  let depth = 0;
+  for (let i = close; i >= 0; i -= 1) {
+    if (CLOSING[code[i]]) depth += 1;
+    else if (OPENING[code[i]] && (depth -= 1) === 0) return i;
+  }
+  return -1;
+}
+
+function skipSpace(code, from) {
+  let i = from;
+  while (i < code.length && /\s/.test(code[i])) i += 1;
+  return i;
+}
+
+/** The place after the generics that begin at `from` ("<T: Fn() -> U>"), `from` itself when none begin there. */
+function afterGenerics(code, from) {
+  if (code[from] !== "<") return from;
+  let depth = 0;
+  for (let i = from; i < code.length; i += 1) {
+    if (code[i] === "<") depth += 1;
+    else if (code[i] === ">" && code[i - 1] !== "-" && code[i - 1] !== "=" && (depth -= 1) === 0) return i + 1;
+  }
+  return from;
+}
+
+/** The arguments between two brackets, cut at the commas that stand in no bracket of their own. */
+function argumentsOf(code, open, close) {
+  const found = [];
+  let depth = 0;
+  let start = open + 1;
+  for (let i = open + 1; i < close; i += 1) {
+    const char = code[i];
+    if (OPENING[char] || char === "<") depth += 1;
+    else if (CLOSING[char] || (char === ">" && code[i - 1] !== "-" && code[i - 1] !== "=")) depth -= 1;
+    else if (char === "," && depth === 0) {
+      found.push(code.slice(start, i));
+      start = i + 1;
+    }
+  }
+  found.push(code.slice(start, close));
+  return found.map((one) => one.trim()).filter((one) => one !== "" && !/^&?\s*('\w+\s+)?(mut\s+)?self\b/.test(one));
+}
+
+const BRANCHES = {
+  rust: /\b(if|else|match|for|while|loop)\b/,
+  script: /\b(if|else|for|while|do|switch|try|catch|finally)\b/,
+};
+
+/** What stands before the brace at `at` since its statement began: back to a ";", a brace or an open bracket. */
+function headOf(code, at) {
+  let depth = 0;
+  let from = at - 1;
+  for (; from >= 0 && at - from < 2000; from -= 1) {
+    const char = code[from];
+    if (char === ")" || char === "]") depth += 1;
+    else if (char === "(" || char === "[") depth -= 1;
+    if (depth < 0 || (depth === 0 && (char === ";" || char === "{" || char === "}"))) break;
+  }
+  const head = code.slice(from + 1, at);
+  return head.slice(Math.max(head.lastIndexOf("=>") + 2, 0));
+}
+
+/** How deep the branches and loops of a body stand in each other. A struct, an object and a closure are no step. */
+export function depthOf(code, open, close, language) {
+  const steps = [];
+  let deepest = 0;
+  let depth = 0;
+  for (let i = open + 1; i < close; i += 1) {
+    if (code[i] === "{") {
+      const step = BRANCHES[language].test(headOf(code, i));
+      steps.push(step);
+      if (step) deepest = Math.max(deepest, (depth += 1));
+    } else if (code[i] === "}" && steps.pop()) {
+      depth -= 1;
+    }
+  }
+  return deepest;
+}
+
+/** The place of the brace that opens the body after a head that ends at `from`, -1 for a head without a body. */
+function bodyAfter(code, from) {
+  let depth = 0;
+  for (let i = from; i < code.length; i += 1) {
+    const char = code[i];
+    if (char === "(" || char === "[") depth += 1;
+    else if (char === ")" || char === "]") depth -= 1;
+    else if (depth === 0 && char === ";") return -1;
+    else if (depth === 0 && char === "{") return i;
+  }
+  return -1;
+}
+
+function rustFunctions(code) {
+  const found = [];
+  for (const match of code.matchAll(/\bfn\s+([A-Za-z_]\w*)/g)) {
+    const open = afterGenerics(code, skipSpace(code, match.index + match[0].length));
+    const close = code[open] === "(" ? closingOf(code, open) : -1;
+    const body = close === -1 ? -1 : bodyAfter(code, close + 1);
+    const end = body === -1 ? -1 : closingOf(code, body);
+    if (end === -1) continue;
+    const head = code.slice(Math.max(0, match.index - 200), match.index);
+    const test = /#\[(?:\w+::)?test\]\s*(?:#\[[^\]]*\]\s*)*(?:pub\s+)?(?:async\s+)?$/.test(head);
+    found.push({ name: match[1], start: match.index, body, end, arguments: argumentsOf(code, open, close).length, test });
+  }
+  return found;
+}
+
+const NO_NAME_OF_A_METHOD = new Set(
+  ["if", "for", "while", "switch", "catch", "with", "return", "typeof", "function", "await", "new", "do", "else", "super"],
+);
+
+function namedFunctions(code) {
+  const found = [];
+  for (const match of code.matchAll(/\bfunction\b\s*\*?\s*([\w$]*)\s*/g)) {
+    const open = afterGenerics(code, match.index + match[0].length);
+    const close = code[open] === "(" ? closingOf(code, open) : -1;
+    const body = close === -1 ? -1 : bodyAfter(code, close + 1);
+    const end = body === -1 ? -1 : closingOf(code, body);
+    if (end === -1) continue;
+    const name = match[1] || "(function)";
+    found.push({ name, start: match.index, body, end, arguments: argumentsOf(code, open, close).length });
+  }
+  return found;
+}
+
+function methods(code) {
+  const found = [];
+  for (const match of code.matchAll(/(?<![.\w$])([A-Za-z_$][\w$]*)\s*\(/g)) {
+    const open = match.index + match[0].length - 1;
+    const close = closingOf(code, open);
+    const body = close === -1 ? -1 : skipSpace(code, close + 1);
+    const before = code.slice(Math.max(0, match.index - 12), match.index);
+    if (code[body] !== "{" || NO_NAME_OF_A_METHOD.has(match[1]) || /\bfunction\s*\*?\s*$/.test(before)) continue;
+    const end = closingOf(code, body);
+    if (end === -1) continue;
+    found.push({ name: match[1], start: match.index, body, end, arguments: argumentsOf(code, open, close).length });
+  }
+  return found;
+}
+
+/** The brackets of the arguments that end before the arrow at `arrow`, null for one bare name. */
+function arrowArguments(code, arrow) {
+  const before = code.slice(Math.max(0, arrow - 400), arrow);
+  const typed = /\)(\s*:\s*[^(){};=]+)?\s*$/.exec(before);
+  if (!typed) return null;
+  const close = arrow - before.length + typed.index;
+  const open = openingOf(code, close);
+  return open === -1 ? null : { open, close };
+}
+
+function arrowName(code, start) {
+  const before = code.slice(Math.max(0, start - 200), start);
+  const named = /(?:const|let|var)\s+([\w$]+)\s*(?::[^=;]+)?=\s*(?:async\s+)?(?:[\w$.]+\s*\(\s*)*(?:async\s+)?$/.exec(before);
+  if (named) return named[1];
+  const given = /([\w$.]+)\s*\(\s*(?:[^(){};]*,\s*)?(?:async\s+)?$/.exec(before);
+  return given ? `(given to ${given[1]})` : "(arrow)";
+}
+
+/** A `describe` only groups tests: its callback is no function to hold to a length. */
+function groupsTests(code, start) {
+  return /\bdescribe(?:\.\w+)*\s*\(\s*[^;{}]*,\s*(?:async\s+)?$/.test(code.slice(Math.max(0, start - 200), start));
+}
+
+function arrowFunctions(code) {
+  const found = [];
+  for (let arrow = code.indexOf("=>"); arrow !== -1; arrow = code.indexOf("=>", arrow + 2)) {
+    const body = skipSpace(code, arrow + 2);
+    if (code[body] !== "{" && code[body] !== "(") continue;
+    const end = closingOf(code, body);
+    const brackets = arrowArguments(code, arrow);
+    const start = brackets ? brackets.open : arrow - /[\w$]*\s*$/.exec(code.slice(0, arrow))[0].length;
+    if (end === -1 || groupsTests(code, start)) continue;
+    const count = brackets ? argumentsOf(code, brackets.open, brackets.close).length : 1;
+    found.push({ name: arrowName(code, start), start, body, end, arguments: count });
+  }
+  return found;
+}
+
+export function functionsOf(code, language, file) {
+  if (language === "rust") return rustFunctions(code);
+  if (language !== "script") return [];
+  const found = [...namedFunctions(code), ...arrowFunctions(code)];
+  // A method is told by "name(...) {", which the text of an element of JSX can look like.
+  return file.endsWith(".tsx") ? found : [...found, ...methods(code)];
+}

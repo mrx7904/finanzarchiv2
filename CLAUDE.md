@@ -23,6 +23,7 @@ The skills come from the vault plugin `agentos` (the vault's `skills/`), enabled
 | When you | Read |
 |---|---|
 | implement or modify anything | [`knowledge/conventions.md`](./knowledge/conventions.md) |
+| write or change code or a comment, split a function, or judge whether code is clean | [`knowledge/decision-clean-code.md`](./knowledge/decision-clean-code.md) |
 | need the stack, a version or the split between core and UI | [`knowledge/decision-stack.md`](./knowledge/decision-stack.md) |
 | touch the schema, money, documents, bookings, links or the provenance of a value | [`knowledge/decision-data-model.md`](./knowledge/decision-data-model.md) |
 | touch the database file, a migration, the start check, snapshots or `Cents` | [`knowledge/decision-archive-file.md`](./knowledge/decision-archive-file.md) |
