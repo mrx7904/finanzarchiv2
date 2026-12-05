@@ -25,7 +25,9 @@ The app has one user, the owner, and the documents are German. Strings are writt
 
 ## Code
 
-- Comments explain why, never what.
+- **Clean Code** (Robert C. Martin): descriptive names, small functions, no dead code, no commented-out code, no scaffolding left behind. Which rules of the book hold for Rust and for TypeScript, which do not, and the thresholds for the length, the arguments and the depth of a function and the length of a file stand in [`decision-clean-code.md`](decision-clean-code.md). `node scripts/count-code.mjs <path>` counts them.
+- A comment stays only where the code cannot say it: a why, a warning, a rule from outside, a contract, or a note a tool reads. A comment that says what the code says goes, and so does history: no number of an issue, no date and no "since" in a comment. The kinds stand in [`decision-clean-code.md`](decision-clean-code.md), "The kinds of comments".
+- **Mandatory checklist.** "Checklist for every change" of [`decision-clean-code.md`](decision-clean-code.md) is a mandatory checklist of this project: the self-review of the `implementation-workflow` skill takes it up for every change to code.
 - One source of truth per value. A default lives in one place in the core and nowhere else.
 - No secrets in the repository. Mail credentials live in the system's credential store (`keyring`). Local paths and overrides live in `.env` (ignored), `.env.example` names every key without a value.
 - The archive stays on the machine, data may be fetched. No content of the archive, no document, text, amount or name, goes to a third-party service. Every network call goes to a host in the table "Outside connections" below, a call to another host is a fault. This rule is taken over from 1.0 (`decision-outside-connections.md` there, 2026-11-14).

@@ -1,0 +1,301 @@
+# Decision: the rules of clean code and of a needed comment, with numbers where a number decides
+
+**Decided:** 2026-12-05 (#173, FA-99, FA-100) · applies to all code of the repository: `src-tauri/src/`, `src-tauri/examples/`, `src-tauri/build.rs`, `src/`, `scripts/` and the comments of the build files. Never to what is generated or never edited: `src/bindings.ts`, `src-tauri/gen/`, `src-tauri/migrations/`.
+
+The owner asked on 2026-12-05 that the whole code be read against "Clean Code" by Robert C. Martin (2008) and that only the comments the code needs stay. The owner was away while this was written. Every line marked **(on the owner's behalf)** was decided by the session of #173 (Fable 5.2) and stands until the owner says otherwise.
+
+The checklist at the end is mandatory for every change (`conventions.md`, "Code"). The reasons stand here.
+
+## The rules
+
+Each rule is stated in the words of this project, for Rust and for TypeScript with React alike unless it says otherwise. The examples were opened on 2026-12-05 at the commit `fd64038`. A broken example is a finding for the issue of its section, not a verdict on the whole file.
+
+### Names (chapter 2)
+
+| # | Rule | Broken | Kept |
+|---|---|---|---|
+| N1 | A name says what the thing holds or answers, so the reader need not open it. | `src/taxes/Taxes.tsx:720` `number` gives back a text field, no number | `src-tauri/src/recurring.rs:291` `known_until` |
+| N2 | One word means one thing in the whole code, and one thing has one word. | `Listed` is a document (`documents.rs:364`), a job (`intake/jobs.rs:209`) and an order (`orders.rs:124`) | `days::local_today` (`days.rs:638`) is the one "today" of the core |
+| N3 | What has parts has named parts: a struct or an object, never positions of a tuple that the reader counts. | `src-tauri/src/days.rs:217` `BookingOfDay`, nine positions, read as `(id, day, cents, _, _, _, direction, _, moved)` at `:266` | `src-tauri/src/documents.rs:364` a row with named fields |
+| N4 | Two names in one scope differ by more than a letter or an ending, and no name hides another that is in reach. | `src/start/Timeline.tsx:106` `dayWidth` and `:154` `dayW` | `src/money/hand.ts` `typedCents`, `signed`, `centsText` |
+
+A function that answers is named for its answer (`known_until`, `category_of`), one that changes something is named by a verb, one that says yes or no reads as a statement (`names_a_tax`, `is_final`). German domain terms stay German (`conventions.md`, "Language").
+
+### Functions (chapter 3)
+
+| # | Rule | Broken | Kept |
+|---|---|---|---|
+| F1 | A function does one thing. If its steps can be given names, they are functions. | `src-tauri/src/links.rs:914` `find`, 618 lines, five passes marked "1." to "3." in comments | `src-tauri/src/moves.rs:96` `paired` |
+| F2 | The statements of a function stand on one level: it either says what happens or does one step of it. | `src-tauri/src/readers/mod.rs:441` a raw query between calls to other modules in `read_document` | `src-tauri/src/commands/money.rs:1009` `undo_move` |
+| F3 | Few arguments. Arguments that travel together are one type. The threshold stands below. | `src-tauri/src/links.rs:896` `link` takes seven | `src-tauri/src/taxes.rs:186` `category_of` |
+| F4 | No flag chooses between two behaviours: two functions, or a type with named cases. | `src-tauri/src/moves.rs:422` `pick(.., both_sides, split)`, called as `false, true` at `:513` | `src/joined/Together.tsx:20` `TogetherShape`, three named shapes |
+| F5 | A function answers or changes, not both, and it changes nothing its name does not say. | `src-tauri/src/chat.rs:92` `Found::money` gives a text and notes the amount in `self` | `src-tauri/src/moves.rs:96` `paired` only asks |
+| F6 | A command is thin: it takes the archive, calls the core and maps the error (`conventions.md`, "Rust"). | `src-tauri/src/commands/money.rs:1126` `set_needs_no_document` runs its own `UPDATE` | `src-tauri/src/commands/money.rs:1009` `undo_move` |
+| F7 | The window holds no business rule: no sum, no match, no judgement of better or worse (`conventions.md`, "TypeScript"). What a view derives for its layout is its own. | `src/evaluations/Overview.tsx:48` `change` reckons the percent and which way is better | `src/money/konten.ts:11` `monthsFor`, the months that fit a width |
+
+### Comments (chapter 4)
+
+One rule: **a comment stays only where the code cannot say it.** The kinds follow in "The kinds of comments".
+
+### Formatting (chapter 5)
+
+| # | Rule | Broken | Kept |
+|---|---|---|---|
+| V1 | A file reads from top to bottom: what is public and what calls stands above what is called, and the tests stand last. | `src-tauri/src/accounts.rs:308` `mod tests;` in the middle, code after it | `src-tauri/src/log.rs:152` the tests end the file |
+
+Everything else of the chapter belongs to the formatter, see "What does not hold".
+
+### Data (chapter 6)
+
+| # | Rule | Broken | Kept |
+|---|---|---|---|
+| D1 | A value that may be missing is an `Option` or `null`, never a number or text that means "none". | `src-tauri/src/commands/money.rs:562` "0 for a candidate not linked yet" | `src-tauri/src/taxes.rs:186` gives an `Option` |
+| D2 | A closed set of cases is a type, never a text the reader must know the spellings of. | `src-tauri/src/commands/export.rs:29` `status: String` with three spellings in its comment | `src-tauri/src/mail/round.rs:105` `Unanswered` with `Away` and `Failed` |
+
+### Errors (chapter 7)
+
+| # | Rule | Broken | Kept |
+|---|---|---|---|
+| E1 | An error is handled or handed on. Where it is dropped on purpose, one line says why. | `src-tauri/src/folders.rs:664` `let _ = mark_seen(..)` inside a transaction that is committed | `src-tauri/src/log.rs:88` "A log that cannot be written must never stop the app." |
+
+The typing of errors is `conventions.md`, "Rust". D1 holds for errors too: a failed query is no empty list and no `false`.
+
+### Tests (chapter 9)
+
+| # | Rule | Broken | Kept |
+|---|---|---|---|
+| T1 | A test proves one thing, and its name is the sentence it proves. | `src-tauri/src/links/tests.rs:478` one test of 158 lines whose name joins two things with "and" | `src-tauri/src/documents.rs:882` `the_same_file_twice_is_stored_once` |
+| T2 | Test code keeps every rule of this file. What several tests need to stand up is written once. | `fn ready(..)` opens an archive in 30 test files, each with its own copy | `src-tauri/src/testing.rs` holds the PDFs and the clock for all |
+
+Tests are fast, need nothing outside the repository and nothing of another test. A test is never removed and an assertion never weakened to meet a rule.
+
+### Modules and components (chapter 10)
+
+| # | Rule | Broken | Kept |
+|---|---|---|---|
+| M1 | A module, a file and a component have one reason to change. A file over the threshold is asked what its second reason is. | `src/money/Bookings.tsx:41` `Bookings`, 487 lines: loading, filters, selection, keys and five dialogs | `src/documents/pages.ts` turning and zooming, pure, with its tests |
+
+### Smells (chapter 17)
+
+| # | Rule | Broken | Kept |
+|---|---|---|---|
+| S1 | Nothing twice: the same logic, query or list stands in one place. | `fn with_ready` is written 13 times in `src-tauri/src/commands/`, `fn id32` 11 times | `src-tauri/src/links.rs:551` `forget_question` is one function, though 11 places still write its query themselves |
+| S2 | A number or text with a meaning has a name, with its unit where it has one. `0`, `1` and what a name beside it already says need none. | `src-tauri/src/recurring.rs:49` `(25..=36)`, `(80..=100)`, `(350..=380)` | `src-tauri/src/recurring.rs:122` `WINDOW_PAYMENTS`, `SPAN_AMOUNTS`, `EXACT_DAYS` |
+| S3 | No dead code: nothing unused, nothing that only a test calls, nothing commented out. | `src-tauri/src/downloads.rs:132` `SETTING` is read nowhere | no line of commented-out code was found in any of the eleven sections |
+
+A function that only a test calls is dead unless it is a seam made for the test and says so. `clippy` does not find it, because the test uses it.
+
+## What does not hold, and what stands in its place
+
+The book is written for Java. These rules do not carry over.
+
+| Of the book | Why not | In its place |
+|---|---|---|
+| Classes: small, cohesive, built for change (10) | The code has no classes. | The module in Rust, the file and the component in the window: M1 and the threshold of a file. |
+| Class names are nouns, method names are verbs (2) | Rust names a function that answers for its answer. | The paragraph under N4. |
+| Formatting: width, indentation, spacing (5) | `cargo fmt` decides it for Rust and the check refuses anything else. The window has no formatter in the check. | Nothing is formatted by hand in Rust. In the window the lines stay as they are written, and no change reformats a file it does not otherwise touch. Only V1 is a rule. |
+| Exceptions instead of return codes, no checked exceptions, never return or pass null (7) | Rust has no exceptions and no null. TypeScript is strict here, so a `null` is seen by the type checker. | `Result` and `?`, errors typed per module, `unwrap` and `expect` denied (`conventions.md`, "Rust"). In the window a command answers with `status`, and every call reads its failure (`scripts/check-errors.mjs`). D1 and E1. |
+| Objects hide their data, the Law of Demeter (6) | A struct of Rust with public fields and a type of `src/bindings.ts` are plain data, and that is right for them. | A type hides its inside where it guards a rule, as `Cents` does. Plain data needs no getter. D1 and D2. |
+| Polymorphism instead of `switch` (3, 17) | A `match` over an enum is checked whole by the compiler. | A `match` stays. The same `match` in several places is S1. |
+| A function is hardly ever 20 lines long, and best takes no argument (3) | A number from Java of 2008 is not a measurement of this code. A free function has no fields to read instead. | The thresholds below, set from this code. |
+| One assert per test (9) | One fact often needs several assertions. | T1: one thing per test. |
+| Javadoc on every public item, a header of licence and authors, a journal of changes (4) | The repository has one owner, and git keeps who and when. | "The kinds of comments". |
+| The heuristics of Java (J1 to J3), of the build and of running the tests (E1, E2, T1 to T9 of 17) | They name tools this project does not have, or what the check already holds. | `node scripts/check.mjs` is the one step (`conventions.md`, "Check"). |
+| Chapters 1, 8 and 11 to 16 | The owner's word names the conventions of the book, and #173 lists the chapters that carry rules for code as it is written. Boundaries, systems and concurrency are architecture. | `decision-stack.md` and the decisions of each part. |
+
+**A component is a function (on the owner's behalf).** The markup a component gives back counts into its length like any line. A component over the threshold is split into components or hooks with names. Where the markup is one piece that reads from top to bottom, that is a reason a section may give.
+
+## Thresholds
+
+A threshold is a number a section is counted against. It is no rule that splits a function that reads well: what stays over it is listed with its reason in the issue of its section. The numbers are decided **on the owner's behalf**, from the measurement below.
+
+| Measure | Code | Tests |
+|---|---|---|
+| Lines of a function | 60 | 100 |
+| Arguments of a function | 4 | 5 |
+| Depth of a function | 3 | 3 |
+| Lines of a file | 600 | 1 000 |
+
+Over the threshold is what is greater than the number. `scripts/count-code.test.mjs` holds this table and `THRESHOLDS` of the count command together.
+
+### How each is measured
+
+- **Lines of a function**: from the line of its head to its closing brace, without empty lines and lines that hold only a comment. So no comment is cut and no line is joined to meet the number.
+- **Arguments**: what stands between the brackets of the head, without `self`. The props of a component are one argument. A `State` that Tauri hands a command counts, and is a reason a section may give.
+- **Depth**: how deep `if`, `else`, `match`, `for`, `while` and `loop` stand in each other, in the window `if`, `else`, `for`, `while`, `do`, `switch`, `try`, `catch` and `finally`. The body is depth 0. A struct, an object, a closure and a function given to a call are no step: they are functions of their own with their own count.
+- **Lines of a file**: every line. A file is a test file when it is `*.test.*` in the window, or in Rust a module its parent declares under `#[cfg(test)]`. A `mod tests { .. }` inside a file of code counts as code for the length of the file, and its functions as tests.
+- **A function** is a `fn` in Rust. In the window it is a `function`, an arrow with a body in braces or brackets, and a method. The function given to `describe` is none, it only groups tests.
+- **A test** is a function in a test file, in a module under `#[cfg(test)]`, or under `#[test]`.
+
+### The measurement they come from
+
+Counted on 2026-12-05 with `node scripts/count-code.mjs src-tauri/src src scripts src-tauri/examples src-tauri/build.rs --distribution`: 325 files, 96 775 lines, 30 682 of them in tests, 6 343 comment lines, 4 232 functions, 1 200 of them in tests.
+
+| Group | Measure | Functions or files | Half | 90 % | 95 % | 99 % | Most |
+|---|---|---|---|---|---|---|---|
+| Rust, code | lines of a function | 1 457 | 12 | 45 | 67 | 161 | 618 |
+| Rust, code | arguments | 1 457 | 2 | 4 | 4 | 6 | 7 |
+| Rust, code | depth | 1 457 | 1 | 2 | 3 | 4 | 5 |
+| Rust, code | lines of a file | 110 | 335 | 971 | 1 155 | 1 876 | 2 677 |
+| Rust, tests | lines of a function | 866 | 21 | 63 | 81 | 111 | 163 |
+| Rust, tests | arguments | 866 | 0 | 3 | 4 | 6 | 8 |
+| Rust, tests | depth | 866 | 0 | 1 | 1 | 3 | 5 |
+| Rust, tests | lines of a file | 43 | 460 | 1 020 | 1 090 | 1 975 | 1 975 |
+| Window and scripts, code | lines of a function | 1 575 | 5 | 26 | 47 | 166 | 487 |
+| Window and scripts, code | arguments | 1 575 | 1 | 2 | 3 | 4 | 9 |
+| Window and scripts, code | depth | 1 575 | 0 | 1 | 1 | 2 | 6 |
+| Window and scripts, code | lines of a file | 121 | 109 | 418 | 586 | 925 | 1 101 |
+| Window and scripts, tests | lines of a function | 334 | 6 | 11 | 13 | 18 | 32 |
+| Window and scripts, tests | arguments | 334 | 0 | 1 | 2 | 3 | 8 |
+| Window and scripts, tests | depth | 334 | 0 | 0 | 0 | 1 | 3 |
+| Window and scripts, tests | lines of a file | 48 | 53 | 163 | 173 | 302 | 302 |
+
+How many are over each candidate, Rust and window together:
+
+| Measure | Code | Tests |
+|---|---|---|
+| Lines of a function | over 40: 281 · over 50: 185 · **over 60: 135** · over 80: 92 · over 100: 66 | over 60: 90 · over 80: 45 · **over 100: 25** · over 150: 1 |
+| Arguments | over 3: 195 · **over 4: 67** · over 5: 28 · over 6: 11 | over 4: 33 · **over 5: 18** · over 6: 6 |
+| Depth | over 2: 89 · **over 3: 21** · over 4: 4 | over 2: 10 · **over 3: 2** |
+| Lines of a file | over 400: 57 · over 500: 48 · **over 600: 32** · over 800: 19 | over 600: 12 · over 800: 6 · **over 1 000: 5** |
+
+Why these numbers:
+
+- **60 lines** is where the long tail begins: 19 of 20 functions of the code are shorter in both languages (95 % at 67 and 47). The book's 20 lines would name 642 functions, more than a reading of eleven sections can give reasons for. 60 names 135, and each can be read.
+- **100 lines for a test**, because a test of this code builds an archive, files documents and bookings and then asserts: half of the tests of the core have 21 lines, and 25 are over 100.
+- **4 arguments**: nine of ten functions take four or fewer. The book wants three at most, which 195 functions miss, many of them a connection, a moment and two values. A test helper that builds a row takes its columns, so tests get one more.
+- **Depth 3**: 99 of 100 functions stay at 4 or below in Rust and at 2 in the window. Over 3 are 21 functions, and each is a place where an early return or a named step helps.
+- **600 lines for a file** names the 32 files a reader cannot hold. **1 000 for a test file**, because the tests of one module stand in one file by the layout of the core.
+
+## The kinds of comments
+
+A comment stays only where the code cannot say it (FA-100). The kinds, each with an example from this code opened on 2026-12-05.
+
+### Kinds that stay
+
+| Kind | What it says | Example |
+|---|---|---|
+| A why | the reason for a line that looks wrong or needless without it | `src-tauri/src/previews.rs:57` "A cache that cannot be written costs time, never the image." |
+| A warning | what goes wrong if the next reader changes this | `src-tauri/src/mail/guard.rs:4` "Nothing of a line is ever logged, since the line of `LOGIN` carries the app password." |
+| A rule from outside | what a bank, a format, a system or a library does that the code answers to | `src-tauri/src/ollama.rs:249` "On Windows a closed port is refused only when the connect times out" |
+| A contract | on a public item: a unit, a format, a range, what `None` or an empty value means, what the caller must do first | `src-tauri/src/review.rs:158` "left, bottom, right, top in PDF points." |
+| A note for a tool | what a tool reads, see below | `src/chat/Chat.tsx:279` |
+| The head of a file | one `//!` or one comment at the top that says what the module is for and where its border runs, where the name of the file does not | `src/documents/pages.ts:1`, without its "(#54)" |
+| The use of a script | the command lines of a script or an example, at its top | `scripts/check.mjs:2` |
+
+### Kinds that go
+
+| Kind | Why it goes | Example | What takes its place |
+|---|---|---|---|
+| A what | it says what the next line says | `src-tauri/src/readers/mod.rs:477` "And the moves between own accounts are paired (#23)." above `crate::moves::find` | nothing, or a better name |
+| A doc comment that repeats the name | see question 1 | `src-tauri/src/review.rs:36` "The German name of a group." on `group_label` | nothing |
+| History | git keeps it, and it describes code that is gone | `src-tauri/src/checks.rs:17` "Since #20 a statement passes .." | the commit message |
+| The number of an issue | see question 3 | `src-tauri/src/chat.rs:196` "(#151)" | the sentence without the number |
+| A date, who decided, the owner's word | a decision lives in `knowledge/`, see "A decision that lives only in a comment" | `src/money/Bookings.tsx:647` "(decided by Fable 5.2 for the owner)" | the decision file |
+| A marker of a section or a step | the function or the file wants to be split | `scripts/check.mjs:23` "// ---------- files ----------", `src-tauri/src/links.rs:941` "// 1. Numbers in a purpose" | functions or files with those names |
+| A comment on the wrong item | it misleads | `src-tauri/src/archive/mod.rs:78` "Opens the archive .." stands on `lock`, `open` at `:144` has none | moved to its item if it is of a kind that stays, else gone |
+| Where test data come from | every test datum is invented, `decision-public-repository.md` says it once | `src/documents/csvTable.test.ts:5` | nothing |
+| Code commented out | git keeps it | none found | nothing |
+| A TODO | open work lives in `issues/` | none found | an issue |
+
+A comment that mixes kinds is cut down to the part that stays. `src-tauri/src/hints.rs:38` says "Before, any word that began so counted, also "Kündigungsfrist" printed on every invoice." The history goes and the trap stays, in the present: a word that only begins so is no cancellation, "Kündigungsfrist" stands on every invoice.
+
+Before a comment goes, the reader asks whether a name can carry it. "Typing replaces a text a jump set" above a line is a what. As the name of the function that does it, it stays for good.
+
+### The questions of #173
+
+All five are decided **on the owner's behalf**, from the owner's word that only the comments that are really needed stay.
+
+1. **Does a doc comment on a public item stay when it says only what the name and the types say?** No. Being public is no reason. It stays when it is a contract in the sense above. `src-tauri/src/measured.rs:13` "One timing line of the log." on `struct Timing` goes, `src-tauri/src/pages.rs:8` "One line of text and its box on the page, in PDF points from the lower left corner." stays. 4 320 of the 6 343 comment lines are doc comments, so this question decides most of FA-100.
+2. **Does a doc comment on a command stay because `tauri-specta` carries it into `src/bindings.ts`?** No. Being carried is no reason either, the same test holds: `src-tauri/src/commands/documents.rs:227` "Asks for files in the dialog of the system and puts them into the queue." says what `import_files` and its answer `Queued` say. It stays where it tells the caller in the window what it cannot see: what a refusal means, a unit, what else changes. When such a comment goes, `npm run bindings` writes `src/bindings.ts` anew in the same change. That is the generated file following its source, and nothing the app does changes by it.
+3. **Does the number of an issue in a comment stay?** No. "since #70", "(#151)" and "as before #96" are history, and `git log -S` and `git blame` lead from any line to the commit, whose message names the issue (`conventions.md`, "Commits"). The reason stays without its number. Where a comment has to point somewhere, it names the file of the decision, as `src-tauri/src/lib.rs:439` names `knowledge/conventions.md`. An assertion whose message is only a number (`"#146"`) gets words instead. The numbers in `conventions.md` and in the decisions stay: there they are the record.
+4. **Which comments does a tool need?** These stay, each with its reason in a place the tool reads:
+   - A lint switched off in Rust carries its reason in the attribute: `#[expect(clippy::too_many_arguments, reason = "..")]`. `expect` and not `allow`, so the attribute falls away with the fault. A bare `#[allow(..)]` as at `src-tauri/src/account_months/tests.rs:12` is a finding.
+   - A lint switched off in the window carries its reason on the same line after `--`, as `src/chat/Chat.tsx:279` does. The five of `src/money/HandDialogs.tsx:100` and its like have the reason on the line above and move it there.
+   - `// @ts-expect-error` with its reason, never `@ts-ignore`. None exists today.
+   - `// failure: ..` beside a call of a command. `scripts/check-errors.mjs` reads it, and it says what a failure leaves (`src/taxes/Taxes.tsx:98`).
+   - The first line `#!/usr/bin/env node` of a script.
+   - `// SAFETY:` would stay, but `unsafe_code` is forbidden (`src-tauri/Cargo.toml`), so none exists.
+   - An attribute is no comment: `#[ignore = "writes src/bindings.ts, run by npm run bindings"]` stays as it is.
+5. **Do the same kinds hold in tests, in CSS and in configuration files?** Yes, with what follows from their form:
+   - **Tests.** A comment that tells the steps of a test goes, the name of the test says what is proved. The reckoning behind an expected value stays, as `src/money/describe.test.ts:55` does.
+   - **CSS.** The why of a value stays (`src/ui/tokens.css:97`, without its "#84"). A word that heads a group of tokens, as `/* Text */` at `src/ui/tokens.css:131`, stays too: a style sheet has no function and no module to carry that name.
+   - **Configuration.** The why of a setting stays (`src-tauri/clippy.toml:1`). When a version was checked, as in `src-tauri/Cargo.toml:47`, is history and belongs to `decision-stack.md`.
+
+## A decision that lives only in a comment
+
+Some comments are the only place a decision of the owner stands, as `src-tauri/src/statements/overlap.rs:2` with the owner's word of 2026-12-01. Removing them would lose it.
+
+**How a section finds them.** It searches its files for the marks of a decision and reads every hit: `owner`, `decided`, `chose`, `lesson of`, `rule \d`, a date (`20\d\d-\d\d-\d\d`) and the number of an issue (`#\d+`). `node scripts/count-code.mjs <path> --sample 20` draws comments by chance as a second look at what the search missed.
+
+**Where the content goes, before the comment goes.**
+
+1. The section opens the decision file `CLAUDE.md` routes the topic to.
+2. If the decision stands there, the comment loses its history and keeps at most its why.
+3. If it does not, the section writes it into that file in the same change: the rule, the owner's word with its date as the comment had it, and the file it stood in. Then the comment goes.
+4. If no decision file fits the topic, it goes to `conventions.md` when it holds everywhere, else into a new `knowledge/decision-*.md` with its row in `CLAUDE.md`.
+
+The issue of the section lists under "Found" each decision it moved and where to.
+
+## The count
+
+`node scripts/count-code.mjs <path>...` prints for any path the files, the lines, the comment lines, the functions and everything over a threshold with file and line. `--sample n` adds `n` comments drawn by chance, the same ones for one `--seed`. `--distribution` adds the spread the thresholds were set from. `--sections` prints the table below. It reads text and builds nothing, so it runs in a second, and twice on the same tree it prints the same. Its test is `scripts/count-code.test.mjs`.
+
+A comment line is a line that holds only a comment. A `//` inside a string is none, the command walks the file to tell them apart. Its limits stand at its top: the text of an element of JSX with an apostrophe or with `//` can mislead it, and it names a file whose braces do not close instead of counting it wrong. On 2026-12-05 it names none.
+
+### The baseline of the eleven sections
+
+Counted on 2026-12-05 with `node scripts/count-code.mjs --sections`, before any section was read. The lines agree with what the issues #174 to #183 counted. #184 has grown by the count command itself and now counts its four build files.
+
+| Issue | Files | Lines | In tests | Comment lines | Doc comments | Functions | Over: lines | Over: arguments | Over: depth | Files over |
+|---|---|---|---|---|---|---|---|---|---|---|
+| #174 | 22 | 11 111 | 4 488 | 740 | 568 | 414 | 9 | 5 | 1 | 5 |
+| #175 | 29 | 12 019 | 4 886 | 725 | 555 | 468 | 14 | 12 | 8 | 6 |
+| #176 | 18 | 12 201 | 5 797 | 841 | 495 | 316 | 23 | 14 | 4 | 6 |
+| #177 | 28 | 14 516 | 6 814 | 909 | 659 | 428 | 18 | 15 | 2 | 7 |
+| #178 | 21 | 8 302 | 3 411 | 498 | 383 | 281 | 13 | 13 | 4 | 2 |
+| #179 | 32 | 10 667 | 2 061 | 653 | 593 | 335 | 15 | 6 | 1 | 4 |
+| #180 | 77 | 7 902 | 1 334 | 681 | 306 | 658 | 10 | 11 | 0 | 1 |
+| #181 | 34 | 4 958 | 610 | 341 | 177 | 397 | 18 | 1 | 0 | 1 |
+| #182 | 31 | 4 943 | 396 | 347 | 178 | 406 | 14 | 1 | 0 | 1 |
+| #183 | 20 | 4 097 | 668 | 233 | 134 | 325 | 11 | 1 | 0 | 1 |
+| #184 | 17 | 6 167 | 217 | 383 | 272 | 204 | 15 | 6 | 3 | 3 |
+
+A section is done when each of its four "over" numbers is 0 or every function and file behind it stands in its issue with its reason, and when its comment lines are only of the kinds that stay. The number of comment lines has no target: it falls by what goes.
+
+## The linters
+
+Read on 2026-12-05 for the versions the repository pins: `clippy` 0.1.100 of Rust 1.100.0 through `cargo clippy --explain <lint>`, and `oxlint` 1.95.0 through `npx oxlint --rules` and the pages of oxc.rs. This is what #185 builds on.
+
+| Tool | Lint | Holds | Set by | Default | State |
+|---|---|---|---|---|---|
+| clippy | `too_many_lines` | lines of a function | `too-many-lines-threshold` in `clippy.toml` | 100 | off today: `links::find` passes the check |
+| clippy | `too_many_arguments` | arguments | `too-many-arguments-threshold` | 7 | on today: the two helpers with eight arguments carry an `allow` |
+| clippy | `excessive_nesting` | depth of blocks | `excessive-nesting-threshold` | none | warns by default, but only once the threshold is set |
+| clippy | `fn_params_excessive_bools` | F4 | `max-fn-params-bools`, 0 names every flag | 3 | pedantic, off |
+| clippy | `cognitive_complexity` | nothing | | 25 | its own text says it is no measure and names the two lints above instead |
+| oxlint | `max-lines-per-function` | lines of a function | `max`, `skipComments`, `skipBlankLines` | 50, both off | pedantic, off |
+| oxlint | `max-params` | arguments | options not read | | style, off |
+| oxlint | `max-depth` | depth | options not read | | pedantic, off |
+| oxlint | `max-lines` | lines of a file | options not read | | pedantic, off |
+| oxlint | `no-warning-comments` | a TODO | `terms`, `location` | "todo", "fixme", "xxx" | pedantic, off |
+
+- A rule of oxlint with options is set in `.oxlintrc.json` as `"rule": ["error", { .. }]`, and `overrides` with `files` gives test files their own numbers. The repository has no `.oxlintrc.json` today, `npm run lint` runs the defaults.
+- **Not confirmed:** the groups of `too_many_lines` and `too_many_arguments`, since `--explain` does not print a group and the page of the lints could not be read to its end. What is observed is in the table. Whether `too_many_lines` leaves out comments and empty lines as the count command does is not confirmed either. The options of `max-params`, `max-depth` and `max-lines` were not read.
+- **No lint counts as the count command counts.** `excessive_nesting` counts every block, a closure and a `match` arm too, where the count command counts branches and loops. `clippy.toml` has one number per lint, with no second one for tests. #185 decides for each threshold whether a lint holds it or a step of the check that runs the count command, and until then the count command is the measure.
+- No lint tells a needed comment from a needless one. The kinds are held by the reading and by the checklist.
+
+## Checklist for every change
+
+Mandatory (`conventions.md`, "Code"). It is the self-review of every change to code, for the lines the change adds or touches.
+
+- [ ] `node scripts/count-code.mjs <the files changed>` names nothing new over a threshold: a function of 60 lines, 4 arguments or depth 3, a file of 600 lines, for tests 100, 5, 3 and 1 000. What stays over has its reason in the commit message.
+- [ ] Every new comment is a why, a warning, a rule from outside, a contract or a note for a tool. None says what the code says.
+- [ ] No history in a comment: no number of an issue, no date, no "since", "before" or "no longer", no who decided. A decision stands in `knowledge/`.
+- [ ] A doc comment adds what the name and the types do not say, on a command too.
+- [ ] A lint is switched off only with its reason where the tool reads it.
+- [ ] Names say what they mean, and one word means one thing (N1 to N4).
+- [ ] No flag argument, no sentinel for "none", no text for a closed set (F4, D1, D2).
+- [ ] No error dropped without its why (E1).
+- [ ] Nothing twice, no bare number with a meaning, nothing dead or commented out (S1 to S3).
+- [ ] A new test proves one thing and its name says which (T1).
