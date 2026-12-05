@@ -34,7 +34,7 @@ The models are an estimate of 2026-12-05 from the kind of the work, not a measur
 
 ## When it is done
 
-This issue ends the chain that #173 began (the owner on 2026-12-05: "Kette in Issues"). No further session is started. The session sets the block "Clean code" of `issues/README.md` to its state and tells the owner in a few lines what the table of before and after shows and what stayed over a threshold.
+This issue ends the chain that #173 began (the owner on 2026-12-05: "Kette in Issues"). This session starts no session, as none of the chain does since the owner's word of 2026-12-05 ("starte bitte du die neuen Sessions, statt jedes mal die Subsession"). The session sets the block "Clean code" of `issues/README.md` to its state and tells the owner in a few lines what the table of before and after shows and what stayed over a threshold.
 
 ## Out of scope
 

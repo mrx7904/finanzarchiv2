@@ -42,15 +42,12 @@ The models are an estimate of 2026-12-05 from the kind of the work, not a measur
 
 ## When it is done
 
-The owner decided on 2026-12-05 that the issues #173 to #185 run as a chain ("Kette in Issues"): each starts the next, so starting #173 is enough.
+The issues #173 to #185 run as a chain, and one steering session starts each of them. The owner on 2026-12-05, after #173 had started #174 by itself: "starte bitte du die neuen Sessions, statt jedes mal die Subsession".
 
-1. **Only after the merge.** The next issue is started when every item of "Done when" is ticked or marked with what is open, the check passed and the pull request of this issue is merged into `main`. The status of this issue stands in `issues/README.md` by then.
-2. **Start #185.** The session starts one fresh session that takes nothing of this conversation along, on the model **Opus 5.5** (`claude-opus-5-5`), in this repository on the current `main`. In the Claude desktop app that is `start_session` with a fresh context and that model. Its brief, word for word:
-
-   > Work issue #185 of finanzarchiv2 (`issues/185-clean-code-kept.md`) from the current `main`. Read `CLAUDE.md` and `knowledge/conventions.md` first, then follow the `issue-analysis` skill and the `implementation-workflow` skill. The owner is away and gave a free hand: decide alone, mark what you decided on the owner's behalf, and merge once the check passes. Follow the sections "How it is worked" and "When it is done" of the issue.
-
-3. **Then this session ends.** It does not wait for the next one and does not work on #185 itself.
-4. **Where the chain stops.** The next issue is not started when the check fails and cannot be made to pass, when a rule of #173 turns out to be wrong for this code, or when a branch of other work is open on the files #185 covers. Then the session writes into `issues/README.md` at this issue why the chain stands and that #185 is the next to start, and tells the owner. The same holds where the session has no way to start another session.
+1. **This session starts no session.** It does not start #185 and does not work on it.
+2. **It ends with a report.** When every item of "Done when" is ticked or marked with what is open, the check passed, the pull request is merged into `main` and the status of this issue stands in `issues/README.md`, the session ends its turn with a few lines: the pull request, what ran and what did not, and what stayed open.
+3. **The steering session goes on.** It reads the result on `main` and then starts #185 in a fresh session on the model that issue names.
+4. **Where the chain stops.** #185 is not to be started when the check fails and cannot be made to pass, when a rule of #173 turns out to be wrong for this code, or when a branch of other work is open on the files #185 covers. Then the session says so in its report and writes into `issues/README.md` at this issue why the chain stands.
 
 ## Out of scope
 
