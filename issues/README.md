@@ -305,7 +305,7 @@ Order of work: #85 after #76 on the Mac, so the payslips are read at all, and be
 | # | Title | Requirements | Depends on | Status |
 |---|---|---|---|---|
 | [#173](173-clean-code-rules.md) | The rules of clean code and of a needed comment, written down and countable | FA-99, FA-100 | none || done |
-| [#174](174-clean-core-reading.md) | The core that reads a document is clean | FA-99, FA-100 | #173 | open |
+| [#174](174-clean-core-reading.md) | The core that reads a document is clean | FA-99, FA-100 | #173 | in work |
 | [#175](175-clean-core-intake.md) | The core that takes documents in is clean | FA-99, FA-100 | #173 | open |
 | [#176](176-clean-core-checks-and-links.md) | The core of checks, review and links is clean | FA-99, FA-100 | #173 | open |
 | [#177](177-clean-core-accounts-and-parties.md) | The core of statements, accounts and parties is clean | FA-99, FA-100 | #173 | open |
