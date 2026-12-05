@@ -1,0 +1,29 @@
+# #185 Clean code is counted whole and kept by the check
+
+**Goal:** After the eleven sections the whole code is counted once more against `knowledge/decision-clean-code.md`, and the check refuses a change that breaks a threshold, so the state does not wear off.
+**Requirements**: FA-99, FA-100 · **Depends on**: #173, #174, #175, #176, #177, #178, #179, #180, #181, #182, #183, #184
+
+At the owner's word on 2026-12-05 (the quotation stands in #173). The sections #174 to #184 each end with their own counts. This issue reads them together and makes the result hold.
+
+## Required
+
+1. **Counted whole.** The count command of #173 runs on the whole repository. The decision gets a table of before (the baseline of #173) and after per section: lines, comment lines, functions over each threshold.
+2. **What stayed is in one place.** Every function, file or argument list that stays over a threshold stands in one list of the decision with its reason, taken from the issues of the sections.
+3. **A sample across the sections.** 50 comments that stayed are drawn at random over the whole code and held against the kinds of comments. A comment of a kind that goes sends its section back to work.
+4. **The check keeps it.** The thresholds become a step of `node scripts/check.mjs`: by the lints of `clippy` and `oxlint` where #173 found them, by the count command where it did not. The list of 2 is the only way past the step. The step gets its probe in `CODE_STEPS`, as `knowledge/conventions.md`, "Check", asks.
+5. **Nothing changed for the owner.** The app is built and the numbers of the measure command on the generated corpus are the same as before #174.
+
+## Done when
+
+- [ ] The table of before and after stands in `knowledge/decision-clean-code.md`, with the date of the count.
+- [ ] The sample of 50 comments holds none of a kind that goes. The drawn places stand in this issue.
+- [ ] `node scripts/check.mjs --self-test` proves the new step: it passes on the clean tree and fails on a planted function over the threshold.
+- [ ] `cargo run --example measure` on the generated corpus gives the same counts as on the commit before #174, both outputs named in the commit message.
+- [ ] The number of tests of the core and of the window is not lower than on the commit before #174, both counts in the commit message.
+- [ ] The check passes: `node scripts/check.mjs`, with its counts in the commit message.
+
+## Out of scope
+
+- The rules and the kinds of comments: #173.
+- The work in the code: #174 to #184.
+- A check that judges a comment by its meaning. A machine counts comments and cannot tell a needed one, so the kinds of comments are held by the sample of 3 and by review.

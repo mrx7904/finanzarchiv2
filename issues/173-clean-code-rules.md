@@ -1,0 +1,49 @@
+# #173 The rules of clean code and of a needed comment, written down and countable
+
+**Goal:** `knowledge/decision-clean-code.md` says for Rust and for TypeScript which rules of "Clean Code" hold in this code, with a number wherever a number can decide, and which kinds of comments stay, and one command counts both for any path.
+**Requirements**: FA-99, FA-100 · **Depends on**: none
+
+At the owner's word on 2026-12-05: "Es soll der gesamte Code der App auf die Einhaltung der Clean Code Konventionen nach Robert C. Martin geprüft werden, in Abschnitte aufgeteilt. Des weiteren sollen nur wirklich nötige Kommentare im Code übrig bleiben, alle anderen sollen weg." The sections are #174 to #184. They can only be read against rules that are written down, so the rules come first.
+
+## What stands today (counted on 2026-12-05)
+
+- `knowledge/conventions.md`, "Code", has one line on comments ("Comments explain why, never what") and none on names, the size of a function or duplication.
+- `clippy` runs with its default lints and four denied ones (`src-tauri/Cargo.toml`, `[lints.clippy]`). `oxlint` runs with its defaults. Neither limits the length of a function, the number of its arguments or the depth of its nesting.
+- The core has 68 816 lines in `src-tauri/src/`, 21 394 of them in files of tests. The window has 21 622 lines without the generated `src/bindings.ts`. The examples have 3 693 lines, the scripts 1 483.
+- Comment lines (lines that begin with `//`, `/*` or `*`): 4 511 in the core and the examples, 3 377 of them doc comments (`///` and `//!`), and 1 574 in the window.
+- The longest files outside tests: `links.rs` 1 876, `readers/invoice.rs` 1 726, `checks.rs` 1 363, `categorize.rs` 1 221, `commands/money.rs` 1 155, `chat.rs` 1 138 and `src/documents/Documents.tsx` 1 101 lines.
+
+## Required
+
+1. **The rules.** `knowledge/decision-clean-code.md` states each rule that holds, for Rust and for TypeScript with React, from these chapters of Robert C. Martin, "Clean Code" (2008): names (2), functions (3), comments (4), formatting (5), objects and data structures (6), error handling (7), unit tests (9), classes (10) and the list of smells and heuristics (17). Each rule in one sentence of its own words, never a quotation of the book, with one example taken from this code of the rule broken and one of it kept.
+2. **What does not hold and why.** The book is written for Java. The decision names each rule that does not carry over (a module and a component are no class, formatting belongs to `cargo fmt` and the formatter, errors are typed by `knowledge/conventions.md` already) and what stands in its place.
+3. **Numbers where a number decides.** The lengths of all functions, the numbers of their arguments, the depths of nesting and the lengths of all files are measured as they are today, and the decision sets a threshold for each from that measurement, for code and for tests apart. A threshold is a number a section is counted against, not a rule that splits a function that reads well: what stays over it is listed with its reason in the issue of its section.
+4. **The kinds of comments that stay and that go.** A list of kinds with an example of each from this code. The decision answers at least these questions, each with the owner's word or decided on the owner's behalf and marked so:
+   - Does a doc comment on a public item stay when it says only what the name and the types say?
+   - Does a doc comment on a command stay because `tauri-specta` carries it into `src/bindings.ts`?
+   - Does the number of an issue in a comment stay (as in "since #70"), or is that history which belongs to git?
+   - Which comments does a tool need (the reason beside an `allow`, a `SAFETY` note, a directive of the type checker or the linter)?
+   - Do the same kinds hold in tests, in CSS and in the comments of configuration files?
+5. **Where a decision goes that lives only in a comment.** The decision says how a section finds such a comment and where its content moves before the comment is removed.
+6. **One command that counts.** A script of `scripts/` prints for a path: the lines, the comment lines, the functions over each threshold with file and line, and a random sample of comments of a given size. Its counts for the eleven sections stand in the decision as the baseline.
+7. **The conventions follow.** `knowledge/conventions.md`, "Code", points to the decision and its line on comments says the same as the decision. `CLAUDE.md` gets the row that routes to it.
+
+## To be verified
+
+Whether the linters can hold the thresholds is not confirmed (written on 2026-12-05 from memory, no source read): `clippy` is believed to have `too_many_lines`, `too_many_arguments`, `cognitive_complexity` and `excessive_nesting`, `oxlint` is believed to have `max-lines-per-function`, `max-params` and `max-depth`. The names, their groups and how a threshold is set are read at the primary sources (`https://rust-lang.github.io/rust-clippy/` and `https://oxc.rs/docs/guide/usage/linter/rules`) for the versions this repository pins, and the result stands in the decision with its date. #185 builds on it.
+
+## Done when
+
+- [ ] `knowledge/decision-clean-code.md` exists with the rules of 1, the exceptions of 2, the thresholds of 3 with the measurement they come from, the kinds of comments of 4 with every question answered, and the way of 5.
+- [ ] The count command runs on each of the eleven sections of #174 to #184 and its numbers stand as a table in the decision. Run twice on the same tree it prints the same counts.
+- [ ] A test of the count command with invented files: a function over the threshold is reported with its file and line, a function under it is not, a comment line is counted and a `//` inside a string is not.
+- [ ] The step of the linters is settled: the lints named with their source and date, or the finding that they do not exist.
+- [ ] `knowledge/conventions.md` and `CLAUDE.md` point to the decision, and the check of the links passes.
+- [ ] No file of `src/` or `src-tauri/src/` is changed by this issue.
+- [ ] The check passes: `node scripts/check.mjs`, with its counts in the commit message.
+
+## Out of scope
+
+- Reading and changing the code: #174 to #184, one section each.
+- Enforcing the thresholds in the check for good: #185.
+- Rules on architecture beyond what the chapters above carry. The split between core and window stays as `knowledge/decision-stack.md` has it.

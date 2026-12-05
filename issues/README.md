@@ -300,6 +300,30 @@ Order of work: #85 after #76 on the Mac, so the payslips are read at all, and be
 
 **Status:** Cut on 2026-12-02 at the owner's word, after the archive was emptied to be read anew: four things the owner noticed, each traced to its code. Order of work: #159, then #160; #161 before #162 and #163; #164 before #165. The three lines are independent of each other.
 
+## Clean code
+
+| # | Title | Requirements | Depends on | Status |
+|---|---|---|---|---|
+| [#173](173-clean-code-rules.md) | The rules of clean code and of a needed comment, written down and countable | FA-99, FA-100 | none | open |
+| [#174](174-clean-core-reading.md) | The core that reads a document is clean | FA-99, FA-100 | #173 | open |
+| [#175](175-clean-core-intake.md) | The core that takes documents in is clean | FA-99, FA-100 | #173 | open |
+| [#176](176-clean-core-checks-and-links.md) | The core of checks, review and links is clean | FA-99, FA-100 | #173 | open |
+| [#177](177-clean-core-accounts-and-parties.md) | The core of statements, accounts and parties is clean | FA-99, FA-100 | #173 | open |
+| [#178](178-clean-core-understanding.md) | The core of the evaluations, taxes and the chat is clean | FA-99, FA-100 | #173 | open |
+| [#179](179-clean-core-commands.md) | The commands are clean | FA-99, FA-100 | #173, #174, #175, #176, #177, #178 | open |
+| [#180](180-clean-window-frame-and-pieces.md) | The frame and the pieces of the window are clean | FA-99, FA-100 | #173 | open |
+| [#181](181-clean-window-documents-and-review.md) | Dokumente and Prüfen are clean | FA-99, FA-100 | #173, #180 | open |
+| [#182](182-clean-window-money.md) | Konten, Umsätze, Auswertungen and Start are clean | FA-99, FA-100 | #173, #180 | open |
+| [#183](183-clean-window-taxes-chat-settings.md) | Steuern, the chat and Einstellungen are clean | FA-99, FA-100 | #173, #180 | open |
+| [#184](184-clean-scripts-and-examples.md) | The scripts, the examples and the build files are clean | FA-99, FA-100 | #173 | open |
+| [#185](185-clean-code-kept.md) | Clean code is counted whole and kept by the check | FA-99, FA-100 | #173, #174, #175, #176, #177, #178, #179, #180, #181, #182, #183, #184 | open |
+
+**This block is done when every section was read against `knowledge/decision-clean-code.md`, every finding is fixed or kept with its reason, a sample of 50 comments that stayed holds none that is not needed, the check refuses a function over a threshold, and the measure command gives the same counts as before.**
+
+**Status:** Cut on 2026-12-05 at the owner's word ("Es soll der gesamte Code der App auf die Einhaltung der Clean Code Konventionen nach Robert C. Martin geprüft werden, in Abschnitte aufgeteilt. Des weiteren sollen nur wirklich nötige Kommentare im Code übrig bleiben, alle anderen sollen weg. Bitte nur die Anforderung, nicht umsetzen."). Nothing is begun. Like the views it is no stage of `spec/concept.md`. The code was counted, not read: about 96 000 lines in eleven sections of 4 000 to 14 500 lines each, about 6 300 of them comment lines.
+
+Order of work: #173 first, since a section can only be read against rules that are written down. Then the sections one at a time, never two beside each other, since a rename in one reaches into the others: the core #174 to #178 in any order, then #179, whose commands call all of them, then #180, then #181 to #183, then #184, and #185 last. A section begins only when no other branch is open on the files it covers.
+
 ## Later stages
 
 Stage 6 of `spec/concept.md` is cut into issues when its turn comes.

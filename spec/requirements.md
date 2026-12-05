@@ -615,3 +615,19 @@ Issue: #172
 Einstellungen follows the drafts the owner chose: plain settings, each page sections of rows with a label and its control, no evaluation, no figures and no colour but the dot of a problem. Every page is one column of its sections in the middle of the room, Kategorien and Partner a list with the editor beside it; more room makes the column wider, not the data more. Every list of a page is a list of the design system with its empty, loading and error state.
 
 Issue: #164, #165
+
+## Clean code
+
+Asked by the owner on 2026-12-05. It changes nothing the app does.
+
+### FA-99 Clean code in every part
+
+The whole code of the app, core, window, tests, examples and scripts, keeps the rules of "Clean Code" by Robert C. Martin as `knowledge/decision-clean-code.md` states them for Rust and TypeScript: names that say what they mean, small functions that do one thing, few arguments, nothing twice, no dead code, errors handled apart from the work, tests as readable as the code they prove. The code is read in sections, every finding is fixed or kept with its reason, and nothing the app does changes by it.
+
+Issue: #173, #174, #175, #176, #177, #178, #179, #180, #181, #182, #183, #184, #185
+
+### FA-100 Only the comments the code needs
+
+A comment stays only where the code cannot say it: why something is so, a warning of a consequence, a rule of an outside system, or what a tool needs to read. Every other comment goes: one that says what the code says, history that git keeps, code that is commented out. What a name can say moves into the name, and a decision that stood only in a comment moves to `knowledge/`.
+
+Issue: #173, #174, #175, #176, #177, #178, #179, #180, #181, #182, #183, #184, #185
