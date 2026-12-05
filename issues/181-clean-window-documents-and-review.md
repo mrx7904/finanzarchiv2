@@ -20,6 +20,16 @@ Counted on 2026-12-05: 4 958 lines, 339 of them comment lines (lines that begin 
 5. **A fault is not fixed on the way.** Wrong behaviour found while reading becomes an issue of its own, cut by the `issue-writing` skill, and is named in "Found".
 6. **A name that reaches out.** A rename that reaches into another section is made there too in the same change, and only the rename.
 
+## How it is worked
+
+- **One session of its own.** This issue is worked in a fresh session that holds nothing of another issue, on the model **Opus 5.5** (`claude-opus-5-5`). The rules are fixed by then, the files are smaller and the window holds no business rule (`knowledge/conventions.md`, "TypeScript"), so the strongest model is not needed.
+- **Reading by subagents.** Step 1 of "Required" is done by subagents that only read (type `general-purpose`, model `sonnet`, since `Explore` reads excerpts and a file is to be read whole), run beside each other, each with the files of one module or folder of the section and at most about 3 000 lines. The brief of each holds the path of `knowledge/decision-clean-code.md`, its files, and the form of the answer: per finding the file, the line, the rule in the words of the decision and one sentence of what breaks it, and per comment that seems of a kind that goes its file and line. It says that nothing is to be changed.
+- **One writer.** Only the session itself changes files. No subagent edits, and no two subagents are given the same file.
+- **A report is no proof.** The session opens the place of every finding a subagent names before it writes the finding into this issue, and drops what it cannot see there.
+- **A second pair of eyes before the commit.** One subagent with a fresh context on the model of the session (`opus`) reads the finished `git diff` with one question: does anything the app does change, a string, a query, a stored value, a log line or an assertion. It gets the diff and requirement 4, not the story of the work. What it finds is settled before the check runs.
+
+The models are an estimate of 2026-12-05 from the kind of the work, not a measurement. Where a newer model of the same tier exists, it takes the place.
+
 ## Done when
 
 - [ ] "Found" lists the findings per file with the rule each breaks, and every one is marked fixed or kept with its reason.

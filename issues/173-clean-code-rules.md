@@ -32,6 +32,16 @@ At the owner's word on 2026-12-05: "Es soll der gesamte Code der App auf die Ein
 
 Whether the linters can hold the thresholds is not confirmed (written on 2026-12-05 from memory, no source read): `clippy` is believed to have `too_many_lines`, `too_many_arguments`, `cognitive_complexity` and `excessive_nesting`, `oxlint` is believed to have `max-lines-per-function`, `max-params` and `max-depth`. The names, their groups and how a threshold is set are read at the primary sources (`https://rust-lang.github.io/rust-clippy/` and `https://oxc.rs/docs/guide/usage/linter/rules`) for the versions this repository pins, and the result stands in the decision with its date. #185 builds on it.
 
+## How it is worked
+
+- **One session of its own.** This issue is worked in a fresh session that holds nothing of another issue, on the model **Fable 5.2** (`claude-fable-5-2`). The decisions made here are the measure for about 96 000 lines, so a mistake here is made eleven times.
+- **Reading by subagents.** The examples of requirement 1 and the comments of requirement 4 are gathered by subagents that only read (type `general-purpose`, model `sonnet`, since `Explore` reads excerpts and a file is to be read whole), one per section of #174 to #184, run beside each other. Each is asked for 20 comments of its section drawn across the files, each with file and line and sorted by what it says (a why, a what, history, a warning, a note for a tool), and for the 10 longest functions with file, line and length. It says that nothing is to be changed. The lints of "To be verified" are read at their primary sources by one subagent of type `web-fetch`, which answers with the name of each lint, its group, how its threshold is set and the address it read.
+- **One writer.** Only the session itself changes files. No subagent edits, and no two subagents are given the same file.
+- **A report is no proof.** The session opens the place of every finding a subagent names before it writes the finding into this issue, and drops what it cannot see there.
+- **The decisions stay with the session.** No subagent chooses a rule, a threshold or a kind of comment. Where the owner's word is needed and the owner is away, the session decides on the owner's behalf and marks it so.
+
+The models are an estimate of 2026-12-05 from the kind of the work, not a measurement. Where a newer model of the same tier exists, it takes the place.
+
 ## Done when
 
 - [ ] `knowledge/decision-clean-code.md` exists with the rules of 1, the exceptions of 2, the thresholds of 3 with the measurement they come from, the kinds of comments of 4 with every question answered, and the way of 5.

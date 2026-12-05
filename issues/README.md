@@ -322,7 +322,7 @@ Order of work: #85 after #76 on the Mac, so the payslips are read at all, and be
 
 **Status:** Cut on 2026-12-05 at the owner's word ("Es soll der gesamte Code der App auf die Einhaltung der Clean Code Konventionen nach Robert C. Martin geprüft werden, in Abschnitte aufgeteilt. Des weiteren sollen nur wirklich nötige Kommentare im Code übrig bleiben, alle anderen sollen weg. Bitte nur die Anforderung, nicht umsetzen."). Nothing is begun. Like the views it is no stage of `spec/concept.md`. The code was counted, not read: about 96 000 lines in eleven sections of 4 000 to 14 500 lines each, about 6 300 of them comment lines.
 
-Order of work: #173 first, since a section can only be read against rules that are written down. Then the sections one at a time, never two beside each other, since a rename in one reaches into the others: the core #174 to #178 in any order, then #179, whose commands call all of them, then #180, then #181 to #183, then #184, and #185 last. A section begins only when no other branch is open on the files it covers.
+Order of work: #173 first, since a section can only be read against rules that are written down. Then the sections one at a time, never two beside each other, since a rename in one reaches into the others: the core #174 to #178 in any order, then #179, whose commands call all of them, then #180, then #181 to #183, then #184, and #185 last. A section begins only when no other branch is open on the files it covers. Each issue is worked in a fresh session of its own and says under "How it is worked" on which model and what its subagents do: #173 to #179 on Fable 5.2, #180 to #185 on Opus 5.5, the reading by subagents on Sonnet.
 
 ## Later stages
 
