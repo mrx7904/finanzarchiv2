@@ -31,6 +31,10 @@ The models are an estimate of 2026-12-05 from the kind of the work, not a measur
 - [ ] The number of tests of the core and of the window is not lower than on the commit before #174, both counts in the commit message.
 - [ ] The check passes: `node scripts/check.mjs`, with its counts in the commit message.
 
+## When it is done
+
+This issue ends the chain that #173 began (the owner on 2026-12-05: "Kette in Issues"). No further session is started. The session sets the block "Clean code" of `issues/README.md` to its state and tells the owner in a few lines what the table of before and after shows and what stayed over a threshold.
+
 ## Out of scope
 
 - The rules and the kinds of comments: #173.
