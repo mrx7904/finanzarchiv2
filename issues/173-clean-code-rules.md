@@ -8,6 +8,9 @@ At the owner's word on 2026-12-05: "Es soll der gesamte Code der App auf die Ein
 ## What stands today (counted on 2026-12-05)
 
 - `knowledge/conventions.md`, "Code", has one line on comments ("Comments explain why, never what") and none on names, the size of a function or duplication.
+- The template every project of the vault starts from names the book: "**Clean Code** (Robert C. Martin): descriptive names, small functions, no dead code, no commented-out code, no scaffolding left behind" (`templates/project/knowledge/conventions.md` of the vault, section "Code"). The conventions of this project were written without that line, so the project names Clean Code nowhere.
+- The `implementation-workflow` skill leans on it all the same: its phase 4 says "Follow the project's coding & UI conventions (Clean Code, comment/commit language, secrets handling)", and its self-review has the item "No dead code, leftover scaffolding, or unnecessary comments". It says of a project's mandatory checklists that "they extend the self-review". With no rule in the project, each session judged "unnecessary" by itself.
+- No skill of the vault reads code against Clean Code, and neither `essentials.md` nor `knowledge/` of the vault says more than the line of the template. `/simplify`, which the self-review runs where it is available, looks for reuse and simplification in a change, not for the rules of the book in the code that stands.
 - `clippy` runs with its default lints and four denied ones (`src-tauri/Cargo.toml`, `[lints.clippy]`). `oxlint` runs with its defaults. Neither limits the length of a function, the number of its arguments or the depth of its nesting.
 - The core has 68 816 lines in `src-tauri/src/`, 21 394 of them in files of tests. The window has 21 622 lines without the generated `src/bindings.ts`. The examples have 3 693 lines, the scripts 1 483.
 - Comment lines (lines that begin with `//`, `/*` or `*`): 4 511 in the core and the examples, 3 377 of them doc comments (`///` and `//!`), and 1 574 in the window.
@@ -26,7 +29,8 @@ At the owner's word on 2026-12-05: "Es soll der gesamte Code der App auf die Ein
    - Do the same kinds hold in tests, in CSS and in the comments of configuration files?
 5. **Where a decision goes that lives only in a comment.** The decision says how a section finds such a comment and where its content moves before the comment is removed.
 6. **One command that counts.** A script of `scripts/` prints for a path: the lines, the comment lines, the functions over each threshold with file and line, and a random sample of comments of a given size. Its counts for the eleven sections stand in the decision as the baseline.
-7. **The conventions follow.** `knowledge/conventions.md`, "Code", points to the decision and its line on comments says the same as the decision. `CLAUDE.md` gets the row that routes to it.
+7. **The conventions follow.** `knowledge/conventions.md`, "Code", gets the line of the vault's template on Clean Code, points to the decision, and its line on comments says the same as the decision. `CLAUDE.md` gets the row that routes to it.
+8. **Every later change is held to it.** The decision ends with a short checklist, named in `knowledge/conventions.md` as a mandatory checklist of this project, so the self-review of the `implementation-workflow` skill takes it up for every change: the thresholds, the kinds of comments, and no history in a comment. It is short enough to be read at every change, the reasons stay in the decision.
 
 ## To be verified
 
@@ -48,7 +52,7 @@ The models are an estimate of 2026-12-05 from the kind of the work, not a measur
 - [ ] The count command runs on each of the eleven sections of #174 to #184 and its numbers stand as a table in the decision. Run twice on the same tree it prints the same counts.
 - [ ] A test of the count command with invented files: a function over the threshold is reported with its file and line, a function under it is not, a comment line is counted and a `//` inside a string is not.
 - [ ] The step of the linters is settled: the lints named with their source and date, or the finding that they do not exist.
-- [ ] `knowledge/conventions.md` and `CLAUDE.md` point to the decision, and the check of the links passes.
+- [ ] `knowledge/conventions.md` names Clean Code as the template does, names the checklist of the decision as mandatory, and with `CLAUDE.md` points to the decision. The check of the links passes.
 - [ ] No file of `src/` or `src-tauri/src/` is changed by this issue.
 - [ ] The check passes: `node scripts/check.mjs`, with its counts in the commit message.
 
@@ -68,4 +72,5 @@ The owner decided on 2026-12-05 that the issues #173 to #185 run as a chain ("Ke
 
 - Reading and changing the code: #174 to #184, one section each.
 - Enforcing the thresholds in the check for good: #185.
+- The vault: its template, its skills and a rule for every project. What this decision holds that is of use beyond this project is offered to the vault by the `knowledge-promotion` skill once #185 is done, and nothing of the vault is changed by these issues.
 - Rules on architecture beyond what the chapters above carry. The split between core and window stays as `knowledge/decision-stack.md` has it.
