@@ -39,6 +39,18 @@ The models are an estimate of 2026-12-05 from the kind of the work, not a measur
 - [ ] `git diff` of the change shows no changed string between quotation marks in a file outside tests, apart from names of code. `src/bindings.ts` after `npm run bindings` differs at most in the comments and names it carries over, never in the shape of a type.
 - [ ] The check passes: `node scripts/check.mjs`, with its counts in the commit message.
 
+## When it is done
+
+The owner decided on 2026-12-05 that the issues #173 to #185 run as a chain ("Kette in Issues"): each starts the next, so starting #173 is enough.
+
+1. **Only after the merge.** The next issue is started when every item of "Done when" is ticked or marked with what is open, the check passed and the pull request of this issue is merged into `main`. The status of this issue stands in `issues/README.md` by then.
+2. **Start #177.** The session starts one fresh session that takes nothing of this conversation along, on the model **Fable 5.2** (`claude-fable-5-2`), in this repository on the current `main`. In the Claude desktop app that is `start_session` with a fresh context and that model. Its brief, word for word:
+
+   > Work issue #177 of finanzarchiv2 (`issues/177-clean-core-accounts-and-parties.md`) from the current `main`. Read `CLAUDE.md` and `knowledge/conventions.md` first, then follow the `issue-analysis` skill and the `implementation-workflow` skill. The owner is away and gave a free hand: decide alone, mark what you decided on the owner's behalf, and merge once the check passes. Follow the sections "How it is worked" and "When it is done" of the issue.
+
+3. **Then this session ends.** It does not wait for the next one and does not work on #177 itself.
+4. **Where the chain stops.** The next issue is not started when the check fails and cannot be made to pass, when a rule of #173 turns out to be wrong for this code, or when a branch of other work is open on the files #177 covers. Then the session writes into `issues/README.md` at this issue why the chain stands and that #177 is the next to start, and tells the owner. The same holds where the session has no way to start another session.
+
 ## Out of scope
 
 - The rules themselves and the kinds of comments that stay: #173.
