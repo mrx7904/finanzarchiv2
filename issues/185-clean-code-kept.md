@@ -13,6 +13,15 @@ At the owner's word on 2026-12-05 (the quotation stands in #173). The sections #
 4. **The check keeps it.** The thresholds become a step of `node scripts/check.mjs`: by the lints of `clippy` and `oxlint` where #173 found them, by the count command where it did not. The list of 2 is the only way past the step. The step gets its probe in `CODE_STEPS`, as `knowledge/conventions.md`, "Check", asks.
 5. **Nothing changed for the owner.** The app is built and the numbers of the measure command on the generated corpus are the same as before #174.
 
+## How it is worked
+
+- **One session of its own.** This issue is worked in a fresh session that holds nothing of another issue, on the model **Opus 5.5** (`claude-opus-5-5`). The work is counting and one step of the check, the judgements were made in #173 and in the sections.
+- **Reading by subagents.** The sample of requirement 3 is judged by one subagent on the model `fable` with a fresh context, since telling a needed comment is the judgement of #173: it gets the 50 places and the kinds of comments of the decision and answers per comment with its kind and stay or go. No other subagent is needed.
+- **One writer.** Only the session itself changes files. No subagent edits, and no two subagents are given the same file.
+- **A report is no proof.** The session opens the place of every finding a subagent names before it writes the finding into this issue, and drops what it cannot see there.
+
+The models are an estimate of 2026-12-05 from the kind of the work, not a measurement. Where a newer model of the same tier exists, it takes the place.
+
 ## Done when
 
 - [ ] The table of before and after stands in `knowledge/decision-clean-code.md`, with the date of the count.
