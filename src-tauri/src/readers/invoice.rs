@@ -669,16 +669,43 @@ fn sender(lines: &[Line], own: &[String]) -> Option<Value> {
     // could be a name (#118).
     let firm_at_head =
         head.filter(|(name, _)| super::name::has_legal_form(&super::name::clean(name)));
-    named_after(lines, SELLER)
+    let named = named_after(lines, SELLER)
         .or_else(|| named_after(lines, INVOICER))
         .or_else(|| billed_by(lines))
         .or(firm_at_head)
-        .or_else(|| named_after(lines, PAYEE).filter(|(name, _)| super::name::has_legal_form(name)))
-        .or(head)
-        .map(|(name, line)| {
-            let name = super::name::clean(name);
-            Value::on("sender", name.clone(), Normalized::Text(name), line)
-        })
+        .or_else(|| {
+            named_after(lines, PAYEE).filter(|(name, _)| super::name::has_legal_form(name))
+        });
+    if named.is_none()
+        && from.is_none()
+        && let Some(value) = firm_of_addresses(lines, head.map(|(name, _)| name), own)
+    {
+        return Some(value);
+    }
+    named.or(head).map(|(name, line)| {
+        let name = super::name::clean(name);
+        Value::on("sender", name.clone(), Normalized::Text(name), line)
+    })
+}
+
+/// The sender of a document that names its firm only in its web and mail address (#158): taken
+/// when nothing names a firm and the line at the top is no name of it, never the owner.
+fn firm_of_addresses(lines: &[Line], head: Option<&str>, own: &[String]) -> Option<Value> {
+    let (firm, at) = super::name::firm_of_web(lines.iter().map(|line| line.text.as_str()))?;
+    if head.is_some_and(|head| super::name::names_the_firm(head, &firm))
+        || own
+            .iter()
+            .any(|name| super::name::names_the_firm(name, &firm))
+    {
+        return None;
+    }
+    let line = lines.get(at)?;
+    Some(Value::on(
+        "sender",
+        firm.clone(),
+        Normalized::Text(firm),
+        line,
+    ))
 }
 
 /// The head of the table of items: a word that names the item and one of a column of quantity or
@@ -1560,6 +1587,56 @@ mod tests {
             value(&InvoiceCode.read(&owned), "sender"),
             Some(&Normalized::Text("Musterweg 7".into())),
             "the owner's street is never the sender"
+        );
+    }
+
+    #[test]
+    fn a_firm_named_only_by_its_addresses_is_the_sender() {
+        // Invented, in the shape of the invoice of a rented car of #157.
+        let spanish = InvoiceCode.read(&input(&[
+            "Factura /",
+            "Alquiler de vehículos sin conductor",
+            "Factura n.º / Rechnungsnummer: 0000001234",
+            "Contactos: reservas@example.com / www.ejemplo-coches.es",
+            "Total factura / Summe inkl. Stu:  120,00 EUR",
+        ]));
+        assert_eq!(
+            value(&spanish, "sender"),
+            Some(&Normalized::Text("Ejemplo Coches".into()))
+        );
+        let practice = InvoiceCode.read(&input(&[
+            "Praxis Beispiel",
+            "Rechnung Nr. 2027-0042",
+            "praxis@example.com  www.praxis-beispiel.de",
+            "Rechnungsbetrag 80,00 €",
+        ]));
+        assert_eq!(
+            value(&practice, "sender"),
+            Some(&Normalized::Text("Praxis Beispiel".into())),
+            "a name that holds the firm of its addresses stays"
+        );
+        let firm = InvoiceCode.read(&input(&[
+            "Beispiel Mietwagen GmbH",
+            "Rechnung Nr. 2027-0042",
+            "info@example.com  www.ejemplo-coches.es",
+            "Rechnungsbetrag 80,00 €",
+        ]));
+        assert_eq!(
+            value(&firm, "sender"),
+            Some(&Normalized::Text("Beispiel Mietwagen GmbH".into())),
+            "a firm with its legal form at the top stays"
+        );
+        let mut owners = input(&[
+            "Beispiel Laden",
+            "Rechnung Nr. 2027-0042",
+            "Ihre Mail: max@example.com, www.muster-familie.de",
+            "Rechnungsbetrag 80,00 €",
+        ]);
+        owners.own = vec!["Max Muster".into()];
+        assert_eq!(
+            value(&InvoiceCode.read(&owners), "sender"),
+            Some(&Normalized::Text("Beispiel Laden".into())),
+            "the owner's addresses name no sender"
         );
     }
 

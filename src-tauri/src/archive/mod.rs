@@ -141,8 +141,22 @@ pub fn open_reader(path: &Path) -> rusqlite::Result<Connection> {
     Ok(conn)
 }
 
+/// The migration that brought the search over mended lines (#158).
+const MENDED_SEARCH: u32 = 41;
+
 pub fn open(path: &Path, now: Timestamp) -> Result<Opened, ArchiveError> {
     open_with(path, now, migrations::MIGRATIONS)
+}
+
+/// An archive with the migrations before `number` only, as an archive of an older version was (tests of a migration).
+#[cfg(test)]
+pub fn open_before(path: &Path, now: Timestamp, number: u32) -> Result<Opened, ArchiveError> {
+    let before: Vec<(u32, &'static str)> = migrations::MIGRATIONS
+        .iter()
+        .copied()
+        .filter(|(at, _)| *at < number)
+        .collect();
+    open_with(path, now, &before)
 }
 
 fn open_with(
@@ -180,6 +194,12 @@ fn open_with(
         snapshots::take(&conn, path, snapshots::Reason::BeforeMigration, now)?;
     }
     migrations::apply(&mut conn, &pending)?;
+    // #158: the lines stored before the search read mended text are mended once, in one transaction.
+    if existed && pending.iter().any(|(number, _)| *number == MENDED_SEARCH) {
+        let mending = conn.transaction()?;
+        crate::search::mend_all(&mending)?;
+        mending.commit()?;
+    }
     // The categories of #25 start with their list once, in a new archive and in one of before.
     crate::parties::seed_categories(&conn)?;
     // #121: an archive of before gets "Einkäufe und Elektronik" once, before the rules of a start use it.
@@ -340,7 +360,7 @@ mod tests {
         let mut statement = archive
             .connection()
             // The FTS5 index of #62 and its shadow tables are SQLite's own, they cannot be STRICT.
-            .prepare("SELECT sql FROM sqlite_schema WHERE type = 'table' AND name NOT LIKE 'sqlite_%' AND name NOT LIKE 'page_lines_fts%' ORDER BY name")
+            .prepare("SELECT sql FROM sqlite_schema WHERE type = 'table' AND name NOT LIKE 'sqlite_%' AND name NOT LIKE 'page_lines_fts%' AND name NOT LIKE 'page_lines_mended_fts%' ORDER BY name")
             .unwrap();
         statement
             .query_map([], |row| row.get(0))

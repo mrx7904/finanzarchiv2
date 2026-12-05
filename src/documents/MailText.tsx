@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { type ReactNode, useEffect, useState } from "react";
 import { commands } from "../bindings";
 import { Icon, cn } from "../ui";
 import { mailParts } from "./describe";
@@ -34,6 +34,17 @@ export function MailText({ document, className }: { document: number; className?
       <p className="whitespace-pre-wrap border-t border-line pt-2 text-small text-fg">{body}</p>
     </div>
   );
+}
+
+/**
+ * Where a view shows the page of a document (#158): a mail has no page, so it shows its text when there is room and its
+ * mark when there is not, and the page is never asked for. `fileType` undefined: the view does not know it yet, so
+ * nothing is asked and the box of the view stays empty; null: it could not be learned, the page is tried.
+ */
+export function PageOrMail({ document, fileType, large, className, children }: { document: number; fileType: string | null | undefined; large: boolean; className?: string; children: ReactNode }) {
+  if (fileType === undefined) return null;
+  if (fileType === "mail") return large ? <MailText document={document} className={className} /> : <MailMark className={className} />;
+  return <>{children}</>;
 }
 
 /** The small mark of a mail in the list, in place of a first page. */

@@ -1,6 +1,7 @@
 import { type ReactNode, useCallback, useEffect, useState } from "react";
 import { type DocumentDetail_Serialize as DocumentDetail, type DocumentRow_Serialize as DocumentRow, type TaxBesideRow_Serialize as TaxBesideRow, type TaxCategoryRow, type TaxEntryRow_Serialize as TaxEntryRow, type TaxProfileRow, type TaxSectionRow_Serialize as TaxSectionRow, type TaxYearRow_Serialize as TaxYearRow, commands } from "../bindings";
 import { PageImage } from "../documents/PageImage";
+import { PageOrMail } from "../documents/MailText";
 import { useExport } from "../export/useExport";
 import { Axis, BarActions, Button, Dialog, EmptyState, Failure, LoadingRows, Segmented, SelectField, Switch, TextField, atLeast, axisTicks, cn, rampColor, share, useViewStep } from "../ui";
 import { MONTHS, MONTH_LETTERS, type ProfileTexts, aloneSentence, assignmentAmounts, commuteLine, day, homeofficeLine, monthsAxis, profileTexts, ratesLine, readProfile, reckoningLine, reckoningSentence } from "./steuern";
@@ -45,7 +46,8 @@ export function Taxes({ onOpenDocument, onOpenBooking }: { onOpenDocument: (docu
   const [beside, setBeside] = useState<TaxBesideRow | null>(null);
   const [chosenSection, setChosenSection] = useState<string | null>(null);
   const [chosenEntry, setChosenEntry] = useState<string | null>(null);
-  const [detail, setDetail] = useState<DocumentDetail | null>(null);
+  // undefined while the detail of the chosen document loads, null when there is none (#158).
+  const [detail, setDetail] = useState<DocumentDetail | null | undefined>(null);
   const [failure, setFailure] = useState<string | null>(null);
   const [picking, setPicking] = useState(false);
   const [changing, setChanging] = useState<TaxEntryRow | null>(null);
@@ -95,6 +97,7 @@ export function Taxes({ onOpenDocument, onOpenBooking }: { onOpenDocument: (docu
       return;
     }
     let current = true;
+    setDetail(undefined);
     // failure: the page and "Bezahlt mit" stay away, what counts stands from the year itself.
     void commands.documentDetail(entry.document).then((result) => current && setDetail(result.status === "ok" ? result.data : null));
     return () => {
@@ -223,7 +226,7 @@ export function Taxes({ onOpenDocument, onOpenBooking }: { onOpenDocument: (docu
   );
 
   const counts = entry && entrySection && (
-    <Counts entry={entry} section={entrySection} year={year} detail={large ? detail : null} onOpenBooking={onOpenBooking} onOpenDocument={onOpenDocument} onChange={() => setChanging(entry)} wide={wide} />
+    <Counts entry={entry} section={entrySection} year={year} detail={large ? (detail ?? null) : null} onOpenBooking={onOpenBooking} onOpenDocument={onOpenDocument} onChange={() => setChanging(entry)} wide={wide} />
   );
 
   const yearBlock = wide && row && (
@@ -556,20 +559,22 @@ function Counts({ entry, section, year, detail, onOpenBooking, onOpenDocument, o
 }
 
 /** The page of the chosen document at the width it is shown, the place of its amount marked where the archive stored it. */
-function MarkedPage({ document, label, detail }: { document: number; label: string; detail: DocumentDetail | null }) {
+function MarkedPage({ document, label, detail }: { document: number; label: string; detail: DocumentDetail | null | undefined }) {
   const gross = detail?.values.find((value) => value.field === "gross" && value.page != null) ?? detail?.values.find((value) => value.amount && value.page != null);
   const page = gross?.page ?? 1;
   const mark = gross?.mark;
   return (
     <div className="relative min-h-0 flex-1 overflow-hidden rounded-[6px] bg-hover">
-      <PageImage
-        document={document}
-        page={page}
-        fit
-        label={`Seite ${page} von ${label}`}
-        className="h-full"
-        overlay={mark ? <span aria-hidden data-mark className="absolute rounded-[2px] bg-accent/20 shadow-[0_0_0_2px_var(--accent)]" style={{ left: `${(mark[0] ?? 0) * 100}%`, top: `${(mark[1] ?? 0) * 100}%`, width: `${(mark[2] ?? 0) * 100}%`, height: `${(mark[3] ?? 0) * 100}%` }} /> : undefined}
-      />
+      <PageOrMail document={document} fileType={detail === undefined ? undefined : (detail?.fileType ?? null)} large className="h-full max-h-none">
+        <PageImage
+          document={document}
+          page={page}
+          fit
+          label={`Seite ${page} von ${label}`}
+          className="h-full"
+          overlay={mark ? <span aria-hidden data-mark className="absolute rounded-[2px] bg-accent/20 shadow-[0_0_0_2px_var(--accent)]" style={{ left: `${(mark[0] ?? 0) * 100}%`, top: `${(mark[1] ?? 0) * 100}%`, width: `${(mark[2] ?? 0) * 100}%`, height: `${(mark[3] ?? 0) * 100}%` }} /> : undefined}
+        />
+      </PageOrMail>
     </div>
   );
 }
