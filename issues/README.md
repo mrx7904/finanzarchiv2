@@ -304,7 +304,7 @@ Order of work: #85 after #76 on the Mac, so the payslips are read at all, and be
 
 | # | Title | Requirements | Depends on | Status |
 |---|---|---|---|---|
-| [#173](173-clean-code-rules.md) | The rules of clean code and of a needed comment, written down and countable | FA-99, FA-100 | none | open |
+| [#173](173-clean-code-rules.md) | The rules of clean code and of a needed comment, written down and countable | FA-99, FA-100 | none || done |
 | [#174](174-clean-core-reading.md) | The core that reads a document is clean | FA-99, FA-100 | #173 | open |
 | [#175](175-clean-core-intake.md) | The core that takes documents in is clean | FA-99, FA-100 | #173 | open |
 | [#176](176-clean-core-checks-and-links.md) | The core of checks, review and links is clean | FA-99, FA-100 | #173 | open |
@@ -320,7 +320,7 @@ Order of work: #85 after #76 on the Mac, so the payslips are read at all, and be
 
 **This block is done when every section was read against `knowledge/decision-clean-code.md`, every finding is fixed or kept with its reason, a sample of 50 comments that stayed holds none that is not needed, the check refuses a function over a threshold, and the measure command gives the same counts as before.**
 
-**Status:** Cut on 2026-12-05 at the owner's word ("Es soll der gesamte Code der App auf die Einhaltung der Clean Code Konventionen nach Robert C. Martin geprüft werden, in Abschnitte aufgeteilt. Des weiteren sollen nur wirklich nötige Kommentare im Code übrig bleiben, alle anderen sollen weg. Bitte nur die Anforderung, nicht umsetzen."). Nothing is begun. Like the views it is no stage of `spec/concept.md`. The code was counted, not read: about 96 000 lines in eleven sections of 4 000 to 14 500 lines each, about 6 300 of them comment lines.
+**Status:** Cut on 2026-12-05 at the owner's word ("Es soll der gesamte Code der App auf die Einhaltung der Clean Code Konventionen nach Robert C. Martin geprüft werden, in Abschnitte aufgeteilt. Des weiteren sollen nur wirklich nötige Kommentare im Code übrig bleiben, alle anderen sollen weg. Bitte nur die Anforderung, nicht umsetzen."). #173 is done since 2026-12-05: the rules, the thresholds and the kinds of comments stand in `knowledge/decision-clean-code.md`, `node scripts/count-code.mjs` counts them, and #174 is the next and was started. Like the views it is no stage of `spec/concept.md`. The code was counted, not read: about 96 000 lines in eleven sections of 4 000 to 14 500 lines each, about 6 300 of them comment lines.
 
 Order of work: #173 first, since a section can only be read against rules that are written down. Then the sections one at a time, never two beside each other, since a rename in one reaches into the others: the core #174 to #178 in any order, then #179, whose commands call all of them, then #180, then #181 to #183, then #184, and #185 last. A section begins only when no other branch is open on the files it covers. Each issue is worked in a fresh session of its own and says under "How it is worked" on which model and what its subagents do: #173 to #179 on Fable 5.2, #180 to #185 on Opus 5.5, the reading by subagents on Sonnet. The issues run as a chain, decided by the owner on 2026-12-05 ("Kette in Issues"): each starts the next in the order of its number once it is merged, as its section "When it is done" says, so starting #173 is enough. Where the chain stands, the row of the issue it stands at says why.
 
