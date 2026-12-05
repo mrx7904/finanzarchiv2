@@ -282,11 +282,16 @@ Paused on 2026-12-05 at 16:15 at the owner's word, committed as `wip(#174)`. The
 - **Fixed:** everything marked fixed above is in the code. Nothing marked fixed is still open.
 - **Lints:** `cargo fmt`, `cargo clippy --all-targets -- -D warnings`, `npm run typecheck` and `npm run lint` passed on this state. `npm run bindings` ran (one generator, not the suite) and left `src/bindings.ts` unchanged.
 - **Tests: not run in this session.** The one run of `node scripts/check.mjs` is still unused, so nothing proves yet that the tests pass.
-- **The second pair of eyes: not yet seen.** One subagent on `fable` was given the diff of `src-tauri` and requirement 4 and had not answered when the work was paused. Its findings are not in this list. The next session asks again with the diff of the commit.
+- **The second pair of eyes: answered after the pause, seen, not yet settled.** One subagent on `fable` read the whole diff of `src-tauri` against requirement 4. It found no changed string, stored value, line of the log or result of a query, no test missing and no assertion weakened, and named five points. None was opened at its place by the session yet.
+  1. `readers/run.rs` `own_names`: the text of the query changed, `>= 2` and `LIMIT 5` became the parameters `?2` and `?3` with the same numbers. The result is the same. To settle: write the two numbers into the text again, as `dates.rs` does with `format!`, or keep it with its reason.
+  2. `dates.rs` `candidates`: `mail_day` is asked once where it was asked twice. The result is the same, two queries fewer per call. To settle: keep, it is the finding N2 above.
+  3. `readers/payslip.rs` `wage_month`: a month that cannot be parsed dropped the whole reading by wage types before (`?` in `by_wage_types`) and drops only the period now. Reachable only with figures outside ASCII, which the pattern takes and `parse` refuses. To settle: `by_wage_types` gives up again where `wage_month` cannot parse.
+  4. Three messages of assertions lost the number of an issue (`readers/model/tests.rs` twice, `readers/name.rs` once). The expected values are unchanged. Listed above as a finding, fixed on purpose.
+  5. Comments inside tests were removed or reworded. On purpose, requirement 3.
 - **Compared by the session itself:** the texts between quotation marks that the diff removes and adds. What differs are names inside `format!` texts (`{number}` to `{named}`), the patterns that now go through `fixed::pattern`, texts that stood twice and stand once, the numbers taken out of three messages of assertions, and the text of `pdf.rs` that nothing read.
 - **`issues/README.md` is not changed.** Still to write there: the row of #186 (`FA-15, FA-19`, depends on #174, open), without which the step of traceability fails since `spec/requirements.md` and the file of #186 name it, and the status of #174.
 
-Next steps, in this order: read the answer of a second reader on the diff and settle it, merge `origin/main` (it changed "When it is done" of this issue, keep that version), add the row of #186, run `node scripts/check.mjs` once, tick "Done when", commit, open the pull request and merge it.
+Next steps, in this order: settle the points 1 and 3 of the second reader, merge `origin/main` (it changed "When it is done" of this issue, keep that version), add the row of #186, run `node scripts/check.mjs` once, tick "Done when", commit, open the pull request and merge it.
 
 ## When it is done
 
