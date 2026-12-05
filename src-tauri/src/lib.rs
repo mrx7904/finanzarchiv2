@@ -17,6 +17,7 @@ pub mod documents;
 pub mod downloads;
 pub mod evaluations;
 pub mod export;
+mod fixed;
 pub mod folders;
 pub mod hand;
 pub mod hints;

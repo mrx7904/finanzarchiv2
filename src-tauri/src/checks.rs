@@ -274,7 +274,7 @@ fn date_check(
     }
     let (Ok(date), Some(arrived)) = (
         seen.value.parse::<jiff::civil::Date>(),
-        crate::dates::arrived(conn, document)?,
+        crate::dates::mail_day(conn, document)?,
     ) else {
         return Ok(None);
     };

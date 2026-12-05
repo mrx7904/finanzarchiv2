@@ -36,7 +36,6 @@ fn text(value: &str) -> Option<Normalized> {
 
 #[test]
 fn a_report_to_the_social_insurance_gets_its_date_employer_and_title() {
-    // Invented, in the shape of an employer's report: two columns run into one line.
     let values = PaperCode.read(&input(
         Kind::Payroll,
         &[
@@ -114,8 +113,7 @@ fn a_tax_certificate_is_dated_by_the_end_of_its_period_never_a_birth() {
 
 #[test]
 fn an_invoice_skips_the_recipients_block_and_finds_its_date_under_the_head() {
-    // Invented, in the shape of a letter whose street no pattern knows and whose date stands two
-    // lines under "Datum".
+    // A letter whose street no pattern knows and whose date stands two lines under "Datum".
     let mut input = input(
         Kind::Invoice,
         &[
@@ -165,7 +163,6 @@ fn a_form_line_and_a_request_are_no_sender() {
 
 #[test]
 fn the_owners_name_and_address_are_never_the_sender_a_shop_above_them_is() {
-    // Invented, in the shape of a ticket invoice: the owner's address with no salutation above it.
     let mut ticket = input(
         Kind::Invoice,
         &[

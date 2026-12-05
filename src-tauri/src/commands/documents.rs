@@ -374,18 +374,16 @@ pub fn page_image(
             .ok_or_else(CommandError::not_found)?;
         (stored.0, stored.1, previews::folder_of(ready.path()))
     };
-    let png = previews::page_png(
-        &cache,
-        &original,
-        file_type,
-        crate::pdf::engine().ok(),
+    let asked = previews::AskedPage {
+        original: &original,
         page,
         width,
-    )
-    .map_err(|_| CommandError::not_found())?;
+    };
+    let png = previews::page_png(&cache, asked, file_type, crate::pdf::engine().ok())
+        .map_err(|_| CommandError::not_found())?;
     // The window loads the cached file through the asset protocol, so no image travels as base64 inside JSON (#60).
     // Only a page whose cache could not be written comes as data.
-    match previews::cached_path(&cache, &original, page, width).filter(|path| path.is_file()) {
+    match previews::cached_path(&cache, asked).filter(|path| path.is_file()) {
         Some(path) => Ok(path.to_string_lossy().into_owned()),
         None => Ok(format!(
             "data:image/png;base64,{}",

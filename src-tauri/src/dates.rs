@@ -1,4 +1,4 @@
-//! A document's date is plausible or asked (#169). The date of an invoice or a receipt can be its
+//! A document's date is plausible or asked. The date of an invoice or a receipt can be its
 //! own only when it lies around the day the document arrived: the day its mail came, else the day
 //! it was taken in. A date outside is never filed by itself, a date the text layer split is mended
 //! only when one reading is left, and a document without a date is asked for it
@@ -23,30 +23,28 @@ pub const YEARS_BEFORE: i64 = 3;
 /// How far after the day it arrived the date of a document may lie, in days.
 pub const DAYS_AFTER: i64 = 3;
 
-/// The most dates a question offers.
+/// The most dates a question offers, and the most that are read from one line.
 const OFFERED: usize = 6;
+/// A date as it is printed.
+const PRINTED: &str = "%d.%m.%Y";
+/// How many letters of the hash of a mail name the folder its files waited in.
+const MAIL_FOLDER_LETTERS: usize = 16;
 
-/// Whether a date can be the date of a document that arrived on the day.
 pub fn plausible(date: Date, arrived: Date) -> bool {
     match (
         arrived.checked_sub(YEARS_BEFORE.years()),
         arrived.checked_add(DAYS_AFTER.days()),
     ) {
         (Ok(earliest), Ok(latest)) => earliest <= date && date <= latest,
+        // A day so near the ends of the calendar that its window cannot be reckoned fits no date.
         _ => false,
     }
 }
 
-/// The owner's day of a stored moment (#140), not the day of UTC.
-fn local_day(moment: &str) -> Option<Date> {
-    moment
-        .parse::<Timestamp>()
-        .ok()
-        .map(|at| at.to_zoned_datetime(jiff::tz::TimeZone::system()).date())
-}
-
-/// The day the mail of a document came, for a document a mailbox took: the mail whose hash names
-/// the folder its file waited in (`Mail-Eingang/<hash>/`).
+/// The day a document arrived, for a document a mailbox took: the day of the mail whose hash names
+/// the folder its file waited in (`Mail-Eingang/<hash>/`). A document taken in from a folder, by
+/// dropping or by the dialog has none, because the owner may take in the papers of years at once,
+/// and the day it was taken in says nothing of its date.
 pub fn mail_day(conn: &Connection, document: i64) -> rusqlite::Result<Option<Date>> {
     let paths: Vec<String> = conn
         .prepare(
@@ -56,12 +54,17 @@ pub fn mail_day(conn: &Connection, document: i64) -> rusqlite::Result<Option<Dat
         .collect::<rusqlite::Result<_>>()?;
     for path in paths {
         let mut parts = path.rsplit(['/', '\\']);
-        let Some(folder) = parts.nth(1).filter(|folder| folder.len() == 16) else {
+        let Some(folder) = parts
+            .nth(1)
+            .filter(|folder| folder.len() == MAIL_FOLDER_LETTERS)
+        else {
             continue;
         };
         let received: Option<Option<String>> = conn
             .query_row(
-                "SELECT received_at FROM mail_messages WHERE substr(message_hash, 1, 16) = ?1",
+                &format!(
+                    "SELECT received_at FROM mail_messages WHERE substr(message_hash, 1, {MAIL_FOLDER_LETTERS}) = ?1"
+                ),
                 [folder],
                 |row| row.get(0),
             )
@@ -73,16 +76,16 @@ pub fn mail_day(conn: &Connection, document: i64) -> rusqlite::Result<Option<Dat
     Ok(None)
 }
 
-/// The day a document arrived, for a document a mailbox took: the day its mail came. A document
-/// taken in from a folder, by dropping or by the dialog has none, because the owner may take in the
-/// papers of years at once, and the day it was taken in says nothing of its date (the owner on
-/// 2026-12-02 emptied the archive and read every folder anew).
-pub fn arrived(conn: &Connection, document: i64) -> rusqlite::Result<Option<Date>> {
-    mail_day(conn, document)
+/// The owner's day of a stored moment, not the day of UTC.
+fn local_day(moment: &str) -> Option<Date> {
+    // A stored moment that cannot be read gives no day, as a document without a mail has none.
+    moment
+        .parse::<Timestamp>()
+        .ok()
+        .map(|at| at.to_zoned_datetime(jiff::tz::TimeZone::system()).date())
 }
 
-/// The field that carries the date of a document that is asked for it: invoices and receipts,
-/// contracts and delivery notes.
+/// The field that carries the date of a document. `None` for a kind that is never asked for its date.
 pub fn field_of(kind: Kind) -> Option<&'static str> {
     match kind {
         Kind::Invoice | Kind::Receipt => Some("invoice_date"),
@@ -92,24 +95,69 @@ pub fn field_of(kind: Kind) -> Option<&'static str> {
 }
 
 /// A date with a figure too many, as a text layer splits it: "17.7.06.2026".
-static SPLIT: LazyLock<Regex> = LazyLock::new(|| {
-    Regex::new(r"(\d{1,2})\.(\d{1,2})\.(\d{1,2})\.(\d{4})")
-        .unwrap_or_else(|_| unreachable!("a fixed pattern"))
-});
+static SPLIT: LazyLock<Regex> =
+    LazyLock::new(|| crate::fixed::pattern(r"(\d{1,2})\.(\d{1,2})\.(\d{1,2})\.(\d{4})"));
+
+pub fn has_split(text: &str) -> bool {
+    SPLIT.is_match(text)
+}
+
+/// A line with its split date mended: "17.7.06.2026" reads "17.06.2026" when that is the only
+/// reading plausible for the day the document arrived. With none or more than one the line stays.
+pub fn mend_split(text: &str, arrived: Date) -> String {
+    SPLIT
+        .replace_all(text, |found: &regex::Captures<'_>| {
+            let stands_alone = found.get(0).is_some_and(|whole| alone(text, &whole));
+            match split_readings(found, arrived).as_slice() {
+                [only] if stands_alone => only.strftime(PRINTED).to_string(),
+                _ => found[0].to_owned(),
+            }
+        })
+        .into_owned()
+}
+
+/// One way to read a split date: which group of `SPLIT` is the stray figure, which the day and which the month.
+struct SplitReading {
+    stray: usize,
+    day: usize,
+    month: usize,
+}
+
+impl SplitReading {
+    const ALL: [Self; 3] = [
+        Self {
+            stray: 2,
+            day: 1,
+            month: 3,
+        },
+        Self {
+            stray: 1,
+            day: 2,
+            month: 3,
+        },
+        Self {
+            stray: 3,
+            day: 1,
+            month: 2,
+        },
+    ];
+    const YEAR: usize = 4;
+}
 
 /// The days a split date can be: one of its first three parts is a stray figure and is left out,
 /// the two others are day and month. Only the days that are plausible for the arrival.
 fn split_readings(found: &regex::Captures<'_>, arrived: Date) -> Vec<Date> {
-    let part = |at: usize| found.get(at).map_or("", |part| part.as_str());
-    let Ok(year) = part(4).parse::<i16>() else {
+    let part = |group: usize| found.get(group).map(|part| part.as_str());
+    let figures = |group: usize| part(group).and_then(|text| text.parse::<i8>().ok());
+    let Some(year) = part(SplitReading::YEAR).and_then(|text| text.parse::<i16>().ok()) else {
         return Vec::new();
     };
     let mut days = Vec::new();
-    for (stray, day, month) in [(2, 1, 3), (1, 2, 3), (3, 1, 2)] {
-        if part(stray).len() != 1 {
+    for reading in &SplitReading::ALL {
+        if part(reading.stray).is_none_or(|stray| stray.len() != 1) {
             continue;
         }
-        let (Ok(day), Ok(month)) = (part(day).parse::<i8>(), part(month).parse::<i8>()) else {
+        let (Some(day), Some(month)) = (figures(reading.day), figures(reading.month)) else {
             continue;
         };
         if let Ok(date) = Date::new(year, month, day)
@@ -134,25 +182,6 @@ fn alone(text: &str, found: &regex::Match<'_>) -> bool {
             .is_some_and(|c| c.is_ascii_digit())
 }
 
-/// Whether a line holds a date with a figure too many.
-pub fn has_split(text: &str) -> bool {
-    SPLIT.is_match(text)
-}
-
-/// A line with its split date mended: "17.7.06.2026" reads "17.06.2026" when that is the only
-/// reading plausible for the day the document arrived. With none or more than one the line stays.
-pub fn mend_split(text: &str, arrived: Date) -> String {
-    SPLIT
-        .replace_all(text, |found: &regex::Captures<'_>| {
-            let stands_alone = found.get(0).is_some_and(|whole| alone(text, &whole));
-            match split_readings(found, arrived).as_slice() {
-                [only] if stands_alone => only.strftime("%d.%m.%Y").to_string(),
-                _ => found[0].to_owned(),
-            }
-        })
-        .into_owned()
-}
-
 /// A date a question offers: where it comes from, and its line when it stands in the text.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Candidate {
@@ -164,8 +193,62 @@ pub struct Candidate {
 
 impl Candidate {
     pub fn printed(&self) -> String {
-        self.day.strftime("%d.%m.%Y").to_string()
+        self.day.strftime(PRINTED).to_string()
     }
+}
+
+/// The dates a question about the date of a document offers, the likeliest first: the plausible
+/// dates that stand near a date word in its text, then the day its mail came, then the dates near
+/// a date word that are not plausible, so the owner can still say that one of them is right.
+pub fn candidates(conn: &Connection, document: i64) -> rusqlite::Result<Vec<Candidate>> {
+    let arrived = mail_day(conn, document)?;
+    let lines = crate::readers::lines_of(conn, document)?;
+    let mut near: Vec<Candidate> = Vec::new();
+    for (at, line) in lines.iter().enumerate() {
+        if !names_a_date(&line.text) && !stands_below_a_lone_label(&lines, at) {
+            continue;
+        }
+        let mut days: Vec<Date> = Vec::new();
+        if let Some(arrived) = arrived {
+            for found in SPLIT.captures_iter(&line.text) {
+                days.extend(split_readings(&found, arrived));
+            }
+        }
+        days.extend(dates_in(&line.text));
+        for day in days {
+            if !near.iter().any(|have| have.day == day) {
+                near.push(Candidate {
+                    source: "Text",
+                    day,
+                    line: Some(line.clone()),
+                });
+            }
+        }
+    }
+    let fits =
+        |candidate: &Candidate| arrived.is_none_or(|arrived| plausible(candidate.day, arrived));
+    let (mut offered, unlikely): (Vec<Candidate>, Vec<Candidate>) =
+        near.into_iter().partition(fits);
+    if let Some(day) = arrived
+        && !offered.iter().any(|have| have.day == day)
+    {
+        offered.push(Candidate {
+            source: "Mail",
+            day,
+            line: None,
+        });
+    }
+    offered.extend(unlikely);
+    offered.truncate(OFFERED);
+    Ok(offered)
+}
+
+/// A label alone on its line names the date of the line below it.
+fn stands_below_a_lone_label(lines: &[Line], at: usize) -> bool {
+    at > 0
+        && lines[at - 1].page == lines[at].page
+        && names_a_date(&lines[at - 1].text)
+        && first_date(&lines[at - 1].text).is_none()
 }
 
 /// Whether a line names a date of the document: a date word, and neither a birth nor a due date.
@@ -199,59 +282,8 @@ fn dates_in(text: &str) -> Vec<Date> {
     found
 }
 
-/// The dates a question about the date of a document offers, the likeliest first: the plausible
-/// dates that stand near a date word in its text, then the day its mail came, then the dates near
-/// a date word that are not plausible, so the owner can still say that one of them is right.
-pub fn candidates(conn: &Connection, document: i64) -> rusqlite::Result<Vec<Candidate>> {
-    let arrived = arrived(conn, document)?;
-    let lines = crate::readers::lines_of(conn, document)?;
-    let mut near: Vec<Candidate> = Vec::new();
-    for (at, line) in lines.iter().enumerate() {
-        // A label alone on its line names the date of the line below it.
-        let below_a_word = at > 0
-            && lines[at - 1].page == line.page
-            && names_a_date(&lines[at - 1].text)
-            && first_date(&lines[at - 1].text).is_none();
-        if !names_a_date(&line.text) && !below_a_word {
-            continue;
-        }
-        let mut days: Vec<Date> = Vec::new();
-        if let Some(arrived) = arrived {
-            for found in SPLIT.captures_iter(&line.text) {
-                days.extend(split_readings(&found, arrived));
-            }
-        }
-        days.extend(dates_in(&line.text));
-        for day in days {
-            if !near.iter().any(|have| have.day == day) {
-                near.push(Candidate {
-                    source: "Text",
-                    day,
-                    line: Some(line.clone()),
-                });
-            }
-        }
-    }
-    let fits =
-        |candidate: &Candidate| arrived.is_none_or(|arrived| plausible(candidate.day, arrived));
-    let (mut offered, unlikely): (Vec<Candidate>, Vec<Candidate>) =
-        near.into_iter().partition(fits);
-    if let Some(day) = mail_day(conn, document)?
-        && !offered.iter().any(|have| have.day == day)
-    {
-        offered.push(Candidate {
-            source: "Mail",
-            day,
-            line: None,
-        });
-    }
-    offered.extend(unlikely);
-    offered.truncate(OFFERED);
-    Ok(offered)
-}
-
-/// The filed documents without a date, oldest first: every invoice and receipt (#163), every
-/// contract and delivery note (#169). One the owner left without a date is not asked.
+/// The filed documents without a date, oldest first: every invoice and receipt, every contract and
+/// delivery note. One the owner left without a date is not asked.
 pub fn undated(conn: &Connection) -> rusqlite::Result<Vec<i64>> {
     conn.prepare(
         "SELECT d.id FROM documents d WHERE d.state = 'filed'
@@ -296,16 +328,18 @@ pub fn set(
     })
 }
 
-/// Once: the invoices and receipts already filed or waiting are checked for a plausible date. Only
+/// Runs once for an archive, over the invoices and receipts already filed or waiting. Only
 /// a document whose date is not plausible is touched: it is read again by code where its text
 /// holds a split date, so a date that can be mended is, and then the checks decide. The owner's
 /// date and a document the owner holds stay. Returns how many were decided again.
 pub fn recheck_once(conn: &Connection, now: Timestamp) -> rusqlite::Result<usize> {
-    const DONE: &str = "checks.dates_plausible";
+    const DONE_KEY: &str = "checks.dates_plausible";
     let done: Option<String> = conn
-        .query_row("SELECT value FROM settings WHERE key = ?1", [DONE], |row| {
-            row.get(0)
-        })
+        .query_row(
+            "SELECT value FROM settings WHERE key = ?1",
+            [DONE_KEY],
+            |row| row.get(0),
+        )
         .optional()?;
     if done.is_some() {
         return Ok(0);
@@ -329,7 +363,8 @@ pub fn recheck_once(conn: &Connection, now: Timestamp) -> rusqlite::Result<usize
         if seen.family == "owner" {
             continue;
         }
-        let (Ok(date), Some(arrived)) = (seen.value.parse::<Date>(), arrived(&tx, document)?)
+        // A date that cannot be read and a document without a day of arrival have nothing to be held against.
+        let (Ok(date), Some(arrived)) = (seen.value.parse::<Date>(), mail_day(&tx, document)?)
         else {
             continue;
         };
@@ -347,7 +382,7 @@ pub fn recheck_once(conn: &Connection, now: Timestamp) -> rusqlite::Result<usize
     }
     tx.execute(
         "INSERT INTO settings (key, value) VALUES (?1, '1') ON CONFLICT (key) DO UPDATE SET value = excluded.value",
-        params![DONE],
+        params![DONE_KEY],
     )?;
     tx.commit()?;
     Ok(decided)

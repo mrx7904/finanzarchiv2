@@ -12,7 +12,7 @@ fn ready(dir: &std::path::Path) -> archive::Archive {
     }
 }
 
-/// An invented document row with one page, taken in at `t0`, the 25th of November 2026.
+/// A document with one page, taken in at `t0`, the 25th of November 2026.
 fn document(conn: &Connection, number: u8, kind: Kind, state: &str) -> i64 {
     conn.execute(
         "INSERT INTO documents (sha256, file_type, kind, original_name, size_bytes, source, imported_at, text_state, state)
@@ -54,7 +54,6 @@ fn from_mail(conn: &Connection, document: i64, number: u8, received: &str) {
     .unwrap();
 }
 
-/// The text of page 1, line after line.
 fn lines(conn: &Connection, document: i64, texts: &[&str]) {
     for (number, text) in (1u32..).zip(texts) {
         let top = 800.0 - 20.0 * f64::from(number);
@@ -66,7 +65,6 @@ fn lines(conn: &Connection, document: i64, texts: &[&str]) {
     }
 }
 
-/// A value as a reader stored it, on a line of page 1.
 fn value(conn: &Connection, document: i64, reader: &str, field: &str, printed: &str, value: &str) {
     conn.execute(
         "INSERT INTO field_values (document_id, field, printed, value, reader, page, left, bottom, right, top, read_at)
@@ -76,7 +74,7 @@ fn value(conn: &Connection, document: i64, reader: &str, field: &str, printed: &
     .unwrap();
 }
 
-/// An invented invoice that passes every other check: code and the model read the same gross.
+/// An invoice that passes every other check: code and the model read the same gross.
 fn invoice(conn: &Connection, number: u8, state: &str) -> i64 {
     let id = document(conn, number, Kind::Invoice, state);
     for reader in ["code:16", "model:beispiel"] {
@@ -200,7 +198,6 @@ fn a_date_twenty_years_before_the_mail_is_asked_with_the_date_of_the_text_first(
         stored(conn, id, "owner", "invoice_date").as_deref(),
         Some("2026-06-17")
     );
-    // The owner's answer is a correction and stays, whatever is checked later.
     assert!(checks::decide(conn, id, testing::t0()).unwrap().filed());
     assert_eq!(
         stored(conn, id, "owner", "invoice_date").as_deref(),
@@ -320,7 +317,6 @@ fn a_date_the_text_layer_split_is_the_one_day_it_can_be() {
         "figures go on before it"
     );
 
-    // The reader by code reads the mended line.
     let dir = tempfile::tempdir().unwrap();
     let ready = ready(dir.path());
     let conn = ready.connection();
@@ -396,7 +392,6 @@ fn a_contract_and_a_delivery_note_without_a_date_are_asked_with_the_day_of_the_m
         stored(conn, contract, "owner", "date").as_deref(),
         Some("2026-06-18")
     );
-    // "Ohne Datum" stays possible.
     assert_eq!(
         review::answer(conn, note, review::DATE, &Answer::No, testing::t0()).unwrap(),
         "filed"
@@ -421,7 +416,7 @@ fn the_documents_already_filed_are_checked_once() {
         "17.07.06",
         "2006-07-17",
     );
-    // The code of before read a split date as a day of 2006.
+    // A split date read as a day of 2006.
     let split = document(conn, 2, Kind::Invoice, "filed");
     from_mail(conn, split, 2, MAIL);
     lines(

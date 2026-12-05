@@ -1,4 +1,4 @@
-//! The name of a sender, an employer or a bank as a person would write it (#110). A head line of a
+//! The name of a sender, an employer or a bank as a person would write it. A head line of a
 //! letter carries more than the name: the phone and the mail beside it, the address, the page, a
 //! personnel number before it, and a text layer may space its letters apart. The rules are general,
 //! never by brand (knowledge/decision-names.md).
@@ -7,19 +7,15 @@ use std::sync::LazyLock;
 
 use regex::Regex;
 
-fn pattern(text: &str) -> Regex {
-    Regex::new(text).unwrap_or_else(|_| unreachable!("a fixed pattern"))
-}
-
 /// Where a name ends at the latest: contact data, a separator, a page, a postcode, a street with a
 /// number or a branch.
-static CUT: LazyLock<Regex> = LazyLock::new(|| {
-    pattern(concat!(
+static END_OF_NAME: LazyLock<Regex> = LazyLock::new(|| {
+    crate::fixed::pattern(concat!(
         r"(?i)",
         r"\s(?:t|tel|telefon|fon|fax|phone|mobil)\.?:?\s*[+(]?\d",
         r"|\+\s?\d{2}",
         r"|[\w.+-]+@[\w-]+\.\w",
-        // A handle beside a name: "Beispiel PBC @beispiel", "(@beispiel)" (#155).
+        // A handle beside a name: "Beispiel PBC @beispiel", "(@beispiel)".
         r"|\s\(?@\w",
         r"|\bwww\.",
         r"|\bhttps?:",
@@ -34,7 +30,7 @@ static CUT: LazyLock<Regex> = LazyLock::new(|| {
 /// A legal form, the longer first so "GmbH & Co. KG" is kept as one. The short forms count only in
 /// their own case, so a word "Ag" or "se" is none.
 static LEGAL_FORM: LazyLock<Regex> = LazyLock::new(|| {
-    pattern(concat!(
+    crate::fixed::pattern(concat!(
         r"(?:^|\s)(",
         r"(?i:(?:gmbh|ag|se) & co\.? (?:kgaa|kg|ohg))",
         r"|UG \(haftungsbeschränkt\)",
@@ -46,82 +42,29 @@ static LEGAL_FORM: LazyLock<Regex> = LazyLock::new(|| {
     ))
 });
 
+/// The least letters of a name.
+const NAME_LETTERS: usize = 2;
+/// The least letters of a word that can name a firm in an address of the web.
+const FIRM_WORD_LETTERS: usize = 3;
+/// A fragment of letters spaced apart has at most this many letters.
+const FRAGMENT_LETTERS: usize = 3;
+/// A line was spaced apart when it holds at least this many single letters and words going on in lower case.
+const SPACED_SIGNS: usize = 2;
+/// Capitals of their own stand before a word from this many capitals in a row on.
+const CAPITALS_BEFORE_A_WORD: usize = 3;
+/// A number before a name has at least this many figures.
+const NUMBER_FIGURES: usize = 4;
+const POSTCODE_FIGURES: usize = 5;
+
 /// The forms that may stand glued to the end of a name whose letters were spaced apart.
 const GLUED_FORMS: &[&str] = &["GmbH", "KGaA", "OHG", "GbR", "AG", "SE", "KG", "eG", "UG"];
-
-fn letters(text: &str) -> usize {
-    text.chars().filter(|c| c.is_alphabetic()).count()
-}
-
-/// A text layer that spaced the letters of a line apart ("M MS  E -Com merce  G mbH"): fragments of
-/// one to three letters, single letters among them, words going on in lower case. Joined again, a
-/// run of two or more spaces between words; a line without such runs is one word.
-fn rejoined(text: &str) -> Option<String> {
-    let tokens: Vec<&str> = text.split_whitespace().collect();
-    let single = tokens
-        .iter()
-        .filter(|token| token.chars().count() == 1 && letters(token) == 1)
-        .count();
-    let going_on = tokens
-        .iter()
-        .filter(|token| token.chars().next().is_some_and(char::is_lowercase))
-        .count();
-    let short = tokens
-        .iter()
-        .filter(|token| {
-            letters(token) <= 3
-                && token
-                    .chars()
-                    .all(|c| c.is_alphanumeric() || c == '-' || c == '.')
-        })
-        .count();
-    if single < 2 || going_on < 2 || short * 2 < tokens.len() {
-        return None;
-    }
-    static WIDE: LazyLock<Regex> = LazyLock::new(|| pattern(r"\s{2,}"));
-    let words: Vec<String> = WIDE
-        .split(text.trim())
-        .map(|word| word.split_whitespace().collect::<String>())
-        .filter(|word| !word.is_empty())
-        .collect();
-    if words.len() > 1 {
-        return Some(words.join(" "));
-    }
-    let word = capitals_apart(&words.into_iter().next()?);
-    Some(
-        GLUED_FORMS
-            .iter()
-            .find(|form| word.ends_with(*form) && letters(&word) > form.len() + 1)
-            .map_or_else(
-                || word.clone(),
-                |form| format!("{} {form}", &word[..word.len() - form.len()]),
-            ),
-    )
-}
-
-/// Capitals at the start of a word joined to a word of its own apart again (#118): letters spaced
-/// apart lose the space between "VR" and "Bank", so "VRBankeG" is "VR BankeG".
-fn capitals_apart(word: &str) -> String {
-    let chars: Vec<char> = word.chars().collect();
-    let run = chars.iter().take_while(|c| c.is_uppercase()).count();
-    if run >= 3 && chars.get(run).is_some_and(|c| c.is_lowercase()) {
-        let split = run - 1;
-        let (head, tail) = chars.split_at(split);
-        return format!(
-            "{} {}",
-            head.iter().collect::<String>(),
-            tail.iter().collect::<String>()
-        );
-    }
-    word.to_owned()
-}
 
 /// The name in a line as read: letters spaced apart joined again, a personnel or customer number
 /// before it dropped, cut at its contact data, its address, a separator, a page or a branch, and
 /// ended after its legal form. A result of fewer than two letters gives back the line as it was.
 pub fn clean(text: &str) -> String {
     let before = text.trim();
-    // The head of a mail is no part of a name: "Von: Beispiel <noreply@example.com>" (#154).
+    // The head of a mail is no part of a name: "Von: Beispiel <noreply@example.com>".
     let unlabelled = ["von:", "from:"]
         .iter()
         .find_map(|label| {
@@ -136,41 +79,43 @@ pub fn clean(text: &str) -> String {
     // A number of five figures before a town is its postcode, before a firm a personnel number.
     while words.len() > 1
         && words.first().is_some_and(|word| {
-            word.len() >= 4
+            word.len() >= NUMBER_FIGURES
                 && word.chars().all(|c| c.is_ascii_digit())
-                && (word.len() != 5 || has_legal_form(&words[1..].join(" ")))
+                && (word.len() != POSTCODE_FIGURES || has_legal_form(&words[1..].join(" ")))
         })
     {
         words.remove(0);
     }
     let mut name = words.join(" ");
-    if let Some(found) = CUT.find(&name) {
+    if let Some(found) = END_OF_NAME.find(&name) {
         name.truncate(found.start());
     }
-    if let Some(form) = LEGAL_FORM
-        .captures_iter(&name)
-        .filter_map(|found| found.get(1))
-        .find(|form| letters(&name[..form.start()]) >= 2)
-    {
-        name.truncate(form.end());
+    let end_of_form = legal_forms_of(&name).next().map(|form| form.end());
+    if let Some(end) = end_of_form {
+        name.truncate(end);
     }
-    // A cut address leaves its bracket: "Beispiel <", "Beispiel Verein (" (#154).
+    // A cut address leaves its bracket: "Beispiel <", "Beispiel Verein (".
     let name = name
         .trim_end_matches(|c: char| c.is_whitespace() || ",;:·|•-–/<([".contains(c))
         .trim();
-    if letters(name) < 2 {
+    if letter_count(name) < NAME_LETTERS {
         before.to_owned()
     } else {
         name.to_owned()
     }
 }
 
-/// Whether a name ends with its legal form, so its line is complete.
+/// Whether a name carries its legal form, so its line is complete.
 pub fn has_legal_form(name: &str) -> bool {
+    legal_forms_of(name).next().is_some()
+}
+
+/// The legal forms in a text that stand after a name.
+fn legal_forms_of(name: &str) -> impl Iterator<Item = regex::Match<'_>> {
     LEGAL_FORM
         .captures_iter(name)
         .filter_map(|found| found.get(1))
-        .any(|form| letters(&name[..form.start()]) >= 2)
+        .filter(move |form| letter_count(&name[..form.start()]) >= NAME_LETTERS)
 }
 
 /// Words a line starts with that address the reader, never the sender ("Herrn" above the owner's
@@ -205,7 +150,7 @@ const LABELS: &[&str] = &[
     "kunde",
     "unser zeichen",
     "kontakt",
-    // The same label in Spanish and English (#157).
+    // The same label in Spanish and English.
     "contactos",
     "contacto",
     "contact",
@@ -213,23 +158,16 @@ const LABELS: &[&str] = &[
     "auftragsart",
 ];
 
-/// Whether a line is an address: a street with its number or a postcode with its town.
-fn address(text: &str) -> bool {
-    static ADDRESS: LazyLock<Regex> = LazyLock::new(|| {
-        pattern(concat!(
-            r"(?i)^(?:d-)?\d{5}\s+\p{L}",
-            r"|^(?:(?:am|an der|im|in der|auf der|zum|zur|alte|große|kleine|neue|hohe|lange)\s+)?",
-            r"[\p{L}.\-]*(?:straße|strasse|str\.|weg|allee|platz|gasse|damm|ring|ufer|chaussee)\s*\d",
-            // A street with its number after a comma, as Spain and Italy write it: "Via Roma, 12" (#157).
-            r"|^[\p{L}.'\- ]+,\s*\d{1,4}\b",
-        ))
-    });
-    ADDRESS.is_match(text.trim()) && !has_legal_form(text)
+/// What a head line is when it names no sender.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum NoSender {
+    /// A salutation that stands alone: the next line is the name of the recipient.
+    LoneSalutation,
+    Other,
 }
 
-/// What a head line is when it is no sender: `Some(true)` for a salutation that stands alone, whose
-/// next line is the name of the recipient, `Some(false)` for any other line that names no sender.
-pub(crate) fn no_sender(text: &str) -> Option<bool> {
+/// `None` for a line that can name a sender.
+pub(crate) fn no_sender(text: &str) -> Option<NoSender> {
     let lower = text.trim().to_lowercase();
     let first = lower
         .split_whitespace()
@@ -237,16 +175,20 @@ pub(crate) fn no_sender(text: &str) -> Option<bool> {
         .unwrap_or("")
         .trim_end_matches([':', ',', '.']);
     if SALUTATIONS.contains(&first) {
-        return Some(lower.split_whitespace().count() == 1);
+        return Some(if lower.split_whitespace().count() == 1 {
+            NoSender::LoneSalutation
+        } else {
+            NoSender::Other
+        });
     }
     let label = LABELS.iter().any(|label| {
         lower
             .strip_prefix(label)
             .is_some_and(|rest| rest.is_empty() || !rest.starts_with(char::is_alphanumeric))
     });
-    // A request to the reader ("Bitte … angeben") is no name either (#118).
+    // A request to the reader ("Bitte … angeben") is no name either.
     let request = lower.split_whitespace().any(|word| word == "bitte");
-    (TITLES.contains(&first) || label || request || address(text)).then_some(false)
+    (TITLES.contains(&first) || label || request || is_address(text)).then_some(NoSender::Other)
 }
 
 /// Services whose addresses name no firm: a customer's mail, a shop's mail at a service.
@@ -270,24 +212,25 @@ const MAIL_SERVICES: &[&str] = &[
     "proton",
 ];
 
-/// The name of a host without its top level: "ejemplo-coches" of "www.ejemplo-coches.es".
-fn label_of(host: &str) -> Option<String> {
-    let parts: Vec<&str> = host.trim_end_matches('.').split('.').collect();
-    let label = parts.len().checked_sub(2).and_then(|at| parts.get(at))?;
-    let label = label.to_lowercase();
-    (letters(&label) >= 3 && !MAIL_SERVICES.contains(&label.as_str())).then_some(label)
+/// A firm named only by its addresses.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct WebFirm {
+    /// The name of its host as a person reads it: "Ejemplo Coches" of `www.ejemplo-coches.es`.
+    pub name: String,
+    /// The index of the line of its web address.
+    pub line: usize,
 }
 
-/// A firm named only by its addresses (#158): the name of a host as a person reads it ("Ejemplo
-/// Coches" of `www.ejemplo-coches.es`), with the index of the line of its web address. The host a
+/// The firm the addresses of a document name. The host a
 /// web address and a mail address share; else the one host of every web address, when the document
 /// also has a mail of a firm, since a firm may write from the host of its group. A web address
 /// without any mail is no firm: a link printed in a footer would be taken for it.
-pub fn firm_of_web<'a>(texts: impl IntoIterator<Item = &'a str>) -> Option<(String, usize)> {
-    static WEB: LazyLock<Regex> =
-        LazyLock::new(|| pattern(r"(?i)(?:\bwww\.|\bhttps?://)([a-z0-9][a-z0-9.\-]*\.[a-z]{2,})"));
+pub fn firm_of_web<'a>(texts: impl IntoIterator<Item = &'a str>) -> Option<WebFirm> {
+    static WEB: LazyLock<Regex> = LazyLock::new(|| {
+        crate::fixed::pattern(r"(?i)(?:\bwww\.|\bhttps?://)([a-z0-9][a-z0-9.\-]*\.[a-z]{2,})")
+    });
     static MAIL: LazyLock<Regex> =
-        LazyLock::new(|| pattern(r"(?i)[\w.+\-]+@([a-z0-9][a-z0-9.\-]*\.[a-z]{2,})"));
+        LazyLock::new(|| crate::fixed::pattern(r"(?i)[\w.+\-]+@([a-z0-9][a-z0-9.\-]*\.[a-z]{2,})"));
     let texts: Vec<&str> = texts.into_iter().collect();
     let mailed: Vec<String> = texts
         .iter()
@@ -319,7 +262,7 @@ pub fn firm_of_web<'a>(texts: impl IntoIterator<Item = &'a str>) -> Option<(Stri
         })
         .collect::<Vec<_>>()
         .join(" ");
-    Some((name, *at))
+    Some(WebFirm { name, line: *at })
 }
 
 /// Whether a name and the firm of an address are the same: a word of the name stands in the
@@ -336,7 +279,98 @@ pub fn names_the_firm(name: &str, firm: &str) -> bool {
         || name
             .split(|c: char| !c.is_alphanumeric())
             .map(compact)
-            .any(|word| letters(&word) >= 3 && firm.contains(&word))
+            .any(|word| letter_count(&word) >= FIRM_WORD_LETTERS && firm.contains(&word))
+}
+
+/// A text layer that spaced the letters of a line apart ("M MS  E -Com merce  G mbH"): fragments of
+/// one to three letters, single letters among them, words going on in lower case. Joined again, a
+/// run of two or more spaces between words; a line without such runs is one word.
+fn rejoined(text: &str) -> Option<String> {
+    let tokens: Vec<&str> = text.split_whitespace().collect();
+    let single = tokens
+        .iter()
+        .filter(|token| token.chars().count() == 1 && letter_count(token) == 1)
+        .count();
+    let going_on = tokens
+        .iter()
+        .filter(|token| token.chars().next().is_some_and(char::is_lowercase))
+        .count();
+    let short = tokens
+        .iter()
+        .filter(|token| {
+            letter_count(token) <= FRAGMENT_LETTERS
+                && token
+                    .chars()
+                    .all(|c| c.is_alphanumeric() || c == '-' || c == '.')
+        })
+        .count();
+    let mostly_fragments = short * 2 >= tokens.len();
+    if single < SPACED_SIGNS || going_on < SPACED_SIGNS || !mostly_fragments {
+        return None;
+    }
+    static WIDE: LazyLock<Regex> = LazyLock::new(|| crate::fixed::pattern(r"\s{2,}"));
+    let words: Vec<String> = WIDE
+        .split(text.trim())
+        .map(|word| word.split_whitespace().collect::<String>())
+        .filter(|word| !word.is_empty())
+        .collect();
+    if words.len() > 1 {
+        return Some(words.join(" "));
+    }
+    let word = capitals_apart(&words.into_iter().next()?);
+    Some(
+        GLUED_FORMS
+            .iter()
+            .find(|form| word.ends_with(*form) && letter_count(&word) > form.len() + 1)
+            .map_or_else(
+                || word.clone(),
+                |form| format!("{} {form}", &word[..word.len() - form.len()]),
+            ),
+    )
+}
+
+/// Capitals at the start of a word joined to a word of its own apart again: letters spaced
+/// apart lose the space between "VR" and "Bank", so "VRBankeG" is "VR BankeG".
+fn capitals_apart(word: &str) -> String {
+    let chars: Vec<char> = word.chars().collect();
+    let run = chars.iter().take_while(|c| c.is_uppercase()).count();
+    if run >= CAPITALS_BEFORE_A_WORD && chars.get(run).is_some_and(|c| c.is_lowercase()) {
+        let split = run - 1;
+        let (head, tail) = chars.split_at(split);
+        return format!(
+            "{} {}",
+            head.iter().collect::<String>(),
+            tail.iter().collect::<String>()
+        );
+    }
+    word.to_owned()
+}
+
+/// Whether a line is an address: a street with its number or a postcode with its town.
+fn is_address(text: &str) -> bool {
+    static ADDRESS: LazyLock<Regex> = LazyLock::new(|| {
+        crate::fixed::pattern(concat!(
+            r"(?i)^(?:d-)?\d{5}\s+\p{L}",
+            r"|^(?:(?:am|an der|im|in der|auf der|zum|zur|alte|große|kleine|neue|hohe|lange)\s+)?",
+            r"[\p{L}.\-]*(?:straße|strasse|str\.|weg|allee|platz|gasse|damm|ring|ufer|chaussee)\s*\d",
+            // A street with its number after a comma, as Spain and Italy write it: "Via Roma, 12".
+            r"|^[\p{L}.'\- ]+,\s*\d{1,4}\b",
+        ))
+    });
+    ADDRESS.is_match(text.trim()) && !has_legal_form(text)
+}
+
+/// The name of a host without its top level: "ejemplo-coches" of "www.ejemplo-coches.es".
+fn label_of(host: &str) -> Option<String> {
+    let parts: Vec<&str> = host.trim_end_matches('.').split('.').collect();
+    let label = parts.len().checked_sub(2).and_then(|at| parts.get(at))?;
+    let label = label.to_lowercase();
+    (letter_count(&label) >= FIRM_WORD_LETTERS && !MAIL_SERVICES.contains(&label.as_str()))
+        .then_some(label)
+}
+
+fn letter_count(text: &str) -> usize {
+    text.chars().filter(|c| c.is_alphabetic()).count()
 }
 
 #[cfg(test)]
@@ -345,25 +379,33 @@ mod tests {
 
     #[test]
     fn a_firm_is_named_by_the_host_its_web_and_mail_addresses_share() {
-        // Invented, in the shape of #157 and #158.
         assert_eq!(
             firm_of_web([
                 "Alquiler de vehículos sin conductor",
                 "Contactos: reservas@example.com",
                 "www.example.com",
             ]),
-            Some(("Example".into(), 2))
+            Some(WebFirm {
+                name: "Example".into(),
+                line: 2
+            })
         );
         assert_eq!(
             firm_of_web(["https://www.example.org/kontakt", "Mail: info@example.org"]),
-            Some(("Example".into(), 0))
+            Some(WebFirm {
+                name: "Example".into(),
+                line: 0
+            })
         );
         assert_eq!(
             firm_of_web([
                 "Contactos: reservas@example.com / www.ejemplo-coches.es",
                 "Oficina: oficina@example.com",
             ]),
-            Some(("Ejemplo Coches".into(), 0)),
+            Some(WebFirm {
+                name: "Ejemplo Coches".into(),
+                line: 0
+            }),
             "a firm writes from the host of its group"
         );
         assert_eq!(
@@ -425,7 +467,7 @@ mod tests {
         assert_eq!(
             clean("V R B a n k e G"),
             "VR Bank eG",
-            "capitals of their own (#118)"
+            "capitals of their own"
         );
         assert_eq!(
             clean("A B C Immobilien GmbH"),
@@ -496,17 +538,17 @@ mod tests {
 
     #[test]
     fn salutations_titles_labels_and_addresses_name_no_sender() {
-        assert_eq!(no_sender("Herrn"), Some(true));
-        assert_eq!(no_sender("Frau Erika Musterfrau"), Some(false));
-        assert_eq!(no_sender("Ausgabenbeleg"), Some(false));
-        assert_eq!(no_sender("Gutschrift"), Some(false));
+        assert_eq!(no_sender("Herrn"), Some(NoSender::LoneSalutation));
+        assert_eq!(no_sender("Frau Erika Musterfrau"), Some(NoSender::Other));
+        assert_eq!(no_sender("Ausgabenbeleg"), Some(NoSender::Other));
+        assert_eq!(no_sender("Gutschrift"), Some(NoSender::Other));
         assert_eq!(
             no_sender("Kontoinhaber  Erika Musterfrau  Abgefragt von  Erika Musterfrau"),
-            Some(false)
+            Some(NoSender::Other)
         );
-        assert_eq!(no_sender("Musterweg 1"), Some(false));
-        assert_eq!(no_sender("12345 Musterstadt"), Some(false));
-        assert_eq!(no_sender("Am Beispielplatz 3"), Some(false));
+        assert_eq!(no_sender("Musterweg 1"), Some(NoSender::Other));
+        assert_eq!(no_sender("12345 Musterstadt"), Some(NoSender::Other));
+        assert_eq!(no_sender("Am Beispielplatz 3"), Some(NoSender::Other));
         assert_eq!(no_sender("Beispiel Stadtwerke GmbH"), None);
         assert_eq!(no_sender("Beispiel Haustechnik Musterweg 1"), None);
         assert_eq!(no_sender("Anwaltskanzlei Beispiel"), None);
@@ -515,7 +557,6 @@ mod tests {
 
     #[test]
     fn what_only_addresses_a_name_goes() {
-        // Invented, in the shapes of #154.
         assert_eq!(clean("Von: Beispiel <noreply@example.com>"), "Beispiel");
         assert_eq!(
             clean("Beispiel Verein (service@example.org)"),
@@ -533,8 +574,10 @@ mod tests {
 
     #[test]
     fn a_street_with_its_number_after_a_comma_is_an_address() {
-        // Invented, in the shape of #157.
-        assert_eq!(no_sender("Via Esempio, 12 PR 1, 00100 Roma"), Some(false));
+        assert_eq!(
+            no_sender("Via Esempio, 12 PR 1, 00100 Roma"),
+            Some(NoSender::Other)
+        );
         assert_eq!(
             no_sender("Beispiel Werke GmbH, 12 Filialen"),
             None,

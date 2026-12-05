@@ -65,3 +65,10 @@ RTX 5080 with 16 GB, Ollama 0.40.16, `npm run measure -- --reader model --model 
 - A round that is killed with the app does not send the last request: the model then leaves after at most five minutes instead of one.
 
 **Not verified.** No model was loaded for this work. That a request without a prompt shortens the time of a loaded model follows from the sentence of the documentation and is not measured. The lines `model.*` of #161 show it on the owner's machine: `load_ms` stays small within a round, and `/api/ps` is empty a minute after it.
+
+## A busy server waits, any other failure is the finding of one document (#147, #151)
+
+Applies to `ollama.rs` (`Ollama::chat`, `ModelError::Busy`). Until #174 this stood only in a comment there.
+
+- A server that answers 503 is busy. It gave no answer, so the question is asked again later (`ModelError::Busy`).
+- Any other failure of the server is the finding of the answer (`ModelError::BadAnswer` with the state and the reason). So one document that Ollama always fails on never holds the queue: it gets its finding and the next document is read.

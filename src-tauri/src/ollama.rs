@@ -1,4 +1,4 @@
-//! The local model on Ollama (FA-19, #14), behind the trait `LocalModel` so another runtime can
+//! The local model on Ollama, behind the trait `LocalModel` so another runtime can
 //! replace it without touching the readers (knowledge/decision-stack.md).
 //!
 //! Ollama is reached only at `OLLAMA_HOST`, by default `127.0.0.1:11434`, the one row for the model
@@ -12,9 +12,17 @@ use std::time::{Duration, Instant};
 use serde_json::{Value, json};
 
 pub const DEFAULT_HOST: &str = "127.0.0.1:11434";
+/// The port of `DEFAULT_HOST`, for a host that names none.
+const DEFAULT_PORT: u16 = 11434;
+/// How long Ollama may take to accept the connection before it counts as not running.
+const CONNECT_LIMIT: Duration = Duration::from_secs(2);
+const STATUS_OK: u16 = 200;
+const STATUS_NOT_FOUND: u16 = 404;
+const STATUS_BUSY: u16 = 503;
+const NANOS_PER_MS: u64 = 1_000_000;
 /// How long a model stays loaded after the last document, so a game finds the GPU free soon.
 pub const KEEP_ALIVE: &str = "1m";
-/// How long a model stays loaded after a question while a mail round or the intake has work (#162), so it is not
+/// How long a model stays loaded after a question while a mail round or the intake has work, so it is not
 /// loaded anew for the next question. When the work ends, the model is given `KEEP_ALIVE` again (`settle`).
 pub const KEEP_AT_WORK: &str = "5m";
 /// The longest one answer may take before the job waits for the model.
@@ -38,7 +46,7 @@ pub enum ModelError {
 }
 
 impl ModelError {
-    /// Whether a reason a job keeps says the model is not installed (#76): the text of [`ModelError::NotInstalled`].
+    /// Whether a reason a job keeps says the model is not installed: the text of [`ModelError::NotInstalled`].
     pub fn is_not_installed(reason: &str) -> bool {
         reason.ends_with("ist in Ollama nicht installiert.")
     }
@@ -53,7 +61,7 @@ impl ModelError {
 }
 
 /// One question to the model: the instructions, the text, the JSON schema of the answer and, for
-/// reading by image (#15), the pages as base64 PNG.
+/// reading by image, the pages as base64 PNG.
 pub struct Question<'a> {
     pub system: &'a str,
     pub prompt: &'a str,
@@ -66,14 +74,14 @@ pub trait LocalModel: Send + Sync {
     fn name(&self) -> String;
     /// The answer of the model, a JSON text in the form of the schema.
     fn ask(&self, question: &Question) -> Result<String, ModelError>;
-    /// Work that asks again and again begins (#162): from now on the model is kept loaded between its questions.
+    /// Work that asks again and again begins: from now on the model is kept loaded between its questions.
     fn work_begins(&self) {}
     /// Such work ended. When no other is left, the model keeps only its short time again.
     fn work_ends(&self) {}
 }
 
-/// Work that asks the model again and again: a round through the mailboxes, the intake while its queue has jobs
-/// (#162). While one is alive the model stays loaded between the questions, and the last one to go gives the GPU back
+/// Work that asks the model again and again: a round through the mailboxes, the intake while its queue has jobs.
+/// While one is alive the model stays loaded between the questions, and the last one to go gives the GPU back
 /// after `KEEP_ALIVE`.
 pub struct AtWork(Option<Arc<dyn LocalModel>>);
 
@@ -115,24 +123,23 @@ pub fn base_url(host: &str) -> Result<String, ModelError> {
     {
         rest.to_owned()
     } else {
-        format!("{rest}:11434")
+        format!("{rest}:{DEFAULT_PORT}")
     };
     let local = with_port.replacen("0.0.0.0:", "127.0.0.1:", 1);
     Ok(format!("http://{local}"))
 }
 
-/// A model Ollama has installed.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Installed {
     pub name: String,
     pub bytes: u64,
 }
 
-/// The model the owner chose, switched while the app runs (#67): the workers, the mailboxes and the categories hold
+/// The model the owner chose, switched while the app runs: the workers, the mailboxes and the categories hold
 /// this one, so a new choice counts from the next question on.
 pub struct Chosen {
     current: std::sync::RwLock<Arc<Ollama>>,
-    /// How many pieces of work hold the model now (#162).
+    /// How many pieces of work hold the model now.
     at_work: AtomicUsize,
     /// A question was sent with the long time, so the model has to be given its short time when the work ends.
     kept: AtomicBool,
@@ -201,10 +208,35 @@ pub struct Ollama {
     agent: ureq::Agent,
 }
 
+/// What Ollama says it spent on one answer, in milliseconds.
+#[derive(Debug, Clone, Copy, Default)]
+struct Spent {
+    load_ms: u64,
+    prompt_ms: u64,
+    eval_ms: u64,
+}
+
+impl Spent {
+    /// Ollama reports `load_duration`, `prompt_eval_duration` and `eval_duration` in nanoseconds.
+    fn of(answer: &Value) -> Self {
+        let ms = |name: &str| answer[name].as_u64().unwrap_or(0) / NANOS_PER_MS;
+        Self {
+            load_ms: ms("load_duration"),
+            prompt_ms: ms("prompt_eval_duration"),
+            eval_ms: ms("eval_duration"),
+        }
+    }
+}
+
+struct Response {
+    status: u16,
+    body: String,
+}
+
 impl Ollama {
     pub fn new(host: &str, model: &str, limit: Duration) -> Result<Self, ModelError> {
         let config = ureq::Agent::config_builder()
-            .timeout_connect(Some(Duration::from_secs(2)))
+            .timeout_connect(Some(CONNECT_LIMIT))
             .timeout_global(Some(limit))
             .max_redirects(0)
             .proxy(None)
@@ -230,30 +262,40 @@ impl Ollama {
         &self.base
     }
 
-    fn post(&self, path: &str, body: &Value) -> Result<(u16, String), ModelError> {
-        let mut response = self
-            .agent
-            .post(format!("{}{path}", self.base))
-            .send_json(body)
-            .map_err(|error| self.failure(&error))?;
-        let status = response.status().as_u16();
-        let text = response
-            .body_mut()
-            .read_to_string()
-            .map_err(|error| self.failure(&error))?;
-        Ok((status, text))
-    }
-
-    fn failure(&self, error: &ureq::Error) -> ModelError {
-        match error {
-            // On Windows a closed port is refused only when the connect times out: nobody listens.
-            ureq::Error::Timeout(ureq::Timeout::Connect | ureq::Timeout::Resolve) => {
-                ModelError::Unreachable(self.base.clone())
-            }
-            ureq::Error::Timeout(_) => ModelError::Timeout,
-            ureq::Error::Json(error) => ModelError::BadAnswer(error.to_string()),
-            _ => ModelError::Unreachable(self.base.clone()),
-        }
+    /// A question after which the model stays loaded for `keep` (`keep_alive` of the request).
+    ///
+    /// Every call is a timing line of the log: how long it took here, how many page images it carried, whether an
+    /// answer came, and what Ollama says it spent on loading the model, reading the prompt and writing the answer.
+    /// The rest of the time the call waited: for its turn in Ollama or on the way.
+    pub fn ask_keeping(&self, question: &Question, keep: &str) -> Result<String, ModelError> {
+        let started = Instant::now();
+        let answer = self.chat(question, keep);
+        let spent = answer.as_ref().map(Spent::of).unwrap_or_default();
+        let content = answer.and_then(|answer| {
+            answer["message"]["content"]
+                .as_str()
+                .map(str::to_owned)
+                .ok_or_else(|| ModelError::BadAnswer("keine Nachricht".into()))
+        });
+        crate::log::timing_of(
+            if question.images.is_empty() {
+                "model.text"
+            } else {
+                "model.image"
+            },
+            started.elapsed(),
+            &[
+                (
+                    "pages",
+                    u64::try_from(question.images.len()).unwrap_or(u64::MAX),
+                ),
+                ("answered", u64::from(content.is_ok())),
+                ("load_ms", spent.load_ms),
+                ("prompt_ms", spent.prompt_ms),
+                ("eval_ms", spent.eval_ms),
+            ],
+        );
+        content
     }
 
     /// Unloads the model at once, so the GPU is free (`keep_alive` 0).
@@ -265,11 +307,12 @@ impl Ollama {
         .map(|_| ())
     }
 
-    /// Gives a loaded model its short time again (#162): a request without a prompt and with `keep_alive`, which
-    /// "controls how long the model will stay loaded into memory following the request" (Ollama's `docs/api.md`, read
-    /// on 2026-12-02). Such a request loads a model that is not loaded, so it is sent only to a loaded one.
+    /// Gives a loaded model its short time again: a request without a prompt and with `keep_alive`
+    /// (knowledge/decision-model.md). Such a request loads a model that is not loaded, so it is sent only to a
+    /// loaded one.
     pub fn settle(&self) {
         if self.loaded_bytes().is_some() {
+            // A request that fails costs nothing: the model then leaves when its long time ends.
             let _ = self.post(
                 "/api/generate",
                 &json!({ "model": self.model, "keep_alive": KEEP_ALIVE }),
@@ -282,9 +325,9 @@ impl Ollama {
         Ok(self.models()?.iter().any(|model| model.name == self.model))
     }
 
-    /// The models installed in Ollama with their size on disk (`GET /api/tags`, #67), by name. A remote model, which
-    /// Ollama runs on another host (`remote_host`, docs.ollama.com/api/tags on 2026-11-30), is left out: the text of a
-    /// document must not leave the machine (`knowledge/conventions.md`, "Outside connections").
+    /// The models installed in Ollama with their size on disk (`GET /api/tags`), by name. A remote model, which
+    /// Ollama runs on another host (`remote_host`), is left out: the text of a document must not leave the machine
+    /// (`knowledge/conventions.md`, "Outside connections").
     pub fn models(&self) -> Result<Vec<Installed>, ModelError> {
         let mut response = self
             .agent
@@ -316,7 +359,7 @@ impl Ollama {
         Ok(found)
     }
 
-    /// How many bytes of the model lie in GPU memory, while it is loaded.
+    /// How many bytes of the model lie in GPU memory. `None` while it is not loaded or Ollama does not answer.
     pub fn loaded_bytes(&self) -> Option<u64> {
         let mut response = self
             .agent
@@ -330,59 +373,9 @@ impl Ollama {
                 .flatten()
         })
     }
-}
 
-impl LocalModel for Ollama {
-    fn name(&self) -> String {
-        self.model.clone()
-    }
-
-    fn ask(&self, question: &Question) -> Result<String, ModelError> {
-        self.ask_keeping(question, KEEP_ALIVE)
-    }
-}
-
-impl Ollama {
-    /// A question after which the model stays loaded for `keep` (`keep_alive` of the request).
-    ///
-    /// Every call is a timing line of the log (#161): how long it took here, how many page images it carried, whether
-    /// an answer came, and what Ollama says it spent on loading the model, reading the prompt and writing the answer.
-    /// The rest of the time the call waited: for its turn in Ollama or on the way.
-    pub fn ask_keeping(&self, question: &Question, keep: &str) -> Result<String, ModelError> {
-        let started = Instant::now();
-        let mut spent = [0; 3];
-        let answer = self.chat(question, keep, &mut spent);
-        crate::log::timing_of(
-            if question.images.is_empty() {
-                "model.text"
-            } else {
-                "model.image"
-            },
-            started.elapsed(),
-            &[
-                (
-                    "pages",
-                    u64::try_from(question.images.len()).unwrap_or(u64::MAX),
-                ),
-                ("answered", u64::from(answer.is_ok())),
-                ("load_ms", spent[0]),
-                ("prompt_ms", spent[1]),
-                ("eval_ms", spent[2]),
-            ],
-        );
-        answer
-    }
-}
-
-impl Ollama {
-    /// One question to `/api/chat`. `spent` takes the milliseconds Ollama reports for loading the model, for the
-    /// prompt and for the answer (`load_duration`, `prompt_eval_duration`, `eval_duration`, in nanoseconds).
-    fn chat(
-        &self,
-        question: &Question,
-        keep: &str,
-        spent: &mut [u64; 3],
-    ) -> Result<String, ModelError> {
+    /// The answer of `/api/chat` to one question, as Ollama gave it.
+    fn chat(&self, question: &Question, keep: &str) -> Result<Value, ModelError> {
         let mut user = json!({ "role": "user", "content": question.prompt });
         if !question.images.is_empty() {
             user["images"] = json!(question.images);
@@ -396,193 +389,61 @@ impl Ollama {
             "keep_alive": keep,
             "options": { "temperature": 0, "seed": 1 },
         });
-        let (status, text) = self.post("/api/chat", &body)?;
-        // A busy server (503) answers later, it gave no answer (#147). Another failure of the server is the answer's
-        // finding, so one document Ollama always fails on never holds the queue (#151).
-        if status == 503 {
-            return Err(ModelError::Busy(status));
+        let response = self.post("/api/chat", &body)?;
+        // A busy server answers later, it gave no answer. Another failure of the server is the answer's finding, so
+        // one document Ollama always fails on never holds the queue (knowledge/decision-model.md).
+        if response.status == STATUS_BUSY {
+            return Err(ModelError::Busy(response.status));
         }
-        let answer: Value = serde_json::from_str(&text)
+        let answer: Value = serde_json::from_str(&response.body)
             .map_err(|error| ModelError::BadAnswer(error.to_string()))?;
-        if status == 404 {
+        if response.status == STATUS_NOT_FOUND {
             return Err(ModelError::NotInstalled(self.model.clone()));
         }
-        if status != 200 {
+        if response.status != STATUS_OK {
+            let status = response.status;
             let reason = answer["error"].as_str().unwrap_or("ohne Grund").to_owned();
             return Err(ModelError::BadAnswer(format!("{status}: {reason}")));
         }
-        for (at, name) in ["load_duration", "prompt_eval_duration", "eval_duration"]
-            .into_iter()
-            .enumerate()
-        {
-            spent[at] = answer[name].as_u64().unwrap_or(0) / 1_000_000;
+        Ok(answer)
+    }
+
+    fn post(&self, path: &str, body: &Value) -> Result<Response, ModelError> {
+        let mut response = self
+            .agent
+            .post(format!("{}{path}", self.base))
+            .send_json(body)
+            .map_err(|error| self.failure(&error))?;
+        let status = response.status().as_u16();
+        let body = response
+            .body_mut()
+            .read_to_string()
+            .map_err(|error| self.failure(&error))?;
+        Ok(Response { status, body })
+    }
+
+    fn failure(&self, error: &ureq::Error) -> ModelError {
+        match error {
+            // On Windows a closed port is refused only when the connect times out: nobody listens.
+            ureq::Error::Timeout(ureq::Timeout::Connect | ureq::Timeout::Resolve) => {
+                ModelError::Unreachable(self.base.clone())
+            }
+            ureq::Error::Timeout(_) => ModelError::Timeout,
+            ureq::Error::Json(error) => ModelError::BadAnswer(error.to_string()),
+            _ => ModelError::Unreachable(self.base.clone()),
         }
-        answer["message"]["content"]
-            .as_str()
-            .map(str::to_owned)
-            .ok_or_else(|| ModelError::BadAnswer("keine Nachricht".into()))
+    }
+}
+
+impl LocalModel for Ollama {
+    fn name(&self) -> String {
+        self.model.clone()
+    }
+
+    fn ask(&self, question: &Question) -> Result<String, ModelError> {
+        self.ask_keeping(question, KEEP_ALIVE)
     }
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-    use std::net::TcpListener;
-
-    fn question(schema: &Value) -> Question<'_> {
-        Question {
-            system: "Lies.",
-            prompt: "1: Rechnungsbetrag 11,90",
-            schema,
-            images: &[],
-        }
-    }
-
-    #[test]
-    fn the_host_comes_from_ollama_host_and_nothing_else() {
-        assert_eq!(
-            base_url("127.0.0.1:11434").unwrap(),
-            "http://127.0.0.1:11434"
-        );
-        assert_eq!(
-            base_url("http://localhost:11434/").unwrap(),
-            "http://localhost:11434"
-        );
-        assert_eq!(base_url("0.0.0.0").unwrap(), "http://127.0.0.1:11434");
-        assert_eq!(base_url("[::1]:8080").unwrap(), "http://[::1]:8080");
-        for refused in [
-            "https://ollama.example:443",
-            "ftp://127.0.0.1",
-            "http://127.0.0.1:11434/api",
-            "http://user@127.0.0.1",
-            "",
-            "127.0.0.1:11434?x=1",
-        ] {
-            assert!(base_url(refused).is_err(), "{refused:?}");
-        }
-    }
-
-    #[test]
-    fn a_question_goes_to_the_chat_of_the_configured_host_with_its_schema() {
-        let (address, requests) = crate::testing::fake_server(crate::testing::http_response(
-            "200 OK",
-            "",
-            r#"{"message":{"role":"assistant","content":"{\"gross\":{\"printed\":\"11,90\",\"line\":1}}"},"done":true}"#,
-        ));
-        let model = Ollama::new(&address, "beispiel:1b", Duration::from_secs(5)).unwrap();
-        let schema = json!({ "type": "object" });
-        let answer = model.ask(&question(&schema)).unwrap();
-        assert!(answer.contains("11,90"));
-        let request = requests.recv().unwrap();
-        assert!(request.starts_with("POST /api/chat "), "{request}");
-        assert!(request.to_lowercase().contains(&format!("host: {address}")));
-        let body: Value = serde_json::from_str(request.split("\r\n\r\n").nth(1).unwrap()).unwrap();
-        assert_eq!(body["model"], "beispiel:1b");
-        assert_eq!(body["format"], schema);
-        assert_eq!(body["stream"], false);
-        assert_eq!(body["think"], false);
-        assert_eq!(body["keep_alive"], KEEP_ALIVE);
-        assert_eq!(body["options"]["temperature"], 0);
-    }
-
-    #[test]
-    fn at_work_the_model_is_kept_and_gets_its_short_time_back_when_the_work_ends() {
-        // One answer for the chat and for `/api/ps`, where the model stands as loaded.
-        let (address, requests) = crate::testing::fake_server(crate::testing::http_response(
-            "200 OK",
-            "",
-            r#"{"message":{"role":"assistant","content":"{}"},"models":[{"name":"beispiel:1b","size_vram":1}]}"#,
-        ));
-        let chosen: Arc<dyn LocalModel> = Arc::new(Chosen::new(
-            Ollama::new(&address, "beispiel:1b", Duration::from_secs(5)).unwrap(),
-        ));
-        let schema = json!({});
-        let body_of = |request: &str| -> Value {
-            serde_json::from_str(request.split("\r\n\r\n").nth(1).unwrap()).unwrap()
-        };
-        chosen.ask(&question(&schema)).unwrap();
-        assert_eq!(body_of(&requests.recv().unwrap())["keep_alive"], KEEP_ALIVE);
-
-        let work = at_work(Some(&chosen));
-        let other = at_work(Some(&chosen));
-        chosen.ask(&question(&schema)).unwrap();
-        assert_eq!(
-            body_of(&requests.recv().unwrap())["keep_alive"],
-            KEEP_AT_WORK
-        );
-        drop(other);
-        assert!(
-            requests.recv_timeout(Duration::from_millis(300)).is_err(),
-            "other work still holds the model"
-        );
-        drop(work);
-        let loaded = requests.recv().unwrap();
-        assert!(loaded.starts_with("GET /api/ps "), "{loaded}");
-        let settled = requests.recv().unwrap();
-        assert!(settled.starts_with("POST /api/generate "), "{settled}");
-        let body = body_of(&settled);
-        assert_eq!(body["keep_alive"], KEEP_ALIVE);
-        assert_eq!(body["model"], "beispiel:1b");
-        assert!(body.get("prompt").is_none(), "nothing is asked");
-
-        // Work during which nothing was asked leaves the model alone.
-        drop(at_work(Some(&chosen)));
-        assert!(requests.recv_timeout(Duration::from_millis(300)).is_err());
-    }
-
-    #[test]
-    fn a_redirect_to_another_host_is_never_followed() {
-        let (elsewhere, visits) =
-            crate::testing::fake_server(crate::testing::http_response("200 OK", "", "{}"));
-        let (address, _) = crate::testing::fake_server(crate::testing::http_response(
-            "307 Temporary Redirect",
-            &format!("Location: http://{elsewhere}/api/chat\r\n"),
-            "{}",
-        ));
-        let model = Ollama::new(&address, "beispiel:1b", Duration::from_secs(5)).unwrap();
-        let schema = json!({});
-        assert!(matches!(
-            model.ask(&question(&schema)),
-            Err(ModelError::BadAnswer(_))
-        ));
-        assert!(
-            visits.recv_timeout(Duration::from_millis(300)).is_err(),
-            "the other host was called"
-        );
-    }
-
-    #[test]
-    fn a_missing_ollama_a_missing_model_and_a_slow_answer_say_why() {
-        let closed = TcpListener::bind("127.0.0.1:0").unwrap();
-        let address = closed.local_addr().unwrap().to_string();
-        drop(closed);
-        let model = Ollama::new(&address, "beispiel:1b", Duration::from_secs(5)).unwrap();
-        let schema = json!({});
-        let error = model.ask(&question(&schema)).unwrap_err();
-        assert!(matches!(error, ModelError::Unreachable(_)), "{error:?}");
-        assert!(error.should_wait());
-        assert!(error.to_string().contains("Ollama"));
-
-        let (address, _) = crate::testing::fake_server(crate::testing::http_response(
-            "404 Not Found",
-            "",
-            r#"{"error":"model 'beispiel:1b' not found"}"#,
-        ));
-        let model = Ollama::new(&address, "beispiel:1b", Duration::from_secs(5)).unwrap();
-        assert_eq!(
-            model.ask(&question(&schema)),
-            Err(ModelError::NotInstalled("beispiel:1b".into()))
-        );
-
-        let silent = TcpListener::bind("127.0.0.1:0").unwrap();
-        let address = silent.local_addr().unwrap().to_string();
-        let held = std::thread::spawn(move || {
-            let connection = silent.accept();
-            std::thread::sleep(Duration::from_millis(1500));
-            drop(connection);
-        });
-        let model = Ollama::new(&address, "beispiel:1b", Duration::from_millis(400)).unwrap();
-        assert_eq!(model.ask(&question(&schema)), Err(ModelError::Timeout));
-        held.join().unwrap();
-    }
-}
+mod tests;

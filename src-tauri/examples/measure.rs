@@ -361,7 +361,7 @@ fn measure_e_invoice(pdfium: &Pdfium, corpus: &Path) -> BTreeMap<String, Tally> 
         let found = fs::read(&pdf)
             .ok()
             .and_then(|bytes| readers::e_invoice::attachment(pdfium, &bytes))
-            .map(|(_, xml)| readers::e_invoice::read_xml(&xml).values)
+            .map(|attachment| readers::e_invoice::read_xml(&attachment.xml).values)
             .unwrap_or_default();
         let Some(fields) = truth["fields"].as_object() else {
             continue;
@@ -408,9 +408,11 @@ fn files_e_invoice(pdfium: &Pdfium, dir: &Path) -> BTreeMap<String, Tally> {
             .and_then(|bytes| readers::e_invoice::attachment(pdfium, &bytes));
         let with_xml = tallies.entry("pdf.with xml".into()).or_default();
         with_xml.total += 1;
-        let Some((_, xml)) = attachment else { continue };
+        let Some(attachment) = attachment else {
+            continue;
+        };
         with_xml.right += 1;
-        let read = readers::e_invoice::read_xml(&xml);
+        let read = readers::e_invoice::read_xml(&attachment.xml);
         let readable = tallies.entry("xml.readable".into()).or_default();
         readable.total += 1;
         if read.problem.is_none() {
@@ -590,9 +592,12 @@ fn archive_model(model: &ollama::Ollama, database: &Path) -> (ModelRun, Option<u
             break;
         };
         gpu = gpu.or_else(|| model.loaded_bytes());
-        for (field, _, _) in readers::model::fields_of(kind) {
-            let mine = by_model.iter().find(|value| value.field == *field);
-            let code = by_code.iter().find(|value| value.field == *field);
+        for field in readers::model::fields_of(kind)
+            .iter()
+            .map(|field| field.name)
+        {
+            let mine = by_model.iter().find(|value| value.field == field);
+            let code = by_code.iter().find(|value| value.field == field);
             let found = run
                 .tallies
                 .entry(format!("{}.{field} found", kind.code()))
@@ -1075,14 +1080,14 @@ fn measure_page_timing(
     for (zoom, width) in [("100 %", 1280_u32), ("200 %", 2560_u32)] {
         let cache = tempfile::tempdir().unwrap_or_else(|_| std::process::exit(1));
         let started = std::time::Instant::now();
-        let rendered = finanzarchiv2_lib::previews::page_png(
-            cache.path(),
-            &original,
-            file_type,
-            Some(pdfium),
-            1,
+        let asked = finanzarchiv2_lib::previews::AskedPage {
+            original: &original,
+            page: 1,
             width,
-        );
+        };
+        let rendered =
+            finanzarchiv2_lib::previews::page_png(cache.path(), asked, file_type, Some(pdfium));
+
         let ms = started.elapsed().as_secs_f64() * 1000.0;
         println!(
             "  {zoom}: {width} px in {ms:.0} ms{}",
