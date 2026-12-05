@@ -1218,6 +1218,8 @@ export type DocumentChecks_Serialize = {
 export type DocumentDetail = DocumentDetail_Serialize | DocumentDetail_Deserialize;
 
 export type DocumentDetail_Deserialize = {
+	/**  A mail has no page to show, its text stands in its place (#158). */
+	fileType: string,
 	values: DocumentValue_Deserialize[],
 	paidBy: PaidBy[],
 	/**  The person who paid the invoice for the owner (#166). */
@@ -1227,6 +1229,8 @@ export type DocumentDetail_Deserialize = {
 };
 
 export type DocumentDetail_Serialize = {
+	/**  A mail has no page to show, its text stands in its place (#158). */
+	fileType: string,
 	values: DocumentValue_Serialize[],
 	paidBy: PaidBy[],
 	/**  The person who paid the invoice for the owner (#166). */
@@ -1779,6 +1783,8 @@ export type LinkedDocument = {
 	link: number,
 	document: number,
 	name: string,
+	/**  A mail has no page to show, its text stands in its place (#158). */
+	fileType: string,
 	why: string,
 };
 

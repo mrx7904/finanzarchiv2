@@ -179,6 +179,8 @@ pub struct LinkedDocument {
     pub link: u32,
     pub document: u32,
     pub name: String,
+    /// A mail has no page to show, its text stands in its place (#158).
+    pub file_type: String,
     pub why: String,
 }
 
@@ -460,16 +462,16 @@ pub fn bookings_page(
         {
             let documents = conn
                 .prepare(
-                    "SELECT l.id, l.document_id, coalesce(d.name, d.original_name), l.rule FROM links l JOIN documents d ON d.id = l.document_id
+                    "SELECT l.id, l.document_id, coalesce(d.name, d.original_name), l.rule, d.file_type FROM links l JOIN documents d ON d.id = l.document_id
                      WHERE l.booking_id = ?1 AND l.undone_at IS NULL ORDER BY l.id",
                 )
                 .map_err(database)?
-                .query_map([id], |row| Ok((row.get::<_, i64>(0)?, row.get::<_, i64>(1)?, row.get::<_, String>(2)?, row.get::<_, String>(3)?)))
+                .query_map([id], |row| Ok((row.get::<_, i64>(0)?, row.get::<_, i64>(1)?, row.get::<_, String>(2)?, row.get::<_, String>(3)?, row.get::<_, String>(4)?)))
                 .map_err(database)?
                 .collect::<rusqlite::Result<Vec<_>>>()
                 .map_err(database)?
                 .into_iter()
-                .map(|(link, document, name, rule)| Ok(LinkedDocument { link: id32(link)?, document: id32(document)?, name, why: why(&rule) }))
+                .map(|(link, document, name, rule, file_type)| Ok(LinkedDocument { link: id32(link)?, document: id32(document)?, name, file_type, why: why(&rule) }))
                 .collect::<Result<Vec<_>, CommandError>>()?;
             let movement = conn
                 .query_row(

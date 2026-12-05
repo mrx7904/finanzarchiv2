@@ -5,6 +5,7 @@ import { HandBooking, OpeningBalance, RemoveAccount } from "./HandDialogs";
 import { AccountKind } from "./KindDialog";
 import { appendMonths } from "./loaded";
 import { PageImage } from "../documents/PageImage";
+import { PageOrMail } from "../documents/MailText";
 import { isKey } from "../keys";
 import { useIntakeChanged } from "../intake/useIntakeChanged";
 import { BarActions, Button, EdgeHill, columnStyle, DayStrip, DenseRow, readFlag, useColumn, writeLayout, Dialog, EmptyState, Failure, FilterMark, GroupHead, List, LoadingRows, Menu, SelectField, TextField, atLeast, cn, rampColor, useViewStep, type Step } from "../ui";
@@ -631,12 +632,16 @@ function MonthHead({ month, step }: { month: MonthColumn; step: Step }) {
 }
 
 /** The document of a booking in its detail: the page whole at L, small with its name at XL. */
-function BookingPage({ step, document }: { step: Step; document: { document: number; name: string } }) {
+function BookingPage({ step, document }: { step: Step; document: { document: number; name: string; fileType: string } }) {
   return step === "L" ? (
-    <PageImage document={document.document} page={1} width={DETAIL_WITH_PAGE - 32} label={`Seite 1 von ${document.name}`} className="rounded-control" />
+    <PageOrMail document={document.document} fileType={document.fileType} large className="rounded-control">
+      <PageImage document={document.document} page={1} width={DETAIL_WITH_PAGE - 32} label={`Seite 1 von ${document.name}`} className="rounded-control" />
+    </PageOrMail>
   ) : (
     <div className="flex items-start gap-3">
-      <PageImage document={document.document} page={1} width={96} label={`Seite 1 von ${document.name}`} className="w-24 shrink-0 rounded-[4px]" />
+      <PageOrMail document={document.document} fileType={document.fileType} large={false} className="h-32 w-24 shrink-0 rounded-[4px]">
+        <PageImage document={document.document} page={1} width={96} label={`Seite 1 von ${document.name}`} className="w-24 shrink-0 rounded-[4px]" />
+      </PageOrMail>
       <span className="min-w-0 text-small">
         <span className="block truncate font-medium">{document.name}</span>
       </span>

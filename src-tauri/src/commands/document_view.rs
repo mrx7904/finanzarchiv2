@@ -129,6 +129,8 @@ pub struct PaidBy {
 #[derive(Debug, Clone, Serialize, Type, PartialEq)]
 #[serde(rename_all = "camelCase")]
 pub struct DocumentDetail {
+    /// A mail has no page to show, its text stands in its place (#158).
+    pub file_type: String,
     pub values: Vec<DocumentValue>,
     pub paid_by: Vec<PaidBy>,
     /// The person who paid the invoice for the owner (#166).
@@ -309,7 +311,17 @@ pub fn detail(conn: &rusqlite::Connection, document: i64) -> Result<DocumentDeta
                 local_day(&marked.decided_at)
             ),
         });
+    let file_type: String = conn
+        .query_row(
+            "SELECT file_type FROM documents WHERE id = ?1",
+            [document],
+            |row| row.get(0),
+        )
+        .optional()
+        .map_err(internal)?
+        .unwrap_or_default();
     Ok(DocumentDetail {
+        file_type,
         values,
         paid_by,
         payer,

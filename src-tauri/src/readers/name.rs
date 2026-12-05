@@ -249,9 +249,154 @@ pub(crate) fn no_sender(text: &str) -> Option<bool> {
     (TITLES.contains(&first) || label || request || address(text)).then_some(false)
 }
 
+/// Services whose addresses name no firm: a customer's mail, a shop's mail at a service.
+const MAIL_SERVICES: &[&str] = &[
+    "gmail",
+    "googlemail",
+    "gmx",
+    "web",
+    "outlook",
+    "hotmail",
+    "live",
+    "yahoo",
+    "icloud",
+    "me",
+    "t-online",
+    "posteo",
+    "aol",
+    "freenet",
+    "mail",
+    "protonmail",
+    "proton",
+];
+
+/// The name of a host without its top level: "ejemplo-coches" of "www.ejemplo-coches.es".
+fn label_of(host: &str) -> Option<String> {
+    let parts: Vec<&str> = host.trim_end_matches('.').split('.').collect();
+    let label = parts.len().checked_sub(2).and_then(|at| parts.get(at))?;
+    let label = label.to_lowercase();
+    (letters(&label) >= 3 && !MAIL_SERVICES.contains(&label.as_str())).then_some(label)
+}
+
+/// A firm named only by its addresses (#158): the name of a host as a person reads it ("Ejemplo
+/// Coches" of `www.ejemplo-coches.es`), with the index of the line of its web address. The host a
+/// web address and a mail address share; else the one host of every web address, when the document
+/// also has a mail of a firm, since a firm may write from the host of its group. A web address
+/// without any mail is no firm: a link printed in a footer would be taken for it.
+pub fn firm_of_web<'a>(texts: impl IntoIterator<Item = &'a str>) -> Option<(String, usize)> {
+    static WEB: LazyLock<Regex> =
+        LazyLock::new(|| pattern(r"(?i)(?:\bwww\.|\bhttps?://)([a-z0-9][a-z0-9.\-]*\.[a-z]{2,})"));
+    static MAIL: LazyLock<Regex> =
+        LazyLock::new(|| pattern(r"(?i)[\w.+\-]+@([a-z0-9][a-z0-9.\-]*\.[a-z]{2,})"));
+    let texts: Vec<&str> = texts.into_iter().collect();
+    let mailed: Vec<String> = texts
+        .iter()
+        .flat_map(|text| MAIL.captures_iter(text))
+        .filter_map(|found| label_of(found.get(1)?.as_str()))
+        .collect();
+    let webs: Vec<(usize, String)> = texts
+        .iter()
+        .enumerate()
+        .flat_map(|(at, text)| {
+            WEB.captures_iter(text)
+                .filter_map(|found| label_of(found.get(1)?.as_str()))
+                .map(move |label| (at, label))
+        })
+        .collect();
+    let shared = webs.iter().find(|(_, label)| mailed.contains(label));
+    let sole = webs
+        .first()
+        .filter(|(_, first)| !mailed.is_empty() && webs.iter().all(|(_, label)| label == first));
+    let (at, label) = shared.or(sole)?;
+    let name = label
+        .split('-')
+        .filter(|word| !word.is_empty())
+        .map(|word| {
+            let mut chars = word.chars();
+            chars.next().map_or_else(String::new, |first| {
+                first.to_uppercase().chain(chars).collect()
+            })
+        })
+        .collect::<Vec<_>>()
+        .join(" ");
+    Some((name, *at))
+}
+
+/// Whether a name and the firm of an address are the same: a word of the name stands in the
+/// address, or the address in the name ("Praxis Beispiel" and `praxis-beispiel.de`).
+pub fn names_the_firm(name: &str, firm: &str) -> bool {
+    let compact = |text: &str| -> String {
+        text.chars()
+            .filter(|c| c.is_alphanumeric())
+            .flat_map(char::to_lowercase)
+            .collect()
+    };
+    let firm = compact(firm);
+    compact(name).contains(&firm)
+        || name
+            .split(|c: char| !c.is_alphanumeric())
+            .map(compact)
+            .any(|word| letters(&word) >= 3 && firm.contains(&word))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_firm_is_named_by_the_host_its_web_and_mail_addresses_share() {
+        // Invented, in the shape of #157 and #158.
+        assert_eq!(
+            firm_of_web([
+                "Alquiler de vehículos sin conductor",
+                "Contactos: reservas@example.com",
+                "www.example.com",
+            ]),
+            Some(("Example".into(), 2))
+        );
+        assert_eq!(
+            firm_of_web(["https://www.example.org/kontakt", "Mail: info@example.org"]),
+            Some(("Example".into(), 0))
+        );
+        assert_eq!(
+            firm_of_web([
+                "Contactos: reservas@example.com / www.ejemplo-coches.es",
+                "Oficina: oficina@example.com",
+            ]),
+            Some(("Ejemplo Coches".into(), 0)),
+            "a firm writes from the host of its group"
+        );
+        assert_eq!(
+            firm_of_web(["www.ejemplo-coches.es"]),
+            None,
+            "a web address alone is no firm"
+        );
+        assert_eq!(
+            firm_of_web(["Kunde: kunde@example.com", "www.gmx.de"]),
+            None,
+            "a mail service is no firm"
+        );
+        assert_eq!(
+            firm_of_web([
+                "info@example.com",
+                "www.ejemplo-coches.es",
+                "www.ejemplo-motos.es",
+            ]),
+            None,
+            "two web hosts and no mail of either are no firm"
+        );
+    }
+
+    #[test]
+    fn a_name_that_holds_the_firm_of_its_address_is_that_firm() {
+        assert!(names_the_firm("Praxis Beispiel", "Praxis Beispiel"));
+        assert!(names_the_firm("Dr. Anna Muster", "Hausarzt Musterstadt"));
+        assert!(names_the_firm("Ejemplocoches", "Ejemplo Coches"));
+        assert!(!names_the_firm(
+            "Alquiler de vehículos sin conductor",
+            "Ejemplo Coches"
+        ));
+    }
 
     #[test]
     fn contact_data_beside_a_name_goes() {

@@ -84,6 +84,7 @@ pub const MIGRATIONS: &[(u32, &str)] = &[
     (38, include_str!("../../migrations/0038_depot_values.sql")),
     (39, include_str!("../../migrations/0039_paid_by.sql")),
     (40, include_str!("../../migrations/0040_paid_outside.sql")),
+    (41, include_str!("../../migrations/0041_mended_search.sql")),
 ];
 
 #[derive(Debug, thiserror::Error)]
