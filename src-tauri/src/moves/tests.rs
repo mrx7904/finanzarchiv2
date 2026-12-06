@@ -713,7 +713,8 @@ fn bank_days_leave_the_weekend_out() {
     assert_eq!(bank_days_apart("2026-06-09", "2026-06-05"), Some(2));
     assert_eq!(bank_days_apart("2026-06-04", "2026-06-09"), Some(3));
     assert!(
-        bank_days_apart("2026-06-04", "2026-06-10").is_some_and(|apart| apart > BANK_DAYS_APART)
+        bank_days_apart("2026-06-04", "2026-06-10")
+            .is_some_and(|apart| apart > MAX_BANK_DAYS_APART)
     );
     assert_eq!(bank_days_apart("2026-06-04", "no day"), None);
 }
