@@ -9,9 +9,9 @@ use super::{Booking, Statement};
 use crate::money::Cents;
 use crate::readers::Line;
 
-pub const NAME: &str = "B";
+const NAME: &str = "B";
 
-/// The bytes as text: UTF-8 (a BOM dropped), else Windows-1252, as the owner's bank writes it.
+/// The bytes as text: UTF-8 (a BOM dropped), else Windows-1252, which a bank's export may be in.
 pub fn decode(bytes: &[u8]) -> String {
     let bytes = bytes.strip_prefix(b"\xEF\xBB\xBF").unwrap_or(bytes);
     if let Ok(text) = std::str::from_utf8(bytes) {
@@ -32,7 +32,7 @@ pub fn decode(bytes: &[u8]) -> String {
         .collect()
 }
 
-/// The cells of a line, with quotes ("a;b") and doubled quotes inside them.
+/// The cells of a line, each trimmed. A cell may stand in quotes ("a;b"), with doubled quotes inside it.
 pub fn cells(line: &str) -> Vec<String> {
     let mut cells = Vec::new();
     let mut cell = String::new();
@@ -66,12 +66,13 @@ fn is_table_head(cells: &[String]) -> bool {
 
 /// Whether a text is a statement of layout B: its first line, an IBAN and the head of the table.
 pub fn looks_like(text: &str) -> bool {
-    let mut lines = text.lines();
-    lines
-        .next()
-        .is_some_and(|first| first.starts_with("Umsatzanzeige"))
+    begins_as_an_export(text.lines().next())
         && text.lines().any(|line| line.starts_with("IBAN;"))
         && text.lines().any(|line| is_table_head(&cells(line)))
+}
+
+fn begins_as_an_export(first_line: Option<&str>) -> bool {
+    first_line.is_some_and(|first| first.starts_with("Umsatzanzeige"))
 }
 
 fn date(text: &str) -> Option<Date> {
@@ -105,16 +106,12 @@ pub struct Table {
 
 /// Reads the head and the table of layout B from its lines, one CSV line each. `None` when it is none.
 pub fn table(lines: &[Line]) -> Option<Table> {
-    let texts: Vec<&str> = lines.iter().map(|line| line.text.as_str()).collect();
-    if !texts
-        .first()
-        .is_some_and(|first| first.starts_with("Umsatzanzeige"))
-    {
+    if !begins_as_an_export(lines.first().map(|line| line.text.as_str())) {
         return None;
     }
     let value = |key: &str| {
-        texts.iter().find_map(|text| {
-            let cells = cells(text);
+        lines.iter().find_map(|line| {
+            let cells = cells(&line.text);
             (cells.first().map(String::as_str) == Some(key))
                 .then(|| cells.get(1).cloned())
                 .flatten()
@@ -127,27 +124,57 @@ pub fn table(lines: &[Line]) -> Option<Table> {
         (date(from)?, date(to)?)
     };
     let closing = amount(&value("Saldo")?)?;
-    let bank = value("Bank");
-    let account_name = value("Kontoname").filter(|name| !name.is_empty());
+    Some(Table {
+        account_name: value("Kontoname").filter(|name| !name.is_empty()),
+        iban,
+        bank: value("Bank"),
+        from,
+        to,
+        closing,
+        rows: rows(lines)?,
+    })
+}
+
+/// Where the cells of a row stand, by the head of the table.
+struct Columns {
+    count: usize,
+    balance: usize,
+    amount: usize,
+    other_side: Option<usize>,
+    kind: Option<usize>,
+    purpose: Option<usize>,
+}
+
+impl Columns {
+    fn of(head: &[String]) -> Option<Self> {
+        let column = |name: &str| head.iter().position(|cell| cell == name);
+        Some(Self {
+            count: head.len(),
+            balance: column("Saldo")?,
+            amount: column("Betrag")?,
+            other_side: column("Auftraggeber/Empfänger"),
+            kind: column("Buchungstext"),
+            purpose: column("Verwendungszweck"),
+        })
+    }
+}
+
+/// The rows under the head of the table. A line with too few cells or without a day is none.
+/// `None` when the amount or the balance of a row cannot be read.
+fn rows(lines: &[Line]) -> Option<Vec<(Booking, Cents)>> {
     let head_at = lines
         .iter()
         .position(|line| is_table_head(&cells(&line.text)))?;
-    let head = cells(&lines[head_at].text);
-    let column = |name: &str| head.iter().position(|cell| cell == name);
-    let (saldo, betrag) = (column("Saldo")?, column("Betrag")?);
-    let (other, text_column, purpose) = (
-        column("Auftraggeber/Empfänger"),
-        column("Buchungstext"),
-        column("Verwendungszweck"),
-    );
+    let columns = Columns::of(&cells(&lines[head_at].text))?;
     let mut rows: Vec<(Booking, Cents)> = Vec::new();
     for line in &lines[head_at + 1..] {
         let row = cells(&line.text);
-        if row.len() < head.len() {
+        if row.len() < columns.count {
             continue;
         }
         let Some(day) = date(&row[0]) else { continue };
-        let pick = |index: Option<usize>| {
+        // A column the export does not have is an empty cell.
+        let cell = |index: Option<usize>| {
             index
                 .and_then(|index| row.get(index))
                 .cloned()
@@ -157,26 +184,18 @@ pub fn table(lines: &[Line]) -> Option<Table> {
             Booking {
                 day,
                 value_day: row.get(1).and_then(|cell| date(cell)),
-                amount: amount(&row[betrag])?,
-                kind: pick(text_column),
-                other_side: Some(pick(other)).filter(|other| !other.is_empty()),
-                purpose: Some(pick(purpose))
+                amount: amount(&row[columns.amount])?,
+                kind: cell(columns.kind),
+                other_side: Some(cell(columns.other_side)).filter(|other| !other.is_empty()),
+                purpose: Some(cell(columns.purpose))
                     .filter(|purpose| purpose != "-")
                     .unwrap_or_default(),
                 line: line.clone(),
             },
-            amount(&row[saldo])?,
+            amount(&row[columns.balance])?,
         ));
     }
-    Some(Table {
-        account_name,
-        iban,
-        bank,
-        from,
-        to,
-        closing,
-        rows,
-    })
+    Some(rows)
 }
 
 /// Reads a statement of layout B from its lines, one CSV line each. `None` when it is none.
@@ -191,8 +210,7 @@ pub fn read(lines: &[Line]) -> Option<Statement> {
         ..
     } = table(lines)?;
     let oldest = newest_first.last();
-    // The balance before the oldest booking: its balance after it, minus its amount.
-    let opening = match oldest {
+    let before_the_oldest = match oldest {
         Some((booking, after)) => after.checked_sub(booking.amount)?,
         None => closing,
     };
@@ -208,13 +226,13 @@ pub fn read(lines: &[Line]) -> Option<Statement> {
         number: None,
         opening_day: from.yesterday().ok()?,
         closing_day: to,
-        opening,
+        opening: before_the_oldest,
         closing,
         bookings,
     })
 }
 
-/// The lines of a CSV file for the archive: one per line of the file, top to bottom, in page 1.
+/// The lines of a CSV file for the archive: one per line of the file, top to bottom, each a box of height one.
 pub fn lines_of(text: &str) -> Vec<crate::pages::Line> {
     text.lines()
         .enumerate()
