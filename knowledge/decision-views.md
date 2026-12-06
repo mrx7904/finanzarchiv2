@@ -89,7 +89,7 @@ Added on 2026-11-27 on the owner's question: "Wie siehts aus mit Usability? Elem
 
 What the owner set is kept over a restart, on the computer and not in the archive.
 
-Turning pages and zooming closed a gap of the draft: it showed only the first page of a document at one size, though invoices and statements have several pages.
+Turning pages and zooming closed a gap of the draft: it showed only the first page of a document at one size, though invoices and statements have several pages. A page is drawn at one of five widths (`previews::WIDTHS`: 160, 640, 1280, 1920 and 2560 px), so 200 % of a wide column stays sharp (#54), and a width that is asked is rounded up to the next, so the cache stays small. Until #174 this stood only in a comment of `previews.rs`.
 
 ## The four steps of a view (#84)
 
