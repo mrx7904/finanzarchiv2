@@ -197,6 +197,45 @@ A pair that is named where it is made (`let (id, kind) = row`) is no finding of 
 - `joined/tests.rs`: the first test has 111 lines, T1 at 42 and 159. → kept: K-test
 - Comments: "(#73)" 1, doc comments that repeat the name at 22, 40, 52, 59, 75, in the tests "#170" 198 and the steps at 80, 142, 152. → fixed
 
+### Counted after
+
+With `node scripts/count-code.mjs` on the section, on 2026-12-06: 38 files, 12 951 lines (5 649 in tests), 699 comment lines (609 of them doc comments), 443 functions, 93 tests (`#[test]`). Before: 18 files, 12 201 lines, 841 comment lines, 316 functions, 93 tests.
+
+Over a threshold are 17 functions and one file, each listed above as kept:
+
+- By arguments, in code: `corrections::correct` (5), `paid_by::mark` (5), `review::answer` (5), `review::store_owner` (7). K-reach and K-test.
+- By arguments, in tests: `value` of `checks` (7), `corrections` (6) and `review` (6), `invoice` and `transfer` of `paid_by` (6), `paypal` of `payments` (6). K-test.
+- By lines, in tests: two tests of `links` (147, 126), one each of `invoices` (116), `joined` (111), `paid_outside` (108), `paid_by` (106) and `payments` (106). K-test.
+- By lines of a file: `links/tests.rs` (1 907). K-test.
+
+No function of the code is over 60 lines or deeper than 3, and no file of the code is over 600 lines.
+
+**The comment lines by place**, lines that begin with `//`, `/*` or `*`, as the head of this issue counted them. They fell from 841 to 699: by 158 in the tests, from 181 to 23, while those of the code rose by 16, from 660 to 676. In the code the numbers of issues, the history, the markers of the passes and the legends of tuples went. But its lines grew by 898, from 6 404 to 7 302: the 618 lines of `find` and the 266 of `judge` became 127 functions more, and a step that a comment had marked inside them now carries that sentence as the doc comment of its function, where it is a why. Eleven bare numbers got a name, six of them with a line that says what the number holds back. So the comment lines of the code fell from 10.3 to 9.3 of every hundred lines.
+
+| Module | Code before | Code after | Tests before | Tests after | Lines of code before | Lines of code after |
+|---|---|---|---|---|---|---|
+| `checks` | 127 | 124 | 31 | 3 | 1 363 | 1 499 |
+| `review` | 56 | 60 | 12 | 1 | 909 | 954 |
+| `corrections` | 23 | 23 | 6 | 1 | 226 | 228 |
+| `links` | 250 | 265 | 81 | 8 | 1 876 | 2 307 |
+| `payments` | 77 | 88 | 8 | 0 | 708 | 870 |
+| `paid_by` | 65 | 63 | 26 | 7 | 572 | 628 |
+| `paid_outside` | 17 | 11 | 8 | 2 | 136 | 125 |
+| `invoices` | 26 | 26 | 5 | 1 | 210 | 258 |
+| `joined` | 19 | 16 | 4 | 0 | 404 | 433 |
+
+**The sample.** `node scripts/count-code.mjs <the section> --sample 30 --seed 176` draws 30 of the 470 comments that stayed. Each was read: 19 say a why or a rule from outside, 9 a contract (a unit, an order, what `None` means, what a field holds), 2 the reckoning behind an expected value of a test. None repeats its name, none carries a number of an issue, a date or history. A first draw with the same seed held four doc comments that repeated a name. They went, with twelve more of their kind that a reading of every one-line comment of the code found.
+
+**The tests.** 93 before and 93 after, by module 24, 14, 6, 29, 6, 7, 2, 2 and 3, the same names in the same order. The test files changed in their comments, in three assertion messages that lost the number of an issue, and in the imports of `links/tests.rs` and `review/tests.rs`, which took `Kind`, `Cents`, `params`, `json`, `means`, `checks` and `parts_of` through their parent before.
+
+**The strings.** Every text between quotation marks of the nine modules was compared before and after by a script, white space folded. They are the same but for the texts that now stand once (`links::forget_question`, `Link::store`, `Pair::store`, `documents::kind_of`, the sentence of `Judged::second`) and for `'reimbursement'` in two queries of `payments`, now the parameter `paid_by::RULE_LINK`. `npm run bindings` leaves `src/bindings.ts` as it was.
+
+**The second reader** (a subagent on Fable 5.2 with a fresh context, the diff and requirement 4) compared all nine modules whole, the tests and the commands, and found no difference in what the app does.
+
+**The names in the decisions.** `knowledge/decision-payments.md` and `knowledge/decision-checks.md` name functions that moved or were renamed. They name them where they stand now.
+
+**The one run of the check** (`node scripts/check.mjs`, 2026-12-06, as root in a container): links, traceability, privacy, `cargo fmt`, `cargo clippy`, typecheck, lint, errors and readme ok, `npm test` 371 passed in 49 files, `cargo test` 579 passed, 1 failed, 5 ignored. The one that failed is `folders::tests::a_folder_the_system_refuses_is_told_apart_from_one_that_is_gone`, no test of this section: root is refused no folder. Run by its name as a user who is not root it passed (1 passed, 584 filtered out). `main` shows the same 579, 1 and 5 in such a container.
+
 ### Decisions that stood in comments
 
 Searched as `knowledge/decision-clean-code.md` says ("A decision that lives only in a comment"): `owner`, `decided`, `chose`, `lesson of`, `rule \d`, a date and the number of an issue, every hit read. No decision was found that stands in a comment alone. The rules of the links, their days and percents, the pairs, the parts, the settlements and the authorisations stand in `knowledge/decision-payments.md`, the checks, the owner's word on the sum of a payslip and what holds a gross in `knowledge/decision-checks.md` and `knowledge/decision-reading.md`. The comments lose their numbers and keep their why.
@@ -207,12 +246,12 @@ Cut as #188 (`issues/188-faults-found-reading-checks-and-links.md`): the day of 
 
 ## Done when
 
-- [ ] "Found" lists the findings per file with the rule each breaks, and every one is marked fixed or kept with its reason.
-- [ ] The count command of #173 run on the section reports no function, file or argument list over a threshold of `knowledge/decision-clean-code.md` that is not listed as kept.
-- [ ] The comment lines of the section before and after stand in this issue, and a sample of 30 comments that stayed, drawn by the count command, holds none of a kind that goes.
-- [ ] The tests of the section before and after: the same names or renamed ones, none fewer, the counts in this issue.
-- [ ] `git diff` of the change shows no changed string between quotation marks in a file outside tests, apart from names of code. `src/bindings.ts` after `npm run bindings` differs at most in the comments and names it carries over, never in the shape of a type.
-- [ ] The check passes: `node scripts/check.mjs`, with its counts in the commit message.
+- [x] "Found" lists the findings per file with the rule each breaks, and every one is marked fixed or kept with its reason.
+- [x] The count command of #173 run on the section reports no function, file or argument list over a threshold of `knowledge/decision-clean-code.md` that is not listed as kept.
+- [x] The comment lines of the section before and after stand in this issue, and a sample of 30 comments that stayed, drawn by the count command, holds none of a kind that goes.
+- [x] The tests of the section before and after: the same names or renamed ones, none fewer, the counts in this issue.
+- [x] `git diff` of the change shows no changed string between quotation marks in a file outside tests, apart from names of code. `src/bindings.ts` after `npm run bindings` differs at most in the comments and names it carries over, never in the shape of a type.
+- [x] The check passes: `node scripts/check.mjs`, with its counts in the commit message. Marked on the owner's behalf: every step passed but `cargo test`, whose one failure is a test of #175's section that cannot pass as root and passed by its name as another user ("The one run of the check" under "Counted after").
 
 ## When it is done
 
