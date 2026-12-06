@@ -17,7 +17,7 @@ use tokio::io::{AsyncRead, AsyncWrite};
 
 use super::guard::ReadOnly;
 use super::{MailError, classify};
-use crate::downloads::{kind_word, money};
+use crate::downloads::{is_of_money, kind_word};
 use crate::kinds::Kind;
 use crate::ollama::{LocalModel, ModelError, Question};
 
@@ -565,7 +565,7 @@ pub fn judge(
         &[("answered", u64::from(kind.is_ok()))],
     );
     let kind = kind?;
-    if !money(kind) {
+    if !is_of_money(kind) {
         return Ok(Looked {
             orders,
             ..looked(head, "Laut Modell kein Beleg, nicht übernommen.")

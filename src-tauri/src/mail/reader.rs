@@ -21,6 +21,8 @@ use crate::ollama::LocalModel;
 
 /// The folder beside the archive where the PDFs of mails wait for the intake.
 pub const STAGING: &str = "Mail-Eingang";
+/// The folder of the staged files of a mail is named by this many letters of the hash of the mail.
+pub const FOLDER_LETTERS: usize = 16;
 const EVERY: Duration = Duration::from_secs(15 * 60);
 const FIRST_AFTER: Duration = Duration::from_secs(60);
 /// The longest a round may read one mailbox, the local model included. What it noted stays taken.
@@ -434,7 +436,7 @@ pub fn hint_for(conn: &Connection, staged: &Path) -> rusqlite::Result<Option<Kin
         (text || taken == 1)
             .then(|| kind.map(|kind| Kind::from_code(&kind)))
             .flatten()
-            .filter(|kind| crate::downloads::money(*kind))
+            .filter(|kind| crate::downloads::is_of_money(*kind))
     }))
 }
 

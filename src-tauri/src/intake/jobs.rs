@@ -1,4 +1,4 @@
-//! The jobs of the intake queue in the database (FA-09). Every function runs on the connection
+//! The jobs of the intake queue in the database. Every function runs on the connection
 //! of the archive, the worker decides when.
 
 use std::path::{Path, PathBuf};
@@ -8,8 +8,18 @@ use rusqlite::{Connection, OptionalExtension, params};
 
 use crate::documents::{self, Outcome, Source};
 
+pub const WORKERS_SETTING: &str = "intake.workers";
+/// Measured, see knowledge/decision-intake.md.
+pub const DEFAULT_WORKERS: usize = 2;
+/// The most workers the owner can set in Einstellungen.
+pub const MOST_WORKERS: usize = 4;
+/// The most workers a stored setting may ask for.
+const MAX_STORED_WORKERS: usize = 16;
+/// The stages that end a job, as a query lists them.
+const ENDED: &str = "('filed', 'waiting', 'failed')";
+
 /// The fixed stages of a job, in order. `Queued` waits for the store, `Filed`, `Waiting` and
-/// `Failed` end a job. `Model` holds a job while the local model does not answer (#14).
+/// `Failed` end a job. `Model` holds a job while the local model does not answer.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum Stage {
     Queued,
@@ -25,6 +35,19 @@ pub enum Stage {
 }
 
 impl Stage {
+    const ALL: [Self; 10] = [
+        Self::Queued,
+        Self::Stored,
+        Self::Text,
+        Self::Classified,
+        Self::Read,
+        Self::Model,
+        Self::Checked,
+        Self::Filed,
+        Self::Waiting,
+        Self::Failed,
+    ];
+
     pub fn code(self) -> &'static str {
         match self {
             Self::Queued => "queued",
@@ -41,27 +64,13 @@ impl Stage {
     }
 
     pub fn from_code(code: &str) -> Option<Self> {
-        [
-            Self::Queued,
-            Self::Stored,
-            Self::Text,
-            Self::Classified,
-            Self::Read,
-            Self::Model,
-            Self::Checked,
-            Self::Filed,
-            Self::Waiting,
-            Self::Failed,
-        ]
-        .into_iter()
-        .find(|stage| stage.code() == code)
+        Self::ALL.into_iter().find(|stage| stage.code() == code)
     }
 
     pub fn is_final(self) -> bool {
         matches!(self, Self::Filed | Self::Waiting | Self::Failed)
     }
 
-    /// The stage after a pass-through stage.
     pub fn next(self) -> Self {
         match self {
             Self::Queued => Self::Stored,
@@ -98,7 +107,7 @@ pub fn enqueue(
         .into_iter()
         .filter(|path| !documents::is_hidden(path))
         .collect();
-    // A savepoint, so a watched folder can write the jobs with its marks in one change (#143).
+    // A savepoint, so a watched folder can write the jobs with its marks in one change.
     documents::in_savepoint(conn, || {
         let mut insert = conn.prepare(
             "INSERT INTO intake_jobs (source, path, name, stage, created_at, updated_at) VALUES (?1, ?2, ?3, 'queued', ?4, ?4)",
@@ -124,16 +133,17 @@ fn file_name(path: &Path) -> String {
 
 /// The jobs that are not done, oldest first.
 pub fn open_jobs(conn: &Connection) -> rusqlite::Result<Vec<Job>> {
-    let mut statement = conn.prepare(
+    let mut statement = conn.prepare(&format!(
         "SELECT id, source, path, name, stage, document_id FROM intake_jobs
-         WHERE stage NOT IN ('filed', 'waiting', 'failed') ORDER BY id",
-    )?;
+         WHERE stage NOT IN {ENDED} ORDER BY id"
+    ))?;
     let rows = statement.query_map([], |row| {
         let source: String = row.get(1)?;
         let path: String = row.get(2)?;
         let stage: String = row.get(4)?;
         Ok(Job {
             id: row.get(0)?,
+            // The `CHECK` of the table lets no source and no stage in that the code does not know.
             source: Source::from_code(&source).unwrap_or(Source::Dialog),
             path: PathBuf::from(path),
             name: row.get(3)?,
@@ -144,7 +154,7 @@ pub fn open_jobs(conn: &Connection) -> rusqlite::Result<Vec<Job>> {
     rows.collect()
 }
 
-/// Moves a job on. A reason it waited for is cleared, it is no longer true.
+/// Moves a job on and clears the reason it waited for.
 pub fn set_stage(conn: &Connection, id: i64, stage: Stage, now: Timestamp) -> rusqlite::Result<()> {
     conn.execute(
         "UPDATE intake_jobs SET stage = ?2, error = NULL, updated_at = ?3 WHERE id = ?1",
@@ -153,8 +163,8 @@ pub fn set_stage(conn: &Connection, id: i64, stage: Stage, now: Timestamp) -> ru
     Ok(())
 }
 
-/// Holds a job in the stage `model` with the German reason the model gave none.
-pub fn wait_for_model(
+/// Holds a job in the stage `model` with the German reason why the model gave no answer.
+pub fn hold_for_model(
     conn: &Connection,
     id: i64,
     reason: &str,
@@ -176,7 +186,7 @@ pub fn count_busy(conn: &Connection) -> rusqlite::Result<u32> {
     )
 }
 
-/// The document a job stored, once it did.
+/// `None` until the job stored its document.
 pub fn document_of(conn: &Connection, id: i64) -> rusqlite::Result<Option<i64>> {
     conn.query_row(
         "SELECT document_id FROM intake_jobs WHERE id = ?1",
@@ -185,7 +195,7 @@ pub fn document_of(conn: &Connection, id: i64) -> rusqlite::Result<Option<i64>> 
     )
 }
 
-/// Records what the store did and returns the stage the job goes on with.
+/// Returns the stage the job goes on with.
 pub fn record_store(
     conn: &Connection,
     id: i64,
@@ -204,30 +214,36 @@ pub fn record_store(
     Ok(stage)
 }
 
-/// A job as the window shows it.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Listed {
+pub struct ListedJob {
     pub id: i64,
     pub name: String,
     pub stage: Stage,
     pub error: Option<String>,
 }
 
-pub fn listed(conn: &Connection, open: bool, limit: u32) -> rusqlite::Result<Vec<Listed>> {
-    let filter = if open {
-        "stage NOT IN ('filed', 'waiting', 'failed')"
-    } else {
-        "stage = 'failed'"
-    };
-    // The open jobs in the order they run, the failures newest first (#146): after a large refused
-    // import the new ones were never shown.
-    let order = if open { "id" } else { "id DESC" };
+/// The open jobs in the order they run.
+pub fn listed_open(conn: &Connection, limit: u32) -> rusqlite::Result<Vec<ListedJob>> {
+    listed(conn, &format!("stage NOT IN {ENDED}"), "id", limit)
+}
+
+/// The failed jobs, the newest first, so the failures of a large import do not hide the ones after it.
+pub fn listed_failed(conn: &Connection, limit: u32) -> rusqlite::Result<Vec<ListedJob>> {
+    listed(conn, "stage = 'failed'", "id DESC", limit)
+}
+
+fn listed(
+    conn: &Connection,
+    filter: &str,
+    order: &str,
+    limit: u32,
+) -> rusqlite::Result<Vec<ListedJob>> {
     let mut statement = conn.prepare(&format!(
         "SELECT id, name, stage, error FROM intake_jobs WHERE {filter} ORDER BY {order} LIMIT ?1"
     ))?;
     let rows = statement.query_map([limit], |row| {
         let stage: String = row.get(2)?;
-        Ok(Listed {
+        Ok(ListedJob {
             id: row.get(0)?,
             name: row.get(1)?,
             stage: Stage::from_code(&stage).unwrap_or(Stage::Queued),
@@ -237,15 +253,38 @@ pub fn listed(conn: &Connection, open: bool, limit: u32) -> rusqlite::Result<Vec
     rows.collect()
 }
 
+/// The reason a job waits or failed with.
+pub fn reason_of(conn: &Connection, id: i64) -> rusqlite::Result<Option<String>> {
+    conn.query_row("SELECT error FROM intake_jobs WHERE id = ?1", [id], |row| {
+        row.get(0)
+    })
+}
+
+/// Whether the job is still in the queue: deleting its document takes it out.
+pub fn exists(conn: &Connection, id: i64) -> rusqlite::Result<bool> {
+    Ok(conn
+        .query_row("SELECT 1 FROM intake_jobs WHERE id = ?1", [id], |_| Ok(()))
+        .optional()?
+        .is_some())
+}
+
+/// Ends a job as failed with its German reason, so it is not taken again.
+pub fn fail(conn: &Connection, id: i64, reason: &str, now: Timestamp) -> rusqlite::Result<()> {
+    conn.execute(
+        "UPDATE intake_jobs SET stage = 'failed', error = ?2, updated_at = ?3 WHERE id = ?1",
+        params![id, reason, now.to_string()],
+    )?;
+    Ok(())
+}
+
 pub fn count_open(conn: &Connection) -> rusqlite::Result<u32> {
     conn.query_row(
-        "SELECT count(*) FROM intake_jobs WHERE stage NOT IN ('filed', 'waiting', 'failed')",
+        &format!("SELECT count(*) FROM intake_jobs WHERE stage NOT IN {ENDED}"),
         [],
         |row| row.get(0),
     )
 }
 
-/// Jobs that took a new document since the given moment.
 pub fn count_added_since(conn: &Connection, since: Timestamp) -> rusqlite::Result<u32> {
     conn.query_row(
         "SELECT count(*) FROM intake_jobs WHERE stage IN ('filed', 'waiting') AND known = 0 AND updated_at >= ?1",
@@ -259,14 +298,8 @@ pub fn dismiss_failed(conn: &Connection) -> rusqlite::Result<usize> {
     conn.execute("DELETE FROM intake_jobs WHERE stage = 'failed'", [])
 }
 
-pub const WORKERS_SETTING: &str = "intake.workers";
-/// Two workers: measured on 2026-11-25, see knowledge/decision-intake.md.
-pub const DEFAULT_WORKERS: usize = 2;
-
-/// The most workers the owner can set in Einstellungen (#67).
-pub const MOST_WORKERS: usize = 4;
-
-/// The owner's number of workers (#67), 1 to `MOST_WORKERS`; the default removes the setting. Counts from the next start.
+/// The owner's number of workers, 1 to `MOST_WORKERS`, `false` for any other. The default removes the setting. Counts
+/// from the next start.
 pub fn set_workers(conn: &Connection, count: usize) -> rusqlite::Result<bool> {
     if !(1..=MOST_WORKERS).contains(&count) {
         return Ok(false);
@@ -282,7 +315,6 @@ pub fn set_workers(conn: &Connection, count: usize) -> rusqlite::Result<bool> {
     Ok(true)
 }
 
-/// How many documents wait for the model (#67).
 pub fn count_waiting_for_model(conn: &Connection) -> rusqlite::Result<u32> {
     conn.query_row(
         "SELECT count(*) FROM intake_jobs WHERE stage = 'model'",
@@ -291,7 +323,7 @@ pub fn count_waiting_for_model(conn: &Connection) -> rusqlite::Result<u32> {
     )
 }
 
-/// The number of workers: the setting when the owner set one, else the default.
+/// The setting when the owner set one, else the default. A setting that cannot be read is the default too.
 pub fn workers(conn: &Connection) -> usize {
     conn.query_row(
         "SELECT value FROM settings WHERE key = ?1",
@@ -302,6 +334,6 @@ pub fn workers(conn: &Connection) -> usize {
     .ok()
     .flatten()
     .and_then(|value| value.parse().ok())
-    .filter(|count| (1..=16).contains(count))
+    .filter(|count| (1..=MAX_STORED_WORKERS).contains(count))
     .unwrap_or(DEFAULT_WORKERS)
 }

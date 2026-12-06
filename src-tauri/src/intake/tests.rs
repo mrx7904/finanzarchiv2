@@ -35,7 +35,7 @@ fn files(dir: &Path, count: usize) -> Vec<PathBuf> {
 }
 
 fn with_ready<T>(archive: &Mutex<Opened>, read: impl FnOnce(&rusqlite::Connection) -> T) -> T {
-    // A worker of a test may panic under the lock on purpose (#77), the lock is taken on as the app takes it on.
+    // A worker of a test may panic under the lock on purpose, the lock is taken on as the app takes it on.
     let guard = crate::archive::lock(archive);
     let Opened::Ready(ready) = &*guard else {
         panic!("not ready")
@@ -117,7 +117,7 @@ fn every_job_ends_filed_or_failed_with_its_reason() {
         ),
         1
     );
-    let failed = with_ready(&archive, |conn| jobs::listed(conn, false, 10).unwrap());
+    let failed = with_ready(&archive, |conn| jobs::listed_failed(conn, 10).unwrap());
     assert_eq!(failed.len(), 1);
     assert_eq!(failed[0].name, "notiz.txt");
     assert!(
@@ -310,7 +310,6 @@ fn a_paused_job_keeps_its_stage_and_goes_on_later() {
     });
     let job = with_ready(&archive, |conn| jobs::open_jobs(conn).unwrap()).remove(0);
     let paused = AtomicBool::new(false);
-    // Pause as soon as the store is committed, as the owner's click would between two stages.
     let stage = process(
         &archive,
         Some(testing::pdfium()),
@@ -443,7 +442,7 @@ fn several_workers_drain_the_queue_and_report_each_change() {
         std::thread::sleep(Duration::from_millis(20));
     }
     assert_eq!(count(&archive, "SELECT count(*) FROM documents"), 40);
-    // A worker reports after the job is filed (and after the snapshot check of #19), so the last
+    // A worker reports after the job is filed (and after the snapshot check), so the last
     // report may come a moment after the last row.
     while changes.load(std::sync::atomic::Ordering::SeqCst) < 40 {
         assert!(
@@ -454,9 +453,9 @@ fn several_workers_drain_the_queue_and_report_each_change() {
     }
 }
 
-/// The name of a file whose job panics in the test of #70.
+/// The name of a file whose job panics.
 pub(super) const PANICS: &str = "panik-im-test.png";
-/// The name of a file whose job panics while it holds the archive (#77).
+/// The name of a file whose job panics while it holds the archive.
 pub(super) const PANICS_LOCKED: &str = "panik-unter-sperre.png";
 
 #[test]
@@ -480,13 +479,11 @@ fn a_panic_under_the_lock_does_not_end_the_commands() {
         assert!(Instant::now() < deadline, "the broken job did not fail");
         std::thread::sleep(Duration::from_millis(20));
     }
-    // A command after it answers, through the lock the panic held.
     let reading = crate::commands::Reading(Mutex::new(None));
     let summary = crate::commands::read(&reading, &archive, |conn| {
         crate::commands::documents::filed_of(conn, "")
     });
     assert!(summary.is_ok());
-    // A lock poisoned by a thread that nobody caught is taken on too.
     let other = Arc::clone(&archive);
     let _ = std::thread::spawn(move || {
         let _held = other.lock().unwrap();
@@ -511,7 +508,6 @@ fn a_worker_rests_after_the_archive_refused_a_write() {
     let source = tempfile::tempdir().unwrap();
     let paths = files(source.path(), 1);
     intake.enqueue(&paths, Source::Dialog).unwrap();
-    // From now on every write is refused, as on a full disk.
     with_ready(&archive, |conn| {
         conn.pragma_update(None, "query_only", "ON").unwrap()
     });
@@ -790,7 +786,7 @@ fn without_ollama_a_job_waits_with_its_reason_and_goes_on_when_it_answers() {
             "Rechnung von Beispiel Werkstatt",
             "Rechnungsnummer R-9",
             "Umsatzsteuer 19 % 1,90",
-            // A weak label: a gross by code alone from it still waits for a second reader (#113).
+            // A weak label: a gross by code alone from it still waits for a second reader.
             "Summe 11,90",
             "Leistungsdatum 03.03.2026",
         ]),
@@ -958,7 +954,7 @@ fn a_scan_gets_its_kind_and_values_from_the_page_image() {
     assert_eq!((value.as_str(), page), ("1190", 1));
 }
 
-/// A model that counts its questions and answers with the error it is given (#76).
+/// A model that counts its questions and answers with the error it is given.
 struct Refusing {
     error: fn(&str) -> crate::ollama::ModelError,
     asked: std::sync::atomic::AtomicUsize,
@@ -997,8 +993,6 @@ fn until(what: impl Fn() -> bool) {
     }
 }
 
-/// #76: a model that is not installed is asked once; its jobs rest until "Erneut prüfen", not every 30 seconds.
-/// An Ollama out of reach is no missing model and is asked again after the rest.
 #[test]
 fn a_missing_model_is_asked_once_until_the_owner_checks_again() {
     for (error, missing) in [
@@ -1048,8 +1042,6 @@ fn a_missing_model_is_asked_once_until_the_owner_checks_again() {
     }
 }
 
-/// #76: with "Ohne Modell lesen" a document goes on without asking the model, and a decisive value without its second
-/// reader waits for the owner rather than being filed.
 #[test]
 fn without_the_model_a_document_goes_on_and_waits_for_the_owner() {
     let dir = tempfile::tempdir().unwrap();
@@ -1125,16 +1117,18 @@ fn the_failed_jobs_are_listed_newest_first() {
         )
         .unwrap();
     }
-    let names: Vec<String> = jobs::listed(conn, false, 200)
+    let names: Vec<String> = jobs::listed_failed(conn, 200)
         .unwrap()
         .into_iter()
         .map(|job| job.name)
         .collect();
-    assert_eq!(names, ["neu.pdf", "alt.pdf"], "#146");
+    assert_eq!(
+        names,
+        ["neu.pdf", "alt.pdf"],
+        "the failures are listed newest first"
+    );
 }
 
-/// #162: a job whose call of the model ran out of time three times is not held for ever. It goes on without the
-/// model and stands in "Prüfen" with the values code read.
 #[test]
 fn a_job_the_model_ran_out_of_time_on_three_times_goes_to_pruefen() {
     let dir = tempfile::tempdir().unwrap();
@@ -1178,7 +1172,6 @@ fn a_job_the_model_ran_out_of_time_on_three_times_goes_to_pruefen() {
         1,
         "the document waits for the owner"
     );
-    // What code read is there: the gross of the invoice.
     assert!(
         count(
             &archive,
