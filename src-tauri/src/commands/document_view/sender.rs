@@ -241,7 +241,7 @@ pub fn page_text(
             Ok(TextLine {
                 line: id32(line)?,
                 text,
-                value: value.map(|(field, _, _)| crate::checks::label(field).to_owned()),
+                value: value.map(|(field, _, _)| crate::checks::field_label(field).to_owned()),
                 field: value.map(|(field, _, _)| field.clone()),
             })
         })
