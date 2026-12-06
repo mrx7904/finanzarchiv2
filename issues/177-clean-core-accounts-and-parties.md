@@ -33,7 +33,7 @@ The models are an estimate of 2026-12-05 from the kind of the work, not a measur
 
 ## Found
 
-Read on 2026-12-06 at the commit `ff0d94c`. The findings were written into this issue and committed before a line of code was changed, and corrected afterwards where the work showed a finding could not be settled as planned. Seven subagents read the files whole, the session read every file of code itself and every comment of the tests, and opened the places the subagents named. What could not be seen at its place was dropped, among it the claim that `moves::ibans_in` loses an IBAN the reader wrote otherwise (`readers::parse::iban` gives the text as it stands) and that `Expects::months` has one caller only.
+Read on 2026-12-06 at the commit `ff0d94c`. The findings were written into this issue and committed before a line of code was changed, and corrected afterwards where the work showed a finding could not be settled as planned. Seven subagents read the files whole, the session read every file of code itself and every comment of the tests, and opened the places the subagents named. What could not be seen at its place was dropped, among it the claim that `moves::ibans_in` loses an IBAN the reader wrote otherwise (`readers::parse::iban` gives the text as it stands).
 
 **Counted before** with `node scripts/count-code.mjs` on the section: 28 files, 14 516 lines (6 814 in tests), 909 comment lines (659 of them doc comments), 428 functions, 189 of them in tests. Over a threshold: 18 functions by lines, 15 by arguments, 2 by depth, 7 files.
 
@@ -54,7 +54,7 @@ A pair that is named where it is made (`let (id, name) = row`) is no finding of 
 - S1: `format!("{} {purpose}", other_side..)` with `ibans_in` in `moves.rs` (317) and twice in `depot.rs` (145, 258). → fixed: `moves::ibans_of`
 - S1: `checks::chosen(&checks::values(conn, document)?)` in `parties.rs` (515, 545) and `parties/near.rs` (600) beside `checks::chosen_of`, and the sender with its IBAN read from it twice. → fixed
 - S1: the umlauts written out are `categorize::folded` (549) and `parties::near::spelled_out` (265). → fixed: one `parties::near::spelled_out`
-- S1: "read the mark of a step that runs once, do it, set the mark" is written in `parties::add_shopping_once`, `categorize::ask_again_once` and `categorize::ask_other_again_once`, the query and the insert three times each. → fixed: `parties::categories::is_done` and `mark_done`. Kept: the marks of `naming`, `dates`, `checks/again.rs` and `background` in the other sections, K-reach.
+- S1: "read the mark of a step that runs once, do it, set the mark" is written in `parties::add_shopping_once`, `categorize::ask_again_once` and `categorize::ask_other_again_once`, the query and the insert three times each. → fixed: `once`, `is_done` and `mark_done` in `categorize/again.rs`. Kept: the marks of `naming`, `dates`, `checks/again.rs` and `background` in the other sections, K-reach.
 - S1: a day in German (`strftime("%d.%m.%Y")`) is written in `accounts.rs` (187 to 207), `hand.rs` (108) and `depot.rs` (60) and in nine places of other sections. → kept: K-reach, one helper for the whole code is for the issue that reads all sides (#185)
 - S1: `SELECT id, name .. FROM accounts ORDER BY name, id` in `accounts::list`, `balances::all` and `account_months::months`, each with other columns. → kept: the text of a query stays
 - D2 a closed set is a type: the rule of a move (`"move.own-iban:1"`), the direction of a category (`"in"`, `"out"`), who gave a category (`'owner'`, `'model'`), the source of an opening (`'owner'`, `'statement'`), the kind of a correction (`'merge'`, `'split'`), the layout of a statement (`"A"`, `"B"`), the state of a document in `days::CameIn.state` and the rhythm in `categorize::Context.rhythm` are text. → kept: K-stored for the texts the archive stores, K-reach for `CameIn.state`, which the commands hand to the window, and K-does for the rhythm, which is a word of the question to the model. Fixed: `accounts::OPENING_BY_OWNER` where Rust compares the source in two files.
@@ -64,7 +64,7 @@ A pair that is named where it is made (`let (id, name) = row`) is no finding of 
 
 ### `statements/mod.rs`
 
-- F1: `store` (188) 75 lines, the head of a statement written with ten parameters twice. `rebook` (323) 79 lines, its steps marked by comments, eight statements of SQL between calls. → fixed: `Summed` holds a statement with its sum and writes its head, `rebook` is a row of named steps
+- F1: `store` (188) 75 lines, the head of a statement written with ten parameters twice. `rebook` (323) 79 lines, its steps marked by comments, eight statements of SQL between calls. → fixed: `Summed` holds a statement with its sum and writes its head, `rebook` is a row of named steps in `statements/rebook.rs`, since `mod.rs` had 604 lines with them
 - N3: the local `Row` of `rebook` (324) of five positions read by `.0`, the same five in `same_bookings` (300). → fixed: `Stored`
 - N3: `difference_of` (531) answers `(Cents, Cents, Cents, i64)`. → kept: K-reach and K-test, `checks.rs` and `review/questions.rs` read it
 - S1: "the newest older twin of a booking" is a query in `rebook` (372) and a part of one in `hand_back` (469). `forget` (493) asks the statement of a document twice, for its id and for its account. `OLD_OF` (317) and the `of` of `detach` (451) are built the same way, "links, pairs, corrections, tax assignments, then the bookings" stands in `rebook` (391), in `detach` (452) and in `forget` (513). → fixed: `older_twin`, `earlier`, `drop_bookings`
@@ -81,7 +81,7 @@ A pair that is named where it is made (`let (id, name) = row`) is no finding of 
 - N4: the function `day` of layout A is hidden by a local in `value_day` (84) and in `read` (187). → fixed: `full_day`
 - N3: `layout_b::Table.rows` is `Vec<(Booking, Cents)>`. → kept: K-reach, `commands/document_view/table.rs` reads it
 - N2: `layout_b::lines_of` answers `pages::Line` where `read` takes `readers::Line`. → kept: K-reach, the intake turns one into the other
-- S3: `recognizes` and `NAME` of both layouts are public and used in their file alone. → fixed: private
+- S3: `recognizes` of layout A and `NAME` of both layouts are public and used in their file alone. → fixed: private
 - D2: "S" and "H", "alter" and "neuer" are compared as text. → kept: they are the words the bank prints, read from the pattern beside them
 - E1: a cell that is not there is an empty text (`pick`, 154), a booking that cannot be read refuses the whole statement (160, 165). → fixed: one line each
 - Comments: "(#141)" 81 and in the test 213, "(#102)" 89, "as the owner's bank writes it" 14, doc comments that repeat the name at 35, 67, 182, 217. → fixed
@@ -101,7 +101,7 @@ A pair that is named where it is made (`let (id, name) = row`) is no finding of 
 ### `accounts.rs`, `accounts/kinds.rs` and `accounts/tests.rs`
 
 - V1: `mod tests;` stands in the middle (308), `RenameError` and `rename` after it, `parse_day` and `counted_through` above their callers, `AFTER_OPENING` between the functions. → fixed
-- N2: `Listed` (272) is the fourth type of that name the decision counts. → fixed: `ListedAccount`, `commands/money.rs` follows
+- N2: `Listed` (272) is the fourth type of that name the decision counts. → fixed: `ListedAccount`. No other module names the type.
 - N3: `Listed.bank_balance` is `Option<(Date, Cents)>`, `kinds::of` answers `(Kind, Expects)`. → kept: K-reach and K-test
 - N4: the local `opening` hides the function at 44, 93, 114 and 218. → fixed
 - S1: `balance_on` (92) and `counted_on` (113) begin with the same six lines. → fixed: `opening_on`
@@ -113,10 +113,10 @@ A pair that is named where it is made (`let (id, name) = row`) is no finding of 
 ### `account_months.rs` and `account_months/tests.rs`
 
 - F1 and depth: `months` (145) 128 lines and depth 4: the rhythm, the month an account began, the state of each month and the balance that stands at it, two queries between. → fixed: `Covering` holds what is known of one account, each question is a method
-- N3: `covered` answers `Vec<(Date, usize)>` read as `(_, at)` in seven places, `MoveRow` (293) of six positions with its legend, the rows of `statements` of six. → fixed: `Span`, named fields
+- N3: `covered` answers `Vec<(Date, usize)>` read as `(_, at)` in seven places, `MoveRow` (293) of six positions with its legend. → fixed: `Span`, `Moved`. The six columns of `statements` are named where they are read, no finding.
 - S2: a quarter of three months and a year of twelve (173, 233). → fixed: `QUARTER`, `YEAR`
 - N4: the local `months` hides the function (197). → fixed
-- S1: the day of the opening is read by a query (180) beside `accounts::opening`. → fixed
+- S1: the day of the opening and who typed it are read by two queries (152, 180) beside `accounts::opening`. → fixed
 - E1: `u8::try_from(months).unwrap_or(1)` (272) turns back a number that was a `u8`. → fixed: the rhythm stays a `u8`
 - `account_months/tests.rs`: `statement` (15) takes eight arguments under a bare `#[allow(clippy::too_many_arguments)]` (12), T1 at 50, 180, 383, 431, the assertion messages "#132" at 276 and 316. → kept: K-test for the tests. Fixed: `#[expect(.., reason = ..)]`, the messages get words.
 - Comments: "(#91)", "#22 and #23" 1, "(#159)" 19, 46, 226, "(#68)" 21, "(#115)" 96, "(#132)" 130, 295, 301 with "Before, it was a move out", "(#91)" 288, the legend 292, a comment on the wrong item 35, doc comments that repeat the name at 12, 27, 31, 40, 51, 144, in the tests the steps at 64, 86, 144, 198, 373, 414. The reckoning stays (54, 105, 114, 229, 248, 347, 400, 464). → fixed
@@ -148,7 +148,7 @@ A pair that is named where it is made (`let (id, name) = row`) is no finding of 
 ### `moves/tests.rs`
 
 - 1 090 lines, a test file over 1 000. `booking` (15) takes seven arguments, one test of 101 lines (807), T1 at 142, 196, 305, 468, 566, 638, 916, 981, the local `marked` hides the function (147), `PairRow` (545) with its legend, helpers and constants between the tests. → kept: K-test. The file falls by the comments that go.
-- Comments: "(lesson of 1.0)" 201, "(#108)" 309, "(#125)" 413, the marker "---------- #171: moves found whole ----------" 515, "An invented owner" 517, the legend 544, the steps of a test at 221, 277, 330, 357, 367, 394, 480, 492, 574, 599, 740, 768, 813, 819, 847, 891, 900, 998. The reckoning stays (643, 662, 681, 931), and why the third IBAN is none (519). → fixed
+- Comments: "(lesson of 1.0)" 201, "(#108)" 309, "(#125)" 413, the marker "---------- #171: moves found whole ----------" 515, "An invented owner" 517, the steps of a test at 221, 277, 330, 357, 367, 394, 480, 492, 574, 599, 740, 768, 813, 819, 847, 891, 900, 998. The reckoning stays (643, 662, 681, 931), why the third IBAN is none (519), and the legend of `PairRow` (544), which stays a tuple. → fixed
 
 ### `hand.rs` and `hand/tests.rs`
 
@@ -225,7 +225,7 @@ A pair that is named where it is made (`let (id, name) = row`) is no finding of 
 
 ### `parties/overview.rs`, `parties/tests.rs` and `parties/overview/tests.rs`
 
-- N4: the local `spellings` hides the function (54). N3: `(Spelling, String)` (95). → fixed
+- N4: the local `spellings` hides the function (54). → fixed. The pair `(Spelling, String)` (95) is named where it is read, no finding.
 - F5: `rename` (140) also marks the name as the owner's. → kept: its comment says why, a contract
 - `parties/tests.rs`: one test of 105 lines (233), T1 at 45, 76, 161, 204, 442, 504, 606, 669, 679, 731, `party_named` answers a pair read by `.0`, the assertion messages "#149" 662, 674, "(#148)" 713, "#148" 759. → kept: K-test. Fixed: the messages get words.
 - Comments: in `overview.rs` "(#66)" 1, "before #43" 33, "(#149)" 128, "(#148)" 142, "(#43)" 150, doc comments that repeat the name at 12, 27, 41, 93, in the tests "invented" 12, 386, "(#101)" 209, "As before #101" 248, 354, "(#117)" 386, "before #121" 626, "#168 Required 4" 764, the steps at 290, 464, 623, 637, 664. The reckoning stays (225, 406, 580, 698, 701, 782). → fixed
@@ -234,12 +234,12 @@ A pair that is named where it is made (`let (id, name) = row`) is no finding of 
 
 - M1: 1 221 lines of five things: the words of the rules (93 to 520), the rules (522 to 723), the question to the model (16 to 91, 725 to 918), the pass (920 to 1012, 1190 to 1218) and what an older archive catches up on (1014 to 1188). → fixed: `categorize/words.rs`, `categorize/rules.rs`, `categorize/question.rs`, `categorize/again.rs`. The names other modules use stay reachable as `categorize::..`.
 - N3: the categories travel as `&[(i64, String, String)]` through eight signatures, the verdict of a rule is an `Option<Option<i64>>` whose `Some(None)` the doc comments explain, `Context.typical` is `(Cents, u32)`. → kept: K-test, the tests build the list and compare the verdict and the context as they are
-- F3 and F4: `rule_of` (658) takes five arguments, `incoming` chooses the direction in three signatures. → kept: K-test for `by_rule`. Fixed: `rule_of` takes the party it asks for as one `Asked`.
-- S1: `ask_again_once` (1088) and `ask_other_again_once` (1145) are one function twice, the category of a name in a direction is found in `in_direction` (533) and in `ask` (837). → fixed
+- F3 and F4: `rule_of` (658) takes five arguments, `incoming` chooses the direction in three signatures. → kept: K-test, the tests call `rule_of` and `by_rule` with them. The three catch-ups ask through `Asked::rule`.
+- S1: `ask_again_once` (1088) and `ask_other_again_once` (1145) are one function twice, the category of a name in a direction is found in `in_direction` (533) and in `ask` (837). → fixed: `once`, `Asked` and `forget_the_answer` are what the two share, each keeps its query, and `ask` asks `in_direction`
 - F1: `rules_over_model` (1018) 59 lines of three verdicts on a party, each with its statement. `context_of` (869) reads, counts and picks. → fixed: named steps
 - N3: the bookings of `context_of` are read by `.0` and `.1` (878 to 888), the parties of the three catch-ups are four and five positions. → fixed
 - S2: 90 seconds, 600 seconds and 40 parties (1194 to 1201), 90 letters of a purpose, three kinds and six purposes (892 to 896), the days of a rhythm (860 to 863), `SQUEEZED_LEAST`. → fixed: named, the unit in the name
-- N4 and N1: `folded` and `squeezed` are functions and locals of `by_rule` (613), `named` a function and a count (646), `with` (957). → fixed
+- N4 and N1: `folded` and `squeezed` are functions and locals of `by_rule` (613), `named` a function and a count (646), `with` (957). → fixed: `names`, `at_a_machine`, `in_the_archive`
 - A comment on the wrong item: two doc comments on `categories` (920). → fixed
 - E1: `with` (965) drops the error of the database, `pass` the answer of `keep` (991, 997, 1007), a reply that is no JSON reads as "keine" (825). → fixed: one line each says what is dropped. Kept as it is: K-does, named in #189.
 - The direction of a party is counted in three ways (878, 1023), the key `categorize.other_asked_again.121` carries the number of an issue. → kept: K-does and K-stored, the first named in #189
