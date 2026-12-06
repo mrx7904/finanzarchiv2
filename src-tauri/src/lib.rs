@@ -185,7 +185,6 @@ fn probe_pdf(args: &[String]) -> Option<ExitCode> {
     })
 }
 
-/// A second start shows the window of the app that runs and hands it its files.
 fn second_start(app: &tauri::AppHandle, args: &[String]) {
     tray::open_window(app);
     let files = handed_files(args, std::env::current_exe().ok().as_deref());

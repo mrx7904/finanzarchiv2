@@ -19,7 +19,6 @@ use crate::documents::Source;
 use crate::downloads::Verdict;
 use crate::intake::Intake;
 
-/// How long a round waits before the next one looks at the waiting files.
 const ROUND_EVERY: Duration = Duration::from_millis(700);
 /// The lock is not fair: taken again at once, a command that waits for it would lose every time. So a round lets
 /// go of the archive for this long between two portions.

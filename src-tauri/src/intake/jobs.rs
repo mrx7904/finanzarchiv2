@@ -13,10 +13,8 @@ pub const WORKERS_SETTING: &str = "intake.workers";
 pub const DEFAULT_WORKERS: usize = 2;
 /// The most workers the owner can set in Einstellungen.
 pub const MOST_WORKERS: usize = 4;
-/// The most workers a stored setting may ask for.
 const MAX_STORED_WORKERS: usize = 16;
-/// The stages that end a job, as a query lists them.
-const ENDED: &str = "('filed', 'waiting', 'failed')";
+const ENDED_STAGES_IN_SQL: &str = "('filed', 'waiting', 'failed')";
 
 /// The fixed stages of a job, in order. `Queued` waits for the store, `Filed`, `Waiting` and
 /// `Failed` end a job. `Model` holds a job while the local model does not answer.
@@ -135,7 +133,7 @@ fn file_name(path: &Path) -> String {
 pub fn open_jobs(conn: &Connection) -> rusqlite::Result<Vec<Job>> {
     let mut statement = conn.prepare(&format!(
         "SELECT id, source, path, name, stage, document_id FROM intake_jobs
-         WHERE stage NOT IN {ENDED} ORDER BY id"
+         WHERE stage NOT IN {ENDED_STAGES_IN_SQL} ORDER BY id"
     ))?;
     let rows = statement.query_map([], |row| {
         let source: String = row.get(1)?;
@@ -224,7 +222,12 @@ pub struct ListedJob {
 
 /// The open jobs in the order they run.
 pub fn listed_open(conn: &Connection, limit: u32) -> rusqlite::Result<Vec<ListedJob>> {
-    listed(conn, &format!("stage NOT IN {ENDED}"), "id", limit)
+    listed(
+        conn,
+        &format!("stage NOT IN {ENDED_STAGES_IN_SQL}"),
+        "id",
+        limit,
+    )
 }
 
 /// The failed jobs, the newest first, so the failures of a large import do not hide the ones after it.
@@ -279,7 +282,7 @@ pub fn fail(conn: &Connection, id: i64, reason: &str, now: Timestamp) -> rusqlit
 
 pub fn count_open(conn: &Connection) -> rusqlite::Result<u32> {
     conn.query_row(
-        &format!("SELECT count(*) FROM intake_jobs WHERE stage NOT IN {ENDED}"),
+        &format!("SELECT count(*) FROM intake_jobs WHERE stage NOT IN {ENDED_STAGES_IN_SQL}"),
         [],
         |row| row.get(0),
     )

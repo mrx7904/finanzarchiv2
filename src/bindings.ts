@@ -1823,12 +1823,11 @@ export type MailboxRow_Serialize = {
 	taken: number,
 };
 
-/**  The owner chose an entry of the menu bar (#75). */
+/**  The event that tells the window which entry of the menu bar the owner chose. */
 export type MenuChosen = {
 	entry: MenuEntry,
 };
 
-/**  An entry of the menu that the window carries out. */
 export type MenuEntry = "settings" | "import" | "back" | "sidebar" | "larger" | "smaller" | "normal";
 
 /**  A model installed in Ollama. */

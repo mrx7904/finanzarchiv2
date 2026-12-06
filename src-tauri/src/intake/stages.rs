@@ -96,7 +96,6 @@ pub fn process(
     Ok(stage)
 }
 
-/// The name of the timing line of the step that leaves a stage.
 fn timing_of(stage: Stage) -> &'static str {
     match stage {
         Stage::Queued => "intake.store",

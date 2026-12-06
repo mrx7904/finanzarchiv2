@@ -12,10 +12,8 @@ use super::{in_savepoint, stored_of};
 pub const TRASH_FOLDER: &str = "Papierkorb";
 /// The longest original name kept in the Papierkorb, so the name with its hash fits every file system.
 const MAX_TRASH_NAME_CHARS: usize = 120;
-/// How much of the hash begins a name in the Papierkorb.
-const TRASH_HASH_LETTERS: usize = 12;
-/// What a file system of Windows, macOS or Linux refuses in a name.
-const REFUSED_IN_A_NAME: &str = "/\\:*?\"<>|";
+const TRASH_NAME_HASH_LETTERS: usize = 12;
+const REFUSED_IN_A_FILE_NAME: &str = "/\\:*?\"<>|";
 /// Every table that holds rows about a document by `document_id`.
 const TABLES_OF_A_DOCUMENT: [&str; 13] = [
     "field_values",
@@ -123,7 +121,7 @@ impl Gone {
             .original
             .chars()
             .map(|c| {
-                if REFUSED_IN_A_NAME.contains(c) || c.is_control() {
+                if REFUSED_IN_A_FILE_NAME.contains(c) || c.is_control() {
                     '_'
                 } else {
                     c
@@ -131,7 +129,7 @@ impl Gone {
             })
             .take(MAX_TRASH_NAME_CHARS)
             .collect();
-        let short = &self.sha256[..self.sha256.len().min(TRASH_HASH_LETTERS)];
+        let short = &self.sha256[..self.sha256.len().min(TRASH_NAME_HASH_LETTERS)];
         (1..)
             .map(|n| {
                 trash.join(if n == 1 {
@@ -184,7 +182,6 @@ pub fn empty_trash(root: &Path) -> std::io::Result<u32> {
     Ok(removed)
 }
 
-/// Whether the owner deleted a document of this hash before.
 pub fn was_deleted(conn: &Connection, sha256: &str) -> rusqlite::Result<bool> {
     Ok(conn
         .query_row(

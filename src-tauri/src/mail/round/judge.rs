@@ -16,8 +16,7 @@ use crate::ollama::{LocalModel, ModelError, Question};
 pub const TAKEN_AS_TEXT: &str = "Übernommen als Text der Mail";
 pub(super) const NO_SIGN: &str = "Kein Zeichen einer Rechnung, nicht übernommen.";
 pub(super) const UNREADABLE: &str = "Die Mail ließ sich nicht lesen.";
-/// The model reads this many characters of the text of a mail.
-const MAX_ASKED_CHARS: usize = 1500;
+const MAX_CHARS_FOR_THE_MODEL: usize = 1500;
 const SYSTEM: &str = "Du sortierst Mails. Sage nur, welche Art die Mail ist: eine Rechnung (invoice), \
 eine Gehaltsabrechnung (payslip), ein Zahlungsbeleg oder eine Quittung (receipt), ein Kontoauszug (statement) \
 oder etwas anderes (other), etwa Werbung, ein Newsletter, eine Versandbestätigung oder eine Nachricht. \
@@ -224,7 +223,7 @@ pub fn ask_kind(
         "properties": { "kind": { "type": "string", "enum": ["invoice", "payslip", "receipt", "statement", "other"] } },
         "required": ["kind"],
     });
-    let start: String = text.chars().take(MAX_ASKED_CHARS).collect();
+    let start: String = text.chars().take(MAX_CHARS_FOR_THE_MODEL).collect();
     let prompt = format!(
         "Absender: {}\nBetreff: {}\nAnhänge: {}\nText:\n{}",
         head.from,
@@ -255,7 +254,6 @@ pub fn ask_kind(
         .ok_or(Unanswered::Failed)
 }
 
-/// The PDFs a mail carries, each with a safe name.
 fn pdfs_of(message: &Message<'_>) -> Vec<(String, Vec<u8>)> {
     message
         .attachments()

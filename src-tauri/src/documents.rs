@@ -23,7 +23,6 @@ pub const MAIL_MARK: &str = "FINANZARCHIV-MAIL 1";
 /// A PDF may begin with other bytes, its mark stands within this many.
 const PDF_MARK_WITHIN_BYTES: usize = 1024;
 const PDF_MARK: &[u8] = b"%PDF-";
-/// The folder of a stored file is named by this many letters of its hash.
 const FOLDER_HASH_LETTERS: usize = 2;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

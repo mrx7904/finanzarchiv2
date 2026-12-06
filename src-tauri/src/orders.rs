@@ -24,8 +24,7 @@ pub const SHOP: &str = "Amazon";
 const HEAD_LINES: usize = 6;
 /// How a line that names the total of an order begins, in lower case.
 const TOTAL_LABELS: [&str; 4] = ["gesamtbetrag", "bestellsumme", "gesamtsumme", "summe"];
-/// A moment in ISO form begins with its day in this many letters.
-const DAY_LETTERS: usize = 10;
+const ISO_DAY_LETTERS: usize = 10;
 
 /// Whether a sender, `Amazon.de <bestellbestaetigung@amazon.de>`, is one of Amazon's own domains.
 pub fn from_amazon(from: &str) -> bool {
@@ -216,7 +215,7 @@ pub fn candidates(conn: &Connection, order: i64) -> rusqlite::Result<Vec<Candida
         .collect::<rusqlite::Result<_>>()?;
     let ordered_on = ordered.and_then(|moment| {
         moment
-            .get(..DAY_LETTERS)
+            .get(..ISO_DAY_LETTERS)
             .and_then(|day| day.parse::<jiff::civil::Date>().ok())
     });
     let mut found = Vec::new();

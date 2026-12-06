@@ -17,8 +17,7 @@ use crate::pdf::Pdfium;
 const TAKEN: &str = "Aus den Downloads übernommen";
 /// The verdict of a file that lay in the folder when the owner switched the downloads on.
 const LAY_THERE: &str = "lag schon da";
-/// The model reads this many lines of a text to tell its kind.
-const MAX_ASKED_LINES: usize = 80;
+const MAX_LINES_FOR_THE_MODEL: usize = 80;
 const SYSTEM: &str = "Du sortierst Dateien aus dem Download-Ordner. Sage nur, welche Art das Dokument hat: \
 eine Rechnung (invoice), eine Gehaltsabrechnung (payslip), ein Zahlungsbeleg oder eine Quittung (receipt), \
 ein Kontoauszug (statement) oder etwas anderes (other). Erfinde nichts.";
@@ -123,7 +122,7 @@ pub fn ask_kind(model: &dyn LocalModel, lines: &[String]) -> Option<Kind> {
     });
     let text: String = lines
         .iter()
-        .take(MAX_ASKED_LINES)
+        .take(MAX_LINES_FOR_THE_MODEL)
         .map(|line| format!("{line}\n"))
         .collect();
     let answer = model

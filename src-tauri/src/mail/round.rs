@@ -32,8 +32,7 @@ use sum::{Sum, as_number};
 
 /// How far back the first round of a mailbox reads.
 pub const REACH_DAYS: i64 = 365;
-/// Heads fetched in one command.
-const BATCH: usize = 50;
+const HEADS_PER_FETCH: usize = 50;
 /// A larger mail is not fetched (Gmail takes 25 MB).
 const LARGEST: u32 = 30 * 1024 * 1024;
 /// How much of the text of a mail with only a broad word is fetched to judge it.
@@ -41,8 +40,7 @@ const PEEK: usize = 32 * 1024;
 /// After the model failed on a mail in this many rounds, the mail is kept with its reason and not asked about again.
 pub const GIVE_UP: u32 = 3;
 const GAVE_UP: &str = "Das Modell gab in drei Runden keine Antwort, nicht übernommen.";
-/// A moment in RFC 3339 begins with its day in this many letters.
-const DAY_LETTERS: usize = 10;
+const ISO_DAY_LETTERS: usize = 10;
 const MONTHS: [&str; 12] = [
     "Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec",
 ];
@@ -279,7 +277,7 @@ where
     }
 
     async fn through(&mut self, uids: &[u32]) -> Result<(), MailError> {
-        for batch in uids.chunks(BATCH) {
+        for batch in uids.chunks(HEADS_PER_FETCH) {
             let heads = self.heads_of(batch).await?;
             for uid in batch {
                 if self.look_at(*uid, heads.get(uid)).await? == Model::Away {
@@ -493,7 +491,7 @@ where
 
 /// "26.11.2026" of an RFC 3339 time, "2026-11-26T10:15:00+01:00". Empty for a text that is none.
 fn day_of_rfc(time: &str) -> String {
-    let day = time.get(..DAY_LETTERS).unwrap_or("");
+    let day = time.get(..ISO_DAY_LETTERS).unwrap_or("");
     let mut parts = day.split('-');
     match (parts.next(), parts.next(), parts.next()) {
         (Some(year), Some(month), Some(day)) => format!("{day}.{month}.{year}"),

@@ -26,8 +26,7 @@ pub const PORTION: usize = 100;
 const LARGEST_CSV: u64 = 20 * 1024 * 1024;
 /// The type of a file that is no CSV is told by this many of its first bytes.
 const HEAD_BYTES: usize = 1024;
-/// The endings of a download that still runs, in lower case.
-const UNFINISHED_ENDINGS: [&str; 6] = [
+const UNFINISHED_DOWNLOAD_ENDINGS: [&str; 6] = [
     ".crdownload",
     ".part",
     ".partial",
@@ -290,7 +289,9 @@ pub fn wanted(path: &Path) -> bool {
     let lower = name.to_lowercase();
     !crate::documents::is_hidden(path)
         && !name.starts_with("~$")
-        && !UNFINISHED_ENDINGS.iter().any(|end| lower.ends_with(end))
+        && !UNFINISHED_DOWNLOAD_ENDINGS
+            .iter()
+            .any(|end| lower.ends_with(end))
 }
 
 /// Why a watched folder cannot be read, told apart by the kind of the error: the system refused it, or it is gone.

@@ -432,7 +432,6 @@ pub fn tidy(conn: &Connection, staging: &Path) -> rusqlite::Result<()> {
     Ok(())
 }
 
-/// Whether a PayPal payment with this transaction code was taken before.
 pub fn paid_before(conn: &Connection, code: &str) -> rusqlite::Result<bool> {
     Ok(conn
         .query_row(

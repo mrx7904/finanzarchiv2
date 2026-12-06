@@ -30,8 +30,7 @@ pub const MODEL_TIMEOUTS: u32 = 3;
 pub const DATABASE_REST: Duration = Duration::from_secs(10);
 /// A worker without a job looks again after this long, also when nobody woke it.
 const IDLE_LOOK: Duration = Duration::from_secs(2);
-/// How often the end of the app looks whether the workers are free.
-const END_LOOK: Duration = Duration::from_millis(20);
+const END_LOOKS_EVERY: Duration = Duration::from_millis(20);
 
 #[derive(Debug, thiserror::Error)]
 #[error("Eingang: Datenbank")]
@@ -153,7 +152,7 @@ impl Intake {
                 .lock()
                 .map_or(true, |claimed| claimed.is_empty());
             if !free {
-                std::thread::sleep(END_LOOK);
+                std::thread::sleep(END_LOOKS_EVERY);
             }
         }
         if let Ok(mut working) = self.working.lock() {

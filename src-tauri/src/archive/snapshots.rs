@@ -13,7 +13,6 @@ pub const FOLDER: &str = "Sicherungen";
 pub const KEEP: usize = 10;
 const PREFIX: &str = "finanzarchiv-";
 const STAMP: &str = "%Y%m%dT%H%M%SZ";
-/// How many letters a moment written as `STAMP` has.
 const STAMP_LETTERS: usize = 16;
 const DAILY: SignedDuration = SignedDuration::from_hours(24);
 /// This many new documents since the newest snapshot make one due when the queue empties, so a first large import
