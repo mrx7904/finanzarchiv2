@@ -1,10 +1,10 @@
-//! The log file beside the archive (#70): what went wrong on the owner's computer, to be read afterwards. A line holds
+//! The log file beside the archive: what went wrong on the owner's computer, to be read afterwards. A line holds
 //! the time, the place in the code and what failed, nothing else. What failed is a fixed text of the code
 //! (`&'static str`), so no value of the archive, no name of a file or a party, no amount and no text of a document can
 //! reach the file (knowledge/conventions.md, "Rust"). At 5 MB the file is moved aside, one older file is kept.
 //!
-//! Since #161 the file also says how long a step took: a line `<time> timing <step> ms=<n> <name>=<n> …`, where the
-//! step and every name are fixed texts of the code and every value is a number. `timings.rs` reads those lines back.
+//! The file also says how long a step took: a line `<time> timing <step> ms=<n> <name>=<n> …`, where the
+//! step and every name are fixed texts of the code and every value is a number. `measured.rs` reads those lines back.
 
 use std::fs::{self, OpenOptions};
 use std::io::Write;
@@ -13,7 +13,7 @@ use std::path::{Path, PathBuf};
 use std::sync::{Mutex, OnceLock};
 use std::time::Duration;
 
-/// The word after the time that marks a line as a timing (#161).
+/// The word after the time that marks a line as a timing.
 pub const TIMING: &str = "timing";
 
 /// A number of a timing line under its fixed name, such as `("bytes", 48211)`.
@@ -21,20 +21,20 @@ pub type Number = (&'static str, u64);
 
 pub const FILE: &str = "finanzarchiv.log";
 /// The size at which the log is moved aside to `finanzarchiv.log.1`.
-pub const MOST_BYTES: u64 = 5 * 1024 * 1024;
+pub const MAX_BYTES: u64 = 5 * 1024 * 1024;
 
 /// A log file. The app has one (`to_file`), the tests make their own.
 pub struct Log {
     path: PathBuf,
-    most: u64,
+    max_bytes: u64,
     writing: Mutex<()>,
 }
 
 impl Log {
-    pub fn new(path: PathBuf, most: u64) -> Self {
+    pub fn new(path: PathBuf, max_bytes: u64) -> Self {
         Self {
             path,
-            most,
+            max_bytes,
             writing: Mutex::new(()),
         }
     }
@@ -46,22 +46,15 @@ impl Log {
     /// One line: the time, the place and what failed, `kind` when the error has one worth telling.
     pub fn write(&self, place: &Location<'_>, what: &'static str, kind: Option<&'static str>) {
         let file = place.file().replace('\\', "/");
-        let line = match kind {
-            Some(kind) => format!(
-                "{} {file}:{} {what} ({kind})\n",
-                jiff::Timestamp::now(),
-                place.line()
-            ),
-            None => format!(
-                "{} {file}:{} {what}\n",
-                jiff::Timestamp::now(),
-                place.line()
-            ),
-        };
-        self.append(&line);
+        let kind = kind.map(|kind| format!(" ({kind})")).unwrap_or_default();
+        self.append(&format!(
+            "{} {file}:{} {what}{kind}\n",
+            jiff::Timestamp::now(),
+            place.line()
+        ));
     }
 
-    /// One line of a timing (#161): the time it ended, the fixed name of the step, how long it took in milliseconds
+    /// One line of a timing: the time it ended, the fixed name of the step, how long it took in milliseconds
     /// and its numbers. The types leave no way for a text of the archive into the line.
     pub fn write_timing(&self, step: &'static str, took: Duration, numbers: &[Number]) {
         let mut line = format!(
@@ -80,12 +73,12 @@ impl Log {
         let Ok(_writing) = self.writing.lock() else {
             return;
         };
-        if fs::metadata(&self.path).is_ok_and(|meta| meta.len() >= self.most) {
+        // A log that cannot be moved aside or written must never stop the app.
+        if fs::metadata(&self.path).is_ok_and(|meta| meta.len() >= self.max_bytes) {
             let older = self.path.with_extension("log.1");
             let _ = fs::remove_file(&older);
             let _ = fs::rename(&self.path, &older);
         }
-        // A log that cannot be written must never stop the app.
         if let Ok(mut out) = OpenOptions::new()
             .create(true)
             .append(true)
@@ -98,18 +91,19 @@ impl Log {
 
 static LOG: OnceLock<Log> = OnceLock::new();
 
-/// The log of the app beside the archive in `folder`, set once at start.
+/// The log of the app beside the archive in `folder`, set once at start: a second call changes nothing, and
+/// without the folder nothing is logged.
 pub fn to_file(folder: &Path) {
     let _ = fs::create_dir_all(folder);
-    let _ = LOG.set(Log::new(folder.join(FILE), MOST_BYTES));
+    let _ = LOG.set(Log::new(folder.join(FILE), MAX_BYTES));
 }
 
-/// Where the log of the app is, once it was set.
+/// `None` before `to_file`.
 pub fn file() -> Option<PathBuf> {
     LOG.get().map(|log| log.path().to_path_buf())
 }
 
-/// Something failed: logged with the place that called this.
+/// Logs what failed, with the place that called this.
 #[track_caller]
 pub fn problem(what: &'static str) {
     if let Some(log) = LOG.get() {
@@ -125,7 +119,7 @@ pub fn problem_of(what: &'static str, kind: &'static str) {
     }
 }
 
-/// How long a step took (#161), under its fixed name.
+/// Logs how long a step took, under its fixed name.
 pub fn timing(step: &'static str, took: Duration) {
     timing_of(step, took, &[]);
 }
@@ -155,8 +149,8 @@ mod tests {
     #[test]
     fn a_line_holds_the_time_the_place_and_what_failed_and_no_value() {
         let dir = tempfile::tempdir().unwrap();
-        let log = Log::new(dir.path().join(FILE), MOST_BYTES);
-        // An invented document whose values must never reach the log.
+        let log = Log::new(dir.path().join(FILE), MAX_BYTES);
+        // The values of a document must never reach the log.
         let name = "Rechnung Beispiel Musik 2026-03.pdf";
         let amount = "119,00 €";
         let party = "Beispiel Musik GmbH";
@@ -176,7 +170,7 @@ mod tests {
     #[test]
     fn a_timing_line_holds_its_fixed_name_and_numbers_and_no_other_text() {
         let dir = tempfile::tempdir().unwrap();
-        let log = Log::new(dir.path().join(FILE), MOST_BYTES);
+        let log = Log::new(dir.path().join(FILE), MAX_BYTES);
         log.write_timing(
             "mail.fetch",
             Duration::from_millis(312),

@@ -1,6 +1,9 @@
 //! Helpers of the tests: a fixed time, the PDF engine and generated documents with invented text.
 
+use std::io::{BufRead, BufReader, Read, Write};
+use std::net::{TcpListener, TcpStream};
 use std::path::PathBuf;
+use std::sync::mpsc;
 
 use jiff::Timestamp;
 use lopdf::content::{Content, Operation};
@@ -151,7 +154,7 @@ fn save(mut doc: Document) -> Vec<u8> {
     bytes
 }
 
-/// An invented invoice in the form of the reference messages, with one tax and a second total
+/// An invoice in the form of the reference messages, with one tax and a second total
 /// of the tax in another currency.
 pub const E_INVOICE_XML: &str = r#"<?xml version="1.0" encoding="UTF-8"?>
 <rsm:CrossIndustryInvoice xmlns:rsm="urn:un:unece:uncefact:data:standard:CrossIndustryInvoice:100" xmlns:ram="urn:un:unece:uncefact:data:standard:ReusableAggregateBusinessInformationEntity:100" xmlns:udt="urn:un:unece:uncefact:data:standard:UnqualifiedDataType:100">
@@ -184,11 +187,6 @@ pub const E_INVOICE_XML: &str = r#"<?xml version="1.0" encoding="UTF-8"?>
   </rsm:SupplyChainTradeTransaction>
 </rsm:CrossIndustryInvoice>
 "#;
-
-// The fake Ollama of the tests of #14.
-use std::io::{BufRead, BufReader, Read, Write};
-use std::net::{TcpListener, TcpStream};
-use std::sync::mpsc;
 
 /// A fake Ollama: answers each connection with the given response and sends the request it read.
 pub fn fake_server(response: String) -> (String, mpsc::Receiver<String>) {

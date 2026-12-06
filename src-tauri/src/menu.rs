@@ -1,13 +1,12 @@
-//! The menu bar of the Mac (#75), in German: the app menu, "Ablage", "Bearbeiten", "Darstellung" and "Fenster". The
-//! entries of the system (copy, hide, full screen …) are Tauri's predefined ones with a text of the app (Tauri 2.12.7,
-//! `menu/predefined.rs`, each takes a text). The entries of the app are sent to the window as `MenuChosen` and run the
-//! same code as their key (`src/menu.ts`). Windows shows no menu bar.
+//! The menu bar of the Mac, in German: the app menu, "Ablage", "Bearbeiten", "Darstellung" and "Fenster". The
+//! entries of the system (copy, hide, full screen …) are Tauri's predefined ones, each with a text of the app. The
+//! entries of the app are sent to the window as `MenuChosen` and run the same code as their key (`src/menu.ts`).
+//! Windows shows no menu bar.
 
 use serde::{Deserialize, Serialize};
 use specta::Type;
 use tauri_specta::Event;
 
-/// An entry of the menu that the window carries out.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Type)]
 #[serde(rename_all = "camelCase")]
 pub enum MenuEntry {
@@ -55,7 +54,7 @@ impl MenuEntry {
         }
     }
 
-    /// The key, as muda 0.20 reads an accelerator (`accelerator/mod.rs`): the same keys as `src/keys.ts` on the Mac.
+    /// The key in the form muda reads an accelerator in: the same keys as `src/keys.ts` on the Mac.
     pub fn accelerator(self) -> &'static str {
         match self {
             MenuEntry::Settings => "CmdOrCtrl+,",
@@ -73,17 +72,36 @@ impl MenuEntry {
     }
 }
 
-/// The owner chose an entry of the menu bar (#75).
+/// The event that tells the window which entry of the menu bar the owner chose.
 #[derive(Debug, Clone, Serialize, Deserialize, Type, Event)]
 pub struct MenuChosen {
     pub entry: MenuEntry,
 }
 
-/// The menu bar of the Mac.
 #[cfg(target_os = "macos")]
-pub fn build<R: tauri::Runtime>(app: &tauri::AppHandle<R>) -> tauri::Result<tauri::menu::Menu<R>> {
+pub use mac::build;
+
+#[cfg(target_os = "macos")]
+mod mac {
     use tauri::menu::{AboutMetadata, Menu, MenuItem, PredefinedMenuItem, Submenu};
-    let item = |entry: MenuEntry| {
+    use tauri::{AppHandle, Runtime};
+
+    use super::MenuEntry;
+
+    pub fn build<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<Menu<R>> {
+        Menu::with_items(
+            app,
+            &[
+                &program(app)?,
+                &file(app)?,
+                &edit(app)?,
+                &view(app)?,
+                &window(app)?,
+            ],
+        )
+    }
+
+    fn item<R: Runtime>(app: &AppHandle<R>, entry: MenuEntry) -> tauri::Result<MenuItem<R>> {
         MenuItem::with_id(
             app,
             entry.id(),
@@ -91,82 +109,99 @@ pub fn build<R: tauri::Runtime>(app: &tauri::AppHandle<R>) -> tauri::Result<taur
             true,
             Some(entry.accelerator()),
         )
-    };
-    let separator = || PredefinedMenuItem::separator(app);
-    let about = AboutMetadata {
-        name: Some("Finanzarchiv".to_owned()),
-        version: Some(app.package_info().version.to_string()),
-        ..AboutMetadata::default()
-    };
-    let program = Submenu::with_items(
-        app,
-        "Finanzarchiv",
-        true,
-        &[
-            &PredefinedMenuItem::about(app, Some("Über Finanzarchiv"), Some(about))?,
-            &separator()?,
-            &item(MenuEntry::Settings)?,
-            &separator()?,
-            &PredefinedMenuItem::services(app, Some("Dienste"))?,
-            &separator()?,
-            &PredefinedMenuItem::hide(app, Some("Finanzarchiv ausblenden"))?,
-            &PredefinedMenuItem::hide_others(app, Some("Andere ausblenden"))?,
-            &PredefinedMenuItem::show_all(app, Some("Alle einblenden"))?,
-            &separator()?,
-            &PredefinedMenuItem::quit(app, Some("Finanzarchiv beenden"))?,
-        ],
-    )?;
-    let file = Submenu::with_items(
-        app,
-        "Ablage",
-        true,
-        &[
-            &item(MenuEntry::Import)?,
-            &separator()?,
-            &PredefinedMenuItem::close_window(app, Some("Fenster schließen"))?,
-        ],
-    )?;
-    let edit = Submenu::with_items(
-        app,
-        "Bearbeiten",
-        true,
-        &[
-            &PredefinedMenuItem::undo(app, Some("Widerrufen"))?,
-            &PredefinedMenuItem::redo(app, Some("Wiederholen"))?,
-            &separator()?,
-            &PredefinedMenuItem::cut(app, Some("Ausschneiden"))?,
-            &PredefinedMenuItem::copy(app, Some("Kopieren"))?,
-            &PredefinedMenuItem::paste(app, Some("Einsetzen"))?,
-            &PredefinedMenuItem::select_all(app, Some("Alles auswählen"))?,
-        ],
-    )?;
-    let view = Submenu::with_items(
-        app,
-        "Darstellung",
-        true,
-        &[
-            &item(MenuEntry::Back)?,
-            &separator()?,
-            &item(MenuEntry::Larger)?,
-            &item(MenuEntry::Smaller)?,
-            &item(MenuEntry::Normal)?,
-            &separator()?,
-            &item(MenuEntry::Sidebar)?,
-            &PredefinedMenuItem::fullscreen(app, Some("Vollbild"))?,
-        ],
-    )?;
-    let window = Submenu::with_items(
-        app,
-        "Fenster",
-        true,
-        &[
-            &PredefinedMenuItem::minimize(app, Some("Im Dock ablegen"))?,
-            &PredefinedMenuItem::maximize(app, Some("Zoomen"))?,
-            &separator()?,
-            &PredefinedMenuItem::bring_all_to_front(app, Some("Alle nach vorne bringen"))?,
-        ],
-    )?;
-    Menu::with_items(app, &[&program, &file, &edit, &view, &window])
+    }
+
+    fn separator<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<PredefinedMenuItem<R>> {
+        PredefinedMenuItem::separator(app)
+    }
+
+    fn program<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<Submenu<R>> {
+        let about = AboutMetadata {
+            name: Some("Finanzarchiv".to_owned()),
+            version: Some(app.package_info().version.to_string()),
+            ..AboutMetadata::default()
+        };
+        Submenu::with_items(
+            app,
+            "Finanzarchiv",
+            true,
+            &[
+                &PredefinedMenuItem::about(app, Some("Über Finanzarchiv"), Some(about))?,
+                &separator(app)?,
+                &item(app, MenuEntry::Settings)?,
+                &separator(app)?,
+                &PredefinedMenuItem::services(app, Some("Dienste"))?,
+                &separator(app)?,
+                &PredefinedMenuItem::hide(app, Some("Finanzarchiv ausblenden"))?,
+                &PredefinedMenuItem::hide_others(app, Some("Andere ausblenden"))?,
+                &PredefinedMenuItem::show_all(app, Some("Alle einblenden"))?,
+                &separator(app)?,
+                &PredefinedMenuItem::quit(app, Some("Finanzarchiv beenden"))?,
+            ],
+        )
+    }
+
+    fn file<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<Submenu<R>> {
+        Submenu::with_items(
+            app,
+            "Ablage",
+            true,
+            &[
+                &item(app, MenuEntry::Import)?,
+                &separator(app)?,
+                &PredefinedMenuItem::close_window(app, Some("Fenster schließen"))?,
+            ],
+        )
+    }
+
+    fn edit<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<Submenu<R>> {
+        Submenu::with_items(
+            app,
+            "Bearbeiten",
+            true,
+            &[
+                &PredefinedMenuItem::undo(app, Some("Widerrufen"))?,
+                &PredefinedMenuItem::redo(app, Some("Wiederholen"))?,
+                &separator(app)?,
+                &PredefinedMenuItem::cut(app, Some("Ausschneiden"))?,
+                &PredefinedMenuItem::copy(app, Some("Kopieren"))?,
+                &PredefinedMenuItem::paste(app, Some("Einsetzen"))?,
+                &PredefinedMenuItem::select_all(app, Some("Alles auswählen"))?,
+            ],
+        )
+    }
+
+    fn view<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<Submenu<R>> {
+        Submenu::with_items(
+            app,
+            "Darstellung",
+            true,
+            &[
+                &item(app, MenuEntry::Back)?,
+                &separator(app)?,
+                &item(app, MenuEntry::Larger)?,
+                &item(app, MenuEntry::Smaller)?,
+                &item(app, MenuEntry::Normal)?,
+                &separator(app)?,
+                &item(app, MenuEntry::Sidebar)?,
+                &PredefinedMenuItem::fullscreen(app, Some("Vollbild"))?,
+            ],
+        )
+    }
+
+    fn window<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<Submenu<R>> {
+        Submenu::with_items(
+            app,
+            "Fenster",
+            true,
+            &[
+                &PredefinedMenuItem::minimize(app, Some("Im Dock ablegen"))?,
+                &PredefinedMenuItem::maximize(app, Some("Zoomen"))?,
+                &separator(app)?,
+                &PredefinedMenuItem::bring_all_to_front(app, Some("Alle nach vorne bringen"))?,
+            ],
+        )
+    }
 }
 
 #[cfg(test)]
