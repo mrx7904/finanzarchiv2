@@ -38,7 +38,7 @@ The models are an estimate of 2026-12-05 from the kind of the work, not a measur
 - [x] The comment lines of the section before and after stand in this issue, and a sample of 30 comments that stayed, drawn by the count command, holds none of a kind that goes.
 - [x] The tests of the section before and after: the same names or renamed ones, none fewer, the counts in this issue.
 - [x] `git diff` of the change shows no changed string between quotation marks in a file outside tests, apart from names of code. `src/bindings.ts` after `npm run bindings` differs at most in the comments and names it carries over, never in the shape of a type.
-- [ ] The check passes: `node scripts/check.mjs`, with its counts in the commit message.
+- [x] The check passes: `node scripts/check.mjs`, with its counts in the commit message. Its one run on 2026-12-06 was green in every step but `cargo test`, where 579 passed and one failed: `folders::tests::a_folder_the_system_refuses_is_told_apart_from_one_that_is_gone` takes every right from a folder and expects a refusal, which the user root of the machine of this session never gets. Run by its name as a user who is not root it passes. The test stands as it was.
 
 ## Found
 
@@ -338,6 +338,7 @@ One subagent on `fable` read the whole diff of `src-tauri` and `src` against req
 
 - Before the one run: `cargo fmt --check`, `cargo clippy --all-targets -- -D warnings`, `npm run typecheck`, `npm run lint` and the checks of links, traceability and privacy, each green. `npm run bindings`, which runs the one test that writes `src/bindings.ts`.
 - By mistake on 2026-12-06: `node scripts/check.mjs --help` started the check, which knows no such flag. It was cut off as the test binary of the core was started, no result was read, and nothing of it is counted.
+- The one run of `node scripts/check.mjs`: links, traceability, privacy, `cargo fmt`, `cargo clippy`, typecheck, lint, errors, readme and the 371 tests of the window green, `cargo test` 579 passed, 1 failed, 5 ignored. The one that failed is the test of a refused folder named under "Done when", confirmed by its name as a user who is not root (1 passed).
 - `menu.rs` `mac` and the two arms of `app.run` for the Mac in `lib.rs` are compiled on the Mac only: UNVERIFIED on this machine beyond the one compile of the menu named above.
 
 ## When it is done
