@@ -10,8 +10,9 @@ use jiff::Timestamp;
 use rusqlite::Connection;
 
 use super::{
-    Folder, GONE, OTHER_KIND, PORTION, SETTLE, Stamp, access_problem, folder_of, is_new_or_changed,
-    list, mark_seen, note_verdict, readable, seen_of, set_problem, stamp, unseen, wanted,
+    Folder, GONE, Noted, OTHER_KIND, PORTION, SETTLE, Stamp, access_problem, folder_of,
+    is_new_or_changed, list, mark_seen, note_verdict, readable, seen_of, set_problem, stamp,
+    unseen, wanted,
 };
 use crate::archive::Opened;
 use crate::documents::Source;
@@ -368,15 +369,17 @@ fn note_seen(conn: &Connection, portion: &[Looked], folders: &[Folder]) -> Vec<P
         if !is_new_or_changed(conn, folder, &looked.path) {
             continue;
         }
-        let take = looked.verdict.as_ref().is_none_or(|verdict| verdict.take);
-        let reason = looked
-            .verdict
-            .as_ref()
-            .map(|verdict| verdict.reason.as_str());
+        let noted = Noted {
+            reason: looked
+                .verdict
+                .as_ref()
+                .map(|verdict| verdict.reason.as_str()),
+            taken: looked.verdict.as_ref().is_none_or(|verdict| verdict.take),
+        };
         // A mark that cannot be written leaves the file to be handed in again, and the archive knows it by its hash.
         let _ = mark_seen(conn, folder.id, &looked.path, Timestamp::now());
-        let _ = note_verdict(conn, folder.id, &looked.path, reason, take);
-        if take {
+        let _ = note_verdict(conn, folder.id, &looked.path, &noted);
+        if noted.taken {
             taken.push(looked.path.clone());
         }
     }

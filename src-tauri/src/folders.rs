@@ -351,17 +351,23 @@ pub fn mark_seen(
     Ok(())
 }
 
-/// Keeps beside a seen file whether it was handed to the intake, and the reason where one was told.
+/// What `seen_files` keeps of a look at a file.
+pub struct Noted<'a> {
+    /// Why it was taken or left out, where a reason was told.
+    pub reason: Option<&'a str>,
+    /// Whether it was handed to the intake.
+    pub taken: bool,
+}
+
 pub fn note_verdict(
     conn: &Connection,
     folder: i64,
     path: &Path,
-    reason: Option<&str>,
-    taken: bool,
+    noted: &Noted<'_>,
 ) -> rusqlite::Result<usize> {
     conn.execute(
         "UPDATE seen_files SET verdict = ?3, taken = ?4 WHERE folder_id = ?1 AND path = ?2",
-        params![folder, path.to_string_lossy(), reason, taken],
+        params![folder, path.to_string_lossy(), noted.reason, noted.taken],
     )
 }
 

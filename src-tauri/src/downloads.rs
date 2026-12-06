@@ -177,7 +177,11 @@ pub fn switch_on(conn: &Connection, dir: &Path, now: Timestamp) -> rusqlite::Res
     let existing = crate::folders::new_files(&tx, &folder)?;
     for path in &existing {
         crate::folders::mark_seen(&tx, id, path, now)?;
-        crate::folders::note_verdict(&tx, id, path, Some(LAY_THERE), false)?;
+        let lay_there = crate::folders::Noted {
+            reason: Some(LAY_THERE),
+            taken: false,
+        };
+        crate::folders::note_verdict(&tx, id, path, &lay_there)?;
     }
     tx.commit()?;
     Ok(existing.len())
