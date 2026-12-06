@@ -167,7 +167,8 @@ impl Reader {
             let reached = self
                 .with_archive(|conn, _| place_of(conn, id))
                 .unwrap_or_default();
-            return if reached != place || self.looked_at(id) != looked_before {
+            let looked = self.looked_at(id);
+            return if reached != place || looked != looked_before {
                 Ok(Read::Cut)
             } else {
                 Err(MailError::Timeout.into())

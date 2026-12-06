@@ -33,11 +33,11 @@ The models are an estimate of 2026-12-05 from the kind of the work, not a measur
 
 ## Done when
 
-- [ ] "Found" lists the findings per file with the rule each breaks, and every one is marked fixed or kept with its reason.
-- [ ] The count command of #173 run on the section reports no function, file or argument list over a threshold of `knowledge/decision-clean-code.md` that is not listed as kept.
-- [ ] The comment lines of the section before and after stand in this issue, and a sample of 30 comments that stayed, drawn by the count command, holds none of a kind that goes.
-- [ ] The tests of the section before and after: the same names or renamed ones, none fewer, the counts in this issue.
-- [ ] `git diff` of the change shows no changed string between quotation marks in a file outside tests, apart from names of code. `src/bindings.ts` after `npm run bindings` differs at most in the comments and names it carries over, never in the shape of a type.
+- [x] "Found" lists the findings per file with the rule each breaks, and every one is marked fixed or kept with its reason.
+- [x] The count command of #173 run on the section reports no function, file or argument list over a threshold of `knowledge/decision-clean-code.md` that is not listed as kept.
+- [x] The comment lines of the section before and after stand in this issue, and a sample of 30 comments that stayed, drawn by the count command, holds none of a kind that goes.
+- [x] The tests of the section before and after: the same names or renamed ones, none fewer, the counts in this issue.
+- [x] `git diff` of the change shows no changed string between quotation marks in a file outside tests, apart from names of code. `src/bindings.ts` after `npm run bindings` differs at most in the comments and names it carries over, never in the shape of a type.
 - [ ] The check passes: `node scripts/check.mjs`, with its counts in the commit message.
 
 ## Found
@@ -295,6 +295,50 @@ A pair that is named where it is made (`let (id, kind) = row`) is no finding of 
 ### Faults, not fixed here
 
 Wrong or doubtful behaviour found while reading is no part of this issue (requirement 5). It is written down as [#187](187-faults-found-reading-the-intake.md), with the place of each.
+
+### Counted after
+
+`node scripts/count-code.mjs` on the section on 2026-12-06: 40 files, 12 575 lines (4 847 in tests), 779 comment lines (666 of them doc comments), 569 functions, 87 tests (`#[test]`) and 10 more under `#[tokio::test]`, as before. `src-tauri/src/catch_up.rs` (121 lines, 8 comment lines, 6 functions) is counted with no section yet, as `fixed.rs` of #174. Over a threshold are twelve functions and one file, each kept above with K-test: `import_bytes`, `import_paths`, `process`, `mail::add`, `mail::test`, `reader::keep` and `round::read` by their arguments, the tests of `migrations.rs`, `intake/tests.rs` and `mail/round/tests.rs` and `fake::serve` by their lines, and `intake/tests.rs` by its 1 182 lines. No function and no file of the code is over a threshold that a change without a change of a test could bring under it.
+
+**Why the comment lines grew from 728 to 779.** Counted by where a comment stands, before and after, `catch_up.rs` with its 8 lines counted in, so the right column sums to 787:
+
+| Where | Before | After |
+|---|---|---|
+| Above a constant | 48 | 62 |
+| Above a function, a type or a field | 379 | 485 |
+| The head of a file | 64 | 81 |
+| Inside a function | 114 | 81 |
+| In tests | 123 | 78 |
+
+- The comments of the kinds that go are gone: inside functions and in tests 78 lines fewer, and every number of an issue, date, word of the owner and piece of history above an item.
+- F1 and M1 cut long functions and files: 469 functions became 575, 29 files 41. A new step whose name cannot say its contract (what `None` means, what an error that is dropped leaves behind) carries it, a new type says what its fields hold, and each new file has its head. That is the 106 lines more above items and the 17 more in heads.
+- E1 asked for the why of every error that is dropped. Where it could stand once it stands at the type that holds the lock or at the top of the function, and it is a line each time.
+- S2 gave 38 numbers and texts a name (77 constants before, 115 after). Read on 2026-12-06, every comment on a constant: eleven said only what a better name says and went, among them `STAMP_LETTERS`, `TRASH_NAME_HASH_LETTERS`, `REFUSED_IN_A_FILE_NAME`, `END_LOOKS_EVERY`, `MAX_STORED_WORKERS`, `ENDED_STAGES_IN_SQL`, `UNFINISHED_DOWNLOAD_ENDINGS`, `MAX_LINES_FOR_THE_MODEL`, `MAX_CHARS_FOR_THE_MODEL`, `ISO_DAY_LETTERS` twice and `HEADS_PER_FETCH`. Five doc comments on new functions repeated the name and went too.
+
+So the number rose for the reasons #174 gives: the rules add items that need a line, by more than the kinds that go took away.
+
+A sample of 30 comments that stayed (`--sample 30 --seed 2`) was read on 2026-12-06 and holds none of a kind that goes: 19 contracts of a function, a type, a field or a constant, 7 lines of a why or of a rule from outside, 3 heads of a file, 1 in tests that says what a helper builds.
+
+Tests: 97 test functions before and 97 after, the same 97 names (compared as sorted lists), and 585 in the whole core before and after. No test was removed and no assertion changed. Eight tests changed in their code: three by the rename `MOST_BYTES` to `MAX_BYTES`, two by `jobs::listed(conn, false, n)` to `jobs::listed_failed(conn, n)`, and five messages of assertions lost the number of an issue, two of which were nothing but the number and got words. The tests of `archive` and `documents` moved into files of their own, `folders/tests.rs` gained the imports it took from its parent before.
+
+`src/bindings.ts` after `npm run bindings` differs in two comments it carries over from `menu.rs`, and in no type.
+
+### The second pair of eyes
+
+One subagent on `fable` read the whole diff of `src-tauri` and `src` against requirement 4 on 2026-12-06, the old and the new function side by side. It found no changed string, text of a query, stored value or text of the log, no test missing and no assertion weakened. Settled:
+
+1. `mail/reader.rs` `read_one`: after a round cut by its time limit the archive was asked once where it was asked twice, so the line `mail.lock` of the log would have counted one question less. → fixed: both are asked again.
+2. `intake/stages.rs`: `kill(Point::AfterCommit)` is asked after the lock of the archive is let go in `store`, `read_text` and `read_by_model`, where it was held. → kept: the app passes a `kill` that never stops, the three other stages did so before, and what is written is the same.
+3. `intake/mod.rs` `note_end_of`: the reason a job keeps is read once where it was read twice. → kept: the finding S1 above, the decisions are the same.
+4. `folders.rs`: a stamp holds the size as the archive stores it. → kept: it differs only for a file larger than an `i64` counts.
+5. `downloads::switch_on` and `background::set_keep_running` hand a value over as a parameter that stood in the text of the statement. → kept: the row is the same.
+6. Two panic messages for the tests in `process` lost the number of an issue. → kept: compiled for tests only, no assertion reads them.
+
+### What ran
+
+- Before the one run: `cargo fmt --check`, `cargo clippy --all-targets -- -D warnings`, `npm run typecheck`, `npm run lint` and the checks of links, traceability and privacy, each green. `npm run bindings`, which runs the one test that writes `src/bindings.ts`.
+- By mistake on 2026-12-06: `node scripts/check.mjs --help` started the check, which knows no such flag. It was cut off as the test binary of the core was started, no result was read, and nothing of it is counted.
+- `menu.rs` `mac` and the two arms of `app.run` for the Mac in `lib.rs` are compiled on the Mac only: UNVERIFIED on this machine beyond the one compile of the menu named above.
 
 ## When it is done
 
