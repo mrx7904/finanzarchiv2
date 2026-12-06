@@ -130,13 +130,13 @@ Issue: #15
 
 A document whose decisive values stand in its text, add up to the cent and agree between two independent readers, and that is no duplicate, is filed without the owner. Every such decision is stored with its rule, the values it saw and how to undo it, and the window shows "Warum?" and "Rückgängig". Everything else waits with its reasons.
 
-Issue: #16
+Issue: #16, #188
 
 ### FA-22 The review as questions
 
 What waits is shown in "Prüfen", grouped by reason, mostly as questions to answer with yes or no, with the page beside the values. A correction is stored as a value of the owner and the document goes on through the checks. A mail kept as its text is shown as its text.
 
-Issue: #17
+Issue: #17, #188
 
 ### FA-23 Names by template
 
@@ -180,7 +180,7 @@ Issue: #23, #171
 
 An invoice, receipt or payslip is linked to the booking that paid it by rules with a stable id (amount, number in the purpose, name, days), each link a decision with "Warum?" and "Rückgängig". A link no rule is sure of is a question in "Prüfen".
 
-Issue: #24, #167, #168, #170
+Issue: #24, #167, #168, #170, #188
 
 ### FA-30 Parties and their categories
 
@@ -224,7 +224,7 @@ Issue: #31, #187
 
 A payment mail of PayPal is read by code (payee, amount, day, transaction code) and stands for the payment when no invoice of the seller comes. Two mails of one payment are one. Amazon orders find their invoice where it can be had.
 
-Issue: #32
+Issue: #32, #188
 
 ## Stage 5 Understanding
 
@@ -602,7 +602,7 @@ Issue: #161, #162
 
 An invoice another person paid for the owner counts as paid by that person once the owner says so. The owner's transfers to that person for it, whole or in part, are linked to it as the owner's share, and only that share counts as the owner's spending, in the category of the invoice. Prüfen asks where transfers to one person fit an overdue invoice, never deciding by itself.
 
-Issue: #166
+Issue: #166, #188
 
 ### FA-98 What Start expects is a span
 

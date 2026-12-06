@@ -6,7 +6,9 @@ use rusqlite::{Connection, params};
 use serde_json::json;
 
 use super::open::{Payee, words_of};
-use super::{RULE_NUMBER, RULE_OWNER, RULE_PAIR, RULE_PAYPAL, forget_question, stored_candidates};
+use super::{
+    PAYPAL, RULE_NUMBER, RULE_OWNER, RULE_PAIR, RULE_PAYPAL, forget_question, stored_candidates,
+};
 use crate::readers::means;
 
 /// A receipt paid from PayPal's balance lets go of the bank booking a rule gave it, and its invoice of the booking
@@ -98,7 +100,7 @@ impl ByPaypal {
             self.other_side.as_deref().unwrap_or_default(),
             self.purpose
         );
-        if !text.to_lowercase().contains("paypal") {
+        if !text.to_lowercase().contains(PAYPAL) {
             return Ok(true);
         }
         let Some(bought_at) = crate::parties::bought_at(&self.purpose) else {

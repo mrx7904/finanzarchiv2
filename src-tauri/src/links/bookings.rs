@@ -4,9 +4,7 @@ use jiff::civil::Date;
 use rusqlite::Connection;
 
 use super::open::{Document, Means};
-use super::{day, parameters};
-
-const PAYPAL: &str = "paypal";
+use super::{PAYPAL, day, parameters};
 
 /// A booking the rules may link: not replaced, no move, not linked yet.
 #[derive(Clone)]

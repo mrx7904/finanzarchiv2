@@ -132,6 +132,8 @@ pub mod parameters {
     ];
 }
 
+/// The word by which a bank and a mail name PayPal, lowered.
+const PAYPAL: &str = "paypal";
 const PERCENT: i64 = 100;
 const HUNDREDTHS_OF_A_PERCENT: i64 = 10_000;
 

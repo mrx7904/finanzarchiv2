@@ -6,7 +6,7 @@ use jiff::civil::Date;
 use rusqlite::Connection;
 
 use super::bookings::Booking;
-use super::{alnum, day, parameters, plus};
+use super::{PAYPAL, alnum, day, parameters, plus};
 use crate::checks::Seen;
 use crate::kinds::Kind;
 use crate::readers::means;
@@ -77,7 +77,7 @@ impl Document {
     /// somewhere in the purpose is not enough to decide by: "Apple Pay" stands in the purpose of every purchase
     /// with that wallet. A PayPal mail that names no payee, only PayPal, has none to compare.
     pub(super) fn paid_to(&self, booking: &Booking) -> bool {
-        if self.sender.to_lowercase().contains("paypal") {
+        if self.sender.to_lowercase().contains(PAYPAL) {
             return false;
         }
         self.is_party_of(booking)
