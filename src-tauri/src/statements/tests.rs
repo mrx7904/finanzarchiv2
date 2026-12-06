@@ -14,9 +14,9 @@ fn line(page: u32, left: f64, text: &str, index: usize) -> Line {
     }
 }
 
-/// An invented statement of layout A over two pages, with a December booking in January, a carry
+/// A statement of layout A over two pages, with a December booking in January, a carry
 /// between the pages, a negative closing balance, the codes of the form at the left edge and the
-/// text after the table. Every value is made up.
+/// text after the table.
 fn sample() -> Vec<Line> {
     let page_1 = [
         (125.0, "Beispielbank eG"),
@@ -191,7 +191,6 @@ fn storing_makes_the_account_once_and_replaces_an_earlier_reading() {
 
 #[test]
 fn a_bank_whose_letters_stand_apart_is_joined_and_its_account_follows() {
-    // Invented, in the shape of a text layer that spaced the letters of the bank apart (#110).
     let spaced = "B e i s p i e l b a n k e G";
     let mut lines = sample();
     for line in lines
@@ -218,7 +217,6 @@ fn a_bank_whose_letters_stand_apart_is_joined_and_its_account_follows() {
         ),
         ("DE00123456780000004711", "Mein Konto"),
     ] {
-        // As an older reader made them: the bank spaced apart, one account renamed by the owner.
         conn.execute(
             "INSERT INTO accounts (iban, bank, name, created_at) VALUES (?1, ?2, ?3, 'x')",
             params![iban, spaced, name],
@@ -259,7 +257,7 @@ fn a_bank_whose_letters_stand_apart_is_joined_and_its_account_follows() {
     );
 }
 
-/// An invented CSV export in layout B of the same account as `sample`, newest first.
+/// A CSV export in layout B of the same account as `sample`, newest first.
 const CSV: &str = "Umsatzanzeige;Datei erstellt am: 01.02.2026 08:00
 
 IBAN;DE89 3704 0044 0532 0130 00
@@ -478,7 +476,6 @@ fn a_statement_read_again_keeps_its_bookings_and_what_hangs_on_them() {
         [before[1]],
     )
     .unwrap();
-    // A reader of another kind changed: read again, nothing of it changes.
     store(conn, document, &sample(), crate::testing::t0())
         .unwrap()
         .unwrap();
@@ -488,7 +485,6 @@ fn a_statement_read_again_keeps_its_bookings_and_what_hangs_on_them() {
         .unwrap();
     assert_eq!(links, 1, "the link stays");
 
-    // When the statement reads otherwise, what hung on its bookings goes before they do.
     let shorter: Vec<Line> = sample()
         .into_iter()
         .filter(|line| !line.text.contains("Miete"))
@@ -560,7 +556,7 @@ fn two_csv_exports_that_overlap_count_each_booking_once_the_newer_first() {
         )
         .unwrap();
     assert_eq!(earlier, first, "the earlier export's twin gives way");
-    // Each export reckons with every booking printed on it, also the twin the other counts (#115).
+    // Each export reckons with every booking printed on it, also the twin the other counts.
     let account: i64 = conn
         .query_row("SELECT account_id FROM statements LIMIT 1", [], |row| {
             row.get(0)
@@ -598,7 +594,7 @@ fn two_csv_exports_that_overlap_count_each_booking_once_the_newer_first() {
         (2, 0),
         "without the later export the earlier one's booking counts again"
     );
-    // Read before #122, the earlier export counting: the pass at start turns it round.
+    // The earlier export counts, as an older archive holds it: the pass at start turns it round.
     store(
         conn,
         documents[1],
@@ -625,7 +621,7 @@ fn two_csv_exports_that_overlap_count_each_booking_once_the_newer_first() {
     assert_eq!(ids(conn), (gave_way, twin));
 }
 
-/// An invented statement of layout A of the same account as `sample`, on one page.
+/// A statement of layout A of the same account as `sample`, on one page.
 fn pdf(number: &str, opening: &str, bookings: &[[&str; 3]], closing: &str) -> Vec<Line> {
     let mut texts: Vec<(f64, String)> = vec![
         (125.0, "Beispielbank eG".into()),
@@ -818,7 +814,6 @@ fn a_statement_read_again_with_changed_bookings_keeps_the_owners_decisions() {
             |row| row.get(0),
         )
         .unwrap();
-    // The owner's decisions on the rent: a link, a category, "Braucht keinen Beleg", a tax assignment.
     conn.execute(
         "INSERT INTO links (document_id, booking_id, cents, rule, inputs, decided_at) VALUES (?1, ?2, -112050, 'link.owner:1', '{}', 'x')",
         params![invoice, before],
@@ -840,14 +835,12 @@ fn a_statement_read_again_with_changed_bookings_keeps_the_owners_decisions() {
         [before],
     )
     .unwrap();
-    // And an open question that offers the salary.
     conn.execute(
         "INSERT INTO link_questions (document_id, candidates, asked_at) VALUES (?1, ?2, 'x')",
         params![invoice, format!("[{salary}]")],
     )
     .unwrap();
 
-    // A better reader reads the purpose of the rent otherwise.
     let changed: Vec<Line> = sample()
         .into_iter()
         .map(|mut line| {
@@ -872,7 +865,7 @@ fn a_statement_read_again_with_changed_bookings_keeps_the_owners_decisions() {
     assert_eq!(
         kept,
         (after, Some(category), 1, after),
-        "the decisions went with it (#126)"
+        "the decisions went with it"
     );
     let candidates: String = conn
         .query_row("SELECT candidates FROM link_questions", [], |row| {
@@ -907,7 +900,6 @@ fn a_statement_read_again_writes_its_head_anew() {
     store(conn, documents[0], &sample(), crate::testing::t0())
         .unwrap()
         .unwrap();
-    // The same bookings, another number: the head follows (#126).
     let renumbered: Vec<Line> = sample()
         .into_iter()
         .map(|mut line| {

@@ -1,4 +1,4 @@
-//! Exact money. An amount is a whole number of cents and never a float (FA-05).
+//! Exact money. An amount is a whole number of cents and never a float.
 
 use std::fmt;
 

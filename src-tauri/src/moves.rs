@@ -1,4 +1,4 @@
-//! Moves between own accounts (FA-28, #23): money moved from one own account to another changes
+//! Moves between own accounts: money moved from one own account to another changes
 //! both balances and counts as neither income nor spending. Each move is a pair of bookings found
 //! by a rule with a stable id, a decision that "Warum?" explains and "Rückgängig" takes back.
 
@@ -17,12 +17,12 @@ pub const RULE_MARKED: &str = "move.marked:1";
 /// Out of one own account and the same amount into another of the same bank on the same day.
 pub const RULE_SAME_DAY: &str = "move.same-day:1";
 /// The bank marks the booking as a move between own accounts and the other account has no booking
-/// for it in the archive, as for years before its statements (#108): the move counts as neither
+/// for it in the archive, as for years before its statements: the move counts as neither
 /// income nor spending, a half without its other half. Made anew at each search, so the other half
 /// read later takes its place.
 pub const RULE_MARKED_ALONE: &str = "move.marked-alone:1";
 /// Both halves stand in the archive on the same day and each speaks of the other: the other side is
-/// the owner's full name, or the text names the IBAN of the other's account (#171).
+/// the owner's full name, or the text names the IBAN of the other's account.
 pub const RULE_OWN_NAME: &str = "move.own-name:1";
 /// The other side is the owner's full name and no other half stands in the archive: money from or
 /// to an own account outside the archive, a half without its other half (#171, the owner's word of
@@ -36,7 +36,7 @@ pub const RULE_WALLET: &str = "move.wallet:1";
 /// the archive: the booking of the statement stays in the balance of its account as the bank
 /// printed it, and as half of a pair it counts as neither income nor spending.
 const ALONE: [&str; 3] = [RULE_MARKED_ALONE, RULE_OWN_NAME_ALONE, RULE_WALLET];
-/// The rules whose pairs every search takes back and finds anew (#171): the pairs by amount or name,
+/// The rules whose pairs every search takes back and finds anew: the pairs by amount or name,
 /// which a statement read later may know better, and the halves alone. A pair by an own IBAN, the
 /// owner's own moves and every pair taken back stay.
 const FOUND_ANEW: [&str; 6] = [
@@ -89,7 +89,7 @@ fn is_the_bank(bank: Option<&str>, other_side: Option<&str>) -> bool {
         return false;
     };
     let (bank, other) = (crate::parties::fold(bank), crate::parties::fold(other));
-    // At the start of the name, never inside it: "ING" is not the bank of "Kleingeld …" (#108).
+    // At the start of the name, never inside it: "ING" is not the bank of "Kleingeld …".
     !bank.is_empty() && !other.is_empty() && (other.starts_with(&bank) || bank.starts_with(&other))
 }
 
@@ -116,7 +116,7 @@ fn name_key(name: &str) -> Vec<String> {
     words
 }
 
-/// The owner's full names as the moves know them (#171): the other sides the bank printed at least
+/// The owner's full names as the moves know them: the other sides the bank printed at least
 /// twice on the bookings of pairs by an own IBAN, the surest rule, of two to four words of letters.
 /// A pair by amount or by name tells no name, so no name ever proves itself, and a half the app
 /// made tells none since it copies its other half.
@@ -174,13 +174,13 @@ fn marked(booking: &Candidate) -> bool {
         || booking.purpose.to_lowercase().starts_with("umbuchung")
 }
 
-/// Whether the bank names a booking a move between own accounts by its kind or its purpose (#108).
+/// Whether the bank names a booking a move between own accounts by its kind or its purpose.
 fn internal(booking: &Candidate) -> bool {
     booking.kind.to_lowercase().trim() == "umbuchung"
         || booking.purpose.to_lowercase().contains("interne umbuchung")
 }
 
-/// Whether a booking is a payout of the owner's PayPal balance to the bank (#171): money in from
+/// Whether a booking is a payout of the owner's PayPal balance to the bank: money in from
 /// PayPal whose purpose says "INSTANT TRANSFER", or begins with "ABBUCHUNG VOM PAYPAL-KONTO" after
 /// PayPal's own reference. A purpose that begins with a shop ("…, Ihr Einkauf bei …") is a refund
 /// and stays income. The bank breaks its lines inside words, so the text is compared without blanks.
@@ -257,7 +257,7 @@ fn make_half(
     Ok(Some(conn.last_insert_rowid()))
 }
 
-/// The rounds that pair two bookings of the same day, the surest first (#171).
+/// The rounds that pair two bookings of the same day, the surest first.
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Round {
     /// The other side is the owner's full name, and the other half speaks of this one.
@@ -369,7 +369,7 @@ impl Search {
             && !is_the_bank(booking.bank.as_deref(), booking.other_side.as_deref())
     }
 
-    /// Whether `half` speaks of `booking` as its other half (#171): its other side is the owner's
+    /// Whether `half` speaks of `booking` as its other half: its other side is the owner's
     /// full name, or its text names the IBAN of the booking's account.
     fn speaks_of(&self, half: &Candidate, booking: &Candidate) -> bool {
         self.is_owner(half.other_side.as_deref()) || half.names.contains(&booking.account)
@@ -415,8 +415,8 @@ impl Search {
     }
 
     /// The other half of `booking` among those found. One alone is it. Of several, the one that
-    /// speaks of the booking wins (#171). Else several moves of one amount on one day, as when one
-    /// money is split into equal parts (#108), pair in the order they were booked when as many go
+    /// speaks of the booking wins. Else several moves of one amount on one day, as when one
+    /// money is split into equal parts, pair in the order they were booked when as many go
     /// out of this account as come into the other (`split`). `both_sides` asks that the pair is
     /// clear from the other half too, which a named IBAN makes needless.
     fn pick(
@@ -485,7 +485,7 @@ impl Search {
 
     /// The surest rule: the booking names the IBAN of another own account. Its other half is that
     /// account's booking of the opposite amount on the same day, else within `BANK_DAYS_APART`
-    /// bank days or on the same value day (#171). Where that account has no booking for it and no
+    /// bank days or on the same value day. Where that account has no booking for it and no
     /// statement for the day, the app makes the half.
     fn by_iban(&mut self, conn: &Connection, now: Timestamp) -> rusqlite::Result<()> {
         for at in 0..self.bookings.len() {
@@ -568,8 +568,8 @@ impl Search {
     }
 
     /// Last, the halves alone: what no rule found another half for and still is a move. The bank's
-    /// own word first (#108), then a payout of the PayPal balance and money from or to the owner's
-    /// own full name (#171), those two never against what the owner said of the booking.
+    /// own word first, then a payout of the PayPal balance and money from or to the owner's
+    /// own full name, those two never against what the owner said of the booking.
     fn alone(&mut self, conn: &Connection, now: Timestamp) -> rusqlite::Result<()> {
         for at in 0..self.bookings.len() {
             let booking = &self.bookings[at];
@@ -658,10 +658,10 @@ fn keep_identity(conn: &Connection, before: &[Before]) -> rusqlite::Result<usize
 /// Finds every move among the bookings and records it. Returns how many pairs are new.
 ///
 /// The pairs by amount or name and the halves alone are taken back and found anew with all
-/// bookings (#171), so the order in which statements were read never matters. A pair by an own
+/// bookings, so the order in which statements were read never matters. A pair by an own
 /// IBAN, a move the owner made and every pair someone took back stay. The rules run in rounds over
 /// all free bookings, the surest first: an own IBAN, the owner's full name, the bank's mark, the
-/// same amount on the same day, then "Künftig immer" (#160) and last the halves alone.
+/// same amount on the same day, then "Künftig immer" and last the halves alone.
 pub fn find(conn: &Connection, now: Timestamp) -> rusqlite::Result<usize> {
     // A savepoint, since the search runs inside the transaction of a stage and also on its own:
     // either way no search leaves the pairs half taken back.
@@ -688,7 +688,7 @@ fn find_whole(conn: &Connection, now: Timestamp) -> rusqlite::Result<usize> {
     for round in [Round::Name, Round::Marked, Round::SameDay] {
         search.by_day(conn, round, now)?;
     }
-    // What the owner made a rule of with "Künftig immer" (#160): a move between two own accounts
+    // What the owner made a rule of with "Künftig immer": a move between two own accounts
     // with statements stays what the rounds above found, and a half alone never takes its booking.
     let always = crate::depot::apply_rules(conn, now)?;
     search.refresh(conn)?;
@@ -733,9 +733,9 @@ pub(crate) fn release_alone(conn: &Connection, booking: i64) -> rusqlite::Result
 }
 
 /// A statement read for an account covers its days: a half the app made there before gives way
-/// to the statement's own booking, and its move is found again (#23). Returns how many went. A pair
+/// to the statement's own booking, and its move is found again. Returns how many went. A pair
 /// the owner took back stays as that decision on the other booking alone, so the rules do not pair
-/// it again (#125).
+/// it again.
 pub fn give_way(
     conn: &Connection,
     account: i64,
@@ -767,7 +767,7 @@ pub fn give_way(
 }
 
 /// The condition on a booking (`b.` or none) for a half the app made by a rule, not one of the
-/// owner's "Umbuchung nach …" (#68), which is the owner's and goes only with the owner's decision.
+/// owner's "Umbuchung nach …", which is the owner's and goes only with the owner's decision.
 fn by_rule(of: &str) -> String {
     format!(
         "{of}made_by LIKE 'move.%' AND {of}made_by <> '{}'",
@@ -776,7 +776,7 @@ fn by_rule(of: &str) -> String {
 }
 
 /// Removes a half the app made with what still points at it: its pairs, the links and tax
-/// assignments of it, and the owner's corrections lose it. A foreign key never refuses it (#125).
+/// assignments of it, and the owner's corrections lose it. A foreign key never refuses it.
 fn drop_made_half(conn: &Connection, half: i64) -> rusqlite::Result<()> {
     for sql in [
         "DELETE FROM booking_pairs WHERE out_booking = ?1 OR in_booking = ?1",
@@ -792,7 +792,7 @@ fn drop_made_half(conn: &Connection, half: i64) -> rusqlite::Result<()> {
 }
 
 /// The pairs of these bookings go, and with each the other half where the app made it by a rule:
-/// a half without its pair would count as income or spending (#125). The bookings are given as a
+/// a half without its pair would count as income or spending. The bookings are given as a
 /// subquery of their ids with `?1`.
 pub(crate) fn detach_pairs(conn: &Connection, of: &str, key: i64) -> rusqlite::Result<()> {
     let halves: Vec<i64> = conn
@@ -803,7 +803,7 @@ pub(crate) fn detach_pairs(conn: &Connection, of: &str, key: i64) -> rusqlite::R
         ))?
         .query_map([key], |row| row.get(0))?
         .collect::<rusqlite::Result<_>>()?;
-    // The cash half of the owner's "Umbuchung nach …" stays a move alone (#151): without its pair it counted as income.
+    // The cash half of the owner's "Umbuchung nach …" stays a move alone: without its pair it counted as income.
     let owners = format!(
         "(SELECT id FROM bookings WHERE made_by = '{}')",
         crate::hand::MOVE_RULE
@@ -849,7 +849,7 @@ pub fn undo(conn: &Connection, pair: i64, now: Timestamp) -> rusqlite::Result<bo
         "UPDATE booking_pairs SET undone_at = ?2 WHERE id = ?1",
         params![pair, now.to_string()],
     )?;
-    // A "Künftig immer" that came with this move ends with it (#160).
+    // A "Künftig immer" that came with this move ends with it.
     crate::depot::end_rule_of(&tx, pair, now)?;
     for booking in [Some(out), into].into_iter().flatten() {
         let made: Option<String> = tx.query_row(

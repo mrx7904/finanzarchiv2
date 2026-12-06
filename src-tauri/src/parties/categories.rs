@@ -1,0 +1,273 @@
+//! The categories of an archive: the list a new one starts with, and what the owner adds, renames,
+//! removes and chooses for a booking or a party.
+
+use jiff::Timestamp;
+use rusqlite::{Connection, OptionalExtension, params};
+
+use crate::categorize::{is_done, mark_done};
+
+/// The categories a new archive starts with, money in first.
+pub const DEFAULT_CATEGORIES: &[(&str, &str)] = &[
+    ("Gehalt und Lohn", "in"),
+    ("Rente und Sozialleistungen", "in"),
+    ("Erstattungen", "in"),
+    ("Zinsen und Erträge", "in"),
+    ("Sonstige Einnahmen", "in"),
+    ("Miete und Wohnen", "out"),
+    ("Strom und Heizung", "out"),
+    ("Internet und Telefon", "out"),
+    ("Versicherungen", "out"),
+    ("Lebensmittel", "out"),
+    ("Drogerie und Haushalt", "out"),
+    ("Restaurant und Café", "out"),
+    ("Auto und Tanken", "out"),
+    ("Bus und Bahn", "out"),
+    ("Gesundheit und Apotheke", "out"),
+    ("Kleidung", "out"),
+    (SHOPPING, "out"),
+    ("Freizeit und Hobby", "out"),
+    ("Reisen und Urlaub", "out"),
+    ("Abos und Medien", "out"),
+    ("Bildung", "out"),
+    ("Kinder", "out"),
+    ("Geschenke und Spenden", "out"),
+    ("Steuern und Abgaben", "out"),
+    ("Bankgebühren", "out"),
+    ("Kredit und Tilgung", "out"),
+    ("Bargeld", "out"),
+    ("Sparen und Anlegen", "out"),
+    ("Sonstige Ausgaben", "out"),
+];
+
+/// The category of retailers with mixed goods and of electronics: Amazon, eBay, a market of
+/// electronics. Without it they stand in "Sonstige Ausgaben", which then holds most of the
+/// spending of a year without saying anything.
+pub const SHOPPING: &str = "Einkäufe und Elektronik";
+
+/// The mark of an archive that was given "Einkäufe und Elektronik", or whose owner had it already.
+pub(super) const SHOPPING_ADDED: &str = "categories.shopping_added";
+
+/// Fills the categories once, when the archive has none.
+pub fn seed_categories(conn: &Connection) -> rusqlite::Result<usize> {
+    // An archive whose migrations stopped early has no table to fill.
+    if !has_tables(conn, &["categories"])? {
+        return Ok(0);
+    }
+    let have: i64 = conn.query_row("SELECT count(*) FROM categories", [], |row| row.get(0))?;
+    if have > 0 {
+        return Ok(0);
+    }
+    for (position, (name, direction)) in DEFAULT_CATEGORIES.iter().enumerate() {
+        // The list is far shorter than the type is wide.
+        let position = i64::try_from(position).unwrap_or(i64::MAX);
+        conn.execute(
+            "INSERT INTO categories (name, direction, position, rule_key) VALUES (?1, ?2, ?3, ?1)",
+            params![name, direction, position],
+        )?;
+    }
+    Ok(DEFAULT_CATEGORIES.len())
+}
+
+/// Adds "Einkäufe und Elektronik" once to an archive that began without it, after "Kleidung" as
+/// in a new one. Never again once the owner renamed or removed it, never twice by name.
+pub fn add_shopping_once(conn: &Connection) -> rusqlite::Result<bool> {
+    // An archive whose migrations stopped early has nothing to add to.
+    if !has_tables(conn, &["categories", "settings"])? || is_done(conn, SHOPPING_ADDED)? {
+        return Ok(false);
+    }
+    let have: i64 = conn.query_row(
+        "SELECT count(*) FROM categories WHERE lower(name) = lower(?1)",
+        [SHOPPING],
+        |row| row.get(0),
+    )?;
+    let added = have == 0;
+    if added {
+        insert_after_clothing(conn)?;
+    }
+    mark_done(conn, SHOPPING_ADDED)?;
+    Ok(added)
+}
+
+fn insert_after_clothing(conn: &Connection) -> rusqlite::Result<()> {
+    let after: Option<i64> = conn
+        .query_row(
+            "SELECT position FROM categories WHERE coalesce(rule_key, name) = 'Kleidung' AND direction = 'out'",
+            [],
+            |row| row.get(0),
+        )
+        .optional()?;
+    let position = match after {
+        Some(position) => position + 1,
+        None => conn.query_row(
+            "SELECT coalesce(max(position), 0) + 1 FROM categories",
+            [],
+            |row| row.get(0),
+        )?,
+    };
+    conn.execute(
+        "UPDATE categories SET position = position + 1 WHERE position >= ?1",
+        [position],
+    )?;
+    conn.execute(
+        "INSERT INTO categories (name, direction, position, rule_key) VALUES (?1, 'out', ?2, ?1)",
+        params![SHOPPING, position],
+    )?;
+    Ok(())
+}
+
+fn has_tables(conn: &Connection, tables: &[&str]) -> rusqlite::Result<bool> {
+    for table in tables {
+        let known: bool = conn.query_row(
+            "SELECT EXISTS (SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?1)",
+            [table],
+            |row| row.get(0),
+        )?;
+        if !known {
+            return Ok(false);
+        }
+    }
+    Ok(true)
+}
+
+/// Adds a category at the end of the list. Any direction but "in" is "out".
+pub fn add_category(conn: &Connection, name: &str, direction: &str) -> Result<i64, CategoryError> {
+    let name = clean_name(name)?;
+    if taken(conn, &name, None)? {
+        return Err(CategoryError::Taken(name));
+    }
+    let direction = if direction == "in" { "in" } else { "out" };
+    conn.execute(
+        "INSERT INTO categories (name, direction, position) VALUES (?1, ?2, (SELECT coalesce(max(position), 0) + 1 FROM categories))",
+        params![name, direction],
+    )?;
+    Ok(conn.last_insert_rowid())
+}
+
+pub fn rename_category(conn: &Connection, id: i64, name: &str) -> Result<(), CategoryError> {
+    let name = clean_name(name)?;
+    if taken(conn, &name, Some(id))? {
+        return Err(CategoryError::Taken(name));
+    }
+    conn.execute(
+        "UPDATE categories SET name = ?2 WHERE id = ?1",
+        params![id, name],
+    )?;
+    Ok(())
+}
+
+/// Removes a category. Parties and bookings that carried it carry none, the owner's choices for it
+/// stay in the corrections.
+pub fn remove_category(conn: &Connection, id: i64) -> Result<(), CategoryError> {
+    let tx = conn.unchecked_transaction()?;
+    tx.execute(
+        "UPDATE parties SET category_id = NULL WHERE category_id = ?1",
+        [id],
+    )?;
+    tx.execute(
+        "UPDATE bookings SET category_id = NULL WHERE category_id = ?1",
+        [id],
+    )?;
+    tx.execute(
+        "UPDATE corrections SET category_id = NULL WHERE category_id = ?1",
+        [id],
+    )?;
+    tx.execute("DELETE FROM categories WHERE id = ?1", [id])?;
+    tx.commit()?;
+    Ok(())
+}
+
+/// A booking's own category, else its party's.
+pub fn category_of(conn: &Connection, booking: i64) -> rusqlite::Result<Option<i64>> {
+    conn.query_row(
+        "SELECT iif(b.no_category, NULL, coalesce(b.category_id, p.category_id)) FROM bookings b LEFT JOIN parties p ON p.id = b.party_id WHERE b.id = ?1",
+        [booking],
+        |row| row.get(0),
+    )
+}
+
+/// The owner's category for one booking, or with `for_party` for all of its party ("Für alle von …").
+pub fn choose_category(
+    conn: &Connection,
+    booking: i64,
+    category: Option<i64>,
+    for_party: bool,
+    now: Timestamp,
+) -> rusqlite::Result<()> {
+    let tx = conn.unchecked_transaction()?;
+    let party: Option<i64> = tx.query_row(
+        "SELECT party_id FROM bookings WHERE id = ?1",
+        [booking],
+        |row| row.get(0),
+    )?;
+    match (for_party, party) {
+        (true, Some(party)) => {
+            tx.execute(
+                // The owner's choice, also of none, is never changed by the model.
+                "UPDATE parties SET category_id = ?2, category_by = 'owner' WHERE id = ?1",
+                params![party, category],
+            )?;
+            tx.execute(
+                "UPDATE bookings SET category_id = NULL, no_category = 0 WHERE id = ?1",
+                [booking],
+            )?;
+            tx.execute(
+                "INSERT INTO corrections (kind, party_id, booking_id, category_id, made_at) VALUES ('party-category', ?1, ?2, ?3, ?4)",
+                params![party, booking, category, now.to_string()],
+            )?;
+        }
+        _ => {
+            // "Keine" for one booking holds against its party's category.
+            tx.execute(
+                "UPDATE bookings SET category_id = ?2, no_category = ?2 IS NULL WHERE id = ?1",
+                params![booking, category],
+            )?;
+            tx.execute(
+                "INSERT INTO corrections (kind, party_id, booking_id, category_id, made_at) VALUES ('booking-category', ?1, ?2, ?3, ?4)",
+                params![party, booking, category, now.to_string()],
+            )?;
+        }
+    }
+    tx.commit()?;
+    Ok(())
+}
+
+/// Why a change of the categories was not taken. German, for the owner.
+#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
+pub enum CategoryError {
+    #[error("Eine Kategorie braucht einen Namen.")]
+    Empty,
+    #[error("Die Kategorie „{0}“ gibt es schon.")]
+    Taken(String),
+    #[error(transparent)]
+    Database(#[from] DatabaseError),
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
+#[error("Datenbank")]
+pub struct DatabaseError;
+
+impl From<rusqlite::Error> for CategoryError {
+    fn from(_: rusqlite::Error) -> Self {
+        Self::Database(DatabaseError)
+    }
+}
+
+pub(super) fn clean_name(name: &str) -> Result<String, CategoryError> {
+    let name = name.split_whitespace().collect::<Vec<_>>().join(" ");
+    if name.is_empty() {
+        return Err(CategoryError::Empty);
+    }
+    Ok(name)
+}
+
+fn taken(conn: &Connection, name: &str, other_than: Option<i64>) -> rusqlite::Result<bool> {
+    Ok(conn
+        .query_row(
+            // Also the key of a renamed category: two categories would answer to one rule.
+            "SELECT id FROM categories WHERE lower(name) = lower(?1) OR lower(rule_key) = lower(?1)",
+            [name],
+            |row| row.get::<_, i64>(0),
+        )
+        .optional()?
+        .is_some_and(|id| Some(id) != other_than))
+}

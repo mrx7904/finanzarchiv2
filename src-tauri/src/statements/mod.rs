@@ -1,4 +1,4 @@
-//! Bank statements read by code (FA-25, #20): the account, the period, both balances and every
+//! Bank statements read by code: the account, the period, both balances and every
 //! booking, proved by the balance (old balance plus the bookings is the new one to the cent). The
 //! layouts are named by their form, never by a bank (knowledge/decision-statements.md).
 
@@ -183,8 +183,8 @@ pub fn account_of(
 
 /// Stores what code read of a statement document, in place of an earlier reading: its account,
 /// the statement and its bookings. A document that reads as no statement loses an earlier reading.
-/// Read again for the same account, the statement keeps its row and its head is written anew (#126);
-/// bookings that read as before stay with what hangs on them (#32), changed ones hand it over.
+/// Read again for the same account, the statement keeps its row and its head is written anew;
+/// bookings that read as before stay with what hangs on them, changed ones hand it over.
 pub fn store(
     conn: &Connection,
     document: i64,
@@ -316,7 +316,7 @@ fn same_bookings(conn: &Connection, id: i64, statement: &Statement) -> rusqlite:
 /// The old bookings of a statement being booked anew, marked by a negative position.
 const OLD_OF: &str = "(SELECT id FROM bookings WHERE statement_id = ?1 AND position < 0)";
 
-/// Books a statement read again with changed bookings (#126): the new bookings come in beside the old,
+/// Books a statement read again with changed bookings: the new bookings come in beside the old,
 /// each old booking hands what hangs on it (the owner's category and "Braucht keinen Beleg", links,
 /// moves, corrections, tax assignments) to its new one (the same day and amount, the same text
 /// first, pair by pair), open questions of "Zahlung zuordnen" follow, and then the old ones go.
@@ -364,7 +364,7 @@ fn rebook(conn: &Connection, id: i64, account: i64, statement: &Statement) -> ru
             }
         }
     }
-    // An old booking with no new one hands what it held back to the older twin that gave way to it (#151), as `forget`
+    // An old booking with no new one hands what it held back to the older twin that gave way to it, as `forget`
     // does, before that twin counts again.
     for (from, ..) in old.iter().filter(|row| !map.contains_key(&row.0)) {
         let twin: Option<i64> = conn
@@ -403,7 +403,7 @@ fn rebook(conn: &Connection, id: i64, account: i64, statement: &Statement) -> ru
     Ok(())
 }
 
-/// Open questions of "Zahlung zuordnen" offer the new bookings in place of the old (#126); a question
+/// Open questions of "Zahlung zuordnen" offer the new bookings in place of the old; a question
 /// left with no booking goes, so the rules look at its document again.
 fn follow_questions(
     conn: &Connection,
@@ -445,7 +445,7 @@ fn follow_questions(
 }
 
 /// What refers to the bookings of a statement goes before they do: their links (found again by
-/// the rules), the moves they are half of with the halves the app made for them (#125), and the
+/// the rules), the moves they are half of with the halves the app made for them, and the
 /// bookings in the owner's corrections.
 fn detach(conn: &Connection, statement: i64) -> rusqlite::Result<()> {
     let of = "(SELECT id FROM bookings WHERE statement_id = ?1)";
@@ -462,7 +462,7 @@ fn detach(conn: &Connection, statement: i64) -> rusqlite::Result<()> {
 }
 
 /// What hangs on the bookings of a statement about to go goes back to a twin of an older statement
-/// that gave way to it, the newest such one, so it is not lost with them (#122).
+/// that gave way to it, the newest such one, so it is not lost with them.
 fn hand_back(conn: &Connection, statement: i64) -> rusqlite::Result<()> {
     let back: Vec<(i64, i64)> = conn
         .prepare(

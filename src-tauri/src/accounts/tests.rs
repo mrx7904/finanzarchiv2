@@ -123,7 +123,6 @@ fn a_gap_and_a_difference_are_findings() {
         40_000,
         &[(date(2026, 1, 15), 10_000)],
     );
-    // March is read, February is missing: it starts later and with another balance.
     statement(
         conn,
         3,
@@ -171,7 +170,6 @@ fn an_opening_the_owner_typed_is_never_written_over() {
 }
 
 proptest! {
-    /// Bookings in any order give the same balance, and a statement in two parts gives the same as one.
     #[test]
     fn the_balance_does_not_depend_on_order_or_on_how_statements_are_cut(
         amounts in prop::collection::vec(-100_000_i64..100_000, 1..30),
@@ -221,7 +219,6 @@ fn a_booking_dated_with_the_statement_before_counts_with_its_own() {
     let ready = ready(dir.path());
     let conn = ready.connection();
     let id = account(conn);
-    // The second statement holds a booking the bank dated with the closing day of the first.
     statement(
         conn,
         1,
@@ -292,7 +289,6 @@ fn an_account_takes_a_new_name_but_no_empty_and_no_taken_one() {
         rename(conn, savings, " "),
         Err(RenameError::Empty)
     ));
-    // A statement read again keeps the owner's name.
     crate::statements::account_of(
         conn,
         "DE89370400440532013000",
@@ -314,7 +310,6 @@ fn an_account_that_expects_no_statements_has_no_gap() {
     let ready = ready(dir.path());
     let conn = ready.connection();
     let id = account(conn);
-    // Two statements of cooperative shares, a year and more apart.
     statement(
         conn,
         1,

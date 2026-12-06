@@ -1,4 +1,4 @@
-//! Konten month by month (#91): for each account a row of months, each in one of five states, with the balance the bank
+//! Konten month by month: for each account a row of months, each in one of five states, with the balance the bank
 //! printed at the end of the statement that closes in it; the reckoning of a statement from its own opening and its
 //! own bookings; and the moves between the owner's own accounts by pair. It adds no rule to #22 and #23: a statement
 //! agrees when its opening and its bookings give the closing the bank printed, a move is an active row of
@@ -16,9 +16,9 @@ pub enum MonthState {
     Agrees,
     /// A statement covers it and its bookings do not give the balance the bank printed.
     Differs,
-    /// The account's rhythm expects a statement and none covers it; never with the rhythm "keine" (#159).
+    /// The account's rhythm expects a statement and none covers it; never with the rhythm "keine".
     Missing,
-    /// The account is kept without statements, its opening typed by the owner (#68).
+    /// The account is kept without statements, its opening typed by the owner.
     WithoutStatements,
     /// Before the account began in the archive, or the month that is still running without a statement.
     None,
@@ -43,7 +43,7 @@ pub struct AccountMonths {
     pub id: i64,
     pub name: String,
     /// How many months lie between two statements of the account: 1, 3 or 12, as the owner set it or as most of its
-    /// statements show (#159). None without statements and for an account that expects none.
+    /// statements show. None without statements and for an account that expects none.
     pub rhythm: Option<u8>,
     pub months: Vec<Month>,
 }
@@ -93,7 +93,7 @@ pub fn statements(conn: &Connection, account: i64) -> rusqlite::Result<Vec<Recko
             continue;
         };
         // A statement reckons with every booking printed on it, also one another export or a CSV
-        // counts in its place (#115): the twin counts once in the account, the statement stays whole.
+        // counts in its place: the twin counts once in the account, the statement stays whole.
         let (count, came, went): (u32, i64, i64) = conn.query_row(
             "SELECT count(*), coalesce(sum(CASE WHEN amount_cents > 0 THEN amount_cents END), 0), coalesce(sum(CASE WHEN amount_cents < 0 THEN amount_cents END), 0)
              FROM bookings WHERE statement_id = ?1",
@@ -126,7 +126,7 @@ fn covered(statements: &[Reckoning]) -> Vec<(Date, usize)> {
         let mut month = month_of(statement.from);
         while month <= statement.to {
             let end = month.last_of_month();
-            // `from` is the day of the old balance, the statement speaks for the days after it (#132): a
+            // `from` is the day of the old balance, the statement speaks for the days after it: a
             // March statement from 28.02. covers no February, the month before the first is not covered.
             if end > statement.from
                 && end <= statement.to
@@ -223,7 +223,7 @@ pub fn months(
                         {
                             // Between two statements every uncovered month is missing; after the last one a month is
                             // missing once a whole rhythm has passed since it, the running month never. A yearly
-                            // statement leaves the months of its year open, also between two (#159).
+                            // statement leaves the months of its year open, also between two.
                             let since = spans
                                 .iter()
                                 .rev()
@@ -285,20 +285,20 @@ pub struct Pair {
     pub count: u32,
     pub cents: i64,
     pub unsure: u32,
-    /// Both halves of every move of the pair, so the pair can open exactly its bookings in "Umsätze" (#91).
+    /// Both halves of every move of the pair, so the pair can open exactly its bookings in "Umsätze".
     pub bookings: Vec<i64>,
 }
 
 /// A move as `pairs` reads it: from, to, the amount, whether its other half is missing, its two bookings.
 type MoveRow = (String, Option<String>, i64, bool, i64, Option<i64>);
 
-/// Where a move alone came from when it came into an own account (#132).
+/// Where a move alone came from when it came into an own account.
 const UNKNOWN_SOURCE: &str = "ein Konto ohne Auszüge";
 
 pub fn pairs(conn: &Connection, year: i16) -> rusqlite::Result<Vec<Pair>> {
     let rows: Vec<MoveRow> = conn
         .prepare(
-            // A move alone that came in stands in its own direction (#132): into its account, from one
+            // A move alone that came in stands in its own direction: into its account, from one
             // the archive has no statement of. Before, it was a move out with a negative amount.
             "SELECT CASE WHEN m.in_booking IS NULL AND o.amount_cents > 0 THEN ?3 ELSE ao.name END,
                     CASE WHEN m.in_booking IS NULL AND o.amount_cents > 0 THEN ao.name ELSE ai.name END,

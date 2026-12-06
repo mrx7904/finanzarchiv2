@@ -1,4 +1,4 @@
-//! The parties as the page "Partner" shows them (#66): every party that still holds a spelling, a booking or a
+//! The parties as the page "Partner" shows them: every party that still holds a spelling, a booking or a
 //! document, its spellings with where each was seen, renaming, and its category set by the owner. Joining and parting
 //! are `merge`, `split` and `undo` of the parent module.
 
@@ -7,7 +7,7 @@ use std::collections::HashMap;
 use jiff::Timestamp;
 use rusqlite::{Connection, params};
 
-use super::clean_name;
+use super::categories::clean_name;
 
 /// Why a name was not taken. German, for the owner.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
@@ -125,7 +125,7 @@ pub fn spellings(conn: &Connection, party: i64) -> rusqlite::Result<Vec<Spelling
     Ok(found.into_iter().map(|(spelling, _)| spelling).collect())
 }
 
-/// How many texts are of a spelling, also of one `refold` marked (#149).
+/// How many texts are of a spelling, also of one `refold` marked.
 fn count(texts: &[String], spelling: &str, folded: &str) -> u32 {
     u32::try_from(
         texts
@@ -139,7 +139,7 @@ fn count(texts: &[String], spelling: &str, folded: &str) -> u32 {
 /// "Umbenennen …": the name the window shows. A spelling read later joins the party by its alias and keeps the name.
 pub fn rename(conn: &Connection, party: i64, name: &str) -> Result<(), RenameError> {
     let name = clean_name(name).map_err(|_| RenameError::Empty)?;
-    // The owner's name stays, also when it folds like a spelling (#148).
+    // The owner's name stays, also when it folds like a spelling.
     conn.execute(
         "UPDATE parties SET name = ?2, name_by_owner = 1 WHERE id = ?1",
         params![party, name],
@@ -147,7 +147,7 @@ pub fn rename(conn: &Connection, party: i64, name: &str) -> Result<(), RenameErr
     Ok(())
 }
 
-/// The owner's category of a party, also none. The model never changes it again (#43).
+/// The owner's category of a party, also none. The model never changes it again.
 pub fn set_category(
     conn: &Connection,
     party: i64,

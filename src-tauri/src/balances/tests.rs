@@ -15,7 +15,10 @@ fn account(conn: &Connection, iban: &str) -> i64 {
 }
 
 /// A statement with its bookings; `closing` differs from opening plus bookings when given.
-#[allow(clippy::too_many_arguments)]
+#[expect(
+    clippy::too_many_arguments,
+    reason = "a statement of a test is its columns"
+)]
 fn statement(
     conn: &Connection,
     number: u8,
@@ -120,7 +123,6 @@ fn the_bank_balance_is_shown_and_a_difference_kept() {
     assert_eq!(end.counted, Cents::new(98_000));
     assert_eq!(end.shown(), Cents::new(97_500));
     assert_eq!(end.difference(), Some(Cents::new(-500)));
-    // A day without a printed balance shows the one counted.
     assert_eq!(
         on(&days, date(2026, 1, 15)).unwrap().shown(),
         Cents::new(98_000)
@@ -159,7 +161,6 @@ fn the_sum_of_all_counts_each_account_from_its_opening_and_keeps_its_last_balanc
     let at = |day: Date| total.iter().find(|(d, _)| *d == day).map(|(_, c)| *c);
     assert_eq!(at(date(2026, 1, 1)), Some(Cents::new(100_000)));
     assert_eq!(at(date(2026, 1, 15)), Some(Cents::new(598_000)));
-    // After the giro's last day it keeps its last balance.
     assert_eq!(at(date(2026, 2, 15)), Some(Cents::new(599_000)));
     assert_eq!(total.last().map(|(d, _)| *d), Some(date(2026, 2, 15)));
 }

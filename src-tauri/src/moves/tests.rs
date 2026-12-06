@@ -198,7 +198,7 @@ fn the_bank_itself_is_never_an_own_account() {
     let ready = ready(dir.path());
     let conn = ready.connection();
     let (giro, savings) = accounts(conn);
-    // A dividend of the share of the bank names an own IBAN in its purpose (lesson of 1.0).
+    // A dividend of the share of the bank names an own IBAN in its purpose.
     booking(
         conn,
         giro,
@@ -218,7 +218,6 @@ fn the_bank_itself_is_never_an_own_account() {
         "",
     );
     assert_eq!(find(conn, testing::t0()).unwrap(), 0);
-    // Two equal bookings the same day leave the pair unclear: none is made.
     booking(
         conn,
         giro,
@@ -274,7 +273,6 @@ fn a_made_half_gives_way_when_the_statement_of_its_account_arrives() {
         .unwrap(),
         1
     );
-    // The savings statement arrives later with its own booking of the move.
     let into = booking(
         conn,
         savings,
@@ -306,7 +304,7 @@ fn saved_change_equal_moves_of_a_day_and_a_move_without_its_other_half_are_moves
     let dir = tempfile::tempdir().unwrap();
     let ready = ready(dir.path());
     let conn = ready.connection();
-    // A bank whose short name stands inside a word of the other side (#108).
+    // A bank whose short name stands inside a word of the other side.
     let giro = crate::statements::account_of(conn, GIRO, Some("ING"), testing::t0()).unwrap();
     let savings = crate::statements::account_of(conn, SAVINGS, Some("ING"), testing::t0()).unwrap();
     let out = booking(
@@ -327,7 +325,6 @@ fn saved_change_equal_moves_of_a_day_and_a_move_without_its_other_half_are_moves
         "Kleingeld Beispiel - Sparen",
         "Aus Kauf 9,67- bei BEISPIEL",
     );
-    // Three equal moves on one day, one money split into parts.
     let outs: Vec<i64> = (0..3)
         .map(|_| {
             booking(
@@ -354,7 +351,6 @@ fn saved_change_equal_moves_of_a_day_and_a_move_without_its_other_half_are_moves
             )
         })
         .collect();
-    // A move the bank marks as internal, whose other account has no statement in the archive.
     let alone = booking(
         conn,
         giro,
@@ -364,7 +360,6 @@ fn saved_change_equal_moves_of_a_day_and_a_move_without_its_other_half_are_moves
         "Erika Musterfrau",
         "Rück TAN: Auftrag nicht TAN-pflichtig, da interne Umbuchung",
     );
-    // A payment to someone else is no move.
     let paid = booking(
         conn,
         giro,
@@ -391,7 +386,6 @@ fn saved_change_equal_moves_of_a_day_and_a_move_without_its_other_half_are_moves
     assert!(found.iter().all(|(o, i, _)| *o != paid && *i != Some(paid)));
     assert_eq!(found.len(), 5);
 
-    // The other half read later takes the place of the half alone.
     let other = booking(
         conn,
         savings,
@@ -410,7 +404,7 @@ fn saved_change_equal_moves_of_a_day_and_a_move_without_its_other_half_are_moves
     assert_eq!(found.len(), 5, "searched again, never doubled");
 }
 
-/// A statement document of the giro account with one booking naming the savings IBAN (#125).
+/// A statement document of the giro account with one booking naming the savings IBAN.
 fn statement_with_move(conn: &Connection, giro: i64) -> (i64, i64) {
     conn.execute(
         "INSERT INTO documents (sha256, file_type, kind, original_name, size_bytes, source, imported_at) VALUES (printf('%064d', 5), 'pdf', 'statement', 'a', 1, 'dialog', 'x')",
@@ -477,7 +471,6 @@ fn an_undone_move_stays_undone_and_a_category_on_the_half_blocks_nothing() {
             Ok((row.get(0)?, row.get(1)?))
         })
         .unwrap();
-    // The owner gave the half a category and took the move back.
     conn.execute(
         "INSERT INTO corrections (kind, booking_id, made_at) VALUES ('booking-category', ?1, 'x')",
         [half],
@@ -489,7 +482,6 @@ fn an_undone_move_stays_undone_and_a_category_on_the_half_blocks_nothing() {
     )
     .unwrap();
     assert!(undo(conn, pair, testing::t0()).unwrap());
-    // The savings statement arrives with its own booking of that day.
     let into = booking(
         conn,
         savings,
@@ -512,9 +504,7 @@ fn an_undone_move_stays_undone_and_a_category_on_the_half_blocks_nothing() {
     );
 }
 
-// ---------- #171: moves found whole ----------
-
-/// An invented owner, as the bank prints the name on both halves of a move.
+/// The owner, as the bank prints the name on both halves of a move.
 const OWNER: &str = "Erika Beispiel";
 /// A third own account. Its IBAN has no valid check sum, so no text can name it.
 const THIRD: &str = "DE00123456780000004711";
@@ -571,7 +561,6 @@ fn a_chain_of_three_accounts_is_paired_half_by_half_when_the_middle_statement_co
     let (giro, savings) = accounts(conn);
     let third =
         crate::statements::account_of(conn, THIRD, Some("Beispielbank eG"), testing::t0()).unwrap();
-    // The money leaves the first account and reaches the third on the same day.
     let first_out = booking(
         conn,
         giro,
@@ -596,7 +585,6 @@ fn a_chain_of_three_accounts_is_paired_half_by_half_when_the_middle_statement_co
         [(first_out, Some(third_in), RULE_SAME_DAY.to_owned())],
         "by amount alone, as long as the account between them is not read"
     );
-    // The statement of the account in the middle is read last: the money ran through it.
     let middle_in = booking(
         conn,
         savings,
@@ -737,7 +725,6 @@ fn of_two_bookings_of_one_amount_the_one_with_the_owners_name_is_the_other_half(
     let conn = ready.connection();
     let (giro, savings) = accounts(conn);
     known_owner(conn, giro, savings);
-    // Both halves print the owner's name, and a stranger pays the same amount the same day.
     let out = booking(
         conn,
         giro,
@@ -765,7 +752,6 @@ fn of_two_bookings_of_one_amount_the_one_with_the_owners_name_is_the_other_half(
         "Fremde Firma GmbH",
         "Erstattung",
     );
-    // Only the half that came in prints the name, the bank marks the other as a move.
     let marked_out = booking(
         conn,
         giro,
@@ -810,13 +796,11 @@ fn money_from_the_owners_full_name_is_a_move_and_a_relatives_is_not() {
     let conn = ready.connection();
     let (giro, savings) = accounts(conn);
     known_owner(conn, giro, savings);
-    // The owner is known from the pairs by an own IBAN, so the first search makes them.
     find(conn, testing::t0()).unwrap();
     assert_eq!(
         owner_names(conn).unwrap(),
         [vec!["beispiel".to_owned(), "erika".to_owned()]]
     );
-    // From an own account that is not in the archive, also without an IBAN.
     let from_owner = booking(
         conn,
         giro,
@@ -844,7 +828,6 @@ fn money_from_the_owners_full_name_is_a_move_and_a_relatives_is_not() {
         OWNER,
         "Sparplan",
     );
-    // A relative of the same family name is never the owner, alone or beside the owner.
     let relative = booking(
         conn,
         giro,
@@ -888,7 +871,6 @@ fn money_from_the_owners_full_name_is_a_move_and_a_relatives_is_not() {
         crate::joined::why(RULE_OWN_NAME_ALONE)
     );
 
-    // "Keine Umbuchung" is the owner's word: the rule does not take the booking again.
     let pair: i64 = conn
         .query_row(
             "SELECT id FROM booking_pairs WHERE out_booking = ?1",
@@ -897,7 +879,6 @@ fn money_from_the_owners_full_name_is_a_move_and_a_relatives_is_not() {
         )
         .unwrap();
     assert!(undo(conn, pair, testing::t0()).unwrap());
-    // And a category the owner gave a booking says what it is.
     conn.execute(
         "UPDATE bookings SET category_id = (SELECT id FROM categories ORDER BY id LIMIT 1) WHERE id = ?1",
         [turned],
@@ -995,7 +976,6 @@ fn a_search_again_keeps_each_pair_its_id_and_time_and_the_owners_decisions() {
     );
     booking(conn, savings, "2026-02-03", 7_500, "Gutschrift", "", "");
     booking(conn, giro, "2026-02-04", 6_000, "Gutschrift", OWNER, "");
-    // A pair the owner took back.
     let undone_out = booking(
         conn,
         giro,

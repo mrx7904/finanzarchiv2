@@ -78,7 +78,7 @@ fn in_year(day_text: &str, month_text: &str, closing: Date) -> Option<Date> {
     Date::new(year, month, day_text.parse().ok()?).ok()
 }
 
-/// The day of value of a booking: the year of its day, a year on or back where that is nearer (#141). A booking of
+/// The day of value of a booking: the year of its day, a year on or back where that is nearer. A booking of
 /// 30.12. whose value is 02.01. is valued in the next year, which `in_year` never gave.
 fn value_day(day_text: &str, month_text: &str, on: Date) -> Option<Date> {
     let day: i8 = day_text.parse().ok()?;
@@ -210,7 +210,6 @@ mod value_day_tests {
 
     #[test]
     fn a_value_day_in_january_of_a_december_booking_is_of_the_next_year() {
-        // #141: it took the year of the closing day.
         let on = jiff::civil::date(2026, 12, 30);
         assert_eq!(
             value_day("02", "01", on),

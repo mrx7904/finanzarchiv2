@@ -86,7 +86,7 @@ fn amount(text: &str) -> Option<Cents> {
     Cents::parse_de(text.trim()).ok()
 }
 
-/// The head of an export and its bookings as the file lists them: what the window shows as a table (#102) and what
+/// The head of an export and its bookings as the file lists them: what the window shows as a table and what
 /// `read` makes a statement of, so the file is parsed in one place.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Table {

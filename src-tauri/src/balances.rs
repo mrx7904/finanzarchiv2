@@ -1,4 +1,4 @@
-//! Balances over time (#36, FA-40): the balance of each account at the end of every day the
+//! Balances over time: the balance of each account at the end of every day the
 //! archive covers, in one pass over its bookings and the same as `accounts::balance_on`, and the
 //! sum of all accounts. Where the bank printed a balance it is the one shown, and a difference to
 //! the bookings is kept (knowledge/decision-balances.md).
@@ -70,7 +70,7 @@ pub fn of_account(conn: &Connection, account: i64) -> rusqlite::Result<Vec<Day>>
             bank.insert(day, Cents::new(cents));
         }
     }
-    // What the owner says a depot is worth at the end of a day (#160) takes the place of what was counted up to
+    // What the owner says a depot is worth at the end of a day takes the place of what was counted up to
     // it, and the bookings after it count on, as in `accounts::balance_on`.
     let values: BTreeMap<Date, Cents> = crate::depot::values(conn, account)?
         .into_iter()

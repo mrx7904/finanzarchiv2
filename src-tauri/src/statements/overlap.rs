@@ -1,4 +1,4 @@
-//! Statements of one account whose periods overlap (#122): in the days a newer statement covers,
+//! Statements of one account whose periods overlap: in the days a newer statement covers,
 //! its bookings count and those of an older one give way, whether PDF or CSV. The owner on
 //! 2026-12-01: "Das aktuellere Dokument soll dann für die einzelnen Buchungen zählen."
 //!
@@ -156,7 +156,7 @@ pub fn join(conn: &Connection, account: i64) -> rusqlite::Result<usize> {
         if want == booking.replaced_by {
             continue;
         }
-        // A booking that counted, or gave way to itself, hands over to the twin it gives way to now (#141): from itself
+        // A booking that counted, or gave way to itself, hands over to the twin it gives way to now: from itself
         // to a twin it kept its links and moves on a booking that no longer counts.
         if booking.replaced_by.is_none_or(|was| was == booking.id)
             && let Some(twin) = want
@@ -196,14 +196,14 @@ pub(crate) fn hand_over(conn: &Connection, from: i64, to: i64) -> rusqlite::Resu
 }
 
 /// `hand_over`, the values of `from` winning where `fresh`: a booking handing back what it held while it counted has
-/// the owner's latest word (#141); the old values of the twin it goes back to are stale.
+/// the owner's latest word; the old values of the twin it goes back to are stale.
 pub(crate) fn hand_over_as(
     conn: &Connection,
     from: i64,
     to: i64,
     fresh: bool,
 ) -> rusqlite::Result<()> {
-    // Only a live link of the twin stands in the way: an undone one cost the document its link for good (#141).
+    // Only a live link of the twin stands in the way: an undone one cost the document its link for good.
     conn.execute(
         "UPDATE links SET booking_id = ?2 WHERE booking_id = ?1
          AND document_id NOT IN (SELECT document_id FROM links WHERE booking_id = ?2 AND undone_at IS NULL)",

@@ -1,4 +1,4 @@
-//! The balance of each account on each day, held against the bank (FA-27, #22). The balance is the
+//! The balance of each account on each day, held against the bank. The balance is the
 //! opening balance plus the bookings up to the day, and every balance a statement printed is a
 //! proof of it. A difference or a gap between two statements is a finding, never hidden.
 
@@ -81,12 +81,12 @@ pub fn set_opening(
 /// Which bookings of account `?1` its opening on day `?2` does not hold already: those after its day,
 /// those of the earliest statement a bank dated with the day of the statement before, and on an
 /// account without statements those of its day too, as the owner opens it at the start of that day
-/// (#127): a booking by hand on the day the owner made the account counts.
+///: a booking by hand on the day the owner made the account counts.
 pub(crate) const AFTER_OPENING: &str = "(day > ?2 OR statement_id IN (SELECT id FROM statements WHERE account_id = ?1 AND opening_day = ?2)
      OR (day = ?2 AND (SELECT by_hand FROM accounts WHERE id = ?1) = 1))";
 
 /// The balance at the end of a day. `None` before the opening or without one. For a depot with a value
-/// the owner entered up to the day (#160) it is the last such value plus the bookings after the value's
+/// the owner entered up to the day it is the last such value plus the bookings after the value's
 /// day, since what a depot is worth is not what was paid in. For every other account it is what its
 /// bookings count (`counted_on`).
 pub fn balance_on(conn: &Connection, account: i64, day: Date) -> rusqlite::Result<Option<Cents>> {
@@ -133,7 +133,7 @@ pub fn counted_on(conn: &Connection, account: i64, day: Date) -> rusqlite::Resul
 /// The balance the archive counts at the end of a statement: the opening plus the bookings of
 /// every statement of the account up to this one, each counted with its own statement. A bank
 /// that dates a booking with the day of the statement before so does not move it into that one.
-/// Of statements that overlap, the newer ones up to this one count (#122): a later statement does
+/// Of statements that overlap, the newer ones up to this one count: a later statement does
 /// not take a booking away from the reckoning of an earlier one. The statements come oldest first.
 fn counted_through(
     opening: Opening,
@@ -213,7 +213,7 @@ impl Finding {
 
 /// Every finding of an account, oldest first: the balance on each closing day of a statement
 /// against the bank's, and each gap between two statements the account's rhythm expects one in
-/// (#159): none for an account that expects no statements.
+///: none for an account that expects no statements.
 pub fn findings(conn: &Connection, account: i64) -> rusqlite::Result<Vec<Finding>> {
     let Some(opening) = opening(conn, account)? else {
         return Ok(vec![Finding::NoOpening]);

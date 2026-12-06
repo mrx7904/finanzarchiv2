@@ -1,4 +1,4 @@
-//! The kind of an account and the statements it expects (FA-93, #159). An account of cooperative shares or a depot
+//! The kind of an account and the statements it expects. An account of cooperative shares or a depot
 //! gets no monthly statement, so a month or a gap is called missing only where the account's rhythm expects one. The
 //! kinds, the rhythms, their German words and the default of each kind stand here and nowhere else.
 
@@ -70,7 +70,7 @@ impl Kind {
 /// The rhythm of statements an account expects.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Expects {
-    /// As most of its statements show: one month or a quarter (#91).
+    /// As most of its statements show: one month or a quarter.
     AsStatements,
     Monthly,
     Quarterly,

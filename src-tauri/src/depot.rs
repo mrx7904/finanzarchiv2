@@ -1,4 +1,4 @@
-//! A depot kept by hand (FA-94, #160): an account without statements of the kind Depot. What goes from an own account
+//! A depot kept by hand: an account without statements of the kind Depot. What goes from an own account
 //! into it is a move (`hand::move_to`), never spending, and "Künftig immer" makes that a rule for the payee of a savings
 //! plan. What the depot is worth the owner enters on a day; its balance is the last value plus the bookings after it.
 //! Deposits and values are kept apart, and no price or holding is fetched from anywhere.
@@ -234,7 +234,7 @@ pub fn apply_rules(conn: &Connection, now: Timestamp) -> rusqlite::Result<usize>
     let open: Vec<Open> = conn
         .prepare(&format!(
             // A pair of any state keeps a booking out: an active one is a move already, an undone one is the owner's no.
-            // Only a half alone the app made (#171) gives way: the owner's rule knows where the money went.
+            // Only a half alone the app made gives way: the owner's rule knows where the money went.
             "SELECT b.id, b.day, b.amount_cents, b.kind, b.other_side, b.purpose, b.party_id FROM bookings b
              WHERE b.replaced_by IS NULL AND b.made_by IS NULL AND b.statement_id IS NOT NULL AND b.amount_cents < 0
                AND NOT EXISTS (SELECT 1 FROM booking_pairs p WHERE (p.out_booking = b.id OR p.in_booking = b.id) AND NOT ({}))
@@ -269,7 +269,7 @@ pub fn apply_rules(conn: &Connection, now: Timestamp) -> rusqlite::Result<usize>
         }) else {
             continue;
         };
-        // A booking before the opening of the account would count in no balance (#127), so it stays what it was.
+        // A booking before the opening of the account would count in no balance, so it stays what it was.
         let Ok(on) = day.parse::<Date>() else {
             continue;
         };

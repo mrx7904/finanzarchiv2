@@ -1,7 +1,7 @@
 //! Accounts without statements and their bookings by hand (#68, `spec/concept.md`: "Cash and accounts without
 //! statements get bookings too"). Such an account is made by the owner and has no IBAN, so no statement can reach it
 //! (`statements::account_of` finds an account by its IBAN), and only it takes bookings by hand. Nothing is doubled: a
-//! payment the bank tells stays on the account of its statement, and money moved into cash is a move (FA-28).
+//! payment the bank tells stays on the account of its statement, and money moved into cash is a move.
 
 use jiff::Timestamp;
 use jiff::civil::Date;
@@ -51,7 +51,7 @@ pub enum HandError {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum HandKind {
     Cash,
-    /// A fund depot kept by hand (#160): its value is entered by the owner (`depot`).
+    /// A fund depot kept by hand: its value is entered by the owner (`depot`).
     Depot,
     Other,
 }
@@ -80,7 +80,7 @@ pub fn create_account(
         return Err(HandError::Name);
     }
     conn.execute(
-        // No statement can ever reach it, so it expects none (#159).
+        // No statement can ever reach it, so it expects none.
         "INSERT INTO accounts (iban, bank, name, kind, opening_cents, opening_day, opening_source, created_at, by_hand, expects)
          VALUES (NULL, NULL, ?1, ?2, ?3, ?4, 'owner', ?5, 1, 'none')",
         params![name, kind.code(), opening.value(), day.to_string(), now.to_string()],
@@ -100,7 +100,7 @@ pub fn is_by_hand(conn: &Connection, account: i64) -> rusqlite::Result<bool> {
         == Some(1))
 }
 
-/// Refuses a day before the opening of an account without statements (#127): its balance would never
+/// Refuses a day before the opening of an account without statements: its balance would never
 /// hold the booking, while income and spending would.
 fn after_opening(conn: &Connection, account: i64, day: Date) -> Result<(), HandError> {
     match crate::accounts::opening(conn, account)? {
@@ -134,7 +134,7 @@ fn write(conn: &Connection, id: i64, booking: &Booking, now: Timestamp) -> Resul
     let party = crate::parties::party_of(conn, &booking.party, None, now)?;
     let other_side = Some(booking.party.trim()).filter(|text| !text.is_empty());
     conn.execute(
-        // The dialog's category is the booking's own; "Keine" of the list before it ends (#151).
+        // The dialog's category is the booking's own; "Keine" of the list before it ends.
         "UPDATE bookings SET day = ?2, amount_cents = ?3, other_side = ?4, purpose = ?5, party_id = ?6, category_id = ?7, no_category = 0 WHERE id = ?1",
         params![id, day.to_string(), booking.cents, other_side, booking.purpose.trim(), party, booking.category],
     )?;
@@ -220,7 +220,7 @@ pub fn change(
         [id],
         |row| row.get(0),
     )?;
-    // A booking made before #127 may stand before the opening; it can still be changed as long as its day stays (#151).
+    // A booking made before #127 may stand before the opening; it can still be changed as long as its day stays.
     let day = validate(booking)?;
     if booking.day != before.day {
         after_opening(conn, account, day)?;
@@ -287,7 +287,7 @@ type StatementBooking = (String, i64, String, Option<String>, String, Option<i64
 
 /// "Umbuchung nach …": a booking of a statement moved money into an account without statements, such as cash taken
 /// from the bank. The other half is made on that account and both are one move, so neither counts as income or
-/// spending (FA-28); the booking of the statement stays as the bank printed it. Returns the pair, which `moves::undo`
+/// spending; the booking of the statement stays as the bank printed it. Returns the pair, which `moves::undo`
 /// takes back.
 pub fn move_to(
     conn: &Connection,
@@ -308,7 +308,7 @@ pub fn move_to(
     let Some((day, cents, kind, other_side, purpose, Some(_statement))) = found else {
         return Err(HandError::NoMove);
     };
-    // A half alone the app made of the booking (#171) gives way: the owner says where the money went.
+    // A half alone the app made of the booking gives way: the owner says where the money went.
     if crate::moves::is_move(conn, booking)? && !crate::moves::is_alone(conn, booking)? {
         return Err(HandError::AlreadyMoved);
     }
@@ -359,7 +359,7 @@ pub fn removal_of(conn: &Connection, account: i64) -> Result<Removal, HandError>
     )?)
 }
 
-/// Removes an account without statements with all it holds (#123): its bookings by hand and their changes, the halves
+/// Removes an account without statements with all it holds: its bookings by hand and their changes, the halves
 /// of its moves with the moves, the documents' links and the tax assignments of its bookings. An account with
 /// statements is refused, it goes only with them.
 pub fn remove_account(conn: &Connection, account: i64) -> Result<Removal, HandError> {
@@ -370,7 +370,7 @@ pub fn remove_account(conn: &Connection, account: i64) -> Result<Removal, HandEr
         "DELETE FROM links WHERE booking_id IN {of}",
         "DELETE FROM tax_assignments WHERE booking_id IN {of}",
         "DELETE FROM hand_changes WHERE booking_id IN {of}",
-        // The values of a depot and the rules of "Künftig immer" into it (#160).
+        // The values of a depot and the rules of "Künftig immer" into it.
         "DELETE FROM depot_values WHERE account_id = ?1",
         "DELETE FROM move_rules WHERE account_id = ?1",
         "UPDATE corrections SET booking_id = NULL WHERE booking_id IN {of}",

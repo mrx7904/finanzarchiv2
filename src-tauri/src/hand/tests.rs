@@ -44,7 +44,6 @@ fn an_account_without_statements_never_takes_a_statement_and_one_with_them_never
         testing::t0(),
     )
     .unwrap();
-    // A statement finds its account by its IBAN; an account without statements has none, so a statement makes its own.
     let giro = crate::statements::account_of(
         conn,
         "DE89370400440532013000",
@@ -79,7 +78,6 @@ fn an_account_without_statements_never_takes_a_statement_and_one_with_them_never
         ),
         Err(HandError::Name)
     ));
-    // The opening is the owner's, and the balance counts from it.
     let opening = crate::accounts::opening(conn, cash).unwrap().unwrap();
     assert!(opening.by_owner);
     assert_eq!(opening.balance, Cents::new(5_000));
@@ -123,7 +121,6 @@ fn a_booking_by_hand_counts_and_its_change_and_removal_are_taken_back() {
         crate::accounts::balance_on(conn, cash, date(2026, 2, 28)).unwrap(),
         Some(Cents::new(3_750))
     );
-    // It counts as spending in the evaluations, as every booking does.
     let year = crate::evaluations::year(conn, 2026).unwrap();
     assert_eq!(year.total(crate::evaluations::Side::Spending).count, 1);
 
@@ -235,7 +232,6 @@ fn a_booking_of_a_statement_is_never_changed_by_hand_and_a_move_into_cash_counts
         0,
         "and no income"
     );
-    // The statement's booking stays as the bank printed it; "Rückgängig" of the move takes the cash half away.
     let amount: i64 = conn
         .query_row(
             "SELECT amount_cents FROM bookings WHERE id = ?1",
@@ -387,7 +383,7 @@ fn a_booking_by_hand_on_the_opening_day_counts_and_one_before_it_is_refused() {
     assert_eq!(
         crate::accounts::balance_on(conn, cash, date(2026, 3, 1)).unwrap(),
         Some(Cents::new(3_750)),
-        "the owner opens the account at the start of its day (#127)"
+        "the owner opens the account at the start of its day"
     );
     let days = crate::balances::of_account(conn, cash).unwrap();
     assert_eq!(days.last().map(|day| day.counted), Some(Cents::new(3_750)));
@@ -447,6 +443,6 @@ fn the_cash_half_of_an_owner_move_stays_a_move_when_its_statement_goes() {
     crate::statements::forget(conn, document).unwrap();
     assert!(
         crate::moves::is_move(conn, half).unwrap(),
-        "the cash that came stays a move, never income (#151)"
+        "the cash that came stays a move, never income"
     );
 }
