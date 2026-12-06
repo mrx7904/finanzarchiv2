@@ -5,9 +5,9 @@ use std::collections::BTreeMap;
 use jiff::Timestamp;
 use rusqlite::{Connection, params};
 
+use super::sellers::{folded, folded_text, names_match};
 use super::{
-    CLOSE_DAYS, DAYS, MIN_NUMBER_IN_TEXT, RULE_OWNER, VIA, cents_of, days_apart, folded,
-    folded_text, names_match, value_of,
+    CLOSE_DAYS, DAYS, MIN_NUMBER_IN_TEXT, RULE_OWNER, VIA, cents_of, days_apart, value_of,
 };
 
 /// A receipt that may belong to an invoice, with the invoice's day and gross for the question.

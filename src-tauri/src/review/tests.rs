@@ -1,5 +1,10 @@
+use rusqlite::params;
+
 use super::*;
 use crate::archive::{self, Opened};
+use crate::checks;
+use crate::kinds::Kind;
+use crate::money::Cents;
 use crate::testing;
 
 fn ready(dir: &std::path::Path) -> archive::Archive {
