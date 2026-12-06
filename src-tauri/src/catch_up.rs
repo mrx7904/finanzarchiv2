@@ -1,0 +1,121 @@
+//! What a start brings up to date in an archive before the parts of the core work on it.
+
+use std::path::Path;
+
+use jiff::Timestamp;
+use rusqlite::Connection;
+
+use crate::{
+    archive, categorize, checks, dates, documents, folders, links, log, mail, moves, orders,
+    parties, payments, pdf, readers, statements,
+};
+
+/// Brings up to date what an older version read, checked or named otherwise, and what can only be settled once
+/// every document is in. A step that fails is logged and the next one runs. The order
+/// holds rules, each named at its step.
+pub(crate) fn catch_up(ready: &archive::Archive, pdfium: Option<&'static pdf::Pdfium>) {
+    let conn = ready.connection();
+    let root = documents::archive_root(ready.path());
+    catch_up_reading(conn, &root, pdfium);
+    catch_up_checks(conn, &root);
+    catch_up_mail(conn, &root);
+    catch_up_parties(conn);
+    catch_up_payments(conn, &root);
+}
+
+fn catch_up_reading(conn: &Connection, root: &Path, pdfium: Option<&'static pdf::Pdfium>) {
+    if documents::classify_missing(conn).is_err() {
+        log::problem("Die Art älterer Dokumente ließ sich nicht bestimmen");
+    }
+    if let Some(pdfium) = pdfium {
+        // Files of a watched folder refused while PDFium was missing are taken now.
+        if folders::forget_refused_without_pdf(conn).is_err() {
+            log::problem("Ohne PDFium abgelehnte Dateien ließen sich nicht erneut vormerken");
+        }
+        if readers::e_invoice::extract_missing(conn, root, pdfium).is_err() {
+            log::problem("E-Rechnungen älterer Dokumente ließen sich nicht suchen");
+        }
+    }
+    if readers::read_outdated(conn, Timestamp::now()).is_err() {
+        log::problem("Ältere Dokumente ließen sich nicht neu lesen");
+    }
+}
+
+fn catch_up_checks(conn: &Connection, root: &Path) {
+    if parties::refold(conn, Timestamp::now()).is_err() {
+        log::problem("Die Partner ließen sich nicht neu zusammenfassen");
+    }
+    if statements::overlap::join_all(conn).is_err() {
+        log::problem("Überlappende Kontoauszüge ließen sich nicht abgleichen");
+    }
+    if moves::find(conn, Timestamp::now()).is_err() {
+        log::problem("Umbuchungen zwischen eigenen Konten ließen sich nicht suchen");
+    }
+    if checks::supersede_statement_rule(conn, Timestamp::now()).is_err() {
+        log::problem("Die Kontoauszüge ließen sich nicht neu prüfen");
+    }
+    if checks::recheck_payslips_once(conn).is_err() {
+        log::problem("Die Gehaltsabrechnungen ließen sich nicht neu prüfen");
+    }
+    if dates::recheck_once(conn, Timestamp::now()).is_err() {
+        log::problem("Die Daten der Dokumente ließen sich nicht prüfen");
+    }
+    if checks::requeue_unchecked(conn, root, Timestamp::now()).is_err() {
+        log::problem("Ungeprüfte Dokumente ließen sich nicht in den Eingang legen");
+    }
+}
+
+fn catch_up_mail(conn: &Connection, root: &Path) {
+    if mail::reader::replace_mail_pdfs(conn, root).is_err() {
+        log::problem("Die PDFs von Mails ließen sich nicht ersetzen");
+    }
+    if mail::reader::apply_hints(conn, Timestamp::now()).is_err() {
+        log::problem("Dokumente aus Mails ließen sich nicht neu einordnen");
+    }
+    if checks::recheck_missing_tax(conn, Timestamp::now()).is_err() {
+        log::problem("Wartende Belege ließen sich nicht neu prüfen");
+    }
+}
+
+fn catch_up_parties(conn: &Connection) {
+    if parties::payees(conn, Timestamp::now()).is_err() {
+        log::problem("Die Empfänger von PayPal-Buchungen ließen sich nicht zuordnen");
+    }
+    // A document belongs to its sender as read now, before the payees follow the documents: the other way round a
+    // booking would go to the party of a stale sender.
+    if parties::follow_senders(conn, Timestamp::now()).is_err() {
+        log::problem("Doppelte Partner ließen sich nicht zusammenführen");
+    }
+    if parties::payees_by_documents(conn).is_err() {
+        log::problem("Die Empfänger aus verknüpften Belegen ließen sich nicht zuordnen");
+    }
+    if parties::near::name_by_use(conn).is_err()
+        || parties::near::name_chains(conn).is_err()
+        || parties::near::merge_alike(conn, Timestamp::now()).is_err()
+    {
+        log::problem("Doppelte Partner ließen sich nicht zusammenführen");
+    }
+    // After the payees, so a fee moved to its own party does not look like the shop's.
+    if categorize::rules_over_model(conn).is_err() {
+        log::problem("Die Kategorien nach Regeln ließen sich nicht setzen");
+    }
+    if categorize::ask_again_once(conn).is_err() {
+        log::problem("Partner ohne Kategorie ließen sich nicht erneut vormerken");
+    }
+    if categorize::ask_other_again_once(conn).is_err() {
+        log::problem("Partner unter Sonstige Ausgaben ließen sich nicht erneut vormerken");
+    }
+}
+
+fn catch_up_payments(conn: &Connection, root: &Path) {
+    if payments::merge_twins(conn, root, Timestamp::now()).is_err()
+        || payments::recheck(conn, Timestamp::now()).is_err()
+        || payments::pair(conn, Timestamp::now()).is_err()
+        || orders::match_invoices(conn).is_err()
+    {
+        log::problem("PayPal und Bestellungen ließen sich nicht abgleichen");
+    }
+    if links::find(conn, Timestamp::now()).is_err() {
+        log::problem("Dokumente ließen sich nicht ihren Buchungen zuordnen");
+    }
+}

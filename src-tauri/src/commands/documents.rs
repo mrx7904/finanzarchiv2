@@ -264,7 +264,7 @@ pub async fn import_folder(
     enqueue(&intake, &paths, Source::Dialog)
 }
 
-fn job_row(job: jobs::Listed) -> Result<JobRow, CommandError> {
+fn job_row(job: jobs::ListedJob) -> Result<JobRow, CommandError> {
     Ok(JobRow {
         id: u32::try_from(job.id).map_err(|_| CommandError::internal())?,
         name: job.name,
@@ -287,12 +287,12 @@ pub fn intake_overview(intake: State<'_, Arc<Intake>>) -> Result<IntakeOverview,
     Ok(IntakeOverview {
         paused: intake.is_paused(),
         open: jobs::count_open(conn).map_err(database)?,
-        running: jobs::listed(conn, true, 50)
+        running: jobs::listed_open(conn, 50)
             .map_err(database)?
             .into_iter()
             .map(job_row)
             .collect::<Result<_, _>>()?,
-        failed: jobs::listed(conn, false, 200)
+        failed: jobs::listed_failed(conn, 200)
             .map_err(database)?
             .into_iter()
             .map(job_row)

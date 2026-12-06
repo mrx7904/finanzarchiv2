@@ -1,4 +1,4 @@
-//! The owner's mailboxes, read-only (FA-34, #29, knowledge/decision-mail.md). Gmail over IMAP with
+//! The owner's mailboxes, read-only (knowledge/decision-mail.md). Gmail over IMAP with
 //! TLS and an app password. Nothing in a mailbox ever changes, on three levels: folders are opened
 //! with `EXAMINE`, bodies fetched with `BODY.PEEK`, and [`guard::ReadOnly`] holds back every writing
 //! command before it reaches the socket.
@@ -6,6 +6,7 @@
 #[cfg(test)]
 mod fake;
 pub mod guard;
+mod hints;
 pub mod reader;
 pub mod round;
 pub mod secrets;
@@ -33,7 +34,8 @@ const GMAIL_PORT: u16 = 993;
 /// A login, from the connection to the logout, gives up after this long.
 const TIMEOUT: Duration = Duration::from_secs(30);
 
-/// Why a mailbox could not be read, in German for the owner. Never a message of the server.
+/// Why a mailbox could not be read, in German for the owner. Never a message of the server or of the system, so
+/// no cause travels with it: a cause could quote a mail or the address.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 pub enum MailError {
     #[error("imap.gmail.com ist nicht erreichbar. Besteht eine Verbindung zum Internet?")]
@@ -56,34 +58,17 @@ pub enum MailError {
     Refused,
 }
 
-fn classify(error: async_imap::error::Error) -> MailError {
-    use async_imap::error::Error;
-    match error {
-        Error::No(text)
-            if text
-                .to_ascii_lowercase()
-                .contains("application-specific password") =>
-        {
-            MailError::AppPasswordRequired
-        }
-        Error::No(_) => MailError::Rejected,
-        Error::Io(io) if io.kind() == std::io::ErrorKind::PermissionDenied => MailError::Refused,
-        Error::Io(_) | Error::ConnectionLost => MailError::Lost,
-        _ => MailError::Protocol,
-    }
-}
-
 /// An address as the archive keeps it: trimmed and in lower case, `None` when it is none.
 pub fn address(input: &str) -> Option<String> {
-    let address = input.trim().to_lowercase();
-    let (user, domain) = address.split_once('@')?;
+    let kept = input.trim().to_lowercase();
+    let (user, domain) = kept.split_once('@')?;
     let fits = !user.is_empty()
         && domain.contains('.')
         && !domain.starts_with('.')
         && !domain.ends_with('.')
         && !domain.contains('@')
-        && !address.chars().any(char::is_whitespace);
-    fits.then_some(address)
+        && !kept.chars().any(char::is_whitespace);
+    fits.then_some(kept)
 }
 
 /// Gmail shows an app password in groups of four, the spaces are not part of it.
@@ -112,17 +97,6 @@ where
     Ok(inbox.exists)
 }
 
-fn tls_config() -> Result<ClientConfig, MailError> {
-    let roots = RootCertStore::from_iter(webpki_roots::TLS_SERVER_ROOTS.iter().cloned());
-    Ok(ClientConfig::builder_with_provider(Arc::new(
-        tokio_rustls::rustls::crypto::ring::default_provider(),
-    ))
-    .with_safe_default_protocol_versions()
-    .map_err(|_| MailError::Tls)?
-    .with_root_certificates(roots)
-    .with_no_client_auth())
-}
-
 /// The TLS connection to Gmail. The host is fixed here, so no other host can be reached.
 pub async fn connect_gmail() -> Result<tokio_rustls::client::TlsStream<TcpStream>, MailError> {
     let tcp = TcpStream::connect((GMAIL_HOST, GMAIL_PORT))
@@ -135,7 +109,7 @@ pub async fn connect_gmail() -> Result<tokio_rustls::client::TlsStream<TcpStream
         .map_err(|_| MailError::Tls)
 }
 
-/// Logs in to Gmail and looks into the inbox, see [`check_login`].
+/// [`check_login`] at Gmail, given up after `TIMEOUT`.
 pub async fn login_gmail(address: &str, password: &str) -> Result<u32, MailError> {
     tokio::time::timeout(TIMEOUT, async {
         let tls = connect_gmail().await?;
@@ -145,7 +119,6 @@ pub async fn login_gmail(address: &str, password: &str) -> Result<u32, MailError
     .map_err(|_| MailError::Timeout)?
 }
 
-/// A mailbox as "Postfächer" shows it.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Mailbox {
     pub id: i64,
@@ -185,7 +158,7 @@ pub enum MailboxError {
     #[error("Das App-Passwort fehlt im Schlüsselbund. Entferne das Postfach und trage es neu ein.")]
     NoPassword,
     /// The keychain did not hand the app password out: on the Mac the owner denied the question, or the keychain is
-    /// locked (#79). The round goes on with the other mailboxes.
+    /// locked. The round goes on with the other mailboxes.
     #[error(
         "Der Schlüsselbund hat das App-Passwort nicht herausgegeben. Beim nächsten Abruf fragt das System wieder, dann „Immer erlauben“ wählen."
     )]
@@ -198,17 +171,6 @@ pub enum MailboxError {
     Database,
 }
 
-fn with_archive<T>(
-    archive: &Mutex<Opened>,
-    run: impl FnOnce(&Connection) -> rusqlite::Result<T>,
-) -> Result<T, MailboxError> {
-    let guard = crate::archive::lock(archive);
-    let Opened::Ready(ready) = &*guard else {
-        return Err(MailboxError::Database);
-    };
-    run(ready.connection()).map_err(|_| MailboxError::Database)
-}
-
 /// Adds a mailbox once its login worked: the password goes to the keychain, the address to the
 /// archive. A login that fails adds nothing.
 pub async fn add(
@@ -219,12 +181,12 @@ pub async fn add(
     now: Timestamp,
     login: impl AsyncFn(&str, &str) -> Result<u32, MailError>,
 ) -> Result<i64, MailboxError> {
-    let address = address(address_input).ok_or(MailboxError::Address)?;
+    let mailbox = address(address_input).ok_or(MailboxError::Address)?;
     let password = app_password(password_input);
     let known = with_archive(archive, |conn| {
         conn.query_row(
             "SELECT id FROM mailboxes WHERE address = ?1",
-            [&address],
+            [&mailbox],
             |row| row.get::<_, i64>(0),
         )
         .optional()
@@ -232,12 +194,12 @@ pub async fn add(
     if known.is_some() {
         return Err(MailboxError::Known);
     }
-    login(&address, &password).await?;
-    secrets.set(&address, &password)?;
+    login(&mailbox, &password).await?;
+    secrets.set(&mailbox, &password)?;
     with_archive(archive, |conn| {
         conn.execute(
             "INSERT INTO mailboxes (address, host, added_at, checked_at) VALUES (?1, ?2, ?3, ?3)",
-            params![address, GMAIL_HOST, now.to_string()],
+            params![mailbox, GMAIL_HOST, now.to_string()],
         )?;
         Ok(conn.last_insert_rowid())
     })
@@ -252,13 +214,7 @@ pub async fn test(
     now: Timestamp,
     login: impl AsyncFn(&str, &str) -> Result<u32, MailError>,
 ) -> Result<Option<String>, MailboxError> {
-    let address = with_archive(archive, |conn| {
-        conn.query_row("SELECT address FROM mailboxes WHERE id = ?1", [id], |row| {
-            row.get::<_, String>(0)
-        })
-        .optional()
-    })?
-    .ok_or(MailboxError::NotFound)?;
+    let address = address_of(archive, id)?;
     let problem = match secrets.get(&address)? {
         None => Some(MailboxError::NoPassword.to_string()),
         Some(password) => login(&address, &password)
@@ -278,18 +234,61 @@ pub async fn test(
 /// Removes a mailbox: its password from the keychain, its row from the archive. Documents that
 /// came from it stay.
 pub fn remove(archive: &Mutex<Opened>, secrets: &dyn Secrets, id: i64) -> Result<(), MailboxError> {
-    let address = with_archive(archive, |conn| {
-        conn.query_row("SELECT address FROM mailboxes WHERE id = ?1", [id], |row| {
-            row.get::<_, String>(0)
-        })
-        .optional()
-    })?
-    .ok_or(MailboxError::NotFound)?;
+    let address = address_of(archive, id)?;
     secrets.delete(&address)?;
     with_archive(archive, |conn| {
         conn.execute("DELETE FROM mailboxes WHERE id = ?1", [id])
     })?;
     Ok(())
+}
+
+fn address_of(archive: &Mutex<Opened>, id: i64) -> Result<String, MailboxError> {
+    with_archive(archive, |conn| {
+        conn.query_row("SELECT address FROM mailboxes WHERE id = ?1", [id], |row| {
+            row.get::<_, String>(0)
+        })
+        .optional()
+    })?
+    .ok_or(MailboxError::NotFound)
+}
+
+fn with_archive<T>(
+    archive: &Mutex<Opened>,
+    run: impl FnOnce(&Connection) -> rusqlite::Result<T>,
+) -> Result<T, MailboxError> {
+    let guard = crate::archive::lock(archive);
+    let Opened::Ready(ready) = &*guard else {
+        return Err(MailboxError::Database);
+    };
+    run(ready.connection()).map_err(|_| MailboxError::Database)
+}
+
+fn tls_config() -> Result<ClientConfig, MailError> {
+    let roots = RootCertStore::from_iter(webpki_roots::TLS_SERVER_ROOTS.iter().cloned());
+    Ok(ClientConfig::builder_with_provider(Arc::new(
+        tokio_rustls::rustls::crypto::ring::default_provider(),
+    ))
+    .with_safe_default_protocol_versions()
+    .map_err(|_| MailError::Tls)?
+    .with_root_certificates(roots)
+    .with_no_client_auth())
+}
+
+fn classify(error: async_imap::error::Error) -> MailError {
+    use async_imap::error::Error;
+    match error {
+        Error::No(text)
+            if text
+                .to_ascii_lowercase()
+                .contains("application-specific password") =>
+        {
+            MailError::AppPasswordRequired
+        }
+        Error::No(_) => MailError::Rejected,
+        Error::Io(io) if io.kind() == std::io::ErrorKind::PermissionDenied => MailError::Refused,
+        Error::Io(_) | Error::ConnectionLost => MailError::Lost,
+        _ => MailError::Protocol,
+    }
 }
 
 #[cfg(test)]

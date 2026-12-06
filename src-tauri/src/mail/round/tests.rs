@@ -9,7 +9,7 @@ use crate::mail::reader;
 use crate::readers::model::tests::Scripted;
 use crate::testing;
 
-/// An invented mail with CRLF line ends.
+/// A mail with CRLF line ends.
 fn mail(id: &str, subject: &str, content_type: &str, body: &str) -> Vec<u8> {
     format!(
         "Message-ID: <{id}@example.com>\r\nFrom: Beispiel GmbH <info@example.com>\r\nTo: test@example.com\r\nDate: Thu, 26 Nov 2026 10:15:00 +0100\r\nSubject: {subject}\r\nMIME-Version: 1.0\r\nContent-Type: {content_type}\r\n\r\n{body}\r\n"
@@ -75,7 +75,7 @@ pub struct Book {
     pub orders: Vec<(String, Vec<crate::orders::Order>)>,
     pub orders_known: Vec<String>,
     pub reached: Vec<u32>,
-    /// In how many rounds the model failed on a mail, by its hash (#162).
+    /// In how many rounds the model failed on a mail, by its hash.
     pub failures: std::collections::HashMap<String, u32>,
 }
 
@@ -252,7 +252,6 @@ async fn a_round_takes_invoices_and_looks_at_every_mail_once() {
         Some("2026-11-26T10:15:00+01:00")
     );
 
-    // The model read sender, subject, the names of the attachments and the text, nothing else.
     let prompts = model.prompts.lock().unwrap().clone();
     assert!(prompts[0].contains("Anhänge: R-1.pdf"), "{}", prompts[0]);
     assert!(prompts[1].contains("Betreff: Ihre Rechnung R-2026-11"));
@@ -266,7 +265,7 @@ async fn a_round_takes_invoices_and_looks_at_every_mail_once() {
         .count();
     assert_eq!(
         whole, 3,
-        "the newsletter and the mail with only a picture were judged by their heads (#162)"
+        "the newsletter and the mail with only a picture were judged by their heads"
     );
     assert!(
         !seen
@@ -278,7 +277,6 @@ async fn a_round_takes_invoices_and_looks_at_every_mail_once() {
     );
     assert_nothing_written(&seen);
 
-    // The next round starts after the last mail and finds nothing new.
     let again = Scripted::new(vec![]);
     let (next, counts) = read(
         TcpStream::connect(at).await.unwrap(),
@@ -353,7 +351,6 @@ async fn round(
     .unwrap()
 }
 
-/// #162: before, the first mail the model failed on ended the round and every later mail waited 15 minutes.
 #[tokio::test]
 async fn a_mail_the_model_fails_on_waits_alone_and_the_round_goes_on() {
     let (at, _) = fake_server(five()).await;
@@ -377,7 +374,6 @@ async fn a_mail_the_model_fails_on_waits_alone_and_the_round_goes_on() {
     let failed = head_of(&five()[1]).hash;
     assert!(!book.noted.iter().any(|looked| looked.hash == failed));
 
-    // The next round asks about that mail alone, the others are known. An answer that is no kind fails too.
     let model = Scripted::new(vec![Err(crate::ollama::ModelError::BadAnswer(
         "kein JSON".into(),
     ))]);
@@ -386,7 +382,6 @@ async fn a_mail_the_model_fails_on_waits_alone_and_the_round_goes_on() {
     assert_eq!(place.last_uid, 1);
     assert_eq!(model.prompts.lock().unwrap().len(), 1);
 
-    // After the third round in which the model failed, the mail is kept with its reason and the place moves on.
     let model = Scripted::new(vec![Err(crate::ollama::ModelError::Timeout)]);
     let (place, counts) = round(at, &place, &model, &mut book).await;
     assert_eq!((counts.looked, counts.waiting, counts.taken), (1, 0, 0));
@@ -402,14 +397,12 @@ async fn a_mail_the_model_fails_on_waits_alone_and_the_round_goes_on() {
     );
     assert!(kept.files.is_empty());
 
-    // It is not asked about again.
     let model = Scripted::new(vec![]);
     let (_, counts) = round(at, &place, &model, &mut book).await;
     assert_eq!((counts.looked, counts.asked), (0, 0));
     assert!(model.prompts.lock().unwrap().is_empty());
 }
 
-/// A model that is not there fails on no mail in particular: the rest waits as before, and it is asked once.
 #[tokio::test]
 async fn while_the_model_is_away_the_rest_waits_and_no_mail_counts_as_failed() {
     let (at, _) = fake_server(five()).await;
@@ -435,7 +428,6 @@ fn pictured(id: &str, subject: &str) -> Vec<u8> {
     mail(id, subject, "multipart/related; boundary=\"grenze\"", &body)
 }
 
-/// #162: before, every mail that was not plain text was fetched whole, and so was every mail with a broad word.
 #[tokio::test]
 async fn a_mail_with_only_a_picture_is_not_fetched_whole() {
     let mails = vec![
@@ -659,7 +651,7 @@ async fn paypal_is_read_by_code_once_and_amazon_tells_its_orders() {
     assert_eq!((counts.taken, counts.orders), (1, 2));
     assert_nothing_written(&seen);
 
-    // A mail of Amazon looked at before #32 is read once more for its orders, nothing else.
+    // A mail of Amazon looked at before the orders were read is read once more for its orders, nothing else.
     let mut known = Book {
         all_known: true,
         orders_known: vec![head_of(&mails[4]).hash],
@@ -685,7 +677,6 @@ async fn paypal_is_read_by_code_once_and_amazon_tells_its_orders() {
 
 #[tokio::test]
 async fn a_round_keeps_where_it_is_after_each_batch() {
-    // A round cut off by its time goes on from the last batch it finished (#152).
     let mails: Vec<Vec<u8>> = (1..=120)
         .map(|n| {
             mail(

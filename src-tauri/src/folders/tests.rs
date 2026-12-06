@@ -1,5 +1,10 @@
+use std::sync::{Arc, Mutex};
+use std::time::Instant;
+
 use super::*;
 use crate::archive::{self, Opened};
+use crate::documents::Source;
+use crate::intake::Intake;
 use crate::testing;
 
 fn opened(dir: &Path) -> Arc<Mutex<Opened>> {
@@ -130,7 +135,6 @@ fn a_new_file_is_taken_once_its_size_stood_still_and_never_again() {
     assert_eq!(watcher.tick(), 1, "settled");
     assert_eq!(jobs(&archive), ["alt.pdf"]);
 
-    // The app starts again: the folder is read again, the file is known.
     let again = Watcher::without_reports(Arc::clone(&archive), Arc::clone(&intake), None, None);
     again.refresh();
     assert_eq!(
@@ -196,7 +200,6 @@ fn a_document_the_owner_deleted_is_not_taken_again_from_a_folder() {
     });
 }
 
-/// #78: a spreadsheet beside a PDF makes no job and is not looked at again; the folder counts both.
 #[test]
 fn a_file_the_archive_does_not_read_makes_no_job_and_is_counted() {
     let dir = tempfile::tempdir().unwrap();
@@ -234,7 +237,6 @@ fn a_file_the_archive_does_not_read_makes_no_job_and_is_counted() {
     let out = with(&archive, |conn| left_out(conn, row.id).unwrap());
     assert_eq!(out.len(), 3);
     assert!(out.iter().all(|(_, reason)| reason == OTHER_KIND));
-    // Not looked at again at the next start.
     let again = Watcher::without_reports(Arc::clone(&archive), Arc::clone(&intake), None, None);
     again.refresh();
     std::thread::sleep(SETTLE + Duration::from_millis(300));
@@ -243,7 +245,6 @@ fn a_file_the_archive_does_not_read_makes_no_job_and_is_counted() {
     assert_eq!(jobs(&archive).len(), 1);
 }
 
-/// #78: the count before a folder is added, and the bound above which the owner is asked.
 #[test]
 fn a_folder_is_counted_before_it_is_added() {
     let dir = tempfile::tempdir().unwrap();
@@ -261,7 +262,7 @@ fn a_folder_is_counted_before_it_is_added() {
     assert_eq!(ASK_ABOVE, 1_000);
 }
 
-/// #78, run on demand (`cargo test --release --lib -- --ignored measure_a_large_folder --nocapture`): 10,000
+/// Run on demand (`cargo test --release --lib -- --ignored measure_a_large_folder --nocapture`): 10,000
 /// generated files, 500 of them PDFs, read the first time while another thread asks for the lock as a command would.
 #[test]
 #[ignore = "a measurement, run on demand"]
@@ -318,8 +319,6 @@ fn measure_a_large_folder() {
     assert!(longest < Duration::from_millis(100), "{longest:?}");
 }
 
-/// #83: a report of the system that comes late, while the file already waits, does not start its wait again; the file
-/// is taken after `SETTLE` as long as its size and time stand still.
 #[test]
 fn a_late_report_does_not_start_the_wait_again() {
     let dir = tempfile::tempdir().unwrap();
@@ -337,7 +336,6 @@ fn a_late_report_does_not_start_the_wait_again() {
     std::fs::write(&file, testing::pdf(&["Rechnung R-2"])).unwrap();
     watcher.reported([file.clone()]);
     assert_eq!(watcher.tick(), 0, "the first look notes its size");
-    // The system reports the same file again and again while it stands still.
     for _ in 0..4 {
         std::thread::sleep(SETTLE / 4 + Duration::from_millis(100));
         watcher.reported([file.clone()]);
@@ -350,8 +348,6 @@ fn a_late_report_does_not_start_the_wait_again() {
     );
 }
 
-/// #83: a folder reached through a link may be reported in its resolved form; the path is taken in the folder's own
-/// spelling, so `folder_of` and `seen_files` know it.
 #[test]
 fn a_path_reported_in_its_resolved_form_takes_the_folders_spelling() {
     let kept = PathBuf::from("/var/folders/ab/T/eingang");
@@ -371,8 +367,6 @@ fn a_path_reported_in_its_resolved_form_takes_the_folders_spelling() {
     );
 }
 
-/// #82: a file of a watched folder that the intake refused because PDFium was missing is taken at the next start that
-/// has PDFium, once.
 #[test]
 fn a_file_refused_without_pdfium_is_taken_at_the_next_start() {
     let dir = tempfile::tempdir().unwrap();
@@ -391,7 +385,6 @@ fn a_file_refused_without_pdfium_is_taken_at_the_next_start() {
     watcher.tick();
     std::thread::sleep(SETTLE + Duration::from_millis(300));
     assert_eq!(watcher.tick(), 1);
-    // The intake without PDFium refused it, as the app without the library does.
     let reason = crate::documents::Refusal::PdfEngineMissing.to_string();
     with(&archive, |conn| {
         conn.execute(
@@ -400,7 +393,6 @@ fn a_file_refused_without_pdfium_is_taken_at_the_next_start() {
         )
         .unwrap()
     });
-    // A start without PDFium does nothing; one with it forgets the refusal.
     let again = Watcher::without_reports(Arc::clone(&archive), Arc::clone(&intake), None, None);
     again.refresh();
     std::thread::sleep(SETTLE + Duration::from_millis(300));
@@ -458,7 +450,7 @@ fn the_inbox_moves_onto_a_watched_folder_and_the_downloads_never_take_one() {
         ensure_inbox(conn, &documents, testing::t0()).unwrap();
         let id = add(conn, &archive_dir, &watched, testing::t0()).unwrap();
         mark_seen(conn, id, &watched.join("a.pdf"), testing::t0()).unwrap();
-        // Before #143 this failed on the seen file of the watched folder.
+        // The seen file of the watched folder must not stand in the way.
         move_inbox(conn, &archive_dir, &watched).unwrap();
         let (inbox, rows): (i64, i64) = conn
             .query_row(
@@ -497,7 +489,11 @@ fn a_link_to_a_folder_above_is_not_walked() {
     std::fs::write(folder.join("2026").join("a.pdf"), b"%PDF").unwrap();
     std::os::unix::fs::symlink(&folder, folder.join("2026").join("zurück")).unwrap();
     let files = crate::documents::expand(std::slice::from_ref(&folder));
-    assert_eq!(files, [folder.join("2026").join("a.pdf")], "#143");
+    assert_eq!(
+        files,
+        [folder.join("2026").join("a.pdf")],
+        "the linked folder is not walked"
+    );
 }
 
 #[test]
@@ -511,7 +507,7 @@ fn a_poisoned_lock_does_not_stop_a_watched_folder() {
     with(&archive, |conn| {
         add(conn, &archive_dir, &folder, testing::t0()).unwrap()
     });
-    // A command panicked while it held the archive (#146).
+    // A command panicked while it held the archive.
     let held = Arc::clone(&archive);
     let _ = std::thread::spawn(move || {
         let _guard = held.lock().unwrap();

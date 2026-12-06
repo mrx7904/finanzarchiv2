@@ -1,4 +1,4 @@
-//! The archive fills while the window is closed (#71, `knowledge/decision-background.md`): two switches of the owner,
+//! The archive fills while the window is closed (`knowledge/decision-background.md`): two switches of the owner,
 //! both off at the start. "Mit dem Computer starten" lets the system start the app without a window
 //! (`tauri-plugin-autostart`, with `START_HIDDEN` among its arguments). "Beim Schließen weiterlaufen" keeps the app
 //! with its intake, watcher and mail reader when the window is closed, with an icon in the tray (the menu bar of the
@@ -7,13 +7,14 @@
 
 use rusqlite::{Connection, OptionalExtension};
 
-/// The setting of "Beim Schließen weiterlaufen", "1" when on.
+/// The setting of "Beim Schließen weiterlaufen". Its row is there, with `ON`, only while it is on.
 pub const KEEP_RUNNING: &str = "background.keep_running";
+const ON: &str = "1";
 /// The argument the system starts the app with when it starts with the computer: no window, only the tray.
 pub const START_HIDDEN: &str = "--im-hintergrund";
-/// The id of the icon in the tray.
 pub const TRAY: &str = "finanzarchiv";
 
+/// A setting that cannot be read counts as off.
 pub fn keep_running(conn: &Connection) -> bool {
     conn.query_row(
         "SELECT value FROM settings WHERE key = ?1",
@@ -23,14 +24,14 @@ pub fn keep_running(conn: &Connection) -> bool {
     .optional()
     .ok()
     .flatten()
-    .is_some_and(|value| value == "1")
+    .is_some_and(|value| value == ON)
 }
 
 pub fn set_keep_running(conn: &Connection, on: bool) -> rusqlite::Result<()> {
     if on {
         conn.execute(
-            "INSERT INTO settings (key, value) VALUES (?1, '1') ON CONFLICT (key) DO UPDATE SET value = excluded.value",
-            [KEEP_RUNNING],
+            "INSERT INTO settings (key, value) VALUES (?1, ?2) ON CONFLICT (key) DO UPDATE SET value = excluded.value",
+            [KEEP_RUNNING, ON],
         )?;
     } else {
         conn.execute("DELETE FROM settings WHERE key = ?1", [KEEP_RUNNING])?;
@@ -38,12 +39,11 @@ pub fn set_keep_running(conn: &Connection, on: bool) -> rusqlite::Result<()> {
     Ok(())
 }
 
-/// Whether the system started the app with the computer, so it opens no window.
 pub fn started_hidden(args: &[String]) -> bool {
     args.iter().any(|arg| arg == START_HIDDEN)
 }
 
-/// What the icon in the tray says when the pointer rests on it.
+/// The tooltip of the icon in the tray.
 pub fn tray_words(waiting: u32, paused: bool) -> String {
     let mut words = String::from("Finanzarchiv");
     match waiting {
@@ -62,7 +62,7 @@ pub fn tray_title(waiting: u32) -> Option<String> {
     (waiting > 0).then(|| waiting.to_string())
 }
 
-/// What waits in "Prüfen" now.
+/// How many documents wait in "Prüfen" now.
 pub fn waiting(conn: &Connection) -> rusqlite::Result<u32> {
     Ok(crate::review::groups(conn)?
         .iter()

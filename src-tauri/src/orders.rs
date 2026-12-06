@@ -1,6 +1,6 @@
-//! Amazon's orders (#32, FA-36): a mail of Amazon's own domain tells an order by its number, its
-//! total and its day, and is kept as an order, not as a document. The owner downloads the invoice
-//! (the app never signs in at Amazon, decided 2026-11-26); an invoice that names the order number
+//! Amazon's orders: a mail of Amazon's own domain tells an order by its number, its
+//! total and its day, and is kept as an order, not as a document. The owner downloads the invoice,
+//! the app never signs in at Amazon (knowledge/decision-payments.md). An invoice that names the order number
 //! is matched to it, and to its booking by the number in the purpose (`links`).
 
 use std::sync::LazyLock;
@@ -9,19 +9,22 @@ use jiff::Timestamp;
 use regex::Regex;
 use rusqlite::{Connection, params};
 
+use crate::fixed::pattern;
 use crate::money::Cents;
 use crate::readers::parse::{first_date, last_amount};
 
 static DOMAIN: LazyLock<Regex> = LazyLock::new(|| {
-    Regex::new(r"(?i)^([a-z0-9-]+\.)*amazon\.(de|com|at|co\.uk|fr|it|es|nl|pl|se|com\.be)$")
-        .unwrap_or_else(|_| unreachable!("a fixed pattern"))
+    pattern(r"(?i)^([a-z0-9-]+\.)*amazon\.(de|com|at|co\.uk|fr|it|es|nl|pl|se|com\.be)$")
 });
 
-static NUMBER: LazyLock<Regex> = LazyLock::new(|| {
-    Regex::new(r"\b\d{3}-\d{7}-\d{7}\b").unwrap_or_else(|_| unreachable!("a fixed pattern"))
-});
+static NUMBER: LazyLock<Regex> = LazyLock::new(|| pattern(r"\b\d{3}-\d{7}-\d{7}\b"));
 
 pub const SHOP: &str = "Amazon";
+/// The line "Datum:" of a mail stands within this many of its first lines.
+const HEAD_LINES: usize = 6;
+/// How a line that names the total of an order begins, in lower case.
+const TOTAL_LABELS: [&str; 4] = ["gesamtbetrag", "bestellsumme", "gesamtsumme", "summe"];
+const ISO_DAY_LETTERS: usize = 10;
 
 /// Whether a sender, `Amazon.de <bestellbestaetigung@amazon.de>`, is one of Amazon's own domains.
 pub fn from_amazon(from: &str) -> bool {
@@ -34,7 +37,6 @@ pub fn from_amazon(from: &str) -> bool {
         .is_some_and(|(_, domain)| DOMAIN.is_match(domain.trim()))
 }
 
-/// An order a mail tells.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Order {
     pub number: String,
@@ -48,7 +50,7 @@ pub struct Order {
 pub fn read(lines: &[String]) -> Vec<Order> {
     let day = lines
         .iter()
-        .take(6)
+        .take(HEAD_LINES)
         .find(|line| line.starts_with("Datum:"))
         .and_then(|line| first_date(line))
         .map(|(_, date)| date.to_string());
@@ -64,7 +66,7 @@ pub fn read(lines: &[String]) -> Vec<Order> {
         .then(|| {
             lines.iter().find_map(|line| {
                 let lower = line.to_lowercase();
-                ["gesamtbetrag", "bestellsumme", "gesamtsumme", "summe"]
+                TOTAL_LABELS
                     .iter()
                     .any(|label| lower.starts_with(label))
                     .then(|| last_amount(line).map(|(_, cents)| cents))
@@ -119,9 +121,8 @@ pub fn match_invoices(conn: &Connection) -> rusqlite::Result<usize> {
     )
 }
 
-/// An order as "Bestellungen" shows it.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Listed {
+pub struct ListedOrder {
     pub id: i64,
     pub shop: String,
     pub number: String,
@@ -129,11 +130,11 @@ pub struct Listed {
     pub total: Option<Cents>,
     /// The invoice and its name, once there is one.
     pub invoice: Option<(i64, String)>,
-    /// The owner said it needs no invoice (#46).
+    /// The owner said it needs no invoice.
     pub no_invoice: bool,
 }
 
-pub fn list(conn: &Connection) -> rusqlite::Result<Vec<Listed>> {
+pub fn list(conn: &Connection) -> rusqlite::Result<Vec<ListedOrder>> {
     conn.prepare(
         "SELECT o.id, o.shop, o.order_number, o.ordered_at, o.total_cents, o.document_id, coalesce(d.name, d.original_name), o.no_invoice_at IS NOT NULL
          FROM orders o LEFT JOIN documents d ON d.id = o.document_id
@@ -142,7 +143,7 @@ pub fn list(conn: &Connection) -> rusqlite::Result<Vec<Listed>> {
     .query_map([], |row| {
         let document: Option<i64> = row.get(5)?;
         let name: Option<String> = row.get(6)?;
-        Ok(Listed {
+        Ok(ListedOrder {
             id: row.get(0)?,
             shop: row.get(1)?,
             number: row.get(2)?,
@@ -155,12 +156,13 @@ pub fn list(conn: &Connection) -> rusqlite::Result<Vec<Listed>> {
     .collect()
 }
 
-/// "Braucht keine Rechnung" and its undoing (#46). An invoice linked later counts over it.
+/// "Braucht keine Rechnung" and its undoing. An invoice linked later counts over it. Returns whether the order
+/// was there.
 pub fn set_needs_invoice(
     conn: &Connection,
     order: i64,
     needs: bool,
-    now: jiff::Timestamp,
+    now: Timestamp,
 ) -> rusqlite::Result<bool> {
     let changed = if needs {
         conn.execute(
@@ -170,23 +172,24 @@ pub fn set_needs_invoice(
     } else {
         conn.execute(
             "UPDATE orders SET no_invoice_at = coalesce(no_invoice_at, ?2) WHERE id = ?1",
-            rusqlite::params![order, now.to_string()],
+            params![order, now.to_string()],
         )?
     };
     Ok(changed > 0)
 }
 
-/// "Rechnung zuordnen …": the owner links an invoice to an order. It ends "Braucht keine Rechnung".
+/// "Rechnung zuordnen …": links an invoice to an order and ends "Braucht keine Rechnung". Returns `false` where
+/// the order is not there or the document is no invoice.
 pub fn assign(conn: &Connection, order: i64, document: i64) -> rusqlite::Result<bool> {
     let changed = conn.execute(
         "UPDATE orders SET document_id = ?2, no_invoice_at = NULL WHERE id = ?1
          AND EXISTS (SELECT 1 FROM documents WHERE id = ?2 AND kind = 'invoice')",
-        rusqlite::params![order, document],
+        params![order, document],
     )?;
     Ok(changed > 0)
 }
 
-/// An invoice that may belong to an order: its name, gross and day.
+/// An invoice that may belong to an order.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Candidate {
     pub document: i64,
@@ -203,19 +206,20 @@ pub fn candidates(conn: &Connection, order: i64) -> rusqlite::Result<Vec<Candida
         [order],
         |row| Ok((row.get(0)?, row.get(1)?)),
     )?;
-    let ids: Vec<(i64, String)> = conn
+    let free_invoices: Vec<(i64, String)> = conn
         .prepare(
             "SELECT d.id, coalesce(d.name, d.original_name) FROM documents d WHERE d.kind = 'invoice'
              AND NOT EXISTS (SELECT 1 FROM orders o WHERE o.document_id = d.id) ORDER BY d.id DESC",
         )?
         .query_map([], |row| Ok((row.get(0)?, row.get(1)?)))?
         .collect::<rusqlite::Result<_>>()?;
-    let ordered = ordered.and_then(|day| {
-        day.get(..10)
+    let ordered_on = ordered.and_then(|moment| {
+        moment
+            .get(..ISO_DAY_LETTERS)
             .and_then(|day| day.parse::<jiff::civil::Date>().ok())
     });
     let mut found = Vec::new();
-    for (document, name) in ids {
+    for (document, name) in free_invoices {
         let chosen = crate::checks::chosen(&crate::checks::values(conn, document)?);
         let gross = chosen
             .get("gross")
@@ -234,8 +238,8 @@ pub fn candidates(conn: &Connection, order: i64) -> rusqlite::Result<Vec<Candida
             .day
             .as_deref()
             .and_then(|day| day.parse::<jiff::civil::Date>().ok());
-        match (ordered, day) {
-            (Some(ordered), Some(day)) => (day - ordered).get_days().abs(),
+        match (ordered_on, day) {
+            (Some(ordered_on), Some(day)) => (day - ordered_on).get_days().abs(),
             _ => i32::MAX,
         }
     };

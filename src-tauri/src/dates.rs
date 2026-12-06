@@ -13,6 +13,7 @@ use rusqlite::{Connection, OptionalExtension, params};
 
 use crate::checks;
 use crate::kinds::Kind;
+use crate::mail::reader::FOLDER_LETTERS;
 use crate::readers::Line;
 use crate::readers::model::Form;
 use crate::readers::parse::{first_date, has_label};
@@ -27,8 +28,6 @@ pub const DAYS_AFTER: i64 = 3;
 const OFFERED: usize = 6;
 /// A date as it is printed.
 const PRINTED: &str = "%d.%m.%Y";
-/// How many letters of the hash of a mail name the folder its files waited in.
-const MAIL_FOLDER_LETTERS: usize = 16;
 
 pub fn plausible(date: Date, arrived: Date) -> bool {
     match (
@@ -54,16 +53,13 @@ pub fn mail_day(conn: &Connection, document: i64) -> rusqlite::Result<Option<Dat
         .collect::<rusqlite::Result<_>>()?;
     for path in paths {
         let mut parts = path.rsplit(['/', '\\']);
-        let Some(folder) = parts
-            .nth(1)
-            .filter(|folder| folder.len() == MAIL_FOLDER_LETTERS)
-        else {
+        let Some(folder) = parts.nth(1).filter(|folder| folder.len() == FOLDER_LETTERS) else {
             continue;
         };
         let received: Option<Option<String>> = conn
             .query_row(
                 &format!(
-                    "SELECT received_at FROM mail_messages WHERE substr(message_hash, 1, {MAIL_FOLDER_LETTERS}) = ?1"
+                    "SELECT received_at FROM mail_messages WHERE substr(message_hash, 1, {FOLDER_LETTERS}) = ?1"
                 ),
                 [folder],
                 |row| row.get(0),

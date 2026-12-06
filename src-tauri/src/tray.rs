@@ -1,6 +1,9 @@
-//! The icon in the tray, the menu bar on the Mac (#71): shown while "Beim Schließen weiterlaufen" is on, or when the
+//! The icon in the tray, the menu bar on the Mac: shown while "Beim Schließen weiterlaufen" is on, or when the
 //! system started the app with the computer. A click opens the window; its menu has "Öffnen", "Eingang pausieren" and
-//! "Finanzarchiv beenden"; it says how many documents wait in "Prüfen" (Tauri 2.12.7, `tray/mod.rs`).
+//! "Finanzarchiv beenden"; it says how many documents wait in "Prüfen".
+//!
+//! What a window, the icon or an item of the menu answers to a change is dropped: a tray that cannot be changed
+//! keeps what it showed, and the app goes on.
 
 use std::sync::Arc;
 
@@ -15,15 +18,9 @@ const OPEN: &str = "tray.open";
 const PAUSE: &str = "tray.pause";
 const QUIT: &str = "tray.quit";
 
-fn pause_words(paused: bool) -> &'static str {
-    if paused {
-        "Eingang fortsetzen"
-    } else {
-        "Eingang pausieren"
-    }
-}
+/// The item of the menu that pauses the intake or lets it go on.
+struct PauseItem<R: Runtime>(MenuItem<R>);
 
-/// Shows the window again, as it was.
 pub fn open_window<R: Runtime>(app: &AppHandle<R>) {
     if let Some(window) = app.get_webview_window("main") {
         let _ = window.unminimize();
@@ -32,7 +29,6 @@ pub fn open_window<R: Runtime>(app: &AppHandle<R>) {
     }
 }
 
-/// Puts the icon into the tray, or takes it away.
 pub fn show<R: Runtime>(app: &AppHandle<R>, on: bool) {
     if !on {
         let _ = app.remove_tray_by_id(TRAY);
@@ -46,6 +42,7 @@ pub fn show<R: Runtime>(app: &AppHandle<R>, on: bool) {
     }
 }
 
+/// Builds the icon with its menu and keeps the item of the pause for `update`.
 fn build<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<()> {
     let paused = app
         .try_state::<Arc<Intake>>()
@@ -58,7 +55,7 @@ fn build<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<()> {
         &[&open, &pause, &PredefinedMenuItem::separator(app)?, &quit],
     )?;
     let toggled = pause.clone();
-    // Kept, so a pause switched in the window renames it too (#141).
+    // Kept, so a pause switched in the window renames it too.
     app.manage(PauseItem(pause.clone()));
     let mut builder = TrayIconBuilder::with_id(TRAY)
         .menu(&menu)
@@ -93,11 +90,8 @@ fn build<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<()> {
     Ok(())
 }
 
-/// The item of the menu that pauses the intake or lets it go on.
-struct PauseItem<R: Runtime>(MenuItem<R>);
-
 /// Says on the icon what waits in "Prüfen" and whether the intake is paused, and names the item of
-/// the pause by its state: paused in the window, it offered "Eingang pausieren" and let it go on (#141).
+/// the pause by its state, also when the pause was switched in the window.
 pub fn update<R: Runtime>(app: &AppHandle<R>, waiting: u32, paused: bool) {
     if let Some(tray) = app.tray_by_id(TRAY) {
         let _ = tray.set_tooltip(Some(tray_words(waiting, paused)));
@@ -105,5 +99,13 @@ pub fn update<R: Runtime>(app: &AppHandle<R>, waiting: u32, paused: bool) {
     }
     if let Some(item) = app.try_state::<PauseItem<R>>() {
         let _ = item.0.set_text(pause_words(paused));
+    }
+}
+
+fn pause_words(paused: bool) -> &'static str {
+    if paused {
+        "Eingang fortsetzen"
+    } else {
+        "Eingang pausieren"
     }
 }

@@ -396,13 +396,13 @@ mod tests {
 
     use super::*;
     use crate::archive::{self, Opened};
-    use crate::log::{FILE, Log, MOST_BYTES};
+    use crate::log::{FILE, Log, MAX_BYTES};
     use crate::testing;
 
     #[test]
     fn a_timing_line_is_read_back_and_a_line_of_a_problem_is_passed_over() {
         let dir = tempfile::tempdir().unwrap();
-        let log = Log::new(dir.path().join(FILE), MOST_BYTES);
+        let log = Log::new(dir.path().join(FILE), MAX_BYTES);
         log.write(
             std::panic::Location::caller(),
             "Etwas schlug fehl",

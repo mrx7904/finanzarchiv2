@@ -26,7 +26,7 @@ Issue: #01
 
 The archive is one SQLite file with `STRICT` tables and foreign keys. Migrations are embedded and applied in order, the file is checked before the app works on it, and the app keeps snapshots of it.
 
-Issue: #02
+Issue: #02, #187
 
 ### FA-05 Exact money
 
@@ -56,7 +56,7 @@ Issue: #04
 
 Every way in creates one job in a queue kept in the database. A job moves through fixed stages, the queue resumes after a restart at the stage each job reached, can be paused, and works on several jobs at once.
 
-Issue: #05
+Issue: #05, #187
 
 ### FA-10 Text and pages of a PDF
 
@@ -200,7 +200,7 @@ Issue: #26
 
 Folders the owner chooses are watched, and a new file in one of them goes through the intake as if it was dropped. An inbox folder is there from the start. Nothing in a watched folder is moved, renamed or deleted.
 
-Issue: #27
+Issue: #27, #187
 
 ### FA-33 The downloads folder
 
@@ -218,7 +218,7 @@ Issue: #29, #30
 
 A mail that is an invoice, a receipt or a payslip is found and its PDF attachment, or the mail itself as a PDF without anything it would load from outside, goes through the intake. Every mail is looked at once. A round that runs out of time goes on where it stopped.
 
-Issue: #31
+Issue: #31, #187
 
 ### FA-36 PayPal and Amazon
 

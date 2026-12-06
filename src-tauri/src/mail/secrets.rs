@@ -1,6 +1,7 @@
 //! The app password of a mailbox lies in the keychain of the system (`keyring`), never in the
-//! archive, a file or a log (#29).
+//! archive, a file or a log.
 
+/// It carries no cause: an error of the keychain could name the entry it was asked for.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 #[error("Der Schlüsselbund des Systems ließ sich nicht erreichen.")]
 pub struct SecretError;
@@ -18,10 +19,6 @@ pub trait Secrets: Send + Sync {
 
 /// The keychain of the system: Windows Credential Manager, the macOS keychain.
 pub struct Keychain;
-
-fn entry(address: &str) -> Result<keyring::Entry, SecretError> {
-    keyring::Entry::new(SERVICE, address).map_err(|_| SecretError)
-}
 
 impl Secrets for Keychain {
     fn set(&self, address: &str, password: &str) -> Result<(), SecretError> {
@@ -46,7 +43,10 @@ impl Secrets for Keychain {
     }
 }
 
-/// A keychain in memory, for tests.
+fn entry(address: &str) -> Result<keyring::Entry, SecretError> {
+    keyring::Entry::new(SERVICE, address).map_err(|_| SecretError)
+}
+
 #[cfg(test)]
 #[derive(Default)]
 pub struct InMemory(std::sync::Mutex<std::collections::HashMap<String, String>>);

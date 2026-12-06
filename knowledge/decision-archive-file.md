@@ -31,11 +31,13 @@ On 2026-11-25: 17 tests of the core, among them a truncated file that is reporte
 
 **Decided:** 2026-11-29. The window reads on a connection of its own (`archive::open_reader`, read only, `query_only`, a busy timeout of 2 s), held in the state `commands::Reading` behind its own lock. Under WAL it reads beside a writer: a list never waits for the intake, the watcher, the mail reader or the categories that hold the one `Mutex<Opened>` while they write. It sees what was committed, never a half transaction. Without a ready archive there is none, and `commands::read` falls back to the archive.
 
+The list of documents says for each document from a mail why its mailbox took it (`documents::listing::mail_arrivals`). It matches the jobs and the mails in memory by the first 16 letters of the hash of the mail: as a join of every job with every mail the same question took 111 ms on the owner's archive on 2026-11-29, measured for #60. The sentence stood in a comment of `documents.rs` until #175.
+
 The commands that use it: `list_documents`, `filed_summary`, `list_bookings`, `booking_detail`, `list_accounts`, `review_groups`, `review_questions`, `balances_by_month`, `evaluation_years`, `evaluation_year`, `tax_years`, `tax_year`. A command that writes keeps the archive. `commands::tests::the_reading_commands_write_nothing` runs each of their queries on a reading connection, which refuses a write, and `a_reading_command_does_not_wait_for_a_writer` reads while another thread holds the archive in a transaction.
 
 ## One file at the end (#77)
 
-**Decided:** 2026-11-29. The archive is "one SQLite file" also for whoever copies it: at the end of the app `archive::close` runs `wal_checkpoint(TRUNCATE)` and closes the connection, and every snapshot is followed by the same checkpoint, so a long session carries nothing outside the file. A lock poisoned by a panic is taken on (`archive::lock`), since SQLite rolls back the transaction the panic left open: before, every later command answered "internal" until the next start. A worker that could not write rests 10 s before it tries again (`DATABASE_REST`), so a full disk does not make it spin.
+**Decided:** 2026-11-29. The archive is "one SQLite file" also for whoever copies it: at the end of the app `archive::close` runs `wal_checkpoint(TRUNCATE)` and closes the connection (on the Mac on 2026-11-28 a copy of the file alone lacked the rows that still stood in the log beside it, as a comment of `archive/mod.rs` said until #175), and every snapshot is followed by the same checkpoint, so a long session carries nothing outside the file. A lock poisoned by a panic is taken on (`archive::lock`), since SQLite rolls back the transaction the panic left open: before, every later command answered "internal" until the next start. A worker that could not write rests 10 s before it tries again (`DATABASE_REST`), so a full disk does not make it spin.
 
 ## The search of Dokumente (#62)
 
