@@ -1,5 +1,10 @@
+use serde_json::json;
+
+use super::in_parts::parts_of;
 use super::*;
 use crate::archive::{self, Opened};
+use crate::kinds::Kind;
+use crate::readers::means;
 use crate::testing;
 
 fn ready(dir: &std::path::Path) -> archive::Archive {
