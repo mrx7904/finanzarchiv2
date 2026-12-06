@@ -152,6 +152,10 @@ pub fn chosen(values: &BTreeMap<String, Vec<Seen>>) -> BTreeMap<String, Seen> {
         .collect()
 }
 
+pub fn chosen_of(conn: &Connection, document: i64) -> rusqlite::Result<BTreeMap<String, Seen>> {
+    Ok(chosen(&values(conn, document)?))
+}
+
 fn cents(chosen: &BTreeMap<String, Seen>, field: &str) -> Option<Cents> {
     chosen
         .get(field)

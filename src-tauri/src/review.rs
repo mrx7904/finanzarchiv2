@@ -881,6 +881,11 @@ pub fn answer(
     })
 }
 
+/// The state of a document after its checks, as the archive stores it.
+pub(crate) fn state_of(verdict: &checks::Verdict) -> &'static str {
+    if verdict.filed() { "filed" } else { "waiting" }
+}
+
 /// "Nein, das ist ein Doppel": the document leaves the archive (its original goes to the
 /// `Papierkorb`), and the documents that waited as its duplicate are checked again.
 pub fn delete_duplicate(

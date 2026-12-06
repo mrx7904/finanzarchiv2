@@ -331,7 +331,7 @@ fn day(text: &str) -> Option<Date> {
     text.parse().ok()
 }
 
-fn plus(day: Date, days: i64) -> Date {
+pub(crate) fn plus(day: Date, days: i64) -> Date {
     day.checked_add(jiff::Span::new().days(days)).unwrap_or(day)
 }
 
@@ -548,7 +548,7 @@ struct Sure {
     rule: &'static str,
 }
 
-fn forget_question(conn: &Connection, document: i64) -> rusqlite::Result<()> {
+pub(crate) fn forget_question(conn: &Connection, document: i64) -> rusqlite::Result<()> {
     conn.execute(
         "DELETE FROM link_questions WHERE document_id = ?1 AND answered_at IS NULL",
         [document],
@@ -891,6 +891,25 @@ fn free_bookings(conn: &Connection) -> rusqlite::Result<Vec<Booking>> {
     // A fixed order (#163), which the candidates of a question keep.
     bookings.sort_by_key(|booking| (booking.day, booking.id));
     Ok(bookings)
+}
+
+/// A link as it is stored. `cents` is the part of the booking the document takes, and `inputs` what the rule saw.
+pub(crate) struct Link<'a> {
+    pub document: i64,
+    pub booking: i64,
+    pub cents: i64,
+    pub rule: &'a str,
+    pub inputs: serde_json::Value,
+}
+
+impl Link<'_> {
+    pub(crate) fn store(&self, conn: &Connection, now: Timestamp) -> rusqlite::Result<()> {
+        conn.execute(
+            "INSERT INTO links (document_id, booking_id, cents, rule, inputs, decided_at) VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
+            params![self.document, self.booking, self.cents, self.rule, self.inputs.to_string(), now.to_string()],
+        )?;
+        Ok(())
+    }
 }
 
 fn link(
