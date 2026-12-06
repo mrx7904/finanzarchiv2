@@ -75,7 +75,7 @@ Found in the bug hunt of the night:
 
 ## What goes into the sum (#152, 2026-12-02)
 
-`checks::sum_parts` gives `invoice_sum` its net, tax and rate:
+`checks::sums::sum_parts` gives `invoice_sum` its net, tax and rate:
 
 - A net or a tax only the model read, on a document whose text names no tax ("steuer" anywhere, or the words MwSt, USt, VAT, Tax), is one it made up and is left out. Seen on PayPal mails that paid part from the bank and part from the balance: the model took the first part for the tax.
 - A net of zero beside a gross that is not zero is a "Zwischensumme 0,00 €" and no net.
@@ -83,15 +83,15 @@ Found in the bug hunt of the night:
 
 ## The code's gross proved, a net that is the gross (#153, 2026-12-02)
 
-- **A model that took the code's tax for the gross** no longer holds the document when the code's own tax and rate prove the code's gross (`checks::code_proves_gross`): every other gross equals the code's tax, the tax is contained in the code's gross at the rate to the cent, and with the code's net, net and tax make the gross. Seen on seven subscription mails where the model read 0,80 € as the gross of 4,99 €. Any other reading that differs still holds the document, as an image's 17,90 € beside the code's 11,90 € does.
+- **A model that took the code's tax for the gross** no longer holds the document when the code's own tax and rate prove the code's gross (`checks::gross::code_proves_gross`): every other gross equals the code's tax, the tax is contained in the code's gross at the rate to the cent, and with the code's net, net and tax make the gross. Seen on seven subscription mails where the model read 0,80 € as the gross of 4,99 €. Any other reading that differs still holds the document, as an image's 17,90 € beside the code's 11,90 € does.
 - **A net equal to the gross beside a tax** is the gross read as the net, whoever read it but the owner, and is left out of the sum (#113 did this for the model's own tax only).
-- **A gross only code read stands twice** (`checks::gross_stands_twice`) when another line of the text names the gross by a label and prints the same amount: PayPal's sentence "Sie haben eine Zahlung über 2,00 €" and its "Summe 2,00 € EUR".
+- **A gross only code read stands twice** (`checks::gross::gross_stands_twice`) when another line of the text names the gross by a label and prints the same amount: PayPal's sentence "Sie haben eine Zahlung über 2,00 €" and its "Summe 2,00 € EUR".
 
 ## A tax without its rate, a net equal to the tax, the code's sum on three lines (#155, 2026-12-02)
 
 - **A tax included without its rate** ("(enthält MwSt. in Höhe von 0,96 €)", no net) adds up when it is contained in the gross at 19 % or at 7 % to the cent (`checks::included_rate`); the detail names the rate found.
 - **A net equal to the tax** is the tax read twice, whoever read it but the owner, and is left out of the sum.
-- **The code's sum on three lines proves its gross** (`checks::code_sum_adds_up`) when no other reader read the gross: net, tax, rate and gross each read by code from a line, net plus tax is the gross and the tax fits the rate. As a payslip's sum proves the code (#109). A tax alone with its rate proves no gross; any reader that reads the gross otherwise still holds the document. On the owner's archive this filed exactly two documents, an invoice and its receipt whose model read no gross.
+- **The code's sum on three lines proves its gross** (`checks::gross::code_sum_adds_up`) when no other reader read the gross: net, tax, rate and gross each read by code from a line, net plus tax is the gross and the tax fits the rate. As a payslip's sum proves the code (#109). A tax alone with its rate proves no gross; any reader that reads the gross otherwise still holds the document. On the owner's archive this filed exactly two documents, an invoice and its receipt whose model read no gross.
 
 ## Three questions of linking (#163, 2026-12-02)
 
@@ -152,9 +152,9 @@ The group `link:choose` asks two things more, both about one filed document and 
 
 ### What the checks do now
 
-- **A gross only the model or the page image read** passes `check:agree`, and `check:source` for the image, when the text prints it in a line that names the gross (`checks::gross_at_a_total`, the labels of `readers::invoice::names_gross`): "… Er steht im Text in einer Zeile des Bruttobetrags." Where a text layer sets letters and figures apart ("S u m m e  i n kl .  USt  278 50  €"), the line is read without its spaces: it must hold a label of the gross, no word of the net ("ohne", "netto", "exkl", "zwischen"), and the figures of the gross alone, no figure, comma or point before or after them. That way only for a gross of a euro or more. Two readings that differ still hold the document.
+- **A gross only the model or the page image read** passes `check:agree`, and `check:source` for the image, when the text prints it in a line that names the gross (`checks::gross::gross_at_a_total`, the labels of `readers::invoice::names_gross`): "… Er steht im Text in einer Zeile des Bruttobetrags." Where a text layer sets letters and figures apart ("S u m m e  i n kl .  USt  278 50  €"), the line is read without its spaces: it must hold a label of the gross, no word of the net ("ohne", "netto", "exkl", "zwischen"), and the figures of the gross alone, no figure, comma or point before or after them. That way only for a gross of a euro or more. Two readings that differ still hold the document.
 - **A net or a tax that is missing** no longer holds a document whose gross passed `check:present`, `check:source` and `check:agree`: "Netto oder Steuer fehlt, es zählt der sichere Bruttobetrag." Missing is a net without a tax, or a tax of zero without a net (`checks::sum_only_misses`). A tax that is there and fits no rate, and a net and a tax that do not make the gross, still fail.
-- **A mail that prints no amount at all** (`checks::mail_without_amount`: the text of a mail, no amount the readers know, no sign and no word of a currency) and for which no reader gave a gross is filed without one: `check:present` passes with "Die Mail nennt keinen Betrag, abgelegt ohne Bruttobetrag.", `check:duplicate` with "Ohne Betrag zählt kein Geld doppelt." It keeps its kind. An invoice without a gross is neither open nor overdue (`invoices::payments` leaves it out), and no rule looks for its booking. A PDF never passes this way: its amount may stand in a picture.
+- **A mail that prints no amount at all** (`checks::decisive::mail_without_amount`: the text of a mail, no amount the readers know, no sign and no word of a currency) and for which no reader gave a gross is filed without one: `check:present` passes with "Die Mail nennt keinen Betrag, abgelegt ohne Bruttobetrag.", `check:duplicate` with "Ohne Betrag zählt kein Geld doppelt." It keeps its kind. An invoice without a gross is neither open nor overdue (`invoices::payments` leaves it out), and no rule looks for its booking. A PDF never passes this way: its amount may stand in a picture.
 - The waiting documents are checked again by themselves: `READERS_VERSION` 18 reads every document once more, and a waiting one goes through the checks again.
 
 ### What stays asked

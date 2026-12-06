@@ -39,7 +39,6 @@ fn value(conn: &Connection, document: i64, reader: &str, field: &str, printed: &
     .unwrap();
 }
 
-/// An invoice where code and the model read a different gross: it waits for `check:agree gross`.
 fn disputed(conn: &Connection, number: u8, invoice_number: &str) -> i64 {
     let id = document(conn, number, Kind::Invoice);
     value(conn, id, "code:3", "gross", "49,99", "4999");
@@ -107,7 +106,6 @@ fn every_reading_knows_its_own_page_and_the_question_all_pages() {
     let ready = ready(dir.path());
     let conn = ready.connection();
     let id = disputed(conn, 1, "R-1");
-    // A second page in landscape, and the model's reading moved onto it.
     conn.execute(
         "INSERT INTO pages (document_id, number, width, height) VALUES (?1, 2, 842.0, 595.0)",
         [id],
@@ -132,7 +130,6 @@ fn every_reading_knows_its_own_page_and_the_question_all_pages() {
 
 #[test]
 fn a_mail_kept_as_its_text_is_asked_about_with_its_text() {
-    // "Prüfen" asked for a page image of a mail, which has none (#152).
     let dir = tempfile::tempdir().unwrap();
     let ready = ready(dir.path());
     let conn = ready.connection();
@@ -326,7 +323,6 @@ fn no_to_a_duplicate_deletes_it_into_the_trash_and_its_twin_is_filed() {
         testing::t0(),
     )
     .unwrap();
-    // The original of the second lies in the archive, as the intake stored it.
     let (sha256,): (String,) = conn
         .query_row(
             "SELECT sha256 FROM documents WHERE id = ?1",
@@ -444,7 +440,7 @@ fn a_statement_that_does_not_add_up_is_asked_and_can_be_filed() {
     assert_eq!(
         groups(conn).unwrap(),
         [("check:balance".to_owned(), 1)],
-        "it waits in a group of its own (#144)"
+        "it waits in a group of its own"
     );
     assert_eq!(group_label("check:balance"), "Kontostand geht nicht auf");
     let asked = questions(conn, "check:balance").unwrap();
@@ -472,7 +468,6 @@ fn a_second_undo_is_not_filed_again_by_the_first_yes() {
         "filed"
     );
     checks::undo(conn, id, testing::t0()).unwrap();
-    // The next check, as after a correction, must not file it by the earlier "Ja" (#144).
     checks::decide(conn, id, testing::t0()).unwrap();
     let state: String = conn
         .query_row("SELECT state FROM documents WHERE id = ?1", [id], |row| {
@@ -482,7 +477,6 @@ fn a_second_undo_is_not_filed_again_by_the_first_yes() {
     assert_eq!(state, "waiting");
 }
 
-/// A booking of the account of the tests.
 fn booking(conn: &Connection, day: &str, cents: i64, other_side: &str) -> i64 {
     let account =
         crate::statements::account_of(conn, "DE89370400440532013000", None, testing::t0()).unwrap();
@@ -496,7 +490,6 @@ fn booking(conn: &Connection, day: &str, cents: i64, other_side: &str) -> i64 {
 
 #[test]
 fn a_filed_document_without_a_date_is_asked_for_it() {
-    // #163: without a date no rule finds the booking, and nothing said so.
     let dir = tempfile::tempdir().unwrap();
     let ready = ready(dir.path());
     let conn = ready.connection();
@@ -546,7 +539,6 @@ fn a_filed_document_without_a_date_is_asked_for_it() {
     assert_eq!(linked, paid, "with its date the rules find its booking");
     assert!(groups(conn).unwrap().is_empty());
 
-    // "Ohne Datum" leaves the document as it is and asks no more.
     let other = disputed(conn, 2, "R-2");
     answer(
         conn,
@@ -570,7 +562,6 @@ fn a_filed_document_without_a_date_is_asked_for_it() {
 
 #[test]
 fn a_near_booking_and_a_receipt_of_another_gross_are_questions_of_their_own() {
-    // #163: the amount that is off stands in the question, and the pair is asked with yes or no.
     let dir = tempfile::tempdir().unwrap();
     let ready = ready(dir.path());
     let conn = ready.connection();
@@ -643,7 +634,6 @@ fn a_near_booking_and_a_receipt_of_another_gross_are_questions_of_their_own() {
 
 #[test]
 fn a_settlement_and_a_booking_before_the_date_say_what_they_are() {
-    // #167: the question names why this booking is asked about, and "Ja" takes the document's own amount.
     let dir = tempfile::tempdir().unwrap();
     let ready = ready(dir.path());
     let conn = ready.connection();
@@ -675,7 +665,6 @@ fn a_settlement_and_a_booking_before_the_date_say_what_they_are() {
     );
     let at_the_counter = filed(2, "3790", "2026-08-20");
     let early = booking(conn, "2026-08-12", -3_790, "Kartenzahlung");
-    // #168: an invoice that names no means of payment is asked against a settlement as a guess.
     let unnamed = filed(3, "2590", "2026-07-05");
     for (asked, candidate) in [
         (by_card, settlement),

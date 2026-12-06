@@ -13,7 +13,6 @@ use super::{
 };
 use crate::kinds::Kind;
 
-/// The booking a rule is sure of.
 struct Sure {
     booking: i64,
     day: Date,

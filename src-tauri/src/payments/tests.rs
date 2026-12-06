@@ -9,7 +9,6 @@ fn ready(dir: &Path) -> archive::Archive {
     }
 }
 
-/// A document of the kind with its values as code read them.
 fn document(
     conn: &Connection,
     number: u8,
@@ -74,7 +73,6 @@ fn the_seller_invoice_makes_the_paypal_mail_its_receipt_and_takes_its_booking() 
             ("invoice_date", "2026-11-19"),
         ],
     );
-    // Same amount, but too late and by another seller: no pair.
     document(
         conn,
         3,
@@ -294,7 +292,7 @@ fn an_invoice_is_the_receipt_of_one_payment_and_takes_a_booking_linked_later() {
     assert_eq!(
         pair(conn, testing::t0()).unwrap(),
         1,
-        "one invoice, one payment (#150)"
+        "one invoice, one payment"
     );
     let paired: i64 = conn
         .query_row(
@@ -304,7 +302,6 @@ fn an_invoice_is_the_receipt_of_one_payment_and_takes_a_booking_linked_later() {
         )
         .unwrap();
     assert_eq!(paired, 1);
-    // The mail is linked to its booking only after it was paired: the invoice takes the booking at the next pass.
     let account =
         crate::statements::account_of(conn, "DE89370400440532013000", None, testing::t0()).unwrap();
     conn.execute(
@@ -338,7 +335,6 @@ fn an_invoice_is_the_receipt_of_one_payment_and_takes_a_booking_linked_later() {
 
 #[test]
 fn a_receipt_of_another_gross_is_asked_about_and_once_paired_shares_one_booking() {
-    // #163, invented: the payment service's mail shows the amount with its fee, the seller's invoice without.
     let dir = tempfile::tempdir().unwrap();
     let ready = ready(dir.path());
     let conn = ready.connection();
@@ -361,7 +357,6 @@ fn a_receipt_of_another_gross_is_asked_about_and_once_paired_shares_one_booking(
             ("invoice_date", "2026-11-19"),
         ],
     );
-    // Too far off in its amount, by another seller, and too late: none of them is asked about.
     for (number, sender, gross, day) in [
         (3, "Beispiel Musik", "2000", "2026-11-19"),
         (4, "Anderer Laden", "1000", "2026-11-19"),
@@ -392,7 +387,6 @@ fn a_receipt_of_another_gross_is_asked_about_and_once_paired_shares_one_booking(
     let account =
         crate::statements::account_of(conn, "DE89370400440532013000", None, testing::t0()).unwrap();
     let mut bookings = Vec::new();
-    // The payment with its fee, and next month's booking of the invoice's own amount.
     for (day, cents) in [("2026-11-22", -1039), ("2026-12-19", -1000)] {
         conn.execute(
             "INSERT INTO bookings (account_id, position, day, amount_cents, kind, purpose) VALUES (?1, 0, ?2, ?3, 'Lastschrift', 'PayPal Europe Ihr Einkauf bei Beispiel Musik')",
@@ -423,7 +417,6 @@ fn a_receipt_of_another_gross_is_asked_about_and_once_paired_shares_one_booking(
         "no question, no answer"
     );
 
-    // "Nein" leaves the receipt the payment itself and asks no more.
     let other = paypal(
         conn,
         6,
@@ -451,7 +444,6 @@ fn a_receipt_of_another_gross_is_asked_about_and_once_paired_shares_one_booking(
 
 #[test]
 fn an_authorisation_of_another_gross_is_not_asked_about_an_invoice() {
-    // #170 Required 3, invented: 20 € authorised at the pump, 19,61 € on the invoice of the same days.
     let dir = tempfile::tempdir().unwrap();
     let ready = ready(dir.path());
     let conn = ready.connection();

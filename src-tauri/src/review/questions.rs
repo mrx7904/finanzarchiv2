@@ -92,7 +92,6 @@ impl Reading {
     }
 }
 
-/// The question of a failed check.
 fn check_question(conn: &Connection, document: i64, key: &str) -> rusqlite::Result<Question> {
     // A date that cannot be the document's own is asked as a missing one is.
     if is_implausible(key) {

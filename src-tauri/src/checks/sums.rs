@@ -99,7 +99,6 @@ fn names_a_tax(conn: &Connection, document: i64) -> rusqlite::Result<bool> {
     }))
 }
 
-/// What the sum of an invoice is reckoned with.
 struct SumParts {
     net: Option<Cents>,
     vat: Option<Cents>,

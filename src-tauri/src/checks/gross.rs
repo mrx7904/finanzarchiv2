@@ -89,7 +89,6 @@ impl Judged<'_> {
     }
 }
 
-/// Whether the code read a document's gross from a line a strong label names.
 fn gross_by_strong_label(conn: &Connection, document: i64) -> rusqlite::Result<bool> {
     let line: Option<String> = conn
         .query_row(
@@ -107,7 +106,6 @@ fn gross_by_strong_label(conn: &Connection, document: i64) -> rusqlite::Result<b
     }))
 }
 
-/// Whether a line names the gross and prints this amount.
 fn prints_as_gross(text: &str, gross: Cents) -> bool {
     crate::readers::invoice::names_gross(text)
         && crate::readers::parse::amounts(text)
@@ -115,7 +113,6 @@ fn prints_as_gross(text: &str, gross: Cents) -> bool {
             .any(|(_, cents)| *cents == gross)
 }
 
-/// The gross as the code read it, with its place.
 struct CodeGross {
     value: String,
     page: Option<i64>,

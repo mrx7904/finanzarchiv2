@@ -183,7 +183,6 @@ impl Receipt {
     }
 }
 
-/// A receipt and the invoice it belongs to, as a rule pairs them.
 struct Pair {
     receipt: i64,
     invoice: i64,

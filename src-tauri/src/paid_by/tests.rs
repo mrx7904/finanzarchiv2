@@ -53,7 +53,6 @@ fn account(conn: &Connection) -> i64 {
     account
 }
 
-/// A filed invoice of an invented seller with its gross and its date, due 14 days later.
 fn invoice(
     conn: &Connection,
     number: u8,
@@ -92,7 +91,6 @@ fn invoice(
     id
 }
 
-/// A transfer of the owner to a party.
 fn transfer(conn: &Connection, day: &str, cents: i64, to: i64, name: &str, purpose: &str) -> i64 {
     let account = account(conn);
     conn.execute(
@@ -103,7 +101,7 @@ fn transfer(conn: &Connection, day: &str, cents: i64, to: i64, name: &str, purpo
     conn.last_insert_rowid()
 }
 
-/// The live links of a document: booking, cents, rule.
+/// As `(booking, cents, rule)`.
 fn links_of(conn: &Connection, document: i64) -> Vec<(i64, i64, String)> {
     conn.prepare("SELECT booking_id, cents, rule FROM links WHERE document_id = ?1 AND undone_at IS NULL ORDER BY id")
         .unwrap()
@@ -192,7 +190,6 @@ fn one_transfer_of_the_whole_gross_pays_the_invoice_by_the_person_and_undo_opens
         links_of(conn, bill),
         [(back, -48_000, RULE_LINK.to_owned())]
     );
-    // A second decision on a paid invoice is refused, and the firm is no person.
     assert!(matches!(
         mark(conn, bill, erika, &[], testing::t0()),
         Err(MarkError::Refused(Refused::Invoice))
@@ -300,7 +297,6 @@ fn three_transfers_that_make_about_half_are_the_owners_share() {
         -59_950
     );
 
-    // One transfer taken back lowers the share, the invoice keeps its payer and no question is left behind.
     let link: i64 = conn
         .query_row(
             "SELECT id FROM links WHERE document_id = ?1 AND booking_id = ?2",
@@ -336,7 +332,6 @@ fn without_a_transfer_the_owner_paid_nothing_back_and_the_day_is_the_day_of_the_
         "2026-03-02",
         30_000,
     );
-    // The person is known by a transfer of another time, far outside the window.
     let old = transfer(conn, "2026-11-20", 1_000, erika, "Erika Beispiel", "Kaffee");
     assert!(offered(conn, bill, erika).is_empty());
     assert!(matches!(
@@ -358,7 +353,6 @@ fn without_a_transfer_the_owner_paid_nothing_back_and_the_day_is_the_day_of_the_
     // Noon of UTC is the same civil day in every zone a test machine of the owner stands in.
     assert_eq!(*day, Some(date("2026-11-25")));
     assert!(links_of(conn, bill).is_empty());
-    // The rules leave an invoice with a payer alone.
     transfer(
         conn,
         "2026-03-05",
@@ -396,7 +390,6 @@ fn a_transfer_split_over_two_invoices_gives_each_its_part_and_never_more_than_it
     let rooms = invoice(conn, 2, hotel, "Musterhotel AG", "2026-03-04", 50_000);
     let back = transfer(conn, "2026-03-25", 45_000, erika, "Erika Beispiel", "Reise");
 
-    // The first invoice takes its whole gross of the transfer, the second what is left of it.
     assert_eq!(
         mark(conn, flight, erika, &[back], testing::t0()).unwrap(),
         30_000
@@ -427,11 +420,9 @@ fn a_transfer_split_over_two_invoices_gives_each_its_part_and_never_more_than_it
     let found = payments(conn, today).unwrap();
     assert_eq!(found[&flight].payer(), Some(("Erika Beispiel", 30_000)));
     assert_eq!(found[&rooms].payer(), Some(("Erika Beispiel", 15_000)));
-    // Nothing is left of the transfer: a third invoice is not offered it.
     let third = invoice(conn, 3, seller, "Beispiel Reisen GmbH", "2026-03-06", 9_000);
     assert!(offered(conn, third, erika).is_empty());
 
-    // "Rückgängig" of one gives its part back and leaves the other.
     assert!(undo(conn, flight, testing::t0()).unwrap());
     let found = payments(conn, today).unwrap();
     assert!(matches!(found[&flight], Payment::Overdue { .. }));
@@ -449,7 +440,6 @@ fn a_firm_an_own_account_and_a_sender_of_documents_are_no_person() {
     let shop = party(conn, "Beispiel Markt");
     let erika = party(conn, "Erika Beispiel");
     let jonas = party(conn, "Jonas Muster");
-    // The owner's savings account, known by its IBAN as the other side of a transfer.
     let own = crate::parties::party_of(
         conn,
         "Max Mustermann",
@@ -473,7 +463,6 @@ fn a_firm_an_own_account_and_a_sender_of_documents_are_no_person() {
     ] {
         transfer(conn, "2026-03-10", 1_000, to, name, "x");
     }
-    // The shop sent a document: a sender is no private payer. Jonas only got money from nobody: no transfer to him.
     invoice(conn, 1, shop, "Beispiel Markt", "2026-03-02", 1_000);
     conn.execute(
         "INSERT INTO bookings (account_id, position, day, amount_cents, kind, other_side, purpose, party_id) VALUES (?1, 0, '2026-03-11', 2000, 'Gutschrift', 'Jonas Muster', 'x', ?2)",
@@ -544,7 +533,6 @@ fn an_invoice_long_overdue_is_asked_about_with_the_right_transfers_first_and_nev
         "the ticked first, then by day"
     );
 
-    // The rules run and decide nothing: no payer, no link, the invoice stays overdue.
     crate::links::find(conn, testing::t0()).unwrap();
     assert!(payers(conn).unwrap().is_empty());
     assert!(links_of(conn, bill).is_empty());
@@ -553,7 +541,6 @@ fn an_invoice_long_overdue_is_asked_about_with_the_right_transfers_first_and_nev
         Payment::Overdue { .. }
     ));
 
-    // In "Prüfen" it is a group of its own, the person stands with each transfer.
     let groups = crate::review::groups(conn).unwrap();
     assert!(
         groups.contains(&(crate::review::PAID_BY.to_owned(), 1)),
@@ -566,7 +553,6 @@ fn an_invoice_long_overdue_is_asked_about_with_the_right_transfers_first_and_nev
     assert_eq!(question.readings[0].value, named.to_string());
     assert_eq!(question.readings[0].reader, "Erika Beispiel");
 
-    // "Nein": it stays overdue and is not asked again.
     crate::review::answer(
         conn,
         bill,
@@ -578,7 +564,6 @@ fn an_invoice_long_overdue_is_asked_about_with_the_right_transfers_first_and_nev
     assert!(questions(conn, today).unwrap().is_empty());
     assert!(payers(conn).unwrap().is_empty());
 
-    // A second invoice, answered with "Ja": the person paid it with the ticked transfers.
     let next = invoice(
         conn,
         2,
@@ -606,7 +591,6 @@ fn an_invoice_long_overdue_is_asked_about_with_the_right_transfers_first_and_nev
         [(named, -20_000, RULE_LINK.to_owned())]
     );
     assert!(questions(conn, today).unwrap().is_empty());
-    // Undone, it is not asked again either: the owner knows the invoice.
     assert!(undo(conn, next, testing::t0()).unwrap());
     assert!(questions(conn, today).unwrap().is_empty());
 }
@@ -621,7 +605,6 @@ fn an_invoice_with_a_booking_of_its_amount_or_transfers_to_two_persons_is_not_as
     let jonas = party(conn, "Jonas Muster");
     let today = date("2026-08-01");
 
-    // Transfers to two persons in the window: the archive cannot tell who, so it does not ask.
     let two = invoice(
         conn,
         1,
@@ -640,12 +623,10 @@ fn an_invoice_with_a_booking_of_its_amount_or_transfers_to_two_persons_is_not_as
     );
     let to_jonas = transfer(conn, "2026-03-14", 20_000, jonas, "Jonas Muster", "Reisen");
     assert!(questions(conn, today).unwrap().is_empty());
-    // With one of them gone it is asked.
     conn.execute("DELETE FROM bookings WHERE id = ?1", [to_jonas])
         .unwrap();
     assert_eq!(questions(conn, today).unwrap()[0].document, two);
 
-    // A booking of its amount in its days is the question "Zahlung zuordnen", not this one.
     let account = account(conn);
     conn.execute(
         "INSERT INTO bookings (account_id, position, day, amount_cents, kind, other_side, purpose) VALUES (?1, 0, '2026-03-20', -90000, 'Lastschrift', 'Unbekannt', 'x')",

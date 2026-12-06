@@ -37,7 +37,6 @@ pub(super) struct Run<'a> {
     pub bookings: Vec<Booking>,
     /// As they stood before the run linked anything.
     pub settlements: Vec<Settlement>,
-    /// The documents this run linked.
     pub linked: Vec<i64>,
     pub made: usize,
     pub questions: usize,
@@ -137,7 +136,6 @@ impl<'a> Run<'a> {
         self.bookings.retain(|free| free.id != booking);
     }
 
-    /// The owner is asked which of the bookings paid the document, the first ones in their order.
     pub(super) fn ask(
         &mut self,
         document: &Document,
@@ -158,7 +156,6 @@ impl<'a> Run<'a> {
     }
 }
 
-/// The ids of the first bookings a question offers.
 pub(super) fn first_candidates(ids: impl Iterator<Item = i64>) -> Vec<i64> {
     ids.take(parameters::MAX_CANDIDATES).collect()
 }

@@ -20,7 +20,6 @@ fn party(conn: &Connection, name: &str) -> i64 {
         .unwrap()
 }
 
-/// A filed document of the kind with its values as code read them.
 fn document(conn: &Connection, number: u8, kind: Kind, party: i64, values: &[(&str, &str)]) -> i64 {
     conn.execute(
         "INSERT INTO documents (sha256, file_type, kind, original_name, size_bytes, source, imported_at, state, party_id)
@@ -179,7 +178,6 @@ fn the_amount_with_the_party_links_and_two_that_fit_are_a_question() {
         .map(|(id, ..)| *id)
         .collect();
     assert_eq!(candidates, [first, second]);
-    // The chosen booking gave way to a twin of a newer statement since it was offered (#151): the twin is linked.
     let twin = booking(conn, "2026-03-20", -4_200, Some(energy), "");
     conn.execute(
         "UPDATE bookings SET replaced_by = ?2 WHERE id = ?1",
@@ -280,7 +278,6 @@ fn a_word_of_the_sender_links_and_an_amount_alone_is_only_a_question() {
 
 #[test]
 fn the_nearest_of_a_subscriptions_bookings_is_linked_and_two_close_ones_are_asked() {
-    // Invented, in the shape of #156: this month's and next month's booking both name the sender.
     let dir = tempfile::tempdir().unwrap();
     let ready = ready(dir.path());
     let conn = ready.connection();
@@ -449,7 +446,6 @@ fn an_open_question_is_decided_again_and_an_answered_one_stays() {
 
 #[test]
 fn a_common_word_of_a_name_tells_no_party() {
-    // Invented, in the shape of #156: "Payment" in a payment service's name and in a shop's.
     let dir = tempfile::tempdir().unwrap();
     let ready = ready(dir.path());
     let conn = ready.connection();
@@ -481,7 +477,6 @@ fn a_common_word_of_a_name_tells_no_party() {
 
 #[test]
 fn the_one_booking_near_the_amount_that_names_the_sender_is_linked_and_two_are_asked() {
-    // #163 and #170, invented: a payment service took its fee, so no booking has the invoice's amount.
     let dir = tempfile::tempdir().unwrap();
     let ready = ready(dir.path());
     let conn = ready.connection();
@@ -525,8 +520,6 @@ fn the_one_booking_near_the_amount_that_names_the_sender_is_linked_and_two_are_a
         None,
         "Beispiel Werkzeug Gutschrift",
     );
-    // #170: the booking of another payee is no candidate, so the one of the invoice's own party is the only one,
-    // no other document points at it, and the archive decides. None too far off or the other way.
     assert_eq!(find(conn, testing::t0()).unwrap(), (1, 0));
     assert_eq!(
         parts_linked(conn, invoice),
@@ -546,7 +539,6 @@ fn the_one_booking_near_the_amount_that_names_the_sender_is_linked_and_two_are_a
         "a booking of another payee near the amount is left alone"
     );
 
-    // A real doubt stays a question: two bookings near the amount, both of the party.
     let doubted = document(
         conn,
         2,
@@ -577,8 +569,6 @@ fn the_one_booking_near_the_amount_that_names_the_sender_is_linked_and_two_are_a
     assert_eq!(candidates_of(conn, doubted), [first, second]);
     assert_eq!(difference(conn, doubted).unwrap(), Some(100));
 
-    // So does one booking near the amount that only carries a word of the sender, as the wallet of a card does:
-    // it is asked about when the word is the sender's, never decided, and a wallet's name is no word at all.
     let search = party(conn, "Google");
     let by_word = |number: u8, day: &str| {
         document(
@@ -618,7 +608,6 @@ fn the_one_booking_near_the_amount_that_names_the_sender_is_linked_and_two_are_a
     assert!(links_of(conn, worded).is_empty(), "a word is no decision");
     assert_eq!(candidates_of(conn, worded), [store]);
 
-    // "Rückgängig" takes the decision back, and the rules do not make it again.
     let link: i64 = conn
         .query_row(
             "SELECT id FROM links WHERE document_id = ?1",
@@ -641,7 +630,6 @@ fn the_one_booking_near_the_amount_that_names_the_sender_is_linked_and_two_are_a
 
 #[test]
 fn the_shipments_of_one_order_each_take_the_booking_of_their_amount() {
-    // #163, invented: one order, three invoices, each charged by itself with the order's number.
     let dir = tempfile::tempdir().unwrap();
     let ready = ready(dir.path());
     let conn = ready.connection();
@@ -677,7 +665,6 @@ fn the_shipments_of_one_order_each_take_the_booking_of_their_amount() {
         None,
         "Versand 302-1234567-7654321",
     );
-    // Another order: one charge for two of its three invoices.
     let other = "028-7654321-1234567";
     let first = invoice(4, "300", "2026-05-10", other);
     let second = invoice(5, "400", "2026-05-10", other);
@@ -704,8 +691,6 @@ fn the_shipments_of_one_order_each_take_the_booking_of_their_amount() {
 
 #[test]
 fn documents_and_candidates_have_a_fixed_order() {
-    // #163: of two documents of one amount the earlier takes the booking, whichever came in first. Since #168
-    // only when the booking lies as near to the one as to the other: here 4 days from each.
     let dir = tempfile::tempdir().unwrap();
     let ready = ready(dir.path());
     let conn = ready.connection();
@@ -733,7 +718,6 @@ fn documents_and_candidates_have_a_fixed_order() {
     );
     assert!(links_of(conn, later).is_empty());
 
-    // The bookings asked about stand by their day, not by when their statement was read.
     let asked_about = document(
         conn,
         3,
@@ -753,7 +737,7 @@ fn documents_and_candidates_have_a_fixed_order() {
     assert_eq!(candidates, [first, second]);
 }
 
-/// The live links of a document with their parts: booking, cents, rule.
+/// As `(booking, cents, rule)`.
 fn parts_linked(conn: &Connection, document: i64) -> Vec<(i64, i64, String)> {
     conn.prepare("SELECT booking_id, cents, rule FROM links WHERE document_id = ?1 AND undone_at IS NULL ORDER BY booking_id")
         .unwrap()
@@ -774,7 +758,6 @@ fn candidates_of(conn: &Connection, document: i64) -> Vec<i64> {
 
 #[test]
 fn a_receipt_paid_from_the_balance_takes_no_bank_booking_and_pays_its_invoice() {
-    // #167 Required 1, invented: a subscription paid from PayPal's balance in April and from the bank in May.
     let dir = tempfile::tempdir().unwrap();
     let ready = ready(dir.path());
     let conn = ready.connection();
@@ -823,7 +806,6 @@ fn a_receipt_paid_from_the_balance_takes_no_bank_booking_and_pays_its_invoice() 
         None,
         "PayPal Europe Muster Musik AB, Ihr Einkauf",
     );
-    // What the rules did before the receipt was read as paid from the balance.
     for (taker, rule) in [(receipt, RULE_PAYPAL), (april, crate::payments::RULE_LINK)] {
         conn.execute(
             "INSERT INTO links (document_id, booking_id, cents, rule, inputs, decided_at) VALUES (?1, ?2, -899, ?3, '{}', 'x')",
@@ -868,7 +850,6 @@ fn a_receipt_paid_from_the_balance_takes_no_bank_booking_and_pays_its_invoice() 
 
 #[test]
 fn an_invoice_paid_in_parts_is_linked_to_its_receipts_and_their_bookings() {
-    // #167 Required 2, invented: a ride and its tip, each a receipt and a booking of its own.
     let dir = tempfile::tempdir().unwrap();
     let ready = ready(dir.path());
     let conn = ready.connection();
@@ -899,7 +880,6 @@ fn an_invoice_paid_in_parts_is_linked_to_its_receipts_and_their_bookings() {
     };
     let ride = part(2, "2000", "2026-06-10");
     let tip = part(3, "350", "2026-06-11");
-    // A receipt of the same payee a week later is another ride.
     let later = part(4, "350", "2026-06-18");
     let for_ride = booking(conn, "2026-06-12", -2_000, None, "Muster Fahrten BV Fahrt");
     let for_tip = booking(
@@ -942,7 +922,6 @@ fn an_invoice_paid_in_parts_is_linked_to_its_receipts_and_their_bookings() {
     assert_eq!(links_of(conn, ride).len(), 1);
     assert_eq!(find(conn, testing::t0()).unwrap(), (0, 0), "never twice");
 
-    // One part taken back stays away, the other stays.
     let link: i64 = conn
         .query_row(
             "SELECT id FROM links WHERE document_id = ?1 AND booking_id = ?2",
@@ -960,7 +939,6 @@ fn an_invoice_paid_in_parts_is_linked_to_its_receipts_and_their_bookings() {
 
 #[test]
 fn an_invoice_paid_in_parts_without_receipts_takes_the_bookings_of_its_payee() {
-    // #167 Required 2, invented: two or three bookings of one payee within two days make the gross.
     let dir = tempfile::tempdir().unwrap();
     let ready = ready(dir.path());
     let conn = ready.connection();
@@ -975,7 +953,6 @@ fn an_invoice_paid_in_parts_without_receipts_takes_the_bookings_of_its_payee() {
     let first = booking(conn, "2026-06-11", -10_000, Some(hotel), "Anzahlung");
     let second = booking(conn, "2026-06-12", -5_000, Some(hotel), "Rest");
     let third = booking(conn, "2026-06-13", -3_000, Some(hotel), "Kurtaxe");
-    // The amount of a part, but of another party, and one of the payee a week later.
     booking(conn, "2026-06-12", -3_000, None, "Kaufhaus Irgendwo");
     booking(conn, "2026-06-20", -3_000, Some(hotel), "Getränke");
     assert_eq!(find(conn, testing::t0()).unwrap(), (3, 0));
@@ -988,7 +965,6 @@ fn an_invoice_paid_in_parts_without_receipts_takes_the_bookings_of_its_payee() {
         ]
     );
 
-    // Two choices of parts are no sure one: nothing is linked.
     let unsure = document(
         conn,
         2,
@@ -1006,7 +982,6 @@ fn an_invoice_paid_in_parts_without_receipts_takes_the_bookings_of_its_payee() {
 
 #[test]
 fn an_invoice_that_names_a_credit_card_is_asked_against_the_next_settlement() {
-    // #167 Required 3, invented: one booking of the month settles the card and holds several purchases.
     let dir = tempfile::tempdir().unwrap();
     let ready = ready(dir.path());
     let conn = ready.connection();
@@ -1025,7 +1000,6 @@ fn an_invoice_that_names_a_credit_card_is_asked_against_the_next_settlement() {
         )
     };
     let invoice = by_card(1, "4990", "2026-07-03");
-    // The settlement before the invoice, one too small for it, the next that holds it, and one too late.
     booking(
         conn,
         "2026-06-28",
@@ -1048,8 +1022,6 @@ fn an_invoice_that_names_a_credit_card_is_asked_against_the_next_settlement() {
         None,
         "MASTERCARD Abrechnung 08",
     );
-    // An invoice of the amount that names no card is not asked against a settlement, as long as it is not old and
-    // names no day of its order (#168).
     let plain = document(
         conn,
         2,
@@ -1065,7 +1037,6 @@ fn an_invoice_that_names_a_credit_card_is_asked_against_the_next_settlement() {
     assert_eq!(asked_as(conn, invoice).unwrap(), Some(Asked::Settlement));
     assert!(candidates_of(conn, plain).is_empty());
 
-    // The owner's "Ja" takes the invoice's own amount of the settlement, not the whole of it.
     answer(conn, invoice, Some(settlement), testing::t0()).unwrap();
     assert_eq!(
         parts_linked(conn, invoice),
@@ -1073,7 +1044,6 @@ fn an_invoice_that_names_a_credit_card_is_asked_against_the_next_settlement() {
     );
     // What is left of it, 200,10 €, no longer holds a purchase of 210,00 €, and the next one lies past 45 days.
     let large = by_card(3, "21000", "2026-07-05");
-    // A small purchase is asked against the first settlement after it that holds it.
     let small = by_card(4, "1000", "2026-07-06");
     find(conn, then).unwrap();
     assert!(candidates_of(conn, large).is_empty());
@@ -1082,7 +1052,6 @@ fn an_invoice_that_names_a_credit_card_is_asked_against_the_next_settlement() {
 
 #[test]
 fn a_booking_of_the_amount_before_the_date_is_asked_about_and_never_linked() {
-    // #167 Required 4, invented: paid by card at the counter, the invoice written a week later.
     let dir = tempfile::tempdir().unwrap();
     let ready = ready(dir.path());
     let conn = ready.connection();
@@ -1103,7 +1072,6 @@ fn a_booking_of_the_amount_before_the_date_is_asked_about_and_never_linked() {
     assert_eq!(asked_as(conn, invoice).unwrap(), Some(Asked::Early(8)));
     assert_eq!(difference(conn, invoice).unwrap(), None);
 
-    // #170: the one booking of the amount that is the party's own is a decision, also before the days of the rules.
     let named = document(
         conn,
         2,
@@ -1130,7 +1098,6 @@ fn a_booking_of_the_amount_before_the_date_is_asked_about_and_never_linked() {
 
 #[test]
 fn an_invoice_that_names_a_card_takes_no_paypal_booking_and_one_that_names_paypal_none_by_card() {
-    // #167 Required 5, invented: two invoices of one seller and amount, one paid by card, one over PayPal.
     let dir = tempfile::tempdir().unwrap();
     let ready = ready(dir.path());
     let conn = ready.connection();
@@ -1167,7 +1134,6 @@ fn an_invoice_that_names_a_card_takes_no_paypal_booking_and_one_that_names_paypa
         [(paypal, RULE_PARTY_AMOUNT.to_owned())]
     );
 
-    // The other way round: a booking by card is none for an invoice that names PayPal.
     let second_paypal = of(3, "2026-11-02", means::PAYPAL);
     let second_card = of(4, "2026-11-03", means::CARD);
     let card = booking(
@@ -1188,7 +1154,6 @@ fn an_invoice_that_names_a_card_takes_no_paypal_booking_and_one_that_names_paypa
 
 #[test]
 fn a_credit_note_is_linked_to_the_booking_that_brought_its_amount() {
-    // #167 Required 6, invented: a return, the money back into the account.
     let dir = tempfile::tempdir().unwrap();
     let ready = ready(dir.path());
     let conn = ready.connection();
@@ -1204,7 +1169,6 @@ fn a_credit_note_is_linked_to_the_booking_that_brought_its_amount() {
             (means::CREDIT_NOTE, "1"),
         ],
     );
-    // A purchase of the same amount at the same shop went out, the refund came in.
     booking(conn, "2026-10-08", -2_500, Some(shop), "Einkauf");
     let refund = booking(conn, "2026-10-09", 2_500, Some(shop), "Erstattung");
     assert_eq!(find(conn, testing::t0()).unwrap(), (1, 0));
@@ -1215,7 +1179,6 @@ fn a_credit_note_is_linked_to_the_booking_that_brought_its_amount() {
     );
 }
 
-/// The lines of one page of a document, as the stage `text` stored them.
 fn lines(conn: &Connection, document: i64, texts: &[&str]) {
     conn.execute(
         "INSERT INTO pages (document_id, number, width, height) VALUES (?1, 1, 595.0, 842.0)",
@@ -1234,7 +1197,6 @@ fn lines(conn: &Connection, document: i64, texts: &[&str]) {
 #[test]
 fn the_nearer_of_two_invoices_takes_the_booking_and_a_balance_receipt_pairs_with_its_sellers_invoice()
  {
-    // #168 Required 1, invented: a subscription, January paid from PayPal's balance, February from the bank.
     let dir = tempfile::tempdir().unwrap();
     let ready = ready(dir.path());
     let conn = ready.connection();
@@ -1267,7 +1229,6 @@ fn the_nearer_of_two_invoices_takes_the_booking_and_a_balance_receipt_pairs_with
         "the other one looks further"
     );
 
-    // January's receipt names the payment company of the seller: the first word of both names is the same.
     let company = party(conn, "Muster Finance Limited");
     let receipt = document(
         conn,
@@ -1296,7 +1257,6 @@ fn the_nearer_of_two_invoices_takes_the_booking_and_a_balance_receipt_pairs_with
         }
     );
 
-    // Another name altogether, but the number of the invoice stands in the text of the receipt.
     let cinema = party(conn, "Beispiel Kino GmbH");
     let service = party(conn, "Zahlwerk Limited");
     let ticket = document(
@@ -1332,7 +1292,6 @@ fn the_nearer_of_two_invoices_takes_the_booking_and_a_balance_receipt_pairs_with
             "Rechnungsnummer KINO-2026-0301",
         ],
     );
-    // The same from the bank, not from the balance: its booking decides, no pair by a first word or a text.
     let snack = document(
         conn,
         6,
@@ -1368,7 +1327,6 @@ fn the_nearer_of_two_invoices_takes_the_booking_and_a_balance_receipt_pairs_with
 
 #[test]
 fn a_receipt_and_an_invoice_of_one_order_pair_when_their_gross_differs_by_a_cent() {
-    // #168 Required 2, invented: the shop's invoice rounds otherwise than the payment.
     let dir = tempfile::tempdir().unwrap();
     let ready = ready(dir.path());
     let conn = ready.connection();
@@ -1414,8 +1372,6 @@ fn a_receipt_and_an_invoice_of_one_order_pair_when_their_gross_differs_by_a_cent
 
 #[test]
 fn a_receipt_whose_order_number_stands_in_the_text_of_an_invoice_is_asked_about() {
-    // #168 Required 3, invented: the receipt names the shop's online company, the invoice its store, and the
-    // reader of the invoice did not take the order number.
     let dir = tempfile::tempdir().unwrap();
     let ready = ready(dir.path());
     let conn = ready.connection();
@@ -1452,7 +1408,6 @@ fn a_receipt_whose_order_number_stands_in_the_text_of_an_invoice_is_asked_about(
             "12.03.2026 WEB-4711-2233 08.03.2026 Onlinezahlung",
         ],
     );
-    // An invoice of the gross whose text names another order, and one with the number but a week later.
     let other = document(
         conn,
         3,
@@ -1493,7 +1448,6 @@ fn a_receipt_whose_order_number_stands_in_the_text_of_an_invoice_is_asked_about(
 
 #[test]
 fn a_paypal_booking_that_names_its_payee_is_taken_only_by_a_document_of_that_name() {
-    // #168 Required 4, invented: the tip of a ride, and receipts of 1 € and more of a kiosk days before it.
     let dir = tempfile::tempdir().unwrap();
     let ready = ready(dir.path());
     let conn = ready.connection();
@@ -1529,10 +1483,8 @@ fn a_paypal_booking_that_names_its_payee_is_taken_only_by_a_document_of_that_nam
         )
         .unwrap();
     };
-    // The one PayPal booking of 1 € in the days of the kiosk's receipt names the ride service.
     let other = receipt_of(1, kiosk, "Beispiel Kiosk", "100", "2026-09-01");
     let tip = named_booking("2026-09-19", -100);
-    // What the rule did before the purpose was read so, what the owner chose, and a link to the payee itself.
     let released = receipt_of(2, kiosk, "Beispiel Kiosk", "250", "2026-09-02");
     let taken = named_booking("2026-09-20", -250);
     before(released, taken, -250, RULE_PAYPAL);
@@ -1555,7 +1507,6 @@ fn a_paypal_booking_that_names_its_payee_is_taken_only_by_a_document_of_that_nam
     );
     assert_eq!(links_of(conn, owners), [(chosen, RULE_OWNER.to_owned())]);
     assert_eq!(links_of(conn, ride), [(own, RULE_PAYPAL.to_owned())]);
-    // A receipt of the payee takes its booking, by the word of its name.
     let second_ride = receipt_of(5, rides, "Muster Fahrten BV", "620", "2026-10-04");
     let second = named_booking("2026-10-05", -620);
     find(conn, testing::t0()).unwrap();
@@ -1570,7 +1521,6 @@ fn a_paypal_booking_that_names_its_payee_is_taken_only_by_a_document_of_that_nam
 
 #[test]
 fn a_whole_of_a_ride_and_its_tip_takes_both_bookings_and_the_ride_is_named_as_its_part() {
-    // #168 Required 5, invented: the service sends one invoice of the ride and one of the ride with its tip.
     let dir = tempfile::tempdir().unwrap();
     let ready = ready(dir.path());
     let conn = ready.connection();
@@ -1628,7 +1578,6 @@ fn a_whole_of_a_ride_and_its_tip_takes_both_bookings_and_the_ride_is_named_as_it
         "and it stays so at the next pass"
     );
 
-    // Two free bookings of the rest are no sure choice.
     let unsure = of(3, "1800", "2026-10-02", "F-2002");
     let second_ride = of(4, "1500", "2026-10-02", "F-2001");
     let second_booking = booking(conn, "2026-10-02", -1_500, Some(rides), purpose);
@@ -1644,8 +1593,6 @@ fn a_whole_of_a_ride_and_its_tip_takes_both_bookings_and_the_ride_is_named_as_it
 
 #[test]
 fn an_invoice_without_a_means_of_payment_is_asked_against_the_settlements_from_its_order_on() {
-    // #168 Required 6, invented: ordered and charged in September, the invoice written in November and its means
-    // of payment printed only as "Onlinezahlung".
     let dir = tempfile::tempdir().unwrap();
     let ready = ready(dir.path());
     let conn = ready.connection();
@@ -1666,7 +1613,6 @@ fn an_invoice_without_a_means_of_payment_is_asked_against_the_settlements_from_i
             (crate::readers::invoice::ORDER_DATE, "2026-09-18"),
         ],
     );
-    // Older than 30 days and no day of an order: the settlements 45 days around its date, the nearest first.
     let old = document(
         conn,
         2,
@@ -1674,7 +1620,6 @@ fn an_invoice_without_a_means_of_payment_is_asked_against_the_settlements_from_i
         shop,
         &[("gross", "12000"), ("invoice_date", "2026-09-10")],
     );
-    // Neither old nor with the day of an order, and one that names how it was paid: not asked.
     let young = document(
         conn,
         3,
@@ -1709,7 +1654,6 @@ fn an_invoice_without_a_means_of_payment_is_asked_against_the_settlements_from_i
     assert!(candidates_of(conn, young).is_empty());
     assert!(candidates_of(conn, by_paypal).is_empty());
 
-    // The owner's "Ja" takes the invoice's own amount of the settlement.
     answer(conn, ordered, Some(first), testing::t0()).unwrap();
     assert_eq!(
         parts_linked(conn, ordered),
@@ -1719,8 +1663,6 @@ fn an_invoice_without_a_means_of_payment_is_asked_against_the_settlements_from_i
 
 #[test]
 fn a_booking_two_documents_point_at_is_asked_about_and_an_answer_stays() {
-    // #170 Required 2 and 5, invented: the seller's receipt and PayPal's receipt of one stay, and one booking a
-    // little below both. Each has one candidate that names it, but they share it: the owner says.
     let dir = tempfile::tempdir().unwrap();
     let ready = ready(dir.path());
     let conn = ready.connection();
@@ -1764,7 +1706,6 @@ fn a_booking_two_documents_point_at_is_asked_about_and_an_answer_stays() {
         assert_eq!(candidates_of(conn, document), [charged]);
     }
 
-    // The owner's answer is a link of the owner, and no rule gives the booking to the other document.
     answer(conn, sellers, Some(charged), testing::t0()).unwrap();
     find(conn, testing::t0()).unwrap();
     assert_eq!(links_of(conn, sellers), [(charged, RULE_OWNER.to_owned())]);
@@ -1777,8 +1718,6 @@ fn a_booking_two_documents_point_at_is_asked_about_and_an_answer_stays() {
 
 #[test]
 fn a_booking_of_another_payee_near_the_amount_is_no_question() {
-    // #170 Required 1, invented, in the shape of most questions measured: a receipt, and a booking of another
-    // shop that happens to lie a few cents from its amount.
     let dir = tempfile::tempdir().unwrap();
     let ready = ready(dir.path());
     let conn = ready.connection();
@@ -1800,7 +1739,6 @@ fn a_booking_of_another_payee_near_the_amount_is_no_question() {
         )
     };
     let receipt = by_paypal(1, "1890", "2026-03-12");
-    // By card, a debit of another shop, and a PayPal booking that names another payee.
     let card = booking(
         conn,
         "2026-04-02",
@@ -1822,7 +1760,6 @@ fn a_booking_of_another_payee_near_the_amount_is_no_question() {
         Some(market),
         "PayPal Europe S.a.r.l. 1234/PP.1111.PP/. Muster Markt, Ihr Einkauf bei Muster Markt",
     );
-    // What an older pass asked, before the booking was known as one by card.
     conn.execute(
         "INSERT INTO link_questions (document_id, candidates, asked_at) VALUES (?1, ?2, 'x')",
         params![receipt, json!([card]).to_string()],
@@ -1846,7 +1783,6 @@ fn a_booking_of_another_payee_near_the_amount_is_no_question() {
         None,
         "Muster Garten Center Lastschrift",
     );
-    // A real doubt stays: a booking of PayPal near the amount that names no payee at all.
     let doubted = by_paypal(3, "3000", "2026-10-01");
     let unnamed = booking(
         conn,
@@ -1871,7 +1807,6 @@ fn a_booking_of_another_payee_near_the_amount_is_no_question() {
 
 #[test]
 fn an_invoice_and_its_receipt_are_asked_once() {
-    // #170, invented: a pair is one payment, so it is one question. The answer links both.
     let dir = tempfile::tempdir().unwrap();
     let ready = ready(dir.path());
     let conn = ready.connection();
@@ -1884,7 +1819,6 @@ fn an_invoice_and_its_receipt_are_asked_once() {
     ];
     let invoice = document(conn, 1, Kind::Invoice, cloud, &values);
     let receipt = document(conn, 2, Kind::Receipt, cloud, &values);
-    // Two bookings of the amount in the days that name nobody: nothing tells them apart.
     let first = booking(conn, "2026-07-06", -1_309, None, "Kartenzahlung 0815");
     let second = booking(conn, "2026-07-09", -1_309, None, "Kartenzahlung 0816");
     assert_eq!(find(conn, testing::t0()).unwrap(), (0, 1));
@@ -1900,7 +1834,6 @@ fn an_invoice_and_its_receipt_are_asked_once() {
 
 #[test]
 fn an_authorisation_takes_a_sure_booking_or_the_charge_of_its_order_and_is_never_asked() {
-    // #170 Required 3, invented: a filling station authorises 15 € at the pump and charges what was filled.
     let dir = tempfile::tempdir().unwrap();
     let ready = ready(dir.path());
     let conn = ready.connection();
@@ -1929,19 +1862,14 @@ fn an_authorisation_takes_a_sure_booking_or_the_charge_of_its_order_and_is_never
             ),
         )
     };
-    // Two authorisations and two charges near their amount that name the payee: a receipt would be asked which
-    // of them paid it, an authorisation is not.
     let first = receipt_of(1, "1500", "2026-10-04", "aaaa1111bbbb", true);
     let second = receipt_of(2, "1500", "2026-10-07", "cccc2222dddd", true);
     charge("2026-10-09", -1_485, "1001");
     charge("2026-10-10", -1_470, "1002");
-    // What was authorised is what was charged: the rules of every receipt link it.
     let exact = receipt_of(3, "3260", "2026-11-12", "eeee3333ffff", true);
     let paid = charge("2026-11-14", -3_260, "1003");
-    // The charge names the order and takes less than was authorised.
     let by_order = receipt_of(4, "1500", "2027-01-10", "ordk7m2p9x4", true);
     let less = charge("2027-01-13", -812, "ORDK7M2P9X4");
-    // The final receipt of the order has its booking, the authorisation takes the same one.
     let with_receipt = receipt_of(5, "1500", "2027-02-20", "finq3w8e5r1", true);
     let final_receipt = receipt_of(6, "745", "2027-02-22", "finq3w8e5r1", false);
     let charged = charge("2027-02-23", -745, "1004");
@@ -1966,7 +1894,6 @@ fn an_authorisation_takes_a_sure_booking_or_the_charge_of_its_order_and_is_never
         [(charged, -745, RULE_AUTHORISED.to_owned())]
     );
 
-    // "Rückgängig" takes it back, and the rules do not make it again.
     let link: i64 = conn
         .query_row(
             "SELECT id FROM links WHERE document_id = ?1",

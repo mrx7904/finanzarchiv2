@@ -318,7 +318,7 @@ pub struct Paid {
     pub decided_at: String,
 }
 
-/// The invoices another person paid, by document.
+/// By document.
 pub fn payers(conn: &Connection) -> rusqlite::Result<HashMap<i64, Paid>> {
     conn.prepare(
         "SELECT pb.document_id, pb.party_id, p.name, pb.decided_at,
@@ -355,7 +355,6 @@ fn owners_day_of(moment: &str) -> Option<Date> {
         .or_else(|| date_of(moment))
 }
 
-/// What an invoice brings to the offer.
 #[derive(Debug, Clone)]
 struct Invoice {
     gross: i64,

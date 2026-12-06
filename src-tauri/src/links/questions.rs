@@ -94,7 +94,7 @@ fn cents_taken(conn: &Connection, document: i64, booking: i64) -> rusqlite::Resu
     })
 }
 
-/// The bookings asked about for a document. None when it is not asked.
+/// None when the document is not asked about.
 pub fn question(conn: &Connection, document: i64) -> rusqlite::Result<Option<Vec<Candidate>>> {
     let candidates: Option<String> = conn
         .query_row(
@@ -206,7 +206,6 @@ pub fn asked_as(conn: &Connection, document: i64) -> rusqlite::Result<Option<Ask
     })
 }
 
-/// The documents with an open link question.
 pub fn asked(conn: &Connection) -> rusqlite::Result<Vec<i64>> {
     conn.prepare("SELECT document_id FROM link_questions WHERE answered_at IS NULL ORDER BY asked_at, document_id")?
         .query_map([], |row| row.get(0))?

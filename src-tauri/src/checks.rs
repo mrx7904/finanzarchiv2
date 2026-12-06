@@ -23,7 +23,6 @@ pub use again::{
 pub use doubles::{name_part, whole_of};
 pub use sums::{DEDUCTIONS, deductions_of, invoice_sum, payslip_adds_up_by_code, payslip_sum};
 
-/// The rule that files a document whose checks all passed.
 pub const RULE_CHECKED: &str = "file.checks-passed:1";
 /// The rule that once filed a statement without checks. Its decisions are superseded, and an undone one does not
 /// count as an undone filing.
@@ -80,7 +79,6 @@ impl Outcome {
     }
 }
 
-/// Every check of a document, and the rule that files it when all passed.
 pub struct Verdict {
     pub rule: Option<&'static str>,
     pub outcomes: Vec<Outcome>,
@@ -186,7 +184,7 @@ fn reader_label(family: &str) -> &'static str {
     }
 }
 
-/// Runs the checks of a document without writing anything.
+/// Writes nothing.
 pub fn judge(conn: &Connection, document: i64) -> rusqlite::Result<Verdict> {
     let kind = crate::documents::kind_of(conn, document)?;
     let read = values(conn, document)?;
@@ -393,8 +391,8 @@ pub fn decide(conn: &Connection, document: i64, now: Timestamp) -> rusqlite::Res
         "UPDATE documents SET state = ?2 WHERE id = ?1",
         params![document, state],
     )?;
-    if let Some(rule) = verdict.rule {
-        store_decision(conn, document, rule, &verdict.chosen, now)?;
+    if verdict.filed() {
+        verdict.store_decision(conn, document, now)?;
         crate::naming::name_document(conn, document)?;
         let since = std::time::Instant::now();
         crate::parties::assign(conn, now)?;
@@ -406,23 +404,28 @@ pub fn decide(conn: &Connection, document: i64, now: Timestamp) -> rusqlite::Res
     Ok(verdict)
 }
 
-fn store_decision(
-    conn: &Connection,
-    document: i64,
-    rule: &str,
-    chosen: &BTreeMap<String, Seen>,
-    now: Timestamp,
-) -> rusqlite::Result<()> {
-    let inputs: serde_json::Map<String, serde_json::Value> = chosen
-        .iter()
-        .map(|(field, seen)| {
-            (
-                field.clone(),
-                json!({ "value": seen.value, "printed": seen.printed, "reader": seen.family }),
-            )
-        })
-        .collect();
-    conn.execute(
+impl Verdict {
+    /// The decision that filed the document, with the values it saw. Nothing where it was not filed.
+    fn store_decision(
+        &self,
+        conn: &Connection,
+        document: i64,
+        now: Timestamp,
+    ) -> rusqlite::Result<()> {
+        let Some(rule) = self.rule else {
+            return Ok(());
+        };
+        let inputs: serde_json::Map<String, serde_json::Value> = self
+            .chosen
+            .iter()
+            .map(|(field, seen)| {
+                (
+                    field.clone(),
+                    json!({ "value": seen.value, "printed": seen.printed, "reader": seen.family }),
+                )
+            })
+            .collect();
+        conn.execute(
         "INSERT INTO decisions (document_id, rule, inputs, change, undo, decided_at) VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
         params![
             document,
@@ -433,7 +436,8 @@ fn store_decision(
             now.to_string()
         ],
     )?;
-    Ok(())
+        Ok(())
+    }
 }
 
 /// Undoes the automatic filing of a document: it waits for the owner and is not filed by itself again. Returns

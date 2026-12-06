@@ -41,7 +41,6 @@ fn account(conn: &Connection) -> i64 {
     account
 }
 
-/// A filed document of an invented seller with its values as code read them.
 fn document(
     conn: &Connection,
     number: u8,
@@ -68,7 +67,6 @@ fn document(
 
 #[test]
 fn an_invoice_paid_from_an_account_without_statements_is_paid_and_counts_as_spending() {
-    // #167 Required 7, invented: a hotel paid by a card the archive has no statements of.
     let dir = tempfile::tempdir().unwrap();
     let ready = ready(dir.path());
     let conn = ready.connection();
@@ -137,7 +135,6 @@ fn an_invoice_paid_from_an_account_without_statements_is_paid_and_counts_as_spen
             .iter()
             .any(|part| part.id == Some(hotel) && part.sum.cents == 18_000)
     );
-    // A decision with what it saw, and one at a time.
     let (rule, inputs): (String, String) = conn
         .query_row(
             "SELECT rule, inputs FROM paid_outside WHERE document_id = ?1 AND undone_at IS NULL",
@@ -152,7 +149,6 @@ fn an_invoice_paid_from_an_account_without_statements_is_paid_and_counts_as_spen
         Err(MarkError::Refused(Refused::Invoice))
     ));
 
-    // The rules leave it alone, also when a booking of its amount and seller comes.
     conn.execute(
         "INSERT INTO bookings (account_id, position, day, amount_cents, kind, other_side, purpose, party_id) VALUES (?1, 0, '2026-03-10', -18000, 'Lastschrift', 'Muster Pension', 'Aufenthalt', ?2)",
         params![giro, hotel],
@@ -169,7 +165,6 @@ fn an_invoice_paid_from_an_account_without_statements_is_paid_and_counts_as_spen
     assert_eq!(links, 0);
     assert!(crate::links::asked(conn).unwrap().is_empty());
 
-    // "Rückgängig": open as before, and no spending but the booking's.
     assert!(undo(conn, bill, testing::t0()).unwrap());
     assert!(!undo(conn, bill, testing::t0()).unwrap());
     assert!(matches!(
@@ -228,7 +223,6 @@ fn only_an_unpaid_filed_invoice_with_a_gross_can_be_marked() {
         );
     }
     assert!(marked(conn).unwrap().is_empty());
-    // A credit note is never open or overdue: it says something only once its money came in.
     let today = date("2026-06-01");
     assert_eq!(
         payments(conn, today).unwrap()[&credit],
