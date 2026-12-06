@@ -251,6 +251,60 @@ A pair that is named where it is made (`let (id, name) = row`) is no finding of 
 - 1 066 lines, a test file over 1 000. T1 at 49, 76, 238, 273, 313, 435, 443, 535, 578, 825, 923, 991, 1048, tests of `parties::payee_of` and `payees` stand here (158, 701, 743), helpers copied, `category_of_party` answers three positions. → kept: K-test. The file falls by the comments that go.
 - Comments: "Invented .. (#105)" 275, "(#111)" 391, 703, "(#116)" 827, 873, the assertion messages "(#101)" 189, "(#147)" 1019, 1037 and "#147" alone 1057, the steps at 83, 121, 221, 353, 523. → fixed
 
+### Counted after
+
+With `node scripts/count-code.mjs` on the section, on 2026-12-06: 43 files, 15 423 lines (6 751 in tests), 947 comment lines (792 of them doc comments), 512 functions, 189 of them in tests. Before: 28 files, 14 516 lines, 909 comment lines, 428 functions.
+
+Over a threshold are 18 functions and two files, each listed above as kept:
+
+- By arguments, in code: `categorize::rule_of` (5), `depot::set_value` (5), `depot::always` (5), `hand::create_account` (6), `parties::choose_category` (5). K-reach and K-test.
+- By arguments, in tests: `statement` of `account_months` (8), `accounts` (7) and `balances` (8), `document` of `days` (6), `paid` of `depot` (6), `booking` of `moves` (7). K-test.
+- By lines, in tests: two tests of `depot` (109, 112), two of `statements` (104, 105), one each of `hand` (111), `moves` (101) and `parties` (105). K-test.
+- By lines of a file: `categorize/tests.rs` (1 056), `moves/tests.rs` (1 071). K-test.
+
+No function of the code is over 60 lines or deeper than 3, and no file of the code is over 600 lines.
+
+**The comment lines by place**, lines that begin with `//`, `/*` or `*`, as the head of this issue counted them. The count command counts a few fewer (909 and 947), since it takes only a line that holds nothing but a comment. They rose from 917 to 954: those of the tests fell by 83, from 164 to 81, while those of the code rose by 120, from 753 to 873. That rise is to be looked at, as the owner asked of #174, and this is where it comes from. In the code the numbers of issues, the dates, the history and the legends of tuples went. But the lines of the code grew by 969, from 7 891 to 8 860: eleven functions over 60 lines and five files over 600 became 84 functions more in fifteen files more. Each new file but two has a head of one or two lines, since its name does not say what it holds. A step that a comment had marked inside a long function carries that sentence as the doc comment of its function, where it is a why. The bare numbers and texts that got a name carry a line where the name cannot say what the number holds back. And E1 asked for a line at every error that is dropped on purpose. These were not counted one by one. So the comment lines of the code went from 9.5 to 9.9 of every hundred lines. `days` and `parties` carry most of it, the two modules whose long functions were cut into the most steps.
+
+| Module | Code before | Code after | Tests before | Tests after | Lines of code before | Lines of code after |
+|---|---|---|---|---|---|---|
+| `statements` | 109 | 128 | 27 | 19 | 1 260 | 1 407 |
+| `accounts` | 57 | 56 | 9 | 4 | 514 | 513 |
+| `account_months` | 41 | 49 | 18 | 12 | 335 | 402 |
+| `balances` | 22 | 24 | 4 | 2 | 191 | 204 |
+| `moves` | 123 | 137 | 30 | 11 | 872 | 988 |
+| `hand` | 37 | 36 | 4 | 0 | 388 | 429 |
+| `depot` | 33 | 33 | 20 | 4 | 303 | 353 |
+| `money` | 13 | 13 | 0 | 0 | 369 | 369 |
+| `days` | 72 | 107 | 22 | 15 | 643 | 849 |
+| `parties` | 154 | 188 | 20 | 14 | 1 795 | 1 999 |
+| `categorize` | 92 | 102 | 10 | 0 | 1 221 | 1 347 |
+
+**The sample.** `node scripts/count-code.mjs <the section> --sample 30 --seed 177` draws 30 of the 589 comments that stayed. Each was read: 12 say a why or a rule from outside, 10 a contract (what `None` means, an order, what a field holds), 4 are the head of a file, 4 the reckoning behind an expected value of a test. None repeats its name, none carries a number of an issue, a date or history. Before the draw every one-line doc comment of the code was read with its item, 249 of them, and nine that repeated a name went.
+
+**The tests.** 131 `#[test]` before and 131 after, by module 16, 8, 8, 6, 16, 6, 5, 11, 11, 21 and 23, the same names in the same order. The test files changed in their comments, in nine assertion messages that lost the number of an issue or got words in its place, in two `#[allow]` that became `#[expect(.., reason = ..)]`, and in one name, `BANK_DAYS_APART`, now `MAX_BANK_DAYS_APART`. What the tests reached through `use super::*` and now stands in a file of its own, the parent hands on to them under `#[cfg(test)]`.
+
+**The strings.** Every text between quotation marks of the eleven modules was compared before and after by a script, white space folded. No German text changed. They are the same but for the texts that now stand once (`moves::Pair::store`, `Mirrored::store_on`, `forget_the_answer`, `is_done`, `mark_done`, `fixed::pattern`), the patterns of layout A, put together from the same parts, and these queries, which give what they gave: the table check of `parties/categories.rs` asks once per table, the three queries of `statements/rebook.rs` also read the kind, `statements::forget` drops the bookings by their statement where it dropped them by their document (one statement per document, `statements.document_id` is unique), `hand_back_to_twins` asks the twin of each booking by itself, and `account_months::months` reads the name of an account in one query and its opening in another. No command and none of its types changed, so `src/bindings.ts` is as it was. `npm run bindings` was not run, it runs a test, and the check holds the file against the code.
+
+**The second readers** (two subagents on Fable 5.2 with a fresh context, each with half of the modules, the old files, the new files and requirement 4, decided on the owner's behalf in place of one reader of a diff of 13 000 lines whose code had moved between files). They compared every old function with its new place and counted the tests and their assertions. Neither found a change in what the app does. Each named one place that differs on a damaged archive alone, and both were put back as they were: `account_months` reads the day and the source of an opening by themselves again, so an opening without an amount still begins an account kept without statements, and `refold` reads the owner's categories of a group of one party again, so a category that cannot be read still stops it.
+
+**The names in the decisions.** `knowledge/decision-payments.md`, `decision-views.md` and `decision-parties.md` name functions that moved or were renamed. They name them where they stand now.
+
+**The one run of the check** (`node scripts/check.mjs`, 2026-12-06, as root in a container): CHECK_RESULT
+
+### Decisions that stood in comments
+
+Searched as `knowledge/decision-clean-code.md` says ("A decision that lives only in a comment"): `owner`, `decided`, `chose`, `lesson of`, `rule \d`, a date and the number of an issue, every hit read. Two decisions stood in a comment alone and were moved before the comment went:
+
+- "Konto umbenennen …" changes the name only, and a statement read later does not write over it ("#48, decided by Fable 5.2 for the owner", `accounts.rs` 322). → `knowledge/decision-statements.md`, beside "Konto entfernen …"
+- The bank wraps a purpose and may split a word, "Ihr Einka uf bei" ("seen by the owner on 2026-12-02", `parties.rs` 578). → `knowledge/decision-parties.md`, "A purpose the bank wrapped"
+
+The others stand in a decision already: the owner's word on the newer statement of 2026-12-01 and the two of 2026-12-02 on the halves alone in `knowledge/decision-statements.md`, the owner's word on the list of categories of 2026-11-26 in `knowledge/decision-parties.md`, the lessons of #98 to #172 in the decisions of their topics. The comments lose their numbers and keep their why.
+
+### Faults named, not fixed
+
+Cut as #189 (`issues/189-faults-found-reading-accounts-and-parties.md`): a pass of the categories that cannot keep its answer, a reply of the model that is no answer, the direction of a party counted three ways, "Rückgängig" of a join that gives back a part, a failed query read as "not the owner's name", refusals of `hand` that say "Nicht gefunden.", "Für alle von …" without a party, and a name of a category taken twice.
+
 ## Done when
 
 - [ ] "Found" lists the findings per file with the rule each breaks, and every one is marked fixed or kept with its reason.

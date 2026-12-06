@@ -241,7 +241,6 @@ fn documents_of_these_days(
         .collect())
 }
 
-/// One line of what the archive did with a document, from its state and the day a booking paid it.
 fn what_was_done(state: &str, paid: Option<&str>) -> String {
     match (state, paid) {
         ("filed", Some(day)) => format!(

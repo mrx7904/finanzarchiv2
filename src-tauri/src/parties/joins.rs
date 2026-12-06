@@ -316,7 +316,8 @@ fn merge_into_the_weightiest(
     let mut parties: Vec<i64> = members.iter().map(|alias| alias.party).collect();
     parties.sort_unstable();
     parties.dedup();
-    if parties.len() < 2 || owners_categories(conn, &parties)?.len() > 1 {
+    let chosen_by_the_owner = owners_categories(conn, &parties)?;
+    if parties.len() < 2 || chosen_by_the_owner.len() > 1 {
         return Ok(0);
     }
     let mut weighted = parties

@@ -1,5 +1,3 @@
-//! The words of the rules: the names and the words of a trade that always mean one category.
-
 /// Well-known names and general words of a trade and the category they always mean: a
 /// rule before the model, so a small model cannot give a supermarket another category. Each is
 /// compared at the start of a word of the party's name, lower case, and the longest one found wins

@@ -7,7 +7,7 @@
 use std::collections::BTreeMap;
 
 use jiff::civil::{Date, date};
-use rusqlite::{Connection, params};
+use rusqlite::{Connection, OptionalExtension, params};
 
 use crate::accounts::kinds::{self, Expects};
 
@@ -238,11 +238,24 @@ impl Covering {
         let statements = statements(conn, account)?;
         let spans = covered(&statements);
         let (_, expects) = kinds::of(conn, account)?;
-        let typed = crate::accounts::opening(conn, account)?.filter(|opening| opening.by_owner);
-        let kept_without_statements = statements.is_empty() && typed.is_some();
-        let began = spans.first().map(|span| span.month).or(typed
-            .filter(|_| kept_without_statements)
-            .map(|opening| month_of(opening.day)));
+        let (opening_day, opening_source): (Option<String>, Option<String>) = conn
+            .query_row(
+                "SELECT opening_day, opening_source FROM accounts WHERE id = ?1",
+                [account],
+                |row| Ok((row.get(0)?, row.get(1)?)),
+            )
+            .optional()?
+            .unwrap_or_default();
+        let kept_without_statements = statements.is_empty()
+            && opening_source.as_deref() == Some(crate::accounts::OPENING_BY_OWNER);
+        // An opening whose stored day is none begins nothing.
+        let opening_month = opening_day
+            .and_then(|day| day.parse::<Date>().ok())
+            .map(month_of);
+        let began = spans
+            .first()
+            .map(|span| span.month)
+            .or(opening_month.filter(|_| kept_without_statements));
         Ok(Self {
             rhythm: rhythm_of(&statements, &spans, expects),
             statements,

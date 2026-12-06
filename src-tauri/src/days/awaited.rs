@@ -1,5 +1,3 @@
-//! The payslips that are due and not here yet.
-
 use std::collections::BTreeMap;
 
 use jiff::civil::Date;
