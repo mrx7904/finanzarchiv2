@@ -10,7 +10,6 @@ fn ready(dir: &std::path::Path) -> archive::Archive {
     }
 }
 
-/// A document row of the given kind, without a file: the checks read only the database.
 fn document(conn: &Connection, number: u8, kind: Kind) -> i64 {
     conn.execute(
         "INSERT INTO documents (sha256, file_type, kind, original_name, size_bytes, source, imported_at, text_state)
@@ -26,7 +25,7 @@ fn document(conn: &Connection, number: u8, kind: Kind) -> i64 {
     conn.last_insert_rowid()
 }
 
-/// A value as a reader stored it. `line` false gives a value read from the page image.
+/// `line` false gives a value read from the page image.
 fn value(
     conn: &Connection,
     document: i64,
@@ -43,7 +42,6 @@ fn value(
     .unwrap();
 }
 
-/// An invoice that passes every check: code and the model agree, the sum holds.
 fn good_invoice(conn: &Connection, number: u8, invoice_number: &str) -> i64 {
     let id = document(conn, number, Kind::Invoice);
     for reader in ["code:3", "model:beispiel"] {
@@ -413,7 +411,6 @@ fn a_receipt_waiting_only_for_a_tax_is_filed_at_start_and_a_held_one_is_left() {
         );
         let day = format!("2026-11-{:02}", number);
         value(conn, id, "code:3", "invoice_date", &day, &day, true);
-        // As the rule before #31 judged it.
         conn.execute(
             "INSERT INTO field_checks (document_id, field, check_id, passed, detail, checked_at) VALUES (?1, 'gross', ?2, 0, 'Netto oder Steuer fehlt, die Summe lässt sich nicht prüfen.', 'x')",
             params![id, SUM],
@@ -536,7 +533,6 @@ fn a_deduction_only_the_model_gives_beside_the_codes_sum_is_not_counted_and_take
 #[test]
 fn a_tax_with_its_rate_and_no_tax_beside_a_table_of_rates_add_up() {
     use crate::money::Cents;
-    // #113: the net was not read, the tax with its rate makes the gross.
     assert!(
         invoice_sum(
             None,
@@ -555,7 +551,6 @@ fn a_tax_with_its_rate_and_no_tax_beside_a_table_of_rates_add_up() {
         )
         .passed
     );
-    // No tax computed, a rate of a table of rates beside it.
     assert!(
         invoice_sum(
             Some(Cents::new(20_880)),
@@ -567,7 +562,6 @@ fn a_tax_with_its_rate_and_no_tax_beside_a_table_of_rates_add_up() {
     );
 }
 
-/// The lines of one page of a document, as the stage `text` stored them.
 fn lines(conn: &Connection, document: i64, texts: &[&str]) {
     conn.execute(
         "INSERT INTO pages (document_id, number, width, height) VALUES (?1, 1, 595.0, 842.0)",
@@ -585,8 +579,6 @@ fn lines(conn: &Connection, document: i64, texts: &[&str]) {
 
 #[test]
 fn a_tax_and_a_net_of_zero_the_model_made_up_are_no_part_of_the_sum() {
-    // Invented, in the shape of a PayPal mail of 2026-12-02 (#152): paid part from the bank, part
-    // from the balance, the model took the first part for the tax and "Zwischensumme 0,00" for the net.
     let dir = tempfile::tempdir().unwrap();
     let archive = ready(dir.path());
     let conn = archive.connection();
@@ -610,7 +602,6 @@ fn a_tax_and_a_net_of_zero_the_model_made_up_are_no_part_of_the_sum() {
     let verdict = judge(conn, id).unwrap();
     assert!(!failed(&verdict).contains(&SUM), "{:?}", verdict.outcomes);
 
-    // A document that names a tax keeps the model's tax in its sum.
     let taxed = document(conn, 2, Kind::Receipt);
     lines(
         conn,
@@ -626,7 +617,6 @@ fn a_tax_and_a_net_of_zero_the_model_made_up_are_no_part_of_the_sum() {
 
 #[test]
 fn the_rate_of_another_reader_never_judges_a_tax_beside_its_net() {
-    // A till's table of rates (#152): code read the total row, the model the rate of one row.
     let dir = tempfile::tempdir().unwrap();
     let archive = ready(dir.path());
     let conn = archive.connection();
@@ -648,14 +638,12 @@ fn the_rate_of_another_reader_never_judges_a_tax_beside_its_net() {
     let verdict = judge(conn, id).unwrap();
     assert!(!failed(&verdict).contains(&SUM), "{:?}", verdict.outcomes);
 
-    // The code's own rate still judges its tax.
     value(conn, id, "code:11", "vat_rate", "19 %", "19", true);
     assert!(failed(&judge(conn, id).unwrap()).contains(&SUM));
 }
 
 #[test]
 fn a_model_that_took_the_codes_tax_for_the_gross_is_overruled_by_the_codes_own_tax() {
-    // Invented, in the shape of seven subscription mails of #153.
     let dir = tempfile::tempdir().unwrap();
     let archive = ready(dir.path());
     let conn = archive.connection();
@@ -724,7 +712,6 @@ fn a_gross_only_code_read_counts_twice_when_a_line_of_the_gross_prints_it_again(
 #[test]
 fn a_tax_included_without_its_rate_adds_up_at_a_german_rate() {
     use crate::money::Cents;
-    // Invented, in the shape of #155: "(enthält MwSt. in Höhe von 0,96 €)".
     let included = invoice_sum(None, Some(Cents::new(96)), Cents::new(599), None);
     assert!(included.passed, "{}", included.detail);
     assert!(included.detail.contains("19 %"));
@@ -737,7 +724,6 @@ fn a_tax_included_without_its_rate_adds_up_at_a_german_rate() {
 
 #[test]
 fn a_net_equal_to_the_tax_is_none() {
-    // Invented, in the shape of #155: the model's net is the code's tax.
     let dir = tempfile::tempdir().unwrap();
     let archive = ready(dir.path());
     let conn = archive.connection();
@@ -758,7 +744,6 @@ fn a_net_equal_to_the_tax_is_none() {
 
 #[test]
 fn net_tax_and_rate_the_code_read_on_their_lines_prove_its_gross() {
-    // Invented, in the shape of #155: no model read a gross, the code read all three and the rate.
     let dir = tempfile::tempdir().unwrap();
     let archive = ready(dir.path());
     let conn = archive.connection();
@@ -779,7 +764,6 @@ fn net_tax_and_rate_the_code_read_on_their_lines_prove_its_gross() {
     );
 }
 
-/// What makes a document no double and gives it its date: a sender and a number, as code read them.
 fn named(conn: &Connection, document: i64, number: &str) {
     value(
         conn,
@@ -803,7 +787,6 @@ fn named(conn: &Connection, document: i64, number: &str) {
 
 #[test]
 fn a_gross_only_the_model_or_the_image_read_is_sure_at_a_total_word_of_the_text() {
-    // #170 Required 4, invented: no code read the gross, but the text prints it in a line of the gross.
     let dir = tempfile::tempdir().unwrap();
     let archive = ready(dir.path());
     let conn = archive.connection();
@@ -827,7 +810,6 @@ fn a_gross_only_the_model_or_the_image_read_is_sure_at_a_total_word_of_the_text(
             && outcome.detail
                 == "Den Bruttobetrag hat nur das Modell gelesen, ein zweiter Leser fehlt. Er steht im Text in einer Zeile des Bruttobetrags."
     }));
-    // The line of an item, the line of the net and a text without the amount prove nothing.
     for (number, texts) in [
         (2, ["Beispiel Versand", "1 Artikel 12,50 €"]),
         (3, ["Beispiel Versand", "Summe netto 12,50 €"]),
@@ -836,7 +818,6 @@ fn a_gross_only_the_model_or_the_image_read_is_sure_at_a_total_word_of_the_text(
         let id = by_model(number, &texts);
         assert_eq!(failed(&judge(conn, id).unwrap()), [AGREE], "{texts:?}");
     }
-    // Two readings that differ still hold the document, whatever the text prints.
     let differing = by_model(5, &["Beispiel Versand", "Zahlbetrag 12,50 €"]);
     value(
         conn,
@@ -849,7 +830,6 @@ fn a_gross_only_the_model_or_the_image_read_is_sure_at_a_total_word_of_the_text(
     );
     assert!(failed(&judge(conn, differing).unwrap()).contains(&AGREE));
 
-    // Only the page image read it, and the text layer set its letters and figures apart.
     let by_image = |number: u8, texts: &[&str]| {
         let id = document(conn, number, Kind::Invoice);
         lines(conn, id, texts);
@@ -879,7 +859,6 @@ fn a_gross_only_the_model_or_the_image_read_is_sure_at_a_total_word_of_the_text(
         "{:?}",
         verdict.outcomes
     );
-    // The figures inside a larger number, and the line of the net, are not it.
     for (number, text) in [
         (7, "S u m m e  i n kl .  USt  1 278 50  €"),
         (8, "S u m m e  oh n e  USt  278 50  €"),
@@ -896,7 +875,6 @@ fn a_gross_only_the_model_or_the_image_read_is_sure_at_a_total_word_of_the_text(
 
 #[test]
 fn a_sure_gross_is_not_held_for_a_net_or_a_tax_that_is_missing() {
-    // #170 Required 4, invented: a voucher whose table prints a net and a tax of zero.
     let dir = tempfile::tempdir().unwrap();
     let archive = ready(dir.path());
     let conn = archive.connection();
@@ -923,12 +901,10 @@ fn a_sure_gross_is_not_held_for_a_net_or_a_tax_that_is_missing() {
         outcome.check == SUM
             && outcome.detail == "Netto oder Steuer fehlt, es zählt der sichere Bruttobetrag."
     }));
-    // A net without its tax.
     let net_only = sure(2, ("119,00", "11900"));
     value(conn, net_only, "code:17", "net", "100,00", "10000", true);
     assert!(judge(conn, net_only).unwrap().filed());
 
-    // A tax that is there and does not fit still holds the document, and so does a sum that does not add up.
     let wrong_tax = sure(3, ("50,00", "5000"));
     value(conn, wrong_tax, "code:17", "vat", "40,00", "4000", true);
     assert_eq!(failed(&judge(conn, wrong_tax).unwrap()), [SUM]);
@@ -936,7 +912,6 @@ fn a_sure_gross_is_not_held_for_a_net_or_a_tax_that_is_missing() {
     value(conn, wrong_sum, "code:17", "net", "100,00", "10000", true);
     value(conn, wrong_sum, "code:17", "vat", "20,00", "2000", true);
     assert_eq!(failed(&judge(conn, wrong_sum).unwrap()), [SUM]);
-    // A gross that is not sure is helped by nothing: the net alone leaves the sum open.
     let unsure = document(conn, 5, Kind::Invoice);
     value(
         conn,
@@ -958,7 +933,6 @@ fn a_sure_gross_is_not_held_for_a_net_or_a_tax_that_is_missing() {
 
 #[test]
 fn a_mail_that_prints_no_amount_is_filed_without_a_gross() {
-    // #170 Required 4, invented: a mail that tells of an invoice in a portal, taken for an invoice by the model.
     let dir = tempfile::tempdir().unwrap();
     let archive = ready(dir.path());
     let conn = archive.connection();
@@ -1002,7 +976,6 @@ fn a_mail_that_prints_no_amount_is_filed_without_a_gross() {
             .any(|outcome| outcome.check == DUPLICATE
                 && outcome.detail == "Ohne Betrag zählt kein Geld doppelt.")
     );
-    // A mail that names money no reader could read still waits: an amount, a sign, a currency.
     for (number, last) in [
         (2, "Zu zahlen sind 49,90"),
         (3, "Bitte überweisen Sie 50 €"),
@@ -1014,7 +987,6 @@ fn a_mail_that_prints_no_amount_is_filed_without_a_gross() {
             "{last}: {failing:?}"
         );
     }
-    // So does a PDF: its amount may stand in a picture.
     let failing = failed(&judge(conn, mail(5, "Freundliche Grüße", "pdf")).unwrap());
     assert!(failing.contains(&PRESENT), "{failing:?}");
 }

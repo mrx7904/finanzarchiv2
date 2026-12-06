@@ -33,7 +33,6 @@ fn day(text: &str) -> Date {
 
 #[test]
 fn an_invoice_without_a_gross_is_neither_open_nor_overdue() {
-    // #170: a mail that only tells of an invoice is filed without an amount, and nothing is to pay for it.
     let dir = tempfile::tempdir().unwrap();
     let Opened::Ready(ready) =
         archive::open(&dir.path().join(archive::FILE_NAME), testing::t0()).unwrap()
@@ -63,7 +62,7 @@ fn an_invoice_is_paid_by_a_link_or_a_receipt_open_overdue_or_no_longer_expected(
         panic!("not ready")
     };
     let conn = ready.connection();
-    // The account's first statement begins on 2026-01-01; before that day no booking is known.
+    // The account's first statement begins on 2026-01-01. Before that day no booking is known.
     let account = crate::statements::account_of(
         conn,
         "DE89370400440532013000",
@@ -134,7 +133,6 @@ fn an_invoice_is_paid_by_a_link_or_a_receipt_open_overdue_or_no_longer_expected(
             due: day("2026-12-04")
         }
     );
-    // Without a due date it is due 30 days after its date.
     assert_eq!(
         found[&overdue],
         Payment::Overdue {
@@ -146,7 +144,6 @@ fn an_invoice_is_paid_by_a_link_or_a_receipt_open_overdue_or_no_longer_expected(
     assert_eq!(found[&overdue].word(), Some("überfällig"));
     assert_eq!(found[&too_old].word(), None);
     assert_eq!(super::overdue(conn, today).unwrap(), 1);
-    // The chat's lookup names the open and the overdue one, with the amount as code wrote it.
     let looked = crate::chat::lookup(
         conn,
         &crate::chat::Step {
@@ -169,7 +166,6 @@ fn an_invoice_is_paid_by_a_link_or_a_receipt_open_overdue_or_no_longer_expected(
             crate::chat::Source::Document(open)
         ]
     );
-    // A link undone makes the invoice open again.
     conn.execute("UPDATE links SET undone_at = 'x'", [])
         .unwrap();
     assert_eq!(

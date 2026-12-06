@@ -307,7 +307,7 @@ Order of work: #85 after #76 on the Mac, so the payslips are read at all, and be
 | [#173](173-clean-code-rules.md) | The rules of clean code and of a needed comment, written down and countable | FA-99, FA-100 | none | done |
 | [#174](174-clean-core-reading.md) | The core that reads a document is clean | FA-99, FA-100 | #173 | done |
 | [#175](175-clean-core-intake.md) | The core that takes documents in is clean | FA-99, FA-100 | #173 | done |
-| [#176](176-clean-core-checks-and-links.md) | The core of checks, review and links is clean | FA-99, FA-100 | #173 | open |
+| [#176](176-clean-core-checks-and-links.md) | The core of checks, review and links is clean | FA-99, FA-100 | #173 | done |
 | [#177](177-clean-core-accounts-and-parties.md) | The core of statements, accounts and parties is clean | FA-99, FA-100 | #173 | open |
 | [#178](178-clean-core-understanding.md) | The core of the evaluations, taxes and the chat is clean | FA-99, FA-100 | #173 | open |
 | [#179](179-clean-core-commands.md) | The commands are clean | FA-99, FA-100 | #173, #174, #175, #176, #177, #178 | open |
@@ -319,6 +319,7 @@ Order of work: #85 after #76 on the Mac, so the payslips are read at all, and be
 | [#185](185-clean-code-kept.md) | Clean code is counted whole and kept by the check | FA-99, FA-100 | #173, #174, #175, #176, #177, #178, #179, #180, #181, #182, #183, #184 | open |
 | [#186](186-failed-query-is-no-default.md) | A query that fails is told, never read as the default | FA-15, FA-19 | #174 | open |
 | [#187](187-faults-found-reading-the-intake.md) | The faults found while the intake was read are settled | FA-04, FA-09, FA-32, FA-35 | #175 | open |
+| [#188](188-faults-found-reading-checks-and-links.md) | The faults found while the checks and the links were read are settled | FA-21, FA-22, FA-29, FA-36, FA-97 | #176 | open |
 
 **This block is done when every section was read against `knowledge/decision-clean-code.md`, every finding is fixed or kept with its reason, a sample of 50 comments that stayed holds none that is not needed, the check refuses a function over a threshold, and the measure command gives the same counts as before.**
 
@@ -326,8 +327,8 @@ Order of work: #85 after #76 on the Mac, so the payslips are read at all, and be
 
 **Taken up again on 2026-12-06** at the owner's word ("Machst du weiter mit der Clean Code Issue Reihe?"). The pause of 2026-12-05 at 16:20 ("Bitte pausiere in 15min alles und speichere den Stand in Git") left #174 unfinished on the branch `claude/confident-euclid-7c356a`. That branch was merged into the branch of the session that went on, the two points of the second reader were settled in the code, and #174 is done. What the owner asked to be looked at before its merge, the comment lines that went from 753 to 799, is answered under "Counted after" of `issues/174-clean-core-reading.md`. #186 holds the three faults #174 found and did not fix, it is no section of the block and can be worked at any time after #174.
 
-- **Done:** #173, #174 and #175. #175 is done since 2026-12-06: its findings and how each was settled stand under "Found" of `issues/175-clean-core-intake.md`, and #187 holds the faults it found and did not fix. Like #186 it is no section of the block.
-- **Next:** #176. **Not begun:** #176 to #185.
+- **Done:** #173, #174, #175 and #176. #175 is done since 2026-12-06: its findings and how each was settled stand under "Found" of `issues/175-clean-core-intake.md`, and #187 holds the faults it found and did not fix. Like #186 it is no section of the block. #176 is done since 2026-12-06 as well: its findings stand under "Found" of `issues/176-clean-core-checks-and-links.md`, and #188 holds the faults it found and did not fix, no section of the block either.
+- **Next:** #177. **Not begun:** #177 to #185.
 
 Order of work: #173 first, since a section can only be read against rules that are written down. Then the sections one at a time, never two beside each other, since a rename in one reaches into the others: the core #174 to #178 in any order, then #179, whose commands call all of them, then #180, then #181 to #183, then #184, and #185 last. A section begins only when no other branch is open on the files it covers. Each issue is worked in a fresh session of its own and says under "How it is worked" on which model and what its subagents do: #173 to #179 on Fable 5.2, #180 to #185 on Opus 5.5, the reading by subagents on Sonnet. The issues run as a chain, decided by the owner on 2026-12-05 ("Kette in Issues"): they are worked in the order of their numbers, each once the one before is merged. #173 started #174 by itself. Since the owner's word of the same day ("starte bitte du die neuen Sessions, statt jedes mal die Subsession") one steering session starts each next issue, and a session of an issue starts none, as its section "When it is done" says. Where the chain stands, the row of the issue it stands at says why. Every session of the chain runs the tests at most once, at its end (the owner on 2026-12-05).
 

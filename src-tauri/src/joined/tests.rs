@@ -77,7 +77,6 @@ fn an_invoice_shows_its_receipt_its_order_its_booking_and_what_the_booking_stand
     )
     .unwrap();
     let link = conn.last_insert_rowid();
-    // Another booking in the same statement does not belong to this invoice.
     let other = booking(conn, giro, -1250, "Beispiel Markt");
     conn.execute(
         "UPDATE bookings SET statement_id = ?2 WHERE id = ?1",
@@ -139,7 +138,6 @@ fn an_invoice_shows_its_receipt_its_order_its_booking_and_what_the_booking_stand
         .find(|join| join.to == Thing::Document(receipt))
         .unwrap();
     assert_eq!(pair.undo, None, "a pairing has no Rückgängig");
-    // Every join leads between two cards of the picture, and none twice.
     for join in &joined.joins {
         assert!(found.contains(&join.from.key()) && found.contains(&join.to.key()));
     }
@@ -149,7 +147,6 @@ fn an_invoice_shows_its_receipt_its_order_its_booking_and_what_the_booking_stand
         .map(|join| (join.from, join.to))
         .collect();
     assert_eq!(lines.len(), joined.joins.len());
-    // Asked from the booking, the same invoice and its receipt are found.
     let from_booking = keys(&of(conn, Thing::Booking(paid)).unwrap());
     assert!(from_booking.contains(&Thing::Document(invoice).key()));
     assert!(from_booking.contains(&Thing::Document(receipt).key()));
@@ -195,7 +192,6 @@ fn a_move_joins_its_two_halves_and_a_thing_alone_stands_alone() {
 
 #[test]
 fn the_rules_that_decide_a_question_by_themselves_say_why() {
-    // #170: every automatic decision has its own sentence, never the one of an unknown rule.
     for rule in [
         crate::links::RULE_NEAR,
         crate::links::RULE_EARLY,

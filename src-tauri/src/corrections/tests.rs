@@ -33,7 +33,6 @@ fn value(conn: &Connection, document: i64, reader: &str, field: &str, printed: &
     .unwrap();
 }
 
-/// An invented invoice where code and the model read a different gross, so it waits.
 fn disputed(conn: &Connection, number: u8) -> i64 {
     let id = document(conn, number, Kind::Invoice);
     value(conn, id, "code:3", "gross", "49,99", "4999");
@@ -112,7 +111,6 @@ fn a_corrected_value_is_the_owners_and_the_document_is_checked_again_and_named()
         "a filed document has no question"
     );
 
-    // "Rückgängig" brings the read values back, and with them the question.
     assert_eq!(undo(conn, id, "gross", testing::t0()).unwrap(), "waiting");
     assert_eq!(owner(conn, id, "gross"), None);
     assert!(matches!(
@@ -244,10 +242,8 @@ fn a_link_is_held_against_the_corrected_amount() {
         )
         .unwrap()
     };
-    // The same amount typed again: the link still fits and stays.
     correct(conn, id, "gross", "49,99 €", testing::t0()).unwrap();
     assert_eq!(open(conn), 1);
-    // Another amount: the booking no longer fits, the link is released for the rules to look again.
     correct(conn, id, "gross", "59,99", testing::t0()).unwrap();
     assert_eq!(open(conn), 0);
 }
@@ -287,9 +283,8 @@ fn a_link_holds_against_its_own_part_and_a_payslip_against_its_payout() {
         .unwrap()
     };
     correct(conn, id, "gross", "49,99", testing::t0()).unwrap();
-    assert_eq!(open(conn, id), 1, "its part still fits (#137)");
+    assert_eq!(open(conn, id), 1, "its part still fits");
 
-    // A payslip linked on its payout keeps the link when its Netto is corrected.
     let slip = document(conn, 2, Kind::Payslip);
     value(conn, slip, "code:3", "netto", "3.000,00", "300000");
     value(conn, slip, "code:3", "auszahlung", "2.950,00", "295000");
