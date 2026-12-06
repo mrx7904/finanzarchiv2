@@ -255,7 +255,6 @@ impl By {
     }
 }
 
-/// A booking a rule may move.
 struct Open {
     id: i64,
     day: String,

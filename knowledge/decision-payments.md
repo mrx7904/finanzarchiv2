@@ -39,7 +39,7 @@ Taken over from 1.0 (`decision-paypal-payments.md` there, 2026-11-15): only PayP
 
 ## Reading again keeps a statement's bookings
 
-Found on a copy of the owner's archive: the readers' version 6 re-read every document in one transaction, and re-reading a statement deleted its bookings, which links, moves and the owner's corrections refer to since #23 to #25. The foreign keys refused it and nothing was read again. Now a statement read again as before keeps its bookings and everything on them (`statements::unchanged`). When it reads otherwise, its links, moves and the bookings in corrections are let go first (`statements::detach`), and the rules find the links again.
+Found on a copy of the owner's archive: the readers' version 6 re-read every document in one transaction, and re-reading a statement deleted its bookings, which links, moves and the owner's corrections refer to since #23 to #25. The foreign keys refused it and nothing was read again. Now a statement read again as before keeps its bookings and everything on them (`statements::unchanged`). When it reads otherwise, its links, moves and the bookings in corrections are let go first (`drop_bookings` in `statements/mod.rs`), and the rules find the links again.
 
 ## Measured
 
@@ -109,7 +109,7 @@ Not done:
 - A person is recognised, not stored: a shop named like a person ("Erika Beispiel", a hairdresser) without a document and without a category can stand in the list of the dialog. It is only offered, never chosen by the archive.
 - The lists of bookings (Umsätze by category, the months, the days of Start, the hints) still show such a transfer under the person. Only the sums of "Auswertungen" count it by the invoice, see `decision-evaluations.md`.
 - A gross corrected below the owner's share keeps the parts as they were.
-- A statement read anew with other bookings lets go of the links of its bookings as before (`statements::detach`): the invoice keeps its payer and loses that part of the share.
+- A statement read anew with other bookings lets go of the links of its bookings as before (`drop_bookings` in `statements/mod.rs`): the invoice keeps its payer and loses that part of the share.
 - A merge of two persons moves the payer to the merged party, splitting them again does not move it back.
 - Taxes keep the gross of such an invoice (out of scope of #166), and the other way round, a person who pays the owner back, is a later issue.
 - Tests and the check were not run in the session that wrote this, and nothing was measured on a copy of the owner's archive.

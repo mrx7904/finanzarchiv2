@@ -29,7 +29,6 @@ pub struct Booked {
     pub recurring: bool,
 }
 
-/// A document on the day it came.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct CameIn {
     pub document: i64,

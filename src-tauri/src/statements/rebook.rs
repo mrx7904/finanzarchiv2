@@ -152,7 +152,6 @@ fn follow_questions(
     Ok(())
 }
 
-/// A booking as the archive holds it.
 struct Stored {
     id: i64,
     day: String,

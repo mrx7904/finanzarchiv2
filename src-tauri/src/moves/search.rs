@@ -42,7 +42,6 @@ pub(super) struct Search {
     now: Timestamp,
 }
 
-/// What a booking the rules look at carries.
 pub(super) struct Candidate {
     id: i64,
     account: i64,

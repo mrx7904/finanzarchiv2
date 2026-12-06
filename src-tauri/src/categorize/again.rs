@@ -98,7 +98,6 @@ fn take_from_a_service(conn: &Connection, party: &Asked) -> rusqlite::Result<usi
     )
 }
 
-/// Whether the model gave the fees of a bank to a party that looks like no bank.
 fn is_a_fee_of_no_bank(
     conn: &Connection,
     party: &Asked,

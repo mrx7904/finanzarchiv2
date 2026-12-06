@@ -53,7 +53,6 @@ pub fn merge_alike(conn: &Connection, now: Timestamp) -> rusqlite::Result<usize>
     Ok(merged)
 }
 
-/// A party as `merge_alike` weighs it.
 struct Party {
     id: i64,
     name: String,
@@ -66,7 +65,6 @@ struct Party {
     is_payment_service: bool,
 }
 
-/// What the owner keeps apart.
 struct Apart {
     /// The parties a "Trennen" made or took from.
     parted: HashSet<i64>,

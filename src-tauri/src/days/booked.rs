@@ -55,7 +55,6 @@ pub(super) fn bookings_between(
     .collect()
 }
 
-/// A document that came in the days shown.
 struct Came {
     document: i64,
     name: String,

@@ -276,7 +276,6 @@ pub fn list(conn: &Connection, today: Date) -> rusqlite::Result<Vec<ListedAccoun
         .collect()
 }
 
-/// Why an account cannot take a name.
 #[derive(Debug, thiserror::Error)]
 pub enum RenameError {
     #[error("Gib dem Konto einen Namen.")]
