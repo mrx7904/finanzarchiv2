@@ -6,7 +6,7 @@ use std::sync::OnceLock;
 pub use pdfium_render::prelude::Pdfium;
 use pdfium_render::prelude::{PdfiumError, PdfiumInternalError};
 
-static ENGINE: OnceLock<Result<Pdfium, String>> = OnceLock::new();
+static ENGINE: OnceLock<Option<Pdfium>> = OnceLock::new();
 
 /// What a PDF turned out to be, before anything is stored.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -31,49 +31,41 @@ pub fn platform_folder(root: &Path) -> PathBuf {
     root.join(platform)
 }
 
-/// Why the library is not bound, as a kind for the log: the text of the system could name a path (#82, #70).
+/// Why the library is not bound, as a kind for the log: the text of the system could name a path.
 pub fn missing_kind(folders: &[PathBuf]) -> &'static str {
     if folders
         .iter()
         .any(|folder| Pdfium::pdfium_platform_library_name_at_path(folder).exists())
     {
         // The file is there and the system refused to load it: on the Mac the hardened runtime refuses a library
-        // signed apart from the app (#82).
+        // signed apart from the app.
         "die Bibliothek liegt da, das System lädt sie nicht"
     } else {
         "die Bibliothek fehlt in jedem Ordner"
     }
 }
 
-/// What the window says once when PDFs cannot be read (#82).
+/// What the window says once when PDFs cannot be read.
 pub const MISSING_LINE: &str = "PDFium fehlt: PDFs werden nicht angenommen";
 
 /// Binds the library from the first folder that holds it. Later calls return the first result.
 pub fn init(folders: &[PathBuf]) -> Result<&'static Pdfium, EngineMissing> {
     ENGINE
         .get_or_init(|| {
-            let mut reasons = Vec::new();
-            for folder in folders {
-                let library = Pdfium::pdfium_platform_library_name_at_path(folder);
-                if !library.exists() {
-                    continue;
-                }
-                match Pdfium::bind_to_library(&library) {
-                    Ok(bindings) => return Ok(Pdfium::new(bindings)),
-                    Err(error) => reasons.push(format!("{error:?}")),
-                }
-            }
-            Err(reasons.join("; "))
+            folders
+                .iter()
+                .map(Pdfium::pdfium_platform_library_name_at_path)
+                .filter(|library| library.exists())
+                // Why a library did not load is told by `missing_kind`, never by the text of the system.
+                .find_map(|library| Pdfium::bind_to_library(&library).ok())
+                .map(Pdfium::new)
         })
         .as_ref()
-        .map_err(|_| EngineMissing)
+        .ok_or(EngineMissing)
 }
 
 pub fn engine() -> Result<&'static Pdfium, EngineMissing> {
-    ENGINE
-        .get()
-        .and_then(|result| result.as_ref().ok())
-        .ok_or(EngineMissing)
+    ENGINE.get().and_then(Option::as_ref).ok_or(EngineMissing)
 }
 
 /// Opens the bytes as a PDF and says whether the archive can take them.

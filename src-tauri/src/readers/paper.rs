@@ -1,4 +1,4 @@
-//! The code reader of papers without money (#118): a payroll paper, a delivery note, a notice and a
+//! The code reader of papers without money: a payroll paper, a delivery note, a notice and a
 //! contract get the date they were written, who wrote them and what they are, so they are named
 //! like an invoice.
 
@@ -20,7 +20,11 @@ const DATE: &[&str] = &[
     "datum",
 ];
 
-/// What a paper is, by a word of its text, the stronger first; the title is part of its name.
+const SV_NOTICE: &str = "SV-Meldung";
+/// A date after the town of a letter ends its line, but for this many characters such as a point.
+const AFTER_A_LETTER_DATE: usize = 2;
+
+/// What a paper is, by a word of its text, the stronger first. The title is part of its name.
 const TITLES: &[(Kind, &str, &str)] = &[
     (
         Kind::Payroll,
@@ -30,7 +34,7 @@ const TITLES: &[(Kind, &str, &str)] = &[
     (
         Kind::Payroll,
         "meldebescheinigung zur sozialversicherung",
-        "SV-Meldung",
+        SV_NOTICE,
     ),
     (Kind::Payroll, "sozialversicherungsnachweis", "SV-Nachweis"),
     (Kind::Delivery, "lieferschein", "Lieferschein"),
@@ -52,23 +56,29 @@ const TITLES: &[(Kind, &str, &str)] = &[
     (Kind::Contract, "vertrag", "Vertrag"),
 ];
 
-/// Whether a line speaks of a birth: its date is never the paper's.
-fn of_birth(text: &str) -> bool {
-    let lower = text.to_lowercase();
-    lower.contains("geb.") || lower.contains("geboren") || lower.contains("geburt")
-}
-
 /// The date of a letter after its town: "Beispielstadt, 14.03.2025", "Beispielstadt, den 1. März 2025".
-static LETTER_DATE: LazyLock<Regex> = LazyLock::new(|| {
-    Regex::new(r"^\s*\p{L}[\p{L} .\-/]{1,40},\s*(?:den\s+)?(.+?)\s*$")
-        .unwrap_or_else(|_| unreachable!("a fixed pattern"))
-});
+static LETTER_DATE: LazyLock<Regex> =
+    LazyLock::new(|| crate::fixed::pattern(r"^\s*\p{L}[\p{L} .\-/]{1,40},\s*(?:den\s+)?(.+?)\s*$"));
 
 /// A period from one date to another: "01.10.2023 - 31.12.2023", "vom 01.01.2024 bis 31.12.2024".
 static PERIOD: LazyLock<Regex> = LazyLock::new(|| {
-    Regex::new(r"\d{1,2}\.\d{1,2}\.\d{4}\s*(?:-|–|bis)\s*(\d{1,2}\.\d{1,2}\.\d{4})")
-        .unwrap_or_else(|_| unreachable!("a fixed pattern"))
+    crate::fixed::pattern(r"\d{1,2}\.\d{1,2}\.\d{4}\s*(?:-|–|bis)\s*(\d{1,2}\.\d{1,2}\.\d{4})")
 });
+
+pub struct PaperCode;
+
+impl Reader for PaperCode {
+    fn name(&self) -> String {
+        format!("code:{}", super::READERS_VERSION)
+    }
+
+    fn read(&self, input: &Input) -> Vec<Value> {
+        [date(&input.lines), sender(input), title(input)]
+            .into_iter()
+            .flatten()
+            .collect()
+    }
+}
 
 /// The date a paper was written: after its label, else after the town of a letter, else a date
 /// that stands alone on its line, else the end of the period it certifies. Page 1 only, never a
@@ -88,7 +98,7 @@ fn date(lines: &[Line]) -> Option<Value> {
             first.iter().find_map(|line| {
                 let found = LETTER_DATE.captures(&line.text)?;
                 let rest = found.get(1)?.as_str();
-                (first_date(rest)?.0.len() + 2 >= rest.len())
+                (first_date(rest)?.0.len() + AFTER_A_LETTER_DATE >= rest.len())
                     .then(|| on(line, rest))
                     .flatten()
             })
@@ -134,7 +144,7 @@ fn sender(input: &Input) -> Option<Value> {
                 .map(|line| (super::name::clean(&line.text), line))
                 .filter(|(name, _)| super::name::has_legal_form(name))
         })
-        .map(|(name, line)| Value::on("sender", name.clone(), Normalized::Text(name), line))
+        .map(|(name, line)| Value::text_on("sender", name, line))
 }
 
 /// What a paper is, as its kind names it by a word of its text.
@@ -160,27 +170,18 @@ fn title(input: &Input) -> Option<Value> {
             (input.kind == Kind::Payroll && social).then(|| {
                 Value::on(
                     "title",
-                    "SV-Meldung",
-                    Normalized::Text("SV-Meldung".to_owned()),
+                    SV_NOTICE,
+                    Normalized::Text(SV_NOTICE.to_owned()),
                     page[0],
                 )
             })
         })
 }
 
-pub struct PaperCode;
-
-impl Reader for PaperCode {
-    fn name(&self) -> String {
-        format!("code:{}", super::READERS_VERSION)
-    }
-
-    fn read(&self, input: &Input) -> Vec<Value> {
-        [date(&input.lines), sender(input), title(input)]
-            .into_iter()
-            .flatten()
-            .collect()
-    }
+/// Whether a line speaks of a birth: its date is never the paper's.
+fn of_birth(text: &str) -> bool {
+    let lower = text.to_lowercase();
+    lower.contains("geb.") || lower.contains("geboren") || lower.contains("geburt")
 }
 
 #[cfg(test)]

@@ -1,4 +1,4 @@
-//! The e-invoice reader (FA-17, #12): the values of a ZUGFeRD, Factur-X or XRechnung invoice from
+//! The e-invoice reader: the values of a ZUGFeRD, Factur-X or XRechnung invoice from
 //! the Cross Industry Invoice XML its PDF carries. They are what the sender's system wrote, so they
 //! count as exact (knowledge/decision-reading.md).
 
@@ -14,8 +14,7 @@ use super::{Input, Normalized, Reader, Value};
 use crate::money::Cents;
 
 /// The namespace of the root `CrossIndustryInvoice` of UN/CEFACT, used by ZUGFeRD 2, Factur-X and the
-/// CII syntax of XRechnung (checked on 2026-11-25 in the reference messages of the KoSIT test suite
-/// of XRechnung 3.0, `itplr-kosit/xrechnung-testsuite`). ZUGFeRD 1 used another one and is not read.
+/// CII syntax of XRechnung (knowledge/decision-reading.md). ZUGFeRD 1 used another one and is not read.
 pub const CII: &str = "urn:un:unece:uncefact:data:standard:CrossIndustryInvoice:100";
 /// An attachment larger than this is no invoice of a person and is not read.
 pub const MAX_BYTES: usize = 5 * 1024 * 1024;
@@ -26,6 +25,9 @@ const KNOWN_NAMES: &[&str] = &[
     "xrechnung.xml",
     "zugferd_invoice.xml",
 ];
+
+const ROOT: &str = "CrossIndustryInvoice";
+const BYTE_ORDER_MARK: &[u8] = b"\xEF\xBB\xBF";
 
 /// Why the XML of an e-invoice gave no values. German, for the owner.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
@@ -71,55 +73,77 @@ const SUMMATION: &[&str] = &[
     "SpecifiedTradeSettlementHeaderMonetarySummation",
 ];
 
-/// Each field, the path of its element below the root and its form.
-const FIELDS: &[(&str, &[&str], &[&str], Form)] = &[
-    (
-        "invoice_number",
-        &[],
-        &["ExchangedDocument", "ID"],
-        Form::Text,
-    ),
-    (
-        "invoice_date",
-        &[],
-        &["ExchangedDocument", "IssueDateTime", "DateTimeString"],
-        Form::Date,
-    ),
-    (
-        "sender",
-        HEAD,
-        &["ApplicableHeaderTradeAgreement", "SellerTradeParty", "Name"],
-        Form::Text,
-    ),
-    (
-        "due_date",
-        SETTLEMENT,
-        &[
+/// A field with the path of its element below the root: the part it shares with others, then its own.
+struct Field {
+    name: &'static str,
+    base: &'static [&'static str],
+    rest: &'static [&'static str],
+    form: Form,
+}
+
+const FIELDS: &[Field] = &[
+    Field {
+        name: "invoice_number",
+        base: &[],
+        rest: &["ExchangedDocument", "ID"],
+        form: Form::Text,
+    },
+    Field {
+        name: "invoice_date",
+        base: &[],
+        rest: &["ExchangedDocument", "IssueDateTime", "DateTimeString"],
+        form: Form::Date,
+    },
+    Field {
+        name: "sender",
+        base: HEAD,
+        rest: &["ApplicableHeaderTradeAgreement", "SellerTradeParty", "Name"],
+        form: Form::Text,
+    },
+    Field {
+        name: "due_date",
+        base: SETTLEMENT,
+        rest: &[
             "SpecifiedTradePaymentTerms",
             "DueDateDateTime",
             "DateTimeString",
         ],
-        Form::Date,
-    ),
-    ("net", SUMMATION, &["TaxBasisTotalAmount"], Form::Amount),
-    ("vat", SUMMATION, &["TaxTotalAmount"], Form::Amount),
-    ("gross", SUMMATION, &["GrandTotalAmount"], Form::Amount),
-    (
-        "vat_rate",
-        SETTLEMENT,
-        &["ApplicableTradeTax", "RateApplicablePercent"],
-        Form::Percent,
-    ),
-    (
-        "iban",
-        SETTLEMENT,
-        &[
+        form: Form::Date,
+    },
+    Field {
+        name: "net",
+        base: SUMMATION,
+        rest: &["TaxBasisTotalAmount"],
+        form: Form::Amount,
+    },
+    Field {
+        name: "vat",
+        base: SUMMATION,
+        rest: &["TaxTotalAmount"],
+        form: Form::Amount,
+    },
+    Field {
+        name: "gross",
+        base: SUMMATION,
+        rest: &["GrandTotalAmount"],
+        form: Form::Amount,
+    },
+    Field {
+        name: "vat_rate",
+        base: SETTLEMENT,
+        rest: &["ApplicableTradeTax", "RateApplicablePercent"],
+        form: Form::Percent,
+    },
+    Field {
+        name: "iban",
+        base: SETTLEMENT,
+        rest: &[
             "SpecifiedTradeSettlementPaymentMeans",
             "PayeePartyCreditorFinancialAccount",
             "IBANID",
         ],
-        Form::Iban,
-    ),
+        form: Form::Iban,
+    },
 ];
 
 /// One element with text, as found: its path below the root, its text and the attributes a field needs.
@@ -130,12 +154,179 @@ struct Found {
     format: Option<String>,
 }
 
+pub fn read_xml(bytes: &[u8]) -> Read {
+    let found = match text_of(bytes).and_then(elements) {
+        Ok(found) => found,
+        Err(problem) => {
+            return Read {
+                values: Vec::new(),
+                problem: Some(problem),
+            };
+        }
+    };
+    let currency = found
+        .iter()
+        .find(|element| matches(&element.path, SETTLEMENT, &["InvoiceCurrencyCode"]))
+        .map(|element| element.text.clone());
+    let in_euro = currency.as_deref().is_none_or(|code| code == "EUR");
+    let values = FIELDS
+        .iter()
+        .filter_map(|field| {
+            let element = element_of(&found, field, currency.as_deref())?;
+            let normalized = normalized(element, field.form, in_euro)?;
+            Some(Value::in_element(
+                field.name,
+                element.text.clone(),
+                normalized,
+                element.path.join("/"),
+            ))
+        })
+        .collect();
+    Read {
+        values,
+        problem: (!in_euro).then(|| Unreadable::Currency(currency.unwrap_or_default())),
+    }
+}
+
+fn text_of(bytes: &[u8]) -> Result<&str, Unreadable> {
+    if bytes.len() > MAX_BYTES {
+        return Err(Unreadable::TooLarge);
+    }
+    let bytes = bytes.strip_prefix(BYTE_ORDER_MARK).unwrap_or(bytes);
+    std::str::from_utf8(bytes).map_err(|_| Unreadable::NotUtf8)
+}
+
+/// The element a field is read from, among those at its path.
+fn element_of<'a>(found: &'a [Found], field: &Field, currency: Option<&str>) -> Option<&'a Found> {
+    let mut candidates = found
+        .iter()
+        .filter(|element| matches(&element.path, field.base, field.rest));
+    match field.form {
+        // The total tax may stand twice, once in the currency of the tax. The invoice's counts.
+        Form::Amount => candidates.find(|element| {
+            element
+                .currency
+                .as_deref()
+                .is_none_or(|code| currency.is_none_or(|own| own == code))
+        }),
+        // With several rates the document has no one rate.
+        Form::Percent => {
+            let only = candidates.next();
+            candidates.next().is_none().then_some(only).flatten()
+        }
+        _ => candidates.next(),
+    }
+}
+
+fn normalized(element: &Found, form: Form, in_euro: bool) -> Option<Normalized> {
+    match form {
+        Form::Text => Some(Normalized::Text(element.text.clone())),
+        Form::Date => date_102(&element.text, element.format.as_deref()).map(Normalized::Date),
+        Form::Amount if in_euro => Cents::parse_decimal(&element.text).map(Normalized::Cents),
+        Form::Amount => None,
+        Form::Percent => whole_percent(&element.text).map(Normalized::Percent),
+        Form::Iban => super::parse::iban_is_valid(&element.text).then(|| {
+            Normalized::Text(
+                element
+                    .text
+                    .chars()
+                    .filter(|c| !c.is_whitespace())
+                    .collect(),
+            )
+        }),
+    }
+}
+
 fn matches(path: &[String], base: &[&str], rest: &[&str]) -> bool {
     path.len() == base.len() + rest.len()
         && path
             .iter()
             .zip(base.iter().chain(rest))
             .all(|(have, want)| have == want)
+}
+
+/// Every element with text below a `CrossIndustryInvoice` root.
+fn elements(xml: &str) -> Result<Vec<Found>, Unreadable> {
+    let mut reader = NsReader::from_str(xml);
+    let mut walk = Walk::default();
+    loop {
+        let (namespace, event) = reader
+            .read_resolved_event()
+            .map_err(|error| Unreadable::Broken(error.to_string()))?;
+        match event {
+            Event::Start(start) if !walk.rooted => walk.open_root(&namespace, &start)?,
+            Event::Start(start) => walk.open(&start),
+            Event::Text(chunk) => walk.text.push_str(&chunk.xml10_content()),
+            Event::CData(chunk) => walk.text.push_str(&chunk.xml10_content()),
+            Event::GeneralRef(reference) => walk.text.extend(character_of(&reference)),
+            Event::End(_) => walk.close(),
+            Event::Empty(_) if !walk.rooted => return Err(Unreadable::NotCii),
+            Event::Eof => break,
+            _ => {}
+        }
+    }
+    if walk.rooted {
+        Ok(walk.found)
+    } else {
+        Err(Unreadable::NotCii)
+    }
+}
+
+/// The attributes of an open element that a field needs.
+#[derive(Default)]
+struct Attributes {
+    currency: Option<String>,
+    format: Option<String>,
+}
+
+/// Where the reading of the XML stands: the path of the open elements below the root, their attributes with those
+/// of the root first, the text since the last tag and what was found.
+#[derive(Default)]
+struct Walk {
+    rooted: bool,
+    path: Vec<String>,
+    open: Vec<Attributes>,
+    text: String,
+    found: Vec<Found>,
+}
+
+impl Walk {
+    fn open_root(
+        &mut self,
+        namespace: &ResolveResult,
+        start: &quick_xml::events::BytesStart,
+    ) -> Result<(), Unreadable> {
+        let is_cii = matches!(namespace, ResolveResult::Bound(ns) if ns.as_ref() == CII);
+        if start.local_name().as_ref() != ROOT || !is_cii {
+            return Err(Unreadable::NotCii);
+        }
+        self.rooted = true;
+        self.open.push(Attributes::default());
+        Ok(())
+    }
+
+    fn open(&mut self, start: &quick_xml::events::BytesStart) {
+        self.path.push(start.local_name().as_ref().to_owned());
+        self.open.push(Attributes {
+            currency: attribute(start, "currencyID"),
+            format: attribute(start, "format"),
+        });
+        self.text.clear();
+    }
+
+    fn close(&mut self) {
+        let attributes = self.open.pop().unwrap_or_default();
+        if !self.text.trim().is_empty() {
+            self.found.push(Found {
+                path: self.path.clone(),
+                text: self.text.trim().to_owned(),
+                currency: attributes.currency,
+                format: attributes.format,
+            });
+        }
+        self.text.clear();
+        self.path.pop();
+    }
 }
 
 fn attribute(start: &quick_xml::events::BytesStart, name: &str) -> Option<String> {
@@ -151,73 +342,18 @@ fn attribute(start: &quick_xml::events::BytesStart, name: &str) -> Option<String
         })
 }
 
-/// Every element with text below a `CrossIndustryInvoice` root.
-fn elements(xml: &str) -> Result<Vec<Found>, Unreadable> {
-    let mut reader = NsReader::from_str(xml);
-    let mut stack: Vec<String> = Vec::new();
-    let mut open: Vec<(Option<String>, Option<String>)> = Vec::new();
-    let mut text = String::new();
-    let mut found = Vec::new();
-    let mut rooted = false;
-    loop {
-        let (namespace, event) = reader
-            .read_resolved_event()
-            .map_err(|error| Unreadable::Broken(error.to_string()))?;
-        match event {
-            Event::Start(start) => {
-                let local = start.local_name().as_ref().to_owned();
-                if !rooted {
-                    let is_cii =
-                        matches!(&namespace, ResolveResult::Bound(ns) if ns.as_ref() == CII);
-                    if local != "CrossIndustryInvoice" || !is_cii {
-                        return Err(Unreadable::NotCii);
-                    }
-                    rooted = true;
-                    open.push((None, None));
-                    continue;
-                }
-                stack.push(local);
-                open.push((attribute(&start, "currencyID"), attribute(&start, "format")));
-                text.clear();
-            }
-            Event::Text(chunk) => text.push_str(&chunk.xml10_content()),
-            Event::CData(chunk) => text.push_str(&chunk.xml10_content()),
-            Event::GeneralRef(reference) => {
-                let resolved = match reference.resolve_char_ref() {
-                    Ok(Some(c)) => Some(c),
-                    _ => match reference.as_ref() {
-                        "amp" => Some('&'),
-                        "lt" => Some('<'),
-                        "gt" => Some('>'),
-                        "quot" => Some('"'),
-                        "apos" => Some('\''),
-                        _ => None,
-                    },
-                };
-                text.extend(resolved);
-            }
-            Event::End(_) => {
-                let (currency, format) = open.pop().unwrap_or((None, None));
-                if !text.trim().is_empty() {
-                    found.push(Found {
-                        path: stack.clone(),
-                        text: text.trim().to_owned(),
-                        currency,
-                        format,
-                    });
-                }
-                text.clear();
-                stack.pop();
-            }
-            Event::Empty(_) if !rooted => return Err(Unreadable::NotCii),
-            Event::Eof => break,
-            _ => {}
-        }
-    }
-    if rooted {
-        Ok(found)
-    } else {
-        Err(Unreadable::NotCii)
+/// The character of a reference: one by its number, or one of the five names of XML.
+fn character_of(reference: &quick_xml::events::BytesRef) -> Option<char> {
+    match reference.resolve_char_ref() {
+        Ok(Some(c)) => Some(c),
+        _ => match reference.as_ref() {
+            "amp" => Some('&'),
+            "lt" => Some('<'),
+            "gt" => Some('>'),
+            "quot" => Some('"'),
+            "apos" => Some('\''),
+            _ => None,
+        },
     }
 }
 
@@ -240,84 +376,6 @@ fn whole_percent(text: &str) -> Option<u32> {
         .flatten()
 }
 
-/// Reads the values of an e-invoice from its XML.
-pub fn read_xml(bytes: &[u8]) -> Read {
-    let failed = |problem| Read {
-        values: Vec::new(),
-        problem: Some(problem),
-    };
-    if bytes.len() > MAX_BYTES {
-        return failed(Unreadable::TooLarge);
-    }
-    let bytes = bytes.strip_prefix(b"\xEF\xBB\xBF").unwrap_or(bytes);
-    let Ok(xml) = std::str::from_utf8(bytes) else {
-        return failed(Unreadable::NotUtf8);
-    };
-    let found = match elements(xml) {
-        Ok(found) => found,
-        Err(problem) => return failed(problem),
-    };
-    let currency = found
-        .iter()
-        .find(|element| matches(&element.path, SETTLEMENT, &["InvoiceCurrencyCode"]))
-        .map(|element| element.text.clone());
-    let in_euro = currency.as_deref().is_none_or(|code| code == "EUR");
-    let mut values = Vec::new();
-    for (field, base, rest, form) in FIELDS {
-        let mut candidates = found
-            .iter()
-            .filter(|element| matches(&element.path, base, rest));
-        let element = match form {
-            // The total tax may stand twice, once in the currency of the tax. The invoice's counts.
-            Form::Amount => candidates.find(|element| {
-                element
-                    .currency
-                    .as_deref()
-                    .is_none_or(|code| currency.as_deref().is_none_or(|own| own == code))
-            }),
-            // With several rates the document has no one rate.
-            Form::Percent => {
-                let all: Vec<&Found> = candidates.collect();
-                if all.len() == 1 {
-                    all.first().copied()
-                } else {
-                    None
-                }
-            }
-            _ => candidates.next(),
-        };
-        let Some(element) = element else { continue };
-        let normalized = match form {
-            Form::Text => Some(Normalized::Text(element.text.clone())),
-            Form::Date => date_102(&element.text, element.format.as_deref()).map(Normalized::Date),
-            Form::Amount if in_euro => Cents::parse_decimal(&element.text).map(Normalized::Cents),
-            Form::Amount => None,
-            Form::Percent => whole_percent(&element.text).map(Normalized::Percent),
-            Form::Iban => super::parse::iban_is_valid(&element.text).then(|| {
-                Normalized::Text(
-                    element
-                        .text
-                        .chars()
-                        .filter(|c| !c.is_whitespace())
-                        .collect(),
-                )
-            }),
-        };
-        if let Some(normalized) = normalized {
-            values.push(Value::in_element(
-                field,
-                element.text.clone(),
-                normalized,
-                element.path.join("/"),
-            ));
-        }
-    }
-    Read {
-        values,
-        problem: (!in_euro).then(|| Unreadable::Currency(currency.unwrap_or_default())),
-    }
-}
-
 pub struct EInvoice;
 
 impl Reader for EInvoice {
@@ -334,8 +392,16 @@ impl Reader for EInvoice {
     }
 }
 
+/// An XML a PDF carries.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Attachment {
+    /// In lower case.
+    pub name: String,
+    pub xml: Vec<u8>,
+}
+
 /// The XML attachment of a PDF that may be its e-invoice: a known name first, then any `.xml`.
-pub fn attachment(pdfium: &crate::pdf::Pdfium, bytes: &[u8]) -> Option<(String, Vec<u8>)> {
+pub fn attachment(pdfium: &crate::pdf::Pdfium, bytes: &[u8]) -> Option<Attachment> {
     let document = pdfium.load_pdf_from_byte_slice(bytes, None).ok()?;
     let attachments = document.attachments();
     let named: Vec<_> = attachments
@@ -350,20 +416,23 @@ pub fn attachment(pdfium: &crate::pdf::Pdfium, bytes: &[u8]) -> Option<(String, 
     if chosen.len() > MAX_BYTES {
         return None;
     }
-    Some((name.clone(), chosen.save_to_bytes().ok()?))
+    Some(Attachment {
+        name: name.clone(),
+        xml: chosen.save_to_bytes().ok()?,
+    })
 }
 
 /// Stores the attachment the stage `text` found, or that there is none, so it is looked for once.
 pub fn save_attachment(
     conn: &Connection,
     document: i64,
-    found: Option<&(String, Vec<u8>)>,
+    found: Option<&Attachment>,
 ) -> rusqlite::Result<()> {
     conn.execute("DELETE FROM e_invoices WHERE document_id = ?1", [document])?;
-    if let Some((name, xml)) = found {
+    if let Some(found) = found {
         conn.execute(
             "INSERT INTO e_invoices (document_id, name, xml) VALUES (?1, ?2, ?3)",
-            params![document, name, xml],
+            params![document, found.name, found.xml],
         )?;
     }
     conn.execute(
@@ -382,8 +451,8 @@ pub fn attachment_of(conn: &Connection, document: i64) -> rusqlite::Result<Optio
     .optional()
 }
 
-/// Looks for the attachment of every PDF stored before the stage `text` did (an archive of #06 to
-/// #11). Returns how many PDFs were looked at.
+/// Looks for the attachment of every PDF that was stored without the stage `text` looking for it.
+/// Returns how many PDFs were looked at.
 pub fn extract_missing(
     conn: &Connection,
     root: &Path,
@@ -405,133 +474,4 @@ pub fn extract_missing(
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-    use jiff::civil::date;
-
-    const XML: &str = crate::testing::E_INVOICE_XML;
-
-    fn value<'a>(read: &'a Read, field: &str) -> Option<&'a Value> {
-        read.values.iter().find(|value| value.field == field)
-    }
-
-    #[test]
-    fn every_field_comes_from_its_element() {
-        let read = read_xml(XML.as_bytes());
-        assert_eq!(read.problem, None);
-        let normalized = |field| value(&read, field).map(|value| value.value.clone());
-        assert_eq!(
-            normalized("invoice_number"),
-            Some(Normalized::Text("R-2026-0042".into()))
-        );
-        assert_eq!(
-            normalized("invoice_date"),
-            Some(Normalized::Date(date(2026, 11, 20)))
-        );
-        assert_eq!(
-            normalized("due_date"),
-            Some(Normalized::Date(date(2026, 12, 4)))
-        );
-        assert_eq!(
-            normalized("sender"),
-            Some(Normalized::Text("Beispiel Stadtwerke & Co. GmbH".into())),
-            "the seller, not the buyer or a product"
-        );
-        assert_eq!(
-            normalized("net"),
-            Some(Normalized::Cents(Cents::new(123_456)))
-        );
-        assert_eq!(
-            normalized("vat"),
-            Some(Normalized::Cents(Cents::new(23_457))),
-            "the tax in the currency of the invoice"
-        );
-        assert_eq!(
-            normalized("gross"),
-            Some(Normalized::Cents(Cents::new(146_913)))
-        );
-        assert_eq!(normalized("vat_rate"), Some(Normalized::Percent(19)));
-        assert_eq!(
-            normalized("iban"),
-            Some(Normalized::Text("DE89370400440532013000".into()))
-        );
-        let gross = value(&read, "gross").unwrap();
-        assert_eq!(gross.printed, "1469.13");
-        assert_eq!(gross.line, None);
-        assert_eq!(
-            gross.element.as_deref(),
-            Some(
-                "SupplyChainTradeTransaction/ApplicableHeaderTradeSettlement/SpecifiedTradeSettlementHeaderMonetarySummation/GrandTotalAmount"
-            )
-        );
-    }
-
-    #[test]
-    fn a_broken_or_foreign_xml_gives_no_values_and_says_why() {
-        let cut = &XML[..XML.len() / 2];
-        let broken = read_xml(cut.as_bytes());
-        assert!(broken.values.is_empty());
-        assert!(
-            matches!(
-                broken.problem,
-                Some(Unreadable::Broken(_)) | Some(Unreadable::NotCii)
-            ),
-            "{:?}",
-            broken.problem
-        );
-        let mismatched = read_xml(
-            XML.replace("</ram:GrandTotalAmount>", "</ram:Gross>")
-                .as_bytes(),
-        );
-        assert!(
-            matches!(mismatched.problem, Some(Unreadable::Broken(_))),
-            "{:?}",
-            mismatched.problem
-        );
-        assert!(mismatched.values.is_empty());
-        let ubl = read_xml(br#"<Invoice xmlns="urn:oasis:names:specification:ubl:schema:xsd:Invoice-2"><ID>1</ID></Invoice>"#);
-        assert_eq!(ubl.problem, Some(Unreadable::NotCii));
-        let ferd1 = read_xml(br#"<rsm:CrossIndustryInvoice xmlns:rsm="urn:ferd:CrossIndustryDocument:invoice:1p0"/>"#);
-        assert_eq!(
-            ferd1.problem,
-            Some(Unreadable::NotCii),
-            "ZUGFeRD 1 is not read"
-        );
-        assert_eq!(
-            read_xml(&[0xff, 0xfe, 0x00]).problem,
-            Some(Unreadable::NotUtf8)
-        );
-        assert_eq!(
-            read_xml(&vec![b' '; MAX_BYTES + 1]).problem,
-            Some(Unreadable::TooLarge)
-        );
-    }
-
-    #[test]
-    fn a_foreign_currency_keeps_the_amounts_out() {
-        let read = read_xml(
-            XML.replace(
-                "<ram:InvoiceCurrencyCode>EUR</ram:InvoiceCurrencyCode>",
-                "<ram:InvoiceCurrencyCode>CHF</ram:InvoiceCurrencyCode>",
-            )
-            .as_bytes(),
-        );
-        assert_eq!(read.problem, Some(Unreadable::Currency("CHF".into())));
-        assert!(value(&read, "gross").is_none());
-        assert!(value(&read, "invoice_number").is_some());
-    }
-
-    #[test]
-    fn several_rates_give_no_rate_and_odd_dates_none() {
-        let two = XML.replace(
-            "<ram:SpecifiedTradePaymentTerms>",
-            "<ram:ApplicableTradeTax><ram:RateApplicablePercent>7</ram:RateApplicablePercent></ram:ApplicableTradeTax><ram:SpecifiedTradePaymentTerms>",
-        );
-        assert!(value(&read_xml(two.as_bytes()), "vat_rate").is_none());
-        assert_eq!(date_102("20261131", Some("102")), None);
-        assert_eq!(date_102("202611", Some("610")), None);
-        assert_eq!(date_102("20260229", None), None);
-        assert_eq!(whole_percent("5.5"), None);
-        assert_eq!(whole_percent("7"), Some(7));
-    }
-}
+mod tests;

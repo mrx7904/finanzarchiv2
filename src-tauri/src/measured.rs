@@ -1,4 +1,4 @@
-//! What #161 reads back after the rounds through the owner's mail: the timing lines of the log (`log::timing`), summed
+//! What is read back after the rounds through the mail: the timing lines of the log (`log::timing`), summed
 //! per step, and the documents that wait in "Prüfen", counted by reason and source. Both give counts and times only,
 //! never a value of the archive. The example `measure` prints them (`--reader timing`, `--reader waiting`).
 
@@ -10,7 +10,6 @@ use serde_json::{Value, json};
 
 use crate::checks::{AGREE, BALANCE, DUPLICATE, KIND, PRESENT, SOURCE, SUM, UNDONE};
 
-/// One timing line of the log.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Timing {
     /// When the step ended: the line is written at its end.
@@ -51,7 +50,6 @@ pub struct Step {
     pub numbers: BTreeMap<String, u64>,
 }
 
-/// Rounds through a mailbox, summed.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct Rounds {
     pub rounds: u64,
@@ -75,12 +73,23 @@ pub struct ModelCalls {
     pub load_ms: u64,
 }
 
-/// A wait from this long on counts as a wait, as for the archive's lock (`archive::SLOW_LOCK`).
+/// A wait longer than this counts as a wait, as for the archive's lock (`archive::SLOW_LOCK`). The keys of the
+/// result carry the number in their name.
 pub const SLOW_MS: u64 = 200;
 /// A warm model reports some milliseconds of loading, a model loaded anew seconds.
 pub const LOADED_MS: u64 = 1000;
 
-/// What the timing lines of a log say.
+// The steps of the log as `log::timing` names them: one step, or the start of the names of a group.
+const MAIL_ROUND: &str = "mail.round";
+const MAIL_LOCK: &str = "mail.lock";
+const INTAKE_CHECK: &str = "intake.check";
+const LOCK_WAIT: &str = "lock.wait";
+const LOCK_HOLD: &str = "lock.hold";
+const MAIL_STEPS: &str = "mail.";
+const INTAKE_STEPS: &str = "intake.";
+const CHECK_STEPS: &str = "check.";
+const MODEL_STEPS: &str = "model.";
+
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Summary {
     pub steps: BTreeMap<String, Step>,
@@ -91,21 +100,13 @@ pub struct Summary {
     pub model: ModelCalls,
 }
 
-fn start_of(timing: &Timing) -> Timestamp {
-    let ms = i64::try_from(timing.ms).unwrap_or(i64::MAX);
-    timing
-        .ended
-        .checked_sub(jiff::SignedDuration::from_millis(ms))
-        .unwrap_or(Timestamp::UNIX_EPOCH)
-}
-
 /// Sums the timing lines among `lines`. Lines of another kind are passed over.
 pub fn summarize<'a>(lines: impl Iterator<Item = &'a str>) -> Summary {
     let timings: Vec<Timing> = lines.filter_map(parse).collect();
     let mut summary = Summary::default();
     let mut intake: Vec<Timestamp> = timings
         .iter()
-        .filter(|timing| timing.step.starts_with("intake."))
+        .filter(|timing| timing.step.starts_with(INTAKE_STEPS))
         .map(|timing| timing.ended)
         .collect();
     intake.sort_unstable();
@@ -118,7 +119,7 @@ pub fn summarize<'a>(lines: impl Iterator<Item = &'a str>) -> Summary {
             *step.numbers.entry(name.clone()).or_default() += number;
         }
         let number = |name: &str| timing.numbers.get(name).copied().unwrap_or(0);
-        if timing.step == "mail.round" {
+        if timing.step == MAIL_ROUND {
             let start = start_of(timing);
             let from = intake.partition_point(|ended| *ended < start);
             let beside = intake.get(from).is_some_and(|ended| *ended <= timing.ended);
@@ -132,7 +133,7 @@ pub fn summarize<'a>(lines: impl Iterator<Item = &'a str>) -> Summary {
             rounds.looked += number("looked");
             rounds.heads += number("heads");
         }
-        if timing.step.starts_with("model.") {
+        if timing.step.starts_with(MODEL_STEPS) {
             let model = &mut summary.model;
             model.calls += 1;
             if number("answered") == 0 {
@@ -155,6 +156,108 @@ pub fn summarize<'a>(lines: impl Iterator<Item = &'a str>) -> Summary {
     summary
 }
 
+fn start_of(timing: &Timing) -> Timestamp {
+    // A time no clock can hold must not fail the summary: its step then began before every other.
+    let ms = i64::try_from(timing.ms).unwrap_or(i64::MAX);
+    timing
+        .ended
+        .checked_sub(jiff::SignedDuration::from_millis(ms))
+        .unwrap_or(Timestamp::UNIX_EPOCH)
+}
+
+/// The summary as JSON, with the share of each step: a step of the mail round (`mail.*`) of the time of all rounds, a
+/// stage of the intake (`intake.*`) of the time of all stages, a part of the check (`check.*`) of the stage
+/// `intake.check`. `mail.judge` holds `mail.ask_kind`, and `mail.ask_kind` and the stage `intake.model` hold their
+/// calls of the model (`model.*`), so shares do not add up to the whole.
+pub fn to_json(summary: &Summary) -> Value {
+    json!({
+        "steps": steps_json(summary),
+        "rounds_alone": rounds_json(&summary.rounds_alone),
+        "rounds_beside_intake": rounds_json(&summary.rounds_beside_intake),
+        "waits": {
+            "model": model_json(&summary.model),
+            "lock": lock_json(summary),
+        },
+    })
+}
+
+impl Summary {
+    fn ms_of(&self, step: &str) -> u64 {
+        self.steps.get(step).map_or(0, |step| step.ms)
+    }
+
+    fn count_of(&self, step: &str) -> u64 {
+        self.steps.get(step).map_or(0, |step| step.count)
+    }
+
+    fn sum_of(&self, step: &str, number: &str) -> u64 {
+        self.steps
+            .get(step)
+            .and_then(|step| step.numbers.get(number))
+            .copied()
+            .unwrap_or(0)
+    }
+}
+
+/// The times the share of a step is taken of, in milliseconds.
+struct Wholes {
+    rounds_ms: u64,
+    intake_ms: u64,
+    check_ms: u64,
+}
+
+impl Wholes {
+    fn of(summary: &Summary) -> Self {
+        Self {
+            rounds_ms: summary.ms_of(MAIL_ROUND),
+            intake_ms: summary
+                .steps
+                .iter()
+                .filter(|(name, _)| name.starts_with(INTAKE_STEPS))
+                .map(|(_, step)| step.ms)
+                .sum(),
+            check_ms: summary.ms_of(INTAKE_CHECK),
+        }
+    }
+
+    /// `None` for a step that is the whole itself or belongs to none.
+    fn of_step(&self, name: &str) -> Option<u64> {
+        if name == MAIL_ROUND || name == MAIL_LOCK {
+            None
+        } else if name.starts_with(MAIL_STEPS) {
+            Some(self.rounds_ms)
+        } else if name.starts_with(INTAKE_STEPS) {
+            Some(self.intake_ms)
+        } else if name.starts_with(CHECK_STEPS) {
+            Some(self.check_ms)
+        } else {
+            None
+        }
+    }
+}
+
+fn steps_json(summary: &Summary) -> serde_json::Map<String, Value> {
+    let wholes = Wholes::of(summary);
+    summary
+        .steps
+        .iter()
+        .map(|(name, step)| {
+            let whole = wholes.of_step(name);
+            (
+                name.clone(),
+                json!({
+                    "count": step.count,
+                    "ms": step.ms,
+                    "mean_ms": step.ms.checked_div(step.count),
+                    "longest_ms": step.longest_ms,
+                    "share_per_mille": whole.and_then(|whole| per_mille(step.ms, whole)),
+                    "sums": step.numbers,
+                }),
+            )
+        })
+        .collect()
+}
+
 /// A share in thousandths, so the result holds whole numbers only.
 fn per_mille(part: u64, whole: u64) -> Option<u64> {
     (whole > 0).then(|| part.saturating_mul(1000) / whole)
@@ -171,83 +274,30 @@ fn rounds_json(rounds: &Rounds) -> Value {
     })
 }
 
-/// The summary as JSON, with the share of each step: a step of the mail round (`mail.*`) of the time of all rounds, a
-/// stage of the intake (`intake.*`) of the time of all stages, a part of the check (`check.*`) of the stage
-/// `intake.check`. `mail.judge` holds `mail.ask_kind`, and `mail.ask_kind` and the stage `intake.model` hold their
-/// calls of the model (`model.*`), so shares do not add up to the whole.
-pub fn to_json(summary: &Summary) -> Value {
-    let ms_of = |name: &str| summary.steps.get(name).map_or(0, |step| step.ms);
-    let rounds_ms = ms_of("mail.round");
-    let intake_ms: u64 = summary
-        .steps
-        .iter()
-        .filter(|(name, _)| name.starts_with("intake."))
-        .map(|(_, step)| step.ms)
-        .sum();
-    let steps: serde_json::Map<String, Value> = summary
-        .steps
-        .iter()
-        .map(|(name, step)| {
-            let whole = if name == "mail.round" || name == "mail.lock" {
-                None
-            } else if name.starts_with("mail.") {
-                Some(rounds_ms)
-            } else if name.starts_with("intake.") {
-                Some(intake_ms)
-            } else if name.starts_with("check.") {
-                Some(ms_of("intake.check"))
-            } else {
-                None
-            };
-            (
-                name.clone(),
-                json!({
-                    "count": step.count,
-                    "ms": step.ms,
-                    "mean_ms": step.ms.checked_div(step.count),
-                    "longest_ms": step.longest_ms,
-                    "share_per_mille": whole.and_then(|whole| per_mille(step.ms, whole)),
-                    "sums": step.numbers,
-                }),
-            )
-        })
-        .collect();
-    let count_of = |name: &str| summary.steps.get(name).map_or(0, |step| step.count);
-    let sum_of = |name: &str, number: &str| {
-        summary
-            .steps
-            .get(name)
-            .and_then(|step| step.numbers.get(number))
-            .copied()
-            .unwrap_or(0)
-    };
+fn model_json(model: &ModelCalls) -> Value {
     json!({
-        "steps": steps,
-        "rounds_alone": rounds_json(&summary.rounds_alone),
-        "rounds_beside_intake": rounds_json(&summary.rounds_beside_intake),
-        "waits": {
-            "model": {
-                "calls": summary.model.calls,
-                "unanswered": summary.model.unanswered,
-                "waited_ms": summary.model.waited_ms,
-                "waited_over_200_ms": summary.model.slow,
-                "loaded_anew": summary.model.loads,
-                "load_ms": summary.model.load_ms,
-            },
-            "lock": {
-                "waits_over_200_ms": count_of("lock.wait"),
-                "waited_ms": ms_of("lock.wait"),
-                "holds_over_200_ms": count_of("lock.hold"),
-                "held_ms": ms_of("lock.hold"),
-                "round_asked": sum_of("mail.lock", "asked"),
-                "round_waited_ms": ms_of("mail.lock"),
-                "round_waits_over_200_ms": sum_of("mail.lock", "slow"),
-            },
-        },
+        "calls": model.calls,
+        "unanswered": model.unanswered,
+        "waited_ms": model.waited_ms,
+        "waited_over_200_ms": model.slow,
+        "loaded_anew": model.loads,
+        "load_ms": model.load_ms,
     })
 }
 
-/// The reasons of "Prüfen" in the order a document is grouped by (`review.rs`), as #161 names them.
+fn lock_json(summary: &Summary) -> Value {
+    json!({
+        "waits_over_200_ms": summary.count_of(LOCK_WAIT),
+        "waited_ms": summary.ms_of(LOCK_WAIT),
+        "holds_over_200_ms": summary.count_of(LOCK_HOLD),
+        "held_ms": summary.ms_of(LOCK_HOLD),
+        "round_asked": summary.sum_of(MAIL_LOCK, "asked"),
+        "round_waited_ms": summary.ms_of(MAIL_LOCK),
+        "round_waits_over_200_ms": summary.sum_of(MAIL_LOCK, "slow"),
+    })
+}
+
+/// The reasons of "Prüfen" in the order a document is grouped by (`review.rs`), each with the word the result prints.
 const REASONS: [(&str, &str); 9] = [
     (UNDONE, "UNDONE"),
     (KIND, "KIND"),
@@ -271,7 +321,7 @@ pub struct Waiting {
     pub source: String,
 }
 
-/// How many documents wait in "Prüfen", by their first reason and their source. Counts only (#161).
+/// How many documents wait in "Prüfen", by their first reason and their source.
 pub fn waiting(conn: &Connection) -> rusqlite::Result<BTreeMap<Waiting, u32>> {
     let mut counts: BTreeMap<Waiting, u32> = BTreeMap::new();
     let documents: Vec<(i64, String)> = conn
@@ -321,7 +371,7 @@ pub fn waiting(conn: &Connection) -> rusqlite::Result<BTreeMap<Waiting, u32>> {
     Ok(counts)
 }
 
-/// The counts of `waiting` as JSON: each group, and the sums by reason and by source.
+/// Each group, and the sums by reason and by source.
 pub fn waiting_json(counts: &BTreeMap<Waiting, u32>) -> Value {
     let mut by_reason: BTreeMap<&str, u32> = BTreeMap::new();
     let mut by_source: BTreeMap<&str, u32> = BTreeMap::new();
@@ -499,7 +549,6 @@ mod tests {
                 (group("KIND", None, "folder"), 1),
             ])
         );
-        // The same documents "Prüfen" shows.
         let shown: u32 = crate::review::groups(conn)
             .unwrap()
             .iter()

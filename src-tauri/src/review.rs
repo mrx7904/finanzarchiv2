@@ -848,8 +848,8 @@ pub fn answer(
             let readings = readings(&tx, document, &field)?;
             let form = fields_of(kind)
                 .iter()
-                .find(|(name, _, _)| *name == field)
-                .map_or(Form::Text, |(_, _, form)| *form);
+                .find(|known| known.name == field)
+                .map_or(Form::Text, |known| known.form);
             let (printed, value, from) = match answer {
                 Answer::Yes => {
                     let first = readings.first().ok_or(Refused::Mismatch)?;

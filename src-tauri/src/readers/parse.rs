@@ -1,5 +1,5 @@
 //! Finding amounts, dates and IBANs in a printed line. Readers keep what is printed and let this
-//! code turn it into numbers, never a model (lesson of 1.0: a model wrote 1234 for "1.234,56").
+//! code turn it into numbers, never a model (knowledge/decision-reading.md).
 
 use std::sync::LazyLock;
 
@@ -9,39 +9,38 @@ use regex::Regex;
 use crate::money::Cents;
 
 static AMOUNT: LazyLock<Regex> = LazyLock::new(|| {
-    // "79,00EUR": the currency glued to an amount ends it as a space would (#153).
-    Regex::new(r"[-−]?\d{1,3}(?:\.\d{3})+,\d{2}(?:EUR\b|\b)|[-−]?\d+,\d{2}(?:EUR\b|\b)")
-        .unwrap_or_else(|_| unreachable!("a fixed pattern"))
+    // "79,00EUR": the currency glued to an amount ends it as a space would.
+    crate::fixed::pattern(r"[-−]?\d{1,3}(?:\.\d{3})+,\d{2}(?:EUR\b|\b)|[-−]?\d+,\d{2}(?:EUR\b|\b)")
 });
 static NUMERIC_DATE: LazyLock<Regex> = LazyLock::new(|| {
-    // "06-05-2026" as a Spanish invoice writes it (#157), the same day, month and year.
-    Regex::new(r"\b(\d{1,2})\.(\d{1,2})\.(\d{4}|\d{2})\b|\b(\d{1,2})-(\d{1,2})-(\d{4})\b")
-        .unwrap_or_else(|_| unreachable!("a fixed pattern"))
+    // "06-05-2026" as a Spanish invoice writes it, the same day, month and year.
+    crate::fixed::pattern(
+        r"\b(\d{1,2})\.(\d{1,2})\.(\d{4}|\d{2})\b|\b(\d{1,2})-(\d{1,2})-(\d{4})\b",
+    )
 });
 static WORD_DATE: LazyLock<Regex> = LazyLock::new(|| {
-    Regex::new(r"(?i)\b(\d{1,2})\s?[./]?\s*(januar|februar|märz|april|mai|juni|juli|august|september|oktober|november|dezember|jan|feb|mär|mrz|apr|jun|jul|aug|sept|sep|okt|nov|dez)\.?\s+(\d{4})\b")
-        .unwrap_or_else(|_| unreachable!("a fixed pattern"))
+    crate::fixed::pattern(
+        r"(?i)\b(\d{1,2})\s?[./]?\s*(januar|februar|märz|april|mai|juni|juli|august|september|oktober|november|dezember|jan|feb|mär|mrz|apr|jun|jul|aug|sept|sep|okt|nov|dez)\.?\s+(\d{4})\b",
+    )
 });
-/// An English date: "March 9 2027", "Mar 9, 2027" (#155).
+/// An English date: "March 9 2027", "Mar 9, 2027".
 static ENGLISH_DATE: LazyLock<Regex> = LazyLock::new(|| {
-    Regex::new(r"(?i)\b(january|february|march|april|may|june|july|august|september|october|november|december|jan|feb|mar|apr|jun|jul|aug|sept|sep|oct|nov|dec)\.?\s+(\d{1,2}),?\s+(\d{4})\b")
-        .unwrap_or_else(|_| unreachable!("a fixed pattern"))
+    crate::fixed::pattern(
+        r"(?i)\b(january|february|march|april|may|june|july|august|september|october|november|december|jan|feb|mar|apr|jun|jul|aug|sept|sep|oct|nov|dec)\.?\s+(\d{1,2}),?\s+(\d{4})\b",
+    )
 });
 static IBAN: LazyLock<Regex> = LazyLock::new(|| {
-    Regex::new(r"\b[A-Z]{2}\d{2}(?: ?[A-Z0-9]{4}){3,7}(?: ?[A-Z0-9]{1,3})?\b")
-        .unwrap_or_else(|_| unreachable!("a fixed pattern"))
+    crate::fixed::pattern(r"\b[A-Z]{2}\d{2}(?: ?[A-Z0-9]{4}){3,7}(?: ?[A-Z0-9]{1,3})?\b")
 });
-static PERCENT: LazyLock<Regex> = LazyLock::new(|| {
-    Regex::new(r"\b(\d{1,2})(?:,\d+)?\s?%").unwrap_or_else(|_| unreachable!("a fixed pattern"))
-});
+static PERCENT: LazyLock<Regex> =
+    LazyLock::new(|| crate::fixed::pattern(r"\b(\d{1,2})(?:,\d+)?\s?%"));
 static MONTH_YEAR: LazyLock<Regex> = LazyLock::new(|| {
-    Regex::new(r"(?i)\b(januar|februar|märz|april|mai|juni|juli|august|september|oktober|november|dezember)\s+(\d{4})\b")
-        .unwrap_or_else(|_| unreachable!("a fixed pattern"))
+    crate::fixed::pattern(
+        r"(?i)\b(januar|februar|märz|april|mai|juni|juli|august|september|oktober|november|dezember)\s+(\d{4})\b",
+    )
 });
-static NUMERIC_MONTH: LazyLock<Regex> = LazyLock::new(|| {
-    Regex::new(r"\b(\d{1,2})\s?[/.]\s?(\d{4})\b")
-        .unwrap_or_else(|_| unreachable!("a fixed pattern"))
-});
+static NUMERIC_MONTH: LazyLock<Regex> =
+    LazyLock::new(|| crate::fixed::pattern(r"\b(\d{1,2})\s?[/.]\s?(\d{4})\b"));
 
 const MONTHS: [&str; 12] = [
     "januar",
@@ -57,10 +56,27 @@ const MONTHS: [&str; 12] = [
     "november",
     "dezember",
 ];
+/// How the English names of the months begin, January first.
+const ENGLISH_MONTHS: [&str; 12] = [
+    "jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec",
+];
+/// A year of two figures is of this century below the pivot and of the last from it on: "01.04.98" is 1998.
+const YEAR_PIVOT: i16 = 70;
+pub(super) const THIS_CENTURY: i16 = 2000;
+const LAST_CENTURY: i16 = 1900;
+/// The shortest and the longest IBAN, in characters without spaces.
+const IBAN_LENGTHS: std::ops::RangeInclusive<usize> = 15..=34;
+/// The country and the check figures at the start of an IBAN.
+const IBAN_HEAD: usize = 4;
+/// An IBAN holds when its number leaves 1 divided by this (ISO 13616).
+const IBAN_MODULUS: u32 = 97;
+/// How many words the label of a code may have.
+const CODE_LABEL_WORDS: std::ops::RangeInclusive<usize> = 1..=3;
+const CODE_LABEL_ENDS: [&str; 6] = ["nummer", "nr", "-id", "referenz", "kennung", "number"];
+const CODE_LABELS: [&str; 6] = ["id", "no", "iban", "bic", "nif", "cif"];
 
 /// The amounts of a line as printed, left to right. A figure followed by "%" is a rate and no
-/// amount, so "Krankenversicherung 300,00 7,30 %" gives 300,00 (lesson of 1.0: a rate read as
-/// the deduction).
+/// amount, so "Krankenversicherung 300,00 7,30 %" gives 300,00.
 pub fn amounts(line: &str) -> Vec<(String, Cents)> {
     let mut found: Vec<(usize, String, Cents)> = AMOUNT
         .find_iter(line)
@@ -80,12 +96,13 @@ pub fn amounts(line: &str) -> Vec<(String, Cents)> {
         .collect()
 }
 
-/// An amount in English print with the euro beside it (#152): "€2.75", "EUR 1,234.50", "2.75 €".
+/// An amount in English print with the euro beside it: "€2.75", "EUR 1,234.50", "2.75 €".
 /// Exactly two figures after the point and the euro make it no German thousands; a bare "2.75"
 /// stays unread.
 static ENGLISH: LazyLock<Regex> = LazyLock::new(|| {
-    Regex::new(r"(?i)(?:€|\beur)\s?(\d{1,3}(?:,\d{3})+|\d+)\.(\d{2})|(\d{1,3}(?:,\d{3})+|\d+)\.(\d{2})\s?(?:€|eur\b)")
-        .unwrap_or_else(|_| unreachable!("a fixed pattern"))
+    crate::fixed::pattern(
+        r"(?i)(?:€|\beur)\s?(\d{1,3}(?:,\d{3})+|\d+)\.(\d{2})|(\d{1,3}(?:,\d{3})+|\d+)\.(\d{2})\s?(?:€|eur\b)",
+    )
 });
 
 fn english_amounts(line: &str) -> Vec<(usize, String, Cents)> {
@@ -122,7 +139,7 @@ pub fn last_amount(line: &str) -> Option<(String, Cents)> {
     amounts(line).pop()
 }
 
-/// An amount the model copied with a space inside it ("112 ,98 €", "1. 234,56"), the space left out (#100).
+/// An amount the model copied with a space inside it ("112 ,98 €", "1. 234,56"), the space left out.
 pub fn loose_amount(printed: &str) -> Option<(String, Cents)> {
     let joined: String = SPACED_SIGN.replace_all(printed.trim(), "$1").into_owned();
     if joined == printed.trim() {
@@ -131,70 +148,80 @@ pub fn loose_amount(printed: &str) -> Option<(String, Cents)> {
     last_amount(&joined).map(|(_, cents)| (printed.trim().to_owned(), cents))
 }
 
-static SPACED_SIGN: LazyLock<Regex> = LazyLock::new(|| {
-    Regex::new(r"\s*([.,])\s*").unwrap_or_else(|_| unreachable!("a fixed pattern"))
-});
+static SPACED_SIGN: LazyLock<Regex> = LazyLock::new(|| crate::fixed::pattern(r"\s*([.,])\s*"));
 
 /// The first date of a line as printed and as a date: "20.11.2026", "1.3.26", "5. März 2026".
 pub fn first_date(line: &str) -> Option<(String, Date)> {
-    // The first match that is a date (#141): "12.34.56" in a phone number came first and hid a date later on the line.
-    let numeric = NUMERIC_DATE.captures_iter(line).find_map(|found| {
-        // The dotted form in the first three groups, the dashed in the next three (#157).
+    [numeric_date(line), word_date(line), english_date(line)]
+        .into_iter()
+        .flatten()
+        .min_by_key(|found| found.at)
+        .map(|found| (found.printed, found.date))
+}
+
+/// A date with the place it stands at in its line.
+struct FoundDate {
+    at: usize,
+    printed: String,
+    date: Date,
+}
+
+impl FoundDate {
+    fn of(found: &regex::Captures<'_>, date: Date) -> Option<Self> {
+        Some(Self {
+            at: found.get(0)?.start(),
+            printed: found[0].to_owned(),
+            date,
+        })
+    }
+}
+
+/// The first match that is a date: "12.34.56" in a phone number comes first and must not hide a date later on the
+/// line.
+fn numeric_date(line: &str) -> Option<FoundDate> {
+    NUMERIC_DATE.captures_iter(line).find_map(|found| {
+        // The dotted form in the first three groups, the dashed in the next three.
         let first = if found.get(1).is_some() { 1 } else { 4 };
         let part = |at: usize| found.get(first + at).map(|part| part.as_str());
         let day: i8 = part(0)?.parse().ok()?;
         let month: i8 = part(1)?.parse().ok()?;
         let year_text = part(2)?;
         let year: i16 = match year_text.len() {
-            // Two digits are of this century up to 69, of the last from 70 on (#141): "01.04.98" is 1998.
             2 => {
                 let short = year_text.parse::<i16>().ok()?;
-                if short >= 70 {
-                    1900 + short
+                if short >= YEAR_PIVOT {
+                    LAST_CENTURY + short
                 } else {
-                    2000 + short
+                    THIS_CENTURY + short
                 }
             }
             _ => year_text.parse().ok()?,
         };
-        Some((
-            found.get(0)?.start(),
-            found[0].to_owned(),
-            Date::new(year, month, day).ok()?,
-        ))
-    });
-    let word = WORD_DATE.captures(line).and_then(|found| {
-        let day: i8 = found[1].parse().ok()?;
-        let month = month_of_word(&found[2])?;
-        let year: i16 = found[3].parse().ok()?;
-        Some((
-            found.get(0)?.start(),
-            found[0].to_owned(),
-            Date::new(year, i8::try_from(month + 1).ok()?, day).ok()?,
-        ))
-    });
-    let english = ENGLISH_DATE.captures(line).and_then(|found| {
-        let month = [
-            "jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec",
-        ]
-        .iter()
-        .position(|start| found[1].to_lowercase().starts_with(start))?;
-        let day: i8 = found[2].parse().ok()?;
-        let year: i16 = found[3].parse().ok()?;
-        Some((
-            found.get(0)?.start(),
-            found[0].to_owned(),
-            Date::new(year, i8::try_from(month + 1).ok()?, day).ok()?,
-        ))
-    });
-    [numeric, word, english]
-        .into_iter()
-        .flatten()
-        .min_by_key(|(at, _, _)| *at)
-        .map(|(_, printed, date)| (printed, date))
+        FoundDate::of(&found, Date::new(year, month, day).ok()?)
+    })
 }
 
-/// The month of a German month's name or its short form ("Mrz", "Sept", "Okt"), 0 for January (#100).
+fn word_date(line: &str) -> Option<FoundDate> {
+    let found = WORD_DATE.captures(line)?;
+    let day: i8 = found[1].parse().ok()?;
+    let month = month_of_word(&found[2])?;
+    let year: i16 = found[3].parse().ok()?;
+    let date = Date::new(year, i8::try_from(month + 1).ok()?, day).ok()?;
+    FoundDate::of(&found, date)
+}
+
+fn english_date(line: &str) -> Option<FoundDate> {
+    let found = ENGLISH_DATE.captures(line)?;
+    let month = ENGLISH_MONTHS
+        .iter()
+        .position(|start| found[1].to_lowercase().starts_with(start))?;
+    let day: i8 = found[2].parse().ok()?;
+    let year: i16 = found[3].parse().ok()?;
+    let date = Date::new(year, i8::try_from(month + 1).ok()?, day).ok()?;
+    FoundDate::of(&found, date)
+}
+
+/// The month of a German month's name or its short form ("Mrz", "Sept", "Okt"), 0 for January.
 fn month_of_word(word: &str) -> Option<usize> {
     let lower = word.to_lowercase();
     let lower = if lower == "mrz" {
@@ -244,16 +271,17 @@ pub fn iban(line: &str) -> Option<String> {
 
 pub fn iban_is_valid(printed: &str) -> bool {
     let compact: String = printed.chars().filter(|c| !c.is_whitespace()).collect();
-    if compact.len() < 15 || compact.len() > 34 || !compact.is_ascii() {
+    if !IBAN_LENGTHS.contains(&compact.len()) || !compact.is_ascii() {
         return false;
     }
-    let moved = format!("{}{}", &compact[4..], &compact[..4]);
+    let moved = format!("{}{}", &compact[IBAN_HEAD..], &compact[..IBAN_HEAD]);
     let mut rest: u32 = 0;
     for c in moved.chars() {
         let digits = match c {
             '0'..='9' => c.to_digit(10).map(|d| vec![d]),
             'A'..='Z' => Some(
-                (u32::from(c) - 55)
+                // A letter counts from 10 for "A" on.
+                (u32::from(c) - u32::from('A') + 10)
                     .to_string()
                     .chars()
                     .filter_map(|d| d.to_digit(10))
@@ -263,7 +291,7 @@ pub fn iban_is_valid(printed: &str) -> bool {
         };
         let Some(digits) = digits else { return false };
         for digit in digits {
-            rest = (rest * 10 + digit) % 97;
+            rest = (rest * 10 + digit) % IBAN_MODULUS;
         }
     }
     rest == 1
@@ -293,7 +321,7 @@ pub fn label_at(lower: &str, label: &str) -> Option<usize> {
 }
 
 /// Whether a line is a label followed by a code: "Zahlungsreferenznummer 1ABC2", "Kundennummer: 12345",
-/// "USt-IDNr. LU123". Such a line names a number, never who wrote the document (#103).
+/// "USt-IDNr. LU123". Such a line names a number, never who wrote the document.
 pub fn labelled_code(line: &str) -> bool {
     let words: Vec<&str> = line.split_whitespace().collect();
     let Some(code) = words
@@ -302,13 +330,11 @@ pub fn labelled_code(line: &str) -> bool {
     else {
         return false;
     };
-    (1..=3).contains(&code)
+    CODE_LABEL_WORDS.contains(&code)
         && words[..code].iter().any(|word| {
             let word = word.trim_end_matches([':', '.', '#']).to_lowercase();
-            ["nummer", "nr", "-id", "referenz", "kennung", "number"]
-                .iter()
-                .any(|end| word.ends_with(end))
-                || ["id", "no", "iban", "bic", "nif", "cif"].contains(&word.as_str())
+            CODE_LABEL_ENDS.iter().any(|end| word.ends_with(end))
+                || CODE_LABELS.contains(&word.as_str())
         })
 }
 
@@ -431,7 +457,6 @@ mod tests {
 
     #[test]
     fn what_a_small_model_copies_loosely_is_still_read() {
-        // #100: a space inside an amount, a short month's name, a slash after the day.
         assert_eq!(
             loose_amount("112 ,98 €").map(|(_, cents)| cents.value()),
             Some(11_298)
@@ -451,7 +476,6 @@ mod tests {
 
     #[test]
     fn a_date_later_on_the_line_and_a_year_of_two_digits_are_read() {
-        // #141: an invalid first match hid the date, and "98" was 2098.
         assert_eq!(
             first_date("Tel. 12.34.56, Datum 01.04.2026").map(|(_, day)| day),
             Some(jiff::civil::date(2026, 4, 1))
@@ -515,7 +539,6 @@ mod tests {
 
     #[test]
     fn a_date_with_dashes_is_read_day_first() {
-        // Invented, in the shape of #157.
         assert_eq!(
             first_date("Fecha factura / Rechnungsdatum:  07-04-2027").map(|(_, day)| day),
             Some(jiff::civil::date(2027, 4, 7))
@@ -529,7 +552,6 @@ mod tests {
 
     #[test]
     fn a_spanish_tax_number_is_a_labelled_code() {
-        // Invented, in the shape of #157.
         assert!(labelled_code("NIF: B12345678"));
     }
 }

@@ -1,93 +1,109 @@
-//! A text layer a PDF split inside its words (#155): "I nvoice  n u mber  ABCD-0001", "€1 1 .00".
+//! A text layer a PDF split inside its words: "I nvoice  n u mber  ABCD-0001", "€1 1 .00".
 //! Such a PDF parts its words by two spaces or more and breaks inside a word with one. The stored
 //! text stays as the PDF gave it; what reads a document reads it mended.
 
 /// The lone small letters a document needs before it counts as split, at least this many and at
-/// least one in `SPLIT_SHARE` of its words. A statement's "S" and "H" and a till's "A" and "B" are
+/// least one in `SPLIT_ONE_IN` of its words. A statement's "S" and "H" and a till's "A" and "B" are
 /// capitals and never count.
 const SPLIT_LETTERS: usize = 10;
-const SPLIT_SHARE: usize = 12;
+const SPLIT_ONE_IN: usize = 12;
+/// What parts two words in a split text.
+const WORD_BREAK: &str = "  ";
+/// Marks that go on what stands before them.
+const CLOSING_MARKS: &str = ".,%)-–";
+/// The words with letters set twice a document needs before it is read with them once.
+const DOUBLED_WORDS: usize = 3;
+/// A capital with its small letter, or a letter with its point: what a PDF sets twice.
+const PAIR: usize = 2;
 
-/// Whether the text of a document is split inside its words.
+/// The lines of a document as they are read: mended when its text is split, with letters set
+/// twice set once, else as stored.
+pub fn mended(texts: Vec<String>) -> Vec<String> {
+    let texts = if is_split(texts.iter().map(String::as_str)) {
+        texts.iter().map(|text| mend_line(text)).collect()
+    } else {
+        texts
+    };
+    if is_doubled(texts.iter().map(String::as_str)) {
+        texts.iter().map(|text| undouble(text)).collect()
+    } else {
+        texts
+    }
+}
+
 pub fn is_split<'a>(texts: impl IntoIterator<Item = &'a str>) -> bool {
     let (mut words, mut lone) = (0, 0);
     for word in texts.into_iter().flat_map(str::split_whitespace) {
         words += 1;
-        let mut chars = word.chars();
-        if chars.next().is_some_and(char::is_lowercase) && chars.next().is_none() {
+        if lone_char(word).is_some_and(char::is_lowercase) {
             lone += 1;
         }
     }
-    lone >= SPLIT_LETTERS && lone * SPLIT_SHARE >= words
-}
-
-/// Whether a piece of a split word goes on the piece before it without a space.
-fn joins(before: &str, piece: &str) -> bool {
-    let mut chars = piece.chars();
-    let Some(first) = chars.next() else {
-        return false;
-    };
-    let alone = chars.next().is_none();
-    let lone_before = before.chars().count() == 1;
-    let figures = piece.chars().take_while(char::is_ascii_digit).count();
-    (alone && first.is_alphabetic())
-        || first.is_lowercase()
-        || ".,%)-–".contains(first)
-        || (lone_before && before.chars().all(char::is_alphabetic))
-        || before.ends_with(['(', '€'])
-        // A figure right after the euro goes on with the next group: "€9 5.20" (#155).
-        || (figures > 0
-            && before
-                .strip_prefix('€')
-                .is_some_and(|rest| rest.chars().all(|c| c.is_ascii_digit())))
-        || (before.ends_with(|c: char| c.is_ascii_digit()) && figures == 1)
+    lone >= SPLIT_LETTERS && lone * SPLIT_ONE_IN >= words
 }
 
 /// A line of a split text, mended: parts at two spaces or more, pieces inside a part joined. A line
 /// with neither two spaces nor a lone letter was set whole and stays as it is: "datum MwSt netto
 /// brutto" in a table of a split PDF.
-pub fn mend(text: &str) -> String {
-    let lone_letter = text.split_whitespace().any(|piece| {
-        let mut chars = piece.chars();
-        chars.next().is_some_and(char::is_alphabetic) && chars.next().is_none()
-    });
-    if !text.contains("  ") && !lone_letter {
+pub fn mend_line(text: &str) -> String {
+    let lone_letter = text
+        .split_whitespace()
+        .any(|piece| lone_char(piece).is_some_and(char::is_alphabetic));
+    if !text.contains(WORD_BREAK) && !lone_letter {
         return text.to_owned();
     }
-    text.split("  ")
+    text.split(WORD_BREAK)
         .map(str::trim)
         .filter(|part| !part.is_empty())
         .map(|part| {
-            let mut mended = String::new();
+            let mut word = String::new();
             for piece in part.split(' ').filter(|piece| !piece.is_empty()) {
-                let last = mended.rsplit(' ').next().unwrap_or("");
-                if !mended.is_empty() && !joins(last, piece) {
-                    mended.push(' ');
+                let last = word.rsplit(' ').next().unwrap_or("");
+                if !word.is_empty() && !joins(last, piece) {
+                    word.push(' ');
                 }
-                mended.push_str(piece);
+                word.push_str(piece);
             }
-            mended
+            word
         })
         .collect::<Vec<_>>()
         .join(" ")
 }
 
-/// A word with letters a PDF set twice (#157): a capital with its small letter repeated at once
-/// ("ReRechnung"), or a letter with its point repeated at once ("Nr.r.").
-fn doubled_at(word: &str) -> Option<usize> {
-    let chars: Vec<char> = word.chars().collect();
-    (0..chars.len().saturating_sub(3)).find(|&at| {
-        let pair = (chars[at], chars[at + 1]);
-        let syllable = pair.0.is_uppercase() && pair.1.is_lowercase();
-        let pointed = pair.0.is_alphabetic() && pair.1 == '.';
-        (syllable || pointed) && (chars[at + 2], chars[at + 3]) == pair
-    })
+/// Whether a piece of a split word goes on the piece before it without a space.
+fn joins(before: &str, piece: &str) -> bool {
+    let Some(first) = piece.chars().next() else {
+        return false;
+    };
+    let goes_on_a_word = lone_char(piece).is_some_and(char::is_alphabetic)
+        || first.is_lowercase()
+        || CLOSING_MARKS.contains(first);
+    let after_a_lone_letter = lone_char(before).is_some_and(char::is_alphabetic);
+    let after_an_opening_mark = before.ends_with(['(', '€']);
+    goes_on_a_word
+        || after_a_lone_letter
+        || after_an_opening_mark
+        || goes_on_a_number(before, piece)
 }
 
-/// The words with letters set twice a document needs before it is read with them once.
-const DOUBLED_WORDS: usize = 3;
+fn goes_on_a_number(before: &str, piece: &str) -> bool {
+    let figures = piece.chars().take_while(char::is_ascii_digit).count();
+    // A figure right after the euro goes on with the next group: "€9 5.20".
+    let after_the_euro = figures > 0
+        && before
+            .strip_prefix('€')
+            .is_some_and(|rest| rest.chars().all(|c| c.is_ascii_digit()));
+    let one_more_figure = before.ends_with(|c: char| c.is_ascii_digit()) && figures == 1;
+    after_the_euro || one_more_figure
+}
 
-/// Whether a document's PDF set letters twice.
+/// The letter of a word that is one character and no more.
+fn lone_char(word: &str) -> Option<char> {
+    let mut chars = word.chars();
+    let first = chars.next()?;
+    chars.next().is_none().then_some(first)
+}
+
 pub fn is_doubled<'a>(texts: impl IntoIterator<Item = &'a str>) -> bool {
     texts
         .into_iter()
@@ -103,7 +119,7 @@ pub fn undouble(text: &str) -> String {
         .map(|word| {
             let mut chars: Vec<char> = word.chars().collect();
             while let Some(at) = doubled_at(&chars.iter().collect::<String>()) {
-                chars.drain(at..at + 2);
+                chars.drain(at..at + PAIR);
             }
             chars.into_iter().collect::<String>()
         })
@@ -111,19 +127,16 @@ pub fn undouble(text: &str) -> String {
         .join(" ")
 }
 
-/// The lines of a document as they are read: mended when its text is split, with letters set
-/// twice set once, else as stored.
-pub fn mended(texts: Vec<String>) -> Vec<String> {
-    let texts = if is_split(texts.iter().map(String::as_str)) {
-        texts.iter().map(|text| mend(text)).collect()
-    } else {
-        texts
-    };
-    if is_doubled(texts.iter().map(String::as_str)) {
-        texts.iter().map(|text| undouble(text)).collect()
-    } else {
-        texts
-    }
+/// Where a word holds letters a PDF set twice: a capital with its small letter repeated at once
+/// ("ReRechnung"), or a letter with its point repeated at once ("Nr.r.").
+fn doubled_at(word: &str) -> Option<usize> {
+    let chars: Vec<char> = word.chars().collect();
+    chars.windows(2 * PAIR).position(|window| {
+        let (first, second) = (window[0], window[1]);
+        let syllable = first.is_uppercase() && second.is_lowercase();
+        let pointed = first.is_alphabetic() && second == '.';
+        (syllable || pointed) && (window[2], window[3]) == (first, second)
+    })
 }
 
 #[cfg(test)]
@@ -132,28 +145,30 @@ mod tests {
 
     #[test]
     fn a_split_line_is_mended_at_its_single_spaces() {
-        // Invented, in the shapes of #155.
         assert_eq!(
-            mend("I nvoice  n u mber  ABCD12 -0001"),
+            mend_line("I nvoice  n u mber  ABCD12 -0001"),
             "Invoice number ABCD12-0001"
         );
         assert_eq!(
-            mend("€13 .09  d ue  Ma rch  1 4 2027"),
+            mend_line("€13 .09  d ue  Ma rch  1 4 2027"),
             "€13.09 due March 14 2027"
         );
         assert_eq!(
-            mend("Ta x  (1 9%  o n  €1 1 .00)  €2 .09"),
+            mend_line("Ta x  (1 9%  o n  €1 1 .00)  €2 .09"),
             "Tax (19% on €11.00) €2.09"
         );
         assert_eq!(
-            mend("Tota l  excl udi ng  ta x  €1 1 .00"),
+            mend_line("Tota l  excl udi ng  ta x  €1 1 .00"),
             "Total excluding tax €11.00"
         );
-        assert_eq!(mend("Beisp iel PBC Bill  to"), "Beispiel PBC Bill to");
-        assert_eq!(mend("U nited  States Ge rm a ny"), "United States Germany");
-        assert_eq!(mend("Tota l  €9 5.2 0"), "Total €95.20");
+        assert_eq!(mend_line("Beisp iel PBC Bill  to"), "Beispiel PBC Bill to");
         assert_eq!(
-            mend("datum MwSt netto brutto"),
+            mend_line("U nited  States Ge rm a ny"),
+            "United States Germany"
+        );
+        assert_eq!(mend_line("Tota l  €9 5.2 0"), "Total €95.20");
+        assert_eq!(
+            mend_line("datum MwSt netto brutto"),
             "datum MwSt netto brutto",
             "set whole"
         );
@@ -189,7 +204,6 @@ mod tests {
 
     #[test]
     fn letters_set_twice_are_read_once() {
-        // Invented, in the shape of #157.
         let lines: Vec<String> = [
             "BeispielReReich",
             "TeTel.: 0123456789",

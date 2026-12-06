@@ -358,7 +358,7 @@ fn file_name(name: Option<&str>, fallback: &str, extension: &str) -> String {
     } else {
         base
     };
-    let safe = crate::naming::safe(base);
+    let safe = crate::naming::safe_for_a_file(base);
     let safe = if safe.is_empty() {
         fallback.to_owned()
     } else {

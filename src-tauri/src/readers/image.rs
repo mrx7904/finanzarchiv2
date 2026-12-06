@@ -1,4 +1,4 @@
-//! Reading the page as an image (FA-20, #15): a scan, or a decisive value no reader found in the
+//! Reading the page as an image: a scan, or a decisive value no reader found in the
 //! text, is read by the local vision model from the picture of the page. The model copies each
 //! value as printed and names its page, code parses it (knowledge/decision-reading.md).
 
@@ -6,7 +6,7 @@ use base64::Engine;
 use serde_json::{Value as Json, json};
 
 use super::Value;
-use super::model::{Field, fields_of, normalize};
+use super::model::{ByModel, Field, fields_of, normalize};
 use crate::kinds::Kind;
 use crate::ollama::{LocalModel, ModelError, Question};
 
@@ -48,12 +48,51 @@ pub fn decisive(kind: Kind) -> &'static [&'static str] {
     }
 }
 
-/// What the image gave: the kind when it was asked for, the values and the findings.
 #[derive(Debug, Clone, PartialEq, Default)]
 pub struct Read {
+    /// `None` where the model was not asked for the kind.
     pub kind: Option<Kind>,
     pub values: Vec<Value>,
     pub findings: Vec<super::model::Finding>,
+}
+
+/// The check under which a value the vision model gave and code dropped is kept, with its reason.
+pub const IMAGE_CHECK: &str = "image:source";
+
+impl Read {
+    /// Stores it as `image:<name>` with the page, in place of what any model read from the image before, and its
+    /// findings as failed checks.
+    pub fn save(
+        &self,
+        conn: &rusqlite::Connection,
+        document: i64,
+        model: &str,
+        now: jiff::Timestamp,
+    ) -> rusqlite::Result<()> {
+        let read = ByModel {
+            reader: format!("image:{model}"),
+            check: IMAGE_CHECK,
+            values: &self.values,
+            findings: &self.findings,
+        };
+        read.save(conn, document, now)
+    }
+}
+
+/// Whether the model names the kind of the document before it reads the fields.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Asks {
+    FieldsOnly,
+    KindToo,
+}
+
+impl Asks {
+    fn of(kind: Option<Kind>) -> Self {
+        match kind {
+            Some(_) => Self::FieldsOnly,
+            None => Self::KindToo,
+        }
+    }
 }
 
 /// Every field a scan may carry, each once: those of an invoice and those of a payslip.
@@ -61,7 +100,7 @@ fn all_fields() -> Vec<Field> {
     let mut fields: Vec<Field> = Vec::new();
     for kind in [Kind::Invoice, Kind::Payslip] {
         for field in fields_of(kind) {
-            if !fields.iter().any(|(name, _, _)| name == &field.0) {
+            if !fields.iter().any(|have| have.name == field.name) {
                 fields.push(*field);
             }
         }
@@ -69,12 +108,12 @@ fn all_fields() -> Vec<Field> {
     fields
 }
 
-pub fn schema(fields: &[Field], with_kind: bool) -> Json {
+pub fn schema(fields: &[Field], asks: Asks) -> Json {
     let mut properties: serde_json::Map<String, Json> = fields
         .iter()
-        .map(|(name, _, _)| {
+        .map(|field| {
             (
-                (*name).to_owned(),
+                field.name.to_owned(),
                 json!({
                     "type": "object",
                     "properties": { "printed": { "type": "string" }, "page": { "type": "integer" } },
@@ -83,8 +122,8 @@ pub fn schema(fields: &[Field], with_kind: bool) -> Json {
             )
         })
         .collect();
-    let mut required: Vec<&str> = fields.iter().map(|(name, _, _)| *name).collect();
-    if with_kind {
+    let mut required: Vec<&str> = fields.iter().map(|field| field.name).collect();
+    if asks == Asks::KindToo {
         let codes: Vec<&str> = KINDS.iter().map(|(kind, _)| kind.code()).collect();
         properties.insert("kind".into(), json!({ "type": "string", "enum": codes }));
         required.insert(0, "kind");
@@ -104,65 +143,70 @@ fn prompt(kind: Option<Kind>, fields: &[Field], pages: usize) -> String {
         }
     };
     text.push_str(&format!("\n{pages} Seite(n) als Bild. Felder:\n"));
-    for (name, meaning, _) in fields {
-        text.push_str(&format!("- {name}: {meaning}\n"));
+    for field in fields {
+        text.push_str(&format!("- {}: {}\n", field.name, field.meaning));
     }
     text
 }
 
 /// Takes the answer: the kind, and each value code can parse from what the model copied.
-pub fn take(
-    answer: &str,
-    fields: &[Field],
-    pages: u32,
-    with_kind: bool,
-) -> Result<Read, ModelError> {
+pub fn take(answer: &str, fields: &[Field], pages: u32, asks: Asks) -> Result<Read, ModelError> {
     let answer: Json =
         serde_json::from_str(answer).map_err(|error| ModelError::BadAnswer(error.to_string()))?;
-    let kind = with_kind.then(|| {
-        let code = answer["kind"].as_str().unwrap_or("unknown");
+    let kind = (asks == Asks::KindToo).then(|| {
+        let code = answer["kind"].as_str().unwrap_or(Kind::Unknown.code());
         KINDS
             .iter()
             .find(|(kind, _)| kind.code() == code)
             .map_or(Kind::Unknown, |(kind, _)| *kind)
     });
     let wanted: Vec<&str> = match kind {
-        Some(kind) => fields_of(kind).iter().map(|(name, _, _)| *name).collect(),
-        None => fields.iter().map(|(name, _, _)| *name).collect(),
+        Some(kind) => fields_of(kind).iter().map(|field| field.name).collect(),
+        None => fields.iter().map(|field| field.name).collect(),
     };
     let mut read = Read {
         kind,
         ..Read::default()
     };
-    for &(field, _, form) in fields.iter().filter(|(name, _, _)| wanted.contains(name)) {
-        let entry = &answer[field];
-        let printed = entry["printed"].as_str().unwrap_or("").trim();
-        let page = entry["page"].as_u64().unwrap_or(0);
-        if printed.is_empty() || page == 0 {
-            continue;
-        }
-        let finding = |detail: String| super::model::Finding { field, detail };
-        let Some(page) = u32::try_from(page).ok().filter(|page| *page <= pages) else {
-            read.findings.push(finding(format!(
-                "Das Modell nannte Seite {page}, die es nicht gibt."
-            )));
-            continue;
-        };
-        match normalize(form, printed) {
-            Some((printed, value)) => read.values.push(Value {
-                field,
-                printed,
-                value,
-                line: None,
-                element: None,
-                page: Some(page),
+    for field in fields.iter().filter(|field| wanted.contains(&field.name)) {
+        match taken(&answer[field.name], field, pages) {
+            Some(Ok(value)) => read.values.push(value),
+            Some(Err(detail)) => read.findings.push(super::model::Finding {
+                field: field.name,
+                detail,
             }),
-            None => read.findings.push(finding(format!(
-                "„{printed}“ lässt sich nicht als Wert dieses Feldes lesen."
-            ))),
+            None => {}
         }
     }
     Ok(read)
+}
+
+/// One field of the answer: its value, or in German why it is none. `None` where the model found nothing.
+fn taken(entry: &Json, field: &Field, pages: u32) -> Option<Result<Value, String>> {
+    let printed = entry["printed"].as_str().unwrap_or("").trim();
+    // The model answers the page 0 for a value that does not stand on the pages.
+    let named = entry["page"].as_u64().unwrap_or(0);
+    if printed.is_empty() || named == 0 {
+        return None;
+    }
+    let Some(page) = u32::try_from(named).ok().filter(|page| *page <= pages) else {
+        return Some(Err(format!(
+            "Das Modell nannte Seite {named}, die es nicht gibt."
+        )));
+    };
+    Some(match normalize(field.form, printed) {
+        Some((printed, value)) => Ok(Value {
+            field: field.name,
+            printed,
+            value,
+            line: None,
+            element: None,
+            page: Some(page),
+        }),
+        None => Err(format!(
+            "„{printed}“ lässt sich nicht als Wert dieses Feldes lesen."
+        )),
+    })
 }
 
 /// Asks the vision model about the page images (PNG). With `kind` `None` it names the kind first and
@@ -184,7 +228,7 @@ pub fn ask(
         .iter()
         .map(|png| base64::engine::general_purpose::STANDARD.encode(png))
         .collect();
-    let schema = schema(&fields, kind.is_none());
+    let schema = schema(&fields, Asks::of(kind));
     let prompt = prompt(kind, &fields, pngs.len());
     let answer = model.ask(&Question {
         system: SYSTEM,
@@ -196,7 +240,7 @@ pub fn ask(
         &answer,
         &fields,
         u32::try_from(pngs.len()).unwrap_or(u32::MAX),
-        kind.is_none(),
+        Asks::of(kind),
     )
 }
 
@@ -218,52 +262,17 @@ pub fn pages_of(
     }
 }
 
-/// Whether the values of a kind still lack a decisive one.
-pub fn lacks_decisive(kind: Kind, found: &[String]) -> Vec<Field> {
+/// The decisive fields of a kind that are not among those found.
+pub fn missing_decisive(kind: Kind, found: &[String]) -> Vec<Field> {
     fields_of(kind)
         .iter()
         .copied()
-        .filter(|(name, _, _)| decisive(kind).contains(name) && !found.iter().any(|f| f == name))
+        .filter(|field| {
+            decisive(kind).contains(&field.name) && !found.iter().any(|have| have == field.name)
+        })
         .collect()
 }
 
-/// The check under which a value the vision model gave and code dropped is kept, with its reason.
-pub const IMAGE_CHECK: &str = "image:source";
-
-/// Stores what the vision model read as `image:<name>` with the page, in place of what any model
-/// read from the image before, and its findings as failed checks.
-pub fn save(
-    conn: &rusqlite::Connection,
-    document: i64,
-    model: &str,
-    read: &Read,
-    now: jiff::Timestamp,
-) -> rusqlite::Result<()> {
-    let reader = format!("image:{model}");
-    let values: Vec<(String, Value)> = read
-        .values
-        .iter()
-        .map(|value| (reader.clone(), value.clone()))
-        .collect();
-    super::save(conn, document, std::slice::from_ref(&reader), &values, now)?;
-    conn.execute(
-        "DELETE FROM field_checks WHERE document_id = ?1 AND check_id = ?2",
-        rusqlite::params![document, IMAGE_CHECK],
-    )?;
-    for finding in &read.findings {
-        conn.execute(
-            "INSERT INTO field_checks (document_id, field, check_id, passed, detail, checked_at) VALUES (?1, ?2, ?3, 0, ?4, ?5)",
-            rusqlite::params![
-                document,
-                (!finding.field.is_empty()).then_some(finding.field),
-                IMAGE_CHECK,
-                finding.detail,
-                now.to_string()
-            ],
-        )?;
-    }
-    Ok(())
-}
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -304,23 +313,23 @@ mod tests {
     #[test]
     fn a_text_document_is_asked_only_for_its_missing_decisive_values() {
         assert_eq!(
-            lacks_decisive(Kind::Payslip, &["brutto".into()])
+            missing_decisive(Kind::Payslip, &["brutto".into()])
                 .iter()
-                .map(|(name, _, _)| *name)
+                .map(|field| field.name)
                 .collect::<Vec<_>>(),
             ["netto"]
         );
-        assert!(lacks_decisive(Kind::Invoice, &["gross".into()]).is_empty());
-        assert!(lacks_decisive(Kind::Statement, &[]).is_empty());
+        assert!(missing_decisive(Kind::Invoice, &["gross".into()]).is_empty());
+        assert!(missing_decisive(Kind::Statement, &[]).is_empty());
         let model = Scripted::new(vec![Ok(
             json!({ "netto": { "printed": "2.594,40", "page": 1 } }).to_string(),
         )]);
-        let fields = lacks_decisive(Kind::Payslip, &["brutto".into()]);
+        let fields = missing_decisive(Kind::Payslip, &["brutto".into()]);
         let read = ask(&model, Some(Kind::Payslip), &fields, &[vec![1]]).unwrap();
         assert_eq!(read.kind, None);
         assert_eq!(read.values.len(), 1);
         assert_eq!(
-            schema(&fields, false)["required"],
+            schema(&fields, Asks::FieldsOnly)["required"],
             json!(["netto"]),
             "no kind asked of a document whose kind is known"
         );

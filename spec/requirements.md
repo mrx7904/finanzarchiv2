@@ -94,7 +94,7 @@ Issue: #10
 
 A value read from a document is stored with the reader that produced it, the page and the box of the line it stands on, and the time. The checks it passed or failed are stored beside it. A value the owner types is stored the same way, with the owner as reader.
 
-Issue: #11
+Issue: #11, #186
 
 ### FA-16 Invoices read by code
 
@@ -118,7 +118,7 @@ Issue: #13
 
 The local model on Ollama reads the fields code left empty, with a JSON schema for its answer, copying amounts and dates as printed and naming the line each value stands on. It is never asked how sure it is. A tax or a net only the model gives, on a document that names no tax, is not counted. Without a running Ollama a document waits for it and does not fail. Which model reads is chosen by measurement on the generated and the owner's corpus.
 
-Issue: #14
+Issue: #14, #186
 
 ### FA-20 Reading the page as an image
 

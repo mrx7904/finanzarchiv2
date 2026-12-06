@@ -1,9 +1,9 @@
-//! The text of every page with the place of each line, and pages as images (FA-10).
+//! The text of every page with the place of each line, and pages as images.
 
 use std::io::Cursor;
 
 use image::{ImageFormat, imageops::FilterType};
-use pdfium_render::prelude::{PdfRenderConfig, Pdfium};
+use pdfium_render::prelude::{PdfDocument, PdfRenderConfig, Pdfium};
 
 /// One line of text and its box on the page, in PDF points from the lower left corner.
 #[derive(Debug, Clone, PartialEq)]
@@ -35,16 +35,15 @@ pub enum PageError {
     Image,
 }
 
-/// Every page of a PDF with its lines.
+/// Two runs stand apart, with a space between them, from this share of the height of a line on.
+const WORD_GAP: f32 = 0.2;
+
 pub fn read(pdfium: &Pdfium, bytes: &[u8]) -> Result<Vec<PageText>, PageError> {
-    let document = pdfium
-        .load_pdf_from_byte_slice(bytes, None)
-        .map_err(|_| PageError::Unreadable)?;
+    let document = opened(pdfium, bytes)?;
     let mut pages = Vec::new();
     for (index, page) in document.pages().iter().enumerate() {
-        // A page whose text cannot be read stands without lines (#146): the readable pages are kept,
-        // and a document of no readable text is a scan, read as an image. Before, one such page left
-        // the whole document unread for good.
+        // A page whose text cannot be read stands without lines: the readable pages are kept, and a
+        // document of no readable text is a scan, read as an image.
         let segments = page.text().map_or_else(
             |_| Vec::new(),
             |text| {
@@ -73,9 +72,15 @@ pub fn read(pdfium: &Pdfium, bytes: &[u8]) -> Result<Vec<PageText>, PageError> {
     Ok(pages)
 }
 
-/// A PDF whose pages carry no text at all is a scan, to be read as an image in stage 2.
+/// A PDF whose pages carry no text at all is a scan, to be read as an image.
 pub fn is_scan(pages: &[PageText]) -> bool {
     pages.iter().all(|page| page.lines.is_empty())
+}
+
+fn opened<'a>(pdfium: &'a Pdfium, bytes: &'a [u8]) -> Result<PdfDocument<'a>, PageError> {
+    pdfium
+        .load_pdf_from_byte_slice(bytes, None)
+        .map_err(|_| PageError::Unreadable)
 }
 
 /// PDFium gives runs of text. Runs whose middle lies within the height of a line belong to it,
@@ -106,7 +111,7 @@ fn join(mut runs: Vec<Line>) -> Option<Line> {
     };
     for run in &runs {
         let gap = run.left - line.right;
-        if !line.text.is_empty() && gap > (run.top - run.bottom) * 0.2 {
+        if !line.text.is_empty() && gap > (run.top - run.bottom) * WORD_GAP {
             line.text.push(' ');
         }
         line.text.push_str(run.text.trim_end_matches(['\r', '\n']));
@@ -119,16 +124,15 @@ fn join(mut runs: Vec<Line>) -> Option<Line> {
     Some(line)
 }
 
-/// A page of a PDF as a PNG of the given width.
+/// A page of a PDF as a PNG. `number` counts from 1, `width` is in pixels.
 pub fn render_pdf_page(
     pdfium: &Pdfium,
     bytes: &[u8],
     number: u32,
     width: u32,
 ) -> Result<Vec<u8>, PageError> {
-    let document = pdfium
-        .load_pdf_from_byte_slice(bytes, None)
-        .map_err(|_| PageError::Unreadable)?;
+    let document = opened(pdfium, bytes)?;
+
     let index = i32::try_from(number.checked_sub(1).ok_or(PageError::NoSuchPage)?)
         .map_err(|_| PageError::NoSuchPage)?;
     let page = document

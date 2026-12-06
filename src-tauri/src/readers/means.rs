@@ -1,4 +1,4 @@
-//! How a document says it was paid (#167), read by code from its words, never by the model: the
+//! How a document says it was paid, read by code from its words, never by the model: the
 //! means of payment an invoice names, whether a PayPal receipt was paid from PayPal's balance, and
 //! whether an invoice is a credit note. The rules that use them stand in
 //! `knowledge/decision-payments.md`, "What the open invoices showed".
@@ -24,6 +24,18 @@ pub const BALANCE: &str = "balance";
 
 /// The field that marks an invoice as a credit note: money that comes back, nothing to pay.
 pub const CREDIT_NOTE: &str = "credit_note";
+/// What the field of a credit note holds.
+const MARKED: &str = "1";
+
+/// A word of at most this many letters counts only as a whole word.
+const SHORT_WORD_LETTERS: usize = 4;
+/// The most words of a line that names the means under a label standing alone.
+const MAX_MEANS_LINE_WORDS: usize = 6;
+/// The most words of a line that names PayPal's balance as the source.
+const MAX_BALANCE_LINE_WORDS: usize = 8;
+/// The most words of the line below it that carries its amount.
+const AMOUNT_LINE_WORDS: usize = 4;
+const MAX_TITLE_WORDS: usize = 6;
 
 /// The words of a line that tells how the document was paid. A line that only lists what a shop
 /// accepts carries none of them.
@@ -77,8 +89,8 @@ const TRANSFERS: &[&str] = &[
 
 /// Whether a lowered text holds a word at the start of a word, and for the short ones as a whole
 /// word: "visa" is none in "visagistin".
-fn holds(lower: &str, word: &str) -> bool {
-    let whole = word.chars().count() <= 4;
+fn names_word(lower: &str, word: &str) -> bool {
+    let whole = word.chars().count() <= SHORT_WORD_LETTERS;
     lower.match_indices(word).any(|(at, _)| {
         let before = lower[..at].chars().next_back();
         let after = lower[at + word.len()..].chars().next();
@@ -89,9 +101,9 @@ fn holds(lower: &str, word: &str) -> bool {
 
 /// The means a lowered text names, each once.
 fn named(lower: &str) -> Vec<&'static str> {
-    let any = |words: &[&str]| words.iter().any(|word| holds(lower, word));
+    let any = |words: &[&str]| words.iter().any(|word| names_word(lower, word));
     let mut found = Vec::new();
-    if holds(lower, "paypal") {
+    if names_word(lower, "paypal") {
         found.push(PAYPAL);
     }
     if any(CREDIT_CARDS) {
@@ -109,20 +121,24 @@ fn named(lower: &str) -> Vec<&'static str> {
 }
 
 /// A card of either kind is one way to pay, so "Apple Pay" on one line and "Visa" on another agree.
-fn same(one: &str, other: &str) -> bool {
+fn are_one_way_to_pay(one: &str, other: &str) -> bool {
     let card = |means: &str| means == CREDIT_CARD || means == CARD;
     one == other || (card(one) && card(other))
 }
 
-/// The means of payment a document names (#167): the lines that tell how it was paid ("Zahlungsart:
+/// The means of payment a document names: the lines that tell how it was paid ("Zahlungsart:
 /// Kreditkarte", "Mit PayPal bezahlt", "wird per Lastschrift eingezogen"), a label alone with the
 /// means on the next line. Every such line must name the same one means, so a list of what a shop
 /// accepts tells nothing. A card settled once a month wins over a wallet named beside it.
 pub fn paid_with(lines: &[Line]) -> Option<Value> {
-    let mut found: Option<(&'static str, &Line)> = None;
+    struct Told<'a> {
+        means: &'static str,
+        line: &'a Line,
+    }
+    let mut told: Option<Told> = None;
     for (at, line) in lines.iter().enumerate() {
         let lower = line.text.to_lowercase();
-        if !TELLING.iter().any(|word| holds(&lower, word)) {
+        if !TELLING.iter().any(|word| names_word(&lower, word)) {
             continue;
         }
         let mut means = named(&lower);
@@ -131,7 +147,7 @@ pub fn paid_with(lines: &[Line]) -> Option<Value> {
             && let Some(next) = lines[at + 1..]
                 .iter()
                 .find(|next| !next.text.trim().is_empty())
-            && next.text.split_whitespace().count() <= 6
+            && next.text.split_whitespace().count() <= MAX_MEANS_LINE_WORDS
         {
             means = named(&next.text.to_lowercase());
             on = next;
@@ -143,26 +159,30 @@ pub fn paid_with(lines: &[Line]) -> Option<Value> {
             // A line with two ways to pay is a choice, not what was done.
             return None;
         };
-        match found {
-            None => found = Some((one, on)),
-            Some((have, _)) if !same(have, one) => return None,
-            Some((have, first)) => {
-                if one == CREDIT_CARD && have == CARD {
-                    found = Some((CREDIT_CARD, first));
+        match &mut told {
+            None => {
+                told = Some(Told {
+                    means: one,
+                    line: on,
+                });
+            }
+            Some(first) if !are_one_way_to_pay(first.means, one) => return None,
+            Some(first) => {
+                if one == CREDIT_CARD && first.means == CARD {
+                    first.means = CREDIT_CARD;
                 }
             }
         }
     }
-    let (means, line) = found?;
+    let told = told?;
     Some(Value::on(
         PAID_WITH,
-        line.text.trim(),
-        Normalized::Text(means.to_owned()),
-        line,
+        told.line.text.trim(),
+        Normalized::Text(told.means.to_owned()),
+        told.line,
     ))
 }
 
-/// The words by which PayPal names its own balance as the source of a payment.
 const BALANCE_WORDS: &[&str] = &[
     "paypal-guthaben",
     "paypal guthaben",
@@ -170,7 +190,6 @@ const BALANCE_WORDS: &[&str] = &[
     "guthaben bei paypal",
 ];
 
-/// The words of any other source of a PayPal payment.
 const OTHER_SOURCES: &[&str] = &[
     "bankkonto",
     "girokonto",
@@ -183,20 +202,20 @@ const OTHER_SOURCES: &[&str] = &[
     "american express",
 ];
 
-/// Whether a PayPal payment was paid from PayPal's balance alone (#167): a short line names the
-/// balance, and its amount (on the line or the next) is the amount paid, or it prints none and no
+/// The value of a PayPal payment paid from PayPal's balance alone, `None` for any other: a short
+/// line names the balance, and its amount (on the line or the next) is the amount paid, or it prints none and no
 /// other source is named. A payment split between the balance and a bank is not one of these: its
 /// bank part is a booking.
 pub fn from_balance(lines: &[Line], paid: Option<Cents>) -> Option<Value> {
     let (at, line) = lines.iter().enumerate().find(|(_, line)| {
         let lower = line.text.to_lowercase();
         BALANCE_WORDS.iter().any(|word| lower.contains(word))
-            && line.text.split_whitespace().count() <= 8
+            && line.text.split_whitespace().count() <= MAX_BALANCE_LINE_WORDS
     })?;
     let part = last_amount(&line.text).or_else(|| {
         lines
             .get(at + 1)
-            .filter(|next| next.text.split_whitespace().count() <= 4)
+            .filter(|next| next.text.split_whitespace().count() <= AMOUNT_LINE_WORDS)
             .and_then(|next| last_amount(&next.text))
     });
     let alone = match (part, paid) {
@@ -204,7 +223,7 @@ pub fn from_balance(lines: &[Line], paid: Option<Cents>) -> Option<Value> {
         (Some(_), None) => false,
         (None, _) => !lines.iter().any(|other| {
             let lower = other.text.to_lowercase();
-            OTHER_SOURCES.iter().any(|word| holds(&lower, word))
+            OTHER_SOURCES.iter().any(|word| names_word(&lower, word))
         }),
     };
     alone.then(|| {
@@ -242,8 +261,8 @@ const CREDIT_LABELS: &[&str] = &[
 /// How many lines from the top a title is looked for.
 const TITLE_LINES: usize = 15;
 
-/// Whether an invoice is a credit note (#167): its title among the first lines, or a label only a
-/// credit note prints. "Gutschriftverfahren" (self-billing) and a "Gutschrift" inside a sentence
+/// The value that marks an invoice as a credit note, `None` for any other: its title among the
+/// first lines, or a label only a credit note prints. "Gutschriftverfahren" (self-billing) and a "Gutschrift" inside a sentence
 /// are none.
 pub fn credit_note(lines: &[Line]) -> Option<Value> {
     let head = super::mail_head(lines);
@@ -252,20 +271,20 @@ pub fn credit_note(lines: &[Line]) -> Option<Value> {
         CREDIT_TITLES.iter().any(|title| {
             lower.strip_prefix(title).is_some_and(|rest| {
                 rest.chars().next().is_none_or(|c| !c.is_alphabetic())
-                    && line.text.split_whitespace().count() <= 6
+                    && line.text.split_whitespace().count() <= MAX_TITLE_WORDS
             })
         })
     });
     let line = titled.or_else(|| {
         lines.iter().find(|line| {
             let lower = line.text.to_lowercase();
-            CREDIT_LABELS.iter().any(|label| holds(&lower, label))
+            CREDIT_LABELS.iter().any(|label| names_word(&lower, label))
         })
     })?;
     Some(Value::on(
         CREDIT_NOTE,
         line.text.trim(),
-        Normalized::Text("1".to_owned()),
+        Normalized::Text(MARKED.to_owned()),
         line,
     ))
 }

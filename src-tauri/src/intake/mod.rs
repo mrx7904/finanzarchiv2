@@ -400,8 +400,9 @@ fn asked(conn: &rusqlite::Connection, root: &std::path::Path, id: i64) -> rusqli
         .copied()
         .filter(|_| !proved)
         // The decisive values are asked even when code found them: two independent readers (#16).
-        .filter(|(name, _, _)| {
-            !found.iter().any(|f| f == name) || readers::image::decisive(kind).contains(name)
+        .filter(|field| {
+            !found.iter().any(|f| f == field.name)
+                || readers::image::decisive(kind).contains(&field.name)
         })
         .collect();
     Ok(Asked {
@@ -480,7 +481,7 @@ fn read_by_model(
         text.iter()
             .flat_map(|read| read.values.iter().map(|value| value.field.to_owned())),
     );
-    let lacking = readers::image::lacks_decisive(asked.kind, &found);
+    let lacking = readers::image::missing_decisive(asked.kind, &found);
     let mut image = None;
     let pictured = !matches!(asked.stored, Some((_, documents::FileType::Mail)));
     if pictured && (asked.scan || !lacking.is_empty()) {
@@ -520,13 +521,15 @@ fn read_by_model(
     let now = Timestamp::now();
     let name = model.name();
     if let Some(read) = &text {
-        readers::model::save(&tx, asked.id, &name, read, now).map_err(|_| Stopped::Database)?;
+        read.save(&tx, asked.id, &name, now)
+            .map_err(|_| Stopped::Database)?;
     }
     if let Some(read) = &image {
         if let Some(kind) = read.kind {
             documents::set_kind(&tx, asked.id, kind, &["image"]).map_err(|_| Stopped::Database)?;
         }
-        readers::image::save(&tx, asked.id, &name, read, now).map_err(|_| Stopped::Database)?;
+        read.save(&tx, asked.id, &name, now)
+            .map_err(|_| Stopped::Database)?;
     }
     jobs::set_stage(&tx, job.id, Stage::Checked, now).map_err(|_| Stopped::Database)?;
     if kill(Point::BeforeCommit) {

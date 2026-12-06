@@ -16,7 +16,7 @@ pub fn fields(conn: &Connection, document: i64) -> rusqlite::Result<Vec<(&'stati
     let kind = kind_of(conn, document)?;
     Ok(fields_of(kind)
         .iter()
-        .map(|(name, _, form)| (*name, *form))
+        .map(|field| (field.name, field.form))
         .collect())
 }
 
@@ -67,8 +67,8 @@ pub fn correct(
     let kind = kind_of(conn, document)?;
     let form = fields_of(kind)
         .iter()
-        .find(|(name, _, _)| *name == field)
-        .map(|(_, _, form)| *form)
+        .find(|known| known.name == field)
+        .map(|known| known.form)
         .ok_or_else(|| Refused::Value("Diesen Wert hat ein Dokument dieser Art nicht.".into()))?;
     let (printed, value) = crate::review::typed(form, text)?;
     let tx = conn.unchecked_transaction()?;
