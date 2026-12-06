@@ -5,7 +5,6 @@
 use jiff::civil::Date;
 use rusqlite::{Connection, OptionalExtension, params};
 
-/// What an account is.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Kind {
     Giro,
@@ -57,8 +56,7 @@ impl Kind {
         }
     }
 
-    /// What statements an account of this kind expects until the owner says otherwise: shares, a depot and cash
-    /// none, every other kind what its statements show.
+    /// What statements an account of this kind expects until the owner says otherwise.
     pub fn default_expects(self) -> Expects {
         match self {
             Kind::Shares | Kind::Depot | Kind::Cash => Expects::None,
@@ -67,7 +65,6 @@ impl Kind {
     }
 }
 
-/// The rhythm of statements an account expects.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Expects {
     /// As most of its statements show: one month or a quarter.
@@ -102,7 +99,6 @@ impl Expects {
         Expects::ALL.into_iter().find(|one| one.code() == code)
     }
 
-    /// The word of the choice in "Kontoart …".
     pub fn label(self) -> &'static str {
         match self {
             Expects::AsStatements => "wie die Auszüge",
@@ -158,7 +154,7 @@ pub fn of(conn: &Connection, account: i64) -> rusqlite::Result<(Kind, Expects)> 
     )
 }
 
-/// "Kontoart …": the owner sets the kind and the rhythm of an account. Returns whether the account exists.
+/// Returns whether the account exists.
 pub fn set(
     conn: &Connection,
     account: i64,

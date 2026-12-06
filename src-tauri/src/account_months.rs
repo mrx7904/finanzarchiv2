@@ -1,22 +1,30 @@
 //! Konten month by month: for each account a row of months, each in one of five states, with the balance the bank
 //! printed at the end of the statement that closes in it; the reckoning of a statement from its own opening and its
-//! own bookings; and the moves between the owner's own accounts by pair. It adds no rule to #22 and #23: a statement
+//! own bookings; and the moves between the owner's own accounts by pair. It adds no rule of its own: a statement
 //! agrees when its opening and its bookings give the closing the bank printed, a move is an active row of
 //! `booking_pairs`.
 
 use std::collections::BTreeMap;
 
 use jiff::civil::{Date, date};
-use rusqlite::{Connection, OptionalExtension, params};
+use rusqlite::{Connection, params};
 
-/// The state of a month of an account.
+use crate::accounts::kinds::{self, Expects};
+
+const MONTH: u8 = 1;
+const QUARTER: u8 = 3;
+const YEAR: u8 = 12;
+
+/// Where a move alone came from when it came into an own account.
+const UNKNOWN_SOURCE: &str = "ein Konto ohne Auszüge";
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum MonthState {
     /// A statement covers it and its bookings give the balance the bank printed.
     Agrees,
     /// A statement covers it and its bookings do not give the balance the bank printed.
     Differs,
-    /// The account's rhythm expects a statement and none covers it; never with the rhythm "keine".
+    /// The account's rhythm expects a statement and none covers it. Never with the rhythm "keine".
     Missing,
     /// The account is kept without statements, its opening typed by the owner.
     WithoutStatements,
@@ -24,20 +32,19 @@ pub enum MonthState {
     None,
 }
 
-/// A month of an account.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Month {
-    /// The first day of the month.
+    /// Its first day.
     pub month: Date,
     pub state: MonthState,
     /// The balance the bank printed at the end of a statement that closes in this month.
     pub closing: Option<i64>,
-    /// The statement that covers it, its document.
+    /// The statement that covers it.
     pub statement: Option<i64>,
+    /// The document of that statement.
     pub document: Option<i64>,
 }
 
-/// An account with its months.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct AccountMonths {
     pub id: i64,
@@ -48,7 +55,7 @@ pub struct AccountMonths {
     pub months: Vec<Month>,
 }
 
-/// A statement as the view reads it, with its own reckoning.
+/// A statement with its own reckoning, in cents.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Reckoning {
     pub statement: i64,
@@ -66,22 +73,51 @@ pub struct Reckoning {
     pub difference: i64,
 }
 
-fn month_of(day: Date) -> Date {
-    day.first_of_month()
+/// The moves between two own accounts in a year: from which to which, how many, how much, and how many lack their
+/// other half.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Pair {
+    pub from: String,
+    pub to: Option<String>,
+    pub count: u32,
+    pub cents: i64,
+    pub unsure: u32,
+    /// Both halves of every move of the pair, so the pair can open exactly its bookings in "Umsätze".
+    pub bookings: Vec<i64>,
 }
 
-fn next_month(month: Date) -> Date {
-    month
-        .checked_add(jiff::Span::new().months(1))
-        .unwrap_or(month)
+/// The months of every account from `first` on, `count` of them, as of `today`.
+pub fn months(
+    conn: &Connection,
+    today: Date,
+    first: Date,
+    count: u32,
+) -> rusqlite::Result<Vec<AccountMonths>> {
+    let accounts: Vec<(i64, String)> = conn
+        .prepare("SELECT id, name FROM accounts ORDER BY name, id")?
+        .query_map([], |row| Ok((row.get(0)?, row.get(1)?)))?
+        .collect::<rusqlite::Result<_>>()?;
+    let mut out = Vec::new();
+    for (id, name) in accounts {
+        let covering = Covering::of(conn, id, month_of(today))?;
+        let mut shown = Vec::new();
+        let mut month = month_of(first);
+        for _ in 0..count {
+            shown.push(covering.month(month));
+            month = next_month(month);
+        }
+        out.push(AccountMonths {
+            id,
+            name,
+            rhythm: covering.rhythm,
+            months: shown,
+        });
+    }
+    Ok(out)
 }
 
-fn months_between(first: Date, last: Date) -> i64 {
-    (i64::from(last.year()) - i64::from(first.year())) * 12 + i64::from(last.month())
-        - i64::from(first.month())
-}
-
-/// The statements of an account, oldest first, each with its reckoning.
+/// The statements of an account, oldest first, each with its reckoning. A statement whose stored
+/// day is none is left out.
 pub fn statements(conn: &Connection, account: i64) -> rusqlite::Result<Vec<Reckoning>> {
     let rows: Vec<(i64, i64, String, String, i64, i64)> = conn
         .prepare("SELECT id, document_id, opening_day, closing_day, opening_cents, closing_cents FROM statements WHERE account_id = ?1 ORDER BY closing_day, id")?
@@ -118,188 +154,11 @@ pub fn statements(conn: &Connection, account: i64) -> rusqlite::Result<Vec<Recko
     Ok(out)
 }
 
-/// The months a statement covers: each month whose last day lies within its period, so a statement from the 15th
-/// covers the month it opens in and a quarter its three months. Each covered month with the index of its statement.
-fn covered(statements: &[Reckoning]) -> Vec<(Date, usize)> {
-    let mut out = Vec::new();
-    for (at, statement) in statements.iter().enumerate() {
-        let mut month = month_of(statement.from);
-        while month <= statement.to {
-            let end = month.last_of_month();
-            // `from` is the day of the old balance, the statement speaks for the days after it: a
-            // March statement from 28.02. covers no February, the month before the first is not covered.
-            if end > statement.from
-                && end <= statement.to
-                && !out.iter().any(|(known, _)| *known == month)
-            {
-                out.push((month, at));
-            }
-            month = next_month(month);
-        }
-    }
-    out.sort_by_key(|(month, _)| *month);
-    out
-}
-
-/// The months of every account from `first` on, `count` of them, as of `today`.
-pub fn months(
-    conn: &Connection,
-    today: Date,
-    first: Date,
-    count: u32,
-) -> rusqlite::Result<Vec<AccountMonths>> {
-    let accounts: Vec<(i64, String, Option<String>)> = conn
-        .prepare("SELECT id, name, opening_source FROM accounts ORDER BY name, id")?
-        .query_map([], |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)))?
-        .collect::<rusqlite::Result<_>>()?;
-    let running = month_of(today);
-    let first = month_of(first);
-    let mut out = Vec::new();
-    for (id, name, source) in accounts {
-        let list = statements(conn, id)?;
-        let spans = covered(&list);
-        let (_, expects) = crate::accounts::kinds::of(conn, id)?;
-        let rhythm = if list.is_empty() || expects == crate::accounts::kinds::Expects::None {
-            None
-        } else if let Some(fixed) = expects.months() {
-            Some(i32::from(fixed))
-        } else {
-            // How many months a statement covers, as most of the account's statements do.
-            let mut lengths: Vec<usize> = (0..list.len())
-                .map(|at| spans.iter().filter(|(_, own)| *own == at).count().max(1))
-                .collect();
-            lengths.sort_unstable();
-            Some(
-                if lengths.get(lengths.len() / 2).copied().unwrap_or(1) >= 3 {
-                    3
-                } else {
-                    1
-                },
-            )
-        };
-        let opening_month: Option<Date> = conn
-            .query_row(
-                "SELECT opening_day FROM accounts WHERE id = ?1",
-                [id],
-                |row| row.get::<_, Option<String>>(0),
-            )
-            .optional()?
-            .flatten()
-            .and_then(|day| day.parse::<Date>().ok())
-            .map(month_of);
-        let without = list.is_empty() && source.as_deref() == Some("owner");
-        let began =
-            spans
-                .first()
-                .map(|(month, _)| *month)
-                .or(if without { opening_month } else { None });
-        let last_covered = spans.last().map(|(month, _)| *month);
-        let mut months = Vec::new();
-        let mut month = first;
-        for _ in 0..count {
-            let span = spans.iter().find(|(known, _)| *known == month);
-            let (state, statement) = match span {
-                Some((_, at)) => {
-                    let statement = &list[*at];
-                    (
-                        if statement.difference == 0 {
-                            MonthState::Agrees
-                        } else {
-                            MonthState::Differs
-                        },
-                        Some(statement),
-                    )
-                }
-                None if without
-                    && began.is_some_and(|began| month >= began)
-                    && month <= running =>
-                {
-                    (MonthState::WithoutStatements, None)
-                }
-                None => {
-                    let expected = match (began, last_covered, rhythm) {
-                        (Some(began), Some(last), Some(rhythm))
-                            if month > began && month < running =>
-                        {
-                            // Between two statements every uncovered month is missing; after the last one a month is
-                            // missing once a whole rhythm has passed since it, the running month never. A yearly
-                            // statement leaves the months of its year open, also between two.
-                            let since = spans
-                                .iter()
-                                .rev()
-                                .map(|(known, _)| *known)
-                                .find(|known| *known < month)
-                                .unwrap_or(last);
-                            (rhythm < 12 && month < last)
-                                || months_between(since, month) >= i64::from(rhythm)
-                        }
-                        _ => false,
-                    };
-                    (
-                        if expected {
-                            MonthState::Missing
-                        } else {
-                            MonthState::None
-                        },
-                        None,
-                    )
-                }
-            };
-            months.push(Month {
-                month,
-                state,
-                // The balance stands at the last month its statement covers, as the bank printed it there.
-                closing: statement
-                    .filter(|statement| {
-                        spans
-                            .iter()
-                            .rev()
-                            .find(|(_, at)| {
-                                list.get(*at).map(|own| own.statement) == Some(statement.statement)
-                            })
-                            .map(|(last, _)| *last)
-                            == Some(month)
-                    })
-                    .map(|statement| statement.bank),
-                statement: statement.map(|statement| statement.statement),
-                document: statement.map(|statement| statement.document),
-            });
-            month = next_month(month);
-        }
-        out.push(AccountMonths {
-            id,
-            name,
-            rhythm: rhythm.map(|months| u8::try_from(months).unwrap_or(1)),
-            months,
-        });
-    }
-    Ok(out)
-}
-
-/// The moves between two own accounts in a year: from which to which, how many, how much, and how many lack their
-/// other half.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Pair {
-    pub from: String,
-    pub to: Option<String>,
-    pub count: u32,
-    pub cents: i64,
-    pub unsure: u32,
-    /// Both halves of every move of the pair, so the pair can open exactly its bookings in "Umsätze".
-    pub bookings: Vec<i64>,
-}
-
-/// A move as `pairs` reads it: from, to, the amount, whether its other half is missing, its two bookings.
-type MoveRow = (String, Option<String>, i64, bool, i64, Option<i64>);
-
-/// Where a move alone came from when it came into an own account.
-const UNKNOWN_SOURCE: &str = "ein Konto ohne Auszüge";
-
 pub fn pairs(conn: &Connection, year: i16) -> rusqlite::Result<Vec<Pair>> {
-    let rows: Vec<MoveRow> = conn
+    let moves: Vec<Moved> = conn
         .prepare(
             // A move alone that came in stands in its own direction: into its account, from one
-            // the archive has no statement of. Before, it was a move out with a negative amount.
+            // the archive has no statement of.
             "SELECT CASE WHEN m.in_booking IS NULL AND o.amount_cents > 0 THEN ?3 ELSE ao.name END,
                     CASE WHEN m.in_booking IS NULL AND o.amount_cents > 0 THEN ao.name ELSE ai.name END,
                     abs(o.amount_cents), m.in_booking IS NULL, m.out_booking, m.in_booking
@@ -308,27 +167,222 @@ pub fn pairs(conn: &Connection, year: i16) -> rusqlite::Result<Vec<Pair>> {
              LEFT JOIN bookings i ON i.id = m.in_booking LEFT JOIN accounts ai ON ai.id = i.account_id
              WHERE m.undone_at IS NULL AND o.replaced_by IS NULL AND o.day >= ?1 AND o.day <= ?2",
         )?
-        .query_map(params![date(year, 1, 1).to_string(), date(year, 12, 31).to_string(), UNKNOWN_SOURCE], |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?, row.get(3)?, row.get(4)?, row.get(5)?)))?
+        .query_map(
+            params![date(year, 1, 1).to_string(), date(year, 12, 31).to_string(), UNKNOWN_SOURCE],
+            |row| {
+                Ok(Moved {
+                    from: row.get(0)?,
+                    to: row.get(1)?,
+                    cents: row.get(2)?,
+                    lacks_its_other_half: row.get(3)?,
+                    out_booking: row.get(4)?,
+                    in_booking: row.get(5)?,
+                })
+            },
+        )?
         .collect::<rusqlite::Result<_>>()?;
     let mut by_pair: BTreeMap<(String, Option<String>), Pair> = BTreeMap::new();
-    for (from, to, cents, unsure, out_booking, in_booking) in rows {
-        let pair = by_pair.entry((from.clone(), to.clone())).or_insert(Pair {
-            from,
-            to,
-            count: 0,
-            cents: 0,
-            unsure: 0,
-            bookings: Vec::new(),
-        });
+    for moved in moves {
+        let pair = by_pair
+            .entry((moved.from.clone(), moved.to.clone()))
+            .or_insert(Pair {
+                from: moved.from,
+                to: moved.to,
+                count: 0,
+                cents: 0,
+                unsure: 0,
+                bookings: Vec::new(),
+            });
         pair.count += 1;
-        pair.cents += cents;
-        pair.unsure += u32::from(unsure);
-        pair.bookings.push(out_booking);
-        pair.bookings.extend(in_booking);
+        pair.cents += moved.cents;
+        pair.unsure += u32::from(moved.lacks_its_other_half);
+        pair.bookings.push(moved.out_booking);
+        pair.bookings.extend(moved.in_booking);
     }
     let mut out: Vec<Pair> = by_pair.into_values().collect();
     out.sort_by_key(|pair| std::cmp::Reverse(pair.cents));
     Ok(out)
+}
+
+struct Moved {
+    from: String,
+    to: Option<String>,
+    cents: i64,
+    lacks_its_other_half: bool,
+    out_booking: i64,
+    in_booking: Option<i64>,
+}
+
+/// A month a statement covers, with the place of that statement among the account's.
+struct Span {
+    month: Date,
+    statement: usize,
+}
+
+/// What is known of one account to tell the state of any of its months.
+struct Covering {
+    statements: Vec<Reckoning>,
+    /// By month.
+    spans: Vec<Span>,
+    rhythm: Option<u8>,
+    /// The month the account began in the archive: the first a statement covers, or the month of
+    /// the opening the owner typed for an account kept without statements.
+    began: Option<Date>,
+    kept_without_statements: bool,
+    /// The month of today.
+    running: Date,
+}
+
+impl Covering {
+    fn of(conn: &Connection, account: i64, running: Date) -> rusqlite::Result<Self> {
+        let statements = statements(conn, account)?;
+        let spans = covered(&statements);
+        let (_, expects) = kinds::of(conn, account)?;
+        let typed = crate::accounts::opening(conn, account)?.filter(|opening| opening.by_owner);
+        let kept_without_statements = statements.is_empty() && typed.is_some();
+        let began = spans.first().map(|span| span.month).or(typed
+            .filter(|_| kept_without_statements)
+            .map(|opening| month_of(opening.day)));
+        Ok(Self {
+            rhythm: rhythm_of(&statements, &spans, expects),
+            statements,
+            spans,
+            began,
+            kept_without_statements,
+            running,
+        })
+    }
+
+    fn month(&self, month: Date) -> Month {
+        let span = self.spans.iter().find(|span| span.month == month);
+        let statement = span.map(|span| &self.statements[span.statement]);
+        let state = match statement {
+            Some(statement) if statement.difference == 0 => MonthState::Agrees,
+            Some(_) => MonthState::Differs,
+            None if self.is_kept_without_a_statement(month) => MonthState::WithoutStatements,
+            None if self.is_expected(month) => MonthState::Missing,
+            None => MonthState::None,
+        };
+        // The balance stands at the last month its statement covers, as the bank printed it there.
+        let closes_here = span.is_some_and(|span| {
+            self.spans
+                .iter()
+                .rev()
+                .find(|other| other.statement == span.statement)
+                .map(|last| last.month)
+                == Some(month)
+        });
+        Month {
+            month,
+            state,
+            closing: statement
+                .filter(|_| closes_here)
+                .map(|statement| statement.bank),
+            statement: statement.map(|statement| statement.statement),
+            document: statement.map(|statement| statement.document),
+        }
+    }
+
+    fn is_kept_without_a_statement(&self, month: Date) -> bool {
+        self.kept_without_statements
+            && self.began.is_some_and(|began| month >= began)
+            && month <= self.running
+    }
+
+    /// Whether a month no statement covers should have one. Between two statements every
+    /// uncovered month is missing. After the last one a month is missing once a whole rhythm has
+    /// passed since it, the running month never. A yearly statement leaves the months of its year
+    /// open, also between two.
+    fn is_expected(&self, month: Date) -> bool {
+        let (Some(began), Some(last), Some(rhythm)) = (
+            self.began,
+            self.spans.last().map(|span| span.month),
+            self.rhythm,
+        ) else {
+            return false;
+        };
+        if month <= began || month >= self.running {
+            return false;
+        }
+        let covered_before = self
+            .spans
+            .iter()
+            .rev()
+            .map(|span| span.month)
+            .find(|known| *known < month)
+            .unwrap_or(last);
+        (rhythm < YEAR && month < last)
+            || months_between(covered_before, month) >= i64::from(rhythm)
+    }
+}
+
+/// How many months lie between two statements of an account: as the owner fixed it, else as most
+/// of its statements cover, a month or a quarter.
+fn rhythm_of(statements: &[Reckoning], spans: &[Span], expects: Expects) -> Option<u8> {
+    if statements.is_empty() || expects == Expects::None {
+        return None;
+    }
+    if let Some(fixed) = expects.months() {
+        return Some(fixed);
+    }
+    let mut lengths: Vec<usize> = (0..statements.len())
+        .map(|at| {
+            spans
+                .iter()
+                .filter(|span| span.statement == at)
+                .count()
+                .max(1)
+        })
+        .collect();
+    lengths.sort_unstable();
+    let median = lengths.get(lengths.len() / 2).copied().unwrap_or(1);
+    Some(if median >= usize::from(QUARTER) {
+        QUARTER
+    } else {
+        MONTH
+    })
+}
+
+/// The months a statement covers: each month whose last day lies within its period, so a statement from the 15th
+/// covers the month it opens in and a quarter its three months. A month two statements cover is the first one's.
+fn covered(statements: &[Reckoning]) -> Vec<Span> {
+    let mut out: Vec<Span> = Vec::new();
+    for (at, statement) in statements.iter().enumerate() {
+        let mut month = month_of(statement.from);
+        while month <= statement.to {
+            let end = month.last_of_month();
+            // `from` is the day of the old balance, the statement speaks for the days after it: a
+            // March statement from 28.02. covers no February, the month before the first is not covered.
+            if end > statement.from
+                && end <= statement.to
+                && !out.iter().any(|known| known.month == month)
+            {
+                out.push(Span {
+                    month,
+                    statement: at,
+                });
+            }
+            month = next_month(month);
+        }
+    }
+    out.sort_by_key(|span| span.month);
+    out
+}
+
+fn month_of(day: Date) -> Date {
+    day.first_of_month()
+}
+
+fn next_month(month: Date) -> Date {
+    // Past the end of the calendar the month stays, which no statement reaches.
+    month
+        .checked_add(jiff::Span::new().months(1))
+        .unwrap_or(month)
+}
+
+fn months_between(first: Date, last: Date) -> i64 {
+    (i64::from(last.year()) - i64::from(first.year())) * 12 + i64::from(last.month())
+        - i64::from(first.month())
 }
 
 #[cfg(test)]

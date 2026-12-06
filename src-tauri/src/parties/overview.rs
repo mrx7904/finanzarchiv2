@@ -9,7 +9,7 @@ use rusqlite::{Connection, params};
 
 use super::categories::clean_name;
 
-/// Why a name was not taken. German, for the owner.
+/// Why a name was not taken. German, for the owner. The cause of a database error is not told.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 pub enum RenameError {
     #[error("Ein Partner braucht einen Namen.")]
@@ -24,13 +24,12 @@ impl From<rusqlite::Error> for RenameError {
     }
 }
 
-/// A party in the list.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct PartyLine {
     pub id: i64,
     pub name: String,
     pub category: Option<i64>,
-    /// "owner" or "model", null without a category or from before #43.
+    /// "owner" or "model". None without a category, or for a category of an archive that did not note who gave it.
     pub category_by: Option<String>,
     pub bookings: u32,
     pub documents: u32,
@@ -38,7 +37,6 @@ pub struct PartyLine {
     pub spellings: Vec<String>,
 }
 
-/// A spelling of a party with where it was seen.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Spelling {
     pub id: i64,
@@ -51,7 +49,7 @@ pub struct Spelling {
 
 /// The parties that hold anything, by name. A party emptied by a join is left out.
 pub fn list(conn: &Connection) -> rusqlite::Result<Vec<PartyLine>> {
-    let mut spellings: HashMap<i64, Vec<String>> = HashMap::new();
+    let mut by_party: HashMap<i64, Vec<String>> = HashMap::new();
     for row in conn
         .prepare("SELECT party_id, spelling FROM party_aliases ORDER BY id")?
         .query_map([], |row| {
@@ -59,7 +57,7 @@ pub fn list(conn: &Connection) -> rusqlite::Result<Vec<PartyLine>> {
         })?
     {
         let (party, spelling) = row?;
-        spellings.entry(party).or_default().push(spelling);
+        by_party.entry(party).or_default().push(spelling);
     }
     let lines = conn
         .prepare(
@@ -83,14 +81,13 @@ pub fn list(conn: &Connection) -> rusqlite::Result<Vec<PartyLine>> {
     Ok(lines
         .into_iter()
         .map(|mut line| {
-            line.spellings = spellings.remove(&line.id).unwrap_or_default();
+            line.spellings = by_party.remove(&line.id).unwrap_or_default();
             line
         })
         .filter(|line| line.bookings + line.documents > 0 || !line.spellings.is_empty())
         .collect())
 }
 
-/// The spellings of a party, each with the bookings and documents it was seen on.
 pub fn spellings(conn: &Connection, party: i64) -> rusqlite::Result<Vec<Spelling>> {
     let mut found: Vec<(Spelling, String)> = conn
         .prepare("SELECT id, spelling, folded FROM party_aliases WHERE party_id = ?1 ORDER BY id")?
@@ -125,8 +122,8 @@ pub fn spellings(conn: &Connection, party: i64) -> rusqlite::Result<Vec<Spelling
     Ok(found.into_iter().map(|(spelling, _)| spelling).collect())
 }
 
-/// How many texts are of a spelling, also of one `refold` marked.
 fn count(texts: &[String], spelling: &str, folded: &str) -> u32 {
+    // More texts than the type holds are told as the most it holds.
     u32::try_from(
         texts
             .iter()
@@ -137,9 +134,10 @@ fn count(texts: &[String], spelling: &str, folded: &str) -> u32 {
 }
 
 /// "Umbenennen …": the name the window shows. A spelling read later joins the party by its alias and keeps the name.
+/// Any name that is refused is refused as empty, the only refusal a name can meet.
 pub fn rename(conn: &Connection, party: i64, name: &str) -> Result<(), RenameError> {
     let name = clean_name(name).map_err(|_| RenameError::Empty)?;
-    // The owner's name stays, also when it folds like a spelling.
+    // Marked as the owner's, so it stays also when it folds like a spelling.
     conn.execute(
         "UPDATE parties SET name = ?2, name_by_owner = 1 WHERE id = ?1",
         params![party, name],
