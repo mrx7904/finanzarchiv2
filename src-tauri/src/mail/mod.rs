@@ -6,6 +6,7 @@
 #[cfg(test)]
 mod fake;
 pub mod guard;
+mod hints;
 pub mod reader;
 pub mod round;
 pub mod secrets;
