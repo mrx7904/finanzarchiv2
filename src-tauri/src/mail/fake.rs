@@ -172,7 +172,6 @@ async fn serve(socket: TcpStream, seen: Seen, mails: Arc<Vec<Vec<u8>>>) {
                         .and_then(|(_, rest)| rest.split_once('>'))
                         .and_then(|(limit, _)| limit.parse::<usize>().ok())
                     {
-                        // The start of the text, as a partial fetch answers it.
                         let text = &mail[header_of(mail).len()..];
                         let text = &text[..text.len().min(limit)];
                         reply.extend(

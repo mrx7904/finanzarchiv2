@@ -162,7 +162,7 @@ fn an_attachment_takes_the_kind_of_its_mail_only_when_it_was_the_only_file() {
     assert_eq!(
         document(&archive, "agb.pdf").1,
         "contract",
-        "terms are a paper of the contract by their title (#152)"
+        "terms are a paper of the contract by their title"
     );
     let alone = testing::pdf(&["Ihre Unterlagen zum Monat"]);
     take(
@@ -187,7 +187,7 @@ fn documents_taken_before_the_hint_get_it_at_start() {
     let dir = tempfile::tempdir().unwrap();
     let archive = open(dir.path());
     let staging = dir.path().join(STAGING);
-    // As 0.4.0 kept it: the kind of the mail only in the words of its verdict.
+    // A row of a version that kept the kind of the mail only in the words of its verdict.
     take(
         &archive,
         &staging,
@@ -240,7 +240,6 @@ fn a_mail_taken_as_a_pdf_is_forgotten_and_its_document_goes_to_the_trash() {
             vec![("Ihre Rechnung.pdf".into(), made)],
         ),
     );
-    // A second one the intake has not taken yet.
     with(&archive, |conn| {
         let id: i64 = conn
             .query_row("SELECT id FROM mailboxes", [], |row| row.get(0))
@@ -345,7 +344,7 @@ fn a_keychain_that_refuses_is_told_at_its_mailbox_and_the_round_goes_on() {
 
 #[test]
 fn a_mail_noted_as_taken_has_its_jobs_at_once() {
-    // A round that breaks off after a mail was noted must not leave its files without a job (#142):
+    // A round that breaks off after a mail was noted must not leave its files without a job:
     // the mail is known and never looked at again.
     let dir = tempfile::tempdir().unwrap();
     let archive = Arc::new(open(dir.path()));

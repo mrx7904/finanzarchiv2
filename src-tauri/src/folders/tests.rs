@@ -489,7 +489,11 @@ fn a_link_to_a_folder_above_is_not_walked() {
     std::fs::write(folder.join("2026").join("a.pdf"), b"%PDF").unwrap();
     std::os::unix::fs::symlink(&folder, folder.join("2026").join("zurück")).unwrap();
     let files = crate::documents::expand(std::slice::from_ref(&folder));
-    assert_eq!(files, [folder.join("2026").join("a.pdf")], "the linked folder is not walked");
+    assert_eq!(
+        files,
+        [folder.join("2026").join("a.pdf")],
+        "the linked folder is not walked"
+    );
 }
 
 #[test]

@@ -1,4 +1,4 @@
-//! The third level of read-only (#29, knowledge/decision-mail.md): a stream between the IMAP client
+//! The third level of read-only (knowledge/decision-mail.md): a stream between the IMAP client
 //! and the socket. A command reaches the socket only when its whole line was judged a reading one,
 //! so a writing command fails here, whatever the library above would send. Nothing of a line is
 //! ever logged, since the line of `LOGIN` carries the app password.
@@ -22,7 +22,6 @@ enum State {
     Continued,
 }
 
-/// A stream that lets only reading IMAP commands through.
 #[derive(Debug)]
 pub struct ReadOnly<S> {
     inner: S,
@@ -44,9 +43,102 @@ impl<S> ReadOnly<S> {
     }
 }
 
-/// Why a command was held back. The text names the command only, never its arguments.
-fn refused(why: &str) -> io::Error {
-    io::Error::new(io::ErrorKind::PermissionDenied, why.to_owned())
+impl<S: AsyncRead + Unpin> AsyncRead for ReadOnly<S> {
+    fn poll_read(
+        mut self: Pin<&mut Self>,
+        cx: &mut Context<'_>,
+        buf: &mut ReadBuf<'_>,
+    ) -> Poll<io::Result<()>> {
+        Pin::new(&mut self.inner).poll_read(cx, buf)
+    }
+}
+
+impl<S: AsyncWrite + Unpin> AsyncWrite for ReadOnly<S> {
+    fn poll_write(
+        mut self: Pin<&mut Self>,
+        _cx: &mut Context<'_>,
+        buf: &[u8],
+    ) -> Poll<io::Result<usize>> {
+        Poll::Ready(self.take(buf).map(|()| buf.len()))
+    }
+
+    fn poll_flush(mut self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<io::Result<()>> {
+        match self.poll_drain(cx) {
+            Poll::Ready(Ok(())) => Pin::new(&mut self.inner).poll_flush(cx),
+            other => other,
+        }
+    }
+
+    fn poll_shutdown(mut self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<io::Result<()>> {
+        match self.poll_drain(cx) {
+            Poll::Ready(Ok(())) => Pin::new(&mut self.inner).poll_shutdown(cx),
+            other => other,
+        }
+    }
+}
+
+impl<S: AsyncWrite + Unpin> ReadOnly<S> {
+    /// Judges what the client writes, line by line, and queues what may pass for the socket.
+    fn take(&mut self, buf: &[u8]) -> io::Result<()> {
+        let mut rest = buf;
+        while !rest.is_empty() {
+            rest = match self.state {
+                State::Literal(remaining) => self.take_literal(rest, remaining),
+                State::Command | State::Continued => self.take_line(rest)?,
+            };
+        }
+        Ok(())
+    }
+
+    /// Queues the bytes of a literal and returns what follows them.
+    fn take_literal<'b>(&mut self, bytes: &'b [u8], remaining: usize) -> &'b [u8] {
+        let taken = remaining.min(bytes.len());
+        self.out.extend_from_slice(&bytes[..taken]);
+        self.state = if taken == remaining {
+            State::Continued
+        } else {
+            State::Literal(remaining - taken)
+        };
+        &bytes[taken..]
+    }
+
+    /// Holds bytes until their line is whole, judges a line that starts a command and queues it. Returns what
+    /// follows the line.
+    fn take_line<'b>(&mut self, bytes: &'b [u8]) -> io::Result<&'b [u8]> {
+        let Some(end) = bytes.iter().position(|byte| *byte == b'\n') else {
+            self.line.extend_from_slice(bytes);
+            if self.line.len() > LONGEST_LINE {
+                self.line.clear();
+                return Err(refused("Eine zu lange Befehlszeile wurde zurückgehalten."));
+            }
+            return Ok(&[]);
+        };
+        self.line.extend_from_slice(&bytes[..=end]);
+        let line = std::mem::take(&mut self.line);
+        if self.state == State::Command && !reads(&line) {
+            return Err(refused("Ein schreibender Befehl wurde zurückgehalten."));
+        }
+        self.state = match literal_at_end(&line) {
+            Some(length) => State::Literal(length),
+            None => State::Command,
+        };
+        self.out.extend_from_slice(&line);
+        Ok(&bytes[end + 1..])
+    }
+
+    fn poll_drain(&mut self, cx: &mut Context<'_>) -> Poll<io::Result<()>> {
+        while !self.out.is_empty() {
+            match Pin::new(&mut self.inner).poll_write(cx, &self.out) {
+                Poll::Ready(Ok(0)) => return Poll::Ready(Err(io::ErrorKind::WriteZero.into())),
+                Poll::Ready(Ok(written)) => {
+                    self.out.drain(..written);
+                }
+                Poll::Ready(Err(error)) => return Poll::Ready(Err(error)),
+                Poll::Pending => return Poll::Pending,
+            }
+        }
+        Poll::Ready(Ok(()))
+    }
 }
 
 /// Whether a command line only reads: the commands of RFC 9051 that change nothing on the server.
@@ -92,95 +184,7 @@ fn literal_at_end(line: &[u8]) -> Option<usize> {
     length.trim_end_matches('+').parse().ok()
 }
 
-impl<S: AsyncWrite + Unpin> ReadOnly<S> {
-    fn take(&mut self, buf: &[u8]) -> io::Result<()> {
-        let mut rest = buf;
-        while !rest.is_empty() {
-            match self.state {
-                State::Literal(remaining) => {
-                    let taken = remaining.min(rest.len());
-                    self.out.extend_from_slice(&rest[..taken]);
-                    rest = &rest[taken..];
-                    self.state = if taken == remaining {
-                        State::Continued
-                    } else {
-                        State::Literal(remaining - taken)
-                    };
-                }
-                State::Command | State::Continued => {
-                    let Some(end) = rest.iter().position(|byte| *byte == b'\n') else {
-                        self.line.extend_from_slice(rest);
-                        if self.line.len() > LONGEST_LINE {
-                            self.line.clear();
-                            return Err(refused(
-                                "Eine zu lange Befehlszeile wurde zurückgehalten.",
-                            ));
-                        }
-                        return Ok(());
-                    };
-                    self.line.extend_from_slice(&rest[..=end]);
-                    rest = &rest[end + 1..];
-                    let line = std::mem::take(&mut self.line);
-                    if self.state == State::Command && !reads(&line) {
-                        self.state = State::Command;
-                        return Err(refused("Ein schreibender Befehl wurde zurückgehalten."));
-                    }
-                    self.state = match literal_at_end(&line) {
-                        Some(length) => State::Literal(length),
-                        None => State::Command,
-                    };
-                    self.out.extend_from_slice(&line);
-                }
-            }
-        }
-        Ok(())
-    }
-
-    fn poll_drain(&mut self, cx: &mut Context<'_>) -> Poll<io::Result<()>> {
-        while !self.out.is_empty() {
-            match Pin::new(&mut self.inner).poll_write(cx, &self.out) {
-                Poll::Ready(Ok(0)) => return Poll::Ready(Err(io::ErrorKind::WriteZero.into())),
-                Poll::Ready(Ok(written)) => {
-                    self.out.drain(..written);
-                }
-                Poll::Ready(Err(error)) => return Poll::Ready(Err(error)),
-                Poll::Pending => return Poll::Pending,
-            }
-        }
-        Poll::Ready(Ok(()))
-    }
-}
-
-impl<S: AsyncRead + Unpin> AsyncRead for ReadOnly<S> {
-    fn poll_read(
-        mut self: Pin<&mut Self>,
-        cx: &mut Context<'_>,
-        buf: &mut ReadBuf<'_>,
-    ) -> Poll<io::Result<()>> {
-        Pin::new(&mut self.inner).poll_read(cx, buf)
-    }
-}
-
-impl<S: AsyncWrite + Unpin> AsyncWrite for ReadOnly<S> {
-    fn poll_write(
-        mut self: Pin<&mut Self>,
-        _cx: &mut Context<'_>,
-        buf: &[u8],
-    ) -> Poll<io::Result<usize>> {
-        Poll::Ready(self.take(buf).map(|()| buf.len()))
-    }
-
-    fn poll_flush(mut self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<io::Result<()>> {
-        match self.poll_drain(cx) {
-            Poll::Ready(Ok(())) => Pin::new(&mut self.inner).poll_flush(cx),
-            other => other,
-        }
-    }
-
-    fn poll_shutdown(mut self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<io::Result<()>> {
-        match self.poll_drain(cx) {
-            Poll::Ready(Ok(())) => Pin::new(&mut self.inner).poll_shutdown(cx),
-            other => other,
-        }
-    }
+/// The error of a command that was held back. The text names the command only, never its arguments.
+fn refused(why: &str) -> io::Error {
+    io::Error::new(io::ErrorKind::PermissionDenied, why.to_owned())
 }

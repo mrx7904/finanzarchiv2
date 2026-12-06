@@ -12,7 +12,7 @@ use crate::archive;
 use crate::testing;
 use secrets::InMemory;
 
-/// Three invented mails, the first one only the word of the old test.
+/// Three mails, the first one only a word.
 fn three() -> Vec<Vec<u8>> {
     vec![b"hallo".to_vec(), b"zwei".to_vec(), b"drei".to_vec()]
 }
@@ -109,7 +109,6 @@ async fn every_writing_command_is_held_back_before_the_socket() {
     held_back!(session.uid_fetch("1", "(UID RFC822.TEXT)").await);
     held_back!(session.uid_fetch("1", "BINARY[1]").await);
 
-    // What reads still works after all of that.
     let inbox = session.examine("INBOX").await.unwrap();
     assert_eq!(inbox.exists, 3);
     let found = session.uid_search("ALL").await.unwrap();
