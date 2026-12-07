@@ -24,6 +24,8 @@ Found by #179 on 2026-12-07 while `src-tauri/src/commands/` was read against `kn
 - [x] Each of the eleven points has a test that shows the behaviour named, written before the fix (commit `84a8f57`, after `6fa0dfe` opened the seams the tests call without changing what the app does). No point was proved right: each was a fault.
 - [x] A point the test proves a fault is fixed, and its test fails on the commit before the fix. Every point is fixed, see "How it was settled". That each test fails before its fix was reasoned from the code, not run: the owner's rule for this session allowed one run of the tests, at its end. Every test compiles on the commit before the fix.
 - [x] The check passes: `node scripts/check.mjs`, with its counts in the commit message.
+  - The one run on Linux as root: links, traceability, privacy, `cargo fmt`, `cargo clippy`, typecheck, lint, errors, readme, thresholds (496 files, 0 errors) and `npm test` (50 files, 376 tests) passed. `cargo test`: 683 passed, 1 failed, 5 ignored. The one is `folders::tests::a_folder_the_system_refuses_is_told_apart_from_one_that_is_gone`, which fails as root by nature and passed by name as uid 65534. Every test of this issue and `bindings_are_current` passed.
+  - `npm run check:views` ran once: 4 findings, the same 4 as on `main` (Konten and Gehalt at 960 × 600, #193), no other.
 
 ## How it was settled
 
