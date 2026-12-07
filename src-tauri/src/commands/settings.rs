@@ -278,16 +278,20 @@ pub fn size_text(bytes: u64) -> String {
 }
 
 /// Only a model of this machine: a remote one would send the text of documents away. The window offers only local
-/// ones; the core holds to it as well, where Ollama answers.
+/// ones, the core holds to it as well and takes no name while Ollama cannot list the models of this machine
+/// (`knowledge/decision-model.md`).
 fn held_to_this_machine(
     name: &str,
     local: Result<Vec<crate::ollama::Installed>, crate::ollama::ModelError>,
 ) -> Result<(), CommandError> {
     match local {
-        Ok(local) if !local.iter().any(|model| model.name == name) => Err(CommandError::refused(
+        Ok(local) if local.iter().any(|model| model.name == name) => Ok(()),
+        Ok(_) => Err(CommandError::refused(
             "Dieses Modell ist nicht auf diesem Rechner installiert.".into(),
         )),
-        _ => Ok(()),
+        Err(error) => Err(CommandError::refused(format!(
+            "{error} Ohne Antwort lässt sich nicht prüfen, ob das Modell auf diesem Rechner liegt."
+        ))),
     }
 }
 
@@ -326,7 +330,7 @@ struct ModelSettings {
 fn model_settings(conn: &rusqlite::Connection) -> rusqlite::Result<ModelSettings> {
     Ok(ModelSettings {
         name: crate::readers::model::configured(conn)?,
-        waiting: crate::intake::jobs::count_waiting_for_model(conn).unwrap_or(0),
+        waiting: crate::intake::jobs::count_waiting_for_model(conn)?,
         // The workers are 1 to 4.
         workers: u32::try_from(crate::intake::jobs::workers(conn)?).unwrap_or(0),
         without_model: crate::readers::model::without_model(conn)?,
