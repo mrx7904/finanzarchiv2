@@ -72,3 +72,11 @@ Applies to `ollama.rs` (`Ollama::chat`, `ModelError::Busy`). Until #174 this sto
 
 - A server that answers 503 is busy. It gave no answer, so the question is asked again later (`ModelError::Busy`).
 - Any other failure of the server is the finding of the answer (`ModelError::BadAnswer` with the state and the reason). So one document that Ollama always fails on never holds the queue: it gets its finding and the next document is read.
+
+## A setting that cannot be read is no default (#186)
+
+**Decided:** 2026-12-07, on the owner's behalf by the session of #186, from rule E1 of [`decision-clean-code.md`](decision-clean-code.md) and "While no model answers, a document waits" of [`decision-checks.md`](decision-checks.md) · applies to `readers::model::configured`, `readers::model::without_model`, `Settings::of` in `lib.rs`, `Step::reads_without_model` in `intake/stages.rs`
+
+- `model.name` and `intake.without_model` that are not there give the default model and "off", as before. A query of them that fails is an error and never the default, else the documents would be read by another model than the owner chose, or the model would be asked although the owner switched it off.
+- In the intake the error stops the job as any other error of the archive does (`Stopped::Database`), so it keeps its stage and the intake rests. The page "Modell" of Einstellungen answers with its failure.
+- At the start a model that cannot be read starts no part of the core on the archive, as for an archive that is not open, and the log says "Das gewählte Modell ließ sich nicht lesen, der Eingang ruht". The jobs wait for the next start. Starting with the default model would read with a model the owner did not choose, starting without one would read every document as "Ohne Modell lesen", so both were refused. The owner may decide otherwise.

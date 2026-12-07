@@ -14,10 +14,20 @@ Found by #174 on 2026-12-05 while the core that reads a document was read agains
 
 ## Done when
 
-- [ ] A test per place closes or breaks the table the query reads (for example by dropping `settings` in a test archive) and expects an error, where today it gets the default. The three tests fail on the commit before the fix.
-- [ ] `grep -n "unwrap_or(false)\|\.ok()\|is_ok_and" src-tauri/src/readers/run.rs src-tauri/src/readers/model/settings.rs` shows no query of the archive.
-- [ ] A setting that is not there still gives the default model and "off", proved by the tests that stand today.
-- [ ] The check passes: `node scripts/check.mjs`, with its counts in the commit message.
+- [x] A test per place closes or breaks the table the query reads (for example by dropping `settings` in a test archive) and expects an error, where today it gets the default. The three tests fail on the commit before the fix.
+  - Whether a document is a mail: `readers::run::tests::a_question_whether_a_document_is_a_mail_that_fails_is_an_error_not_no` renames `documents.file_type` in a test archive. The model: `readers::model::tests::a_chosen_model_that_cannot_be_read_is_an_error_not_the_default`. "Ohne Modell lesen": `readers::model::tests::reading_without_a_model_that_cannot_be_read_is_an_error_not_off`. Both drop `settings`.
+  - Before the fix the three do not compile, since `readers_of`, `configured` and `without_model` gave a bare value and the tests ask for a `Result`. They were not run on the commit before, since the tests of a session of the chain run once, at its end.
+- [x] `grep -n "unwrap_or(false)\|\.ok()\|is_ok_and" src-tauri/src/readers/run.rs src-tauri/src/readers/model/settings.rs` shows no query of the archive. It shows one line, `settings.rs:32`, where `default_model` reads the memory of the computer through `sysinfo`.
+- [x] A setting that is not there still gives the default model and "off", proved by the tests that stand today. `commands::settings::tests` proves the default model after the choice of the default deleted the setting. "Off" was proved only on the way, by the jobs of `intake::tests` that wait for a model, so `readers::model::tests::a_setting_that_is_not_there_gives_the_default_model_and_reading_with_it` says both in one place.
+- [x] The check passes: `node scripts/check.mjs`, with its counts in the commit message.
+
+## How it was settled
+
+- `readers_of` asks `is_mail(..)?` and gives a `Result`, so `read_document` hands the error on, as `receipt_of_paypal` did.
+- `configured` and `without_model` read through one `setting`, which takes the setting that is not there as `None` (`.optional()`) and hands every other error on.
+- The intake: `Step::reads_without_model` reads through `with_archive`, so a failure stops the job as `Stopped::Database`, it keeps its stage and the intake rests. The command `model_status` answers with its failure (`CommandError::internal`).
+- The start: `Settings::of` in `lib.rs`. A model that cannot be read starts no part on the archive, as for an archive that is not open, and the log says why. This needed a choice the issue did not make: starting with the default model would read with a model the owner did not choose, starting without one would read every document as "Ohne Modell lesen". Taken on the owner's behalf from rule E1 and from "While no model answers, a document waits" of `knowledge/decision-checks.md`, written down in `knowledge/decision-model.md`, "A setting that cannot be read is no default".
+- Seen and left, since #175 to #179 own them: `intake::jobs::workers` reads its setting with `.ok()` and `commands::settings::model_settings` counts the waiting jobs with `unwrap_or(0)`.
 
 ## Out of scope
 
