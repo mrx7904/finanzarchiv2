@@ -69,6 +69,63 @@ Point 7 holds for every answer the core gives. Two places say less when a read f
 
 - `ordersLine` of `src/documents/describe.ts` is called only by its test (S3): it judges when an order waits for its invoice, and no view calls it. Left for part 4 or an issue of its own: it is dead, and removing it moves nothing.
 
+## Part 2
+
+Point 1 of "Required" for what #182 and #183 named of Start, Konten, Umsätze, Auswertungen and Steuern (the list stands in the task of part 2: the places of "Named for #185" and of "Found" with K-core, K-shape and K-reach that point 1 names). Each place settled moved into the core with a test of the core that holds the number or word the window showed, written from the window's own code and, where the window had one, its test, which moved with it. The window shows a field of a typed row of `src/bindings.ts`, and the dev answers carry the new fields reckoned as the core does.
+
+### Settled
+
+- **The lowest balance of the line of Start** (`wordsOf` of `src/start/Timeline.tsx`, beside `lowestDay` of the core, which is until the salary). → `StartDaysRow.lowestAheadDay` from `StartDays::lowest_ahead`: the first of the lowest expected balances among the days ahead shown. Test: `days::tests::the_lowest_day_ahead_is_the_first_of_the_lowest_balances_after_today`.
+- **The orders without an invoice that Start counts** (`useStartFacts` of `src/start/Start.tsx`). → `OrderRow.lacksInvoice` from `ListedOrder::lacks_invoice`, which `marks::of_order` takes too. Test: `marks::tests::an_order_lacks_its_invoice_until_one_is_linked_or_the_owner_needs_none`.
+- **How an account stands against its bank** (`accountState` of `src/money/describe.ts`, read in `Accounts.tsx` for the dot, the word and "N von M stimmen mit der Bank"). → `AccountRow.mark` from `marks::of_account`. The window's test moved: `marks::tests::an_account_agrees_with_its_bank_without_findings_and_with_a_balance_the_bank_printed`.
+- **The months that lack** ("Was den Konten fehlt" of `Accounts.tsx`: missing or differing from the bank). → `AccountMonthRow.lacks` from `MonthState::lacks`. Test: `account_months::tests::a_month_lacks_when_its_statement_is_missing_or_differs_from_the_bank`.
+- **What an account by hand expects** (`KindDialog.tsx`: the rhythm of a kind was not taken for an account by hand). → `kinds::set` keeps the expectation of an account by hand whatever is sent; the dialog takes the rhythm of the kind for every account and still hides the field of an account by hand. Test: `hand::tests::an_account_by_hand_keeps_its_expectation_whatever_kind_it_is_given`.
+- **The state of a recurring payment** (`recurringState` of `src/money/recurrence.ts`, with the hints of two running payments the page loaded itself). → `RecurringRow.mark` from `marks::of_recurring` with `hints::doubled_bookings`; the page asks for the hints no longer. The window's test moved: `marks::tests::a_recurring_payment_says_beendet_doppelt_gestiegen_or_laeuft`.
+- **The sums of the recurring payments** (`recurringSums`, read by Wiederkehrend and by Konten). → `list_recurring` answers with `RecurringList`: the payments, `monthCents`, `yearCents` and `running` from `recurring::sums`. The window's test moved: `recurring::tests::the_running_payments_out_are_summed_by_month_and_year`. `src/money/recurrence.ts` and its test went. "Im Jahr" of a payment cut the minus off `perYearText` (`.replace("-", "")`), which the core now hands without its sign. Test: `commands::recurring::tests::a_payment_says_what_it_comes_to_in_a_year_without_its_sign`.
+- **The shares of a month of Umsätze** (the line of the shares in `BookingMonths.tsx`, read to a screen reader). → `MonthShare.percent` from `shares::percent`. Test: `shares::tests::a_share_is_rounded_to_whole_percent_as_the_window_rounded_it`.
+- **When a booking is spending, and when "Umbuchung nach …" is offered** (`BookingDetail.tsx`). → `BookingDetail.spending` and `BookingDetail.offersMove`; the window still asks that an account by hand exists to move into. Tests: `commands::money::detail::tests::a_booking_is_spending_when_money_goes_out_and_it_is_no_move`, `..::a_move_is_offered_for_a_booking_of_a_statement_whose_other_side_is_not_booked`.
+- **The change in percent and which way is better** (`change` of `src/evaluations/Overview.tsx`, for six key figures and for each row of "Wofür"). → `FigureRow.change` and `CategoryShareRow.change` from `shares::change` with `BetterWhen`. Tests: `shares::tests::a_change_says_its_percent_in_tenths_and_whether_it_is_better`, `..::a_change_that_rounds_to_nothing_from_below_keeps_its_minus`, `commands::evaluations::tests::a_key_figure_is_better_up_for_money_in_and_a_balance_and_down_for_money_out`.
+- **"Wofür"** (`categoryRows` joined the grid of the steps with the categories of the period, `wofuerBlock` reckoned the share of each and of the recurring payments). → `StepsRow.wofuer` from `evaluations::wofuer` and `StepsRow.fixedPercent`. Test: `evaluations::wofuer::tests::a_category_of_wofuer_has_its_sum_its_share_and_its_change`.
+- **The balance at the end of a month, a week and an account** (`figureList` and `balanceBlock` of `Overview.tsx`, `isWeekEnd` also for the five years at XL). → `StepsRow.ends` from `evaluations::ends`, and `BalanceDaysRow.weeks` from `ends::week_ends`. Tests: `evaluations::ends::tests::the_ends_are_the_last_balances_by_month_week_and_account_up_to_the_end_of_the_period`, `..::the_last_day_of_the_days_ends_a_week_when_it_is_not_after_the_end`.
+- **The running payments of Auswertungen and the state of each month** (`recurringBlock` filtered and sorted `list_recurring`, `statesOf` marked each month). → `StepsRow.running` with `recurring::months::states`; Auswertungen asks for `list_recurring` no longer. Test: `recurring::months::tests::a_month_is_paid_changed_open_or_nothing`.
+- **When a lump sum, a reduction and a part of the bar of Steuern show, and the words of the Pauschbetrag** (`TaxSections.tsx`, `TaxYear.tsx`: by the name of a group and by an amount above nothing). → `TaxGroupRow.lumpSums` and `TaxGroupRow.reduction`, `TaxYearRow.barParts` and `TaxYearRow.pausch` from `taxes::shown`. The Entfernungspauschale of the year and the result of its parts are one reckoning, so the list and the year read one rule. Tests: the four of `taxes::shown::tests`.
+- **Which value of a document is its amount** (`MarkedPage` of `src/taxes/TaxEntry.tsx`). → `DocumentValue.theAmount`: the gross amount on a page, else the first amount on one. Test: `commands::document_view::detail::tests::the_amount_of_a_document_is_its_gross_amount_on_a_page_else_its_first_amount_on_one`.
+
+### Kept
+
+- **The counts of Start and of Konten** (the folders and mailboxes with a problem, the accounts with a gap and the orders without an invoice in "Als Nächstes", the accounts that agree, and per account the months missing and differing). → kept, K-count (new, on the owner's behalf): the core judges each row (`problem`, `missingStatement`, `lacksInvoice`, `mark`, `state`) and the window counts the rows of a list it was handed by that judgement, as it shows each. The count is the length of what the core judged, no rule. Moving the counts would merge lookups whose failures Start names one by one.
+- **The spending of a day in the lane of Start** (`spendingOf` of `Timeline.tsx`) and its scale. → kept, K-draw: the total is the height of the stack the lane draws, and its tip names that height.
+- **The bookings of the chosen party "in diesen Monaten"** (`BookingSide.tsx`). → kept: it counts the rows the window has loaded, which only the window knows. The core would count others, so moving it would change what is shown.
+- **"Beleg zuordnen …" below four entries** (`TaxYear.tsx`). → kept: where an action stands is the view's own (`knowledge/decision-views.md`). The count is the length of the list the core handed.
+- **The daily balance of Auswertungen cut at the end of the period** (`days.total.filter(until)`). → kept: a cut of the series the core handed at the day the core named. The week ends, which carry a rule, moved.
+- **The value of a proof in "Aufstellung" of the chat** (`Breakdown.tsx`). → kept: it matches the amounts of the answer against the text of the values, the place #183 names apart ("the amounts matched to the proofs", `panes.ts`, `Breakdown.tsx`). Taking `theAmount` there would change what is marked where no value matches.
+- **A missing balance shown as 0** (`monthEnds`, the balance of an account) and the words of a set the window spells (the names of a lump sum and of a state). → kept for part 3 (D1, D2): the core hands `null` and the type, the window keeps writing what it wrote.
+
+### Decided on the owner's behalf
+
+- K-count, above.
+- A share and a change in percent are reckoned in the core in floating point by the steps the window took, so every rounded figure reads as before (`knowledge/decision-evaluations.md`, "A share and a change in percent are reckoned by the core as the window wrote them"). Money stays `Cents`.
+- `list_recurring` answers with a list and its sums (`RecurringList`), and what Auswertungen needs of the recurring payments comes with its steps, so the page and the block ask the core once.
+
+### Changed on a failure only
+
+Point 7 holds for every answer. Where the window asked for two things and showed one when the other failed, the core now answers both or fails: Wiederkehrend fails when the hints fail (before it stood without "doppelt?"), and the steps of Auswertungen fail when the balance or the recurring payments cannot be read (before the courses, the week line and the block "Wiederkehrend" stood empty).
+
+### What ran
+
+- Before the one run: `cargo fmt --check`, `cargo clippy --all-targets -- -D warnings`, `npm run typecheck`, `npm run lint`, `npm run bindings`, `node scripts/check-errors.mjs` and `node scripts/check-thresholds.mjs` (0 errors) after each item.
+- Playwright screenshots of the dev window at `main` and at this part, compared pixel by pixel, at 1440 × 900 and 960 × 600: Start, Konten, Wiederkehrend with and without a payment chosen, Umsätze with and without a booking chosen (one out, one in), Auswertungen, Steuern with and without an entry chosen; and at 2560 × 1440 Start, Auswertungen, Umsätze with a booking, and Steuern 2026 with and without an entry and 2025. All 26 pairs are the same to the pixel. UNVERIFIED: the dark theme and other sizes by picture, Auswertungen at XL (the five years), "Kontoart …" opened, the Tauri window itself, Windows and macOS.
+
+### Found
+
+- A change that rounds to nothing from below reads "-0 %", and a share is the share of a float, so 2 900 of 20 000 reads 14 %. Both are what the window showed and stay so (point 7); the owner may want them otherwise.
+- `Orders.tsx` still colours the dot of an order by its invoice and the owner's word beside `OrderRow.mark` (Dokumente, part 1's view). Left for part 3 or an issue of its own.
+
+### Left for the parts after
+
+- Of #183, point 1 named only Steuern for part 2. What #183 named as K-core of the chat and of Einstellungen (the seconds of the lookups, the share in tenths, the amounts matched to the proofs, the newest snapshot, the groups and states of Kategorien, who chose a category, the default of a model, the counts of workers) and the reckoning of `src/taxes/steuern.ts` (one rate or two, the parts of a lump sum, a minus refused) are not in point 1 and wait for the steering session to place.
+- Parts 3 and 4 as cut.
+
 ## Out of scope
 
 - The faults the sections found: #186 to #195.
