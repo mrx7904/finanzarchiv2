@@ -238,3 +238,60 @@ fn measure_text(pdfium: &Pdfium, reader: &str, corpus: &Path, out: &Path) {
         );
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn args(words: &[&str]) -> Args {
+        Args(
+            std::iter::once("measure")
+                .chain(words.iter().copied())
+                .map(String::from)
+                .collect(),
+        )
+    }
+
+    #[test]
+    fn an_unknown_reader_is_refused_with_the_list_of_readers() {
+        let refused = refusal(&args(&["--reader", "text-lyaer"])).unwrap_or_default();
+        assert!(
+            refused.contains("text-layer")
+                && refused.contains("statements")
+                && refused.contains("timing"),
+            "{refused}"
+        );
+    }
+
+    #[test]
+    fn a_copy_the_reader_has_no_measurement_of_is_refused() {
+        assert!(refusal(&args(&["--reader", "text-layer", "--archive", "copy.db"])).is_some());
+        assert!(refusal(&args(&["--reader", "e-invoice", "--archive", "copy.db"])).is_some());
+        assert!(refusal(&args(&["--reader", "code", "--files", "folder"])).is_some());
+        assert!(refusal(&args(&["--reader", "hints", "--files", "folder"])).is_some());
+    }
+
+    #[test]
+    fn a_copy_the_reader_measures_is_taken() {
+        assert_eq!(refusal(&args(&[])), None);
+        assert_eq!(
+            refusal(&args(&["--reader", "kind", "--archive", "copy.db"])),
+            None
+        );
+        assert_eq!(
+            refusal(&args(&["--reader", "e-invoice", "--files", "folder"])),
+            None
+        );
+        assert_eq!(
+            refusal(&args(&[
+                "--reader",
+                "commands",
+                "--archive",
+                "copy.db",
+                "--files",
+                "folder"
+            ])),
+            None
+        );
+    }
+}

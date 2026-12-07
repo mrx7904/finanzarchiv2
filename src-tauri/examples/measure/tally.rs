@@ -149,3 +149,28 @@ pub fn write(path: &Path, result: &Value) {
         eprintln!("{} konnte nicht geschrieben werden", path.display());
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_pdf_written_in_capitals_is_found_beside_its_truth() {
+        let dir = tempfile::tempdir().unwrap();
+        fs::write(dir.path().join("rechnung.json"), "{}").unwrap();
+        fs::write(dir.path().join("rechnung.PDF"), "").unwrap();
+        let found: Vec<PathBuf> = documents(dir.path())
+            .into_iter()
+            .map(|(pdf, _)| pdf)
+            .collect();
+        assert_eq!(found, vec![dir.path().join("rechnung.PDF")]);
+    }
+
+    #[test]
+    fn a_pdf_is_told_by_its_extension_in_any_case() {
+        assert!(
+            is_pdf(Path::new("a.pdf")) && is_pdf(Path::new("a.PDF")) && is_pdf(Path::new("a.Pdf"))
+        );
+        assert!(!is_pdf(Path::new("a.json")) && !is_pdf(Path::new("pdf")));
+    }
+}

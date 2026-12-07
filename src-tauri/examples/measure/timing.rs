@@ -414,3 +414,14 @@ pub fn measure_waiting(database: &Path, out: &Path) {
     );
     write(&out.join("private").join("review-waiting.json"), &result);
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_run_that_failed_has_no_time() {
+        assert_eq!(best_time(&|| false), None);
+        assert!(best_time(&|| true).is_some_and(|ms| ms >= 0.0));
+    }
+}

@@ -463,3 +463,26 @@ fn count_links(
         },
     );
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn an_error_of_the_chat_is_no_right_answer_where_nothing_is_expected() {
+        assert!(!answered_right(None, &Expected::Nothing));
+        assert!(answered_right(
+            Some(chat::NOTHING_FOUND),
+            &Expected::Nothing
+        ));
+    }
+
+    #[test]
+    fn an_error_of_the_chat_is_no_right_amount() {
+        assert!(!answered_right(None, &Expected::Cents(12_345)));
+        assert!(answered_right(
+            Some("Es waren 123,45 €."),
+            &Expected::Cents(12_345)
+        ));
+    }
+}
