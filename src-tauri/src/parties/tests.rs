@@ -9,7 +9,7 @@ fn ready(dir: &std::path::Path) -> archive::Archive {
     }
 }
 
-/// Bookings of one invented account with the given other sides and purposes.
+/// Bookings of one account with the given other sides and purposes.
 fn bookings(conn: &Connection, sides: &[(&str, &str)]) -> Vec<i64> {
     let account = crate::statements::account_of(
         conn,
@@ -206,7 +206,7 @@ fn folding_leaves_out_what_does_not_name_the_party() {
     assert_eq!(fold("Beispiel Stadtwerke GmbH"), "beispielstadtwerke");
     assert_eq!(fold("BEISPIEL-STADTWERKE"), "beispielstadtwerke");
     assert_eq!(fold("  "), "");
-    // A card payment (#101): the card, the store's number, the thanks and "station" name no party.
+    // A card payment: the card, the store's number, the thanks and "station" name no party.
     for spelling in [
         "01126 BEISPIELBURGER",
         "VISA BEISPIELBURGER 00626",
@@ -245,7 +245,7 @@ fn parties_of_one_shop_read_before_are_merged_once_unless_the_owner_parted_them(
             ("BEISPIELMARKT SAGT DANKE", "Karte"),
         ],
     );
-    // As before #101: each spelling its own party, folded letter by letter.
+    // As an older archive holds them: each spelling its own party, folded letter by letter.
     for id in &ids {
         let other: String = conn
             .query_row(
@@ -287,7 +287,6 @@ fn parties_of_one_shop_read_before_are_merged_once_unless_the_owner_parted_them(
         )
         .unwrap();
     }
-    // The owner gave the burger of 00930 a category of their own and parted the market's thanks off.
     let owned = party(conn, ids[3]).unwrap();
     conn.execute(
         "UPDATE parties SET category_id = 12, category_by = 'owner' WHERE id = ?1",
@@ -351,7 +350,7 @@ fn a_booking_once_given_a_reference_as_payee_goes_back_to_its_other_side() {
             "1031234567890/PP.1234.PP/. , Ihr Einkauf bei EREF: 103 1234567890 MREF: ABC",
         )],
     );
-    // As before #101: the reference stood as the payee and was a party of its own.
+    // As an older archive holds it: the reference stood as the payee and was a party of its own.
     conn.execute(
         "INSERT INTO parties (name, created_at) VALUES ('EREF: 103 1234567890', 'x')",
         [],
@@ -383,7 +382,6 @@ fn party_named(conn: &Connection, id: i64) -> (String, Option<i64>) {
 
 #[test]
 fn the_stores_of_a_chain_fold_to_the_chain_but_not_its_other_businesses() {
-    // Invented owners and places in the shapes a bank prints a chain's stores (#117).
     for spelling in [
         "REWE Beispiel oHG",
         "REWE Erika Muster",
@@ -461,7 +459,6 @@ fn names_that_are_one_are_merged_with_their_category_and_the_shortest_name() {
     );
     assign(conn, testing::t0()).unwrap();
     let parties: Vec<i64> = ids.iter().map(|id| party(conn, *id).unwrap()).collect();
-    // The person written with a middle name had a category from the model.
     conn.execute(
         "UPDATE parties SET category_id = 2, category_by = 'model' WHERE id = ?1",
         [parties[6]],
@@ -620,10 +617,9 @@ fn an_archive_of_before_gets_the_category_of_shopping_once_after_clothes() {
         let at = names.iter().position(|name| name == "Kleidung").unwrap();
         names.get(at + 1).cloned()
     };
-    // A new archive has it in its list.
     assert_eq!(after_clothes(&order(conn)).as_deref(), Some(SHOPPING));
     assert!(!add_shopping_once(conn).unwrap(), "a new archive has it");
-    // An archive of before #121: without it and without the mark.
+    // An older archive: without it and without the mark.
     conn.execute("DELETE FROM categories WHERE name = ?1", [SHOPPING])
         .unwrap();
     conn.execute("DELETE FROM settings WHERE key = ?1", [SHOPPING_ADDED])
@@ -634,7 +630,6 @@ fn an_archive_of_before_gets_the_category_of_shopping_once_after_clothes() {
     assert_eq!(after.len(), before.len() + 1);
     assert_eq!(after_clothes(&after).as_deref(), Some(SHOPPING));
     assert_eq!(after.last().map(String::as_str), Some("Sonstige Ausgaben"));
-    // Removed by the owner, it is not added again.
     conn.execute("DELETE FROM categories WHERE name = ?1", [SHOPPING])
         .unwrap();
     assert!(!add_shopping_once(conn).unwrap(), "never again");
@@ -659,9 +654,12 @@ fn keine_for_one_booking_holds_against_its_partys_category() {
         .unwrap();
     choose_category(conn, ids[0], Some(food), true, testing::t0()).unwrap();
     choose_category(conn, ids[1], None, false, testing::t0()).unwrap();
-    assert_eq!(category_of(conn, ids[1]).unwrap(), None, "#149");
+    assert_eq!(
+        category_of(conn, ids[1]).unwrap(),
+        None,
+        "\"Keine\" holds against the category of the party"
+    );
     assert_eq!(category_of(conn, ids[0]).unwrap(), Some(food));
-    // "Für alle von …" lets it follow its party again.
     choose_category(conn, ids[1], Some(food), true, testing::t0()).unwrap();
     assert_eq!(category_of(conn, ids[1]).unwrap(), Some(food));
 }
@@ -671,7 +669,7 @@ fn a_marked_spelling_counts_and_splits_its_own_bookings() {
     assert!(of_spelling("REWE Markt GmbH", "REWE Markt GmbH", "rewe#12"));
     assert!(
         !of_spelling("REWE City", "REWE Markt GmbH", "rewe#12"),
-        "#149"
+        "a marked spelling is matched by itself alone"
     );
     assert!(of_spelling("Rewe", "REWE", "rewe"));
 }
@@ -710,7 +708,7 @@ fn merges_keep_what_the_owner_decided() {
     )
     .unwrap();
     near::merge_alike(conn, testing::t0()).unwrap();
-    assert_ne!(party(conn, ids[0]), party(conn, ids[1]), "two shops (#148)");
+    assert_ne!(party(conn, ids[0]), party(conn, ids[1]), "two shops");
     assert_ne!(
         party(conn, ids[2]),
         party(conn, ids[4]),
@@ -756,12 +754,16 @@ fn a_merge_carries_needs_no_document_and_ist_keine() {
             |row| Ok((row.get(0)?, row.get(1)?)),
         )
         .unwrap();
-    assert_eq!((needs, none), (1, 1), "#148");
+    assert_eq!(
+        (needs, none),
+        (1, 1),
+        "what the owner said of the party absorbed goes with it"
+    );
 }
 
 #[test]
 fn a_paypal_purpose_names_the_shop_after_ihr_einkauf_bei() {
-    // #168 Required 4: the name after the words is the payee, the SEPA references behind it are none.
+    // The name after the words is the payee, the SEPA references behind it are none.
     assert_eq!(
         bought_at(
             "1043123456789/PP.1234.PP/. Beispiel Musik AB, Ihr Einkauf bei Beispiel Musik AB EREF: 1043 MREF: ABC"

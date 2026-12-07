@@ -1,10 +1,13 @@
-//! Bank statements read by code (FA-25, #20): the account, the period, both balances and every
+//! Bank statements read by code: the account, the period, both balances and every
 //! booking, proved by the balance (old balance plus the bookings is the new one to the cent). The
 //! layouts are named by their form, never by a bank (knowledge/decision-statements.md).
 
 pub mod layout_a;
+
 pub mod layout_b;
+
 pub mod overlap;
+mod rebook;
 
 use jiff::Timestamp;
 use jiff::civil::Date;
@@ -12,8 +15,12 @@ use rusqlite::{Connection, OptionalExtension, params};
 
 use crate::money::Cents;
 use crate::readers::{Input, Line, Normalized, Reader, Value};
+use rebook::{rebook, same_bookings};
 
-/// One booking as the statement prints it, with the line it starts on.
+const IBAN_TAIL: usize = 4;
+
+const OF_STATEMENT: &str = "(SELECT id FROM bookings WHERE statement_id = ?1)";
+
 #[derive(Debug, Clone, PartialEq)]
 pub struct Booking {
     pub day: Date,
@@ -26,7 +33,6 @@ pub struct Booking {
     pub line: Line,
 }
 
-/// What code read of a statement.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Statement {
     pub layout: &'static str,
@@ -57,12 +63,12 @@ impl Statement {
     }
 }
 
-/// Reads the lines with every layout that recognizes them.
+/// `None` when no layout recognizes the lines.
 pub fn read(lines: &[Line]) -> Option<Statement> {
     layout_a::read(lines).or_else(|| layout_b::read(lines))
 }
 
-/// The values of a statement for the checks and the name: bank, IBAN, number, period, balances.
+/// Reads the values of a statement the checks and the name need.
 pub struct StatementCode;
 
 impl Reader for StatementCode {
@@ -117,25 +123,89 @@ impl Reader for StatementCode {
     }
 }
 
-/// The name an account gets from its bank and the end of its IBAN.
-fn account_name(iban: &str, bank: Option<&str>) -> String {
-    let tail: String = iban
-        .chars()
-        .rev()
-        .take(4)
-        .collect::<Vec<_>>()
-        .into_iter()
-        .rev()
-        .collect();
-    match bank {
-        Some(bank) => format!("{} …{tail}", crate::naming::without_legal_form(bank)),
-        None => format!("Konto …{tail}"),
-    }
+/// Stores what code read of a statement document, in place of an earlier reading: its account,
+/// the statement and its bookings. A document that reads as no statement loses an earlier reading.
+/// Read again for the same account, the statement keeps its row and its head is written anew.
+/// Bookings that read as before stay with what hangs on them, changed ones hand it over.
+pub fn store(
+    conn: &Connection,
+    document: i64,
+    lines: &[Line],
+    now: Timestamp,
+) -> rusqlite::Result<Option<i64>> {
+    let Some(read) = Summed::read(lines) else {
+        forget(conn, document)?;
+        return Ok(None);
+    };
+    let statement = &read.statement;
+    let account = account_of(conn, &statement.iban, statement.bank.as_deref(), now)?;
+    let id = match earlier(conn, document)? {
+        Some(earlier) if earlier.account == account => {
+            read.write_head(conn, earlier.id, now)?;
+            if !same_bookings(conn, earlier.id, statement)? {
+                rebook(conn, earlier.id, account, statement)?;
+            }
+            earlier.id
+        }
+        _ => {
+            forget(conn, document)?;
+            let id = read.insert(conn, document, account, now)?;
+            insert_bookings(conn, id, account, statement)?;
+            id
+        }
+    };
+    overlap::join(conn, account)?;
+    crate::accounts::refresh_opening(conn, account)?;
+    crate::moves::give_way(
+        conn,
+        account,
+        &statement.opening_day.to_string(),
+        &statement.closing_day.to_string(),
+    )?;
+    Ok(Some(id))
 }
 
-/// The account of an IBAN, made the first time a statement of it is read. A bank an older reader
-/// read uncleaned (#110: the letters of a text layer spaced apart) is cleaned, and the account's
-/// name with it unless the owner renamed it.
+/// Removes what was read of a document as a statement, when it is no statement any more.
+pub fn forget(conn: &Connection, document: i64) -> rusqlite::Result<()> {
+    let earlier = earlier(conn, document)?;
+    if let Some(earlier) = &earlier {
+        hand_back_to_twins(conn, earlier.id)?;
+        release(conn, earlier.id)?;
+        drop_bookings(conn, OF_STATEMENT, earlier.id)?;
+    }
+    conn.execute("DELETE FROM statements WHERE document_id = ?1", [document])?;
+    if let Some(earlier) = earlier {
+        overlap::join(conn, earlier.account)?;
+        crate::accounts::refresh_opening(conn, earlier.account)?;
+    }
+    Ok(())
+}
+
+/// The balance check of a statement as stored: the old balance, the sum of the bookings, the new
+/// balance and how many bookings there are. `None` when no statement was read of the document.
+pub fn difference_of(
+    conn: &Connection,
+    document: i64,
+) -> rusqlite::Result<Option<(Cents, Cents, Cents, i64)>> {
+    conn.query_row(
+        "SELECT opening_cents, bookings_cents, closing_cents, (SELECT count(*) FROM bookings b WHERE b.statement_id = s.id)
+         FROM statements s WHERE document_id = ?1",
+        [document],
+        |row| {
+            Ok((
+                Cents::new(row.get(0)?),
+                Cents::new(row.get(1)?),
+                Cents::new(row.get(2)?),
+                row.get(3)?,
+            ))
+        },
+    )
+    .optional()
+}
+
+/// The account of an IBAN, made the first time a statement of it is read. A bank stored with the
+/// letters of a text layer spaced apart is cleaned, and the account's name with it unless the
+/// owner renamed it.
 pub fn account_of(
     conn: &Connection,
     iban: &str,
@@ -181,84 +251,98 @@ pub fn account_of(
     Ok(conn.last_insert_rowid())
 }
 
-/// Stores what code read of a statement document, in place of an earlier reading: its account,
-/// the statement and its bookings. A document that reads as no statement loses an earlier reading.
-/// Read again for the same account, the statement keeps its row and its head is written anew (#126);
-/// bookings that read as before stay with what hangs on them (#32), changed ones hand it over.
-pub fn store(
-    conn: &Connection,
-    document: i64,
-    lines: &[Line],
-    now: Timestamp,
-) -> rusqlite::Result<Option<i64>> {
-    let Some((statement, sum)) =
-        read(lines).and_then(|statement| statement.bookings_sum().map(|sum| (statement, sum)))
-    else {
-        forget(conn, document)?;
-        return Ok(None);
-    };
-    let account = account_of(conn, &statement.iban, statement.bank.as_deref(), now)?;
-    let earlier: Option<(i64, i64)> = conn
-        .query_row(
-            "SELECT id, account_id FROM statements WHERE document_id = ?1",
-            [document],
-            |row| Ok((row.get(0)?, row.get(1)?)),
-        )
-        .optional()?;
-    let id = match earlier {
-        Some((id, was)) if was == account => {
-            conn.execute(
-                "UPDATE statements SET layout = ?2, number = ?3, opening_day = ?4, closing_day = ?5, opening_cents = ?6,
+/// The name an account gets by itself: its bank and the end of its IBAN.
+fn account_name(iban: &str, bank: Option<&str>) -> String {
+    let letters: Vec<char> = iban.chars().collect();
+    let tail: String = letters[letters.len().saturating_sub(IBAN_TAIL)..]
+        .iter()
+        .collect();
+    match bank {
+        Some(bank) => format!("{} …{tail}", crate::naming::without_legal_form(bank)),
+        None => format!("Konto …{tail}"),
+    }
+}
+
+/// A statement with the sum of its bookings, which fits.
+struct Summed {
+    statement: Statement,
+    sum: Cents,
+}
+
+impl Summed {
+    fn read(lines: &[Line]) -> Option<Self> {
+        let statement = read(lines)?;
+        let sum = statement.bookings_sum()?;
+        Some(Self { statement, sum })
+    }
+
+    fn write_head(&self, conn: &Connection, id: i64, now: Timestamp) -> rusqlite::Result<()> {
+        let statement = &self.statement;
+        conn.execute(
+            "UPDATE statements SET layout = ?2, number = ?3, opening_day = ?4, closing_day = ?5, opening_cents = ?6,
                  closing_cents = ?7, bookings_cents = ?8, read_at = ?9 WHERE id = ?1",
-                params![
-                    id,
-                    statement.layout,
-                    statement.number,
-                    statement.opening_day.to_string(),
-                    statement.closing_day.to_string(),
-                    statement.opening.value(),
-                    statement.closing.value(),
-                    sum.value(),
-                    now.to_string()
-                ],
-            )?;
-            if !same_bookings(conn, id, &statement)? {
-                rebook(conn, id, account, &statement)?;
-            }
-            id
-        }
-        _ => {
-            forget(conn, document)?;
-            conn.execute(
-                "INSERT INTO statements (document_id, account_id, layout, number, opening_day, closing_day, opening_cents, closing_cents, bookings_cents, read_at)
+            params![
+                id,
+                statement.layout,
+                statement.number,
+                statement.opening_day.to_string(),
+                statement.closing_day.to_string(),
+                statement.opening.value(),
+                statement.closing.value(),
+                self.sum.value(),
+                now.to_string()
+            ],
+        )?;
+        Ok(())
+    }
+
+    /// Returns the id of the statement.
+    fn insert(
+        &self,
+        conn: &Connection,
+        document: i64,
+        account: i64,
+        now: Timestamp,
+    ) -> rusqlite::Result<i64> {
+        let statement = &self.statement;
+        conn.execute(
+            "INSERT INTO statements (document_id, account_id, layout, number, opening_day, closing_day, opening_cents, closing_cents, bookings_cents, read_at)
                  VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10)",
-                params![
-                    document,
-                    account,
-                    statement.layout,
-                    statement.number,
-                    statement.opening_day.to_string(),
-                    statement.closing_day.to_string(),
-                    statement.opening.value(),
-                    statement.closing.value(),
-                    sum.value(),
-                    now.to_string()
-                ],
-            )?;
-            let id = conn.last_insert_rowid();
-            insert_bookings(conn, id, account, &statement)?;
-            id
-        }
-    };
-    overlap::join(conn, account)?;
-    crate::accounts::refresh_opening(conn, account)?;
-    crate::moves::give_way(
-        conn,
-        account,
-        &statement.opening_day.to_string(),
-        &statement.closing_day.to_string(),
-    )?;
-    Ok(Some(id))
+            params![
+                document,
+                account,
+                statement.layout,
+                statement.number,
+                statement.opening_day.to_string(),
+                statement.closing_day.to_string(),
+                statement.opening.value(),
+                statement.closing.value(),
+                self.sum.value(),
+                now.to_string()
+            ],
+        )?;
+        Ok(conn.last_insert_rowid())
+    }
+}
+
+/// The statement read of a document before.
+struct Earlier {
+    id: i64,
+    account: i64,
+}
+
+fn earlier(conn: &Connection, document: i64) -> rusqlite::Result<Option<Earlier>> {
+    conn.query_row(
+        "SELECT id, account_id FROM statements WHERE document_id = ?1",
+        [document],
+        |row| {
+            Ok(Earlier {
+                id: row.get(0)?,
+                account: row.get(1)?,
+            })
+        },
+    )
+    .optional()
 }
 
 fn insert_bookings(
@@ -266,16 +350,16 @@ fn insert_bookings(
     statement_id: i64,
     account: i64,
     statement: &Statement,
-) -> rusqlite::Result<Vec<i64>> {
+) -> rusqlite::Result<()> {
     let mut insert = conn.prepare(
         "INSERT INTO bookings (account_id, statement_id, position, day, value_day, amount_cents, kind, other_side, purpose, page, left, bottom, right, top)
          VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14)",
     )?;
-    let mut ids = Vec::new();
     for (position, booking) in statement.bookings.iter().enumerate() {
         insert.execute(params![
             account,
             statement_id,
+            // No statement holds more bookings than the type is wide.
             i64::try_from(position).unwrap_or(i64::MAX),
             booking.day.to_string(),
             booking.value_day.map(|day| day.to_string()),
@@ -289,194 +373,54 @@ fn insert_bookings(
             booking.line.right,
             booking.line.top
         ])?;
-        ids.push(conn.last_insert_rowid());
     }
-    Ok(ids)
+    Ok(())
 }
 
-/// Whether the stored bookings of a statement are the ones read now, position by position: day,
-/// amount, kind, other side and purpose.
-fn same_bookings(conn: &Connection, id: i64, statement: &Statement) -> rusqlite::Result<bool> {
-    let rows: Vec<(String, i64, String, Option<String>, String)> = conn
-        .prepare("SELECT day, amount_cents, kind, other_side, purpose FROM bookings WHERE statement_id = ?1 ORDER BY position")?
-        .query_map([id], |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?, row.get(3)?, row.get(4)?)))?
-        .collect::<rusqlite::Result<_>>()?;
-    Ok(rows.len() == statement.bookings.len()
-        && rows.iter().zip(&statement.bookings).all(
-            |((day, cents, kind, other, purpose), booking)| {
-                *day == booking.day.to_string()
-                    && *cents == booking.amount.value()
-                    && *kind == booking.kind
-                    && *other == booking.other_side
-                    && *purpose == booking.purpose
-            },
-        ))
-}
-
-/// The old bookings of a statement being booked anew, marked by a negative position.
-const OLD_OF: &str = "(SELECT id FROM bookings WHERE statement_id = ?1 AND position < 0)";
-
-/// Books a statement read again with changed bookings (#126): the new bookings come in beside the old,
-/// each old booking hands what hangs on it (the owner's category and "Braucht keinen Beleg", links,
-/// moves, corrections, tax assignments) to its new one (the same day and amount, the same text
-/// first, pair by pair), open questions of "Zahlung zuordnen" follow, and then the old ones go.
-fn rebook(conn: &Connection, id: i64, account: i64, statement: &Statement) -> rusqlite::Result<()> {
-    type Row = (i64, String, i64, Option<String>, String);
-    let rows = |sql: &str| -> rusqlite::Result<Vec<Row>> {
-        conn.prepare(sql)?
-            .query_map([id], |row| {
-                Ok((
-                    row.get(0)?,
-                    row.get(1)?,
-                    row.get(2)?,
-                    row.get(3)?,
-                    row.get(4)?,
-                ))
-            })?
-            .collect()
-    };
+/// The bookings go, and before them what refers to them: their links (found again by the rules),
+/// the moves they are half of with the halves the app made for them, the bookings in the owner's
+/// corrections and their tax assignments. The bookings are given as a subquery of their ids with
+/// `?1`.
+fn drop_bookings(conn: &Connection, of: &str, key: i64) -> rusqlite::Result<()> {
     conn.execute(
-        "UPDATE bookings SET position = -1 - position WHERE statement_id = ?1",
-        [id],
+        &format!("DELETE FROM links WHERE booking_id IN {of}"),
+        [key],
     )?;
-    let old = rows(
-        "SELECT id, day, amount_cents, other_side, purpose FROM bookings WHERE statement_id = ?1 AND position < 0 ORDER BY position DESC",
-    )?;
-    insert_bookings(conn, id, account, statement)?;
-    let new = rows(
-        "SELECT id, day, amount_cents, other_side, purpose FROM bookings WHERE statement_id = ?1 AND position >= 0 ORDER BY position",
-    )?;
-    let mut map: std::collections::HashMap<i64, i64> = std::collections::HashMap::new();
-    let mut taken: std::collections::HashSet<i64> = std::collections::HashSet::new();
-    for same_text in [true, false] {
-        for (from, day, cents, other, purpose) in &old {
-            if map.contains_key(from) {
-                continue;
-            }
-            if let Some((to, ..)) = new.iter().find(|(to, d, c, o, p)| {
-                !taken.contains(to)
-                    && d == day
-                    && c == cents
-                    && (!same_text || (o == other && p == purpose))
-            }) {
-                taken.insert(*to);
-                map.insert(*from, *to);
-            }
-        }
-    }
-    // An old booking with no new one hands what it held back to the older twin that gave way to it (#151), as `forget`
-    // does, before that twin counts again.
-    for (from, ..) in old.iter().filter(|row| !map.contains_key(&row.0)) {
-        let twin: Option<i64> = conn
-            .query_row(
-                "SELECT o.id FROM bookings o JOIN statements s ON s.id = o.statement_id
-                 WHERE o.replaced_by = ?1 AND o.id <> ?1 ORDER BY s.closing_day DESC, s.id DESC LIMIT 1",
-                [from],
-                |row| row.get(0),
-            )
-            .optional()?;
-        if let Some(twin) = twin {
-            overlap::hand_over_as(conn, *from, twin, true)?;
-        }
-    }
-    // What points at an old booking from another counts again until the join of the account.
-    conn.execute(
-        &format!("UPDATE bookings SET replaced_by = NULL WHERE replaced_by IN {OLD_OF}"),
-        [id],
-    )?;
-    for (from, to) in &map {
-        overlap::hand_over(conn, *from, *to)?;
-    }
-    follow_questions(conn, &map, &old.iter().map(|row| row.0).collect())?;
-    conn.execute(
-        &format!("DELETE FROM links WHERE booking_id IN {OLD_OF}"),
-        [id],
-    )?;
-    crate::moves::detach_pairs(conn, OLD_OF, id)?;
+    crate::moves::detach_pairs(conn, of, key)?;
     for sql in [
         "UPDATE corrections SET booking_id = NULL WHERE booking_id IN {of}",
         "DELETE FROM tax_assignments WHERE booking_id IN {of}",
         "DELETE FROM bookings WHERE id IN {of}",
     ] {
-        conn.execute(&sql.replace("{of}", OLD_OF), [id])?;
+        conn.execute(&sql.replace("{of}", of), [key])?;
     }
-    Ok(())
-}
-
-/// Open questions of "Zahlung zuordnen" offer the new bookings in place of the old (#126); a question
-/// left with no booking goes, so the rules look at its document again.
-fn follow_questions(
-    conn: &Connection,
-    map: &std::collections::HashMap<i64, i64>,
-    old: &std::collections::HashSet<i64>,
-) -> rusqlite::Result<()> {
-    let questions: Vec<(i64, String)> = conn
-        .prepare("SELECT document_id, candidates FROM link_questions WHERE answered_at IS NULL")?
-        .query_map([], |row| Ok((row.get(0)?, row.get(1)?)))?
-        .collect::<rusqlite::Result<_>>()?;
-    for (document, candidates) in questions {
-        let ids: Vec<i64> = serde_json::from_str(&candidates).unwrap_or_default();
-        if !ids.iter().any(|id| old.contains(id)) {
-            continue;
-        }
-        let followed: Vec<i64> = ids
-            .iter()
-            .filter_map(|id| {
-                if old.contains(id) {
-                    map.get(id).copied()
-                } else {
-                    Some(*id)
-                }
-            })
-            .collect();
-        if followed.is_empty() {
-            conn.execute(
-                "DELETE FROM link_questions WHERE document_id = ?1",
-                [document],
-            )?;
-        } else {
-            conn.execute(
-                "UPDATE link_questions SET candidates = ?2 WHERE document_id = ?1",
-                params![document, serde_json::json!(followed).to_string()],
-            )?;
-        }
-    }
-    Ok(())
-}
-
-/// What refers to the bookings of a statement goes before they do: their links (found again by
-/// the rules), the moves they are half of with the halves the app made for them (#125), and the
-/// bookings in the owner's corrections.
-fn detach(conn: &Connection, statement: i64) -> rusqlite::Result<()> {
-    let of = "(SELECT id FROM bookings WHERE statement_id = ?1)";
-    conn.execute(
-        &format!("DELETE FROM links WHERE booking_id IN {of}"),
-        [statement],
-    )?;
-    crate::moves::detach_pairs(conn, of, statement)?;
-    conn.execute(
-        &format!("UPDATE corrections SET booking_id = NULL WHERE booking_id IN {of}"),
-        [statement],
-    )?;
     Ok(())
 }
 
 /// What hangs on the bookings of a statement about to go goes back to a twin of an older statement
-/// that gave way to it, the newest such one, so it is not lost with them (#122).
-fn hand_back(conn: &Connection, statement: i64) -> rusqlite::Result<()> {
-    let back: Vec<(i64, i64)> = conn
-        .prepare(
-            "SELECT b.id, (SELECT o.id FROM bookings o JOIN statements s ON s.id = o.statement_id
-                           WHERE o.replaced_by = b.id AND o.id <> b.id ORDER BY s.closing_day DESC, s.id DESC LIMIT 1)
-             FROM bookings b WHERE b.statement_id = ?1 AND b.replaced_by IS NULL",
-        )?
-        .query_map([statement], |row| Ok((row.get(0)?, row.get::<_, Option<i64>>(1)?)))?
-        .filter_map(|row| row.map(|(from, to)| to.map(|to| (from, to))).transpose())
+/// that gave way to it, so it is not lost with them.
+fn hand_back_to_twins(conn: &Connection, statement: i64) -> rusqlite::Result<()> {
+    let counting: Vec<i64> = conn
+        .prepare("SELECT id FROM bookings WHERE statement_id = ?1 AND replaced_by IS NULL")?
+        .query_map([statement], |row| row.get(0))?
         .collect::<rusqlite::Result<_>>()?;
-    for (from, to) in back {
-        overlap::hand_over_as(conn, from, to, true)?;
+    for booking in counting {
+        if let Some(twin) = older_twin(conn, booking)? {
+            overlap::hand_back(conn, booking, twin)?;
+        }
     }
     Ok(())
+}
+
+/// The booking of an older statement that gave way to this one, of several the newest.
+fn older_twin(conn: &Connection, booking: i64) -> rusqlite::Result<Option<i64>> {
+    conn.query_row(
+        "SELECT o.id FROM bookings o JOIN statements s ON s.id = o.statement_id
+                 WHERE o.replaced_by = ?1 AND o.id <> ?1 ORDER BY s.closing_day DESC, s.id DESC LIMIT 1",
+        [booking],
+        |row| row.get(0),
+    )
+    .optional()
 }
 
 /// The bookings another statement replaced by one of this statement count again, before this
@@ -487,65 +431,6 @@ fn release(conn: &Connection, statement: i64) -> rusqlite::Result<()> {
         [statement],
     )?;
     Ok(())
-}
-
-/// Removes what was read of a document as a statement, when it is no statement any more.
-pub fn forget(conn: &Connection, document: i64) -> rusqlite::Result<()> {
-    let earlier: Option<i64> = conn
-        .query_row(
-            "SELECT id FROM statements WHERE document_id = ?1",
-            [document],
-            |row| row.get(0),
-        )
-        .optional()?;
-    let account: Option<i64> = conn
-        .query_row(
-            "SELECT account_id FROM statements WHERE document_id = ?1",
-            [document],
-            |row| row.get(0),
-        )
-        .optional()?;
-    if let Some(earlier) = earlier {
-        hand_back(conn, earlier)?;
-        release(conn, earlier)?;
-        detach(conn, earlier)?;
-    }
-    conn.execute(
-        "DELETE FROM tax_assignments WHERE booking_id IN (SELECT b.id FROM bookings b JOIN statements s ON s.id = b.statement_id WHERE s.document_id = ?1)",
-        [document],
-    )?;
-    conn.execute(
-        "DELETE FROM bookings WHERE statement_id IN (SELECT id FROM statements WHERE document_id = ?1)",
-        [document],
-    )?;
-    conn.execute("DELETE FROM statements WHERE document_id = ?1", [document])?;
-    if let Some(account) = account {
-        overlap::join(conn, account)?;
-        crate::accounts::refresh_opening(conn, account)?;
-    }
-    Ok(())
-}
-
-/// The balance check of a statement as stored: `None` when no statement was read of the document,
-/// else the difference of old balance plus bookings and the new balance.
-pub fn difference_of(
-    conn: &Connection,
-    document: i64,
-) -> rusqlite::Result<Option<(Cents, Cents, Cents, i64)>> {
-    conn.query_row(
-        "SELECT opening_cents, bookings_cents, closing_cents, (SELECT count(*) FROM bookings b WHERE b.statement_id = s.id)
-         FROM statements s WHERE document_id = ?1",
-        [document],
-        |row| {
-            Ok((
-                Cents::new(row.get(0)?),
-                Cents::new(row.get(1)?),
-                Cents::new(row.get(2)?),
-                row.get(3)?,
-            ))
-        },
-    )
-    .optional()
 }
 
 #[cfg(test)]

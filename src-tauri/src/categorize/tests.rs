@@ -80,7 +80,6 @@ fn every_party_is_asked_once_and_the_owner_choice_stays() {
         let music = party_with_bookings(conn, "Beispiel Musik AB", -999, &["2026-01-05"], "Abo");
         let owned = party_with_bookings(conn, "Beispiel Laden", -2_000, &["2026-01-06"], "Einkauf");
         let unclear = party_with_bookings(conn, "Max Muster", -5_000, &["2026-01-07"], "Danke");
-        // The owner chose none for the shop: that stays.
         let booking: i64 = conn
             .query_row(
                 "SELECT id FROM bookings WHERE party_id = ?1",
@@ -118,7 +117,6 @@ fn every_party_is_asked_once_and_the_owner_choice_stays() {
         );
         assert_eq!(category(owned), (None, Some("owner".into())));
         assert!(by_model(conn, music).unwrap());
-        // The owner changes the model's choice: it is the owner's now and stays.
         let booking: i64 = conn
             .query_row(
                 "SELECT id FROM bookings WHERE party_id = ?1",
@@ -186,7 +184,7 @@ fn a_booking_of_paypal_belongs_to_its_payee() {
             "1031234567890/PP.1234.PP/. , Ihr Einkauf bei EREF: 103 1234567890 MREF: ABC CRED: DE99"
         ),
         None,
-        "a purpose without the payee's name gives no payee, never its reference (#101)"
+        "a purpose without the payee's name gives no payee, never its reference"
     );
     assert_eq!(
         crate::parties::fold("EREF: 103 1234567890"),
@@ -218,7 +216,6 @@ fn a_booking_of_paypal_belongs_to_its_payee() {
             )
             .unwrap();
         assert_eq!(party, "Beispiel Musik AB", "the payee");
-        // A booking given PayPal as its party before is moved to its payee once.
         let paypal = crate::parties::party_of(
             conn,
             "PayPal Europe S.a.r.l. et Cie S.C.A",
@@ -272,7 +269,6 @@ fn a_well_known_name_takes_its_category_by_rule_and_never_against_its_direction(
 
 #[test]
 fn a_card_settlement_has_no_category_and_a_fee_beside_a_purchase_is_the_banks() {
-    // Invented purposes in the shape the owner's banks print (#105).
     let settlement = "MASTERCARD Abrechnung EREF: KKM0000000 MREF: DZ0000";
     assert_eq!(
         crate::parties::payee_of("Beispielbank eG", settlement).as_deref(),
@@ -350,7 +346,6 @@ fn the_models_fee_for_a_shop_paid_by_card_is_asked_again_and_never_kept() {
         assert_eq!((category, asked), (None, None), "asked again");
         assert_eq!(rules_over_model(conn).unwrap(), 0, "once");
     });
-    // Asked again, a model that still answers the fee is not followed.
     let model = Scripted::new(vec![answer("Bankgebühren")]);
     assert_eq!(pass(&archive, &model, 40), Some(1));
     with_conn(&archive, |conn| {
@@ -388,7 +383,6 @@ fn general_words_of_a_trade_give_shops_their_category() {
                     .map_or("keine".to_owned(), |(_, name, _)| name.clone())
             })
         };
-        // Invented shops in the shapes a bank prints them (#111).
         for (name, wanted) in [
             ("VISA BEISPIEL GASTRO GMBH I.HS.", "Restaurant und Café"),
             ("VISA BEISPIELHOF GASTRO", "Restaurant und Café"),
@@ -520,7 +514,6 @@ fn a_cash_machine_under_the_banks_name_is_cash_by_its_purposes_and_direction() {
         );
         machine
     });
-    // The pass gives the machine its category without asking the model, only the shop is asked.
     let model = Scripted::new(vec![answer("keine")]);
     assert_eq!(pass(&archive, &model, 40), Some(3));
     assert_eq!(model.prompts.lock().unwrap().len(), 1);
@@ -700,7 +693,6 @@ fn the_model_is_told_the_shops_name_without_the_card_word() {
 
 #[test]
 fn a_shop_at_the_till_of_a_payment_service_is_the_payee() {
-    // Invented purposes in the shapes the owner's bank prints (#111).
     assert_eq!(
         crate::parties::payee_of(
             "Adyen N.V.",
@@ -824,7 +816,6 @@ fn a_booking_of_paypal_without_its_payee_takes_the_seller_of_its_linked_document
 
 #[test]
 fn a_card_processor_is_a_payment_service_and_the_shop_its_payee() {
-    // Invented purposes in the shapes a bank prints a card payment at a till (#116).
     for (other_side, purpose, wanted) in [
         (
             "DZ BANK AG",
@@ -870,7 +861,6 @@ fn rules_find_a_word_spelled_without_umlauts_or_torn_by_a_space() {
                     .map_or("keine".to_owned(), |(_, name, _)| name.clone())
             })
         };
-        // Invented names (#116).
         for (name, wanted) in [
             ("Beispiel Dueruem", "Restaurant und Café"),
             ("VISA RAMEN BEISPIEL", "Restaurant und Café"),
@@ -1016,7 +1006,7 @@ fn a_renamed_category_keeps_its_rules_and_a_removed_one_gives_no_verdict() {
                 |row| row.get(0),
             )
             .unwrap();
-        assert_eq!(kept, Some(food), "the rule still knows it (#147)");
+        assert_eq!(kept, Some(food), "the rule still knows it");
     });
     let categories = vec![(1, "Sparen und Anlegen".to_owned(), "out".to_owned())];
     assert_eq!(
@@ -1034,7 +1024,7 @@ fn an_error_of_the_model_is_no_answer() {
         party_with_bookings(conn, "Beispiel Musik AB", -999, &["2026-01-05"], "Abo");
     });
     let broken = Scripted::new(vec![Err(ModelError::BadAnswer("500".into()))]);
-    assert_eq!(pass(&archive, &broken, 40), None, "it waits (#147)");
+    assert_eq!(pass(&archive, &broken, 40), None, "it waits");
     let asked: Option<String> = with_conn(&archive, |conn| {
         conn.query_row("SELECT category_asked_at FROM parties", [], |row| {
             row.get(0)
@@ -1054,7 +1044,7 @@ fn a_word_of_the_rules_that_is_also_a_name_counts_only_whole() {
     assert_eq!(
         by_rule("Martina Aldinger", false, &categories),
         None,
-        "#147"
+        "a word that is also a name counts only whole"
     );
     assert_eq!(
         by_rule("ALDI-SUED Beispielstadt", false, &categories),

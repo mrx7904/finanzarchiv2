@@ -11,8 +11,6 @@ fn ready(dir: &std::path::Path) -> archive::Archive {
     }
 }
 
-/// A generated archive: one account with a statement over 2026 to the end of October, a salary and a rent each month,
-/// a subscription and small purchases.
 /// The parties of the generated archive: employer, landlord, subscription and shop.
 struct Parties {
     employer: i64,
@@ -21,6 +19,8 @@ struct Parties {
     shop: i64,
 }
 
+/// A generated archive: one account with a statement over 2026 to the end of October, a salary and a rent each month,
+/// a subscription and small purchases.
 fn generated(conn: &Connection) -> Parties {
     let account = crate::statements::account_of(
         conn,
@@ -99,7 +99,7 @@ fn the_balance_expected_on_the_next_salary_is_todays_plus_the_recurring_payments
         .map(|payment| payment.cents)
         .sum();
     let on_salary = shown.expected.iter().find(|day| day.day == salary).unwrap();
-    // The purchases are no payment of their own: they count as the usual week they make (#172).
+    // The purchases are no payment of their own: they count as the usual week they make.
     let week = shown.everyday.expect("ten months of purchases").usual;
     assert!(week > 0);
     let passed = i64::from((salary - today).get_days());
@@ -107,7 +107,6 @@ fn the_balance_expected_on_the_next_salary_is_todays_plus_the_recurring_payments
         on_salary.balance,
         shown.balance.unwrap() + between - week * passed / 7
     );
-    // Only the recurring runs are expected by name: rent, subscription and salary, never the purchases.
     let expected: HashSet<i64> = shown
         .expected
         .iter()
@@ -119,7 +118,6 @@ fn the_balance_expected_on_the_next_salary_is_todays_plus_the_recurring_payments
         HashSet::from([parties.employer, parties.landlord, parties.music])
     );
     assert!(!expected.contains(&parties.shop));
-    // The balance of today is the one of the accounts, and of the past days the one of each day.
     let (_, series) = balances::all(conn).unwrap();
     assert_eq!(shown.balance, series.last().map(|(_, cents)| cents.value()));
 }
@@ -188,8 +186,8 @@ fn the_figures_until_the_salary_reach_it_and_start_where_the_statements_end() {
     assert_eq!(shown.next_salary, Some(date(2026, 12, 28)));
     let until = shown.until_salary.expect("a balance and a salary");
     // From 1 November to 27 December: the rents of November and December and the subscriptions of both months go
-    // out; the salary of November comes in (#133). Before, only two days ahead of today counted.
-    // And the everyday spending of the 57 days between (#172).
+    // out; the salary of November comes in.
+    // And the everyday spending of the 57 days between.
     let week = shown.everyday.unwrap().usual;
     assert_eq!(until.out, 2 * 78_000 + 2 * 1_199 + week * 57 / 7);
     let balance = shown.balance.unwrap();
@@ -273,7 +271,6 @@ fn what_is_expected_starts_the_day_after_the_last_statement() {
     assert_eq!(shown.booked.len(), 41);
     assert_eq!(shown.expected[0].day, date(2026, 11, 1));
     assert_eq!(shown.expected.last().unwrap().day, date(2026, 12, 15));
-    // The rent of November is expected on a day that is past: no statement has shown it yet.
     let rent = shown
         .expected
         .iter()
@@ -286,7 +283,6 @@ fn what_is_expected_starts_the_day_after_the_last_statement() {
             .collect::<Vec<_>>(),
         [parties.landlord]
     );
-    // The line begins with the days shown, and has reckoned what came before them.
     let narrow = days(conn, date(2026, 12, 5), 7, 10).unwrap();
     assert_eq!(narrow.expected[0].day, date(2026, 11, 28));
     let same = shown
@@ -349,7 +345,6 @@ fn a_subscription_is_expected_on_its_day_and_a_bill_that_wanders_in_its_window()
         (date(2026, 11, 7), date(2026, 11, 14))
     );
     assert_eq!((bill.least, bill.most), (-9_100, -7_900));
-    // The span takes the bill at its earliest and largest, and at its latest and smallest.
     let on = |day: Date| {
         shown
             .expected
@@ -469,7 +464,6 @@ fn the_payslips_that_are_due_are_awaited_around_the_days_the_last_were_paid() {
         (shown.awaited[0].earliest, shown.awaited[0].latest),
         (date(2026, 10, 25), date(2026, 10, 31))
     );
-    // A payslip that is filed is awaited no longer.
     document(
         conn,
         3,
@@ -529,7 +523,6 @@ fn a_payslip_no_booking_paid_awaits_the_next_at_the_end_of_its_month() {
         (shown.awaited[0].earliest, shown.awaited[0].latest),
         (date(2026, 10, 25), date(2026, 11, 10))
     );
-    // Payslips that stopped long ago await nothing.
     assert!(
         days(conn, date(2027, 3, 1), 14, 20)
             .unwrap()

@@ -186,7 +186,7 @@ Issue: #24, #167, #168, #170, #188
 
 The other sides of bookings and the senders of documents are parties, each with its spellings. A category belongs to a party, learned from the owner's choices, and a booking takes the category of its party unless the owner gave it another.
 
-Issue: #25
+Issue: #25, #189
 
 ### FA-31 Accounts and bookings in the window
 
@@ -286,7 +286,7 @@ Issue: #42
 
 Every party without a category gets one from the local model, from its name, its bookings and its documents. A category the owner chose is never changed by the model, and the window shows no explanation of the choice (the owner, 2026-11-26: "nicht so textlastig").
 
-Issue: #43
+Issue: #43, #189
 
 ## The views, brought together
 
@@ -426,7 +426,7 @@ Issue: #67
 
 An account can be given its opening balance. Once the owner decided for it, accounts without statements take bookings by hand, which no statement can double. Such an account can be removed again with what it holds (#123).
 
-Issue: #68
+Issue: #68, #189
 
 ### FA-69 Out of the archive as files
 

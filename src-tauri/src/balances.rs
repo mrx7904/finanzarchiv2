@@ -1,4 +1,4 @@
-//! Balances over time (#36, FA-40): the balance of each account at the end of every day the
+//! Balances over time: the balance of each account at the end of every day the
 //! archive covers, in one pass over its bookings and the same as `accounts::balance_on`, and the
 //! sum of all accounts. Where the bank printed a balance it is the one shown, and a difference to
 //! the bookings is kept (knowledge/decision-balances.md).
@@ -28,99 +28,16 @@ impl Day {
         self.bank.unwrap_or(self.counted)
     }
 
-    /// The bank's balance minus the one counted, when they differ.
+    /// The bank's balance minus the one counted, `None` when they agree or the bank printed none.
     pub fn difference(&self) -> Option<Cents> {
         let bank = self.bank?;
         (bank != self.counted).then(|| Cents::new(bank.value() - self.counted.value()))
     }
 }
 
-fn next(day: Date) -> Date {
-    day.checked_add(1.day()).unwrap_or(day)
-}
-
-/// Every day of an account from its opening to the last day it knows (its last booking or the end
-/// of its last statement). Empty without an opening.
-pub fn of_account(conn: &Connection, account: i64) -> rusqlite::Result<Vec<Day>> {
-    let Some(opening) = accounts::opening(conn, account)? else {
-        return Ok(Vec::new());
-    };
-    // The bookings `balance_on` counts (`accounts::AFTER_OPENING`).
-    let bookings: Vec<(Date, i64)> = conn
-        .prepare(&format!(
-            "SELECT day, amount_cents FROM bookings WHERE account_id = ?1 AND replaced_by IS NULL AND {}
-             ORDER BY day, id",
-            accounts::AFTER_OPENING
-        ))?
-        .query_map(params![account, opening.day.to_string()], |row| {
-            Ok((row.get::<_, String>(0)?, row.get::<_, i64>(1)?))
-        })?
-        .filter_map(|row| match row {
-            Ok((day, cents)) => day.parse().ok().map(|day| Ok((day, cents))),
-            Err(error) => Some(Err(error)),
-        })
-        .collect::<rusqlite::Result<_>>()?;
-    let mut bank: BTreeMap<Date, Cents> = BTreeMap::new();
-    let closings = conn
-        .prepare("SELECT closing_day, closing_cents FROM statements WHERE account_id = ?1 ORDER BY closing_day, id")?
-        .query_map([account], |row| Ok((row.get::<_, String>(0)?, row.get::<_, i64>(1)?)))?
-        .collect::<rusqlite::Result<Vec<_>>>()?;
-    for (day, cents) in closings {
-        if let Ok(day) = day.parse::<Date>() {
-            bank.insert(day, Cents::new(cents));
-        }
-    }
-    // What the owner says a depot is worth at the end of a day (#160) takes the place of what was counted up to
-    // it, and the bookings after it count on, as in `accounts::balance_on`.
-    let values: BTreeMap<Date, Cents> = crate::depot::values(conn, account)?
-        .into_iter()
-        .filter(|(day, _)| *day >= opening.day)
-        .collect();
-    let last = bookings
-        .last()
-        .map(|(day, _)| *day)
-        .into_iter()
-        .chain(bank.keys().next_back().copied())
-        .chain(values.keys().next_back().copied())
-        .fold(opening.day, Date::max);
-    let mut days = Vec::new();
-    let mut running = opening.balance.value();
-    let mut at = 0;
-    let mut day = opening.day;
-    loop {
-        while let Some((booked, cents)) = bookings.get(at)
-            && *booked <= day
-        {
-            running += cents;
-            at += 1;
-        }
-        if let Some(value) = values.get(&day) {
-            running = value.value();
-        }
-        days.push(Day {
-            day,
-            counted: Cents::new(running),
-            bank: bank.get(&day).copied(),
-        });
-        if day >= last {
-            break;
-        }
-        day = next(day);
-    }
-    Ok(days)
-}
-
-/// The balance of an account at the end of a day, from its series: the last known one after its
-/// last day, `None` before its opening.
-pub fn on(days: &[Day], day: Date) -> Option<Day> {
-    let at = days.partition_point(|known| known.day <= day);
-    at.checked_sub(1).map(|at| days[at])
-}
-
 /// The sum of all accounts at the end of each day.
 pub type Total = Vec<(Date, Cents)>;
 
-/// One account and its days.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Account {
     pub id: i64,
@@ -132,44 +49,89 @@ pub struct Account {
 /// opening to the last day any account knows. An account counts in the sum from its opening, with
 /// its last balance after its last day.
 pub fn all(conn: &Connection) -> rusqlite::Result<(Vec<Account>, Total)> {
-    let ids: Vec<(i64, String)> = conn
+    let named: Vec<(i64, String)> = conn
         .prepare("SELECT id, name FROM accounts ORDER BY name, id")?
         .query_map([], |row| Ok((row.get(0)?, row.get(1)?)))?
         .collect::<rusqlite::Result<_>>()?;
-    let mut accounts = Vec::new();
-    for (id, name) in ids {
+    let mut opened = Vec::new();
+    for (id, name) in named {
         let days = of_account(conn, id)?;
         if !days.is_empty() {
-            accounts.push(Account { id, name, days });
+            opened.push(Account { id, name, days });
         }
     }
-    let first = accounts
+    let first = opened
         .iter()
-        .filter_map(|a| a.days.first())
-        .map(|d| d.day)
+        .filter_map(|account| account.days.first())
+        .map(|known| known.day)
         .min();
-    let last = accounts
+    let last = opened
         .iter()
-        .filter_map(|a| a.days.last())
-        .map(|d| d.day)
+        .filter_map(|account| account.days.last())
+        .map(|known| known.day)
         .max();
     let mut total = Vec::new();
     if let (Some(first), Some(last)) = (first, last) {
-        let mut day = first;
-        loop {
-            let sum: i64 = accounts
+        for day in days_through(first, last) {
+            let sum: i64 = opened
                 .iter()
                 .filter_map(|account| on(&account.days, day))
                 .map(|known| known.shown().value())
                 .sum();
             total.push((day, Cents::new(sum)));
-            if day >= last {
-                break;
-            }
-            day = next(day);
         }
     }
-    Ok((accounts, total))
+    Ok((opened, total))
+}
+
+/// Every day of an account from its opening to the last day it knows (its last booking or the end
+/// of its last statement). Empty without an opening.
+pub fn of_account(conn: &Connection, account: i64) -> rusqlite::Result<Vec<Day>> {
+    let Some(opening) = accounts::opening(conn, account)? else {
+        return Ok(Vec::new());
+    };
+    let bookings = counted_bookings(conn, account, opening.day)?;
+    let bank = printed_balances(conn, account)?;
+    // What the owner says a depot is worth at the end of a day takes the place of what was counted up to
+    // it, and the bookings after it count on, as in `accounts::balance_on`.
+    let values: BTreeMap<Date, Cents> = crate::depot::values(conn, account)?
+        .into_iter()
+        .filter(|(day, _)| *day >= opening.day)
+        .collect();
+    let last = bookings
+        .last()
+        .map(|booking| booking.day)
+        .into_iter()
+        .chain(bank.keys().next_back().copied())
+        .chain(values.keys().next_back().copied())
+        .fold(opening.day, Date::max);
+    let mut days = Vec::new();
+    let mut running = opening.balance.value();
+    let mut at = 0;
+    for day in days_through(opening.day, last) {
+        while let Some(booking) = bookings.get(at)
+            && booking.day <= day
+        {
+            running += booking.cents;
+            at += 1;
+        }
+        if let Some(value) = values.get(&day) {
+            running = value.value();
+        }
+        days.push(Day {
+            day,
+            counted: Cents::new(running),
+            bank: bank.get(&day).copied(),
+        });
+    }
+    Ok(days)
+}
+
+/// The balance of an account at the end of a day, from its series: the last known one after its
+/// last day, `None` before its opening.
+pub fn on(days: &[Day], day: Date) -> Option<Day> {
+    let at = days.partition_point(|known| known.day <= day);
+    at.checked_sub(1).map(|at| days[at])
 }
 
 /// The last day of each month a series covers, and the last day it knows.
@@ -185,6 +147,57 @@ pub fn month_ends(first: Date, last: Date) -> Vec<Date> {
         month = following;
     }
     ends
+}
+
+struct Counted {
+    day: Date,
+    cents: i64,
+}
+
+/// The bookings `accounts::counted_on` counts, by day. One whose stored day is none is left out.
+fn counted_bookings(
+    conn: &Connection,
+    account: i64,
+    opening_day: Date,
+) -> rusqlite::Result<Vec<Counted>> {
+    conn.prepare(&format!(
+        "SELECT day, amount_cents FROM bookings WHERE account_id = ?1 AND replaced_by IS NULL AND {}
+             ORDER BY day, id",
+        accounts::AFTER_OPENING
+    ))?
+    .query_map(params![account, opening_day.to_string()], |row| {
+        Ok((row.get::<_, String>(0)?, row.get::<_, i64>(1)?))
+    })?
+    .filter_map(|row| match row {
+        Ok((day, cents)) => day.parse().ok().map(|day| Ok(Counted { day, cents })),
+        Err(error) => Some(Err(error)),
+    })
+    .collect()
+}
+
+/// What the bank printed at the end of each statement, by its closing day. Of two statements that
+/// close on one day the one read later is taken. A stored day that is none is left out.
+fn printed_balances(conn: &Connection, account: i64) -> rusqlite::Result<BTreeMap<Date, Cents>> {
+    let closings = conn
+        .prepare("SELECT closing_day, closing_cents FROM statements WHERE account_id = ?1 ORDER BY closing_day, id")?
+        .query_map([account], |row| Ok((row.get::<_, String>(0)?, row.get::<_, i64>(1)?)))?
+        .collect::<rusqlite::Result<Vec<_>>>()?;
+    let mut bank = BTreeMap::new();
+    for (day, cents) in closings {
+        if let Ok(day) = day.parse::<Date>() {
+            bank.insert(day, Cents::new(cents));
+        }
+    }
+    Ok(bank)
+}
+
+/// Every day from the first to the last, and the first alone when the last lies before it.
+fn days_through(first: Date, last: Date) -> impl Iterator<Item = Date> {
+    std::iter::successors(Some(first), move |day| {
+        (*day < last)
+            .then(|| day.checked_add(1.day()).ok())
+            .flatten()
+    })
 }
 
 #[cfg(test)]

@@ -1,15 +1,25 @@
-//! The balance of each account on each day, held against the bank (FA-27, #22). The balance is the
+//! The balance of each account on each day, held against the bank. The balance is the
 //! opening balance plus the bookings up to the day, and every balance a statement printed is a
 //! proof of it. A difference or a gap between two statements is a finding, never hidden.
+
+pub mod kinds;
 
 use jiff::civil::Date;
 use rusqlite::{Connection, OptionalExtension, params};
 
 use crate::money::Cents;
 
-pub mod kinds;
+/// As `accounts.opening_source` holds an opening the owner typed.
+pub(crate) const OPENING_BY_OWNER: &str = "owner";
 
-/// The opening of an account: the balance at the end of a day.
+/// Which bookings of account `?1` its opening on day `?2` does not hold already: those after its day,
+/// those of the earliest statement a bank dated with the day of the statement before, and on an
+/// account without statements those of its day too, as the owner opens it at the start of that day:
+/// a booking by hand on the day the owner made the account counts.
+pub(crate) const AFTER_OPENING: &str = "(day > ?2 OR statement_id IN (SELECT id FROM statements WHERE account_id = ?1 AND opening_day = ?2)
+     OR (day = ?2 AND (SELECT by_hand FROM accounts WHERE id = ?1) = 1))";
+
+/// The balance an account starts with, at the end of a day.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Opening {
     pub day: Date,
@@ -17,10 +27,7 @@ pub struct Opening {
     pub by_owner: bool,
 }
 
-fn parse_day(text: &str) -> Option<Date> {
-    text.parse().ok()
-}
-
+/// `None` without an opening, or with one whose stored day is none.
 pub fn opening(conn: &Connection, account: i64) -> rusqlite::Result<Option<Opening>> {
     let row: Option<(Option<i64>, Option<String>, Option<String>)> = conn
         .query_row(
@@ -33,7 +40,7 @@ pub fn opening(conn: &Connection, account: i64) -> rusqlite::Result<Option<Openi
         Some(Opening {
             day: parse_day(&day?)?,
             balance: Cents::new(cents?),
-            by_owner: source.as_deref() == Some("owner"),
+            by_owner: source.as_deref() == Some(OPENING_BY_OWNER),
         })
     }))
 }
@@ -41,7 +48,7 @@ pub fn opening(conn: &Connection, account: i64) -> rusqlite::Result<Option<Openi
 /// Takes the opening from the earliest statement of the account, so an earlier statement read
 /// later moves it back. An opening the owner typed is never written over.
 pub fn refresh_opening(conn: &Connection, account: i64) -> rusqlite::Result<()> {
-    if opening(conn, account)?.is_some_and(|opening| opening.by_owner) {
+    if opening(conn, account)?.is_some_and(|known| known.by_owner) {
         return Ok(());
     }
     let earliest: Option<(String, i64)> = conn
@@ -78,22 +85,12 @@ pub fn set_opening(
     Ok(())
 }
 
-/// Which bookings of account `?1` its opening on day `?2` does not hold already: those after its day,
-/// those of the earliest statement a bank dated with the day of the statement before, and on an
-/// account without statements those of its day too, as the owner opens it at the start of that day
-/// (#127): a booking by hand on the day the owner made the account counts.
-pub(crate) const AFTER_OPENING: &str = "(day > ?2 OR statement_id IN (SELECT id FROM statements WHERE account_id = ?1 AND opening_day = ?2)
-     OR (day = ?2 AND (SELECT by_hand FROM accounts WHERE id = ?1) = 1))";
-
 /// The balance at the end of a day. `None` before the opening or without one. For a depot with a value
-/// the owner entered up to the day (#160) it is the last such value plus the bookings after the value's
+/// the owner entered up to the day it is the last such value plus the bookings after the value's
 /// day, since what a depot is worth is not what was paid in. For every other account it is what its
 /// bookings count (`counted_on`).
 pub fn balance_on(conn: &Connection, account: i64, day: Date) -> rusqlite::Result<Option<Cents>> {
-    let Some(opening) = opening(conn, account)? else {
-        return Ok(None);
-    };
-    if day < opening.day {
+    if opening_on(conn, account, day)?.is_none() {
         return Ok(None);
     }
     if let Some((valued, value)) = crate::depot::value_on(conn, account, day)? {
@@ -111,50 +108,23 @@ pub fn balance_on(conn: &Connection, account: i64, day: Date) -> rusqlite::Resul
 /// day up to this one, those another booking replaced left out. `None` before the opening or without
 /// one. For a depot this is what was paid in.
 pub fn counted_on(conn: &Connection, account: i64, day: Date) -> rusqlite::Result<Option<Cents>> {
-    let Some(opening) = opening(conn, account)? else {
+    let Some(start) = opening_on(conn, account, day)? else {
         return Ok(None);
     };
-    if day < opening.day {
-        return Ok(None);
-    }
     // A booking of the earliest statement may carry the day of its old balance (a bank dates it
     // with the statement before): its old balance does not hold it, so it counts.
     let amounts: Vec<i64> = conn
         .prepare(
             &format!("SELECT amount_cents FROM bookings WHERE account_id = ?1 AND replaced_by IS NULL AND day <= ?3 AND {AFTER_OPENING}"),
         )?
-        .query_map(params![account, opening.day.to_string(), day.to_string()], |row| row.get(0))?
+        .query_map(params![account, start.day.to_string(), day.to_string()], |row| row.get(0))?
         .collect::<rusqlite::Result<_>>()?;
-    Ok(amounts.into_iter().try_fold(opening.balance, |sum, cents| {
+    Ok(amounts.into_iter().try_fold(start.balance, |sum, cents| {
         sum.checked_add(Cents::new(cents))
     }))
 }
 
-/// The balance the archive counts at the end of a statement: the opening plus the bookings of
-/// every statement of the account up to this one, each counted with its own statement. A bank
-/// that dates a booking with the day of the statement before so does not move it into that one.
-/// Of statements that overlap, the newer ones up to this one count (#122): a later statement does
-/// not take a booking away from the reckoning of an earlier one. The statements come oldest first.
-fn counted_through(
-    opening: Opening,
-    statements: &[crate::statements::overlap::Covered],
-) -> Option<Cents> {
-    let opening_day = opening.day.to_string();
-    let up_to: Vec<&crate::statements::overlap::Covered> = statements
-        .iter()
-        .filter(|statement| statement.opening_day >= opening_day)
-        .collect();
-    let replaced = crate::statements::overlap::assign(&up_to);
-    up_to
-        .iter()
-        .flat_map(|statement| &statement.bookings)
-        .filter(|booking| !replaced.contains_key(&booking.id))
-        .try_fold(opening.balance, |sum, booking| {
-            sum.checked_add(Cents::new(booking.amount))
-        })
-}
-
-/// What does not match between the archive and the bank, in German for the owner.
+/// What does not match between the archive and the bank.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Finding {
     /// The balance the archive counts differs from the one the bank printed on that day.
@@ -175,11 +145,11 @@ pub enum Finding {
 }
 
 impl Finding {
-    /// A statement is missing between two others.
     pub fn is_gap(&self) -> bool {
         matches!(self, Self::Gap { .. })
     }
 
+    /// German, for the owner.
     pub fn sentence(&self) -> String {
         match self {
             Self::Differs { day, bank, counted } => format!(
@@ -212,10 +182,10 @@ impl Finding {
 }
 
 /// Every finding of an account, oldest first: the balance on each closing day of a statement
-/// against the bank's, and each gap between two statements the account's rhythm expects one in
-/// (#159): none for an account that expects no statements.
+/// against the bank's, and each gap between two statements the account's rhythm expects one in,
+/// so none for an account that expects no statements.
 pub fn findings(conn: &Connection, account: i64) -> rusqlite::Result<Vec<Finding>> {
-    let Some(opening) = opening(conn, account)? else {
+    let Some(start) = opening(conn, account)? else {
         return Ok(vec![Finding::NoOpening]);
     };
     let statements = crate::statements::overlap::load(conn, account)?;
@@ -227,6 +197,7 @@ pub fn findings(conn: &Connection, account: i64) -> rusqlite::Result<Vec<Finding
             parse_day(&statement.opening_day),
             parse_day(&statement.closing_day),
         ) else {
+            // A statement whose stored day is none proves nothing.
             continue;
         };
         let (opening_cents, closing_cents) = (
@@ -250,7 +221,7 @@ pub fn findings(conn: &Connection, account: i64) -> rusqlite::Result<Vec<Finding
                 });
             }
         }
-        if let Some(counted) = counted_through(opening, &statements[..=at])
+        if let Some(counted) = counted_through(start, &statements[..=at])
             && counted != closing_cents
         {
             found.push(Finding::Differs {
@@ -267,9 +238,9 @@ pub fn findings(conn: &Connection, account: i64) -> rusqlite::Result<Vec<Finding
     Ok(found)
 }
 
-/// An account as the window lists it: its balance today and the bank's last one.
+/// An account with its balance on a day and the last one the bank printed, with its day.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Listed {
+pub struct ListedAccount {
     pub id: i64,
     pub name: String,
     pub iban: Option<String>,
@@ -278,7 +249,7 @@ pub struct Listed {
     pub findings: Vec<Finding>,
 }
 
-pub fn list(conn: &Connection, today: Date) -> rusqlite::Result<Vec<Listed>> {
+pub fn list(conn: &Connection, today: Date) -> rusqlite::Result<Vec<ListedAccount>> {
     let accounts: Vec<(i64, String, Option<String>)> = conn
         .prepare("SELECT id, name, iban FROM accounts ORDER BY name, id")?
         .query_map([], |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)))?
@@ -293,7 +264,7 @@ pub fn list(conn: &Connection, today: Date) -> rusqlite::Result<Vec<Listed>> {
                     |row| Ok((row.get(0)?, row.get(1)?)),
                 )
                 .optional()?;
-            Ok(Listed {
+            Ok(ListedAccount {
                 id,
                 name,
                 iban,
@@ -305,10 +276,6 @@ pub fn list(conn: &Connection, today: Date) -> rusqlite::Result<Vec<Listed>> {
         .collect()
 }
 
-#[cfg(test)]
-mod tests;
-
-/// Why an account cannot take a name.
 #[derive(Debug, thiserror::Error)]
 pub enum RenameError {
     #[error("Gib dem Konto einen Namen.")]
@@ -319,8 +286,8 @@ pub enum RenameError {
     Database(#[from] rusqlite::Error),
 }
 
-/// "Konto umbenennen …" (#48, decided by Fable 5.2 for the owner): the name only, bank and IBAN
-/// stay. A statement read later does not write over it, the name is set only for a new account.
+/// "Konto umbenennen …": the name only, bank and IBAN stay. A statement read later does not write
+/// over it, the name is set only for a new account.
 pub fn rename(conn: &Connection, account: i64, name: &str) -> Result<(), RenameError> {
     let name = name.trim();
     if name.is_empty() {
@@ -340,3 +307,39 @@ pub fn rename(conn: &Connection, account: i64, name: &str) -> Result<(), RenameE
     )?;
     Ok(())
 }
+
+/// The balance the archive counts at the end of a statement: the opening plus the bookings of
+/// every statement of the account up to this one, each counted with its own statement. A bank
+/// that dates a booking with the day of the statement before so does not move it into that one.
+/// Of statements that overlap, the newer ones up to this one count: a later statement does
+/// not take a booking away from the reckoning of an earlier one. The statements come oldest first.
+fn counted_through(
+    start: Opening,
+    statements: &[crate::statements::overlap::Covered],
+) -> Option<Cents> {
+    let opening_day = start.day.to_string();
+    let up_to: Vec<&crate::statements::overlap::Covered> = statements
+        .iter()
+        .filter(|statement| statement.opening_day >= opening_day)
+        .collect();
+    let replaced = crate::statements::overlap::assign(&up_to);
+    up_to
+        .iter()
+        .flat_map(|statement| &statement.bookings)
+        .filter(|booking| !replaced.contains_key(&booking.id))
+        .try_fold(start.balance, |sum, booking| {
+            sum.checked_add(Cents::new(booking.amount))
+        })
+}
+
+/// The opening of an account when it holds on a day: `None` before the opening or without one.
+fn opening_on(conn: &Connection, account: i64, day: Date) -> rusqlite::Result<Option<Opening>> {
+    Ok(opening(conn, account)?.filter(|start| day >= start.day))
+}
+
+fn parse_day(text: &str) -> Option<Date> {
+    text.parse().ok()
+}
+
+#[cfg(test)]
+mod tests;

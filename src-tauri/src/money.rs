@@ -1,8 +1,8 @@
-//! Exact money. An amount is a whole number of cents and never a float (FA-05).
+//! Exact money. An amount is a whole number of cents and never a float.
 
 use std::fmt;
 
-/// An amount of money in euro cents.
+/// Euro cents.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Default)]
 pub struct Cents(i64);
 

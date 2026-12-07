@@ -9,9 +9,12 @@ fn ready(dir: &std::path::Path) -> archive::Archive {
     }
 }
 
-#[allow(clippy::too_many_arguments)]
 /// A statement of an account from `from` to `to` opening at `opening` with one booking of `moved`; the bank prints
 /// `opening + moved + off` at its end.
+#[expect(
+    clippy::too_many_arguments,
+    reason = "a statement of a test is its columns"
+)]
 fn statement(
     conn: &Connection,
     number: u32,
@@ -61,7 +64,6 @@ fn each_month_takes_its_state_by_the_statements_and_the_rhythm_of_its_account() 
         statement(conn, number, giro, from, to, balance, -2_000, off);
         balance += -2_000 + off;
     }
-    // Quarterly: the first two quarters, then nothing.
     let savings = account(conn, "GB82WEST12345698765432");
     statement(
         conn,
@@ -83,7 +85,6 @@ fn each_month_takes_its_state_by_the_statements_and_the_rhythm_of_its_account() 
         1_000,
         0,
     );
-    // Kept without statements from an opening the owner typed in March.
     let cash = account(conn, "DE00120300000000202051");
     conn.execute("UPDATE accounts SET opening_cents = 20000, opening_day = '2026-03-01', opening_source = 'owner' WHERE id = ?1", [cash]).unwrap();
     for id in [giro, savings] {
@@ -141,7 +142,6 @@ fn each_month_takes_its_state_by_the_statements_and_the_rhythm_of_its_account() 
         (rhythm(giro), rhythm(savings), rhythm(cash)),
         (Some(1), Some(3), Option::None)
     );
-    // The line takes the closing balances the statements printed, a month without one stays open.
     let giro_months = &shown.iter().find(|one| one.id == giro).unwrap().months;
     assert_eq!(
         giro_months[1].closing,
@@ -195,7 +195,6 @@ fn the_moves_by_pair_are_the_moves_the_evaluations_leave_out() {
     ] {
         pairs_made.push((book(giro, day, -cents), Some(book(savings, day, cents))));
     }
-    // One move whose other half is not in the archive.
     pairs_made.push((book(giro, "2026-09-01", -7_000), Option::None));
     for (out, inn) in pairs_made {
         conn.execute("INSERT INTO booking_pairs (out_booking, in_booking, rule, inputs, decided_at) VALUES (?1, ?2, 'move.test:1', '{}', 'x')", params![out, inn]).unwrap();
@@ -273,7 +272,11 @@ fn a_month_is_covered_only_by_the_days_after_the_old_balance() {
         .map(|month| (month.month, month.state))
         .collect();
     assert_eq!(states[1], (date(2026, 1, 1), MonthState::Agrees));
-    assert_eq!(states[2], (date(2026, 2, 1), MonthState::Missing), "#132");
+    assert_eq!(
+        states[2],
+        (date(2026, 2, 1), MonthState::Missing),
+        "a statement from the day of an old balance covers no month before it"
+    );
     assert_eq!(states[3], (date(2026, 3, 1), MonthState::Agrees));
     assert_ne!(
         states[0].1,
@@ -313,7 +316,10 @@ fn a_move_alone_that_came_in_stands_in_its_own_direction() {
     let found = pairs(conn, 2026).unwrap();
     assert_eq!(found[0].to.as_deref(), Some("Beispielbank …3000"));
     assert_eq!(found[0].from, UNKNOWN_SOURCE);
-    assert_eq!(found[0].cents, 30_000, "#132");
+    assert_eq!(
+        found[0].cents, 30_000,
+        "a move alone that came in keeps its amount"
+    );
 }
 
 fn expect(conn: &Connection, account: i64, kind: &str, expects: &str) {
@@ -370,7 +376,6 @@ fn an_account_that_expects_no_statements_has_no_missing_month() {
     let rows = months(conn, today, first, 19).unwrap();
     let states = states_of(&rows, shares);
     assert!(!states.contains(&MonthState::Missing));
-    // The month its statement covers keeps its state, here "weicht ab".
     assert_eq!(states[1], MonthState::Differs);
     assert!(
         states[2..].iter().all(|state| *state == MonthState::None),
@@ -411,7 +416,6 @@ fn a_yearly_account_misses_a_month_only_a_year_after_the_last_one_covered() {
     assert_eq!(states[13], MonthState::Missing, "the thirteenth month");
     assert_eq!(rows[0].rhythm, Some(12));
 
-    // Between two yearly statements the months of the year stay open too.
     statement(
         conn,
         2,

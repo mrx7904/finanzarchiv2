@@ -1,15 +1,15 @@
-//! Statements of one account whose periods overlap (#122): in the days a newer statement covers,
-//! its bookings count and those of an older one give way, whether PDF or CSV. The owner on
-//! 2026-12-01: "Das aktuellere Dokument soll dann für die einzelnen Buchungen zählen."
+//! Statements of one account whose periods overlap: in the days a newer statement covers,
+//! its bookings count and those of an older one give way, whether PDF or CSV
+//! (knowledge/decision-statements.md, "The newer statement counts").
 //!
 //! Which booking counts is worked out anew for the whole account each time, so the order in which
-//! the statements were read never matters (the lesson of the moves, #23).
+//! the statements were read never matters.
 
 use std::collections::{HashMap, HashSet};
 
 use rusqlite::{Connection, params};
 
-/// A statement of an account with every booking printed on it.
+/// A statement with every booking printed on it. Its days are "yyyy-mm-dd", which sorts as text.
 pub(crate) struct Covered {
     pub id: i64,
     layout: String,
@@ -95,21 +95,20 @@ pub(crate) fn load(conn: &Connection, account: i64) -> rusqlite::Result<Vec<Cove
 pub(crate) fn assign(statements: &[&Covered]) -> HashMap<i64, i64> {
     let mut replaced: HashMap<i64, i64> = HashMap::new();
     for (at, older) in statements.iter().enumerate().rev() {
-        // The newest first, and only those that share a day with the older one.
-        let newer: Vec<&Covered> = statements[at + 1..]
+        let newest_first: Vec<&Covered> = statements[at + 1..]
             .iter()
             .rev()
             .filter(|newer| newer.touches(older))
             .copied()
             .collect();
-        if newer.is_empty() {
+        if newest_first.is_empty() {
             continue;
         }
         let mut taken: HashSet<i64> = HashSet::new();
         let mut rest: Vec<&Printed> = older.bookings.iter().collect();
         for same_text in [true, false] {
             rest.retain(|booking| {
-                let twin = newer
+                let twin = newest_first
                     .iter()
                     .filter(|newer| {
                         newer.inside(&booking.day)
@@ -137,7 +136,7 @@ pub(crate) fn assign(statements: &[&Covered]) -> HashMap<i64, i64> {
             });
         }
         for booking in rest {
-            if newer.iter().any(|newer| newer.inside(&booking.day)) {
+            if newest_first.iter().any(|newer| newer.inside(&booking.day)) {
                 replaced.insert(booking.id, booking.id);
             }
         }
@@ -156,8 +155,8 @@ pub fn join(conn: &Connection, account: i64) -> rusqlite::Result<usize> {
         if want == booking.replaced_by {
             continue;
         }
-        // A booking that counted, or gave way to itself, hands over to the twin it gives way to now (#141): from itself
-        // to a twin it kept its links and moves on a booking that no longer counts.
+        // A booking that counted, or gave way to itself, hands over to the twin it gives way to now: one that
+        // gave way to itself still holds its links and moves, and it does not count.
         if booking.replaced_by.is_none_or(|was| was == booking.id)
             && let Some(twin) = want
             && twin != booking.id
@@ -173,8 +172,8 @@ pub fn join(conn: &Connection, account: i64) -> rusqlite::Result<usize> {
     Ok(changed)
 }
 
-/// `join` for every account with statements, once at each start, so statements read before #122
-/// follow it. Returns how many bookings changed.
+/// `join` for every account with statements, once at each start, for an archive whose statements
+/// were read before bookings gave way. Returns how many bookings changed.
 pub fn join_all(conn: &Connection) -> rusqlite::Result<usize> {
     let accounts: Vec<i64> = conn
         .prepare("SELECT DISTINCT account_id FROM statements ORDER BY account_id")?
@@ -190,20 +189,39 @@ pub fn join_all(conn: &Connection) -> rusqlite::Result<usize> {
 /// What hangs on a booking goes to its twin, so the owner's decisions survive which statement
 /// counts: the documents linked to it, the move it is half of, the owner's corrections, its tax
 /// assignment, its own category and "Braucht keinen Beleg". Where the twin already has a link to
-/// the same document, a move or a tax assignment, the twin's stays.
+/// the same document, a move, a tax assignment or a category, the twin's stays.
 pub(crate) fn hand_over(conn: &Connection, from: i64, to: i64) -> rusqlite::Result<()> {
-    hand_over_as(conn, from, to, false)
+    move_what_hangs(conn, from, to)?;
+    conn.execute(
+        "UPDATE bookings SET
+             category_id = CASE WHEN no_category = 1 THEN category_id ELSE coalesce(category_id, (SELECT category_id FROM bookings WHERE id = ?1)) END,
+             needs_no_document = max(needs_no_document, (SELECT needs_no_document FROM bookings WHERE id = ?1)),
+             no_category = CASE WHEN category_id IS NULL THEN max(no_category, (SELECT no_category FROM bookings WHERE id = ?1)) ELSE no_category END
+         WHERE id = ?2",
+        params![from, to],
+    )?;
+    Ok(())
 }
 
-/// `hand_over`, the values of `from` winning where `fresh`: a booking handing back what it held while it counted has
-/// the owner's latest word (#141); the old values of the twin it goes back to are stale.
-pub(crate) fn hand_over_as(
-    conn: &Connection,
-    from: i64,
-    to: i64,
-    fresh: bool,
-) -> rusqlite::Result<()> {
-    // Only a live link of the twin stands in the way: an undone one cost the document its link for good (#141).
+/// `hand_over` for a booking that hands back what it held while it counted: it has the owner's
+/// latest word, so its category and "Braucht keinen Beleg" win over the stale ones of the twin it
+/// goes back to.
+pub(crate) fn hand_back(conn: &Connection, from: i64, to: i64) -> rusqlite::Result<()> {
+    move_what_hangs(conn, from, to)?;
+    conn.execute(
+        "UPDATE bookings SET
+                 category_id = (SELECT category_id FROM bookings WHERE id = ?1),
+                 needs_no_document = (SELECT needs_no_document FROM bookings WHERE id = ?1),
+                 no_category = (SELECT no_category FROM bookings WHERE id = ?1)
+             WHERE id = ?2",
+        params![from, to],
+    )?;
+    Ok(())
+}
+
+fn move_what_hangs(conn: &Connection, from: i64, to: i64) -> rusqlite::Result<()> {
+    // Only a live link of the twin stands in the way: an undone one would cost the document its
+    // link for good.
     conn.execute(
         "UPDATE links SET booking_id = ?2 WHERE booking_id = ?1
          AND document_id NOT IN (SELECT document_id FROM links WHERE booking_id = ?2 AND undone_at IS NULL)",
@@ -225,25 +243,6 @@ pub(crate) fn hand_over_as(
     conn.execute(
         "UPDATE tax_assignments SET booking_id = ?2 WHERE booking_id = ?1
          AND NOT EXISTS (SELECT 1 FROM tax_assignments WHERE booking_id = ?2)",
-        params![from, to],
-    )?;
-    if fresh {
-        conn.execute(
-            "UPDATE bookings SET
-                 category_id = (SELECT category_id FROM bookings WHERE id = ?1),
-                 needs_no_document = (SELECT needs_no_document FROM bookings WHERE id = ?1),
-                 no_category = (SELECT no_category FROM bookings WHERE id = ?1)
-             WHERE id = ?2",
-            params![from, to],
-        )?;
-        return Ok(());
-    }
-    conn.execute(
-        "UPDATE bookings SET
-             category_id = CASE WHEN no_category = 1 THEN category_id ELSE coalesce(category_id, (SELECT category_id FROM bookings WHERE id = ?1)) END,
-             needs_no_document = max(needs_no_document, (SELECT needs_no_document FROM bookings WHERE id = ?1)),
-             no_category = CASE WHEN category_id IS NULL THEN max(no_category, (SELECT no_category FROM bookings WHERE id = ?1)) ELSE no_category END
-         WHERE id = ?2",
         params![from, to],
     )?;
     Ok(())
