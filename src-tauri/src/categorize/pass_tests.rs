@@ -1,7 +1,7 @@
 //! A pass that cannot read the archive or keep what it chose fails, and is no model that did not
 //! answer: the passes pause until the next time and ask no party again at once.
 
-use super::tests::{answer, opened, party_with_bookings, with_conn};
+use super::test_rows::{answer, opened, party_with_bookings, with_conn};
 use super::*;
 use crate::readers::model::tests::Scripted;
 

@@ -172,4 +172,6 @@ pub fn by_model(conn: &Connection, party: i64) -> rusqlite::Result<bool> {
 #[cfg(test)]
 mod pass_tests;
 #[cfg(test)]
+mod test_rows;
+#[cfg(test)]
 mod tests;
