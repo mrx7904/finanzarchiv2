@@ -46,23 +46,7 @@ export function ViewShown({ nav, jumps, version, onWaitingChanged, focusing, onF
     case "taxes":
       return <Taxes onOpenDocument={openDocument} onOpenBooking={openBooking} />;
     case "start":
-      return (
-        <Start
-          onOpenDocument={openDocument}
-          onBooking={openBooking}
-          onBookings={openFiltered}
-          onRecurring={openRecurring}
-          onSalary={() => openEvaluations("gehalt")}
-          onTarget={(target) => {
-            if (target.view === "review") jumps.go("review");
-            else if (target.view === "evaluations") jumps.go("evaluations");
-            else if (target.view === "orders") jumps.jump({ view: "documents", place: { focus: null, orders: true } });
-            else if (target.view === "documents") jumps.jump({ view: "documents", place: { focus: null, orders: false, state: target.state } });
-            else if (target.view === "accounts") jumps.jump({ view: "accounts", place: accountsOverview() });
-            else openSettings(target.page);
-          }}
-        />
-      );
+      return <StartShown jumps={jumps} />;
     case "evaluations":
       return (
         <Evaluations
@@ -87,6 +71,26 @@ export function ViewShown({ nav, jumps, version, onWaitingChanged, focusing, onF
     case "accounts":
       return <AccountsShown accounts={accounts} jumps={jumps} />;
   }
+}
+
+function StartShown({ jumps }: { jumps: Jumps }) {
+  return (
+    <Start
+      onOpenDocument={jumps.openDocument}
+      onBooking={jumps.openBooking}
+      onBookings={jumps.openFiltered}
+      onRecurring={jumps.openRecurring}
+      onSalary={() => jumps.openEvaluations("gehalt")}
+      onTarget={(target) => {
+        if (target.view === "review") jumps.go("review");
+        else if (target.view === "evaluations") jumps.go("evaluations");
+        else if (target.view === "orders") jumps.jump({ view: "documents", place: { focus: null, orders: true } });
+        else if (target.view === "documents") jumps.jump({ view: "documents", place: { focus: null, orders: false, state: target.state } });
+        else if (target.view === "accounts") jumps.jump({ view: "accounts", place: accountsOverview() });
+        else jumps.openSettings(target.page);
+      }}
+    />
+  );
 }
 
 function AccountsShown({ accounts, jumps }: { accounts: Places["accounts"]; jumps: Jumps }) {
