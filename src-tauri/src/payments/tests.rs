@@ -240,7 +240,10 @@ fn two_mails_of_one_payment_are_one() {
         "2026-11-21",
         "2CD34567EF8901234",
     );
-    assert_eq!(merge_twins(conn, &root, testing::t0()).unwrap(), 1);
+    assert_eq!(
+        merge_twins(conn, &root, testing::t0()).unwrap(),
+        Merged { gone: 1, failed: 0 }
+    );
     let left: Vec<i64> = conn
         .prepare("SELECT id FROM documents ORDER BY id")
         .unwrap()
@@ -254,7 +257,47 @@ fn two_mails_of_one_payment_are_one() {
         "the second went, the one the owner held stays"
     );
     assert!(!left.contains(&second));
-    assert_eq!(merge_twins(conn, &root, testing::t0()).unwrap(), 0);
+    assert_eq!(
+        merge_twins(conn, &root, testing::t0()).unwrap(),
+        Merged { gone: 0, failed: 0 }
+    );
+}
+
+#[test]
+fn a_twin_that_cannot_go_stays_and_is_counted_as_failed() {
+    let dir = tempfile::tempdir().unwrap();
+    let ready = ready(dir.path());
+    let conn = ready.connection();
+    let root = dir.path().join("Archiv");
+    let twin = |number| {
+        paypal(
+            conn,
+            number,
+            "Beispiel Musik AB",
+            "999",
+            "2026-11-20",
+            "1AB23456CD7890123",
+        )
+    };
+    twin(1);
+    let second = twin(2);
+    conn.execute_batch(
+        "CREATE TEMP TRIGGER refused BEFORE DELETE ON documents BEGIN SELECT RAISE(ABORT, 'refused'); END",
+    )
+    .unwrap();
+
+    assert_eq!(
+        merge_twins(conn, &root, testing::t0()).unwrap(),
+        Merged { gone: 0, failed: 1 }
+    );
+    let left: bool = conn
+        .query_row(
+            "SELECT EXISTS (SELECT 1 FROM documents WHERE id = ?1)",
+            [second],
+            |row| row.get(0),
+        )
+        .unwrap();
+    assert!(left);
 }
 
 #[test]
