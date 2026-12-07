@@ -1,0 +1,185 @@
+import { type RefObject, useCallback, useEffect, useRef, useState } from "react";
+import { type ChatMessageRow, type ChatRow, type ChatStep, commands, events } from "../bindings";
+
+const SEARCH_DELAY_MS = 200;
+
+/** An "Aufstellung": the answer it belongs to and its place among the answer's. */
+export type BreakdownAt = { message: number; index: number };
+
+export const sameAt = (one: BreakdownAt | null, other: BreakdownAt | null) => one?.message === other?.message && one?.index === other?.index;
+
+/** The chat the address names in the dev build, so the check of the views sees one open. */
+export function initialChat(): number | null {
+  return import.meta.env.DEV && new URLSearchParams(window.location.search).has("chat") ? Number(new URLSearchParams(window.location.search).get("chat")) : null;
+}
+
+/** The lookups of the answer being made, as the core tells them. */
+export function useLiveSteps() {
+  const [liveSteps, setLiveSteps] = useState<ChatStep[]>([]);
+  useEffect(() => {
+    const stop = events.chatStepDone.listen((event) => setLiveSteps((before) => [...before, event.payload.step]));
+    return () => {
+      // A listener the bridge refused never fires, so there is nothing to take back.
+      void stop.then((unlisten) => unlisten());
+    };
+  }, []);
+  return [liveSteps, setLiveSteps] as const;
+}
+
+/** The chat chosen now, for an answer that comes back after the owner chose another. */
+export function useChosenNow(chosen: number | null): RefObject<number | null> {
+  const chosenNow = useRef(chosen);
+  useEffect(() => {
+    chosenNow.current = chosen;
+  }, [chosen]);
+  return chosenNow;
+}
+
+/** The "Aufstellung" open beside the talk, one pinned beside it at XL, and whether "Quellen" show. What stood beside belongs to the chat chosen before. */
+export function useBeside(chosen: number | null) {
+  const [open, setOpen] = useState<BreakdownAt | null>(null);
+  const [pinned, setPinned] = useState<BreakdownAt | null>(null);
+  const [sourcesShown, setSourcesShown] = useState(true);
+  useEffect(() => {
+    setOpen(null);
+    setPinned(null);
+  }, [chosen]);
+  return { open, setOpen, pinned, setPinned, sourcesShown, setSourcesShown };
+}
+
+export function useChatList() {
+  const [chats, setChats] = useState<ChatRow[]>([]);
+  const [listFailed, setListFailed] = useState<string | null>(null);
+  const [starters, setStarters] = useState<string[]>([]);
+  const [years, setYears] = useState<number[]>([]);
+  const loadChats = useCallback(async () => {
+    const result = await commands.listChats();
+    if (result.status === "ok") setChats(result.data);
+    setListFailed(result.status === "error" ? result.error.message : null);
+  }, []);
+  useEffect(() => {
+    void loadChats();
+    // failure: an empty chat shows the sentence without the three questions.
+    void commands.chatStarters().then((result) => setStarters(result.status === "ok" ? result.data : []));
+    // failure: the field offers only "Ganzes Archiv".
+    void commands.evaluationYears().then((result) => setYears(result.status === "ok" ? result.data : []));
+  }, [loadChats]);
+  return { chats, listFailed, setListFailed, loadChats, starters, years };
+}
+
+/** The chats the core finds for the search, `null` while nothing is typed. */
+export function useChatSearch(setListFailed: (failure: string) => void) {
+  const [search, setSearch] = useState("");
+  const [foundIds, setFoundIds] = useState<number[] | null>(null);
+  useEffect(() => {
+    const text = search.trim();
+    if (!text) {
+      setFoundIds(null);
+      return;
+    }
+    let current = true;
+    const timer = window.setTimeout(() => {
+      void commands.searchChats(text).then((result) => {
+        if (!current) return;
+        if (result.status === "ok") setFoundIds(result.data);
+        else setListFailed(result.error.message);
+      });
+    }, SEARCH_DELAY_MS);
+    return () => {
+      current = false;
+      window.clearTimeout(timer);
+    };
+  }, [search]);
+  return { search, setSearch, foundIds };
+}
+
+export function useMessages(chosen: number | null) {
+  const [messages, setMessages] = useState<ChatMessageRow[]>([]);
+  const [error, setError] = useState<string | null>(null);
+  useEffect(() => {
+    if (chosen === null) {
+      setMessages([]);
+      return;
+    }
+    let current = true;
+    void commands.chatMessages(chosen).then((result) => {
+      if (!current) return;
+      if (result.status === "ok") setMessages(result.data);
+      setError(result.status === "error" ? result.error.message : null);
+    });
+    return () => {
+      current = false;
+    };
+  }, [chosen]);
+  return { messages, setMessages, error, setError };
+}
+
+/**
+ * The range of the field: "" for the whole archive, else a year. It takes the range kept with the chosen chat, also
+ * when the chats load after the choice.
+ */
+export function useRange(chats: ChatRow[], chosen: number | null) {
+  const [range, setRange] = useState("");
+  const keptRange = chats.find((chat) => chat.id === chosen)?.range ?? null;
+  useEffect(() => {
+    setRange(keptRange ? String(keptRange) : "");
+  }, [chosen, keptRange]);
+  return [range, setRange] as const;
+}
+
+type AskOf = {
+  chosen: number | null;
+  chosenNow: RefObject<number | null>;
+  range: string;
+  setChosen: (chat: number) => void;
+  setMessages: (messages: ChatMessageRow[]) => void;
+  setError: (error: string | null) => void;
+  setLiveSteps: (steps: ChatStep[]) => void;
+  loadChats: () => Promise<void>;
+};
+
+/** The question typed, and the one pending with the chat it was asked in, so it stands only there. */
+export function useAsk(of: AskOf) {
+  const [question, setQuestion] = useState("");
+  const [pending, setPending] = useState<string | null>(null);
+  const [pendingIn, setPendingIn] = useState<number | null>(null);
+  const askText = async (text: string) => {
+    if (!text || pending) return;
+    const askedIn = of.chosen;
+    setPending(text);
+    setPendingIn(askedIn);
+    of.setLiveSteps([]);
+    setQuestion("");
+    of.setError(null);
+    const result = await commands.askChat(askedIn, text, of.range ? Number(of.range) : null);
+    setPending(null);
+    // The owner chose another chat meanwhile: the answer stays in its own chat, nothing of it stands here.
+    if (of.chosenNow.current !== askedIn) {
+      void of.loadChats();
+      return;
+    }
+    if (result.status !== "ok") {
+      of.setError(result.error.message);
+      setQuestion(text);
+      return;
+    }
+    if (askedIn !== result.data.chat) of.setChosen(result.data.chat);
+    else {
+      const listed = await commands.chatMessages(result.data.chat);
+      if (listed.status === "ok") of.setMessages(listed.data);
+      else of.setError(listed.error.message);
+    }
+    void of.loadChats();
+  };
+  return { question, setQuestion, pending, pendingIn, askText };
+}
+
+/** "Kopieren" of a text, and whether it was copied. */
+export function useCopy() {
+  const [copied, setCopied] = useState(false);
+  const copy = (text: string) => {
+    // A clipboard the system refuses leaves the button as it was.
+    void navigator.clipboard?.writeText(text).then(() => setCopied(true));
+  };
+  return { copied, copy };
+}

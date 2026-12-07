@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { chatGroups, groupMarks, panesOf, sentencesWithMarks } from "./panes";
 
-describe("the chat in four steps (#90)", () => {
+describe("the chat in four steps", () => {
   it("opens one thing at S, the talk and a window at M, both parts and the sources at L, two windows at XL", () => {
     expect(panesOf("S")).toEqual({ breakdown: "card", windows: 0, sources: false });
     expect(panesOf("M")).toEqual({ breakdown: "tabs", windows: 1, sources: false });
@@ -34,7 +34,7 @@ describe("the chat in four steps (#90)", () => {
   });
 });
 
-describe("the marks of a sentence (#90)", () => {
+describe("the marks of a sentence", () => {
   const sources = [{ document: 1, booking: null }, { document: null, booking: 7 }, { document: null, booking: 9 }, { document: 4, booking: null }];
   it("keeps each document alone and joins the bookings of a sentence into one mark", () => {
     expect(groupMarks([0, 1, 2, 3], sources)).toEqual([{ kind: "document", at: 0 }, { kind: "document", at: 3 }, { kind: "bookings", ats: [1, 2] }]);
