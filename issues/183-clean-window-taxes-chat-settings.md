@@ -108,6 +108,8 @@ Over a threshold is 1 function and no file, listed above as kept: `way` of `steu
 **The second reader** (one subagent on Opus 5.5 with a fresh context, the diff, the old files from git and requirement 4) compared every old function and component with its new place: texts, classes and the `cn` joins, markup and its order, keys, props, state kept or reset, effects, their dependencies and their order across the new hooks, the order of the calls of the core and their arguments, the shared helpers against the code they replaced, and the tests. It found nothing the app does changed, and named two deviations no use can reach, settled as kept: the test names that lost a number of an issue, "(rule 22)" or "as the drafts do", which question 3 of `knowledge/decision-clean-code.md` asks for and which #180 to #182 count as a rename; and the amount of a booking in the window of an "Aufstellung", one text node where it was two, with the same text, as #182 kept it.
 
 
+**The check of the views** (`npm run check:views`, which runs no test, here with the Chromium of the container and `--no-sandbox`, since the container runs as root, each run on a clean worktree of its commit): on `main` (`6d65d15`) 4 findings, on the branch (`e89d7af`, the code as it stands; the commits after it change issues only) the same 4 and no more: Konten and the page "Gehalt" of Auswertungen run out sideways at 960 × 600 by 34 and 20 px, in light and dark (#193). Every other probe passed as on `main`, among them the blocks of Steuern at each step and of the chat with a chat of four questions open, the ten pages of Einstellungen, and the notice of Steuern in sight. **The look itself is UNVERIFIED**: no picture of the window was looked at.
+
 ### Decisions that stood in comments
 
 Searched as `knowledge/decision-clean-code.md` says: `owner`, `decided`, `chose`, `lesson of`, `rule \d`, a date and the number of an issue, every hit read and held against the decision `CLAUDE.md` routes its topic to. Each stands in a decision already, so the comments lose their history and keep at most their why:
@@ -133,11 +135,11 @@ Searched as `knowledge/decision-clean-code.md` says: `owner`, `decided`, `chose`
 
 ## Done when
 
-- [ ] "Found" lists the findings per file with the rule each breaks, and every one is marked fixed or kept with its reason.
-- [ ] The count command of #173 run on the section reports no function, file or argument list over a threshold of `knowledge/decision-clean-code.md` that is not listed as kept.
-- [ ] The comment lines of the section before and after stand in this issue, and a sample of 30 comments that stayed, drawn by the count command, holds none of a kind that goes.
-- [ ] The tests of the section before and after: the same names or renamed ones, none fewer, the counts in this issue.
-- [ ] `git diff` of the change shows no changed string between quotation marks in a file outside tests, apart from names of code. `src/bindings.ts` is unchanged.
+- [x] "Found" lists the findings per file with the rule each breaks, and every one is marked fixed or kept with its reason.
+- [x] The count command of #173 run on the section reports no function, file or argument list over a threshold of `knowledge/decision-clean-code.md` that is not listed as kept.
+- [x] The comment lines of the section before and after stand in this issue, and a sample of 30 comments that stayed, drawn by the count command, holds none of a kind that goes.
+- [x] The tests of the section before and after: the same names or renamed ones, none fewer, the counts in this issue.
+- [x] `git diff` of the change shows no changed string between quotation marks in a file outside tests, apart from names of code. `src/bindings.ts` is unchanged.
 - [ ] The check passes: `node scripts/check.mjs`, with its counts in the commit message.
 
 ## When it is done
