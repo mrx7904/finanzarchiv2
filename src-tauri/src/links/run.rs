@@ -31,6 +31,8 @@ pub(super) struct Decided {
 pub(super) struct Run<'a> {
     pub conn: &'a Connection,
     pub now: Timestamp,
+    /// The owner's day of `now`, from which an invoice counts as old.
+    pub today: Date,
     /// The open documents in their fixed order.
     pub documents: &'a [Document],
     /// The bookings no document took yet, in their fixed order.
@@ -56,11 +58,13 @@ impl<'a> Run<'a> {
     pub(super) fn start(
         conn: &'a Connection,
         now: Timestamp,
+        today: Date,
         documents: &'a [Document],
     ) -> rusqlite::Result<Self> {
         Ok(Self {
             conn,
             now,
+            today,
             documents,
             bookings: free_bookings(conn)?,
             settlements: settlements(conn)?,
@@ -96,11 +100,6 @@ impl<'a> Run<'a> {
             )?
             .collect::<rusqlite::Result<_>>()?;
         Ok(())
-    }
-
-    /// The day an invoice counts as old from.
-    pub(super) fn today(&self) -> Date {
-        self.now.to_zoned_datetime(jiff::tz::TimeZone::UTC).date()
     }
 
     pub(super) fn is_linked(&self, document: &Document) -> bool {

@@ -108,7 +108,11 @@ fn catch_up_parties(conn: &Connection) {
 }
 
 fn catch_up_payments(conn: &Connection, root: &Path) {
-    if payments::merge_twins(conn, root, Timestamp::now()).is_err()
+    let merged = payments::merge_twins(conn, root, Timestamp::now());
+    if merged.as_ref().is_ok_and(|merged| merged.failed > 0) {
+        log::problem("Doppelte PayPal-Mails ließen sich nicht in den Papierkorb legen");
+    }
+    if merged.is_err()
         || payments::recheck(conn, Timestamp::now()).is_err()
         || payments::pair(conn, Timestamp::now()).is_err()
         || orders::match_invoices(conn).is_err()

@@ -6,8 +6,8 @@ use jiff::civil::Date;
 use rusqlite::{Connection, OptionalExtension, params};
 
 use super::{
-    DATE, LINK, PAID_BY, PAIR, Question, Reading, check_of, field_in, field_label, first_reason,
-    is_implausible, waiting,
+    DATE, LINK, PAID_BY, PAIR, Question, Reading, check_of, field_in, first_reason, is_implausible,
+    waiting,
 };
 use crate::checks::{self, BALANCE, DUPLICATE, KIND, SUM, Seen, UNDONE};
 use crate::documents::kind_of;
@@ -116,9 +116,11 @@ fn check_question(conn: &Connection, document: i64, key: &str) -> rusqlite::Resu
         (_, Some(field), Some(first)) => format!(
             "Ist {} der {}{sender}?",
             amount_of(&first.value),
-            field_label(field)
+            checks::field_label(field)
         ),
-        (_, Some(field), None) => format!("Wie hoch ist der {}{sender}?", field_label(field)),
+        (_, Some(field), None) => {
+            format!("Wie hoch ist der {}{sender}?", checks::field_label(field))
+        }
         _ => "Soll das Dokument abgelegt werden?".to_owned(),
     };
     Asking {

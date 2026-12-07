@@ -27,6 +27,9 @@ pub enum Refused {
     Value(String),
     #[error("Diese Antwort passt nicht zu der Frage.")]
     Mismatch,
+    /// Who paid an invoice could not be marked, for the reason `paid_by::mark` gives.
+    #[error(transparent)]
+    PaidBy(#[from] crate::paid_by::Refused),
 }
 
 #[derive(Debug, thiserror::Error)]
@@ -35,6 +38,15 @@ pub enum AnswerError {
     Refused(#[from] Refused),
     #[error(transparent)]
     Database(#[from] rusqlite::Error),
+}
+
+impl From<crate::paid_by::MarkError> for AnswerError {
+    fn from(error: crate::paid_by::MarkError) -> Self {
+        match error {
+            crate::paid_by::MarkError::Refused(reason) => Refused::PaidBy(reason).into(),
+            crate::paid_by::MarkError::Database(error) => error.into(),
+        }
+    }
 }
 
 const FILED: &str = "filed";
@@ -134,12 +146,8 @@ impl Answered<'_> {
                     .filter(|transfer| transfer.ticked)
                     .map(|transfer| transfer.booking)
                     .collect();
-                match crate::paid_by::mark(self.conn, self.document, asked.party, &ticked, self.now)
-                {
-                    Ok(_) => Ok(FILED.into()),
-                    Err(crate::paid_by::MarkError::Refused(_)) => Err(Refused::Mismatch.into()),
-                    Err(crate::paid_by::MarkError::Database(error)) => Err(error.into()),
-                }
+                crate::paid_by::mark(self.conn, self.document, asked.party, &ticked, self.now)?;
+                Ok(FILED.into())
             }
             // "Nein": it stays overdue and is not asked again.
             Answer::No => {

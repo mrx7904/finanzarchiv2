@@ -4,6 +4,7 @@
 
 use jiff::Timestamp;
 use jiff::civil::Date;
+use jiff::tz::TimeZone;
 use rusqlite::{Connection, params};
 
 mod bookings;
@@ -153,6 +154,16 @@ pub fn near(expected: i64, actual: i64) -> bool {
 
 /// Runs the rules over every filed document without a link. Returns the links made and the questions asked.
 pub fn find(conn: &Connection, now: Timestamp) -> rusqlite::Result<(usize, usize)> {
+    find_in(conn, now, &TimeZone::system())
+}
+
+/// `find` with the day of `now` in `zone`, the owner's day (`knowledge/conventions.md`, "The owner's day"). The app
+/// runs in the zone of the machine, a test chooses one.
+pub(crate) fn find_in(
+    conn: &Connection,
+    now: Timestamp,
+    zone: &TimeZone,
+) -> rusqlite::Result<(usize, usize)> {
     release::release_balance(conn, now)?;
     release::release_named(conn, now)?;
     release::forget_the_questions_of_balance_receipts(conn)?;
@@ -163,7 +174,8 @@ pub fn find(conn: &Connection, now: Timestamp) -> rusqlite::Result<(usize, usize
     // any rule looks for one of its own amount.
     let shared = crate::payments::share_bookings(conn, now)?;
     let documents = open::open_documents(conn)?;
-    let mut run = run::Run::start(conn, now, &documents)?;
+    let today = now.to_zoned_datetime(zone.clone()).date();
+    let mut run = run::Run::start(conn, now, today, &documents)?;
     run.made = shared;
     run.link_by_number()?;
     crate::payments::pair_by_number(conn, now)?;
@@ -227,5 +239,9 @@ fn stored_candidates(text: &str) -> Vec<i64> {
     serde_json::from_str(text).unwrap_or_default()
 }
 
+#[cfg(test)]
+mod day_tests;
+#[cfg(test)]
+mod test_rows;
 #[cfg(test)]
 mod tests;
