@@ -182,11 +182,14 @@ pub fn period(conn: &Connection, period: Period) -> rusqlite::Result<Totals> {
     })
 }
 
-/// The years that have bookings, newest first.
+/// The years that have something that counts, newest first: a booking, or an invoice paid from an account without
+/// statements.
 pub fn years(conn: &Connection) -> rusqlite::Result<Vec<i32>> {
-    conn.prepare("SELECT DISTINCT CAST(substr(day, 1, 4) AS INTEGER) FROM bookings WHERE replaced_by IS NULL ORDER BY 1 DESC")?
-        .query_map([], |row| row.get(0))?
-        .collect()
+    conn.prepare(&format!(
+        "SELECT DISTINCT CAST(substr(b.day, 1, 4) AS INTEGER) FROM {PIECES} b WHERE b.replaced_by IS NULL ORDER BY 1 DESC"
+    ))?
+    .query_map([], |row| row.get(0))?
+    .collect()
 }
 
 pub fn text(cents: i64) -> String {
