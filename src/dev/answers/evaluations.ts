@@ -120,11 +120,11 @@ export const evaluationsAnswers: Record<string, (args: Args) => unknown> = {
     const amount = (field: string, label: string, cents: number) => ({ field, label, cents: cents * read, text: euro(cents * read) });
     return { missing: months.length - read, totals: [amount("brutto", "Brutto", 410000), amount("lohnsteuer", "Lohnsteuer", 61233), amount("netto", "Netto", 259440)], months, withoutMonth: [] };
   },
-  list_recurring: () => [
-    { party: 11, name: "Beispiel Musik", incoming: false, rhythm: "monatlich", since: "2025-04-05", last: "2026-03-05", next: "2026-04-05", count: 12, cents: -1199, text: "11,99 €", perYearCents: -14388, perYearText: "-143,88 €", change: "seit August 2025 2,00 € mehr", ended: false, category: "Abos und Medien", bookings: [21, 22], history: ["2025-04-05", "2025-05-05", "2025-06-05", "2025-07-05", "2025-08-05", "2025-09-05", "2025-10-05", "2025-11-05", "2025-12-05", "2026-01-05", "2026-02-05", "2026-03-05"].map((day, at) => ({ booking: 120 + at, day, cents: at < 4 ? -999 : -1199, text: at < 4 ? "9,99 €" : "11,99 €" })) },
-    { party: 12, name: "Wohnbau Musterstadt eG", incoming: false, rhythm: "monatlich", since: "2024-01-03", last: "2026-03-03", next: "2026-04-03", count: 27, cents: -78000, text: "780,00 €", perYearCents: -936000, perYearText: "-9.360,00 €", change: null, ended: false, category: "Miete und Wohnen", bookings: [31], history: [{ booking: 4, day: "2026-03-03", cents: -78000, text: "780,00 €" }] },
-    { party: 13, name: "Beispiel Film", incoming: false, rhythm: "monatlich", since: "2025-01-20", last: "2025-06-20", next: null, count: 6, cents: -1399, text: "13,99 €", perYearCents: -16788, perYearText: "-167,88 €", change: null, ended: true, category: "Abos und Medien", bookings: [41], history: [] },
-  ],
+  list_recurring: () => recurringList([
+    { party: 11, name: "Beispiel Musik", incoming: false, rhythm: "monatlich", since: "2025-04-05", last: "2026-03-05", next: "2026-04-05", count: 12, cents: -1199, text: "11,99 €", perYearCents: -14388, perYearText: "143,88 €", change: "seit August 2025 2,00 € mehr", ended: false, category: "Abos und Medien", bookings: [21, 22], history: ["2025-04-05", "2025-05-05", "2025-06-05", "2025-07-05", "2025-08-05", "2025-09-05", "2025-10-05", "2025-11-05", "2025-12-05", "2026-01-05", "2026-02-05", "2026-03-05"].map((day, at) => ({ booking: 120 + at, day, cents: at < 4 ? -999 : -1199, text: at < 4 ? "9,99 €" : "11,99 €" })) },
+    { party: 12, name: "Wohnbau Musterstadt eG", incoming: false, rhythm: "monatlich", since: "2024-01-03", last: "2026-03-03", next: "2026-04-03", count: 27, cents: -78000, text: "780,00 €", perYearCents: -936000, perYearText: "9.360,00 €", change: null, ended: false, category: "Miete und Wohnen", bookings: [31], history: [{ booking: 4, day: "2026-03-03", cents: -78000, text: "780,00 €" }] },
+    { party: 13, name: "Beispiel Film", incoming: false, rhythm: "monatlich", since: "2025-01-20", last: "2025-06-20", next: null, count: 6, cents: -1399, text: "13,99 €", perYearCents: -16788, perYearText: "167,88 €", change: null, ended: true, category: "Abos und Medien", bookings: [41], history: [] },
+  ]),
   list_hints: () => [
     { kind: "fees", key: "fees:2026", numbers: "2", subject: "Bankgebühren", line: "2026: 8,45 € in 2 Buchungen", cents: 845, text: "8,45 €", bookings: [5, 6], documents: [] },
     { kind: "rose", key: "rose:11", numbers: "1199", subject: "Beispiel Musik", line: "seit August 2025 2,00 € mehr, 143,88 € im Jahr", cents: 14388, text: "143,88 €", bookings: [3], documents: [] },
@@ -138,4 +138,16 @@ export const evaluationsAnswers: Record<string, (args: Args) => unknown> = {
 /** The first of the lowest balances expected after today, as `StartDays::lowest_ahead` of the core finds it. */
 function lowestAhead(days: { day: string; expectedBalance: number }[], today: string): string | null {
   return days.filter((day) => day.day > today).reduce<{ day: string; expectedBalance: number } | null>((low, day) => (low === null || day.expectedBalance < low.expectedBalance ? day : low), null)?.day ?? null;
+}
+
+type MockPayment = { incoming: boolean; ended: boolean; change: string | null; perYearCents: number; bookings: number[] };
+
+/** The payments with their marks and the sums of the running ones out, as `list_recurring` of the core gives them. */
+function recurringList<T extends MockPayment>(payments: T[]) {
+  const hints = evaluationsAnswers.list_hints?.(undefined) as { kind: string; bookings: number[] }[];
+  const doubled = new Set(hints.filter((hint) => hint.kind === "twice").flatMap((hint) => hint.bookings));
+  const markOf = (payment: T) => (payment.ended ? { tone: "neutral", label: "beendet" } : payment.bookings.some((booking) => doubled.has(booking)) ? { tone: "danger", label: "doppelt?" } : payment.change?.endsWith("mehr") ? { tone: "warn", label: "gestiegen" } : { tone: "neutral", label: "läuft" });
+  const running = payments.filter((payment) => !payment.ended && !payment.incoming);
+  const yearCents = running.reduce((sum, payment) => sum + Math.abs(payment.perYearCents), 0);
+  return { payments: payments.map((payment) => ({ ...payment, mark: markOf(payment) })), monthCents: Math.round(yearCents / 12), yearCents, running: running.length };
 }

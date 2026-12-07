@@ -131,8 +131,7 @@ export const commands = {
 	accountPairs: (year: number, options?: InvokeOptions) => typedError<PairRow_Serialize[], CommandError>(__TAURI_INVOKE("account_pairs", { year }, options)),
 	/**  `from` and `to` are ISO days. */
 	balanceDays: (from: string, to: string, options?: InvokeOptions) => typedError<BalanceDaysRow, CommandError>(__TAURI_INVOKE("balance_days", { from, to }, options)),
-	/**  The recurring payments, the running first. */
-	listRecurring: (options?: InvokeOptions) => typedError<RecurringRow_Serialize[], CommandError>(__TAURI_INVOKE("list_recurring", undefined, options)),
+	listRecurring: (options?: InvokeOptions) => typedError<RecurringList_Serialize, CommandError>(__TAURI_INVOKE("list_recurring", undefined, options)),
 	/**
 	 *  "Ist keine": the owner says a found payment is none. Named by party, direction, rhythm and the
 	 *  day of its first payment, as `list_recurring` gave them.
@@ -2177,6 +2176,27 @@ export type QuickHits_Serialize = {
 	bookings: QuickHit_Serialize[],
 };
 
+/**  The recurring payments, the running first, and what the running payments out cost. */
+export type RecurringList = RecurringList_Serialize | RecurringList_Deserialize;
+
+/**  The recurring payments, the running first, and what the running payments out cost. */
+export type RecurringList_Deserialize = {
+	payments: RecurringRow_Deserialize[],
+	/**  Positive whole cents: the year summed, the month a twelfth of it. */
+	monthCents: number,
+	yearCents: number,
+	running: number,
+};
+
+/**  The recurring payments, the running first, and what the running payments out cost. */
+export type RecurringList_Serialize = {
+	payments: RecurringRow_Serialize[],
+	/**  Positive whole cents: the year summed, the month a twelfth of it. */
+	monthCents: number,
+	yearCents: number,
+	running: number,
+};
+
 export type RecurringPoint = {
 	/**  The booking of this payment, so a bar of the history leads to it. */
 	booking: number,
@@ -2201,6 +2221,7 @@ export type RecurringRow_Deserialize = {
 	cents: number,
 	text: string,
 	perYearCents: number,
+	/**  What it comes to in a year, without its sign. */
 	perYearText: string,
 	/**  "seit März 2026 2,00 € mehr". */
 	change?: string | null,
@@ -2211,6 +2232,8 @@ export type RecurringRow_Deserialize = {
 	bookings: number[],
 	/**  The last `HISTORY_PAYMENTS` payments, oldest first. */
 	history: RecurringPoint[],
+	/**  "beendet", "doppelt?", "gestiegen" or "läuft". */
+	mark: Mark,
 };
 
 export type RecurringRow_Serialize = {
@@ -2226,6 +2249,7 @@ export type RecurringRow_Serialize = {
 	cents: number,
 	text: string,
 	perYearCents: number,
+	/**  What it comes to in a year, without its sign. */
 	perYearText: string,
 	/**  "seit März 2026 2,00 € mehr". */
 	change: string | null,
@@ -2236,6 +2260,8 @@ export type RecurringRow_Serialize = {
 	bookings: number[],
 	/**  The last `HISTORY_PAYMENTS` payments, oldest first. */
 	history: RecurringPoint[],
+	/**  "beendet", "doppelt?", "gestiegen" or "läuft". */
+	mark: Mark,
 };
 
 export type ReviewAnswer = { answer: "yes" } | { answer: "no" } | { answer: "reading"; index: number } | { answer: "typed"; text: string } | { answer: "kind"; kind: string };

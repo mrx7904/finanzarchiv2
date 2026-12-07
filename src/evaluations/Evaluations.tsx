@@ -137,7 +137,7 @@ function useOverviewData({ months, page, attempt, step }: { months: Months | nul
           steps: steps.data,
           row: row.data,
           salary: salary.status === "ok" ? salary.data : null,
-          recurring: recurring.status === "ok" ? recurring.data : [],
+          recurring: recurring.status === "ok" ? recurring.data.payments : [],
           hints: hints.status === "ok" ? hints.data : [],
           days: days.status === "ok" ? days.data : null,
           failure: firstFailure(salary, recurring, hints, days),

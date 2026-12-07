@@ -7,7 +7,6 @@ import { MONTH_NAMES, amountText, formatIsoDay } from "./describe";
 import { CreateAccount, DepotValue, RemoveAccount } from "./HandDialogs";
 import { AccountKind } from "./KindDialog";
 import { monthsFor, tableRows } from "./konten";
-import { recurringSums } from "./recurrence";
 import { useBox } from "./useBox";
 
 // "Konten" in four steps (knowledge/decision-views.md, "Konten in four steps"): do the accounts agree with the bank, and
@@ -111,10 +110,7 @@ function useAccountList() {
       const last = balances.data.total.at(-1);
       setTotal(last ? { text: last.text, day: last.day } : null);
     }
-    if (recurringRows.status === "ok") {
-      const sums = recurringSums(recurringRows.data);
-      setRecurring({ count: sums.running, month: sums.month });
-    }
+    if (recurringRows.status === "ok") setRecurring({ count: recurringRows.data.running, month: recurringRows.data.monthCents });
     setFailure(listed.status === "error" ? listed.error.message : balances.status === "error" ? balances.error.message : recurringRows.status === "error" ? recurringRows.error.message : null);
   }, []);
   useEffect(() => {
