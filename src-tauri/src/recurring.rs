@@ -12,6 +12,8 @@ use rusqlite::{Connection, params};
 
 use crate::money::Cents;
 
+pub mod months;
+
 /// The bookings of a party that count: not replaced by a CSV twin, no move between own accounts.
 const BOOKINGS: &str = "
     SELECT b.party_id, p.name, b.day, b.amount_cents, b.id
