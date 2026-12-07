@@ -2,8 +2,11 @@
 //!
 //!   cargo run --release --example measure -- --corpus ../fixtures/synthetic
 //!
-//! With `CORPUS_PRIVATE` set, the owner's documents in that folder are measured too, and their
-//! result goes only to `measurements/private/`, which git ignores. A result holds counts, never a value.
+//! With `CORPUS_PRIVATE` set, the readers `text-layer`, `kind`, `code` and `e-invoice` measure the owner's documents
+//! in that folder too, and their result goes only to `measurements/private/`, which git ignores. The other readers of
+//! the corpus (`statements`, `model`, `image`) take the owner's archive by `--archive` where they can. A result holds
+//! counts, never a value. A reader that is not in `READERS`, and a copy (`--archive`, `--files`) the reader has no
+//! measurement of, are refused with what there is. Only the readers that read a PDF open PDFium.
 //!
 //! Readers: `text-layer` (a field counts as right when its printed value stands in a line of the text
 //! PDFium reads, the floor for every reader of stage 2), `kind`, `code` and `e-invoice` (the XML an
@@ -16,7 +19,8 @@
 //! `--reader mail --archive <copy> --days <n>` runs one round through each mailbox of the copy over
 //! the last days, read only, with the app passwords of the keychain, and counts the verdicts.
 //! `--reader commands --archive <copy> [--files <folder of PDFs> --count 200]` times the commands the views call at
-//! start on the reading connection, and with `--files` the longest wait for the lock while that many copies are imported.
+//! start on the reading connection, and with `--files` the longest wait for the lock while that many copies are
+//! imported, and whether the import ended within its 1 200 s. A time or a count that failed is null, never a number.
 //! `--reader timing --log <finanzarchiv.log>` sums the timing lines of the app's log: per step how often and
 //! how long, the time per mail of the rounds with and without the intake beside them, the waits for the model and the
 //! lock. `--reader waiting --archive <copy>` counts the documents in "Prüfen" by reason and source. Both print their
@@ -52,14 +56,144 @@ use crate::tally::{Tallies, report, write};
 const IMPORTED_COPIES: usize = 200;
 /// The days of mail `--reader mail` reads without `--days`.
 const MAIL_DAYS: i64 = 30;
+/// The reader without `--reader`.
+const DEFAULT_READER: &str = "text-layer";
+
+/// A reader, and which copies of the owner's data it measures: a database by `--archive`, a folder by `--files`.
+struct Reader {
+    name: &'static str,
+    archive: bool,
+    files: bool,
+}
+
+/// Every reader of the command.
+const READERS: [Reader; 23] = [
+    Reader {
+        name: "text-layer",
+        archive: false,
+        files: false,
+    },
+    Reader {
+        name: "kind",
+        archive: true,
+        files: false,
+    },
+    Reader {
+        name: "code",
+        archive: true,
+        files: false,
+    },
+    Reader {
+        name: "e-invoice",
+        archive: false,
+        files: true,
+    },
+    Reader {
+        name: "statements",
+        archive: true,
+        files: false,
+    },
+    Reader {
+        name: "model",
+        archive: true,
+        files: false,
+    },
+    Reader {
+        name: "image",
+        archive: false,
+        files: false,
+    },
+    Reader {
+        name: "timing",
+        archive: false,
+        files: false,
+    },
+    Reader {
+        name: "waiting",
+        archive: true,
+        files: false,
+    },
+    Reader {
+        name: "accounts",
+        archive: true,
+        files: false,
+    },
+    Reader {
+        name: "page-timing",
+        archive: true,
+        files: true,
+    },
+    Reader {
+        name: "commands",
+        archive: true,
+        files: true,
+    },
+    Reader {
+        name: "documents-list",
+        archive: true,
+        files: false,
+    },
+    Reader {
+        name: "chat",
+        archive: true,
+        files: false,
+    },
+    Reader {
+        name: "hints",
+        archive: true,
+        files: false,
+    },
+    Reader {
+        name: "balances",
+        archive: true,
+        files: false,
+    },
+    Reader {
+        name: "salary",
+        archive: true,
+        files: false,
+    },
+    Reader {
+        name: "recurring",
+        archive: true,
+        files: false,
+    },
+    Reader {
+        name: "categories",
+        archive: false,
+        files: false,
+    },
+    Reader {
+        name: "mail",
+        archive: true,
+        files: false,
+    },
+    Reader {
+        name: "downloads",
+        archive: false,
+        files: true,
+    },
+    Reader {
+        name: "csv",
+        archive: false,
+        files: true,
+    },
+    Reader {
+        name: "checks",
+        archive: true,
+        files: false,
+    },
+];
 
 fn main() {
     let args = Args(std::env::args().collect());
+    if let Some(refused) = refusal(&args) {
+        eprintln!("{refused}");
+        std::process::exit(1);
+    }
     let out = PathBuf::from(args.value("--out").unwrap_or_else(|| "measurements".into()));
-    let reader = args
-        .value("--reader")
-        .unwrap_or_else(|| "text-layer".into());
-    if measure_without_pdfium(&args, &reader, &out) {
+    let reader = args.reader();
+    if measure_without_pdf(&args, &reader, &out) {
         return;
     }
     let root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("pdfium");
@@ -73,6 +207,29 @@ fn main() {
     measure_corpus(&args, &reader, pdfium, &out);
 }
 
+/// Why the command does not measure what `args` ask: a reader that is not there, or a copy it has no measurement of.
+fn refusal(args: &Args) -> Option<String> {
+    let name = args.reader();
+    let Some(reader) = READERS.iter().find(|reader| reader.name == name) else {
+        let names: Vec<&str> = READERS.iter().map(|reader| reader.name).collect();
+        return Some(format!(
+            "Den Leser {name} gibt es nicht. Es gibt: {}",
+            names.join(", ")
+        ));
+    };
+    if args.value("--archive").is_some() && !reader.archive {
+        return Some(format!(
+            "--reader {name} misst keine Kopie des Archivs, --archive gilt hier nicht"
+        ));
+    }
+    if args.value("--files").is_some() && !reader.files {
+        return Some(format!(
+            "--reader {name} misst keinen Ordner von Dateien, --files gilt hier nicht"
+        ));
+    }
+    None
+}
+
 struct Args(Vec<String>);
 
 impl Args {
@@ -82,6 +239,11 @@ impl Args {
             .position(|arg| arg == flag)
             .and_then(|index| self.0.get(index + 1))
             .cloned()
+    }
+
+    fn reader(&self) -> String {
+        self.value("--reader")
+            .unwrap_or_else(|| DEFAULT_READER.into())
     }
 
     /// The word after `flag`, which `reader` needs. Ends the command with what is missing when it is not there.
@@ -109,32 +271,21 @@ impl Args {
     }
 }
 
-/// The readers of the log and of the waiting documents. Whether `reader` was one of them.
-fn measure_without_pdfium(args: &Args, reader: &str, out: &Path) -> bool {
+/// The readers that read no PDF: of the log, of a copy of the archive, of the model and of CSV files. Whether `reader`
+/// was one of them.
+fn measure_without_pdf(args: &Args, reader: &str, out: &Path) -> bool {
+    let files = args.value("--files").map(PathBuf::from);
     match reader {
         "timing" => {
             let log = args.required("--log", reader, "<finanzarchiv.log>");
             timing::measure_timing(Path::new(&log), out);
         }
         "waiting" => timing::measure_waiting(Path::new(&args.archive(reader)), out),
-        _ => return false,
-    }
-    true
-}
-
-/// The readers of a copy of the owner's archive or files, and of the model. Whether `reader` was one of them.
-fn measure_copy(args: &Args, reader: &str, pdfium: &Pdfium, out: &Path) -> bool {
-    let files = args.value("--files").map(PathBuf::from);
-    match reader {
         "accounts" => archive::measure_accounts(Path::new(&args.archive(reader)), out),
-        "page-timing" => {
+        // With `--files` the commands are timed beside an import, which reads its PDFs.
+        "commands" if files.is_none() => {
             let database = args.archive(reader);
-            timing::measure_page_timing(pdfium, Path::new(&database), files.as_deref(), out);
-        }
-        "commands" => {
-            let database = args.archive(reader);
-            let count = args.number("--count", IMPORTED_COPIES);
-            timing::measure_commands(Path::new(&database), files.as_deref(), count, out);
+            timing::measure_commands(Path::new(&database), None, 0, out);
         }
         "documents-list" => timing::measure_documents_list(Path::new(&args.archive(reader)), out),
         "chat" => {
@@ -151,13 +302,31 @@ fn measure_copy(args: &Args, reader: &str, pdfium: &Pdfium, out: &Path) -> bool 
             let days = args.number("--days", MAIL_DAYS);
             mail::measure_mail(&args.model_name(), Path::new(&database), days, out);
         }
-        "downloads" => {
-            let folder = args.required("--files", reader, "<Ordner>");
-            mail::measure_downloads(pdfium, &args.model_name(), Path::new(&folder), out);
-        }
         "csv" => {
             let folder = args.required("--files", reader, "<Ordner mit Kopien der CSV-Dateien>");
             statements::measure_csv(Path::new(&folder), out);
+        }
+        _ => return false,
+    }
+    true
+}
+
+/// The readers of a copy of the owner's archive or files that read its PDFs. Whether `reader` was one of them.
+fn measure_copy(args: &Args, reader: &str, pdfium: &Pdfium, out: &Path) -> bool {
+    let files = args.value("--files").map(PathBuf::from);
+    match reader {
+        "page-timing" => {
+            let database = args.archive(reader);
+            timing::measure_page_timing(pdfium, Path::new(&database), files.as_deref(), out);
+        }
+        "commands" => {
+            let database = args.archive(reader);
+            let count = args.number("--count", IMPORTED_COPIES);
+            timing::measure_commands(Path::new(&database), files.as_deref(), count, out);
+        }
+        "downloads" => {
+            let folder = args.required("--files", reader, "<Ordner>");
+            mail::measure_downloads(pdfium, &args.model_name(), Path::new(&folder), out);
         }
         "checks" => {
             let model_name = args.model_name();

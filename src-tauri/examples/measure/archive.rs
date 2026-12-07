@@ -50,11 +50,14 @@ pub fn measure_chat(model_name: &str, database: &Path, out: &Path) {
         let answer = chat::answer(&read_only, &model, question, &[], today);
         seconds.push(one.elapsed().as_secs_f64());
         asked += 1;
+        let ok = answered_right(
+            answer.as_ref().ok().map(|answer| answer.text.as_str()),
+            expected,
+        );
         let (text, lookups) = match &answer {
             Ok(answer) => (answer.text.clone(), answer.lookups.clone()),
             Err(error) => (format!("Fehler: {error}"), Vec::new()),
         };
-        let ok = answered_right(&text, expected);
         right += u32::from(ok);
         println!(
             "  {}: {} in {:.1} s",
@@ -146,7 +149,11 @@ fn category_sum(conn: &rusqlite::Connection, y: i32, name: &str) -> Option<i64> 
         .map(|p| p.sum.cents)
 }
 
-fn answered_right(text: &str, expected: &Expected) -> bool {
+/// Whether the text of an answer brings what was expected. An error of the chat (`None`) is never right.
+fn answered_right(text: Option<&str>, expected: &Expected) -> bool {
+    let Some(text) = text else {
+        return false;
+    };
     match expected {
         Expected::Cents(cents) => {
             let wanted = Cents::new(cents.abs()).to_string().replace(' ', "");

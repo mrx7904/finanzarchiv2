@@ -96,6 +96,26 @@ pub fn line_of(page: u32, line: &pages::Line) -> readers::Line {
     }
 }
 
+/// Whether `path` is a PDF by its extension, in any case: `.pdf` and `.PDF` alike.
+pub fn is_pdf(path: &Path) -> bool {
+    path.extension()
+        .is_some_and(|extension| extension.eq_ignore_ascii_case("pdf"))
+}
+
+/// The PDF beside a truth file, its extension in any case. Where none is there, the name it would have.
+fn pdf_beside(truth: &Path) -> PathBuf {
+    let stem = truth.file_stem();
+    truth
+        .parent()
+        .and_then(|dir| fs::read_dir(dir).ok())
+        .into_iter()
+        .flatten()
+        .flatten()
+        .map(|entry| entry.path())
+        .find(|path| path.file_stem() == stem && is_pdf(path))
+        .unwrap_or_else(|| truth.with_extension("pdf"))
+}
+
 /// Every truth file below `dir` with its PDF, in the order of their paths.
 pub fn documents(dir: &Path) -> Vec<(PathBuf, Value)> {
     let mut found = Vec::new();
@@ -118,7 +138,7 @@ pub fn documents(dir: &Path) -> Vec<(PathBuf, Value)> {
                 .ok()
                 .and_then(|bytes| serde_json::from_slice::<Value>(&bytes).ok());
             if let Some(truth) = truth {
-                found.push((path.with_extension("pdf"), truth));
+                found.push((pdf_beside(&path), truth));
             }
         }
     }
