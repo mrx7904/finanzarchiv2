@@ -13,7 +13,7 @@ use finanzarchiv2_lib::{evaluations, invoices, measured, search};
 use serde_json::{Value, json};
 
 use crate::open::{open_copy, open_read_only, utc_today};
-use crate::tally::write;
+use crate::tally::{is_pdf, write};
 
 /// The widths of a page at 100 % and at 200 % of a wide column, in pixels.
 const PAGE_WIDTHS: [(&str, u32); 2] = [("100 %", 1280), ("200 %", 2560)];
@@ -69,12 +69,13 @@ pub fn measure_page_timing(
         };
         let rendered =
             finanzarchiv2_lib::previews::page_png(cache.path(), asked, file_type, Some(pdfium));
-
-        let ms = started.elapsed().as_secs_f64() * 1000.0;
-        println!(
-            "  {zoom}: {width} px in {ms:.0} ms{}",
-            if rendered.is_ok() { "" } else { ", Fehler" }
-        );
+        let ms = rendered
+            .is_ok()
+            .then(|| started.elapsed().as_secs_f64() * 1000.0);
+        match ms {
+            Some(ms) => println!("  {zoom}: {width} px in {ms:.0} ms"),
+            None => println!("  {zoom}: {width} px nicht gerendert"),
+        }
         timings.insert(zoom, ms);
     }
     println!("  größtes Dokument: {pages} Seiten");
@@ -87,14 +88,22 @@ pub fn measure_page_timing(
 /// How quick the list of Dokumente stands: the documents and the time of the rows the window gets.
 pub fn measure_documents_list(database: &Path, out: &Path) {
     let ready = open_copy(database);
-    let mut best = f64::MAX;
-    let mut documents = 0;
-    for _ in 0..LIST_RUNS {
-        let started = Instant::now();
-        documents = c::documents::document_rows(ready.connection()).map_or(0, |rows| rows.len());
-        best = best.min(started.elapsed().as_secs_f64() * 1000.0);
+    let runs: Option<Vec<(usize, f64)>> = (0..LIST_RUNS)
+        .map(|_| {
+            let started = Instant::now();
+            let rows = c::documents::document_rows(ready.connection()).ok()?;
+            Some((rows.len(), started.elapsed().as_secs_f64() * 1000.0))
+        })
+        .collect();
+    let documents = runs
+        .as_ref()
+        .and_then(|runs| runs.last())
+        .map(|(count, _)| *count);
+    let best = runs.map(|runs| runs.iter().map(|(_, ms)| *ms).fold(f64::MAX, f64::min));
+    match (documents, best) {
+        (Some(documents), Some(best)) => println!("  {documents} Dokumente in {best:.1} ms"),
+        _ => println!("  Die Liste ließ sich nicht lesen"),
     }
-    println!("  {documents} Dokumente in {best:.1} ms");
     write(
         &out.join("private").join("documents-list.json"),
         &json!({ "reader": "documents-list", "documents": documents, "milliseconds": best }),
@@ -115,13 +124,12 @@ pub fn measure_commands(database: &Path, files: Option<&Path>, count: usize, out
     let filter = first_bookings();
     let times = command_times(&reader, &filter, &opened);
     for (name, ms) in &times {
-        println!("  {name}: {ms:.1} ms");
+        match ms {
+            Some(ms) => println!("  {name}: {ms:.1} ms"),
+            None => println!("  {name}: Fehler"),
+        }
     }
-    let rows = |sql: &str| {
-        reader
-            .query_row(sql, [], |row| row.get::<_, i64>(0))
-            .unwrap_or(-1)
-    };
+    let rows = |sql: &str| reader.query_row(sql, [], |row| row.get::<_, i64>(0)).ok();
     let sizes = json!({
         "documents": rows("SELECT count(*) FROM documents"),
         "lines": rows("SELECT count(*) FROM page_lines"),
@@ -157,24 +165,24 @@ fn first_bookings() -> BookingFilter {
     }
 }
 
-/// The best of three runs of `run` in milliseconds, -1 when it failed.
-fn best_time(run: &dyn Fn() -> bool) -> f64 {
+/// The best of three runs of `run` in milliseconds, none when a run failed.
+fn best_time(run: &dyn Fn() -> bool) -> Option<f64> {
     let mut best = f64::MAX;
     for _ in 0..COMMAND_RUNS {
         let started = Instant::now();
         if !run() {
-            return -1.0;
+            return None;
         }
         best = best.min(started.elapsed().as_secs_f64() * 1000.0);
     }
-    best
+    Some(best)
 }
 
 fn command_times(
     reader: &rusqlite::Connection,
     filter: &BookingFilter,
     opened: &Opened,
-) -> BTreeMap<&'static str, f64> {
+) -> BTreeMap<&'static str, Option<f64>> {
     let year = first_year(reader);
     let mut times = BTreeMap::new();
     times.insert(
@@ -237,7 +245,10 @@ fn first_year(reader: &rusqlite::Connection) -> i32 {
         .unwrap_or(2026)
 }
 
-fn search_times(reader: &rusqlite::Connection, opened: &Opened) -> BTreeMap<&'static str, f64> {
+fn search_times(
+    reader: &rusqlite::Connection,
+    opened: &Opened,
+) -> BTreeMap<&'static str, Option<f64>> {
     let mut times = BTreeMap::new();
     // Words and an amount any archive holds, never a value of this one.
     for (query, name) in [
@@ -270,12 +281,14 @@ fn search_times(reader: &rusqlite::Connection, opened: &Opened) -> BTreeMap<&'st
 /// How many invoices are paid, open, overdue or no longer expected, and the spendings without a document.
 fn invoice_counts(reader: &rusqlite::Connection, filter: &BookingFilter) -> Value {
     let today = utc_today();
-    let payments = invoices::payments(reader, today).unwrap_or_default();
+    let payments = invoices::payments(reader, today).ok();
     let of = |code: Option<&str>| {
-        payments
-            .values()
-            .filter(|payment| payment.code() == code)
-            .count()
+        payments.as_ref().map(|payments| {
+            payments
+                .values()
+                .filter(|payment| payment.code() == code)
+                .count()
+        })
     };
     let without = c::money::bookings_page(
         reader,
@@ -284,7 +297,8 @@ fn invoice_counts(reader: &rusqlite::Connection, filter: &BookingFilter) -> Valu
             ..filter.clone()
         },
     )
-    .map_or(-1, |page| i64::from(page.total));
+    .ok()
+    .map(|page| page.total);
     json!({
         "paid": of(Some("paid")),
         "open": of(Some("open")),
@@ -312,27 +326,40 @@ fn import_while_listing(
     let started = Instant::now();
     // A file that cannot be queued is no part of the import, which the count of files below shows.
     let _ = intake.enqueue(&paths, finanzarchiv2_lib::documents::Source::Dialog);
-    let (mut lock_wait, mut list_time, mut probes) = (0.0_f64, 0.0_f64, 0_u32);
+    let (mut lock_wait, mut list_time, mut probes, mut lists_failed) =
+        (0.0_f64, 0.0_f64, 0_u32, 0_u32);
+    let mut finished = false;
     while started.elapsed() < IMPORT_MOST {
         let waited = Instant::now();
         drop(archive.lock());
         lock_wait = lock_wait.max(waited.elapsed().as_secs_f64() * 1000.0);
         let listed = Instant::now();
-        // Only the time of the list counts here.
-        let _ = c::documents::document_rows(reader);
-        list_time = list_time.max(listed.elapsed().as_secs_f64() * 1000.0);
+        if c::documents::document_rows(reader).is_ok() {
+            list_time = list_time.max(listed.elapsed().as_secs_f64() * 1000.0);
+        } else {
+            lists_failed += 1;
+        }
         probes += 1;
         if probes % PROBES_PER_ASK == 0 && import_done(&archive) {
+            finished = true;
             break;
         }
         std::thread::sleep(PROBE_EVERY);
     }
     let seconds = started.elapsed().as_secs_f64();
+    let ended = if finished {
+        "beendet".to_owned()
+    } else {
+        format!(
+            "nach {} s abgebrochen, der Import lief noch",
+            IMPORT_MOST.as_secs()
+        )
+    };
     println!(
-        "  Import von {} Dateien in {seconds:.0} s: längstes Warten auf die Sperre {lock_wait:.1} ms, längste Liste auf der lesenden Verbindung {list_time:.1} ms, {probes} Proben",
+        "  Import von {} Dateien {ended} in {seconds:.0} s: längstes Warten auf die Sperre {lock_wait:.1} ms, längste Liste auf der lesenden Verbindung {list_time:.1} ms, {lists_failed} Listen nicht gelesen, {probes} Proben",
         paths.len()
     );
-    json!({ "files": paths.len(), "seconds": seconds.round(), "lock_wait_ms": lock_wait, "list_ms_while_importing": list_time, "probes": probes })
+    json!({ "files": paths.len(), "finished": finished, "seconds": seconds.round(), "lock_wait_ms": lock_wait, "list_ms_while_importing": list_time, "lists_failed": lists_failed, "probes": probes })
 }
 
 fn pdfs_in(folder: &Path) -> Vec<PathBuf> {
@@ -340,7 +367,7 @@ fn pdfs_in(folder: &Path) -> Vec<PathBuf> {
         .map(|entries| {
             entries
                 .filter_map(|entry| entry.ok().map(|entry| entry.path()))
-                .filter(|path| path.extension().is_some_and(|ext| ext == "pdf"))
+                .filter(|path| is_pdf(path))
                 .collect()
         })
         .unwrap_or_default();
@@ -413,4 +440,15 @@ pub fn measure_waiting(database: &Path, out: &Path) {
         serde_json::to_string_pretty(&result).unwrap_or_default()
     );
     write(&out.join("private").join("review-waiting.json"), &result);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_run_that_failed_has_no_time() {
+        assert_eq!(best_time(&|| false), None);
+        assert!(best_time(&|| true).is_some_and(|ms| ms >= 0.0));
+    }
 }

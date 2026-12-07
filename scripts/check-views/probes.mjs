@@ -2,6 +2,7 @@
 // gives back its findings, each one sentence. `plant` is the fault the self-test hands a probe to find.
 import { DRAG, AMOUNT_CHARTS } from "./tables.mjs";
 import { sleep } from "./browser.mjs";
+import { RUNS_OUT } from "./rules.mjs";
 
 /**
  * A question of "Prüfen" at 1600 × 900 with the scroll bars shown, counted over 3 seconds. A page that flickers asks
@@ -268,7 +269,7 @@ export async function tips({ open, evaluate, send }, plant) {
 }
 /** What is chosen in the view: the selected row, a pressed or checked choice, in the view or its top bar (the year of "Auswertungen"). */
 const CHOSEN_SCRIPT = `[...document.querySelectorAll(":is([data-content], header) :is([aria-selected=true], [aria-pressed=true], [aria-checked=true])")].filter((e) => !e.closest("[popover]")).map((e) => (e.getAttribute("aria-label") || e.textContent).trim().slice(0, 60)).sort().join(" | ")`;
-const SIDEWAYS_SCRIPT = `(() => { const W = innerWidth; if (document.documentElement.scrollWidth > W + 1) return document.documentElement.scrollWidth; for (const el of document.querySelectorAll("[data-content] *")) { const r = el.getBoundingClientRect(); if (r.width > 0 && r.height > 0 && r.right > W + 1) return Math.round(r.right); } return 0; })()`;
+const SIDEWAYS_SCRIPT = `(() => { const W = innerWidth; if (document.documentElement.scrollWidth > W + 1) return document.documentElement.scrollWidth; const outside = ${RUNS_OUT}(document.querySelector("[data-content]"), W); return outside ? Math.round(outside.getBoundingClientRect().right) : 0; })()`;
 /** A row or a period chosen, then the window from narrow to wide and back. `plant` loses the choice on the way. */
 export async function drag({ open, evaluate, send }, plant) {
   const found = [];

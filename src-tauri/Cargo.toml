@@ -69,3 +69,4 @@ test = true
 
 [[example]]
 name = "measure"
+test = true

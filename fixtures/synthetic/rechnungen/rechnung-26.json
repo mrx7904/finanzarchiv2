@@ -6,10 +6,10 @@
   },
   "e_invoice": false,
   "fields": {
-    "due_date": "28.04.2026",
+    "due_date": "28.07.2026",
     "gross": "1.252,93",
     "iban": "DE22 3222 0782 4295 2384 82",
-    "invoice_date": "14.04.2026",
+    "invoice_date": "14.07.2026",
     "invoice_number": "R-2026-1549",
     "net": "1.052,88",
     "sender": "Exempel Fitness GmbH",

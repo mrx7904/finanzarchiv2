@@ -6,10 +6,10 @@
   },
   "e_invoice": false,
   "fields": {
-    "due_date": "08.03.2026",
+    "due_date": "05.02.2026",
     "gross": "101,79",
     "iban": "DE33 7309 0708 7419 1562 91",
-    "invoice_date": "22.02.2026",
+    "invoice_date": "22.01.2026",
     "invoice_number": "R-2026-3132",
     "net": "95,13",
     "sender": "Beispiel Stadtwerke GmbH",

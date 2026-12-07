@@ -6,10 +6,10 @@
   },
   "e_invoice": false,
   "fields": {
-    "due_date": "08.08.2026",
+    "due_date": "11.03.2026",
     "gross": "637,94",
     "iban": "DE16 2166 2244 3259 2313 95",
-    "invoice_date": "25.07.2026",
+    "invoice_date": "25.02.2026",
     "invoice_number": "R-2026-2278",
     "net": "596,21",
     "sender": "Muster Versicherung AG",

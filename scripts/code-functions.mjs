@@ -60,10 +60,17 @@ function argumentsOf(code, open, close) {
   return found.map((one) => one.trim()).filter((one) => one !== "" && !/^&?\s*('\w+\s+)?(mut\s+)?self\b/.test(one));
 }
 
+/**
+ * The head of a block that is a branch or a loop. In Rust an `if` or a `match` may stand inside an expression
+ * (`let x = if ..`); in the window it is the first word of its statement after a label or a `case`, so a word in the
+ * text of an element is none.
+ */
 const BRANCHES = {
   rust: /\b(if|else|match|for|while|loop)\b/,
-  script: /\b(if|else|for|while|do|switch|try|catch|finally)\b/,
+  script: /^\s*(?:(?:case\s[^:]*|default|[\w$]+)\s*:\s*)?(if|else|for|while|do|switch|try|catch|finally)\b/,
 };
+/** The head of a block that belongs to a closure of Rust: its arguments `|x|` begin the head, or follow `=`, `(`, `,` or `move`. */
+const RUST_CLOSURE = /(?:^|[=(,]|\bmove)\s*\|[^|]*\|/;
 
 /** How far back the head of a block is searched, in characters. */
 const HEAD_REACH = 2000;
@@ -85,17 +92,29 @@ function headOf(code, at) {
     if (depth < 0 || (depth === 0 && (char === ";" || char === "{" || char === "}"))) break;
   }
   const head = code.slice(from + 1, at);
-  return head.slice(Math.max(head.lastIndexOf("=>") + 2, 0));
+  const arrow = head.lastIndexOf("=>");
+  return arrow === -1 ? head : head.slice(arrow + 2);
 }
 
-/** How deep the branches and loops of a body stand in each other. A struct, an object and a closure are no step. */
-export function depthOf(code, open, close, language) {
+/**
+ * How deep the branches and loops of the body between `open` and `close` stand in each other. A struct and an object
+ * are no step, and a closure and a function inside it are left out: `inner` holds the places of the braces that open
+ * the bodies of the functions of the file, and a closure of Rust is told by its head.
+ */
+export function depthOf(code, { open, close }, language, inner) {
   const steps = [];
   let deepest = 0;
   let depth = 0;
   for (let i = open + 1; i < close; i += 1) {
     if (code[i] === "{") {
-      const step = BRANCHES[language].test(headOf(code, i));
+      const head = headOf(code, i);
+      if (inner.has(i) || (language === "rust" && RUST_CLOSURE.test(head.trim()))) {
+        const end = closingOf(code, i);
+        if (end === -1) break;
+        i = end;
+        continue;
+      }
+      const step = BRANCHES[language].test(head);
       steps.push(step);
       if (step) deepest = Math.max(deepest, (depth += 1));
     } else if (code[i] === "}" && steps.pop()) {
@@ -160,12 +179,38 @@ function namedFunctions(code) {
   return found;
 }
 
+/** What may stand before a brace that opens an object type rather than a body: `: {`, `| {`, `& {`. */
+const BEFORE_A_TYPE = new Set([":", "|", "&"]);
+
+/**
+ * The place of the brace that opens the body of a method whose arguments close before `from`, past its return type
+ * (`): Promise<{ id: number }> {`), -1 when what follows is no body.
+ */
+function bodyAfterReturnType(code, from) {
+  const colon = skipSpace(code, from);
+  if (code[colon] !== ":") return colon;
+  let depth = 0;
+  let last = ":";
+  for (let i = colon + 1; i < code.length; i += 1) {
+    const char = code[i];
+    if (/\s/.test(char)) continue;
+    // The body stands after a space, where the "${" of a template that follows a ternary does not.
+    if (depth === 0 && char === "{" && /\s/.test(code[i - 1]) && !BEFORE_A_TYPE.has(last)) return i;
+    if (OPENING[char] || char === "<") depth += 1;
+    else if (CLOSING[char] || (char === ">" && code[i - 1] !== "=")) depth -= 1;
+    else if (depth === 0 && (";,?".includes(char) || (char === "=" && code[i + 1] !== ">"))) return -1;
+    if (depth < 0) return -1;
+    last = char;
+  }
+  return -1;
+}
+
 function methods(code) {
   const found = [];
   for (const match of code.matchAll(/(?<![.\w$])([A-Za-z_$][\w$]*)\s*\(/g)) {
     const open = match.index + match[0].length - 1;
     const close = closingOf(code, open);
-    const body = close === -1 ? -1 : skipSpace(code, close + 1);
+    const body = close === -1 ? -1 : bodyAfterReturnType(code, close + 1);
     const before = code.slice(Math.max(0, match.index - KEYWORD_REACH), match.index);
     if (code[body] !== "{" || NO_NAME_OF_A_METHOD.has(match[1]) || /\bfunction\s*\*?\s*$/.test(before)) continue;
     const end = closingOf(code, body);
@@ -182,7 +227,10 @@ function arrowArguments(code, arrow) {
   if (!typed) return null;
   const close = arrow - before.length + typed.index;
   const open = openingOf(code, close);
-  return open === -1 ? null : { open, close };
+  if (open === -1) return null;
+  // "(a): (A | B) =>": these brackets are the return type, the arguments close before its colon.
+  const returned = /\)\s*:\s*$/.exec(code.slice(Math.max(0, open - ARROW_REACH), open));
+  return returned ? arrowArguments(code, open - returned[0].length + 1) : { open, close };
 }
 
 function arrowName(code, start) {

@@ -6,10 +6,10 @@
   },
   "e_invoice": false,
   "fields": {
-    "due_date": "26.09.2026",
+    "due_date": "26.06.2026",
     "gross": "2.300,15",
     "iban": "DE33 6472 4042 0338 0420 39",
-    "invoice_date": "12.09.2026",
+    "invoice_date": "12.06.2026",
     "invoice_number": "R-2026-8643",
     "net": "1.932,90",
     "sender": "Modell Werkstatt e.K.",

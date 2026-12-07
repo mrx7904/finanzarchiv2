@@ -159,7 +159,8 @@ pub fn scanned(pdfium: &Pdfium, page_pdf: &[u8]) -> Vec<u8> {
 }
 
 /// The XML goes where a ZUGFeRD invoice carries its data for machines: the embedded file `factur-x.xml`, named in `AF`.
-pub fn attach_factur_x(doc: &mut Document, xml: &str) {
+/// Whether it was attached: a document without a catalog cannot take it.
+pub fn attach_factur_x(doc: &mut Document, xml: &str) -> bool {
     let file = doc.add_object(Stream::new(
         dictionary! { "Type" => "EmbeddedFile", "Subtype" => "text#2Fxml" },
         xml.as_bytes().to_vec(),
@@ -169,8 +170,27 @@ pub fn attach_factur_x(doc: &mut Document, xml: &str) {
         "AFRelationship" => "Data", "EF" => dictionary! { "F" => file },
     });
     let names = dictionary! { "EmbeddedFiles" => dictionary! { "Names" => vec![Object::string_literal("factur-x.xml"), spec.into()] } };
-    if let Ok(catalog) = doc.catalog_mut() {
-        catalog.set("Names", names);
-        catalog.set("AF", vec![spec.into()]);
+    let Ok(catalog) = doc.catalog_mut() else {
+        return false;
+    };
+    catalog.set("Names", names);
+    catalog.set("AF", vec![spec.into()]);
+    true
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_factur_x_is_attached_to_a_document_of_pages() {
+        let mut doc = pages_pdf(&[vec![text(60, 780, 10, "Rechnung")]]);
+        assert!(attach_factur_x(&mut doc, "<rsm:CrossIndustryInvoice/>"));
+    }
+
+    #[test]
+    fn a_document_without_a_catalog_says_its_factur_x_was_not_attached() {
+        let mut doc = Document::new();
+        assert!(!attach_factur_x(&mut doc, "<rsm:CrossIndustryInvoice/>"));
     }
 }

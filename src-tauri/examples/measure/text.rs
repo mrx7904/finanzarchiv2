@@ -9,7 +9,7 @@ use finanzarchiv2_lib::{documents, kinds};
 
 use crate::open::{document_ids, input_of, open_read_only};
 use crate::tally::{
-    Tallies, count, count_fields, documents, fold, lines_of, reader_lines, text_of,
+    Tallies, count, count_fields, documents, fold, is_pdf, lines_of, reader_lines, text_of,
 };
 
 /// The fields of an invoice, as the readers and an e-invoice name them.
@@ -251,10 +251,7 @@ fn pdfs_below(dir: &Path, found: &mut Vec<PathBuf>) {
         let path = entry.path();
         if path.is_dir() {
             pdfs_below(&path, found);
-        } else if path
-            .extension()
-            .is_some_and(|extension| extension.eq_ignore_ascii_case("pdf"))
-        {
+        } else if is_pdf(&path) {
             found.push(path);
         }
     }

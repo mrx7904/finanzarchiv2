@@ -63,5 +63,11 @@ async function fetchPlatform(name) {
   console.log(`${name}: ${RELEASE} unpacked, ${bytes.length} bytes checked`);
 }
 
-const names = process.argv.includes("--all") ? Object.keys(PLATFORMS) : [currentPlatform()];
-for (const name of names) await fetchPlatform(name);
+try {
+  const names = process.argv.includes("--all") ? Object.keys(PLATFORMS) : [currentPlatform()];
+  for (const name of names) await fetchPlatform(name);
+} catch (error) {
+  // One line that says what failed, never a stack trace (scripts/check.mjs names it as an error of its step).
+  console.error(`PDFium: ${error.message}`);
+  process.exit(1);
+}

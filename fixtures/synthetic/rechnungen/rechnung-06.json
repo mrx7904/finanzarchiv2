@@ -6,10 +6,10 @@
   },
   "e_invoice": false,
   "fields": {
-    "due_date": "03.12.2026",
+    "due_date": "02.01.2027",
     "gross": "1.181,52",
     "iban": "DE29 7320 8445 0026 3503 10",
-    "invoice_date": "19.11.2026",
+    "invoice_date": "19.12.2026",
     "invoice_number": "R-2026-5787",
     "net": "1.104,22",
     "sender": "Testhaus Energie AG",

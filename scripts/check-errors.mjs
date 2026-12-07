@@ -16,8 +16,6 @@ const HANDLERS = ["run", "settle", "dataOr", "switchDownloads", "act"];
 const MARK = /\/\/ failure: \S/;
 /** How far the reading of an answer may stand from its call, in lines. */
 const SCOPE = 30;
-/** The characters before a call that are searched for its helper or its `const`. */
-const BEFORE_CHARACTERS = 80;
 /** The characters after a call that are searched for its `.then`. */
 const AFTER_CHARACTERS = 400;
 /** The lines above a call that are searched for the `Promise.all` it stands in. */
@@ -35,8 +33,8 @@ export function uncheckedCalls(text) {
   const found = [];
   const lines = text.split("\n");
   for (const match of text.matchAll(/commands\.(\w+)\(/g)) {
-    const before = text.slice(Math.max(0, match.index - BEFORE_CHARACTERS), match.index).replace(/\s+/g, " ");
-    if (handedToHelper(before)) continue;
+    const before = statementBefore(text, match.index);
+    if (handedToHelper(before.replace(/\s+/g, " "))) continue;
     const line = text.slice(0, match.index).split("\n").length - 1;
     if (marked(lines, line)) continue;
     const after = text.slice(match.index, match.index + AFTER_CHARACTERS);
@@ -49,6 +47,12 @@ export function uncheckedCalls(text) {
   return found;
 }
 
+/** The text of the statement a call stands in, up to the call: back to the `;` or the brace before it. */
+function statementBefore(text, at) {
+  const start = Math.max(text.lastIndexOf(";", at - 1), text.lastIndexOf("{", at - 1), text.lastIndexOf("}", at - 1));
+  return text.slice(start + 1, at);
+}
+
 function handedToHelper(before) {
   return HANDLERS.some((handler) => new RegExp(String.raw`\b${handler}\([^()]*?(?:\(\) => )?(?:await )?$`).test(before));
 }
@@ -59,8 +63,8 @@ function marked(lines, line) {
 
 /** The names the answer of the call on `line` is kept under, and the line its statement begins on. */
 function answersOf(lines, before, after, line) {
-  const assigned = /.*\b(?:const|let)\s+(\w+)\s*=(?!=)[^;{]*$/.exec(before);
-  if (assigned) return { names: [assigned[1]], from: line };
+  const assigned = /\b(?:const|let)\s+(\w+)\s*=(?!=)[^;{]*$/.exec(before);
+  if (assigned) return { names: [assigned[1]], from: line - before.slice(assigned.index).split("\n").length + 1 };
   const then = /^[^;]*?\.then\(\s*\(?\s*(\w+)\s*\)?\s*=>/.exec(after);
   if (then) return { names: [then[1]], from: line };
   // In a Promise.all whose answers are taken apart, every answer reads its failure.

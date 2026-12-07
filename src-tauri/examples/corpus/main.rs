@@ -255,6 +255,41 @@ mod tests {
     }
 
     #[test]
+    fn a_statement_in_the_unknown_layout_prints_the_period_of_its_truth() {
+        let dir = tempfile::tempdir().unwrap();
+        generate(2026, dir.path(), engine());
+        let mut unknown = 0;
+        for (name, bytes) in files(dir.path())
+            .into_iter()
+            .filter(|(name, _)| name.starts_with("kontoauszug") && name.ends_with(".json"))
+        {
+            let truth: Value = serde_json::from_slice(&bytes).unwrap();
+            if !truth["layout"].is_null() {
+                continue;
+            }
+            unknown += 1;
+            let fields = &truth["fields"];
+            let period = format!(
+                "Zeitraum {} bis {}",
+                fields["period_from"].as_str().unwrap(),
+                fields["period_to"].as_str().unwrap()
+            );
+            let pdf = fs::read(
+                dir.path()
+                    .join("kontoauszuege")
+                    .join(name.replace(".json", ".pdf")),
+            )
+            .unwrap();
+            assert!(
+                pdf.windows(period.len())
+                    .any(|window| window == period.as_bytes()),
+                "{name} does not print {period}"
+            );
+        }
+        assert_eq!(unknown, 3);
+    }
+
+    #[test]
     fn every_iban_has_a_valid_check_sum() {
         let mut rng = Rng(99);
         for _ in 0..50 {
