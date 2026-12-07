@@ -110,6 +110,8 @@ Over a threshold is 1 function and no file, listed above as kept: `way` of `steu
 
 **The check of the views** (`npm run check:views`, which runs no test, here with the Chromium of the container and `--no-sandbox`, since the container runs as root, each run on a clean worktree of its commit): on `main` (`6d65d15`) 4 findings, on the branch (`e89d7af`, the code as it stands; the commits after it change issues only) the same 4 and no more: Konten and the page "Gehalt" of Auswertungen run out sideways at 960 × 600 by 34 and 20 px, in light and dark (#193). Every other probe passed as on `main`, among them the blocks of Steuern at each step and of the chat with a chat of four questions open, the ten pages of Einstellungen, and the notice of Steuern in sight. **The look itself is UNVERIFIED**: no picture of the window was looked at.
 
+**The one run of the check** (`node scripts/check.mjs`, 2026-12-07, as root in a container, on the commit `7af9ebf` with the code and the issues as they stand): links, traceability, privacy, `cargo fmt`, `cargo clippy`, typecheck, lint, errors and readme ok, `npm test` 371 passed in 49 files, `cargo test` 579 passed, 1 failed, 5 ignored. The one that failed is `folders::tests::a_folder_the_system_refuses_is_told_apart_from_one_that_is_gone`, a test of #175's section: root is refused no folder. Run by its name as a user who is not root it passed (1 passed, 584 filtered out). `main` shows the same 579, 1 and 5 in such a container. Before that run only the steps without tests ran: `npm run typecheck`, `npm run lint`, `node scripts/check-errors.mjs`, the count command and `npm run check:views`.
+
 ### Decisions that stood in comments
 
 Searched as `knowledge/decision-clean-code.md` says: `owner`, `decided`, `chose`, `lesson of`, `rule \d`, a date and the number of an issue, every hit read and held against the decision `CLAUDE.md` routes its topic to. Each stands in a decision already, so the comments lose their history and keep at most their why:
@@ -140,7 +142,7 @@ Searched as `knowledge/decision-clean-code.md` says: `owner`, `decided`, `chose`
 - [x] The comment lines of the section before and after stand in this issue, and a sample of 30 comments that stayed, drawn by the count command, holds none of a kind that goes.
 - [x] The tests of the section before and after: the same names or renamed ones, none fewer, the counts in this issue.
 - [x] `git diff` of the change shows no changed string between quotation marks in a file outside tests, apart from names of code. `src/bindings.ts` is unchanged.
-- [ ] The check passes: `node scripts/check.mjs`, with its counts in the commit message.
+- [x] The check passes: `node scripts/check.mjs`, with its counts in the commit message. Here it passed but for the one test root cannot pass, which passed by its name as another user ("Counted after").
 
 ## When it is done
 
