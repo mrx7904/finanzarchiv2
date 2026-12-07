@@ -270,6 +270,7 @@ pub fn builder() -> tauri_specta::Builder<tauri::Wry> {
             document_view::statement_table,
             document_view::files::delete_document,
             document_view::files::delete_documents,
+            document_view::files::delete_consequences,
             document_view::files::open_document,
             joined::joined_of,
             document_view::files::reveal_document,

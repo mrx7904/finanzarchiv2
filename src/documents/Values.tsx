@@ -67,7 +67,7 @@ export function Values({ row, step, onMark, onPlaces, onChanged, onDeleted, onJu
       <AssignTax open={opened === "tax"} document={row.id} onClose={close} />
       <PaidByDialog open={opened === "paidBy"} document={row.id} onClose={close} onDone={changed} />
       <RenameDialog open={opened === "rename"} document={row.id} name={row.name} onClose={close} onRenamed={onChanged} />
-      <DeleteDocumentDialog open={opened === "delete"} document={row.id} statement={row.kind === "statement"} paid={(detail?.paidBy.length ?? 0) > 0} onClose={close} onDeleted={onDeleted} />
+      <DeleteDocumentDialog open={opened === "delete"} document={row.id} consequences={detail?.deleting ?? null} onClose={close} onDeleted={onDeleted} />
     </div>
   );
 }

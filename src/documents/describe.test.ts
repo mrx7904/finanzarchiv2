@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { RANGE, countsLine, dayOf, inPeriod, kindsOf, marked, periodOptions, sortRows, filterRows, formatDay, mailParts, orderCountsLine, ordersLine, kindLabel, rowDetail, textStateLabel, filingLine, stateLabel, documentColumns, deleteConsequences } from "./describe";
+import { RANGE, countsLine, dayOf, inPeriod, kindsOf, marked, periodOptions, sortRows, filterRows, formatDay, mailParts, orderCountsLine, ordersLine, kindLabel, rowDetail, textStateLabel, filingLine, stateLabel, documentColumns } from "./describe";
 import type { Mark } from "../bindings";
 
 describe("the list of documents", () => {
@@ -174,17 +174,6 @@ describe("the table of Dokumente", () => {
     expect(documentColumns(600)).toEqual(["state", "day"]);
     expect(documentColumns(900)).toEqual(["state", "day", "amount", "kind"]);
     expect(documentColumns(1400)).toEqual(["state", "day", "amount", "kind", "sender", "paid"]);
-  });
-});
-
-describe("deleteConsequences", () => {
-  it("names the bookings of a statement as going", () => {
-    expect(deleteConsequences(1, 1).goes).toContain("Die Buchungen des Kontoauszugs");
-    expect(deleteConsequences(1, 1).stays).toEqual(["Die Datei im Papierkorb des Archivs"]);
-    expect(deleteConsequences(3, 0).stays).toContain("Die Buchungen im Konto");
-    const mixed = deleteConsequences(3, 2);
-    expect(mixed.goes).toContain("Die Buchungen der 2 Kontoauszüge darunter");
-    expect(mixed.stays).toContain("Die übrigen Buchungen im Konto, auch die, mit denen die anderen bezahlt wurden");
   });
 });
 

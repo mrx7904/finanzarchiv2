@@ -54,6 +54,7 @@ export const documentsAnswers: Record<string, (args: Args) => unknown> = {
   reveal_log: () => null,
   open_document: () => null,
   delete_documents: () => null,
+  delete_consequences: (args) => deletingChosen((args?.documents as number[] | undefined) ?? []),
   search_documents: (args) => {
     const text = String(args?.text ?? "").toLowerCase();
     const named = documents.filter((row) => row.name.toLowerCase().includes(text)).map((row) => ({ document: row.id, page: null, line: null }));
@@ -95,6 +96,7 @@ export const documentsAnswers: Record<string, (args: Args) => unknown> = {
     paidBy: args?.document === 1 ? [{ booking: 7, account: 1, accountName: "Girokonto", day: "2026-03-05", amount: "119,00 €", incoming: false }] : [],
     payer: paid.by[Number(args?.document)] ? { party: 21, name: paid.by[Number(args?.document)]?.name ?? "", share: paid.by[Number(args?.document)]?.share ?? "", why: "Du hast es am 02.12.2026 so entschieden." } : null,
     outside: paid.outside.includes(Number(args?.document)) ? { amount: "119,00 €", why: "Du hast es am 02.12.2026 so entschieden." } : null,
+    deleting: deletingOne(Number(args?.document)),
   }),
   documents_by_month: () =>
     ["2025-11", "2025-12", "2026-01", "2026-02", "2026-03"].map((month, at) => ({ month, kinds: ["invoice", "receipt", "statement", "payslip", "other"].map((kind, k) => ({ kind, count: (at * 3 + k * 2) % 7 })) })),
@@ -140,4 +142,28 @@ function reviewQuestions(key: unknown): MockQuestion[] {
       ? [{ document: 5, key: "check:kind", name: "Gehaltsabrechnung 2026-02", text: "Was ist das für ein Dokument?", page: 1, pages: 1, readings: [] }]
       : [{ document: 2, key: "check:agree", name: "Quittung Beispiel Markt 2026-03-11", text: "Ist das Brutto 34,12 €?", page: 1, pages: 2, readings: [{ reader: "Code", printed: "34,12", shown: "34,12 €", page: 1, mark: [0.08, 0.46, 0.5, 0.03] }, { reader: "Modell", printed: "34,21", shown: "34,21 €", page: 2, mark: [0.08, 0.2, 0.5, 0.03] }] }];
   return asked;
+}
+
+const isStatement = (document: number) => documents.some((row) => row.id === document && row.kind === "statement");
+
+/** What the core says a delete of the document shown takes along (`documents::deleting::of_one`); document 1 is paid. */
+function deletingOne(document: number) {
+  const statement = isStatement(document);
+  const linked = document === 1;
+  return {
+    goes: [statement ? "Der Kontoauszug und seine Buchungen" : "Das Dokument und seine Seiten", "Die gelesenen Werte", ...(linked ? ["Die Verknüpfung mit der Buchung"] : [])],
+    stays: ["Die Datei im Papierkorb des Archivs", ...(linked && !statement ? ["Die Buchung im Konto"] : [])],
+  };
+}
+
+/** What the core says a delete of the chosen documents takes along (`documents::deleting::of_chosen`). */
+function deletingChosen(chosen: number[]) {
+  const count = chosen.length;
+  const statements = chosen.filter(isStatement).length;
+  const one = count === 1;
+  const goes = [one ? "Das Dokument und seine Seiten" : `${count} Dokumente und ihre Seiten`, "Die gelesenen Werte", "Ihre Verknüpfungen mit Buchungen"];
+  if (statements > 0) goes.push(statements === 1 ? (one ? "Die Buchungen des Kontoauszugs" : "Die Buchungen des Kontoauszugs darunter") : `Die Buchungen der ${statements} Kontoauszüge darunter`);
+  const stays = [one ? "Die Datei im Papierkorb des Archivs" : "Die Dateien im Papierkorb des Archivs"];
+  if (statements < count) stays.push(statements > 0 ? "Die übrigen Buchungen im Konto, auch die, mit denen die anderen bezahlt wurden" : "Die Buchungen im Konto");
+  return { goes, stays };
 }

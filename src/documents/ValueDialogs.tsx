@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { commands } from "../bindings";
+import { type Consequences as Deleting, commands } from "../bindings";
 import { Button, Consequences, Dialog, Failure, TextField } from "../ui";
 import { KINDS, kindLabel } from "./describe";
 
@@ -18,9 +18,10 @@ export function KindDialog({ open, current, failure, onClose, onKind }: { open: 
   );
 }
 
-type DeleteProps = { open: boolean; document: number; statement: boolean; paid: boolean; onClose: () => void; onDeleted: () => void };
+/** `consequences` from the detail of the document, none while it is not loaded. */
+type DeleteProps = { open: boolean; document: number; consequences: Deleting | null; onClose: () => void; onDeleted: () => void };
 
-export function DeleteDocumentDialog({ open, document, statement, paid, onClose, onDeleted }: DeleteProps) {
+export function DeleteDocumentDialog({ open, document, consequences, onClose, onDeleted }: DeleteProps) {
   const [deleteFailed, setDeleteFailed] = useState<string | null>(null);
   const close = () => {
     onClose();
@@ -50,10 +51,7 @@ export function DeleteDocumentDialog({ open, document, statement, paid, onClose,
         </>
       }
     >
-      <Consequences
-        goes={[statement ? "Der Kontoauszug und seine Buchungen" : "Das Dokument und seine Seiten", "Die gelesenen Werte", ...(paid ? ["Die Verknüpfung mit der Buchung"] : [])]}
-        stays={["Die Datei im Papierkorb des Archivs", ...(paid && !statement ? ["Die Buchung im Konto"] : [])]}
-      />
+      {consequences && <Consequences goes={consequences.goes} stays={consequences.stays} />}
       <Failure text={deleteFailed} />
     </Dialog>
   );

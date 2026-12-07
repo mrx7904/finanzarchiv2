@@ -7,7 +7,7 @@ use tauri::State;
 use super::internal;
 use crate::archive::Opened;
 use crate::checks;
-use crate::commands::{CommandError, NO_DOCUMENT, with_archive};
+use crate::commands::{CommandError, NO_DOCUMENT, with_archive, with_ready};
 
 /// "Löschen …": the document and every row about it go, a statement with its bookings. The file
 /// goes to the Papierkorb of the archive.
@@ -28,6 +28,19 @@ pub fn delete_documents(
     documents: Vec<u32>,
 ) -> Result<(), CommandError> {
     delete_all(&archive, &documents)
+}
+
+/// What goes and what stays when the chosen documents are deleted, for the dialog that asks first.
+#[tauri::command(async)]
+#[specta::specta]
+pub fn delete_consequences(
+    archive: State<'_, Arc<Mutex<Opened>>>,
+    documents: Vec<u32>,
+) -> Result<crate::documents::deleting::Consequences, CommandError> {
+    let chosen: Vec<i64> = documents.into_iter().map(i64::from).collect();
+    with_ready(&archive, |conn| {
+        crate::documents::deleting::of_chosen(conn, &chosen).map_err(internal)
+    })
 }
 
 /// "Datei im Ordner zeigen": the file manager of the system opens with the file chosen.

@@ -216,6 +216,8 @@ export const commands = {
 	deleteDocument: (document: number, options?: InvokeOptions) => typedError<null, CommandError>(__TAURI_INVOKE("delete_document", { document }, options)),
 	/**  "Löschen …" of several documents chosen at once: either all of them go or none. */
 	deleteDocuments: (documents: number[], options?: InvokeOptions) => typedError<null, CommandError>(__TAURI_INVOKE("delete_documents", { documents }, options)),
+	/**  What goes and what stays when the chosen documents are deleted, for the dialog that asks first. */
+	deleteConsequences: (documents: number[], options?: InvokeOptions) => typedError<Consequences, CommandError>(__TAURI_INVOKE("delete_consequences", { documents }, options)),
 	/**
 	 *  "Öffnen": the original in the program of the system. The core resolves the path from the archive itself, the
 	 *  window sends only the number of the document, so nothing outside the archive folder can be opened this way, and the
@@ -1036,6 +1038,11 @@ export type CommandError = {
 	message: string,
 };
 
+export type Consequences = {
+	goes: string[],
+	stays: string[],
+};
+
 /**  The balance at the end of a day. */
 export type DayCents = {
 	day: string,
@@ -1145,6 +1152,8 @@ export type DocumentDetail_Deserialize = {
 	payer?: Payer | null,
 	/**  The owner's word that an account without statements paid it. */
 	outside?: PaidOutside | null,
+	/**  What goes and what stays when it is deleted. */
+	deleting: Consequences,
 };
 
 export type DocumentDetail_Serialize = {
@@ -1156,6 +1165,8 @@ export type DocumentDetail_Serialize = {
 	payer: Payer | null,
 	/**  The owner's word that an account without statements paid it. */
 	outside: PaidOutside | null,
+	/**  What goes and what stays when it is deleted. */
+	deleting: Consequences,
 };
 
 export type DocumentRow = DocumentRow_Serialize | DocumentRow_Deserialize;
