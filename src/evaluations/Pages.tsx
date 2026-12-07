@@ -119,9 +119,15 @@ function SalaryMonth({ month, columns, grid, onOpenDocument, onBooking }: MonthP
       )}
       <span className="text-right">
         {month.paidText && booking !== undefined ? (
-          <button type="button" onClick={() => onBooking(booking)} className="-mx-1 rounded-row px-1 py-0.5 transition-quick hover:bg-hover">
-            {month.paidText}
-            {month.differenceText ? <span className="text-danger"> ({month.differenceText})</span> : null}
+          <button type="button" onClick={() => onBooking(booking)} className="-mx-1 rounded-row px-1 py-0.5 text-right transition-quick hover:bg-hover">
+            {/* Where the column is narrow the difference goes under the amount, and an amount never parts from its "€". */}
+            <span className="whitespace-nowrap">{month.paidText}</span>
+            {month.differenceText ? (
+              <>
+                {" "}
+                <span className="whitespace-nowrap text-danger">({month.differenceText})</span>
+              </>
+            ) : null}
           </button>
         ) : null}
       </span>
