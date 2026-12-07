@@ -21,9 +21,30 @@ Found by #179 on 2026-12-07 while `src-tauri/src/commands/` was read against `kn
 
 ## Done when
 
-- [ ] Each of the eleven points has a test that shows the behaviour named, written before the fix. A point the test proves right is marked so here with the name of the test, and nothing of it changes.
-- [ ] A point the test proves a fault is fixed, and its test fails on the commit before the fix.
-- [ ] The check passes: `node scripts/check.mjs`, with its counts in the commit message.
+- [x] Each of the eleven points has a test that shows the behaviour named, written before the fix (commit `84a8f57`, after `6fa0dfe` opened the seams the tests call without changing what the app does). No point was proved right: each was a fault.
+- [x] A point the test proves a fault is fixed, and its test fails on the commit before the fix. Every point is fixed, see "How it was settled". That each test fails before its fix was reasoned from the code, not run: the owner's rule for this session allowed one run of the tests, at its end. Every test compiles on the commit before the fix.
+- [x] The check passes: `node scripts/check.mjs`, with its counts in the commit message.
+
+## How it was settled
+
+1. `CommandError` stands in `commands/error.rs`. `archive_not_ready` says "Das Archiv ist nicht bereit.", and `not_found` takes the sentence of its command: the booking, the mail, the page, the table of a statement, the order, the folder that waits for the export or for "Beobachten", the export not made yet, the folder not watched, the downloads of the system, the place of the log. `joined_of` and a tax assignment that name both or neither of a document and a booking, and the rhythm and the day of "ist keine", are refused, as what the window sends wrong.
+2. `move_of`, `pair_of` and `brief_of` tell a failed query from none. `pair_of` read the other half as a number, so a half alone, whose other half no statement holds yet, showed no move in the detail of a booking while the list showed it. Its other half is `None` now, as in the list (`a_half_alone_shows_its_move_in_the_detail_as_in_the_list`).
+3. `head_of` answers `not_found` only where the booking is not there.
+4. A stored list of candidates that is no list, and a day whose year is no number, are a fault of the app.
+5. `category_of_party` answers a `Result`.
+6. `booked` answers a `Result`, `category_asked` and `party_asked` read every row or fail, and `most_booked` takes the match with the most bookings, the last of equals as before.
+7. `model_settings` hands on a failed count.
+8. `balance_days` refuses with "Dieser Zeitraum ist kein Zeitraum von Tagen.", as `period_of` does for months.
+9. `create_hand_account` takes "cash", "depot" and "other" and refuses any other kind.
+10. `commands::dialog::picked_path` refuses a pick that names no path of this machine, for the export, "Als Tabelle exportieren …" and the folders.
+11. `held_to_this_machine` refuses a name while Ollama cannot list the models of this machine (`knowledge/decision-model.md`, "A model is chosen only while Ollama can list it", decided on the owner's behalf). The window offers no name without an answer of Ollama, so this costs the owner nothing.
+
+## Found beside the issue, settled
+
+The sessions of #189 and #190 named two faults of the commands beside their issues, and the steering session handed them here with point 7:
+
+- `undo_party_change` answered success for a correction that is none or was taken back already, so "Rückgängig" said nothing. It is refused now with "Diese Korrektur ist schon zurückgenommen." (`rueckgaengig_of_a_correction_already_taken_back_is_refused_and_not_done`).
+- `commands::chat::keep` wrote the chat, its range, the question and the answer separately. They are written in one transaction now (`a_question_whose_answer_cannot_be_kept_is_not_kept_either`).
 
 ## Out of scope
 
