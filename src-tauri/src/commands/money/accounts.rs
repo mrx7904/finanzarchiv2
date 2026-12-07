@@ -39,6 +39,8 @@ pub struct AccountRow {
     pub bank_day: Option<String>,
     /// What does not match, in German.
     pub findings: Vec<String>,
+    /// How it stands against its bank: "stimmt", "prüfen" or "ohne Bank".
+    pub mark: crate::marks::Mark,
     /// A statement is missing between two others, so "Start" names the account without reading the sentences.
     pub missing_statement: bool,
     /// An account without statements, which takes bookings by hand.
@@ -167,7 +169,9 @@ fn account_row(
         .map_err(database)?
         .map(depot_row)
         .transpose()?;
+    let mark = crate::marks::of_account(&account);
     Ok(AccountRow {
+        mark,
         depot,
         kind: kind.code().to_owned(),
         expects: expects.code().to_owned(),

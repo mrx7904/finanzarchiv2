@@ -337,6 +337,8 @@ export type AccountMonthRow_Deserialize = {
 	month: string,
 	/**  "agrees", "differs", "missing", "without" or "none". */
 	state: string,
+	/**  Its statement is missing or differs from the bank: "Was den Konten fehlt" names it. */
+	lacks: boolean,
 	closing?: number | null,
 	statement?: number | null,
 	document?: number | null,
@@ -347,6 +349,8 @@ export type AccountMonthRow_Serialize = {
 	month: string,
 	/**  "agrees", "differs", "missing", "without" or "none". */
 	state: string,
+	/**  Its statement is missing or differs from the bank: "Was den Konten fehlt" names it. */
+	lacks: boolean,
 	closing: number | null,
 	statement: number | null,
 	document: number | null,
@@ -394,6 +398,8 @@ export type AccountRow_Deserialize = {
 	bankDay?: string | null,
 	/**  What does not match, in German. */
 	findings: string[],
+	/**  How it stands against its bank: "stimmt", "prüfen" or "ohne Bank". */
+	mark: Mark,
 	/**  A statement is missing between two others, so "Start" names the account without reading the sentences. */
 	missingStatement: boolean,
 	/**  An account without statements, which takes bookings by hand. */
@@ -421,6 +427,8 @@ export type AccountRow_Serialize = {
 	bankDay: string | null,
 	/**  What does not match, in German. */
 	findings: string[],
+	/**  How it stands against its bank: "stimmt", "prüfen" or "ohne Bank". */
+	mark: Mark,
 	/**  A statement is missing between two others, so "Start" names the account without reading the sentences. */
 	missingStatement: boolean,
 	/**  An account without statements, which takes bookings by hand. */

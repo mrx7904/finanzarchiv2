@@ -73,13 +73,6 @@ export function categoryOptions(categories: CategoryRow[]): { value: string; lab
   return categories.map((row) => ({ value: String(row.id), label: row.name }));
 }
 
-/** "stimmt", "prüfen" when something does not match, "ohne Bank" without a balance of the bank. */
-export function accountState(account: { findings: string[]; bankBalance?: string | null }): { tone: "ok" | "warn" | "neutral"; label: string } {
-  if (account.findings.length > 0) return { tone: "warn", label: "prüfen" };
-  if (!account.bankBalance) return { tone: "neutral", label: "ohne Bank" };
-  return { tone: "ok", label: "stimmt" };
-}
-
 export const MONTH_NAMES = ["Januar", "Februar", "März", "April", "Mai", "Juni", "Juli", "August", "September", "Oktober", "November", "Dezember"];
 
 /**

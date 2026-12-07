@@ -1,4 +1,4 @@
-import { type Args, bookings, centsOf, DAY_MS, documents, euroText } from "../mockArchive";
+import { type Args, bookings, centsOf, DAY_MS, documents, euroText, withAccountMark } from "../mockArchive";
 
 type BookingFilter = { text?: string | null; bookings?: number[] | null };
 
@@ -18,7 +18,7 @@ export const moneyAnswers: Record<string, (args: Args) => unknown> = {
     // Cooperative shares with one yearly statement and no rhythm, so no month is missing and Start has no step.
     { id: 5, name: "Geschäftsanteile", iban: "DE00500105170000000042", balance: "160,00 €", bankBalance: "160,00 €", bankDay: "2025-12-31", findings: [], missingStatement: false, byHand: false, openingFree: false, kind: "shares", expects: "none", depot: null },
     { id: 6, name: "Fondsdepot", iban: null, balance: "1.914,30 €", bankBalance: null, bankDay: null, findings: [], missingStatement: false, byHand: true, openingFree: true, kind: "depot", expects: "none", depot: { paidIn: "1.800,00 €", value: "1.914,30 €", valueDay: "2026-10-31", valueCents: 191430 } },
-  ],
+  ].map(withAccountMark),
   list_bookings: (args) => {
     const filter = (args?.filter ?? {}) as { offset?: number; limit?: number; around?: number | null; text?: string | null; bookings?: number[] | null };
     const found = bookingsFound(filter);
@@ -110,7 +110,7 @@ export const moneyAnswers: Record<string, (args: Args) => unknown> = {
       rhythm,
       months: months.map((month, at) => {
         const s = state(month, at);
-        return { month, state: s, closing: s === "agrees" || s === "differs" ? base + at * 1500 + (at % 3) * 900 : null, statement: s === "agrees" || s === "differs" ? 100 + at : null, document: s === "agrees" || s === "differs" ? 3 : null };
+        return { month, state: s, lacks: s === "missing" || s === "differs", closing: s === "agrees" || s === "differs" ? base + at * 1500 + (at % 3) * 900 : null, statement: s === "agrees" || s === "differs" ? 100 + at : null, document: s === "agrees" || s === "differs" ? 3 : null };
       }),
     });
     return [
