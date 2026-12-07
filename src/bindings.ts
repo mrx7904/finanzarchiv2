@@ -193,13 +193,13 @@ export const commands = {
 	/**  "Papierkorb leeren …": the files in it are deleted for good. Returns how many. */
 	emptyTrash: (options?: InvokeOptions) => typedError<number, CommandError>(__TAURI_INVOKE("empty_trash", undefined, options)),
 	/**  "Exportieren …" of Steuern: the owner picks a folder, it receives the table and the documents of the year. */
-	exportTaxYear: (year: number, options?: InvokeOptions) => typedError<ExportOutcome_Serialize, CommandError>(__TAURI_INVOKE("export_tax_year", { year }, options)),
+	exportTaxYear: (year: number, options?: InvokeOptions) => typedError<ExportOutcome, CommandError>(__TAURI_INVOKE("export_tax_year", { year }, options)),
 	/**  The owner's yes to a folder that was not empty. */
-	exportTaxYearAnyway: (year: number, options?: InvokeOptions) => typedError<ExportOutcome_Serialize, CommandError>(__TAURI_INVOKE("export_tax_year_anyway", { year }, options)),
+	exportTaxYearAnyway: (year: number, options?: InvokeOptions) => typedError<ExportOutcome, CommandError>(__TAURI_INVOKE("export_tax_year_anyway", { year }, options)),
 	/**  "Als Tabelle exportieren …" of Dokumente: the documents the list shows, in its order. */
-	exportDocuments: (documents: number[], options?: InvokeOptions) => typedError<ExportOutcome_Serialize, CommandError>(__TAURI_INVOKE("export_documents", { documents }, options)),
+	exportDocuments: (documents: number[], options?: InvokeOptions) => typedError<ExportOutcome, CommandError>(__TAURI_INVOKE("export_documents", { documents }, options)),
 	/**  "Als Tabelle exportieren …" of Umsätze: every booking the filter leaves, not only the rows loaded. */
-	exportBookings: (filter: BookingFilter_Deserialize, options?: InvokeOptions) => typedError<ExportOutcome_Serialize, CommandError>(__TAURI_INVOKE("export_bookings", { filter }, options)),
+	exportBookings: (filter: BookingFilter_Deserialize, options?: InvokeOptions) => typedError<ExportOutcome, CommandError>(__TAURI_INVOKE("export_bookings", { filter }, options)),
 	revealExport: (options?: InvokeOptions) => typedError<null, CommandError>(__TAURI_INVOKE("reveal_export", undefined, options)),
 	documentDetail: (document: number, options?: InvokeOptions) => typedError<DocumentDetail_Serialize, CommandError>(__TAURI_INVOKE("document_detail", { document }, options)),
 	/**  The documents that came in per month by kind, for the strip of Dokumente. */
@@ -1491,21 +1491,11 @@ export type ExpectedPaymentRow = {
 	about: boolean,
 };
 
-export type ExportOutcome = ExportOutcome_Serialize | ExportOutcome_Deserialize;
-
-export type ExportOutcome_Deserialize = {
-	/**  "written", "notEmpty" (the folder holds files, the owner is asked) or "cancelled". */
-	status: string,
-	/**  What was written, in one line. None unless `status` is "written". */
-	line?: string | null,
-};
-
-export type ExportOutcome_Serialize = {
-	/**  "written", "notEmpty" (the folder holds files, the owner is asked) or "cancelled". */
-	status: string,
-	/**  What was written, in one line. None unless `status` is "written". */
-	line: string | null,
-};
+export type ExportOutcome = 
+/**  What was written, in one line. */
+{ status: "written"; line: string } | 
+/**  The folder holds files, the owner is asked. */
+{ status: "notEmpty" } | { status: "cancelled" };
 
 export type FieldChoice = {
 	field: string,

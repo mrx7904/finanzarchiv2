@@ -22,12 +22,15 @@ pub struct Exports {
 }
 
 #[derive(Debug, Clone, Serialize, Type, PartialEq, Eq)]
-#[serde(rename_all = "camelCase")]
-pub struct ExportOutcome {
-    /// "written", "notEmpty" (the folder holds files, the owner is asked) or "cancelled".
-    pub status: String,
-    /// What was written, in one line. None unless `status` is "written".
-    pub line: Option<String>,
+#[serde(tag = "status", rename_all = "camelCase")]
+pub enum ExportOutcome {
+    /// What was written, in one line.
+    Written {
+        line: String,
+    },
+    /// The folder holds files, the owner is asked.
+    NotEmpty,
+    Cancelled,
 }
 
 /// "Exportieren …" of Steuern: the owner picks a folder, it receives the table and the documents of the year.
@@ -45,7 +48,7 @@ pub async fn export_tax_year(
         .set_title(format!("Steuern {year} exportieren"))
         .blocking_pick_folder();
     let Some(folder) = super::dialog::picked_path(picked)? else {
-        return Ok(outcome("cancelled", None));
+        return Ok(ExportOutcome::Cancelled);
     };
     tax_year_into(&archive, &exports, year, folder, false)
 }
@@ -72,7 +75,7 @@ pub async fn export_documents(
     documents: Vec<u32>,
 ) -> Result<ExportOutcome, CommandError> {
     let Some(path) = save_as(&app, "Dokumente als Tabelle exportieren", "Dokumente.csv")? else {
-        return Ok(outcome("cancelled", None));
+        return Ok(ExportOutcome::Cancelled);
     };
     let ids: Vec<i64> = documents.into_iter().map(i64::from).collect();
     let written = with_ready(&archive, |conn, _| {
@@ -91,7 +94,7 @@ pub async fn export_bookings(
     filter: BookingFilter,
 ) -> Result<ExportOutcome, CommandError> {
     let Some(path) = save_as(&app, "Umsätze als Tabelle exportieren", "Umsätze.csv")? else {
-        return Ok(outcome("cancelled", None));
+        return Ok(ExportOutcome::Cancelled);
     };
     let written = with_ready(&archive, |conn, _| {
         let ids: Vec<i64> = super::money::page::every_row(conn, &filter)?
@@ -144,7 +147,7 @@ fn tax_year_into(
             if let Ok(mut waiting) = exports.waiting.lock() {
                 *waiting = Some(folder);
             }
-            Ok(outcome("notEmpty", None))
+            Ok(ExportOutcome::NotEmpty)
         }
         Err(error) => Err(failed(error)),
     }
@@ -177,7 +180,9 @@ fn written_outcome(exports: &Exports, written: &Written) -> ExportOutcome {
     if let Ok(mut last) = exports.last.lock() {
         *last = written.table.parent().map(PathBuf::from);
     }
-    outcome("written", Some(written_line(written)))
+    ExportOutcome::Written {
+        line: written_line(written),
+    }
 }
 
 fn written_line(written: &Written) -> String {
@@ -191,13 +196,6 @@ fn written_line(written: &Written) -> String {
         0 => format!("{name} mit {} Zeilen geschrieben", written.rows),
         1 => format!("{name} und 1 Dokument geschrieben"),
         files => format!("{name} und {files} Dokumente geschrieben"),
-    }
-}
-
-fn outcome(status: &str, line: Option<String>) -> ExportOutcome {
-    ExportOutcome {
-        status: status.to_owned(),
-        line,
     }
 }
 
@@ -224,5 +222,24 @@ mod tests {
         let error = waiting_folder(&Exports::default()).unwrap_err();
         assert_eq!(error.kind, crate::commands::ErrorKind::NotFound);
         assert!(error.message.contains("Ordner"), "{}", error.message);
+    }
+
+    #[test]
+    fn an_outcome_crosses_the_border_with_the_status_the_window_knew() {
+        let written = ExportOutcome::Written {
+            line: "Dokumente.csv mit 2 Zeilen geschrieben".into(),
+        };
+        assert_eq!(
+            serde_json::to_value(written).unwrap(),
+            serde_json::json!({ "status": "written", "line": "Dokumente.csv mit 2 Zeilen geschrieben" })
+        );
+        assert_eq!(
+            serde_json::to_value(ExportOutcome::NotEmpty).unwrap(),
+            serde_json::json!({ "status": "notEmpty" })
+        );
+        assert_eq!(
+            serde_json::to_value(ExportOutcome::Cancelled).unwrap(),
+            serde_json::json!({ "status": "cancelled" })
+        );
     }
 }
