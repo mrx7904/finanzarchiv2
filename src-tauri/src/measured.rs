@@ -19,7 +19,7 @@ pub struct Timing {
     pub numbers: BTreeMap<String, u64>,
 }
 
-/// Reads a timing line. `None` for every other line of the log.
+/// `None` for every line of the log that is no timing line.
 pub fn parse(line: &str) -> Option<Timing> {
     let mut words = line.trim_end().split(' ');
     let ended = words.next()?.parse().ok()?;

@@ -145,7 +145,6 @@ async function checkAll(session) {
   return findings;
 }
 
-/** Every view at every size in both themes, held to the rules and, at a reference size, to its tables. */
 async function checkViews(session) {
   const findings = [];
   for (const view of VIEWS) {
@@ -180,7 +179,6 @@ async function checkFits(session) {
   return findings;
 }
 
-/** A filter of Dokumente and of "Umsätze" opened, in light and dark. */
 async function checkFilters(session) {
   const findings = [];
   for (const view of ["view=documents", "view=accounts&bookings=all"]) {
@@ -196,7 +194,6 @@ async function checkFilters(session) {
   return findings;
 }
 
-/** The picture "Zusammenhang" of an invoice paid through PayPal, opened from the detail of the document. */
 async function checkZusammenhang(session) {
   const findings = [];
   for (const theme of THEMES) {
@@ -214,7 +211,6 @@ async function checkZusammenhang(session) {
   return findings;
 }
 
-/** Every list empty, failing and loading. */
 async function checkStates(session) {
   const findings = [];
   for (const view of LISTS) {

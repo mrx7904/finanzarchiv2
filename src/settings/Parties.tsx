@@ -159,7 +159,7 @@ function partyDialogs({ selected, others, renaming, merging, act, setRenaming, s
 }
 
 type ViewProps = {
-  /** Every party, `null` while the list loads. */
+  /** `null` while the list loads. */
   parties: PartyRow[] | null;
   /** The parties the search leaves. */
   shown: PartyRow[];

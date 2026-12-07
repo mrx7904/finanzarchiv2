@@ -494,7 +494,6 @@ function MovesBlock({ pairs, year, onBookings }: { pairs: PairRow[]; year: numbe
   );
 }
 
-/** Each month one of four fields, with the closing balances the statements printed as a fine line of steps. */
 function MonthFields({ row, onMonth }: { row: AccountMonthsRow | undefined; onMonth: (document: number) => void }) {
   const months = row?.months ?? [];
   const closings = months.flatMap((month) => (month.closing == null ? [] : [month.closing]));
