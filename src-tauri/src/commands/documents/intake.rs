@@ -66,6 +66,8 @@ pub struct IntakeOverview {
     pub pdf_missing: Option<String>,
     /// The open jobs that wait for the model, apart from those being read.
     pub waiting_for_model: u32,
+    /// The open jobs being read: those that wait for the model are not.
+    pub reading: u32,
 }
 
 #[tauri::command]
@@ -131,6 +133,7 @@ pub fn intake_overview(intake: State<'_, Arc<Intake>>) -> Result<IntakeOverview,
                 .is_err()
                 .then(|| crate::pdf::MISSING_LINE.to_owned()),
             waiting_for_model: jobs::count_waiting_for_model(conn).map_err(database)?,
+            reading: jobs::count_busy(conn).map_err(database)?,
         })
     })
 }

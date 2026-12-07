@@ -50,8 +50,7 @@ function useOverview() {
 }
 
 function FootButton({ id, rail, line, overview }: { id: string; rail: boolean; line: string; overview: IntakeOverview }) {
-  // A job that waits for the model is not being read: no turning sign for it.
-  const reading = overview.open - overview.waitingForModel > 0 && !overview.paused;
+  const reading = overview.reading > 0 && !overview.paused;
   return (
     <button
       type="button"

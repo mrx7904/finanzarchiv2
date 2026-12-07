@@ -1507,6 +1507,8 @@ export type IntakeOverview_Deserialize = {
 	pdfMissing?: string | null,
 	/**  The open jobs that wait for the model, apart from those being read. */
 	waitingForModel: number,
+	/**  The open jobs being read: those that wait for the model are not. */
+	reading: number,
 };
 
 export type IntakeOverview_Serialize = {
@@ -1521,6 +1523,8 @@ export type IntakeOverview_Serialize = {
 	pdfMissing: string | null,
 	/**  The open jobs that wait for the model, apart from those being read. */
 	waitingForModel: number,
+	/**  The open jobs being read: those that wait for the model are not. */
+	reading: number,
 };
 
 export type InvoiceCandidate = InvoiceCandidate_Serialize | InvoiceCandidate_Deserialize;
