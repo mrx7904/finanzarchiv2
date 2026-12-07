@@ -1,5 +1,5 @@
 /**
- * The kind of every character of a file: code, comment or string (scripts/count-code.mjs, #173).
+ * The kind of every character of a file for scripts/count-code.mjs: code, comment or string.
  * A comment is told from a string by walking the text, so "//" inside a string is no comment.
  */
 export const CODE = 0;
@@ -20,46 +20,58 @@ export function endOfLine(text, from) {
 }
 
 /** The place after the `end` that closes what began before `from`, or the end of the text. */
-function after(text, end, from) {
+function afterNext(text, end, from) {
   const found = text.indexOf(end, from);
   return found === -1 ? text.length : found + end.length;
 }
 
-/** The place after a quoted string with backslash escapes that begins at `from`. `oneLine` ends it at the line's end. */
-function afterQuoted(text, from, quote, oneLine) {
+/** The place after a quoted string with backslash escapes that begins at `from`, over as many lines as it has. */
+function afterQuoted(text, from, quote) {
+  return afterQuotedUntil(text, from, quote, false);
+}
+
+/** As `afterQuoted`, but a string that is not closed ends at the end of its line. */
+function afterQuotedOnLine(text, from, quote) {
+  return afterQuotedUntil(text, from, quote, true);
+}
+
+function afterQuotedUntil(text, from, quote, atLineEnd) {
   for (let i = from + 1; i < text.length; i += 1) {
     if (text[i] === "\\") i += 1;
     else if (text[i] === quote) return i + 1;
-    else if (oneLine && text[i] === "\n") return i;
+    else if (atLineEnd && text[i] === "\n") return i;
   }
   return text.length;
 }
 
 function afterNestedComment(text, from) {
-  let open = 0;
+  let depth = 0;
   for (let i = from; i < text.length; i += 1) {
     if (text.startsWith("/*", i)) {
-      open += 1;
+      depth += 1;
       i += 1;
     } else if (text.startsWith("*/", i)) {
-      open -= 1;
+      depth -= 1;
       i += 1;
-      if (open === 0) return i + 1;
+      if (depth === 0) return i + 1;
     }
   }
   return text.length;
 }
 
+/** How far the head of a raw string is searched for its quote, in characters: `br` and its hashes. */
+const RAW_HEAD_REACH = 40;
+
 /** The place after a raw string of Rust (r"..", r#".."#, br"..") that begins at `from`, or 0 when none begins there. */
 function afterRawString(text, from) {
-  const head = /^b?r(#*)"/.exec(text.slice(from, from + 40));
+  const head = /^b?r(#*)"/.exec(text.slice(from, from + RAW_HEAD_REACH));
   if (!head || (from > 0 && WORD.test(text[from - 1]))) return 0;
-  return after(text, `"${head[1]}`, from + head[0].length);
+  return afterNext(text, `"${head[1]}`, from + head[0].length);
 }
 
 /** The place after a character of Rust ('a', '\n', '\u{1F600}') that begins at `from`, or 0 for a lifetime. */
 function afterCharacter(text, from) {
-  if (text[from + 1] === "\\") return after(text, "'", from + 3);
+  if (text[from + 1] === "\\") return afterNext(text, "'", from + 3);
   const width = text.codePointAt(from + 1) > 0xffff ? 2 : 1;
   return text[from + 1 + width] === "'" ? from + width + 2 : 0;
 }
@@ -72,7 +84,7 @@ function kindsOfRust(text) {
     if (text.startsWith("//", i)) i = mark(kinds, i, endOfLine(text, i), COMMENT);
     else if (text.startsWith("/*", i)) i = mark(kinds, i, afterNestedComment(text, i), COMMENT);
     else if (raw) i = mark(kinds, i, raw, STRING);
-    else if (text[i] === '"') i = mark(kinds, i, afterQuoted(text, i, '"', false), STRING);
+    else if (text[i] === '"') i = mark(kinds, i, afterQuoted(text, i, '"'), STRING);
     else if (character) i = mark(kinds, i, character, STRING);
     else i += 1;
   }
@@ -114,28 +126,27 @@ function afterTemplateText(text, from) {
 
 function kindsOfScript(text) {
   const kinds = new Uint8Array(text.length);
-  // One count of open braces per value of a template literal that is being read.
-  const values = [];
+  const openBracesPerValue = [];
   const template = (from, start) => {
     const { end, value } = afterTemplateText(text, start);
     mark(kinds, from, value ? end - 2 : end, STRING);
-    if (value) values.push(0);
+    if (value) openBracesPerValue.push(0);
     return end;
   };
   for (let i = 0; i < text.length; ) {
     const char = text[i];
     // "http://" in the text of an element is an address, no comment.
     if (text.startsWith("//", i) && text[i - 1] !== ":") i = mark(kinds, i, endOfLine(text, i), COMMENT);
-    else if (text.startsWith("/*", i)) i = mark(kinds, i, after(text, "*/", i + 2), COMMENT);
-    else if (char === '"' || char === "'") i = mark(kinds, i, afterQuoted(text, i, char, true), STRING);
+    else if (text.startsWith("/*", i)) i = mark(kinds, i, afterNext(text, "*/", i + 2), COMMENT);
+    else if (char === '"' || char === "'") i = mark(kinds, i, afterQuotedOnLine(text, i, char), STRING);
     else if (char === "`") i = template(i, i + 1);
     else if (char === "/" && beginsPattern(text, kinds, i)) i = mark(kinds, i, afterPattern(text, i), STRING);
-    else if (char === "}" && values.at(-1) === 0) {
-      values.pop();
+    else if (char === "}" && openBracesPerValue.at(-1) === 0) {
+      openBracesPerValue.pop();
       i = template(i + 1, i + 1);
     } else {
-      if (values.length > 0 && char === "{") values[values.length - 1] += 1;
-      if (values.length > 0 && char === "}") values[values.length - 1] -= 1;
+      if (openBracesPerValue.length > 0 && char === "{") openBracesPerValue[openBracesPerValue.length - 1] += 1;
+      if (openBracesPerValue.length > 0 && char === "}") openBracesPerValue[openBracesPerValue.length - 1] -= 1;
       i += 1;
     }
   }
@@ -147,8 +158,8 @@ function kindsOfPlain(text, { line, open, close, quotes }) {
   const kinds = new Uint8Array(text.length);
   for (let i = 0; i < text.length; ) {
     if (line && text.startsWith(line, i)) i = mark(kinds, i, endOfLine(text, i), COMMENT);
-    else if (open && text.startsWith(open, i)) i = mark(kinds, i, after(text, close, i + open.length), COMMENT);
-    else if (quotes.includes(text[i])) i = mark(kinds, i, afterQuoted(text, i, text[i], true), STRING);
+    else if (open && text.startsWith(open, i)) i = mark(kinds, i, afterNext(text, close, i + open.length), COMMENT);
+    else if (quotes.includes(text[i])) i = mark(kinds, i, afterQuotedOnLine(text, i, text[i]), STRING);
     else i += 1;
   }
   return kinds;

@@ -1,11 +1,11 @@
 #!/usr/bin/env node
 /**
- * Counts what knowledge/decision-clean-code.md measures (#173, FA-99, FA-100).
+ * Counts what knowledge/decision-clean-code.md measures.
  *
  *   node scripts/count-code.mjs <path>...             the lines, the comment lines and what is over a threshold
  *   node scripts/count-code.mjs <path> --sample 20    also 20 comments drawn by chance, the same ones for one --seed
  *   node scripts/count-code.mjs <path> --distribution also how the lengths, arguments and depths are spread
- *   node scripts/count-code.mjs --sections            the table of the sections of #174 to #184
+ *   node scripts/count-code.mjs --sections            the table of the sections, one row per issue of `SECTIONS`
  *
  * It reads the text and builds nothing. A comment is told from a string by walking the file, so "//" inside a
  * string is no comment. A function is found by its head and its braces, which is exact for code the formatters
@@ -14,11 +14,9 @@
  */
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import path from "node:path";
-import { fileURLToPath } from "node:url";
 import { CLOSING, closingOf, depthOf, functionsOf, OPENING } from "./code-functions.mjs";
 import { CODE, COMMENT, endOfLine, kindsOf } from "./code-kinds.mjs";
-
-const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
+import { isCommand, ROOT } from "./root.mjs";
 
 /** The numbers of knowledge/decision-clean-code.md, "Thresholds". The test holds the two together. */
 export const THRESHOLDS = {
@@ -94,10 +92,13 @@ function commentsOf(text, lines) {
   return comments;
 }
 
-/** The parts of a Rust file that are tests: the bodies of the modules under `#[cfg(test)]`. */
+/** The head of a module under `#[cfg(test)]` up to its name, without what follows the name. */
+const TEST_MODULE = String.raw`#\[cfg\(test\)\]\s*(?:pub(?:\([^)]*\))?\s+)?mod\s+`;
+
+/** The bodies of the modules under `#[cfg(test)]` of a Rust file. */
 function testRanges(code) {
   const ranges = [];
-  for (const match of code.matchAll(/#\[cfg\(test\)\]\s*(?:pub(?:\([^)]*\))?\s+)?mod\s+\w+\s*\{/g)) {
+  for (const match of code.matchAll(new RegExp(String.raw`${TEST_MODULE}\w+\s*\{`, "g"))) {
     const open = match.index + match[0].length - 1;
     ranges.push([open, closingOf(code, open)]);
   }
@@ -119,7 +120,7 @@ function isTestModule(file) {
   declaredAsTests.set(file, answer);
   if (parent && base !== "lib" && base !== "main") {
     const text = readFileSync(parent, "utf8");
-    const declared = new RegExp(`#\\[cfg\\(test\\)\\]\\s*(?:pub(?:\\([^)]*\\))?\\s+)?mod\\s+${name}\\s*;`).test(text);
+    const declared = new RegExp(String.raw`${TEST_MODULE}${name}\s*;`).test(text);
     answer = declared || isTestModule(parent);
   }
   declaredAsTests.set(file, answer);
@@ -149,15 +150,15 @@ function lineAt(lines, place) {
 }
 
 function balanced(code) {
-  const open = [];
+  const openers = [];
   for (const char of code) {
-    if (OPENING[char]) open.push(char);
-    else if (CLOSING[char] && open.pop() !== CLOSING[char]) return false;
+    if (OPENING[char]) openers.push(char);
+    else if (CLOSING[char] && openers.pop() !== CLOSING[char]) return false;
   }
-  return open.length === 0;
+  return openers.length === 0;
 }
 
-/** Everything counted of one file. `name` is how the file is printed. */
+/** `name` is how the file is printed. */
 export function countFile(file, name = file) {
   const language = LANGUAGES[path.extname(file).slice(1)];
   const text = readFileSync(file, "utf8");
@@ -190,15 +191,26 @@ export function countFile(file, name = file) {
   };
 }
 
-function walk(folder, deep) {
+function walk(folder) {
   const found = [];
-  for (const entry of readdirSync(folder, { withFileTypes: true }).sort((a, b) => (a.name < b.name ? -1 : 1))) {
+  for (const entry of entriesOf(folder)) {
     const full = path.join(folder, entry.name);
     if (entry.isDirectory()) {
-      if (deep && !NEVER_WALKED.includes(entry.name)) found.push(...walk(full, deep));
+      if (!NEVER_WALKED.includes(entry.name)) found.push(...walk(full));
     } else if (LANGUAGES[path.extname(entry.name).slice(1)]) found.push(full);
   }
   return found;
+}
+
+/** The files of a folder that are counted, without its folders. */
+function filesIn(folder) {
+  return entriesOf(folder)
+    .filter((entry) => !entry.isDirectory() && LANGUAGES[path.extname(entry.name).slice(1)])
+    .map((entry) => path.join(folder, entry.name));
+}
+
+function entriesOf(folder) {
+  return readdirSync(folder, { withFileTypes: true }).sort((a, b) => (a.name < b.name ? -1 : 1));
 }
 
 /** The files under the given paths that are counted, each once and in the same order every time. */
@@ -207,7 +219,8 @@ export function filesOf(paths, root = process.cwd()) {
   for (const given of paths) {
     const full = path.resolve(root, typeof given === "string" ? given : given.shallow);
     if (!existsSync(full)) continue;
-    const files = statSync(full).isDirectory() ? walk(full, typeof given === "string") : [full];
+    const deep = typeof given === "string";
+    const files = !statSync(full).isDirectory() ? [full] : deep ? walk(full) : filesIn(full);
     for (const file of files) {
       const name = path.relative(root, file).split(path.sep).join("/");
       if (!NEVER_READ.some((never) => name === never || name.startsWith(never))) found.add(name);
@@ -278,37 +291,41 @@ export function sample(counted, size, seed = 1) {
   return all.slice(0, size).sort((a, b) => (a.file === b.file ? a.line - b.line : a.file < b.file ? -1 : 1));
 }
 
-const number = (value) => String(value).replace(/\B(?=(\d{3})+$)/g, " ");
+/** A number with a space between its thousands, as the decisions write it. */
+const spaced = (value) => String(value).replace(/\B(?=(\d{3})+$)/g, " ");
 
 function report(counted) {
   const sums = summarize(counted);
-  const { code, tests } = THRESHOLDS;
+  const { code: codeLimits, tests: testLimits } = THRESHOLDS;
   const out = [
-    `files           ${number(sums.files)}`,
-    `lines           ${number(sums.lines)}  (in tests ${number(sums.testLines)})`,
-    `comment lines   ${number(sums.commentLines)}  (doc comments ${number(sums.docLines)})`,
-    `comments        ${number(sums.comments)}`,
-    `functions       ${number(sums.functions)}  (in tests ${number(sums.testFunctions)})`,
+    `files           ${spaced(sums.files)}`,
+    `lines           ${spaced(sums.lines)}  (in tests ${spaced(sums.testLines)})`,
+    `comment lines   ${spaced(sums.commentLines)}  (doc comments ${spaced(sums.docLines)})`,
+    `comments        ${spaced(sums.comments)}`,
+    `functions       ${spaced(sums.functions)}  (in tests ${spaced(sums.testFunctions)})`,
     "",
-    `over a threshold: code ${code.lines} lines, ${code.arguments} arguments, depth ${code.depth}, a file ${code.file} lines,`,
-    `                  tests ${tests.lines} lines, ${tests.arguments} arguments, depth ${tests.depth}, a file ${tests.file} lines`,
-    `functions       ${number(sums.overAny)}  (lines ${sums.over.lines}, arguments ${sums.over.arguments}, depth ${sums.over.depth})`,
-    `files           ${number(sums.longFiles)}`,
+    `over a threshold: code ${codeLimits.lines} lines, ${codeLimits.arguments} arguments, depth ${codeLimits.depth}, a file ${codeLimits.file} lines,`,
+    `                  tests ${testLimits.lines} lines, ${testLimits.arguments} arguments, depth ${testLimits.depth}, a file ${testLimits.file} lines`,
+    `functions       ${spaced(sums.overAny)}  (lines ${sums.over.lines}, arguments ${sums.over.arguments}, depth ${sums.over.depth})`,
+    `files           ${spaced(sums.longFiles)}`,
   ];
   for (const one of over(counted)) {
     const what = one.measures.map((measure) => `${measure} ${one[measure]}`).join(", ");
     out.push(`  ${one.file}:${one.line}  ${one.name}${one.test ? " (test)" : ""}: ${what}`);
   }
-  for (const file of longFiles(counted)) out.push(`  ${file.file}: ${number(file.lines)} lines`);
+  for (const file of longFiles(counted)) out.push(`  ${file.file}: ${spaced(file.lines)} lines`);
   for (const file of counted.filter((one) => !one.balanced)) out.push(`  ${file.file}: its braces do not close, its functions are not counted right`);
   return out;
 }
+
+/** How much of a comment drawn by chance is printed. */
+const SAMPLE_CHARACTERS = 160;
 
 function sampleLines(counted, size, seed) {
   const out = ["", `${size} comments by chance (seed ${seed}):`];
   for (const one of sample(counted, size, seed)) {
     const more = one.lines > 1 ? ` (+${one.lines - 1} lines)` : "";
-    out.push(`  ${one.file}:${one.line}  ${one.text.slice(0, 160)}${more}`);
+    out.push(`  ${one.file}:${one.line}  ${one.text.slice(0, SAMPLE_CHARACTERS)}${more}`);
   }
   return out;
 }
@@ -341,7 +358,7 @@ function sectionTable(root) {
   for (const [issue, paths] of Object.entries(SECTIONS)) {
     const sums = summarize(filesOf(paths, root).map((name) => countFile(path.join(root, name), name)));
     const cells = [sums.files, sums.lines, sums.testLines, sums.commentLines, sums.docLines, sums.functions];
-    out.push(`| #${issue} | ${[...cells, sums.over.lines, sums.over.arguments, sums.over.depth, sums.longFiles].map(number).join(" | ")} |`);
+    out.push(`| #${issue} | ${[...cells, sums.over.lines, sums.over.arguments, sums.over.depth, sums.longFiles].map(spaced).join(" | ")} |`);
   }
   return out;
 }
@@ -365,6 +382,6 @@ function main(args) {
   ];
 }
 
-if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+if (isCommand(import.meta)) {
   process.stdout.write(`${main(process.argv.slice(2)).join("\n")}\n`);
 }

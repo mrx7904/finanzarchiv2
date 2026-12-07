@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 /**
  * Builds the installer of this system and uploads it to the GitHub release of its version
- * (knowledge/decision-local-builds.md, #08). No GitHub Actions: each system builds its own.
+ * (knowledge/decision-local-builds.md). No GitHub Actions: each system builds its own.
  *
  *   node scripts/release.mjs            check, build, print the installer and its size
  *   node scripts/release.mjs --upload   the same, then upload to the draft release vX.Y.Z
@@ -14,9 +14,8 @@ import { spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { fileURLToPath } from "node:url";
+import { ROOT } from "./root.mjs";
 
-const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const upload = process.argv.includes("--upload");
 
 function run(command, args, options = {}) {
@@ -66,7 +65,7 @@ if (installers.length !== 1) {
 }
 const installer = path.join(dir, installers[0]);
 
-// The built app binds PDFium and reads PDFs as it is signed (#82): started with `--probe-pdf`, it reads every PDF of
+// The built app binds PDFium and reads PDFs as it is signed (knowledge/decision-pdf.md): started with `--probe-pdf`, it reads every PDF of
 // the generated corpus before any window, archive or hand-over to a running app, and fails on a PDF without a page.
 // On the Mac it is the app copied out of the dmg, as the owner installs it.
 const pdfsIn = (folder) => readdirSync(folder, { withFileTypes: true }).flatMap((entry) => (entry.isDirectory() ? pdfsIn(path.join(folder, entry.name)) : entry.name.endsWith(".pdf") ? [path.join(folder, entry.name)] : []));

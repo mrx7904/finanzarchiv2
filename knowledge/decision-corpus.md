@@ -1,6 +1,6 @@
 # Decision: a generated corpus in the repository, the owner's documents beside it, one measure command
 
-**Decided:** 2026-11-25 (#09) · applies to `src-tauri/examples/corpus.rs`, `src-tauri/examples/measure.rs`, `fixtures/synthetic/`, `measurements/`
+**Decided:** 2026-11-25 (#09) · applies to `src-tauri/examples/corpus/`, `src-tauri/examples/measure/`, `fixtures/synthetic/`, `measurements/`
 
 ## Decision
 
@@ -10,6 +10,7 @@
 - `cargo run --example corpus -- --payslip-faults --out fixtures/payslip-faults` writes 9 invented payslips in the five layouts whose faults #85 supposes, apart from the corpus so its measurements stay; measured into `measurements/payslip-faults/` (#85).
 - The owner's private corpus is a folder of real documents with a JSON beside each in the same format. It never enters the repository (`decision-public-repository.md`).
 - The one reader so far is `text-layer`: a field is right when its printed value stands in the text PDFium reads. It is the floor of stage 2. A value that is not in the text layer must come from reading the page as an image.
+- `--reader commands --archive <copy>` times the commands the views call at start. Two of them answer within 100 ms on the owner's archive: the line of time of Start over 112 days (45 back, 66 ahead and today) and the steps of "Auswertungen" for a year. Until #184 this stood only in comments of the measure command.
 
 ## Why
 

@@ -1,26 +1,15 @@
 #!/usr/bin/env node
 /**
- * The one check of the repository (knowledge/conventions.md, FA-02).
+ * The one check of the repository (knowledge/conventions.md, "Check").
  *
  *   node scripts/check.mjs              exit 0 when every step passes, 1 otherwise
- *   node scripts/check.mjs --self-test  proves that each step can fail
- *
- * Steps: relative Markdown links, traceability between spec/requirements.md and issues/,
- * no personal data in a tracked file (FA-03), then cargo fmt, clippy and test in src-tauri/
- * and typecheck, lint and test of the UI (#01), that every call of a command reads its failure (#59) and that the
- * README names the version and every view (#81). The
- * self-test plants one fault per step.
- * Nothing here needs GitHub Actions.
+ *   node scripts/check.mjs --self-test  proves that each step can fail: one fault planted per step
  */
 import { execFileSync, spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { fileURLToPath } from "node:url";
-
-const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
-
-// ---------- files ----------
+import { ROOT } from "./root.mjs";
 
 function trackedFiles(root) {
   if (existsSync(path.join(root, ".git"))) {
@@ -51,8 +40,6 @@ function prose(text) {
   return text.replace(/```[\s\S]*?```/g, (block) => block.replace(/[^\n]/g, " ")).replace(/`[^`\n]*`/g, "``");
 }
 
-// ---------- step: links ----------
-
 function checkLinks(root, files) {
   const errors = [];
   for (const file of files.filter((f) => f.endsWith(".md"))) {
@@ -66,8 +53,6 @@ function checkLinks(root, files) {
   }
   return errors;
 }
-
-// ---------- step: traceability ----------
 
 function readRequirements(root) {
   const file = path.join(root, "spec", "requirements.md");
@@ -92,13 +77,13 @@ function readIssues(root) {
   const issues = new Map();
   if (!existsSync(dir)) return issues;
   for (const name of readdirSync(dir)) {
-    const number = name.match(/^(\d{3})-.+\.md$/);
-    if (!number) continue;
+    const digits = name.match(/^(\d{3})-.+\.md$/);
+    if (!digits) continue;
     const text = readFileSync(path.join(dir, name), "utf8");
     const line = text.match(/\*\*Requirements\*\*:\s*([^·\n]+)/);
     const ids = line ? (line[1].match(/FA-\d+/g) ?? []) : [];
     // "005" is #05, "096" is #96, "105" is #105: the leading zeros go, two figures stay.
-    issues.set(`#${String(Number(number[1])).padStart(2, "0")}`, { name, ids });
+    issues.set(`#${String(Number(digits[1])).padStart(2, "0")}`, { name, ids });
   }
   return issues;
 }
@@ -108,7 +93,7 @@ function checkTraceability(root) {
   if (!requirements) return [];
   const issues = readIssues(root);
   const indexFile = path.join(root, "issues", "README.md");
-  const index = existsSync(indexFile) ? readFileSync(indexFile, "utf8") : "";
+  const indexText = existsSync(indexFile) ? readFileSync(indexFile, "utf8") : "";
   const errors = [];
   for (const [id, named] of requirements) {
     if (named.length === 0) errors.push(`${id} names no issue`);
@@ -120,12 +105,13 @@ function checkTraceability(root) {
   for (const [issue, { name, ids }] of issues) {
     if (ids.length === 0) errors.push(`${issue} (${name}) lists no requirement`);
     for (const id of ids) if (!requirements.has(id)) errors.push(`${issue} lists ${id}, which is not in requirements.md`);
-    if (!index.includes(`(${name})`)) errors.push(`${issue} (${name}) is missing in issues/README.md`);
+    if (!indexText.includes(`(${name})`)) errors.push(`${issue} (${name}) is missing in issues/README.md`);
   }
   return errors;
 }
 
-// ---------- step: privacy (FA-03) ----------
+/** ISO 13616 reads "A" as 10, "B" as 11 and so on: the code of the letter less 55. */
+const LETTER_OFFSET = 55;
 
 /** Only a string with a valid check sum can be an account. The two public examples of the IBAN
  * standard (ISO 13616) are allowed, tests read them. */
@@ -134,7 +120,7 @@ function ibanIsValid(text) {
   const moved = compact.slice(4) + compact.slice(0, 4);
   let rest = 0;
   for (const char of moved) {
-    const digits = /[0-9]/.test(char) ? char : String(char.charCodeAt(0) - 55);
+    const digits = /[0-9]/.test(char) ? char : String(char.charCodeAt(0) - LETTER_OFFSET);
     for (const digit of digits) rest = (rest * 10 + Number(digit)) % 97;
   }
   return rest === 1;
@@ -142,17 +128,15 @@ function ibanIsValid(text) {
 const PUBLIC_EXAMPLE_IBANS = new Set([["DE89", "3704", "0044", "0532", "0130", "00"].join(""), ["GB82", "WEST", "1234", "5698", "7654", "32"].join("")]);
 /** A valid IBAN for the self-test, made at run time so no file of the repository holds one. */
 function probeIban() {
-  // An invented bank code and account, nobody's account.
   const bban = "12345678" + "0000004711";
-  for (let check = 2; check < 99; check++) {
-    const candidate = "DE" + String(check).padStart(2, "0") + bban;
+  for (let checkDigits = 2; checkDigits < 99; checkDigits++) {
+    const candidate = "DE" + String(checkDigits).padStart(2, "0") + bban;
     if (ibanIsValid(candidate)) return candidate;
   }
   return "";
 }
 
-// The public senders of PayPal and Amazon are allowed: the readers of #32 are tested on their own
-// domains (the owner's word of 2026-11-26). Every other address stays refused.
+// The public senders of PayPal and Amazon are allowed (knowledge/decision-public-repository.md, "Enforcement").
 const ALLOWED_MAIL = /@(users\.noreply\.github\.com|example\.(com|org|net))$|^noreply@anthropic\.com$|@([a-z0-9-]+\.)*(paypal|amazon)\.(de|com|co\.uk)$/i;
 const IMAGE_NAME = /@\d+x\.(png|jpe?g|webp|gif|svg)$/i;
 const PATTERNS = [
@@ -176,8 +160,6 @@ function checkPrivacy(root, files) {
   }
   return errors;
 }
-
-// ---------- step: Rust and TypeScript (#01) ----------
 
 const LIB_RS = "src-tauri/src/lib.rs";
 const TS_PROBE = "src/check-probe.ts";
@@ -208,12 +190,10 @@ const CODE_STEPS = [
     probe: { file: TS_PROBE, write: "export function probe(): void {\n  debugger;\n}\n" },
   },
   {
-    // Every call of a command in the window reads its failure (#59).
     name: "errors", needs: "scripts/check-errors.mjs", cwd: ".", command: "node", args: ["scripts/check-errors.mjs"],
     probe: { file: TS_PROBE, write: 'import { commands } from "./bindings";\n\nexport async function probe(): Promise<number> {\n  const result = await commands.listChats();\n  return result.status === "ok" ? result.data.length : 0;\n}\n' },
   },
   {
-    // The README names the version and every view of the sidebar (#81).
     name: "readme", needs: "scripts/check-readme.mjs", cwd: ".", command: "node", args: ["scripts/check-readme.mjs"],
     probe: { file: "src/App.tsx", append: '\nexport const probeView = { id: "probe", label: "Probeansicht", icon: "check" };\n' },
   },
@@ -223,18 +203,22 @@ const CODE_STEPS = [
   },
 ];
 
-function runStep(root, step, quiet = false) {
+/** `stdio` is "inherit" for the check, which shows what a step prints, and "ignore" for the self-test. */
+function runStep(root, step, stdio) {
   const result = spawnSync(step.command, step.args, {
     cwd: path.join(root, step.cwd),
-    stdio: quiet ? "ignore" : "inherit",
+    stdio,
     shell: process.platform === "win32",
   });
   return result.status === 0 ? [] : [`${step.name} failed`];
 }
 
 function presentSteps(root) {
-  const steps = CODE_STEPS.filter((step) => existsSync(path.join(root, step.needs)));
-  // The tests of the core read PDFs through PDFium. Fetching is a no-op when it is there.
+  return CODE_STEPS.filter((step) => existsSync(path.join(root, step.needs)));
+}
+
+/** The tests of the core read PDFs through PDFium. Fetching is a no-op when it is there. */
+function fetchPdfiumFor(root, steps) {
   if (steps.some((step) => step.cwd === "src-tauri") && existsSync(path.join(root, "scripts", "fetch-pdfium.mjs"))) {
     const fetched = spawnSync("node", [path.join("scripts", "fetch-pdfium.mjs")], { cwd: root, stdio: "inherit" });
     if (fetched.status !== 0) throw new Error("PDFium could not be fetched, the Rust tests cannot run");
@@ -248,14 +232,12 @@ function failsWithProbe(root, step) {
   const before = existsSync(file) ? readFileSync(file) : null;
   try {
     writeFileSync(file, step.probe.append ? Buffer.concat([before ?? Buffer.alloc(0), Buffer.from(step.probe.append)]) : step.probe.write);
-    return runStep(root, step, true).length > 0;
+    return runStep(root, step, "ignore").length > 0;
   } finally {
     if (before === null) rmSync(file, { force: true });
     else writeFileSync(file, before);
   }
 }
-
-// ---------- main ----------
 
 function check(root) {
   const files = trackedFiles(root);
@@ -264,7 +246,7 @@ function check(root) {
     ["traceability", checkTraceability(root)],
     ["privacy", checkPrivacy(root, files)],
   ];
-  for (const step of presentSteps(root)) steps.push([step.name, runStep(root, step)]);
+  for (const step of fetchPdfiumFor(root, presentSteps(root))) steps.push([step.name, runStep(root, step, "inherit")]);
   let failed = 0;
   for (const [name, errors] of steps) {
     console.log(`${name}: ${errors.length === 0 ? "ok" : `${errors.length} error(s)`}`);
@@ -282,7 +264,8 @@ function selfTest() {
     writeFileSync(path.join(dir, file), text);
   };
   const results = [];
-  const expect = (name, errors, shouldFail) => results.push([name, shouldFail ? errors.length > 0 : errors.length === 0]);
+  const passes = (name, errors) => results.push([name, errors.length === 0]);
+  const fails = (name, errors) => results.push([name, errors.length > 0]);
   try {
     write("spec/requirements.md", "### FA-01 One\n\nIssue: #01\n");
     write("issues/001-one.md", "# #01 One\n\n**Requirements**: FA-01 · **Depends on**: none\n");
@@ -290,26 +273,26 @@ function selfTest() {
     write("README.md", "[ok](spec/requirements.md)\n");
     write("fixtures/synthetic/statement.csv", probeIban() + "\n");
     let files = walk(dir, dir);
-    expect("links pass on a clean tree", checkLinks(dir, files), false);
-    expect("traceability passes on a clean tree", checkTraceability(dir), false);
-    expect("privacy passes on a clean tree", checkPrivacy(dir, files), false);
+    passes("links pass on a clean tree", checkLinks(dir, files));
+    passes("traceability passes on a clean tree", checkTraceability(dir));
+    passes("privacy passes on a clean tree", checkPrivacy(dir, files));
 
     write("docs/broken.md", "[gone](nothing-here.md)\n");
     write("issues/002-two.md", "# #02 Two\n\n**Requirements**: FA-09 · **Depends on**: none\n");
     write("notes.txt", probeIban() + " " + ["owner", "mailbox.de"].join("@") + " " + ["C:", "Users", "someone", "file"].join("\\") + "\n");
     files = walk(dir, dir);
-    expect("links fail on a broken link", checkLinks(dir, files), true);
-    expect("traceability fails on an unknown requirement", checkTraceability(dir), true);
+    fails("links fail on a broken link", checkLinks(dir, files));
+    fails("traceability fails on an unknown requirement", checkTraceability(dir));
     const privacy = checkPrivacy(dir, files);
-    expect("privacy fails on an IBAN", privacy.filter((e) => e.includes("IBAN")), true);
-    expect("privacy fails on a mail address", privacy.filter((e) => e.includes("mail")), true);
-    expect("privacy fails on a home path", privacy.filter((e) => e.includes("home")), true);
+    fails("privacy fails on an IBAN", privacy.filter((e) => e.includes("IBAN")));
+    fails("privacy fails on a mail address", privacy.filter((e) => e.includes("mail")));
+    fails("privacy fails on a home path", privacy.filter((e) => e.includes("home")));
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
   // A step that fails on the clean tree would fail on its probe too and prove nothing, so both are asked.
-  for (const step of presentSteps(ROOT)) {
-    results.push([`${step.name} passes on the clean tree`, runStep(ROOT, step, true).length === 0]);
+  for (const step of fetchPdfiumFor(ROOT, presentSteps(ROOT))) {
+    results.push([`${step.name} passes on the clean tree`, runStep(ROOT, step, "ignore").length === 0]);
     results.push([`${step.name} fails on its probe`, failsWithProbe(ROOT, step)]);
   }
   for (const [name, ok] of results) console.log(`${ok ? "ok  " : "FAIL"} ${name}`);

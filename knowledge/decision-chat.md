@@ -21,7 +21,7 @@
 
 `chat::tests` with a model that plays given steps: the read-only connection refuses a write, an answer that copies its amount with its booking as source, one correction and then the sentence without numbers, the fixed sentence when nothing was found, a number without a lookup refused, four lookups at most, the tax notice and the history in the prompt, an unknown category, chats kept and deleted whole, the check without sign.
 
-`examples/measure.rs --reader chat --archive <copy>` asks ten questions whose right amount the core computes on the same copy (income and spending of a year and a month, three categories, the balance of all accounts, two with nothing to find), and counts the answers that name it, with the time per answer. **Not run yet:** Ollama was not running on 2026-11-27 and is not started on the side.
+`examples/measure/` with `--reader chat --archive <copy>` asks ten questions whose right amount the core computes on the same copy (income and spending of a year and a month, three categories, the balance of all accounts, two with nothing to find), and counts the answers that name it, with the time per answer. **Not run yet:** Ollama was not running on 2026-11-27 and is not started on the side.
 
 **Open:** that measurement with the owner's archive copy, and the view.
 

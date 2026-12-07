@@ -24,7 +24,7 @@
 
 `hints::tests` with invented bookings: each kind with its line, figure and bookings, a rise of an insurance that is no hint, a booking of the year before outside the compared days, a dismissal that holds until a new booking changes the numbers, and no line with a word of advice.
 
-A copy of the owner's archive after the categories of #43 (`examples/measure.rs --reader hints`, counts and a sample in `measurements/private/`): 3 hints, one `rose`, one `fees` and one `above`. Few, because most recurring payments of the archive ended with July 2026 (`decision-recurring.md`).
+A copy of the owner's archive after the categories of #43 (`examples/measure/` with `--reader hints`, counts and a sample in `measurements/private/`): 3 hints, one `rose`, one `fees` and one `above`. Few, because most recurring payments of the archive ended with July 2026 (`decision-recurring.md`).
 
 **Open:** the sample checked by the owner (`measurements/private/hints-sample.json`).
 

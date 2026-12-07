@@ -25,7 +25,7 @@ A booking of money in that is the only one of its party in the rhythm after the 
 
 `recurring::tests` with invented bookings: monthly with its next day and its year, quarterly and yearly a few days late, a changed amount and a price that jumps by 70 % and stays, a bill that differs every month, a missed month with a one-off bill between, one that stopped, a salary, purchases every few days, two contracts of one party, a move between own accounts, ended by the last statement and not by today, the owner's no.
 
-A copy of the owner's archive, counts only (`examples/measure.rs --reader recurring`, the counts and a sample with names in `measurements/private/`):
+A copy of the owner's archive, counts only (`examples/measure/` with `--reader recurring`, the counts and a sample with names in `measurements/private/`):
 
 | What | Count |
 |---|---|

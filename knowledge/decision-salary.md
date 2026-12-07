@@ -15,6 +15,6 @@
 
 `salary::tests` with invented payslips: the months of the range with one missing, the sums of a year and its missing count, the Netto against its booking with and without a difference, two employers in one month, a payslip not filed, the owner's value above the readers', no payslip at all.
 
-A copy of the owner's archive (`examples/measure.rs --reader salary`, counts in `measurements/private/`): **no payslip is in the archive yet**, so no month. The money in that comes monthly is found by #34 from the bookings.
+A copy of the owner's archive (`examples/measure/` with `--reader salary`, counts in `measurements/private/`): **no payslip is in the archive yet**, so no month. The money in that comes monthly is found by #34 from the bookings.
 
 **Open:** measured again once the owner has imported payslips.

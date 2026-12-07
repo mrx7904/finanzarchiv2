@@ -1,0 +1,240 @@
+//! Measures a reader on a corpus: per kind and field, how many values it got right.
+//!
+//!   cargo run --release --example measure -- --corpus ../fixtures/synthetic
+//!
+//! With `CORPUS_PRIVATE` set, the owner's documents in that folder are measured too, and their
+//! result goes only to `measurements/private/`, which git ignores. A result holds counts, never a value.
+//!
+//! Readers: `text-layer` (a field counts as right when its printed value stands in a line of the text
+//! PDFium reads, the floor for every reader of stage 2), `kind`, `code` and `e-invoice` (the XML an
+//! invoice carries). `--archive <db>` counts on a copy of the owner's database, `--files <folder>`
+//! counts the e-invoices among the PDFs of a copy of the owner's files. Both write to `private/`.
+//! `--reader model --model <name>` asks the local model at `OLLAMA_HOST` for every field, within
+//! 14 minutes, and unloads it afterwards. `--reader image --model <name> --width <px>` reads the
+//! scans of the corpus as page images. `--reader checks --archive <copy>` runs the stages `read` to
+//! `checked` on a writable copy of the archive and counts what is filed and why the rest waits.
+//! `--reader mail --archive <copy> --days <n>` runs one round through each mailbox of the copy over
+//! the last days, read only, with the app passwords of the keychain, and counts the verdicts.
+//! `--reader commands --archive <copy> [--files <folder of PDFs> --count 200]` times the commands the views call at
+//! start on the reading connection, and with `--files` the longest wait for the lock while that many copies are imported.
+//! `--reader timing --log <finanzarchiv.log>` sums the timing lines of the app's log: per step how often and
+//! how long, the time per mail of the rounds with and without the intake beside them, the waits for the model and the
+//! lock. `--reader waiting --archive <copy>` counts the documents in "Prüfen" by reason and source. Both print their
+//! result, write it to `private/` and need neither PDFium nor the model.
+
+#![expect(
+    clippy::print_stdout,
+    clippy::print_stderr,
+    reason = "an example speaks on the console, the app does not"
+)]
+
+mod archive;
+mod categories;
+mod checks;
+mod mail;
+mod model;
+mod open;
+mod statements;
+mod tally;
+mod text;
+mod timing;
+
+use std::path::{Path, PathBuf};
+
+use finanzarchiv2_lib::pdf::{self, Pdfium};
+use finanzarchiv2_lib::readers;
+use serde_json::json;
+
+use crate::model::{Source, Vision};
+use crate::tally::{Tallies, report, write};
+
+/// The copies of PDFs imported by `--reader commands` without `--count`.
+const IMPORTED_COPIES: usize = 200;
+/// The days of mail `--reader mail` reads without `--days`.
+const MAIL_DAYS: i64 = 30;
+
+fn main() {
+    let args = Args(std::env::args().collect());
+    let out = PathBuf::from(args.value("--out").unwrap_or_else(|| "measurements".into()));
+    let reader = args
+        .value("--reader")
+        .unwrap_or_else(|| "text-layer".into());
+    if measure_without_pdfium(&args, &reader, &out) {
+        return;
+    }
+    let root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("pdfium");
+    let Ok(pdfium) = pdf::init(&[pdf::platform_folder(&root)]) else {
+        eprintln!("PDFium fehlt, bitte `node scripts/fetch-pdfium.mjs` ausführen");
+        std::process::exit(1);
+    };
+    if measure_copy(&args, &reader, pdfium, &out) {
+        return;
+    }
+    measure_corpus(&args, &reader, pdfium, &out);
+}
+
+struct Args(Vec<String>);
+
+impl Args {
+    fn value(&self, flag: &str) -> Option<String> {
+        self.0
+            .iter()
+            .position(|arg| arg == flag)
+            .and_then(|index| self.0.get(index + 1))
+            .cloned()
+    }
+
+    /// The word after `flag`, which `reader` needs. Ends the command with what is missing when it is not there.
+    fn required(&self, flag: &str, reader: &str, what: &str) -> String {
+        let Some(value) = self.value(flag) else {
+            eprintln!("--reader {reader} braucht {flag} {what}");
+            std::process::exit(1);
+        };
+        value
+    }
+
+    fn archive(&self, reader: &str) -> String {
+        self.required("--archive", reader, "<Kopie der Datenbank>")
+    }
+
+    fn model_name(&self) -> String {
+        self.value("--model")
+            .unwrap_or_else(|| readers::model::default_model().into())
+    }
+
+    fn number<T: std::str::FromStr>(&self, flag: &str, fallback: T) -> T {
+        self.value(flag)
+            .and_then(|value| value.parse().ok())
+            .unwrap_or(fallback)
+    }
+}
+
+/// The readers of the log and of the waiting documents. Whether `reader` was one of them.
+fn measure_without_pdfium(args: &Args, reader: &str, out: &Path) -> bool {
+    match reader {
+        "timing" => {
+            let log = args.required("--log", reader, "<finanzarchiv.log>");
+            timing::measure_timing(Path::new(&log), out);
+        }
+        "waiting" => timing::measure_waiting(Path::new(&args.archive(reader)), out),
+        _ => return false,
+    }
+    true
+}
+
+/// The readers of a copy of the owner's archive or files, and of the model. Whether `reader` was one of them.
+fn measure_copy(args: &Args, reader: &str, pdfium: &Pdfium, out: &Path) -> bool {
+    let files = args.value("--files").map(PathBuf::from);
+    match reader {
+        "accounts" => archive::measure_accounts(Path::new(&args.archive(reader)), out),
+        "page-timing" => {
+            let database = args.archive(reader);
+            timing::measure_page_timing(pdfium, Path::new(&database), files.as_deref(), out);
+        }
+        "commands" => {
+            let database = args.archive(reader);
+            let count = args.number("--count", IMPORTED_COPIES);
+            timing::measure_commands(Path::new(&database), files.as_deref(), count, out);
+        }
+        "documents-list" => timing::measure_documents_list(Path::new(&args.archive(reader)), out),
+        "chat" => {
+            let database = args.archive(reader);
+            archive::measure_chat(&args.model_name(), Path::new(&database), out);
+        }
+        "hints" => archive::measure_hints(Path::new(&args.archive(reader)), out),
+        "balances" => archive::measure_balances(Path::new(&args.archive(reader)), out),
+        "salary" => archive::measure_salary(Path::new(&args.archive(reader)), out),
+        "recurring" => archive::measure_recurring(Path::new(&args.archive(reader)), out),
+        "categories" => categories::measure_categories(&args.model_name(), out),
+        "mail" => {
+            let database = args.archive(reader);
+            let days = args.number("--days", MAIL_DAYS);
+            mail::measure_mail(&args.model_name(), Path::new(&database), days, out);
+        }
+        "downloads" => {
+            let folder = args.required("--files", reader, "<Ordner>");
+            mail::measure_downloads(pdfium, &args.model_name(), Path::new(&folder), out);
+        }
+        "csv" => {
+            let folder = args.required("--files", reader, "<Ordner mit Kopien der CSV-Dateien>");
+            statements::measure_csv(Path::new(&folder), out);
+        }
+        "checks" => {
+            let model_name = args.model_name();
+            let database = args.archive(reader);
+            checks::measure_checks(pdfium, &model_name, Path::new(&database), out);
+        }
+        _ => return false,
+    }
+    true
+}
+
+/// The readers of the corpus, and the e-invoices, kinds and codes of a copy.
+fn measure_corpus(args: &Args, reader: &str, pdfium: &Pdfium, out: &Path) {
+    let corpus = PathBuf::from(
+        args.value("--corpus")
+            .unwrap_or_else(|| "fixtures/synthetic".into()),
+    );
+    let corpus = corpus.as_path();
+    let archive = args.value("--archive");
+    let source = archive
+        .as_deref()
+        .map_or(Source::Corpus(corpus), |database| {
+            Source::Archive(Path::new(database))
+        });
+    match reader {
+        "statements" => return statements::measure_statements(pdfium, &source, out),
+        "image" => {
+            let model_name = args.model_name();
+            let vision = Vision {
+                model_name: &model_name,
+                width: args.number("--width", readers::image::WIDTH),
+            };
+            return model::measure_image(pdfium, &vision, corpus, out);
+        }
+        "model" => return model::run_model(pdfium, &args.model_name(), source, out),
+        _ => {}
+    }
+    if let Some(files) = args.value("--files") {
+        let mut result = report("files", &text::files_e_invoice(pdfium, Path::new(&files)));
+        result["reader"] = json!("e-invoice");
+        write(&out.join("private").join("files-e-invoice.json"), &result);
+    } else if let Some(database) = archive {
+        let tallies = if reader == "code" {
+            text::archive_code(Path::new(&database))
+        } else {
+            text::archive_kinds(Path::new(&database))
+        };
+        let mut result = report("archive", &tallies);
+        result["reader"] = json!(reader);
+        write(
+            &out.join("private").join(format!("archive-{reader}.json")),
+            &result,
+        );
+    } else {
+        measure_text(pdfium, reader, corpus, out);
+    }
+}
+
+/// A reader without a model on the corpus, and on the owner's documents of `CORPUS_PRIVATE` when it is set.
+fn measure_text(pdfium: &Pdfium, reader: &str, corpus: &Path, out: &Path) {
+    let run = |corpus: &Path| -> Tallies {
+        match reader {
+            "kind" => text::measure_kind(pdfium, corpus),
+            "code" => text::measure_code(pdfium, corpus),
+            "e-invoice" => text::measure_e_invoice(pdfium, corpus),
+            _ => text::measure_text_layer(pdfium, corpus),
+        }
+    };
+    let mut result = report("synthetic", &run(corpus));
+    result["reader"] = json!(reader);
+    write(&out.join(format!("synthetic-{reader}.json")), &result);
+    if let Some(private) = std::env::var_os("CORPUS_PRIVATE").filter(|value| !value.is_empty()) {
+        let mut result = report("private", &run(Path::new(&private)));
+        result["reader"] = json!(reader);
+        write(
+            &out.join("private").join(format!("private-{reader}.json")),
+            &result,
+        );
+    }
+}

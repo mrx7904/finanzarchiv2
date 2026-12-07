@@ -1,25 +1,23 @@
 #!/usr/bin/env node
-// The README says what the app can do (#81): its section "Stand" names the version of `src-tauri/tauri.conf.json` and
-// every view of the sidebar (`groups` in `src/App.tsx`, and "Einstellungen" at its foot). A lesson of 1.0, where the
-// owner found the documentation "komplett veraltet".
+// The README says what the app can do (knowledge/conventions.md, "Documentation"): its section "Stand" names the
+// version of `src-tauri/tauri.conf.json` and every view of the sidebar (`groups` in `src/App.tsx`, and "Einstellungen"
+// at its foot).
 //
 //   node scripts/check-readme.mjs     exit 0 when the README keeps up
 import { existsSync, readFileSync } from "node:fs";
 import path from "node:path";
-import { fileURLToPath } from "node:url";
+import { isCommand, ROOT } from "./root.mjs";
 
-const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
-
-/** The section "Stand" of the README, up to the next heading of its level. */
+/** The section "Stand" of the README up to the next heading of its level, null when it has none. */
 export function stand(readme) {
   const start = readme.search(/^## Stand\s*$/m);
-  if (start < 0) return "";
+  if (start < 0) return null;
   const rest = readme.slice(start + 1);
   const end = rest.search(/^## /m);
   return end < 0 ? rest : rest.slice(0, end);
 }
 
-/** The labels of the views of the sidebar: every entry with an id, a label and an icon in `App.tsx`, and Einstellungen. */
+/** Every entry with an id, a label and an icon in `App.tsx`, and Einstellungen. */
 export function sidebarViews(app) {
   const labels = [...app.matchAll(/\{\s*id:\s*"[\w-]+",\s*label:\s*"([^"]+)",\s*icon:\s*"[\w-]+"\s*\}/g)].map((match) => match[1]);
   return [...new Set([...labels, "Einstellungen"])];
@@ -38,7 +36,7 @@ export function readmeErrors(root) {
   return errors;
 }
 
-if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+if (isCommand(import.meta)) {
   const errors = existsSync(path.join(ROOT, "README.md")) ? readmeErrors(ROOT) : ["README.md is missing"];
   for (const error of errors) console.log(error);
   console.log(`readme: ${errors.length === 0 ? "ok" : `${errors.length} error(s)`}`);

@@ -77,7 +77,7 @@ The owner's archive (a copy, migrated and read again, counts only):
 
 `categorize::tests` with invented parties and a stub model: the owner's choice stays, a "keine" is not asked again, a category against the direction is dropped, a payment service is not asked, a payee is read from both shapes of purpose.
 
-`examples/measure.rs --reader categories`, 31 invented parties of public shops and services, a payment service and a private person: 31 of 31 right with `gemma4:12b-it-qat`.
+`examples/measure/` with `--reader categories`, 31 invented parties of public shops and services, a payment service and a private person: 31 of 31 right with `gemma4:12b-it-qat`.
 
 A copy of the owner's archive, counts only, the model unloaded afterwards:
 
