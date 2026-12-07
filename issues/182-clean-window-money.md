@@ -159,6 +159,10 @@ Over a threshold is 1 function and no file, listed above as kept: `bookingFilter
 
 **The second reader** (one subagent on Opus 5.5 with a fresh context, the diff, the old files from git and requirement 4) compared every old function and component with its new place: texts, classes, markup and its order, props, state kept or reset, effects, their dependencies and their order across the new hooks, the order of the calls of the core and their arguments, the keys of the stored layout and the tests. It found nothing the app does changed, and named five deviations no use can reach, settled as kept: the flags of open dialogs (`removing`, `kindOpen`, `valuing`, `taxing`, `moving`, `editing`) and the shown page of a statement live in the piece that holds their button now, so they would reset where that piece goes, but each flag is set back by its dialog before it closes, and a booking keeps its statement while its detail stands; a day, a month of a payslip and the months of the five years are named by the functions of `period.ts` and `formatIsoDay`, which give the same for every day and month the core hands; and the amount of a booking is one text node where it was two, with the same text.
 
+**The check of the views** (`npm run check:views`, which runs no test, here with the Chromium of the container and `--no-sandbox`, since the container runs as root, each run on a clean worktree of its commit): on `main` (`f524690`) 4 findings, on the branch (`5fa8abf`, the code as it stands; the commits after it change comments and issues only) the same 4 and no more: Konten and the page "Gehalt" of Auswertungen run out sideways at 960 × 600 by 34 and 20 px, in light and dark (#193). Every other probe passed as on `main`: the months of Umsätze side by side and the 306 bookings at the end of the list, a month of 400 bookings, the 19 marks of the charts of Auswertungen with their tips, the lanes of Start, and the choice kept in Umsätze, Wiederkehrend and Auswertungen while the window is dragged. **The look itself is UNVERIFIED**: no picture of the window was looked at.
+
+**The one run of the check** (`node scripts/check.mjs`, 2026-12-07, as root in a container, on the commit with the code and the issues as they stand): links, traceability, privacy, `cargo fmt`, `cargo clippy`, typecheck, lint, errors and readme ok, `npm test` 371 passed in 49 files, `cargo test` 579 passed, 1 failed, 5 ignored. The one that failed is `folders::tests::a_folder_the_system_refuses_is_told_apart_from_one_that_is_gone`, a test of #175's section: root is refused no folder. Run by its name as a user who is not root it passed (1 passed, 584 filtered out). `main` shows the same 579, 1 and 5 in such a container. Before that run only the steps without tests ran: `npm run typecheck`, `npm run lint`, `node scripts/check-errors.mjs`, `node scripts/check-readme.mjs`, the count command, `cargo clippy`, `cargo test --no-run` (it builds and runs nothing) and `npm run check:views`.
+
 ### Decisions that stood in comments
 
 Searched as `knowledge/decision-clean-code.md` says: `owner`, `decided`, `chose`, `lesson of`, `rule \d`, a date and the number of an issue, every hit read and held against the decision `CLAUDE.md` routes its topic to. Each stands in a decision already, so the comments lose their history and keep at most their why:
@@ -187,12 +191,12 @@ Kept here by K-core and K-shape, for the issue that reads the window and the com
 
 ## Done when
 
-- [ ] "Found" lists the findings per file with the rule each breaks, and every one is marked fixed or kept with its reason.
-- [ ] The count command of #173 run on the section reports no function, file or argument list over a threshold of `knowledge/decision-clean-code.md` that is not listed as kept.
-- [ ] The comment lines of the section before and after stand in this issue, and a sample of 30 comments that stayed, drawn by the count command, holds none of a kind that goes.
-- [ ] The tests of the section before and after: the same names or renamed ones, none fewer, the counts in this issue.
-- [ ] `git diff` of the change shows no changed string between quotation marks in a file outside tests, apart from names of code. `src/bindings.ts` is unchanged.
-- [ ] The check passes: `node scripts/check.mjs`, with its counts in the commit message.
+- [x] "Found" lists the findings per file with the rule each breaks, and every one is marked fixed or kept with its reason.
+- [x] The count command of #173 run on the section reports no function, file or argument list over a threshold of `knowledge/decision-clean-code.md` that is not listed as kept.
+- [x] The comment lines of the section before and after stand in this issue, and a sample of 30 comments that stayed, drawn by the count command, holds none of a kind that goes.
+- [x] The tests of the section before and after: the same names or renamed ones, none fewer, the counts in this issue.
+- [x] `git diff` of the change shows no changed string between quotation marks in a file outside tests, apart from names of code. `src/bindings.ts` is unchanged.
+- [x] The check passes: `node scripts/check.mjs`, with its counts in the commit message. Here it passed but for the one test root cannot pass, which passed by its name as another user ("Counted after").
 
 ## When it is done
 
