@@ -20,9 +20,6 @@ pub struct Hit {
 
 pub const MAX_DOCUMENTS: usize = 200;
 
-/// The lines of the pages one index answers with, before they are told by their documents.
-const MAX_LINES: usize = 2000;
-
 /// The fields a search looks at besides the text: who sent it and its numbers.
 const NAMED: [&str; 4] = ["sender", "employer", "invoice_number", "order_number"];
 /// The amounts a typed amount is compared with.
@@ -49,7 +46,7 @@ pub fn documents(conn: &Connection, text: &str, limit: usize) -> rusqlite::Resul
     }
     if let Some(query) = fts_query(text) {
         for table in LINE_TABLES {
-            for line in lines_matching(conn, table, &query)? {
+            for line in lines_matching(conn, table, &query, limit)? {
                 found.add(line.document, Some(line.page), Some(line.text));
             }
         }
@@ -133,15 +130,18 @@ fn quoted(fields: &[&str]) -> String {
         .join(", ")
 }
 
+/// Names, senders and numbers fold as the quick search folds them.
 fn by_name_or_number(conn: &Connection, text: &str) -> rusqlite::Result<Vec<i64>> {
-    let like = format!("%{}%", text.replace('%', ""));
+    let fits = ["d.name", "d.original_name", "v.printed", "v.value"]
+        .map(|column| format!("{} LIKE ?1 ESCAPE '\\'", quick::folded(column)))
+        .join(" OR ");
     conn.prepare(&format!(
         "SELECT DISTINCT d.id FROM documents d LEFT JOIN field_values v ON v.document_id = d.id AND v.field IN ({})
-             WHERE d.name LIKE ?1 OR d.original_name LIKE ?1 OR v.printed LIKE ?1 OR v.value LIKE ?1
+             WHERE {fits}
              ORDER BY d.imported_at DESC, d.id DESC",
         quoted(&NAMED)
     ))?
-    .query_map([&like], |row| row.get(0))?
+    .query_map([quick::like_pattern(text)], |row| row.get(0))?
     .collect()
 }
 
@@ -174,16 +174,24 @@ struct MatchedLine {
     text: String,
 }
 
+/// The first matching line of each document, the newest documents first, at most `limit` of them: a cut of the lines
+/// would let the many lines of new documents hide an old one.
 fn lines_matching(
     conn: &Connection,
     table: &str,
     query: &str,
+    limit: usize,
 ) -> rusqlite::Result<Vec<MatchedLine>> {
+    // A bound too large for its type is no bound.
+    let limit = i64::try_from(limit).unwrap_or(i64::MAX);
     conn.prepare(&format!(
-        "SELECT l.document_id, l.page, l.text FROM {table}_fts f JOIN {table} l ON l.rowid = f.rowid
-                     WHERE {table}_fts MATCH ?1 ORDER BY l.document_id DESC, l.page, l.line LIMIT {MAX_LINES}"
+        "SELECT document_id, page, text FROM (
+             SELECT l.document_id, l.page, l.text,
+                    row_number() OVER (PARTITION BY l.document_id ORDER BY l.page, l.line) AS nth
+             FROM {table}_fts f JOIN {table} l ON l.rowid = f.rowid WHERE {table}_fts MATCH ?1)
+         WHERE nth = 1 ORDER BY document_id DESC LIMIT ?2"
     ))?
-    .query_map([query], |row| {
+    .query_map(params![query, limit], |row| {
         Ok(MatchedLine {
             document: row.get(0)?,
             page: row.get(1)?,
