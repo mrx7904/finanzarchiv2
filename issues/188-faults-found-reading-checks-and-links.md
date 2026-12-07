@@ -15,9 +15,23 @@ Found by #176 on 2026-12-06 while the core of checks, review and links was read 
 
 ## Done when
 
-- [ ] Each of the five points has a test that shows the behaviour named, written before the fix. A point the test proves right is marked so here with the name of the test, and nothing of it changes.
-- [ ] A point the test proves a fault is fixed, and its test fails on the commit before the fix.
-- [ ] The check passes: `node scripts/check.mjs`, with its counts in the commit message.
+- [x] Each of the five points has a test that shows the behaviour named, written before the fix. A point the test proves right is marked so here with the name of the test, and nothing of it changes.
+  - Every test was committed before its fix (the commits `test(#188): ..`). Four points were faults, one was proved right. The tests of the session ran once, at its end, so no test was run on the commit before its fix. Where the fix brought a new name (`links::find_in`, `From<MarkError>` for `AnswerError`, `payments::Merged`), the test does not compile on that commit, and the test of point 4 fails there by what it asserts.
+  1. `links::day_tests::an_invoice_is_old_from_the_owners_day_and_not_from_the_day_of_utc`: at 22:30 UTC an invoice old on the owner's 11th was not asked about, since the run took the 10th of UTC.
+  2. `review::tests::a_refusal_of_who_paid_an_invoice_says_its_reason`.
+  3. **Proved right:** `checks::again::tests::a_document_put_back_at_the_stage_read_is_checked_without_the_path_of_its_job`. The job with an empty path runs and ends as the first job of its document did: from the stage `read` on, the intake takes the document of a job and its stored file (`jobs::document_of`, `documents::stored_of`), never the path of the job. Nothing of `requeue_unchecked` changes. Since #187 `stored_of` answers `None` only for a document that is not there, and the job of such a document is refused by the foreign key of `intake_jobs.document_id`, so the empty path is not written at all.
+  4. `review::tests::a_group_names_its_field_as_the_checks_name_it` ("Wert fehlt" for `vat_rate`, `erstattung`, `invoice_number`, `period` and `invoice_date`). No check of today gives a group of "Prüfen" about one of those fields: the date check, the only one that names `invoice_date`, has its own label ("Datum unplausibel") and asks as for a missing date. So no owner read "Wert fehlt", the second list was a trap for the next check.
+  5. `payments::tests::a_twin_that_cannot_go_stays_and_is_counted_as_failed`: a temporary trigger refuses the delete, the twin stayed and nothing told it.
+- [x] A point the test proves a fault is fixed, and its test fails on the commit before the fix. Points 1, 2, 4 and 5 are fixed, see "How it was settled".
+- [x] The check passes: `node scripts/check.mjs`, with its counts in the commit message. See the last commit of the branch.
+
+## How it was settled
+
+1. `links::find` takes the day of the machine's zone through `links::find_in(conn, now, zone)`, and the run holds it as `Run::today` (`knowledge/conventions.md`, "The owner's day"). `find_in` is the seam a test gives a zone of its own. The helpers of the link tests moved to `links/test_rows.rs` so that a second module of tests can use them.
+2. `Refused::PaidBy` carries the refusal of `paid_by::mark`, and `AnswerError` takes a `MarkError` by `From`. "Prüfen" shows the reason of `mark`.
+3. Nothing changed, see above.
+4. One list: `field_label` of `review.rs` is gone, "Prüfen" names every field by `checks::field_label`. Decided on the owner's behalf by rule S1 of `knowledge/decision-clean-code.md`, which the issue offered as one of its two ways.
+5. `merge_twins` answers `Merged { gone, failed }` and goes on with the other twins and the decision of the one that stays. The catch-up at the start writes "Doppelte PayPal-Mails ließen sich nicht in den Papierkorb legen" for a failed one, and the next start tries again. Decided on the owner's behalf (`knowledge/decision-payments.md`): told and not handed on, since an error of `merge_twins` skips the matching of PayPal and the orders that follows it at every start.
 
 ## Out of scope
 

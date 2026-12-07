@@ -17,8 +17,8 @@ fn an_invoice_is_old_from_the_owners_day_and_not_from_the_day_of_utc() {
     let conn = ready.connection();
     let shop = party(conn, "Muster Möbel");
     let settlement = booking(conn, "2026-11-28", -60_000, None, "MASTERCARD Abrechnung");
-    // Without a means of payment it is old once its date lies more than `OLD_AFTER` days back: on the 11th of
-    // December, not yet on the 10th.
+    // Without a means of payment it is old once its date lies more than `OLD_AFTER` days back, so on the 11th of
+    // December and not yet on the 10th.
     let invoice = document(
         conn,
         1,

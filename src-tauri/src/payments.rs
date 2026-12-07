@@ -447,7 +447,7 @@ pub fn pairs(conn: &Connection) -> rusqlite::Result<std::collections::HashMap<i6
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Merged {
     pub gone: usize,
-    /// The twins whose delete the archive refused: each stays a document of its own until the next start tries again.
+    /// The twins whose delete the archive refused. Each stays a document of its own until the next start tries again.
     pub failed: usize,
 }
 
