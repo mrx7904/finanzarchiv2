@@ -475,3 +475,13 @@ fn a_girokonto_still_shows_a_gap_of_one_month_and_a_fixed_rhythm_is_used() {
     );
     assert_eq!(rhythm, Some(3));
 }
+
+#[test]
+fn a_month_lacks_when_its_statement_is_missing_or_differs_from_the_bank() {
+    use MonthState::*;
+    assert!(Missing.lacks());
+    assert!(Differs.lacks());
+    assert!(!Agrees.lacks());
+    assert!(!WithoutStatements.lacks());
+    assert!(!None.lacks());
+}

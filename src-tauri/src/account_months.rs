@@ -32,6 +32,13 @@ pub enum MonthState {
     None,
 }
 
+impl MonthState {
+    /// What Konten names as lacking: a statement that is missing or one whose bookings differ from the bank.
+    pub fn lacks(self) -> bool {
+        matches!(self, MonthState::Missing | MonthState::Differs)
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Month {
     /// Its first day.

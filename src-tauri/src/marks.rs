@@ -1,10 +1,12 @@
-//! The mark of a row of Dokumente and of an order: its tone and its word, in the vocabulary of rule 11 of
-//! knowledge/decision-views.md. The list, its filter "Zustand" and the export say the state of a document with it,
-//! and the menu of a document asks how an invoice was paid where its mark says it is not.
+//! The mark of a row of Dokumente, of an order and of an account: its tone and its word, in the vocabulary of rule 11
+//! of knowledge/decision-views.md. The list, its filter "Zustand" and the export say the state of a document with it,
+//! the menu of a document asks how an invoice was paid where its mark says it is not, and Konten says with it how an
+//! account stands against its bank.
 
 use serde::Serialize;
 use specta::Type;
 
+use crate::accounts::ListedAccount;
 use crate::invoices::Payment;
 use crate::orders::ListedOrder;
 
@@ -60,6 +62,18 @@ fn of_payment(payment: &Payment) -> Option<Mark> {
 /// without statements.
 pub fn asks_how_paid(state: &str, payment: Option<&Payment>) -> bool {
     state == "filed" && payment.is_some_and(Payment::is_unpaid)
+}
+
+/// An account against its bank: "prüfen" where something does not match, "ohne Bank" without a balance the bank
+/// printed, else "stimmt".
+pub fn of_account(account: &ListedAccount) -> Mark {
+    if !account.findings.is_empty() {
+        mark(Tone::Warn, "prüfen")
+    } else if account.bank_balance.is_none() {
+        mark(Tone::Neutral, "ohne Bank")
+    } else {
+        mark(Tone::Ok, "stimmt")
+    }
 }
 
 /// Complete with its invoice or when the owner said it needs none, else its invoice is missing.
@@ -151,6 +165,38 @@ mod tests {
         assert!(!asks_how_paid("filed", Some(&Payment::NotExpected)));
         assert!(!asks_how_paid("filed", None));
         assert!(!asks_how_paid("waiting", Some(&open)));
+    }
+
+    #[test]
+    fn an_account_agrees_with_its_bank_without_findings_and_with_a_balance_the_bank_printed() {
+        use crate::accounts::Finding;
+        use crate::money::Cents;
+        let printed = Some((date(2026, 3, 31), Cents::new(100)));
+        let account = |bank_balance, findings| ListedAccount {
+            id: 1,
+            name: "Girokonto".into(),
+            iban: None,
+            balance: Some(Cents::new(100)),
+            bank_balance,
+            findings,
+        };
+        let differs = Finding::Differs {
+            day: date(2026, 3, 1),
+            bank: Cents::new(100),
+            counted: Cents::new(0),
+        };
+        assert_eq!(
+            of_account(&account(printed, Vec::new())),
+            mark(Tone::Ok, "stimmt")
+        );
+        assert_eq!(
+            of_account(&account(printed, vec![differs])),
+            mark(Tone::Warn, "prüfen")
+        );
+        assert_eq!(
+            of_account(&account(None, Vec::new())),
+            mark(Tone::Neutral, "ohne Bank")
+        );
     }
 
     fn order(invoice: Option<(i64, String)>, no_invoice: bool) -> ListedOrder {
