@@ -247,7 +247,7 @@ fn head_of(conn: &rusqlite::Connection, booking: i64) -> Result<Head, CommandErr
             })
         },
     )
-    .map_err(|_| CommandError::not_found())
+    .map_err(|_| CommandError::not_found("Die Buchung gibt es nicht."))
 }
 
 fn linked_cards(

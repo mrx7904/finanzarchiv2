@@ -62,7 +62,7 @@ fn start_of(document: Option<u32>, booking: Option<u32>) -> Result<Thing, Comman
     match (document, booking) {
         (Some(document), None) => Ok(Thing::Document(i64::from(document))),
         (None, Some(booking)) => Ok(Thing::Booking(i64::from(booking))),
-        _ => Err(CommandError::not_found()),
+        _ => Err(CommandError::refused(super::ONE_OF_THE_TWO.into())),
     }
 }
 

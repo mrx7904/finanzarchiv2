@@ -76,10 +76,11 @@ pub fn not_recurring(
     rhythm: String,
     since: String,
 ) -> Result<(), CommandError> {
-    let rhythm = Rhythm::from_name(&rhythm).ok_or_else(CommandError::not_found)?;
+    let rhythm = Rhythm::from_name(&rhythm)
+        .ok_or_else(|| CommandError::refused("Diesen Rhythmus gibt es nicht.".into()))?;
     let since = since
         .parse::<jiff::civil::Date>()
-        .map_err(|_| CommandError::not_found())?;
+        .map_err(|_| CommandError::refused("Dieser Tag ist kein Tag.".into()))?;
     with_ready(&archive, |conn| {
         recurring::reject(
             conn,

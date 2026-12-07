@@ -9,6 +9,7 @@ pub mod days;
 pub mod dialog;
 pub mod document_view;
 pub mod documents;
+mod error;
 pub mod evaluations;
 pub mod export;
 pub mod folders;
@@ -34,6 +35,9 @@ use specta::Type;
 use tauri::State;
 
 use crate::archive::{Archive, Opened, Snapshot};
+
+pub use error::{CommandError, ErrorKind};
+pub(crate) use error::{NO_DOCUMENT, ONE_OF_THE_TWO};
 
 /// The reading connection of the window, `None` while the archive is not ready. Its own lock is held only by
 /// readers, so a list does not wait for a writer that holds the archive.
@@ -86,59 +90,6 @@ pub(crate) fn mark_on_page(
         (right - left) / width,
         (top - bottom) / height,
     ]
-}
-
-/// It never carries the text of a library, which could quote a document.
-#[derive(Debug, Clone, Serialize, Type, PartialEq, Eq)]
-pub struct CommandError {
-    pub kind: ErrorKind,
-    pub message: String,
-}
-
-#[derive(Debug, Clone, Copy, Serialize, Type, PartialEq, Eq)]
-#[serde(rename_all = "camelCase")]
-pub enum ErrorKind {
-    /// A fault of the app itself. Restarting it is the owner's way out.
-    Internal,
-    ArchiveNotReady,
-    NotFound,
-    /// The owner's answer was not taken, the message says why.
-    Refused,
-}
-
-impl CommandError {
-    pub(crate) fn refused(message: String) -> Self {
-        Self {
-            kind: ErrorKind::Refused,
-            message,
-        }
-    }
-
-    /// Logged with the place in the command that met it.
-    #[track_caller]
-    pub(crate) fn internal() -> Self {
-        crate::log::problem_of("Ein Befehl des Fensters schlug fehl", "intern");
-        Self {
-            kind: ErrorKind::Internal,
-            message: "Ein interner Fehler ist aufgetreten. Bitte starte Finanzarchiv neu.".into(),
-        }
-    }
-
-    #[track_caller]
-    pub(crate) fn not_found() -> Self {
-        crate::log::problem_of("Ein Befehl des Fensters fand nichts", "nicht gefunden");
-        Self {
-            kind: ErrorKind::NotFound,
-            message: "Das Dokument oder die Seite gibt es nicht.".into(),
-        }
-    }
-
-    pub(crate) fn archive_not_ready() -> Self {
-        Self {
-            kind: ErrorKind::ArchiveNotReady,
-            message: "Das Archiv ist nicht bereit, deshalb wurde nichts importiert.".into(),
-        }
-    }
 }
 
 #[derive(Debug, Clone, Serialize, Type, PartialEq, Eq)]
@@ -575,24 +526,5 @@ mod tests {
         let json = serde_json::to_value(&status).unwrap();
         assert_eq!(json["state"], "damaged");
         assert_eq!(json["snapshots"][0]["takenAt"], "2026-11-25T08:00:00Z");
-    }
-
-    #[test]
-    fn an_archive_that_is_not_ready_names_no_import() {
-        let error = CommandError::archive_not_ready();
-        assert_eq!(error.kind, ErrorKind::ArchiveNotReady);
-        assert!(!error.message.contains("import"), "{}", error.message);
-    }
-
-    #[test]
-    fn an_error_says_its_kind_and_a_german_sentence() {
-        let json = serde_json::to_value(CommandError::internal()).unwrap();
-        assert_eq!(json["kind"], "internal");
-        assert!(
-            json["message"]
-                .as_str()
-                .unwrap()
-                .contains("Finanzarchiv neu")
-        );
     }
 }

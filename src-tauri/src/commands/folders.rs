@@ -169,7 +169,7 @@ pub fn open_folder(
         .into_iter()
         .find(|row| row.id == folder)
         .map(|row| PathBuf::from(row.path))
-        .ok_or_else(CommandError::not_found)?;
+        .ok_or_else(|| CommandError::not_found("Dieser Ordner wird nicht beobachtet."))?;
     // A folder that cannot be made is told by the file manager, which then opens nothing.
     let _ = std::fs::create_dir_all(&path);
     super::document_view::files::open_in_system(&path).map_err(|_| CommandError::internal())
@@ -210,7 +210,7 @@ pub fn set_downloads(
         let dir = app
             .path()
             .download_dir()
-            .map_err(|_| CommandError::not_found())?;
+            .map_err(|_| CommandError::not_found("Das System nennt keinen Download-Ordner."))?;
         match crate::downloads::switch_on(conn, &dir, jiff::Timestamp::now()) {
             Ok(crate::downloads::SwitchedOn::FolderOfOwner) => Err(CommandError::refused(
                 "Der Download-Ordner wird schon beobachtet, als Ordner oder als Eingangsordner. Dort bleibt er so, wie er ist.".to_owned(),
@@ -301,7 +301,7 @@ fn waiting_folder(pending: &PendingFolder) -> Result<PathBuf, CommandError> {
         .lock()
         .ok()
         .and_then(|mut waiting| waiting.take())
-        .ok_or_else(CommandError::not_found)
+        .ok_or_else(|| CommandError::not_found("Kein Ordner wartet auf „Beobachten“."))
 }
 
 fn downloads_state_of(archive: &Mutex<Opened>) -> Result<DownloadsState, CommandError> {

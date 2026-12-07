@@ -7,7 +7,7 @@ use specta::Type;
 use tauri::State;
 
 use crate::archive::Opened;
-use crate::commands::{CommandError, Reading, read, with_ready};
+use crate::commands::{CommandError, NO_DOCUMENT, Reading, read, with_ready};
 
 /// A document found by the search of Dokumente, with the line of a page that matched.
 #[derive(Debug, Clone, Serialize, Type, PartialEq, Eq)]
@@ -152,7 +152,7 @@ fn quick_hits(found: Vec<crate::search::quick::Named>) -> Result<Vec<QuickHit>, 
 
 fn checks_of(conn: &rusqlite::Connection, document: i64) -> Result<DocumentChecks, CommandError> {
     let shown = crate::checks::shown(conn, document).map_err(|error| match error {
-        rusqlite::Error::QueryReturnedNoRows => CommandError::not_found(),
+        rusqlite::Error::QueryReturnedNoRows => CommandError::not_found(NO_DOCUMENT),
         _ => CommandError::internal(),
     })?;
     Ok(DocumentChecks {

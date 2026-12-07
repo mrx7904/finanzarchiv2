@@ -7,7 +7,7 @@ use tauri::State;
 use super::internal;
 use crate::archive::Opened;
 use crate::checks;
-use crate::commands::{CommandError, with_archive};
+use crate::commands::{CommandError, NO_DOCUMENT, with_archive};
 
 /// "Löschen …": the document and every row about it go, a statement with its bookings. The file
 /// goes to the Papierkorb of the archive.
@@ -42,7 +42,7 @@ pub fn reveal_document(
         crate::documents::stored_of(ready.connection(), &root, i64::from(document))
             .map_err(internal)?
             .map(|(path, _)| path)
-            .ok_or_else(CommandError::not_found)
+            .ok_or_else(|| CommandError::not_found(NO_DOCUMENT))
     })?;
     show_in_folder(&path)
 }
@@ -51,7 +51,8 @@ pub fn reveal_document(
 #[tauri::command(async)]
 #[specta::specta]
 pub fn reveal_log() -> Result<(), CommandError> {
-    let path = crate::log::file().ok_or_else(CommandError::not_found)?;
+    let path = crate::log::file()
+        .ok_or_else(|| CommandError::not_found("Das Protokoll hat keinen Ort."))?;
     if !path.exists() {
         // An empty log is a good sign; the folder opens with nothing chosen.
         return show_in_folder(path.parent().unwrap_or(&path));
@@ -74,7 +75,7 @@ pub fn open_document(
             .map_err(internal)?
             .map(|(path, _)| path)
             .filter(|path| path.starts_with(&root) && path.exists())
-            .ok_or_else(CommandError::not_found)
+            .ok_or_else(|| CommandError::not_found(NO_DOCUMENT))
     })?;
     open_in_system(&path).map_err(internal)
 }

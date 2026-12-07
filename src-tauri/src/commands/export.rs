@@ -115,7 +115,7 @@ fn waiting_folder(exports: &Exports) -> Result<PathBuf, CommandError> {
         .lock()
         .ok()
         .and_then(|mut waiting| waiting.take())
-        .ok_or_else(CommandError::not_found)
+        .ok_or_else(|| CommandError::not_found("Kein Ordner wartet auf den Export."))
 }
 
 fn last_folder(exports: &Exports) -> Result<PathBuf, CommandError> {
@@ -124,7 +124,7 @@ fn last_folder(exports: &Exports) -> Result<PathBuf, CommandError> {
         .lock()
         .ok()
         .and_then(|last| last.clone())
-        .ok_or_else(CommandError::not_found)
+        .ok_or_else(|| CommandError::not_found("Bisher wurde nichts exportiert."))
 }
 
 fn tax_year_into(

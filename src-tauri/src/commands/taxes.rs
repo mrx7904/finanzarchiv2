@@ -7,7 +7,7 @@ use std::sync::{Arc, Mutex};
 
 use tauri::State;
 
-use super::{CommandError, with_ready};
+use super::{CommandError, ONE_OF_THE_TWO, with_ready};
 use crate::archive::Opened;
 use crate::taxes::{self, Assignment, On, Profile, TaxError};
 
@@ -140,7 +140,7 @@ fn on(document: Option<u32>, booking: Option<u32>) -> Result<On, CommandError> {
     match (document, booking) {
         (Some(document), None) => Ok(On::Document(i64::from(document))),
         (None, Some(booking)) => Ok(On::Booking(i64::from(booking))),
-        _ => Err(CommandError::not_found()),
+        _ => Err(CommandError::refused(ONE_OF_THE_TWO.into())),
     }
 }
 
