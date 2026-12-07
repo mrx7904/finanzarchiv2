@@ -34,10 +34,7 @@ pub(super) fn files(dir: &Path, count: usize) -> Vec<PathBuf> {
         .collect()
 }
 
-pub(super) fn with_ready<T>(
-    archive: &Mutex<Opened>,
-    read: impl FnOnce(&rusqlite::Connection) -> T,
-) -> T {
+fn with_ready<T>(archive: &Mutex<Opened>, read: impl FnOnce(&rusqlite::Connection) -> T) -> T {
     // A worker of a test may panic under the lock on purpose, the lock is taken on as the app takes it on.
     let guard = crate::archive::lock(archive);
     let Opened::Ready(ready) = &*guard else {
