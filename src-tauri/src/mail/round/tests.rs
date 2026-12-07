@@ -160,6 +160,14 @@ fn an_html_mail_becomes_lines_as_a_printed_invoice_reads() {
 }
 
 #[test]
+fn a_bare_less_than_in_a_text_is_text_and_no_tag() {
+    assert_eq!(
+        crate::mail::text::html_to_text("<p>Preis < 5 € und 3<4 Stück</p>"),
+        "Preis < 5 € und 3<4 Stück"
+    );
+}
+
+#[test]
 fn a_mail_file_carries_its_head_and_text_and_is_known_by_its_mark() {
     let file = crate::mail::text::mail_file(
         &[
@@ -702,4 +710,38 @@ async fn a_round_keeps_where_it_is_after_each_batch() {
     .unwrap();
     assert_eq!((counts.looked, place.last_uid), (120, 120));
     assert_eq!(book.reached, [50, 100, 120]);
+}
+
+#[tokio::test]
+async fn a_round_the_model_leaves_keeps_the_place_it_reached() {
+    let (at, _) = fake_server(five()).await;
+    let mut book = Book::default();
+    let model = Scripted::new(vec![Err(crate::ollama::ModelError::Unreachable(
+        "127.0.0.1:1".into(),
+    ))]);
+    let (place, _) = round(at, &Place::default(), &model, &mut book).await;
+    assert_eq!(place.last_uid, 1);
+    assert_eq!(book.reached, [1], "the place of the batch it was in");
+}
+
+#[tokio::test]
+async fn a_mail_whose_size_the_server_did_not_tell_is_not_fetched_and_says_why() {
+    let mut untold = crate::mail::fake::SIZE_UNTOLD.as_bytes().to_vec();
+    untold.extend(with_attachment(
+        "u1",
+        "Ihre Unterlagen",
+        "R-1.pdf",
+        "application/pdf",
+        &invoice_pdf(),
+    ));
+    let (at, _) = fake_server(vec![untold]).await;
+    let mut book = Book::default();
+    let model = Scripted::new(vec![]);
+    let (_, counts) = round(at, &Place::default(), &model, &mut book).await;
+    assert_eq!(counts.fetched, 0);
+    let verdicts: Vec<&str> = book.noted.iter().map(|looked| looked.verdict.as_str()).collect();
+    assert_eq!(
+        verdicts,
+        ["Das Postfach nannte die Größe nicht, nicht übernommen."]
+    );
 }

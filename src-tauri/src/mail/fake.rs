@@ -73,6 +73,18 @@ fn structure_of(part: &mail_parser::MessagePart<'_>) -> String {
     }
 }
 
+/// A first line of the head that makes the server leave out the size of that mail, as a server may.
+pub const SIZE_UNTOLD: &str = "X-Ohne-Groesse: ja\r\n";
+
+/// `RFC822.SIZE` with the size of the mail, nothing for a mail that starts with `SIZE_UNTOLD`.
+fn told_size(mail: &[u8]) -> String {
+    if mail.starts_with(SIZE_UNTOLD.as_bytes()) {
+        String::new()
+    } else {
+        format!("RFC822.SIZE {} ", mail.len())
+    }
+}
+
 fn header_of(mail: &[u8]) -> &[u8] {
     mail.windows(4)
         .position(|window| window == b"\r\n\r\n")
@@ -160,8 +172,8 @@ async fn serve(socket: TcpStream, seen: Seen, mails: Arc<Vec<Vec<u8>>>) {
                         };
                         reply.extend(
                             format!(
-                                "* {uid} FETCH (UID {uid} RFC822.SIZE {} {structure}BODY[HEADER] {{{}}}\r\n",
-                                mail.len(),
+                                "* {uid} FETCH (UID {uid} {}{structure}BODY[HEADER] {{{}}}\r\n",
+                                told_size(mail),
                                 header.len()
                             )
                             .bytes(),

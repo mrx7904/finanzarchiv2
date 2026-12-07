@@ -374,3 +374,104 @@ fn a_mail_noted_as_taken_has_its_jobs_at_once() {
     });
     assert_eq!(queued, 1);
 }
+
+fn invoice_mail(hash: char) -> Looked {
+    looked(
+        hash,
+        "Übernommen",
+        Some(Kind::Invoice),
+        vec![("Rechnung.pdf".into(), b"%PDF-1.4 invented".to_vec())],
+    )
+}
+
+fn reader_of(archive: &Arc<Mutex<Opened>>) -> Arc<Reader> {
+    let intake = crate::intake::Intake::new(Arc::clone(archive), Box::new(|| {}));
+    Reader::new(Arc::clone(archive), intake, None, Box::new(Refusing))
+}
+
+#[test]
+fn a_mail_whose_file_cannot_be_staged_stays_unknown() {
+    let dir = tempfile::tempdir().unwrap();
+    let archive = Arc::new(open(dir.path()));
+    let mailbox = with(&archive, mailbox);
+    std::fs::write(dir.path().join(STAGING), b"kein Ordner").unwrap();
+    let reader = reader_of(&archive);
+    let mut ledger = ArchiveLedger {
+        reader: &reader,
+        mailbox,
+    };
+    let mail = invoice_mail('b');
+
+    assert!(round::Ledger::note(&mut ledger, &mail).is_err());
+    assert!(!with(&archive, |conn| is_known(conn, &mail.hash).unwrap()));
+}
+
+#[test]
+fn a_mail_whose_files_the_intake_refuses_stays_unknown() {
+    let dir = tempfile::tempdir().unwrap();
+    let archive = Arc::new(open(dir.path()));
+    let mailbox = with(&archive, mailbox);
+    with(&archive, |conn| {
+        conn.execute_batch(
+            "CREATE TRIGGER refused BEFORE INSERT ON intake_jobs BEGIN SELECT RAISE(ABORT, 'voll'); END;",
+        )
+        .unwrap()
+    });
+    let reader = reader_of(&archive);
+    let mut ledger = ArchiveLedger {
+        reader: &reader,
+        mailbox,
+    };
+    let mail = invoice_mail('c');
+
+    assert!(round::Ledger::note(&mut ledger, &mail).is_err());
+    assert!(!with(&archive, |conn| is_known(conn, &mail.hash).unwrap()));
+}
+
+#[test]
+fn an_archive_that_does_not_answer_knows_no_mail_and_keeps_none() {
+    let archive = Arc::new(Mutex::new(Opened::Closed));
+    let reader = reader_of(&archive);
+    let mut ledger = ArchiveLedger {
+        reader: &reader,
+        mailbox: 1,
+    };
+    let mail = invoice_mail('d');
+
+    assert!(round::Ledger::known(&ledger, &mail.hash).is_err());
+    assert!(round::Ledger::note(&mut ledger, &mail).is_err());
+}
+
+#[test]
+fn a_mail_pdf_that_cannot_be_forgotten_keeps_its_document_and_its_mail() {
+    let dir = tempfile::tempdir().unwrap();
+    let archive = open(dir.path());
+    let staging = dir.path().join(STAGING);
+    take(
+        &archive,
+        &staging,
+        &looked(
+            'g',
+            "Übernommen als PDF der Mail (laut Modell eine Rechnung).",
+            Some(Kind::Invoice),
+            vec![("Rechnung.pdf".into(), testing::pdf(&["Rechnung R-8"]))],
+        ),
+    );
+    let root = dir.path().join("Archiv");
+    with(&archive, |conn| {
+        conn.execute_batch(
+            "CREATE TRIGGER kept BEFORE DELETE ON mail_messages BEGIN SELECT RAISE(ABORT, 'belegt'); END;",
+        )
+        .unwrap();
+
+        assert!(replace_mail_pdfs(conn, &root).is_err());
+        let left: (i64, i64, i64) = conn
+            .query_row(
+                "SELECT (SELECT count(*) FROM documents), (SELECT count(*) FROM mail_messages), (SELECT last_uid FROM mailboxes)",
+                [],
+                |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)),
+            )
+            .unwrap();
+        assert_eq!(left, (1, 1, 40), "nothing of the mail went");
+    });
+}
