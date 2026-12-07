@@ -1,4 +1,3 @@
-// The tip of a chart mark (#104): where it stands beside its mark inside the window, and what it says for each kind.
 import { renderToStaticMarkup } from "react-dom/server";
 import { createElement } from "react";
 import { describe, expect, it } from "vitest";

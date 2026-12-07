@@ -1,8 +1,5 @@
-// The pieces of #45 in the showcase, each at real size, before a view uses it: the dense rows of Umsätze with the head
-// of a month, a row's actions on hover, the filter set by a jump, the switch and the segments, the gray rows of a
-// load, the rows of read values, a menu with a long entry opened by a Button, and a dialog that lists what goes and
-// what stays, and the field that chooses from a list (#74) closed, open with a line, counts and an entry that cannot be
-// chosen, and with 40 entries. Invented data only.
+// The pieces of the views at real size. The field that chooses from a list stands closed, open with a line, counts and
+// an entry that cannot be chosen, and with 40 entries.
 import { useState } from "react";
 import {
   ChoiceRows,
@@ -53,51 +50,18 @@ const older = [
   { id: "b6", day: "12.10.", title: "Stadtwerke Musterstadt", detail: "Strom und Heizung", figure: "85,00 €" },
 ];
 
+/** How long the gray rows of a load are shown when asked. */
+const LOAD_SHOWN_MS = 1600;
+
 export function Pieces() {
-  const [chosen, setChosen] = useState("b2");
-  const [jump, setJump] = useState<string | null>("Beispiel Markt");
   const [thinking, setThinking] = useState(true);
   const [size, setSize] = useState<"s" | "m" | "l">("m");
   const [loading, setLoading] = useState(false);
   const [removing, setRemoving] = useState(false);
-  const [state, setState] = useState("pruefen");
-  const [category, setCategory] = useState("Strom und Heizung");
 
   return (
     <div className="grid min-h-0 flex-1 grid-cols-[minmax(360px,520px)_minmax(320px,1fr)] gap-4 overflow-y-auto px-6 pt-4 pb-6">
-      <section aria-label="Umsätze" className="flex min-h-0 flex-col rounded-panel bg-surface shadow-panel">
-        <div className="flex flex-col gap-2 border-b border-line p-3">
-          <div className="flex items-center gap-2">
-            {jump ? <FilterMark label={jump} onClear={() => setJump(null)} /> : <Button size="small" onClick={() => setJump("Beispiel Markt")}>Sprung nachstellen</Button>}
-          </div>
-          <span className="text-small text-fg-muted tabular-nums">6 Buchungen · +5.188,80 € · 1.711,23 €</span>
-        </div>
-        <div className="min-h-0 flex-1 overflow-y-auto">
-          {loading ? (
-            <LoadingRows loading density="dense" rows={8} />
-          ) : (
-            <List label="Umsätze" className="gap-0">
-              <GroupHead title="November 2026" figures={<><span>+2.594,40 €</span><span>826,11 €</span></>} />
-              {bookings.map((b) => (
-                <DenseRow
-                  key={b.id}
-                  lead={b.day}
-                  title={b.title}
-                  detail={b.detail}
-                  figure={b.figure}
-                  selected={b.id === chosen}
-                  onSelect={() => setChosen(b.id)}
-                  actions={<Button kind="plain" size="small" icon="more" label="Mehr" />}
-                />
-              ))}
-              <GroupHead title="Oktober 2026" figures={<><span>+2.594,40 €</span><span>85,00 €</span></>} />
-              {older.map((b) => (
-                <DenseRow key={b.id} lead={b.day} title={b.title} detail={b.detail} figure={b.figure} selected={b.id === chosen} onSelect={() => setChosen(b.id)} />
-              ))}
-            </List>
-          )}
-        </div>
-      </section>
+      <BookingsPiece loading={loading} />
 
       <div className="flex flex-col gap-4">
         <section aria-label="Auswahl" className="flex flex-col gap-3 rounded-panel bg-surface p-4 shadow-panel">
@@ -107,7 +71,7 @@ export function Pieces() {
             <Button
               onClick={() => {
                 setLoading(true);
-                window.setTimeout(() => setLoading(false), 1600);
+                window.setTimeout(() => setLoading(false), LOAD_SHOWN_MS);
               }}
             >
               Laden nachstellen
@@ -128,20 +92,7 @@ export function Pieces() {
           </div>
         </section>
 
-        <section aria-label="Auswahl" className="flex flex-col gap-3 rounded-panel bg-surface p-4 shadow-panel">
-          <div className="grid grid-cols-2 gap-3">
-            <SelectField label="Zustand" value={state} onChange={setState} options={states} />
-            <SelectField label="Kategorie" value={category} onChange={setCategory} options={categories} />
-          </div>
-          <div className="grid grid-cols-2 gap-3">
-            <div role="presentation" className="rounded-panel bg-raised p-1 text-fg shadow-raised">
-              <ChoiceRows id="pieces-states" options={states} value={state} active={3} />
-            </div>
-            <div role="presentation" className="max-h-80 overflow-y-auto rounded-panel bg-raised p-1 text-fg shadow-raised">
-              <ChoiceRows id="pieces-categories" options={categories} value={category} active={-1} />
-            </div>
-          </div>
-        </section>
+        <ChoosePiece />
 
         <section aria-label="Angaben" className="flex flex-col rounded-panel bg-surface px-4 py-2 shadow-panel">
           <ValueRow name="Absender" value="Stadtwerke Musterstadt" source="read" />
@@ -152,22 +103,89 @@ export function Pieces() {
         </section>
       </div>
 
-      <Dialog
-        open={removing}
-        onClose={() => setRemoving(false)}
-        size="narrow"
-        title="Dokument löschen?"
-        actions={
-          <>
-            <Button onClick={() => setRemoving(false)}>Abbrechen</Button>
-            <Button kind="danger" icon="trash" onClick={() => setRemoving(false)}>
-              Löschen
-            </Button>
-          </>
-        }
-      >
-        <Consequences goes={["Die Rechnung und ihre Seiten", "Die Verknüpfung mit der Buchung vom 12.10."]} stays={["Die Buchung im Konto", "Die Datei im Papierkorb des Archivs"]} />
-      </Dialog>
+      <RemoveDialog open={removing} onClose={() => setRemoving(false)} />
     </div>
+  );
+}
+
+function BookingsPiece({ loading }: { loading: boolean }) {
+  const [chosen, setChosen] = useState("b2");
+  const [jump, setJump] = useState<string | null>("Beispiel Markt");
+  return (
+    <section aria-label="Umsätze" className="flex min-h-0 flex-col rounded-panel bg-surface shadow-panel">
+      <div className="flex flex-col gap-2 border-b border-line p-3">
+        <div className="flex items-center gap-2">
+          {jump ? <FilterMark label={jump} onClear={() => setJump(null)} /> : <Button size="small" onClick={() => setJump("Beispiel Markt")}>Sprung nachstellen</Button>}
+        </div>
+        <span className="text-small text-fg-muted tabular-nums">6 Buchungen · +5.188,80 € · 1.711,23 €</span>
+      </div>
+      <div className="min-h-0 flex-1 overflow-y-auto">
+        {loading ? (
+          <LoadingRows loading density="dense" rows={8} />
+        ) : (
+          <List label="Umsätze" className="gap-0">
+            <GroupHead title="November 2026" figures={<><span>+2.594,40 €</span><span>826,11 €</span></>} />
+            {bookings.map((row) => (
+              <DenseRow
+                key={row.id}
+                lead={row.day}
+                title={row.title}
+                detail={row.detail}
+                figure={row.figure}
+                selected={row.id === chosen}
+                onSelect={() => setChosen(row.id)}
+                actions={<Button kind="plain" size="small" icon="more" label="Mehr" />}
+              />
+            ))}
+            <GroupHead title="Oktober 2026" figures={<><span>+2.594,40 €</span><span>85,00 €</span></>} />
+            {older.map((row) => (
+              <DenseRow key={row.id} lead={row.day} title={row.title} detail={row.detail} figure={row.figure} selected={row.id === chosen} onSelect={() => setChosen(row.id)} />
+            ))}
+          </List>
+        )}
+      </div>
+    </section>
+  );
+}
+
+function ChoosePiece() {
+  const [state, setState] = useState("pruefen");
+  const [category, setCategory] = useState("Strom und Heizung");
+  return (
+    <section aria-label="Auswahl" className="flex flex-col gap-3 rounded-panel bg-surface p-4 shadow-panel">
+      <div className="grid grid-cols-2 gap-3">
+        <SelectField label="Zustand" value={state} onChange={setState} options={states} />
+        <SelectField label="Kategorie" value={category} onChange={setCategory} options={categories} />
+      </div>
+      <div className="grid grid-cols-2 gap-3">
+        <div role="presentation" className="rounded-panel bg-raised p-1 text-fg shadow-raised">
+          <ChoiceRows id="pieces-states" options={states} value={state} activeAt={3} />
+        </div>
+        <div role="presentation" className="max-h-80 overflow-y-auto rounded-panel bg-raised p-1 text-fg shadow-raised">
+          <ChoiceRows id="pieces-categories" options={categories} value={category} activeAt={-1} />
+        </div>
+      </div>
+    </section>
+  );
+}
+
+function RemoveDialog({ open, onClose }: { open: boolean; onClose: () => void }) {
+  return (
+    <Dialog
+      open={open}
+      onClose={onClose}
+      size="narrow"
+      title="Dokument löschen?"
+      actions={
+        <>
+          <Button onClick={onClose}>Abbrechen</Button>
+          <Button kind="danger" icon="trash" onClick={onClose}>
+            Löschen
+          </Button>
+        </>
+      }
+    >
+      <Consequences goes={["Die Rechnung und ihre Seiten", "Die Verknüpfung mit der Buchung vom 12.10."]} stays={["Die Buchung im Konto", "Die Datei im Papierkorb des Archivs"]} />
+    </Dialog>
   );
 }

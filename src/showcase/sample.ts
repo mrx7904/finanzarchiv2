@@ -1,4 +1,4 @@
-// Invented documents for the showcase of #07. No sender, number or amount here is real (decision-public-repository.md).
+// The documents of the showcase.
 import type { Tone } from "../ui";
 
 export type SampleDocument = {

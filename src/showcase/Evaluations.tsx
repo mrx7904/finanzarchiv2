@@ -1,8 +1,6 @@
-// The variants of "Auswertungen" (#37) at real size, for the owner's pick (decided for the owner by Fable 5.2 while
-// the owner is away): A keeps rule 12 to the letter (gray, the chosen mark in the accent), B gives the two series the
-// first two hues of the validated palette of the dataviz skill and the categories one hue, C is the layout of 1.0
-// (decision-dashboard-look.md there) in Graphit. Invented numbers; in the dev app with the core the same pieces show
-// the archive's own (#38).
+// The variants of "Auswertungen" at real size (knowledge/decision-evaluations.md): A keeps rule 12 to the letter (gray,
+// the chosen mark in the accent), B gives the two series the first two hues of the validated palette of the dataviz
+// skill and the categories one hue, C is the layout of 1.0 in Graphit.
 import { useState } from "react";
 import { BalanceLine, Figure, MonthBars, RankBars, euros } from "../evaluations/charts";
 import { Segmented, cn } from "../ui";
@@ -28,8 +26,8 @@ const spendingTotal = total(spending);
 const before = { income: 3004000, spending: 1922400 };
 
 type Colors = { income: string; spending: string; category: string; line: string };
-// The pick of 2026-11-27 (Fable 5.2 for the owner): A, the money out one step lighter in dark, the line in the ink.
-export const GRAPHIT: Colors = { income: "var(--fg)", spending: "light-dark(#d1d1d6, #52525b)", category: "var(--line-strong)", line: "var(--fg)" };
+/** The pick: A, the money out one step lighter in dark, the line in the ink. */
+const GRAPHIT: Colors = { income: "var(--fg)", spending: "light-dark(#d1d1d6, #52525b)", category: "var(--line-strong)", line: "var(--fg)" };
 const PALETTE: Colors = { income: "light-dark(#2a78d6, #3987e5)", spending: "light-dark(#eb6834, #d95926)", category: "light-dark(#2a78d6, #3987e5)", line: "light-dark(#2a78d6, #3987e5)" };
 
 export function EvaluationVariants() {
@@ -71,7 +69,6 @@ function Section({ title, figure, children }: { title: string; figure?: string; 
   );
 }
 
-/** A and B: one column of sections up to 1120 px, the key figures first. */
 function Sections({ colors, month, onMonth, category, onCategory }: Choice & { colors: Colors }) {
   return (
     <div className="mx-auto flex w-full max-w-[1120px] flex-col gap-6">
@@ -135,7 +132,6 @@ function Comparison({ colors }: { colors: Colors }) {
   );
 }
 
-/** C: the layout of 1.0 in Graphit: a row of tiles, then a grid of cards. */
 function Tiles({ month, onMonth, category, onCategory }: Choice) {
   const card = "flex flex-col gap-3 rounded-panel bg-surface p-4 shadow-panel";
   return (

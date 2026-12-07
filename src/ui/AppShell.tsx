@@ -1,13 +1,8 @@
 // The frame of every view: the top bar is the title bar of the window, there is no strip of the system above it
-// (asked for by the owner on 2026-11-25: the bar is part of the app from the start, for the page title, its buttons
-// and whatever else a view needs). It carries the path of the page at the left (Path.tsx), the view's actions at the right, and is the
-// region by which the window is dragged and, by a double click, maximized. On macOS the native traffic lights lie
-// over its left end (the window's title bar style is "Overlay"), on Windows the app draws minimize, maximize and close
-// at its right end in the size and order of Windows 11.
-// No piece of the six UI sources is a window title bar, so this is after the idea of the custom title bar of the Tauri
-// guide (v2.tauri.app/learn/window-customization, MIT): a drag region and three buttons calling the window API. The
-// buttons follow the caption buttons of Windows 11 (46 px wide, close turning red), the bar the unified toolbar of
-// macOS apps.
+// (knowledge/decision-app-shell.md). It carries the path of the page at the left (Path.tsx), the view's actions at the
+// right, and is the region by which the window is dragged and, by a double click, maximized. On macOS the native
+// traffic lights lie over its left end (the window's title bar style is "Overlay"), on Windows the app draws minimize,
+// maximize and close at its right end in the size and order of Windows 11 (46 px wide, close turning red).
 import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { EdgeHill } from "./EdgeHill";
@@ -20,24 +15,22 @@ import { closeWindow, isWindowMaximized, minimizeWindow, toggleMaximizeWindow, w
 type AppShellProps = {
   /** The path of the page in the bar, its last segment the page itself. One segment reads as a title. */
   path: PathSegment[];
-  /** Buttons and other controls of the view, at the right end of the bar. */
   actions?: ReactNode;
   /** The sidebar's content. Without one the bar spans the window. */
   sidebar?: ReactNode;
-  /** The name in the sidebar's top, beside the traffic lights on macOS. */
   appName?: ReactNode;
   children: ReactNode;
   /** For the showcase, which draws the bar of another system. */
   system?: WindowSystem;
-  /** Leads back after a jump; without it the arrow at the left of the path is gone (#44). */
+  /** Leads back after a jump; without it the arrow at the left of the path is gone. */
   onBack?: () => void;
-  /** The sidebar folded to a rail of icons (#53). */
+  /** The sidebar folded to a rail of icons. */
   rail?: boolean;
-  /** Folds or unfolds the sidebar; its handle shows at the sidebar's right edge on hover (#119). */
+  /** Without it the sidebar has no handle that folds it. */
   onRail?: () => void;
   /** The keys that fold the sidebar, named in the handle's tip. */
   railKeys?: string;
-  /** The keys of "Zurück" on this system (#141): the tip named Alt+← also on the Mac. */
+  /** The keys of "Zurück" on this system: the tip named Alt+← also on the Mac. */
   backKeys?: string;
 };
 
@@ -97,7 +90,6 @@ type TopBarProps = {
   insetForTrafficLights: boolean;
   onBack?: () => void;
   backKeys?: string;
-  /** Receives the element the actions of a view are drawn into. */
   slot?: (element: HTMLElement | null) => void;
 };
 

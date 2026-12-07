@@ -1,14 +1,12 @@
-// The handle that folds a column away (#119): a hill growing out of the column's edge line, asked for by the owner on
-// 2026-12-01 ("wie so ein hügel aufbauen, kein kreis"). Its shoulders leave the line tangentially and it is filled
-// with the column's own color, so it reads as the column bulging out, not as a button laid on top. None of the six UI
-// sources has such a handle, it is drawn here (knowledge/decision-ui-libraries.md).
+// The handle that folds a column away: a hill growing out of the column's edge line (knowledge/decision-views.md, rule
+// 24). Its shoulders leave the line tangentially and it is filled with the column's own color, so it reads as the
+// column bulging out, not as a button laid on top.
 import { Icon } from "./icons";
 import { cn } from "./motion";
 
 const HILL = "M0 0C0 18 14 22 14 36S0 54 0 72";
 
 type EdgeHillProps = {
-  /** Which way the hill grows out of its edge. */
   grows: "left" | "right";
   /** Which way its chevron points: where the column goes. */
   points: "left" | "right";

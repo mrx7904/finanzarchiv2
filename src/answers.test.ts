@@ -1,10 +1,9 @@
-// #59: an answer that is overtaken does not count, and a failure is read, never dropped.
 import { describe, expect, it } from "vitest";
 import { dataOr, firstFailure, newest } from "./answers";
 
 const answer = <T,>(data: T, after: number) => new Promise<{ status: "ok"; data: T }>((resolve) => setTimeout(() => resolve({ status: "ok", data }), after));
 
-describe("answers of the core (#59)", () => {
+describe("answers of the core", () => {
   it("show the newer of two requests answered in the wrong order", async () => {
     const requests = newest();
     let screen = "";

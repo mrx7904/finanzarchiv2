@@ -1,22 +1,25 @@
-// What the tooltip of a chart mark says and where it stands (#104). Pure functions, tested in tipLogic.test.ts. A tip
-// says what a mark is, its amount as the window writes it, and the one figure that helps the comparison its chart
-// makes: the other series of a pair, the share of a part in its stack, the change since the point or the month
-// before, where a step of the bridge starts and ends. Every figure is the chart's own, nothing is summed from the
-// archive here (the stack's total is the height the chart already draws).
+// What the tooltip of a chart mark says and where it stands. A tip says what a mark is, its amount as the window
+// writes it, and the one figure that helps the comparison its chart makes: the other series of a pair, the share of a
+// part in its stack, the change since the point or the month before, where a step of the bridge starts and ends. Every
+// figure is reckoned from what the chart draws (the stack's total is the height the chart already draws), never read
+// from the archive.
 import { euros } from "./amount";
 import { rampColor } from "./chartGeometry";
 
-/** One line of a tip: a name, its value, the swatch of its mark where the chart draws one. */
-export type TipRow = { label: string; value: string; swatch?: string; line?: boolean; strong?: boolean };
+/** The swatch where the chart draws one for its mark. */
+type TipRow = { label: string; value: string; swatch?: string; line?: boolean; strong?: boolean };
 export type Tip = { title: string; rows: TipRow[]; note?: string };
 
 /** A box on the screen, in CSS pixels of the window. */
 export type Box = { left: number; top: number; right: number; bottom: number };
 export type Side = "above" | "below" | "right" | "left";
 
-/** The room between a tip and its mark, and between a tip and the edge of the window. */
-export const TIP_GAP = 8;
-export const TIP_MARGIN = 8;
+/** The room between a tip and its mark, in pixels. */
+const TIP_GAP = 8;
+/** The room between a tip and the edge of the window, in pixels. */
+const TIP_MARGIN = 8;
+/** The least share written as a percent, below it "unter 1 %". */
+const LEAST_PERCENT = 0.005;
 
 /** A cell, a dot or a point: the tip above it, else below, else beside. */
 export const ABOVE: Side[] = ["above", "below", "right", "left"];
@@ -31,7 +34,9 @@ const clamp = (value: number, low: number, high: number) => Math.max(low, Math.m
  * held inside the window. When no side has the room (a mark as large as the window) it takes the roomiest side and
  * stays inside the window.
  */
-export function placeTip(mark: Box, size: { width: number; height: number }, view: { width: number; height: number }, order: Side[] = ABOVE, gap = TIP_GAP, margin = TIP_MARGIN): { left: number; top: number; side: Side } {
+export function placeTip(mark: Box, size: { width: number; height: number }, view: { width: number; height: number }, order: Side[] = ABOVE): { left: number; top: number; side: Side } {
+  const gap = TIP_GAP;
+  const margin = TIP_MARGIN;
   const centerX = (mark.left + mark.right) / 2;
   const centerY = (mark.top + mark.bottom) / 2;
   const across = clamp(centerX - size.width / 2, margin, view.width - margin - size.width);
@@ -62,7 +67,7 @@ export function tipText(tip: Tip): string {
 export function percentOf(part: number, whole: number): string {
   if (whole === 0) return "";
   const fraction = part / whole;
-  if (fraction > 0 && fraction < 0.005) return "unter 1 %";
+  if (fraction > 0 && fraction < LEAST_PERCENT) return "unter 1 %";
   return `${Math.round(fraction * 100).toLocaleString("de-DE")} %`;
 }
 
@@ -75,7 +80,6 @@ function changeOf(now: number, before: number): string {
 
 type Format = (value: number) => string;
 
-/** A whole column of a stack: each part with its swatch, the column's total, the income of the column. */
 export function stackColumnTip(title: string, categories: string[], parts: number[], total: number, income: number | null | undefined, format: Format = euros): Tip {
   const rows: TipRow[] = parts.flatMap((cents, index) => (cents > 0 ? [{ label: categories[index] ?? "", value: format(cents), swatch: rampColor(index) }] : []));
   if (rows.length > 1 || rows.length === 0) rows.push({ label: "Zusammen", value: format(total), strong: true });
@@ -84,7 +88,6 @@ export function stackColumnTip(title: string, categories: string[], parts: numbe
   return { title, rows };
 }
 
-/** One part of a stack: its category and amount, the column it stands in, its share of that column. */
 export function stackPartTip(title: string, category: string, index: number, cents: number, total: number, format: Format = euros): Tip {
   return {
     title,
@@ -96,7 +99,6 @@ export function stackPartTip(title: string, category: string, index: number, cen
   };
 }
 
-/** A pair of bars: both series with their swatches, and how far the first lies from the second. */
 export function pairedTip(title: string, names: [string, string], a: number, b: number): Tip {
   const apart = a - b;
   const change = changeOf(a, b);
@@ -110,7 +112,6 @@ export function pairedTip(title: string, names: [string, string], a: number, b: 
   };
 }
 
-/** A point of a course: its value, and the change since the point before. */
 export function pointTip(points: { label: string; cents: number }[], at: number, name = "Stand"): Tip | null {
   const point = points[at];
   if (!point) return null;
@@ -122,7 +123,6 @@ export function pointTip(points: { label: string; cents: number }[], at: number,
   };
 }
 
-/** A cell of the grid of category by month: its amount, and the change since the column before in the same row. */
 export function cellTip(row: string, columns: string[], values: (number | null)[], at: number, swatch?: string): Tip {
   const cents = values[at] ?? null;
   const before = at > 0 ? (values[at - 1] ?? null) : null;
@@ -134,7 +134,7 @@ export function cellTip(row: string, columns: string[], values: (number | null)[
   };
 }
 
-/** A column of the bridge: a balance, or a step with where it starts and where it leaves the balance. */
+/** `step`: a step of the bridge, else a balance. */
 export function bridgeTip(label: string, cents: number, span: { from: number; to: number }, step: boolean, swatch: string): Tip {
   if (!step) return { title: label, rows: [{ label: "Kontostand", value: euros(cents), swatch, strong: true }] };
   return {
@@ -147,12 +147,10 @@ export function bridgeTip(label: string, cents: number, span: { from: number; to
   };
 }
 
-/** A month of a recurring payment: its state and, where booked, its amount. */
 export function monthTip(label: string, word: string, cents: number | null | undefined): Tip {
   return { title: label, rows: [{ label: word, value: cents ? euros(cents) : "", strong: true }] };
 }
 
-/** A day of the strip: its money out, and its money in where there was some. */
 export function dayTip(label: string, out: number, income: number): Tip {
   const rows: TipRow[] = [{ label: "Ausgaben", value: euros(out), swatch: "var(--cat-3)", strong: true }];
   if (income > 0) rows.push({ label: "Eingänge", value: euros(income, true), swatch: "var(--ok)" });

@@ -1,10 +1,8 @@
 // A dialog on the native `<dialog>` of the webview, opened with `showModal()`: the browser keeps the focus inside,
 // makes the rest of the window inert, closes on Escape and returns the focus to where it was. Three widths, `narrow`
 // for a question, `regular` for a form, `wide` for a list or a preview.
-// The entry after the idea of Aceternity UI "Animated Modal" (ui.aceternity.com/components/animated-modal, Aceternity
-// License: its source must not be re-distributed, so only the idea is taken): the backdrop fades in and the panel
-// grows from .98. Its 3D tilt and spring bounce are left out. The entry is CSS (`@starting-style`), so it needs no
-// package and stops with every other transition under reduced motion.
+// The entry, the backdrop fading in and the panel growing from .98, is CSS (`@starting-style`), so it needs no package
+// and stops with every other transition under reduced motion.
 import { useEffect, useId, useRef, type ReactNode } from "react";
 import { Button } from "./Button";
 import { cn } from "./motion";
@@ -16,7 +14,7 @@ const widths = {
 } as const;
 
 /**
- * The focus of an opened dialog (#45): its first field, else its safe action (the first button of its foot that does
+ * The focus of an opened dialog: its first field, else its safe action (the first button of its foot that does
  * not remove and is not the main action), else the main action. Never the close button.
  */
 export function focusFirst(dialog: HTMLElement): void {
@@ -26,7 +24,7 @@ export function focusFirst(dialog: HTMLElement): void {
   (field ?? safe ?? buttons.at(-1))?.focus();
 }
 
-/** What a dialog that removes or moves lists below its question: what goes and what stays (rule 18). */
+/** What a dialog that removes or moves lists below its question: what goes and what stays (rule 18 of knowledge/decision-views.md). */
 export function Consequences({ goes, stays }: { goes: string[]; stays?: string[] }) {
   return (
     <div className="flex flex-col gap-3 text-body">

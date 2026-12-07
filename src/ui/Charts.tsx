@@ -1,14 +1,11 @@
-// The chart pieces of #84, one vocabulary for every view and step (knowledge/decision-views.md, "The four steps of a
-// view"): categories in the ramp of six grays, color only for a state, an axis with labelled round lines under every
-// chart with an amount, slim bars whose gaps grow with the room, a course as a line with a soft area. Drawn by hand in
-// HTML and SVG (knowledge/decision-ui-libraries.md, "The chart pieces of #84"). Each piece takes its figures ready from
-// the core and computes only where its marks stand (chartGeometry.ts). Each says what it shows in one sentence to a
-// screen reader, and where a part leads somewhere (`onChoose`) the parts are buttons reached by Tab once and moved
-// through by the arrow keys. Every mark tells its figure in a tip on hover and on focus (#104, ChartTip.tsx): a mark
-// carries the key of its tip in `data-tip`, its chart turns the key into the tip (tipLogic.ts). No mark has a native
-// `title` beside it, which would say the same a second time.
+// The chart pieces, one vocabulary for every view and step (knowledge/decision-views.md, "The four steps of a view",
+// and knowledge/decision-ui-libraries.md, "The chart pieces of #84"). Each piece takes its figures ready from the core
+// and computes where its marks stand (chartGeometry.ts). Where a part leads somewhere (`onChoose`) the parts are
+// buttons reached by Tab once and moved through by the arrow keys. A mark carries the key of its tip in `data-tip`, its
+// chart turns the key into the tip (tipLogic.ts, ChartTip.tsx). No mark has a native `title` beside it, which would say
+// the same a second time.
 import { useContext, useLayoutEffect, useRef, useState, type CSSProperties, type KeyboardEvent, type PointerEvent, type ReactNode } from "react";
-import { euros, euros as eurosOf, wholeEuros } from "./amount";
+import { euros, wholeEuros } from "./amount";
 import { TipContext, useChartTip } from "./ChartTip";
 import { BESIDE, bridgeTip, cellTip, dayTip, monthTip, pairedTip, pointTip, stackColumnTip, stackPartTip, tipText, type Tip } from "./tipLogic";
 import {
@@ -34,8 +31,12 @@ import { atLeast, type Step } from "./step";
 /** Room at the left of a plot for the labels of its axis. */
 const GUTTER = 64;
 const pct = (fraction: number) => `${fraction * 100}%`;
+/** The box a course is drawn in, stretched to its place. */
+const COURSE_BOX = { width: 1000, height: 300 };
+/** The levels of `heatLevel` in the scale under the grid, from the least to the most. */
+const HEAT_SCALE = [6, 5, 4, 3, 2, 1];
 
-// The keyboard: one stop per chart, the arrows move between its parts, Up and Down by a row in a grid.
+/** One stop per chart, the arrows move between its parts, Up and Down by `rowLength` in a grid. */
 function moveFocus(event: KeyboardEvent<HTMLElement>, rowLength?: number) {
   const parts = [...event.currentTarget.querySelectorAll<HTMLElement>("[data-part]")];
   const at = parts.findIndex((part) => part === document.activeElement);
@@ -48,7 +49,7 @@ function moveFocus(event: KeyboardEvent<HTMLElement>, rowLength?: number) {
   parts[Math.min(parts.length - 1, Math.max(0, next))]?.focus();
 }
 
-/** A part of a chart: a button where it leads somewhere, else a quiet box the screen reader skips. `tip` is the key of its tip. */
+/** A part that leads nowhere is a quiet box the screen reader skips. `tip` is the key of its tip. */
 function Part({ label, tip, column = false, chosen, onChoose, stop, className, style, holdsParts = false, children }: { label: string; tip?: string; column?: boolean; chosen: boolean; onChoose?: () => void; stop: boolean; className?: string; style?: CSSProperties; holdsParts?: boolean; children?: ReactNode }) {
   if (!onChoose) {
     // A box that holds parts a screen reader reaches stays in its tree.
@@ -76,10 +77,10 @@ function Part({ label, tip, column = false, chosen, onChoose, stop, className, s
   );
 }
 
-/** The frame of every chart: the sentence for a screen reader, the kind for the check of the views, and the tip of its marks. */
-function Chart({ kind, sentence, className, onKeyDown, tipOf, columns = false, children }: { kind: string; sentence: string; className?: string; onKeyDown?: (event: KeyboardEvent<HTMLElement>) => void; tipOf?: (key: string) => Tip | null; columns?: boolean; children: ReactNode }) {
+/** `kind` is read by the check of the views. */
+function Chart({ kind, sentence, className, onKeyDown, tipOf, besideColumns = false, children }: { kind: string; sentence: string; className?: string; onKeyDown?: (event: KeyboardEvent<HTMLElement>) => void; tipOf?: (key: string) => Tip | null; besideColumns?: boolean; children: ReactNode }) {
   // A chart of columns sets its tips beside a column, so the column is seen whole; the others above their mark.
-  const tips = useChartTip(tipOf, columns ? BESIDE : undefined);
+  const tips = useChartTip(tipOf, besideColumns ? BESIDE : undefined);
   return (
     <figure
       data-chart={kind}
@@ -97,7 +98,6 @@ function Chart({ kind, sentence, className, onKeyDown, tipOf, columns = false, c
   );
 }
 
-/** The labelled round lines of an axis, the zero line stronger, behind a plot that starts after the gutter. */
 export function Axis({ axis, label = wholeEuros, children }: { axis: Ticks; label?: (tick: number) => string; children: ReactNode }) {
   return (
     <div className="relative h-full min-h-0">
@@ -115,7 +115,6 @@ export function Axis({ axis, label = wholeEuros, children }: { axis: Ticks; labe
   );
 }
 
-/** The labels under the columns, every `every`-th shown, at the place of their column. */
 function ColumnLabels({ labels, every, chosen }: { labels: string[]; every: number; chosen?: number | null }) {
   return (
     <div aria-hidden className="flex" style={{ marginLeft: GUTTER }}>
@@ -128,7 +127,7 @@ function ColumnLabels({ labels, every, chosen }: { labels: string[]; every: numb
   );
 }
 
-/** Swatches with names. A view may set the list of its categories beside the chart instead, with the same swatches. */
+/** A view may set the list of its categories beside the chart instead, with the same swatches. */
 export function ChartLegend({ entries }: { entries: { name: string; color: string; line?: boolean }[] }) {
   return (
     <div aria-hidden className="flex flex-wrap gap-x-3.5 gap-y-1 text-small text-fg-muted">
@@ -145,18 +144,17 @@ export function ChartLegend({ entries }: { entries: { name: string; color: strin
 /** `full` names the column in its tip where the label under it is short ("Jan" for "Januar 2026"). */
 export type StackColumn = { label: string; full?: string; parts: number[]; income?: number | null };
 
-/** Stacked bars: each column the categories in the order of the ramp, the income of the column as a green mark. With
- *  `onChoosePart` each part of a stack leads to its own bookings, a column and its category. */
+/** With `onChoosePart` each part of a stack leads to its own bookings, a column and its category. */
 export function StackedBars({ title, categories, columns, chosen = null, onChoose, onChoosePart, height = 220, legend = true, every, unit = "cents" }: { title: string; categories: string[]; columns: StackColumn[]; chosen?: number | null; onChoose?: (column: number) => void; onChoosePart?: (column: number, part: number) => void; height?: number; legend?: boolean; every?: number; unit?: "cents" | "count" }) {
   // Counts, such as documents that came in, stand on an axis of whole numbers: the geometry takes them as hundredths.
   const scale = unit === "count" ? 100 : 1;
-  const euros = unit === "count" ? (value: number) => `${Math.round(value / scale).toLocaleString("de-DE")}` : eurosOf;
+  const amountText = unit === "count" ? (value: number) => `${Math.round(value / scale).toLocaleString("de-DE")}` : euros;
   columns = scale === 1 ? columns : columns.map((column) => ({ ...column, parts: column.parts.map((part) => part * scale), income: column.income == null ? column.income : column.income * scale }));
   const totals = columns.map((column) => column.parts.reduce((sum, cents) => sum + Math.max(0, cents), 0));
   const axis = axisTicks([...totals, ...columns.map((column) => column.income ?? 0)]);
   const hasIncome = columns.some((column) => (column.income ?? 0) > 0);
   const describe = (column: StackColumn, at: number) =>
-    [`${column.label}: ${euros(totals[at] ?? 0)}`, ...column.parts.flatMap((cents, index) => (cents > 0 ? [`${categories[index] ?? ""} ${euros(cents)}`] : [])), ...(column.income ? [`Einnahmen ${euros(column.income)}`] : [])].join(", ");
+    [`${column.label}: ${amountText(totals[at] ?? 0)}`, ...column.parts.flatMap((cents, index) => (cents > 0 ? [`${categories[index] ?? ""} ${amountText(cents)}`] : [])), ...(column.income ? [`Einnahmen ${amountText(column.income)}`] : [])].join(", ");
   // "c:<column>" is a whole column, "s:<column>:<part>" one part of its stack.
   const tipOf = (key: string) => {
     const [kind = "", columnAt = "", partAt = ""] = key.split(":");
@@ -164,15 +162,15 @@ export function StackedBars({ title, categories, columns, chosen = null, onChoos
     if (!column) return null;
     const name = column.full ?? column.label;
     const total = totals[Number(columnAt)] ?? 0;
-    if (kind === "c") return stackColumnTip(name, categories, column.parts, total, column.income, euros);
+    if (kind === "c") return stackColumnTip(name, categories, column.parts, total, column.income, amountText);
     const index = Number(partAt);
-    return stackPartTip(name, categories[index] ?? "", index, column.parts[index] ?? 0, total, euros);
+    return stackPartTip(name, categories[index] ?? "", index, column.parts[index] ?? 0, total, amountText);
   };
   return (
-    <Chart kind="stacked" sentence={columnsSentence(title, columns.map((column, at) => ({ label: column.label, cents: totals[at] ?? 0 })), euros)} onKeyDown={(onChoose ?? onChoosePart) && ((event) => moveFocus(event))} tipOf={tipOf} columns>
+    <Chart kind="stacked" sentence={columnsSentence(title, columns.map((column, at) => ({ label: column.label, cents: totals[at] ?? 0 })), amountText)} onKeyDown={(onChoose ?? onChoosePart) && ((event) => moveFocus(event))} tipOf={tipOf} besideColumns>
       {legend && <ChartLegend entries={[...categories.map((name, index) => ({ name, color: rampColor(index) })), ...(hasIncome ? [{ name: "Einnahmen", color: "var(--ok)", line: true }] : [])]} />}
       <div className="pt-2" style={{ height }}>
-        <Axis axis={axis} label={unit === "count" ? euros : undefined}>
+        <Axis axis={axis} label={unit === "count" ? amountText : undefined}>
           <div className="flex h-full">
             {columns.map((column, at) => (
               <Part key={`${column.label}-${at}`} label={describe(column, at)} tip={`c:${at}`} column chosen={chosen === at} onChoose={onChoosePart ? undefined : onChoose && (() => onChoose(at))} holdsParts={Boolean(onChoosePart)} stop={at === (chosen ?? 0)} className="relative block h-full min-w-0 flex-1">
@@ -180,7 +178,7 @@ export function StackedBars({ title, categories, columns, chosen = null, onChoos
                   {stack(column.parts, axis).map((part, order, parts) => {
                     const style = { bottom: order === 0 ? pct(part.bottom) : `calc(${pct(part.bottom)} + 2px)`, height: order === 0 ? pct(part.height) : `max(1px, calc(${pct(part.height)} - 2px))`, background: rampColor(part.index) };
                     const shape = cn("absolute inset-x-0", order === 0 && "rounded-b-[2px]", order === parts.length - 1 ? "rounded-t-[5px]" : "rounded-t-[2px]");
-                    const words = `${column.label}, ${categories[part.index] ?? ""}: ${euros(column.parts[part.index] ?? 0)}`;
+                    const words = `${column.label}, ${categories[part.index] ?? ""}: ${amountText(column.parts[part.index] ?? 0)}`;
                     return onChoosePart ? (
                       <button key={part.index} type="button" data-part data-tip={`s:${at}:${part.index}`} aria-label={words} tabIndex={at === (chosen ?? 0) && order === 0 ? 0 : -1} onClick={() => onChoosePart(at, part.index)} className={cn(shape, "outline-offset-1 hover:brightness-125")} style={style} />
                     ) : (
@@ -210,7 +208,7 @@ export function PairedBars({ title, names, columns, chosen = null, onChoose, hei
   return (
     <Chart
       kind="paired"
-      columns
+      besideColumns
       sentence={pairedSentence(title, names, columns)}
       onKeyDown={onChoose && ((event) => moveFocus(event))}
       tipOf={(key) => {
@@ -236,23 +234,22 @@ export function PairedBars({ title, names, columns, chosen = null, onChoose, hei
   );
 }
 
-/** A course over time: a line with a soft area under it, the last point marked, on an axis. Each point tells its value
- *  in a tip, found by the pointer along the line or by the arrow keys; `name` says what the value is, `full` the day. */
+/** `name` says what the value is, `full` the day. */
 export function AreaLine({ title, points, height = 200, every, name = "Stand" }: { title: string; points: { label: string; full?: string; cents: number }[]; height?: number; every?: number; name?: string }) {
   const values = points.map((point) => point.cents);
   const axis = axisTicks(values);
-  const { line, area } = coursePath(values, 1000, 300, axis);
+  const { line, area } = coursePath(values, COURSE_BOX.width, COURSE_BOX.height, axis);
   const last = points.at(-1);
   const named = points.map((point) => ({ label: point.full ?? point.label, cents: point.cents }));
   return (
     <Chart kind="line" sentence={courseSentence(title, points)} tipOf={(key) => pointTip(named, Number(key), name)}>
       <div className="pt-2" style={{ height }}>
         <Axis axis={axis}>
-          <svg aria-hidden viewBox="0 0 1000 300" preserveAspectRatio="none" className="absolute inset-0 size-full overflow-visible">
+          <svg aria-hidden viewBox={`0 0 ${COURSE_BOX.width} ${COURSE_BOX.height}`} preserveAspectRatio="none" className="absolute inset-0 size-full overflow-visible">
             <path d={area} fill="var(--cat-1)" fillOpacity={0.07} />
             <path d={line} fill="none" stroke="var(--cat-1)" strokeWidth={1.5} strokeLinejoin="round" vectorEffect="non-scaling-stroke" />
           </svg>
-          {/* A line of one value has its point in the middle, and its dot stands on it (#135). */}
+          {/* A line of one value has its point in the middle, and its dot stands on it. */}
           {last && <span aria-hidden className="absolute size-2 -translate-x-1/2 translate-y-1/2 rounded-full bg-cat-1 ring-2 ring-surface" style={{ left: points.length > 1 ? "100%" : "50%", bottom: pct(share(last.cents, axis)) }} />}
           {points.length > 0 && <LinePoints title={title} points={named} axis={axis} name={name} />}
         </Axis>
@@ -265,8 +262,8 @@ export function AreaLine({ title, points, height = 200, every, name = "Stand" }:
 }
 
 /**
- * The points of a line for the pointer and the keys: the point nearest the pointer, or the one the arrows move to,
- * gets a dot and its tip. One stop for the keyboard, a slider of the points for a screen reader, which reads the tip.
+ * The point nearest the pointer, or the one the arrows move to, gets a dot and its tip. One stop for the keyboard, a
+ * slider of the points for a screen reader, which reads the tip.
  */
 function LinePoints({ title, points, axis, name }: { title: string; points: { label: string; cents: number }[]; axis: Ticks; name: string }) {
   const tips = useContext(TipContext);
@@ -321,7 +318,7 @@ function LinePoints({ title, points, axis, name }: { title: string; points: { la
   );
 }
 
-/** The small course beside a key figure: the shape of the months, no axis, its figures in the sentence. */
+/** No axis, its figures in the sentence. */
 export function Course({ title, values, labels, width = 96, height = 34, hidden = false }: { title: string; values: number[]; labels?: string[]; width?: number; height?: number; hidden?: boolean }) {
   const { line, area } = coursePath(values, width, height - 4);
   const sentence = courseSentence(title, values.map((cents, at) => ({ label: labels?.[at] ?? String(at + 1), cents })));
@@ -336,7 +333,6 @@ export function Course({ title, values, labels, width = 96, height = 34, hidden 
 export type Change = { text: string; tone: "better" | "worse" | "same" };
 const TONE = { better: { color: "text-ok", word: "besser" }, worse: { color: "text-danger", word: "schlechter" }, same: { color: "text-fg-muted", word: "gleich" } } as const;
 
-/** The mark of a change: green for better, red for worse, its words for a screen reader too. */
 export function ChangeMark({ change }: { change: Change }) {
   const tone = TONE[change.tone];
   return (
@@ -346,9 +342,9 @@ export function ChangeMark({ change }: { change: Change }) {
   );
 }
 
-export type KeyFigure = { label: string; value: string; change?: Change; note?: string; course?: number[]; courseLabels?: string[]; /** Leads nowhere, so it is no button (#135). */ inert?: boolean };
+export type KeyFigure = { label: string; value: string; change?: Change; note?: string; course?: number[]; courseLabels?: string[]; /** Leads nowhere, so it is no button. */ inert?: boolean };
 
-/** The band of key figures: each its value and the mark of its change, from M on with the course of its months. */
+/** From M on each figure shows the course of its months. */
 export function FigureBand({ figures, step, onChoose }: { figures: KeyFigure[]; step: Step; onChoose?: (figure: number) => void }) {
   const wide = atLeast(step, "M");
   return (
@@ -376,7 +372,6 @@ export function FigureBand({ figures, step, onChoose }: { figures: KeyFigure[]; 
   );
 }
 
-/** The grid of category by month: one row per category, a cell per column in the gray of its share, the scale under it. */
 export function CategoryGrid({ title, columns, rows, onChoose, chosen = null, figures = true }: { title: string; columns: string[]; rows: { name: string; values: (number | null)[] }[]; onChoose?: (row: number, column: number) => void; chosen?: [number, number] | null; figures?: boolean }) {
   const largest = Math.max(0, ...rows.flatMap((row) => row.values.map((cents) => cents ?? 0)));
   const template = { gridTemplateColumns: `minmax(7rem, 11rem) repeat(${columns.length}, minmax(0, 1fr))` };
@@ -426,7 +421,7 @@ export function CategoryGrid({ title, columns, rows, onChoose, chosen = null, fi
       </div>
       <div data-axis aria-hidden className="flex items-center gap-2 text-[11px] leading-[14px] text-fg-muted tabular-nums">
         <span>weniger</span>
-        {[6, 5, 4, 3, 2, 1].map((level) => (
+        {HEAT_SCALE.map((level) => (
           <span key={level} className="h-2.5 w-6 rounded-[2px]" style={{ background: rampColor(level - 1) }} />
         ))}
         <span>bis {wholeEuros(largest)}</span>
@@ -435,20 +430,19 @@ export function CategoryGrid({ title, columns, rows, onChoose, chosen = null, fi
   );
 }
 
-/** The bridge from balance to balance: the first balance, each step floating from where the one before ended, the last. */
 export function Bridge({ title, start, steps, end, height = 240, onChoose, chosen = null }: { title: string; start: { label: string; cents: number }; steps: { name: string; cents: number }[]; end: { label: string; cents: number }; height?: number; onChoose?: (step: number) => void; chosen?: number | null }) {
   const spans = bridge(start.cents, steps.map((one) => one.cents), end.cents);
   const axis = axisTicks(spans.flatMap((span) => [span.from, span.to]));
-  let outs = 0;
+  const outsBefore = steps.map((_, at) => steps.slice(0, at).filter((one) => one.cents < 0).length);
   const columns = [
     { label: start.label, cents: start.cents, color: rampColor(3), step: null },
-    ...steps.map((one, at) => ({ label: one.name, cents: one.cents, color: one.cents >= 0 ? "var(--ok)" : rampColor(outs++), step: at })),
+    ...steps.map((one, at) => ({ label: one.name, cents: one.cents, color: one.cents >= 0 ? "var(--ok)" : rampColor(outsBefore[at] ?? 0), step: at })),
     { label: end.label, cents: end.cents, color: rampColor(3), step: null },
   ];
   return (
     <Chart
       kind="bridge"
-      columns
+      besideColumns
       sentence={bridgeSentence(title, start, steps, end)}
       onKeyDown={onChoose && ((event) => moveFocus(event))}
       tipOf={(key) => {
@@ -504,7 +498,6 @@ const MONTH_STATE: Record<MonthState, { word: string; dot: string }> = {
   none: { word: "keine Zahlung erwartet", dot: "" },
 };
 
-/** The row of months of a recurring payment: a dot per month, gray when booked, yellow when the amount changed. */
 export function MonthDots({ title, months, onChoose, chosen = null }: { title: string; months: { label: string; state: MonthState; cents?: number | null }[]; onChoose?: (month: number) => void; chosen?: number | null }) {
   const counts = (Object.keys(MONTH_STATE) as MonthState[]).flatMap((state) => {
     const count = months.filter((month) => month.state === state).length;
@@ -539,12 +532,11 @@ export function MonthDots({ title, months, onChoose, chosen = null }: { title: s
   );
 }
 
-/** The legend of the rows of months, set once under a table of recurring payments. */
+/** Set once under a table of recurring payments. */
 export function MonthDotsLegend() {
   return <ChartLegend entries={[{ name: MONTH_STATE.paid.word, color: "var(--cat-3)" }, { name: MONTH_STATE.changed.word, color: "var(--warn)" }, { name: MONTH_STATE.overdue.word, color: "var(--danger)" }]} />;
 }
 
-/** The strip of days: money out per day as a slim bar on a short axis, a day with money in underlaid in green. */
 export function DayStrip({ title, days, height = 72, onChoose, chosen = null }: { title: string; days: { label: string; full?: string; out: number; income: number }[]; height?: number; onChoose?: (day: number) => void; chosen?: number | null }) {
   const axis = axisTicks(days.map((day) => day.out), 1);
   const incomeDays = days.filter((day) => day.income > 0).length;
@@ -552,7 +544,7 @@ export function DayStrip({ title, days, height = 72, onChoose, chosen = null }: 
   return (
     <Chart
       kind="days"
-      columns
+      besideColumns
       sentence={sentence}
       onKeyDown={onChoose && ((event) => moveFocus(event))}
       tipOf={(key) => {

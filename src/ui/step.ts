@@ -1,12 +1,11 @@
+// The four steps of a view (knowledge/decision-views.md): a larger screen shows more, not the same larger. The step
+// follows the room the view really has, after the sidebar, a folded column and the size Klein, Mittel or Groß, never
+// the window, and the owner never chooses it.
 import { createContext, useContext, useEffect, useState, type RefObject } from "react";
-
-// The four steps of a view (#84, knowledge/decision-views.md): a larger screen shows more, not the same larger. The step
-// follows the room the view really has, after the sidebar, a folded column and the size Klein, Mittel or Groß (#53),
-// never the window, and the owner never chooses it.
 
 export type Step = "S" | "M" | "L" | "XL";
 
-/** The thresholds of the drafts (docs/entwurf-layout/), to be held against the owner's screens. */
+/** The thresholds of the drafts (docs/entwurf-layout/), in CSS pixels. */
 export const STEPS = { m: 1_800, l: 3_000, lHeight: 1_800, xl: 4_200 } as const;
 
 /** The step of a view with this room. A view wide enough for L but lower than its height takes M. */
@@ -38,10 +37,9 @@ export function useStep(view: RefObject<HTMLElement | null>): Step {
   return step;
 }
 
-/** The step of the view in the frame of the window, measured once by the AppShell for every view. */
+/** Measured once by the AppShell for every view. */
 export const ViewStep = createContext<Step>("S");
 
-/** The step of the view this piece stands in. */
 export function useViewStep(): Step {
   return useContext(ViewStep);
 }

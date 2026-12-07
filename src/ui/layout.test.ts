@@ -6,21 +6,20 @@ function memory() {
   return { getItem: (key: string) => map.get(key) ?? null, setItem: (key: string, value: string) => void map.set(key, value), removeItem: (key: string) => void map.delete(key) };
 }
 
-describe("what the owner fits in a view (#53)", () => {
+describe("what the owner fits in a view", () => {
   it("holds a column between its least and greatest width", () => {
     expect(clampWidth(100, 280, 520)).toBe(280);
     expect(clampWidth(900, 280, 520)).toBe(520);
     expect(clampWidth(400.4, 280, 520)).toBe(400);
-    // A window too narrow for the greatest width still keeps the least.
     expect(clampWidth(400, 280, 200)).toBe(280);
   });
 
-  it("starts a drag from the width a column shows where it took more than it was given (#101)", () => {
+  it("starts a drag from the width a column shows where it took more than it was given", () => {
     // The detail of "Umsätze" given 340 px shows 424 px beside a list at its greatest width: the drag starts at 424.
     expect(dragStart(340, 424, 280, 520)).toBe(424);
     // Wider than its greatest width it starts there, so the first pixel toward it moves nothing back.
     expect(dragStart(340, 700, 280, 520)).toBe(520);
-    // A column that shows what it was given, or less, starts from that, as every column did before.
+    // A column that shows what it was given, or less, starts from that.
     expect(dragStart(340, 340.4, 280, 520)).toBe(340);
     expect(dragStart(340, 300, 280, 520)).toBe(340);
   });

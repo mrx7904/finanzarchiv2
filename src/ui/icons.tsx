@@ -1,5 +1,5 @@
 // The icons of the app: inline SVG on a 20 px grid with a 1.6 stroke in the current text color, so nothing is loaded
-// and an icon takes the color of its control. Drawn for this app, no icon set copied.
+// and an icon takes the color of its control.
 import type { ReactNode, SVGProps } from "react";
 
 const paths = {
@@ -86,7 +86,6 @@ const paths = {
       <path d="M2.5 7.5h15M2.5 12h15M7.5 7.5v9" />
     </>
   ),
-  // The pages of Einstellungen (#165): each icon says its page.
   chip: (
     <>
       <rect x="5.5" y="5.5" width="9" height="9" rx="1.5" />

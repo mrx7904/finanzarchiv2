@@ -1,10 +1,12 @@
-// The line between two columns of a list with detail (#53, rule 23 of knowledge/decision-views.md): dragged by the
-// mouse, moved by the arrow keys with the focus on it, a double click gives the width of the design back. No column
-// gets narrower than its least width, and the width is kept on the computer per view.
-// After the idea of the column resizers listed on 21st.dev (idea only): a thin handle that shows on hover and focus.
+// The line between two columns of a list with detail (rule 23 of knowledge/decision-views.md): dragged by the mouse,
+// moved by the arrow keys with the focus on it, a double click gives the width of the design back. No column gets
+// narrower than its least width, and the width is kept on the computer per view.
 import { type CSSProperties, type KeyboardEvent, type PointerEvent, type ReactNode, useState } from "react";
 import { clampWidth, dragStart, readNumber, write } from "./layout";
 import { cn } from "./motion";
+
+/** How far an arrow key moves the line, in pixels. */
+const KEY_STEP_PX = 16;
 
 type ColumnOptions = {
   /** Where the width is kept, such as "documents.list". */
@@ -19,14 +21,14 @@ type ColumnOptions = {
 
 /** The width of a resizable column and the line that resizes it, to be placed inside the sized column. */
 export function useColumn({ key, initial, least, most, side = "left", label }: ColumnOptions): [number, ReactNode] {
-  const [width, setWidthHere] = useState(() => clampWidth(readNumber(key, initial), least, most));
-  const setWidth = (next: number) => {
+  const [width, setWidth] = useState(() => clampWidth(readNumber(key, initial), least, most));
+  const keepWidth = (next: number) => {
     const held = clampWidth(next, least, most);
-    setWidthHere(held);
+    setWidth(held);
     write(key, held === initial ? null : held);
   };
   const sign = side === "left" ? 1 : -1;
-  // A column that takes what its neighbor leaves (#101) can show wider than the width it was given. A drag starts from
+  // A column that takes what its neighbor leaves can show wider than the width it was given. A drag starts from
   // what it shows, so the line moves with the first pixel and not only once the given width has caught up.
   const shown = (line: HTMLElement) => dragStart(width, line.parentElement?.getBoundingClientRect().width ?? width, least, most);
   const onPointerDown = (event: PointerEvent<HTMLDivElement>) => {
@@ -35,7 +37,7 @@ export function useColumn({ key, initial, least, most, side = "left", label }: C
     const from = shown(event.currentTarget);
     const target = event.currentTarget;
     target.setPointerCapture(event.pointerId);
-    const move = (moved: globalThis.PointerEvent) => setWidth(from + sign * (moved.clientX - start));
+    const move = (moved: globalThis.PointerEvent) => keepWidth(from + sign * (moved.clientX - start));
     const up = () => {
       target.removeEventListener("pointermove", move);
       target.removeEventListener("pointerup", up);
@@ -44,10 +46,10 @@ export function useColumn({ key, initial, least, most, side = "left", label }: C
     target.addEventListener("pointerup", up);
   };
   const onKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
-    const step = { ArrowLeft: -16, ArrowRight: 16 }[event.key];
+    const step = { ArrowLeft: -KEY_STEP_PX, ArrowRight: KEY_STEP_PX }[event.key];
     if (step === undefined) return;
     event.preventDefault();
-    setWidth(shown(event.currentTarget) + sign * step);
+    keepWidth(shown(event.currentTarget) + sign * step);
   };
   const divider = (
     <div
@@ -61,7 +63,7 @@ export function useColumn({ key, initial, least, most, side = "left", label }: C
       title="Ziehen, Doppelklick stellt zurück"
       onPointerDown={onPointerDown}
       onKeyDown={onKeyDown}
-      onDoubleClick={() => setWidth(initial)}
+      onDoubleClick={() => keepWidth(initial)}
       className={cn(
         "group/divider absolute top-3 bottom-3 z-10 flex w-3 cursor-col-resize justify-center outline-none",
         side === "left" ? "-right-[14px]" : "-left-[14px]",
@@ -73,7 +75,6 @@ export function useColumn({ key, initial, least, most, side = "left", label }: C
   return [width, divider];
 }
 
-/** The style that hands a column width to a grid template as a CSS variable. */
 export function columnStyle(name: string, width: number): CSSProperties {
   return { [name]: `${width}px` } as CSSProperties;
 }

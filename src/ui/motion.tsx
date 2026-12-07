@@ -1,6 +1,5 @@
 // The one gate to Motion: every piece imports `m`, `AnimatePresence` and the timings from here, never from
 // "motion/react" itself, so reduced motion is decided in one place (checked by motion.test.ts).
-// Motion and clsx are the picks of the skill pick-ui-library (github.com/emilkowalski/skills, MIT packages).
 // Motion's own `reducedMotion="user"` stops transforms and layout only, a fade or a height would still run. So under
 // reduced motion of the system the gate sets `MotionGlobalConfig.skipAnimations`, which makes every animation of
 // Motion jump to its end, and follows the setting while the app runs.
@@ -10,9 +9,9 @@ import { useEffect, type ReactNode } from "react";
 export { AnimatePresence, m } from "motion/react";
 export { clsx as cn } from "clsx";
 
-export const REDUCED_MOTION_QUERY = "(prefers-reduced-motion: reduce)";
+const REDUCED_MOTION_QUERY = "(prefers-reduced-motion: reduce)";
 
-/** Something that moves to a place: no bounce, about a quarter of a second. */
+/** Something that moves to a place. */
 export const spring: Transition = { type: "spring", bounce: 0, duration: 0.28 };
 /** A fade or a small pop. */
 export const quick: Transition = { duration: 0.16, ease: [0.23, 1, 0.32, 1] };
@@ -23,7 +22,7 @@ export function applyReducedMotion(reduced: boolean): void {
   MotionGlobalConfig.skipAnimations = reduced;
 }
 
-/** Applies the system's setting now and on every change, and returns the function that stops listening. */
+/** Returns the function that stops listening. */
 export function followReducedMotion(query: ReducedMotionQuery): () => void {
   const update = () => applyReducedMotion(query.matches);
   update();

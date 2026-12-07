@@ -4,7 +4,7 @@ import { MotionGlobalConfig } from "motion/react";
 import { afterEach, describe, expect, it } from "vitest";
 import { applyReducedMotion, followReducedMotion } from "./motion";
 
-/** Every source file of the UI with its text, tests left out. */
+/** Tests left out. */
 function sources(dir = "src"): [file: string, text: string][] {
   return readdirSync(dir, { withFileTypes: true }).flatMap((entry): [string, string][] => {
     const full = path.join(dir, entry.name).split(path.sep).join("/");
@@ -14,7 +14,6 @@ function sources(dir = "src"): [file: string, text: string][] {
   });
 }
 
-/** A media query list whose answer the test changes. */
 function fakeQuery(matches: boolean) {
   const listeners = new Set<() => void>();
   return {

@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { STEPS, atLeast, stepOf } from "./step";
 
-describe("the step of a view (#84)", () => {
+describe("the step of a view", () => {
   it("follows the room at and beside every threshold", () => {
     expect(stepOf(1_100, 780)).toBe("S");
     expect(stepOf(STEPS.m - 1, 1_400)).toBe("S");

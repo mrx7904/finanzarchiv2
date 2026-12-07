@@ -1,4 +1,3 @@
-// The chart pieces of #84: where their marks stand, what they say to a screen reader, and how the keyboard reaches them.
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import { euros, wholeEuros } from "./amount";

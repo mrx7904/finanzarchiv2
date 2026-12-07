@@ -1,6 +1,6 @@
-// A row of a read value beside the page of a document (#45): its name, the value, and where it stands as a dot and
-// a word: read from the page, checked by the archive, or given by the sender in its e-invoice. Drawn for this app
-// after the rows of `List`, the dot in the colors of the states (rule 11 of knowledge/decision-views.md).
+// A row of a read value beside the page of a document: its name, the value, and where it stands as a dot and a word:
+// read from the page, checked by the archive, or given by the sender in its e-invoice. The dot is in the colors of the
+// states (rule 11 of knowledge/decision-views.md).
 import type { ReactNode } from "react";
 import { cn } from "./motion";
 
@@ -19,17 +19,17 @@ type ValueRowProps = {
   source?: ValueSource;
   /** Amounts stand right-aligned in tabular digits (rule 13). */
   amount?: boolean;
-  /** What the owner can do with the value, such as "Ändern" (#61), at the end of the row. */
+  /** What the owner can do with the value, such as "Ändern", at the end of the row. */
   actions?: ReactNode;
-  /** Who read it and on which page, from M on beside the word (#88): "Code, S. 1". */
+  /** Who read it and on which page, from M on beside the word: "Code, S. 1". */
   by?: string;
-  /** Turns the page to the value and marks its place (#88), where the archive stored one. */
+  /** Turns the page to the value and marks its place, where the archive stored one. */
   onSelect?: () => void;
 };
 
 export function ValueRow({ name, value, source, amount = false, actions, by, onSelect }: ValueRowProps) {
   const shown = source ? sources[source] : undefined;
-  // The value has the whole width beside its name and wraps, never cut (#94): where it stands and what the owner can
+  // The value has the whole width beside its name and wraps, never cut: where it stands and what the owner can
   // do with it follow on a line of their own under the value.
   const label = (
     <>

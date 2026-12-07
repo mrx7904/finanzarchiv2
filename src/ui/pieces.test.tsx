@@ -1,8 +1,7 @@
-// The pieces of #45, rendered as the window gets them.
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
 import { Button } from "./Button";
-import { nextOption, Segmented, Switch } from "./Choice";
+import { nextOption, Segmented, Switch } from "./Toggle";
 import { Consequences, focusFirst } from "./Dialog";
 import { DenseRow, FilterMark, GroupHead } from "./List";
 import { LoadingRows } from "./Loading";
@@ -21,7 +20,6 @@ describe("the switch and the segmented choice", () => {
     );
     expect(segments).toContain('role="radiogroup" aria-label="Größe"');
     expect(segments.match(/aria-checked="true"/g)).toHaveLength(1);
-    // Only the chosen segment is reached by Tab, the arrows move inside.
     expect(segments.match(/tabindex="0"/g)).toHaveLength(1);
   });
 
@@ -41,7 +39,6 @@ describe("the dense row and the head of a group", () => {
     );
     expect(row).toContain("h-(--dense-height)");
     expect(row).toContain('role="option"');
-    // The actions are only hidden, never taken out, so the row does not change.
     expect(row).toMatch(/opacity-0[^"]*group-hover:opacity-100/);
     expect(renderToStaticMarkup(<GroupHead title="November 2026" figures="+2.594,40 €" />)).toContain("sticky top-0");
   });
@@ -90,7 +87,7 @@ describe("the focus of a dialog", () => {
   });
 });
 
-describe("the field that chooses from a list (#74)", () => {
+describe("the field that chooses from a list", () => {
   const list: Choice[] = [
     { value: "", label: "Jeder Zustand" },
     { value: "p", label: "prüfen", count: 12 },
@@ -116,7 +113,6 @@ describe("the field that chooses from a list (#74)", () => {
     expect(typed(list, 0, "pru")).toBe(1);
     expect(typed(list, 0, "l")).toBe(0);
     expect(typed(list, 0, "x")).toBe(0);
-    // The same letter again steps to the next entry that begins with it.
     const twice: Choice[] = [{ value: "1", label: "Gas" }, { value: "2", label: "Garten" }, { value: "3", label: "Geld" }];
     expect(typed(twice, 0, "g")).toBe(1);
     expect(typed(twice, 1, "gg")).toBe(2);
@@ -142,16 +138,14 @@ describe("the field that chooses from a list (#74)", () => {
     expect(long.maxHeight).toBe(LIST_MOST);
   });
 
-  it("scrolls to the row the keys moved to, never to the row under the pointer (#96)", () => {
+  it("scrolls to the row the keys moved to, never to the row under the pointer", () => {
     const opened: Active = { at: 3, by: "keys" };
     expect(reveals(opened)).toBe(true);
     // The wheel scrolls the list under a resting pointer: each row passing under it is tinted and nothing scrolls.
     const passed = [14, 15, 16].reduce((before, at) => moved(before, at, "pointer"), opened);
     expect(passed).toEqual({ at: 16, by: "pointer" });
     expect(reveals(passed)).toBe(false);
-    // The pointer on the row it tints already changes nothing.
     expect(moved(passed, 16, "pointer")).toBe(passed);
-    // A key scrolls again, on the row the pointer tinted too and at an end where it does not move.
     const keyed = moved(passed, 16, "keys");
     expect(keyed).toEqual({ at: 16, by: "keys" });
     expect(reveals(keyed)).toBe(true);
@@ -160,7 +154,7 @@ describe("the field that chooses from a list (#74)", () => {
   });
 });
 
-describe("the closed field that chooses (#74)", () => {
+describe("the closed field that chooses", () => {
   it("is a combobox with its list, named by its label, and shows the chosen entry", () => {
     const html = renderToStaticMarkup(<ChooseField label="Zustand" value="p" onChange={() => undefined} options={[{ value: "", label: "Jeder Zustand" }, { value: "p", label: "prüfen", count: 12 }]} />);
     expect(html).toContain('role="combobox"');

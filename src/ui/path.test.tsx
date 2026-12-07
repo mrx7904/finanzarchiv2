@@ -5,7 +5,7 @@ import { PathItems, collapsePath, type PathSegment } from "./Path";
 
 type Props = { children?: ReactNode; onClick?: () => void; entries?: { label: string; onSelect: () => void }[]; "aria-current"?: string };
 
-/** Every element in what a component returned, depth first. */
+/** Depth first. */
 function elements(node: ReactNode): ReactElement<Props>[] {
   if (Array.isArray(node)) return node.flatMap(elements);
   if (!isValidElement<Props>(node)) return [];
