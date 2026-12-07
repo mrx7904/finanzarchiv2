@@ -206,7 +206,7 @@ const CODE_STEPS = [
   },
   {
     name: "readme", needs: "scripts/check-readme.mjs", cwd: ".", command: "node", args: ["scripts/check-readme.mjs"],
-    probe: { file: "src/App.tsx", append: '\nexport const probeView = { id: "probe", label: "Probeansicht", icon: "check" };\n' },
+    probe: { file: "src/views.ts", append: '\nexport const probeView = { id: "probe", label: "Probeansicht", icon: "check" };\n' },
   },
   {
     name: "thresholds", needs: "scripts/check-thresholds.mjs", cwd: ".", command: "node", args: ["scripts/check-thresholds.mjs"],
