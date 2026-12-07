@@ -226,12 +226,7 @@ pub fn balance_days(
     from: String,
     to: String,
 ) -> Result<BalanceDaysRow, CommandError> {
-    let (Ok(first), Ok(last)) = (
-        from.parse::<jiff::civil::Date>(),
-        to.parse::<jiff::civil::Date>(),
-    ) else {
-        return Err(CommandError::internal());
-    };
+    let (first, last) = days_of(&from, &to)?;
     super::read(&reading, &archive, |conn| {
         let (accounts, total) =
             steps::days(conn, first, last).map_err(|_| CommandError::internal())?;
@@ -249,6 +244,13 @@ pub fn balance_days(
             total: day_cents(&total)?,
         })
     })
+}
+
+fn days_of(from: &str, to: &str) -> Result<(jiff::civil::Date, jiff::civil::Date), CommandError> {
+    let (Ok(first), Ok(last)) = (from.parse(), to.parse()) else {
+        return Err(CommandError::internal());
+    };
+    Ok((first, last))
 }
 
 /// The period of the months `from` to `to` (`YYYY-MM`), refused in German when it is none.

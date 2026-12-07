@@ -54,12 +54,16 @@ pub fn joined_of(
     document: Option<u32>,
     booking: Option<u32>,
 ) -> Result<JoinedRow, CommandError> {
-    let start = match (document, booking) {
-        (Some(document), None) => Thing::Document(i64::from(document)),
-        (None, Some(booking)) => Thing::Booking(i64::from(booking)),
-        _ => return Err(CommandError::not_found()),
-    };
+    let start = start_of(document, booking)?;
     super::read(&reading, &archive, |conn| joined_row(conn, start))
+}
+
+fn start_of(document: Option<u32>, booking: Option<u32>) -> Result<Thing, CommandError> {
+    match (document, booking) {
+        (Some(document), None) => Ok(Thing::Document(i64::from(document))),
+        (None, Some(booking)) => Ok(Thing::Booking(i64::from(booking))),
+        _ => Err(CommandError::not_found()),
+    }
 }
 
 pub fn joined_row(conn: &rusqlite::Connection, start: Thing) -> Result<JoinedRow, CommandError> {

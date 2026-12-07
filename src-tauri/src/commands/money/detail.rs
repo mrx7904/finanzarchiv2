@@ -396,7 +396,7 @@ fn brief_row(stored: StoredBrief) -> Result<BookingBrief, CommandError> {
     })
 }
 
-fn brief_of(
+pub(super) fn brief_of(
     conn: &rusqlite::Connection,
     booking: i64,
 ) -> Result<Option<BookingBrief>, CommandError> {
@@ -406,14 +406,14 @@ fn brief_of(
         .transpose()
 }
 
-struct Pair {
+pub(super) struct Pair {
     id: i64,
     rule: String,
     other: i64,
     made: bool,
 }
 
-fn pair_of(conn: &rusqlite::Connection, booking: i64) -> Option<Pair> {
+pub(super) fn pair_of(conn: &rusqlite::Connection, booking: i64) -> Option<Pair> {
     conn.query_row(
         &format!(
             "SELECT m.id, m.rule, {OTHER_HALF},

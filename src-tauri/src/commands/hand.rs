@@ -66,11 +66,7 @@ pub fn create_hand_account(
     opening_cents: i32,
     opening_day: String,
 ) -> Result<u32, CommandError> {
-    let hand_kind = match kind.as_str() {
-        "cash" => HandKind::Cash,
-        "depot" => HandKind::Depot,
-        _ => HandKind::Other,
-    };
+    let hand_kind = hand_kind(&kind)?;
     with_ready(&archive, |conn| {
         hand::create_account(
             conn,
@@ -265,6 +261,14 @@ pub fn remove_depot_value(
 
 fn id32(id: i64) -> Result<u32, CommandError> {
     u32::try_from(id).map_err(|_| CommandError::internal())
+}
+
+fn hand_kind(kind: &str) -> Result<HandKind, CommandError> {
+    Ok(match kind {
+        "cash" => HandKind::Cash,
+        "depot" => HandKind::Depot,
+        _ => HandKind::Other,
+    })
 }
 
 fn refused(error: HandError) -> CommandError {

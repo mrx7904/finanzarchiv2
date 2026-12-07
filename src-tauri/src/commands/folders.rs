@@ -70,7 +70,7 @@ pub async fn add_folder(
     watcher: State<'_, Arc<Watcher>>,
     pending: State<'_, PendingFolder>,
 ) -> Result<AddedFolder, CommandError> {
-    let Some(path) = pick(&app, "Ordner beobachten") else {
+    let Some(path) = pick(&app, "Ordner beobachten")? else {
         return Ok(AddedFolder {
             folders: rows(&archive)?,
             ask: None,
@@ -105,12 +105,7 @@ pub fn add_folder_anyway(
     watcher: State<'_, Arc<Watcher>>,
     pending: State<'_, PendingFolder>,
 ) -> Result<Vec<FolderRow>, CommandError> {
-    let path = pending
-        .0
-        .lock()
-        .ok()
-        .and_then(|mut waiting| waiting.take())
-        .ok_or_else(CommandError::not_found)?;
+    let path = waiting_folder(&pending)?;
     watch(&archive, &watcher, &path)
 }
 
@@ -154,7 +149,7 @@ pub async fn move_inbox(
     archive: State<'_, Arc<Mutex<Opened>>>,
     watcher: State<'_, Arc<Watcher>>,
 ) -> Result<Vec<FolderRow>, CommandError> {
-    let Some(path) = pick(&app, "Anderen Ort für den Eingang wählen") else {
+    let Some(path) = pick(&app, "Anderen Ort für den Eingang wählen")? else {
         return rows(&archive);
     };
     change(&archive, &watcher, |conn, archive_dir| {
@@ -296,12 +291,17 @@ fn change(
     rows(archive)
 }
 
-fn pick(app: &AppHandle, title: &str) -> Option<PathBuf> {
-    app.dialog()
-        .file()
-        .set_title(title)
-        .blocking_pick_folder()
-        .and_then(|folder| folder.into_path().ok())
+fn pick(app: &AppHandle, title: &str) -> Result<Option<PathBuf>, CommandError> {
+    super::dialog::picked_path(app.dialog().file().set_title(title).blocking_pick_folder())
+}
+
+fn waiting_folder(pending: &PendingFolder) -> Result<PathBuf, CommandError> {
+    pending
+        .0
+        .lock()
+        .ok()
+        .and_then(|mut waiting| waiting.take())
+        .ok_or_else(CommandError::not_found)
 }
 
 fn downloads_state_of(archive: &Mutex<Opened>) -> Result<DownloadsState, CommandError> {

@@ -43,9 +43,8 @@ pub async fn export_tax_year(
         .dialog()
         .file()
         .set_title(format!("Steuern {year} exportieren"))
-        .blocking_pick_folder()
-        .and_then(|folder| folder.into_path().ok());
-    let Some(folder) = picked else {
+        .blocking_pick_folder();
+    let Some(folder) = super::dialog::picked_path(picked)? else {
         return Ok(outcome("cancelled", None));
     };
     tax_year_into(&archive, &exports, year, folder, false)
@@ -59,12 +58,7 @@ pub fn export_tax_year_anyway(
     exports: State<'_, Exports>,
     year: i32,
 ) -> Result<ExportOutcome, CommandError> {
-    let folder = exports
-        .waiting
-        .lock()
-        .ok()
-        .and_then(|mut waiting| waiting.take())
-        .ok_or_else(CommandError::not_found)?;
+    let folder = waiting_folder(&exports)?;
     tax_year_into(&archive, &exports, year, folder, true)
 }
 
@@ -77,7 +71,7 @@ pub async fn export_documents(
     exports: State<'_, Exports>,
     documents: Vec<u32>,
 ) -> Result<ExportOutcome, CommandError> {
-    let Some(path) = save_as(&app, "Dokumente als Tabelle exportieren", "Dokumente.csv") else {
+    let Some(path) = save_as(&app, "Dokumente als Tabelle exportieren", "Dokumente.csv")? else {
         return Ok(outcome("cancelled", None));
     };
     let ids: Vec<i64> = documents.into_iter().map(i64::from).collect();
@@ -96,7 +90,7 @@ pub async fn export_bookings(
     exports: State<'_, Exports>,
     filter: BookingFilter,
 ) -> Result<ExportOutcome, CommandError> {
-    let Some(path) = save_as(&app, "Umsätze als Tabelle exportieren", "Umsätze.csv") else {
+    let Some(path) = save_as(&app, "Umsätze als Tabelle exportieren", "Umsätze.csv")? else {
         return Ok(outcome("cancelled", None));
     };
     let written = with_ready(&archive, |conn, _| {
@@ -112,13 +106,25 @@ pub async fn export_bookings(
 #[tauri::command(async)]
 #[specta::specta]
 pub fn reveal_export(exports: State<'_, Exports>) -> Result<(), CommandError> {
-    let folder = exports
+    super::document_view::files::show_in_folder(&last_folder(&exports)?)
+}
+
+fn waiting_folder(exports: &Exports) -> Result<PathBuf, CommandError> {
+    exports
+        .waiting
+        .lock()
+        .ok()
+        .and_then(|mut waiting| waiting.take())
+        .ok_or_else(CommandError::not_found)
+}
+
+fn last_folder(exports: &Exports) -> Result<PathBuf, CommandError> {
+    exports
         .last
         .lock()
         .ok()
         .and_then(|last| last.clone())
-        .ok_or_else(CommandError::not_found)?;
-    super::document_view::files::show_in_folder(&folder)
+        .ok_or_else(CommandError::not_found)
 }
 
 fn tax_year_into(
@@ -144,14 +150,15 @@ fn tax_year_into(
     }
 }
 
-fn save_as(app: &AppHandle, title: &str, name: &str) -> Option<PathBuf> {
-    app.dialog()
+fn save_as(app: &AppHandle, title: &str, name: &str) -> Result<Option<PathBuf>, CommandError> {
+    let named = app
+        .dialog()
         .file()
         .set_title(title)
         .set_file_name(name)
         .add_filter("Tabelle", &["csv"])
-        .blocking_save_file()
-        .and_then(|file| file.into_path().ok())
+        .blocking_save_file();
+    super::dialog::picked_path(named)
 }
 
 fn with_ready<T>(

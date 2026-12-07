@@ -143,11 +143,13 @@ pub fn undo_party_change(
     archive: State<'_, Arc<Mutex<Opened>>>,
     change: u32,
 ) -> Result<(), CommandError> {
-    with_ready(&archive, |conn| {
-        parties::undo(conn, i64::from(change), jiff::Timestamp::now())
-            .map_err(undo_refused)
-            .map(|_| ())
-    })
+    with_ready(&archive, |conn| undo_change(conn, i64::from(change)))
+}
+
+fn undo_change(conn: &rusqlite::Connection, change: i64) -> Result<(), CommandError> {
+    parties::undo(conn, change, jiff::Timestamp::now())
+        .map_err(undo_refused)
+        .map(|_| ())
 }
 
 pub fn rows(conn: &rusqlite::Connection) -> Result<Vec<PartyRow>, CommandError> {

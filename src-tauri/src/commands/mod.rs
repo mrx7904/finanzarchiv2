@@ -6,6 +6,7 @@ pub mod balances;
 pub mod breakdown;
 pub mod chat;
 pub mod days;
+pub mod dialog;
 pub mod document_view;
 pub mod documents;
 pub mod evaluations;

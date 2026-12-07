@@ -192,16 +192,10 @@ pub fn choose_model(
     if chosen_name.is_empty() {
         return Err(CommandError::refused("Welches Modell?".into()));
     }
-    // Only a model of this machine: a remote one would send the text of documents away. The window offers only local
-    // ones; the core holds to it as well, where Ollama answers.
-    if let Ok(asked) = crate::ollama::Ollama::from_env(&chosen_name)
-        && let Ok(local) = asked.models()
-        && !local.iter().any(|model| model.name == chosen_name)
-    {
-        return Err(CommandError::refused(
-            "Dieses Modell ist nicht auf diesem Rechner installiert.".into(),
-        ));
-    }
+    held_to_this_machine(
+        &chosen_name,
+        crate::ollama::Ollama::from_env(&chosen_name).and_then(|asked| asked.models()),
+    )?;
     with_ready(&archive, |conn| {
         crate::readers::model::choose(conn, &chosen_name).map_err(|_| CommandError::internal())
     })?;
@@ -280,6 +274,20 @@ pub fn size_text(bytes: u64) -> String {
         format!("{},{} GB", tenths / 10, tenths % 10)
     } else {
         format!("{} MB", (bytes + MB / 2) / MB)
+    }
+}
+
+/// Only a model of this machine: a remote one would send the text of documents away. The window offers only local
+/// ones; the core holds to it as well, where Ollama answers.
+fn held_to_this_machine(
+    name: &str,
+    local: Result<Vec<crate::ollama::Installed>, crate::ollama::ModelError>,
+) -> Result<(), CommandError> {
+    match local {
+        Ok(local) if !local.iter().any(|model| model.name == name) => Err(CommandError::refused(
+            "Dieses Modell ist nicht auf diesem Rechner installiert.".into(),
+        )),
+        _ => Ok(()),
     }
 }
 
