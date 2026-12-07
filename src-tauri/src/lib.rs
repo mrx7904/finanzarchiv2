@@ -300,16 +300,24 @@ impl Settings {
         model_name: String::new(),
     };
 
-    /// A model the owner chose that cannot be read starts no part, so no document is read by another model and
-    /// the jobs wait for the next start.
+    /// A model the owner chose or a number of workers that cannot be read starts no part, so no document is read by
+    /// another model or by workers the owner did not set, and the jobs wait for the next start.
     fn of(ready: &archive::Archive) -> Self {
-        match readers::model::configured(ready.connection()) {
-            Ok(model_name) => Self {
-                workers: intake::jobs::workers(ready.connection()),
+        let conn = ready.connection();
+        match (
+            readers::model::configured(conn),
+            intake::jobs::workers(conn),
+        ) {
+            (Ok(model_name), Ok(workers)) => Self {
+                workers,
                 model_name,
             },
-            Err(_) => {
+            (Err(_), _) => {
                 log::problem("Das gewählte Modell ließ sich nicht lesen, der Eingang ruht");
+                Self::IDLE
+            }
+            (_, Err(_)) => {
+                log::problem("Die Zahl der Arbeiter ließ sich nicht lesen, der Eingang ruht");
                 Self::IDLE
             }
         }

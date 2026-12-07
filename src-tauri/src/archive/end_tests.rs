@@ -69,3 +69,29 @@ fn a_snapshot_writes_the_log_into_the_file_too() {
     fs::copy(&path, &copy).unwrap();
     assert_eq!(documents_in(&copy), 20);
 }
+
+#[test]
+fn a_checkpoint_a_reader_keeps_from_its_end_is_no_whole_close() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join(FILE_NAME);
+    let mut opened = open(&path, testing::t0()).unwrap();
+    let Opened::Ready(ready) = &opened else {
+        panic!("not ready")
+    };
+    write_documents(ready.connection(), 5);
+    let reader = open_reader(&path).unwrap();
+    reader.execute_batch("BEGIN").unwrap();
+    let _: i64 = reader
+        .query_row("SELECT count(*) FROM documents", [], |row| row.get(0))
+        .unwrap();
+    let Opened::Ready(ready) = &opened else {
+        panic!("not ready")
+    };
+    ready
+        .connection()
+        .execute("DELETE FROM documents", [])
+        .unwrap();
+
+    assert!(close(&mut opened).is_err());
+    assert!(matches!(opened, Opened::Ready(_)), "the archive stays open");
+}

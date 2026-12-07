@@ -13,8 +13,8 @@ pub const WORKERS_SETTING: &str = "intake.workers";
 pub const DEFAULT_WORKERS: usize = 2;
 /// The most workers the owner can set in Einstellungen.
 pub const MOST_WORKERS: usize = 4;
-const MAX_STORED_WORKERS: usize = 16;
 const ENDED_STAGES_IN_SQL: &str = "('filed', 'waiting', 'failed')";
+const JOB_COLUMNS: &str = "id, source, path, name, stage, document_id";
 
 /// The fixed stages of a job, in order. `Queued` waits for the store, `Filed`, `Waiting` and
 /// `Failed` end a job. `Model` holds a job while the local model does not answer.
@@ -132,24 +132,37 @@ fn file_name(path: &Path) -> String {
 /// The jobs that are not done, oldest first.
 pub fn open_jobs(conn: &Connection) -> rusqlite::Result<Vec<Job>> {
     let mut statement = conn.prepare(&format!(
-        "SELECT id, source, path, name, stage, document_id FROM intake_jobs
-         WHERE stage NOT IN {ENDED_STAGES_IN_SQL} ORDER BY id"
+        "SELECT {JOB_COLUMNS} FROM intake_jobs WHERE stage NOT IN {ENDED_STAGES_IN_SQL} ORDER BY id"
     ))?;
-    let rows = statement.query_map([], |row| {
-        let source: String = row.get(1)?;
-        let path: String = row.get(2)?;
-        let stage: String = row.get(4)?;
-        Ok(Job {
-            id: row.get(0)?,
-            // The `CHECK` of the table lets no source and no stage in that the code does not know.
-            source: Source::from_code(&source).unwrap_or(Source::Dialog),
-            path: PathBuf::from(path),
-            name: row.get(3)?,
-            stage: Stage::from_code(&stage).unwrap_or(Stage::Queued),
-            document: row.get(5)?,
-        })
-    })?;
+    let rows = statement.query_map([], job_of_row)?;
     rows.collect()
+}
+
+/// The job as it stands now, `None` once it ended or is gone.
+pub fn open_job(conn: &Connection, id: i64) -> rusqlite::Result<Option<Job>> {
+    conn.query_row(
+        &format!(
+            "SELECT {JOB_COLUMNS} FROM intake_jobs WHERE id = ?1 AND stage NOT IN {ENDED_STAGES_IN_SQL}"
+        ),
+        [id],
+        job_of_row,
+    )
+    .optional()
+}
+
+fn job_of_row(row: &rusqlite::Row<'_>) -> rusqlite::Result<Job> {
+    let source: String = row.get(1)?;
+    let path: String = row.get(2)?;
+    let stage: String = row.get(4)?;
+    Ok(Job {
+        id: row.get(0)?,
+        // The `CHECK` of the table lets no source and no stage in that the code does not know.
+        source: Source::from_code(&source).unwrap_or(Source::Dialog),
+        path: PathBuf::from(path),
+        name: row.get(3)?,
+        stage: Stage::from_code(&stage).unwrap_or(Stage::Queued),
+        document: row.get(5)?,
+    })
 }
 
 /// Moves a job on and clears the reason it waited for.
@@ -326,17 +339,18 @@ pub fn count_waiting_for_model(conn: &Connection) -> rusqlite::Result<u32> {
     )
 }
 
-/// The setting when the owner set one, else the default. A setting that cannot be read is the default too.
-pub fn workers(conn: &Connection) -> usize {
-    conn.query_row(
-        "SELECT value FROM settings WHERE key = ?1",
-        [WORKERS_SETTING],
-        |row| row.get::<_, String>(0),
-    )
-    .optional()
-    .ok()
-    .flatten()
-    .and_then(|value| value.parse().ok())
-    .filter(|count| (1..=MAX_STORED_WORKERS).contains(count))
-    .unwrap_or(DEFAULT_WORKERS)
+/// The setting when the owner set one, else the default. A value the owner cannot set is the default too, a setting
+/// that cannot be read is an error.
+pub fn workers(conn: &Connection) -> rusqlite::Result<usize> {
+    let stored = conn
+        .query_row(
+            "SELECT value FROM settings WHERE key = ?1",
+            [WORKERS_SETTING],
+            |row| row.get::<_, String>(0),
+        )
+        .optional()?;
+    Ok(stored
+        .and_then(|value| value.parse().ok())
+        .filter(|count| (1..=MOST_WORKERS).contains(count))
+        .unwrap_or(DEFAULT_WORKERS))
 }

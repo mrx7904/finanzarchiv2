@@ -125,6 +125,22 @@ fn a_truncated_file_is_damaged_never_empty_and_stays_untouched() {
 }
 
 #[test]
+fn a_file_another_holds_locked_is_an_error_and_never_damaged() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join(FILE_NAME);
+    let holder = Connection::open(&path).unwrap();
+    holder
+        .execute_batch(
+            "CREATE TABLE t (x INTEGER); PRAGMA locking_mode = EXCLUSIVE; BEGIN EXCLUSIVE; INSERT INTO t VALUES (1);",
+        )
+        .unwrap();
+
+    let opened = open(&path, t0());
+
+    assert!(opened.is_err(), "expected an error, got {opened:?}");
+}
+
+#[test]
 fn a_missing_file_beside_snapshots_is_reported_not_replaced() {
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join(FILE_NAME);
