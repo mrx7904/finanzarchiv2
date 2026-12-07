@@ -59,6 +59,12 @@ Each place settled moved into the core with a test that holds the number or word
 
 Point 7 holds for every answer the core gives. Two places say less when a read fails: a group whose questions cannot be read no longer leaves the others of "Der Reihe nach", the sequence fails whole and says so (D1), and while the detail of a document failed to load its dialog of deleting names nothing that goes or stays.
 
+### What ran
+
+- The one run of the tests was `node scripts/check.mjs` on `684ab5a`, as uid 65534 (`setpriv --reuid=65534 --regid=65534 --clear-groups`) on a clone of the tree owned by that uid, with copies of `CARGO_HOME` and `RUSTUP_HOME` and a `HOME` and `TMPDIR` it can write, as #185 and #195 did. Every step passed, 987 files checked, 0 errors: the core 711 tests passed, 5 ignored (696 in the library, 7 and 8 in the examples), the window and the scripts 407 tests in 57 files. The clone was clean afterwards. The commit after it changes only this file.
+- Before it: `cargo fmt --check`, `cargo clippy --all-targets -- -D warnings`, `npm run typecheck`, `npm run lint`, `npm run bindings`, `node scripts/check-thresholds.mjs` (0 errors), `node scripts/check-errors.mjs` after each item, and `npm run check:views` on `684ab5a`: 0 findings, as on `main`.
+- Playwright screenshots of the dev window at `main` and at this part, compared pixel by pixel: Start, Dokumente (wide, narrow, a document, the orders, the menu of a paid and of an overdue invoice, the filter "Zustand" open and set, deleting one and several), Prüfen, a group, "Der Reihe nach prüfen" and "Überspringen". The same pixels but the turning sign of the intake and a few pixels of anti-aliasing in the first thumbnail of three shots. UNVERIFIED: the dark theme and the other sizes by picture (the check of the views covers them by its rules), the Tauri window itself, Windows and macOS.
+
 ### Found
 
 - `ordersLine` of `src/documents/describe.ts` is called only by its test (S3): it judges when an order waits for its invoice, and no view calls it. Left for part 4 or an issue of its own: it is dead, and removing it moves nothing.
