@@ -2,6 +2,10 @@
 //! and the socket. A command reaches the socket only when its whole line was judged a reading one,
 //! so a writing command fails here, whatever the library above would send. Nothing of a line is
 //! ever logged, since the line of `LOGIN` carries the app password.
+//!
+//! A line that ends with a literal is held back too (RFC 9051, 4.3): a server that refuses the literal reads the
+//! bytes after the line as commands of their own, so its data and the rest of its command could not be judged as
+//! the reading command they belong to. No reading command of the app sends one.
 
 use std::io;
 use std::pin::Pin;
@@ -12,16 +16,6 @@ use tokio::io::{AsyncRead, AsyncWrite, ReadBuf};
 /// The longest command line the guard holds before judging it. A reading command is far shorter.
 const LONGEST_LINE: usize = 16 * 1024;
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum State {
-    /// The next line starts a command.
-    Command,
-    /// This many bytes belong to a literal (RFC 9051, 4.3), data rather than a command.
-    Literal(usize),
-    /// The rest of a command after its literal.
-    Continued,
-}
-
 #[derive(Debug)]
 pub struct ReadOnly<S> {
     inner: S,
@@ -29,7 +23,6 @@ pub struct ReadOnly<S> {
     line: Vec<u8>,
     /// Judged bytes waiting for the socket.
     out: Vec<u8>,
-    state: State,
 }
 
 impl<S> ReadOnly<S> {
@@ -38,7 +31,6 @@ impl<S> ReadOnly<S> {
             inner,
             line: Vec::new(),
             out: Vec::new(),
-            state: State::Command,
         }
     }
 }
@@ -82,28 +74,12 @@ impl<S: AsyncWrite + Unpin> ReadOnly<S> {
     fn take(&mut self, buf: &[u8]) -> io::Result<()> {
         let mut rest = buf;
         while !rest.is_empty() {
-            rest = match self.state {
-                State::Literal(remaining) => self.take_literal(rest, remaining),
-                State::Command | State::Continued => self.take_line(rest)?,
-            };
+            rest = self.take_line(rest)?;
         }
         Ok(())
     }
 
-    /// Queues the bytes of a literal and returns what follows them.
-    fn take_literal<'b>(&mut self, bytes: &'b [u8], remaining: usize) -> &'b [u8] {
-        let taken = remaining.min(bytes.len());
-        self.out.extend_from_slice(&bytes[..taken]);
-        self.state = if taken == remaining {
-            State::Continued
-        } else {
-            State::Literal(remaining - taken)
-        };
-        &bytes[taken..]
-    }
-
-    /// Holds bytes until their line is whole, judges a line that starts a command and queues it. Returns what
-    /// follows the line.
+    /// Holds bytes until their line is whole, judges it and queues it. Returns what follows the line.
     fn take_line<'b>(&mut self, bytes: &'b [u8]) -> io::Result<&'b [u8]> {
         let Some(end) = bytes.iter().position(|byte| *byte == b'\n') else {
             self.line.extend_from_slice(bytes);
@@ -115,13 +91,14 @@ impl<S: AsyncWrite + Unpin> ReadOnly<S> {
         };
         self.line.extend_from_slice(&bytes[..=end]);
         let line = std::mem::take(&mut self.line);
-        if self.state == State::Command && !reads(&line) {
+        if !reads(&line) {
             return Err(refused("Ein schreibender Befehl wurde zurückgehalten."));
         }
-        self.state = match literal_at_end(&line) {
-            Some(length) => State::Literal(length),
-            None => State::Command,
-        };
+        if ends_with_literal(&line) {
+            return Err(refused(
+                "Ein Befehl mit einem Literal wurde zurückgehalten.",
+            ));
+        }
         self.out.extend_from_slice(&line);
         Ok(&bytes[end + 1..])
     }
@@ -176,12 +153,15 @@ fn fetch_reads(args: &str) -> bool {
     })
 }
 
-/// The length of a literal a line ends with, `{12}` or `{12+}`.
-fn literal_at_end(line: &[u8]) -> Option<usize> {
-    let text = std::str::from_utf8(line).ok()?;
-    let text = text.trim_end_matches(['\r', '\n']).strip_suffix('}')?;
-    let (_, length) = text.rsplit_once('{')?;
-    length.trim_end_matches('+').parse().ok()
+/// Whether a line ends with a literal, `{12}`, `{12+}` or `{12-}`.
+fn ends_with_literal(line: &[u8]) -> bool {
+    let Ok(text) = std::str::from_utf8(line) else {
+        return false;
+    };
+    text.trim_end_matches(['\r', '\n'])
+        .strip_suffix('}')
+        .and_then(|text| text.rsplit_once('{'))
+        .is_some_and(|(_, length)| length.trim_end_matches(['+', '-']).parse::<u64>().is_ok())
 }
 
 /// The error of a command that was held back. The text names the command only, never its arguments.

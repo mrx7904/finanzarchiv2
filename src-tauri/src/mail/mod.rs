@@ -56,6 +56,9 @@ pub enum MailError {
     Protocol,
     #[error("Die App hat einen schreibenden Befehl zurückgehalten.")]
     Refused,
+    /// The archive did not answer or did not take a mail: the round stops before its place passes the mail.
+    #[error("Das Archiv hat nicht geantwortet, der nächste Abruf liest die Mails ab hier wieder.")]
+    Archive,
 }
 
 /// An address as the archive keeps it: trimmed and in lower case, `None` when it is none.

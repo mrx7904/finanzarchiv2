@@ -110,6 +110,14 @@ pub fn html_to_text(html: &str) -> String {
             }
             break;
         };
+        // As HTML reads it, a `<` that no letter, `/`, `!` or `?` follows is text: "Preis < 5 €".
+        if !starts_tag(&rest[open + 1..]) {
+            if dropping.is_none() {
+                out.push_str(&flat(&rest[..=open]));
+            }
+            rest = &rest[open + 1..];
+            continue;
+        }
         if dropping.is_none() {
             out.push_str(&flat(&rest[..open]));
         }
@@ -242,6 +250,13 @@ fn hides(tag: &str) -> bool {
 }
 
 /// Text of HTML as it shows: entities decoded, line ends and tabs of the source are spaces.
+fn starts_tag(after: &str) -> bool {
+    after
+        .chars()
+        .next()
+        .is_some_and(|next| next.is_ascii_alphabetic() || matches!(next, '/' | '!' | '?'))
+}
+
 fn flat(text: &str) -> String {
     decode(&text.replace(['\r', '\n', '\t'], " "))
 }

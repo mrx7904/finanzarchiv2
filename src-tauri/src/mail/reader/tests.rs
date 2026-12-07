@@ -65,8 +65,7 @@ fn take(archive: &Mutex<Opened>, staging: &Path, looked: &Looked) {
         let id = conn
             .query_row("SELECT id FROM mailboxes", [], |row| row.get(0))
             .unwrap_or_else(|_| mailbox(conn));
-        let paths = keep(conn, staging, id, looked, testing::t0()).unwrap();
-        jobs::enqueue(conn, &paths, Source::Mail, testing::t0()).unwrap();
+        keep(conn, staging, id, looked, testing::t0()).unwrap();
     });
     drain(archive);
 }
@@ -244,7 +243,7 @@ fn a_mail_taken_as_a_pdf_is_forgotten_and_its_document_goes_to_the_trash() {
         let id: i64 = conn
             .query_row("SELECT id FROM mailboxes", [], |row| row.get(0))
             .unwrap();
-        let paths = keep(
+        keep(
             conn,
             &staging,
             id,
@@ -257,7 +256,6 @@ fn a_mail_taken_as_a_pdf_is_forgotten_and_its_document_goes_to_the_trash() {
             testing::t0(),
         )
         .unwrap();
-        jobs::enqueue(conn, &paths, Source::Mail, testing::t0()).unwrap();
     });
     let root = dir.path().join("Archiv");
     with(&archive, |conn| {
@@ -363,7 +361,8 @@ fn a_mail_noted_as_taken_has_its_jobs_at_once() {
             Some(Kind::Invoice),
             vec![("Rechnung.pdf".into(), b"%PDF-1.4 invented".to_vec())],
         ),
-    );
+    )
+    .unwrap();
     let queued: i64 = with(&archive, |conn| {
         conn.query_row(
             "SELECT count(*) FROM intake_jobs WHERE source = 'mail'",

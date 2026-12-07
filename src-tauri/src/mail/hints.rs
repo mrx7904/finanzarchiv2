@@ -84,38 +84,60 @@ pub fn replace_mail_pdfs(conn: &Connection, root: &Path) -> rusqlite::Result<usi
         )?
         .query_map([], |row| row.get(0))?
         .collect::<rusqlite::Result<_>>()?;
-    let mut replaced = 0;
     for hash in &mails {
-        let prefix = &hash[..FOLDER_LETTERS];
-        let jobs: Vec<(i64, String, Option<i64>)> = conn
-            .prepare("SELECT id, path, document_id FROM intake_jobs WHERE source = 'mail' AND instr(path, ?1) > 0")?
-            .query_map([prefix], |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)))?
-            .collect::<rusqlite::Result<_>>()?;
-        let mut kept = false;
-        for (_, _, document) in &jobs {
-            if let Some(document) = document
-                && crate::documents::delete(conn, root, *document).is_err()
-            {
-                kept = true;
-            }
+        let jobs = jobs_of_mail(conn, hash)?;
+        let gone = crate::documents::in_savepoint(conn, || forget_mail(conn, root, hash, &jobs))?;
+        for document in gone {
+            // An original that cannot be moved stays where it was, its rows are gone all the same.
+            let _ = document.to_trash(root);
         }
-        if kept {
-            continue;
-        }
-        for (job, path, _) in &jobs {
-            conn.execute("DELETE FROM intake_jobs WHERE id = ?1", [job])?;
-            let path = Path::new(path);
+        for job in &jobs {
+            let path = Path::new(&job.path);
             // A staged file that stays is removed by the next round, which finds no job for it.
             let _ = std::fs::remove_file(path);
             if let Some(dir) = path.parent() {
                 let _ = std::fs::remove_dir(dir);
             }
         }
-        conn.execute("DELETE FROM mail_messages WHERE message_hash = ?1", [hash])?;
-        replaced += 1;
     }
-    if replaced > 0 {
-        conn.execute("UPDATE mailboxes SET last_uid = 0", [])?;
+    Ok(mails.len())
+}
+
+/// A job of the intake for a file of a mail.
+struct MailJob {
+    id: i64,
+    path: String,
+    document: Option<i64>,
+}
+
+fn jobs_of_mail(conn: &Connection, hash: &str) -> rusqlite::Result<Vec<MailJob>> {
+    conn.prepare("SELECT id, path, document_id FROM intake_jobs WHERE source = 'mail' AND instr(path, ?1) > 0")?
+        .query_map([&hash[..FOLDER_LETTERS]], |row| {
+            Ok(MailJob {
+                id: row.get(0)?,
+                path: row.get(1)?,
+                document: row.get(2)?,
+            })
+        })?
+        .collect()
+}
+
+/// The rows of one mail go together with the mailboxes set to read from the start, so a mail is never forgotten
+/// without being read again. Returns the documents whose files are to follow once the change holds.
+fn forget_mail(
+    conn: &Connection,
+    root: &Path,
+    hash: &str,
+    jobs: &[MailJob],
+) -> rusqlite::Result<Vec<crate::documents::Gone>> {
+    let mut gone = Vec::new();
+    for job in jobs {
+        if let Some(document) = job.document {
+            gone.push(crate::documents::delete_rows(conn, root, document)?);
+        }
+        conn.execute("DELETE FROM intake_jobs WHERE id = ?1", [job.id])?;
     }
-    Ok(replaced)
+    conn.execute("DELETE FROM mail_messages WHERE message_hash = ?1", [hash])?;
+    conn.execute("UPDATE mailboxes SET last_uid = 0", [])?;
+    Ok(gone)
 }

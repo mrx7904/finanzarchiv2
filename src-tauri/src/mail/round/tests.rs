@@ -80,8 +80,8 @@ pub struct Book {
 }
 
 impl Ledger for Book {
-    fn known(&self, hash: &str) -> bool {
-        self.all_known || self.noted.iter().any(|looked| looked.hash == hash)
+    fn known(&self, hash: &str) -> Result<bool, MailError> {
+        Ok(self.all_known || self.noted.iter().any(|looked| looked.hash == hash))
     }
 
     fn paid_before(&self, code: &str) -> bool {
@@ -95,8 +95,9 @@ impl Ledger for Book {
             || self.orders.iter().any(|(known, _)| known == hash)
     }
 
-    fn note(&mut self, looked: &Looked) {
+    fn note(&mut self, looked: &Looked) -> Result<(), MailError> {
         self.noted.push(looked.clone());
+        Ok(())
     }
 
     fn note_orders(&mut self, hash: &str, orders: &[crate::orders::Order]) {
@@ -551,8 +552,6 @@ fn a_mail_is_kept_once_and_its_staged_pdfs_go_once_the_intake_took_them() {
         )
     );
 
-    crate::intake::jobs::enqueue(conn, &paths, crate::documents::Source::Mail, testing::t0())
-        .unwrap();
     reader::tidy(conn, &staging).unwrap();
     assert!(paths[0].exists(), "still queued");
     conn.execute("UPDATE intake_jobs SET stage = 'stored'", [])
@@ -739,7 +738,11 @@ async fn a_mail_whose_size_the_server_did_not_tell_is_not_fetched_and_says_why()
     let model = Scripted::new(vec![]);
     let (_, counts) = round(at, &Place::default(), &model, &mut book).await;
     assert_eq!(counts.fetched, 0);
-    let verdicts: Vec<&str> = book.noted.iter().map(|looked| looked.verdict.as_str()).collect();
+    let verdicts: Vec<&str> = book
+        .noted
+        .iter()
+        .map(|looked| looked.verdict.as_str())
+        .collect();
     assert_eq!(
         verdicts,
         ["Das Postfach nannte die Größe nicht, nicht übernommen."]
