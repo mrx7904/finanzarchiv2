@@ -354,3 +354,6 @@ pub fn workers(conn: &Connection) -> rusqlite::Result<usize> {
         .filter(|count| (1..=MOST_WORKERS).contains(count))
         .unwrap_or(DEFAULT_WORKERS))
 }
+
+#[cfg(test)]
+mod tests;

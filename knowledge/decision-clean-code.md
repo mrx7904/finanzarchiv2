@@ -315,7 +315,7 @@ This list is the only way past the step "thresholds" of `node scripts/check.mjs`
 | `src-tauri/src/commands/chat.rs` | `ask_chat` | arguments | 6 | K-shape: the window calls it with these arguments, and `src/bindings.ts` keeps them (#179) |
 | `src-tauri/src/commands/export.rs` | `tax_year_into` | arguments | 5 | K-reach: it hands on the arguments of `export::tax_year`, which the core keeps (#179) |
 | `src-tauri/src/commands/hand.rs` | `create_hand_account` | arguments | 5 | K-shape: the window calls it with these arguments, and `src/bindings.ts` keeps them (#179) |
-| `src-tauri/src/commands/mod.rs` | `builder` | lines | 161 | one list of the commands handed to one macro of `tauri-specta`, with no step that could carry a name (#179) |
+| `src-tauri/src/commands/mod.rs` | `builder` | lines | 162 | one list of the commands handed to one macro of `tauri-specta`, with no step that could carry a name (#179) |
 | `src-tauri/src/commands/money.rs` | `list_booking_months` | arguments | 5 | K-shape: the window calls it with these arguments, and `src/bindings.ts` keeps them (#179) |
 | `src-tauri/src/commands/money/tests.rs` | `a_figure_of_the_evaluations_opens_the_bookings_that_make_it_to_the_cent` | lines | 130 | K-test: a test that proves several things is cut only by an issue that may change tests (#179) |
 | `src-tauri/src/commands/money/tests.rs` | `a_cell_of_category_by_month_and_a_part_of_a_week_open_the_bookings_that_make_them_to_the_cent` | lines | 105 | K-test: a test that proves several things is cut only by an issue that may change tests (#179) |
