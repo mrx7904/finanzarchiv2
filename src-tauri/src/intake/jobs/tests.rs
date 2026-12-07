@@ -1,17 +1,6 @@
-use super::super::tests::{files, open};
+use super::super::tests::{files, open, with_ready};
 use super::*;
 use crate::testing;
-
-fn with_ready<T>(
-    archive: &std::sync::Mutex<crate::archive::Opened>,
-    read: impl FnOnce(&Connection) -> T,
-) -> T {
-    let guard = crate::archive::lock(archive);
-    let crate::archive::Opened::Ready(ready) = &*guard else {
-        panic!("not ready")
-    };
-    read(ready.connection())
-}
 
 #[test]
 fn the_jobs_being_read_are_the_open_ones_but_those_waiting_for_the_model() {
