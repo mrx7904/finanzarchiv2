@@ -135,6 +135,30 @@ Read on 2026-12-07 at the commit `f524690`. The findings were written into this 
 - S3: `lanesAt` asked twice. → fixed: once
 - Comments: `Start.tsx` the head 10 (#40, FA-43, #89, the drafts, #172), "(#95)" 17, "(#89)" 28, the draft of M 41, "(#59)" 56, "(#133)" 107, the what and history 113 to 116, "(#95)" 175, the whats 208, 217; `Timeline.tsx` the head 1 (#89, the drafts, #172), the docs 14, 26, 283, "(#95)" 30, 41, 167, "(#141)" and history 116, the whats 101, 121, 160, 164, 189, 204, 232, 246; `line.ts` "(#89)" and its test 1, "(#95)" 43, "(#172)" 56, 74, the doc 22, 51; `steps.ts` "(#40, FA-43)" 1, "(#76)" 19, "(#63)" 26, "(#59)" 29, the doc 52; the test names of `line.test.ts` and `steps.test.ts` with their numbers. → fixed. `line.test.ts` 43. → kept: the reckoning behind the expected value
 
+### Counted after
+
+With `node scripts/count-code.mjs src/money src/evaluations src/start`, on 2026-12-07: 38 files, 5 397 lines (396 in tests), 364 comment lines (254 of them doc comments), 267 comments, 502 functions, 49 of them in tests. Before: 31 files, 4 948 lines, 347 comment lines, 261 comments, 406 functions.
+
+Over a threshold is 1 function and no file, listed above as kept: `bookingFilter` (9 arguments), whose test hands its arguments by place (K-test). No function is over 60 lines and none is deeper than 3. `Bookings` (487 lines), `Accounts` (401), `Overview` (356), `BookingDetail` (281), `Start` (255) and `Timeline` (208) are each cut into pieces under 60 lines, and `Bookings.tsx` went from 694 lines to 242 with six new files beside it (`useBookings.ts`, `BookingFilters.tsx`, `BookingMonths.tsx`, `BookingSide.tsx`, `RenameAccount.tsx`, `FormDialog.tsx`) and `useBox.ts` for Konten and Start.
+
+**The comment lines by place**, lines that begin with `//`, `/*` or `*`, as the head of this issue counted them: 343 before, 363 after. Those of the code rose from 338 to 358, those of the tests stayed 5. The comments that went are the numbers of issues, history, the owner's word, the drafts, what a line says and the docs that repeated a name; what rose are the heads and contracts of the eight new files and of the hooks and pieces, the constants that carry a number with its unit, and the line comments of the long components that became doc comments on the pieces they describe. A comment that only named a new piece was taken out again before the count.
+
+| Place | Code before | Code after | Tests before | Tests after | Lines of code before | Lines of code after |
+|---|---|---|---|---|---|---|
+| `src/money/` | 179 | 184 | 1 | 1 | 2 677 | 2 931 |
+| `src/evaluations/` | 78 | 86 | 3 | 3 | 1 151 | 1 259 |
+| `src/start/` | 81 | 88 | 1 | 1 | 724 | 811 |
+
+**The sample.** `node scripts/count-code.mjs src/money src/evaluations src/start --sample 30 --seed 182` drew 30 of the comments that stayed. Each was read: 21 say a contract (a unit, a format, what `null` means, what a prop holds, what stands at which step), 7 a why (a detail chosen before, a filter that loads, the days back that give way, the time zone, the fold of the filters), 1 heads a file and 1 is a `// failure:` note. None carries a number of an issue, a date or history, and none says only what its line says.
+
+**The tests.** 43 tests and 17 groups, 60 names of `describe` and `it` before and after, compared by a script: 19 names lost the number of an issue, the others are the same. 154 calls of `expect` before and after. The test files changed only in those names.
+
+**The strings.** Every text between quotation marks of the section outside its tests was compared before and after by a script, white space folded. No German text a view shows changed. What differs: the paths of imports; the names of the months, written once now (`MONTH_NAMES` of `money/describe.ts`, `monthName`, `monthsOf` and `shortMonth` of `period.ts`); a day as `formatIsoDay` where it was `split("-").reverse().join(".")`; texts drawn once now: "Buchung" and "Buchungen" in `bookingsWord`, "Monat fehlt" and "Monate fehlen" in `missingMonths`, "Abbrechen", `"primary"` and the form of five dialogs in `FormDialog` (whose buttons "Anlegen", "Sichern", "Umbenennen" and "Umbuchen" stand as props now, no longer as children), the sign of an amount in `signedAmount`, `signedCentsText` and `typedSignedCents`, the button of a step in `StepButton`, the mark of an entry in `entryDot`; the classes `ROW_BUTTON`, `TABLE_HEAD` and `TABLE_COLUMNS` drawn once, the last one joined by `cn` into the same string as before; and the names of locals inside a template.
+
+**`src/bindings.ts`** is unchanged.
+
+**The second reader** (one subagent on Opus 5.5 with a fresh context, the diff, the old files from git and requirement 4) compared every old function and component with its new place: texts, classes, markup and its order, props, state kept or reset, effects, their dependencies and their order across the new hooks, the order of the calls of the core and their arguments, the keys of the stored layout and the tests. It found nothing the app does changed, and named five deviations no use can reach, settled as kept: the flags of open dialogs (`removing`, `kindOpen`, `valuing`, `taxing`, `moving`, `editing`) and the shown page of a statement live in the piece that holds their button now, so they would reset where that piece goes, but each flag is set back by its dialog before it closes, and a booking keeps its statement while its detail stands; a day, a month of a payslip and the months of the five years are named by the functions of `period.ts` and `formatIsoDay`, which give the same for every day and month the core hands; and the amount of a booking is one text node where it was two, with the same text.
+
 ### Decisions that stood in comments
 
 Searched as `knowledge/decision-clean-code.md` says: `owner`, `decided`, `chose`, `lesson of`, `rule \d`, a date and the number of an issue, every hit read and held against the decision `CLAUDE.md` routes its topic to. Each stands in a decision already, so the comments lose their history and keep at most their why:
@@ -153,7 +177,9 @@ Searched as `knowledge/decision-clean-code.md` says: `owner`, `decided`, `chose`
 
 ### Faults named, not fixed
 
-None was found that changes what the app does wrong. The lowest balance ahead reckoned by the window beside the one of the core (`Timeline.tsx` 111) shows the same day, since both take the lowest expected balance of the days the line shows; it is named for #185.
+- Konten and the page "Gehalt" run out sideways at 960 × 600 by 34 and 20 px, in light and dark, as `npm run check:views` names them on `main` and on this branch alike. → #193
+
+None other was found that the app does wrong. The lowest balance ahead reckoned by the window beside the one of the core (`Timeline.tsx` 111) shows the same day, since both take the lowest expected balance of the days the line shows; it is named for #185.
 
 ### Named for #185
 

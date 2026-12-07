@@ -530,7 +530,7 @@ Asked on 2026-11-28.
 
 A view has four steps by the room it has, from 1280 × 832 to 5120 × 1440, and each step shows what the step below shows and more: a finer grain, a further dimension or a longer span. One vocabulary of charts draws them, no row grows beyond what the eye reads, and the check of the views proves the steps.
 
-Issue: #84
+Issue: #84, #193
 
 ### FA-85 Payslips read and evaluated right
 
