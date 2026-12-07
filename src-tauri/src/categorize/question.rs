@@ -316,3 +316,6 @@ fn trimmed(text: &str, at_most: usize) -> String {
     let text: String = text.split_whitespace().collect::<Vec<_>>().join(" ");
     text.chars().take(at_most).collect()
 }
+
+#[cfg(test)]
+mod tests;
