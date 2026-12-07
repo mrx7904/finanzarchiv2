@@ -54,6 +54,12 @@ On the owner's downloads folder, read only, counts only (2026-11-26, `measure --
 
 The 20 left out by the model were not looked at one by one. Whether an invoice is among them shows once the owner switches the downloads on and runs "Vorhandene prüfen".
 
+## No file of a folder is lost without a word (#187, 2026-12-07)
+
+- The marks and the verdicts of a portion are written in its transaction with its jobs, and an error of either rolls the portion back: no file gets its job without its mark. A portion that is lost, or meets an archive that is away, goes back into the waiting files and is tried in a later round, with a line of the log, instead of being forgotten until the folders are read again.
+- A folder whose seen files cannot be read is left out of that reading of the folders with "Die gesehenen Dateien eines Ordners ließen sich nicht lesen". Counted as never seen, every file of it would be handed in again. Its new files still come by the reports of the system, the rest at the next reading.
+- `downloads::switch_off` deletes the seen files and the folder in one transaction. `downloads::switch_on` answers `SwitchedOn`: on now with how many files were left, on already, or a folder of the owner, which the command refuses.
+
 ## A watched folder queues what it marks (#143, 2026-12-02)
 
 Found in the bug hunt of the night:

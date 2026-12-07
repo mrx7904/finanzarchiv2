@@ -12,6 +12,12 @@
 - **The daily snapshot** is taken once an hour when it is due, also while the app runs for days (`archive::daily`); before it was taken only when the archive opened.
 - **One process:** `tauri-plugin-single-instance` stays first, so a start by the owner while the app runs in the tray brings its window forward and no second process opens the archive.
 
+## A setting or a count that cannot be read (#187, 2026-12-07, on the owner's behalf)
+
+- `background::keep_running` answers a `Result`. The page "Hintergrund" answers with its failure. When the window is closed, a setting that cannot be read is logged and counts as off: a window hidden without its icon in the tray would leave an app no one can end, and the documents that wait are taken at the next start.
+- A count of "Prüfen" that cannot be read is logged and the tray keeps what it showed, instead of saying that nothing waits.
+- The item of the pause is held for the icon built last: Tauri keeps the first state of a type it manages, so an icon taken away and put back had its item renamed by no one.
+
 ## Permissions
 
 The plugin and the tray are called from the core only. The window calls the app's own commands (`background_settings`, `set_start_with_computer`, `set_keep_running`), so no permission of the plugin's commands is granted to the window.
