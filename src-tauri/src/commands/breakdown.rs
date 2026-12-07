@@ -12,6 +12,7 @@ use super::money::months::{MonthColumn, booking_months, month_word};
 use super::money::page::MAX_PAGE_ROWS;
 use super::money::{BookingFilter, CATEGORY};
 use crate::chat::{Asked, contains_all, words};
+use crate::directions::{BookingDirection, Direction};
 use crate::money::Cents;
 
 #[derive(Debug, Clone, Serialize, Type, PartialEq, Eq)]
@@ -36,7 +37,7 @@ pub struct BreakdownJump {
     pub category: Option<u32>,
     pub party: Option<u32>,
     pub text: Option<String>,
-    pub direction: String,
+    pub direction: Direction,
 }
 
 #[derive(Debug, Clone, Serialize, Type, PartialEq, Eq)]
@@ -44,8 +45,7 @@ pub struct BreakdownJump {
 pub struct Breakdown {
     pub title: String,
     pub period: String,
-    /// "out" for money out, "in" for money in.
-    pub direction: String,
+    pub direction: Direction,
     pub count: u32,
     pub sum: i32,
     pub sum_text: String,
@@ -81,7 +81,7 @@ pub fn of(conn: &Connection, asked: &Asked) -> Result<Option<Breakdown>, Command
     let direction = direction_of(&filter, &found);
     let amount_of = |month: &MonthColumn| {
         let (income, spending) = (i64::from(month.income), i64::from(month.spending));
-        if direction == "in" {
+        if direction == Direction::In {
             income - spending
         } else {
             spending - income
@@ -103,7 +103,7 @@ pub fn of(conn: &Connection, asked: &Asked) -> Result<Option<Breakdown>, Command
             None => looked_up.title,
         },
         period: period_text(&first, &last),
-        direction: direction.clone(),
+        direction,
         count,
         sum: sum32,
         sum_text: Cents::new(sum).to_string(),
@@ -203,7 +203,7 @@ fn category_asked(
     struct Category {
         id: i64,
         name: String,
-        direction: String,
+        direction: Direction,
     }
     let wanted = words(Some(&asked.query));
     let categories = conn
@@ -213,7 +213,7 @@ fn category_asked(
             Ok(Category {
                 id: row.get(0)?,
                 name: row.get(1)?,
-                direction: row.get(2)?,
+                direction: Direction::from_code(&row.get::<_, String>(2)?),
             })
         })
         .map_err(database)?
@@ -229,14 +229,7 @@ fn category_asked(
         filter: BookingFilter {
             // An id of the archive fits the type.
             category: u32::try_from(category.id).ok(),
-            direction: Some(
-                if category.direction == "in" {
-                    "in"
-                } else {
-                    "out"
-                }
-                .to_owned(),
-            ),
+            direction: Some(category.direction.into()),
             ..in_range
         },
         title: category.name,
@@ -348,15 +341,17 @@ fn months_found(
     Ok(months)
 }
 
-/// "in" or "out". A party or a search counts on the side that holds more money, a category on its own; money the
-/// other way lowers it, as "Auswertungen" counts a refund (knowledge/decision-evaluations.md).
-fn direction_of(filter: &BookingFilter, months: &[MonthColumn]) -> String {
+/// A party or a search counts on the side that holds more money, a category on its own; money the other way lowers
+/// it, as "Auswertungen" counts a refund (knowledge/decision-evaluations.md).
+fn direction_of(filter: &BookingFilter, months: &[MonthColumn]) -> Direction {
     let income: i64 = months.iter().map(|month| i64::from(month.income)).sum();
     let spending: i64 = months.iter().map(|month| i64::from(month.spending)).sum();
-    filter
-        .direction
-        .clone()
-        .unwrap_or_else(|| if income > spending { "in" } else { "out" }.to_owned())
+    match filter.direction {
+        Some(BookingDirection::In) => Direction::In,
+        Some(BookingDirection::Out | BookingDirection::Moves) => Direction::Out,
+        None if income > spending => Direction::In,
+        None => Direction::Out,
+    }
 }
 
 fn breakdown_month(

@@ -1,7 +1,7 @@
 import type { BookingMonths, CategoryRow } from "../bindings";
 import type { BookingJump } from "../navigation";
 import { Button, FilterMark, SelectField, TextField, cn } from "../ui";
-import { DIRECTIONS, DOCUMENT_CHOICES, categoryOptions, monthsLine, periodChoices, periodLabel } from "./describe";
+import { DIRECTIONS, DOCUMENT_CHOICES, chosenDirection, categoryOptions, monthsLine, periodChoices, periodLabel } from "./describe";
 import type { BookingFilters } from "./useBookings";
 
 export type Mark = { key: string; label: string; clear: () => void };
@@ -63,7 +63,7 @@ export function FilterHead({ filters, categories, years, marks, onClearAll, load
           options={[{ value: "", label: "Jede Kategorie" }, { value: "none", label: "Ohne Kategorie" }, { divider: true }, ...categoryOptions(categories)]}
         />
         <SelectField label="Zeitraum" value={period} onChange={setPeriod} options={periodChoices(years, period)} />
-        <SelectField className="@xl:col-start-2 @5xl:col-start-auto" label="Richtung" value={direction} onChange={setDirection} options={DIRECTIONS} />
+        <SelectField className="@xl:col-start-2 @5xl:col-start-auto" label="Richtung" value={direction} onChange={(value) => setDirection(chosenDirection(value))} options={DIRECTIONS} />
         <SelectField label="Beleg" value={withDocument} onChange={setWithDocument} options={DOCUMENT_CHOICES} />
       </div>
       {period === "range" && (

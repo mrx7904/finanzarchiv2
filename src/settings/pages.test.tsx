@@ -4,6 +4,7 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import type { ComponentProps } from "react";
+import type { CategoryRow } from "../bindings";
 import { CategoriesView } from "../money/Categories";
 import type { Step } from "../ui";
 import { EmptyPanel, Info, Page, ProblemLine, Row, StateWord } from "./Page";
@@ -134,7 +135,7 @@ describe("the pieces of a row", () => {
 const chosenRow = (html: string) => /aria-selected="true"[\s\S]*?title="([^"]+)"/.exec(html)?.[1];
 
 describe("Kategorien: a list with the editor of the chosen one", () => {
-  const categories = [
+  const categories: CategoryRow[] = [
     { id: 1, name: "Lebensmittel", direction: "out" },
     { id: 2, name: "Strom und Gas", direction: "out" },
     { id: 3, name: "Gehalt", direction: "in" },
@@ -196,7 +197,7 @@ describe("Kategorien: a list with the editor of the chosen one", () => {
 });
 
 describe("Partner: a list with the editor of the chosen one", () => {
-  const categories = [
+  const categories: CategoryRow[] = [
     { id: 1, name: "Lebensmittel", direction: "out" },
     { id: 2, name: "Strom und Gas", direction: "out" },
   ];

@@ -2,6 +2,7 @@ use rusqlite::{Connection, params};
 
 use super::*;
 use crate::archive;
+use crate::directions::BookingDirection;
 use crate::kinds::Kind;
 use crate::testing;
 
@@ -312,7 +313,7 @@ fn a_figure_of_the_evaluations_opens_the_bookings_that_make_it_to_the_cent() {
     let (listed, count) = listed_sum(
         conn,
         &BookingFilter {
-            direction: Some("in".into()),
+            direction: Some(BookingDirection::In),
             ..year_filter.clone()
         },
     );
@@ -320,7 +321,7 @@ fn a_figure_of_the_evaluations_opens_the_bookings_that_make_it_to_the_cent() {
     let (listed, count) = listed_sum(
         conn,
         &BookingFilter {
-            direction: Some("out".into()),
+            direction: Some(BookingDirection::Out),
             ..year_filter.clone()
         },
     );
@@ -332,7 +333,7 @@ fn a_figure_of_the_evaluations_opens_the_bookings_that_make_it_to_the_cent() {
     let (_, moves) = listed_sum(
         conn,
         &BookingFilter {
-            direction: Some("moves".into()),
+            direction: Some(BookingDirection::Moves),
             ..year_filter.clone()
         },
     );
@@ -349,7 +350,7 @@ fn a_figure_of_the_evaluations_opens_the_bookings_that_make_it_to_the_cent() {
         let (listed, count) = listed_sum(
             conn,
             &BookingFilter {
-                direction: Some(direction.into()),
+                direction: Some(sent(direction)),
                 without_category: Some(true),
                 ..year_filter.clone()
             },
@@ -469,7 +470,7 @@ fn a_party_of_the_evaluations_opens_the_bookings_that_make_its_sum() {
         let (listed, count) = listed_sum(
             conn,
             &BookingFilter {
-                direction: Some(direction.into()),
+                direction: Some(sent(direction)),
                 party: Some(id),
                 ..year_filter.clone()
             },
@@ -555,7 +556,7 @@ fn a_cell_of_category_by_month_and_a_part_of_a_week_open_the_bookings_that_make_
     let out = |from: &str, to: &str| BookingFilter {
         from: Some(from.into()),
         to: Some(to.into()),
-        direction: Some("out".into()),
+        direction: Some(BookingDirection::Out),
         ..filter(None)
     };
     for row in shown.grid.iter().filter(|row| row.id.is_some()) {
@@ -870,4 +871,9 @@ fn a_day_whose_year_is_no_number_is_a_fault_and_not_the_year_0() {
         detail_of(conn, id).unwrap_err().kind,
         crate::commands::ErrorKind::Internal
     );
+}
+
+/// The direction of the filter as the window sends it.
+fn sent(direction: &str) -> BookingDirection {
+    serde_json::from_value(direction.into()).unwrap()
 }

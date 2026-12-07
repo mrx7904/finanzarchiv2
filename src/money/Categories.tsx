@@ -1,5 +1,5 @@
 import { useEffect, useId, useState, type FormEvent, type ReactNode } from "react";
-import { type CategoryRow, commands } from "../bindings";
+import { type CategoryRow, type Direction, commands } from "../bindings";
 import { ConfirmRemove, ListPage, ListPanel, Panel, Row, Section } from "../settings/Page";
 import { categoryGroups, chosenOf, directionLabel, renamed } from "../settings/steps";
 import { Button, Dialog, EmptyState, Failure, List, ListRow, LoadingRows, Segmented, TextField, type Step } from "../ui";
@@ -15,7 +15,7 @@ export function CategoriesPage() {
   const [chosen, setChosen] = useState<number | null>(null);
   const [adding, setAdding] = useState(false);
   const [removing, setRemoving] = useState<CategoryRow | null>(null);
-  const add = async (name: string, direction: string) => {
+  const add = async (name: string, direction: Direction) => {
     const before = new Set((categories ?? []).map((category) => category.id));
     const rows = await run("add", () => commands.addCategory(name, direction));
     if (rows === null) return;
@@ -188,10 +188,10 @@ function CategoryEditor({ category, failure, onRename, onRemove }: { category: C
 }
 
 /** One short input, its name and whether it is money out or in (rule 18 of knowledge/decision-views.md). */
-function AddCategory({ open, failure, onClose, onAdd }: { open: boolean; failure: string | null; onClose: () => void; onAdd: (name: string, direction: string) => void }) {
+function AddCategory({ open, failure, onClose, onAdd }: { open: boolean; failure: string | null; onClose: () => void; onAdd: (name: string, direction: Direction) => void }) {
   const formId = useId();
   const [name, setName] = useState("");
-  const [direction, setDirection] = useState<"out" | "in">("out");
+  const [direction, setDirection] = useState<Direction>("out");
   useEffect(() => {
     if (open) {
       setName("");
@@ -226,10 +226,7 @@ function AddCategory({ open, failure, onClose, onAdd }: { open: boolean; failure
               label="Art"
               value={direction}
               onChange={setDirection}
-              options={[
-                { value: "out", label: "Ausgabe" },
-                { value: "in", label: "Einnahme" },
-              ]}
+              options={(["out", "in"] as const).map((value) => ({ value, label: directionLabel(value) }))}
             />
           </span>
         </div>

@@ -2,7 +2,7 @@
 // view calls these hooks in the order they stand here, so the core is asked in the order the view always asked it.
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { newest } from "../answers";
-import { type AccountRow, type BookingMonths, type BookingRow, type CategoryRow, commands } from "../bindings";
+import { type AccountRow, type BookingDirection, type BookingMonths, type BookingRow, type CategoryRow, commands } from "../bindings";
 import { pick } from "../documents/pick";
 import { isKey } from "../keys";
 import type { BookingJump } from "../navigation";
@@ -37,7 +37,7 @@ export function useBookingFilters(account: { id: number } | null, jumped: string
   const [period, setPeriod] = useState("");
   const [rangeFrom, setRangeFrom] = useState("");
   const [rangeTo, setRangeTo] = useState("");
-  const [direction, setDirection] = useState("");
+  const [direction, setDirection] = useState<BookingDirection | "">("");
   const [withDocument, setWithDocument] = useState("");
   const [category, setCategory] = useState("");
   const [typed, setTyped] = useState("");

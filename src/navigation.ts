@@ -1,10 +1,11 @@
 // The navigation of the app (knowledge/decision-views.md, "How one moves"): one state without a routing package. It
 // holds the view, the place inside each view, and a stack of the places a jump left.
+import type { BookingDirection } from "./bindings";
 import type { ReviewAt } from "./review/Review";
 import type { SettingsPageId } from "./settings/Settings";
 
 /** A filter a jump from a figure sets on Umsätze: a period, a category, and the words of its mark. */
-export type BookingJump = { from?: string; to?: string; category?: number; label: string; direction?: "in" | "out" | "moves"; withoutCategory?: boolean; /** A party, 0 for "Ohne Partei". */ party?: number; /** Exactly these bookings, such as those of a savings hint. */ bookings?: number[]; /** Every category but these, as "Übrige" of a chart sums them. */ exceptCategories?: number[] };
+export type BookingJump = { from?: string; to?: string; category?: number; label: string; direction?: BookingDirection; withoutCategory?: boolean; /** A party, 0 for "Ohne Partei". */ party?: number; /** Exactly these bookings, such as those of a savings hint. */ bookings?: number[]; /** Every category but these, as "Übrige" of a chart sums them. */ exceptCategories?: number[] };
 
 export type EvaluationsPage = "gehalt" | "spartipps";
 

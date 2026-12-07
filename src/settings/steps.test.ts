@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import type { CategoryRow } from "../bindings";
 import type { Step } from "../ui";
 import {
   PAGE_SECTIONS,
@@ -134,7 +135,7 @@ describe("Archiv", () => {
 });
 
 describe("Kategorien and Partner: choosing and editing", () => {
-  const categories = [
+  const categories: CategoryRow[] = [
     { id: 1, name: "Lebensmittel", direction: "out" },
     { id: 2, name: "Gehalt", direction: "in" },
     { id: 3, name: "Strom und Gas", direction: "out" },

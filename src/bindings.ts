@@ -248,7 +248,7 @@ export const commands = {
 	orderInvoiceCandidates: (order: number, options?: InvokeOptions) => typedError<InvoiceCandidate_Serialize[], CommandError>(__TAURI_INVOKE("order_invoice_candidates", { order }, options)),
 	assignOrderInvoice: (order: number, document: number, options?: InvokeOptions) => typedError<null, CommandError>(__TAURI_INVOKE("assign_order_invoice", { order, document }, options)),
 	listCategories: (options?: InvokeOptions) => typedError<CategoryRow[], CommandError>(__TAURI_INVOKE("list_categories", undefined, options)),
-	addCategory: (name: string, direction: string, options?: InvokeOptions) => typedError<CategoryRow[], CommandError>(__TAURI_INVOKE("add_category", { name, direction }, options)),
+	addCategory: (name: string, direction: Direction, options?: InvokeOptions) => typedError<CategoryRow[], CommandError>(__TAURI_INVOKE("add_category", { name, direction }, options)),
 	renameCategory: (category: number, name: string, options?: InvokeOptions) => typedError<CategoryRow[], CommandError>(__TAURI_INVOKE("rename_category", { category, name }, options)),
 	removeCategory: (category: number, options?: InvokeOptions) => typedError<CategoryRow[], CommandError>(__TAURI_INVOKE("remove_category", { category }, options)),
 	/**  The owner's category for a booking, or with `for_party` for all of its party ("Für alle von …"). */
@@ -684,6 +684,12 @@ export type BookingDetail_Serialize = {
 	category: number | null,
 };
 
+/**
+ *  The bookings the filter of Umsätze leaves by their direction: money in and out as Auswertungen counts them (a
+ *  refund lowers the spending), or the moves between own accounts.
+ */
+export type BookingDirection = "in" | "out" | "moves";
+
 export type BookingFilter = BookingFilter_Serialize | BookingFilter_Deserialize;
 
 export type BookingFilter_Deserialize = {
@@ -697,11 +703,7 @@ export type BookingFilter_Deserialize = {
 	limit: number,
 	/**  A booking a jump leads to: the page starts a little before it, wherever it stands, and `offset` is ignored. */
 	around?: number | null,
-	/**
-	 *  "in" and "out" as "Auswertungen" counts them (a refund lowers the spending), "moves" for the moves between own
-	 *  accounts.
-	 */
-	direction?: string | null,
+	direction?: BookingDirection | null,
 	/**  Only the bookings without a category, their own or their party's. */
 	withoutCategory?: boolean | null,
 	/**
@@ -733,11 +735,7 @@ export type BookingFilter_Serialize = {
 	limit: number,
 	/**  A booking a jump leads to: the page starts a little before it, wherever it stands, and `offset` is ignored. */
 	around: number | null,
-	/**
-	 *  "in" and "out" as "Auswertungen" counts them (a refund lowers the spending), "moves" for the moves between own
-	 *  accounts.
-	 */
-	direction: string | null,
+	direction: BookingDirection | null,
 	/**  Only the bookings without a category, their own or their party's. */
 	withoutCategory: boolean | null,
 	/**
@@ -862,7 +860,7 @@ export type BreakdownJump_Deserialize = {
 	category?: number | null,
 	party?: number | null,
 	text?: string | null,
-	direction: string,
+	direction: Direction,
 };
 
 /**  The filter of "Umsätze" that opens the bookings of an "Aufstellung". */
@@ -872,7 +870,7 @@ export type BreakdownJump_Serialize = {
 	category: number | null,
 	party: number | null,
 	text: string | null,
-	direction: string,
+	direction: Direction,
 };
 
 export type BreakdownMonth = {
@@ -889,8 +887,7 @@ export type BreakdownMonth = {
 export type Breakdown_Deserialize = {
 	title: string,
 	period: string,
-	/**  "out" for money out, "in" for money in. */
-	direction: string,
+	direction: Direction,
 	count: number,
 	sum: number,
 	sumText: string,
@@ -906,8 +903,7 @@ export type Breakdown_Deserialize = {
 export type Breakdown_Serialize = {
 	title: string,
 	period: string,
-	/**  "out" for money out, "in" for money in. */
-	direction: string,
+	direction: Direction,
 	count: number,
 	sum: number,
 	sumText: string,
@@ -969,8 +965,7 @@ export type CameInRow = {
 export type CategoryRow = {
 	id: number,
 	name: string,
-	/**  "in" or "out". */
-	direction: string,
+	direction: Direction,
 };
 
 /**  A category of "Wofür" in the period and in the one before, with its spending by month. */
@@ -1177,6 +1172,9 @@ export type DepotRow_Serialize = {
 	valueDay: string | null,
 	valueCents: number | null,
 };
+
+/**  The direction of a category, stored as "in" or "out". */
+export type Direction = "in" | "out";
 
 export type DocumentCard = DocumentCard_Serialize | DocumentCard_Deserialize;
 

@@ -4,6 +4,7 @@
 use serde::Deserialize;
 use specta::Type;
 
+use crate::directions::BookingDirection;
 use crate::money::Cents;
 
 #[derive(Debug, Clone, Deserialize, Type, PartialEq, Eq)]
@@ -19,9 +20,7 @@ pub struct BookingFilter {
     pub limit: u32,
     /// A booking a jump leads to: the page starts a little before it, wherever it stands, and `offset` is ignored.
     pub around: Option<u32>,
-    /// "in" and "out" as "Auswertungen" counts them (a refund lowers the spending), "moves" for the moves between own
-    /// accounts.
-    pub direction: Option<String>,
+    pub direction: Option<BookingDirection>,
     /// Only the bookings without a category, their own or their party's.
     pub without_category: Option<bool>,
     /// The bookings of one party, as a figure of "Auswertungen" sums them. 0 for those without a party, which no
@@ -86,7 +85,11 @@ pub(crate) fn filter_values(filter: &BookingFilter) -> Vec<rusqlite::types::Valu
         text_value(filter.to.clone()),
         int(filter.category.map(i64::from)),
         text_value(text),
-        text_value(filter.direction.clone()),
+        text_value(
+            filter
+                .direction
+                .map(|direction| direction.code().to_owned()),
+        ),
         int(filter.without_category.map(i64::from)),
         int(amount),
         text_value(filter.document.clone()),
