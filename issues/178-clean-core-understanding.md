@@ -31,6 +31,193 @@ Counted on 2026-12-05: 8 302 lines, 510 of them comment lines (lines that begin 
 
 The models are an estimate of 2026-12-05 from the kind of the work, not a measurement. Where a newer model of the same tier exists, it takes the place.
 
+## Found
+
+Read on 2026-12-07 at the commit `6c50b37`. The findings were written into this issue and committed before a line of code was changed, and corrected afterwards where the work showed a finding could not be settled as planned. Five subagents read the files whole, the session read every file of code itself and every comment of the tests, and opened the places the subagents named. What could not be seen at its place was dropped, among it the claim that `Recurring::varies` and `salary::Year::missing` are called by tests alone (the commands of the window read both) and that `export::is_empty` says the opposite of its comment in what it does.
+
+**Counted before** with `node scripts/count-code.mjs` on the section: 21 files, 8 451 lines (3 517 in tests), 505 comment lines (388 of them doc comments), 286 functions, 131 of them in tests. Over a threshold: 13 functions by lines, 13 by arguments, 4 by depth, 2 files.
+
+**How a finding is settled.** Each line ends with what was done with it: fixed, kept with its reason, or dropped where the place did not show it. The four reasons to keep of #175 to #177 return and mean here what they meant there. They were decided on the owner's behalf.
+
+- **K-test**: requirement 4 of this issue. A test changes only where a name it uses changed, so a test that proves several things (T1) is not cut in two here, a helper several tests copy (T2) is not moved, and a function the tests call with its arguments keeps them.
+- **K-stored**: the text is the spelling the archive stores, the model is told or a query of another section reads (a direction, a state, a kind, a field of a document, the role of a message, the name of a lookup, the rhythm of "ist keine").
+- **K-does**: settling it would change what the app does or prints (requirement 4). Where it is a fault, the issue cut for it is named.
+- **K-reach**: requirement 6 lets this issue reach into another section only for a rename. A tuple, a flag or a list of arguments that the commands of #179 or a module of another section read would change how they are written, so it stays a finding for the issue that reads both sides.
+
+A pair or a row that is named where it is made (`let (id, name) = row`) is no finding of N3 here. A tuple that travels through a signature or is read by `.0` is. The text of a query stays as it is: SQLite has no name for a part of a query, so a condition written in several queries is no finding of S1 unless it is put together in Rust. A parameter that carries the name of its own function (`year(conn, year)`, `period(conn, period)`) hides nothing but the function it stands in and is no finding of N4. A local that hides another function is.
+
+### The whole section
+
+- Comments, in every file: the number of an issue or of a requirement ("(#42, FA-45)", "(#134)", "Since #112"), "taken over from 1.0", history ("Before, only .. was caught", "gave a false difference", "landed on the last named group before"), a doc comment that repeats the name, a what above the line that says it, the legend of a tuple, and in tests the steps of a test and "invented". → fixed: each goes or is cut to the part that stays. The places per file stand below.
+- Money as a bare `i64`: `evaluations::{Sum, GridRow, Week, Bridge, Figure, Past}`, `recurring::{Recurring, Change}`, `salary::Month`, `hints::Hint`, `taxes::{YearValues, Assignment, Entry, Section, Year}` and `taxes::parts` hold cents as `i64` where `knowledge/conventions.md` wants `Cents`. → kept: K-reach, the commands of #179 copy them into the types of the window field by field, as #177 found for its modules
+- S1 nothing twice: a fixed pattern is built with `Regex::new(..).unwrap_or_else(|_| unreachable!(..))` in `chat.rs` (112) and `hints.rs` (40) beside `fixed::pattern`. → fixed
+- S1: the months in German stand in `recurring::MONTHS` and again in `hints.rs` (89), the name of the month of a day is reckoned in both (166, 105). The payments of a year, `12 / rhythm.months()`, are written in `recurring.rs` (360) and `hints.rs` (158). → fixed: `recurring::month_name`, `Rhythm::per_year`
+- S1: the gross of a document, `chosen.get("gross").and_then(|seen| seen.value.parse::<i64>().ok())`, is written in `chat.rs` (352, 470), `taxes.rs` (578), `export.rs` (288) and for the fields of a payslip twice in `salary.rs` (102, 111), each time after `checks::chosen(&checks::values(..))` beside `checks::chosen_of`. → fixed in the section: each module asks `checks::chosen_of` and reads its cents in one place. Kept: one reader of cents for the whole code, K-reach, `checks` is of #176.
+- S1: "half of a move" (`EXISTS (SELECT 1 FROM booking_pairs m WHERE ..)`) stands in seven queries of the section and in fourteen of other sections, the category that counts (`iif(b.no_category, NULL, coalesce(b.category_id, p.category_id))`) in six, the name of a document (`coalesce(name, original_name)`) in three. → kept: the text of a query stays. Fixed where Rust puts the query together: the bookings that count of `evaluations.rs` and `evaluations/steps.rs` share `COUNTING`.
+- S1: a day in German (`strftime("%d.%m.%Y")`) in `chat.rs` (476, 526), `hints.rs` (373), `search/quick.rs` (205) and `export.rs` (52). → kept: K-reach, as #177 left it for #185
+- D2 a closed set is a type: the direction of a category (`"in"`, `"out"`), the state of a document (`"filed"`, `"waiting"`, `"held"`), the kind of a document in a query, the fields of a document (`"gross"`, `"netto"`, `"period"`, `"invoice_date"`), the role of a message (`"owner"`, `"archive"`), the action of a step of the model (`"lookup"`, `"answer"`), the kind of a source in a stored proof (`"document"`, `"booking"`) and the key of a tax category are text. → kept: K-stored. Fixed where Rust compares them in more than one place: `chat::Tool` for the ten lookups, `taxes::SPENDE` and `taxes::ERSTAUSBILDUNG`, `chat::OWNER` and `chat::ARCHIVE`.
+- N2 one word means one thing: `Found` is what a lookup of the chat returned and what the quick search found, `Hit` a booking of the chat and a document of the search, `Span` the months of the salary in a period beside `jiff::Span`, which `recurring.rs` and `hints.rs` use. `Year`, `Month`, `Group`, `Kind`, `Category` and `Entry` are types of several modules. → fixed: `chat::LookedUp`, `chat::BookingHit`, `salary::PeriodMonths`. Kept: the others, each is said with its module wherever two meet (`salary::Year`, `taxes::Year`), and the commands of #179 name them so.
+- T2: `fn ready` stands in the tests of every module of the section, `account`, `book` and `booking` in several, each with its own copy. → kept: K-test
+- E1: a day past the end of the calendar stays the day (`checked_add(..).unwrap_or(day)`), a stored day that is none is left out (`.parse().ok()`, `continue`), a count too large for its type is the largest (`unwrap_or(u32::MAX)`), a list that cannot be written as JSON is empty (`unwrap_or_else(|_| "[]".into())`), a stored list that cannot be read is empty (`unwrap_or_default()`). → fixed: one line says why at each, or the name of the function that does it
+- V1: in every file of code the helpers stand above the public functions that call them, constants and types between the functions. → fixed: what is public and what calls stands first
+
+### `chat.rs`
+
+- M1: 1 138 lines of four things: the ten lookups (19 to 492), the amounts of an answer and their check (103 to 139), the talk with the model (494 to 905) and the chats that are kept (907 to 1135). → fixed: `chat/lookups.rs`, `chat/amounts.rs`, `chat/kept.rs`, the talk stays in `chat.rs`. The names other modules use stay reachable as `chat::..`.
+- F1, F2 and depth: `lookup` (226) 265 lines and depth 4, ten lookups as ten arms, queries between calls to other modules. → fixed: one function per lookup
+- F1, F3 and depth: `answer_watched` (702) 198 lines, depth 4, seven arguments: the prompt, a lookup, the step line, the three reminders and the check. `finish` (610) takes six. → fixed: `Talk` holds what a question gathered, a lookup and each reminder is a method, `finish` closes it. Kept: the seven arguments of `answer_watched`, the six of `answer_in` and the five of `answer`, K-reach and K-test, `commands/chat.rs`, `examples/measure.rs` and the tests call them so.
+- F3: `add` (1054) takes six arguments, the role as text. → kept: K-reach, `commands/chat.rs` calls it with `"owner"`
+- F5: `Found::money` (92) gives a text and notes the amount in `self`, the example of the decision. → fixed in its name: `LookedUp::noted` says that it notes the amount. It still answers in the same call, since a lookup must write the amount it notes and no other, and two calls could note one and write another.
+- F4: `schema(answer_only)` and `ask_step(.., answer_only)` (494, 660). → fixed: `May`, with `LookUp` and `AnswerOnly`
+- D2 and S1: the ten lookups are text in `TOOLS` (30), `lookup` (229), `tool_word` (586), the list of those without a year (742) and of those over bookings (786). → fixed: `Tool` with `code`, `takes`, `word`, `has_no_year` and `is_over_bookings`. Kept: `Step.tool`, `Asked.tool` and `StepRun.tool` as text, K-stored and K-test, the model writes the first, the archive stores the others and `commands/breakdown.rs` reads `Asked`.
+- S3: `TOOLS` and `tool_word` are public and used here alone. → fixed: they are `Tool`
+- N3: `found: &[(BTreeSet<String>, Vec<Source>)]` (615, 726), the row of `booking_hits` of six positions (203), `TOOLS` as pairs. → fixed: named fields. Kept: `history: &[(String, String)]` and `Proof.sources: Vec<(String, i64)>`, K-reach and K-stored, and the pair `(i64, Payment)` of `invoices::payments`, named where it is read.
+- N1: `(i, s, b)` (237, 250), `normal` (104), `name` for the call of a lookup (802), `wanted` for the words of a query and for what a step was asked (757). → fixed: `without_sign`, `call`, the others by the split
+- N4: locals hide `system` (711), `messages` (1108), the closure's `found` the argument (620), `let mut step = step` (734). → fixed
+- S1: the income, spending and balance of a month and of a year (237, 250), a month from 1 to 12 (198, 232), "außerhalb des Bereichs" (748, 772), `finish(NO_SURE_NUMBERS ..)` three times (841, 858, 889), `unchecked(&text, &amounts)` twice (852, 857). → fixed
+- S2: five categories (260), ten bookings (324), eight documents (338), 60 and 80 letters of a title (970, 1023), two letters of a word and three words (165). `HISTORY` says no unit. → fixed: named, `MAX_TURNS`
+- S3: `.get(step)` after `.position(..)` on the same list never misses (631). → fixed
+- S3: `answer` and `answer_in` are called by tests and by `examples/measure.rs` alone. → kept: K-test and K-reach
+- D1: a lookup without a tool is the lookup `""` (229), `Asked.made_at` is an empty text for "not made yet" (798), a party that is none an empty text (205), "nichts" a result that is none (774). → kept: K-does for the words the model and the window read, K-stored for `Asked`
+- E1: a failed query of a lookup becomes `ModelError::BadAnswer` (754). → kept: K-does, named in #190
+- Comments: "(#42, FA-45), taken over from 1.0" 1, "(#134) .. Before, only" 110, "(#134)" 185, 314, 549, 732, "(#151)" 196, 300, 619, "(#90)" 532, 544, 559, 575, 689, 701, 922, 937, 983, doc comments that repeat the name at 19, 21, 24, 29, 73, 141, 175, 225, 568, 577, 585, 915, 928, 1004, 1130, the what at 609, 676, 746, 851, 1116, a comment on the wrong item at 968 (`new_chat` takes no range). The decisions stand in `knowledge/decision-chat.md`. → fixed
+
+### `chat/tests.rs`
+
+- T1 at 101, 124, 221, 278, 324, 401, 443, locals hide `answer`, `ready`, `history` and `lookup`, `answer_one` and `answer_two` (132, 140). → kept: K-test
+- Comments: the what at 7, 55, the steps of a test at 119, 367, 455, "(#134)" 445. → fixed
+
+### `evaluations.rs` and `evaluations/period.rs`
+
+- N3: `Key` (121) is three positions with a `bool` for the side. → fixed: named fields in the same order, so equal sums keep their order
+- N4: the local `period` of `Period`'s tests aside, `sorted` reads `a` and `b`. → no finding, the two sides of a comparison
+- N1: `text` (220) gives the text of cents. → kept: K-reach, `commands/evaluations.rs` calls it, and a rename would only move the word
+- S1: the bookings that count are a query here (41) and in `steps.rs` (42). → fixed, see "The whole section"
+- S1: "the one without an id last, the larger first" is sorted in `sorted` (134) and twice in `steps.rs` (268, 380), each over another type. → kept: three lines each, a shared one would need a trait for three types
+- S3: `Period::whole_year` (61) is called by tests alone. → kept: K-test
+- E1: `unwrap_or(0)` in `months` (46), `before` (77) and `before_end` (94), `unwrap_or(self.first)` (82, 83), a booking whose day is none is left out (179). → fixed: one line each
+- D2: `side_of(.., direction: Option<&str>)` (61). → kept: K-stored and K-test
+- A year with nothing but an invoice paid outside is missing from `years` (214). → kept: K-does, named in #190
+- Comments: "(#33, FA-37)" and "Since #112" 1, "(#166)" 19, "(#167)" 23, a comment on the wrong item 53, doc comments that repeat the name at 72, 95, 143, 156, 219, the what at 133, in `period.rs` "(#112, ..)" 1 and the doc comment at 40. → fixed
+
+### `evaluations/steps.rs`
+
+- F1 and F2: `of_period` (217) 184 lines: the grid, the groups, the months and weeks, the bridge and the figures, each begun by a comment. → fixed: named steps
+- F3 and N3: `figures` (449) takes five arguments, two of them pairs of days. → fixed: `Compared`
+- N3: `Bridge.spending` is `Vec<(Option<i64>, Option<String>, i64)>`, `AccountDays` and `Days` are tuples, `weeks_of` answers pairs. → kept: K-reach and K-test, `commands/evaluations.rs` and the tests read them. Fixed: the pairs inside `of_period` (`by_category`, the spending of the bridge while it is summed).
+- N1 and N4: `one` for a booking and for a year (231, 551), `index` (220), `let figures = figures(..)` (386), `week` an index and a week (325), `spending` a map and a list (368). → fixed
+- S1: `of_year` (205) and `history` (552) build the twelve months by hand beside `Period::year`. → kept: K-does, `Period::year` answers `None` for a year the calendar does not hold where these stop the app, and `of_year` is called by tests alone (S3, K-test)
+- S2: twelve months of a year (531, 554, 564). → fixed: `MONTHS_OF_A_YEAR`
+- D1: a day outside the period is its first month (223), `total_on` is 0 before the first opening (198), what no row holds stands last in `Past.categories` (533). → kept: K-reach for the two the window reads, their doc comments say it. The first cannot happen, the query asks for the days of the period, and one line says so.
+- E1: `checked_sub(..).unwrap_or(first)` (354), `"[]"` (426), `unwrap_or(0)` (564). → fixed: one line each
+- `fixed` and `without_document` read the table `bookings` where the grid reads the pieces. → kept: K-does, named in #190
+- Comments: "(#86, ..)" and "Since #112" 1, "(#84)" 18, "(#135)" 30, 288, 357, 557 with "its days landed on the last named group before" and "stood in it as a made-up difference", "(#63)" 162, 435, a comment on the wrong item 448, "(XL)" 524, doc comments that repeat the name at 21, 148, 166, the markers of the steps at 228, 352. → fixed
+
+### `evaluations/tests.rs` and `evaluations/steps/tests.rs`
+
+- `booking` (16) takes six arguments, one test of 105 lines (168), T1 at 51, 168 and in `steps/tests.rs` at 88, 149, 263, 283, 312. → kept: K-test
+- Comments: "#166:" 165 and the name of the test again, the steps of a test at 269, 278 and in `steps/tests.rs` at 140, 228, 355, 373, 384, "(#135)" 468, a comment that says another thing than its item 12. What a booking of the test is there for and the reckoning stay (74 to 94, 182, 203, 210, 229, 236, `steps/tests.rs` 155, 221, 269, 298, 320 to 329, 416, 432). → fixed
+
+### `recurring.rs`
+
+- S2: the days of a rhythm and of a rhythm with one payment missed (49 to 60), the example of the decision, a fifth and a euro (190), three payments of a chain (243), twice its rhythm (345). → fixed: named
+- F1 and depth: `chains` (200) 61 lines and depth 4. → fixed: `Chaining` holds the payments and which are taken, each question is a method
+- F1 and F2: `found` (304) 76 lines, a block without a head around the body of its loop (333). → fixed: named steps
+- N3: `rejected` answers `Vec<(i64, bool, String, String)>` read as `(p, i, r, s)`, `by_party` holds `(String, Payments, Vec<i64>)` read by `.1` and `.2`, `Payments` is `Vec<(Date, i64)>` through four signatures and read by `.0` and `.1`, `chains` answers `(Rhythm, Vec<usize>)`. → fixed: `Rejected`, `Paid`, `Payment`, `Chain`
+- F3: `reject` (382) takes six arguments. → kept: K-reach, `commands/recurring.rs` calls it
+- N4: locals hide `rejected` (328), `chains` (203) and `found` (330). → fixed
+- S3: `let Some(..) = run.last() else { continue }` (336) never misses, a chain has three payments. → fixed: the run is asked once
+- D2: "ist keine" is stored by the word the window shows (`rhythm.name()`, 340, 392). → kept: K-stored, named in #190
+- Comments: "(#34, FA-38)" and "(#33)" 1, "(#172)" 113, 195 with "and ended in the month of the bonus before", doc comments that repeat the name at 24, 64, 90. → fixed
+
+### `recurring/tests.rs`
+
+- T1 at 46, 71, 169, 238, 316, 365, locals hide `day`. → kept: K-test
+- Comments: the what at 283, 332, the steps at 373. The reckoning stays (159, 403, 432, 458). → fixed
+
+### `salary.rs` and `salary/tests.rs`
+
+- F1 and F2: `months` (84) 67 lines: the payslips, the amounts, what was paid, the bookings and the months between. → fixed: named steps
+- S1 and S2: `PAID_OUT` is a list of one read as `PAID_OUT[0]` (107, 110), `"netto"` and `"period"` bare. → fixed
+- N1 and N2: `Month::missing` says yes or no, `Year::missing` counts. → fixed: `Month::is_missing`, renamed in `commands/salary.rs`, `days/awaited.rs` and `chat`
+- N4: locals hide `totals` (161) and `years` (172). → fixed
+- D1 and E1: `i16::try_from(month.year).unwrap_or(i16::MIN)` (197). → fixed: a year the calendar does not hold is in no period
+- N3: `FIELDS` is pairs, the amounts are keyed by the text of a field. → kept: K-reach and K-stored
+- The bookings of a month with two payslips are the oldest first per payslip only, a payslip without a month it can read counts nowhere. → kept: K-does, named in #190
+- Comments: "(#35, FA-39)", "(#24)" 1, "(#85)" 26, 55, "(#137) .. gave a false difference" 39, "(#65)" 44, "(#112)" 187, doc comments that repeat the name at 152, 159, in the tests the what at 108, "(#65)" in an assertion message 127, "(#137)" 178. The rule of #137 stood in no decision of the salary, see "Decisions that stood in comments". → fixed
+
+### `hints.rs` and `hints/tests.rs`
+
+- N3: `spending` answers `Vec<(i64, i64, Option<String>)>` (230), the sums of `above` are pairs read by `.0` and `.1` (287), `cancellations` answers pairs. → fixed: `Spent`, `Summed`, `Cancellation`
+- N1: `days_after` (386) answers bookings, `ABOVE_SHARE` is a divisor, `one` for a payment. → fixed: `paid_after`, `MIN_MORE_ONE_IN`, `MIN_MORE_CENTS`
+- S2: ten letters of a day (345). → fixed
+- E1 and D1: `shown_name` (216) reads a query that fails as "no name", `cancellations` drops a line that cannot be read (332), `unwrap_or(0)` (376). → kept: K-does for the first two, of the kind of #186 and named in #190. Fixed: one line at the third.
+- S3: `Kind::code` (60). → dropped, `commands/hints.rs` hands it to the window
+- The category of a payment is that of its largest id, a letter of any state and of any time of the party cancels. → kept: K-does, named in #190
+- `hints/tests.rs`: `monthly` (39) takes six arguments, T1 at 193, 245, the documents of two tests set up by hand. → kept: K-test
+- Comments: "(#39, FA-42)" 1, "(#136) .. Before, any word" 38, the example of the decision, "(#147)", "(#136)" 108, "(#151)" 215, 232, "(#136)" 323, 337, 356, "(#65)" 455, the doc comment at 31, in the tests "(#65)" 203, "(#136)" 252. The reckoning stays (127 to 132, 183). → fixed
+
+### `taxes.rs`
+
+- M1: 738 lines of four things: the categories (18 to 188), the values of a year (190 to 248), the assignments (250 to 398) and the profile with the year (400 to 735). → fixed: `taxes/categories.rs`, `taxes/values.rs`, `taxes/assignments.rs`, `taxes/profile.rs`. The names other modules use stay reachable as `taxes::..`.
+- F1 and F2: `entries` (558) 85 lines, `year` (659) 77 lines. → fixed: named steps
+- N3: `Stored` (548) of seven positions with its legend, the row of a booking of four (607). → fixed: named fields
+- S1 and D2: the column of an assignment is chosen from `On` in `assignment_of` (318), `assign` (351) and `unassign` (389) and handed to `assigned` as text. → fixed: `On::column` and `On::id`
+- S1: `counted` (264) reckons what `parts::reckoning(..).counted()` reckons, `entfernungspauschale` (460) and `homeoffice` (472) what `parts::commute` and `parts::homeoffice` write out, and the rounding of a percent stands three times (272, 702, `parts.rs` 67). → kept for the three pairs: K-test, a test holds each pair against the other. Fixed: `percent_of` is the one rounding.
+- S2: 20 kilometres at the first rate (461, `parts.rs` 91), 366 days (448, 451), a share from 1 to 100 (348). → fixed: named
+- N4: in `year` locals hide `profile`, `entfernungspauschale`, `homeoffice`, `entries` and `counted`. → fixed
+- E1: an assignment whose category is unknown, whose gross or day cannot be read is left out (565, 599, 618). → fixed: one line each
+- The year paid is read from a booking that no longer counts too, a booking whose document cannot be counted counts nowhere. → kept: K-does, named in #190
+- Comments: "(#41, FA-44), taken over from 1.0" 1, "checked on 2026-10-31 (1.0, ..)" 231 (stands in `knowledge/decision-taxes.md`), "(#128)" 316, 605, the legend 547, doc comments that repeat the name at 190, 250, 289, 400, 497, 513, 521, 658. → fixed
+
+### `taxes/parts.rs` and `taxes/tests.rs`
+
+- F1 and depth: `beside` (215) 94 lines and depth 4. → fixed: named steps
+- N1 and N4: `a` and `b` for the earlier and the later year (242, 261), `now` for a year (216), the closure's `year` hides the argument (224). → fixed
+- S1: `GROUPS` (206) lists the cases of `Group` again. → fixed: `Group::ALL`
+- A year without values stands as 0 beside one with values (250). → kept: K-does, named in #190
+- `taxes/tests.rs`: T1 at 62, 81, 120, 179, 240, 261, 324, 357, 410, 471, 536, 611. → kept: K-test
+- Comments: "(#92)" 1, "(#128)" 228, doc comments that repeat the name at 10, 30, 168, in the tests "as checked by hand in 1.0" 205, "(#128)" 337 and in an assertion message 640, the steps at 74, 143, 462, 578, 597, 646. The reckoning stays (66, 205, 303, 366 to 376, 418 to 446, 531, 617). → fixed
+
+### `search.rs` and `search/quick.rs`
+
+- F1 and F2: `quick::search` (112) 103 lines, four searches. → fixed: one function per group
+- V1: `pub mod quick;` stands below the functions of `search.rs` (139). → fixed. Kept: its tests stand in the file, K-test.
+- S1: the amount as the owner types it is read in both files (68, 119), the parties that fit are a condition put together twice (159, 183), the list of fields in quotation marks twice (61, 72). → fixed: `typed_amount`, `FITTING_PARTIES`, `quoted`
+- S1 and S2: `unwrap_or(20)` beside `PER_GROUP` (118), 2 000 lines (86). `MOST` and `PER_GROUP` say neither what nor a bound. → fixed: `MAX_DOCUMENTS`, `MAX_PER_GROUP`, `MAX_LINES`, renamed in `commands/documents.rs` and `examples/measure.rs`
+- N3: the rows of `mend_lines` (106) and `fill` (89) are read by position. → fixed. The rows named where they are read are no finding.
+- N1 and N4: `like` (78) answers a pattern, `day` is a text, a day and a text again (201), the closure `add` takes the list it adds to (46). → fixed
+- S3: `word.replace('"', "")` (32) finds nothing after the split. → kept: K-does is not at stake, but the line guards the query against a change of the split, and one line says so
+- S1: the letters that fold stand in `fold` (14) and in `folded` (46), and the two differ. → kept: K-does, named in #190
+- E1: `"[]"` (190). → fixed: one line
+- Comments: "(#62)" 1, "(#158)" 81, 100, "(#155)" 99, history 127, the doc comment at 19, in the tests of the file the steps at 222 to 246 and 317, "invented in the shapes of #155" 252, "before migration 41" 325, in `quick.rs` "(#80)" 1, 45, 86, "(#141): .. did not find" 59, the doc comment at 10, the what at 154. Why the quick search folds in SQL stood in no decision, see "Decisions that stood in comments". → fixed
+
+### `search/quick/tests.rs`
+
+- `booking` (24) takes six arguments, T1 at 40. → kept: K-test
+- Comments: none of a kind that goes. The use of the measurement (142) stays.
+
+### `export.rs`
+
+- F1: `tax_year` (165) 92 lines: the head, the entries of a section, the sums and the file. → fixed: named steps
+- F3 and F4: `tax_year` takes five arguments, one of them the flag `into_non_empty`. → kept: K-reach and K-test, `commands/export.rs` and the tests call it so
+- F3: `copy_original` (133) takes five arguments. → fixed: `Copies` holds where the originals come from and which names are taken
+- N3: `BookingLine` (324) of eight positions with its legend. → fixed: named fields. The five of `documents` (276) are named where they are read.
+- S1: the sender or the employer (116, 310), a row of a sum (225, 236). → fixed
+- N4: locals hide `day` (50) and `field` (287), `state` is the stored state and the word of the table (291). → fixed
+- D1: `party_of_booking` (121) answers an empty text for a booking that is gone. → kept: K-does, the table shows an empty cell
+- `unwrap_or(document_name(..)?)` (200) asks the name also where a sender stands, a second export into a full folder numbers every file anew. → kept: K-does, named in #190
+- Comments: "(#69)" 1, 265, 335, "(#120, #141)" 303, doc comments that repeat the name at 17, 28, 31, 96, the legend 323. Which date a list writes stood in no decision, see "Decisions that stood in comments". → fixed
+
+### `export/tests.rs`
+
+- `invoice` (18) takes six arguments, one test of 110 lines (126), T1 at 126, 243, 277. → kept: K-test
+- Comments: "invented" 17, the steps at 205, 224, 233. → fixed
+
+### Faults named, not fixed
+
+Cut as #190 (`issues/190-faults-found-reading-evaluations-taxes-chat.md`), each seen in the code and none run against real data: an amount without its point checked as another, a failed query told as a bad answer of the model, an answer on taxes without its notice, the "Aufstellung" of a month without a year, a chat kept in two steps, a year with nothing but an invoice paid outside, figures that count otherwise than the figure beside them, "ist keine" stored by a word of the window, the window of a payment after two missed, the bookings of a month with two payslips, the category of a recurring payment, a letter that cancels, the year paid of a document, a year without values beside one with, letters the quick search folds one way, and an export that asks more than it needs.
+
 ## Done when
 
 - [ ] "Found" lists the findings per file with the rule each breaks, and every one is marked fixed or kept with its reason.

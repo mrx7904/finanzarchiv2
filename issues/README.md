@@ -321,6 +321,7 @@ Order of work: #85 after #76 on the Mac, so the payslips are read at all, and be
 | [#187](187-faults-found-reading-the-intake.md) | The faults found while the intake was read are settled | FA-04, FA-09, FA-32, FA-35 | #175 | open |
 | [#188](188-faults-found-reading-checks-and-links.md) | The faults found while the checks and the links were read are settled | FA-21, FA-22, FA-29, FA-36, FA-97 | #176 | open |
 | [#189](189-faults-found-reading-accounts-and-parties.md) | The faults found while the accounts and the parties were read are settled | FA-30, FA-46, FA-68 | #177 | open |
+| [#190](190-faults-found-reading-evaluations-taxes-chat.md) | The faults found while the evaluations, the taxes and the chat were read are settled | FA-37, FA-38, FA-39, FA-42, FA-44, FA-45, FA-62, FA-80 | #178 | open |
 
 **This block is done when every section was read against `knowledge/decision-clean-code.md`, every finding is fixed or kept with its reason, a sample of 50 comments that stayed holds none that is not needed, the check refuses a function over a threshold, and the measure command gives the same counts as before.**
 
