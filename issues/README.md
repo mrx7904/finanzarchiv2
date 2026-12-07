@@ -326,6 +326,7 @@ Order of work: #85 after #76 on the Mac, so the payslips are read at all, and be
 | [#192](192-kind-unknown-filter.md) | "Art offen" shows only the documents whose kind is open | FA-62 | #181 | open |
 | [#193](193-konten-and-gehalt-run-out-at-960.md) | Konten and "Gehalt" stay inside a window of 960 × 600 | FA-84 | #182 | open |
 | [#194](194-parties-and-chat-hide-a-failed-load.md) | Partner and the chat say a load that failed instead of showing what stood before | FA-66, FA-90 | #183 | open |
+| [#195](195-faults-found-reading-scripts-and-examples.md) | The faults found while the scripts and the examples were read are settled | FA-02, FA-13 | #184 | open |
 
 **This block is done when every section was read against `knowledge/decision-clean-code.md`, every finding is fixed or kept with its reason, a sample of 50 comments that stayed holds none that is not needed, the check refuses a function over a threshold, and the measure command gives the same counts as before.**
 

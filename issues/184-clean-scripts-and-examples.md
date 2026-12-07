@@ -31,6 +31,138 @@ Counted on 2026-12-05: 5 219 lines, 337 of them comment lines (lines that begin 
 
 The models are an estimate of 2026-12-05 from the kind of the work, not a measurement. Where a newer model of the same tier exists, it takes the place.
 
+## Found
+
+Read on 2026-12-07 at the commit `26f61ea`, before a line was changed. Four subagents (Sonnet) read the files whole, each one folder or file group: the scripts of the check and the release, the count command with its two modules, its test and the build files, `examples/corpus.rs`, `examples/measure.rs`. The session read every file itself and opened each place they named. Dropped as not seen at its place, or no finding: "depth 4" of `checkPrivacy` (the count command gives 3), `tips` of `check-views.mjs` over 60 lines (it has 60), `afterQuoted` over 4 arguments (it has 4), `--payslip-faults` deleting the corpus (its use in `knowledge/decision-corpus.md` gives it a folder of its own with `--out`), "a doc that repeats its name" on comments that state a contract.
+
+**Counted before** with `node scripts/count-code.mjs scripts src-tauri/examples src-tauri/build.rs src-tauri/Cargo.toml src-tauri/clippy.toml vite.config.ts index.html`: 17 files, 6 172 lines (217 in tests), 383 comment lines (272 of them doc comments), 214 comments, 204 functions, 16 of them in tests. Over a threshold: 15 functions by lines, 6 by arguments, 3 by depth, 3 files (`check-views.mjs`, `corpus.rs`, `measure.rs`). Tests: 10 in `scripts/count-code.test.mjs` (`it`), 3 in `examples/corpus.rs` (`#[test]`).
+
+**How a finding is settled.** Each line ends with what was done with it. K-test, K-stored and K-does mean what #174 says. Two more, decided on the owner's behalf for this section:
+
+- **K-run**: the script runs only where this container cannot run it (`release.mjs` builds, signs and uploads on Windows and macOS), so a change to its order of steps could not be proved by a run. Its comments are cleaned, its code stays.
+- **K-place**: `-1` or `0` for "no place" in the scanners of the count command follows `indexOf`, which every caller there compares the same way. A type for it would change every line of the two scanners and prove nothing more.
+
+**Decided on the owner's behalf for this section.** The examples and the scripts are code like any other (`knowledge/decision-clean-code.md`, the head). A long function of `measure.rs` is cut into named steps that print and write in the order they did. `measure.rs` becomes the folder `examples/measure/` with `main.rs`, Cargo finds it by the same name, so `npm run measure` stays. `check-views.mjs` stays the command and its parts move to `scripts/check-views/`. What the corpus writes stays byte for byte, which a run of the example before and after proves (in this container two scans, `rechnung-17.pdf` and `rechnung-23.pdf`, differ from those in `fixtures/synthetic/` before any change, as the JPEG of a rendered page depends on the machine; before and after are compared on the same machine). The faults found go to #195.
+
+### The whole section
+
+- Comments, in every file: the number of an issue or of a requirement (`check.mjs` 3, 9 to 11, 128, 154, 180, 211, 216; `check-errors.mjs` 2; `check-readme.mjs` 2; `release.mjs` 4, 69; `check-views.mjs` about 60 places; `count-code.mjs` 3, 8; `code-functions.mjs` 2; `code-kinds.mjs` 2; `Cargo.toml` 44, 47, 61, 65; `corpus.rs` 1, 10, 437; `measure.rs` 1, 20, 25 and about 30 doc comments), history ("since #84", "as before #96", "that #48 added", "until #15 reads it as an image", "read on 2026-11-25", "checked at crates.io on 2026-12-01"), a what or a doc that repeats its name (`check.mjs` 8 to 12, 211, 216; `check-errors.mjs` 38; `check-readme.mjs` 13; `corpus.rs` 238, 683, 822; `measure.rs` 68, 189, 445, 620, 634, 755), markers of a step (`check.mjs` 23, 54, 70, 128, 180, 258; `corpus.rs` 483, 509, 523, 543, 565), a comment on the wrong item (`check-views.mjs` 334 describes `FLICKER`, 789 stands alone in an empty branch; `vite.config.ts` 5 belongs to `server`), where test data come from (`check.mjs` 145, `measure.rs` 1770). → fixed: each goes or is cut to the part that stays. Decisions that stood only in a comment moved first, see "Decisions that stood in comments"
+- Lint: `#![allow(clippy::print_stdout, clippy::print_stderr)]` with its reason in a comment above (`corpus.rs` 11, `measure.rs` 26). → fixed: `#![expect(.., reason = "..")]`, in `corpus.rs` for `print_stdout` only, since it prints nothing to stderr and an unmet expectation fails the check
+- V1, the scripts: the call of the entry stands last and the helpers above it (`check.mjs`, `check-errors.mjs`, `check-readme.mjs`, `check-views.mjs`, `count-code.mjs`, `code-functions.mjs`, `code-kinds.mjs`, `fetch-pdfium.mjs`). → kept: a module of Node runs from top to bottom, the constants a function reads stand above the line that calls it, and the call of `main` at the end is that line. In Rust (`corpus.rs`, `measure.rs`) → fixed: `main` and the steps it calls stand above what they call
+- S1: `const ROOT = path.resolve(..)` in six scripts, the guard "run as a command" in two. → fixed: `scripts/root.mjs` with `ROOT` and `isCommand`
+
+### `scripts/check.mjs`
+
+- N1: `number` at 95 is a match, `index` at 109 the text of `issues/README.md`. N4: `check` at 147 hides the function `check`. → fixed: `digits`, `indexText`, `checkDigits`
+- F4: `runStep(root, step, quiet)` (226), `expect(name, errors, shouldFail)` (285). → fixed: `runStep` takes the `stdio` it hands on; `passes` and `fails` in the self-test
+- F5: `presentSteps` (235) also fetches PDFium. → fixed: `fetchPdfiumFor(steps)`, called where the steps were asked before, so the fetch prints at the same moment. `check` (260) counts and prints. → kept: it is the run of the command, its print is what it does
+- D1: `probeIban` gives "" when no check digit fits (151). → kept: every BBAN has a check digit from 2 to 98, so the "" is never reached and the self-test proves the IBAN is found
+- S2: `55` (137), the value of "A" in an IBAN less 10. → fixed: `LETTER_OFFSET`. `2` and `99` (147) → kept: the range of check digits of ISO 13616, the loop names it
+- Faults: a link with a broken `%` ends the check with a stack trace (63), a failed fetch of PDFium too (238). → #195
+
+### `scripts/check-errors.mjs`
+
+- Depth 4 in `uncheckedCalls` (39). F1, the steps "handed to a helper", "marked", "the names of the answers" can be named. → fixed: `handedToHelper`, `marked`, `answersOf`
+- N1: `reads(name)` gives a pattern. → fixed: `readingOf`. S2: `80`, `400`, `10`, `2` (43, 50, 55, 46). → fixed: named
+- Fault: the 80 characters before a call can miss its `const` or helper, a false finding, never a missed one (43). → #195
+
+### `scripts/check-readme.mjs`
+
+- D1: `stand` gives "" for a missing section (16). → fixed: `null`
+- Faults: the pattern of a view needs the keys in one order (24), the version and a view are found as part of a longer word (34, 36). → #195
+
+### `scripts/release.mjs`
+
+- F1: 70 lines of steps in the body of the module. F4: `run(.., { capture, mayFail })`. F5: `run` prints, runs and ends the process. N4: `folder` of `pdfsIn` hides `folder`. D1: `?? ""` for an app not found (85). S1: PDFium is fetched again after the check fetched it (56). S2: `1024`. → kept: K-run
+- Faults: a failing copy or probe leaves the dmg mounted and the folder behind (84 to 91), a dmg without an app copies its root (85), `includes(version)` takes "10.1.0" for "0.1.0" (62). → #195
+
+### `scripts/fetch-pdfium.mjs`
+
+- Only the date of a comment (21), which stands in `knowledge/decision-pdf.md`. → fixed
+
+### `scripts/check-views.mjs`
+
+- M1: 860 lines of five reasons: the rules run in the page, the plants of the self-test, the client of DevTools and the search for a browser, the probes, the run over views, sizes and themes. → fixed: `scripts/check-views/rules.mjs`, `plants.mjs`, `browser.mjs`, `probes.mjs`; `check-views.mjs` keeps the run
+- F1, lines and depth: `main` (435), 400 lines, depth 6. → fixed: `selfTest`, `checkAll`, `checkViews`, `checkFits`, `checkFilters`, `checkZusammenhang`, `checkStates`; the empty branch of `--still` becomes the condition it stood for
+- F1: `rulesFor` (139) is one text of fifteen rules. → fixed: each rule a part with its name, joined in the same order to the same text
+- F5: `fluid` pushes into `findings` and gives back its own (563). → fixed: it gives back both, the one it pushed first
+- F4: the probes take `plant` and the self-test passes the fault (479 and more). → kept: the plant is the fault the same probe must find, two functions would be two probes that can drift apart
+- N1: `click`, `CHOSEN`, `SIDEWAYS` hold the text of a script. → fixed: `clickScript`, `CHOSEN_SCRIPT`, `SIDEWAYS_SCRIPT`. `still`, `scrolling`, `long` (479, 506, 618) → fixed: `pageAskedOnce`, `pagesAskedWhileScrolling`, `categoryListKeepsItsPlace`; the words they print stay
+- N3: `SIZES`, `PLANT_SIZE`, `DRAG.views`, `TIPS.places` by position. → kept: each is destructured into names where it is read, a table of the decision of the views
+- S1: the selector of the list of Dokumente nine times. → fixed: `DOCUMENT_ROWS`. The print "ok / FAIL" five times in the self-test → fixed: `reportPlant`. `"5000"` beside `FLUID.rows` → fixed. The ports twice → fixed: `VITE_PORT`, `DEVTOOLS_PORT`
+- S2: the numbers of the rules in the page (165, 171, 188, 199, 281) and of the waits (451, 470). → kept: each is a limit of `knowledge/decision-views.md` that the finding it prints states with its unit; the waits are named where they stand by the loop around them
+- Faults: a missing token makes the rules of the row width pass in silence (42), `evaluate` drops an error of the page (476), `--still` runs every probe and skips only the views, as its use does not say (18, 788), the browser is started without `--no-sandbox` and so fails as root. → #195
+
+### The count command (`count-code.mjs`, `code-functions.mjs`, `code-kinds.mjs`, `count-code.test.mjs`)
+
+- N1: `number` (281) gives a text. → fixed: `spaced`. `after` (`code-kinds.mjs` 23). → fixed: `afterNext`. N2: `open` is a place, a stack, a count and a comment; `code` and `tests` in `report` beside the text of the code. → fixed in `report` (`limits`) and in `balanced` and `afterNestedComment` (`openers`, `depth`); kept where `open` is the place of an opening bracket, which is one meaning
+- F4: `walk(folder, deep)` (193). → fixed: `walk` and `filesIn`. `afterQuoted(.., oneLine)` → fixed: `afterQuoted` and `afterQuotedOnLine`
+- F5: `isTestModule` keeps what it found in `declaredAsTests`. → kept: the map only keeps an answer, a second call answers the same
+- D1: `-1` and `0` for "no place" in the scanners. → kept: K-place. D2: the language as text. → kept: the five texts are the keys of `LANGUAGES` and `PLAIN`, a table the reader sees whole
+- S1: the step "bracket, body, end" three times in `code-functions.mjs` (115, 134, 149). → fixed: `bodyOf`. The pattern of `#[cfg(test)] mod` twice (100, 122). → fixed. S2: `160`, `2000`, `200`, `400`, `12`, `40`. → fixed: named
+- T1, T2: the tests that prove several things, the one folder all tests write into. → kept: K-test. The issue number in the name of the `describe` → fixed, a rename
+- E1: a path that does not exist is passed over (206). → kept: K-does, the count of a missing folder is 0 and `--sections` counts paths that may be gone. Named in #195
+- Faults: `src-tauri/src/fixed.rs` and `catch_up.rs` stand in no section; the depth of a function counts the branches of its closures too, which its test holds (`count-code.test.mjs` 70); JSX text and TypeScript methods with a return type and arrows with a bracketed return type are read wrong; a blank line splits a block comment. → #195
+
+### `src-tauri/build.rs`, `Cargo.toml`, `clippy.toml`, `vite.config.ts`, `index.html`
+
+- The comment of `build.rs` stands above `main`, its why is the block for Windows. → fixed: it stands above the block, without the version of `tauri-build`, which `Cargo.toml` pins. `/WX` has no why → fixed: a line says a warning of the linker about the manifest fails the build
+- `Cargo.toml`: numbers of issues and "checked at crates.io on 2026-12-01", which stands in `knowledge/decision-stack.md` and `decision-background.md`. → fixed
+- `clippy.toml`, `index.html`: nothing. `vite.config.ts`: the comment on the wrong item → fixed
+
+### `src-tauri/examples/corpus.rs`
+
+- M1: 1 016 lines of four reasons: the PDF, the invoices, the payslips, the statements. → fixed: the folder `examples/corpus/` with `main.rs` (the seed, the folders, the writer), `pdf.rs`, `invoices.rs`, `payslips.rs` and `statements.rs`
+- S1: `text_pdf` and `pages_pdf` are the same PDF for one page and for several (129, 823). → fixed: one `pages_pdf`, a page is one entry. The five layouts of the faulty payslips write their rows with the same loop (512 to 581), the amounts and the head twice (391 to 412, 443 to 474). → fixed: `deductions`, `payslip_head`, `rows_at`
+- F1, lines: `invoices` (272, 69), `payslip_faults` (441, 150), `statements` (609, 63), `layout_a_pages` (709, 71). → fixed: one function per layout, `draw_invoice`, `invoice_texts`, `draw_bookings`
+- F3: `factur_x` 7, `layout_a_pages` 7, `unknown_layout` 7, `layout_a_head` 5. N3: a booking as `(Date, &str, i64, &str)`, read as `.0` and `.2`. → fixed: `Invoice`, `Statement`, `Booking`
+- N1, N2, N4: `day` gives a text, `printed_on` a date beside `printed` a text, `finish` adds pages, catalog and trailer, the argument `text_pdf` hides the function, `out` is a writer, bytes and pages. → fixed: `printed_day`, `finish_one_page` gone with `text_pdf`, `writer`; `bytes` in a test stays (K-test)
+- S2: 595 and 842, 1240, 80, 14 days, "131400". → fixed: `A4_POINTS`, `SCAN_WIDTH`, `JPEG_QUALITY`, `PAYMENT_DAYS`, `DE_AS_DIGITS`. The places on a page, the invented rates and ranges of the amounts → kept: a place of a drawn line, or an invented number that only the corpus knows, named by the field beside it
+- D1: `""` for no rate in a table (488), `unwrap_or` on conversions that cannot fail. → kept: the empty rate is the empty cell the page prints; the conversions are of numbers below 100. D2: kinds and layouts as text → kept: K-stored, the truth files of `fixtures/synthetic/` hold them
+- E1: `let _ = fs::remove_dir_all` (874, 904). → fixed: a line says a folder not there is nothing to empty. `unwrap_or_else(|_| panic!(..))` → kept: an example ends with its sentence, the cause is not needed to fix a folder that cannot be written
+- T1: the tests prove several things. → kept: K-test
+- Faults: no invoice is drawn in December (`1 + below(11)`, 277); the unknown layout prints the period from the first of the month, its truth from the day before (657, 805); a Factur-X invoice whose catalog is not found keeps `e_invoice: true` (249). → #195
+
+### `src-tauri/examples/measure.rs`
+
+- M1: 2 682 lines of nine reasons. → fixed: `examples/measure/` with `main.rs` (the choice of the reader), `tally.rs` (`Tally`, `count`, `report`, `write`, the documents of the corpus), `text.rs` (text layer, kind, code, e-invoice), `model.rs` (model and image), `checks.rs`, `statements.rs` (with the CSV files), `timing.rs` (commands, pages, list, log, waiting), `archive.rs` (chat, hints, balances, salary, recurring, accounts), `mail.rs` (downloads, mail, `MeasureBook`), `categories.rs` (with the invented parties)
+- F1, lines: `main` (2475, 208), `measure_commands` (2176, 248), `measure_accounts` (1447, 147), `measure_chat` (1133, 128), `measure_checks` (758, 114), `measure_statements` (876, 113), `measure_mail` (1663, 105), `measure_image` (668, 86), `measure_categories` (2028, 79), `archive_code` (261, 77). → fixed: each cut into named steps that run, print and write in the same order
+- F3: `run_model` 5, `measure_image` 5. F4: `archive: Option<&str>` chooses between two measurements (635, 876). → fixed: `Source::Corpus` and `Source::Archive`, and `Vision` with the model and the width
+- Depth 4 in `measure_statements` (876). → fixed by the cut
+- S1: the copy of the archive opened and refused 8 times, read only 6 times, the model 3 times, "today" 6 times, `readers::Input` 3 times, the line of a page 2 times, the count of a tally at about 30 places, the loop over the fields of a truth 4 times, the invoice fields 2 times, "Zeitbudget erreicht" 5 times, the usage of `--archive` 11 times and of `--model` 6 times. → fixed: `open_copy`, `open_read_only`, `model_or_exit`, `utc_today`, `input_of`, `line_of`, `count`, `count_fields`, `INVOICE_FIELDS`, `OUT_OF_TIME`, `required`, `model_name`
+- N1, N2, N4: `measure` (97) is the text layer, `kind` holds a tally (709), `documents`, `readers` and `pages` hide modules (268, 279, 679), `count` is a closure twice in one function. → fixed: `measure_text_layer`, `kind_tally`, `listed`, `kind_readers`, `page_count`, `count_sql`
+- N3: `InventedParty` as a tuple of six (1773), the reasons of a check as a tuple of four (840). → fixed: structs with fields; the comment that named the positions goes. `(PathBuf, Value)` from `documents` → kept: named where it is taken apart (`for (pdf, truth)`)
+- F5: `ModelRun::ask` asks and notes; `report` and `ModelRun::result` build and print. → kept: K-does, the order of the lines printed is the output of the command
+- D1: `-1.0` for a failed time (2213), `-1` for a failed count (2327, 2353), `i64::MIN` for a missing truth (930), `"?"` (2084), `party: 0` (2052). → kept: K-does, the numbers are what the files of `measurements/` hold. Named in #195. `""` for no rhythm in the invented parties → fixed: `Option`
+- D2: the reader as text, the verdicts of the core read by their German words (1634, 2130). → kept: K-does, the reader is the word typed on the command line; the verdicts are the sentences the core gives
+- E1: `let _ =` on the steps that ready a copy (776 to 780, 1272, 1409, 1455, 2309), on `enqueue` (2394), on unloading the model. → fixed: one line says why for each group: a step that fails leaves the copy as it was and the count shows it. `unwrap_or_default` on a failed query → kept: K-does, named in #195
+- S2: `1280`, `2560`, `45` and `66`, `200`, `0..3`, `0..5`, `1200`, `% 20`, `25`, `date(2100, 1, 1)`, `date(9999, 12, 31)`, `spending[2]`. → fixed: named
+- S3: `None => false` (1236) after `retain` removed every `None`; `kind` selected and not read (269). → fixed: the questions keep only those with an answer as `Expected`; the query asks for `id`
+- V1: `report`, `write` stand far below their callers, `Expected` and `MeasureBook` away from theirs. → fixed with the files
+- Faults: an error of the chat counts as right where nothing is expected (1234); a failed render or list is timed as if it succeeded (1096, 1121); an unknown reader measures the text layer, `--archive` with another reader counts kinds (2652, 2665); PDFium is needed by readers that do not use it (2502); `CORPUS_PRIVATE` is read for four readers only (2674); `.PDF` is taken by one reader and not by another (2369, 396); the import waits 1 200 s without saying it was cut. → #195
+
+### Decisions that stood in comments
+
+Searched as `knowledge/decision-clean-code.md` says (`owner`, `decided`, `chose`, `lesson of`, `rule \d`, a date, `#\d+`), every hit read and held against the decision `CLAUDE.md` routes its topic to:
+
+- The public senders of PayPal and Amazon may stand in the repository (`check.mjs` 154, the owner's word of 2026-11-26): stood in no decision. → moved to `knowledge/decision-public-repository.md`, "Enforcement"
+- The commands of Start and of "Auswertungen" answer within 100 ms on the owner's archive (`measure.rs` 2253, 2268): stood in no decision. → moved to `knowledge/decision-corpus.md`
+- The GPU budget of 15 minutes and the 14 minutes of `MODEL_BUDGET` (`measure.rs` 442): `knowledge/decision-model.md` names the 15. The minute between them is the margin to unload the model. → the why stays at the constant, without the owner's word
+- The README keeps up, a lesson of 1.0 (`check-readme.mjs` 3): `knowledge/conventions.md`, "Documentation"
+- A release is a draft the owner publishes, no GitHub Actions (`release.mjs` 11, 13; `check.mjs` 13): `knowledge/decision-local-builds.md`
+- The probe of the built app with every PDF of the corpus (`release.mjs` 69): `knowledge/decision-pdf.md`, "Proved before every release"
+- The digests of PDFium read on 2026-11-25 (`fetch-pdfium.mjs` 21): `knowledge/decision-pdf.md`
+- The rules 2, 4 and 11 of the views (`check-views.mjs`): `knowledge/decision-views.md`, named with their file where a comment keeps them
+- One instance, starting with the computer, versions checked on 2026-12-01 (`Cargo.toml` 44, 47): `knowledge/decision-background.md` and `decision-stack.md`
+- A problem goes to the log, an example prints (`Cargo.toml` 61, `corpus.rs` 10, `measure.rs` 25): `knowledge/conventions.md`, "Rust"
+- Layout A, the table of the owner's bank (`corpus.rs` 606): `knowledge/decision-statements.md`
+- The payslips with faults written apart (`corpus.rs` 437): `knowledge/decision-corpus.md`
+- A result of the measure command holds counts, never a value (`measure.rs` 5): `knowledge/decision-corpus.md` and `decision-public-repository.md`
+
+### Faults named, not fixed
+
+The faults of every file above are cut into #195, one list per file.
+
 ## Done when
 
 - [ ] "Found" lists the findings per file with the rule each breaks, and every one is marked fixed or kept with its reason.
