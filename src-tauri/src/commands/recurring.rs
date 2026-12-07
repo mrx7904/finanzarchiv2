@@ -3,6 +3,7 @@
 
 use std::sync::{Arc, Mutex};
 
+use rusqlite::OptionalExtension;
 use serde::Serialize;
 use specta::Type;
 use tauri::State;
@@ -97,7 +98,7 @@ pub fn not_recurring(
 const HISTORY_PAYMENTS: usize = 12;
 
 pub fn row(conn: &rusqlite::Connection, found: &Recurring) -> Result<RecurringRow, CommandError> {
-    let category = category_of_party(conn, found.party);
+    let category = category_of_party(conn, found.party)?;
     let history = found
         .bookings
         .iter()
@@ -131,13 +132,17 @@ pub fn row(conn: &rusqlite::Connection, found: &Recurring) -> Result<RecurringRo
     })
 }
 
-fn category_of_party(conn: &rusqlite::Connection, party: i64) -> Option<String> {
+fn category_of_party(
+    conn: &rusqlite::Connection,
+    party: i64,
+) -> Result<Option<String>, CommandError> {
     conn.query_row(
         "SELECT c.name FROM parties p JOIN categories c ON c.id = p.category_id WHERE p.id = ?1",
         [party],
         |row| row.get(0),
     )
-    .ok()
+    .optional()
+    .map_err(|_| CommandError::internal())
 }
 
 fn point(conn: &rusqlite::Connection, booking: i64) -> Result<RecurringPoint, CommandError> {
