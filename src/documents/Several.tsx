@@ -4,37 +4,18 @@ import { AssignTax } from "../taxes/Taxes";
 import { Button, Consequences, Dialog, Failure, SelectField } from "../ui";
 import { KINDS, deleteConsequences, kindLabel } from "./describe";
 
-// What fits several documents chosen at once in Dokumente (#72): their count and "Löschen …", "Für die Steuer …" and
+// What fits several documents chosen at once in Dokumente: their count and "Löschen …", "Für die Steuer …" and
 // "Art ändern …". None of the three can be undone for one document either, so neither can it for several; the dialog
 // of deleting names the count and what goes.
-
 
 export function SeveralPanel({ documents, statements, onChanged, onDeleted }: { documents: number[]; statements: number; onChanged: () => void; onDeleted: () => void }) {
   const [deleting, setDeleting] = useState(false);
   const [taxing, setTaxing] = useState(false);
   const [kinding, setKinding] = useState(false);
-  const [kind, setKind] = useState("invoice");
   const [failure, setFailure] = useState<string | null>(null);
-  const count = documents.length;
-
-  const changeKinds = async () => {
-    let refused = 0;
-    let message: string | null = null;
-    for (const document of documents) {
-      const result = await commands.changeKind(document, kind);
-      if (result.status === "error") {
-        refused += 1;
-        message = result.error.message;
-      }
-    }
-    setKinding(false);
-    setFailure(refused === 0 ? null : refused === 1 ? message : `${refused} von ${count} blieben, wie sie waren. ${message ?? ""}`.trim());
-    onChanged();
-  };
-
   return (
     <div className="flex flex-col gap-4 p-4">
-      <span className="text-title font-semibold tabular-nums">{count} Dokumente</span>
+      <span className="text-title font-semibold tabular-nums">{documents.length} Dokumente</span>
       <div className="flex flex-wrap gap-2">
         <Button icon="scale" onClick={() => setTaxing(true)}>
           Für die Steuer …
@@ -54,24 +35,53 @@ export function SeveralPanel({ documents, statements, onChanged, onDeleted }: { 
           onChanged();
         }}
       />
-      <Dialog
+      <KindsDialog
         open={kinding}
+        documents={documents}
         onClose={() => setKinding(false)}
-        size="narrow"
-        title={`Art von ${count} Dokumenten`}
-        actions={
-          <>
-            <Button onClick={() => setKinding(false)}>Abbrechen</Button>
-            <Button kind="primary" onClick={() => void changeKinds()}>
-              Ändern
-            </Button>
-          </>
-        }
-      >
-        <SelectField label="Art" value={kind} onChange={setKind} options={KINDS.map((value) => ({ value, label: kindLabel(value) }))} />
-      </Dialog>
+        onChanged={(refused) => {
+          setKinding(false);
+          setFailure(refused);
+          onChanged();
+        }}
+      />
       <DeleteSeveral open={deleting} documents={documents} statements={statements} onClose={() => setDeleting(false)} onDeleted={onDeleted} />
     </div>
+  );
+}
+
+function KindsDialog({ open, documents, onClose, onChanged }: { open: boolean; documents: number[]; onClose: () => void; onChanged: (refused: string | null) => void }) {
+  const [kind, setKind] = useState("invoice");
+  const count = documents.length;
+  const changeKinds = async () => {
+    let refused = 0;
+    let message: string | null = null;
+    for (const document of documents) {
+      const result = await commands.changeKind(document, kind);
+      if (result.status === "error") {
+        refused += 1;
+        message = result.error.message;
+      }
+    }
+    onChanged(refused === 0 ? null : refused === 1 ? message : `${refused} von ${count} blieben, wie sie waren. ${message ?? ""}`.trim());
+  };
+  return (
+    <Dialog
+      open={open}
+      onClose={onClose}
+      size="narrow"
+      title={`Art von ${count} Dokumenten`}
+      actions={
+        <>
+          <Button onClick={onClose}>Abbrechen</Button>
+          <Button kind="primary" onClick={() => void changeKinds()}>
+            Ändern
+          </Button>
+        </>
+      }
+    >
+      <SelectField label="Art" value={kind} onChange={setKind} options={KINDS.map((value) => ({ value, label: kindLabel(value) }))} />
+    </Dialog>
   );
 }
 

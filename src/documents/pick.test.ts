@@ -6,7 +6,7 @@ const plain = { toggle: false, range: false };
 const toggle = { toggle: true, range: false };
 const range = { toggle: false, range: true };
 
-describe("choosing several rows (#72)", () => {
+describe("choosing several rows", () => {
   it("chooses one by a click, adds and takes away by Strg", () => {
     let state = pick(nothingPicked, 11, plain, order);
     expect(state).toEqual({ chosen: 11, picked: [11], anchor: 11 });

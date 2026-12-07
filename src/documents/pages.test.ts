@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { pageStep, pinchSteps, requestWidth, zoomLabel, zoomStep } from "./pages";
 
-describe("turning pages and zooming (#54)", () => {
+describe("turning pages and zooming", () => {
   it("stops at the first and the last page", () => {
     expect(pageStep(1, 3, -1)).toBe(1);
     expect(pageStep(2, 3, 1)).toBe(3);
@@ -25,7 +25,7 @@ describe("turning pages and zooming (#54)", () => {
   });
 });
 
-describe("the pinch of the trackpad (#75)", () => {
+describe("the pinch of the trackpad", () => {
   it("makes one step of the zoom per fifth larger or smaller, and none while it stays near its start", () => {
     expect(pinchSteps(1)).toBe(0);
     expect(pinchSteps(1.1)).toBe(0);

@@ -1,11 +1,10 @@
-// #57: the mark lies on the image of the page, not on its box, at "Ganze Seite" as at every zoom.
 import { describe, expect, it } from "vitest";
 import { containedRect, markRect } from "./pages";
 
 const inside = (outer: { left: number; top: number; width: number; height: number }, inner: typeof outer) =>
   inner.left >= outer.left - 0.01 && inner.top >= outer.top - 0.01 && inner.left + inner.width <= outer.left + outer.width + 0.01 && inner.top + inner.height <= outer.top + outer.height + 0.01;
 
-describe("the mark of a reading (#57)", () => {
+describe("the mark of a reading", () => {
   it("stands on a portrait page fitted into a wide box", () => {
     const box = { width: 900, height: 600 };
     const image = containedRect(box, { width: 1280, height: 1810 });
@@ -17,7 +16,7 @@ describe("the mark of a reading (#57)", () => {
     expect(mark.top).toBeCloseTo(0.46 * 600);
     expect(mark.width).toBeCloseTo(0.5 * image.width);
     expect(inside(image, mark)).toBe(true);
-    // Placed by the box as in 0.7.0, the mark would begin 72 px left of the page.
+    // Placed by the box, the mark would begin 72 px left of the page.
     expect(0.08 * box.width).toBeLessThan(image.left);
   });
 

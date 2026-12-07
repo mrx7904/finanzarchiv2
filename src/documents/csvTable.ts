@@ -1,4 +1,4 @@
-// How the window writes a statement exported as CSV (#102). The core parses the file, this only words what it gives.
+// How the window writes a statement exported as CSV. The core parses the file, this only words what it gives.
 import type { StatementTable, TableRow } from "../bindings";
 import { formatIsoDay } from "../money/describe";
 import { euros } from "../ui/amount";
@@ -15,7 +15,7 @@ export function tableHead(table: StatementTable): { title: string; account: stri
   };
 }
 
-/** A row as it reads: who, what under it (the kind of the booking and its purpose), money in with "+" (rule 13). */
+/** A row as it reads: who, what under it (the kind of the booking and its purpose), money in with "+" (rule 13 of knowledge/decision-views.md). */
 export function tableRow(row: TableRow): { day: string; who: string; what: string; amount: string; balance: string } {
   return {
     day: formatIsoDay(row.day),

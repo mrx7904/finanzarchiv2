@@ -2,7 +2,6 @@ import { describe, expect, it } from "vitest";
 import type { StatementTable } from "../bindings";
 import { tableHead, tableRow } from "./csvTable";
 
-// Invented, as every test datum of this public repository.
 const table: StatementTable = {
   name: "Girokonto Beispiel",
   iban: "DE89 3704 0044 0532 0130 00",
@@ -16,7 +15,7 @@ const table: StatementTable = {
   ],
 };
 
-describe("a statement exported as CSV (#102)", () => {
+describe("a statement exported as CSV", () => {
   it("heads the table with the account, its IBAN and bank, the period and the closing balance", () => {
     expect(tableHead(table)).toEqual({
       title: "Girokonto Beispiel",

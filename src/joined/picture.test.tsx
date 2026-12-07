@@ -1,4 +1,3 @@
-// The picture "Zusammenhang" (#73) as the window gets it: a card per thing reached by Tab, nothing for a thing alone.
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import type { Card, Line } from "./layout";
