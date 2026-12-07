@@ -25,7 +25,7 @@ export function DocumentsBar({ busy, onImport, onOrders, onExport }: { busy: boo
   );
 }
 
-export function LoadFailed({ bar, text, onRetry }: { bar: ReactNode; text: string; onRetry: () => void }) {
+export function loadFailed({ bar, text, onRetry }: { bar: ReactNode; text: string; onRetry: () => void }) {
   return (
     <>
       {bar}
@@ -37,7 +37,7 @@ export function LoadFailed({ bar, text, onRetry }: { bar: ReactNode; text: strin
   );
 }
 
-export function NoDocuments({ bar, busy, onImport }: { bar: ReactNode; busy: boolean; onImport: () => void }) {
+export function noDocuments({ bar, busy, onImport }: { bar: ReactNode; busy: boolean; onImport: () => void }) {
   return (
     <>
       {bar}

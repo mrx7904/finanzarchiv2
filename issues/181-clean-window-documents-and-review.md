@@ -51,7 +51,7 @@ Read on 2026-12-07 at the commit `5fea238`. The findings were written into this 
 - S1, K-reach: a civil day as "dd.mm.yyyy" both by `civilDay` here and by `formatIsoDay` of `src/money/describe.ts`, the names of the months (`Beside.tsx` 9 beside `chat/Breakdown.tsx`, `evaluations/Overview.tsx`, `evaluations/period.ts`), `addButton`, the loading of a list and "Entfernen" of `Folders.tsx` and `Mailboxes.tsx` beside `money/Categories.tsx`. → kept: K-reach. Fixed inside the section: `day.split("-").reverse().join(".")` (`Documents.tsx` 923, `Picture.tsx` 31) is `civilDay`
 - S1: the fold of a search in `marked` (`describe.ts` 350) beside `ui/search.ts`. → kept: K-does, as #180 kept the fold of `chooseLogic.ts`
 - S1: a size measured by a `ResizeObserver` (`Documents.tsx` 135, `PageView.tsx` 34, `PageImage.tsx` 29), the answer of a command loaded with a flag `current` (`Documents.tsx` 771, `Beside.tsx` 46 and 142, `MailText.tsx` 12, `Together.tsx` 30, `PaidByDialog.tsx` 32, `StatementTable.tsx` 149, `Filing.tsx` 14). → kept where they differ: one measures the box with its padding and two without it, rounded, and each loading resets other state of its own (the failure, "Warum?", the person and the ticks, a retry). Fixed where two are the same: `SenderBlock` and `TextBlock` of `Beside.tsx` load by one hook
-- S3, K-test: called only by tests: `ordersLine`, `stateLabel`, `textStateLabel` (`describe.ts`), `markRect` (`pages.ts` 61), `nothingPicked` (`pick.ts` 6), `lineWords` (`layout.ts` 44), `forgetPages` and `source` (`pageCache.ts`). → kept: K-test. Exported and read by nothing outside their file: `ZOOMS`, `PINCH_STEP`, `WheelState`, `PageTools`, `tickedFirst`, `Paid`, `NAME_LEAST`, `FOLD`, `ReviewPlace`, `ReviewAction`, `PictureProps`, `TogetherShape`. → fixed: no longer exported
+- S3, K-test: called only by tests: `ordersLine`, `stateLabel`, `textStateLabel` (`describe.ts`), `markRect` (`pages.ts` 61), `nothingPicked` (`pick.ts` 6), `lineWords` (`layout.ts` 44), `forgetPages` and `source` (`pageCache.ts`). → kept: K-test. Exported and read by nothing outside their file: `ZOOMS`, `PINCH_STEP`, `WheelState`, `PageTools`, `tickedFirst`, `Paid`, `NAME_LEAST`, `FOLD`, `ReviewPlace`, `ReviewAction`, `PictureProps`, `TogetherShape`. → fixed: no longer exported, but for `WheelState`, which `useReader.ts` reads now
 - T1 and T2 in the tests of the section: `describe.test.ts` 33, 56, 77, 83, 104, 152, 192, `pick.test.ts` 10, `pages.test.ts` 12, `scroll.test.ts` 16, 24, 52, `stands-still.test.ts` 44 (a real second), 57, 79, `PageOrMail.test.tsx` 9, 18, `keys.test.ts` 7, 17, 26, `picture.test.tsx` 14, 21, the helpers `card` and `line` of `layout.test.ts` and `picture.test.tsx`, `requestWidth` asserted in two files. → kept: K-test. The number of an issue in a test name goes, which is a rename
 - V1: helpers above the function that calls them (`PageView.tsx` `useReader`, `PaidByDialog.tsx` `tickedFirst`, `Picture.tsx` `CardBox` and `Why`, `Review.tsx` `markStyle`, `describe.ts`). → fixed in the files this issue reshapes, kept in `describe.ts`: its functions are a list of answers of one kind, read by name
 
@@ -64,7 +64,7 @@ Read on 2026-12-07 at the commit `5fea238`. The findings were written into this 
 - S1: `["invoice", "receipt", "statement", "payslip", "other"]` (266) beside `KINDS` of `Beside.tsx` 10. → kept: the list of 266 is the fault named in #192, and the strip of `Beside.tsx` stacks the five kinds the core counts per month
 - S1: two `openFile` (172, 791). → kept: K-does, the one of a row shows its failure in the line of counts, the one of the values in the values
 - S2: the 200 ms of the search (103), 24 px of the padding of the list (333). → fixed: named. `?? 96` (567). → kept: `find` cannot know that every key of `DocumentColumn` is found, the fallback is never reached. Sizes in classes, `rows={8}`, `width={160}`, `1300px`. → kept: K-look
-- N2, N4: `pick` the import of files beside `pickRows` the choice of rows (191), `chosen` in `setOrder` hides the state (72), `at` of the rows hides `at` of the window (605), the constant `states` beside the prop `states` (50, 526), `ORDERS` and `Order` the sort beside the orders of Amazon. → fixed: `importChosen`, `next`, `part`, `STATE_FILTERS`, `SORT_ORDERS`, `SortOrder` and `SORT_LABELS` (the key `documents.order` of the stored layout stays)
+- N2, N4: `pick` the import of files beside `pickRows` the choice of rows (191), `chosen` in `setOrder` hides the state (72), `at` of the rows hides `at` of the window (605), the constant `states` beside the prop `states` (50, 526), `ORDERS` and `Order` the sort beside the orders of Amazon. → fixed: `importChosen`, `next`, `part`, `known`, `place`, `STATE_FILTERS` (with the prop `statesShown`), `SORT_ORDERS`, `SortOrder` and `SORT_LABELS` (the key `documents.order` of the stored layout stays)
 - D1: `listRoom` 0 until measured (134), -1 for no row chosen (549). → fixed: `null`. "" and "hide" and "unknown" in the filters (58, 266, 306). → kept: K-field, and "unknown" is a kind the core never gives, the option "Art offen"
 - N3: `box: (number | null)[]` read by place (482). → kept: K-shape, `mark` is a list of four in `src/bindings.ts`; its order is said once, at `markOn`
 - F5: refs written while rendering (54, 267). → kept: a listener registered once reads the newest value, written in an effect it would be one render late
@@ -112,8 +112,8 @@ Read on 2026-12-07 at the commit `5fea238`. The findings were written into this 
 
 ### `src/review/`
 
-- F1: `Review` (`Review.tsx` 36) 391 lines: the loading, the answering, the keys and three views. → fixed: `useReviewLists`, `useAnswering` and `useReviewKeys` in `useReview.ts`, the views `QuestionView`, `GroupView` and `GroupsOverview`, the answers by their kind in `Answers.tsx`. The hooks keep their order, every effect that calls the core stays in `Review`, and `useColumn` is called by `Review` as before
-- S1: the form of a typed value twice (300, 357), the buttons of the readings twice (293, 350). → fixed: one component each. The pairs "Ja" and "Nein" (272, 321, 330, 339). → kept: each pair has its own words and kinds of button (K-look)
+- F1: `Review` (`Review.tsx` 36) 391 lines: the loading, the answering, the keys and three views. → fixed: `useReviewLists`, `useAnswering` and `useReviewKeys` in `useReview.ts`, the views `questionView` and `groupsOverview` and the dialog `DeleteDouble`, the answers by their kind in `Answers.tsx`; the list of one reason stays in `Review`. The hooks keep their order, every effect that calls the core stays in `Review`, and `useColumn` is called by `Review` as before
+- S1: the form of a typed value twice (300, 357), the buttons of the readings twice (293, 350). → fixed: `ReadingButtons` and `TypedValue`. The pairs "Ja" and "Nein" (272, 321, 330, 339). → fixed where two are drawn alike: `YesNo` for the pair of a receipt and the undone filing; kept for "Ja, eigenes Dokument" and the first "Ja" and "Nein", whose buttons differ in kind and in being busy (K-look)
 - D2: the key of a question read in seven flags and in the keys (169, 194 to 206). → fixed: `answerKind` in `keys.ts`, one closed type
 - N1, N4: `at_` beside the prop `at` (207), `open` hides `window.open` (130), `marked` and `markedPage` beside `point` and `pointed` (190). → fixed: `position`, `openQuestion`, `shownReading`. `error` beside `loadFailure`. → fixed: `answerFailure`
 - S2: the highest digit key 9 (`keys.ts` 12). → fixed: `MOST_DIGIT`
@@ -124,12 +124,39 @@ Read on 2026-12-07 at the commit `5fea238`. The findings were written into this 
 ### `src/joined/` and `src/export/`
 
 - F1: `ColumnsPicture` (`Picture.tsx` 57) 98 lines, `Together` (`Together.tsx` 22) 94, `useExport` (`useExport.tsx` 10) 65. → fixed: named hooks and components
-- S1: the two arms of `undo` (`Together.tsx` 46, 52), `joinedOf` loaded twice (35, 59), the two curves of a line (`Picture.tsx` 86, 89). → fixed
+- S1: the two curves of a line (`Picture.tsx` 86, 89). → fixed: `curve`. The two arms of `undo` (`Together.tsx` 46, 52). → fixed: `undoJoin`, where each arm still reads the answer of its own command, as `scripts/check-errors.mjs` reads it. `joinedOf` loaded twice (35, 59). → kept: K-does, the load of the effect drops the picture of a thing chosen before and the one after "Rückgängig" keeps it until the new one comes
 - S2: 4 px of one column and 22 px of the bow (`Picture.tsx` 83, 86). → fixed: named. The widths of a stroke (107). → kept: K-look
-- N1, N4: `all` (`Picture.tsx` 58), `own` (101), `open` hides `window.open` (`Together.tsx` 23), `take` (`useExport.tsx` 16), `anyway` both a parameter and a local (62). → fixed. `element` of `useExport`. → kept: it is the React element the view places, read by views of #182 and #183
+- N1, N4: `all` (`Picture.tsx` 58), `own` (101), `open` hides `window.open` (`Together.tsx` 23), `take` (`useExport.tsx` 16), `anyway` both a parameter and a local (62). → fixed: `unfolded`, `linesOfChosen`, `openCard`, `show`, `writeAnyway`. `element` of `useExport`. → kept: it is the React element the view places, read by views of #182 and #183
 - F4: `folded(items, open)` (`layout.ts` 23). → kept: K-test. `first` of `CardBox`. → kept: K-prop
 - D1: `Of` with one of two numbers (`Together.tsx` 14). → kept: K-shape, `joinedOf` takes both
 - Comments: `Picture.tsx` "(#73)", the owner's pick of 2026-11-30 5; `Together.tsx` "(#73)" 1, "(#58)" 4, "(#88)" 18, "(#59)" 31; `layout.ts` "(#73)" 1, the doc of `lineWords` 43 (it names a screen reader that does not read it); `layout.test.ts` "(#73)" 10; `picture.test.tsx` 1; `useExport.tsx` "(#69)" 5, the doc 25. → fixed
+
+### Counted after
+
+With `node scripts/count-code.mjs` on the section, on 2026-12-07: 45 files, 5 444 lines (630 in tests), 371 comment lines (263 of them doc comments), 232 comments, 498 functions, 70 of them in tests. Before: 35 files, 4 995 lines, 347 comment lines, 230 comments, 401 functions.
+
+Over a threshold is 1 function and no file, listed above as kept: `wheelTurn` (5 arguments), whose test hands its arguments by place (K-test). No function is over 60 lines and none is deeper than 3. `Documents` (374 lines), `Values` (351), `Review` (391) and `useReader` (150) are each split into pieces under 60 lines, and `Documents.tsx` went from 1 101 lines to 236 with seven new files beside it.
+
+**The comment lines by place**, lines that begin with `//`, `/*` or `*`, as the head of this issue counted them. Those of the code rose from 331 to 363, those of the tests fell from 14 to 8. The comments themselves stayed about as many (230 before, 232 after), each now of a kind that stays, but three things gave them more lines: the ten new files each carry a head or the contract of their props; line comments that stood in the middle of `Documents`, `Values` and `Review` became doc comments on the pieces they describe; and `answerKind` carries in 11 lines the list of the nine ways a question is answered, which stood before as nine comments beside nine flags. A comment that only named a new piece was taken out again before the count.
+
+| Place | Code before | Code after | Tests before | Tests after | Lines of code before | Lines of code after |
+|---|---|---|---|---|---|---|
+| `src/documents/` | 270 | 279 | 12 | 7 | 3 440 | 3 744 |
+| `src/review/` | 35 | 52 | 0 | 0 | 514 | 618 |
+| `src/joined/` | 23 | 26 | 2 | 1 | 328 | 359 |
+| `src/export/` | 3 | 6 | 0 | 0 | 77 | 93 |
+
+**The sample.** `node scripts/count-code.mjs <the section> --sample 30 --seed 181` drew 30 of the comments that stayed. Each was read: 17 say a contract (what `null` means, a unit, the order of a mark, where a failure stands, what a prop does), 9 a why (a page asked again, an answer overtaken, the keys registered anew, a document chosen before), 1 a rule from outside the code (rule 13 of `knowledge/decision-views.md`), and 3 head a file. None carries a number of an issue, a date or history, and none says only what its line says.
+
+**The tests.** 59 tests and 83 names of `describe` and `it` before and after, compared by a script: 25 names lost the number of an issue ("(#56)", "of #16", ", #31"), the others are the same. 222 calls of `expect` before and after. The test files changed only in those names and in their comments: the heads that named an issue, where test data come from, a step and "as in 0.7.0".
+
+**The strings.** Every text between quotation marks of the section outside its tests was compared before and after by a script, white space folded. No German text a view shows changed. What differs: words quoted inside comments that went, the paths of imports, the spellings of a question's key, which stood in `Review.tsx` and now stand once in `answerKind`, the names of the kinds of an answer and of a dialog, the names of locals inside a template (`name` for `row.name`, `page` for the page of the mark), `BOW_PX` for 22, and copies drawn once now: "Angaben ausblenden" and "Angaben einblenden" once each as the label and title of the hill, the classes of the two payment notes in `PaymentNote`, of the two forms of a typed value in `TypedValue`, of the two lists of checks in `CheckList`, and `" · "` of an order in `dayAndTotal`.
+
+**`src/bindings.ts`** is unchanged.
+
+**The second reader** (one subagent on Opus 5.5 with a fresh context, the diff, the old files from git and requirement 4) compared every old function and component with its new place: texts, classes, markup and its order, props, state kept or reset, effects and their dependencies, the order of the calls of the core, the keys of the stored layout and the tests. It found two differences, settled before the check ran: the states of Dokumente (failed, empty, the list) and the views of Prüfen (a question, the overview) had become components of their own, so React built the bar of the top anew when the state changed, where before it kept it with its focus and an open menu. They are called as functions now, so the tree is the one it was. It named a third, the dialog "Rechnung zuordnen …" whose state lives in the detail of an order: before, the dialog stood inside the branch of a chosen order too, so it lived exactly as long, and nothing changed. It named the test names that lost their number as more than a rename; `knowledge/decision-clean-code.md`, question 3, makes the number of an issue in a test name a rename, as #180 did. Everything else it found the same.
+
+**The check of the views** (`npm run check:views`, which runs no test, here with the Chromium of the container and `--no-sandbox`, since the container runs as root, each run on a clean worktree of its commit): on `main` 4 findings, on the branch the same 4 and no more: Konten and the page "Gehalt" of Auswertungen run out sideways at 960 × 600 by 34 and 20 px, in light and dark. Neither view belongs to this section. Every probe of Dokumente and Prüfen passed as on `main` (the pages asked while standing still and scrolling, 5 000 rows, two pages at XL, the choice kept while the window is dragged). **The look itself is UNVERIFIED**: no picture of the window was looked at.
 
 ### Decisions that stood in comments
 
@@ -149,11 +176,11 @@ Kept here by K-core and K-shape, for the issue that reads the window and the com
 
 ## Done when
 
-- [ ] "Found" lists the findings per file with the rule each breaks, and every one is marked fixed or kept with its reason.
-- [ ] The count command of #173 run on the section reports no function, file or argument list over a threshold of `knowledge/decision-clean-code.md` that is not listed as kept.
-- [ ] The comment lines of the section before and after stand in this issue, and a sample of 30 comments that stayed, drawn by the count command, holds none of a kind that goes.
-- [ ] The tests of the section before and after: the same names or renamed ones, none fewer, the counts in this issue.
-- [ ] `git diff` of the change shows no changed string between quotation marks in a file outside tests, apart from names of code. `src/bindings.ts` is unchanged.
+- [x] "Found" lists the findings per file with the rule each breaks, and every one is marked fixed or kept with its reason.
+- [x] The count command of #173 run on the section reports no function, file or argument list over a threshold of `knowledge/decision-clean-code.md` that is not listed as kept.
+- [x] The comment lines of the section before and after stand in this issue, and a sample of 30 comments that stayed, drawn by the count command, holds none of a kind that goes.
+- [x] The tests of the section before and after: the same names or renamed ones, none fewer, the counts in this issue.
+- [x] `git diff` of the change shows no changed string between quotation marks in a file outside tests, apart from names of code. `src/bindings.ts` is unchanged.
 - [ ] The check passes: `node scripts/check.mjs`, with its counts in the commit message.
 
 ## When it is done

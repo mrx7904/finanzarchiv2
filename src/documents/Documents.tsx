@@ -6,7 +6,7 @@ import { EdgeHill, LoadingRows, atLeast, cn, columnStyle, useColumn, useViewStep
 import { countsLine, dayOf, documentColumns, filterRows, inPeriod, sortRows } from "./describe";
 import { BesideBlocks, MonthStrip, SenderBlock } from "./Beside";
 import { DocumentRows } from "./DocumentRows";
-import { DocumentsBar, LoadFailed, NoDocuments } from "./DocumentsBar";
+import { DocumentsBar, loadFailed, noDocuments } from "./DocumentsBar";
 import { Filters } from "./Filters";
 import { PageColumn } from "./PageColumn";
 import { ReadLarge } from "./PageView";
@@ -41,11 +41,12 @@ export function Documents(props: DocumentsProps) {
   const view = useDocumentsView(props);
   const { busy, importChosen, exporting, shownRef, rows, failed, reload } = view;
   const bar = <DocumentsBar busy={busy} onImport={(which) => void importChosen(which)} onOrders={props.onOrders} onExport={() => void exporting.run(() => commands.exportDocuments(shownRef.current.map((row) => row.id)))} />;
-  if (failed) return <LoadFailed bar={bar} text={failed} onRetry={() => void reload()} />;
-  if (rows !== null && rows.length === 0) return <NoDocuments bar={bar} busy={busy} onImport={() => void importChosen("files")} />;
+  // Called, not drawn as components, so the bar stays the same element in every state and keeps its focus and menus.
+  if (failed) return loadFailed({ bar, text: failed, onRetry: () => void reload() });
+  if (rows !== null && rows.length === 0) return noDocuments({ bar, busy, onImport: () => void importChosen("files") });
   const shown = shownRows(rows, view.hits, view.filters);
   shownRef.current = shown;
-  return <DocumentsShown props={props} view={view} bar={bar} shown={shown} />;
+  return documentsShown({ props, view, bar, shown });
 }
 
 /** Every hook of the view, in the order it calls them: above the early returns, so they are the same in every render. */
@@ -76,7 +77,7 @@ function useDocumentsView({ focus = null, onChoose, initialState = "", onWaiting
 
 type View = ReturnType<typeof useDocumentsView>;
 
-function DocumentsShown({ props, view, bar, shown }: { props: DocumentsProps; view: View; bar: ReactNode; shown: DocumentRow[] }) {
+function documentsShown({ props, view, bar, shown }: { props: DocumentsProps; view: View; bar: ReactNode; shown: DocumentRow[] }) {
   const { step, selected, choice, rows, reload, valuesShown, mark, places, setMark } = view;
   const wide = atLeast(step, "M");
   const deleted = () => {

@@ -33,7 +33,8 @@ export function Review({ at, onAt, onAnswered, focusing = false, onFocus }: Revi
   const lists = useReviewLists(at);
   const answering = useAnswering({ at, onAt, onAnswered, lists });
   useReviewKeys({ at, onAt, lists, answering, focusing, onFocus });
-  if (at.question) return <QuestionView question={at.question} questions={lists.questions} answering={answering} focusing={focusing} onFocus={onFocus} />;
+  // Called, not drawn as components, so the bar of the top and the section stay the same elements between the views.
+  if (at.question) return questionView({ question: at.question, questions: lists.questions, answering, focusing, onFocus });
   if (at.group) {
     const chosen = lists.questions[lists.index] ?? null;
     return (
@@ -53,7 +54,7 @@ export function Review({ at, onAt, onAnswered, focusing = false, onFocus }: Revi
       </section>
     );
   }
-  return <GroupsOverview lists={lists} onAt={onAt} />;
+  return groupsOverview({ lists, onAt });
 }
 
 /** The marked line as CSS: left, top, width and height as fractions of the page. */
@@ -64,7 +65,7 @@ function markStyle(mark: (number | null)[]) {
 
 type QuestionProps = { question: ReviewQuestion; questions: ReviewQuestion[]; answering: Answering; focusing: boolean; onFocus?: (on: boolean) => void };
 
-function QuestionView({ question, questions, answering, focusing, onFocus }: QuestionProps) {
+function questionView({ question, questions, answering, focusing, onFocus }: QuestionProps) {
   const { pointed, setPointed, settle } = answering;
   const kind = answerKind(question.key);
   const first = question.readings[0];
@@ -138,7 +139,7 @@ function DeleteDouble({ name, document, answering }: { name: string; document: n
   );
 }
 
-function GroupsOverview({ lists, onAt }: { lists: Lists; onAt: (at: ReviewAt) => void }) {
+function groupsOverview({ lists, onAt }: { lists: Lists; onAt: (at: ReviewAt) => void }) {
   const { groups, loadFailure, filed, index } = lists;
   const startSequence = async () => {
     const all = await lists.loadQuestions(SEQUENCE);

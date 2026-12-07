@@ -68,7 +68,7 @@ describe("the orders", () => {
 
 describe("a row of Dokumente", () => {
   const row = (state: string, kind = "invoice", name = "Rechnung Beispiel Musik") => ({ state, kind, name, originalName: "r.pdf", importedAt: "2026-03-02T08:00:00Z" });
-  it("says its state in the words of rule 11 of the views", () => {
+  it("says its state in the words of rule 11", () => {
     expect(rowState("filed")).toEqual({ tone: "ok", label: "bestätigt" });
     expect(rowState("waiting").label).toBe("prüfen");
     expect(rowState("held").label).toBe("prüfen");
