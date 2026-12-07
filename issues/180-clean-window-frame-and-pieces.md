@@ -62,7 +62,7 @@ Read on 2026-12-07 at the commit `8cacb32`. The findings were written into this 
 
 ### `src/App.tsx`
 
-- F1, M1: `App` (63) 303 lines: the status of the archive, the navigation with the focus of Prüfen, the rail, the count that waits, the menu and its keys, the quick search, the jumps, the path in the top bar, the sidebar and the view shown. → fixed: hooks and components with those names, in files of their own beside `App.tsx`
+- F1, M1: `App` (63) 303 lines: the status of the archive, the navigation with the focus of Prüfen, the rail, the count that waits, the menu and its keys, the quick search, the jumps, the path in the top bar, the sidebar and the view shown. → fixed: `useLoadedStatus`, `useRail`, `useWaitingCount`, `useMenuActions`, `useKeysOfMenu` and `useQuickSearchAnswers` in `src/frameHooks.ts`, the jumps in `src/jumps.ts`, the path in `src/pathOf.ts`, the sidebar in `src/AppSidebar.tsx`, the view shown in `src/ViewShown.tsx`, the groups of the sidebar and the pages of Auswertungen in `src/views.ts`. `App` has 57 lines
 - S1: the jump to "Umsätze" with a filter written five times (217, 317, 324, 343, 348), to "Wiederkehrend" twice (325, 344), the overview of Konten as a place four times (237, 240, 332, 379). → fixed: one function each
 - S1: `asked` and `mine` (156) are `newest()` of `answers.ts` written again. → fixed: `newest()`
 - S2: the 150 ms of the quick search (174). → fixed: `QUICK_SEARCH_REST_MS`
@@ -78,7 +78,7 @@ Read on 2026-12-07 at the commit `8cacb32`. The findings were written into this 
 - S2: 4 000 ms of the line after a drop (`DropMark.tsx` 18), 150 ms in `useIntakeChanged.ts` 18. → fixed: named with their unit
 - N1: `useModelMissing` gives the reason, not a yes or no. → kept: its callers in `Chat.tsx` and `Settings.tsx` of #183 read it as "the model is missing, and why", a name that reads well at the call
 - D2: the stage of a job is text (`describe.ts` 4, `IntakeLine.tsx` 70). → kept: K-shape, `IntakeJob.stage` is text in `src/bindings.ts`
-- S1: "Datei" or "Dateien" (`describe.ts` 24, 37, 45, 46, `DropMark.tsx` 32). → fixed in `describe.ts`: one `files(n)`; kept in `DropMark.tsx`, whose line is a sentence of its own
+- S1: "Datei" or "Dateien" (`describe.ts` 24, 37, 45, 46, `DropMark.tsx` 32). → kept: each sentence bends another word with its number ("Datei", "ist", "wird", "wartet"), so one function would hold four
 - Comments: "(#72)" `DropMark.tsx` 5, `DropMark.test.ts` 4, "(#76)" `useModelMissing.ts` 4, `describe.ts` 43, `IntakeLine.tsx` 11, 33, "(#82)" `describe.ts` 27, "(#44)" 40, `IntakeLine.tsx` 1, the doc comments that repeat the name `describe.ts` 3, 21, history "It replaces the box" `IntakeLine.tsx` 3, test names with "(#76)", "(#82)". → fixed
 
 ### The other files directly in `src/`
@@ -116,7 +116,7 @@ Read on 2026-12-07 at the commit `8cacb32`. The findings were written into this 
 - S1: the timings of `motion.tsx` (0.16 s, 0.28 s) beside the tokens of CSS (140 ms, 240 ms) and their curve. → kept: K-does, changing either changes a motion
 - V1: the head of `step.ts` stands below its import. → fixed
 - M1: `Charts.tsx` 586 lines, the band of key figures beside the charts. → kept: under its threshold, and the band draws the small course of the charts
-- Comments: `Charts.tsx` the head with "#84" and "(#104)" 1, the marker 38, the docs that repeat the name 51, 79, 100, 118, 131, 148, 202, 239, 267, 324, 339, 351, 379, 438, 507, 542, 547, "(#135)" 255, 349; `ChartTip.tsx` "(#104)" 1, the doc 20; `tipLogic.ts` "(#104)" and "tested in" 1, the docs 9, 17, 55, 78, 87, 99, 113, 137, 150, 155; `tipLogic.test.ts` 1; `chartGeometry.ts` "of #84" and the wrong name of the test 1, the marker 89, the docs 104, 112, 121, 129, 135; `charts.test.tsx` 1; `tokens.css` "(#07, FA-11)" 2, the owner's pick 4, history 67, "(#84, rule 4)" 97, "(#45, rule 7)" 101, "(#84)" 148; `tokens.test.ts` "(#84)" 52, the whats 60, 65; `components.css` the note 6, "(#104)" 21; `Columns.tsx` "(#53, rule 23)" 1, the note 4, "(#101)" 29, the doc 76; `layout.ts` "(#53)" 1, the docs 7, 38, 51, "(#101)" 43, "(#62)" 59, `layout.test.ts` "(#53)" 9, "(#101)" 18, the step 14, "as every column did before" 23; `step.ts` "(#84)", "(#53)" 3, open work 9, the docs 41, 44, `step.test.ts` 4; `motion.tsx` the pick 3, the docs 15, 26, `motion.test.ts` 7, 17; `EdgeHill.tsx` the owner's word 1, the doc 11; `size.ts` "(#53, rule 27)" 1; `virtual.ts` "(#60)" 1, the doc 13, "(#53)" 30, `virtual.test.ts` 1, 5. → fixed
+- Comments: `Charts.tsx` the head with "#84" and "(#104)" 1, the marker 38, the docs that repeat the name 51, 79, 100, 118, 131, 148, 202, 239, 267, 324, 339, 351, 379, 438, 507, 542, 547, "(#135)" 255, 349; `ChartTip.tsx` "(#104)" 1, the doc 20; `tipLogic.ts` "(#104)" and "tested in" 1, the docs 9, 17, 55, 78, 87, 99, 113, 137, 150, 155; `tipLogic.test.ts` 1; `chartGeometry.ts` "of #84" and the wrong name of the test 1, the marker 89, the docs 104, 112, 121, 129, 135; `charts.test.tsx` 1; `tokens.css` "(#07, FA-11)" 2, the owner's pick 4, history 67, "(#84, rule 4)" 97, "(#45, rule 7)" 101, "(#84)" 148; `tokens.test.ts` "(#84)" 52, the whats 60, 65; `components.css` the note 6, "(#104)" 21; `Columns.tsx` "(#53, rule 23)" 1, the note 4, "(#101)" 29, the doc 76; `layout.ts` "(#53)" 1, the docs 7, 38, "(#101)" 43, "(#62)" 59, `layout.test.ts` "(#53)" 9, "(#101)" 18, the step 14, "as every column did before" 23; `step.ts` "(#84)", "(#53)" 3, open work 9, the docs 41, 44, `step.test.ts` 4; `motion.tsx` the pick 3, the docs 15, 26, `motion.test.ts` 7, 17; `EdgeHill.tsx` the owner's word 1, the doc 11; `size.ts` "(#53, rule 27)" 1; `virtual.ts` "(#60)" 1, the doc 13, "(#53)" 30, `virtual.test.ts` 1, 5. → fixed
 
 ### `src/showcase/`
 
@@ -130,14 +130,38 @@ Read on 2026-12-07 at the commit `8cacb32`. The findings were written into this 
 
 ### `src/dev/mock.ts`
 
-- M1: 841 lines of four things: how the stand-in is put in place of the core and what the address sets (730 to 841), the invented days and their helpers (8 to 48), the invented archive (50 to 156), and the answers of 130 commands in one table of 570 lines (158 to 728). → fixed: `src/dev/mock.ts` puts it in place, `src/dev/mockArchive.ts` holds the archive and the days, the answers stand in files by the part of the core they stand in for
+- M1: 841 lines of four things: how the stand-in is put in place of the core and what the address sets (730 to 841), the invented days and their helpers (8 to 48), the invented archive (50 to 156), and the answers of 130 commands in one table of 570 lines (158 to 728). → fixed: `src/dev/mock.ts` puts it in place (66 lines), `src/dev/mockArchive.ts` holds the archive and the days (165), the answers stand in `src/dev/answers/` by the part of the core they stand in for: `documents.ts`, `money.ts`, `evaluations.ts`, `taxes.ts`, `chat.ts`, `settings.ts`. Who paid an invoice, the one state the answers change, is one object `paid` there
 - F1: the answer of `tax_year` (563) 71 lines. → fixed: named steps
 - F3: `booking` (101) 6 arguments, `card` (343) 6, `row` (476) 5. → fixed: one object each
 - N4: `documents` (436) hides the invented documents, `booking` (336) the function, `back` a function and a count (29, 416), `euro` written in four scopes. → fixed where the code moved
-- S1: an amount as euros written four times (305, 420, 543, 565) beside `csvAmount`, the cents of a text three times (124, 176, 297), the filter of the bookings twice (287, 298). → fixed: one each. `name_templates` answered in both tables (712, 775). → kept: K-dev, Einstellungen reads the second and the dialog of a name in Dokumente the first
-- S2: the milliseconds of a day (14, 69, 115, 419, 511). → fixed: `DAY_MS`. The invented amounts. → kept: K-dev
+- S1: an amount as euros written four times (305, 420, 543, 565), the cents of a text three times (124, 176, 297), the filter of the bookings twice (287, 298). → fixed: `euroText`, `centsOf` and `bookingsFound`. `csvAmount` writes an amount of a CSV without "€" and stays. `name_templates` answered in both tables (712, 775). → kept: K-dev, Einstellungen reads the second and the dialog of a name in Dokumente the first
+- S2: the milliseconds of a day (14, 69, 115, 419, 511). → fixed: `DAY_MS` and `HOUR_MS`. The invented amounts. → kept: K-dev
 - F7, D1, D2: → kept: K-dev
 - Comments: the head says where its data come from 3, "(#86)" 8, the doc 12, "(#112)" 17, "#102" 64, 120, 337, "#166" 66, 72, 171, "#60" 68, "#63" 72, "#167" 74, the doc 80, the what 86, "#87" 111, 294, "(#58)" 113, "#94" and "as the owner's archive had them" 239, "#88" 250, "#159" 280, "#160" 282, "#71" 323, "#68" 327, "#73" 341, "#86, #112" 376, "#89", "(#172)" 413, the what 422, "#95" 434, "#91" 471 (it counts four accounts, the answer has six), "#92" 562, the legend of a tuple 576, "#90" 650, "(#96)" and "as the owner has" 709, "(#51)", "(#55)" 730, "(#165)" 734, 739, 749, "(#114)" 736, 809, "(#55)" 791, 802, "#56" 793, "(#53)", "(#51)" 829. → fixed
+
+### Counted after
+
+With `node scripts/count-code.mjs` on the section, on 2026-12-07: 91 files, 8 199 lines (1 317 in tests), 575 comment lines (289 of them doc comments), 706 functions, 146 of them in tests. Before: 77 files, 7 902 lines, 681 comment lines, 658 functions.
+
+Over a threshold are 5 functions and no file, each listed above as kept: `stackColumnTip` and `stackPartTip` (6 arguments), `cellTip`, `bridgeTip` and `windowOf` (5), whose tests hand them their arguments by place (K-test). No function is over 60 lines and none is deeper than 3. `App` went from 303 lines to 57, `ChooseField` from 129 to 52, `IntakeLine` from 110 to 22, `src/dev/mock.ts` from 841 lines to 66 with seven files beside it.
+
+**The comment lines by place**, lines that begin with `//`, `/*` or `*`, as the head of this issue counted them (679 before). They fell from 679 to 573: those of the code from 645 to 556, those of the tests from 34 to 17. The lines of the code grew by 314, from 6 568 to 6 882: ten functions over 60 lines became named hooks and components, and the stand-in of the core became eight files.
+
+| Place | Code before | Code after | Tests before | Tests after | Lines of code before | Lines of code after |
+|---|---|---|---|---|---|---|
+| `src/ui/` | 439 | 378 | 23 | 10 | 3 650 | 3 678 |
+| `src/showcase/` | 34 | 23 | 0 | 0 | 1 003 | 1 092 |
+| `src/dev/` | 61 | 55 | 0 | 0 | 841 | 896 |
+| `src/intake/` | 24 | 20 | 0 | 0 | 263 | 291 |
+| the files directly in `src/` | 87 | 80 | 11 | 7 | 811 | 925 |
+
+**The sample.** `node scripts/count-code.mjs <the section> --sample 30 --seed 180` drew 30 of the comments that stayed. Each was read: 19 say a contract (a unit, a format, what `null` or a key means, what a constant counts), 8 a why or the reckoning behind a test, 1 a rule from outside (the red of the close button of Windows), 1 points to a rule of `knowledge/decision-views.md` and 1 heads a group of tokens. None carries a number of an issue, a date or history, and none says only what its line says.
+
+**The tests.** 126 tests by name before and after, and 170 names of `describe` and `it` together, compared by a script: 21 names lost the number of an issue they carried ("(#84)", "of #04 and the zoom of #53"), the others are the same. 380 calls of `expect` before and after. The test files changed in those names, in their comments and in one import, `./Choice`, which is `./Toggle` now.
+
+**The strings.** Every text between quotation marks of the section outside its tests was compared before and after by a script, white space folded. No German text a view shows changed. What differs: the paths of imports, the names of the views and of the actions of the navigation, which stood in `App.tsx` once per jump and now stand once in `src/jumps.ts`, `src/pathOf.ts` and `src/ViewShown.tsx`, the names of locals inside a template (`amountText` for `euros`, `activeAt` for `active`, `sender` for `chosen?.sender`), the numbers that are constants now (`BUTTON_GAP`, `WINDOW_MARGIN`, `COURSE_BOX`), and in `src/dev/` the texts of an amount written once in `euroText` and `centsOf`. The sentence of the dialog "Dokument löschen?" of the showcase is the same, its sender comes as a prop.
+
+**`src/bindings.ts`** is unchanged.
 
 ### Decisions that stood in comments
 

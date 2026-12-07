@@ -12,7 +12,7 @@ export function accountsOverview(): Places["accounts"] {
 export type Jumps = ReturnType<typeof jumpsOf>;
 
 export function jumpsOf(dispatch: Dispatch<NavAction>, nav: Nav) {
-  const openDocument = (document: number) => dispatch({ type: "jump", to: { view: "documents", place: { focus: document, orders: false } } });
+  const openDocument = (focus: number) => dispatch({ type: "jump", to: { view: "documents", place: { focus, orders: false } } });
   /** Chosen in "Umsätze" with its detail. */
   const openBooking = (booking: number) => dispatch({ type: "jump", to: bookingSpot(booking) });
   const openFiltered = (filter: BookingJump) => dispatch({ type: "jump", to: { view: "accounts", place: { bookingsOf: null, text: "", filter } } });

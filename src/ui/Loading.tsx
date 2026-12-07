@@ -5,6 +5,10 @@ import { useEffect, useState } from "react";
 import { cn } from "./motion";
 
 const LOADING_DELAY_MS = 200;
+/** The widths of the gray lines, in percent: the widest, and how they step down and wrap so no two rows look alike. */
+const LINE_WIDEST = 68;
+const LINE_STEP = 13;
+const LINE_SPREAD = 30;
 
 /** True once `active` has lasted `delay` ms, false again as soon as it ends. */
 export function useDelayed(active: boolean, delay = LOADING_DELAY_MS): boolean {
@@ -41,7 +45,7 @@ export function LoadingRows({ loading, rows = 6, density = "regular", label = "W
         >
           {density === "regular" && <span className="size-8 shrink-0 rounded-control bg-line" />}
           <span className="flex min-w-0 flex-1 flex-col gap-1.5">
-            <span className="h-2.5 rounded-full bg-line" style={{ width: `${68 - ((index * 13) % 30)}%` }} />
+            <span className="h-2.5 rounded-full bg-line" style={{ width: `${LINE_WIDEST - ((index * LINE_STEP) % LINE_SPREAD)}%` }} />
             {density === "regular" && <span className="h-2 w-1/3 rounded-full bg-line" />}
           </span>
           <span className="h-2.5 w-16 shrink-0 rounded-full bg-line" />
