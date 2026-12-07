@@ -432,9 +432,16 @@ fn run_in_background(
     Ok(())
 }
 
-/// Whether the owner switched "Beim Schließen weiterlaufen" on.
+/// Whether the owner switched "Beim Schließen weiterlaufen" on. A setting that cannot be read is told and counts as
+/// off: a window hidden without the icon in the tray would leave an app no one can end.
 fn keeps_running(archive: &Mutex<Opened>) -> bool {
-    matches!(&*archive::lock(archive), Opened::Ready(ready) if background::keep_running(ready.connection()))
+    let Opened::Ready(ready) = &*archive::lock(archive) else {
+        return false;
+    };
+    background::keep_running(ready.connection()).unwrap_or_else(|_| {
+        log::problem("Beim Schließen weiterlaufen ließ sich nicht lesen und gilt als aus");
+        false
+    })
 }
 
 /// Every `TRAY_EVERY` the icon in the tray says what waits in "Prüfen", and once an hour the daily snapshot is
@@ -455,10 +462,11 @@ fn background_rounds(app: tauri::AppHandle, archive: Arc<Mutex<Opened>>, intake:
                 {
                     log::problem("Die tägliche Sicherung ließ sich nicht anlegen");
                 }
-                // A count that cannot be read shows as nothing waiting until the next round.
-                background::waiting(ready.connection()).unwrap_or(0)
+                background::waiting_now(ready.connection())
             };
-            tray::update(&app, waiting, intake.is_paused());
+            if let Some(waiting) = waiting {
+                tray::update(&app, waiting, intake.is_paused());
+            }
         }
     });
 }

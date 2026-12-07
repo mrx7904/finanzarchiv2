@@ -5,7 +5,7 @@
 //! What a window, the icon or an item of the menu answers to a change is dropped: a tray that cannot be changed
 //! keeps what it showed, and the app goes on.
 
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 
 use tauri::menu::{Menu, MenuItem, PredefinedMenuItem};
 use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
@@ -18,8 +18,27 @@ const OPEN: &str = "tray.open";
 const PAUSE: &str = "tray.pause";
 const QUIT: &str = "tray.quit";
 
-/// The item of the menu that pauses the intake or lets it go on.
-struct PauseItem<R: Runtime>(MenuItem<R>);
+/// The item of the menu that pauses the intake or lets it go on, of the icon shown now. An icon taken away and put
+/// back has an item of its own, and Tauri keeps the first state of a type it manages, so the item is held here.
+struct PauseItem<T>(Mutex<Option<T>>);
+
+impl<T> Default for PauseItem<T> {
+    fn default() -> Self {
+        Self(Mutex::new(None))
+    }
+}
+
+impl<T: Clone> PauseItem<T> {
+    fn hold(&self, item: T) {
+        if let Ok(mut held) = self.0.lock() {
+            *held = Some(item);
+        }
+    }
+
+    fn item(&self) -> Option<T> {
+        self.0.lock().ok().and_then(|held| held.clone())
+    }
+}
 
 pub fn open_window<R: Runtime>(app: &AppHandle<R>) {
     if let Some(window) = app.get_webview_window("main") {
@@ -55,8 +74,11 @@ fn build<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<()> {
         &[&open, &pause, &PredefinedMenuItem::separator(app)?, &quit],
     )?;
     let toggled = pause.clone();
-    // Kept, so a pause switched in the window renames it too.
-    app.manage(PauseItem(pause.clone()));
+    // Kept, so a pause switched in the window renames it too. Managed once, the item of each new icon replaces it.
+    app.manage(PauseItem::<MenuItem<R>>::default());
+    if let Some(kept) = app.try_state::<PauseItem<MenuItem<R>>>() {
+        kept.hold(pause.clone());
+    }
     let mut builder = TrayIconBuilder::with_id(TRAY)
         .menu(&menu)
         .show_menu_on_left_click(false)
@@ -97,8 +119,11 @@ pub fn update<R: Runtime>(app: &AppHandle<R>, waiting: u32, paused: bool) {
         let _ = tray.set_tooltip(Some(tray_words(waiting, paused)));
         let _ = tray.set_title(tray_title(waiting));
     }
-    if let Some(item) = app.try_state::<PauseItem<R>>() {
-        let _ = item.0.set_text(pause_words(paused));
+    if let Some(item) = app
+        .try_state::<PauseItem<MenuItem<R>>>()
+        .and_then(|kept| kept.item())
+    {
+        let _ = item.set_text(pause_words(paused));
     }
 }
 

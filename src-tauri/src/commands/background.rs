@@ -25,7 +25,9 @@ pub fn background_settings(
     app: AppHandle,
     archive: State<'_, Arc<Mutex<Opened>>>,
 ) -> Result<BackgroundRow, CommandError> {
-    let keep_running = with_ready(&archive, |conn| Ok(background::keep_running(conn)))?;
+    let keep_running = with_ready(&archive, |conn| {
+        background::keep_running(conn).map_err(|_| CommandError::internal())
+    })?;
     Ok(BackgroundRow {
         // A system that cannot say whether the app starts with it shows the switch as off.
         start_with_computer: app.autolaunch().is_enabled().unwrap_or(false),

@@ -84,7 +84,7 @@ fn catch_up_parties(conn: &Connection) {
     // A document belongs to its sender as read now, before the payees follow the documents: the other way round a
     // booking would go to the party of a stale sender.
     if parties::follow_senders(conn, Timestamp::now()).is_err() {
-        log::problem("Doppelte Partner ließen sich nicht zusammenführen");
+        log::problem("Die Dokumente ließen sich nicht ihren Absendern nachführen");
     }
     if parties::payees_by_documents(conn).is_err() {
         log::problem("Die Empfänger aus verknüpften Belegen ließen sich nicht zuordnen");

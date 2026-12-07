@@ -14,17 +14,15 @@ const ON: &str = "1";
 pub const START_HIDDEN: &str = "--im-hintergrund";
 pub const TRAY: &str = "finanzarchiv";
 
-/// A setting that cannot be read counts as off.
-pub fn keep_running(conn: &Connection) -> bool {
-    conn.query_row(
-        "SELECT value FROM settings WHERE key = ?1",
-        [KEEP_RUNNING],
-        |row| row.get::<_, String>(0),
-    )
-    .optional()
-    .ok()
-    .flatten()
-    .is_some_and(|value| value == ON)
+pub fn keep_running(conn: &Connection) -> rusqlite::Result<bool> {
+    let stored = conn
+        .query_row(
+            "SELECT value FROM settings WHERE key = ?1",
+            [KEEP_RUNNING],
+            |row| row.get::<_, String>(0),
+        )
+        .optional()?;
+    Ok(stored.is_some_and(|value| value == ON))
 }
 
 pub fn set_keep_running(conn: &Connection, on: bool) -> rusqlite::Result<()> {
@@ -70,6 +68,14 @@ pub fn waiting(conn: &Connection) -> rusqlite::Result<u32> {
         .sum())
 }
 
+/// `waiting` for the tray: a count that cannot be read is told and is `None`, so the tray keeps what it showed rather
+/// than saying that nothing waits.
+pub fn waiting_now(conn: &Connection) -> Option<u32> {
+    waiting(conn)
+        .inspect_err(|_| crate::log::problem("Die Zahl in Prüfen ließ sich nicht lesen"))
+        .ok()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -84,11 +90,11 @@ mod tests {
             panic!("not ready")
         };
         let conn = ready.connection();
-        assert!(!keep_running(conn), "off at the start");
+        assert!(!keep_running(conn).unwrap(), "off at the start");
         set_keep_running(conn, true).unwrap();
-        assert!(keep_running(conn));
+        assert!(keep_running(conn).unwrap());
         set_keep_running(conn, false).unwrap();
-        assert!(!keep_running(conn));
+        assert!(!keep_running(conn).unwrap());
         assert_eq!(waiting(conn).unwrap(), 0);
     }
 
