@@ -55,7 +55,7 @@ impl From<hand::Removal> for AccountRemoval {
     }
 }
 
-/// "Konto anlegen …": an account without statements of the kind "cash" or "depot", any other text being "other", with
+/// "Konto anlegen …": an account without statements of the kind "cash", "depot" or "other", any other kind refused, with
 /// its opening balance on a day.
 #[tauri::command(async)]
 #[specta::specta]
@@ -264,11 +264,14 @@ fn id32(id: i64) -> Result<u32, CommandError> {
 }
 
 fn hand_kind(kind: &str) -> Result<HandKind, CommandError> {
-    Ok(match kind {
-        "cash" => HandKind::Cash,
-        "depot" => HandKind::Depot,
-        _ => HandKind::Other,
-    })
+    match kind {
+        "cash" => Ok(HandKind::Cash),
+        "depot" => Ok(HandKind::Depot),
+        "other" => Ok(HandKind::Other),
+        _ => Err(CommandError::refused(
+            "Diese Art von Konto gibt es nicht.".into(),
+        )),
+    }
 }
 
 fn refused(error: HandError) -> CommandError {

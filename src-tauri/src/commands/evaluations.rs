@@ -248,7 +248,9 @@ pub fn balance_days(
 
 fn days_of(from: &str, to: &str) -> Result<(jiff::civil::Date, jiff::civil::Date), CommandError> {
     let (Ok(first), Ok(last)) = (from.parse(), to.parse()) else {
-        return Err(CommandError::internal());
+        return Err(CommandError::refused(
+            "Dieser Zeitraum ist kein Zeitraum von Tagen.".into(),
+        ));
     };
     Ok((first, last))
 }

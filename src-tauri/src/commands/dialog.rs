@@ -6,9 +6,18 @@ use tauri_plugin_dialog::FilePath;
 
 use super::CommandError;
 
-/// The path the owner picked, `None` where the dialog was cancelled.
+/// The path the owner picked, `None` where the dialog was cancelled. A pick that names no path of this machine, as an
+/// address of another device, is refused.
 pub(crate) fn picked_path(picked: Option<FilePath>) -> Result<Option<PathBuf>, CommandError> {
-    Ok(picked.and_then(|picked| picked.into_path().ok()))
+    picked
+        .map(|picked| {
+            picked.into_path().map_err(|_| {
+                CommandError::refused(
+                    "Dieser Ort lässt sich nicht verwenden. Bitte einen Ort auf diesem Rechner wählen.".into(),
+                )
+            })
+        })
+        .transpose()
 }
 
 #[cfg(test)]
