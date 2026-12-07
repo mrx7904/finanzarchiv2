@@ -14,6 +14,7 @@ mod assignments;
 mod categories;
 pub mod parts;
 mod profile;
+pub mod shown;
 mod values;
 
 pub use assignments::{Assignment, On, TaxError, assign, assignment_of, counted, unassign};
