@@ -1,9 +1,12 @@
 import { useEffect, useState } from "react";
 import { events } from "../bindings";
 
-// "Hier ablegen" while files are dragged over the window, and one line after the drop with how many the intake took
-// (#72). The core hears the drag (`lib.rs`), the window only draws. The mark covers nothing a click could need: it lets
-// every pointer through and is gone when the files leave or land.
+// "Hier ablegen" while files are dragged over the window, and one line after the drop with how many the intake took.
+// The core hears the drag (`lib.rs`), the window only draws. The mark covers nothing a click could need: it lets every
+// pointer through and is gone when the files leave or land.
+
+/** How long the line after a drop stands. */
+const DROPPED_LINE_MS = 4000;
 
 /** Files over the window, and what the last drop took, for as long as its line stands. */
 export function useDrop(initial = false) {
@@ -15,7 +18,7 @@ export function useDrop(initial = false) {
     const dropped = events.dropped.listen((event) => {
       setTaken(event.payload.files);
       if (timer !== null) clearTimeout(timer);
-      timer = setTimeout(() => setTaken(null), 4000);
+      timer = setTimeout(() => setTaken(null), DROPPED_LINE_MS);
     });
     return () => {
       if (timer !== null) clearTimeout(timer);

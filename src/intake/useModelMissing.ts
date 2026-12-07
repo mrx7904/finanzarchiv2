@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { commands } from "../bindings";
 
-/** Why the local model does not answer, `null` while it does (#76): for the views that stay empty without it. */
+/** Why the local model does not answer, `null` while it does: for the views that stay empty without it. */
 export function useModelMissing(): string | null {
   const [missing, setMissing] = useState<string | null>(null);
   useEffect(() => {
