@@ -8,7 +8,7 @@ use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
 use jiff::Timestamp;
-use rusqlite::{Connection, OpenFlags};
+use rusqlite::{Connection, ErrorCode, OpenFlags};
 
 pub use snapshots::Snapshot;
 
@@ -63,6 +63,8 @@ pub enum ArchiveError {
     Migration(#[from] migrations::MigrationError),
     #[error(transparent)]
     Snapshot(#[from] snapshots::SnapshotError),
+    #[error("Archiv: Protokoll nicht geleert")]
+    CheckpointBusy,
 }
 
 /// Opens the archive at `path`: checks it, migrates it, brings what a migration left to do up to date and keeps its
@@ -123,7 +125,7 @@ fn unusable(file: &File<'_>) -> Result<Option<Opened>, ArchiveError> {
         let snapshots = snapshots::list(path)?;
         return Ok((!snapshots.is_empty()).then_some(Opened::Missing { snapshots }));
     }
-    if is_whole(path) {
+    if is_whole(path)? {
         return Ok(None);
     }
     Ok(Some(Opened::Damaged {
@@ -159,22 +161,43 @@ fn migrate(
     if file.existed && applied > 0 && !pending.is_empty() {
         snapshots::take(conn, file.path, snapshots::Reason::BeforeMigration, now)?;
     }
-    migrations::apply(conn, &pending)?;
-    if file.existed && pending.iter().any(|(number, _)| *number == MENDED_SEARCH) {
-        let mending = conn.transaction()?;
-        crate::search::mend_all(&mending)?;
-        mending.commit()?;
+    migrations::apply_then(conn, &pending, &mend_search_after)?;
+    Ok(())
+}
+
+/// The lines of the search are mended in the transaction of their migration, so an app that ends in between never
+/// leaves them unmended for good.
+fn mend_search_after(number: u32, tx: &Connection) -> rusqlite::Result<()> {
+    if number == MENDED_SEARCH {
+        crate::search::mend_all(tx)?;
     }
     Ok(())
 }
 
-/// `PRAGMA quick_check` on the file opened read-only, so a damaged file is never written to.
-fn is_whole(path: &Path) -> bool {
-    let Ok(conn) = Connection::open_with_flags(path, OpenFlags::SQLITE_OPEN_READ_ONLY) else {
-        return false;
-    };
-    conn.query_row("PRAGMA quick_check", [], |row| row.get::<_, String>(0))
-        .is_ok_and(|result| result == "ok")
+/// `PRAGMA quick_check` on the file opened read-only, so a damaged file is never written to. A file its rights or a
+/// lock keep out of reach is an error: it is not known to be damaged, and the start must not offer a snapshot in its
+/// place.
+fn is_whole(path: &Path) -> rusqlite::Result<bool> {
+    let checked = Connection::open_with_flags(path, OpenFlags::SQLITE_OPEN_READ_ONLY).and_then(|conn| {
+        conn.query_row("PRAGMA quick_check", [], |row| row.get::<_, String>(0))
+    });
+    match checked {
+        Ok(result) => Ok(result == "ok"),
+        Err(error) if is_out_of_reach(&error) => Err(error),
+        Err(_) => Ok(false),
+    }
+}
+
+fn is_out_of_reach(error: &rusqlite::Error) -> bool {
+    matches!(
+        error.sqlite_error_code(),
+        Some(
+            ErrorCode::CannotOpen
+                | ErrorCode::PermissionDenied
+                | ErrorCode::DatabaseBusy
+                | ErrorCode::DatabaseLocked
+        )
+    )
 }
 
 /// A connection that only reads, for the commands of the window. In WAL mode it reads beside a writer, so a list
@@ -251,7 +274,7 @@ pub fn daily(archive: &Archive, now: Timestamp) -> Result<bool, snapshots::Snaps
 
 /// Ends the archive in order: what the write-ahead log holds goes into `finanzarchiv.db`, the log is emptied and the
 /// connection closed, so the one file holds everything and a copy of it alone is whole.
-pub fn close(opened: &mut Opened) -> rusqlite::Result<()> {
+pub fn close(opened: &mut Opened) -> Result<(), ArchiveError> {
     if let Opened::Ready(ready) = &*opened {
         checkpoint(ready.connection())?;
         *opened = Opened::Closed;
@@ -259,9 +282,14 @@ pub fn close(opened: &mut Opened) -> rusqlite::Result<()> {
     Ok(())
 }
 
-/// Writes the write-ahead log into the file and empties it.
-pub fn checkpoint(conn: &Connection) -> rusqlite::Result<()> {
-    conn.query_row("PRAGMA wal_checkpoint(TRUNCATE)", [], |_| Ok(()))
+/// Writes the write-ahead log into the file and empties it. A reader that still reads an older state keeps the
+/// checkpoint from its end: SQLite answers that with a first column of 1, never with an error, so the column is read.
+pub fn checkpoint(conn: &Connection) -> Result<(), ArchiveError> {
+    let busy: i64 = conn.query_row("PRAGMA wal_checkpoint(TRUNCATE)", [], |row| row.get(0))?;
+    if busy != 0 {
+        return Err(ArchiveError::CheckpointBusy);
+    }
+    Ok(())
 }
 
 #[cfg(test)]

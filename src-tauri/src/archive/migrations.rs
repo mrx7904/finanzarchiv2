@@ -104,6 +104,19 @@ pub fn applied(conn: &Connection) -> rusqlite::Result<u32> {
 /// others refer to (as SQLite recommends for a changed CHECK), and every migration must leave them
 /// whole before it commits (`PRAGMA foreign_key_check`).
 pub fn apply(conn: &mut Connection, migrations: &[(u32, &str)]) -> Result<(), MigrationError> {
+    apply_then(conn, migrations, &|_, _| Ok(()))
+}
+
+/// What a migration needs done in the code before it counts as applied. It runs in the transaction of the migration
+/// with its number, so a failure rolls both back.
+pub type FollowUp = dyn Fn(u32, &Connection) -> rusqlite::Result<()>;
+
+/// `apply`, with `follow_up` run after each migration in its transaction.
+pub fn apply_then(
+    conn: &mut Connection,
+    migrations: &[(u32, &str)],
+    follow_up: &FollowUp,
+) -> Result<(), MigrationError> {
     let first = migrations.first().map_or(0, |(number, _)| *number);
     conn.pragma_update(None, "foreign_keys", "OFF")
         .map_err(|source| MigrationError {
@@ -112,7 +125,7 @@ pub fn apply(conn: &mut Connection, migrations: &[(u32, &str)]) -> Result<(), Mi
         })?;
     let result = migrations
         .iter()
-        .try_for_each(|&(number, sql)| apply_one(conn, number, sql));
+        .try_for_each(|&(number, sql)| apply_one(conn, number, sql, follow_up));
     conn.pragma_update(None, "foreign_keys", "ON")
         .map_err(|source| MigrationError {
             number: first,
@@ -121,10 +134,16 @@ pub fn apply(conn: &mut Connection, migrations: &[(u32, &str)]) -> Result<(), Mi
     result
 }
 
-fn apply_one(conn: &mut Connection, number: u32, sql: &str) -> Result<(), MigrationError> {
+fn apply_one(
+    conn: &mut Connection,
+    number: u32,
+    sql: &str,
+    follow_up: &FollowUp,
+) -> Result<(), MigrationError> {
     let mut run = || -> rusqlite::Result<()> {
         let tx = conn.transaction()?;
         tx.execute_batch(sql)?;
+        follow_up(number, &tx)?;
         let broken: Option<String> = tx
             .query_row("PRAGMA foreign_key_check", [], |row| row.get(0))
             .optional()?;
