@@ -25,16 +25,31 @@ The models are an estimate of 2026-12-05 from the kind of the work, not a measur
 
 ## Done when
 
-- [ ] The table of before and after stands in `knowledge/decision-clean-code.md`, with the date of the count.
-- [ ] The sample of 50 comments holds none of a kind that goes. The drawn places stand in this issue.
+- [x] The table of before and after stands in `knowledge/decision-clean-code.md`, with the date of the count.
+- [ ] The sample of 50 comments holds none of a kind that goes. The drawn places stand in this issue. **Open:** the sample holds five, three whole and two in part, in the sections #174, #179, #182, #183 and #184 ("The sample of 50" below). They go back to work by `issues/README.md`, since this issue changes no code of a section.
 - [ ] `node scripts/check.mjs --self-test` proves the new step: it passes on the clean tree and fails on a planted function over the threshold. Since the self-test runs the suite, it is the one run of the tests of this session, and the plain check is read from it.
-- [ ] `cargo run --example measure` on the generated corpus gives the same counts as on the commit before #174, both outputs named in the commit message.
+- [x] `cargo run --example measure` on the generated corpus gives the same counts as on the commit before #174, both outputs named in the commit message.
 - [ ] The number of tests of the core and of the window is not lower than on the commit before #174, both counts in the commit message.
 - [ ] The check passes: `node scripts/check.mjs`, with its counts in the commit message.
 
 ## When it is done
 
 This issue ends the chain that #173 began (the owner on 2026-12-05: "Kette in Issues"). This session starts no session, as none of the chain does since the owner's word of 2026-12-05 ("starte bitte du die neuen Sessions, statt jedes mal die Subsession"). The session sets the block "Clean code" of `issues/README.md` to its state and tells the owner in a few lines what the table of before and after shows and what stayed over a threshold.
+
+## What was done (2026-12-07)
+
+- **Counted whole.** `node scripts/count-code.mjs --sections` now ends with a row of the whole code, and a row of the files no section covers when there are any. `CODE_PATHS` of the count command names the paths of the whole code once. `src-tauri/src/fixed.rs` counts with #174 and `src-tauri/src/catch_up.rs` with #175, so no file of the code stands in no section (#195 named it, its item is settled). The table of before (`9733549`, the merge of #173, which gives the baseline of #173 to the number) and after stands in `knowledge/decision-clean-code.md`, "Before and after the eleven sections": 242 functions over a threshold became 79, 37 files over 600 or 1 000 lines became 4.
+- **What stayed, in one place.** "What stays over a threshold" of the decision lists the 79 functions and 4 files with their reason from the issue of their section: 30 argument lists of the code (K-reach, K-test, K-shape), `builder` of `commands/mod.rs` by its lines, and tests and helpers of the tests (K-test). No gap of a section was found: every one stands as kept in "Found" or "Counted after" of its issue, `serve` of `mail/fake.rs` and `no_command_runs_on_the_main_thread` with K-test.
+- **The step.** `scripts/check-thresholds.mjs` with its test `scripts/check-thresholds.test.mjs` is the step "thresholds" of `node scripts/check.mjs`, its probe in `CODE_STEPS` plants a function of five arguments in `src/check-probe.ts`. It reads the list from the decision, so the list is the only way past: a row keeps a function by file and name, at most its count, and a row that keeps nothing fails too. Tried on its own: it passes on the tree (484 files, 0 errors) and names the planted function (`src/check-probe.ts:1 probe: arguments 5, over 4`).
+- **The lints, decided on the owner's behalf.** `clippy` and `oxlint` were switched on once at the thresholds and their findings held against the count. None counts as the decision measures (one number for code and tests in `clippy.toml`, `self` counted, every block counted, `max-depth` counting an `if` without braces), and a lint is passed by an attribute or a comment, a second way past. So the count command holds all four thresholds, and no lint was switched on. The numbers stand in the decision under "The linters".
+- **The conventions follow**: `knowledge/conventions.md`, "Code" and "Check", and the first line of the mandatory checklist name the step.
+- **What the sections named for #185** at the border between the window and the commands (K-core, K-shape, K-reach of #177 to #183) is work in the code, which this issue does not do. It stands in #196, cut on the owner's behalf.
+
+### What ran
+
+- **The measure command.** `9733549` built in a worktree of its own with its own target folder, and this branch. The corpus (`corpus --seed 2026`) of both: the same 96 files, byte for byte. Five e-invoices of the tracked `fixtures/synthetic/` differ from what both write, so the tracked corpus is older than `9733549` and was not changed here. The measure command of both on the tracked `fixtures/synthetic/`, without a reader and with `text-layer`, `kind`, `code`, `e-invoice` and `statements`: the same output and the same files, byte for byte. Right of total: without a reader 449 of 497, `kind` 48 of 48, `code` 345 of 375, `e-invoice` 9 of 9, `statements` 185 of 185. The files of `code`, `e-invoice`, `kind` and `statements` are those of `measurements/`; that of `text-layer` differs from `measurements/synthetic-text-layer.json` alike for both commits, so the file in the repository is older than the chain.
+- **The app.** `npm run build` built the window, the release build of the measure command built the core. A release for Windows and macOS cannot be built in this container: **UNVERIFIED**. Nobody looked at the window in #180 to #183 either.
+- **Without tests:** `npm run lint`, `npm run typecheck`, `cargo clippy --all-targets -- -D warnings` (as uid 65534 on a copy of the tree), the links, the traceability and the privacy on the tree (965 files, 0 errors), the step on its own with and without its probe.
 
 ## The sample of 50 (2026-12-07)
 
