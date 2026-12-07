@@ -1,12 +1,12 @@
-// The charts of the evaluations (#37, #38): plain HTML and SVG without a chart library. One y scale per chart (a
-// comparison never gets two), thin marks with 4 px round ends at the baseline, a 2 px gap between bars, a missing month
-// as "fehlt", text at its size at every width (the bars are HTML, the line keeps its stroke under scaling), and every
-// mark tells its value on hover. Colors come from the caller: Graphit's grays with the accent for the chosen mark
-// (rule 12 of knowledge/decision-views.md), or the validated palette of the dataviz skill.
+// The charts of the first evaluations, which the showcase draws: plain HTML and SVG without a chart library. One y scale
+// per chart (a comparison never gets two), thin marks with 4 px round ends at the baseline, a 2 px gap between bars, a
+// missing month as "fehlt", text at its size at every width (the bars are HTML, the line keeps its stroke under
+// scaling), and every mark tells its value on hover. Colors come from the caller: Graphit's grays with the accent for
+// the chosen mark (rule 12 of knowledge/decision-views.md), or the validated palette of the dataviz skill.
 import type { ReactNode } from "react";
 import { cn, euros } from "../ui";
 
-export const MONTH_LETTERS = ["J", "F", "M", "A", "M", "J", "J", "A", "S", "O", "N", "D"];
+const MONTH_LETTERS = ["J", "F", "M", "A", "M", "J", "J", "A", "S", "O", "N", "D"];
 const MONTH_NAMES = ["Januar", "Februar", "März", "April", "Mai", "Juni", "Juli", "August", "September", "Oktober", "November", "Dezember"];
 
 export { euros } from "../ui";
@@ -17,9 +17,9 @@ function short(cents: number): string {
 }
 
 /** A value per month: `null` is a month without data ("fehlt" when the chart says so), `undefined` a month outside the range, which shows nothing. */
-export type Series = { name: string; values: (number | null | undefined)[]; color: string };
+type Series = { name: string; values: (number | null | undefined)[]; color: string };
 
-/** Bars by month, one or two series side by side on one scale. `null` is a month without data: "fehlt" when `missing`. */
+/** One or two series side by side on one scale. */
 export function MonthBars({ series, chosen, onChoose, missing = false, height = 180 }: { series: Series[]; chosen?: number | null; onChoose?: (month: number) => void; missing?: boolean; height?: number }) {
   const top = Math.max(1, ...series.flatMap((one) => one.values.map((value) => Math.abs(value ?? 0))));
   return (
@@ -64,7 +64,7 @@ export function MonthBars({ series, chosen, onChoose, missing = false, height = 
   );
 }
 
-export function Legend({ series }: { series: { name: string; color: string }[] }) {
+function Legend({ series }: { series: { name: string; color: string }[] }) {
   return (
     <div className="flex gap-4 text-small text-fg-muted">
       {series.map((one) => (
@@ -77,7 +77,7 @@ export function Legend({ series }: { series: { name: string; color: string }[] }
   );
 }
 
-/** Horizontal bars, the larger first, each with its name and amount as text beside the mark. */
+/** The parts come the larger first; each has its name and amount as text beside the mark. */
 export function RankBars({ parts, color, chosen, onChoose, limit = 8 }: { parts: { name: string; cents: number }[]; color: string; chosen?: string | null; onChoose?: (name: string) => void; limit?: number }) {
   const shown = parts.slice(0, limit);
   const top = Math.max(1, ...shown.map((part) => Math.abs(part.cents)));
@@ -100,7 +100,7 @@ export function RankBars({ parts, color, chosen, onChoose, limit = 8 }: { parts:
   );
 }
 
-/** A line of balances on one scale, the last point marked; the stroke keeps its width at every size. */
+/** The last point marked; the stroke keeps its width at every size. */
 export function BalanceLine({ values, labels, color, height = 140 }: { values: number[]; labels: string[]; color: string; height?: number }) {
   const low = Math.min(0, ...values);
   const high = Math.max(1, ...values);
@@ -132,7 +132,6 @@ export function BalanceLine({ values, labels, color, height = 140 }: { values: n
   );
 }
 
-/** A key figure: its name, the figure, one quiet line below (the year before). */
 export function Figure({ label, value, detail, large = false }: { label: string; value: string; detail?: ReactNode; large?: boolean }) {
   return (
     <div className="flex flex-col gap-0.5">
