@@ -1,0 +1,240 @@
+//! The chats the archive keeps: their questions, their answers and what proves each answer.
+
+use jiff::Timestamp;
+use rusqlite::{Connection, OptionalExtension, params};
+use serde::Serialize;
+use serde_json::{Value, json};
+
+use super::{Answer, Asked, Proof, Source, StepRun, contains_all, words};
+
+/// The roles of a message as `chat_messages` stores them.
+pub const OWNER: &str = "owner";
+pub const ARCHIVE: &str = "archive";
+
+const MAX_LETTERS_OF_A_FIRST_TITLE: usize = 60;
+const MAX_LETTERS_OF_A_TITLE: usize = 80;
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Chat {
+    pub id: i64,
+    pub title: String,
+    pub created_at: String,
+    pub pinned: bool,
+    /// The year the lookups of the chat are held to, none for the whole archive.
+    pub range: Option<i32>,
+    /// When its last question was asked, which groups it by time.
+    pub last_asked: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Message {
+    pub id: i64,
+    /// `OWNER` or `ARCHIVE`.
+    pub role: String,
+    pub text: String,
+    pub sources: Vec<Source>,
+    pub asked_at: String,
+    /// What proves an answer, empty for a question and for an answer kept without it.
+    pub steps: Vec<StepRun>,
+    pub proofs: Vec<Proof>,
+    pub checked: u32,
+    pub asked: Vec<Asked>,
+}
+
+/// A new chat, titled by its first question.
+pub fn new_chat(conn: &Connection, question: &str, now: Timestamp) -> rusqlite::Result<i64> {
+    let title: String = question
+        .chars()
+        .take(MAX_LETTERS_OF_A_FIRST_TITLE)
+        .collect();
+    conn.execute(
+        "INSERT INTO chats (title, created_at) VALUES (?1, ?2)",
+        params![title, now.to_string()],
+    )?;
+    Ok(conn.last_insert_rowid())
+}
+
+pub fn add(
+    conn: &Connection,
+    chat: i64,
+    role: &str,
+    text: &str,
+    sources: &[Source],
+    now: Timestamp,
+) -> rusqlite::Result<i64> {
+    conn.execute(
+        "INSERT INTO chat_messages (chat_id, role, text, sources, asked_at) VALUES (?1, ?2, ?3, ?4, ?5)",
+        params![chat, role, text, sources_json(sources), now.to_string()],
+    )?;
+    Ok(conn.last_insert_rowid())
+}
+
+pub fn add_answer(
+    conn: &Connection,
+    chat: i64,
+    answer: &Answer,
+    now: Timestamp,
+) -> rusqlite::Result<i64> {
+    let id = add(conn, chat, ARCHIVE, &answer.text, &answer.sources, now)?;
+    conn.execute(
+        "UPDATE chat_messages SET steps = ?2, proofs = ?3, checked = ?4, asked = ?5 WHERE id = ?1",
+        params![
+            id,
+            json_list(&answer.steps),
+            json_list(&answer.proofs),
+            answer.checked,
+            json_list(&answer.asked)
+        ],
+    )?;
+    Ok(id)
+}
+
+/// The range of a chat: a year, or none for the whole archive.
+pub fn set_range(conn: &Connection, chat: i64, range: Option<i32>) -> rusqlite::Result<()> {
+    conn.execute(
+        "UPDATE chats SET range_year = ?2 WHERE id = ?1",
+        params![chat, range],
+    )
+    .map(|_| ())
+}
+
+pub fn set_pinned(conn: &Connection, chat: i64, pinned: bool) -> rusqlite::Result<()> {
+    conn.execute(
+        "UPDATE chats SET pinned = ?2 WHERE id = ?1",
+        params![chat, pinned],
+    )
+    .map(|_| ())
+}
+
+/// Renames a chat; an empty title keeps the one it had.
+pub fn rename(conn: &Connection, chat: i64, title: &str) -> rusqlite::Result<()> {
+    let title: String = title.trim().chars().take(MAX_LETTERS_OF_A_TITLE).collect();
+    if title.is_empty() {
+        return Ok(());
+    }
+    conn.execute(
+        "UPDATE chats SET title = ?2 WHERE id = ?1",
+        params![chat, title],
+    )
+    .map(|_| ())
+}
+
+/// The chats whose title, questions or answers hold every word of `text`, the last asked first.
+pub fn search(conn: &Connection, text: &str) -> rusqlite::Result<Vec<i64>> {
+    let wanted = words(Some(text));
+    if wanted.is_empty() {
+        return Ok(Vec::new());
+    }
+    let mut found = Vec::new();
+    for chat in chats(conn)? {
+        let said = messages(conn, chat.id)?
+            .into_iter()
+            .map(|message| message.text)
+            .collect::<Vec<_>>()
+            .join(" ");
+        if contains_all(&format!("{} {said}", chat.title), &wanted) {
+            found.push(chat.id);
+        }
+    }
+    Ok(found)
+}
+
+/// The chats, the last asked first.
+pub fn chats(conn: &Connection) -> rusqlite::Result<Vec<Chat>> {
+    conn.prepare(
+        "SELECT c.id, c.title, c.created_at, c.pinned, c.range_year,
+            coalesce((SELECT max(m.asked_at) FROM chat_messages m WHERE m.chat_id = c.id AND m.role = 'owner'), c.created_at) AS last
+         FROM chats c ORDER BY last DESC, c.id DESC",
+    )?
+    .query_map([], |row| {
+        Ok(Chat {
+            id: row.get(0)?,
+            title: row.get(1)?,
+            created_at: row.get(2)?,
+            pinned: row.get(3)?,
+            range: row.get(4)?,
+            last_asked: row.get(5)?,
+        })
+    })?
+    .collect()
+}
+
+pub fn messages(conn: &Connection, chat: i64) -> rusqlite::Result<Vec<Message>> {
+    conn.prepare("SELECT id, role, text, sources, asked_at, steps, proofs, checked, asked FROM chat_messages WHERE chat_id = ?1 ORDER BY id")?
+        .query_map([chat], |row| {
+            Ok(Message {
+                id: row.get(0)?,
+                role: row.get(1)?,
+                text: row.get(2)?,
+                sources: sources_of(&row.get::<_, String>(3)?),
+                asked_at: row.get(4)?,
+                // A list that cannot be read is shown as an answer kept without it.
+                steps: serde_json::from_str(&row.get::<_, String>(5)?).unwrap_or_default(),
+                proofs: serde_json::from_str(&row.get::<_, String>(6)?).unwrap_or_default(),
+                checked: row.get(7)?,
+                asked: serde_json::from_str(&row.get::<_, String>(8)?).unwrap_or_default(),
+            })
+        })?
+        .collect()
+}
+
+/// The turns of a chat as `answer` takes them: each question with the answer after it.
+pub fn history(conn: &Connection, chat: i64) -> rusqlite::Result<Vec<(String, String)>> {
+    let kept = messages(conn, chat)?;
+    Ok(kept
+        .windows(2)
+        .filter(|pair| pair[0].role == OWNER && pair[1].role == ARCHIVE)
+        .map(|pair| (pair[0].text.clone(), pair[1].text.clone()))
+        .collect())
+}
+
+/// What a kept answer asked over bookings, for its "Aufstellung". Empty for a message that is gone, and for a list
+/// that cannot be read.
+pub fn asked_of(conn: &Connection, message: i64) -> rusqlite::Result<Vec<Asked>> {
+    let text: Option<String> = conn
+        .query_row(
+            "SELECT asked FROM chat_messages WHERE id = ?1",
+            [message],
+            |row| row.get(0),
+        )
+        .optional()?;
+    Ok(text
+        .and_then(|text| serde_json::from_str(&text).ok())
+        .unwrap_or_default())
+}
+
+pub fn delete(conn: &Connection, chat: i64) -> rusqlite::Result<()> {
+    conn.execute("DELETE FROM chat_messages WHERE chat_id = ?1", [chat])?;
+    conn.execute("DELETE FROM chats WHERE id = ?1", [chat])?;
+    Ok(())
+}
+
+fn sources_json(sources: &[Source]) -> String {
+    let list: Vec<Value> = sources
+        .iter()
+        .map(|source| match source {
+            Source::Document(id) => json!({ "document": id }),
+            Source::Booking(id) => json!({ "booking": id }),
+        })
+        .collect();
+    Value::Array(list).to_string()
+}
+
+fn sources_of(text: &str) -> Vec<Source> {
+    // Sources that cannot be read are no sources.
+    serde_json::from_str::<Vec<Value>>(text)
+        .unwrap_or_default()
+        .iter()
+        .filter_map(|value| {
+            value["document"]
+                .as_i64()
+                .map(Source::Document)
+                .or_else(|| value["booking"].as_i64().map(Source::Booking))
+        })
+        .collect()
+}
+
+/// A list kept with an answer as JSON; one that cannot be written is kept empty.
+fn json_list<T: Serialize>(value: &[T]) -> String {
+    serde_json::to_string(value).unwrap_or_else(|_| "[]".to_owned())
+}

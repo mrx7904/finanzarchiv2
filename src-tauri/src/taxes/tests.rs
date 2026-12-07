@@ -71,7 +71,6 @@ fn what_counts_is_the_amount_less_the_refund_times_the_share() {
     assert_eq!(counted(50_000, &craftsman), 0);
     craftsman.labour_cents = Some(18_000);
     assert_eq!(counted(50_000, &craftsman), 18_000);
-    // Never below zero.
     let mut refunded = assignment("krankheit");
     refunded.refunded_cents = 9_000;
     assert_eq!(counted(5_000, &refunded), 0);
@@ -140,7 +139,6 @@ fn a_payment_is_assigned_once_on_its_document_or_its_booking() {
         ),
         Err(TaxError::ThroughDocument)
     ));
-    // Changing the assignment of the document is no second one.
     let mut half = assignment("arbeitsmittel");
     half.share_percent = 50;
     assign(conn, On::Document(document), &half, testing::t0()).unwrap();
@@ -202,7 +200,7 @@ fn the_lump_sums_of_a_year_count_with_the_documents_against_the_pauschbetrag() {
     )
     .unwrap();
     let this = year(conn, 2026).unwrap();
-    // 18 km × 150 days × 0,38 € less 120 € support, as checked by hand in 1.0.
+    // 18 km × 150 days × 0,38 € less 120 € support.
     assert_eq!(this.entfernungspauschale, Some(90_600));
     assert_eq!(this.homeoffice, Some(36_000));
     assert_eq!(this.werbungskosten, 135_590);
@@ -334,7 +332,6 @@ fn erstausbildung_is_capped_and_every_category_names_form_and_section_without_li
     )
     .unwrap();
     assert_eq!(year(conn, 2026).unwrap().erstausbildung, 600_000);
-    // Its group sums it capped too (#128).
     let row = crate::commands::taxes::year_row(conn, 2026).unwrap();
     assert_eq!(
         row.groups
@@ -459,7 +456,6 @@ fn the_two_lump_sums_are_written_out_from_the_profile_and_the_values_of_the_year
         (150_000, 126_000, 126_000)
     );
     assert_eq!(home.result, super::homeoffice(&all_year, &values));
-    // A year without values has no lump sum to write out.
     let dir = tempfile::tempdir().unwrap();
     let ready = ready(dir.path());
     let found = year(ready.connection(), 2031).unwrap();
@@ -575,7 +571,6 @@ fn the_year_beside_the_next_names_each_section_with_both_sums_and_forecasts_noth
         (shown.earlier, shown.later, shown.running),
         (2025, 2026, Some(today))
     );
-    // The running year chosen stands beside the one before it, a past one beside the next.
     assert_eq!(parts::beside(conn, 2026, today).unwrap().earlier, 2025);
     let past = parts::beside(conn, 2023, today).unwrap();
     assert_eq!((past.earlier, past.later, past.running), (2023, 2024, None));
@@ -594,7 +589,6 @@ fn the_year_beside_the_next_names_each_section_with_both_sums_and_forecasts_noth
     let group = line(parts::Line::Group(Group::Werbungskosten));
     assert_eq!((group.earlier, group.later), (28_900, 42_900));
     assert_eq!(group.later, year(conn, 2026).unwrap().werbungskosten);
-    // The craftsman has a document in 2025 and none in 2026.
     assert_eq!(shown.alone.len(), 1);
     assert_eq!(
         (
@@ -637,13 +631,12 @@ fn a_payment_assigned_on_both_sides_before_its_link_counts_once() {
         .flat_map(|section| &section.entries)
         .map(|entry| entry.counted)
         .sum();
-    assert_eq!(counted, 12_000, "the payment counts once (#128)");
+    assert_eq!(counted, 12_000, "the payment counts once");
     assert_eq!(
         assignment_of(conn, On::Document(bill)).unwrap(),
         Some(assignment("arbeitsmittel")),
         "the assignment as it stands, for \"Zuordnung ändern …\""
     );
-    // A booking that no longer counts counts for the taxes no more.
     let other = booking(conn, "2026-04-02", -3_000);
     assign(
         conn,

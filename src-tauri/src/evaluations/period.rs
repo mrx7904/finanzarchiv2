@@ -1,5 +1,5 @@
-//! The period of "Auswertungen" (#112, knowledge/decision-evaluations.md): whole months from a first to a last, a
-//! year being its twelve months. Every figure of the view is of a period, and compares with the period before it: as
+//! The period of "Auswertungen" (knowledge/decision-evaluations.md): whole months from a first to a last, a year
+//! being its twelve months. Every figure of the view is of a period, and compares with the period before it: as
 //! many months, just before, which for a year is the year before.
 
 use jiff::ToSpan;
@@ -37,12 +37,12 @@ impl Period {
         (first <= last).then_some(Self { first, last })
     }
 
-    /// How many months it holds.
     pub fn months(&self) -> usize {
         let count = (i32::from(self.last.year()) - i32::from(self.first.year())) * 12
             + i32::from(self.last.month())
             - i32::from(self.first.month())
             + 1;
+        // The first day never lies after the last, so the count is never below zero.
         usize::try_from(count).unwrap_or(0)
     }
 
@@ -74,7 +74,8 @@ impl Period {
 
     /// As many months as the period holds, just before it. For a year the year before.
     pub fn before(&self) -> Self {
-        let months = i64::try_from(self.months()).unwrap_or(0);
+        let months = self.months_as_span();
+        // A day before the start of the calendar stays the first day.
         Self {
             first: self
                 .first
@@ -91,9 +92,14 @@ impl Period {
         if end >= self.last {
             return before.last;
         }
-        let months = i64::try_from(self.months()).unwrap_or(0);
+        let months = self.months_as_span();
         end.checked_sub(months.months())
             .unwrap_or(before.last)
             .clamp(before.first, before.last)
+    }
+
+    fn months_as_span(&self) -> i64 {
+        // The months of a period the calendar holds fit their type.
+        i64::try_from(self.months()).unwrap_or(0)
     }
 }

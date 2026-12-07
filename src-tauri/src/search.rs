@@ -1,4 +1,4 @@
-//! Finding a document by what stands in it (#62): its name, its sender, its invoice or order number, its amount as the
+//! Finding a document by what stands in it: its name, its sender, its invoice or order number, its amount as the
 //! owner types it ("119", "119,00"), and every word of its pages through the FTS5 index of `0028_search.sql`. The
 //! core searches, the window only shows what was found.
 
@@ -8,6 +8,8 @@ use rusqlite::{Connection, params};
 
 use crate::money::Cents;
 
+pub mod quick;
+
 /// A document found, and the line of a page that matched when it was found by its text.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Hit {
@@ -16,23 +18,18 @@ pub struct Hit {
     pub line: Option<String>,
 }
 
-/// How many documents a search returns at most.
-pub const MOST: usize = 200;
+pub const MAX_DOCUMENTS: usize = 200;
+
+/// The lines of the pages one index answers with, before they are told by their documents.
+const MAX_LINES: usize = 2000;
 
 /// The fields a search looks at besides the text: who sent it and its numbers.
 const NAMED: [&str; 4] = ["sender", "employer", "invoice_number", "order_number"];
 /// The amounts a typed amount is compared with.
 const AMOUNTS: [&str; 5] = ["gross", "net", "brutto", "netto", "vat"];
 
-/// The words of the search as an FTS5 query: each a prefix, all of them needed.
-fn fts_query(text: &str) -> Option<String> {
-    let words: Vec<String> = text
-        .split(|c: char| !c.is_alphanumeric())
-        .filter(|word| !word.is_empty())
-        .map(|word| format!("\"{}\"*", word.replace('"', "")))
-        .collect();
-    (!words.is_empty()).then(|| words.join(" "))
-}
+/// The stored lines first, then the mended lines of a text split inside its words.
+const LINE_TABLES: [&str; 2] = ["page_lines", "page_lines_mended"];
 
 /// Every document that fits the search, the ones found by name, sender, number or amount first, then those found by
 /// the text of their pages, each once, at most `limit`.
@@ -41,90 +38,63 @@ pub fn documents(conn: &Connection, text: &str, limit: usize) -> rusqlite::Resul
     if text.is_empty() {
         return Ok(Vec::new());
     }
-    let mut found: Vec<Hit> = Vec::new();
-    let mut seen: HashSet<i64> = HashSet::new();
-    let mut add = |document: i64, page: Option<u32>, line: Option<String>, found: &mut Vec<Hit>| {
-        if seen.insert(document) {
-            found.push(Hit {
-                document,
-                page,
-                line,
-            });
-        }
-    };
-    let like = format!("%{}%", text.replace('%', ""));
-    let named: Vec<i64> = conn
-        .prepare(&format!(
-            "SELECT DISTINCT d.id FROM documents d LEFT JOIN field_values v ON v.document_id = d.id AND v.field IN ({})
-             WHERE d.name LIKE ?1 OR d.original_name LIKE ?1 OR v.printed LIKE ?1 OR v.value LIKE ?1
-             ORDER BY d.imported_at DESC, d.id DESC",
-            NAMED.iter().map(|field| format!("'{field}'")).collect::<Vec<_>>().join(", ")
-        ))?
-        .query_map([&like], |row| row.get(0))?
-        .collect::<rusqlite::Result<_>>()?;
-    for document in named {
-        add(document, None, None, &mut found);
+    let mut found = Once::default();
+    for document in by_name_or_number(conn, text)? {
+        found.add(document, None, None);
     }
-    if let Ok(cents) = Cents::parse_de(text.trim_end_matches('€').trim()) {
-        let by_amount: Vec<i64> = conn
-            .prepare(&format!(
-                "SELECT DISTINCT document_id FROM field_values WHERE field IN ({}) AND (value = ?1 OR value = ?2)",
-                AMOUNTS.iter().map(|field| format!("'{field}'")).collect::<Vec<_>>().join(", ")
-            ))?
-            .query_map(params![cents.value().to_string(), (-cents.value()).to_string()], |row| row.get(0))?
-            .collect::<rusqlite::Result<_>>()?;
-        for document in by_amount {
-            add(document, None, None, &mut found);
+    if let Some(cents) = typed_amount(text) {
+        for document in by_amount(conn, cents)? {
+            found.add(document, None, None);
         }
     }
     if let Some(query) = fts_query(text) {
-        // The stored lines first, then the mended lines of a text split inside its words (#158).
-        for table in ["page_lines", "page_lines_mended"] {
-            let lines: Vec<(i64, u32, String)> = conn
-                .prepare(&format!(
-                    "SELECT l.document_id, l.page, l.text FROM {table}_fts f JOIN {table} l ON l.rowid = f.rowid
-                     WHERE {table}_fts MATCH ?1 ORDER BY l.document_id DESC, l.page, l.line LIMIT 2000"
-                ))?
-                .query_map([&query], |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)))?
-                .collect::<rusqlite::Result<_>>()?;
-            for (document, page, line) in lines {
-                add(document, Some(page), Some(line), &mut found);
+        for table in LINE_TABLES {
+            for line in lines_matching(conn, table, &query)? {
+                found.add(line.document, Some(line.page), Some(line.text));
             }
         }
     }
-    found.truncate(limit);
-    Ok(found)
+    found.hits.truncate(limit);
+    Ok(found.hits)
 }
 
-/// Writes the lines of a document that mending changes (#155) in place of those it had, so a PDF split inside its
-/// words is found by its words (#158). A document read whole writes none.
+/// An amount as the owner types it into a search, with or without "€".
+pub(crate) fn typed_amount(text: &str) -> Option<Cents> {
+    Cents::parse_de(text.trim_end_matches('€').trim()).ok()
+}
+
+/// Writes the lines of a document that mending changes in place of those it had, so a PDF split inside its words is
+/// found by its words. A document read whole writes none.
 pub fn mend_lines(conn: &Connection, document: i64) -> rusqlite::Result<()> {
     conn.execute(
         "DELETE FROM page_lines_mended WHERE document_id = ?1",
         [document],
     )?;
-    let lines: Vec<(i64, i64, String)> = conn
+    let lines: Vec<StoredLine> = conn
         .prepare(
             "SELECT page, line, text FROM page_lines WHERE document_id = ?1 ORDER BY page, line",
         )?
         .query_map([document], |row| {
-            Ok((row.get(0)?, row.get(1)?, row.get(2)?))
+            Ok(StoredLine {
+                page: row.get(0)?,
+                line: row.get(1)?,
+                text: row.get(2)?,
+            })
         })?
         .collect::<rusqlite::Result<_>>()?;
-    let mended =
-        crate::readers::mend::mended(lines.iter().map(|(_, _, text)| text.clone()).collect());
+    let mended = crate::readers::mend::mended(lines.iter().map(|line| line.text.clone()).collect());
     let mut insert = conn.prepare(
         "INSERT INTO page_lines_mended (document_id, page, line, text) VALUES (?1, ?2, ?3, ?4)",
     )?;
-    for ((page, line, text), mended) in lines.iter().zip(mended) {
-        if *text != mended {
-            insert.execute(params![document, page, line, mended])?;
+    for (stored, mended) in lines.iter().zip(mended) {
+        if stored.text != mended {
+            insert.execute(params![document, stored.page, stored.line, mended])?;
         }
     }
     Ok(())
 }
 
-/// Mends the lines of every document once, for an archive whose lines were stored before the search read them mended.
+/// For an archive whose lines were stored without their mended ones.
 pub fn mend_all(conn: &Connection) -> rusqlite::Result<()> {
     let documents: Vec<i64> = conn
         .prepare("SELECT DISTINCT document_id FROM page_lines")?
@@ -136,7 +106,98 @@ pub fn mend_all(conn: &Connection) -> rusqlite::Result<()> {
     Ok(())
 }
 
-pub mod quick;
+/// The hits of a search, each document once, the first way it was found.
+#[derive(Default)]
+struct Once {
+    hits: Vec<Hit>,
+    seen: HashSet<i64>,
+}
+
+impl Once {
+    fn add(&mut self, document: i64, page: Option<u32>, line: Option<String>) {
+        if self.seen.insert(document) {
+            self.hits.push(Hit {
+                document,
+                page,
+                line,
+            });
+        }
+    }
+}
+
+fn quoted(fields: &[&str]) -> String {
+    fields
+        .iter()
+        .map(|field| format!("'{field}'"))
+        .collect::<Vec<_>>()
+        .join(", ")
+}
+
+fn by_name_or_number(conn: &Connection, text: &str) -> rusqlite::Result<Vec<i64>> {
+    let like = format!("%{}%", text.replace('%', ""));
+    conn.prepare(&format!(
+        "SELECT DISTINCT d.id FROM documents d LEFT JOIN field_values v ON v.document_id = d.id AND v.field IN ({})
+             WHERE d.name LIKE ?1 OR d.original_name LIKE ?1 OR v.printed LIKE ?1 OR v.value LIKE ?1
+             ORDER BY d.imported_at DESC, d.id DESC",
+        quoted(&NAMED)
+    ))?
+    .query_map([&like], |row| row.get(0))?
+    .collect()
+}
+
+fn by_amount(conn: &Connection, cents: Cents) -> rusqlite::Result<Vec<i64>> {
+    conn.prepare(&format!(
+        "SELECT DISTINCT document_id FROM field_values WHERE field IN ({}) AND (value = ?1 OR value = ?2)",
+        quoted(&AMOUNTS)
+    ))?
+    .query_map(
+        params![cents.value().to_string(), (-cents.value()).to_string()],
+        |row| row.get(0),
+    )?
+    .collect()
+}
+
+/// The words of the search as an FTS5 query: each a prefix, all of them needed.
+fn fts_query(text: &str) -> Option<String> {
+    let words: Vec<String> = text
+        .split(|c: char| !c.is_alphanumeric())
+        .filter(|word| !word.is_empty())
+        // No word holds a quotation mark after the split. Should the split change, none may end the phrase.
+        .map(|word| format!("\"{}\"*", word.replace('"', "")))
+        .collect();
+    (!words.is_empty()).then(|| words.join(" "))
+}
+
+struct MatchedLine {
+    document: i64,
+    page: u32,
+    text: String,
+}
+
+fn lines_matching(
+    conn: &Connection,
+    table: &str,
+    query: &str,
+) -> rusqlite::Result<Vec<MatchedLine>> {
+    conn.prepare(&format!(
+        "SELECT l.document_id, l.page, l.text FROM {table}_fts f JOIN {table} l ON l.rowid = f.rowid
+                     WHERE {table}_fts MATCH ?1 ORDER BY l.document_id DESC, l.page, l.line LIMIT {MAX_LINES}"
+    ))?
+    .query_map([query], |row| {
+        Ok(MatchedLine {
+            document: row.get(0)?,
+            page: row.get(1)?,
+            text: row.get(2)?,
+        })
+    })?
+    .collect()
+}
+
+struct StoredLine {
+    page: i64,
+    line: i64,
+    text: String,
+}
 
 #[cfg(test)]
 mod tests {
@@ -213,14 +274,13 @@ mod tests {
         value(conn, bakery, "gross", "3,20", "320");
 
         let ids = |text: &str| {
-            documents(conn, text, MOST)
+            documents(conn, text, MAX_DOCUMENTS)
                 .unwrap()
                 .iter()
                 .map(|hit| hit.document)
                 .collect::<Vec<_>>()
         };
-        // By the text of a page, on the page it stands on, with its line.
-        let saiten = documents(conn, "gitarre", MOST).unwrap();
+        let saiten = documents(conn, "gitarre", MAX_DOCUMENTS).unwrap();
         assert_eq!(
             saiten,
             [Hit {
@@ -229,27 +289,23 @@ mod tests {
                 line: Some("Pos. 1 Gitarrensaiten".into())
             }]
         );
-        // By number, by sender, by the amount as the owner types it.
         assert_eq!(ids("0815"), [music]);
         assert_eq!(ids("Beispiel Musik"), [music]);
         assert_eq!(ids("119"), [music]);
         assert_eq!(ids("119,00 €"), [music]);
         assert_eq!(ids("3,20"), [bakery]);
-        // Umlauts folded both ways, and the ß as it is written.
         assert_eq!(ids("muller"), [bakery]);
         assert_eq!(ids("Müller"), [bakery]);
         assert_eq!(ids("brotchen"), [bakery]);
         assert_eq!(ids("Musterstraße"), [music]);
-        // Nothing found, and nothing asked.
         assert!(ids("Kündigung").is_empty());
         assert!(ids("   ").is_empty());
-        // A document deleted leaves the index with its lines.
         conn.execute("DELETE FROM page_lines WHERE document_id = ?1", [bakery])
             .unwrap();
         assert!(ids("muller").is_empty());
     }
 
-    /// The lines of a PDF split inside its words, invented in the shapes of #155.
+    /// The lines of a PDF split inside its words.
     fn split_page() -> crate::pages::PageText {
         let texts = [
             "I nvoice  n u mber  ABCD12 -0001",
@@ -287,7 +343,7 @@ mod tests {
         let split = document(conn, 1, "Rechnung 1", &[]);
         crate::documents::save_pages(conn, split, &[split_page()], "text").unwrap();
         let whole = document(conn, 2, "Rechnung 2", &["Rechnung Beispiel Verlag"]);
-        let found = documents(conn, "Subtotal", MOST).unwrap();
+        let found = documents(conn, "Subtotal", MAX_DOCUMENTS).unwrap();
         assert_eq!(
             found,
             [Hit {
@@ -297,7 +353,7 @@ mod tests {
             }],
             "found by the mended line, which it shows"
         );
-        let ids: Vec<i64> = documents(conn, "Verlag", MOST)
+        let ids: Vec<i64> = documents(conn, "Verlag", MAX_DOCUMENTS)
             .unwrap()
             .iter()
             .map(|hit| hit.document)
@@ -314,15 +370,17 @@ mod tests {
         assert_eq!(mended(split), 9);
         mend_lines(conn, whole).unwrap();
         assert_eq!(mended(whole), 0, "a text read whole writes no mended line");
-        // Read again, it writes its mended lines anew; deleted, it leaves none behind.
         crate::documents::save_pages(conn, split, &[split_page()], "text").unwrap();
         assert_eq!(mended(split), 9);
         crate::documents::delete_rows(conn, dir.path(), split).unwrap();
         assert_eq!(mended(split), 0);
-        assert!(documents(conn, "Subtotal", MOST).unwrap().is_empty());
+        assert!(
+            documents(conn, "Subtotal", MAX_DOCUMENTS)
+                .unwrap()
+                .is_empty()
+        );
     }
 
-    /// An archive whose lines were stored before migration 41 finds a split text after its next start.
     #[test]
     fn an_archive_of_before_is_mended_once_at_its_start() {
         let dir = tempfile::tempdir().unwrap();
@@ -341,14 +399,14 @@ mod tests {
                 .unwrap();
             }
             assert!(
-                documents(conn, "Subtotal", MOST).is_err(),
+                documents(conn, "Subtotal", MAX_DOCUMENTS).is_err(),
                 "no mended index before"
             );
         }
         let Opened::Ready(ready) = archive::open(&path, testing::t0()).unwrap() else {
             panic!("not ready")
         };
-        let found = documents(ready.connection(), "Subtotal", MOST).unwrap();
+        let found = documents(ready.connection(), "Subtotal", MAX_DOCUMENTS).unwrap();
         assert_eq!(
             found.iter().map(|hit| hit.document).collect::<Vec<_>>(),
             [1]

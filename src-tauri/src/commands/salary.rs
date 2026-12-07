@@ -68,7 +68,7 @@ fn amounts(
 fn month_row(month: &Month) -> Result<SalaryMonthRow, CommandError> {
     Ok(SalaryMonthRow {
         month: format!("{:04}-{:02}", month.year, month.month),
-        missing: month.missing(),
+        missing: month.is_missing(),
         payslips: month
             .payslips
             .iter()
@@ -104,13 +104,13 @@ pub fn period_row(
     conn: &rusqlite::Connection,
     period: crate::evaluations::Period,
 ) -> Result<Option<SalaryPeriodRow>, CommandError> {
-    let Some(salary::Span { months, totals }) =
+    let Some(salary::PeriodMonths { months, totals }) =
         salary::of_period(conn, period).map_err(|_| CommandError::internal())?
     else {
         return Ok(None);
     };
     Ok(Some(SalaryPeriodRow {
-        missing: u32::try_from(months.iter().filter(|month| month.missing()).count())
+        missing: u32::try_from(months.iter().filter(|month| month.is_missing()).count())
             .map_err(|_| CommandError::internal())?,
         months: months.iter().map(month_row).collect::<Result<_, _>>()?,
         totals: amounts(&totals)?,

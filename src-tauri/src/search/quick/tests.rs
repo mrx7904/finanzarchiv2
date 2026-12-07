@@ -103,7 +103,7 @@ fn every_party_and_booking_is_found_by_name_spelling_amount_and_umlauts() {
     assert_eq!(search(conn, "45,90 €").unwrap().bookings[0].id, oldest);
 
     let many = search(conn, "brötchen").unwrap();
-    assert_eq!(many.bookings.len(), PER_GROUP, "at most 20 per group");
+    assert_eq!(many.bookings.len(), MAX_PER_GROUP, "at most 20 per group");
     assert!(
         many.bookings[0]
             .detail

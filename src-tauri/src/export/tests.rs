@@ -14,7 +14,7 @@ fn ready(dir: &Path) -> archive::Archive {
     }
 }
 
-/// A filed invoice of an invented sender with its original stored under the archive folder.
+/// A filed invoice with its original stored under the archive folder.
 fn invoice(
     conn: &Connection,
     root: &Path,
@@ -202,7 +202,6 @@ fn a_tax_year_goes_out_as_a_table_with_the_sums_of_the_view_and_every_file() {
         .find(|line| line[0] == "Werbungskosten zusammen")
         .unwrap();
     assert_eq!(cents(&total[5]), view.werbungskosten);
-    // Umlauts, a separator and a quote in a name read back as they were.
     assert!(
         lines
             .iter()
@@ -221,7 +220,6 @@ fn a_tax_year_goes_out_as_a_table_with_the_sums_of_the_view_and_every_file() {
             .filter(|line| line.len() == 8)
             .any(|line| line[2] == "10.02.2026" && line[4] == "899,99" && line[5] == "539,99")
     );
-    // Every entry has its file, in a folder of its section.
     for line in lines
         .iter()
         .filter(|line| line.len() == 8 && line[0] != "Abschnitt")
@@ -230,7 +228,6 @@ fn a_tax_year_goes_out_as_a_table_with_the_sums_of_the_view_and_every_file() {
         assert!(line[7].starts_with(&line[0]));
     }
 
-    // A folder that is not empty is refused unless the owner agrees.
     assert!(matches!(
         tax_year(conn, &root, 2026, &target, false),
         Err(ExportError::NotEmpty)

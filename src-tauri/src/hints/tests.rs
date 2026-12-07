@@ -200,7 +200,6 @@ fn a_dismissed_hint_stays_away_until_its_numbers_change() {
     let hint = found(conn, today()).unwrap().remove(0);
     dismiss(conn, &hint.key, &hint.numbers, testing::t0()).unwrap();
     assert!(found(conn, today()).unwrap().is_empty());
-    // "Rückgängig" brings it back, and "Ausblenden" again hides it (#65).
     super::undismiss(conn, &hint.key).unwrap();
     assert_eq!(found(conn, today()).unwrap().len(), 1);
     dismiss(conn, &hint.key, &hint.numbers, testing::t0()).unwrap();
@@ -249,7 +248,7 @@ fn an_invoice_that_names_its_notice_period_is_no_cancellation() {
     let giro = account(conn);
     let phone = party(conn, "Beispiel Mobilfunk", Some("Internet und Telefon"));
     monthly(conn, giro, phone, 3, 11, -2_999);
-    // Every monthly invoice prints its notice period (#136).
+    // Every monthly invoice prints its notice period.
     for (number, line) in [
         (8_u8, "Kündigungsfrist: 1 Monat zum Monatsende"),
         (9, "Ihre Kündigung ist jederzeit möglich"),

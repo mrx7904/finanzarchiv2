@@ -4,7 +4,6 @@ use super::*;
 use crate::archive::{self, Opened};
 use crate::testing;
 
-/// A model that answers with the steps it was given, in turn, and keeps the prompts it saw.
 struct Scripted {
     steps: Mutex<Vec<String>>,
     prompts: Mutex<Vec<String>>,
@@ -52,7 +51,6 @@ fn today() -> Date {
     jiff::civil::date(2026, 11, 25)
 }
 
-/// An archive with a salary, a rent and a purchase, and its read-only connection.
 fn archive_with_bookings(dir: &std::path::Path) -> (archive::Archive, Connection) {
     let ready = ready(dir);
     let conn = ready.connection();
@@ -116,7 +114,6 @@ fn an_answer_copies_the_amounts_of_its_lookup_and_names_its_sources() {
     assert_eq!(answer.text, "Für die Gitarrensaiten gingen 49,95 € weg.");
     assert_eq!(answer.sources.len(), 1);
     assert!(matches!(answer.sources[0], Source::Booking(_)));
-    // The model saw the amount as code wrote it.
     assert!(model.prompts()[1].contains("-49,95 €"));
 }
 
@@ -364,7 +361,6 @@ fn every_amount_of_an_answer_has_its_lookup_and_no_mark_stands_for_a_source_not_
         1,
         "the booking of the strings proves its amount"
     );
-    // The lookup over bookings is kept as what was asked, for its "Aufstellung".
     assert_eq!(
         answer
             .asked
@@ -442,7 +438,7 @@ fn a_chat_is_found_by_its_words_pinned_renamed_and_held_to_a_year() {
 #[test]
 fn every_way_of_writing_an_amount_is_checked() {
     let amounts: BTreeSet<String> = ["1.234,56€".to_owned(), "1.200,00€".to_owned()].into();
-    // Each of these names an amount no lookup returned (#134).
+    // Each of these names an amount no lookup returned.
     for answer in [
         "Es waren rund 1.300 €.",
         "Es waren 1.234,57 EUR.",
@@ -452,7 +448,7 @@ fn every_way_of_writing_an_amount_is_checked() {
     ] {
         assert_eq!(unchecked(answer, &amounts).len(), 1, "{answer}");
     }
-    // These were returned, however they are written; a year or a count is no amount.
+    // A year or a count is no amount.
     for answer in [
         "Es waren 1.234,56 € in 2026.",
         "Es waren rund 1.200 €, in 3 Buchungen.",

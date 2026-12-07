@@ -131,7 +131,7 @@ pub fn search_documents(
     text: String,
 ) -> Result<Vec<SearchHit>, CommandError> {
     super::read(&reading, &archive, |conn| {
-        crate::search::documents(conn, &text, crate::search::MOST)
+        crate::search::documents(conn, &text, crate::search::MAX_DOCUMENTS)
             .map_err(|_| CommandError::internal())?
             .into_iter()
             .map(|hit| {
