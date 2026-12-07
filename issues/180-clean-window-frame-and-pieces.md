@@ -163,6 +163,8 @@ Over a threshold are 5 functions and no file, each listed above as kept: `stackC
 
 **`src/bindings.ts`** is unchanged.
 
+**The second reader** (one subagent on Opus 5.5 with a fresh context, the diff, the old files from git and requirement 4) compared every old function and component with its new place: the actions of the navigation and their places, the effects and their dependencies, the markup, keys and classes, the state that a view keeps, the stand-in of the core and its amounts, and the tests. It found one difference: the window asked the core for its status before it asked for the count of Prüfen, where before it asked the other way round. Nothing showed it, and it was settled before the check ran: the hooks of `App` stand in the old order again. Everything else it found the same.
+
 ### Decisions that stood in comments
 
 Searched as `knowledge/decision-clean-code.md` says ("A decision that lives only in a comment"): `owner`, `decided`, `chose`, `lesson of`, `rule \d`, a date and the number of an issue, every hit read and held against the decision `CLAUDE.md` routes its topic to. One stood in a comment alone and was moved before the comment went:

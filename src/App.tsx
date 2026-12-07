@@ -21,7 +21,6 @@ const Showcase = import.meta.env.DEV ? lazy(() => import("./showcase/Showcase").
 // (knowledge/decision-app-shell.md).
 export function App() {
   const hash = useHash();
-  const loaded = useLoadedStatus();
   // The dev server may name a place in its URL, for the check of the views.
   const [nav, dispatch] = useReducer(navigate, initialNav, (start) => (import.meta.env.DEV ? navFromUrl(start, window.location.search) : start));
   const [searching, setSearching] = useState(false);
@@ -32,6 +31,7 @@ export function App() {
   }, [nav.view]);
   const { rail, setRail, flipRail } = useRail();
   const { waiting, countWaiting } = useWaitingCount();
+  const loaded = useLoadedStatus();
   // `?drop` in the dev build shows the mark of a drag, for `npm run check:views`.
   const drop = useDrop(import.meta.env.DEV && new URLSearchParams(window.location.search).has("drop"));
   const back = useCallback(() => dispatch({ type: "back" }), []);
