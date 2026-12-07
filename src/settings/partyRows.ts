@@ -1,4 +1,4 @@
-// What the page "Partner" (#66) derives from the rows of the core, kept pure for its tests.
+// What the page "Partner" derives from the rows of the core.
 
 /** The parties whose name or a spelling holds every word of the search, folded like the core folds a spelling. */
 export function findParties<T extends { name: string; spellings: string[] }>(parties: T[], search: string): T[] {
@@ -19,7 +19,7 @@ function fold(text: string): string {
     .trim();
 }
 
-/** Who chose the category (FA-46): "von dir" or "vom Modell", nothing without one. */
+/** Who chose the category: "von dir" or "vom Modell", nothing without one. */
 export function categoryMark(by: string | null | undefined, category: number | null | undefined): string | null {
   if (category === null || category === undefined) return null;
   return by === "model" ? "vom Modell" : "von dir";

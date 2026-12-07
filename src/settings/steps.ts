@@ -1,12 +1,11 @@
-// Einstellungen in four steps (#165, knowledge/decision-views.md "Einstellungen in four steps (#164)"), pure and
-// tested in steps.test.ts: the pages and their groups, the measures of each step, the sections of a page, and the one
-// word of state a row carries. A larger step shows no more data. Since the owner looked at it on 2026-12-02 ("Bitte
-// die Einstellungen untereinander in der Mitte") every page is one column of its sections in the middle of the room.
+// Einstellungen in four steps (knowledge/decision-views.md "Einstellungen in four steps"): the pages and their groups,
+// the measures of each step, the sections of a page, and the one word of state a row carries. A larger step shows no
+// more data, and every page is one column of its sections in the middle of the room.
 import type { IconName, Step } from "../ui";
 
 export type SettingsPageId = "ordner" | "postfaecher" | "modell" | "namen" | "kategorien" | "partner" | "archiv" | "hintergrund" | "darstellung" | "ueber";
 
-/** The pages in the order of the list, with the words the owner may search them by (rule 22). */
+/** The pages in the order of the list, with the words the owner may search them by (rule 22 of knowledge/decision-views.md). */
 export const settingsPages: { id: SettingsPageId; label: string; icon: IconName; words: string }[] = [
   { id: "ordner", label: "Ordner", icon: "folder", words: "Ordner beobachten, Eingang, Downloads" },
   { id: "postfaecher", label: "Postfächer", icon: "mail", words: "Gmail, Mail, E-Mail, Postfach, App-Passwort" },
@@ -27,7 +26,7 @@ export const pageGroups: SettingsPageId[][] = [
   ["archiv", "hintergrund", "darstellung", "ueber"],
 ];
 
-/** The measures of one step in px, as the drafts `Einst13` to `Einst5K` give them. */
+/** The measures of one step in px. */
 export type Frame = {
   /** The list of pages: its width, the height of an entry, the gap between two groups and the size of an icon. */
   nav: number;
@@ -57,7 +56,7 @@ export function frameOf(step: Step): Frame {
   return FRAMES[step];
 }
 
-/** The sections of every page that is sections of rows, in the order of one column. */
+/** The sections of every page that is sections of rows, in the order of one column. The tests of the pages read it whole. */
 export const PAGE_SECTIONS = {
   ordner: ["ordner", "ausgelassen", "downloads"],
   postfaecher: ["postfaecher"],
@@ -90,7 +89,6 @@ const LISTS: Record<ListPage, Record<Step, ListFrame>> = {
     L: { list: 600, editor: 920, row: 60 },
     XL: { list: 560, editor: 860, row: 44 },
   },
-  // The spellings of the chosen partner stand under its editor at every step.
   partner: {
     S: { list: 360, editor: 640, row: 56 },
     M: { list: 520, editor: 800, row: 56 },

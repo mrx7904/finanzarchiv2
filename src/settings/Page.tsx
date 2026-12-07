@@ -1,29 +1,25 @@
-// The frame of one page of "Einstellungen" (#49, #114) and, since #165, the pieces of its plain look (the owner on
-// 2026-12-02, knowledge/decision-views.md "Einstellungen in four steps (#164)"): a page is sections, each a panel of
-// rows, a row a short name at the left and its control at the right. A state that is fine is a gray word, a problem is
-// the danger dot with one neutral line and its fix at the top of the page, a word that needs more stands behind an
-// "i". Every page is one column of its sections in the middle of the room (the owner on 2026-12-02: "Bitte die
-// Einstellungen untereinander in der Mitte"); the step gives the column its width (`steps.ts`) and adds no data.
-// The "i" with its tip and the line of a problem are drawn for this app after the drafts `Einst13` to `Einst5K`.
+// The frame of one page of "Einstellungen" and the pieces of its plain look (knowledge/decision-views.md
+// "Einstellungen in four steps"): a page is sections, each a panel of rows, a row a short name at the left and its
+// control at the right. A state that is fine is a gray word, a problem is the danger dot with one neutral line and its
+// fix at the top of the page, a word that needs more stands behind an "i". Every page is one column of its sections in
+// the middle of the room, and the step gives the column its width and adds no data.
 import { Fragment, type ReactNode } from "react";
 import { BarActions, Button, Consequences, Dialog, EmptyState, Failure, Icon, LoadingRows, useDelayed, useViewStep, cn, type IconName, type Step } from "../ui";
 import { frameOf, listFrame, sectionsOf, type ListPage as ListPageId, type RowState, type SectionOf, type SectionPage } from "./steps";
 
 type PageProps<P extends SectionPage> = {
   id: P;
-  /** The actions of the page, drawn into the top bar (rule 2). */
+  /** The actions of the page, drawn into the top bar (rule 2 of knowledge/decision-views.md). */
   actions?: ReactNode;
   /** The one line of a problem with its fix, above the sections. */
   problem?: ReactNode;
   /** The sections by their name. One that is missing leaves its place to the next. */
   sections: { [S in SectionOf<P>]?: ReactNode };
-  /** Dialogs of the page. */
   children?: ReactNode;
   /** The step, where the page does not stand in the frame of the window (a test). */
   step?: Step;
 };
 
-/** A page of sections: one column in the middle of the room, as wide as its step gives it. */
 export function Page<P extends SectionPage>({ id, actions, problem, sections, children, step: given }: PageProps<P>) {
   const measured = useViewStep();
   const step = given ?? measured;
@@ -47,17 +43,17 @@ export function Page<P extends SectionPage>({ id, actions, problem, sections, ch
 type ListPageProps = {
   id: ListPageId;
   actions?: ReactNode;
-  /** The list, a panel that reaches the lower edge. */
+  /** A panel that reaches the lower edge. */
   list: ReactNode;
-  /** The editor of the chosen entry. */
   editor: ReactNode;
   /** What stands under the editor, such as the spellings of a partner. */
   below?: ReactNode;
   children?: ReactNode;
+  /** The step, where the page does not stand in the frame of the window (a test). */
   step?: Step;
 };
 
-/** A list with the editor of the chosen entry beside it (Kategorien, Partner), both in the middle of the room. Each scrolls by itself. */
+/** A list with the editor of the chosen entry beside it (Kategorien, Partner), both in the middle of the room, each scrolling by itself. */
 export function ListPage({ id, actions, list, editor, below, children, step: given }: ListPageProps) {
   const measured = useViewStep();
   const step = given ?? measured;
@@ -82,7 +78,7 @@ export function ListPage({ id, actions, list, editor, below, children, step: giv
   );
 }
 
-/** The panel of a list: its head, then its rows, which scroll inside it while the panel reaches the lower edge. */
+/** Its rows scroll inside it while the panel reaches the lower edge. */
 export function ListPanel({ label, head, children }: { label: string; head?: ReactNode; children: ReactNode }) {
   return (
     <section aria-label={label} className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-panel bg-surface shadow-panel">
@@ -92,12 +88,11 @@ export function ListPanel({ label, head, children }: { label: string; head?: Rea
   );
 }
 
-/** A panel of a page: rows of what is set up, with a hairline between them. */
 export function Panel({ children, className }: { children: ReactNode; className?: string }) {
   return <div className={cn("flex min-w-0 flex-col rounded-panel bg-surface px-4 shadow-panel", className)}>{children}</div>;
 }
 
-/** A part of a page under its name, the name on the edge of the text in the panel, the actions of the part at its right. */
+/** The name stands on the edge of the text in the panel, the actions of the part at its right. */
 export function Section({ title, actions, children }: { title: string; actions?: ReactNode; children: ReactNode }) {
   return (
     <section aria-label={title} data-section className="flex min-w-0 flex-col gap-2">
@@ -113,13 +108,9 @@ export function Section({ title, actions, children }: { title: string; actions?:
 const rowHeight = (dense: boolean) => (dense ? "calc(var(--settings-row, 46px) - 10px)" : "var(--settings-row, 46px)");
 
 type RowProps = {
-  /** The short name of the setting. */
   name: ReactNode;
-  /** A small icon before the name, such as the folder of a watched folder. */
   icon?: IconName;
-  /** A quiet mark after the name, such as "Eingang". */
   tag?: string;
-  /** What a word alone does not say, behind an "i". */
   info?: string;
   /** A row of a long list of values, 10 px lower. */
   dense?: boolean;
@@ -155,7 +146,7 @@ export function Row({ name, icon, tag, info, dense = false, children }: RowProps
   );
 }
 
-/** A row of three texts on fixed edges, such as a key, what it does and where: the first 170 px wide, the last quiet. */
+/** Three texts on fixed edges, such as a key, what it does and where: the first 170 px wide, the last quiet. */
 export function KeyRow({ lead, text, note }: { lead: ReactNode; text: string; note: string }) {
   return (
     <div data-row className="flex min-w-0 items-center gap-4 border-b border-line py-1.5 last:border-b-0" style={{ minHeight: rowHeight(true) }}>
@@ -170,14 +161,13 @@ export function KeyRow({ lead, text, note }: { lead: ReactNode; text: string; no
   );
 }
 
-/** A quiet mark beside a name. */
 export function Tag({ children }: { children: ReactNode }) {
   return <span className="shrink-0 rounded-full px-2 text-small whitespace-nowrap text-fg-muted shadow-[inset_0_0_0_1px_var(--line-strong)]">{children}</span>;
 }
 
 /**
  * The "i" beside a name: what the word alone does not say, shown on hover and on keyboard focus. It stands only
- * where a word is not enough (rule 5), never as a sentence of help on the page.
+ * where a word is not enough (rule 5 of knowledge/decision-views.md), never as a sentence of help on the page.
  */
 export function Info({ text }: { text: string }) {
   return (
@@ -198,7 +188,7 @@ export function Info({ text }: { text: string }) {
   );
 }
 
-/** The state of a setting in its row: a gray word, and the danger dot before it where something is wrong. */
+/** A gray word, and the danger dot before it where something is wrong. */
 export function StateWord({ state }: { state: RowState }) {
   return (
     <span data-problem={state.problem ? "" : undefined} title={state.why} className="inline-flex min-w-0 shrink-0 items-center gap-1.5 text-small whitespace-nowrap text-fg-muted">
@@ -219,13 +209,12 @@ export function ProblemLine({ text, action }: { text: string; action?: ReactNode
   );
 }
 
-/** The place of a value while it loads: nothing for 200 ms, then a gray bar (rule 15). */
+/** The place of a value while it loads: nothing for 200 ms, then a gray bar (rule 15 of knowledge/decision-views.md). */
 export function Pending({ width = "w-28" }: { width?: string }) {
   const shown = useDelayed(true);
   return <span role="status" aria-label="Wird geladen" className={cn("block h-2.5 rounded-full", width, shown ? "bg-line" : "bg-transparent")} />;
 }
 
-/** A panel of gray rows while a list of a page loads. */
 export function LoadingPanel({ rows = 3 }: { rows?: number }) {
   return (
     <Panel className="px-2">
@@ -234,7 +223,7 @@ export function LoadingPanel({ rows = 3 }: { rows?: number }) {
   );
 }
 
-/** What could not be loaded, where it would stand, with the way to try again (rule 16). */
+/** What could not be loaded, where it would stand, with the way to try again (rule 16 of knowledge/decision-views.md). */
 export function LoadFailure({ text, onRetry }: { text: string; onRetry: () => void }) {
   return (
     <Panel>
@@ -248,7 +237,7 @@ export function LoadFailure({ text, onRetry }: { text: string; onRetry: () => vo
   );
 }
 
-/** A list of a page that has nothing yet: its icon, its title and the button that does the first step, no sentence (#164). */
+/** A list of a page that has nothing yet: its icon, its title and the button that does the first step, no sentence. */
 export function EmptyPanel({ icon, title, actions }: { icon: IconName; title: string; actions?: ReactNode }) {
   return (
     <Panel>

@@ -1,3 +1,6 @@
+// The page "Partner" of Einstellungen (knowledge/decision-parties.md): a list of every party, searched by name or
+// spelling, with the editor of the chosen one beside it. Every change goes to the core at once, and the evaluations
+// follow. The first partner is chosen from the start, so no panel stands empty beside the list.
 import { useCallback, useEffect, useState, type ReactNode } from "react";
 import { type CategoryRow, type PartyRow, type SpellingRow, commands } from "../bindings";
 import type { BookingJump } from "../navigation";
@@ -6,72 +9,29 @@ import { ListPage, ListPanel, Panel, Row, Section } from "./Page";
 import { categoryMark, findParties } from "./partyRows";
 import { chosenOf } from "./steps";
 
-// The page "Partner" of Einstellungen (#66, knowledge/decision-parties.md): every party, searched by name or spelling.
-// The chosen party shows its name with "Umbenennen …", its category with who chose it, "Zusammenführen", its bookings
-// and its spellings with "Abtrennen", and "Rückgängig" of the last join or parting. Every change goes to the core at
-// once, and the evaluations follow.
-// Since #165 it is a list with the editor of the chosen partner beside it, as the owner chose in #164: rows of a name
-// and its control, the spellings a column of their own from L on, and no count of bookings or documents anywhere.
-// The first partner is chosen from the start, so no panel stands empty beside the list.
-
 export function PartiesPage({ onBookings }: { onBookings?: (filter: BookingJump) => void }) {
-  const [parties, setParties] = useState<PartyRow[] | null>(null);
-  const [categories, setCategories] = useState<CategoryRow[]>([]);
+  const { parties, categories, unread, reload } = usePartyList();
   const [search, setSearch] = useState("");
   const [chosen, setChosen] = useState<number | null>(null);
-  /** The list could not be read: said in the list, with "Erneut versuchen". */
-  const [unread, setUnread] = useState<string | null>(null);
-  /** A change the core refused, above the editor where the owner acted. */
-  const [failure, setFailure] = useState<string | null>(null);
+  const { failure, act } = useAct(reload);
   /** The last join or parting, for "Rückgängig". */
   const [change, setChange] = useState<{ id: number; what: string } | null>(null);
-  const [spellings, setSpellings] = useState<{ party: number; rows: SpellingRow[] } | null>(null);
-  const [spellingsFailure, setSpellingsFailure] = useState<string | null>(null);
-  const [asked, setAsked] = useState(0);
   const [renaming, setRenaming] = useState(false);
   const [merging, setMerging] = useState(false);
-
-  const reload = useCallback(async () => {
-    const [listed, known] = await Promise.all([commands.listParties(), commands.listCategories()]);
-    if (listed.status === "ok") setParties(listed.data);
-    if (known.status === "ok") setCategories(known.data);
-    setUnread(listed.status === "error" ? listed.error.message : known.status === "error" ? known.error.message : null);
-  }, []);
-  useEffect(() => {
-    void reload();
-  }, [reload]);
-
-  /** Runs a change and reloads, or shows its failure where the owner acted. */
-  const act = async <T,>(call: Promise<{ status: "ok"; data: T } | { status: "error"; error: { message: string } }>): Promise<T | null> => {
-    const result = await call;
-    if (result.status === "error") {
-      setFailure(result.error.message);
-      return null;
-    }
-    setFailure(null);
-    await reload();
-    return result.data;
-  };
-
   const shown = parties ? findParties(parties, search) : [];
   const selected = chosenOf(shown, chosen);
-  const selectedId = selected?.id ?? null;
-  // Read again after every change of the parties, a join or a parting moves spellings.
-  useEffect(() => {
-    if (selectedId === null) return;
-    let current = true;
-    setSpellingsFailure(null);
-    void commands.partySpellings(selectedId).then((result) => {
-      if (!current) return;
-      if (result.status === "ok") setSpellings({ party: selectedId, rows: result.data });
-      setSpellingsFailure(result.status === "error" ? result.error.message : null);
+  const spellings = useSpellings(selected?.id ?? null, parties);
+  const others = (parties ?? []).filter((one) => one.id !== (selected?.id ?? null));
+  const undo = () => {
+    if (!change) return;
+    void act(commands.undoPartyChange(change.id)).then((done) => {
+      if (done !== null) setChange(null);
     });
-    return () => {
-      current = false;
-    };
-  }, [selectedId, asked, parties]);
-  const others = (parties ?? []).filter((one) => one.id !== selectedId);
-
+  };
+  const split = async (spelling: SpellingRow) => {
+    const id = await act(commands.splitSpelling(spelling.id));
+    if (id !== null) setChange({ id, what: `${spelling.spelling} abgetrennt` });
+  };
   return (
     <PartiesView
       parties={parties}
@@ -85,53 +45,116 @@ export function PartiesPage({ onBookings }: { onBookings?: (filter: BookingJump)
       onRetry={() => void reload()}
       failure={failure}
       change={change?.what ?? null}
-      onUndo={() => {
-        if (!change) return;
-        void act(commands.undoPartyChange(change.id)).then((done) => {
-          if (done !== null) setChange(null);
-        });
-      }}
-      spellings={spellings && spellings.party === selectedId ? spellings.rows : null}
-      spellingsFailure={spellingsFailure}
-      onSpellingsRetry={() => setAsked((times) => times + 1)}
+      onUndo={undo}
+      spellings={spellings.rows}
+      spellingsFailure={spellings.failure}
+      onSpellingsRetry={spellings.retry}
       onRename={() => setRenaming(true)}
       onCategory={(category) => {
         if (selected) void act(commands.setPartyCategory(selected.id, category));
       }}
       onMerge={others.length > 0 ? () => setMerging(true) : undefined}
-      onSplit={async (spelling) => {
-        const id = await act(commands.splitSpelling(spelling.id));
-        if (id !== null) setChange({ id, what: `${spelling.spelling} abgetrennt` });
-      }}
+      onSplit={split}
       onBookings={onBookings && selected ? () => onBookings({ party: selected.id, label: selected.name }) : undefined}
     >
-      {selected && (
-        <>
-          <RenameParty
-            key={`rename:${selected.id}:${selected.name}`}
-            party={selected}
-            open={renaming}
-            onClose={() => setRenaming(false)}
-            onRename={async (name) => {
-              await act(commands.renameParty(selected.id, name));
-              setRenaming(false);
-            }}
-          />
-          <MergeParty
-            key={`merge:${selected.id}`}
-            party={selected}
-            others={others}
-            open={merging}
-            onClose={() => setMerging(false)}
-            onMerge={async (other) => {
-              const id = await act(commands.mergeParties(other.id, selected.id));
-              if (id !== null) setChange({ id, what: `${other.name} in ${selected.name} zusammengeführt` });
-              setMerging(false);
-            }}
-          />
-        </>
-      )}
+      {selected && partyDialogs({ selected, others, renaming, merging, act, setRenaming, setMerging, setChange })}
     </PartiesView>
+  );
+}
+
+type Act = <T>(call: Promise<{ status: "ok"; data: T } | { status: "error"; error: { message: string } }>) => Promise<T | null>;
+
+/** `act` runs a change and reloads, or keeps its refusal in `failure`, shown above the editor where the owner acted. */
+function useAct(reload: () => Promise<void>): { failure: string | null; act: Act } {
+  const [failure, setFailure] = useState<string | null>(null);
+  const act: Act = async (call) => {
+    const result = await call;
+    if (result.status === "error") {
+      setFailure(result.error.message);
+      return null;
+    }
+    setFailure(null);
+    await reload();
+    return result.data;
+  };
+  return { failure, act };
+}
+
+/** Every party and the categories to choose from; `unread` says what could not be read, in the list. */
+function usePartyList() {
+  const [parties, setParties] = useState<PartyRow[] | null>(null);
+  const [categories, setCategories] = useState<CategoryRow[]>([]);
+  const [unread, setUnread] = useState<string | null>(null);
+  const reload = useCallback(async () => {
+    const [listed, known] = await Promise.all([commands.listParties(), commands.listCategories()]);
+    if (listed.status === "ok") setParties(listed.data);
+    if (known.status === "ok") setCategories(known.data);
+    setUnread(listed.status === "error" ? listed.error.message : known.status === "error" ? known.error.message : null);
+  }, []);
+  useEffect(() => {
+    void reload();
+  }, [reload]);
+  return { parties, categories, unread, reload };
+}
+
+/** The spellings of the chosen party, `null` while they load, read again after every change of the parties, since a join or a parting moves spellings. */
+function useSpellings(selectedId: number | null, parties: PartyRow[] | null) {
+  const [spellings, setSpellings] = useState<{ party: number; rows: SpellingRow[] } | null>(null);
+  const [failure, setFailure] = useState<string | null>(null);
+  const [asked, setAsked] = useState(0);
+  useEffect(() => {
+    if (selectedId === null) return;
+    let current = true;
+    setFailure(null);
+    void commands.partySpellings(selectedId).then((result) => {
+      if (!current) return;
+      if (result.status === "ok") setSpellings({ party: selectedId, rows: result.data });
+      setFailure(result.status === "error" ? result.error.message : null);
+    });
+    return () => {
+      current = false;
+    };
+  }, [selectedId, asked, parties]);
+  return { rows: spellings && spellings.party === selectedId ? spellings.rows : null, failure, retry: () => setAsked((times) => times + 1) };
+}
+
+type DialogsOf = {
+  selected: PartyRow;
+  others: PartyRow[];
+  renaming: boolean;
+  merging: boolean;
+  act: Act;
+  setRenaming: (open: boolean) => void;
+  setMerging: (open: boolean) => void;
+  setChange: (change: { id: number; what: string }) => void;
+};
+
+function partyDialogs({ selected, others, renaming, merging, act, setRenaming, setMerging, setChange }: DialogsOf) {
+  return (
+    <>
+      <RenameParty
+        key={`rename:${selected.id}:${selected.name}`}
+        party={selected}
+        open={renaming}
+        onClose={() => setRenaming(false)}
+        onRename={async (name) => {
+          await act(commands.renameParty(selected.id, name));
+          setRenaming(false);
+        }}
+      />
+      <MergeParty
+        key={`merge:${selected.id}`}
+        party={selected}
+        others={others}
+        open={merging}
+        onClose={() => setMerging(false)}
+        onMerge={async (other) => {
+          const id = await act(commands.mergeParties(other.id, selected.id));
+          if (id !== null) setChange({ id, what: `${other.name} in ${selected.name} zusammengeführt` });
+          setMerging(false);
+        }}
+      />
+    </>
   );
 }
 
@@ -162,12 +185,11 @@ type ViewProps = {
   onMerge?: (() => void) | undefined;
   onSplit: (spelling: SpellingRow) => void;
   onBookings?: (() => void) | undefined;
-  /** The dialogs of the page. */
   children?: ReactNode;
   step?: Step;
 };
 
-/** What the page shows for what it holds, without the core: the list, the editor of the chosen partner and its spellings. */
+/** What the page shows for what it holds, without the core: the seam of `pages.test.tsx`. */
 export function PartiesView(props: ViewProps) {
   const { parties, shown, selected, categories, search, onSearch, onChoose, unread, onRetry, children, step } = props;
   const categoryName = (party: PartyRow) => categories.find((one) => one.id === party.category)?.name ?? "Ohne Kategorie";
@@ -216,7 +238,7 @@ export function PartiesView(props: ViewProps) {
   );
 }
 
-/** The editor of one partner: rows of a name and its control, the answer of the last change above them (rule 19). */
+/** The editor of one partner: rows of a name and its control, the answer of the last change above them (rule 19 of knowledge/decision-views.md). */
 function PartyEditor({ party, categories, failure, change, onUndo, onRename, onCategory, onMerge, onBookings }: ViewProps & { party: PartyRow }) {
   const mark = categoryMark(party.categoryBy, party.category);
   return (

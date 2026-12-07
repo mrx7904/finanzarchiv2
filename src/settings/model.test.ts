@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { modelLabel, setupSteps } from "./model";
 
-describe("the page Modell (#67)", () => {
+describe("the page Modell", () => {
   it("leads through a missing Ollama in three steps and a missing model in one", () => {
     expect(setupSteps({ reached: false, installed: false, name: "beispiel:1b" })).toEqual([
       { text: "Ollama von ollama.com installieren" },

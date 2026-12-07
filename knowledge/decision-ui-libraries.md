@@ -84,7 +84,7 @@ Drawn for this app outside `src/ui/`: the rows to tick of "Von jemand anderem be
 
 The Beautiful UI files were read at `raw.githubusercontent.com/slev12397/beautiful-ui/main` on 2026-11-25. Its licence: MIT, Copyright (c) 2026 Shane Levine. Each adapted file names it in its header.
 
-The pieces and packages with their licences stand in the app under Einstellungen › Über (#49, `licences` in `src/settings/Settings.tsx`), taken from this table. A piece added here gets its line there in the same change.
+The pieces and packages with their licences stand in the app under Einstellungen › Über (#49, `licences` in `src/settings/AboutPage.tsx`), taken from this table. A piece added here gets its line there in the same change.
 
 ## RareUI is idea only
 

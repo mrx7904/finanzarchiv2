@@ -1,4 +1,4 @@
-// Light, dark or as the system (#49, "Darstellung"). It belongs to the computer, not to the archive, so it is kept in
+// Light, dark or as the system. It belongs to the computer, not to the archive, so it is kept in
 // the webview's storage and set on the root element before the first paint (main.tsx).
 export type Theme = "system" | "light" | "dark";
 

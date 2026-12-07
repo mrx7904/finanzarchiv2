@@ -1,13 +1,14 @@
-// The rules of the chat in four steps (#90), pure and tested in panes.test.ts: what stands open beside the talk, how the
-// chats are grouped by their last question, and after which sentence of an answer each mark of a source stands.
+// The rules of the chat in four steps: what stands open beside the talk, how the chats are grouped by their last
+// question, and after which sentence of an answer each mark of a source stands.
 import type { Step } from "../ui";
 import { localDay } from "../ui/day";
 
-/** What stands beside the talk at each step (the table of #90). */
-export type Panes = {
-  /** "card": the "Aufstellung" is a card in its answer, opened it takes the place of the talk. "tabs": a window with
-   *  "Übersicht" and "Buchungen" to switch. "both": a window with both at once. */
-  breakdown: "card" | "tabs" | "both";
+/** "card": the "Aufstellung" is a card in its answer, opened it takes the place of the talk. "tabs": a window with
+ *  "Übersicht" and "Buchungen" to switch. "both": a window with both at once. */
+export type BreakdownShape = "card" | "tabs" | "both";
+
+type Panes = {
+  breakdown: BreakdownShape;
   /** How many "Aufstellungen" stand side by side. */
   windows: number;
   /** "Quellen" as a window of its own. */
@@ -21,22 +22,18 @@ export function panesOf(step: Step): Panes {
   return { breakdown: "both", windows: 2, sources: true };
 }
 
-export type Group = "Angeheftet" | "Heute" | "Letzte 7 Tage" | "Früher";
+type Group = "Angeheftet" | "Heute" | "Letzte 7 Tage" | "Früher";
 const ORDER: Group[] = ["Angeheftet", "Heute", "Letzte 7 Tage", "Früher"];
+const WEEK_MS = 7 * 86_400_000;
 
 /** The chats under their groups, by the last question, the pinned ones first; a group without a chat is left out. */
 export function chatGroups<T extends { pinned: boolean; lastAsked: string }>(chats: T[], now: Date): { group: Group; chats: T[] }[] {
-  // By the owner's day (#140), not the one of UTC.
+  // By the owner's day, not the one of UTC.
   const today = localDay(now);
-  const week = localDay(new Date(now.getTime() - 7 * 86_400_000));
+  const week = localDay(new Date(now.getTime() - WEEK_MS));
   const asked = (chat: T) => localDay(new Date(chat.lastAsked));
-  const of = (chat: T): Group => (chat.pinned ? "Angeheftet" : asked(chat) >= today ? "Heute" : asked(chat) > week ? "Letzte 7 Tage" : "Früher");
-  return ORDER.map((group) => ({ group, chats: chats.filter((chat) => of(chat) === group) })).filter((entry) => entry.chats.length > 0);
-}
-
-/** An amount as the core compares it: without sign and spaces. */
-export function normal(amount: string): string {
-  return amount.replace(/^[-+−]/, "").replace(/[\s ]/g, "");
+  const groupOf = (chat: T): Group => (chat.pinned ? "Angeheftet" : asked(chat) >= today ? "Heute" : asked(chat) > week ? "Letzte 7 Tage" : "Früher");
+  return ORDER.map((group) => ({ group, chats: chats.filter((chat) => groupOf(chat) === group) })).filter((entry) => entry.chats.length > 0);
 }
 
 const AMOUNT = /\d{1,3}(?:\.\d{3})*,\d{2}\s?€/g;
@@ -52,7 +49,7 @@ export function sentencesWithMarks(text: string, proofs: { amount: string; sourc
   const out = parts.map((part) => {
     const marks: number[] = [];
     for (const amount of part.match(AMOUNT) ?? []) {
-      for (const source of proofs.find((proof) => proof.amount === normal(amount))?.sources ?? []) {
+      for (const source of proofs.find((proof) => proof.amount === comparable(amount))?.sources ?? []) {
         if (!marks.includes(source)) marks.push(source);
         used.add(source);
       }
@@ -65,14 +62,20 @@ export function sentencesWithMarks(text: string, proofs: { amount: string; sourc
   return out;
 }
 
-/** The marks of a sentence as the owner clicks them (#90): each document alone, the bookings of the sentence as one
- *  mark that opens exactly these bookings in "Umsätze", a single booking as itself. */
+/** A mark of a source, `at` its place among the answer's sources. */
 export type Mark = { kind: "document"; at: number } | { kind: "booking"; at: number } | { kind: "bookings"; ats: number[] };
 
+/** The marks of a sentence as the owner clicks them: each document alone, the bookings of the sentence as one mark that
+ *  opens exactly these bookings in "Umsätze", a single booking as itself. */
 export function groupMarks(marks: number[], sources: { document?: number | null; booking?: number | null }[]): Mark[] {
   const bookings = marks.filter((at) => typeof sources[at]?.booking === "number");
   const out: Mark[] = marks.filter((at) => typeof sources[at]?.document === "number").map((at) => ({ kind: "document", at }));
   if (bookings.length === 1) out.push({ kind: "booking", at: bookings[0] ?? 0 });
   if (bookings.length > 1) out.push({ kind: "bookings", ats: bookings });
   return out;
+}
+
+/** An amount as the core compares it: without sign and spaces. */
+function comparable(amount: string): string {
+  return amount.replace(/^[-+−]/, "").replace(/[\s ]/g, "");
 }

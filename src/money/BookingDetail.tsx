@@ -5,7 +5,7 @@ import { Together } from "../joined/Together";
 import { PageImage } from "../documents/PageImage";
 import { StatementTable } from "../documents/StatementTable";
 import { kindLabel } from "../documents/describe";
-import { AssignTax } from "../taxes/Taxes";
+import { AssignTax } from "../taxes/AssignTax";
 import { Button, Failure, SelectField } from "../ui";
 import { type HandBookingStart, HandBooking, MoveTo } from "./HandDialogs";
 import { cardLine, categoryOptions, formatIsoDay, partyYearLine, signedAmount } from "./describe";

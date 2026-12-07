@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { commands } from "../bindings";
-import { AssignTax } from "../taxes/Taxes";
+import { AssignTax } from "../taxes/AssignTax";
 import { Button, Consequences, Dialog, Failure, SelectField } from "../ui";
 import { KINDS, deleteConsequences, kindLabel } from "./describe";
 

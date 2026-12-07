@@ -3,8 +3,8 @@ import { aloneSentence, assignmentAmounts, commuteLine, homeofficeLine, monthsAx
 
 const amount = (cents: number) => ({ cents, text: `${Math.floor(cents / 100).toLocaleString("de-DE")},${String(cents % 100).padStart(2, "0")} €` });
 
-describe("Steuern in four steps (#92)", () => {
-  it("writes the reckoning of every kind in one line as the drafts do", () => {
+describe("Steuern in four steps", () => {
+  it("writes the reckoning of every kind in one line", () => {
     const parts = (kind: string, gross: number, share: number, refunded = 0, labour: number | null = null) => ({ kind, gross: amount(gross), refunded: amount(refunded), labour: labour === null ? null : amount(labour), sharePercent: share });
     expect(reckoningLine(parts("amount", 22000, 20), true)).toBe("220,00 € × 20 % beruflich");
     expect(reckoningLine(parts("amount", 28900, 100), true)).toBe("289,00 € × 100 %");
@@ -38,7 +38,7 @@ describe("Steuern in four steps (#92)", () => {
   });
 });
 
-describe("amounts typed in Steuern (#128)", () => {
+describe("amounts typed in Steuern", () => {
   const base = { commuteKm: 0, commuteDays: 0, ownCar: true, employerCommuteCents: 0, homeofficeDays: 0 };
   it("reads the profile once, with a German amount, and refuses what is no number", () => {
     expect(readProfile({ commuteKm: "18", commuteDays: "200", homeofficeDays: "20", employerCommuteCents: "12,50" }, base)).toEqual({
