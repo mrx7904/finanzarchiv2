@@ -3,7 +3,9 @@
 
 use rusqlite::Connection;
 
-use crate::checks::{AGREE, BALANCE, DUPLICATE, KIND, PLAUSIBLE, PRESENT, SOURCE, SUM, UNDONE};
+use crate::checks::{
+    AGREE, BALANCE, DUPLICATE, KIND, PLAUSIBLE, PRESENT, SOURCE, SUM, UNDONE, field_label,
+};
 
 mod answers;
 mod questions;
@@ -96,20 +98,6 @@ pub fn group_label(key: &str) -> String {
         DATE => "Datum fehlt".into(),
         PAID_BY => "Von jemand anderem bezahlt?".into(),
         _ => "Sonstiges".into(),
-    }
-}
-
-fn field_label(field: &str) -> &'static str {
-    match field {
-        "gross" => "Bruttobetrag",
-        "net" => "Nettobetrag",
-        "vat" => "Umsatzsteuer",
-        "brutto" => "Brutto",
-        "netto" => "Netto",
-        "auszahlung" => "Auszahlung",
-        "sender" => "Absender",
-        "employer" => "Arbeitgeber",
-        _ => "Wert",
     }
 }
 
