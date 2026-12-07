@@ -28,7 +28,7 @@ const internals = {
     if (command === "page_image") asked.push(`${String(args?.document)}:${String(args?.page)}:${String(args?.width)}`);
     if (mode === "nopage" && command === "page_image") throw { kind: "internal", message: "Die Seite ließ sich nicht darstellen." };
     if (LISTS.includes(command)) {
-      if (mode === "empty") return command === "list_bookings" ? { rows: [], total: 0, income: "0,00 €", spending: "0,00 €" } : command === "list_booking_months" ? { months: [], days: [], newer: null, older: null, total: 0, monthsWithHits: 0 } : [];
+      if (mode === "empty") return command === "review_groups" ? { groups: [], waiting: 0 } : command === "list_bookings" ? { rows: [], total: 0, income: "0,00 €", spending: "0,00 €" } : command === "list_booking_months" ? { months: [], days: [], newer: null, older: null, total: 0, monthsWithHits: 0 } : [];
       if (mode === "error") throw { kind: "internal", message: "Die Liste ließ sich nicht laden." };
       if (mode === "slow") await new Promise((resolve) => setTimeout(resolve, 1500));
     }

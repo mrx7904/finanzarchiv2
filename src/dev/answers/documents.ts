@@ -2,15 +2,21 @@ import { type Args, centsOf, bookings, csvAmount, csvLines, csvRows, documents, 
 
 export const documentsAnswers: Record<string, (args: Args) => unknown> = {
   app_status: () => ({ version: "0.0.0-dev", archive: { state: "ready" } }),
-  review_groups: () => [{ key: "check:agree", label: "Werte stimmen nicht überein", count: 1 }, { key: "check:kind", label: "Art unklar", count: 1 }, ...(paid.by[4] ? [] : [{ key: "link:paid-by", label: "Von jemand anderem bezahlt?", count: 1 }])],
-  review_questions: (args) =>
-    args?.key === "link:paid-by"
-      ? paid.by[4]
-        ? []
-        : [{ document: 4, key: "link:paid-by", name: "Rechnung Stadtwerke Musterstadt 2026-02", field: "transfer", text: "Hat Erika Beispiel diese Rechnung bezahlt?", page: 1, pages: 1, mail: false, readings: mockPayers[0]?.transfers.map((one) => ({ reader: "Erika Beispiel", printed: one.purpose, shown: `${one.day.split("-").reverse().join(".")} · ${one.amount} · ${one.purpose}`, page: null, mark: null })) ?? [] }]
-      : args?.key === "check:kind"
-      ? [{ document: 5, key: "check:kind", name: "Gehaltsabrechnung 2026-02", text: "Was ist das für ein Dokument?", page: 1, pages: 1, readings: [] }]
-      : [{ document: 2, key: "check:agree", name: "Quittung Beispiel Markt 2026-03-11", text: "Ist das Brutto 34,12 €?", page: 1, pages: 2, readings: [{ reader: "Code", printed: "34,12", shown: "34,12 €", page: 1, mark: [0.08, 0.46, 0.5, 0.03] }, { reader: "Modell", printed: "34,21", shown: "34,21 €", page: 2, mark: [0.08, 0.2, 0.5, 0.03] }] }],
+  review_groups: () => {
+    const groups = reviewGroups();
+    return { groups, waiting: groups.reduce((sum, group) => sum + group.count, 0) };
+  },
+  review_sequence: () => {
+    const asked = new Set<number>();
+    return reviewGroups()
+      .flatMap((group) => reviewQuestions(group.key))
+      .filter((question) => {
+        if (asked.has(question.document)) return false;
+        asked.add(question.document);
+        return true;
+      });
+  },
+  review_questions: (args) => reviewQuestions(args?.key),
   intake_overview: () => ({ paused: false, open: 2, running: [{ id: 9, name: "Rechnung_Nov.pdf", stage: "text", error: null }, { id: 10, name: "Scan_0032.pdf", stage: "queued", error: null }], failed: [], addedToday: 3, pdfMissing: null, waitingForModel: 0, reading: 2 }),
   list_documents: () => documents.map(withPayer),
   paid_by_offer: () => ({ gross: "1.200,00 €", persons: mockPayers, suggested: 21 }),
@@ -116,3 +122,22 @@ export const documentsAnswers: Record<string, (args: Args) => unknown> = {
   order_invoice_candidates: () => [{ document: 4, name: "Rechnung Stadtwerke Musterstadt 2026-02", gross: "85,00 €", day: "2026-02-18" }],
   export_documents: (args) => ({ status: "written", line: `Dokumente.csv mit ${(args?.documents as number[] | undefined)?.length ?? 0} Zeilen geschrieben` }),
 };
+
+function reviewGroups(): { key: string; label: string; count: number }[] {
+  return [{ key: "check:agree", label: "Werte stimmen nicht überein", count: 1 }, { key: "check:kind", label: "Art unklar", count: 1 }, ...(paid.by[4] ? [] : [{ key: "link:paid-by", label: "Von jemand anderem bezahlt?", count: 1 }])];
+}
+
+/** A question of the dev answers: its document, and the fields of `ReviewQuestion` as each answer has them. */
+type MockQuestion = { document: number } & Record<string, unknown>;
+
+function reviewQuestions(key: unknown): MockQuestion[] {
+  const asked: MockQuestion[] =
+    key === "link:paid-by"
+      ? paid.by[4]
+        ? []
+        : [{ document: 4, key: "link:paid-by", name: "Rechnung Stadtwerke Musterstadt 2026-02", field: "transfer", text: "Hat Erika Beispiel diese Rechnung bezahlt?", page: 1, pages: 1, mail: false, readings: mockPayers[0]?.transfers.map((one) => ({ reader: "Erika Beispiel", printed: one.purpose, shown: `${one.day.split("-").reverse().join(".")} · ${one.amount} · ${one.purpose}`, page: null, mark: null })) ?? [] }]
+      : key === "check:kind"
+      ? [{ document: 5, key: "check:kind", name: "Gehaltsabrechnung 2026-02", text: "Was ist das für ein Dokument?", page: 1, pages: 1, readings: [] }]
+      : [{ document: 2, key: "check:agree", name: "Quittung Beispiel Markt 2026-03-11", text: "Ist das Brutto 34,12 €?", page: 1, pages: 2, readings: [{ reader: "Code", printed: "34,12", shown: "34,12 €", page: 1, mark: [0.08, 0.46, 0.5, 0.03] }, { reader: "Modell", printed: "34,21", shown: "34,21 €", page: 2, mark: [0.08, 0.2, 0.5, 0.03] }] }];
+  return asked;
+}

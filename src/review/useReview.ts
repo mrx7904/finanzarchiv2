@@ -5,13 +5,15 @@ import { newest } from "../answers";
 import { type ReviewGroup, type ReviewQuestion, commands } from "../bindings";
 import { useIntakeChanged } from "../intake/useIntakeChanged";
 import { isKey } from "../keys";
-import { SEQUENCE, answerKind, inSequence, picksByNumber, reviewKey } from "./keys";
+import { SEQUENCE, answerKind, picksByNumber, reviewKey } from "./keys";
 import type { ReviewAt } from "./Review";
 
 type Answered = { status: "ok" } | { status: "error"; error: { message: string } };
 
 export function useReviewLists(at: ReviewAt) {
   const [groups, setGroups] = useState<ReviewGroup[]>([]);
+  /** The questions of all reasons together, as the core counts them. */
+  const [waiting, setWaiting] = useState(0);
   const [questions, setQuestions] = useState<ReviewQuestion[]>([]);
   const [index, setIndex] = useState(0);
   /** What failed to load, so a failed list never reads as "Nichts zu prüfen". */
@@ -19,18 +21,16 @@ export function useReviewLists(at: ReviewAt) {
   const requests = useRef(newest());
   const loadGroups = useCallback(async () => {
     const result = await commands.reviewGroups();
-    if (result.status === "ok") setGroups(result.data);
+    if (result.status === "ok") {
+      setGroups(result.data.groups);
+      setWaiting(result.data.waiting);
+    }
     setLoadFailure(result.status === "error" ? result.error.message : null);
   }, []);
   /** The questions of a reason; an answer for a reason left meanwhile is thrown away. */
   const loadQuestions = useCallback(async (key: string) => {
     const isNewest = requests.current.begin();
-    if (key === SEQUENCE) {
-      const all = await everyQuestion(setLoadFailure);
-      if (isNewest()) setQuestions(all);
-      return all;
-    }
-    const result = await commands.reviewQuestions(key);
+    const result = await (key === SEQUENCE ? commands.reviewSequence() : commands.reviewQuestions(key));
     // An answer a newer request overtook is thrown away, its failure too.
     if (!isNewest()) return result.status === "ok" ? result.data : [];
     if (result.status !== "ok") {
@@ -56,26 +56,10 @@ export function useReviewLists(at: ReviewAt) {
     void loadGroups();
     if (at.group && !at.question) void loadQuestions(at.group.key);
   });
-  return { groups, questions, index, setIndex, loadFailure, filed, loadGroups, loadQuestions };
+  return { groups, waiting, questions, index, setIndex, loadFailure, filed, loadGroups, loadQuestions };
 }
 
 export type Lists = ReturnType<typeof useReviewLists>;
-
-/** "Der Reihe nach prüfen": every question of every reason, each document once. */
-async function everyQuestion(setLoadFailure: (failure: string) => void): Promise<ReviewQuestion[]> {
-  const listed = await commands.reviewGroups();
-  if (listed.status !== "ok") {
-    setLoadFailure(listed.error.message);
-    return [];
-  }
-  const byKey: Record<string, ReviewQuestion[]> = {};
-  for (const group of listed.data) {
-    const result = await commands.reviewQuestions(group.key);
-    if (result.status === "ok") byKey[group.key] = result.data;
-    else setLoadFailure(result.error.message);
-  }
-  return inSequence(listed.data, byKey);
-}
 
 /** How many documents are filed, for the empty state, asked while no reason waits. */
 function useFiledCount(waitingGroups: number) {

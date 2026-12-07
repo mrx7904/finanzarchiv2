@@ -130,6 +130,28 @@ pub fn groups(conn: &Connection) -> rusqlite::Result<Vec<(String, u32)>> {
     Ok(counts)
 }
 
+/// How many questions wait in all the groups: a document asked for two reasons counts in each.
+pub fn questions_waiting(groups: &[(String, u32)]) -> u32 {
+    groups
+        .iter()
+        .fold(0, |sum, (_, count)| sum.saturating_add(*count))
+}
+
+/// The questions in the order "Der Reihe nach prüfen" goes: the groups in their order, inside a group its documents in
+/// theirs, each document once, where it is asked first.
+pub fn sequence(conn: &Connection) -> rusqlite::Result<Vec<Question>> {
+    let mut asked = std::collections::HashSet::new();
+    let mut order = Vec::new();
+    for (key, _) in groups(conn)? {
+        for question in questions(conn, &key)? {
+            if asked.insert(question.document) {
+                order.push(question);
+            }
+        }
+    }
+    Ok(order)
+}
+
 /// The documents that wait for the owner, those set aside excepted.
 fn waiting(conn: &Connection) -> rusqlite::Result<Vec<i64>> {
     conn.prepare(

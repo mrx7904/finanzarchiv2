@@ -211,7 +211,7 @@ async function toQuestion(document: number, setFailure: (failure: string | null)
     setFailure(groups.status === "error" ? groups.error.message : questions.status === "error" ? questions.error.message : null);
     return;
   }
-  const group = groups.data.find((one) => one.key === key.data);
+  const group = groups.data.groups.find((one) => one.key === key.data);
   const question = questions.data.find((one) => one.document === document);
   if (group && question) onQuestion({ group, question });
 }

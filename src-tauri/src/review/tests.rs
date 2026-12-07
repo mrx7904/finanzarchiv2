@@ -738,3 +738,56 @@ fn a_group_names_its_field_as_the_checks_name_it() {
         );
     }
 }
+
+fn link_question(conn: &Connection, document: i64) {
+    let account =
+        crate::statements::account_of(conn, "DE89370400440532013000", None, testing::t0()).unwrap();
+    let mut bookings = Vec::new();
+    for day in ["2026-03-03", "2026-03-20"] {
+        conn.execute(
+            "INSERT INTO bookings (account_id, position, day, amount_cents, kind, other_side, purpose) VALUES (?1, 0, ?2, -4200, 'Lastschrift', 'Testhaus Energie', '')",
+            params![account, day],
+        )
+        .unwrap();
+        bookings.push(conn.last_insert_rowid());
+    }
+    conn.execute(
+        "INSERT INTO link_questions (document_id, candidates, asked_at) VALUES (?1, ?2, 'x')",
+        params![document, serde_json::json!(bookings).to_string()],
+    )
+    .unwrap();
+}
+
+#[test]
+fn the_sequence_goes_through_the_groups_in_their_order_and_asks_each_document_once() {
+    let dir = tempfile::tempdir().unwrap();
+    let ready = ready(dir.path());
+    let conn = ready.connection();
+    let first = disputed(conn, 1, "R-1");
+    let second = disputed(conn, 2, "R-2");
+    let unclear = document(conn, 3, Kind::Other);
+    checks::decide(conn, unclear, testing::t0()).unwrap();
+    link_question(conn, first);
+    assert_eq!(questions(conn, LINK).unwrap()[0].document, first);
+
+    let order: Vec<i64> = sequence(conn)
+        .unwrap()
+        .iter()
+        .map(|question| question.document)
+        .collect();
+    assert_eq!(order, [unclear, first, second]);
+}
+
+#[test]
+fn the_questions_waiting_count_a_document_asked_for_two_reasons_in_each() {
+    let dir = tempfile::tempdir().unwrap();
+    let ready = ready(dir.path());
+    let conn = ready.connection();
+    let first = disputed(conn, 1, "R-1");
+    disputed(conn, 2, "R-2");
+    link_question(conn, first);
+
+    let groups = groups(conn).unwrap();
+    assert_eq!(questions_waiting(&groups), 3);
+    assert_eq!(questions_waiting(&[]), 0);
+}

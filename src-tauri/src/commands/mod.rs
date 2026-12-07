@@ -181,6 +181,7 @@ pub fn builder() -> tauri_specta::Builder<tauri::Wry> {
             documents::found::undo_filing,
             review::review_groups,
             review::review_questions,
+            review::review_sequence,
             review::answer_question,
             review::delete_duplicate,
             paid_by::paid_by_offer,

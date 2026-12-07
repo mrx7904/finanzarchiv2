@@ -20,6 +20,14 @@ pub struct ReviewGroup {
     pub count: u32,
 }
 
+#[derive(Debug, Clone, Serialize, Type, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct ReviewGroups {
+    pub groups: Vec<ReviewGroup>,
+    /// The questions of all groups together: a document asked for two reasons counts in each.
+    pub waiting: u32,
+}
+
 #[derive(Debug, Clone, Serialize, Type, PartialEq)]
 #[serde(rename_all = "camelCase")]
 pub struct ReviewReading {
@@ -64,18 +72,35 @@ pub enum ReviewAnswer {
 pub fn review_groups(
     archive: State<'_, Arc<Mutex<Opened>>>,
     reading: State<'_, super::Reading>,
-) -> Result<Vec<ReviewGroup>, CommandError> {
+) -> Result<ReviewGroups, CommandError> {
     super::read(&reading, &archive, |conn| {
-        review::groups(conn)
-            .map_err(|_| CommandError::internal())?
-            .into_iter()
-            .map(|(key, count)| {
-                Ok(ReviewGroup {
+        let groups = review::groups(conn).map_err(|_| CommandError::internal())?;
+        Ok(ReviewGroups {
+            waiting: review::questions_waiting(&groups),
+            groups: groups
+                .into_iter()
+                .map(|(key, count)| ReviewGroup {
                     label: review::group_label(&key),
                     key,
                     count,
                 })
-            })
+                .collect(),
+        })
+    })
+}
+
+/// "Der Reihe nach prüfen": the questions of every group, each document once.
+#[tauri::command(async)]
+#[specta::specta]
+pub fn review_sequence(
+    archive: State<'_, Arc<Mutex<Opened>>>,
+    reading: State<'_, super::Reading>,
+) -> Result<Vec<ReviewQuestion>, CommandError> {
+    super::read(&reading, &archive, |conn| {
+        review::sequence(conn)
+            .map_err(|_| CommandError::internal())?
+            .into_iter()
+            .map(question_row)
             .collect()
     })
 }

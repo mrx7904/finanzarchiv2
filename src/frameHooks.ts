@@ -57,7 +57,7 @@ export function useWaitingCount() {
   const countWaiting = () =>
     // failure: the count keeps its value, Prüfen shows its own failure.
     void commands.reviewGroups().then((result) => {
-      if (result.status === "ok") setWaiting(result.data.reduce((sum, group) => sum + group.count, 0));
+      if (result.status === "ok") setWaiting(result.data.waiting);
     });
   useEffect(countWaiting, []);
   useIntakeChanged(countWaiting);

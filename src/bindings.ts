@@ -37,8 +37,10 @@ export const commands = {
 	documentChecks: (document: number, options?: InvokeOptions) => typedError<DocumentChecks_Serialize, CommandError>(__TAURI_INVOKE("document_checks", { document }, options)),
 	/**  "Rückgängig": the document that was filed by itself waits for the owner again. */
 	undoFiling: (document: number, options?: InvokeOptions) => typedError<DocumentChecks_Serialize, CommandError>(__TAURI_INVOKE("undo_filing", { document }, options)),
-	reviewGroups: (options?: InvokeOptions) => typedError<ReviewGroup[], CommandError>(__TAURI_INVOKE("review_groups", undefined, options)),
+	reviewGroups: (options?: InvokeOptions) => typedError<ReviewGroups, CommandError>(__TAURI_INVOKE("review_groups", undefined, options)),
 	reviewQuestions: (key: string, options?: InvokeOptions) => typedError<ReviewQuestion_Serialize[], CommandError>(__TAURI_INVOKE("review_questions", { key }, options)),
+	/**  "Der Reihe nach prüfen": the questions of every group, each document once. */
+	reviewSequence: (options?: InvokeOptions) => typedError<ReviewQuestion_Serialize[], CommandError>(__TAURI_INVOKE("review_sequence", undefined, options)),
 	/**  Takes the owner's answer and returns the document's new state, `filed` or `waiting`. */
 	answerQuestion: (document: number, key: string, answer: ReviewAnswer, options?: InvokeOptions) => typedError<string, CommandError>(__TAURI_INVOKE("answer_question", { document, key, answer }, options)),
 	/**
@@ -2200,6 +2202,12 @@ export type ReviewGroup = {
 	key: string,
 	label: string,
 	count: number,
+};
+
+export type ReviewGroups = {
+	groups: ReviewGroup[],
+	/**  The questions of all groups together: a document asked for two reasons counts in each. */
+	waiting: number,
 };
 
 export type ReviewQuestion = ReviewQuestion_Serialize | ReviewQuestion_Deserialize;
