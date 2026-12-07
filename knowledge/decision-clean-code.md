@@ -263,6 +263,33 @@ Counted on 2026-12-05 with `node scripts/count-code.mjs --sections`, before any 
 
 A section is done when each of its four "over" numbers is 0 or every function and file behind it stands in its issue with its reason, and when its comment lines are only of the kinds that stay. The number of comment lines has no target: it falls by what goes.
 
+### Before and after the eleven sections
+
+Counted on 2026-12-07 by #185 with the count command as it stands, `SECTIONS` and `CODE_PATHS` of `scripts/count-code.mjs`: before at the commit `9733549`, the merge of #173, after at the end of #185. Before gives the baseline above to the number. "The whole code" is every file the rules hold for (`node scripts/count-code.mjs --sections`, its last row). `src-tauri/src/fixed.rs` and `src-tauri/src/catch_up.rs`, new since, count with #174 and #175, and the row of #184 holds the step of #185 with its test.
+
+| Section | Files | Lines | In tests | Comment lines | Doc comments | Functions | Over: lines | Over: arguments | Over: depth | Files over |
+|---|---|---|---|---|---|---|---|---|---|---|
+| #174 | 22 → 39 | 11 333 → 11 851 | 4 593 → 4 546 | 753 → 790 | 579 → 676 | 421 → 488 | 9 → 0 | 5 → 1 | 1 → 0 | 5 → 0 |
+| #175 | 29 → 41 | 12 041 → 12 696 | 4 886 → 4 847 | 728 → 787 | 557 → 670 | 469 → 575 | 14 → 5 | 12 → 7 | 8 → 1 | 6 → 1 |
+| #176 | 18 → 38 | 12 201 → 12 951 | 5 797 → 5 649 | 841 → 699 | 495 → 609 | 316 → 443 | 23 → 7 | 14 → 10 | 4 → 0 | 6 → 1 |
+| #177 | 28 → 43 | 14 516 → 15 423 | 6 814 → 6 751 | 909 → 947 | 659 → 792 | 428 → 512 | 18 → 7 | 15 → 11 | 2 → 0 | 7 → 2 |
+| #178 | 21 → 29 | 8 451 → 9 117 | 3 517 → 3 481 | 505 → 525 | 388 → 424 | 286 → 376 | 13 → 2 | 13 → 10 | 4 → 0 | 2 → 0 |
+| #179 | 32 → 46 | 10 681 → 11 321 | 2 061 → 2 039 | 655 → 605 | 595 → 538 | 335 → 422 | 15 → 5 | 6 → 5 | 1 → 1 | 4 → 0 |
+| #180 | 77 → 91 | 7 902 → 8 199 | 1 334 → 1 317 | 681 → 575 | 306 → 289 | 658 → 706 | 10 → 0 | 11 → 5 | 0 → 0 | 1 → 0 |
+| #181 | 35 → 45 | 4 995 → 5 446 | 636 → 630 | 347 → 373 | 182 → 263 | 401 → 498 | 18 → 0 | 1 → 1 | 0 → 0 | 1 → 0 |
+| #182 | 31 → 38 | 4 948 → 5 397 | 396 → 396 | 347 → 364 | 178 → 254 | 406 → 502 | 14 → 0 | 1 → 1 | 0 → 0 | 1 → 0 |
+| #183 | 20 → 35 | 4 107 → 4 602 | 668 → 667 | 235 → 236 | 134 → 168 | 325 → 397 | 11 → 0 | 1 → 1 | 0 → 0 | 1 → 0 |
+| #184 | 17 → 39 | 6 167 → 6 751 | 217 → 271 | 383 → 500 | 272 → 404 | 204 → 310 | 15 → 0 | 6 → 0 | 3 → 0 | 3 → 0 |
+| the whole code | 330 → 484 | 97 342 → 103 754 | 30 919 → 30 594 | 6 384 → 6 401 | 4 345 → 5 087 | 4 249 → 5 229 | 160 → 26 | 85 → 52 | 23 → 2 | 37 → 4 |
+
+What the table shows:
+
+- **Over a threshold**: 242 functions before, 79 after (160 → 26 by lines, 85 → 52 by arguments, 23 → 2 by depth), and 37 files → 4. Every one of the 79 and the 4 stands in "What stays over a threshold" below. Of the code outside tests only `builder` of `commands/mod.rs` stays over 60 lines, nothing deeper than 3 and no file over 600 lines; the rest are argument lists and tests.
+- **Functions** 4 249 → 5 229 and **files** 330 → 484: the long functions and files were cut into named pieces.
+- **Comment lines** 6 384 → 6 401, about the same in number but not in kind: the doc comments rose 4 345 → 5 087 and the other lines fell 2 039 → 1 314. What went is history, the numbers of issues, markers of steps and whats inside functions and tests; what came is the contract of a new piece and the head of a new file, as each section says under "Counted after".
+- **Lines in tests** 30 919 → 30 594, with no test removed: the tests lost their comments of the kinds that go, and #185 added the 54 lines of its own test.
+
+
 ## What stays over a threshold
 
 Every function and file of the code that stays over a threshold, each with its reason, taken from "Found" and "Counted after" of the issue of its section (#174 to #184) and gathered by #185 on 2026-12-07. The reasons are named there in full: **K-test** a test, a helper of the tests or an argument list the tests hand by place, which a section that changes no test does not cut; **K-reach** an argument list the commands or another section call, which a section reaches into only for a rename; **K-shape** what the window calls, whose shape `src/bindings.ts` keeps.
