@@ -93,6 +93,34 @@ mod tests {
     }
 
     #[test]
+    fn keeping_on_that_cannot_be_read_is_an_error_and_not_off() {
+        let dir = tempfile::tempdir().unwrap();
+        let Opened::Ready(ready) =
+            archive::open(&dir.path().join(archive::FILE_NAME), crate::testing::t0()).unwrap()
+        else {
+            panic!("not ready")
+        };
+        let conn = ready.connection();
+        conn.execute_batch("DROP TABLE settings").unwrap();
+        assert!(keep_running(conn).is_err());
+    }
+
+    #[test]
+    fn a_count_of_pruefen_that_cannot_be_read_is_no_count_and_not_nothing_waiting() {
+        let dir = tempfile::tempdir().unwrap();
+        let Opened::Ready(ready) =
+            archive::open(&dir.path().join(archive::FILE_NAME), crate::testing::t0()).unwrap()
+        else {
+            panic!("not ready")
+        };
+        let conn = ready.connection();
+        assert_eq!(waiting_now(conn), Some(0));
+        conn.execute_batch("ALTER TABLE documents RENAME TO documents_away")
+            .unwrap();
+        assert_eq!(waiting_now(conn), None);
+    }
+
+    #[test]
     fn the_tray_says_what_waits_and_the_start_with_the_computer_is_told_by_its_argument() {
         assert_eq!(tray_words(0, false), "Finanzarchiv");
         assert_eq!(

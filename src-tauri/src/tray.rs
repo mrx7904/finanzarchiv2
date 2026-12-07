@@ -109,3 +109,16 @@ fn pause_words(paused: bool) -> &'static str {
         "Eingang pausieren"
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_pause_item_kept_is_the_one_of_the_icon_built_last() {
+        let kept = PauseItem::default();
+        kept.hold("des ersten Symbols");
+        kept.hold("des Symbols, das wieder angelegt wurde");
+        assert_eq!(kept.item(), Some("des Symbols, das wieder angelegt wurde"));
+    }
+}

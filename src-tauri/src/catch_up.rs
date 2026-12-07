@@ -119,3 +119,21 @@ fn catch_up_payments(conn: &Connection, root: &Path) {
         log::problem("Dokumente ließen sich nicht ihren Buchungen zuordnen");
     }
 }
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn every_step_of_the_catch_up_logs_a_text_of_its_own() {
+        let code = include_str!("catch_up.rs");
+        let code = &code[..code.find("#[cfg(test)]").unwrap()];
+        let texts: Vec<&str> = code
+            .split("log::problem(\"")
+            .skip(1)
+            .map(|rest| &rest[..rest.find('"').unwrap()])
+            .collect();
+        let mut once = texts.clone();
+        once.sort_unstable();
+        once.dedup();
+        assert_eq!(once.len(), texts.len(), "{texts:?}");
+    }
+}
