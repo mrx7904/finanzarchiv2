@@ -2688,9 +2688,10 @@ export type TaxBesideLineRow = TaxBesideLineRow_Serialize | TaxBesideLineRow_Des
 export type TaxBesideLineRow_Deserialize = {
 	kind: string,
 	label: string,
-	earlier: TaxAmount,
-	later: TaxAmount,
-	/**  The later less the earlier; `None` where both are equal. */
+	/**  `None` for a lump sum of a year the app has no values for, and the sum of its group. */
+	earlier?: TaxAmount | null,
+	later?: TaxAmount | null,
+	/**  The later less the earlier; `None` where both are equal or one is not known. */
 	difference?: TaxAmount | null,
 };
 
@@ -2698,9 +2699,10 @@ export type TaxBesideLineRow_Deserialize = {
 export type TaxBesideLineRow_Serialize = {
 	kind: string,
 	label: string,
-	earlier: TaxAmount,
-	later: TaxAmount,
-	/**  The later less the earlier; `None` where both are equal. */
+	/**  `None` for a lump sum of a year the app has no values for, and the sum of its group. */
+	earlier: TaxAmount | null,
+	later: TaxAmount | null,
+	/**  The later less the earlier; `None` where both are equal or one is not known. */
 	difference: TaxAmount | null,
 };
 

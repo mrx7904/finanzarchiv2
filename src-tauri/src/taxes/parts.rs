@@ -175,11 +175,13 @@ pub enum Line {
     Homeoffice,
 }
 
+/// None for a year the app has no values for, whose lump sums are not known: a lump sum of that year, and the sum
+/// of a group that holds one.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct BesideLine {
     pub line: Line,
-    pub earlier: i64,
-    pub later: i64,
+    pub earlier: Option<i64>,
+    pub later: Option<i64>,
 }
 
 /// A section with a document in one of the two years and none in the other.
@@ -257,10 +259,11 @@ impl Pair {
             if earlier.is_none() && later.is_none() {
                 continue;
             }
+            // A year without an entry of the section counts nothing in it.
             lines.push(BesideLine {
                 line: Line::Category(category),
-                earlier: earlier.unwrap_or(0),
-                later: later.unwrap_or(0),
+                earlier: Some(earlier.unwrap_or(0)),
+                later: Some(later.unwrap_or(0)),
             });
         }
         lines
@@ -282,10 +285,14 @@ impl Pair {
         .into_iter()
         .map(|(line, earlier, later)| BesideLine {
             line,
-            earlier: earlier.unwrap_or(0),
-            later: later.unwrap_or(0),
+            earlier,
+            later,
         })
-        .filter(|line| line.earlier != 0 || line.later != 0)
+        .filter(|line| {
+            [line.earlier, line.later]
+                .iter()
+                .any(|sum| sum.is_some_and(|sum| sum != 0))
+        })
         .collect()
     }
 

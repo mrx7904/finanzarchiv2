@@ -154,9 +154,10 @@ pub struct TaxMonthRow {
 pub struct TaxBesideLineRow {
     pub kind: String,
     pub label: String,
-    pub earlier: TaxAmount,
-    pub later: TaxAmount,
-    /// The later less the earlier; `None` where both are equal.
+    /// `None` for a lump sum of a year the app has no values for, and the sum of its group.
+    pub earlier: Option<TaxAmount>,
+    pub later: Option<TaxAmount>,
+    /// The later less the earlier; `None` where both are equal or one is not known.
     pub difference: Option<TaxAmount>,
 }
 
@@ -272,15 +273,17 @@ pub fn beside_row(
                 parts::Line::Entfernungspauschale => ("section", "Entfernungspauschale"),
                 parts::Line::Homeoffice => ("section", "Homeoffice-Pauschale"),
             };
-            let difference = line.later - line.earlier;
+            let difference = line
+                .later
+                .zip(line.earlier)
+                .map(|(later, earlier)| later - earlier)
+                .filter(|difference| *difference != 0);
             Ok(TaxBesideLineRow {
                 kind: kind.to_owned(),
                 label: label.to_owned(),
-                earlier: amount(line.earlier)?,
-                later: amount(line.later)?,
-                difference: (difference != 0)
-                    .then(|| signed_amount(difference))
-                    .transpose()?,
+                earlier: line.earlier.map(amount).transpose()?,
+                later: line.later.map(amount).transpose()?,
+                difference: difference.map(signed_amount).transpose()?,
             })
         })
         .collect::<Result<_, CommandError>>()?;

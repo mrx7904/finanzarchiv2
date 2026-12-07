@@ -16,6 +16,8 @@ export function monthsBlock(view: TaxView, row: TaxYearRow) {
 }
 
 const AXIS_TICKS = 3;
+/** A lump sum of a year the app has no values for, and the sum of its group. */
+const NO_VALUES = "keine Werte";
 /** The length of "dd.mm." */
 const DAY_AND_MONTH = 6;
 
@@ -130,13 +132,13 @@ export function Beside({ beside }: { beside: TaxBesideRow | null }) {
                 {line.label}
               </span>
               <span role="cell" className="text-right">
-                {line.earlier.text}
+                {line.earlier?.text ?? NO_VALUES}
               </span>
               <span role="cell" className="text-right">
-                {line.later.text}
+                {line.later?.text ?? NO_VALUES}
               </span>
               <span role="cell" className="text-right text-fg-muted">
-                {line.difference?.text ?? "gleich"}
+                {line.difference?.text ?? (line.earlier && line.later ? "gleich" : "")}
               </span>
             </div>
           ))}

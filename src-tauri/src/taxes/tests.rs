@@ -583,12 +583,12 @@ fn the_year_beside_the_next_names_each_section_with_both_sums_and_forecasts_noth
             .unwrap()
     };
     let tools = line(parts::Line::Category(category_of("arbeitsmittel").unwrap()));
-    assert_eq!((tools.earlier, tools.later), (28_900, 12_900));
+    assert_eq!((tools.earlier, tools.later), (Some(28_900), Some(12_900)));
     let home = line(parts::Line::Homeoffice);
-    assert_eq!((home.earlier, home.later), (0, 30_000));
+    assert_eq!((home.earlier, home.later), (Some(0), Some(30_000)));
     let group = line(parts::Line::Group(Group::Werbungskosten));
-    assert_eq!((group.earlier, group.later), (28_900, 42_900));
-    assert_eq!(group.later, year(conn, 2026).unwrap().werbungskosten);
+    assert_eq!((group.earlier, group.later), (Some(28_900), Some(42_900)));
+    assert_eq!(group.later, Some(year(conn, 2026).unwrap().werbungskosten));
     assert_eq!(shown.alone.len(), 1);
     assert_eq!(
         (
