@@ -147,9 +147,13 @@ pub fn undo_party_change(
 }
 
 fn undo_change(conn: &rusqlite::Connection, change: i64) -> Result<(), CommandError> {
-    parties::undo(conn, change, jiff::Timestamp::now())
-        .map_err(undo_refused)
-        .map(|_| ())
+    if parties::undo(conn, change, jiff::Timestamp::now()).map_err(undo_refused)? {
+        Ok(())
+    } else {
+        Err(CommandError::refused(
+            "Diese Korrektur ist schon zurückgenommen.".into(),
+        ))
+    }
 }
 
 pub fn rows(conn: &rusqlite::Connection) -> Result<Vec<PartyRow>, CommandError> {

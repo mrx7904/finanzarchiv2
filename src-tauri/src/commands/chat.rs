@@ -302,8 +302,22 @@ fn answer_of(
     })
 }
 
-/// Keeps the question and its answer, in a new chat where `chat` is none.
+/// Keeps the question and its answer together, in a new chat where `chat` is none.
 fn keep(
+    conn: &rusqlite::Connection,
+    chat: Option<i64>,
+    asked: &Asking,
+    answer: Answer,
+) -> Result<ChatAnswer, CommandError> {
+    let tx = conn
+        .unchecked_transaction()
+        .map_err(|_| CommandError::internal())?;
+    let kept = keep_in(&tx, chat, asked, answer)?;
+    tx.commit().map_err(|_| CommandError::internal())?;
+    Ok(kept)
+}
+
+fn keep_in(
     conn: &rusqlite::Connection,
     chat: Option<i64>,
     asked: &Asking,
