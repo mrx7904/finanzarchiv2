@@ -1,4 +1,4 @@
-import type { TaxAmount, TaxYearRow_Serialize as TaxYearRow } from "../bindings";
+import type { TaxYearRow_Serialize as TaxYearRow } from "../bindings";
 import { MONTH_NAMES, formatIsoDay } from "../money/describe";
 import { Button, cn, rampColor } from "../ui";
 import { commuteLine, homeofficeLine, reckoningLine, monthOf } from "./steuern";
@@ -38,8 +38,11 @@ function groupOfYear(view: TaxView, row: TaxYearRow, group: Group) {
         <span>{group.heading}</span>
         <span className="tabular-nums">{group.counted.text}</span>
       </div>
-      {group.group === "Werbungskosten" && row.commute && row.commute.result.cents > 0 && <LumpLine title="Entfernungspauschale" heading="Anlage N · Werbungskosten · Entfernungspauschale" amount={row.commute.result.text} line={commuteLine(row.commute)} onOpen={view.openProfile} />}
-      {group.group === "Werbungskosten" && row.homeofficeParts && row.homeofficeParts.result.cents > 0 && <LumpLine title="Homeoffice-Pauschale" heading="Anlage N · Werbungskosten · Homeoffice-Pauschale" amount={row.homeofficeParts.result.text} line={homeofficeLine(row.homeofficeParts)} onOpen={view.openProfile} />}
+      {group.lumpSums.map((lump) =>
+        lump.kind === "commute"
+          ? row.commute && <LumpLine key={lump.kind} title="Entfernungspauschale" heading="Anlage N · Werbungskosten · Entfernungspauschale" amount={row.commute.result.text} line={commuteLine(row.commute)} onOpen={view.openProfile} />
+          : row.homeofficeParts && <LumpLine key={lump.kind} title="Homeoffice-Pauschale" heading="Anlage N · Werbungskosten · Homeoffice-Pauschale" amount={row.homeofficeParts.result.text} line={homeofficeLine(row.homeofficeParts)} onOpen={view.openProfile} />,
+      )}
       {sectionsOfGroup(view.sections, group).map((one) => (
         <div key={one.category.key} role="group" aria-label={sectionLabel(one)} className="flex flex-col border-b border-line py-1">
           <div className="flex items-baseline justify-between gap-3 px-2">
@@ -52,25 +55,16 @@ function groupOfYear(view: TaxView, row: TaxYearRow, group: Group) {
           {one.entries.map((other) => entryLine(view, other, one))}
         </div>
       ))}
-      {group.group.startsWith("Haushaltsnahe") && reductionLine(row.haushaltReduction)}
-      {group.group.startsWith("Handwerker") && reductionLine(row.handwerkerReduction)}
+      {group.reduction && <p className="px-2 pt-1 text-small text-fg-muted">Ermäßigung nach § 35a: {group.reduction.text}</p>}
     </div>
   );
 }
 
-function reductionLine(reduction: TaxAmount | null) {
-  return reduction && reduction.cents > 0 && <p className="px-2 pt-1 text-small text-fg-muted">Ermäßigung nach § 35a: {reduction.text}</p>;
-}
-
 /** "Werbungskosten" against the "Arbeitnehmer-Pauschbetrag": one bar of its parts in the ramp, the lump sum a line. */
 export function PauschBar({ row, year }: { row: TaxYearRow; year: number }) {
-  const parts = [
-    ...(row.entfernungspauschale && row.entfernungspauschale.cents > 0 ? [{ name: "Entfernung", cents: row.entfernungspauschale.cents }] : []),
-    ...(row.homeoffice && row.homeoffice.cents > 0 ? [{ name: "Homeoffice", cents: row.homeoffice.cents }] : []),
-    ...row.sections.filter((one) => one.category.group === "Werbungskosten" && one.counted.cents > 0).map((one) => ({ name: one.category.label, cents: one.counted.cents })),
-  ];
+  const parts = row.barParts;
   const most = Math.max(row.werbungskosten.cents, row.pauschbetrag?.cents ?? 0, 1);
-  const words = pauschWords(row, year);
+  const words = row.pausch.words;
   const sentence = `Werbungskosten ${year}: ${row.werbungskosten.text}${row.pauschbetrag ? `, Arbeitnehmer-Pauschbetrag ${row.pauschbetrag.text}, ${words}` : `, ${words}`}.`;
   return (
     <figure data-chart="pausch" aria-label={sentence} className="m-0 flex flex-col gap-1.5">
@@ -78,7 +72,7 @@ export function PauschBar({ row, year }: { row: TaxYearRow; year: number }) {
         <span>
           <span className="text-[22px] leading-tight font-semibold tabular-nums">{row.werbungskosten.text}</span> <span className="text-small text-fg-muted">Werbungskosten {year}</span>
         </span>
-        <span className={cn("text-small", row.abovePauschbetrag && row.abovePauschbetrag.cents > 0 ? "font-medium" : "text-fg-muted")}>{words}</span>
+        <span className={cn("text-small", row.pausch.above ? "font-medium" : "text-fg-muted")}>{words}</span>
       </div>
       <div aria-hidden className="relative flex h-3.5 gap-px">
         {parts.map((part, at) => (
@@ -92,11 +86,6 @@ export function PauschBar({ row, year }: { row: TaxYearRow; year: number }) {
       </span>
     </figure>
   );
-}
-
-function pauschWords(row: TaxYearRow, year: number): string {
-  if (!row.pauschbetrag) return `Für ${year} ist kein Pauschbetrag hinterlegt`;
-  return row.abovePauschbetrag && row.abovePauschbetrag.cents > 0 ? `${row.abovePauschbetrag.text} über dem Pauschbetrag` : `noch ${row.belowPauschbetrag?.text ?? ""} bis zum Pauschbetrag`;
 }
 
 function LumpLine({ title, heading, amount, line, onOpen }: { title: string; heading: string; amount: string; line: string; onOpen: () => void }) {

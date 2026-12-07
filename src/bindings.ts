@@ -1377,6 +1377,11 @@ export type DocumentValue_Deserialize = {
 	 */
 	page?: number | null,
 	mark?: (number | null)[] | null,
+	/**
+	 *  The amount of the document as Steuern marks it on its page: the gross amount, else the first amount, each
+	 *  where it stands on a page. One value at most.
+	 */
+	theAmount: boolean,
 };
 
 export type DocumentValue_Serialize = {
@@ -1394,6 +1399,11 @@ export type DocumentValue_Serialize = {
 	 */
 	page: number | null,
 	mark: (number | null)[] | null,
+	/**
+	 *  The amount of the document as Steuern marks it on its page: the gross amount, else the first amount, each
+	 *  where it stands on a page. One value at most.
+	 */
+	theAmount: boolean,
 };
 
 export type DownloadsState = {
@@ -1820,6 +1830,12 @@ export type LinkedDocument = {
 	fileType: string,
 	why: string,
 };
+
+export type LumpSum = 
+/**  The Entfernungspauschale. */
+"commute" | 
+/**  The Homeoffice-Pauschale. */
+"homeoffice";
 
 export type MailboxRow = MailboxRow_Serialize | MailboxRow_Deserialize;
 
@@ -2944,6 +2960,12 @@ export type TaxAssignmentRow_Serialize = {
 	labourCents: number | null,
 };
 
+/**  A part of the bar of Werbungskosten. */
+export type TaxBarPart = {
+	name: string,
+	cents: number,
+};
+
 /**  A line of the year beside the next one. `kind` is "group" for the sum of a form, "section" for one section. */
 export type TaxBesideLineRow = TaxBesideLineRow_Serialize | TaxBesideLineRow_Deserialize;
 
@@ -3061,11 +3083,36 @@ export type TaxEntryRow_Serialize = {
  *  A group of sections as the return has it, with what counts in it: for "Werbungskosten" the lump sums with the
  *  documents.
  */
-export type TaxGroupRow = {
+export type TaxGroupRow = TaxGroupRow_Serialize | TaxGroupRow_Deserialize;
+
+/**
+ *  A group of sections as the return has it, with what counts in it: for "Werbungskosten" the lump sums with the
+ *  documents.
+ */
+export type TaxGroupRow_Deserialize = {
 	/**  The label the sections carry in `category.group`. */
 	group: string,
 	heading: string,
 	counted: TaxAmount,
+	/**  The lump sums of the profile that count in it, more than nothing. */
+	lumpSums: TaxLumpRow[],
+	/**  Its reduction by § 35a, more than nothing. */
+	reduction?: TaxAmount | null,
+};
+
+/**
+ *  A group of sections as the return has it, with what counts in it: for "Werbungskosten" the lump sums with the
+ *  documents.
+ */
+export type TaxGroupRow_Serialize = {
+	/**  The label the sections carry in `category.group`. */
+	group: string,
+	heading: string,
+	counted: TaxAmount,
+	/**  The lump sums of the profile that count in it, more than nothing. */
+	lumpSums: TaxLumpRow[],
+	/**  Its reduction by § 35a, more than nothing. */
+	reduction: TaxAmount | null,
 };
 
 export type TaxHomeofficeRow = {
@@ -3076,6 +3123,11 @@ export type TaxHomeofficeRow = {
 	result: TaxAmount,
 };
 
+export type TaxLumpRow = {
+	kind: LumpSum,
+	amount: TaxAmount,
+};
+
 /**  By the day paid. */
 export type TaxMonthRow = {
 	/**  1 to 12. */
@@ -3083,6 +3135,12 @@ export type TaxMonthRow = {
 	count: number,
 	gross: TaxAmount,
 	fromInvoice: number,
+};
+
+/**  The words beside the bar of Werbungskosten, and whether they are above the Arbeitnehmer-Pauschbetrag. */
+export type TaxPauschRow = {
+	words: string,
+	above: boolean,
 };
 
 export type TaxProfileRow = {
@@ -3147,7 +3205,10 @@ export type TaxYearRow_Deserialize = {
 	handwerkerReduction?: TaxAmount | null,
 	belowPauschbetrag?: TaxAmount | null,
 	/**  The groups with a section, in the order of the return. */
-	groups: TaxGroupRow[],
+	groups: TaxGroupRow_Deserialize[],
+	/**  The way to work, the Homeoffice-Pauschale and each section of Werbungskosten that counts. */
+	barParts: TaxBarPart[],
+	pausch: TaxPauschRow,
 	/**  The two lump sums in their parts, none in a year without values. */
 	commute?: TaxCommuteRow_Deserialize | null,
 	homeofficeParts?: TaxHomeofficeRow | null,
@@ -3174,7 +3235,10 @@ export type TaxYearRow_Serialize = {
 	handwerkerReduction: TaxAmount | null,
 	belowPauschbetrag: TaxAmount | null,
 	/**  The groups with a section, in the order of the return. */
-	groups: TaxGroupRow[],
+	groups: TaxGroupRow_Serialize[],
+	/**  The way to work, the Homeoffice-Pauschale and each section of Werbungskosten that counts. */
+	barParts: TaxBarPart[],
+	pausch: TaxPauschRow,
 	/**  The two lump sums in their parts, none in a year without values. */
 	commute: TaxCommuteRow_Serialize | null,
 	homeofficeParts: TaxHomeofficeRow | null,

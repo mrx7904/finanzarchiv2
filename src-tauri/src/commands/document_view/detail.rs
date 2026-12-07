@@ -28,6 +28,9 @@ pub struct DocumentValue {
     /// archive stored one.
     pub page: Option<u32>,
     pub mark: Option<Vec<f64>>,
+    /// The amount of the document as Steuern marks it on its page: the gross amount, else the first amount, each
+    /// where it stands on a page. One value at most.
+    pub the_amount: bool,
 }
 
 #[derive(Debug, Clone, Serialize, Type, PartialEq, Eq)]
@@ -90,7 +93,8 @@ pub fn document_detail(
 }
 
 pub fn detail(conn: &rusqlite::Connection, document: i64) -> Result<DocumentDetail, CommandError> {
-    let values = values_of(conn, document)?;
+    let mut values = values_of(conn, document)?;
+    mark_the_amount(&mut values);
     let paid_by = paid_by_of(conn, document)?;
     let payer = payer_of(conn, document)?;
     let outside = crate::paid_outside::marked(conn)
@@ -194,6 +198,7 @@ fn values_of(
                 reader: reader_word(seen.family).to_owned(),
                 page: place.page,
                 mark: place.mark,
+                the_amount: false,
             })
         })
         .collect()
@@ -377,4 +382,68 @@ fn local_day(moment: &str) -> String {
                 .to_string()
         })
         .unwrap_or_default()
+}
+
+fn mark_the_amount(values: &mut [DocumentValue]) {
+    let on_a_page = |value: &DocumentValue| value.page.is_some();
+    let at = values
+        .iter()
+        .position(|value| value.field == "gross" && on_a_page(value))
+        .or_else(|| {
+            values
+                .iter()
+                .position(|value| value.amount && on_a_page(value))
+        });
+    if let Some(value) = at.and_then(|at| values.get_mut(at)) {
+        value.the_amount = true;
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn value(field: &str, amount: bool, page: Option<u32>) -> DocumentValue {
+        DocumentValue {
+            field: field.to_owned(),
+            name: field.to_owned(),
+            value: "1,00 €".to_owned(),
+            amount,
+            source: "read".to_owned(),
+            reader: "Code".to_owned(),
+            page,
+            mark: None,
+            the_amount: false,
+        }
+    }
+
+    fn marked(mut values: Vec<DocumentValue>) -> Vec<String> {
+        mark_the_amount(&mut values);
+        values
+            .into_iter()
+            .filter(|value| value.the_amount)
+            .map(|value| value.field)
+            .collect()
+    }
+
+    #[test]
+    fn the_amount_of_a_document_is_its_gross_amount_on_a_page_else_its_first_amount_on_one() {
+        assert_eq!(
+            marked(vec![
+                value("net", true, Some(1)),
+                value("gross", true, Some(2)),
+            ]),
+            ["gross"]
+        );
+        assert_eq!(
+            marked(vec![
+                value("gross", true, None),
+                value("number", false, Some(1)),
+                value("net", true, Some(1)),
+                value("tax", true, Some(1)),
+            ]),
+            ["net"]
+        );
+        assert!(marked(vec![value("gross", true, None)]).is_empty());
+    }
 }
