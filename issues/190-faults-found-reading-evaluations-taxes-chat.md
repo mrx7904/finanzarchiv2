@@ -31,6 +31,7 @@ Found by #178 on 2026-12-07 while the core of the evaluations, taxes and the cha
   - The second part of point 16 is what the owner decided: `export::tests::a_second_export_into_its_folder_numbers_the_new_copies_and_keeps_the_first_as_decided`. `knowledge/decision-taxes.md` ("Export") says a file of the same name gets a number, and the dialog "Der Ordner ist nicht leer" tells the owner so.
 - [x] A point the test proves a fault is fixed, and its test fails on the commit before the fix. Every other point, and every other part of points 9 and 16, was a fault and is fixed, see "How it was settled". That each test fails before its fix was reasoned from the code, not run: the owner's rule for this session allowed one run of the tests, at its end. Three tests do not compile before their fix, as the fix changes what the code answers (points 10, 12 and 14).
 - [x] The check passes: `node scripts/check.mjs`, with its counts in the commit message.
+  - The one run on Linux as root: links, traceability, privacy, `cargo fmt`, `cargo clippy`, typecheck, lint, errors, readme, thresholds (494 files, 0 errors) and `npm test` (50 files, 376 tests) passed. `cargo test`: 659 passed, 1 failed, 5 ignored. The one is `folders::tests::a_folder_the_system_refuses_is_told_apart_from_one_that_is_gone`, which fails as root by nature and passed by name as uid 65534. Every test of this issue and the test of the bindings passed.
 
 ## How it was settled
 
