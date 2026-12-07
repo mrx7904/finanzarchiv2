@@ -414,7 +414,7 @@ Issue: #65
 
 The owner sees each party with its spellings and its category, renames it, joins two and parts a spelling, each with a way back.
 
-Issue: #66
+Issue: #66, #194
 
 ### FA-67 The model and the Papierkorb
 
@@ -566,7 +566,7 @@ Issue: #89
 
 The chat works after the model of Claude Desktop in what it does: the chats at the left, the talk as one column, the lookups of an answer to unfold, its sources as marks in the sentence, and what an answer worked out as a thing of its own, written by the core, that opens beside the talk. With more room it stands open with its bookings, its sources and a second one to compare. The rules of FA-45 hold.
 
-Issue: #90, #191
+Issue: #90, #191, #194
 
 ### FA-91 Konten in four steps
 
