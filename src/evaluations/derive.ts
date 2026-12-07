@@ -1,8 +1,11 @@
-// The name of a month of the salary, for the page "Gehalt" (#65).
+import { monthName } from "./period";
 
-const MONTHS = ["Januar", "Februar", "März", "April", "Mai", "Juni", "Juli", "August", "September", "Oktober", "November", "Dezember"];
-
-/** "Januar 2026" of a month `YYYY-MM`. */
+/** "Januar 2026" of a month `YYYY-MM`, the month of a payslip. */
 export function salaryMonthLabel(month: string): string {
-  return `${MONTHS[Number(month.slice(5, 7)) - 1] ?? month} ${month.slice(0, 4)}`;
+  return monthName(month);
+}
+
+/** "1 Monat fehlt", "3 Monate fehlen": the payslips missing in a period. */
+export function missingMonths(count: number): string {
+  return `${count} ${count === 1 ? "Monat fehlt" : "Monate fehlen"}`;
 }

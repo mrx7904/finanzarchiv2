@@ -1,10 +1,10 @@
-// What the page "Wiederkehrend" (#52, Recurring.tsx) derives for its rows and its head.
+// What the page "Wiederkehrend" derives for its rows and its head.
 
 type Row = { party: number; incoming: boolean; ended: boolean; change?: string | null; perYearCents: number; bookings: number[] };
 
 /**
- * The state of a recurring payment: "beendet", "gestiegen" when its amount rose (the word joins rule 11 with #52),
- * "doppelt?" when a savings hint names it among two running payments of one kind (#39), else "läuft".
+ * "beendet", "gestiegen" when its amount rose, "doppelt?" when a savings hint names it among two running payments of one
+ * kind, else "läuft": the words of rule 11 of knowledge/decision-views.md.
  */
 export function recurringState(row: Row, doubled: Set<number>): { tone: "ok" | "warn" | "danger" | "neutral"; label: string } {
   if (row.ended) return { tone: "neutral", label: "beendet" };

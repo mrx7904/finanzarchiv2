@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { keptMonths, lastMonths, monthCount, monthName, monthOptions, monthsOf, periodWords, wholeYear, withFrom, withTo, yearMonths } from "./period";
 
-describe("the period of Auswertungen (#112)", () => {
+describe("the period of Auswertungen", () => {
   it("offers the months from January of the oldest year to the running month, newest first", () => {
     const options = monthOptions([2026, 2025], "2026-12-01");
     expect(options.length).toBe(24);

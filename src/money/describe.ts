@@ -1,4 +1,4 @@
-import type { BookingFilter } from "../bindings";
+import type { BookingFilter, CategoryRow } from "../bindings";
 
 /** "25.11.2026" from an ISO day, without the time zone moving it. */
 export function formatIsoDay(iso: string): string {
@@ -6,19 +6,16 @@ export function formatIsoDay(iso: string): string {
   return year && month && day ? `${day}.${month}.${year}` : iso;
 }
 
-/** The line under an account: the bank's last balance with its day, or that none was read. */
 export function bankLine(bankBalance: string | null | undefined, bankDay: string | null | undefined): string {
   if (bankBalance == null || bankDay == null) return "Noch kein Kontoauszug gelesen";
   return `Laut Bank am ${formatIsoDay(bankDay)}: ${bankBalance}`;
 }
 
-/** Who a booking is with: its party, else the other side the bank printed, else its kind. */
 export function bookingWho(party: string | null | undefined, otherSide: string | null | undefined, kind: string): string {
   return party ?? otherSide ?? kind;
 }
 
-/** The filter of "Umsätze" from the fields of the view, empty fields left out. */
-/** `category` "none" is "Ohne Kategorie"; `direction` "in", "out" or "moves" (#64). */
+/** An empty field is left out of the filter. `category` "none" is "Ohne Kategorie"; `direction` "in", "out" or "moves". */
 export function bookingFilter(account: number | null, from: string, to: string, category: string, text: string, offset: number, limit = 200, direction = "", document = ""): BookingFilter {
   return {
     account,
@@ -34,7 +31,7 @@ export function bookingFilter(account: number | null, from: string, to: string, 
   };
 }
 
-/** The path in the top bar: "Konten › <Konto> › Umsätze", each earlier segment leads back. */
+/** "Konten › <Konto> › Umsätze", each earlier segment leads back. */
 export function moneyPath(account: string | null, bookings: boolean, back: { toAccounts: () => void }) {
   const path: { label: string; onSelect?: () => void }[] = [{ label: "Konten", onSelect: bookings ? back.toAccounts : undefined }];
   if (bookings) {
@@ -50,12 +47,12 @@ export function partyYearLine(year: { party: string; year: number; count: number
   return `${year.party} in ${year.year}: ${bookings}, zusammen ${year.sum} ${year.incoming ? "ein" : "aus"}`;
 }
 
-/** The line of a document card: kind, number, day, amount, whichever were read. */
+/** Kind, number, day and amount, whichever were read. */
 export function cardLine(kind: string, number: string | null | undefined, day: string | null | undefined, amount: string | null | undefined): string {
   return [kind, number ? `Nr. ${number}` : null, day ? formatIsoDay(day) : null, amount].filter(Boolean).join(" · ");
 }
 
-/** Cents as the window shows them, money in with a "+" and money out without a sign (rule 13). */
+/** Money in with a "+" and money out without a sign, as rule 13 of knowledge/decision-views.md writes amounts. */
 export function amountText(cents: number, incoming = cents > 0): string {
   const magnitude = Math.abs(cents);
   const euros = Math.floor(magnitude / 100).toLocaleString("de-DE");
@@ -63,19 +60,31 @@ export function amountText(cents: number, incoming = cents > 0): string {
   return incoming ? `+${text}` : text;
 }
 
+/** An amount the core wrote, money in with a "+". */
+export function signedAmount(row: { incoming: boolean; amount: string }): string {
+  return `${row.incoming ? "+" : ""}${row.amount}`;
+}
 
-/** An account against its bank: "stimmt", "prüfen" when something does not match, "ohne Bank" without a balance of it. */
+export function bookingsWord(count: number): string {
+  return count === 1 ? "Buchung" : "Buchungen";
+}
+
+export function categoryOptions(categories: CategoryRow[]): { value: string; label: string }[] {
+  return categories.map((row) => ({ value: String(row.id), label: row.name }));
+}
+
+/** "stimmt", "prüfen" when something does not match, "ohne Bank" without a balance of the bank. */
 export function accountState(account: { findings: string[]; bankBalance?: string | null }): { tone: "ok" | "warn" | "neutral"; label: string } {
   if (account.findings.length > 0) return { tone: "warn", label: "prüfen" };
   if (!account.bankBalance) return { tone: "neutral", label: "ohne Bank" };
   return { tone: "ok", label: "stimmt" };
 }
 
-const MONTH_NAMES = ["Januar", "Februar", "März", "April", "Mai", "Juni", "Juli", "August", "September", "Oktober", "November", "Dezember"];
+export const MONTH_NAMES = ["Januar", "Februar", "März", "April", "Mai", "Juni", "Juli", "August", "September", "Oktober", "November", "Dezember"];
 
 /**
- * The choices of "Zeitraum" in "Umsätze" (#64): every year, below the chosen year each of its months, and "Von … bis …"
- * for two dates. A period is "" (any time), "2026", "2026-03" or "range".
+ * Every year, below the chosen year each of its months, and "Von … bis …" for two dates. A period is "" (any time),
+ * "2026", "2026-03" or "range".
  */
 export function periodChoices(years: number[], period: string): { value: string; label: string }[] {
   const chosen = period.slice(0, 4);
@@ -100,14 +109,13 @@ export function periodRange(period: string, from: string, to: string): { from: s
   return { from: "", to: "" };
 }
 
-/** The words of a period as its mark says it. */
 export function periodLabel(period: string, from: string, to: string): string {
   if (period === "range") return `${from ? formatIsoDay(from) : "…"} bis ${to ? formatIsoDay(to) : "…"}`;
   if (/^\d{4}-\d{2}$/.test(period)) return `${MONTH_NAMES[Number(period.slice(5, 7)) - 1] ?? period} ${period.slice(0, 4)}`;
   return period;
 }
 
-/** The filter "Beleg" of Umsätze (#63): the core decides which spending counts as without one. */
+/** The core decides which spending counts as without a document. */
 export const DOCUMENT_CHOICES: { value: string; label: string }[] = [
   { value: "", label: "Jeder Beleg" },
   { value: "with", label: "Mit Beleg" },
@@ -121,15 +129,15 @@ export const DIRECTIONS: { value: string; label: string }[] = [
   { value: "moves", label: "Umbuchungen" },
 ];
 
-/** "120 von 2.331 Buchungen": how many show of how many the filters find. */
-/** How many month columns fit the room (#87): the most, up to six, that stay at least 520 px wide. */
-export const MONTH_COLUMN = { least: 520, most: 760, gap: 16, max: 6 } as const;
+const MONTH_COLUMN = { least: 520, gap: 16, max: 6 } as const;
+
+/** The most month columns, up to six, that stay at least 520 px wide in `width`. */
 export function monthCount(width: number): number {
   for (let count = MONTH_COLUMN.max; count > 1; count -= 1) if ((width - (count - 1) * MONTH_COLUMN.gap) / count >= MONTH_COLUMN.least) return count;
   return 1;
 }
 
-/** "306 Buchungen in 13 Monaten", the line of counts of the months shown. */
+/** "306 Buchungen in 13 Monaten". */
 export function monthsLine(total: number, months: number): string {
-  return `${total.toLocaleString("de-DE")} ${total === 1 ? "Buchung" : "Buchungen"} in ${months} ${months === 1 ? "Monat" : "Monaten"}`;
+  return `${total.toLocaleString("de-DE")} ${bookingsWord(total)} in ${months} ${months === 1 ? "Monat" : "Monaten"}`;
 }

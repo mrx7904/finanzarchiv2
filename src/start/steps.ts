@@ -1,7 +1,7 @@
-// The next steps of "Start" (#40, FA-43), derived from the archive each time and never stored, the most pressing first:
-// the local model out of reach (nothing is read without it), a folder or a mailbox with a problem (nothing comes in),
-// documents that wait in Prüfen, an account with a statement missing, orders without an invoice, overdue invoices,
-// a savings hint.
+// The next steps of "Start", derived from the archive each time and never stored, the most pressing first: a lookup
+// that failed, the local model out of reach (nothing is read without it), a folder or a mailbox with a problem
+// (nothing comes in), documents that wait in Prüfen, an account with a statement missing, orders without an invoice,
+// overdue invoices, a savings hint.
 
 export type StepTarget =
   | { view: "review" }
@@ -13,20 +13,19 @@ export type StepTarget =
 
 export type Step = { key: string; title: string; detail?: string; action: string; target: StepTarget; failed?: boolean };
 
-export type StartFacts = {
+type StartFacts = {
   waiting: number;
   modelProblem: string | null;
-  /** Documents that wait for the model (#76). */
+  /** Documents that wait for the model. */
   waitingForModel?: number;
   folderProblems: number;
   mailboxProblems: number;
   /** Accounts whose findings name a missing statement. */
   gaps: { id: number; name: string }[];
   ordersMissing: number;
-  /** Invoices the core found overdue (#63). */
   overdue?: number;
   hints: { key: string; subject: string; line: string }[];
-  /** The lookups that failed (#59), each named as the owner knows it, such as "Prüfen" or "die Konten". */
+  /** Each named as the owner knows it, such as "Prüfen" or "die Konten". */
   failed?: { what: string; target: StepTarget; plural?: boolean }[];
 };
 
@@ -49,7 +48,6 @@ export function nextSteps(facts: StartFacts): Step[] {
   return steps;
 }
 
-/** The one sentence at the top of Start. */
 export function startSentence(steps: Step[]): string {
   if (steps.length === 0) return "Nichts wartet.";
   if (steps.every((step) => step.failed)) return "Nicht alles ließ sich prüfen.";

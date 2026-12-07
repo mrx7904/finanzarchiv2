@@ -1,78 +1,105 @@
-import { useCallback, useEffect, useLayoutEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { type AccountMonthsRow, type AccountRow, type PairRow, type StatementRow, commands } from "../bindings";
 import { useIntakeChanged } from "../intake/useIntakeChanged";
 import type { BookingJump } from "../navigation";
-import { BarActions, Button, EmptyState, Failure, LoadingRows, atLeast, cn, useViewStep } from "../ui";
-import { accountState, amountText } from "./describe";
+import { BarActions, Button, EmptyState, Failure, LoadingRows, atLeast, cn, useViewStep, type Step } from "../ui";
+import { MONTH_NAMES, accountState, amountText, formatIsoDay } from "./describe";
 import { CreateAccount, DepotValue, RemoveAccount } from "./HandDialogs";
 import { AccountKind } from "./KindDialog";
 import { monthsFor, tableRows } from "./konten";
 import { recurringSums } from "./recurrence";
+import { useBox } from "./useBox";
 
-// "Konten" (#48) in four steps (#91, docs/entwurf-layout/Konten*.dc.html): do the accounts agree with the bank, and are
-// their statements complete. Each account is one row of months, each month one of four fields (agrees, differs in a
-// yellow fill, missing in a red outline, kept without statements darker), the balance the bank printed at the end of
-// each statement as a fine line of steps above them. Beside them the chosen account statement by statement; from M on
-// "Was den Konten fehlt" and the full table; from L on "Warum … nicht stimmt" and the moves between own accounts; at XL
-// the same as four columns. Every column reaches the lower edge, and the smallest step is the sharpest.
+// "Konten" in four steps (knowledge/decision-views.md, "Konten in four steps"): do the accounts agree with the bank, and
+// are their statements complete. Every column reaches the lower edge, and the smallest step is the sharpest.
 
-const MONTHS = ["Januar", "Februar", "März", "April", "Mai", "Juni", "Juli", "August", "September", "Oktober", "November", "Dezember"];
+/** Each one of five; "none" is before the account began or the running month. */
 const STATE_WORDS: Record<string, string> = { agrees: "stimmt", differs: "weicht ab", missing: "fehlt", without: "ohne Auszüge", none: "" };
-
-function monthWords(month: string): string {
-  return `${MONTHS[Number(month.slice(5, 7)) - 1] ?? ""} ${month.slice(0, 4)}`;
-}
-function day(iso: string): string {
-  return iso.split("-").reverse().join(".");
-}
 /**
- * The line between two rows, drawn inside the row's own padding (#107): a row that is chosen or under the pointer shows
- * its tint with room around its text, while its text and the line stay flush with the heading of the panel.
+ * The line between two rows, drawn inside the row's own padding: a row that is chosen or under the pointer shows its tint
+ * with room around its text, while its text and the line stay flush with the heading of the panel.
  */
 const HAIRLINE = "relative before:absolute before:inset-x-2 before:top-0 before:h-px before:bg-line";
+const TABLE_COLUMNS = "grid-cols-[minmax(0,1.4fr)_3.5rem_repeat(3,minmax(0,1fr))_6rem]";
+/** What a row of an account keeps beside its fields: its name, its state and its balance. */
+const BESIDE_FIELDS_PX = { wide: 420, narrow: 300 };
+const TABLE_HEAD_PX = 32;
 
-/** The height of an element, followed while it changes. */
-function useHeight(): [(element: HTMLElement | null) => void, number, number] {
-  const [element, setElement] = useState<HTMLElement | null>(null);
-  const [size, setSize] = useState({ width: 0, height: 0 });
-  useLayoutEffect(() => {
-    if (!element) return;
-    const measure = () => setSize({ width: element.clientWidth, height: element.clientHeight });
-    measure();
-    const observer = new ResizeObserver(measure);
-    observer.observe(element);
-    return () => observer.disconnect();
-  }, [element]);
-  return [setElement, size.width, size.height];
-}
+type AccountsProps = { onOpen: (account: AccountRow | null) => void; onBookings: (account: { id: number; name: string } | null, filter: BookingJump) => void; onRecurring?: () => void; onOpenDocument: (document: number) => void; onReview: () => void };
 
-export function Accounts({ onOpen, onBookings, onRecurring, onOpenDocument, onReview }: { onOpen: (account: AccountRow | null) => void; onBookings: (account: { id: number; name: string } | null, filter: BookingJump) => void; onRecurring?: () => void; onOpenDocument: (document: number) => void; onReview: () => void }) {
+export function Accounts(props: AccountsProps) {
   const step = useViewStep();
   const wide = atLeast(step, "M");
+  const [rowsBox, rowsSize] = useBox();
+  const [tableBox, tableSize] = useBox();
+  const count = monthsFor(step, Math.max(0, rowsSize.width - (wide ? BESIDE_FIELDS_PX.wide : BESIDE_FIELDS_PX.narrow)));
+  const state = useAccounts(count, step);
+  const { accounts, setCreating } = state;
+  const [queued, setQueued] = useState<string | null>(null);
+  /** What was queued, or why not, stands where it was asked: beside the sum, or under the empty state (rule 19 of knowledge/decision-views.md). */
+  const importStatements = async () => {
+    const result = await commands.importFiles();
+    setQueued(result.status === "ok" ? `${result.data.files} im Eingang` : result.error.message);
+  };
+  const bar = <AccountsBar state={state} onImport={() => void importStatements()} onAll={() => props.onOpen(null)} />;
+  if (accounts !== null && accounts.length === 0) return noAccounts(bar, queued, () => void importStatements(), () => setCreating(true));
+
+  const chosenAccount = accounts?.find((account) => account.id === state.chosen) ?? null;
+  const differing = state.statements.find((statement) => statement.difference !== null) ?? null;
+  const blocks = { state, step, wide, chosenAccount, props };
+  const accountRows = <AccountRows {...blocks} rowsBox={rowsBox} queued={queued} />;
+  const statementTable = <StatementsBlock {...blocks} tableBox={tableBox} tableHeight={tableSize.height} />;
+  const missingList = wide && <MissingBlock months={state.months} onImport={() => void importStatements()} onReview={props.onReview} />;
+  const why = atLeast(step, "L") && differing && <WhyBlock statement={differing} onOpenDocument={props.onOpenDocument} />;
+  const moves = atLeast(step, "L") && <MovesBlock pairs={state.pairs} year={state.year} onBookings={props.onBookings} />;
+  return (
+    <>
+      {bar}
+      <div data-steps className={cn("grid min-h-0 flex-1 gap-4 px-6 pt-4 pb-6", step === "XL" ? "grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)_minmax(0,0.8fr)_minmax(0,0.8fr)]" : wide ? "grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)]" : "grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)]")}>
+        {/* Every column reaches the lower edge: the check of the views measures each `data-column`. */}
+        {step === "XL" ? (
+          <>
+            <div data-column className="grid min-h-0">{accountRows}</div>
+            <div data-column className="grid min-h-0">{statementTable}</div>
+            <div data-column className="grid min-h-0 grid-rows-[auto_minmax(0,1fr)] gap-4">
+              {why || <span />}
+              {missingList}
+            </div>
+            <div data-column className="grid min-h-0">{moves}</div>
+          </>
+        ) : (
+          <>
+            <div data-column className={cn("grid min-h-0 gap-4", wide ? "grid-rows-[minmax(0,1.3fr)_minmax(0,1fr)]" : "grid-rows-1")}>
+              {accountRows}
+              {missingList}
+            </div>
+            <div data-column className={cn("grid min-h-0 gap-4", atLeast(step, "L") ? (why ? "grid-rows-[minmax(0,1fr)_auto_minmax(0,0.7fr)]" : "grid-rows-[minmax(0,1fr)_minmax(0,0.7fr)]") : "grid-rows-1")}>
+              {statementTable}
+              {why}
+              {moves}
+            </div>
+          </>
+        )}
+      </div>
+    </>
+  );
+}
+
+/** The accounts, their months, the statements of the chosen one and the moves of the year, loaded in this order. */
+function useAccounts(count: number, step: Step) {
+  const list = useAccountList();
+  const parts = useAccountParts(count, list.chosen, list.version, step);
+  return { ...list, ...parts, failure: list.failure ?? parts.partFailure, listFailure: list.failure };
+}
+
+function useAccountList() {
   const [recurring, setRecurring] = useState<{ count: number; month: number } | null>(null);
   const [accounts, setAccounts] = useState<AccountRow[] | null>(null);
-  const [months, setMonths] = useState<AccountMonthsRow[]>([]);
   const [chosen, setChosen] = useState<number | null>(null);
-  const [statements, setStatements] = useState<StatementRow[]>([]);
-  const [pairs, setPairs] = useState<PairRow[]>([]);
   const [total, setTotal] = useState<{ text: string; day: string } | null>(null);
-  const [queued, setQueued] = useState<string | null>(null);
   const [creating, setCreating] = useState(false);
-  const [removing, setRemoving] = useState(false);
-  const [kindOpen, setKindOpen] = useState(false);
-  const [valuing, setValuing] = useState(false);
   const [failure, setFailure] = useState<string | null>(null);
-  /** The months and the statements fail apart from the list (#132), each cleared by its own answer (#151), and load again
-   *  with it. */
-  const [monthsFailure, setMonthsFailure] = useState<string | null>(null);
-  const [statementsFailure, setStatementsFailure] = useState<string | null>(null);
-  const partFailure = monthsFailure ?? statementsFailure;
   const [version, setVersion] = useState(0);
-  const [rowsBox, rowsWidth] = useHeight();
-  const [tableBox, , tableHeight] = useHeight();
-  // The fields take what is left of a row after its name, its state and its balance.
-  const count = monthsFor(step, Math.max(0, rowsWidth - (wide ? 420 : 300)));
-
   const reload = useCallback(async () => {
     setVersion((before) => before + 1);
     const [listed, balances, recurringRows] = await Promise.all([commands.listAccounts(), commands.balancesByMonth(), commands.listRecurring()]);
@@ -94,6 +121,16 @@ export function Accounts({ onOpen, onBookings, onRecurring, onOpenDocument, onRe
     void reload();
   }, [reload]);
   useIntakeChanged(() => void reload());
+  return { recurring, accounts, chosen, setChosen, total, creating, setCreating, failure, reload, version };
+}
+
+/** The months and the statements fail apart from the list, each cleared by its own answer, and load again with it. */
+function useAccountParts(count: number, chosen: number | null, version: number, step: Step) {
+  const [months, setMonths] = useState<AccountMonthsRow[]>([]);
+  const [statements, setStatements] = useState<StatementRow[]>([]);
+  const [pairs, setPairs] = useState<PairRow[]>([]);
+  const [monthsFailure, setMonthsFailure] = useState<string | null>(null);
+  const [statementsFailure, setStatementsFailure] = useState<string | null>(null);
   useEffect(() => {
     if (count <= 0) return;
     let current = true;
@@ -128,71 +165,75 @@ export function Accounts({ onOpen, onBookings, onRecurring, onOpenDocument, onRe
     // failure: "Zwischen den eigenen Konten" says it has no moves, the rest of the view stands.
     void commands.accountPairs(year).then((result) => setPairs(result.status === "ok" ? result.data : []));
   }, [step, year]);
+  return { months, statements, pairs, year, partFailure: monthsFailure ?? statementsFailure };
+}
+type AccountsState = ReturnType<typeof useAccounts>;
 
-  /** What was queued, or why not, stands where it was asked: beside the sum, or under the empty state (rule 19). */
-  const importStatements = async () => {
-    const result = await commands.importFiles();
-    setQueued(result.status === "ok" ? `${result.data.files} im Eingang` : result.error.message);
-  };
-  const bar = (
+function monthWords(month: string): string {
+  return `${MONTH_NAMES[Number(month.slice(5, 7)) - 1] ?? ""} ${month.slice(0, 4)}`;
+}
+
+function AccountsBar({ state, onImport, onAll }: { state: AccountsState; onImport: () => void; onAll: () => void }) {
+  return (
     <BarActions>
-      <Button onClick={() => void importStatements()}>Kontoauszug importieren …</Button>
-      <Button kind="plain" onClick={() => setCreating(true)}>
+      <Button onClick={onImport}>Kontoauszug importieren …</Button>
+      <Button kind="plain" onClick={() => state.setCreating(true)}>
         Konto anlegen …
       </Button>
       <CreateAccount
-        open={creating}
-        onClose={() => setCreating(false)}
+        open={state.creating}
+        onClose={() => state.setCreating(false)}
         onCreated={(account) => {
-          setChosen(account);
-          void reload();
+          state.setChosen(account);
+          void state.reload();
         }}
       />
-      <Button kind="primary" disabled={!accounts || accounts.length === 0} onClick={() => onOpen(null)}>
+      <Button kind="primary" disabled={!state.accounts || state.accounts.length === 0} onClick={onAll}>
         Alle Umsätze
       </Button>
     </BarActions>
   );
-  if (accounts !== null && accounts.length === 0) {
-    return (
-      <>
-        {bar}
-        <div className="flex flex-1 flex-col items-center justify-center gap-2">
-          <EmptyState
-            icon="card"
-            title="Noch keine Konten"
-            hint="Ein Konto entsteht mit seinem ersten Kontoauszug, Bargeld über „Konto anlegen …“."
-            actions={
-              <>
-                <Button onClick={() => void importStatements()}>Kontoauszug importieren …</Button>
-                <Button kind="plain" onClick={() => setCreating(true)}>
-                  Konto anlegen …
-                </Button>
-              </>
-            }
-          />
-          {queued && (
-            <p role="status" className="text-small text-fg-muted">
-              {queued}
-            </p>
-          )}
-        </div>
-      </>
-    );
-  }
+}
 
+/** Called as a function, so the element beside the bar stays the one React keeps when the first account comes. */
+function noAccounts(bar: React.ReactNode, queued: string | null, onImport: () => void, onCreate: () => void) {
+  return (
+    <>
+      {bar}
+      <div className="flex flex-1 flex-col items-center justify-center gap-2">
+        <EmptyState
+          icon="card"
+          title="Noch keine Konten"
+          hint="Ein Konto entsteht mit seinem ersten Kontoauszug, Bargeld über „Konto anlegen …“."
+          actions={
+            <>
+              <Button onClick={onImport}>Kontoauszug importieren …</Button>
+              <Button kind="plain" onClick={onCreate}>
+                Konto anlegen …
+              </Button>
+            </>
+          }
+        />
+        {queued && (
+          <p role="status" className="text-small text-fg-muted">
+            {queued}
+          </p>
+        )}
+      </div>
+    </>
+  );
+}
+
+type BlockProps = { state: AccountsState; step: Step; wide: boolean; chosenAccount: AccountRow | null; props: AccountsProps };
+
+function AccountRows({ state, wide, props, rowsBox, queued }: BlockProps & { rowsBox: (element: HTMLElement | null) => void; queued: string | null }) {
+  const { accounts, months, total, failure, listFailure, recurring } = state;
   const agreeing = accounts?.filter((account) => accountState(account).label === "stimmt").length ?? 0;
-  const chosenAccount = accounts?.find((account) => account.id === chosen) ?? null;
-  const chosenMonths = months.find((account) => account.id === chosen);
-  const lacking = months.flatMap((account) => account.months.filter((month) => month.state === "missing" || month.state === "differs").map((month) => ({ account, month })));
-  const differing = statements.find((statement) => statement.difference !== null) ?? null;
-  const rows = tableRows(Math.max(0, tableHeight - 32), statements.length);
-
-  const accountRows = (
+  return (
     <section data-block="accounts" aria-label="Konten" className="flex min-h-0 flex-col gap-3 rounded-panel bg-surface p-4 shadow-panel">
       <div className="flex items-baseline justify-between gap-3">
         <div className="flex flex-col">
-          <span className="text-small text-fg-muted">Alle Konten{total ? ` · ${day(total.day)}` : ""}</span>
+          <span className="text-small text-fg-muted">Alle Konten{total ? ` · ${formatIsoDay(total.day)}` : ""}</span>
           {/* While the sum loads its place stays, so the rows below do not jump when it comes. */}
           <span className="min-h-[37.5px] text-[30px] leading-tight font-semibold tracking-tight tabular-nums">{total?.text}</span>
         </div>
@@ -201,128 +242,86 @@ export function Accounts({ onOpen, onBookings, onRecurring, onOpenDocument, onRe
           {queued ? ` · ${queued}` : ""}
         </span>
       </div>
-      {(failure ?? partFailure) && (
+      {failure && (
         <div className="flex items-center gap-3">
-          <Failure text={failure ?? partFailure} />
-          <Button size="small" onClick={() => void reload()}>
+          <Failure text={failure} />
+          <Button size="small" onClick={() => void state.reload()}>
             Erneut versuchen
           </Button>
         </div>
       )}
       <div ref={rowsBox} className="-mx-2 flex min-h-0 flex-1 flex-col overflow-y-auto">
-        {accounts === null && <LoadingRows loading={failure === null} density="dense" rows={4} label="Konten werden geladen" />}
-        {(accounts ?? []).map((account) => {
-          const row = months.find((one) => one.id === account.id);
-          const shown = row?.months ?? [];
-          const missing = shown.filter((month) => month.state === "missing").length;
-          const differs = shown.filter((month) => month.state === "differs").length;
-          const state = accountState(account);
-          const sentence = `${account.name}: ${account.balance ?? "ohne Startsaldo"}, ${state.label}${missing ? `, ${missing} ${missing === 1 ? "Monat fehlt" : "Monate fehlen"}` : ""}${differs ? `, ${differs} ${differs === 1 ? "Monat weicht ab" : "Monate weichen ab"}` : ""}`;
-          return (
-            // The whole row chooses its account; its fields and its balance lead on as before.
-            <div
-              key={account.id}
-              data-account
-              data-chosen={chosen === account.id || undefined}
-              aria-label={sentence}
-              onClick={() => setChosen(account.id)}
-              className={cn(
-                "grid min-h-12 shrink-0 items-center gap-3 rounded-row px-2 py-1.5 transition-quick first:before:hidden data-chosen:before:hidden [[data-chosen]+&]:before:hidden",
-                HAIRLINE,
-                wide ? "grid-cols-[minmax(0,11rem)_6.5rem_minmax(0,1fr)_7.5rem]" : "grid-cols-[minmax(0,8rem)_minmax(0,1fr)_6.5rem]",
-                chosen === account.id ? "bg-selected" : "hover:bg-hover",
-              )}
-            >
-              <button type="button" title={account.name} onClick={() => setChosen(account.id)} className="flex min-w-0 items-center gap-2 text-left">
-                {/* At S one state: a dot where it agrees, the words only where it does not. */}
-                {state.label === "stimmt" ? <span aria-hidden className="size-2 shrink-0 rounded-full bg-ok" /> : null}
-                <span className="truncate font-medium">{account.name}</span>
-                {state.label !== "stimmt" && !wide && <span className="shrink-0 text-small text-warn">{state.label}</span>}
-              </button>
-              {wide && (
-                <span className="flex flex-col text-small text-fg-muted">
-                  <span className={state.label === "stimmt" ? "text-fg-muted" : "text-warn"}>{state.label}</span>
-                  <span>{row?.rhythm ?? "ohne Auszüge"}</span>
-                </span>
-              )}
-              <MonthFields row={row} onMonth={(document) => onOpenDocument(document)} />
-              <button type="button" onClick={() => onOpen(account)} className="text-right font-medium tabular-nums transition-quick hover:underline">
-                {account.balance ?? "ohne Startsaldo"}
-              </button>
-            </div>
-          );
-        })}
+        {accounts === null && <LoadingRows loading={listFailure === null} density="dense" rows={4} label="Konten werden geladen" />}
+        {(accounts ?? []).map((account) => (
+          <AccountRowOf key={account.id} account={account} row={months.find((one) => one.id === account.id)} chosen={state.chosen === account.id} wide={wide} onChoose={() => state.setChosen(account.id)} props={props} />
+        ))}
       </div>
       {accounts !== null && accounts.length > 0 && <Legend />}
-      {onRecurring && recurring && recurring.count > 0 && accounts !== null && accounts.length > 0 && (
-        <button type="button" onClick={onRecurring} className="relative -mx-2 flex h-10 shrink-0 items-center justify-between rounded-row px-2 text-left transition-quick before:absolute before:inset-x-2 before:top-0 before:h-px before:bg-line hover:bg-hover">
+      {props.onRecurring && recurring && recurring.count > 0 && accounts !== null && accounts.length > 0 && (
+        <button type="button" onClick={props.onRecurring} className="relative -mx-2 flex h-10 shrink-0 items-center justify-between rounded-row px-2 text-left transition-quick before:absolute before:inset-x-2 before:top-0 before:h-px before:bg-line hover:bg-hover">
           <span>Wiederkehrend · {recurring.count} laufend</span>
           <span className="text-fg-muted tabular-nums">{amountText(recurring.month, false)} im Monat</span>
         </button>
       )}
     </section>
   );
+}
 
-  const statementTable = (
+type RowProps = { account: AccountRow; row: AccountMonthsRow | undefined; chosen: boolean; wide: boolean; onChoose: () => void; props: AccountsProps };
+
+/** The whole row chooses its account; its fields lead to their statements and its balance to its bookings. */
+function AccountRowOf({ account, row, chosen, wide, onChoose, props }: RowProps) {
+  const shown = row?.months ?? [];
+  const missing = shown.filter((month) => month.state === "missing").length;
+  const differs = shown.filter((month) => month.state === "differs").length;
+  const state = accountState(account);
+  const sentence = `${account.name}: ${account.balance ?? "ohne Startsaldo"}, ${state.label}${missing ? `, ${missing} ${missing === 1 ? "Monat fehlt" : "Monate fehlen"}` : ""}${differs ? `, ${differs} ${differs === 1 ? "Monat weicht ab" : "Monate weichen ab"}` : ""}`;
+  return (
+    <div
+      data-account
+      data-chosen={chosen || undefined}
+      aria-label={sentence}
+      onClick={onChoose}
+      className={cn(
+        "grid min-h-12 shrink-0 items-center gap-3 rounded-row px-2 py-1.5 transition-quick first:before:hidden data-chosen:before:hidden [[data-chosen]+&]:before:hidden",
+        HAIRLINE,
+        wide ? "grid-cols-[minmax(0,11rem)_6.5rem_minmax(0,1fr)_7.5rem]" : "grid-cols-[minmax(0,8rem)_minmax(0,1fr)_6.5rem]",
+        chosen ? "bg-selected" : "hover:bg-hover",
+      )}
+    >
+      <button type="button" title={account.name} onClick={onChoose} className="flex min-w-0 items-center gap-2 text-left">
+        {/* At S one state: a dot where it agrees, the words only where it does not. */}
+        {state.label === "stimmt" ? <span aria-hidden className="size-2 shrink-0 rounded-full bg-ok" /> : null}
+        <span className="truncate font-medium">{account.name}</span>
+        {state.label !== "stimmt" && !wide && <span className="shrink-0 text-small text-warn">{state.label}</span>}
+      </button>
+      {wide && (
+        <span className="flex flex-col text-small text-fg-muted">
+          <span className={state.label === "stimmt" ? "text-fg-muted" : "text-warn"}>{state.label}</span>
+          <span>{row?.rhythm ?? "ohne Auszüge"}</span>
+        </span>
+      )}
+      <MonthFields row={row} onMonth={(document) => props.onOpenDocument(document)} />
+      <button type="button" onClick={() => props.onOpen(account)} className="text-right font-medium tabular-nums transition-quick hover:underline">
+        {account.balance ?? "ohne Startsaldo"}
+      </button>
+    </div>
+  );
+}
+
+function StatementsBlock({ state, wide, chosenAccount, props, tableBox, tableHeight }: BlockProps & { tableBox: (element: HTMLElement | null) => void; tableHeight: number }) {
+  const { accounts, statements } = state;
+  const tableFit = tableRows(Math.max(0, tableHeight - TABLE_HEAD_PX), statements.length);
+  const chosenMonths = state.months.find((account) => account.id === state.chosen);
+  const open = (statement: StatementRow) => (statement.difference ? props.onReview() : chosenAccount && props.onBookings({ id: chosenAccount.id, name: chosenAccount.name }, { from: statement.from, to: statement.to, label: `Auszug ${formatIsoDay(statement.from)} bis ${formatIsoDay(statement.to)}` }));
+  return (
     <section data-block="statements" aria-label={`Auszüge ${chosenAccount?.name ?? ""}`} className="flex min-h-0 flex-col gap-2 rounded-panel bg-surface p-4 shadow-panel">
       {/* Nothing is named while the accounts load or failed: the panel beside says why. */}
-      {(chosenAccount || (accounts !== null && accounts.length > 0)) && (
-        <div className="flex items-center justify-between gap-2">
-          <span className="truncate font-semibold">{chosenAccount ? (chosenAccount.byHand ? `${chosenAccount.name}, ohne Kontoauszug` : `${chosenAccount.name}, Auszug für Auszug`) : "Kein Konto gewählt"}</span>
-          <span className="flex shrink-0 items-center gap-1">
-            {/* What the account is and what statements it expects (#159): an action of the chosen account. */}
-            {chosenAccount && (
-              <Button size="small" kind="plain" onClick={() => setKindOpen(true)}>
-                Kontoart …
-              </Button>
-            )}
-            {/* An account the owner made goes the way it came (#123); one with statements goes only with them. */}
-            {chosenAccount?.byHand && (
-              <Button size="small" kind="plain" icon="trash" onClick={() => setRemoving(true)}>
-                Konto entfernen …
-              </Button>
-            )}
-          </span>
-        </div>
-      )}
-      {chosenAccount && <AccountKind open={kindOpen} account={chosenAccount} onClose={() => setKindOpen(false)} onSaved={() => void reload()} />}
-      {chosenAccount?.byHand && (
-        <RemoveAccount
-          open={removing}
-          account={chosenAccount}
-          onClose={() => setRemoving(false)}
-          onRemoved={() => {
-            setChosen(null);
-            void reload();
-          }}
-        />
-      )}
-      {/* A depot kept by hand (#160): what was paid in and what the owner says it is worth, kept apart by the core. */}
-      {chosenAccount?.depot && (
-        <div data-depot className="flex flex-col text-small tabular-nums">
-          <div className="flex justify-between border-t border-line py-1.5">
-            <span className="text-fg-muted">Eingezahlt</span>
-            <span>{chosenAccount.depot.paidIn}</span>
-          </div>
-          <div className="flex justify-between border-t border-line py-1.5">
-            <span className="text-fg-muted">{chosenAccount.depot.valueDay ? `Wert am ${day(chosenAccount.depot.valueDay)}` : "Wert"}</span>
-            <span className={chosenAccount.depot.value ? "font-medium" : "text-fg-muted"}>{chosenAccount.depot.value ?? "noch keiner"}</span>
-          </div>
-          <Button size="small" className="mt-1 self-start" onClick={() => setValuing(true)}>
-            Wert am …
-          </Button>
-          <DepotValue
-            open={valuing}
-            account={chosenAccount}
-            last={chosenAccount.depot.valueDay != null && chosenAccount.depot.valueCents != null ? { day: chosenAccount.depot.valueDay, cents: chosenAccount.depot.valueCents } : null}
-            onClose={() => setValuing(false)}
-            onSaved={() => void reload()}
-          />
-        </div>
-      )}
+      {(chosenAccount || (accounts !== null && accounts.length > 0)) && <ChosenHead state={state} chosenAccount={chosenAccount} />}
+      {chosenAccount?.depot && <Depot account={chosenAccount} depot={chosenAccount.depot} onSaved={() => void state.reload()} />}
       <div ref={tableBox} className="-mx-2 min-h-0 flex-1 overflow-y-auto">
         {wide && (
-          <div className="grid h-8 grid-cols-[minmax(0,1.4fr)_3.5rem_repeat(3,minmax(0,1fr))_6rem] items-center gap-2 px-2 text-small text-fg-muted">
+          <div className={cn("grid h-8", TABLE_COLUMNS, "items-center gap-2 px-2 text-small text-fg-muted")}>
             <span>Zeitraum</span>
             <span className="text-right">Buch.</span>
             <span className="text-right">Anfang</span>
@@ -331,16 +330,10 @@ export function Accounts({ onOpen, onBookings, onRecurring, onOpenDocument, onRe
             <span className="text-right">gegen Bank</span>
           </div>
         )}
-        {statements.slice(0, Math.max(rows.count, statements.length)).map((statement) => (
-          <button
-            key={statement.statement}
-            type="button"
-            onClick={() => (statement.difference ? onReview() : chosenAccount && onBookings({ id: chosenAccount.id, name: chosenAccount.name }, { from: statement.from, to: statement.to, label: `Auszug ${day(statement.from)} bis ${day(statement.to)}` }))}
-            style={{ height: rows.height }}
-            className={cn("grid w-full items-center gap-2 rounded-row px-2 text-left text-small tabular-nums transition-quick hover:bg-hover", HAIRLINE, wide ? "grid-cols-[minmax(0,1.4fr)_3.5rem_repeat(3,minmax(0,1fr))_6rem]" : "grid-cols-[minmax(0,1fr)_auto_4.5rem]")}
-          >
-            <span className="truncate" title={`${day(statement.from)} bis ${day(statement.to)}`}>
-              {wide ? `${day(statement.from)} bis ${day(statement.to)}` : monthWords(statement.to.slice(0, 7))}
+        {statements.slice(0, Math.max(tableFit.count, statements.length)).map((statement) => (
+          <button key={statement.statement} type="button" onClick={() => open(statement)} style={{ height: tableFit.height }} className={cn("grid w-full items-center gap-2 rounded-row px-2 text-left text-small tabular-nums transition-quick hover:bg-hover", HAIRLINE, wide ? TABLE_COLUMNS : "grid-cols-[minmax(0,1fr)_auto_4.5rem]")}>
+            <span className="truncate" title={`${formatIsoDay(statement.from)} bis ${formatIsoDay(statement.to)}`}>
+              {wide ? `${formatIsoDay(statement.from)} bis ${formatIsoDay(statement.to)}` : monthWords(statement.to.slice(0, 7))}
             </span>
             {wide && <span className="text-right text-fg-muted">{statement.count}</span>}
             {wide && <span className="text-right text-fg-muted">{statement.opening}</span>}
@@ -358,8 +351,74 @@ export function Accounts({ onOpen, onBookings, onRecurring, onOpenDocument, onRe
       </div>
     </section>
   );
+}
 
-  const missingList = wide && (
+/** The name of the chosen account with what it is and, for one the owner made, its removal. */
+function ChosenHead({ state, chosenAccount }: { state: AccountsState; chosenAccount: AccountRow | null }) {
+  const [removing, setRemoving] = useState(false);
+  const [kindOpen, setKindOpen] = useState(false);
+  return (
+    <>
+      <div className="flex items-center justify-between gap-2">
+        <span className="truncate font-semibold">{chosenAccount ? (chosenAccount.byHand ? `${chosenAccount.name}, ohne Kontoauszug` : `${chosenAccount.name}, Auszug für Auszug`) : "Kein Konto gewählt"}</span>
+        <span className="flex shrink-0 items-center gap-1">
+          {chosenAccount && (
+            <Button size="small" kind="plain" onClick={() => setKindOpen(true)}>
+              Kontoart …
+            </Button>
+          )}
+          {/* An account the owner made goes the way it came; one with statements goes only with them. */}
+          {chosenAccount?.byHand && (
+            <Button size="small" kind="plain" icon="trash" onClick={() => setRemoving(true)}>
+              Konto entfernen …
+            </Button>
+          )}
+        </span>
+      </div>
+      {chosenAccount && <AccountKind open={kindOpen} account={chosenAccount} onClose={() => setKindOpen(false)} onSaved={() => void state.reload()} />}
+      {chosenAccount?.byHand && (
+        <RemoveAccount
+          open={removing}
+          account={chosenAccount}
+          onClose={() => setRemoving(false)}
+          onRemoved={() => {
+            state.setChosen(null);
+            void state.reload();
+          }}
+        />
+      )}
+    </>
+  );
+}
+
+/** What was paid in and what the owner says a depot is worth, kept apart by the core. */
+function Depot({ account, depot, onSaved }: { account: AccountRow; depot: NonNullable<AccountRow["depot"]>; onSaved: () => void }) {
+  const [valuing, setValuing] = useState(false);
+  return (
+    <div data-depot className="flex flex-col text-small tabular-nums">
+      <div className="flex justify-between border-t border-line py-1.5">
+        <span className="text-fg-muted">Eingezahlt</span>
+        <span>{depot.paidIn}</span>
+      </div>
+      <div className="flex justify-between border-t border-line py-1.5">
+        <span className="text-fg-muted">{depot.valueDay ? `Wert am ${formatIsoDay(depot.valueDay)}` : "Wert"}</span>
+        <span className={depot.value ? "font-medium" : "text-fg-muted"}>{depot.value ?? "noch keiner"}</span>
+      </div>
+      <Button size="small" className="mt-1 self-start" onClick={() => setValuing(true)}>
+        Wert am …
+      </Button>
+      <DepotValue open={valuing} account={account} last={depot.valueDay != null && depot.valueCents != null ? { day: depot.valueDay, cents: depot.valueCents } : null} onClose={() => setValuing(false)} onSaved={onSaved} />
+    </div>
+  );
+}
+
+function lackWords(state: string): string {
+  return state === "missing" ? "Auszug fehlt" : "weicht von der Bank ab";
+}
+
+function MissingBlock({ months, onImport, onReview }: { months: AccountMonthsRow[]; onImport: () => void; onReview: () => void }) {
+  const lacking = months.flatMap((account) => account.months.filter((month) => month.state === "missing" || month.state === "differs").map((month) => ({ account, month })));
+  return (
     <section data-block="lacking" aria-label="Was den Konten fehlt" className="flex min-h-0 flex-col gap-2 rounded-panel bg-surface p-4 shadow-panel">
       <span className="font-semibold">Was den Konten fehlt</span>
       {lacking.length === 0 ? (
@@ -369,10 +428,10 @@ export function Accounts({ onOpen, onBookings, onRecurring, onOpenDocument, onRe
           {lacking.map(({ account, month }) => (
             <div key={`${account.id}-${month.month}`} className="flex h-10 items-center gap-3 border-t border-line text-small">
               <span aria-hidden className={cn("size-2 shrink-0 rounded-full", month.state === "missing" ? "bg-danger" : "bg-warn")} />
-              <span className="min-w-0 flex-1 truncate" title={`${account.name}, ${monthWords(month.month)}: ${month.state === "missing" ? "Auszug fehlt" : "weicht von der Bank ab"}`}>
-                {account.name}, {monthWords(month.month)}: {month.state === "missing" ? "Auszug fehlt" : "weicht von der Bank ab"}
+              <span className="min-w-0 flex-1 truncate" title={`${account.name}, ${monthWords(month.month)}: ${lackWords(month.state)}`}>
+                {account.name}, {monthWords(month.month)}: {lackWords(month.state)}
               </span>
-              <Button size="small" onClick={() => (month.state === "missing" ? void importStatements() : onReview())}>
+              <Button size="small" onClick={() => (month.state === "missing" ? onImport() : onReview())}>
                 {month.state === "missing" ? "Auszug hinzufügen …" : "Prüfen"}
               </Button>
             </div>
@@ -381,16 +440,18 @@ export function Accounts({ onOpen, onBookings, onRecurring, onOpenDocument, onRe
       )}
     </section>
   );
+}
 
-  const why = atLeast(step, "L") && differing && (
+function WhyBlock({ statement, onOpenDocument }: { statement: StatementRow; onOpenDocument: (document: number) => void }) {
+  return (
     <section data-block="why" aria-label="Warum ein Auszug nicht stimmt" className="flex min-h-0 flex-col gap-2 rounded-panel bg-surface p-4 shadow-panel">
-      <span className="font-semibold">Warum {monthWords(differing.to.slice(0, 7))} nicht stimmt</span>
+      <span className="font-semibold">Warum {monthWords(statement.to.slice(0, 7))} nicht stimmt</span>
       {[
-        ["Anfang", differing.opening],
-        ["Was kam", differing.came],
-        ["Was ging", differing.went],
-        ["Gerechnet", differing.computed],
-        ["Die Bank druckt", differing.bank],
+        ["Anfang", statement.opening],
+        ["Was kam", statement.came],
+        ["Was ging", statement.went],
+        ["Gerechnet", statement.computed],
+        ["Die Bank druckt", statement.bank],
       ].map(([label, value]) => (
         <div key={label} className="flex justify-between border-t border-line py-1.5 text-small tabular-nums">
           <span className="text-fg-muted">{label}</span>
@@ -399,15 +460,17 @@ export function Accounts({ onOpen, onBookings, onRecurring, onOpenDocument, onRe
       ))}
       <div className="flex justify-between border-t border-line py-1.5 text-small font-semibold text-warn tabular-nums">
         <span>Differenz</span>
-        <span>{differing.difference}</span>
+        <span>{statement.difference}</span>
       </div>
-      <Button size="small" className="self-start" onClick={() => onOpenDocument(differing.document)}>
+      <Button size="small" className="self-start" onClick={() => onOpenDocument(statement.document)}>
         Auszug öffnen
       </Button>
     </section>
   );
+}
 
-  const moves = atLeast(step, "L") && (
+function MovesBlock({ pairs, year, onBookings }: { pairs: PairRow[]; year: number; onBookings: AccountsProps["onBookings"] }) {
+  return (
     <section data-block="moves" aria-label="Zwischen den eigenen Konten" className="flex min-h-0 flex-1 flex-col gap-2 rounded-panel bg-surface p-4 shadow-panel">
       <span className="font-semibold">Zwischen den eigenen Konten {year}</span>
       {pairs.length === 0 ? (
@@ -429,41 +492,9 @@ export function Accounts({ onOpen, onBookings, onRecurring, onOpenDocument, onRe
       )}
     </section>
   );
-
-  return (
-    <>
-      {bar}
-      <div data-steps className={cn("grid min-h-0 flex-1 gap-4 px-6 pt-4 pb-6", step === "XL" ? "grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)_minmax(0,0.8fr)_minmax(0,0.8fr)]" : wide ? "grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)]" : "grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)]")}>
-        {/* Every column reaches the lower edge (#91, rule 1): the check of the views measures each `data-column`. */}
-        {step === "XL" ? (
-          <>
-            <div data-column className="grid min-h-0">{accountRows}</div>
-            <div data-column className="grid min-h-0">{statementTable}</div>
-            <div data-column className="grid min-h-0 grid-rows-[auto_minmax(0,1fr)] gap-4">
-              {why || <span />}
-              {missingList}
-            </div>
-            <div data-column className="grid min-h-0">{moves}</div>
-          </>
-        ) : (
-          <>
-            <div data-column className={cn("grid min-h-0 gap-4", wide ? "grid-rows-[minmax(0,1.3fr)_minmax(0,1fr)]" : "grid-rows-1")}>
-              {accountRows}
-              {missingList}
-            </div>
-            <div data-column className={cn("grid min-h-0 gap-4", atLeast(step, "L") ? (why ? "grid-rows-[minmax(0,1fr)_auto_minmax(0,0.7fr)]" : "grid-rows-[minmax(0,1fr)_minmax(0,0.7fr)]") : "grid-rows-1")}>
-              {statementTable}
-              {why}
-              {moves}
-            </div>
-          </>
-        )}
-      </div>
-    </>
-  );
 }
 
-/** The fields of the months of an account, each one of four, with the closing balances as a fine line of steps. */
+/** Each month one of four fields, with the closing balances the statements printed as a fine line of steps. */
 function MonthFields({ row, onMonth }: { row: AccountMonthsRow | undefined; onMonth: (document: number) => void }) {
   const months = row?.months ?? [];
   const closings = months.flatMap((month) => (month.closing == null ? [] : [month.closing]));

@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { bandPath, foldDay, moreDocuments, placeRows, reach, stepPath, windowWords } from "./line";
 import { timelineLeast } from "./Timeline";
 
-describe("the reach of the line of time (#89)", () => {
+describe("the reach of the line of time", () => {
   it("gives the days of the drafts at their widths, today at a third", () => {
     expect(reach(624, false)).toMatchObject({ back: 7, ahead: 16 });
     expect(reach(1748, true)).toMatchObject({ back: 15, ahead: 30 });
@@ -49,7 +49,7 @@ describe("the rows of a lane", () => {
   });
 });
 
-describe("a crowded day (#95)", () => {
+describe("a crowded day", () => {
   it("shows the first five documents and counts the rest", () => {
     const day = Array.from({ length: 61 }, (_, at) => at);
     expect(foldDay(day, 5)).toEqual({ shown: [0, 1, 2, 3, 4], more: 56 });
@@ -70,7 +70,7 @@ describe("a crowded day (#95)", () => {
   });
 });
 
-describe("what is expected in a window (#172)", () => {
+describe("what is expected in a window", () => {
   it("names one day, the days of a month and days over two months", () => {
     expect(windowWords("2026-11-21", "2026-11-21")).toBe("21.11.");
     expect(windowWords("2026-11-08", "2026-11-12")).toBe("08. bis 12.11.");

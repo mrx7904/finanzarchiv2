@@ -3,19 +3,19 @@ import { nextSteps, startSentence } from "./steps";
 
 const quiet = { waiting: 0, modelProblem: null, folderProblems: 0, mailboxProblems: 0, gaps: [], ordersMissing: 0, hints: [] };
 
-describe("the next steps of Start (#40)", () => {
+describe("the next steps of Start", () => {
   it("are none for a quiet archive", () => {
     expect(nextSteps(quiet)).toEqual([]);
     expect(startSentence([])).toBe("Nichts wartet.");
   });
 
-  it("name the overdue invoices and open the filtered list (#63)", () => {
+  it("name the overdue invoices and open the filtered list", () => {
     const steps = nextSteps({ ...quiet, overdue: 3 });
     expect(steps).toEqual([{ key: "overdue", title: "3 Rechnungen überfällig", action: "Rechnungen", target: { view: "documents", state: "überfällig" } }]);
     expect(nextSteps({ ...quiet, overdue: 1 })[0]?.title).toBe("1 Rechnung überfällig");
   });
 
-  it("name the documents that wait for a missing model (#76)", () => {
+  it("name the documents that wait for a missing model", () => {
     expect(nextSteps({ ...quiet, modelProblem: "Das Modell beispiel:1b ist in Ollama nicht installiert.", waitingForModel: 20 })[0]).toMatchObject({ key: "model", title: "20 Dokumente warten auf das Modell", detail: "Das Modell beispiel:1b ist in Ollama nicht installiert." });
   });
 
@@ -36,7 +36,7 @@ describe("the next steps of Start (#40)", () => {
   });
 });
 
-describe("a lookup of Start that failed (#59)", () => {
+describe("a lookup of Start that failed", () => {
   it("is a step of its own and never reads as nothing waiting", () => {
     const steps = nextSteps({ ...quiet, failed: [{ what: "Prüfen", target: { view: "review" } }] });
     expect(steps.map((step) => step.title)).toEqual(["Prüfen ließ sich nicht prüfen"]);

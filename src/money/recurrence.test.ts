@@ -3,7 +3,7 @@ import { recurringState, recurringSums } from "./recurrence";
 
 const row = (over: Partial<Parameters<typeof recurringState>[0]> = {}) => ({ party: 1, incoming: false, ended: false, change: null, perYearCents: -13188, bookings: [1, 2, 3], ...over });
 
-describe("a row of Wiederkehrend (#52)", () => {
+describe("a row of Wiederkehrend", () => {
   it("says beendet, doppelt?, gestiegen or läuft", () => {
     expect(recurringState(row({ ended: true }), new Set()).label).toBe("beendet");
     expect(recurringState(row(), new Set([2])).label).toBe("doppelt?");

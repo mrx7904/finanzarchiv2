@@ -1,32 +1,19 @@
-import { useEffect, useState } from "react";
+import { type CSSProperties, useEffect, useState } from "react";
 import { type HintRow, type SalaryPeriodRow_Serialize as SalaryPeriodRow, commands } from "../bindings";
 import { Button, Capsule, EmptyState, Failure, LoadingRows } from "../ui";
-import { salaryMonthLabel } from "./derive";
+import { missingMonths, salaryMonthLabel } from "./derive";
 import { type Months, periodWords } from "./period";
 
-// The pages under "Auswertungen" (#65): "Gehalt" with every amount of the payslips per month of the chosen year or
-// months (#112), and "Spartipps" with every hint, which hangs on no period. Both say what the core found, the window derives only the columns and the labels.
+// The pages under "Auswertungen": "Gehalt" with every amount of the payslips per month of the chosen year or months, and
+// "Spartipps" with every hint, which hangs on no period. Both say what the core found, the window derives only the
+// columns and the labels.
 
-/** "keine Finanz- oder Anlageberatung", once where hints are shown (FA-42). */
+/** Stands wherever hints are shown (FA-42, knowledge/decision-hints.md). */
 export const NO_ADVICE = "Keine Finanz- oder Anlageberatung";
 
 export function SalaryPage({ months, onOpenDocument, onBooking }: { months: Months; onOpenDocument: (document: number) => void; onBooking: (booking: number) => void }) {
-  const [row, setRow] = useState<SalaryPeriodRow | null | undefined>(undefined);
-  const [failed, setFailed] = useState<string | null>(null);
-  const { from, to } = months;
+  const { row, failed } = useSalary(months);
   const words = periodWords(months);
-  useEffect(() => {
-    let current = true;
-    setRow(undefined);
-    void commands.salaryPeriod(from, to).then((result) => {
-      if (!current) return;
-      if (result.status === "ok") setRow(result.data);
-      else setFailed(result.error.message);
-    });
-    return () => {
-      current = false;
-    };
-  }, [from, to]);
   if (failed) return <Page><Failure text={failed} /></Page>;
   if (row === undefined) return <Page><LoadingRows loading rows={6} /></Page>;
   if (row === null)
@@ -51,40 +38,9 @@ export function SalaryPage({ months, onOpenDocument, onBooking }: { months: Mont
             ))}
             <span className="text-right">Überwiesen</span>
           </div>
-          {row.months.map((month) => {
-            const payslip = month.payslips[0];
-            const booking = month.bookings.at(-1);
-            return (
-              <div key={month.month} role="row" style={grid} className="grid min-h-10 items-center gap-3 border-b border-line px-4 py-1 tabular-nums last:border-b-0">
-                {payslip === undefined ? (
-                  <span>{salaryMonthLabel(month.month)}</span>
-                ) : (
-                  <button type="button" onClick={() => onOpenDocument(payslip)} className="-mx-1 rounded-row px-1 py-0.5 text-left font-medium transition-quick hover:bg-hover">
-                    {salaryMonthLabel(month.month)}
-                  </button>
-                )}
-                {month.missing ? (
-                  <span style={{ gridColumn: `span ${columns.length}` }}>
-                    <Capsule tone="danger">fehlt</Capsule>
-                  </span>
-                ) : (
-                  columns.map((column) => (
-                    <span key={column.field} className={column.field === "netto" ? "text-right font-medium" : "text-right"}>
-                      {month.amounts.find((amount) => amount.field === column.field)?.text ?? ""}
-                    </span>
-                  ))
-                )}
-                <span className="text-right">
-                  {month.paidText && booking !== undefined ? (
-                    <button type="button" onClick={() => onBooking(booking)} className="-mx-1 rounded-row px-1 py-0.5 transition-quick hover:bg-hover">
-                      {month.paidText}
-                      {month.differenceText ? <span className="text-danger"> ({month.differenceText})</span> : null}
-                    </button>
-                  ) : null}
-                </span>
-              </div>
-            );
-          })}
+          {row.months.map((month) => (
+            <SalaryMonth key={month.month} month={month} columns={columns} grid={grid} onOpenDocument={onOpenDocument} onBooking={onBooking} />
+          ))}
           <div role="row" style={grid} className="grid min-h-10 items-center gap-3 border-t border-line-strong px-4 py-1 font-semibold tabular-nums">
             <span className="truncate" title={words.title}>{words.now}</span>
             {columns.map((column) => (
@@ -92,7 +48,7 @@ export function SalaryPage({ months, onOpenDocument, onBooking }: { months: Mont
                 {column.text}
               </span>
             ))}
-            <span className="text-right text-small font-normal text-fg-muted">{row.missing > 0 ? `${row.missing} ${row.missing === 1 ? "Monat fehlt" : "Monate fehlen"}` : ""}</span>
+            <span className="text-right text-small font-normal text-fg-muted">{row.missing > 0 ? missingMonths(row.missing) : ""}</span>
           </div>
         </div>
       </section>
@@ -100,32 +56,88 @@ export function SalaryPage({ months, onOpenDocument, onBooking }: { months: Mont
   );
 }
 
+/** `undefined` while it loads, `null` where no payslip falls into the months. */
+function useSalary({ from, to }: Months) {
+  const [row, setRow] = useState<SalaryPeriodRow | null | undefined>(undefined);
+  const [failed, setFailed] = useState<string | null>(null);
+  useEffect(() => {
+    let current = true;
+    setRow(undefined);
+    void commands.salaryPeriod(from, to).then((result) => {
+      if (!current) return;
+      if (result.status === "ok") setRow(result.data);
+      else setFailed(result.error.message);
+    });
+    return () => {
+      current = false;
+    };
+  }, [from, to]);
+  return { row, failed };
+}
+
+type MonthProps = { month: SalaryPeriodRow["months"][number]; columns: SalaryPeriodRow["totals"]; grid: CSSProperties; onOpenDocument: (document: number) => void; onBooking: (booking: number) => void };
+
+function SalaryMonth({ month, columns, grid, onOpenDocument, onBooking }: MonthProps) {
+  const payslip = month.payslips[0];
+  const booking = month.bookings.at(-1);
+  return (
+    <div role="row" style={grid} className="grid min-h-10 items-center gap-3 border-b border-line px-4 py-1 tabular-nums last:border-b-0">
+      {payslip === undefined ? (
+        <span>{salaryMonthLabel(month.month)}</span>
+      ) : (
+        <button type="button" onClick={() => onOpenDocument(payslip)} className="-mx-1 rounded-row px-1 py-0.5 text-left font-medium transition-quick hover:bg-hover">
+          {salaryMonthLabel(month.month)}
+        </button>
+      )}
+      {month.missing ? (
+        <span style={{ gridColumn: `span ${columns.length}` }}>
+          <Capsule tone="danger">fehlt</Capsule>
+        </span>
+      ) : (
+        columns.map((column) => (
+          <span key={column.field} className={column.field === "netto" ? "text-right font-medium" : "text-right"}>
+            {month.amounts.find((amount) => amount.field === column.field)?.text ?? ""}
+          </span>
+        ))
+      )}
+      <span className="text-right">
+        {month.paidText && booking !== undefined ? (
+          <button type="button" onClick={() => onBooking(booking)} className="-mx-1 rounded-row px-1 py-0.5 transition-quick hover:bg-hover">
+            {month.paidText}
+            {month.differenceText ? <span className="text-danger"> ({month.differenceText})</span> : null}
+          </button>
+        ) : null}
+      </span>
+    </div>
+  );
+}
+
 export function HintsPage({ onBookings }: { onBookings: (hint: HintRow) => void }) {
   const [hints, setHints] = useState<HintRow[] | null>(null);
-  const [failed, setFailed] = useState<string | null>(null);
+  const [loadFailure, setLoadFailure] = useState<string | null>(null);
   /** A hint just dismissed stays in its place with "Rückgängig" until the page is left. */
   const [hidden, setHidden] = useState<Set<string>>(new Set());
-  const [failure, setFailure] = useState<string | null>(null);
+  const [dismissFailure, setDismissFailure] = useState<string | null>(null);
   useEffect(() => {
     void commands.listHints().then((result) => {
       if (result.status === "ok") setHints(result.data);
-      else setFailed(result.error.message);
+      else setLoadFailure(result.error.message);
     });
   }, []);
-  const toggle = async (hint: HintRow) => {
-    const dismissed = hidden.has(hint.key);
-    const result = dismissed ? await commands.undismissHint(hint.key) : await commands.dismissHint(hint.key, hint.numbers);
+  const settle = (hint: HintRow, away: boolean, result: Awaited<ReturnType<typeof commands.dismissHint>>) => {
     if (result.status === "error") {
-      setFailure(result.error.message);
+      setDismissFailure(result.error.message);
       return;
     }
-    setFailure(null);
+    setDismissFailure(null);
     const next = new Set(hidden);
-    if (dismissed) next.delete(hint.key);
-    else next.add(hint.key);
+    if (away) next.add(hint.key);
+    else next.delete(hint.key);
     setHidden(next);
   };
-  if (failed) return <Page><Failure text={failed} /></Page>;
+  const dismiss = async (hint: HintRow) => settle(hint, true, await commands.dismissHint(hint.key, hint.numbers));
+  const undismiss = async (hint: HintRow) => settle(hint, false, await commands.undismissHint(hint.key));
+  if (loadFailure) return <Page><Failure text={loadFailure} /></Page>;
   if (hints === null) return <Page><LoadingRows loading rows={4} /></Page>;
   if (hints.length === 0)
     return (
@@ -136,7 +148,7 @@ export function HintsPage({ onBookings }: { onBookings: (hint: HintRow) => void 
   return (
     <Page>
       <p className="text-small text-fg-muted">{NO_ADVICE}</p>
-      <Failure text={failure} />
+      <Failure text={dismissFailure} />
       <ul aria-label="Spartipps" className="flex flex-col rounded-panel bg-surface shadow-panel">
         {hints.map((hint) => {
           const away = hidden.has(hint.key);
@@ -147,7 +159,7 @@ export function HintsPage({ onBookings }: { onBookings: (hint: HintRow) => void 
                 <span className="text-small text-fg-muted">{hint.line}</span>
               </button>
               <span className={`shrink-0 font-medium tabular-nums ${away ? "opacity-50" : ""}`}>{hint.text}</span>
-              <Button size="small" kind="plain" onClick={() => void toggle(hint)}>
+              <Button size="small" kind="plain" onClick={() => void (away ? undismiss(hint) : dismiss(hint))}>
                 {away ? "Rückgängig" : "Ausblenden"}
               </Button>
             </li>

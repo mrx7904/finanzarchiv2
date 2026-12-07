@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { monthsFor, tableRows } from "./konten";
 
-describe("Konten in four steps (#91)", () => {
+describe("Konten in four steps", () => {
   it("gives each step its months, fewer where a field would be under 14 px", () => {
     expect(monthsFor("S", 600)).toBe(12);
     expect(monthsFor("M", 1200)).toBe(24);
