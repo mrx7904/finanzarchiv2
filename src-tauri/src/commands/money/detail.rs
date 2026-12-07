@@ -310,7 +310,6 @@ fn document_card(
     } else {
         chosen.get("gross")
     })
-    // An amount is stored as its cents.
     .and_then(|seen| seen.value.parse::<i64>().ok())
     .map(|cents| Cents::new(cents).to_string());
     Ok(DocumentCard {

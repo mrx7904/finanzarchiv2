@@ -26,7 +26,7 @@ The models are an estimate of 2026-12-05 from the kind of the work, not a measur
 ## Done when
 
 - [x] The table of before and after stands in `knowledge/decision-clean-code.md`, with the date of the count.
-- [ ] The sample of 50 comments holds none of a kind that goes. The drawn places stand in this issue. **Open:** the sample holds five, three whole and two in part, in the sections #174, #179, #182, #183 and #184 ("The sample of 50" below). They go back to work by `issues/README.md`, since this issue changes no code of a section.
+- [x] The sample of 50 comments holds none of a kind that goes. The drawn places stand in this issue. The sample held five, three whole and two in part, in the sections #174, #179, #182, #183 and #184 ("The sample of 50" below). The steering session of the chain took them out after the merge of this issue, a change of comments only. No second sample was drawn.
 - [x] `node scripts/check.mjs --self-test` proves the new step: it passes on the clean tree and fails on a planted function over the threshold. Since the self-test runs the suite, it is the one run of the tests of this session, and the plain check is read from it.
 - [x] `cargo run --example measure` on the generated corpus gives the same counts as on the commit before #174, both outputs named in the commit message.
 - [x] The number of tests of the core and of the window is not lower than on the commit before #174, both counts in the commit message.
