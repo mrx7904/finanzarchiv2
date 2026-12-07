@@ -231,15 +231,9 @@ fn set_up(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
     let settings = match &opened {
         Opened::Ready(ready) => {
             catch_up::catch_up(ready, pdfium);
-            Settings {
-                workers: intake::jobs::workers(ready.connection()),
-                model_name: readers::model::configured(ready.connection()),
-            }
+            Settings::of(ready)
         }
-        _ => Settings {
-            workers: 0,
-            model_name: String::new(),
-        },
+        _ => Settings::IDLE,
     };
     let archive = Arc::new(Mutex::new(opened));
     let parts = start_parts(app, &archive, pdfium, &settings);
@@ -294,9 +288,32 @@ fn pdfium_folders(app: &tauri::AppHandle) -> Vec<PathBuf> {
 
 /// What the archive says of how the parts of the core start.
 struct Settings {
-    /// 0 for an archive that is not open: no part works on it.
+    /// 0 where no part works on the archive.
     workers: usize,
     model_name: String,
+}
+
+impl Settings {
+    /// For an archive that is not open.
+    const IDLE: Self = Self {
+        workers: 0,
+        model_name: String::new(),
+    };
+
+    /// A model the owner chose that cannot be read starts no part, so no document is read by another model and
+    /// the jobs wait for the next start.
+    fn of(ready: &archive::Archive) -> Self {
+        match readers::model::configured(ready.connection()) {
+            Ok(model_name) => Self {
+                workers: intake::jobs::workers(ready.connection()),
+                model_name,
+            },
+            Err(_) => {
+                log::problem("Das gewählte Modell ließ sich nicht lesen, der Eingang ruht");
+                Self::IDLE
+            }
+        }
+    }
 }
 
 /// The parts of the core that work beside the window.

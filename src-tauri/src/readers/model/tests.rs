@@ -249,3 +249,39 @@ fn a_line_of_words_or_a_masked_account_is_no_number() {
         );
     }
 }
+
+fn archive_in(dir: &std::path::Path) -> crate::archive::Archive {
+    let path = dir.join(crate::archive::FILE_NAME);
+    match crate::archive::open(&path, crate::testing::t0()).unwrap() {
+        crate::archive::Opened::Ready(ready) => ready,
+        other => panic!("{other:?}"),
+    }
+}
+
+#[test]
+fn a_setting_that_is_not_there_gives_the_default_model_and_reading_with_it() {
+    let dir = tempfile::tempdir().unwrap();
+    let ready = archive_in(dir.path());
+    assert_eq!(configured(ready.connection()).unwrap(), default_model());
+    assert!(!without_model(ready.connection()).unwrap());
+}
+
+#[test]
+fn a_chosen_model_that_cannot_be_read_is_an_error_not_the_default() {
+    let dir = tempfile::tempdir().unwrap();
+    let ready = archive_in(dir.path());
+    let conn = ready.connection();
+    choose(conn, "beispiel:1b").unwrap();
+    conn.execute_batch("DROP TABLE settings").unwrap();
+    assert!(configured(conn).is_err());
+}
+
+#[test]
+fn reading_without_a_model_that_cannot_be_read_is_an_error_not_off() {
+    let dir = tempfile::tempdir().unwrap();
+    let ready = archive_in(dir.path());
+    let conn = ready.connection();
+    set_without_model(conn, true).unwrap();
+    conn.execute_batch("DROP TABLE settings").unwrap();
+    assert!(without_model(conn).is_err());
+}

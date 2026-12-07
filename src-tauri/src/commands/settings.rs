@@ -114,7 +114,9 @@ pub fn archive_info(archive: State<'_, Arc<Mutex<Opened>>>) -> Result<ArchiveInf
 pub async fn model_status(
     archive: State<'_, Arc<Mutex<Opened>>>,
 ) -> Result<ModelStatus, CommandError> {
-    let configured = with_ready(&archive, |conn| Ok(model_settings(conn)))?;
+    let configured = with_ready(&archive, |conn| {
+        model_settings(conn).map_err(|_| CommandError::internal())
+    })?;
     let asked = configured.name.clone();
     let reached = tauri::async_runtime::spawn_blocking(move || ollama_answer(asked))
         .await
@@ -313,14 +315,14 @@ struct ModelSettings {
     without_model: bool,
 }
 
-fn model_settings(conn: &rusqlite::Connection) -> ModelSettings {
-    ModelSettings {
-        name: crate::readers::model::configured(conn),
+fn model_settings(conn: &rusqlite::Connection) -> rusqlite::Result<ModelSettings> {
+    Ok(ModelSettings {
+        name: crate::readers::model::configured(conn)?,
         waiting: crate::intake::jobs::count_waiting_for_model(conn).unwrap_or(0),
         // The workers are 1 to 4.
         workers: u32::try_from(crate::intake::jobs::workers(conn)).unwrap_or(0),
-        without_model: crate::readers::model::without_model(conn),
-    }
+        without_model: crate::readers::model::without_model(conn)?,
+    })
 }
 
 struct OllamaAnswer {
@@ -437,11 +439,14 @@ mod tests {
             panic!("not ready")
         };
         let conn = ready.connection();
-        assert_eq!(crate::readers::model::configured(conn), "beispiel:1b");
+        assert_eq!(
+            crate::readers::model::configured(conn).unwrap(),
+            "beispiel:1b"
+        );
         assert_eq!(crate::intake::jobs::workers(conn), 3);
         crate::readers::model::choose(conn, crate::readers::model::default_model()).unwrap();
         assert_eq!(
-            crate::readers::model::configured(conn),
+            crate::readers::model::configured(conn).unwrap(),
             crate::readers::model::default_model()
         );
     }

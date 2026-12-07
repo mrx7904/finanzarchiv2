@@ -395,8 +395,8 @@ impl Step<'_> {
     /// again later. A document without anything to ask, or an app without a model, goes on at once.
     fn read_by_model(&self, kill: Kill<'_>) -> Result<Stage, Stopped> {
         let asked = self.asked()?;
-        let (Some(model), Some(asked), false) = (self.model, asked, self.reads_without_model())
-        else {
+        let without_model = self.reads_without_model()?;
+        let (Some(model), Some(asked), false) = (self.model, asked, without_model) else {
             return self.advance(Stage::Read, kill);
         };
         let from_text = match ask_text(model, &asked) {
@@ -440,12 +440,8 @@ impl Step<'_> {
 
     /// "Ohne Modell lesen": the document goes on as if there were no model, so a decisive value without its second
     /// reader becomes a question in "Prüfen" and nothing is filed on less proof.
-    fn reads_without_model(&self) -> bool {
-        let guard = crate::archive::lock(self.archive);
-        match &*guard {
-            Opened::Ready(ready) => readers::model::without_model(ready.connection()),
-            _ => false,
-        }
+    fn reads_without_model(&self) -> Result<bool, Stopped> {
+        self.with_archive(|ready| readers::model::without_model(ready.connection()))
     }
 
     /// What the model read from the page images of a scan, or of a document whose text left a decisive value open.

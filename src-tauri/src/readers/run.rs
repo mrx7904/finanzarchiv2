@@ -114,7 +114,7 @@ pub fn read_document(
         },
         own: own_names(conn)?,
     };
-    let readers = readers_of(conn, document, &input);
+    let readers = readers_of(conn, document, &input)?;
     check_e_invoice(conn, document, input.e_invoice.as_deref(), now)?;
     keep_bookings(conn, document, &input, now)?;
     let read: Vec<ReadBy> = readers
@@ -145,17 +145,20 @@ fn is_mail(conn: &Connection, document: i64) -> rusqlite::Result<bool> {
 
 /// The readers of a document: those of its kind, the one of PayPal's payments alone for a mail of
 /// PayPal, never the one of invoices, and the one of the e-invoice first wherever an XML is attached.
-fn readers_of(conn: &Connection, document: i64, input: &Input) -> Vec<Box<dyn Reader>> {
+fn readers_of(
+    conn: &Connection,
+    document: i64,
+    input: &Input,
+) -> rusqlite::Result<Vec<Box<dyn Reader>>> {
     let mut readers = for_kind(input.kind);
-    let mail = is_mail(conn, document).unwrap_or(false);
-    if mail && paypal::from_paypal(&input.lines) {
+    if is_mail(conn, document)? && paypal::from_paypal(&input.lines) {
         readers = vec![Box::new(paypal::PayPalCode)];
     }
     let e_invoice_name = e_invoice::EInvoice.name();
     if input.e_invoice.is_some() && !readers.iter().any(|reader| reader.name() == e_invoice_name) {
         readers.insert(0, Box::new(e_invoice::EInvoice));
     }
-    readers
+    Ok(readers)
 }
 
 /// Stores whether the XML of an attached e-invoice could be read, in place of what stood before.
@@ -330,3 +333,6 @@ fn read_again(
     )?;
     Ok(sender_changed)
 }
+
+#[cfg(test)]
+mod tests;
