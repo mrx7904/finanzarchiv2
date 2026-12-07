@@ -51,24 +51,42 @@ pub struct Context {
 }
 
 /// A pass a while after the start, then one after another until no party waits, and again later.
+/// A pass that fails is written to the log and waits for the next time, as a model that did not
+/// answer does.
 pub fn start(archive: Arc<Mutex<Opened>>, model: Arc<dyn LocalModel>) {
     std::thread::spawn(move || {
         std::thread::sleep(FIRST_PASS_AFTER);
         loop {
-            while let Some(asked) = pass(&archive, model.as_ref(), PARTIES_OF_A_PASS) {
-                if asked == 0 {
-                    break;
-                }
+            if passes(&archive, model.as_ref(), PARTIES_OF_A_PASS).is_err() {
+                crate::log::problem(
+                    "Die Kategorien der Partner ließen sich nicht lesen oder behalten",
+                );
             }
             std::thread::sleep(PASS_EVERY);
         }
     });
 }
 
+/// Passes one after another until no party waits, the model gives no answer or a pass fails.
+fn passes(archive: &Mutex<Opened>, model: &dyn LocalModel, limit: u32) -> rusqlite::Result<()> {
+    while let Some(asked) = pass(archive, model, limit)? {
+        if asked == 0 {
+            break;
+        }
+    }
+    Ok(())
+}
+
 /// Asks the model for up to `limit` parties, the archive locked only to read and to keep.
-/// Returns how many were asked, `None` when the model did not answer (they wait for the next pass).
-pub fn pass(archive: &Mutex<Opened>, model: &dyn LocalModel, limit: u32) -> Option<usize> {
-    let (categories, contexts) = in_the_archive(archive, |conn| {
+/// Returns how many were asked, `None` when the archive is not open or the model did not answer:
+/// they wait for the next pass. An error of the archive ends the pass, and the parties after it
+/// wait too.
+pub fn pass(
+    archive: &Mutex<Opened>,
+    model: &dyn LocalModel,
+    limit: u32,
+) -> rusqlite::Result<Option<usize>> {
+    let Some((categories, contexts)) = in_the_archive(archive, |conn| {
         let categories = categories(conn)?;
         let contexts = waiting(conn, limit)?
             .into_iter()
@@ -85,36 +103,50 @@ pub fn pass(archive: &Mutex<Opened>, model: &dyn LocalModel, limit: u32) -> Opti
             })
             .collect::<rusqlite::Result<Vec<_>>>()?;
         Ok((categories, contexts))
-    })?;
+    })?
+    else {
+        return Ok(None);
+    };
     for (context, rule) in &contexts {
-        let chosen = if payment_service(&context.name) {
-            None
-        } else if let Some(chosen) = *rule {
-            chosen
-        } else {
-            // Only an answer counts as one: an error, also an unusable reply, is no "keine", the
-            // party waits for the next pass.
-            ask(model, context, &categories).ok()?
+        let Some(chosen) = choice(model, context, *rule, &categories) else {
+            return Ok(None);
         };
-        // A choice that cannot be kept leaves the party waiting, and the next pass asks again.
-        in_the_archive(archive, |conn| {
+        if in_the_archive(archive, |conn| {
             keep(conn, context.party, chosen, Timestamp::now())
-        });
+        })?
+        .is_none()
+        {
+            return Ok(None);
+        }
     }
-    Some(contexts.len())
+    Ok(Some(contexts.len()))
 }
 
-/// Runs a step on the open archive. `None` when the archive is not open or the step failed: the
-/// pass ends, and the parties wait for the next one.
+/// The category for a party: none for a payment service, else the rule's, else the model's.
+/// `None` when the model gave no answer: an error, also an unusable reply, is no "keine", and the
+/// party waits for the next pass.
+fn choice(
+    model: &dyn LocalModel,
+    context: &Context,
+    rule: Option<Option<i64>>,
+    categories: &Categories,
+) -> Option<Option<i64>> {
+    if payment_service(&context.name) {
+        return Some(None);
+    }
+    rule.or_else(|| ask(model, context, categories).ok())
+}
+
+/// Runs a step on the open archive. `None` when the archive is not open.
 fn in_the_archive<T>(
     archive: &Mutex<Opened>,
     step: impl FnOnce(&Connection) -> rusqlite::Result<T>,
-) -> Option<T> {
+) -> rusqlite::Result<Option<T>> {
     let guard = crate::archive::lock(archive);
     let Opened::Ready(ready) = &*guard else {
-        return None;
+        return Ok(None);
     };
-    step(ready.connection()).ok()
+    step(ready.connection()).map(Some)
 }
 
 /// The parties to ask: no category, never asked, with at least one booking.
