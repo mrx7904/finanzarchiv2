@@ -145,7 +145,7 @@ export function byDayBlock(view: TaxView, row: TaxYearRow) {
 }
 
 function byDayRow(view: TaxView, one: TaxYearRow["byDay"][number]) {
-  const owner = view.sections.find((other) => other.category.key === one.category);
+  const ownSection = view.sections.find((other) => other.category.key === one.category);
   const { entry } = view;
   return (
     <button key={entryKey(one)} type="button" role="row" onClick={() => view.choose(one)} className={cn("grid h-9 w-full", BY_DAY_COLUMNS, "items-center gap-3 border-t border-line px-2 text-left tabular-nums transition-quick hover:bg-hover", entry && entryKey(one) === entryKey(entry) && "bg-selected")}>
@@ -154,10 +154,10 @@ function byDayRow(view: TaxView, one: TaxYearRow["byDay"][number]) {
         {one.label}
       </span>
       <span role="cell" className="truncate text-fg-muted">
-        {owner?.category.label}
+        {ownSection?.category.label}
       </span>
       <span role="cell" className="truncate text-fg-muted">
-        {reckoningLine(one.reckoning, isWorkSection(owner))}
+        {reckoningLine(one.reckoning, isWorkSection(ownSection))}
       </span>
       <span role="cell" className="text-right font-medium">
         {one.counted.text}

@@ -101,14 +101,14 @@ export function chosenBlock(view: TaxView) {
 }
 
 /** An entry with its reckoning in one line, marked while its month of payment is chosen. */
-export function entryLine(view: TaxView, one: TaxEntryRow, owner: TaxSectionRow | undefined) {
+export function entryLine(view: TaxView, one: TaxEntryRow, ownSection: TaxSectionRow | undefined) {
   const { entry, paidMonth } = view;
   return (
-    <button key={entryKey(one)} type="button" aria-label={reckoningSentence(one.label, one.reckoning, one.counted.text, isWorkSection(owner))} aria-pressed={entry ? entryKey(one) === entryKey(entry) : false} onClick={() => view.choose(one)} className={cn("grid min-h-9 w-full grid-cols-[minmax(0,1fr)_6.5rem] items-center gap-3 rounded-row px-2 py-1 text-left text-small transition-quick hover:bg-hover", entry && entryKey(one) === entryKey(entry) && "bg-selected", paidMonth !== null && monthOf(one.day) === paidMonth && "shadow-[inset_2px_0_0_var(--cat-1)]")}>
+    <button key={entryKey(one)} type="button" aria-label={reckoningSentence(one.label, one.reckoning, one.counted.text, isWorkSection(ownSection))} aria-pressed={entry ? entryKey(one) === entryKey(entry) : false} onClick={() => view.choose(one)} className={cn("grid min-h-9 w-full grid-cols-[minmax(0,1fr)_6.5rem] items-center gap-3 rounded-row px-2 py-1 text-left text-small transition-quick hover:bg-hover", entry && entryKey(one) === entryKey(entry) && "bg-selected", paidMonth !== null && monthOf(one.day) === paidMonth && "shadow-[inset_2px_0_0_var(--cat-1)]")}>
       <span className="flex min-w-0 flex-col">
         <span className="truncate">{one.label}</span>
         <span className="truncate text-fg-muted">
-          {reckoningLine(one.reckoning, isWorkSection(owner))} · bezahlt am {formatIsoDay(one.day)}
+          {reckoningLine(one.reckoning, isWorkSection(ownSection))} · bezahlt am {formatIsoDay(one.day)}
         </span>
       </span>
       <span className="text-right font-medium tabular-nums">{one.counted.text}</span>
