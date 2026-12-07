@@ -46,7 +46,8 @@ pub fn merge(conn: &Connection, from: i64, into: i64, now: Timestamp) -> rusqlit
 }
 
 /// What a merge or a split moved from one party to the other, as its correction keeps it for
-/// `undo`. The record of an older merge names its spellings, bookings and documents only.
+/// `undo`. A record may lack the last four, and then gives back its spellings, bookings and
+/// documents only.
 #[derive(Debug, Default, Serialize, Deserialize)]
 struct Moved {
     from: i64,
