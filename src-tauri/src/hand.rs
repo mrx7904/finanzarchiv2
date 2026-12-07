@@ -42,6 +42,12 @@ pub enum HandError {
     BeforeOpening(String),
     #[error("Ein Konto mit Kontoauszügen geht nur mit seinen Auszügen.")]
     NotRemovable,
+    #[error("Bitte ein Datum wählen.")]
+    Day,
+    #[error("Der Tag dieser Buchung lässt sich nicht lesen.")]
+    UnreadableDay,
+    #[error("Diese Änderung lässt sich nicht lesen und nicht zurücknehmen.")]
+    UnreadableChange,
     #[error("Nicht gefunden.")]
     NotFound,
     #[error(transparent)]
@@ -125,11 +131,7 @@ fn validate(booking: &Booking) -> Result<Date, HandError> {
     if booking.cents == 0 {
         return Err(HandError::Zero);
     }
-    day_of(&booking.day)
-}
-
-fn day_of(text: &str) -> Result<Date, HandError> {
-    text.parse().map_err(|_| HandError::NotFound)
+    booking.day.parse().map_err(|_| HandError::Day)
 }
 
 fn write(conn: &Connection, id: i64, booking: &Booking, now: Timestamp) -> Result<(), HandError> {
@@ -245,7 +247,8 @@ impl Stood {
 
     /// Returns the change.
     fn record(&self, conn: &Connection, became: Became, now: Timestamp) -> Result<i64, HandError> {
-        let before = serde_json::to_string(&self.booking).map_err(|_| HandError::NotFound)?;
+        let before = serde_json::to_string(&self.booking)
+            .map_err(|error| rusqlite::Error::ToSqlConversionFailure(Box::new(error)))?;
         let removed = i64::from(matches!(became, Became::Removed));
         conn.execute(
             "INSERT INTO hand_changes (booking_id, before, removed, decided_at) VALUES (?1, ?2, ?3, ?4)",
@@ -280,7 +283,7 @@ pub fn undo(conn: &Connection, change: i64, now: Timestamp) -> Result<(), HandEr
     if later {
         return Err(HandError::LaterChange);
     }
-    let before: Booking = serde_json::from_str(&before).map_err(|_| HandError::NotFound)?;
+    let before: Booking = serde_json::from_str(&before).map_err(|_| HandError::UnreadableChange)?;
     let tx = conn.unchecked_transaction()?;
     if removed == 1 {
         tx.execute("UPDATE bookings SET replaced_by = NULL WHERE id = ?1", [id])?;
@@ -315,7 +318,8 @@ pub fn move_to(
     if crate::moves::is_move(conn, booking)? && !crate::moves::is_alone(conn, booking)? {
         return Err(HandError::AlreadyMoved);
     }
-    after_opening(conn, account, day_of(&printed.day)?)?;
+    let day = printed.day.parse().map_err(|_| HandError::UnreadableDay)?;
+    after_opening(conn, account, day)?;
     let tx = conn.unchecked_transaction()?;
     crate::moves::release_alone(&tx, booking)?;
     let half = printed.mirrored().store_on(&tx, account, MOVE_RULE)?;
