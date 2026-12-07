@@ -105,6 +105,9 @@ Over a threshold is 1 function and no file, listed above as kept: `way` of `steu
 
 **`src/bindings.ts`** is unchanged.
 
+**The second reader** (one subagent on Opus 5.5 with a fresh context, the diff, the old files from git and requirement 4) compared every old function and component with its new place: texts, classes and the `cn` joins, markup and its order, keys, props, state kept or reset, effects, their dependencies and their order across the new hooks, the order of the calls of the core and their arguments, the shared helpers against the code they replaced, and the tests. It found nothing the app does changed, and named two deviations no use can reach, settled as kept: the test names that lost a number of an issue, "(rule 22)" or "as the drafts do", which question 3 of `knowledge/decision-clean-code.md` asks for and which #180 to #182 count as a rename; and the amount of a booking in the window of an "Aufstellung", one text node where it was two, with the same text, as #182 kept it.
+
+
 ### Decisions that stood in comments
 
 Searched as `knowledge/decision-clean-code.md` says: `owner`, `decided`, `chose`, `lesson of`, `rule \d`, a date and the number of an issue, every hit read and held against the decision `CLAUDE.md` routes its topic to. Each stands in a decision already, so the comments lose their history and keep at most their why:
