@@ -6,10 +6,10 @@
   },
   "e_invoice": false,
   "fields": {
-    "due_date": "16.02.2026",
+    "due_date": "16.01.2026",
     "gross": "1.406,29",
     "iban": "DE85 7179 6733 2300 4483 29",
-    "invoice_date": "02.02.2026",
+    "invoice_date": "02.01.2026",
     "invoice_number": "R-2026-3881",
     "net": "1.181,76",
     "sender": "Probe Handwerk GmbH",

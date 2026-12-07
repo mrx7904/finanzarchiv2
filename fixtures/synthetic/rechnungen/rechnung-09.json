@@ -6,10 +6,10 @@
   },
   "e_invoice": false,
   "fields": {
-    "due_date": "18.03.2026",
+    "due_date": "18.08.2026",
     "gross": "1.287,25",
     "iban": "DE92 4888 3293 4052 4291 76",
-    "invoice_date": "04.03.2026",
+    "invoice_date": "04.08.2026",
     "invoice_number": "R-2026-1841",
     "net": "1.081,72",
     "sender": "Erfunden Möbel KG",

@@ -59,17 +59,18 @@ pub fn write_statements(rng: &mut Rng, writer: &Writer) {
             bookings: &bookings,
         };
         let layout_a = number % 2 == 1;
-        let pages = if layout_a {
-            layout_a_pages(&statement)
+        // Layout A begins its period on the day of the old balance, the unknown layout prints "Zeitraum" from the first.
+        let (pages, period_from) = if layout_a {
+            (layout_a_pages(&statement), before)
         } else {
-            vec![unknown_layout(&statement)]
+            (vec![unknown_layout(&statement)], from)
         };
         let truth = json!({
             "kind": "statement",
             "text_layer": true,
             "layout": if layout_a { json!("A") } else { json!(null) },
             "fields": {
-                "iban": account, "period_from": printed_day(before), "period_to": printed_day(statement.to),
+                "iban": account, "period_from": printed_day(period_from), "period_to": printed_day(statement.to),
                 "opening": printed(opening), "closing": printed(balance),
             },
             "bookings": bookings.iter().map(|booking| json!({

@@ -26,10 +26,7 @@ pub fn write_invoices(rng: &mut Rng, pdfium: &Pdfium, writer: &Writer) {
     for number in 1..=INVOICES {
         let invoice = draw_invoice(rng, number);
         let mut doc = pages_pdf(&[invoice_texts(&invoice)]);
-        let e_invoice = number == INVOICES;
-        if e_invoice {
-            attach_factur_x(&mut doc, &factur_x(&invoice));
-        }
+        let e_invoice = number == INVOICES && attach_factur_x(&mut doc, &factur_x(&invoice));
         let pdf = bytes(doc);
         let scan = number % 6 == 5;
         let pdf = if scan { scanned(pdfium, &pdf) } else { pdf };
@@ -53,7 +50,7 @@ fn draw_invoice(rng: &mut Rng, number: u32) -> Invoice {
     let sender = SENDERS[usize::try_from(rng.below(10)).unwrap_or(0)];
     let issued = date(
         2026,
-        i8::try_from(1 + rng.below(11)).unwrap_or(1),
+        i8::try_from(1 + rng.below(12)).unwrap_or(1),
         i8::try_from(1 + rng.below(28)).unwrap_or(1),
     );
     let due = issued
