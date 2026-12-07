@@ -36,6 +36,79 @@ The models are an estimate of 2026-12-05 from the kind of the work, not a measur
 
 This issue ends the chain that #173 began (the owner on 2026-12-05: "Kette in Issues"). This session starts no session, as none of the chain does since the owner's word of 2026-12-05 ("starte bitte du die neuen Sessions, statt jedes mal die Subsession"). The session sets the block "Clean code" of `issues/README.md` to its state and tells the owner in a few lines what the table of before and after shows and what stayed over a threshold.
 
+## The sample of 50 (2026-12-07)
+
+Drawn at the commit `b859f1f` over the whole code with `node scripts/count-code.mjs src-tauri/src src-tauri/examples src-tauri/build.rs src scripts src-tauri/Cargo.toml src-tauri/clippy.toml vite.config.ts index.html --sample 50 --seed 185`, judged by one subagent on Fable 5.2 with a fresh context that got the 50 places and "The kinds of comments" of the decision. The session opened every place it named before writing it here.
+
+The drawn places:
+
+- `scripts/check-errors.mjs:14`
+- `scripts/check-views.mjs:183`
+- `scripts/release.mjs:68`
+- `src-tauri/examples/corpus/payslips.rs:159`
+- `src-tauri/examples/measure/timing.rs:18`
+- `src-tauri/src/account_months/tests.rs:353`
+- `src-tauri/src/accounts.rs:88`
+- `src-tauri/src/accounts.rs:289`
+- `src-tauri/src/archive/tests.rs:347`
+- `src-tauri/src/commands/days.rs:75`
+- `src-tauri/src/commands/document_view/detail.rs:365`
+- `src-tauri/src/commands/document_view/sender.rs:40`
+- `src-tauri/src/commands/export.rs:169`
+- `src-tauri/src/commands/mail.rs:59`
+- `src-tauri/src/commands/money/detail.rs:67`
+- `src-tauri/src/commands/money/detail.rs:313`
+- `src-tauri/src/commands/recurring.rs:36`
+- `src-tauri/src/days.rs:38`
+- `src-tauri/src/evaluations/steps.rs:126`
+- `src-tauri/src/export/tests.rs:88`
+- `src-tauri/src/folders/watcher.rs:34`
+- `src-tauri/src/hints.rs:255`
+- `src-tauri/src/kinds.rs:26`
+- `src-tauri/src/kinds.rs:108`
+- `src-tauri/src/lib.rs:129`
+- `src-tauri/src/links/questions.rs:164`
+- `src-tauri/src/links/run.rs:17`
+- `src-tauri/src/log.rs:101`
+- `src-tauri/src/mail/reader/tests.rs:347`
+- `src-tauri/src/measured.rs:22`
+- `src-tauri/src/ollama.rs:73`
+- `src-tauri/src/ollama.rs:79`
+- `src-tauri/src/parties/categories.rs:234`
+- `src-tauri/src/parties/chains.rs:1`
+- `src-tauri/src/parties/payees.rs:29`
+- `src-tauri/src/payments.rs:26`
+- `src-tauri/src/pdf.rs:23`
+- `src-tauri/src/readers/mend.rs:14`
+- `src-tauri/src/readers/parse.rs:300`
+- `src-tauri/src/statements/overlap.rs:12`
+- `src-tauri/src/taxes/values.rs:22`
+- `src/evaluations/period.ts:91`
+- `src/money/Accounts.tsx:497`
+- `src/settings/Page.tsx:117`
+- `src/settings/Parties.tsx:162`
+- `src/settings/model.ts:5`
+- `src/start/Timeline.tsx:285`
+- `src/taxes/steuern.ts:31`
+- `src/taxes/useTaxes.ts:77`
+- `src/ui/Path.tsx:112`
+
+**Of a kind that goes, confirmed by the session at its place** (each sends its section back to work, see `issues/README.md`, block "Clean code"):
+
+- `scripts/check-views.mjs:183` "A filter of Dokumente and of "Umsätze" opened, in light and dark." on `checkFilters`: a what, the name and the first lines of the function say it. Its three siblings of the same shape (`:148`, `:199`, `:217`) are named with it. Section #184.
+- `src-tauri/src/commands/money/detail.rs:313` "An amount is stored as its cents.": a what, `Cents::new` on the next line says it. Section #179.
+- `src/money/Accounts.tsx:497` "Each month one of four fields, ..." on `MonthFields`: it says what the markup draws, and it misleads, since `STATE_WORDS` knows five states. Section #182.
+- `src-tauri/src/measured.rs:22` the first sentence "Reads a timing line." on `parse(line) -> Option<Timing>` repeats the name; the sentence on `None` stays. Section #174.
+- `src/settings/Parties.tsx:162` "Every party," on `parties: PartyRow[] | null` repeats the name; "`null` while the list loads" stays. Section #183.
+
+**Named by the reader as going, kept by the session**, each by a kind the decision lets stay:
+
+- `src-tauri/src/account_months/tests.rs:353` "Cooperative shares: one statement of January 2025, off by 1,00 €, and nothing since.": the reckoning behind the datum `100` of the test (question 5).
+- `src-tauri/src/hints.rs:255` "Without its row, and where the query fails, the key stands for the name.": the line E1 asks for where an error is dropped on purpose by `unwrap_or_else`.
+- `src-tauri/src/parties/categories.rs:234` "Why a change of the categories was not taken. German, for the owner.": a contract, it says when the error arises and that its text is shown as it is.
+
+The other 42 stay whole: 27 contracts, 9 whys or warnings, 3 rules from outside, 1 head of a file, 1 note for a tool (`// failure:`), 1 contract with its why. So the sample holds five comments of a kind that goes, three whole and two in part, in five sections. They are not settled here: this issue changes no code of a section (its "Out of scope").
+
 ## Out of scope
 
 - The rules and the kinds of comments: #173.

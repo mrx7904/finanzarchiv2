@@ -17,7 +17,7 @@ Found by #184 on 2026-12-07 while the scripts, the examples and the build files 
    - The browser starts where the user is root (`--no-sandbox` when the process runs as root), as in a container.
 5. **The release.** A copy or a probe that fails detaches the dmg and removes its folder; a dmg without an app is refused with a sentence; the installer is found by its version as a whole (`0.1.0` is no part of `10.1.0`).
 6. **The count command.**
-   - `src-tauri/src/fixed.rs` and `src-tauri/src/catch_up.rs` belong to a section of `SECTIONS` (they stand in none).
+   - Settled by #185 on 2026-12-07: `src-tauri/src/fixed.rs` counts with #174 and `src-tauri/src/catch_up.rs` with #175, and `--sections` prints a row of the files no section covers.
    - The depth of a function does not count the branches of a closure inside it, as `knowledge/decision-clean-code.md` says; the test that holds the old count (`View` at depth 1) changes with it.
    - A method of TypeScript with a return type and an arrow with a bracketed return type are found; a word such as `for` in the text of an element is no branch; a blank line does not split a block comment.
    - A path that does not exist is named, not counted as 0.
