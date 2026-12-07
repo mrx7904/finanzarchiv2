@@ -27,7 +27,7 @@ view=evaluations&page=gehalt 960×600 dark: runs out sideways: div ends at 980 p
   - `npm run check:views` after the fix: 0 findings in 725 s, against the 4 of `main` in the same container (694 s).
   - Seen in pictures of the dev window, before and after at 960 × 600, after at the nine other sizes of the check, light and dark: Konten and "Gehalt" stay inside the window at 960, nothing overlaps. At 960 the title of the statements reads "Girokonto, Auszug …" and "September 2026" of its table "September …" (that cell had `truncate` and its title before), where before the whole panel ran out of the window. "Gehalt" shows the May row in two lines, "2.544,40 €" over "(-50,00 €)". At the nine other sizes the pictures are the same to the pixel as those of `main` but for the turning mark of "werden gelesen" in the sidebar. The step S of Konten at 1280 × 832 is as the decision describes it.
 - [x] The check passes: `node scripts/check.mjs`, with its counts in the commit message.
-  - CHECK_RESULT
+  - The one run on Linux as root: links, traceability, privacy, `cargo fmt`, `cargo clippy`, typecheck, lint, errors, readme, thresholds (496 files, 0 errors) and `npm test` (50 files, 377 tests) passed. `cargo test`: 683 passed, 1 failed, 5 ignored. The one is `folders::tests::a_folder_the_system_refuses_is_told_apart_from_one_that_is_gone`, which fails as root by nature and passed by name as uid 65534.
 
 ## Out of scope
 
