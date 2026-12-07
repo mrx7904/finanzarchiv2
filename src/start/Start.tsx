@@ -16,10 +16,8 @@ import { Timeline, daysBetween, timelineLeast } from "./Timeline";
 
 /** The documents a day shows in the list at S before the rest is one row that opens Dokumente. */
 const DAY_DOCUMENTS = 5;
-/** "Abgelegt in 7 Tagen". */
 const FILED_DAYS = 7;
 const DAY_MS = 24 * 60 * 60 * 1000;
-/** The axis beside the line of time. */
 const CHART_GUTTER_PX = 64;
 /** The padding of the panel of the line, p-4 on both sides. */
 const PANEL_PADDING_PX = 32;
@@ -74,7 +72,6 @@ export function Start(props: StartProps) {
 }
 type View = StartProps & { step: ViewStep; wide: boolean; facts: ReturnType<typeof useStartFacts>; line: ReturnType<typeof useStartDays>; lineBox: (element: HTMLElement | null) => void; room: { width: number; height: number } };
 
-/** What waits, what was filed in the last days and the state of the intake. */
 function useStartFacts() {
   const [steps, setSteps] = useState<Step[] | null>(null);
   const [filed, setFiled] = useState<number | null>(null);
@@ -162,7 +159,6 @@ function useStartDays(roomWidth: number, wide: boolean, load: () => Promise<void
   return { days, daysFailure, lineWidth };
 }
 
-/** At S a list, from M on a card for each step. */
 function waitingList({ facts: { steps }, step, wide, onTarget }: View) {
   if (steps === null) return <LoadingRows loading rows={4} />;
   if (steps.length === 0) return null;
@@ -301,7 +297,10 @@ function expectedGroups(days: StartDaysRow, { onRecurring, onSalary }: View): Da
     }, []);
 }
 
-/** "Die Tage um heute" at S: from yesterday on, each day with its payments and its first documents, a dot only where a state is told. */
+/**
+ * "Die Tage um heute" at S: from yesterday on, each day with its payments and its first documents, a dot only where a
+ * state is told.
+ */
 function daysList(view: View, days: StartDaysRow) {
   const booked: DayGroup[] = days.booked.slice(-2).map((day) => ({ day: day.day, when: day.day === days.today ? "Heute" : formatIsoDay(day.day), expected: false, rows: [...day.booked.map((one) => ({ key: `b${one.booking}`, name: one.name, figure: one.text, dot: one.cents > 0 ? "bg-ok" : null, muted: false, open: () => view.onBooking(one.booking) })), ...documentRows(day.documents, view)] }));
   return (

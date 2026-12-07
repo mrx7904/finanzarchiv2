@@ -16,7 +16,6 @@ type FormDialogProps = {
   children: ReactNode;
 };
 
-/** A dialog of one form with "Abbrechen" and the button that sends it. */
 export function FormDialog({ open, onClose, title, size, submit, submitDisabled, onSubmit, extra, formClassName, children }: FormDialogProps) {
   return (
     <Dialog

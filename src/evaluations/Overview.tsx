@@ -60,7 +60,6 @@ const SHOWN = { payeesXL: 12, payees: 8, payers: 4, recurringAtS: 5, hintsBelowL
 const ROW_BUTTON = "flex h-8 shrink-0 items-center gap-3 border-t border-line text-left text-small transition-quick hover:bg-hover";
 const TABLE_HEAD = "flex items-center gap-3 pb-1.5 text-small text-fg-muted";
 
-/** The places of the blocks at each step. */
 const LAYOUT: Record<Step, { columns: string; rows: string; areas: string[] }> = {
   S: { columns: "minmax(0,1fr) minmax(0,1fr) minmax(0,1fr)", rows: "auto minmax(0,1.15fr) minmax(0,1fr)", areas: ["figures figures figures", "months months wofuer", "balance recurring notable"] },
   M: { columns: "repeat(4, minmax(0,1fr))", rows: "auto minmax(0,1.2fr) minmax(0,1fr)", areas: ["figures figures figures figures", "months months wofuer wofuer", "balance salary recurring notable"] },
@@ -92,7 +91,6 @@ export function Overview({ data, step, ...on }: { data: OverviewData; step: Step
   );
 }
 
-/** What every block reads: the data, the words and the months of the period, the figures and the ways to the bookings. */
 function viewOf(data: OverviewData, step: Step, on: Handlers) {
   const base = baseOf(data, step, on);
   return { ...base, figures: figureList(base), swatch: swatchOf(data.steps) };
@@ -159,7 +157,6 @@ function figureList({ steps, row, days, step, words, to, shownMonths, yearRange,
   ];
 }
 
-/** The swatch of a category: the gray of its group. */
 function swatchOf(steps: StepsRow) {
   return (id: number | null) => {
     const at = steps.groups.findIndex((group) => !group.rest && group.id !== null && group.id === id);
@@ -250,7 +247,6 @@ function monthsBlock({ steps, words, to, shownMonths, groupNames, openGroup, mon
   );
 }
 
-/** Every category of spending with its share, its count, its sum now and before, its change and its course. */
 function categoryRows({ steps, row, last }: View) {
   return steps.grid
     .map((cell) => {

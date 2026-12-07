@@ -33,7 +33,6 @@ export function useAccountMenu(account: { id: number } | null) {
   return { renaming, setRenaming, removing, setRemoving, accountRow, opening, setOpening, adding, setAdding, kindOpen, setKindOpen };
 }
 
-/** The search and the filters of the list, with the period, the category and the direction a jump set. */
 export function useBookingFilters(account: { id: number } | null, jumped: string, jump: BookingJump | undefined, onClearText?: () => void) {
   /** "" (any time), a year, a month ("2026-03") or "range" with the two dates below. */
   const [period, setPeriod] = useState("");
@@ -188,7 +187,6 @@ export function useBookingMonths({ account, filters, jump, choice, booking, coun
 }
 export type LoadedMonths = ReturnType<typeof useBookingMonths>;
 
-/** The categories to choose from and the years of the filter "Zeitraum". */
 export function useCategoriesAndYears(setFailure: (failure: string) => void) {
   const [categories, setCategories] = useState<CategoryRow[]>([]);
   const [years, setYears] = useState<number[]>([]);

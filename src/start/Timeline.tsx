@@ -38,9 +38,7 @@ const LANE_PX = { large: 108, small: 84 };
 const LANE_GAP_PX = 8;
 const MONTH_BAND_PX = 26;
 const DAY_ROW_PX = 24;
-/** The axis left of the chart, which the lanes and the band of the months keep free. */
 const CHART_GUTTER_PX = 64;
-/** A row of a lane and the box of an entry in it. */
 const ROW_PX = { large: 40, small: 26 };
 const BOX_PX = { large: 36, small: 22 };
 /** A box is as wide as its words need, at most this many days. */
@@ -56,7 +54,10 @@ const laneHeightAt = (step: Step) => (atLeast(step, "L") ? LANE_PX.large : LANE_
 /** What the figure takes beside the chart: the lanes with their gaps, the band of the months and the row of the days. */
 const besideChart = (step: Step) => lanesAt(step).length * (laneHeightAt(step) + LANE_GAP_PX) + (atLeast(step, "M") ? MONTH_BAND_PX : 0) + DAY_ROW_PX;
 
-/** The chart at its least and all that stands beside it: Start keeps this room for the line, so a long list beside it never presses the chart out of its box. */
+/**
+ * The chart at its least and all that stands beside it: Start keeps this room for the line, so a long list beside it
+ * never presses the chart out of its box.
+ */
 export function timelineLeast(step: Step): number {
   return CHART_LEAST_PX + besideChart(step);
 }
@@ -96,7 +97,6 @@ export function Timeline({ data, step, width, height, ...on }: TimelineProps) {
       {wide && <MonthBand days={days} count={count} />}
       <div className="pt-2" style={{ height: Math.max(CHART_LEAST_PX, height - besideChart(step)) }}>
         <Axis axis={axis}>
-          {/* The weekends and the expected days shaded from M on, today marked at every step. */}
           {days.map((day, at) =>
             at === todayAt || (wide && (isWeekend(day.day) || at > known)) ? (
               <span key={day.day} aria-hidden className={cn("absolute inset-y-0", at === todayAt ? "bg-selected" : "bg-hover")} style={{ left: leftOf(at, count), width: `${100 / count}%` }} />
@@ -105,7 +105,6 @@ export function Timeline({ data, step, width, height, ...on }: TimelineProps) {
           <LinePaths days={days} known={known} count={count} y={y} />
           {words.todayBalance !== null && words.todayWords && <Mark at={todayAt} count={count} y={y(words.todayBalance)} label={words.todayWords} strong={known >= todayAt} />}
           {words.lowest && words.lowest.balance !== null && <Mark at={days.indexOf(words.lowest)} count={count} y={y(words.lowest.balance)} label={words.spanOf(words.lowest)} />}
-          {/* The days, one stop for the keyboard, each saying its sentence. */}
           <div className="absolute inset-0 flex" onKeyDown={onKeyDown}>
             {days.map((day, at) => (
               <button key={day.day} type="button" data-part aria-label={words.daySentence(day)} tabIndex={at === focus ? 0 : -1} onFocus={() => setFocus(at)} className="h-full min-w-0 flex-1 rounded-[3px] outline-offset-0" />
@@ -180,7 +179,6 @@ function daysOfLine(data: StartDaysRow, on: On) {
   return { days, count, todayAt, first };
 }
 
-/** The balance today, the lowest one ahead, and the sentences the line and each day say to a screen reader. */
 function wordsOf(days: Day[], todayAt: number, known: number, data: StartDaysRow) {
   const daysAhead = days.filter((day) => day.ahead && day.balance !== null);
   const lowest = daysAhead.reduce<Day | null>((low, day) => (low === null || (day.balance ?? 0) < (low.balance ?? 0) ? day : low), null);
@@ -308,7 +306,6 @@ function entryBox({ entry, words, row, width, place }: { entry: Entry; words: st
       className={cn("absolute flex min-w-0 flex-col justify-center overflow-hidden rounded-[6px] bg-surface px-1.5 text-left text-[11px] leading-[14px] transition-quick hover:bg-hover", entry.expected ? "border border-dashed border-line-strong" : "shadow-[inset_0_0_0_1px_var(--line)]")}
       style={{ left: `calc(${leftOf(entry.from, place.count)} + 1px)`, width: width * place.dayPx - 3, top: row * (large ? ROW_PX.large : ROW_PX.small), height: large ? BOX_PX.large : BOX_PX.small }}
     >
-      {/* The days of the window, tinted: the box may be wider for its words. */}
       {entry.to > entry.from && <span aria-hidden className="absolute inset-y-0 left-0 bg-selected" style={{ width: (entry.to - entry.from + 1) * place.dayPx - 3 }} />}
       <span className="relative flex min-w-0 items-center gap-1">
         {dot && <span aria-hidden className={cn("size-1.5 shrink-0 rounded-full", dot)} />}
