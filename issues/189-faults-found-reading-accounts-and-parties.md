@@ -29,7 +29,8 @@ Found by #177 on 2026-12-06 while the core of statements, accounts and parties w
   7. `parties::tests::fuer_alle_von_a_booking_without_a_party_is_refused_and_changes_nothing`. The window offers "Für alle von …" only for a booking with a party, so the owner meets it only when the party went meanwhile.
   8. `parties::tests::a_name_that_is_the_key_of_a_category_and_the_name_of_another_is_taken`. No change of the window gives a name that is the key of another category, so the test writes it.
 - [x] A point the test proves a fault is fixed, and its test fails on the commit before the fix. All eight are fixed, see "How it was settled".
-- [ ] The check passes: `node scripts/check.mjs`, with its counts in the commit message.
+- [x] The check passes: `node scripts/check.mjs`, with its counts in the commit message.
+  - The one run on Linux as root: links, traceability, privacy, `cargo fmt`, `cargo clippy`, typecheck, lint, errors, readme, thresholds (494 files, 0 errors) and `npm test` (50 files, 376 tests) passed. `cargo test`: 626 passed, 1 failed, 5 ignored. The one is `folders::tests::a_folder_the_system_refuses_is_told_apart_from_one_that_is_gone`, which fails as root by nature and passed by name as uid 65534. The fifteen tests of this issue passed, and `intake::tests::the_process_killed_at_random_moments_loses_nothing` passed.
 
 ## How it was settled
 
