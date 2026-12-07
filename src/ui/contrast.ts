@@ -1,5 +1,5 @@
 // The contrast ratio of WCAG 2.2 (w3.org/TR/WCAG22, "contrast ratio" and "relative luminance") and a reader for the
-// color tokens of tokens.css, so the test checks the values the app really uses.
+// color tokens of tokens.css, so tokens.test.ts checks the values the app really uses. The app itself reads none of it.
 
 export type Scheme = "light" | "dark";
 export type Tokens = Map<string, string>;

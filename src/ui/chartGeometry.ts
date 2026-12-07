@@ -1,6 +1,6 @@
-// The geometry of the chart pieces of #84 and the sentence each says to a screen reader. Pure functions, tested in
-// charts.test.ts. A piece takes its figures ready from the core: what is computed here is where a mark stands and how
-// it is described, never a sum, a share of a budget or a rule of the archive.
+// The geometry of the chart pieces and the sentence each says to a screen reader. A piece takes its figures ready from
+// the core: what is computed here is where a mark stands and how it is described, never a share of a budget or a rule
+// of the archive. A sentence sums its own series and finds its largest value.
 import { euros, wholeEuros } from "./amount";
 
 /** The labelled lines of an axis: round amounts in cents that hold every value and zero. */
@@ -86,10 +86,8 @@ function round(value: number): number {
   return Math.round(value * 10) / 10;
 }
 
-// The sentences. Each says what the chart shows and its figures, in German like every string of the window.
-
 /** The highest and the lowest of labelled values; the first wins a tie. */
-export function extremes(values: { label: string; cents: number }[]): { high: { label: string; cents: number }; low: { label: string; cents: number } } | null {
+function extremes(values: { label: string; cents: number }[]): { high: { label: string; cents: number }; low: { label: string; cents: number } } | null {
   const first = values[0];
   if (!first) return null;
   let high = first;
@@ -101,7 +99,7 @@ export function extremes(values: { label: string; cents: number }[]): { high: { 
   return { high, low };
 }
 
-/** A chart of columns: its title, the span, the highest and the lowest column, in euros or as counts. */
+/** `format` writes a value in euros, or as a count. */
 export function columnsSentence(title: string, columns: { label: string; cents: number }[], format: (value: number) => string = euros): string {
   const ends = extremes(columns);
   if (!ends) return `${title}: keine Werte.`;
@@ -109,7 +107,6 @@ export function columnsSentence(title: string, columns: { label: string; cents: 
   return `${title}, ${span}: am höchsten ${ends.high.label} mit ${format(ends.high.cents)}, am niedrigsten ${ends.low.label} mit ${format(ends.low.cents)}.`;
 }
 
-/** A course: from the first to the last value, and its highest point. */
 export function courseSentence(title: string, points: { label: string; cents: number }[]): string {
   const first = points[0];
   const last = points.at(-1);
@@ -118,7 +115,6 @@ export function courseSentence(title: string, points: { label: string; cents: nu
   return `${title}: von ${euros(first.cents)} (${first.label}) auf ${euros(last.cents)} (${last.label}), am höchsten ${euros(ends.high.cents)} (${ends.high.label}).`;
 }
 
-/** Two series side by side: their totals and the column where they lie furthest apart. */
 export function pairedSentence(title: string, names: [string, string], columns: { label: string; a: number; b: number }[]): string {
   if (columns.length === 0) return `${title}: keine Werte.`;
   const sum = (pick: (column: { a: number; b: number }) => number) => columns.reduce((total, column) => total + pick(column), 0);
@@ -126,13 +122,11 @@ export function pairedSentence(title: string, names: [string, string], columns: 
   return `${title}: ${names[0]} zusammen ${euros(sum((c) => c.a))}, ${names[1]} zusammen ${euros(sum((c) => c.b))}, am weitesten auseinander ${apart.label} mit ${euros(apart.a)} zu ${euros(apart.b)}.`;
 }
 
-/** The bridge: from the first balance by its steps to the last. */
 export function bridgeSentence(title: string, start: { label: string; cents: number }, steps: { name: string; cents: number }[], end: { label: string; cents: number }): string {
   const named = steps.map((one) => `${one.name} ${euros(one.cents, true)}`).join(", ");
   return `${title}: ${start.label} ${euros(start.cents)}, ${named || "keine Bewegung"}, ${end.label} ${euros(end.cents)}.`;
 }
 
-/** The grid of category by month: how many cells, and the largest. */
 export function gridSentence(title: string, rows: { name: string; values: (number | null)[] }[], columns: string[]): string {
   let top: { name: string; column: string; cents: number } | null = null;
   for (const row of rows) {

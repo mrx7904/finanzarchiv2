@@ -44,11 +44,10 @@ type TextFieldProps = Omit<InputHTMLAttributes<HTMLInputElement>, "id" | "onChan
   hint?: string;
   error?: string;
   icon?: IconName;
-  /** Shows a cross that empties the field once it holds text. */
   clearable?: boolean;
   /** Text after the value, such as "€". */
   suffix?: string;
-  /** The label only for a screen reader, where a row names the field already (#114). */
+  /** The label only for a screen reader, where a row names the field already. */
   hideLabel?: boolean;
 };
 
@@ -93,14 +92,11 @@ type SelectFieldProps = {
   error?: string;
   className?: string;
   disabled?: boolean;
-  /** The label only for a screen reader, where a row names the field already or it stands in the top bar (#112, #114). */
+  /** The label only for a screen reader, where a row names the field already or it stands in the top bar. */
   hideLabel?: boolean;
 };
 
-/**
- * A field that chooses from a list. Since #74 its list is drawn by the design system (`ChooseField`, the look
- * "Menü" the owner picked), no longer by the system: every call stays as it was.
- */
+/** The field of a form that chooses from a list, drawn by `ChooseField` and never by the system. */
 export function SelectField(props: SelectFieldProps) {
   return <ChooseField {...props} />;
 }

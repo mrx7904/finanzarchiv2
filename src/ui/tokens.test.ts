@@ -49,7 +49,7 @@ describe("the text of tokens.css", () => {
   }
 });
 
-describe("the ramp of the categories (#84)", () => {
+describe("the ramp of the categories", () => {
   const ramp = [1, 2, 3, 4, 5, 6].map((at) => `--cat-${at}`);
   for (const scheme of SCHEMES) {
     it(`stands apart from the panel and from its neighbor in a stack in ${scheme}`, () => {
@@ -57,12 +57,10 @@ describe("the ramp of the categories (#84)", () => {
       const colors = ramp.map((name) => colorIn(root, name, scheme));
       for (const color of colors) expect(contrast(color, panel), `${color} on the panel`).toBeGreaterThanOrEqual(1.5);
       colors.slice(1).forEach((color, at) => expect(contrast(color, colors[at] ?? color), `${color} beside its neighbor`).toBeGreaterThanOrEqual(1.4));
-      // The strongest first: each step is weaker against the panel than the one before.
       const against = colors.map((color) => contrast(color, panel));
       expect([...against].sort((a, b) => b - a)).toEqual(against);
     });
 
-    // The figures in a cell of the grid of category by month stand on the gray of its step (chartGeometry.heatText).
     it(`carries the figures of the grid on each gray in ${scheme}`, () => {
       ramp.forEach((name, at) => {
         const text = heatText(at + 1).slice("var(".length, -1);

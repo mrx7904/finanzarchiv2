@@ -1,10 +1,6 @@
 // The button of the app in four kinds: `primary` for the one main action of a view or dialog, `secondary` beside it,
 // `plain` for actions in a row or a toolbar, `danger` for what removes something. While its action runs it keeps its
 // size and shows a spinner instead of its icon, so the row beside it does not jump.
-// The busy state is after the idea of Aceternity UI "Stateful Button" (ui.aceternity.com/components/stateful-button,
-// Aceternity License: its source must not be re-distributed, so only the idea is taken). The spinner is after the
-// idea of RareUI "Loading Spinner" (rareui.in, now ShitUI, MIT with Commons Clause and an attribution duty since
-// 2026, so its code is not copied): a still track and one turning arc. The pressed state of .98 is the one 1.0 took.
 import type { ButtonHTMLAttributes, ReactNode, Ref } from "react";
 import { Icon, type IconName } from "./icons";
 import { cn } from "./motion";
@@ -26,7 +22,7 @@ type ButtonProps = Omit<ButtonHTMLAttributes<HTMLButtonElement>, "children"> & {
   /** An icon-only button needs its name for a screen reader. */
   label?: string;
   children?: ReactNode;
-  /** So a button can be the trigger of a `Menu` (#45). */
+  /** So a button can be the trigger of a `Menu`. */
   ref?: Ref<HTMLButtonElement>;
 };
 
@@ -55,7 +51,7 @@ export function Button({ kind = "secondary", size = "regular", icon, busy = fals
   );
 }
 
-/** A still track and one turning arc in the current text color. Under reduced motion it stands still. */
+/** Under reduced motion it stands still. */
 export function Spinner({ size = 14, className }: { size?: number; className?: string }) {
   return (
     <svg width={size} height={size} viewBox="0 0 16 16" aria-hidden className={cn("animate-spin [animation-duration:0.9s]", className)}>

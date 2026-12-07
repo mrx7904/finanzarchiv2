@@ -1,9 +1,7 @@
 // A switch for one setting that is on or off, and a segmented choice of two to four options, such as the size of the
-// view or light and dark (#45). Both are reached by Tab, the switch flips with Space or Enter, the segments move with
-// the arrow keys, and each carries its name for a screen reader.
-// The switch after the idea of RareUI "Soft Button" and Magic UI's toggles, the segments after the idea of RareUI
-// "Animated Tab" (rareui.in, MIT with Commons Clause since 2026, so idea only): a track with one moving part. Drawn
-// for this app in the tokens of Graphit, the knob and the chosen segment move with the duration tokens.
+// view or light and dark. Both are reached by Tab, the switch flips with Space or Enter, the segments move with the
+// arrow keys, and each carries its name for a screen reader. The knob and the chosen segment move with the duration
+// tokens.
 import { useId, useRef, type KeyboardEvent } from "react";
 import { cn } from "./motion";
 
@@ -12,7 +10,7 @@ type SwitchProps = {
   checked: boolean;
   onChange: (checked: boolean) => void;
   disabled?: boolean;
-  /** The name only for a screen reader, where a row names the switch already (#114). */
+  /** The name only for a screen reader, where a row names the switch already. */
   hideLabel?: boolean;
 };
 

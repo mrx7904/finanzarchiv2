@@ -3,7 +3,7 @@ import type { MenuEntry } from "./bindings";
 import { KEYS } from "./keys";
 import { MENU_KEYS, type MenuActions, handlersOfKeys } from "./menu";
 
-describe("the menu bar of the Mac (#75)", () => {
+describe("the menu bar of the Mac", () => {
   const actions = () => Object.fromEntries((Object.keys(MENU_KEYS) as MenuEntry[]).map((entry) => [entry, vi.fn()])) as unknown as MenuActions;
 
   it("gives every entry with a key the same handler its key runs", () => {

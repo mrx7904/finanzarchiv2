@@ -1,7 +1,6 @@
 import { cn } from "./motion";
 import { Icon, type IconName } from "./icons";
 
-/** A row of the sidebar: a view of the app with its icon and, when something waits there, a count. */
 export function SidebarRow({ label, icon, count, selected, onSelect, rail = false }: { label: string; icon: IconName; count?: number; selected: boolean; onSelect: () => void; rail?: boolean }) {
   if (rail) {
     return (

@@ -1,25 +1,23 @@
-// The tooltip of every chart piece (#104): on hover and on keyboard focus of a mark it says what the mark is, its
-// amount and the figure its chart compares (tipLogic.ts). Drawn for this app on the surface of the menu (`bg-raised`,
-// `shadow-raised`), so it reads alike in light and dark. It lies in a portal on the body, outside the figure, so the
-// colors of a chart stay the ramp, the states and the panel (the rule of scripts/check-views.mjs), and above every
-// panel and scroll box. It never takes the pointer and stands beside its mark, never on it (`placeTip`), so a click on
-// a mark leads to its bookings as before. It comes after a short wait, at once from mark to mark and on focus, and goes
-// on leave, blur, scroll, a change of the window's size and Escape. Its fade is CSS on the duration tokens, so it stops
-// under reduced motion (tokens.css).
+// The tooltip of every chart piece: on hover and on keyboard focus of a mark it says what the mark is, its amount and
+// the figure its chart compares (tipLogic.ts). It is drawn on the surface of the menu (`bg-raised`, `shadow-raised`),
+// so it reads alike in light and dark. It lies in a portal on the body, outside the figure, so the colors of a chart
+// stay the ramp, the states and the panel (the rule of scripts/check-views.mjs), and above every panel and scroll box.
+// It never takes the pointer and stands beside its mark, never on it (`placeTip`), so a click on a mark still leads to
+// its bookings. Its fade is CSS on the duration tokens, so it stops under reduced motion (tokens.css).
 import { createContext, Fragment, useLayoutEffect, useMemo, useRef, useState, type FocusEvent, type KeyboardEvent, type PointerEvent } from "react";
 import { createPortal } from "react-dom";
 import { ABOVE, placeTip, type Side, type Tip } from "./tipLogic";
 import { cn } from "./motion";
 
 /** The wait before the first tip, so a pointer that crosses a chart on its way does not light every mark. */
-export const TIP_DELAY_MS = 120;
+const TIP_DELAY_MS = 120;
 /** A tip that went less than this ago comes back at once, so moving from mark to mark never waits. */
 const WARM_MS = 300;
 
 type Shown = { mark: Element; key: string; tip: Tip };
-/** How to hide the tip that stands now, of whichever chart. */
+/** Hides the tip that stands now, of whichever chart: one tip in the window, so every chart shares it. */
 let standing: (() => void) | null = null;
-export type TipControl = {
+type TipControl = {
   /** Shows the tip of `key` beside `mark`; `now` skips the wait, as the keyboard does. */
   show: (mark: Element, key: string, now?: boolean) => void;
   hide: () => void;
@@ -33,6 +31,19 @@ export const TipContext = createContext<TipControl | null>(null);
  * its tip, `order` names the sides of the mark the tip tries first.
  */
 export function useChartTip(tipOf: ((key: string) => Tip | null) | undefined, order: Side[] = ABOVE) {
+  const { shown, shownRef, control } = useTipControl(tipOf);
+  useHiddenWhenMoved(shown, control);
+  /** Escape closes the tip and nothing else while a tip stands; else it goes on to what it does in the view. */
+  const onEscape = (event: KeyboardEvent<HTMLElement>) => {
+    if (event.key !== "Escape" || !shownRef.current) return;
+    control.hide();
+    event.stopPropagation();
+  };
+  return { control, handlers: handlersOf(control), onEscape, layer: shown ? <TipLayer shown={shown} order={order} /> : null };
+}
+
+/** The tip shown, and the control that shows it after a short wait, at once from mark to mark and on focus. */
+function useTipControl(tipOf: ((key: string) => Tip | null) | undefined) {
   const [shown, setShown] = useState<Shown | null>(null);
   const tipOfRef = useRef(tipOf);
   const shownRef = useRef<Shown | null>(null);
@@ -80,8 +91,11 @@ export function useChartTip(tipOf: ((key: string) => Tip | null) | undefined, or
     };
     return { show, hide };
   }, []);
+  return { shown, shownRef, control };
+}
 
-  // A tip stands only while what it points at stands where it was.
+/** A tip stands only while what it points at stands where it was. */
+function useHiddenWhenMoved(shown: Shown | null, control: TipControl) {
   useLayoutEffect(() => {
     if (!shown) return;
     const hide = () => control.hide();
@@ -95,13 +109,15 @@ export function useChartTip(tipOf: ((key: string) => Tip | null) | undefined, or
     };
   }, [shown, control]);
   useLayoutEffect(() => () => control.hide(), [control]);
+}
 
-  const markOf = (target: EventTarget | null, figure: Element) => {
-    const mark = target instanceof Element ? target.closest("[data-tip]") : null;
-    return mark && figure.contains(mark) ? mark : null;
-  };
+function markOf(target: EventTarget | null, figure: Element) {
+  const mark = target instanceof Element ? target.closest("[data-tip]") : null;
+  return mark && figure.contains(mark) ? mark : null;
+}
 
-  const handlers = {
+function handlersOf(control: TipControl) {
+  return {
     onPointerOver: (event: PointerEvent<HTMLElement>) => {
       const mark = markOf(event.target, event.currentTarget);
       if (mark) control.show(mark, mark.getAttribute("data-tip") ?? "");
@@ -117,14 +133,6 @@ export function useChartTip(tipOf: ((key: string) => Tip | null) | undefined, or
       if (!(event.relatedTarget instanceof Node && event.currentTarget.contains(event.relatedTarget))) control.hide();
     },
   };
-  /** Escape closes the tip and nothing else while a tip stands; else it goes on to what it does in the view. */
-  const onEscape = (event: KeyboardEvent<HTMLElement>) => {
-    if (event.key !== "Escape" || !shownRef.current) return;
-    control.hide();
-    event.stopPropagation();
-  };
-
-  return { control, handlers, onEscape, layer: shown ? <TipLayer shown={shown} order={order} /> : null };
 }
 
 function TipLayer({ shown, order }: { shown: Shown; order: Side[] }) {

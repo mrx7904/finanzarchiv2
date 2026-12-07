@@ -1,11 +1,9 @@
 // A list of rows to pick one from, such as the documents beside their preview: a mark in front, a title with one line
 // below it, the figure and the state at the end. The arrow keys move between rows, Home and End jump, and the
 // chosen row stays tinted. A state is a capsule of one width for every state, neutral with a colored dot, so the
-// column of states stands calm and still reads at a glance (asked for by the owner on 2026-11-25: one size, accented,
-// not filled with color).
+// column of states stands calm and still reads at a glance (knowledge/decision-ui-libraries.md).
 // Adapted from Beautiful UI "Task Rows" (github.com/slev12397/beautiful-ui, components/primitives/TaskRows.tsx, MIT,
-// Copyright (c) 2026 Shane Levine): the row of badge, label, amount and capsule. Its timed demo sequence, the
-// expanding details and the staggered entry are left out, a list of the archive does not perform.
+// Copyright (c) 2026 Shane Levine): the row of badge, label, amount and capsule.
 import { useRef, type KeyboardEvent, type ReactNode } from "react";
 import { cn } from "./motion";
 
@@ -28,7 +26,7 @@ export function Capsule({ tone, children }: { tone: Tone; children: ReactNode })
   );
 }
 
-/** The rows of one list. `label` names it for a screen reader. */
+/** `label` names the list for a screen reader. */
 export function List({ label, children, className }: { label: string; children: ReactNode; className?: string }) {
   const ref = useRef<HTMLDivElement>(null);
   const onKeyDown = (event: KeyboardEvent) => {
@@ -52,7 +50,6 @@ type ListRowProps = {
   title: string;
   /** One line below the title, such as the line of a page a search found with its words marked. */
   detail?: ReactNode;
-  /** Before the title: an icon or an initial. */
   leading?: ReactNode;
   /** The figure before the state, set in tabular digits. An empty string keeps the column for a row without one. */
   figure?: string;
@@ -98,7 +95,6 @@ export function ListRow({ title, detail, leading, figure, state, selected = fals
 }
 
 type DenseRowProps = {
-  /** The first column, such as the day. */
   lead?: string;
   title: string;
   /** Text after the title on the same line, dropped first when the row is narrow. */
@@ -110,7 +106,7 @@ type DenseRowProps = {
   actions?: ReactNode;
 };
 
-/** A row of 40 px for long lists such as Umsätze (rule 7), with the arrow keys of `List`. */
+/** Rule 7 of knowledge/decision-views.md, with the arrow keys of `List`. */
 export function DenseRow({ lead, title, detail, figure, selected = false, onSelect, actions }: DenseRowProps) {
   return (
     <div
@@ -142,7 +138,7 @@ export function DenseRow({ lead, title, detail, figure, selected = false, onSele
   );
 }
 
-/** The actions of a row: hidden until the row is hovered or holds the focus, never changing its height. */
+/** Hidden, never taken out, so the row never changes its height. */
 export function RowActions({ children }: { children: ReactNode }) {
   return (
     <span className="flex shrink-0 items-center gap-1 opacity-0 transition-quick group-focus-within:opacity-100 group-hover:opacity-100 focus-within:opacity-100">
@@ -151,7 +147,6 @@ export function RowActions({ children }: { children: ReactNode }) {
   );
 }
 
-/** The head of a group of rows, such as a month with its sums. It stays at the top while its rows scroll. */
 export function GroupHead({ title, figures }: { title: string; figures?: ReactNode }) {
   return (
     <div className="sticky top-0 z-10 flex h-8 items-center gap-3 bg-surface/95 px-2.5 text-small font-medium text-fg-muted backdrop-blur-sm">
@@ -161,7 +156,7 @@ export function GroupHead({ title, figures }: { title: string; figures?: ReactNo
   );
 }
 
-/** A filter a jump has set, as a mark with "×" in the head of a list (rule 9). */
+/** Rule 9 of knowledge/decision-views.md. */
 export function FilterMark({ label, onClear }: { label: string; onClear: () => void }) {
   return (
     <span className="inline-flex h-6 max-w-64 items-center gap-1 rounded-full bg-selected pr-0.5 pl-2.5 text-small font-medium text-fg">

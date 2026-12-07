@@ -1,10 +1,10 @@
-// What the owner fits in a view (#53): column widths, the rail, folded columns and the size. It belongs to the
+// What the owner fits in a view: column widths, the rail, folded columns and the size. It belongs to the
 // computer, not to the archive, so it is kept in the webview's storage under one key per thing, and read with its
 // default when nothing or something broken is stored.
 
 export type Size = "klein" | "mittel" | "gross";
 
-/** The zoom of each size: 90, 100 and 115 % (rule 27 of knowledge/decision-views.md). */
+/** Rule 27 of knowledge/decision-views.md. */
 export const SIZES: Record<Size, number> = { klein: 0.9, mittel: 1, gross: 1.15 };
 
 const PREFIX = "finanzarchiv.layout.";
@@ -35,14 +35,13 @@ export function write(key: string, value: string | number | boolean | null, stor
   else store?.setItem(PREFIX + key, typeof value === "boolean" ? (value ? "1" : "0") : String(value));
 }
 
-/** A width dragged or keyed, held between the column's least and greatest width. */
 export function clampWidth(width: number, least: number, most: number): number {
   return Math.round(Math.min(Math.max(width, least), Math.max(least, most)));
 }
 
 /**
  * Where a drag of the line beside a column starts: the width it shows where it took more than it was given, as a
- * column that takes what its neighbor leaves does (#101), held between its least and greatest width; else its width.
+ * column that takes what its neighbor leaves does, held between its least and greatest width; else its width.
  */
 export function dragStart(width: number, shown: number, least: number, most: number): number {
   return shown > width + 1 ? clampWidth(shown, least, most) : width;
@@ -56,7 +55,7 @@ export function sizeStep(size: Size, key: "+" | "-" | "0"): Size {
   return order[Math.min(order.length - 1, Math.max(0, at))] ?? "mittel";
 }
 
-/** One of a few words, such as the order of a list (#62), or the fallback when nothing or something else is stored. */
+/** One of a few words, such as the order of a list, or the fallback when nothing or something else is stored. */
 export function readChoice<T extends string>(key: string, allowed: readonly T[], fallback: T, store: Store | null = storage()): T {
   const value = store?.getItem(PREFIX + key);
   return allowed.find((one) => one === value) ?? fallback;

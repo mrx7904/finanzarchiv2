@@ -1,7 +1,7 @@
 import { type ReactNode, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Button, Icon, cn } from "../ui";
 import { PageImage } from "./PageImage";
-import { KEYS, keyLabel, onMac } from "../keys";
+import { KEYS, isMac, keyLabel } from "../keys";
 import { WHEEL_START, type Zoom, currentPage, dragScroll, pageStep, pinchSteps, requestWidth, wheelTurn, zoomAnchor, zoomLabel, zoomStep, zoomWidth } from "./pages";
 
 // The page of a document with its tools under it (#54): the page and the count with back and forward, smaller and
@@ -273,7 +273,7 @@ export function PageTools({ page, pages, zoom, onPage, onZoom, onLarge }: { page
       {onLarge && (
         <>
           <span aria-hidden className="mx-1 h-4 w-px bg-line-strong" />
-          <button type="button" aria-label="Groß lesen" title={`Groß lesen (${keyLabel(KEYS.large, onMac)})`} onClick={onLarge} className={key}>
+          <button type="button" aria-label="Groß lesen" title={`Groß lesen (${keyLabel(KEYS.large, isMac)})`} onClick={onLarge} className={key}>
             <Icon name="upDown" size={15} />
           </button>
         </>

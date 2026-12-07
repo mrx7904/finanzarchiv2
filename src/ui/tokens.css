@@ -1,7 +1,6 @@
 /*
- * The tokens of the design system (#07, FA-11): colors, type, spacing, radii, surfaces and motion, in one file.
- * Every color is one `light-dark()` pair, so a token has one line and follows the color scheme of the element it is
- * used on. The look is Graphit, picked by the owner on 2026-11-25 (knowledge/decision-ui-libraries.md).
+ * The tokens of the design system, in one file. Every color is one `light-dark()` pair, so a token has one line and
+ * follows the color scheme of the element it is used on. The look is Graphit (knowledge/decision-ui-libraries.md).
  * `src/ui/tokens.test.ts` reads this file and checks that every text color reaches 4.5 to 1 on every surface
  * it stands on, in light and dark.
  * Components use the tokens through the Tailwind names below (`bg-surface`, `text-fg-muted`, `rounded-panel`), never a
@@ -67,8 +66,8 @@
 /*
  * The tokens are declared again on every element with a scheme of its own. The build lowers `light-dark()` into two
  * custom properties that `color-scheme` switches, and a token resolves them where it is declared, so a token declared
- * on the root alone kept the root's scheme in a subtree with `data-theme` (the pictures of "Farbschema" were all dark
- * in the installed app, while the dev server, which does not lower, showed them right).
+ * on the root alone keeps the root's scheme in a subtree with `data-theme`. The dev server does not lower, so only the
+ * installed app shows the fault.
  */
 :root,
 [data-theme] {
@@ -94,11 +93,11 @@
   --spacing: 4px;
   --control-height: 34px;
   --row-height: 56px;
-  /* The greatest width of a row (#84, rule 4): a row of a list stops here, a row of a table with its columns at the
+  /* The greatest width of a row (rule 4): a row of a list stops here, a row of a table with its columns at the
      larger one, and what a wider view has left stays empty at the right. scripts/check-views.mjs reads both. */
   --row-most: 1200px;
   --table-row-most: 2400px;
-  /* The dense row of long lists such as Umsätze (#45, rule 7). */
+  /* Rule 7. */
   --dense-height: 40px;
   --sidebar-width: 232px;
   /* The top bar is the title bar of the window: page title, actions, and the window buttons or the traffic lights. */
@@ -145,7 +144,7 @@
   --danger: light-dark(#b91c1c, #f87171);
   --danger-soft: light-dark(#fdeeee, #2c1616);
 
-  /* The ramp of the categories in a chart (#84): six grays in one order, the strongest for the largest, the same in
+  /* The ramp of the categories in a chart: six grays in one order, the strongest for the largest, the same in
      every view. Color means a state, never a category: the three states of a chart are --ok (income, a change for the
      better), --danger (a change for the worse, what is overdue) and --warn (a changed amount, the place of a value).
      tokens.test.ts holds each gray apart from the panel and from its neighbor in a stack. */

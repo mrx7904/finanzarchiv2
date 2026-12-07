@@ -29,5 +29,6 @@ export async function isWindowMaximized(): Promise<boolean> {
   if (!isTauri()) return false;
   return getCurrentWindow()
     .isMaximized()
+    // A window that cannot say is drawn as one that does not fill the screen.
     .catch(() => false);
 }

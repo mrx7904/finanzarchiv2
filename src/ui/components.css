@@ -3,7 +3,6 @@
  * Their timing comes from the duration tokens, so they stop with everything else under reduced motion (tokens.css).
  */
 
-/* After the idea of Aceternity UI "Animated Modal": the backdrop fades in, the panel grows from .98. */
 .fa-dialog {
   transition:
     opacity var(--duration-move) var(--ease-out),
@@ -18,7 +17,7 @@
     opacity var(--duration-quick) var(--ease-out),
     translate var(--duration-quick) var(--ease-out);
 }
-/* The tip of a chart mark (#104) fades in once; from mark to mark it stays and only moves, without a glide. */
+/* The tip of a chart mark fades in once; from mark to mark it stays and only moves, without a glide. */
 .fa-tip {
   transition: opacity var(--duration-quick) var(--ease-out);
 }

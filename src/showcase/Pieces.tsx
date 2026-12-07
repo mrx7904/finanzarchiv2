@@ -135,10 +135,10 @@ export function Pieces() {
           </div>
           <div className="grid grid-cols-2 gap-3">
             <div role="presentation" className="rounded-panel bg-raised p-1 text-fg shadow-raised">
-              <ChoiceRows id="pieces-states" options={states} value={state} active={3} />
+              <ChoiceRows id="pieces-states" options={states} value={state} activeAt={3} />
             </div>
             <div role="presentation" className="max-h-80 overflow-y-auto rounded-panel bg-raised p-1 text-fg shadow-raised">
-              <ChoiceRows id="pieces-categories" options={categories} value={category} active={-1} />
+              <ChoiceRows id="pieces-categories" options={categories} value={category} activeAt={-1} />
             </div>
           </div>
         </section>

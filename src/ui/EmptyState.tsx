@@ -1,11 +1,10 @@
 // What a list shows when it has nothing: an icon in a small box, one line that says what is missing, one that says what
-// to do (left out where the button says it, as in Einstellungen since #165), and the action that does it. It rises in once with a short fade, so it reads as the answer to what was just
-// done (a filter, an import) and not as a broken view.
+// to do (left out where the button says it), and the action that does it. It rises in once with a short fade, so it
+// reads as the answer to what was just done (a filter, an import) and not as a broken view.
 // The look of the empty answer (icon in an inset box, title, hint) is adapted from Beautiful UI "Search List"
-// (github.com/slev12397/beautiful-ui, components/primitives/SearchList.tsx, MIT, Copyright (c) 2026 Shane Levine),
-// the calm panel with its actions is after the idea of Aceternity UI "Empty State With Stacked Cards"
-// (ui.aceternity.com/blocks/empty-states, Aceternity License, idea only, its preview tiles left out). The rise is
-// adapted from Magic UI "Blur Fade" (magicui.design/r/blur-fade.json, MIT), with the blur off: at 6 px it smeared text.
+// (github.com/slev12397/beautiful-ui, components/primitives/SearchList.tsx, MIT, Copyright (c) 2026 Shane Levine).
+// The rise is adapted from Magic UI "Blur Fade" (magicui.design/r/blur-fade.json, MIT), with the blur off: at 6 px it
+// smeared text.
 import type { ReactNode } from "react";
 import { Icon, type IconName } from "./icons";
 import { cn, m, quick } from "./motion";

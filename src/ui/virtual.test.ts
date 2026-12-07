@@ -1,8 +1,7 @@
-// #60: a long list draws only what is in view and a few rows around it.
 import { describe, expect, it } from "vitest";
 import { windowOf } from "./virtual";
 
-describe("the window of a long list (#60)", () => {
+describe("the window of a long list", () => {
   it("draws the rows in view and twelve around them, the rest as room", () => {
     const at = windowOf(57 * 1000, 900, 57, 5000);
     expect(at.start).toBe(988);

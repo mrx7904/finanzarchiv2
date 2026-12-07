@@ -1,4 +1,4 @@
-// The logic of a field that chooses from a list (#74), pure for its tests: which entry the keys move to, which entry
+// The logic of a field that chooses from a list, pure for its tests: which entry the keys move to, which entry
 // typed letters find, and where the opened list stands.
 
 /** An entry of the list: a choice, a dividing line, or the title of a group. */
@@ -10,18 +10,18 @@ export function isChoice(option: ChoiceOption): option is Choice {
   return "value" in option;
 }
 
-/** The entries that can be chosen, in their order, with their place among all entries. */
+/** In their order. */
 export function choices(options: readonly ChoiceOption[]): Choice[] {
   return options.filter(isChoice);
 }
 
-/** The next entry that is not disabled, from `at` in the direction `step`, stopping at the ends. */
+/** The next entry that is not disabled, from `at` in the direction `delta`, stopping at the ends. */
 export function step(list: readonly Choice[], at: number, delta: 1 | -1): number {
   for (let next = at + delta; next >= 0 && next < list.length; next += delta) if (!list[next]?.disabled) return next;
   return at;
 }
 
-/** The first or the last entry that is not disabled. */
+/** -1 when every entry is disabled. */
 export function edge(list: readonly Choice[], end: "first" | "last"): number {
   const order = end === "first" ? list.map((_, at) => at) : list.map((_, at) => list.length - 1 - at);
   return order.find((at) => !list[at]?.disabled) ?? -1;
@@ -51,12 +51,14 @@ export function typed(list: readonly Choice[], at: number, text: string): number
   return at;
 }
 
-export type Placement = { top: number; left: number; width: number; maxHeight: number; up: boolean };
+type Placement = { top: number; left: number; width: number; maxHeight: number; up: boolean };
 
-/** The most the list is high before it scrolls inside. */
+/** In pixels, the list scrolls inside above it. */
 export const LIST_MOST = 320;
-const GAP = 4;
-const EDGE = 8;
+/** The room between the field and its list, in pixels. */
+const FIELD_GAP = 4;
+/** The room between the list and the edge of the window, in pixels. */
+const WINDOW_MARGIN = 8;
 
 /**
  * Where the opened list stands: under its field and at least as wide, turned upward when there is not room below for
@@ -64,20 +66,20 @@ const EDGE = 8;
  */
 export function place(field: { top: number; bottom: number; left: number; width: number }, list: { width: number; height: number }, window: { width: number; height: number }): Placement {
   const wanted = Math.min(list.height, LIST_MOST);
-  const below = window.height - field.bottom - GAP - EDGE;
-  const above = field.top - GAP - EDGE;
+  const below = window.height - field.bottom - FIELD_GAP - WINDOW_MARGIN;
+  const above = field.top - FIELD_GAP - WINDOW_MARGIN;
   const up = below < wanted && above > below;
   const room = Math.max(0, up ? above : below);
   const maxHeight = Math.min(LIST_MOST, room);
   const height = Math.min(wanted, maxHeight);
-  const width = Math.min(Math.max(field.width, list.width), window.width - 2 * EDGE);
-  const left = Math.max(EDGE, Math.min(field.left, window.width - width - EDGE));
-  const top = up ? field.top - GAP - height : field.bottom + GAP;
+  const width = Math.min(Math.max(field.width, list.width), window.width - 2 * WINDOW_MARGIN);
+  const left = Math.max(WINDOW_MARGIN, Math.min(field.left, window.width - width - WINDOW_MARGIN));
+  const top = up ? field.top - FIELD_GAP - height : field.bottom + FIELD_GAP;
   return { top, left, width, maxHeight, up };
 }
 
-/** What moved the tinted row of the opened list: the keys, opening included, or the pointer on a row. */
-export type Mover = "keys" | "pointer";
+/** The keys move the tinted row when the list opens too. */
+type Mover = "keys" | "pointer";
 export type Active = { at: number; by: Mover };
 
 /**
@@ -90,7 +92,7 @@ export function moved(before: Active, at: number, by: Mover): Active {
 }
 
 /**
- * Whether the opened list scrolls to show the tinted row. Only the keys scroll it (#96): the pointer rests on a row that
+ * Whether the opened list scrolls to show the tinted row. Only the keys scroll it: the pointer rests on a row that
  * is seen already, and while the wheel scrolls the list every row passing under the pointer is tinted, so scrolling to
  * it pulled the list back to where the wheel started.
  */

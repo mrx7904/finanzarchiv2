@@ -1,13 +1,10 @@
-// Gray rows in the shape of a list while it loads (#45, rule 15 of knowledge/decision-views.md): what comes within
-// 200 ms shows nothing, after that the rows stand, never a spinner in the middle of the window. The rows do not
-// shimmer, so they look the same under reduced motion.
-// After the idea of "Skeleton" by shadcn on 21st.dev (licence per component, idea only) and Magic UI's loading
-// states: blocks in the shape of the content in the color of a hairline.
+// Gray rows in the shape of a list while it loads (rule 15 of knowledge/decision-views.md): what comes within 200 ms
+// shows nothing, after that the rows stand, never a spinner in the middle of the window. The rows do not shimmer, so
+// they look the same under reduced motion.
 import { useEffect, useState } from "react";
 import { cn } from "./motion";
 
-/** The time a load may take before the gray rows show. */
-export const LOADING_DELAY_MS = 200;
+const LOADING_DELAY_MS = 200;
 
 /** True once `active` has lasted `delay` ms, false again as soon as it ends. */
 export function useDelayed(active: boolean, delay = LOADING_DELAY_MS): boolean {
@@ -24,7 +21,6 @@ export function useDelayed(active: boolean, delay = LOADING_DELAY_MS): boolean {
 }
 
 type LoadingRowsProps = {
-  /** Whether the list loads. */
   loading: boolean;
   rows?: number;
   /** "dense" for the 40 px rows of Umsätze, "regular" for the rows of `List`. */
@@ -32,7 +28,6 @@ type LoadingRowsProps = {
   label?: string;
 };
 
-/** Nothing for the first 200 ms of a load, then gray rows. */
 export function LoadingRows({ loading, rows = 6, density = "regular", label = "Wird geladen" }: LoadingRowsProps) {
   const shown = useDelayed(loading);
   if (!shown) return null;
