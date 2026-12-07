@@ -225,3 +225,22 @@ fn the_kind_the_owner_chose_stays() {
         .unwrap();
     assert_eq!(kind, "payslip", "the owner changes it");
 }
+
+#[test]
+fn a_document_of_a_type_this_version_does_not_know_is_an_error_and_not_missing() {
+    let fixture = fixture();
+    let conn = fixture.archive.connection();
+    let Outcome::Added { id } = import(&fixture, testing::PNG, "bild.png") else {
+        panic!("not added")
+    };
+    conn.execute_batch("PRAGMA ignore_check_constraints = ON")
+        .unwrap();
+    conn.execute(
+        "UPDATE documents SET file_type = 'heic' WHERE id = ?1",
+        [id],
+    )
+    .unwrap();
+
+    assert!(stored_of(conn, &fixture.root, id).is_err());
+    assert_eq!(stored_of(conn, &fixture.root, id + 1).unwrap(), None);
+}

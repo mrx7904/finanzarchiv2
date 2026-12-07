@@ -84,7 +84,7 @@ fn catch_up_parties(conn: &Connection) {
     // A document belongs to its sender as read now, before the payees follow the documents: the other way round a
     // booking would go to the party of a stale sender.
     if parties::follow_senders(conn, Timestamp::now()).is_err() {
-        log::problem("Doppelte Partner ließen sich nicht zusammenführen");
+        log::problem("Die Dokumente ließen sich nicht ihren Absendern nachführen");
     }
     if parties::payees_by_documents(conn).is_err() {
         log::problem("Die Empfänger aus verknüpften Belegen ließen sich nicht zuordnen");
@@ -117,5 +117,23 @@ fn catch_up_payments(conn: &Connection, root: &Path) {
     }
     if links::find(conn, Timestamp::now()).is_err() {
         log::problem("Dokumente ließen sich nicht ihren Buchungen zuordnen");
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn every_step_of_the_catch_up_logs_a_text_of_its_own() {
+        let code = include_str!("catch_up.rs");
+        let code = &code[..code.find("#[cfg(test)]").unwrap()];
+        let texts: Vec<&str> = code
+            .split("log::problem(\"")
+            .skip(1)
+            .map(|rest| &rest[..rest.find('"').unwrap()])
+            .collect();
+        let mut once = texts.clone();
+        once.sort_unstable();
+        once.dedup();
+        assert_eq!(once.len(), texts.len(), "{texts:?}");
     }
 }

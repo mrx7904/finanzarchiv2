@@ -211,8 +211,8 @@ struct MeasureBook<'a> {
 }
 
 impl round::Ledger for MeasureBook<'_> {
-    fn known(&self, _hash: &str) -> bool {
-        false
+    fn known(&self, _hash: &str) -> Result<bool, mail::MailError> {
+        Ok(false)
     }
 
     fn paid_before(&self, code: &str) -> bool {
@@ -223,7 +223,7 @@ impl round::Ledger for MeasureBook<'_> {
         true
     }
 
-    fn note(&mut self, looked: &round::Looked) {
+    fn note(&mut self, looked: &round::Looked) -> Result<(), mail::MailError> {
         let how = if looked.files.is_empty() {
             format!("left: {}", looked.verdict.split(" (").next().unwrap_or(""))
         } else if looked.verdict.contains("PayPal-Zahlung") {
@@ -251,6 +251,7 @@ impl round::Ledger for MeasureBook<'_> {
                 (self.note)("amazon: orders with their total".to_owned());
             }
         }
+        Ok(())
     }
 
     fn note_orders(&mut self, _hash: &str, _orders: &[finanzarchiv2_lib::orders::Order]) {}

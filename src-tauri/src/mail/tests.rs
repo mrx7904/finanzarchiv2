@@ -169,18 +169,15 @@ fn the_guard_knows_reading_from_writing() {
 }
 
 #[tokio::test]
-async fn a_literal_is_data_and_the_command_after_it_is_judged_again() {
+async fn a_literal_is_held_back_since_a_server_that_refuses_it_reads_its_data_as_commands() {
     let (near, mut far) = tokio::io::duplex(4096);
     let mut guarded = ReadOnly::new(near);
-    // A literal that looks like a command is data of the command before it.
+    // A server that refuses a literal (RFC 9051, 4.3) reads the bytes after its line as commands of their own.
     let data = "x STORE 1 +FLAGS (\\Deleted)\r\n";
     let login = format!("a1 LOGIN {{{}}}\r\n{data} \"pw\"\r\n", data.len());
-    guarded.write_all(login.as_bytes()).await.unwrap();
-    let store = guarded
-        .write_all(b"a2 STORE 1 +FLAGS (\\Deleted)\r\n")
-        .await;
+    let held = guarded.write_all(login.as_bytes()).await;
     assert_eq!(
-        store.unwrap_err().kind(),
+        held.unwrap_err().kind(),
         std::io::ErrorKind::PermissionDenied
     );
     guarded.write_all(b"a3 LOGOUT\r\n").await.unwrap();
@@ -188,7 +185,7 @@ async fn a_literal_is_data_and_the_command_after_it_is_judged_again() {
     drop(guarded);
     let mut sent = String::new();
     far.read_to_string(&mut sent).await.unwrap();
-    assert_eq!(sent, format!("{login}a3 LOGOUT\r\n"));
+    assert_eq!(sent, "a3 LOGOUT\r\n");
 }
 
 #[test]

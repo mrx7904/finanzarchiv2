@@ -320,7 +320,7 @@ fn model_settings(conn: &rusqlite::Connection) -> rusqlite::Result<ModelSettings
         name: crate::readers::model::configured(conn)?,
         waiting: crate::intake::jobs::count_waiting_for_model(conn).unwrap_or(0),
         // The workers are 1 to 4.
-        workers: u32::try_from(crate::intake::jobs::workers(conn)).unwrap_or(0),
+        workers: u32::try_from(crate::intake::jobs::workers(conn)?).unwrap_or(0),
         without_model: crate::readers::model::without_model(conn)?,
     })
 }
@@ -443,7 +443,7 @@ mod tests {
             crate::readers::model::configured(conn).unwrap(),
             "beispiel:1b"
         );
-        assert_eq!(crate::intake::jobs::workers(conn), 3);
+        assert_eq!(crate::intake::jobs::workers(conn).unwrap(), 3);
         crate::readers::model::choose(conn, crate::readers::model::default_model()).unwrap();
         assert_eq!(
             crate::readers::model::configured(conn).unwrap(),

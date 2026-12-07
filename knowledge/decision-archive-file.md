@@ -39,6 +39,14 @@ The commands that use it: `list_documents`, `filed_summary`, `list_bookings`, `b
 
 **Decided:** 2026-11-29. The archive is "one SQLite file" also for whoever copies it: at the end of the app `archive::close` runs `wal_checkpoint(TRUNCATE)` and closes the connection (on the Mac on 2026-11-28 a copy of the file alone lacked the rows that still stood in the log beside it, as a comment of `archive/mod.rs` said until #175), and every snapshot is followed by the same checkpoint, so a long session carries nothing outside the file. A lock poisoned by a panic is taken on (`archive::lock`), since SQLite rolls back the transaction the panic left open: before, every later command answered "internal" until the next start. A worker that could not write rests 10 s before it tries again (`DATABASE_REST`), so a full disk does not make it spin.
 
+## Nothing of the file is taken for what it is not (#187)
+
+**Decided:** 2026-12-07, on the owner's behalf from rule E1 of `decision-clean-code.md`.
+
+- A file the start cannot reach for its rights or a lock (SQLite answers `CANTOPEN`, `PERM`, `BUSY` or `LOCKED` to `quick_check`) is no damaged archive: `archive::open` answers an error, the start ends with "Finanzarchiv konnte nicht starten" and the file stays as it is. Shown as damaged, it would lead the owner to restore a snapshot over an archive that is whole. Every other answer that is not "ok" is damaged, as before.
+- `archive::checkpoint` reads the row of `wal_checkpoint(TRUNCATE)`: a reader that holds an older state keeps the checkpoint from its end, SQLite says so in the first column and not by an error. That is `ArchiveError::CheckpointBusy`, so `close` no longer says the file is whole when it is not, and the log says "Das Archiv ließ sich beim Ende nicht abschließen".
+- What a migration needs done in the code runs in the transaction of the migration (`migrations::apply_then`): the lines of the search are mended in the one of migration 41, so an app that ends in between leaves the archive before 41, and the next start does both.
+
 ## The search of Dokumente (#62)
 
 **Read:** 2026-11-29 in `libsqlite3-sys` 0.40.0, the bundled SQLite of `rusqlite` 0.43.0 with the feature `bundled`: its `build.rs` compiles with `-DSQLITE_ENABLE_FTS5`.

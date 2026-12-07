@@ -80,8 +80,8 @@ pub struct Book {
 }
 
 impl Ledger for Book {
-    fn known(&self, hash: &str) -> bool {
-        self.all_known || self.noted.iter().any(|looked| looked.hash == hash)
+    fn known(&self, hash: &str) -> Result<bool, MailError> {
+        Ok(self.all_known || self.noted.iter().any(|looked| looked.hash == hash))
     }
 
     fn paid_before(&self, code: &str) -> bool {
@@ -95,8 +95,9 @@ impl Ledger for Book {
             || self.orders.iter().any(|(known, _)| known == hash)
     }
 
-    fn note(&mut self, looked: &Looked) {
+    fn note(&mut self, looked: &Looked) -> Result<(), MailError> {
         self.noted.push(looked.clone());
+        Ok(())
     }
 
     fn note_orders(&mut self, hash: &str, orders: &[crate::orders::Order]) {
@@ -156,6 +157,14 @@ fn an_html_mail_becomes_lines_as_a_printed_invoice_reads() {
     assert_eq!(
         crate::mail::text::html_to_text(html),
         "Hallo Max,\nvielen Dank für Ihre Bestellung.\n\nArtikel Menge Preis\nKaffee 2 19,98 €\nGesamt 23,80 €\n\nMehr unter &"
+    );
+}
+
+#[test]
+fn a_bare_less_than_in_a_text_is_text_and_no_tag() {
+    assert_eq!(
+        crate::mail::text::html_to_text("<p>Preis < 5 € und 3<4 Stück</p>"),
+        "Preis < 5 € und 3<4 Stück"
     );
 }
 
@@ -543,8 +552,6 @@ fn a_mail_is_kept_once_and_its_staged_pdfs_go_once_the_intake_took_them() {
         )
     );
 
-    crate::intake::jobs::enqueue(conn, &paths, crate::documents::Source::Mail, testing::t0())
-        .unwrap();
     reader::tidy(conn, &staging).unwrap();
     assert!(paths[0].exists(), "still queued");
     conn.execute("UPDATE intake_jobs SET stage = 'stored'", [])
@@ -702,4 +709,42 @@ async fn a_round_keeps_where_it_is_after_each_batch() {
     .unwrap();
     assert_eq!((counts.looked, place.last_uid), (120, 120));
     assert_eq!(book.reached, [50, 100, 120]);
+}
+
+#[tokio::test]
+async fn a_round_the_model_leaves_keeps_the_place_it_reached() {
+    let (at, _) = fake_server(five()).await;
+    let mut book = Book::default();
+    let model = Scripted::new(vec![Err(crate::ollama::ModelError::Unreachable(
+        "127.0.0.1:1".into(),
+    ))]);
+    let (place, _) = round(at, &Place::default(), &model, &mut book).await;
+    assert_eq!(place.last_uid, 1);
+    assert_eq!(book.reached, [1], "the place of the batch it was in");
+}
+
+#[tokio::test]
+async fn a_mail_whose_size_the_server_did_not_tell_is_not_fetched_and_says_why() {
+    let mut untold = crate::mail::fake::SIZE_UNTOLD.as_bytes().to_vec();
+    untold.extend(with_attachment(
+        "u1",
+        "Ihre Unterlagen",
+        "R-1.pdf",
+        "application/pdf",
+        &invoice_pdf(),
+    ));
+    let (at, _) = fake_server(vec![untold]).await;
+    let mut book = Book::default();
+    let model = Scripted::new(vec![]);
+    let (_, counts) = round(at, &Place::default(), &model, &mut book).await;
+    assert_eq!(counts.fetched, 0);
+    let verdicts: Vec<&str> = book
+        .noted
+        .iter()
+        .map(|looked| looked.verdict.as_str())
+        .collect();
+    assert_eq!(
+        verdicts,
+        ["Das Postfach nannte die Größe nicht, nicht übernommen."]
+    );
 }

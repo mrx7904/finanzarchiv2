@@ -216,14 +216,13 @@ pub fn set_downloads(
             .path()
             .download_dir()
             .map_err(|_| CommandError::not_found())?;
-        if crate::downloads::watched_already(conn, &dir).map_err(|_| CommandError::internal())? {
-            return Err(CommandError::refused(
+        match crate::downloads::switch_on(conn, &dir, jiff::Timestamp::now()) {
+            Ok(crate::downloads::SwitchedOn::FolderOfOwner) => Err(CommandError::refused(
                 "Der Download-Ordner wird schon beobachtet, als Ordner oder als Eingangsordner. Dort bleibt er so, wie er ist.".to_owned(),
-            ));
+            )),
+            Ok(_) => Ok(()),
+            Err(_) => Err(CommandError::internal()),
         }
-        crate::downloads::switch_on(conn, &dir, jiff::Timestamp::now())
-            .map(|_| ())
-            .map_err(|_| CommandError::internal())
     })?;
     watcher.refresh();
     downloads_state_of(&archive)

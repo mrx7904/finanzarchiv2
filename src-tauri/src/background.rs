@@ -14,17 +14,15 @@ const ON: &str = "1";
 pub const START_HIDDEN: &str = "--im-hintergrund";
 pub const TRAY: &str = "finanzarchiv";
 
-/// A setting that cannot be read counts as off.
-pub fn keep_running(conn: &Connection) -> bool {
-    conn.query_row(
-        "SELECT value FROM settings WHERE key = ?1",
-        [KEEP_RUNNING],
-        |row| row.get::<_, String>(0),
-    )
-    .optional()
-    .ok()
-    .flatten()
-    .is_some_and(|value| value == ON)
+pub fn keep_running(conn: &Connection) -> rusqlite::Result<bool> {
+    let stored = conn
+        .query_row(
+            "SELECT value FROM settings WHERE key = ?1",
+            [KEEP_RUNNING],
+            |row| row.get::<_, String>(0),
+        )
+        .optional()?;
+    Ok(stored.is_some_and(|value| value == ON))
 }
 
 pub fn set_keep_running(conn: &Connection, on: bool) -> rusqlite::Result<()> {
@@ -70,6 +68,14 @@ pub fn waiting(conn: &Connection) -> rusqlite::Result<u32> {
         .sum())
 }
 
+/// `waiting` for the tray: a count that cannot be read is told and is `None`, so the tray keeps what it showed rather
+/// than saying that nothing waits.
+pub fn waiting_now(conn: &Connection) -> Option<u32> {
+    waiting(conn)
+        .inspect_err(|_| crate::log::problem("Die Zahl in Prüfen ließ sich nicht lesen"))
+        .ok()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -84,12 +90,40 @@ mod tests {
             panic!("not ready")
         };
         let conn = ready.connection();
-        assert!(!keep_running(conn), "off at the start");
+        assert!(!keep_running(conn).unwrap(), "off at the start");
         set_keep_running(conn, true).unwrap();
-        assert!(keep_running(conn));
+        assert!(keep_running(conn).unwrap());
         set_keep_running(conn, false).unwrap();
-        assert!(!keep_running(conn));
+        assert!(!keep_running(conn).unwrap());
         assert_eq!(waiting(conn).unwrap(), 0);
+    }
+
+    #[test]
+    fn keeping_on_that_cannot_be_read_is_an_error_and_not_off() {
+        let dir = tempfile::tempdir().unwrap();
+        let Opened::Ready(ready) =
+            archive::open(&dir.path().join(archive::FILE_NAME), crate::testing::t0()).unwrap()
+        else {
+            panic!("not ready")
+        };
+        let conn = ready.connection();
+        conn.execute_batch("DROP TABLE settings").unwrap();
+        assert!(keep_running(conn).is_err());
+    }
+
+    #[test]
+    fn a_count_of_pruefen_that_cannot_be_read_is_no_count_and_not_nothing_waiting() {
+        let dir = tempfile::tempdir().unwrap();
+        let Opened::Ready(ready) =
+            archive::open(&dir.path().join(archive::FILE_NAME), crate::testing::t0()).unwrap()
+        else {
+            panic!("not ready")
+        };
+        let conn = ready.connection();
+        assert_eq!(waiting_now(conn), Some(0));
+        conn.execute_batch("ALTER TABLE documents RENAME TO documents_away")
+            .unwrap();
+        assert_eq!(waiting_now(conn), None);
     }
 
     #[test]

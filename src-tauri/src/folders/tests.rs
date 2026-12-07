@@ -152,6 +152,64 @@ fn a_new_file_is_taken_once_its_size_stood_still_and_never_again() {
     );
 }
 
+/// A watched folder with one invoice in it, and a watcher that has read it once.
+fn watched_invoice(dir: &Path) -> (Arc<Mutex<Opened>>, Arc<Watcher>) {
+    let archive_dir = dir.join("archiv");
+    let archive = opened(&archive_dir);
+    let folder = dir.join("Eingang");
+    std::fs::create_dir_all(&folder).unwrap();
+    std::fs::write(folder.join("rechnung.pdf"), testing::pdf(&["Rechnung R-2"])).unwrap();
+    with(&archive, |conn| {
+        add(conn, &archive_dir, &folder, testing::t0()).unwrap()
+    });
+    let intake = Intake::new(Arc::clone(&archive), Box::new(|| {}));
+    let watcher = Watcher::without_reports(Arc::clone(&archive), intake, None, None);
+    watcher.refresh();
+    assert_eq!(watcher.tick(), 0, "the first look only notes its size");
+    (archive, watcher)
+}
+
+#[test]
+fn a_file_whose_mark_cannot_be_written_gets_no_job_and_waits_for_the_next_round() {
+    let dir = tempfile::tempdir().unwrap();
+    let (archive, watcher) = watched_invoice(dir.path());
+    with(&archive, |conn| {
+        conn.execute_batch(
+            "CREATE TRIGGER no_marks BEFORE INSERT ON seen_files BEGIN SELECT RAISE(ABORT, 'voll'); END;",
+        )
+        .unwrap()
+    });
+    std::thread::sleep(SETTLE + Duration::from_millis(300));
+    assert_eq!(watcher.tick(), 0, "no job without its mark");
+    assert!(jobs(&archive).is_empty());
+
+    with(&archive, |conn| {
+        conn.execute_batch("DROP TRIGGER no_marks").unwrap()
+    });
+    watcher.tick();
+    std::thread::sleep(SETTLE + Duration::from_millis(300));
+    assert_eq!(watcher.tick(), 1, "the file waited, it was not forgotten");
+    assert_eq!(jobs(&archive), ["rechnung.pdf"]);
+}
+
+#[test]
+fn a_folder_whose_marks_cannot_be_read_is_not_handed_in_again() {
+    let dir = tempfile::tempdir().unwrap();
+    let (archive, watcher) = watched_invoice(dir.path());
+    std::thread::sleep(SETTLE + Duration::from_millis(300));
+    assert_eq!(watcher.tick(), 1);
+    with(&archive, |conn| {
+        conn.execute_batch("ALTER TABLE seen_files RENAME TO seen_files_away")
+            .unwrap()
+    });
+
+    watcher.refresh();
+    watcher.tick();
+    std::thread::sleep(SETTLE + Duration::from_millis(300));
+    assert_eq!(watcher.tick(), 0);
+    assert_eq!(jobs(&archive), ["rechnung.pdf"], "handed in once");
+}
+
 #[test]
 fn a_document_the_owner_deleted_is_not_taken_again_from_a_folder() {
     let dir = tempfile::tempdir().unwrap();
@@ -463,7 +521,7 @@ fn the_inbox_moves_onto_a_watched_folder_and_the_downloads_never_take_one() {
         assert!(crate::downloads::watched_already(conn, &watched).unwrap());
         assert_eq!(
             crate::downloads::switch_on(conn, &watched, testing::t0()).unwrap(),
-            0
+            crate::downloads::SwitchedOn::FolderOfOwner
         );
         crate::downloads::switch_off(conn).unwrap();
         let still: i64 = conn

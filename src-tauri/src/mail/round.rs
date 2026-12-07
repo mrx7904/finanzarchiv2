@@ -40,6 +40,8 @@ const PEEK: usize = 32 * 1024;
 /// After the model failed on a mail in this many rounds, the mail is kept with its reason and not asked about again.
 pub const GIVE_UP: u32 = 3;
 const GAVE_UP: &str = "Das Modell gab in drei Runden keine Antwort, nicht übernommen.";
+const TOO_LARGE: &str = "Zu groß zum Lesen, nicht übernommen.";
+const SIZE_UNTOLD: &str = "Das Postfach nannte die Größe nicht, nicht übernommen.";
 const ISO_DAY_LETTERS: usize = 10;
 const MONTHS: [&str; 12] = [
     "Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec",
@@ -71,14 +73,16 @@ pub struct Looked {
 
 /// What a round asks of the archive and tells it.
 pub trait Ledger {
-    /// Whether a mail was looked at before, by its hash.
-    fn known(&self, hash: &str) -> bool;
+    /// Whether a mail was looked at before, by its hash. An error stops the round before the mail, so its place
+    /// does not pass a mail no one looked at.
+    fn known(&self, hash: &str) -> Result<bool, MailError>;
     /// Whether a PayPal payment with this transaction code was taken before.
     fn paid_before(&self, code: &str) -> bool;
     /// Whether the orders of a mail looked at before were read.
     fn orders_read(&self, hash: &str) -> bool;
-    /// Keeps a mail looked at now.
-    fn note(&mut self, looked: &Looked);
+    /// Keeps a mail looked at now with the jobs of its files. An error keeps nothing and stops the round before its
+    /// place passes the mail.
+    fn note(&mut self, looked: &Looked) -> Result<(), MailError>;
     /// Keeps the orders of a mail looked at before.
     fn note_orders(&mut self, hash: &str, orders: &[crate::orders::Order]);
     /// Keeps where the round is after each batch, so a round cut off goes on from there.
@@ -197,8 +201,8 @@ where
 
 /// What the round knows of a mail from the batch of heads.
 struct Seen {
-    /// 0 where the server told none.
-    size: u32,
+    /// `None` where the server told none.
+    size: Option<u32>,
     head: Head,
     /// The head as the server gave it, to read the start of the text with it.
     header: Vec<u8>,
@@ -281,6 +285,8 @@ where
             let heads = self.heads_of(batch).await?;
             for uid in batch {
                 if self.look_at(*uid, heads.get(uid)).await? == Model::Away {
+                    // A round cut by its time after this keeps the place all the same.
+                    self.ledger.reached(&self.place());
                     return Ok(());
                 }
             }
@@ -321,7 +327,7 @@ where
                 Some((
                     fetch.uid?,
                     Seen {
-                        size: fetch.size.unwrap_or(0),
+                        size: fetch.size,
                         head: head_of(header),
                         header: header.to_vec(),
                         document: fetch.bodystructure().map(carries_document),
@@ -338,7 +344,7 @@ where
             return Ok(Model::There);
         };
         let head = &seen.head;
-        if self.ledger.known(&head.hash) {
+        if self.ledger.known(&head.hash)? {
             self.read_orders_of_known(uid, seen).await?;
             self.pass(uid);
             return Ok(Model::There);
@@ -358,7 +364,7 @@ where
             }
             Err(Unanswered::Failed) => looked(head, GAVE_UP),
         };
-        self.note(&verdict);
+        self.note(&verdict)?;
         self.pass(uid);
         Ok(Model::There)
     }
@@ -374,7 +380,7 @@ where
     async fn read_orders_of_known(&mut self, uid: u32, seen: &Seen) -> Result<(), MailError> {
         let head = &seen.head;
         let unread = crate::orders::from_amazon(&head.from)
-            && seen.size <= LARGEST
+            && seen.size.is_some_and(|size| size <= LARGEST)
             && !self.ledger.orders_read(&head.hash);
         if !unread {
             return Ok(());
@@ -412,8 +418,10 @@ where
         seen: &Seen,
     ) -> Result<Result<Looked, Unanswered>, MailError> {
         let head = &seen.head;
-        if seen.size > LARGEST {
-            return Ok(Ok(looked(head, "Zu groß zum Lesen, nicht übernommen.")));
+        match seen.size {
+            None => return Ok(Ok(looked(head, SIZE_UNTOLD))),
+            Some(size) if size > LARGEST => return Ok(Ok(looked(head, TOO_LARGE))),
+            Some(_) => {}
         }
         if !self.is_worth_its_body(uid, seen).await? {
             return Ok(Ok(looked(head, NO_SIGN)));
@@ -475,9 +483,9 @@ where
         Ok(fetched)
     }
 
-    fn note(&mut self, verdict: &Looked) {
+    fn note(&mut self, verdict: &Looked) -> Result<(), MailError> {
         let started = Instant::now();
-        self.ledger.note(verdict);
+        self.ledger.note(verdict)?;
         crate::log::timing("mail.note", started.elapsed());
         self.sum.counts.looked += 1;
         self.sum.counts.orders += u32::try_from(verdict.orders.len()).unwrap_or(0);
@@ -486,6 +494,7 @@ where
         } else {
             self.sum.counts.taken += 1;
         }
+        Ok(())
     }
 }
 

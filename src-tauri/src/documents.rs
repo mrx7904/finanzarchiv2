@@ -96,6 +96,12 @@ impl FileType {
     }
 }
 
+impl rusqlite::types::FromSql for FileType {
+    fn column_result(value: rusqlite::types::ValueRef<'_>) -> rusqlite::types::FromSqlResult<Self> {
+        Self::from_code(value.as_str()?).ok_or(rusqlite::types::FromSqlError::InvalidType)
+    }
+}
+
 fn is_mail(bytes: &[u8]) -> bool {
     bytes.starts_with(MAIL_MARK.as_bytes())
         && bytes
@@ -425,23 +431,21 @@ pub(crate) fn in_savepoint<T>(
     }
 }
 
-/// Where the original of a document lies and what it is, `None` for a document that is not there.
+/// Where the original of a document lies and what it is, `None` for a document that is not there. A type this
+/// version does not know, as a newer one may have stored, is an error.
 pub fn stored_of(
     conn: &Connection,
     root: &Path,
     id: i64,
 ) -> rusqlite::Result<Option<(PathBuf, FileType)>> {
-    let row: Option<(String, String)> = conn
+    let row: Option<(String, FileType)> = conn
         .query_row(
             "SELECT sha256, file_type FROM documents WHERE id = ?1",
             [id],
             |row| Ok((row.get(0)?, row.get(1)?)),
         )
         .optional()?;
-    Ok(row.and_then(|(sha256, code)| {
-        let file_type = FileType::from_code(&code)?;
-        Some((stored_path(root, &sha256, file_type), file_type))
-    }))
+    Ok(row.map(|(sha256, file_type)| (stored_path(root, &sha256, file_type), file_type)))
 }
 
 /// Replaces the pages and lines of a document, sets its text state and mends its lines for the search.

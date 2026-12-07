@@ -254,11 +254,10 @@ struct ArchiveLedger<'a> {
 }
 
 impl round::Ledger for ArchiveLedger<'_> {
-    /// An archive that does not answer counts every mail as known, so nothing is taken twice.
-    fn known(&self, hash: &str) -> bool {
+    fn known(&self, hash: &str) -> Result<bool, MailError> {
         self.reader
             .with_archive(|conn, _| is_known(conn, hash))
-            .unwrap_or(true)
+            .ok_or(MailError::Archive)
     }
 
     fn paid_before(&self, code: &str) -> bool {
@@ -282,21 +281,25 @@ impl round::Ledger for ArchiveLedger<'_> {
         *count
     }
 
-    fn note(&mut self, looked: &Looked) {
+    fn note(&mut self, looked: &Looked) -> Result<(), MailError> {
         if let Ok(mut failures) = self.reader.failures.lock() {
             failures.remove(&looked.hash);
         }
         let mailbox = self.mailbox;
-        let Some(paths) = self
-            .reader
-            .with_archive(|conn, staging| keep(conn, staging, mailbox, looked, Timestamp::now()))
-        else {
-            return;
-        };
-        // The files go to the intake at once: a mail noted as taken is known and never looked
-        // at again, so a round that broke off after it must not leave its files without a job.
-        if !paths.is_empty() && self.reader.intake.enqueue(&paths, Source::Mail).is_err() {
-            crate::log::problem("Dateien einer Mail kamen nicht in den Eingang");
+        let kept = self.reader.with_archive(|conn, staging| {
+            Ok(keep(conn, staging, mailbox, looked, Timestamp::now()))
+        });
+        match kept {
+            Some(Ok(paths)) => {
+                if !paths.is_empty() {
+                    self.reader.intake.wake();
+                }
+                Ok(())
+            }
+            _ => {
+                crate::log::problem("Eine Mail ließ sich nicht übernehmen");
+                Err(MailError::Archive)
+            }
         }
     }
 
@@ -348,51 +351,62 @@ pub fn is_known(conn: &Connection, hash: &str) -> rusqlite::Result<bool> {
         .is_some())
 }
 
-/// Keeps a mail looked at with its orders, and writes its files to the staging folder. Returns their paths.
+/// Why a mail was not kept.
+#[derive(Debug, thiserror::Error)]
+pub enum KeepError {
+    #[error("Mail-Eingang: Datei")]
+    Staging(#[from] std::io::Error),
+    #[error("Mail-Eingang: Datenbank")]
+    Database(#[from] rusqlite::Error),
+}
+
+/// Writes the files of a mail to the staging folder and keeps the mail with its orders and the jobs of its files, in
+/// one change. Returns their paths. The files go to the intake at once: a mail kept is known and never looked at
+/// again, so it must not be kept without them. A mail not kept is looked at again by the next round, and `tidy`
+/// removes what was staged of it.
 pub fn keep(
     conn: &Connection,
     staging: &Path,
     mailbox: i64,
     looked: &Looked,
     now: Timestamp,
-) -> rusqlite::Result<Vec<PathBuf>> {
-    let paths = stage_files(staging, looked);
-    conn.execute(
-        "INSERT INTO mail_messages (mailbox_id, message_hash, received_at, looked_at, verdict, taken, kind, paypal_code)
-         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8) ON CONFLICT (message_hash) DO NOTHING",
-        params![
-            mailbox,
-            looked.hash,
-            looked.received_at,
-            now.to_string(),
-            looked.verdict,
-            i64::try_from(paths.len()).unwrap_or(0),
-            looked.kind.map(Kind::code),
-            looked.paypal_code
-        ],
-    )?;
-    crate::orders::note(conn, &looked.hash, &looked.orders, now)?;
+) -> Result<Vec<PathBuf>, KeepError> {
+    let paths = stage_files(staging, looked)?;
+    crate::documents::in_savepoint(conn, || {
+        conn.execute(
+            "INSERT INTO mail_messages (mailbox_id, message_hash, received_at, looked_at, verdict, taken, kind, paypal_code)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8) ON CONFLICT (message_hash) DO NOTHING",
+            params![
+                mailbox,
+                looked.hash,
+                looked.received_at,
+                now.to_string(),
+                looked.verdict,
+                i64::try_from(paths.len()).unwrap_or(0),
+                looked.kind.map(Kind::code),
+                looked.paypal_code
+            ],
+        )?;
+        crate::orders::note(conn, &looked.hash, &looked.orders, now)?;
+        crate::intake::jobs::enqueue(conn, &paths, Source::Mail, now)
+    })?;
     Ok(paths)
 }
 
 /// Writes the files of a mail into its folder of the staging folder, a name taken there with a number before it.
-/// Returns the files that were written: one that could not be is not counted as taken.
-fn stage_files(staging: &Path, looked: &Looked) -> Vec<PathBuf> {
+fn stage_files(staging: &Path, looked: &Looked) -> std::io::Result<Vec<PathBuf>> {
     if looked.files.is_empty() {
-        return Vec::new();
+        return Ok(Vec::new());
     }
     let dir = staging.join(&looked.hash[..FOLDER_LETTERS]);
-    if std::fs::create_dir_all(&dir).is_err() {
-        return Vec::new();
-    }
+    std::fs::create_dir_all(&dir)?;
     let mut paths = Vec::new();
     for (name, bytes) in &looked.files {
         let path = free_path(&dir, name);
-        if std::fs::write(&path, bytes).is_ok() {
-            paths.push(path);
-        }
+        std::fs::write(&path, bytes)?;
+        paths.push(path);
     }
-    paths
+    Ok(paths)
 }
 
 fn free_path(dir: &Path, name: &str) -> PathBuf {

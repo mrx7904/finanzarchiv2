@@ -208,12 +208,34 @@ impl Intake {
         }
     }
 
-    /// The oldest open job no other worker holds.
+    /// The oldest open job no other worker holds, as it stands once it is held.
     fn claim(&self) -> Option<Job> {
         // An archive that is closed or cannot be read has no job for now.
         let open = self
             .with_archive(|ready| jobs::open_jobs(ready.connection()))?
             .ok()?;
+        self.claim_of(open)
+    }
+
+    /// The first job of `open` no other worker holds. `open` was read before the job was held, so another worker may
+    /// have moved the job on or ended it and let it go since: it is read again once it is held, and one that ended is
+    /// passed over.
+    fn claim_of(&self, open: Vec<Job>) -> Option<Job> {
+        let held = self.hold_first(open)?;
+        match self.with_archive(|ready| jobs::open_job(ready.connection(), held.id)) {
+            Some(Ok(Some(job))) => Some(job),
+            Some(Ok(None)) => {
+                self.release(&held);
+                self.claim()
+            }
+            _ => {
+                self.release(&held);
+                None
+            }
+        }
+    }
+
+    fn hold_first(&self, open: Vec<Job>) -> Option<Job> {
         let rests = self.model_rests() || self.model_missing();
         let given_up: HashSet<i64> = self
             .timeouts
@@ -272,7 +294,8 @@ impl Intake {
     }
 
     /// A panic of one job ends that job, not the worker: it is logged by the hook of the panic, the job fails, the
-    /// lock it may have poisoned is cleared, and the queue goes on.
+    /// lock it may have poisoned is cleared, and the queue goes on at once. Only an archive that refuses to fail the job
+    /// is a refused write.
     fn process_caught(&self, job: &Job, pdfium: Option<&'static Pdfium>) -> Result<Stage, Stopped> {
         // A job the model ran out of time on too often goes on as if there were no model.
         let model = self
@@ -288,8 +311,11 @@ impl Intake {
         .unwrap_or_else(|_| {
             self.archive.clear_poison();
             crate::log::problem("Ein Auftrag des Eingangs brach ab");
-            self.fail_broken(job);
-            Err(Stopped::Database)
+            if self.fail_broken(job) {
+                Ok(Stage::Failed)
+            } else {
+                Err(Stopped::Database)
+            }
         })
     }
 
@@ -357,11 +383,11 @@ impl Intake {
             .unwrap_or(true)
     }
 
-    /// A job whose step panicked fails with a reason, so it is not taken again and again.
-    fn fail_broken(&self, job: &Job) {
-        // An archive that refuses this write too leaves the job open, and the next turn breaks on it again.
-        let _ = self
-            .with_archive(|ready| jobs::fail(ready.connection(), job.id, BROKEN, Timestamp::now()));
+    /// A job whose step panicked fails with a reason, so it is not taken again and again. `false` where the archive
+    /// refused that write too: the job stays open, and the next turn breaks on it again.
+    fn fail_broken(&self, job: &Job) -> bool {
+        self.with_archive(|ready| jobs::fail(ready.connection(), job.id, BROKEN, Timestamp::now()))
+            .is_some_and(|written| written.is_ok())
     }
 
     /// Once the queue is empty, a snapshot when many documents came in. Under the lock of
@@ -404,3 +430,6 @@ impl Intake {
 
 #[cfg(test)]
 mod tests;
+
+#[cfg(test)]
+mod worker_tests;
