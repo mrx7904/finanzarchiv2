@@ -1899,6 +1899,8 @@ export type OrderRow_Deserialize = {
 	invoiceName?: string | null,
 	/**  The owner said it needs no invoice. */
 	noInvoice: boolean,
+	/**  Neither an invoice nor the owner's word that it needs none: Start counts these. */
+	lacksInvoice: boolean,
 	mark: Mark,
 };
 
@@ -1913,6 +1915,8 @@ export type OrderRow_Serialize = {
 	invoiceName: string | null,
 	/**  The owner said it needs no invoice. */
 	noInvoice: boolean,
+	/**  Neither an invoice nor the owner's word that it needs none: Start counts these. */
+	lacksInvoice: boolean,
 	mark: Mark,
 };
 
@@ -2479,6 +2483,8 @@ export type StartDaysRow_Deserialize = {
 	outUntilSalary?: string | null,
 	lowestUntilSalary?: string | null,
 	lowestDay?: string | null,
+	/**  The day of the lowest balance expected among the days ahead shown, which the line marks beside today. */
+	lowestAheadDay?: string | null,
 };
 
 export type StartDaysRow_Serialize = {
@@ -2496,6 +2502,8 @@ export type StartDaysRow_Serialize = {
 	outUntilSalary: string | null,
 	lowestUntilSalary: string | null,
 	lowestDay: string | null,
+	/**  The day of the lowest balance expected among the days ahead shown, which the line marks beside today. */
+	lowestAheadDay: string | null,
 };
 
 /**  A statement in place of a sender: its account, its period and its balance against what its bookings sum. */

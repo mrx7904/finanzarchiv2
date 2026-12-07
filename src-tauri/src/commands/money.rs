@@ -38,6 +38,8 @@ pub struct OrderRow {
     pub invoice_name: Option<String>,
     /// The owner said it needs no invoice.
     pub no_invoice: bool,
+    /// Neither an invoice nor the owner's word that it needs none: Start counts these.
+    pub lacks_invoice: bool,
     pub mark: crate::marks::Mark,
 }
 
@@ -50,6 +52,7 @@ pub fn list_orders(archive: State<'_, Arc<Mutex<Opened>>>) -> Result<Vec<OrderRo
             .into_iter()
             .map(|order| {
                 let mark = crate::marks::of_order(&order);
+                let lacks_invoice = order.lacks_invoice();
                 Ok(OrderRow {
                     id: id32(order.id)?,
                     shop: order.shop,
@@ -63,6 +66,7 @@ pub fn list_orders(archive: State<'_, Arc<Mutex<Opened>>>) -> Result<Vec<OrderRo
                         .transpose()?,
                     invoice_name: order.invoice.map(|(_, name)| name),
                     no_invoice: order.no_invoice,
+                    lacks_invoice,
                     mark,
                 })
             })

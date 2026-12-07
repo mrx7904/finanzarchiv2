@@ -106,6 +106,8 @@ pub struct StartDaysRow {
     pub out_until_salary: Option<String>,
     pub lowest_until_salary: Option<String>,
     pub lowest_day: Option<String>,
+    /// The day of the lowest balance expected among the days ahead shown, which the line marks beside today.
+    pub lowest_ahead_day: Option<String>,
 }
 
 const MAX_DAYS: u32 = 400;
@@ -166,6 +168,7 @@ pub fn start_days_row(
         out_until_salary: until_salary.map(|until| Cents::new(until.out).to_string()),
         lowest_until_salary: until_salary.map(|until| Cents::new(until.lowest).to_string()),
         lowest_day: until_salary.map(|until| until.lowest_day.to_string()),
+        lowest_ahead_day: shown.lowest_ahead().map(|day| day.to_string()),
     })
 }
 

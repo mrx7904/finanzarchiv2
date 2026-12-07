@@ -94,7 +94,7 @@ export const evaluationsAnswers: Record<string, (args: Args) => unknown> = {
       return { day, payments, expectedBalance: expected, low, high };
     });
     const awaited = [{ name: "Gehaltsabrechnung Oktober", earliest: iso(-6), latest: iso(0) }, { name: "Gehaltsabrechnung November", earliest: iso(25), latest: iso(31) }].filter((one) => one.latest >= iso(-back) && one.earliest <= iso(ahead));
-    return { today: iso(0), knownUntil: iso(KNOWN), awaited, balance, balanceText: euro(balance), groups: ["Miete und Wohnen", "Lebensmittel", "Auto und Tanken", "Versicherungen", "Freizeit"].map((name, at) => ({ id: at + 1, name, rest: false })).concat([{ id: null as unknown as number, name: "Übrige", rest: true }]), booked, expected: expectedDays, nextSalary: "2026-11-28", outUntilSalary: "1.240,00 €", lowestUntilSalary: "312,40 €", lowestDay: "2026-11-27" };
+    return { today: iso(0), knownUntil: iso(KNOWN), awaited, balance, balanceText: euro(balance), groups: ["Miete und Wohnen", "Lebensmittel", "Auto und Tanken", "Versicherungen", "Freizeit"].map((name, at) => ({ id: at + 1, name, rest: false })).concat([{ id: null as unknown as number, name: "Übrige", rest: true }]), booked, expected: expectedDays, nextSalary: "2026-11-28", outUntilSalary: "1.240,00 €", lowestUntilSalary: "312,40 €", lowestDay: "2026-11-27", lowestAheadDay: lowestAhead(expectedDays, iso(0)) };
   },
   evaluation_period: (args) => {
     const { keys, first, lastDay } = mockPeriod(args);
@@ -134,3 +134,8 @@ export const evaluationsAnswers: Record<string, (args: Args) => unknown> = {
   dismiss_hint: () => null,
   undismiss_hint: () => null,
 };
+
+/** The first of the lowest balances expected after today, as `StartDays::lowest_ahead` of the core finds it. */
+function lowestAhead(days: { day: string; expectedBalance: number }[], today: string): string | null {
+  return days.filter((day) => day.day > today).reduce<{ day: string; expectedBalance: number } | null>((low, day) => (low === null || day.expectedBalance < low.expectedBalance ? day : low), null)?.day ?? null;
+}
