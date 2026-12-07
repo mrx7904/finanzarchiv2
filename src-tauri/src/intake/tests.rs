@@ -7,14 +7,14 @@ use super::*;
 use crate::archive::{self, Opened};
 use crate::testing;
 
-fn open(path: &Path) -> Mutex<Opened> {
+pub(super) fn open(path: &Path) -> Mutex<Opened> {
     let opened = archive::open(path, testing::t0()).unwrap();
     assert!(matches!(opened, Opened::Ready(_)));
     Mutex::new(opened)
 }
 
 /// `count` distinct files in a folder: every tenth a PDF, the rest small PNGs.
-fn files(dir: &Path, count: usize) -> Vec<PathBuf> {
+pub(super) fn files(dir: &Path, count: usize) -> Vec<PathBuf> {
     (0..count)
         .map(|index| {
             let (name, bytes) = if index % 10 == 0 {
@@ -43,7 +43,7 @@ fn with_ready<T>(archive: &Mutex<Opened>, read: impl FnOnce(&rusqlite::Connectio
     read(ready.connection())
 }
 
-fn count(archive: &Mutex<Opened>, sql: &str) -> i64 {
+pub(super) fn count(archive: &Mutex<Opened>, sql: &str) -> i64 {
     with_ready(archive, |conn| {
         conn.query_row(sql, [], |row| row.get(0)).unwrap()
     })
