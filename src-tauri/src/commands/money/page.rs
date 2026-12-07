@@ -357,7 +357,8 @@ pub(super) fn move_of(
             })
         },
     )
-    .ok()
+    .optional()
+    .map_err(database)?
     .map(|paired| {
         Ok(MoveOf {
             pair: id32(paired.pair)?,
