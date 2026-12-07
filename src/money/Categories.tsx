@@ -4,47 +4,22 @@ import { ConfirmRemove, ListPage, ListPanel, Panel, Row, Section } from "../sett
 import { categoryGroups, chosenOf, directionLabel, renamed } from "../settings/steps";
 import { Button, Dialog, EmptyState, Failure, List, ListRow, LoadingRows, Segmented, TextField, type Step } from "../ui";
 
-// The categories of #25, a page of Einstellungen since #49: rename, remove and add, each sent to the core at once.
-// Since #165 they are a list (rule 6) with the editor of the chosen one beside it, as the owner chose in #164: the
-// list in the groups Ausgaben and Einnahmen, the editor with the name, the kind and "Entfernen …", adding by the
-// button of the bar at every size. No count of bookings and no share stands here.
+// The page Kategorien of Einstellungen (knowledge/decision-views.md, "Einstellungen in four steps"): rename, remove and
+// add, each sent to the core at once. A list in the groups Ausgaben and Einnahmen with the editor of the chosen one
+// beside it, adding by the button of the bar at every size. No count of bookings and no share stands here.
 
 type Refusal = { at: number | "add"; text: string };
 
 export function CategoriesPage() {
-  const [categories, setCategories] = useState<CategoryRow[] | null>(null);
+  const { categories, unread, error, setError, load, run } = useCategories();
   const [chosen, setChosen] = useState<number | null>(null);
   const [adding, setAdding] = useState(false);
   const [removing, setRemoving] = useState<CategoryRow | null>(null);
-  /** The list could not be read: said where it would stand, with "Erneut versuchen". */
-  const [unread, setUnread] = useState<string | null>(null);
-  /** What the core refused, at the editor of the category or at "Kategorie hinzufügen". */
-  const [error, setError] = useState<Refusal | null>(null);
-
-  const load = () => {
-    void commands.listCategories().then((result) => {
-      if (result.status === "ok") setCategories(result.data);
-      setUnread(result.status === "error" ? result.error.message : null);
-    });
-  };
-  useEffect(load, []);
-
-  const run = async (at: number | "add", call: () => ReturnType<typeof commands.listCategories>) => {
-    const result = await call();
-    if (result.status === "ok") {
-      setCategories(result.data);
-      setError(null);
-      return result.data;
-    }
-    setError({ at, text: result.error.message });
-    return null;
-  };
   const add = async (name: string, direction: string) => {
     const before = new Set((categories ?? []).map((category) => category.id));
     const rows = await run("add", () => commands.addCategory(name, direction));
     if (rows === null) return;
     setAdding(false);
-    // The new category is the one to look at next.
     setChosen(rows.find((category) => !before.has(category.id))?.id ?? chosen);
   };
   const closeAdding = () => {
@@ -81,6 +56,32 @@ export function CategoriesPage() {
   );
 }
 
+/** The categories, the list not read, and what the core refused, at the editor of a category or at "Kategorie hinzufügen". */
+function useCategories() {
+  const [categories, setCategories] = useState<CategoryRow[] | null>(null);
+  const [unread, setUnread] = useState<string | null>(null);
+  const [error, setError] = useState<Refusal | null>(null);
+  const load = () => {
+    void commands.listCategories().then((result) => {
+      if (result.status === "ok") setCategories(result.data);
+      setUnread(result.status === "error" ? result.error.message : null);
+    });
+  };
+  useEffect(load, []);
+  /** The list the core answers with, or null after the refusal stands at `at`. */
+  const run = async (at: number | "add", call: () => ReturnType<typeof commands.listCategories>) => {
+    const result = await call();
+    if (result.status === "ok") {
+      setCategories(result.data);
+      setError(null);
+      return result.data;
+    }
+    setError({ at, text: result.error.message });
+    return null;
+  };
+  return { categories, unread, error, setError, load, run };
+}
+
 type ViewProps = {
   /** `null` while the list loads. */
   categories: CategoryRow[] | null;
@@ -92,12 +93,11 @@ type ViewProps = {
   onRename: (category: CategoryRow, name: string) => void;
   onRemove: (category: CategoryRow) => void;
   onAdd: () => void;
-  /** The dialogs of the page. */
   children?: ReactNode;
   step?: Step;
 };
 
-/** What the page shows for what it holds, without the core: the list, and the editor of the chosen category beside it. */
+/** What the page shows for what it holds, without the core: the seam of `settings/pages.test.tsx`. */
 export function CategoriesView({ categories, unread, chosen, error, onChoose, onRetry, onRename, onRemove, onAdd, children, step }: ViewProps) {
   const selected = chosenOf(categories ?? [], chosen);
   const addButton = (kind: "primary" | "secondary") => (
@@ -146,7 +146,7 @@ export function CategoriesView({ categories, unread, chosen, error, onChoose, on
   );
 }
 
-/** The editor of one category: its name in a field that sends the new name when it is left, its kind, and removing it. */
+/** The name in a field sends the new name when it is left. */
 function CategoryEditor({ category, failure, onRename, onRemove }: { category: CategoryRow; failure: string | null; onRename: (name: string) => void; onRemove: () => void }) {
   const [name, setName] = useState(category.name);
   const commit = () => {
@@ -187,12 +187,11 @@ function CategoryEditor({ category, failure, onRename, onRemove }: { category: C
   );
 }
 
-/** "Kategorie hinzufügen": one short input, its name and whether it is money out or in (rule 18). */
+/** One short input, its name and whether it is money out or in (rule 18 of knowledge/decision-views.md). */
 function AddCategory({ open, failure, onClose, onAdd }: { open: boolean; failure: string | null; onClose: () => void; onAdd: (name: string, direction: string) => void }) {
   const formId = useId();
   const [name, setName] = useState("");
   const [direction, setDirection] = useState<"out" | "in">("out");
-  // Each time it opens it starts empty.
   useEffect(() => {
     if (open) {
       setName("");

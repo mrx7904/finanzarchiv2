@@ -1,6 +1,5 @@
-// Months of "Umsätze" loaded while scrolling (#87): an answer is joined to what stands, and a month or a day that
-// already stands is not shown twice. The end of the list can be reached twice before the first answer is shown, and
-// both answers then start from the same month.
+// The end of the list can be reached twice before the first answer is shown, and both answers then start from the same
+// month, so a month or a day that already stands is not joined again.
 
 type Loaded<M, D> = { months: M[]; days: D[]; newer?: string | null };
 

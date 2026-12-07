@@ -45,13 +45,13 @@ describe("an opened booking", () => {
   });
 });
 
-describe("Konten and Umsätze as designed (#48)", () => {
+describe("Konten and Umsätze as designed", () => {
   it("reads and writes amounts in whole cents, money in with a +", () => {
     expect(amountText(259440)).toBe("+2.594,40 €");
     expect(amountText(-7800, false)).toBe("78,00 €");
     expect(amountText(7800, false)).toBe("78,00 €");
   });
-  it("puts as many months side by side as stay at least 520 px wide, at most six (#87)", () => {
+  it("puts as many months side by side as stay at least 520 px wide, at most six", () => {
     // The room of the months at the reference sizes: the view less its padding, the detail and the gap to it.
     expect(monthCount(2328 - 48 - 340 - 16)).toBe(3);
     expect(monthCount(3608 - 48 - 1040 - 16)).toBe(4);
@@ -67,7 +67,7 @@ describe("Konten and Umsätze as designed (#48)", () => {
   });
 });
 
-describe("the filters of Umsätze (#64)", () => {
+describe("the filters of Umsätze", () => {
   it("offer every year, the months of the chosen one, and from and to", () => {
     expect(periodChoices([2026, 2025], "").map((one) => one.value)).toEqual(["", "2026", "2025", "range"]);
     const chosen = periodChoices([2026, 2025], "2025-03");

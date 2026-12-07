@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { appendMonths } from "./loaded";
 
-describe("months loaded while scrolling (#87)", () => {
+describe("months loaded while scrolling", () => {
   const loaded = (months: string[], days: string[], newer: string | null) => ({ months: months.map((month) => ({ month })), days: days.map((day) => ({ day })), newer, older: null, total: 0, monthsWithHits: 0 });
 
   it("joins the older months after those that stand and keeps the newer of the first answer", () => {

@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { removalGoes } from "./HandDialogs";
 import { centsText, signed, typedCents } from "./hand";
 
-describe("amounts typed for a booking by hand (#68)", () => {
+describe("amounts typed for a booking by hand", () => {
   it("reads the ways a German amount is written, and nothing else", () => {
     expect(typedCents("12,50")).toBe(1250);
     expect(typedCents("1.234,56")).toBe(123456);
@@ -23,7 +23,7 @@ describe("amounts typed for a booking by hand (#68)", () => {
   });
 });
 
-describe("removalGoes (#123)", () => {
+describe("removalGoes", () => {
   it("names the account, then its bookings and moves where it has any", () => {
     expect(removalGoes("Bargeld", { bookings: 0, moves: 0 })).toEqual(["Das Konto Bargeld"]);
     expect(removalGoes("Bargeld", { bookings: 1, moves: 1 })).toEqual(["Das Konto Bargeld", "Eine Buchung von Hand", "Eine Umbuchung in dieses Konto"]);
