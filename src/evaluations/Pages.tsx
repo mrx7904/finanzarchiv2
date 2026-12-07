@@ -52,7 +52,22 @@ export function SalaryPage({ months, onOpenDocument, onBooking }: { months: Mont
           </div>
         </div>
       </section>
+      {row.withoutMonth.length > 0 && <WithoutMonth payslips={row.withoutMonth} onOpenDocument={onOpenDocument} />}
     </Page>
+  );
+}
+
+/** The payslips whose month cannot be read: they count in no month, so the page names them. */
+function WithoutMonth({ payslips, onOpenDocument }: { payslips: number[]; onOpenDocument: (document: number) => void }) {
+  return (
+    <p className="flex flex-wrap items-center gap-2 text-small text-fg-muted">
+      {payslips.length === 1 ? "Eine Lohnabrechnung zählt in keinem Monat, ihr Monat ließ sich nicht lesen:" : `${payslips.length} Lohnabrechnungen zählen in keinem Monat, ihr Monat ließ sich nicht lesen:`}
+      {payslips.map((payslip, at) => (
+        <Button key={payslip} size="small" kind="plain" label={`Lohnabrechnung ${at + 1} öffnen`} onClick={() => onOpenDocument(payslip)}>
+          Öffnen
+        </Button>
+      ))}
+    </p>
   );
 }
 

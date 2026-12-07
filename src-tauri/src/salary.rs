@@ -43,7 +43,7 @@ pub struct Month {
     pub expected: Option<i64>,
     /// What the bookings linked to the payslips brought.
     pub paid: Option<i64>,
-    /// Those bookings, the oldest first.
+    /// Those bookings, each once, the oldest first.
     pub bookings: Vec<i64>,
 }
 
@@ -84,26 +84,14 @@ impl Year {
 pub struct PeriodMonths {
     pub months: Vec<Month>,
     pub totals: BTreeMap<&'static str, i64>,
+    /// The filed payslips whose month cannot be read: they stand in no month, so they are told beside every period that
+    /// has one.
+    pub without_month: Vec<i64>,
 }
 
 /// Every month from the first payslip's to the last's, the missing ones included.
 pub fn months(conn: &Connection) -> rusqlite::Result<Vec<Month>> {
-    let mut by_month: BTreeMap<(i32, i8), Month> = BTreeMap::new();
-    for payslip in filed_payslips(conn)? {
-        let chosen = checks::chosen_of(conn, payslip)?;
-        // A payslip whose month cannot be read stands in no month.
-        let Some((year, month)) = chosen.get(PERIOD).and_then(|seen| month_of(&seen.value)) else {
-            continue;
-        };
-        let of_month = by_month.entry((year, month)).or_insert_with(|| Month {
-            year,
-            month,
-            ..Month::default()
-        });
-        of_month.add_payslip(payslip, &chosen);
-        of_month.add_paid(conn, payslip)?;
-    }
-    Ok(with_the_months_between(by_month))
+    Ok(filed(conn)?.months)
 }
 
 /// The years of the range, newest first, each with its months and sums.
@@ -129,7 +117,11 @@ pub fn of_period(
     conn: &Connection,
     period: crate::evaluations::Period,
 ) -> rusqlite::Result<Option<PeriodMonths>> {
-    let within: Vec<Month> = months(conn)?
+    let Filed {
+        months,
+        without_month,
+    } = filed(conn)?;
+    let within: Vec<Month> = months
         .into_iter()
         .filter(|month| {
             // A year the calendar does not hold is in no period.
@@ -145,7 +137,53 @@ pub fn of_period(
     Ok(Some(PeriodMonths {
         totals: totals(&within),
         months: within,
+        without_month,
     }))
+}
+
+/// The filed payslips by month, and those whose month cannot be read.
+struct Filed {
+    months: Vec<Month>,
+    without_month: Vec<i64>,
+}
+
+fn filed(conn: &Connection) -> rusqlite::Result<Filed> {
+    let mut by_month: BTreeMap<(i32, i8), Month> = BTreeMap::new();
+    let mut without_month = Vec::new();
+    for payslip in filed_payslips(conn)? {
+        let chosen = checks::chosen_of(conn, payslip)?;
+        let Some((year, month)) = chosen.get(PERIOD).and_then(|seen| month_of(&seen.value)) else {
+            without_month.push(payslip);
+            continue;
+        };
+        let of_month = by_month.entry((year, month)).or_insert_with(|| Month {
+            year,
+            month,
+            ..Month::default()
+        });
+        of_month.add_payslip(payslip, &chosen);
+        of_month.add_paid(conn, payslip)?;
+    }
+    for month in by_month.values_mut() {
+        month.bookings = bookings_of(conn, &month.payslips)?;
+    }
+    Ok(Filed {
+        months: with_the_months_between(by_month),
+        without_month,
+    })
+}
+
+/// The bookings linked to some payslips, each once, the oldest first.
+fn bookings_of(conn: &Connection, payslips: &[i64]) -> rusqlite::Result<Vec<i64>> {
+    // A list of numbers is always written. Were it not, no booking would be asked for.
+    let ids = serde_json::to_string(payslips).unwrap_or_else(|_| "[]".into());
+    conn.prepare(
+        "SELECT b.id FROM bookings b
+         WHERE b.id IN (SELECT l.booking_id FROM links l WHERE l.undone_at IS NULL AND l.document_id IN (SELECT value FROM json_each(?1)))
+         ORDER BY b.day, b.id",
+    )?
+    .query_map([ids], |row| row.get(0))?
+    .collect()
 }
 
 fn filed_payslips(conn: &Connection) -> rusqlite::Result<Vec<i64>> {
@@ -187,11 +225,6 @@ impl Month {
         if let Some(paid) = paid {
             *self.paid.get_or_insert(0) += paid;
         }
-        let bookings: Vec<i64> = conn
-            .prepare("SELECT l.booking_id FROM links l JOIN bookings b ON b.id = l.booking_id WHERE l.document_id = ?1 AND l.undone_at IS NULL ORDER BY b.day, b.id")?
-            .query_map(params![payslip], |row| row.get(0))?
-            .collect::<rusqlite::Result<_>>()?;
-        self.bookings.extend(bookings);
         Ok(())
     }
 }

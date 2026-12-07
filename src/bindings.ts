@@ -2296,6 +2296,8 @@ export type SalaryPeriodRow_Deserialize = {
 	months: SalaryMonthRow_Deserialize[],
 	totals: SalaryAmount[],
 	missing: number,
+	/**  The filed payslips whose month cannot be read, so they stand in no month. */
+	withoutMonth: number[],
 };
 
 /**  The months oldest first, and their sums. */
@@ -2303,6 +2305,8 @@ export type SalaryPeriodRow_Serialize = {
 	months: SalaryMonthRow_Serialize[],
 	totals: SalaryAmount[],
 	missing: number,
+	/**  The filed payslips whose month cannot be read, so they stand in no month. */
+	withoutMonth: number[],
 };
 
 /**  A document found by the search of Dokumente, with the line of a page that matched. */
