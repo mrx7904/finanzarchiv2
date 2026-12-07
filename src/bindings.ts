@@ -1740,8 +1740,7 @@ export type JobRow = JobRow_Serialize | JobRow_Deserialize;
 export type JobRow_Deserialize = {
 	id: number,
 	name: string,
-	/**  The stage as its code: queued, stored, text, classified, read, model, checked, failed. */
-	stage: string,
+	stage: JobStage,
 	/**  Why a failed file was not taken, or why a job waits for the model, as a German sentence. */
 	error?: string | null,
 };
@@ -1749,11 +1748,17 @@ export type JobRow_Deserialize = {
 export type JobRow_Serialize = {
 	id: number,
 	name: string,
-	/**  The stage as its code: queued, stored, text, classified, read, model, checked, failed. */
-	stage: string,
+	stage: JobStage,
 	/**  Why a failed file was not taken, or why a job waits for the model, as a German sentence. */
 	error: string | null,
 };
+
+/**
+ *  The fixed stages of a job, in order. `Queued` waits for the store, `Filed`, `Waiting` and
+ *  `Failed` end a job. `Model` holds a job while the local model does not answer. Stored as its code, and sent to
+ *  the window as that code: `serde` writes each case in lower case, which is the code.
+ */
+export type JobStage = "queued" | "stored" | "text" | "classified" | "read" | "model" | "checked" | "filed" | "waiting" | "failed";
 
 export type JoinedCard = JoinedCard_Serialize | JoinedCard_Deserialize;
 

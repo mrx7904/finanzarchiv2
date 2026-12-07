@@ -1,20 +1,20 @@
-import type { IntakeOverview_Serialize as IntakeOverview } from "../bindings";
+import type { IntakeOverview_Serialize as IntakeOverview, JobStage } from "../bindings";
 
-export function stageLabel(stage: string): string {
-  switch (stage) {
-    case "queued":
-      return "wartet";
-    case "failed":
-      return "nicht angenommen";
-    case "model":
-      return "wartet auf das Modell";
-    case "waiting":
-      return "wartet auf dich";
-    case "filed":
-      return "abgelegt";
-    default:
-      return "in Arbeit";
-  }
+const STAGE_WORDS: Record<JobStage, string> = {
+  queued: "wartet",
+  stored: "in Arbeit",
+  text: "in Arbeit",
+  classified: "in Arbeit",
+  read: "in Arbeit",
+  model: "wartet auf das Modell",
+  checked: "in Arbeit",
+  filed: "abgelegt",
+  waiting: "wartet auf dich",
+  failed: "nicht angenommen",
+};
+
+export function stageLabel(stage: JobStage): string {
+  return STAGE_WORDS[stage];
 }
 
 export function intakeLine(overview: IntakeOverview): string {

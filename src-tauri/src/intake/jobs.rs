@@ -17,8 +17,12 @@ const ENDED_STAGES_IN_SQL: &str = "('filed', 'waiting', 'failed')";
 const JOB_COLUMNS: &str = "id, source, path, name, stage, document_id";
 
 /// The fixed stages of a job, in order. `Queued` waits for the store, `Filed`, `Waiting` and
-/// `Failed` end a job. `Model` holds a job while the local model does not answer.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+/// `Failed` end a job. `Model` holds a job while the local model does not answer. Stored as its code, and sent to
+/// the window as that code: `serde` writes each case in lower case, which is the code.
+#[derive(
+    Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, serde::Serialize, specta::Type,
+)]
+#[serde(rename_all = "lowercase", rename = "JobStage")]
 pub enum Stage {
     Queued,
     Stored,
