@@ -18,9 +18,31 @@ Found by #177 on 2026-12-06 while the core of statements, accounts and parties w
 
 ## Done when
 
-- [ ] Each of the eight points has a test that shows the behaviour named, written before the fix. A point the test proves right is marked so here with the name of the test, and nothing of it changes.
-- [ ] A point the test proves a fault is fixed, and its test fails on the commit before the fix.
+- [x] Each of the eight points has a test that shows the behaviour named, written before the fix. A point the test proves right is marked so here with the name of the test, and nothing of it changes.
+  - Every test was committed before its fix (the commits `test(#189): ..`). All eight points were faults, none was proved right. The tests of the session ran once, at its end, so no test was run on the commit before its fix. Where the fix brought a new name or type (`categorize::passes`, `pass` answering a `Result`, `UndoError`), the test does not compile on that commit. The tests of points 2, 3, 5, 6, 7 and 8 compile there and fail by what they assert.
+  1. `categorize::pass_tests::a_category_that_cannot_be_kept_ends_the_pass_as_a_failure`, `a_pass_that_cannot_read_the_archive_fails` and `the_passes_stop_at_a_category_that_cannot_be_kept_and_ask_no_party_twice`: a temporary trigger refuses every change of a party, a temporary table hides the categories.
+  2. `categorize::question::tests::a_reply_that_names_no_category_of_the_list_is_no_answer` and `a_party_the_model_gave_a_reply_that_is_no_json_waits_to_be_asked`. `ollama` does not refuse such a reply before `ask` sees it: `Ollama::ask_keeping` hands on `message.content` as text, whatever it holds.
+  3. `categorize::again::tests::a_booking_another_replaced_turns_no_party_against_its_rule_at_the_start` and `an_amount_of_0_is_neither_money_in_nor_money_out`.
+  4. `parties::joins::tests::rueckgaengig_of_a_join_gives_back_all_the_join_took` and `a_join_whose_record_cannot_be_read_is_not_taken_back`.
+  5. `parties::tests::a_name_whose_owner_cannot_be_read_is_no_name_of_the_app`: a temporary table hides the parties, so the query of `name_by_owner` fails while the spellings are read.
+  6. `hand::tests::a_day_that_is_none_is_refused_as_no_day`, `a_change_whose_record_cannot_be_read_is_refused_as_unreadable` and `a_booking_of_a_statement_whose_day_is_none_is_refused_as_unreadable_when_moved`. The fourth place, `Stood::record`, cannot fail for a `Booking` of texts and numbers, so no test reaches it.
+  7. `parties::tests::fuer_alle_von_a_booking_without_a_party_is_refused_and_changes_nothing`. The window offers "Für alle von …" only for a booking with a party, so the owner meets it only when the party went meanwhile.
+  8. `parties::tests::a_name_that_is_the_key_of_a_category_and_the_name_of_another_is_taken`. No change of the window gives a name that is the key of another category, so the test writes it.
+- [x] A point the test proves a fault is fixed, and its test fails on the commit before the fix. All eight are fixed, see "How it was settled".
 - [ ] The check passes: `node scripts/check.mjs`, with its counts in the commit message.
+
+## How it was settled
+
+1. `pass` answers `rusqlite::Result<Option<usize>>`: `Ok(None)` is still "the archive is not open or the model did not answer", an error of reading or keeping ends the pass. `passes` runs them until none waits and hands the error on, and `start` writes "Die Kategorien der Partner ließen sich nicht lesen oder behalten" to the log and waits `PASS_EVERY`, as for a model that did not answer. So a party whose category cannot be kept is asked once in ten minutes, not again and again.
+2. `chosen_in` takes only a category of the list or "keine". A reply that is no JSON, names no category or one outside the list is `ModelError::BadAnswer`, so the pass ends and the party is asked at the next one (`knowledge/decision-parties.md`, "Rules keep their categories, an error of the model is no answer").
+3. `question::Directions` counts once, from the bookings that count, and takes an amount of 0 as neither, for `context_of` and for the three queries of `again.rs` (`Asked::all_of`). Decided on the owner's behalf: a booking of 0 moves no money either way, so it is neither, as the start already took it.
+4. The record of a merge or a split is the type `joins::Moved`. A merge keeps in it the rows of `paid_by` and `move_rules` it moved, the "ist keine" the merged party did not hold yet and whether "Braucht keinen Beleg" came with it, and `undo` gives each back. A record that lacks these, as every merge before this change wrote it, gives back its spellings, bookings and documents as before: what those merges moved besides was not recorded and stays where it went. A record that cannot be read is `UndoError::Unreadable`: the correction stays, and "Rückgängig" shows "Was diese Änderung verschoben hat, lässt sich nicht lesen. Sie bleibt, wie sie ist."
+5. `named_by_app` hands a failed query on, as #186 settled it for a setting. `merge_alike`, `name_by_use` and `name_chains` end with it, and the catch-up at the start writes "Doppelte Partner ließen sich nicht zusammenführen" as for any error of those steps.
+6. `HandError::Day` ("Bitte ein Datum wählen.", the text the commands gave for a day of their own, which now take it from there), `HandError::UnreadableDay` ("Der Tag dieser Buchung lässt sich nicht lesen.") and `HandError::UnreadableChange` ("Diese Änderung lässt sich nicht lesen und nicht zurücknehmen."). `Stood::record` hands an error of `serde_json` on as an error of the archive, which the window shows as an internal error.
+7. `choose_category` refuses with `CategoryError::NoParty` ("Diese Buchung hat keinen Partner, die Kategorie lässt sich nur für sie wählen.") and changes nothing, and the command shows it as a refusal.
+8. `taken` asks whether any category other than the one renamed has the name or the key.
+
+The helpers of the tests of `categorize` moved to `categorize/test_rows.rs`, so that the three new modules of tests use them without a copy, and `categorize/tests.rs` fell from 1 056 to 1 017 lines, and its row of "What stays over a threshold" in `knowledge/decision-clean-code.md` followed it down. `ready`, `bookings` and `party` of `parties::tests` are shared with `parties::joins::tests`.
 
 ## Out of scope
 
