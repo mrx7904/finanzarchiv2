@@ -134,6 +134,13 @@ pub struct ListedOrder {
     pub no_invoice: bool,
 }
 
+impl ListedOrder {
+    /// Neither an invoice is linked nor did the owner say it needs none.
+    pub fn lacks_invoice(&self) -> bool {
+        self.invoice.is_none() && !self.no_invoice
+    }
+}
+
 pub fn list(conn: &Connection) -> rusqlite::Result<Vec<ListedOrder>> {
     conn.prepare(
         "SELECT o.id, o.shop, o.order_number, o.ordered_at, o.total_cents, o.document_id, coalesce(d.name, d.original_name), o.no_invoice_at IS NOT NULL

@@ -64,10 +64,10 @@ pub fn asks_how_paid(state: &str, payment: Option<&Payment>) -> bool {
 
 /// Complete with its invoice or when the owner said it needs none, else its invoice is missing.
 pub fn of_order(order: &ListedOrder) -> Mark {
-    if order.invoice.is_some() || order.no_invoice {
-        mark(Tone::Ok, "vollständig")
-    } else {
+    if order.lacks_invoice() {
         mark(Tone::Danger, "fehlt")
+    } else {
+        mark(Tone::Ok, "vollständig")
     }
 }
 
@@ -153,9 +153,8 @@ mod tests {
         assert!(!asks_how_paid("waiting", Some(&open)));
     }
 
-    #[test]
-    fn an_order_is_complete_with_an_invoice_or_when_it_needs_none() {
-        let order = |invoice: Option<(i64, String)>, no_invoice: bool| ListedOrder {
+    fn order(invoice: Option<(i64, String)>, no_invoice: bool) -> ListedOrder {
+        ListedOrder {
             id: 1,
             shop: "Amazon".into(),
             number: "028-0000000-0000000".into(),
@@ -163,7 +162,18 @@ mod tests {
             total: None,
             invoice,
             no_invoice,
-        };
+        }
+    }
+
+    #[test]
+    fn an_order_lacks_its_invoice_until_one_is_linked_or_the_owner_needs_none() {
+        assert!(order(None, false).lacks_invoice());
+        assert!(!order(Some((4, "Rechnung".into())), false).lacks_invoice());
+        assert!(!order(None, true).lacks_invoice());
+    }
+
+    #[test]
+    fn an_order_is_complete_with_an_invoice_or_when_it_needs_none() {
         let complete = mark(Tone::Ok, "vollständig");
         assert_eq!(
             of_order(&order(Some((4, "Rechnung".into())), false)),
