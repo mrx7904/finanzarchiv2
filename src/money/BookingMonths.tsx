@@ -128,7 +128,7 @@ function MonthFigures({ month }: { month: MonthColumn }) {
 /** The spending of a month by category as one thin line, in the grays of the ramp. */
 function Shares({ month }: { month: MonthColumn }) {
   if (month.spending <= 0) return null;
-  const sentence = month.shares.map((share) => `${share.name} ${Math.round((share.cents / month.spending) * 100)} %`).join(", ");
+  const sentence = month.shares.map((share) => `${share.name} ${share.percent} %`).join(", ");
   return (
     <div role="img" aria-label={`Ausgaben im ${month.title}: ${sentence}`} title={sentence} className="mx-2.5 mb-1 flex h-1 gap-px overflow-hidden rounded-full">
       {month.shares.map((share, at) => (

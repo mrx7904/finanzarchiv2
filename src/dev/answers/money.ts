@@ -43,7 +43,7 @@ export const moneyAnswers: Record<string, (args: Args) => unknown> = {
       const spending = rows.filter((row) => !row.incoming).reduce((sum, row) => sum + cents(row.amount), 0);
       const byParty = new Map<string, number>();
       for (const row of rows.filter((one) => !one.incoming)) byParty.set(row.purpose.includes("Miete") ? "Miete und Wohnen" : row.purpose.includes("Brot") ? "Lebensmittel" : "Ohne Kategorie", (byParty.get(row.purpose.includes("Miete") ? "Miete und Wohnen" : row.purpose.includes("Brot") ? "Lebensmittel" : "Ohne Kategorie") ?? 0) + cents(row.amount));
-      return { month, title: `${names[Number(month.slice(5, 7)) - 1]} ${month.slice(0, 4)}`, count: rows.length, income, spending, incomeText: `+${euro(income)}`, spendingText: euro(spending), leftText: `${income >= spending ? "+" : "-"}${euro(income - spending)}`, shares: [...byParty].sort((a, b) => b[1] - a[1]).map(([name, sum], at) => ({ id: at + 1, name, cents: sum })), rows };
+      return { month, title: `${names[Number(month.slice(5, 7)) - 1]} ${month.slice(0, 4)}`, count: rows.length, income, spending, incomeText: `+${euro(income)}`, spendingText: euro(spending), leftText: `${income >= spending ? "+" : "-"}${euro(income - spending)}`, shares: [...byParty].sort((a, b) => b[1] - a[1]).map(([name, sum], at) => ({ id: at + 1, name, cents: sum, percent: spending > 0 ? Math.round((sum / spending) * 100) : null })), rows };
     });
     const days = [...new Set(months.flatMap((month) => month.rows.map((row) => row.day)))].sort().map((day) => {
       const rows = found.filter((row) => row.day === day);
@@ -64,7 +64,10 @@ export const moneyAnswers: Record<string, (args: Args) => unknown> = {
     const row = bookings.find((booking) => booking.id === args?.booking) ?? bookings[0];
     // The bookings of January come from the CSV export, the others from the PDF of February.
     const statement = row?.day.startsWith("2026-01") ? { document: 7, name: "Kontoauszug Girokonto 2026-01", page: 1, fileType: "csv" } : { document: 3, name: "Kontoauszug Girokonto 2026-02", page: 1, fileType: "pdf" };
-    return { ...row, byHand: false, cents: 0, category: null, valueDay: null, candidates: [], partyYear: { party: row?.party ?? "", year: 2026, count: 3, sum: row?.amount ?? "", incoming: row?.incoming ?? false, latest: [] }, counterpart: null, statement, needsNoDocument: false, partyNeedsNoDocument: false };
+    const detail = { ...row, byHand: false, cents: 0, category: null, valueDay: null, candidates: [], partyYear: { party: row?.party ?? "", year: 2026, count: 3, sum: row?.amount ?? "", incoming: row?.incoming ?? false, latest: [] }, counterpart: null, statement, needsNoDocument: false, partyNeedsNoDocument: false };
+    // When a booking is spending and offers a move, as the core judges it.
+    const movement = (detail as { movement?: { other: string | null } | null }).movement ?? null;
+    return { ...detail, spending: !detail.incoming && movement === null, offersMove: movement === null || movement.other === null };
   },
   // Document 1 and booking 3 are the invoice paid through PayPal of the showcase, everything else stands alone.
   joined_of: (args) => {

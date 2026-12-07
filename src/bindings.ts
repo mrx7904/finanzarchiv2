@@ -598,6 +598,10 @@ export type BookingDetail_Deserialize = {
 	/**  "Braucht keinen Beleg" of the booking, and of every booking of its party. */
 	needsNoDocument: boolean,
 	partyNeedsNoDocument: boolean,
+	/**  Money out that is no move between own accounts, which asks for a document. */
+	spending: boolean,
+	/**  "Umbuchung nach …": a booking of a statement whose other side no own account books yet. */
+	offersMove: boolean,
 	/**  A booking by hand, which the owner may change and remove, with its whole cents and its own category. */
 	byHand: boolean,
 	cents: number,
@@ -625,6 +629,10 @@ export type BookingDetail_Serialize = {
 	/**  "Braucht keinen Beleg" of the booking, and of every booking of its party. */
 	needsNoDocument: boolean,
 	partyNeedsNoDocument: boolean,
+	/**  Money out that is no move between own accounts, which asks for a document. */
+	spending: boolean,
+	/**  "Umbuchung nach …": a booking of a statement whose other side no own account books yet. */
+	offersMove: boolean,
 	/**  A booking by hand, which the owner may change and remove, with its whole cents and its own category. */
 	byHand: boolean,
 	cents: number,
@@ -1855,6 +1863,8 @@ export type MonthShare_Deserialize = {
 	id?: number | null,
 	name: string,
 	cents: number,
+	/**  Of the spending of the month, in whole percent; none without spending. */
+	percent?: number | null,
 };
 
 /**  The spending of one category in a month, the one without a category with `id` null. */
@@ -1862,6 +1872,8 @@ export type MonthShare_Serialize = {
 	id: number | null,
 	name: string,
 	cents: number,
+	/**  Of the spending of the month, in whole percent; none without spending. */
+	percent: number | null,
 };
 
 export type MoveOf = MoveOf_Serialize | MoveOf_Deserialize;

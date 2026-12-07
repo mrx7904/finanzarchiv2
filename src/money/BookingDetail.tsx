@@ -165,7 +165,7 @@ function DetailActions({ detail, handAccounts, onMoved }: { detail: Detail; hand
       </Button>
       <AssignTax open={taxing} booking={detail.id} onClose={() => setTaxing(false)} />
       {/* A move whose other account the archive does not know can still be moved into an account by hand. */}
-      {detail.statement && (!detail.movement || detail.movement.other === null) && handAccounts.length > 0 ? (
+      {detail.offersMove && handAccounts.length > 0 ? (
         <>
           <Button size="small" kind="plain" onClick={() => setMoving(true)}>
             Umbuchung nach …
@@ -222,14 +222,13 @@ function ByHand({ detail, categories, actions, lastChange, setLastChange }: ByHa
 }
 
 function Documents({ detail, actions, onOpenDocument }: { detail: Detail; actions: Actions; onOpenDocument: (document: number) => void }) {
-  const spending = !detail.incoming && !detail.movement;
   return (
     <section className="flex flex-col gap-2" aria-label="Beleg">
       <h3 className="font-medium text-fg-muted">Beleg</h3>
       {detail.documents.length === 0 && detail.candidates.length === 0 ? (
         <p className="text-fg-muted">{detail.partyNeedsNoDocument ? `Kein Beleg nötig für ${detail.party ?? "die Partei"}` : detail.needsNoDocument ? "Kein Beleg nötig" : "Kein Beleg verknüpft"}</p>
       ) : null}
-      {spending && detail.documents.length === 0 ? (
+      {detail.spending && detail.documents.length === 0 ? (
         <div className="flex flex-wrap gap-1">
           {detail.partyNeedsNoDocument ? null : (
             <Button size="small" kind="plain" onClick={() => void actions.needsNoDocument(!detail.needsNoDocument)}>
