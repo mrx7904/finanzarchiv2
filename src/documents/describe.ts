@@ -1,23 +1,31 @@
-import type { Mark } from "../bindings";
+import type { DocumentKind, DocumentState, Mark, TextState } from "../bindings";
 import { localDay } from "../ui/day";
-export function kindLabel(kind: string): string {
-  const labels: Record<string, string> = {
-    invoice: "Rechnung",
-    payslip: "Gehaltsabrechnung",
-    receipt: "Zahlungsbeleg",
-    statement: "Kontoauszug",
-    payroll: "Lohnunterlage",
-    delivery: "Lieferschein oder Bestellung",
-    notice: "Bescheid",
-    contract: "Vertrag oder Versicherung",
-    other: "Sonstiges",
-    unknown: "Art offen",
-  };
-  return labels[kind] ?? "Art offen";
+
+/** The word of each kind in a row, a filter and a dialog. The core reads a kind it does not know as "unknown". */
+const KIND_WORDS: Record<DocumentKind, string> = {
+  invoice: "Rechnung",
+  payslip: "Gehaltsabrechnung",
+  receipt: "Zahlungsbeleg",
+  statement: "Kontoauszug",
+  payroll: "Lohnunterlage",
+  delivery: "Lieferschein oder Bestellung",
+  notice: "Bescheid",
+  contract: "Vertrag oder Versicherung",
+  other: "Sonstiges",
+  unknown: "Art offen",
+};
+
+export function kindLabel(kind: DocumentKind): string {
+  return KIND_WORDS[kind];
 }
 
 /** The kinds the owner can give a document, in the order the window lists them. */
-export const KINDS = ["invoice", "receipt", "statement", "payslip", "payroll", "delivery", "notice", "contract", "other"];
+export const KINDS: DocumentKind[] = ["invoice", "receipt", "statement", "payslip", "payroll", "delivery", "notice", "contract", "other"];
+
+/** The kind a field of a form chose, none for a text that is no kind the owner can give. */
+export function chosenKind(value: string): DocumentKind | null {
+  return KINDS.find((kind) => kind === value) ?? null;
+}
 
 /** "25.11.2026", in the time zone of the computer. */
 export function formatDay(iso: string): string {
@@ -26,39 +34,28 @@ export function formatDay(iso: string): string {
   return new Intl.DateTimeFormat("de-DE", { day: "2-digit", month: "2-digit", year: "numeric" }).format(new Date(iso));
 }
 
-export function textStateLabel(state: string | null, pages: number | null): string {
+/** What the intake found in the file, null while it has not read it; a scan and a text with their pages. */
+export function textStateLabel(state: TextState | null, pages: number | null): string {
   const pageCount = pages === null ? "" : pages === 1 ? "1 Seite, " : `${pages} Seiten, `;
-  switch (state) {
-    case "text":
-      return `${pageCount}Text erkannt`;
-    case "scan":
-      return `${pageCount}Scan ohne Text, wird als Bild gelesen`;
-    case "image":
-      return "Bild, wird als Bild gelesen";
-    case "table":
-      return "Tabelle (CSV-Export der Bank)";
-    case "mail":
-      return "Text einer Mail";
-    default:
-      return `${pageCount}noch nicht gelesen`;
-  }
+  if (state === null) return `${pageCount}noch nicht gelesen`;
+  const words: Record<TextState, string> = {
+    text: `${pageCount}Text erkannt`,
+    scan: `${pageCount}Scan ohne Text, wird als Bild gelesen`,
+    image: "Bild, wird als Bild gelesen",
+    table: "Tabelle (CSV-Export der Bank)",
+    mail: "Text einer Mail",
+  };
+  return words[state];
 }
 
-export function stateLabel(state: string): string {
-  switch (state) {
-    case "filed":
-      return "abgelegt";
-    case "waiting":
-      return "wartet auf dich";
-    case "held":
-      return "zurückgehalten";
-    default:
-      return "noch nicht geprüft";
-  }
+const STATE_WORDS: Record<DocumentState, string> = { filed: "abgelegt", waiting: "wartet auf dich", held: "zurückgehalten", open: "noch nicht geprüft" };
+
+export function stateLabel(state: DocumentState): string {
+  return STATE_WORDS[state];
 }
 
 /** The line above "Warum?": who filed it and when, or why it waits. */
-export function filingLine(state: string, rule: string | null, decidedAt: string | null): string {
+export function filingLine(state: DocumentState, rule: string | null, decidedAt: string | null): string {
   if (state === "filed" && rule !== null && decidedAt !== null) {
     return rule.startsWith("file.statement") ? `Als Kontoauszug abgelegt am ${formatDay(decidedAt)}.` : `Von selbst abgelegt am ${formatDay(decidedAt)}, alle Prüfungen bestanden.`;
   }
@@ -103,7 +100,7 @@ export function civilDay(iso: string): string {
 
 /** The line under the name of a row: its kind and its own date, or the day paid or due of an invoice. Never the day
  * it came, which reads as the document's date; that day stands in the head of its values. */
-export function rowDetail(row: { kind: string; day?: string | null } & Payment): string {
+export function rowDetail(row: { kind: DocumentKind; day?: string | null } & Payment): string {
   const day = row.paymentDay ? civilDay(row.paymentDay) : null;
   if (row.payment === "paid" && row.paidBy) return `${kindLabel(row.kind)} · bezahlt von ${row.paidBy}`;
   if (row.payment === "paid" && row.paidOutside) return `${kindLabel(row.kind)} · bezahlt, Konto ohne Auszüge`;
@@ -126,7 +123,7 @@ export function countsLine(rows: Marked[]): string {
 }
 
 /** The rows a search, a kind and a state leave, "" leaving every row. */
-export function filterRows<T extends { name: string; originalName: string; kind: string } & Marked>(rows: T[], search: string, kind: string, state: string): T[] {
+export function filterRows<T extends { name: string; originalName: string; kind: DocumentKind } & Marked>(rows: T[], search: string, kind: string, state: string): T[] {
   const words = search.toLowerCase().split(/\s+/).filter(Boolean);
   return rows.filter(
     (row) =>
@@ -189,15 +186,15 @@ export function sortRows<T extends { name: string; cents?: number | null } & Dat
 }
 
 /** The choice of the filter "Art" for a document whose kind is none of KINDS, named "Art offen". */
-const KIND_OPEN = "unknown";
+const KIND_OPEN: DocumentKind = "unknown";
 
 /** The choice of the filter "Art" a document stands under: its own kind, or KIND_OPEN for one outside KINDS. */
-function kindChoice(kind: string): string {
+function kindChoice(kind: DocumentKind): DocumentKind {
   return KINDS.includes(kind) ? kind : KIND_OPEN;
 }
 
 /** Every kind the archive holds, in a fixed order, "Art offen" last. */
-export function kindsOf(rows: { kind: string }[]): string[] {
+export function kindsOf(rows: { kind: DocumentKind }[]): DocumentKind[] {
   const held = new Set(rows.map((row) => kindChoice(row.kind)));
   return [...KINDS, KIND_OPEN].filter((kind) => held.has(kind));
 }

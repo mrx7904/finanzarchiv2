@@ -18,6 +18,7 @@ use rusqlite::Connection;
 #[cfg(test)]
 use rusqlite::params;
 
+use crate::documents::DocumentState;
 use crate::{balances, recurring};
 
 /// A booking of a day that Start names: money in, or a payment of a recurring run. In cents.
@@ -33,8 +34,7 @@ pub struct Booked {
 pub struct CameIn {
     pub document: i64,
     pub name: String,
-    /// "filed", "waiting", "open" or another state of the intake.
-    pub state: String,
+    pub state: DocumentState,
     /// What the archive did with it, in German.
     pub line: String,
 }

@@ -14,7 +14,7 @@ use crate::naming;
 #[derive(Debug, Clone, Serialize, Type, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
 pub struct NameTemplate {
-    pub kind: String,
+    pub kind: Kind,
     pub template: String,
     pub default_template: String,
 }
@@ -47,11 +47,10 @@ pub fn name_templates(
 #[specta::specta]
 pub fn set_name_template(
     archive: State<'_, Arc<Mutex<Opened>>>,
-    kind: String,
+    kind: Kind,
     template: String,
 ) -> Result<NameTemplates, CommandError> {
     with_ready(&archive, |conn| {
-        let kind = Kind::from_code(&kind);
         naming::set_template(conn, kind, &template)
             .map_err(|error| CommandError::refused(error.to_string()))?;
         for document in filed_by_template(conn, kind)? {
@@ -79,7 +78,7 @@ fn templates(conn: &rusqlite::Connection) -> Result<NameTemplates, CommandError>
         .iter()
         .map(|kind| {
             Ok(NameTemplate {
-                kind: kind.code().to_owned(),
+                kind: *kind,
                 template: naming::template(conn, *kind)
                     .map_err(|_| CommandError::internal())?
                     .unwrap_or_default(),

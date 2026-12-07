@@ -1,8 +1,8 @@
 import { useEffect, useState } from "react";
-import { type Consequences as Deleting, commands } from "../bindings";
+import { type Consequences as Deleting, type DocumentKind, commands } from "../bindings";
 import { AssignTax } from "../taxes/AssignTax";
 import { Button, Consequences, Dialog, Failure, SelectField } from "../ui";
-import { KINDS, kindLabel } from "./describe";
+import { KINDS, chosenKind, kindLabel } from "./describe";
 
 // What fits several documents chosen at once in Dokumente: their count and "Löschen …", "Für die Steuer …" and
 // "Art ändern …". None of the three can be undone for one document either, so neither can it for several; the dialog
@@ -51,7 +51,7 @@ export function SeveralPanel({ documents, onChanged, onDeleted }: { documents: n
 }
 
 function KindsDialog({ open, documents, onClose, onChanged }: { open: boolean; documents: number[]; onClose: () => void; onChanged: (refused: string | null) => void }) {
-  const [kind, setKind] = useState("invoice");
+  const [kind, setKind] = useState<DocumentKind>("invoice");
   const count = documents.length;
   const changeKinds = async () => {
     let refused = 0;
@@ -80,7 +80,7 @@ function KindsDialog({ open, documents, onClose, onChanged }: { open: boolean; d
         </>
       }
     >
-      <SelectField label="Art" value={kind} onChange={setKind} options={KINDS.map((value) => ({ value, label: kindLabel(value) }))} />
+      <SelectField label="Art" value={kind} onChange={(value) => setKind(chosenKind(value) ?? kind)} options={KINDS.map((value) => ({ value, label: kindLabel(value) }))} />
     </Dialog>
   );
 }

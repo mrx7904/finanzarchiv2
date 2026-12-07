@@ -9,6 +9,7 @@ use serde::Serialize;
 use specta::Type;
 
 use crate::commands::CommandError;
+use crate::kinds::Kind;
 use crate::money::Cents;
 
 /// One month of the strip: how many documents it holds, by kind.
@@ -24,7 +25,7 @@ pub struct MonthIn {
 #[derive(Debug, Clone, Serialize, Type, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
 pub struct KindCount {
-    pub kind: String,
+    pub kind: Kind,
     pub count: u32,
 }
 
@@ -33,7 +34,7 @@ pub struct KindCount {
 pub struct SenderDocument {
     pub id: u32,
     pub name: String,
-    pub kind: String,
+    pub kind: Kind,
     /// ISO day of the document, else the day it came in.
     pub day: String,
     pub number: Option<String>,
@@ -81,7 +82,13 @@ pub struct TextLine {
 }
 
 /// The last stands for every kind the archive does not know.
-const KINDS: [&str; 5] = ["invoice", "receipt", "statement", "payslip", "other"];
+const KINDS: [Kind; 5] = [
+    Kind::Invoice,
+    Kind::Receipt,
+    Kind::Statement,
+    Kind::Payslip,
+    Kind::Other,
+];
 const OTHER: usize = KINDS.len() - 1;
 
 const ISO_DAY_LETTERS: usize = 10;
@@ -109,10 +116,7 @@ pub fn months_in(conn: &Connection) -> Result<Vec<MonthIn>, CommandError> {
             kinds: KINDS
                 .iter()
                 .zip(counts)
-                .map(|(kind, count)| KindCount {
-                    kind: (*kind).to_owned(),
-                    count,
-                })
+                .map(|(kind, count)| KindCount { kind: *kind, count })
                 .collect(),
         })
         .collect())
@@ -257,7 +261,7 @@ fn documents_of(conn: &Connection, party: i64) -> Result<Vec<SenderDocument>, Co
         documents.push(SenderDocument {
             id: id32(one.id)?,
             name: one.name,
-            kind: one.kind,
+            kind: Kind::from_code(&one.kind),
             day: value("invoice_date")
                 .filter(|day| day.len() == ISO_DAY_LETTERS)
                 .unwrap_or_else(|| one.imported_at.chars().take(ISO_DAY_LETTERS).collect()),

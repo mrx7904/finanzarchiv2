@@ -78,9 +78,9 @@ fn the_strip_counts_every_document_once_by_the_month_of_its_day_as_the_list_filt
                 })
                 .filter(|row| {
                     row.kind == kind.kind
-                        || (kind.kind == "other"
-                            && !["invoice", "receipt", "statement", "payslip"]
-                                .contains(&row.kind.as_str()))
+                        || (kind.kind == Kind::Other
+                            && ![Kind::Invoice, Kind::Receipt, Kind::Statement, Kind::Payslip]
+                                .contains(&row.kind))
                 })
                 .count();
             assert_eq!(
@@ -88,7 +88,7 @@ fn the_strip_counts_every_document_once_by_the_month_of_its_day_as_the_list_filt
                 u32::try_from(own).unwrap(),
                 "{} {}",
                 month.month,
-                kind.kind
+                kind.kind.code()
             );
         }
     }

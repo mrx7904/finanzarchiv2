@@ -9,6 +9,7 @@ use serde::Serialize;
 use specta::Type;
 
 use crate::accounts::ListedAccount;
+use crate::documents::DocumentState;
 use crate::invoices::Payment;
 use crate::orders::ListedOrder;
 use crate::recurring::{Change, Recurring};
@@ -35,18 +36,18 @@ const fn mark(tone: Tone, label: &'static str) -> Mark {
 }
 
 /// The state of a document alone: filed, waiting for the owner or set aside by the owner, else on its way.
-pub fn of_state(state: &str) -> Mark {
+pub fn of_state(state: DocumentState) -> Mark {
     match state {
-        "filed" => mark(Tone::Ok, "bestätigt"),
-        "waiting" | "held" => mark(Tone::Warn, "prüfen"),
-        _ => mark(Tone::Neutral, "läuft"),
+        DocumentState::Filed => mark(Tone::Ok, "bestätigt"),
+        DocumentState::Waiting | DocumentState::Held => mark(Tone::Warn, "prüfen"),
+        DocumentState::Open => mark(Tone::Neutral, "läuft"),
     }
 }
 
 /// The payment of a filed invoice, else the state of the document.
-pub fn of_document(state: &str, payment: Option<&Payment>) -> Mark {
+pub fn of_document(state: DocumentState, payment: Option<&Payment>) -> Mark {
     payment
-        .filter(|_| state == "filed")
+        .filter(|_| state == DocumentState::Filed)
         .and_then(of_payment)
         .unwrap_or_else(|| of_state(state))
 }
@@ -63,8 +64,8 @@ fn of_payment(payment: &Payment) -> Option<Mark> {
 
 /// Whether the owner may say how a filed invoice not paid yet was paid: by another person, or over an account
 /// without statements.
-pub fn asks_how_paid(state: &str, payment: Option<&Payment>) -> bool {
-    state == "filed" && payment.is_some_and(Payment::is_unpaid)
+pub fn asks_how_paid(state: DocumentState, payment: Option<&Payment>) -> bool {
+    state == DocumentState::Filed && payment.is_some_and(Payment::is_unpaid)
 }
 
 /// An account against its bank: "prüfen" where something does not match, "ohne Bank" without a balance the bank
@@ -114,10 +115,10 @@ mod tests {
 
     #[test]
     fn the_state_of_a_document_is_said_in_the_words_of_rule_11() {
-        assert_eq!(of_state("filed"), mark(Tone::Ok, "bestätigt"));
-        assert_eq!(of_state("waiting"), mark(Tone::Warn, "prüfen"));
-        assert_eq!(of_state("held"), mark(Tone::Warn, "prüfen"));
-        assert_eq!(of_state("open"), mark(Tone::Neutral, "läuft"));
+        assert_eq!(of_state(DocumentState::Filed), mark(Tone::Ok, "bestätigt"));
+        assert_eq!(of_state(DocumentState::Waiting), mark(Tone::Warn, "prüfen"));
+        assert_eq!(of_state(DocumentState::Held), mark(Tone::Warn, "prüfen"));
+        assert_eq!(of_state(DocumentState::Open), mark(Tone::Neutral, "läuft"));
     }
 
     #[test]
@@ -139,19 +140,22 @@ mod tests {
             due: date(2026, 10, 31),
         };
         let paid_mark = mark(Tone::Ok, "bezahlt");
-        assert_eq!(of_document("filed", Some(&paid)), paid_mark);
-        assert_eq!(of_document("filed", Some(&by_other)), paid_mark);
-        assert_eq!(of_document("filed", Some(&outside)), paid_mark);
+        assert_eq!(of_document(DocumentState::Filed, Some(&paid)), paid_mark);
         assert_eq!(
-            of_document("filed", Some(&credited)),
+            of_document(DocumentState::Filed, Some(&by_other)),
+            paid_mark
+        );
+        assert_eq!(of_document(DocumentState::Filed, Some(&outside)), paid_mark);
+        assert_eq!(
+            of_document(DocumentState::Filed, Some(&credited)),
             mark(Tone::Ok, "erstattet")
         );
         assert_eq!(
-            of_document("filed", Some(&open)),
+            of_document(DocumentState::Filed, Some(&open)),
             mark(Tone::Neutral, "offen")
         );
         assert_eq!(
-            of_document("filed", Some(&overdue)),
+            of_document(DocumentState::Filed, Some(&overdue)),
             mark(Tone::Danger, "überfällig")
         );
     }
@@ -161,12 +165,18 @@ mod tests {
         let open = Payment::Open {
             due: date(2026, 12, 4),
         };
-        assert_eq!(of_document("waiting", Some(&open)), of_state("waiting"));
         assert_eq!(
-            of_document("filed", Some(&Payment::NotExpected)),
-            of_state("filed")
+            of_document(DocumentState::Waiting, Some(&open)),
+            of_state(DocumentState::Waiting)
         );
-        assert_eq!(of_document("filed", None), of_state("filed"));
+        assert_eq!(
+            of_document(DocumentState::Filed, Some(&Payment::NotExpected)),
+            of_state(DocumentState::Filed)
+        );
+        assert_eq!(
+            of_document(DocumentState::Filed, None),
+            of_state(DocumentState::Filed)
+        );
     }
 
     #[test]
@@ -180,12 +190,15 @@ mod tests {
         let paid = Payment::Paid {
             day: Some(date(2026, 3, 10)),
         };
-        assert!(asks_how_paid("filed", Some(&open)));
-        assert!(asks_how_paid("filed", Some(&overdue)));
-        assert!(!asks_how_paid("filed", Some(&paid)));
-        assert!(!asks_how_paid("filed", Some(&Payment::NotExpected)));
-        assert!(!asks_how_paid("filed", None));
-        assert!(!asks_how_paid("waiting", Some(&open)));
+        assert!(asks_how_paid(DocumentState::Filed, Some(&open)));
+        assert!(asks_how_paid(DocumentState::Filed, Some(&overdue)));
+        assert!(!asks_how_paid(DocumentState::Filed, Some(&paid)));
+        assert!(!asks_how_paid(
+            DocumentState::Filed,
+            Some(&Payment::NotExpected)
+        ));
+        assert!(!asks_how_paid(DocumentState::Filed, None));
+        assert!(!asks_how_paid(DocumentState::Waiting, Some(&open)));
     }
 
     #[test]

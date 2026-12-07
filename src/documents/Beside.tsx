@@ -2,14 +2,14 @@
 // the sender with its other documents, and the text of the page with the lines that carry a value. Every figure comes
 // from the core (`documents_by_month`, `sender_documents`, `page_text`), every row leads on.
 import { type ReactNode, useEffect, useState } from "react";
-import { type DocumentRow_Serialize as DocumentRow, type MonthIn, type SenderRow, type TextLine, commands } from "../bindings";
+import { type DocumentKind, type DocumentRow_Serialize as DocumentRow, type MonthIn, type SenderRow, type TextLine, commands } from "../bindings";
 import { Together } from "../joined/Together";
 import { Failure, StackedBars, atLeast, cn, type Step } from "../ui";
 import { formatDay, kindLabel } from "./describe";
 
 const MONTHS = ["Jan", "Feb", "Mär", "Apr", "Mai", "Jun", "Jul", "Aug", "Sep", "Okt", "Nov", "Dez"];
 /** The kinds the core counts per month, stacked in this order. */
-const KINDS = ["invoice", "receipt", "statement", "payslip", "other"];
+const KINDS: DocumentKind[] = ["invoice", "receipt", "statement", "payslip", "other"];
 const MONTHS_SHOWN = 24;
 const MONTH_LABELS_MOST = 12;
 const STRIP_HEIGHT_PX = 112;

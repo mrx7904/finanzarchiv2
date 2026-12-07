@@ -8,6 +8,7 @@ use tauri::State;
 
 use crate::archive::Opened;
 use crate::commands::{CommandError, NO_DOCUMENT, Reading, read, with_ready};
+use crate::documents::DocumentState;
 
 /// A document found by the search of Dokumente, with the line of a page that matched.
 #[derive(Debug, Clone, Serialize, Type, PartialEq, Eq)]
@@ -31,7 +32,7 @@ pub struct CheckRow {
 #[derive(Debug, Clone, Serialize, Type, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
 pub struct DocumentChecks {
-    pub state: String,
+    pub state: DocumentState,
     /// The rule that filed it, null when it waits or was never checked.
     pub rule: Option<String>,
     /// UTC, ISO 8601.
@@ -156,7 +157,7 @@ fn checks_of(conn: &rusqlite::Connection, document: i64) -> Result<DocumentCheck
         _ => CommandError::internal(),
     })?;
     Ok(DocumentChecks {
-        state: shown.state,
+        state: DocumentState::from_code(&shown.state),
         rule: shown.rule,
         decided_at: shown.decided_at,
         checks: shown

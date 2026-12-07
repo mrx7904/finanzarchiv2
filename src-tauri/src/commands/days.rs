@@ -10,6 +10,7 @@ use tauri::State;
 use super::CommandError;
 use crate::archive::Opened;
 use crate::days;
+use crate::documents::DocumentState;
 use crate::money::Cents;
 
 /// A booking a day names: money in or a payment of a recurring run.
@@ -28,7 +29,7 @@ pub struct BookedRow {
 pub struct CameInRow {
     pub document: u32,
     pub name: String,
-    pub state: String,
+    pub state: DocumentState,
     pub line: String,
 }
 
@@ -204,7 +205,7 @@ fn booked_day_row(day: &days::BookedDay) -> Result<BookedDayRow, CommandError> {
                 Ok(CameInRow {
                     document: id32(one.document)?,
                     name: one.name.clone(),
-                    state: one.state.clone(),
+                    state: one.state,
                     line: one.line.clone(),
                 })
             })

@@ -12,6 +12,7 @@ use super::page::MoveOf;
 use super::{MOVED, OTHER_HALF, database, id32, why_of};
 use crate::archive::Opened;
 use crate::commands::{CommandError, Reading, read, with_ready};
+use crate::kinds::Kind;
 use crate::money::Cents;
 
 #[derive(Debug, Clone, Serialize, Type, PartialEq, Eq)]
@@ -21,7 +22,7 @@ pub struct DocumentCard {
     pub link: u32,
     pub document: u32,
     pub name: String,
-    pub kind: String,
+    pub kind: Kind,
     pub file_type: String,
     pub sender: Option<String>,
     /// The invoice number, or the period of a payslip.
@@ -319,9 +320,10 @@ fn document_card(
             |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)),
         )
         .map_err(database)?;
+    let kind = Kind::from_code(&kind);
     let chosen = crate::checks::chosen(&crate::checks::values(conn, document).map_err(database)?);
     let text = |field: &str| chosen.get(field).map(|seen| seen.printed.clone());
-    let payslip = kind == "payslip";
+    let payslip = kind == Kind::Payslip;
     let amount = (if payslip {
         chosen.get("auszahlung").or_else(|| chosen.get("netto"))
     } else {

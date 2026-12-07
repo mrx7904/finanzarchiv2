@@ -1,8 +1,12 @@
 //! The kind of a document from the signals printed in its text. No model: the
 //! kind decides which readers run, so it must be the same every time and say why.
 
-/// The kinds of documents. Stored as their code.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+/// The kinds of documents. Stored as their code, and sent to the window as that code: `serde` writes each case in
+/// lower case, which is the code (`the_kind_crosses_the_border_as_the_code_it_is_stored_as`).
+#[derive(
+    Debug, Clone, Copy, PartialEq, Eq, Hash, serde::Serialize, serde::Deserialize, specta::Type,
+)]
+#[serde(rename_all = "lowercase", rename = "DocumentKind")]
 pub enum Kind {
     Invoice,
     Payslip,
@@ -326,6 +330,9 @@ fn signals_in(text: &str, signals: &[&'static str]) -> Vec<&'static str> {
         })
         .collect()
 }
+
+#[cfg(test)]
+mod border;
 
 #[cfg(test)]
 mod tests {

@@ -66,7 +66,7 @@ export const commands = {
 	 *  Stores the owner's template of a kind (empty restores the default) and names the filed
 	 *  documents of that kind again, those the owner named excepted.
 	 */
-	setNameTemplate: (kind: string, template: string, options?: InvokeOptions) => typedError<NameTemplates, CommandError>(__TAURI_INVOKE("set_name_template", { kind, template }, options)),
+	setNameTemplate: (kind: DocumentKind, template: string, options?: InvokeOptions) => typedError<NameTemplates, CommandError>(__TAURI_INVOKE("set_name_template", { kind, template }, options)),
 	/**  The owner's name of a document, kept from now on. Empty gives it back to its template. */
 	renameDocument: (document: number, name: string, options?: InvokeOptions) => typedError<string | null, CommandError>(__TAURI_INVOKE("rename_document", { document, name }, options)),
 	listAccounts: (options?: InvokeOptions) => typedError<AccountRow_Serialize[], CommandError>(__TAURI_INVOKE("list_accounts", undefined, options)),
@@ -237,7 +237,7 @@ export const commands = {
 	/**  "Rückgängig" of a correction: the read value counts again. */
 	undoCorrection: (document: number, field: string, options?: InvokeOptions) => typedError<DocumentDetail_Serialize, CommandError>(__TAURI_INVOKE("undo_correction", { document, field }, options)),
 	/**  "Art ändern …": the document becomes the kind and is read and checked again. */
-	changeKind: (document: number, kind: string, options?: InvokeOptions) => typedError<null, CommandError>(__TAURI_INVOKE("change_kind", { document, kind }, options)),
+	changeKind: (document: number, kind: DocumentKind, options?: InvokeOptions) => typedError<null, CommandError>(__TAURI_INVOKE("change_kind", { document, kind }, options)),
 	/**  The fields of the document's kind that the window can show, for "Wert hinzufügen". */
 	documentFields: (document: number, options?: InvokeOptions) => typedError<FieldChoice[], CommandError>(__TAURI_INVOKE("document_fields", { document }, options)),
 	/**  "Zur Frage": the reason a waiting document is asked about first in "Prüfen", none for any other. */
@@ -954,7 +954,7 @@ export type BridgeStep_Serialize = {
 export type CameInRow = {
 	document: number,
 	name: string,
-	state: string,
+	state: DocumentState,
 	line: string,
 };
 
@@ -1177,7 +1177,7 @@ export type DocumentCard_Deserialize = {
 	link: number,
 	document: number,
 	name: string,
-	kind: string,
+	kind: DocumentKind,
 	fileType: string,
 	sender?: string | null,
 	/**  The invoice number, or the period of a payslip. */
@@ -1195,7 +1195,7 @@ export type DocumentCard_Serialize = {
 	link: number,
 	document: number,
 	name: string,
-	kind: string,
+	kind: DocumentKind,
 	fileType: string,
 	sender: string | null,
 	/**  The invoice number, or the period of a payslip. */
@@ -1211,7 +1211,7 @@ export type DocumentCard_Serialize = {
 export type DocumentChecks = DocumentChecks_Serialize | DocumentChecks_Deserialize;
 
 export type DocumentChecks_Deserialize = {
-	state: string,
+	state: DocumentState,
 	/**  The rule that filed it, null when it waits or was never checked. */
 	rule?: string | null,
 	/**  UTC, ISO 8601. */
@@ -1221,7 +1221,7 @@ export type DocumentChecks_Deserialize = {
 };
 
 export type DocumentChecks_Serialize = {
-	state: string,
+	state: DocumentState,
 	/**  The rule that filed it, null when it waits or was never checked. */
 	rule: string | null,
 	/**  UTC, ISO 8601. */
@@ -1258,20 +1258,38 @@ export type DocumentDetail_Serialize = {
 	deleting: Consequences,
 };
 
+/**
+ *  The kinds of documents. Stored as their code, and sent to the window as that code: `serde` writes each case in
+ *  lower case, which is the code (`the_kind_crosses_the_border_as_the_code_it_is_stored_as`).
+ */
+export type DocumentKind = "invoice" | "payslip" | "receipt" | "statement" | 
+/**
+ *  Papers of the payroll that are no payslip: the yearly certificate of the wage tax, a notice to
+ *  the social insurance.
+ */
+"payroll" | 
+/**  A delivery note, a confirmation of an order or of its shipping: nothing to pay. */
+"delivery" | 
+/**  A notice of an office, a tax office or a fund. */
+"notice" | 
+/**  A contract, a policy or a letter of an insurance or a health fund. */
+"contract" | "other" | 
+/**  No text to read (a scan or an image), or the signals of two kinds are equally strong. */
+"unknown";
+
 export type DocumentRow = DocumentRow_Serialize | DocumentRow_Deserialize;
 
 export type DocumentRow_Deserialize = {
 	id: number,
 	name: string,
-	kind: string,
+	kind: DocumentKind,
 	fileType: string,
 	pages?: number | null,
 	/**  UTC, ISO 8601. */
 	importedAt: string,
-	/**  text, scan or image, null while the intake has not read it. */
-	textState?: string | null,
-	/**  open (not checked yet), filed or waiting. */
-	state: string,
+	/**  Null while the intake has not read it. */
+	textState?: TextState | null,
+	state: DocumentState,
 	/**  The name of the file as it came in, which the preview keeps beside the name. */
 	originalName: string,
 	nameByOwner: boolean,
@@ -1313,15 +1331,14 @@ export type DocumentRow_Deserialize = {
 export type DocumentRow_Serialize = {
 	id: number,
 	name: string,
-	kind: string,
+	kind: DocumentKind,
 	fileType: string,
 	pages: number | null,
 	/**  UTC, ISO 8601. */
 	importedAt: string,
-	/**  text, scan or image, null while the intake has not read it. */
-	textState: string | null,
-	/**  open (not checked yet), filed or waiting. */
-	state: string,
+	/**  Null while the intake has not read it. */
+	textState: TextState | null,
+	state: DocumentState,
 	/**  The name of the file as it came in, which the preview keeps beside the name. */
 	originalName: string,
 	nameByOwner: boolean,
@@ -1359,6 +1376,14 @@ export type DocumentRow_Serialize = {
 	/**  Whether the menu offers to say who or what paid it: a filed invoice not paid yet. */
 	asksHowPaid: boolean,
 };
+
+/**
+ *  Where a document stands in the intake. The archive stores open, filed and waiting; held is a waiting document the
+ *  owner set aside, which the list reads from the owner's value "hold".
+ */
+export type DocumentState = 
+/**  Not checked yet. */
+"open" | "filed" | "waiting" | "held";
 
 export type DocumentValue = DocumentValue_Serialize | DocumentValue_Deserialize;
 
@@ -1800,7 +1825,7 @@ export type KindChoice_Serialize = {
 };
 
 export type KindCount = {
-	kind: string,
+	kind: DocumentKind,
 	count: number,
 };
 
@@ -2020,7 +2045,7 @@ export type MoveOf_Serialize = {
 };
 
 export type NameTemplate = {
-	kind: string,
+	kind: DocumentKind,
 	template: string,
 	defaultTemplate: string,
 };
@@ -2421,7 +2446,7 @@ export type RecurringRow_Serialize = {
 	mark: Mark,
 };
 
-export type ReviewAnswer = { answer: "yes" } | { answer: "no" } | { answer: "reading"; index: number } | { answer: "typed"; text: string } | { answer: "kind"; kind: string };
+export type ReviewAnswer = { answer: "yes" } | { answer: "no" } | { answer: "reading"; index: number } | { answer: "typed"; text: string } | { answer: "kind"; kind: DocumentKind };
 
 export type ReviewGroup = {
 	/**  The reason, for example `check:agree gross`. */
@@ -2592,7 +2617,7 @@ export type SenderDocument = SenderDocument_Serialize | SenderDocument_Deseriali
 export type SenderDocument_Deserialize = {
 	id: number,
 	name: string,
-	kind: string,
+	kind: DocumentKind,
 	/**  ISO day of the document, else the day it came in. */
 	day: string,
 	number?: string | null,
@@ -2606,7 +2631,7 @@ export type SenderDocument_Deserialize = {
 export type SenderDocument_Serialize = {
 	id: number,
 	name: string,
-	kind: string,
+	kind: DocumentKind,
 	/**  ISO day of the document, else the day it came in. */
 	day: string,
 	number: string | null,
@@ -3265,6 +3290,13 @@ export type TextLine_Serialize = {
 	value: string | null,
 	field: string | null,
 };
+
+/**  What the intake found in the file. */
+export type TextState = "text" | 
+/**  A PDF without text, read as an image. */
+"scan" | "image" | 
+/**  A CSV export of a bank. */
+"table" | "mail";
 
 /**  How a mark is coloured: green, amber, red or gray. */
 export type Tone = "ok" | "warn" | "danger" | "neutral";

@@ -2,6 +2,7 @@
 
 pub mod deleting;
 mod listing;
+mod state;
 mod trash;
 
 use std::fs;
@@ -14,6 +15,7 @@ use sha2::{Digest, Sha256};
 use crate::pdf::{self, PdfCheck, Pdfium};
 
 pub use listing::{ListedDocument, list};
+pub use state::{DocumentState, TextState};
 pub use trash::{
     Gone, TRASH_FOLDER, delete, delete_rows, empty_trash, trash_contents, trash_folder, was_deleted,
 };

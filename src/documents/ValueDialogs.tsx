@@ -1,9 +1,9 @@
 import { useEffect, useState } from "react";
-import { type Consequences as Deleting, commands } from "../bindings";
+import { type Consequences as Deleting, type DocumentKind, commands } from "../bindings";
 import { Button, Consequences, Dialog, Failure, TextField } from "../ui";
 import { KINDS, kindLabel } from "./describe";
 
-export function KindDialog({ open, current, failure, onClose, onKind }: { open: boolean; current: string; failure: string | null; onClose: () => void; onKind: (kind: string) => void }) {
+export function KindDialog({ open, current, failure, onClose, onKind }: { open: boolean; current: DocumentKind; failure: string | null; onClose: () => void; onKind: (kind: DocumentKind) => void }) {
   return (
     <Dialog open={open} onClose={onClose} size="narrow" title="Welche Art hat das Dokument?" actions={<Button onClick={onClose}>Abbrechen</Button>}>
       <div className="flex flex-wrap gap-2">

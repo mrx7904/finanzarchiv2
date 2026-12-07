@@ -64,7 +64,7 @@ pub enum ReviewAnswer {
     No,
     Reading { index: u32 },
     Typed { text: String },
-    Kind { kind: String },
+    Kind { kind: Kind },
 }
 
 #[tauri::command(async)]
@@ -137,7 +137,7 @@ pub fn answer_question(
             Answer::Reading(usize::try_from(index).unwrap_or(usize::MAX))
         }
         ReviewAnswer::Typed { text } => Answer::Typed(text),
-        ReviewAnswer::Kind { kind } => Answer::Kind(Kind::from_code(&kind)),
+        ReviewAnswer::Kind { kind } => Answer::Kind(kind),
     };
     with_ready(&archive, |conn| {
         review::answer(

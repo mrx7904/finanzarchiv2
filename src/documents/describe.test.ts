@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { RANGE, countsLine, dayOf, inPeriod, kindsOf, marked, periodOptions, sortRows, filterRows, formatDay, mailParts, orderCountsLine, ordersLine, kindLabel, rowDetail, textStateLabel, filingLine, stateLabel, documentColumns } from "./describe";
-import type { Mark } from "../bindings";
+import type { DocumentKind, DocumentState, Mark } from "../bindings";
 
 describe("the list of documents", () => {
   it("names every kind in German", () => {
@@ -14,7 +14,6 @@ describe("the list of documents", () => {
     expect(kindLabel("notice")).toBe("Bescheid");
     expect(kindLabel("contract")).toBe("Vertrag oder Versicherung");
     expect(kindLabel("unknown")).toBe("Art offen");
-    expect(kindLabel("something new")).toBe("Art offen");
   });
 
   it("shows the day of import in German order", () => {
@@ -70,8 +69,8 @@ describe("the orders", () => {
 describe("a row of Dokumente", () => {
   // The marks as the core gives them (`marks::of_state`, `marks::of_document`).
   const STATE_MARKS: Record<string, Mark> = { filed: { tone: "ok", label: "bestätigt" }, waiting: { tone: "warn", label: "prüfen" }, open: { tone: "neutral", label: "läuft" } };
-  const stateMarkOf = (state: string): Mark => STATE_MARKS[state] ?? { tone: "neutral", label: "läuft" };
-  const row = (state: string, kind = "invoice", name = "Rechnung Beispiel Musik") => ({ state, kind, name, originalName: "r.pdf", importedAt: "2026-03-02T08:00:00Z", mark: stateMarkOf(state), stateMark: stateMarkOf(state) });
+  const stateMarkOf = (state: DocumentState): Mark => STATE_MARKS[state] ?? { tone: "neutral", label: "läuft" };
+  const row = (state: DocumentState, kind: DocumentKind = "invoice", name = "Rechnung Beispiel Musik") => ({ state, kind, name, originalName: "r.pdf", importedAt: "2026-03-02T08:00:00Z", mark: stateMarkOf(state), stateMark: stateMarkOf(state) });
   const filedInvoice = (payment: string, paymentDay: string, mark: Mark) => ({ ...row("filed"), payment, paymentDay, mark });
   const PAID: Mark = { tone: "ok", label: "bezahlt" };
   it("has its kind and its own date as detail, never the day it came, and the counts say what waits", () => {
@@ -122,7 +121,7 @@ describe("a row of Dokumente", () => {
   });
   it("shows a document under its own kind and under Art offen only when its kind is none of the kinds", () => {
     const notice = row("filed", "notice", "Bescheid Beispiel Amt");
-    const odd = row("filed", "something new", "Beispiel Neu");
+    const odd = row("filed", "unknown", "Beispiel Neu");
     expect(kindsOf([notice, odd]).map(kindLabel)).toEqual(["Bescheid", "Art offen"]);
     expect(filterRows([notice, odd], "", "notice", "")).toEqual([notice]);
     expect(filterRows([notice, odd], "", "unknown", "")).toEqual([odd]);
@@ -135,10 +134,10 @@ describe("a row of Dokumente", () => {
 });
 
 describe("finding and ordering documents", () => {
-  const rows = [
+  const rows: { name: string; importedAt: string; day: string | null; cents: number | null; kind: DocumentKind }[] = [
     { name: "Rechnung Beispiel Musik", importedAt: "2026-03-05T08:00:00Z", day: "2026-03-02", cents: 11900, kind: "invoice" },
     { name: "Quittung Bäckerei", importedAt: "2026-03-09T08:00:00Z", day: null, cents: 320, kind: "receipt" },
-    { name: "Abrechnung", importedAt: "2025-12-01T08:00:00Z", day: "2025-11-01", cents: null, kind: "mystery" },
+    { name: "Abrechnung", importedAt: "2025-12-01T08:00:00Z", day: "2025-11-01", cents: null, kind: "unknown" },
   ];
 
   it("files a document under its own date, else the day it came, by year and month", () => {
