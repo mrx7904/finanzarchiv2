@@ -228,4 +228,8 @@ fn stored_candidates(text: &str) -> Vec<i64> {
 }
 
 #[cfg(test)]
+mod day_tests;
+#[cfg(test)]
+mod test_rows;
+#[cfg(test)]
 mod tests;
