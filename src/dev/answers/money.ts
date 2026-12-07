@@ -152,7 +152,9 @@ export const moneyAnswers: Record<string, (args: Args) => unknown> = {
       savings.push({ day: iso, cents: s });
       total.push({ day: iso, cents: Math.round(g) + s });
     }
-    return { accounts: [{ id: 1, name: "Girokonto", days: giro }, { id: 2, name: "Tagesgeld", days: savings }], total };
+    // The end of each week as the core gives it: each Sunday and the last day.
+    const weeks = total.filter((point, at) => new Date(`${point.day}T00:00:00Z`).getUTCDay() === 0 || at === total.length - 1);
+    return { accounts: [{ id: 1, name: "Girokonto", days: giro }, { id: 2, name: "Tagesgeld", days: savings }], total, weeks };
   },
   rename_account: () => null,
   account_kind_options: () => ({

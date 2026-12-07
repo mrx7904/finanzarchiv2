@@ -11,6 +11,11 @@ use tauri::State;
 use super::CommandError;
 use crate::archive::Opened;
 use crate::evaluations::{self, Part, Period, Side, Sum, steps};
+use crate::shares::{BetterWhen, Change};
+
+mod overview;
+
+pub use overview::{AccountEndRow, BalanceEndsRow, CategoryShareRow};
 
 #[derive(Debug, Clone, Serialize, Type, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
@@ -109,6 +114,8 @@ pub struct FigureRow {
     pub now: i32,
     pub before: i32,
     pub text: String,
+    /// From the period before, none from nothing.
+    pub change: Option<Change>,
 }
 
 #[derive(Debug, Clone, Serialize, Type, PartialEq, Eq)]
@@ -153,6 +160,11 @@ pub struct StepsRow {
     pub figures: FiguresRow,
     /// The five last years with bookings up to the one the period ends in, newest first.
     pub years: Vec<PastRow>,
+    /// "Wofür": the categories of the grid spent on in the period or the one before.
+    pub wofuer: Vec<CategoryShareRow>,
+    /// The recurring payments of the spending, in whole percent; none without spending.
+    pub fixed_percent: Option<i32>,
+    pub ends: BalanceEndsRow,
 }
 
 /// The balance at the end of a day.
@@ -176,6 +188,8 @@ pub struct AccountDays {
 pub struct BalanceDaysRow {
     pub accounts: Vec<AccountDays>,
     pub total: Vec<DayCents>,
+    /// Of `total`, the balance at the end of each week: each Sunday and the last day.
+    pub weeks: Vec<DayCents>,
 }
 
 const YEARS_COMPARED: usize = 5;
@@ -241,6 +255,7 @@ pub fn balance_days(
                     })
                 })
                 .collect::<Result<_, CommandError>>()?,
+            weeks: day_cents(&evaluations::ends::week_ends(&total))?,
             total: day_cents(&total)?,
         })
     })
@@ -310,7 +325,11 @@ pub fn steps_row(
     let shown = steps::of_period(conn, period, today).map_err(|_| CommandError::internal())?;
     let past = steps::history(conn, &shown, period.last.year(), YEARS_COMPARED)
         .map_err(|_| CommandError::internal())?;
+    let beside = overview::beside(conn, period, &shown)?;
     Ok(StepsRow {
+        wofuer: beside.wofuer,
+        fixed_percent: beside.fixed_percent,
+        ends: beside.ends,
         first: period.first.to_string(),
         last: period.last.to_string(),
         groups: shown
@@ -345,14 +364,7 @@ pub fn steps_row(
         grid: shown
             .grid
             .iter()
-            .map(|row| {
-                Ok(GridRowOut {
-                    id: id_of(row.id)?,
-                    name: row.name.clone(),
-                    months: cents_of(&row.months)?,
-                    before: cents(row.before)?,
-                })
-            })
+            .map(grid_row)
             .collect::<Result<_, CommandError>>()?,
         bridge: bridge_row(&shown.bridge)?,
         figures: figures_row(&shown.figures)?,
@@ -360,6 +372,15 @@ pub fn steps_row(
             .iter()
             .map(past_row)
             .collect::<Result<_, CommandError>>()?,
+    })
+}
+
+fn grid_row(row: &steps::GridRow) -> Result<GridRowOut, CommandError> {
+    Ok(GridRowOut {
+        id: id_of(row.id)?,
+        name: row.name.clone(),
+        months: cents_of(&row.months)?,
+        before: cents(row.before)?,
     })
 }
 
@@ -410,20 +431,21 @@ fn figures_row(figures: &steps::Figures) -> Result<FiguresRow, CommandError> {
         to: figures.to.to_string(),
         before_from: figures.before_from.to_string(),
         before_to: figures.before_to.to_string(),
-        income: figure_row(figures.income)?,
-        spending: figure_row(figures.spending)?,
-        left: figure_row(figures.left)?,
-        balance: figure_row(figures.balance)?,
-        fixed: figure_row(figures.fixed)?,
-        without_document: figure_row(figures.without_document)?,
+        income: figure_row(figures.income, BetterWhen::Up)?,
+        spending: figure_row(figures.spending, BetterWhen::Down)?,
+        left: figure_row(figures.left, BetterWhen::Up)?,
+        balance: figure_row(figures.balance, BetterWhen::Up)?,
+        fixed: figure_row(figures.fixed, BetterWhen::Down)?,
+        without_document: figure_row(figures.without_document, BetterWhen::Down)?,
     })
 }
 
-fn figure_row(figure: steps::Figure) -> Result<FigureRow, CommandError> {
+fn figure_row(figure: steps::Figure, better: BetterWhen) -> Result<FigureRow, CommandError> {
     Ok(FigureRow {
         now: cents(figure.now)?,
         before: cents(figure.before)?,
         text: evaluations::text(figure.now),
+        change: crate::shares::change(figure.now, figure.before, better),
     })
 }
 
@@ -490,6 +512,39 @@ fn id_of(stored: Option<i64>) -> Result<Option<u32>, CommandError> {
 
 #[cfg(test)]
 mod tests {
+    use jiff::civil::date;
+
+    use super::*;
+    use crate::shares::ChangeTone;
+
+    #[test]
+    fn a_key_figure_is_better_up_for_money_in_and_a_balance_and_down_for_money_out() {
+        let risen = steps::Figure {
+            now: 110,
+            before: 100,
+        };
+        let shown = figures_row(&steps::Figures {
+            to: date(2026, 3, 31),
+            before_from: date(2025, 1, 1),
+            before_to: date(2025, 3, 31),
+            income: risen,
+            spending: risen,
+            left: risen,
+            balance: risen,
+            fixed: risen,
+            without_document: risen,
+        })
+        .unwrap();
+        let tone = |figure: &FigureRow| figure.change.as_ref().map(|change| change.tone);
+        assert_eq!(shown.income.change.as_ref().unwrap().text, "+10 %");
+        assert_eq!(tone(&shown.income), Some(ChangeTone::Better));
+        assert_eq!(tone(&shown.left), Some(ChangeTone::Better));
+        assert_eq!(tone(&shown.balance), Some(ChangeTone::Better));
+        assert_eq!(tone(&shown.spending), Some(ChangeTone::Worse));
+        assert_eq!(tone(&shown.fixed), Some(ChangeTone::Worse));
+        assert_eq!(tone(&shown.without_document), Some(ChangeTone::Worse));
+    }
+
     #[test]
     fn a_day_the_window_sends_wrong_is_refused_and_no_internal_fault() {
         for (from, to) in [("2026-13-45", "2026-12-31"), ("2026-01-01", "Silvester")] {

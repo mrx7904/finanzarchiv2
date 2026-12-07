@@ -34,13 +34,9 @@ pub fn of(days: &Days, period: Period, to: Date) -> Ends {
             .last()
             .map(|(_, cents)| *cents)
     };
-    let weeks = total
-        .iter()
-        .enumerate()
-        .filter(|(at, (day, _))| {
-            *day <= to && (day.weekday() == Weekday::Sunday || at + 1 == total.len())
-        })
-        .map(|(_, point)| *point)
+    let weeks = week_ends(total)
+        .into_iter()
+        .filter(|(day, _)| *day <= to)
         .collect();
     Ends {
         months: month_ends(period, to)
@@ -57,6 +53,15 @@ pub fn of(days: &Days, period: Period, to: Date) -> Ends {
             })
             .collect(),
     }
+}
+
+/// The balance on each Sunday and on the last day of `days`, which ends its week.
+pub fn week_ends(days: &[(Date, i64)]) -> Vec<(Date, i64)> {
+    days.iter()
+        .enumerate()
+        .filter(|(at, (day, _))| day.weekday() == Weekday::Sunday || at + 1 == days.len())
+        .map(|(_, point)| *point)
+        .collect()
 }
 
 /// The last day of every month of the period whose first day is not after `to`.
@@ -135,6 +140,11 @@ mod tests {
             first: date(2026, 2, 1),
             last: date(2026, 2, 28),
         };
+        assert_eq!(
+            week_ends(&total),
+            vec![(date(2026, 2, 11), 200)],
+            "a Monday is no end of a week, the last day is"
+        );
         let ends = of(&(Vec::new(), total), period, date(2026, 2, 20));
         assert_eq!(ends.weeks, vec![(date(2026, 2, 11), 200)]);
         assert_eq!(ends.months, vec![Some(200)]);

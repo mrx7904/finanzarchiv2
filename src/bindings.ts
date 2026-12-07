@@ -329,6 +329,22 @@ export type AccountDays = {
 	days: DayCents[],
 };
 
+export type AccountEndRow = AccountEndRow_Serialize | AccountEndRow_Deserialize;
+
+export type AccountEndRow_Deserialize = {
+	id: number,
+	name: string,
+	/**  None before its first balance. */
+	cents?: number | null,
+};
+
+export type AccountEndRow_Serialize = {
+	id: number,
+	name: string,
+	/**  None before its first balance. */
+	cents: number | null,
+};
+
 export type AccountMonthRow = AccountMonthRow_Serialize | AccountMonthRow_Deserialize;
 
 export type AccountMonthRow_Deserialize = {
@@ -496,6 +512,27 @@ export type BackgroundRow = {
 export type BalanceDaysRow = {
 	accounts: AccountDays[],
 	total: DayCents[],
+	/**  Of `total`, the balance at the end of each week: each Sunday and the last day. */
+	weeks: DayCents[],
+};
+
+/**  The balance at the end of each month of the period begun by its end, of each week and of each account. */
+export type BalanceEndsRow = BalanceEndsRow_Serialize | BalanceEndsRow_Deserialize;
+
+/**  The balance at the end of each month of the period begun by its end, of each week and of each account. */
+export type BalanceEndsRow_Deserialize = {
+	/**  None for a month before the first balance. */
+	months: (number | null)[],
+	weeks: DayCents[],
+	accounts: AccountEndRow_Deserialize[],
+};
+
+/**  The balance at the end of each month of the period begun by its end, of each week and of each account. */
+export type BalanceEndsRow_Serialize = {
+	/**  None for a month before the first balance. */
+	months: (number | null)[],
+	weeks: DayCents[],
+	accounts: AccountEndRow_Serialize[],
 };
 
 /**  The balance at the end of a month, or of the last day known. */
@@ -927,6 +964,43 @@ export type CategoryRow = {
 	/**  "in" or "out". */
 	direction: string,
 };
+
+/**  A category of "Wofür" in the period and in the one before, with its spending by month. */
+export type CategoryShareRow = CategoryShareRow_Serialize | CategoryShareRow_Deserialize;
+
+/**  A category of "Wofür" in the period and in the one before, with its spending by month. */
+export type CategoryShareRow_Deserialize = {
+	id?: number | null,
+	name: string,
+	cents: number,
+	count: number,
+	before: number,
+	months: number[],
+	/**  Of all spending of the period in whole percent, none without spending. */
+	percent?: number | null,
+	change?: Change | null,
+};
+
+/**  A category of "Wofür" in the period and in the one before, with its spending by month. */
+export type CategoryShareRow_Serialize = {
+	id: number | null,
+	name: string,
+	cents: number,
+	count: number,
+	before: number,
+	months: number[],
+	/**  Of all spending of the period in whole percent, none without spending. */
+	percent: number | null,
+	change: Change | null,
+};
+
+/**  "+12,3 %" from the period before, and whether that is better, worse or the same. */
+export type Change = {
+	text: string,
+	tone: ChangeTone,
+};
+
+export type ChangeTone = "better" | "worse" | "same";
 
 export type ChatAnswer = ChatAnswer_Serialize | ChatAnswer_Deserialize;
 
@@ -1392,23 +1466,52 @@ export type FieldChoice = {
 };
 
 /**  A key figure now and in the period before, to the same day. */
-export type FigureRow = {
+export type FigureRow = FigureRow_Serialize | FigureRow_Deserialize;
+
+/**  A key figure now and in the period before, to the same day. */
+export type FigureRow_Deserialize = {
 	now: number,
 	before: number,
 	text: string,
+	/**  From the period before, none from nothing. */
+	change?: Change | null,
 };
 
-export type FiguresRow = {
+/**  A key figure now and in the period before, to the same day. */
+export type FigureRow_Serialize = {
+	now: number,
+	before: number,
+	text: string,
+	/**  From the period before, none from nothing. */
+	change: Change | null,
+};
+
+export type FiguresRow = FiguresRow_Serialize | FiguresRow_Deserialize;
+
+export type FiguresRow_Deserialize = {
 	to: string,
 	/**  Where the period before begins and ends. */
 	beforeFrom: string,
 	beforeTo: string,
-	income: FigureRow,
-	spending: FigureRow,
-	left: FigureRow,
-	balance: FigureRow,
-	fixed: FigureRow,
-	withoutDocument: FigureRow,
+	income: FigureRow_Deserialize,
+	spending: FigureRow_Deserialize,
+	left: FigureRow_Deserialize,
+	balance: FigureRow_Deserialize,
+	fixed: FigureRow_Deserialize,
+	withoutDocument: FigureRow_Deserialize,
+};
+
+export type FiguresRow_Serialize = {
+	to: string,
+	/**  Where the period before begins and ends. */
+	beforeFrom: string,
+	beforeTo: string,
+	income: FigureRow_Serialize,
+	spending: FigureRow_Serialize,
+	left: FigureRow_Serialize,
+	balance: FigureRow_Serialize,
+	fixed: FigureRow_Serialize,
+	withoutDocument: FigureRow_Serialize,
 };
 
 export type FiledDocument = {
@@ -2660,9 +2763,14 @@ export type StepsRow_Deserialize = {
 	weeks: WeekRow[],
 	grid: GridRowOut_Deserialize[],
 	bridge: BridgeRow_Deserialize,
-	figures: FiguresRow,
+	figures: FiguresRow_Deserialize,
 	/**  The five last years with bookings up to the one the period ends in, newest first. */
 	years: PastRow[],
+	/**  "Wofür": the categories of the grid spent on in the period or the one before. */
+	wofuer: CategoryShareRow_Deserialize[],
+	/**  The recurring payments of the spending, in whole percent; none without spending. */
+	fixedPercent?: number | null,
+	ends: BalanceEndsRow_Deserialize,
 };
 
 export type StepsRow_Serialize = {
@@ -2676,9 +2784,14 @@ export type StepsRow_Serialize = {
 	weeks: WeekRow[],
 	grid: GridRowOut_Serialize[],
 	bridge: BridgeRow_Serialize,
-	figures: FiguresRow,
+	figures: FiguresRow_Serialize,
 	/**  The five last years with bookings up to the one the period ends in, newest first. */
 	years: PastRow[],
+	/**  "Wofür": the categories of the grid spent on in the period or the one before. */
+	wofuer: CategoryShareRow_Serialize[],
+	/**  The recurring payments of the spending, in whole percent; none without spending. */
+	fixedPercent: number | null,
+	ends: BalanceEndsRow_Serialize,
 };
 
 export type SumRow = {

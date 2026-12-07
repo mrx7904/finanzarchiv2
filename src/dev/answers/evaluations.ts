@@ -1,3 +1,4 @@
+import { moneyAnswers } from "./money";
 import { type Args, DAY_MS, euroText, MOCK_MONTH, MOCK_TODAY, mockDay, mockPeriod, mockWeeks } from "../mockArchive";
 
 export const evaluationsAnswers: Record<string, (args: Args) => unknown> = {
@@ -26,7 +27,9 @@ export const evaluationsAnswers: Record<string, (args: Args) => unknown> = {
     const end = start + income - total(spent) - 50000;
     const to = lastDay < MOCK_TODAY ? lastDay : MOCK_TODAY;
     const year = Number(lastDay.slice(0, 4));
+    const figures = withChanges({ to, beforeFrom: period.beforeFirst, beforeTo: period.beforeEnd(to), income: fig(income, income * 0.93), spending: fig(total(spent), total(spent) * 0.97), left: fig(income - total(spent), (income - total(spent)) * 0.85), balance: fig(end, end * 0.8), fixed: fig(98000 * (last + 1), 95000 * (last + 1)), withoutDocument: fig(41260, 52800) });
     return {
+      ...besideSteps(grid, figures, { keys, first, lastDay, to }),
       first,
       last: lastDay,
       groups: [...names.map((name, at) => ({ id: at + 1, name, rest: false })), { id: null, name: "Übrige", rest: true }],
@@ -35,7 +38,7 @@ export const evaluationsAnswers: Record<string, (args: Args) => unknown> = {
       weeks,
       grid,
       bridge: { startDay: mockDay(first, -1), start, steps: [{ name: "Einnahmen", cents: income, kind: "income", category: null }, ...grid.map((row, at) => ({ name: row.name ?? "Ohne Kategorie", cents: -spent[at]!, kind: "spending", category: row.id })), { name: "Umbuchungen", cents: -50000, kind: "moves", category: null }], endDay: to, end },
-      figures: { to, beforeFrom: period.beforeFirst, beforeTo: period.beforeEnd(to), income: fig(income, income * 0.93), spending: fig(total(spent), total(spent) * 0.97), left: fig(income - total(spent), (income - total(spent)) * 0.85), balance: fig(end, end * 0.8), fixed: fig(98000 * (last + 1), 95000 * (last + 1)), withoutDocument: fig(41260, 52800) },
+      figures,
       years: Array.from({ length: 5 }, (_, at) => ({ year: year - at, income: income - at * 120000, spending: total(spent) - at * 90000, months: Array.from({ length: 12 }, (_, month) => base.map((cents, row) => Math.round(cents * (1 + (((month * 7 + row * 3) % 9) - 4) / 14) * (1 - at * 0.05)))), categories: [...spent.map((cents) => Math.round(cents * (1 - at * 0.06))), 0] })),
     };
   },
@@ -150,4 +153,42 @@ function recurringList<T extends MockPayment>(payments: T[]) {
   const running = payments.filter((payment) => !payment.ended && !payment.incoming);
   const yearCents = running.reduce((sum, payment) => sum + Math.abs(payment.perYearCents), 0);
   return { payments: payments.map((payment) => ({ ...payment, mark: markOf(payment) })), monthCents: Math.round(yearCents / 12), yearCents, running: running.length };
+}
+
+type Figure = { now: number; before: number; text: string };
+type DayCents = { day: string; cents: number };
+
+/** The change from the period before, as `shares::change` of the core says it. */
+function changeOf(now: number, before: number, upIsGood: boolean) {
+  if (before === 0) return null;
+  const percent = Math.round(((now - before) / Math.abs(before)) * 1000) / 10;
+  return { text: `${percent > 0 ? "+" : ""}${percent.toLocaleString("de-DE")} %`, tone: percent === 0 ? "same" : percent > 0 === upIsGood ? "better" : "worse" };
+}
+
+/** Each key figure with its change: up is better for income, what is left and the balance. */
+function withChanges<T extends Record<"income" | "spending" | "left" | "balance" | "fixed" | "withoutDocument", Figure>>(figures: T) {
+  const up = { income: true, spending: false, left: true, balance: true, fixed: false, withoutDocument: false };
+  const changed = Object.fromEntries(Object.entries(up).map(([key, upIsGood]) => [key, { ...figures[key as keyof typeof up], change: changeOf(figures[key as keyof typeof up].now, figures[key as keyof typeof up].before, upIsGood) }]));
+  return { ...figures, ...changed };
+}
+
+/** "Wofür" and the ends of the balance, as `overview::beside` of the core reckons them from the grid and the days. */
+function besideSteps(grid: { id: number | null; name: string | null; months: number[]; before: number }[], figures: { spending: Figure; fixed: Figure }, period: { keys: string[]; first: string; lastDay: string; to: string }) {
+  const spending = figures.spending.now;
+  const percentOf = (cents: number) => (spending > 0 ? Math.round((cents / spending) * 100) : null);
+  const wofuer = grid
+    .map((row) => {
+      const cents = row.months.reduce((a, b) => a + b, 0);
+      return { id: row.id, name: row.name ?? "Ohne Kategorie", cents, count: 3, before: row.before, months: row.months, percent: percentOf(cents), change: changeOf(cents, row.before, false) };
+    })
+    .filter((one) => one.cents !== 0 || one.before !== 0);
+  const days = moneyAnswers.balance_days?.({ from: period.first, to: period.lastDay }) as { accounts: { id: number; name: string; days: DayCents[] }[]; total: DayCents[]; weeks: DayCents[] };
+  const lastOn = (series: DayCents[], day: string) => series.filter((point) => point.day <= day).at(-1)?.cents ?? null;
+  const monthEnd = (key: string) => new Date(Date.UTC(Number(key.slice(0, 4)), Number(key.slice(5, 7)), 0)).toISOString().slice(0, 10);
+  const ends = {
+    months: period.keys.filter((key) => `${key}-01` <= period.to).map((key) => lastOn(days.total, monthEnd(key))),
+    weeks: days.weeks.filter((point) => point.day <= period.to),
+    accounts: days.accounts.map((account) => ({ id: account.id, name: account.name, cents: lastOn(account.days, period.to) })),
+  };
+  return { wofuer, fixedPercent: percentOf(figures.fixed.now), ends };
 }
