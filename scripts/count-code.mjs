@@ -30,8 +30,8 @@ const BUILD_FILES = ["src-tauri/Cargo.toml", "src-tauri/clippy.toml", "vite.conf
 
 /** What each issue covers, as its section "The section" says. `shallow` takes the files of a folder, not its folders. */
 export const SECTIONS = {
-  174: modules("readers", "kinds", "dates", "naming", "pages", "pdf", "previews", "ollama", "measured"),
-  175: modules(...INTAKE, "log", "background", "tray", "menu", "lib", "main", "testing"),
+  174: modules("readers", "kinds", "dates", "naming", "pages", "pdf", "previews", "ollama", "measured", "fixed"),
+  175: modules(...INTAKE, "log", "background", "tray", "menu", "lib", "main", "testing", "catch_up"),
   176: modules("checks", "review", "corrections", "links", "payments", "paid_by", "paid_outside", "invoices", "joined"),
   177: modules(...ACCOUNTS, "depot", "money", "days", "parties", "categorize"),
   178: modules("evaluations", "recurring", "salary", "hints", "taxes", "chat", "search", "export"),
@@ -42,6 +42,9 @@ export const SECTIONS = {
   183: ["src/taxes", "src/chat", "src/settings"],
   184: ["scripts", "src-tauri/examples", "src-tauri/build.rs", ...BUILD_FILES],
 };
+
+/** Every path the rules hold for (knowledge/decision-clean-code.md, its head): the whole code. */
+export const CODE_PATHS = ["src-tauri/src", "src-tauri/examples", "src-tauri/build.rs", "src", "scripts", ...BUILD_FILES];
 
 function modules(...names) {
   return names.flatMap((name) => [`src-tauri/src/${name}.rs`, `src-tauri/src/${name}`]);
@@ -247,6 +250,18 @@ function longFiles(counted) {
   return counted.filter((file) => file.lines > THRESHOLDS[file.wholeTest ? "tests" : "code"].file);
 }
 
+/**
+ * Everything over a threshold, one finding per measure: `name` is null for a file, whose `measure` is "lines"
+ * and whose `line` is 1.
+ */
+export function findingsOf(counted) {
+  const functions = over(counted).flatMap((one) =>
+    one.measures.map((measure) => ({ file: one.file, line: one.line, name: one.name, test: one.test, measure, value: one[measure] })),
+  );
+  const files = longFiles(counted).map((file) => ({ file: file.file, line: 1, name: null, test: file.wholeTest, measure: "lines", value: file.lines }));
+  return [...functions, ...files];
+}
+
 /** The sums of what was counted, the numbers the baseline of the decision holds. */
 export function summarize(counted) {
   const comments = counted.flatMap((file) => file.comments);
@@ -350,16 +365,28 @@ function distribution(counted) {
   return out;
 }
 
+function sectionRow(label, names, root) {
+  const sums = summarize(names.map((name) => countFile(path.join(root, name), name)));
+  const cells = [sums.files, sums.lines, sums.testLines, sums.commentLines, sums.docLines, sums.functions];
+  return `| ${label} | ${[...cells, sums.over.lines, sums.over.arguments, sums.over.depth, sums.longFiles].map(spaced).join(" | ")} |`;
+}
+
+/** One row per section, a row of the files no section covers when there are any, and the whole code. */
 function sectionTable(root) {
   const out = [
     "| Issue | Files | Lines | In tests | Comment lines | Doc comments | Functions | Over: lines | Over: arguments | Over: depth | Files over |",
     "|---|---|---|---|---|---|---|---|---|---|---|",
   ];
+  const covered = new Set();
   for (const [issue, paths] of Object.entries(SECTIONS)) {
-    const sums = summarize(filesOf(paths, root).map((name) => countFile(path.join(root, name), name)));
-    const cells = [sums.files, sums.lines, sums.testLines, sums.commentLines, sums.docLines, sums.functions];
-    out.push(`| #${issue} | ${[...cells, sums.over.lines, sums.over.arguments, sums.over.depth, sums.longFiles].map(spaced).join(" | ")} |`);
+    const names = filesOf(paths, root);
+    for (const name of names) covered.add(name);
+    out.push(sectionRow(`#${issue}`, names, root));
   }
+  const whole = filesOf(CODE_PATHS, root);
+  const uncovered = whole.filter((name) => !covered.has(name));
+  if (uncovered.length > 0) out.push(sectionRow("no section", uncovered, root));
+  out.push(sectionRow("whole", whole, root));
   return out;
 }
 

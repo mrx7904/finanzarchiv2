@@ -239,7 +239,7 @@ The issue of the section lists under "Found" each decision it moved and where to
 
 ## The count
 
-`node scripts/count-code.mjs <path>...` prints for any path the files, the lines, the comment lines, the functions and everything over a threshold with file and line. `--sample n` adds `n` comments drawn by chance, the same ones for one `--seed`. `--distribution` adds the spread the thresholds were set from. `--sections` prints the table below. It reads text and builds nothing, so it runs in a second, and twice on the same tree it prints the same. Its test is `scripts/count-code.test.mjs`.
+`node scripts/count-code.mjs <path>...` prints for any path the files, the lines, the comment lines, the functions and everything over a threshold with file and line. `--sample n` adds `n` comments drawn by chance, the same ones for one `--seed`. `--distribution` adds the spread the thresholds were set from. `--sections` prints the table below, with a row of the files no section covers, if any, and a row of the whole code. It reads text and builds nothing, so it runs in a second, and twice on the same tree it prints the same. Its test is `scripts/count-code.test.mjs`.
 
 A comment line is a line that holds only a comment. A `//` inside a string is none, the command walks the file to tell them apart. Its limits stand at its top: the text of an element of JSX with an apostrophe or with `//` can mislead it, and it names a file whose braces do not close instead of counting it wrong. On 2026-12-05 it names none.
 
@@ -263,6 +263,126 @@ Counted on 2026-12-05 with `node scripts/count-code.mjs --sections`, before any 
 
 A section is done when each of its four "over" numbers is 0 or every function and file behind it stands in its issue with its reason, and when its comment lines are only of the kinds that stay. The number of comment lines has no target: it falls by what goes.
 
+### Before and after the eleven sections
+
+Counted on 2026-12-07 by #185 with the count command as it stands, `SECTIONS` and `CODE_PATHS` of `scripts/count-code.mjs`: before at the commit `9733549`, the merge of #173, after at the end of #185. Before gives the baseline above to the number. "The whole code" is every file the rules hold for (`node scripts/count-code.mjs --sections`, its last row). `src-tauri/src/fixed.rs` and `src-tauri/src/catch_up.rs`, new since, count with #174 and #175, and the row of #184 holds the step of #185 with its test.
+
+| Section | Files | Lines | In tests | Comment lines | Doc comments | Functions | Over: lines | Over: arguments | Over: depth | Files over |
+|---|---|---|---|---|---|---|---|---|---|---|
+| #174 | 22 → 39 | 11 333 → 11 851 | 4 593 → 4 546 | 753 → 790 | 579 → 676 | 421 → 488 | 9 → 0 | 5 → 1 | 1 → 0 | 5 → 0 |
+| #175 | 29 → 41 | 12 041 → 12 696 | 4 886 → 4 847 | 728 → 787 | 557 → 670 | 469 → 575 | 14 → 5 | 12 → 7 | 8 → 1 | 6 → 1 |
+| #176 | 18 → 38 | 12 201 → 12 951 | 5 797 → 5 649 | 841 → 699 | 495 → 609 | 316 → 443 | 23 → 7 | 14 → 10 | 4 → 0 | 6 → 1 |
+| #177 | 28 → 43 | 14 516 → 15 423 | 6 814 → 6 751 | 909 → 947 | 659 → 792 | 428 → 512 | 18 → 7 | 15 → 11 | 2 → 0 | 7 → 2 |
+| #178 | 21 → 29 | 8 451 → 9 117 | 3 517 → 3 481 | 505 → 525 | 388 → 424 | 286 → 376 | 13 → 2 | 13 → 10 | 4 → 0 | 2 → 0 |
+| #179 | 32 → 46 | 10 681 → 11 321 | 2 061 → 2 039 | 655 → 605 | 595 → 538 | 335 → 422 | 15 → 5 | 6 → 5 | 1 → 1 | 4 → 0 |
+| #180 | 77 → 91 | 7 902 → 8 199 | 1 334 → 1 317 | 681 → 575 | 306 → 289 | 658 → 706 | 10 → 0 | 11 → 5 | 0 → 0 | 1 → 0 |
+| #181 | 35 → 45 | 4 995 → 5 446 | 636 → 630 | 347 → 373 | 182 → 263 | 401 → 498 | 18 → 0 | 1 → 1 | 0 → 0 | 1 → 0 |
+| #182 | 31 → 38 | 4 948 → 5 397 | 396 → 396 | 347 → 364 | 178 → 254 | 406 → 502 | 14 → 0 | 1 → 1 | 0 → 0 | 1 → 0 |
+| #183 | 20 → 35 | 4 107 → 4 602 | 668 → 667 | 235 → 236 | 134 → 168 | 325 → 397 | 11 → 0 | 1 → 1 | 0 → 0 | 1 → 0 |
+| #184 | 17 → 39 | 6 167 → 6 751 | 217 → 271 | 383 → 500 | 272 → 404 | 204 → 310 | 15 → 0 | 6 → 0 | 3 → 0 | 3 → 0 |
+| the whole code | 330 → 484 | 97 342 → 103 754 | 30 919 → 30 594 | 6 384 → 6 401 | 4 345 → 5 087 | 4 249 → 5 229 | 160 → 26 | 85 → 52 | 23 → 2 | 37 → 4 |
+
+What the table shows:
+
+- **Over a threshold**: 242 functions before, 79 after (160 → 26 by lines, 85 → 52 by arguments, 23 → 2 by depth), and 37 files → 4. Every one of the 79 and the 4 stands in "What stays over a threshold" below. Of the code outside tests only `builder` of `commands/mod.rs` stays over 60 lines, nothing deeper than 3 and no file over 600 lines; the rest are argument lists and tests.
+- **Functions** 4 249 → 5 229 and **files** 330 → 484: the long functions and files were cut into named pieces.
+- **Comment lines** 6 384 → 6 401, about the same in number but not in kind: the doc comments rose 4 345 → 5 087 and the other lines fell 2 039 → 1 314. What went is history, the numbers of issues, markers of steps and whats inside functions and tests; what came is the contract of a new piece and the head of a new file, as each section says under "Counted after".
+- **Lines in tests** 30 919 → 30 594, with no test removed: the tests lost their comments of the kinds that go, and #185 added the 54 lines of its own test.
+
+
+## What stays over a threshold
+
+Every function and file of the code that stays over a threshold, each with its reason, taken from "Found" and "Counted after" of the issue of its section (#174 to #184) and gathered by #185 on 2026-12-07. The reasons are named there in full: **K-test** a test, a helper of the tests or an argument list the tests hand by place, which a section that changes no test does not cut; **K-reach** an argument list the commands or another section call, which a section reaches into only for a rename; **K-shape** what the window calls, whose shape `src/bindings.ts` keeps.
+
+This list is the only way past the step "thresholds" of `node scripts/check.mjs` (`scripts/check-thresholds.mjs`). A row keeps a function by its file and its name and lets it be at most its count. A row that keeps nothing any more fails the step too, so the list stays true: a change that brings a function under its threshold removes its row. A new row needs its reason here and in the commit message.
+
+| File | Function | Measure | Count | Reason |
+|---|---|---|---|---|
+| `src-tauri/src/account_months/tests.rs` | `statement` | arguments | 8 | K-test: a helper of the tests that builds a row takes its columns, and the tests hand them by place (#177) |
+| `src-tauri/src/accounts/tests.rs` | `statement` | arguments | 7 | K-test: a helper of the tests that builds a row takes its columns, and the tests hand them by place (#177) |
+| `src-tauri/src/archive/migrations.rs` | `the_kinds_of_accounts_keep_every_account_and_booking` | lines | 109 | K-test: a test that proves several things is cut only by an issue that may change tests (#175) |
+| `src-tauri/src/balances/tests.rs` | `statement` | arguments | 8 | K-test: a helper of the tests that builds a row takes its columns, and the tests hand them by place (#177) |
+| `src-tauri/src/categorize/rules.rs` | `rule_of` | arguments | 5 | K-reach and K-test: the commands or another section call it with these arguments, and so do its tests (#177) |
+| `src-tauri/src/categorize/tests.rs` | the file | lines | 1 056 | K-test: the tests of one module stand in one file, and the section changed no test (#177) |
+| `src-tauri/src/chat.rs` | `answer` | arguments | 5 | K-reach and K-test: the commands or another section call it with these arguments, and so do its tests (#178) |
+| `src-tauri/src/chat.rs` | `answer_in` | arguments | 6 | K-reach and K-test: the commands or another section call it with these arguments, and so do its tests (#178) |
+| `src-tauri/src/chat.rs` | `answer_watched` | arguments | 7 | K-reach and K-test: the commands or another section call it with these arguments, and so do its tests (#178) |
+| `src-tauri/src/chat/kept.rs` | `add` | arguments | 6 | K-reach and K-test: the commands or another section call it with these arguments, and so do its tests (#178) |
+| `src-tauri/src/checks/tests.rs` | `value` | arguments | 7 | K-test: a helper of the tests that builds a row takes its columns, and the tests hand them by place (#176) |
+| `src-tauri/src/commands/breakdown/tests.rs` | `an_aufstellung_sums_its_months_to_the_cent_and_its_bookings_to_their_month` | lines | 114 | K-test: a test that proves several things is cut only by an issue that may change tests (#179) |
+| `src-tauri/src/commands/chat.rs` | `ask_chat` | arguments | 6 | K-shape: the window calls it with these arguments, and `src/bindings.ts` keeps them (#179) |
+| `src-tauri/src/commands/export.rs` | `tax_year_into` | arguments | 5 | K-reach: it hands on the arguments of `export::tax_year`, which the core keeps (#179) |
+| `src-tauri/src/commands/hand.rs` | `create_hand_account` | arguments | 5 | K-shape: the window calls it with these arguments, and `src/bindings.ts` keeps them (#179) |
+| `src-tauri/src/commands/mod.rs` | `builder` | lines | 161 | one list of the commands handed to one macro of `tauri-specta`, with no step that could carry a name (#179) |
+| `src-tauri/src/commands/mod.rs` | `no_command_runs_on_the_main_thread` | depth | 5 | K-test: the test walks the folder of the commands and each of their lines, and the section changed no test but for a name it uses (#179) |
+| `src-tauri/src/commands/money.rs` | `list_booking_months` | arguments | 5 | K-shape: the window calls it with these arguments, and `src/bindings.ts` keeps them (#179) |
+| `src-tauri/src/commands/money/tests.rs` | `a_figure_of_the_evaluations_opens_the_bookings_that_make_it_to_the_cent` | lines | 130 | K-test: a test that proves several things is cut only by an issue that may change tests (#179) |
+| `src-tauri/src/commands/money/tests.rs` | `a_cell_of_category_by_month_and_a_part_of_a_week_open_the_bookings_that_make_them_to_the_cent` | lines | 105 | K-test: a test that proves several things is cut only by an issue that may change tests (#179) |
+| `src-tauri/src/commands/money/tests.rs` | `the_head_of_a_month_is_the_sum_of_its_rows_and_the_days_sum_to_the_months_under_any_filter` | lines | 163 | K-test: a test that proves several things is cut only by an issue that may change tests (#179) |
+| `src-tauri/src/commands/recurring.rs` | `not_recurring` | arguments | 5 | K-shape: the window calls it with these arguments, and `src/bindings.ts` keeps them (#179) |
+| `src-tauri/src/corrections.rs` | `correct` | arguments | 5 | K-reach and K-test: the commands or another section call it with these arguments, and so do its tests (#176) |
+| `src-tauri/src/corrections/tests.rs` | `value` | arguments | 6 | K-test: a helper of the tests that builds a row takes its columns, and the tests hand them by place (#176) |
+| `src-tauri/src/dates/tests.rs` | `value` | arguments | 6 | K-test: a helper of the tests that builds a row takes its columns, and the tests hand them by place (#174) |
+| `src-tauri/src/days/tests.rs` | `document` | arguments | 6 | K-test: a helper of the tests that builds a row takes its columns, and the tests hand them by place (#177) |
+| `src-tauri/src/depot.rs` | `set_value` | arguments | 5 | K-reach and K-test: the commands or another section call it with these arguments, and so do its tests (#177) |
+| `src-tauri/src/depot.rs` | `always` | arguments | 5 | K-reach and K-test: the commands or another section call it with these arguments, and so do its tests (#177) |
+| `src-tauri/src/depot/tests.rs` | `paid` | arguments | 6 | K-test: a helper of the tests that builds a row takes its columns, and the tests hand them by place (#177) |
+| `src-tauri/src/depot/tests.rs` | `the_balance_of_a_depot_is_its_last_value_and_the_deposits_after_it` | lines | 109 | K-test: a test that proves several things is cut only by an issue that may change tests (#177) |
+| `src-tauri/src/depot/tests.rs` | `kuenftig_immer_moves_the_next_booking_of_the_payee_and_rueckgaengig_gives_it_back` | lines | 112 | K-test: a test that proves several things is cut only by an issue that may change tests (#177) |
+| `src-tauri/src/documents.rs` | `import_bytes` | arguments | 7 | K-test: the tests call it with these arguments (#175) |
+| `src-tauri/src/documents.rs` | `import_paths` | arguments | 6 | K-test: the tests call it with these arguments (#175) |
+| `src-tauri/src/evaluations/tests.rs` | `booking` | arguments | 6 | K-test: a helper of the tests that builds a row takes its columns, and the tests hand them by place (#178) |
+| `src-tauri/src/evaluations/tests.rs` | `a_transfer_for_an_invoice_someone_else_paid_counts_in_the_category_of_the_invoices_party` | lines | 105 | K-test: a test that proves several things is cut only by an issue that may change tests (#178) |
+| `src-tauri/src/export.rs` | `tax_year` | arguments | 5 | K-reach and K-test: the commands or another section call it with these arguments, and so do its tests (#178) |
+| `src-tauri/src/export/tests.rs` | `invoice` | arguments | 6 | K-test: a helper of the tests that builds a row takes its columns, and the tests hand them by place (#178) |
+| `src-tauri/src/export/tests.rs` | `a_tax_year_goes_out_as_a_table_with_the_sums_of_the_view_and_every_file` | lines | 110 | K-test: a test that proves several things is cut only by an issue that may change tests (#178) |
+| `src-tauri/src/hand.rs` | `create_account` | arguments | 6 | K-reach and K-test: the commands or another section call it with these arguments, and so do its tests (#177) |
+| `src-tauri/src/hand/tests.rs` | `an_account_without_statements_is_removed_with_its_bookings_and_moves` | lines | 111 | K-test: a test that proves several things is cut only by an issue that may change tests (#177) |
+| `src-tauri/src/hints/tests.rs` | `monthly` | arguments | 6 | K-test: a helper of the tests that builds a row takes its columns, and the tests hand them by place (#178) |
+| `src-tauri/src/intake/stages.rs` | `process` | arguments | 6 | K-test: the tests call it with these arguments (#175) |
+| `src-tauri/src/intake/tests.rs` | the file | lines | 1 182 | K-test: the tests of one module stand in one file, and the section changed no test (#175) |
+| `src-tauri/src/intake/tests.rs` | `without_ollama_a_job_waits_with_its_reason_and_goes_on_when_it_answers` | lines | 107 | K-test: a test that proves several things is cut only by an issue that may change tests (#175) |
+| `src-tauri/src/invoices/tests.rs` | `an_invoice_is_paid_by_a_link_or_a_receipt_open_overdue_or_no_longer_expected` | lines | 116 | K-test: a test that proves several things is cut only by an issue that may change tests (#176) |
+| `src-tauri/src/joined/tests.rs` | `an_invoice_shows_its_receipt_its_order_its_booking_and_what_the_booking_stands_in` | lines | 111 | K-test: a test that proves several things is cut only by an issue that may change tests (#176) |
+| `src-tauri/src/links/tests.rs` | the file | lines | 1 907 | K-test: the tests of one module stand in one file, and the section changed no test (#176) |
+| `src-tauri/src/links/tests.rs` | `the_one_booking_near_the_amount_that_names_the_sender_is_linked_and_two_are_asked` | lines | 147 | K-test: a test that proves several things is cut only by an issue that may change tests (#176) |
+| `src-tauri/src/links/tests.rs` | `the_nearer_of_two_invoices_takes_the_booking_and_a_balance_receipt_pairs_with_its_sellers_invoice` | lines | 126 | K-test: a test that proves several things is cut only by an issue that may change tests (#176) |
+| `src-tauri/src/mail/fake.rs` | `serve` | lines | 126 | K-test: the fake mail server of the tests answers every command in one loop, and the section changed no test but for a name it uses (#175) |
+| `src-tauri/src/mail/fake.rs` | `serve` | depth | 5 | K-test: the same loop of the fake mail server (#175) |
+| `src-tauri/src/mail/mod.rs` | `add` | arguments | 6 | K-test: the tests call it with these arguments (#175) |
+| `src-tauri/src/mail/mod.rs` | `test` | arguments | 5 | K-test: the tests call it with these arguments (#175) |
+| `src-tauri/src/mail/reader.rs` | `keep` | arguments | 5 | K-test: the tests call it with these arguments (#175) |
+| `src-tauri/src/mail/round.rs` | `read` | arguments | 7 | K-test: the tests call it with these arguments (#175) |
+| `src-tauri/src/mail/round/tests.rs` | `a_round_takes_invoices_and_looks_at_every_mail_once` | lines | 105 | K-test: a test that proves several things is cut only by an issue that may change tests (#175) |
+| `src-tauri/src/mail/round/tests.rs` | `paypal_is_read_by_code_once_and_amazon_tells_its_orders` | lines | 101 | K-test: a test that proves several things is cut only by an issue that may change tests (#175) |
+| `src-tauri/src/moves/tests.rs` | the file | lines | 1 071 | K-test: the tests of one module stand in one file, and the section changed no test (#177) |
+| `src-tauri/src/moves/tests.rs` | `booking` | arguments | 7 | K-test: a helper of the tests that builds a row takes its columns, and the tests hand them by place (#177) |
+| `src-tauri/src/moves/tests.rs` | `money_from_the_owners_full_name_is_a_move_and_a_relatives_is_not` | lines | 101 | K-test: a test that proves several things is cut only by an issue that may change tests (#177) |
+| `src-tauri/src/paid_by.rs` | `mark` | arguments | 5 | K-reach and K-test: the commands or another section call it with these arguments, and so do its tests (#176) |
+| `src-tauri/src/paid_by/tests.rs` | `invoice` | arguments | 6 | K-test: a helper of the tests that builds a row takes its columns, and the tests hand them by place (#176) |
+| `src-tauri/src/paid_by/tests.rs` | `transfer` | arguments | 6 | K-test: a helper of the tests that builds a row takes its columns, and the tests hand them by place (#176) |
+| `src-tauri/src/paid_by/tests.rs` | `an_invoice_long_overdue_is_asked_about_with_the_right_transfers_first_and_never_decided_by_itself` | lines | 106 | K-test: a test that proves several things is cut only by an issue that may change tests (#176) |
+| `src-tauri/src/paid_outside/tests.rs` | `an_invoice_paid_from_an_account_without_statements_is_paid_and_counts_as_spending` | lines | 108 | K-test: a test that proves several things is cut only by an issue that may change tests (#176) |
+| `src-tauri/src/parties/categories.rs` | `choose_category` | arguments | 5 | K-reach and K-test: the commands or another section call it with these arguments, and so do its tests (#177) |
+| `src-tauri/src/parties/tests.rs` | `parties_of_one_shop_read_before_are_merged_once_unless_the_owner_parted_them` | lines | 105 | K-test: a test that proves several things is cut only by an issue that may change tests (#177) |
+| `src-tauri/src/payments/tests.rs` | `paypal` | arguments | 6 | K-test: a helper of the tests that builds a row takes its columns, and the tests hand them by place (#176) |
+| `src-tauri/src/payments/tests.rs` | `a_receipt_of_another_gross_is_asked_about_and_once_paired_shares_one_booking` | lines | 106 | K-test: a test that proves several things is cut only by an issue that may change tests (#176) |
+| `src-tauri/src/recurring.rs` | `reject` | arguments | 6 | K-reach and K-test: the commands or another section call it with these arguments, and so do its tests (#178) |
+| `src-tauri/src/review/answers.rs` | `answer` | arguments | 5 | K-reach and K-test: the commands or another section call it with these arguments, and so do its tests (#176) |
+| `src-tauri/src/review/answers.rs` | `store_owner` | arguments | 7 | K-reach and K-test: the commands or another section call it with these arguments, and so do its tests (#176) |
+| `src-tauri/src/review/tests.rs` | `value` | arguments | 6 | K-test: a helper of the tests that builds a row takes its columns, and the tests hand them by place (#176) |
+| `src-tauri/src/search/quick/tests.rs` | `booking` | arguments | 6 | K-test: a helper of the tests that builds a row takes its columns, and the tests hand them by place (#178) |
+| `src-tauri/src/statements/tests.rs` | `two_pdf_statements_that_overlap_count_each_booking_once_the_newer_first` | lines | 104 | K-test: a test that proves several things is cut only by an issue that may change tests (#177) |
+| `src-tauri/src/statements/tests.rs` | `a_statement_read_again_with_changed_bookings_keeps_the_owners_decisions` | lines | 105 | K-test: a test that proves several things is cut only by an issue that may change tests (#177) |
+| `src/documents/pages.ts` | `wheelTurn` | arguments | 5 | K-test: its test hands it the arguments by place (#181) |
+| `src/money/describe.ts` | `bookingFilter` | arguments | 9 | K-test: its test hands it the arguments by place (#182) |
+| `src/taxes/steuern.test.ts` | `way` | arguments | 8 | K-test: a helper of the tests that builds a row takes its columns, and the tests hand them by place (#183) |
+| `src/ui/tipLogic.ts` | `stackColumnTip` | arguments | 6 | K-test: its test hands it the arguments by place (#180) |
+| `src/ui/tipLogic.ts` | `stackPartTip` | arguments | 6 | K-test: its test hands it the arguments by place (#180) |
+| `src/ui/tipLogic.ts` | `cellTip` | arguments | 5 | K-test: its test hands it the arguments by place (#180) |
+| `src/ui/tipLogic.ts` | `bridgeTip` | arguments | 5 | K-test: its test hands it the arguments by place (#180) |
+| `src/ui/virtual.ts` | `windowOf` | arguments | 5 | K-test: its test hands it the arguments by place (#180) |
+
 ## The linters
 
 Read on 2026-12-05 for the versions the repository pins: `clippy` 0.1.100 of Rust 1.100.0 through `cargo clippy --explain <lint>`, and `oxlint` 1.95.0 through `npx oxlint --rules` and the pages of oxc.rs. This is what #185 builds on.
@@ -282,14 +402,24 @@ Read on 2026-12-05 for the versions the repository pins: `clippy` 0.1.100 of Rus
 
 - A rule of oxlint with options is set in `.oxlintrc.json` as `"rule": ["error", { .. }]`, and `overrides` with `files` gives test files their own numbers. The repository has no `.oxlintrc.json` today, `npm run lint` runs the defaults.
 - **Not confirmed:** the groups of `too_many_lines` and `too_many_arguments`, since `--explain` does not print a group and the page of the lints could not be read to its end. What is observed is in the table. Whether `too_many_lines` leaves out comments and empty lines as the count command does is not confirmed either. The options of `max-params`, `max-depth` and `max-lines` were not read.
-- **No lint counts as the count command counts.** `excessive_nesting` counts every block, a closure and a `match` arm too, where the count command counts branches and loops. `clippy.toml` has one number per lint, with no second one for tests. #185 decides for each threshold whether a lint holds it or a step of the check that runs the count command, and until then the count command is the measure.
+- **No lint counts as the count command counts.** `excessive_nesting` counts every block, a closure and a `match` arm too, where the count command counts branches and loops. `clippy.toml` has one number per lint, with no second one for tests. Which holds each threshold stands below.
 - No lint tells a needed comment from a needless one. The kinds are held by the reading and by the checklist.
+
+**How the thresholds are held (#185, decided on the owner's behalf on 2026-12-07).** Each lint above was switched on once at the thresholds over the whole code and its findings held against those of the count command:
+
+- `clippy` `too_many_lines` at 60 names 88 functions, 87 of them tests: `clippy.toml` has one number, so 62 tests under their threshold of 100 are named, and it counts from the body, not from the head (`builder` 159 where the count has 161).
+- `clippy` `too_many_arguments` at 4 names 64 functions: it counts `self` (`depot.rs` `move_by`, `statements/mod.rs` `insert`) and holds the helpers of the tests to the number of the code.
+- `clippy` `excessive_nesting` at 3 names 249 blocks: it counts every block, a closure and an arm too.
+- `oxlint` `max-params` at 4, `max-lines-per-function` at 60 with `skipComments` and `skipBlankLines`, and `max-lines` at 600, with 5, 100 and 1 000 for `*.test.*` by `overrides`, name in the window and the scripts what the count names. `max-depth` at 3 names two functions the count holds at 3 (`checkPrivacy` of `scripts/check.mjs`, `checkViews` of `scripts/check-views.mjs`), since it counts an `if` without braces as a step.
+- A lint is passed by an attribute or a comment beside the function, a second way past beside the list of this decision.
+
+So the count command holds all four thresholds in both languages, by the step "thresholds" of the check, and "What stays over a threshold" is the one way past it. No lint was switched on for them: `clippy.toml` and the defaults of `oxlint` stay, and `too_many_arguments` stays on at its default of 7. The step is `scripts/check-thresholds.mjs`, its probe in `CODE_STEPS` of `scripts/check.mjs` plants a function of five arguments.
 
 ## Checklist for every change
 
 Mandatory (`conventions.md`, "Code"). It is the self-review of every change to code, for the lines the change adds or touches.
 
-- [ ] `node scripts/count-code.mjs <the files changed>` names nothing new over a threshold: a function of 60 lines, 4 arguments or depth 3, a file of 600 lines, for tests 100, 5, 3 and 1 000. What stays over has its reason in the commit message.
+- [ ] `node scripts/check-thresholds.mjs`, a step of the check, passes: nothing over a threshold that "What stays over a threshold" does not keep (a function of 60 lines, 4 arguments or depth 3, a file of 600 lines, for tests 100, 5, 3 and 1 000). What stays over gets its row there with its reason, and the reason in the commit message too.
 - [ ] Every new comment is a why, a warning, a rule from outside, a contract or a note for a tool. None says what the code says.
 - [ ] No history in a comment: no number of an issue, no date, no "since", "before" or "no longer", no who decided. A decision stands in `knowledge/`.
 - [ ] A doc comment adds what the name and the types do not say, on a command too.

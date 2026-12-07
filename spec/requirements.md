@@ -624,7 +624,7 @@ Asked by the owner on 2026-12-05. It changes nothing the app does.
 
 The whole code of the app, core, window, tests, examples and scripts, keeps the rules of "Clean Code" by Robert C. Martin as `knowledge/decision-clean-code.md` states them for Rust and TypeScript: names that say what they mean, small functions that do one thing, few arguments, nothing twice, no dead code, errors handled apart from the work, tests as readable as the code they prove. The code is read in sections, every finding is fixed or kept with its reason, and nothing the app does changes by it.
 
-Issue: #173, #174, #175, #176, #177, #178, #179, #180, #181, #182, #183, #184, #185
+Issue: #173, #174, #175, #176, #177, #178, #179, #180, #181, #182, #183, #184, #185, #196
 
 ### FA-100 Only the comments the code needs
 

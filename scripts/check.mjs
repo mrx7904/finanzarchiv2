@@ -198,6 +198,10 @@ const CODE_STEPS = [
     probe: { file: "src/App.tsx", append: '\nexport const probeView = { id: "probe", label: "Probeansicht", icon: "check" };\n' },
   },
   {
+    name: "thresholds", needs: "scripts/check-thresholds.mjs", cwd: ".", command: "node", args: ["scripts/check-thresholds.mjs"],
+    probe: { file: TS_PROBE, write: "export function probe(a: number, b: number, c: number, d: number, e: number): number {\n  return a + b + c + d + e;\n}\n" },
+  },
+  {
     name: "test", needs: "package.json", cwd: ".", command: "npm", args: ["test"],
     probe: { file: "src/check-probe.test.ts", write: 'import { expect, it } from "vitest";\n\nit("fails", () => {\n  expect(1 + 1).toBe(3);\n});\n' },
   },
