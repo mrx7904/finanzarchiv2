@@ -1,4 +1,4 @@
-// The pages the window already has (#55). A page asked twice at one width is one call of the core: the second view of
+// The pages the window already has. A page asked twice at one width is one call of the core: the second view of
 // a page, a thumbnail shown in two places, or a component mounted again gets the answer of the first. A failed page is
 // not kept, so the next view asks again.
 import { convertFileSrc } from "@tauri-apps/api/core";
@@ -20,13 +20,14 @@ export function loadPage(document: number, page: number, width: number, ask: Ask
     pages.set(key, known);
     return known;
   }
+  // A page that cannot be had shows "Keine Vorschau", whatever the reason, and is asked again on the next view.
   const loading = ask(document, page, width).then(
     (answer) => (answer.status === "ok" ? source(answer.data) : null),
     () => null,
   );
   pages.set(key, loading);
-  void loading.then((source) => {
-    if (source === null) pages.delete(key);
+  void loading.then((loaded) => {
+    if (loaded === null) pages.delete(key);
   });
   while (pages.size > KEPT) {
     const oldest = pages.keys().next().value;
@@ -38,7 +39,7 @@ export function loadPage(document: number, page: number, width: number, ask: Ask
 
 /**
  * The core answers with the path of the cached file, loaded through the asset protocol, or with a data URL when it
- * could not cache the page (#60).
+ * could not cache the page.
  */
 export function source(answer: string): string {
   return answer.startsWith("data:") ? answer : convertFileSrc(answer);

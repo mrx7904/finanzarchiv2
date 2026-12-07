@@ -1,4 +1,4 @@
-// Choosing rows of a list (#72): a click chooses one, Strg+click (⌘ on the Mac) adds or takes away one, Umschalt+click
+// Choosing rows of a list: a click chooses one, Strg+click (⌘ on the Mac) adds or takes away one, Umschalt+click
 // chooses every row from the last one clicked to this one, in the order the list shows them.
 
 export type Picked = { chosen: number | null; picked: number[]; anchor: number | null };

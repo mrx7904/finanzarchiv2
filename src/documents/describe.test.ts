@@ -29,7 +29,7 @@ describe("the list of documents", () => {
   });
 });
 
-describe("the filing of #16", () => {
+describe("the filing", () => {
   it("says where a document stands", () => {
     expect(stateLabel("filed")).toBe("abgelegt");
     expect(stateLabel("waiting")).toBe("wartet auf dich");
@@ -45,7 +45,7 @@ describe("the filing of #16", () => {
   });
 });
 
-describe("a mail kept as its text, #31", () => {
+describe("a mail kept as its text", () => {
   it("splits its head from its text", () => {
     const { head, body } = mailParts("Von: Beispiel GmbH <info@example.com>\nBetreff: Ihre Rechnung: R-7\n\nGesamt 23,80 €\nDanke\n");
     expect(head).toEqual([
@@ -57,7 +57,7 @@ describe("a mail kept as its text, #31", () => {
   });
 });
 
-describe("the orders of #32", () => {
+describe("the orders", () => {
   it("says how many wait for their invoice", () => {
     expect(ordersLine([])).toMatch(/^Bestellungen, die/);
     expect(ordersLine([{ invoice: 3 }, { invoice: 4 }])).toBe("Jede der 2 Bestellungen hat ihre Rechnung.");
@@ -66,21 +66,21 @@ describe("the orders of #32", () => {
   });
 });
 
-describe("a row of Dokumente (#46)", () => {
+describe("a row of Dokumente", () => {
   const row = (state: string, kind = "invoice", name = "Rechnung Beispiel Musik") => ({ state, kind, name, originalName: "r.pdf", importedAt: "2026-03-02T08:00:00Z" });
-  it("says its state in the words of rule 11", () => {
+  it("says its state in the words of rule 11 of the views", () => {
     expect(rowState("filed")).toEqual({ tone: "ok", label: "bestätigt" });
     expect(rowState("waiting").label).toBe("prüfen");
     expect(rowState("held").label).toBe("prüfen");
     expect(rowState("open")).toEqual({ tone: "neutral", label: "läuft" });
   });
-  it("has its kind and its own date as detail, never the day it came, and the counts say what waits (#120)", () => {
+  it("has its kind and its own date as detail, never the day it came, and the counts say what waits", () => {
     expect(rowDetail({ ...row("filed", "statement"), day: "2025-02-28" })).toBe("Kontoauszug · 28.02.2025");
     expect(rowDetail(row("filed"))).toBe("Rechnung");
     expect(countsLine([row("filed"), row("waiting"), row("filed")])).toBe("3 Dokumente · 1 prüfen");
     expect(countsLine([row("filed")])).toBe("1 Dokument");
   });
-  it("says paid, open or overdue of a filed invoice with its day (#63)", () => {
+  it("says paid, open or overdue of a filed invoice with its day", () => {
     const paid = { ...row("filed"), payment: "paid", paymentDay: "2026-03-10" };
     const open = { ...row("filed"), payment: "open", paymentDay: "2026-12-04" };
     const overdue = { ...row("filed"), payment: "overdue", paymentDay: "2026-10-31" };
@@ -94,14 +94,14 @@ describe("a row of Dokumente (#46)", () => {
     expect(filterRows([paid, open, overdue], "", "", "offen")).toEqual([open]);
     expect(filterRows([paid, open, overdue], "", "", "bestätigt").length).toBe(3);
   });
-  it("names the person who paid an invoice for the owner (#166)", () => {
+  it("names the person who paid an invoice for the owner", () => {
     const byOther = { ...row("filed"), payment: "paid", paymentDay: "2026-06-28", paidBy: "Erika Beispiel" };
     expect(rowMark(byOther)).toEqual({ tone: "ok", label: "bezahlt" });
     expect(rowDetail(byOther)).toBe("Rechnung · bezahlt von Erika Beispiel");
     expect(filterRows([byOther], "", "", "überfällig")).toEqual([]);
   });
 
-  it("names an account without statements and a credit note whose money came in (#167)", () => {
+  it("names an account without statements and a credit note whose money came in", () => {
     const outside = { ...row("filed"), payment: "paid", paymentDay: "2026-03-02", paidOutside: true };
     expect(rowMark(outside)).toEqual({ tone: "ok", label: "bezahlt" });
     expect(rowDetail(outside)).toBe("Rechnung · bezahlt, Konto ohne Auszüge");
@@ -111,7 +111,7 @@ describe("a row of Dokumente (#46)", () => {
     expect(rowDetail(credited)).toBe("Rechnung · erstattet am 09.10.2026");
   });
 
-  it("falls into a period from a day to a day, either end open (#62)", () => {
+  it("falls into a period from a day to a day, either end open", () => {
     const row = { day: "2026-03-15", importedAt: "2026-04-01T08:00:00Z" };
     expect(inPeriod(row, RANGE, "2026-03-01", "2026-03-31")).toBe(true);
     expect(inPeriod(row, RANGE, "2026-03-16", "")).toBe(false);
@@ -134,7 +134,7 @@ describe("a row of Dokumente (#46)", () => {
   });
 });
 
-describe("finding and ordering documents (#62)", () => {
+describe("finding and ordering documents", () => {
   const rows = [
     { name: "Rechnung Beispiel Musik", importedAt: "2026-03-05T08:00:00Z", day: "2026-03-02", cents: 11900, kind: "invoice" },
     { name: "Quittung Bäckerei", importedAt: "2026-03-09T08:00:00Z", day: null, cents: 320, kind: "receipt" },
@@ -166,7 +166,7 @@ describe("finding and ordering documents (#62)", () => {
   });
 });
 
-describe("the table of Dokumente (#88)", () => {
+describe("the table of Dokumente", () => {
   it("shows a column only where the name keeps 280 px", () => {
     expect(documentColumns(280)).toEqual([]);
     expect(documentColumns(280 + 104 + 12)).toEqual(["state"]);
@@ -177,7 +177,7 @@ describe("the table of Dokumente (#88)", () => {
   });
 });
 
-describe("deleteConsequences (#129)", () => {
+describe("deleteConsequences", () => {
   it("names the bookings of a statement as going", () => {
     expect(deleteConsequences(1, 1).goes).toContain("Die Buchungen des Kontoauszugs");
     expect(deleteConsequences(1, 1).stays).toEqual(["Die Datei im Papierkorb des Archivs"]);
@@ -188,7 +188,7 @@ describe("deleteConsequences (#129)", () => {
   });
 });
 
-describe("the local day (#140)", () => {
+describe("the local day", () => {
   it("dates a document of the night by the owner's day and writes a civil day as it is", () => {
     expect(dayOf({ importedAt: new Date(2026, 11, 2, 0, 30).toISOString() })).toBe("2026-12-02");
     expect(formatDay("2026-12-02")).toBe("02.12.2026");

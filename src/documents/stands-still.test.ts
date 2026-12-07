@@ -1,6 +1,6 @@
-// #55: a page at 100 % in a box lower than the page, over a simulated second. The layout is modelled at its worst:
-// the scroll bar takes its room as soon as the page is higher than the box, and the box is empty while a new width
-// loads, as it was in 0.7.0. The widths asked and the calls of the core are the real ones of the window, a request is a
+// A page at 100 % in a box lower than the page, over a simulated second. The layout is modelled at its worst: the
+// scroll bar takes its room as soon as the page is higher than the box, and the box is empty while a new width loads.
+// The widths asked and the calls of the core are the real ones of the window, a request is a
 // new width the page asks for, a call one that reaches the core.
 import { beforeEach, describe, expect, it } from "vitest";
 import { forgetPages, loadPage } from "./pageCache";
@@ -32,13 +32,12 @@ async function simulateSecond() {
         if (asked === width) shown = source;
       });
     }
-    // One frame: the column is measured again.
     await new Promise((resolve) => setTimeout(resolve, 16));
   }
   return { calls, requests };
 }
 
-describe("a page stands still (#55)", () => {
+describe("a page stands still", () => {
   beforeEach(() => forgetPages());
 
   it("asks the core at most twice in a second when the scroll bar comes and goes", async () => {
@@ -72,7 +71,7 @@ describe("a page stands still (#55)", () => {
   });
 });
 
-describe("a page travels as a file (#60)", () => {
+describe("a page travels as a file", () => {
   it("is loaded through the asset protocol unless the core sent it as data", async () => {
     const { source } = await import("./pageCache");
     expect(source("data:image/png;base64,AAAA")).toBe("data:image/png;base64,AAAA");

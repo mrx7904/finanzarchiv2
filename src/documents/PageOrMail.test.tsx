@@ -1,4 +1,3 @@
-// A mail where a view shows a page (#158): its text or its mark, never the page it does not have.
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import { PageOrMail } from "./MailText";

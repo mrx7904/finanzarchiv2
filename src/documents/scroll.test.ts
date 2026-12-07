@@ -1,10 +1,9 @@
-// #56: the pages under each other, the wheel, Strg with the wheel and dragging a zoomed page.
 import { describe, expect, it } from "vitest";
 import { WHEEL_START, currentPage, dragScroll, wheelTurn, zoomAnchor } from "./pages";
 
 const column = (count: number, height: number, gap = 12) => Array.from({ length: count }, (_, at) => ({ page: at + 1, top: at * (height + gap), bottom: at * (height + gap) + height }));
 
-describe("the current page while scrolling (#56)", () => {
+describe("the current page while scrolling", () => {
   it("is the page that fills most of the view", () => {
     const boxes = column(5, 1000);
     expect(currentPage(boxes, 0, 700)).toBe(1);
@@ -20,7 +19,7 @@ describe("the current page while scrolling (#56)", () => {
   });
 });
 
-describe("the wheel at Ganze Seite (#56)", () => {
+describe("the wheel at Ganze Seite", () => {
   it("turns one page per notch of a mouse wheel and stops at the first and the last page", () => {
     let turn = wheelTurn(1, 3, 100, 0, WHEEL_START);
     expect(turn.page).toBe(2);
@@ -42,7 +41,7 @@ describe("the wheel at Ganze Seite (#56)", () => {
   });
 });
 
-describe("zooming and dragging (#56)", () => {
+describe("zooming and dragging", () => {
   it("keeps the point under the pointer where it is", () => {
     // The point 300 px into the pages, under the pointer at 100 px; twice as wide puts it at 600 px.
     expect(zoomAnchor({ left: 200, top: 0 }, { x: 100, y: 50 }, 2)).toEqual({ left: 500, top: 50 });

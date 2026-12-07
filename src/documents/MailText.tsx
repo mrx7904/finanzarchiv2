@@ -3,8 +3,7 @@ import { commands } from "../bindings";
 import { Icon, cn } from "../ui";
 import { mailParts } from "./describe";
 
-// The preview of a mail kept as its text (#31): its head as a short table, then the text as code and
-// the model read it. Nothing of the mail is loaded, it is plain text.
+/** A mail kept as its text: its head as a short table, then its text. Nothing the mail names is loaded, it is plain text. */
 export function MailText({ document, className }: { document: number; className?: string }) {
   const [text, setText] = useState<string | null>(null);
   const [failed, setFailed] = useState(false);
@@ -37,7 +36,7 @@ export function MailText({ document, className }: { document: number; className?
 }
 
 /**
- * Where a view shows the page of a document (#158): a mail has no page, so it shows its text when there is room and its
+ * Where a view shows the page of a document: a mail has no page, so it shows its text when there is room and its
  * mark when there is not, and the page is never asked for. `fileType` undefined: the view does not know it yet, so
  * nothing is asked and the box of the view stays empty; null: it could not be learned, the page is tried.
  */
@@ -47,7 +46,7 @@ export function PageOrMail({ document, fileType, large, className, children }: {
   return <>{children}</>;
 }
 
-/** The small mark of a mail in the list, in place of a first page. */
+/** The mark of a mail in a list, in place of a first page. */
 export function MailMark({ className }: { className?: string }) {
   return (
     <span className={cn("flex items-center justify-center bg-field text-fg-muted", className)} aria-label="Mail">

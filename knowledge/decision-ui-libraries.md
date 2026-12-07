@@ -80,6 +80,8 @@ The owner's words were "clean und elegant" in 1.0 and a dislike of "zu bunt". Gr
 | `Dialog.tsx`: `Consequences`, `focusFirst` (#45) | drawn for this app after rule 18 of `decision-views.md` | none | own |
 | `ChartTip.tsx`, `tipLogic.ts`: the tip of a chart mark (#104) | drawn for this app on the surface of `Menu`, so a tip reads like the menus. The tooltip RareUI lists was not taken, RareUI is idea only (below) | none | own |
 
+Drawn for this app outside `src/ui/`: the rows to tick of "Von jemand anderem bezahlt …" (`src/documents/PaidByDialog.tsx`, #166) are drawn in the tokens of Graphit after the row of `List`, no piece of a UI library, so they have no line under Einstellungen › Über. It stood in a comment of that file alone until #181.
+
 The Beautiful UI files were read at `raw.githubusercontent.com/slev12397/beautiful-ui/main` on 2026-11-25. Its licence: MIT, Copyright (c) 2026 Shane Levine. Each adapted file names it in its header.
 
 The pieces and packages with their licences stand in the app under Einstellungen › Über (#49, `licences` in `src/settings/Settings.tsx`), taken from this table. A piece added here gets its line there in the same change.
