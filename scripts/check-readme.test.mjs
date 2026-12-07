@@ -32,13 +32,13 @@ describe("the step that holds the README to the app", () => {
     expect(readmeErrors(root)).toEqual(['README.md: "Stand" does not name the view "Konten" of the sidebar']);
   });
 
-  it("takes no longer version for the version", () => {
+  it("takes no version with a further figure for the version", () => {
     const root = tree("Version 1.2.30. Einstellungen.", "");
 
     expect(readmeErrors(root)).toEqual(['README.md: "Stand" does not name the version 1.2.3 of tauri.conf.json']);
   });
 
-  it("takes no longer word for a view", () => {
+  it("takes no word that only begins with a view for the view", () => {
     const root = tree("Version 1.2.3. Kontenrahmen und Einstellungen.", '    { id: "accounts", label: "Konten", icon: "card" },');
 
     expect(readmeErrors(root)).toEqual(['README.md: "Stand" does not name the view "Konten" of the sidebar']);
