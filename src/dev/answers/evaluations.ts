@@ -190,5 +190,23 @@ function besideSteps(grid: { id: number | null; name: string | null; months: num
     weeks: days.weeks.filter((point) => point.day <= period.to),
     accounts: days.accounts.map((account) => ({ id: account.id, name: account.name, cents: lastOn(account.days, period.to) })),
   };
-  return { wofuer, fixedPercent: percentOf(figures.fixed.now), ends };
+  return { wofuer, fixedPercent: percentOf(figures.fixed.now), ends, running: runningOf(period.keys, period.to) };
+}
+
+type MockPoint = { booking: number; day: string; cents: number };
+
+/** The running payments out, the dearest first, each month paid, changed, open or nothing, as the core marks them. */
+function runningOf(keys: string[], to: string) {
+  const { payments } = evaluationsAnswers.list_recurring!(undefined) as { payments: { party: number; rhythm: string; since: string; name: string; text: string; incoming: boolean; ended: boolean; perYearCents: number; next: string | null; history: MockPoint[] }[] };
+  const stateOf = (history: MockPoint[], next: string | null, key: string) => {
+    const first = history.find((point) => point.day.startsWith(key));
+    const previous = history.filter((point) => point.day < key).at(-1);
+    if (first) return { month: key, state: previous && previous.cents !== first.cents ? "changed" : "paid", cents: Math.abs(first.cents), booking: first.booking };
+    const due = next !== null && next.slice(0, 7) === key;
+    return { month: key, state: `${key}-01` > to || due ? "open" : "none", cents: null, booking: null };
+  };
+  return payments
+    .filter((payment) => !payment.incoming && !payment.ended)
+    .sort((a, b) => Math.abs(b.perYearCents) - Math.abs(a.perYearCents))
+    .map((payment) => ({ party: payment.party, rhythm: payment.rhythm, since: payment.since, name: payment.name, text: payment.text, months: keys.map((key) => stateOf(payment.history, payment.next, key)) }));
 }

@@ -15,7 +15,7 @@ use crate::shares::{BetterWhen, Change};
 
 mod overview;
 
-pub use overview::{AccountEndRow, BalanceEndsRow, CategoryShareRow};
+pub use overview::{AccountEndRow, BalanceEndsRow, CategoryShareRow, PaymentMonthRow, RunningRow};
 
 #[derive(Debug, Clone, Serialize, Type, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
@@ -165,6 +165,8 @@ pub struct StepsRow {
     /// The recurring payments of the spending, in whole percent; none without spending.
     pub fixed_percent: Option<i32>,
     pub ends: BalanceEndsRow,
+    /// The recurring payments out that run, the dearest first.
+    pub running: Vec<RunningRow>,
 }
 
 /// The balance at the end of a day.
@@ -325,11 +327,12 @@ pub fn steps_row(
     let shown = steps::of_period(conn, period, today).map_err(|_| CommandError::internal())?;
     let past = steps::history(conn, &shown, period.last.year(), YEARS_COMPARED)
         .map_err(|_| CommandError::internal())?;
-    let beside = overview::beside(conn, period, &shown)?;
+    let beside = overview::beside(conn, period, &shown, today)?;
     Ok(StepsRow {
         wofuer: beside.wofuer,
         fixed_percent: beside.fixed_percent,
         ends: beside.ends,
+        running: beside.running,
         first: period.first.to_string(),
         last: period.last.to_string(),
         groups: shown

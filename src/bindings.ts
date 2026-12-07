@@ -1979,6 +1979,12 @@ export type MonthShare_Serialize = {
 	percent: number | null,
 };
 
+export type MonthState = "paid" | 
+/**  Paid, with another amount than the payment before. */
+"changed" | 
+/**  Not begun by the end of the period, or the month the next payment is due. */
+"open" | "none";
+
 export type MoveOf = MoveOf_Serialize | MoveOf_Deserialize;
 
 export type MoveOf_Deserialize = {
@@ -2206,6 +2212,26 @@ export type Payer = {
 	share: string,
 	/**  "Warum?": who decided it and when. */
 	why: string,
+};
+
+export type PaymentMonthRow = PaymentMonthRow_Serialize | PaymentMonthRow_Deserialize;
+
+export type PaymentMonthRow_Deserialize = {
+	/**  `YYYY-MM`. */
+	month: string,
+	state: MonthState,
+	/**  The first payment of the month, positive, and its booking. */
+	cents?: number | null,
+	booking?: number | null,
+};
+
+export type PaymentMonthRow_Serialize = {
+	/**  `YYYY-MM`. */
+	month: string,
+	state: MonthState,
+	/**  The first payment of the month, positive, and its booking. */
+	cents: number | null,
+	booking: number | null,
 };
 
 export type PeriodRow = PeriodRow_Serialize | PeriodRow_Deserialize;
@@ -2446,6 +2472,29 @@ export type ReviewReading_Serialize = {
 	page: number | null,
 	/**  The line on the page as fractions of its width and height from the top left: left, top, width, height. */
 	mark: (number | null)[] | null,
+};
+
+/**  A recurring payment out that did not end, with the state of each month of the period. */
+export type RunningRow = RunningRow_Serialize | RunningRow_Deserialize;
+
+/**  A recurring payment out that did not end, with the state of each month of the period. */
+export type RunningRow_Deserialize = {
+	party: number,
+	rhythm: string,
+	since: string,
+	name: string,
+	text: string,
+	months: PaymentMonthRow_Deserialize[],
+};
+
+/**  A recurring payment out that did not end, with the state of each month of the period. */
+export type RunningRow_Serialize = {
+	party: number,
+	rhythm: string,
+	since: string,
+	name: string,
+	text: string,
+	months: PaymentMonthRow_Serialize[],
 };
 
 export type SalaryAmount = {
@@ -2771,6 +2820,8 @@ export type StepsRow_Deserialize = {
 	/**  The recurring payments of the spending, in whole percent; none without spending. */
 	fixedPercent?: number | null,
 	ends: BalanceEndsRow_Deserialize,
+	/**  The recurring payments out that run, the dearest first. */
+	running: RunningRow_Deserialize[],
 };
 
 export type StepsRow_Serialize = {
@@ -2792,6 +2843,8 @@ export type StepsRow_Serialize = {
 	/**  The recurring payments of the spending, in whole percent; none without spending. */
 	fixedPercent: number | null,
 	ends: BalanceEndsRow_Serialize,
+	/**  The recurring payments out that run, the dearest first. */
+	running: RunningRow_Serialize[],
 };
 
 export type SumRow = {

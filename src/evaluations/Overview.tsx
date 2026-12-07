@@ -11,7 +11,7 @@ import { type ReactNode, useLayoutEffect, useRef, useState } from "react";
 import type {
   BalanceDaysRow,
   HintRow,
-  RecurringRow_Serialize as RecurringRow,
+  RunningRow,
   PeriodRow_Serialize as PeriodRow,
   SalaryPeriodRow_Serialize as SalaryPeriodRow,
   StepsRow_Serialize as StepsRow,
@@ -28,7 +28,6 @@ export type OverviewData = {
   steps: StepsRow;
   row: PeriodRow;
   salary: SalaryPeriodRow | null;
-  recurring: RecurringRow[];
   hints: HintRow[];
   days: BalanceDaysRow | null;
   /** The balance over the five years of XL, loaded only there. */
@@ -413,20 +412,16 @@ function salaryBlock({ salary, step, words, allMonths, on }: View) {
 
 type Dot = { label: string; state: MonthState; cents: number | null; booking: number | null };
 
-/** Each month of a payment: paid, paid with another amount than before, due, or nothing. */
-function statesOf(payment: RecurringRow, dotMonths: View["allMonths"], to: string): Dot[] {
+/** The months of a payment the block shows, each with the state the core gave it. */
+function dotsOf(payment: RunningRow, dotMonths: View["allMonths"]): Dot[] {
   return dotMonths.map((month): Dot => {
-    const paid = payment.history.filter((point) => point.day.startsWith(month.key));
-    const previous = payment.history.filter((point) => point.day < month.key).at(-1);
-    const first = paid[0];
-    if (first) return { label: month.full, state: previous && previous.cents !== first.cents ? "changed" : "paid", cents: Math.abs(first.cents), booking: first.booking };
-    const due = payment.next !== null && payment.next.slice(0, 7) === month.key;
-    return { label: month.full, state: month.first > to || due ? "open" : "none", cents: null, booking: null };
+    const one = payment.months.find((shown) => shown.month === month.key);
+    return { label: month.full, state: one?.state ?? "none", cents: one?.cents ?? null, booking: one?.booking ?? null };
   });
 }
 
-function recurringBlock({ recurring, step, allMonths, to, on }: View) {
-  const running = recurring.filter((one) => !one.incoming && !one.ended).sort((a, b) => Math.abs(b.perYearCents) - Math.abs(a.perYearCents));
+function recurringBlock({ steps, step, allMonths, on }: View) {
+  const running = steps.running;
   const shownRecurring = atLeast(step, "M") ? running : running.slice(0, SHOWN.recurringAtS);
   const dotMonths = allMonths.slice(-DOT_MONTHS);
   return (
@@ -446,9 +441,9 @@ function recurringBlock({ recurring, step, allMonths, to, on }: View) {
           </div>
         )}
         {shownRecurring.map((payment) => {
-          const states = statesOf(payment, dotMonths, to);
+          const states = dotsOf(payment, dotMonths);
           return (
-            <div key={`${payment.party}-${payment.incoming}-${payment.rhythm}-${payment.since}`} className={cn("grid shrink-0 items-center border-t border-line py-1 text-small", atLeast(step, "M") ? "grid-cols-[minmax(0,7rem)_minmax(0,1fr)_5rem] gap-3" : "grid-cols-[minmax(0,1fr)_auto] gap-x-3")}>
+            <div key={`${payment.party}-${payment.rhythm}-${payment.since}`} className={cn("grid shrink-0 items-center border-t border-line py-1 text-small", atLeast(step, "M") ? "grid-cols-[minmax(0,7rem)_minmax(0,1fr)_5rem] gap-3" : "grid-cols-[minmax(0,1fr)_auto] gap-x-3")}>
               <span className="truncate">{payment.name}</span>
               {!atLeast(step, "M") && <span className="text-right tabular-nums">{payment.text}</span>}
               <div className={atLeast(step, "M") ? "min-w-0" : "col-span-2 min-w-0"}>
