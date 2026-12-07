@@ -186,13 +186,14 @@ pub fn category_of(conn: &Connection, booking: i64) -> rusqlite::Result<Option<i
 }
 
 /// The owner's category for one booking, or with `for_party` for all of its party ("Für alle von …").
+/// A booking without a party is refused for all of its party and keeps what it had.
 pub fn choose_category(
     conn: &Connection,
     booking: i64,
     category: Option<i64>,
     for_party: bool,
     now: Timestamp,
-) -> rusqlite::Result<()> {
+) -> Result<(), CategoryError> {
     let tx = conn.unchecked_transaction()?;
     let party: Option<i64> = tx.query_row(
         "SELECT party_id FROM bookings WHERE id = ?1",
@@ -215,7 +216,8 @@ pub fn choose_category(
                 params![party, booking, category, now.to_string()],
             )?;
         }
-        _ => {
+        (true, None) => return Err(CategoryError::NoParty),
+        (false, _) => {
             // "Keine" for one booking holds against its party's category.
             tx.execute(
                 "UPDATE bookings SET category_id = ?2, no_category = ?2 IS NULL WHERE id = ?1",
@@ -238,6 +240,8 @@ pub enum CategoryError {
     Empty,
     #[error("Die Kategorie „{0}“ gibt es schon.")]
     Taken(String),
+    #[error("Diese Buchung hat keinen Partner, die Kategorie lässt sich nur für sie wählen.")]
+    NoParty,
     #[error(transparent)]
     Database(#[from] DatabaseError),
 }
@@ -260,14 +264,13 @@ pub(super) fn clean_name(name: &str) -> Result<String, CategoryError> {
     Ok(name)
 }
 
+/// Whether a category other than `other_than` has the name, or has it as its key.
 fn taken(conn: &Connection, name: &str, other_than: Option<i64>) -> rusqlite::Result<bool> {
-    Ok(conn
-        .query_row(
-            // Also the key of a renamed category: two categories would answer to one rule.
-            "SELECT id FROM categories WHERE lower(name) = lower(?1) OR lower(rule_key) = lower(?1)",
-            [name],
-            |row| row.get::<_, i64>(0),
-        )
-        .optional()?
-        .is_some_and(|id| Some(id) != other_than))
+    conn.query_row(
+        // Also the key of a renamed category: two categories would answer to one rule.
+        "SELECT EXISTS (SELECT 1 FROM categories
+             WHERE (lower(name) = lower(?1) OR lower(rule_key) = lower(?1)) AND id IS NOT ?2)",
+        params![name, other_than],
+        |row| row.get(0),
+    )
 }
