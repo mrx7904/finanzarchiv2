@@ -315,7 +315,9 @@ function StatementsBlock({ state, wide, chosenAccount, props, tableBox, tableHei
   const chosenMonths = state.months.find((account) => account.id === state.chosen);
   const open = (statement: StatementRow) => (statement.difference ? props.onReview() : chosenAccount && props.onBookings({ id: chosenAccount.id, name: chosenAccount.name }, { from: statement.from, to: statement.to, label: `Auszug ${formatIsoDay(statement.from)} bis ${formatIsoDay(statement.to)}` }));
   return (
-    <section data-block="statements" aria-label={`Auszüge ${chosenAccount?.name ?? ""}`} className="flex min-h-0 flex-col gap-2 rounded-panel bg-surface p-4 shadow-panel">
+    // A title that truncates still counts whole in the least width of its row: without `min-w-0` the panel would take that
+    // width and run out of its column.
+    <section data-block="statements" aria-label={`Auszüge ${chosenAccount?.name ?? ""}`} className="flex min-h-0 min-w-0 flex-col gap-2 rounded-panel bg-surface p-4 shadow-panel">
       {/* Nothing is named while the accounts load or failed: the panel beside says why. */}
       {(chosenAccount || (accounts !== null && accounts.length > 0)) && <ChosenHead state={state} chosenAccount={chosenAccount} />}
       {chosenAccount?.depot && <Depot account={chosenAccount} depot={chosenAccount.depot} onSaved={() => void state.reload()} />}
