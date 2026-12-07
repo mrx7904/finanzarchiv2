@@ -194,9 +194,8 @@ mod tests {
     fn a_migration_whose_follow_up_fails_is_rolled_back_with_it() {
         let mut conn = Connection::open_in_memory().unwrap();
         let one = [(1, "CREATE TABLE a (x INTEGER) STRICT;")];
-        let failing = |_: u32, _: &Connection| -> rusqlite::Result<()> {
-            Err(rusqlite::Error::InvalidQuery)
-        };
+        let failing =
+            |_: u32, _: &Connection| -> rusqlite::Result<()> { Err(rusqlite::Error::InvalidQuery) };
         let error = apply_then(&mut conn, &one, &failing).unwrap_err();
         assert_eq!(error.number, 1);
         assert_eq!(applied(&conn).unwrap(), 0);

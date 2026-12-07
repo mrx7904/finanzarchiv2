@@ -374,9 +374,9 @@ pub fn note_verdict(
 
 /// Whether a file is new or changed since it was handed in. A row that cannot be read counts as none: the file is
 /// handed in again, and the archive knows it by its hash.
-fn is_new_or_changed(conn: &Connection, folder: &Folder, path: &Path) -> bool {
+fn is_new_or_changed(conn: &Connection, folder: &Folder, path: &Path) -> rusqlite::Result<bool> {
     let Some(now) = stamp(path) else {
-        return false;
+        return Ok(false);
     };
     let seen: Option<Stamp> = conn
         .query_row(
@@ -389,8 +389,8 @@ fn is_new_or_changed(conn: &Connection, folder: &Folder, path: &Path) -> bool {
                 })
             },
         )
-        .ok();
-    seen != Some(now)
+        .optional()?;
+    Ok(seen != Some(now))
 }
 
 /// `None` for a folder that answers again.

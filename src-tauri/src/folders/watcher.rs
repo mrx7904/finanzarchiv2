@@ -40,7 +40,7 @@ struct Looked {
 /// What became of one portion of settled files.
 enum Portion {
     Handed(usize),
-    /// The jobs or the marks could not be written. The portion is left, the next one is tried.
+    /// The jobs or the marks could not be written. The portion waits again, the next one is tried.
     Lost,
     ArchiveAway,
 }
@@ -177,11 +177,8 @@ impl Watcher {
             let reachable = problem.is_none();
             let watched = reachable && (!self.listens || watch(system.as_mut(), folder));
             problems.push((folder.id, problem.or((!watched).then_some(GONE))));
-            if reachable {
-                self.await_settling(unseen(
-                    folder,
-                    seen.get(&folder.id).unwrap_or(&HashMap::new()),
-                ));
+            if reachable && let Some(seen) = seen.get(&folder.id) {
+                self.await_settling(unseen(folder, seen));
             }
         }
         self.note_problems(problems);
@@ -191,24 +188,26 @@ impl Watcher {
     }
 
     /// What was seen of each folder, read in one short hold of the lock, so the walk of the disk runs without it.
-    /// `None` while the archive is not open. A folder whose rows cannot be read counts as never seen: its files are
-    /// looked at again, and the archive knows them by their hash.
+    /// `None` while the archive is not open. A folder whose rows cannot be read is left out: counted as never seen,
+    /// every file of it would be handed in again. Its new files still come by the reports of the system, the rest at
+    /// the next reading of the folders.
     fn seen_of_each(&self, folders: &[Folder]) -> Option<HashMap<i64, HashMap<String, Stamp>>> {
         let guard = crate::archive::lock(&self.archive);
         let Opened::Ready(ready) = &*guard else {
             return None;
         };
-        Some(
-            folders
-                .iter()
-                .map(|folder| {
-                    (
-                        folder.id,
-                        seen_of(ready.connection(), folder.id).unwrap_or_default(),
-                    )
-                })
-                .collect(),
-        )
+        let mut each = HashMap::new();
+        for folder in folders {
+            match seen_of(ready.connection(), folder.id) {
+                Ok(seen) => {
+                    each.insert(folder.id, seen);
+                }
+                Err(_) => crate::log::problem(
+                    "Die gesehenen Dateien eines Ordners ließen sich nicht lesen",
+                ),
+            }
+        }
+        Some(each)
     }
 
     fn keep_roots(&self, folders: &[Folder]) {
@@ -259,12 +258,18 @@ impl Watcher {
         let folders = self.folders();
         let looked = self.look_at(settled, &folders);
         let mut taken = 0;
-        // In portions, so a first reading of many files never holds the archive long.
-        for portion in looked.chunks(PORTION) {
+        // In portions, so a first reading of many files never holds the archive long. What could not be handed in
+        // waits again, so a later round tries it and it is not forgotten until the folders are read again.
+        let mut portions = looked.chunks(PORTION);
+        while let Some(portion) = portions.next() {
             match self.hand_in(portion, &folders) {
                 Portion::Handed(files) => taken += files,
-                Portion::Lost => continue,
-                Portion::ArchiveAway => break,
+                Portion::Lost => self.await_again(portion),
+                Portion::ArchiveAway => {
+                    self.await_again(portion);
+                    portions.for_each(|rest| self.await_again(rest));
+                    break;
+                }
             }
             std::thread::sleep(BETWEEN_PORTIONS);
         }
@@ -272,6 +277,10 @@ impl Watcher {
             self.intake.wake();
         }
         taken
+    }
+
+    fn await_again(&self, portion: &[Looked]) {
+        self.await_settling(portion.iter().map(|looked| looked.path.clone()));
     }
 
     /// Takes the files that stood still for `SETTLE` out of the waiting ones, and those that are gone with them.
@@ -331,7 +340,10 @@ impl Watcher {
         let Ok(tx) = ready.connection().unchecked_transaction() else {
             return Portion::ArchiveAway;
         };
-        let taken = note_seen(&tx, portion, folders);
+        let Ok(taken) = note_seen(&tx, portion, folders) else {
+            crate::log::problem("Die gesehenen Dateien eines Ordners ließen sich nicht merken");
+            return Portion::Lost;
+        };
         if !taken.is_empty()
             && crate::intake::jobs::enqueue(&tx, &taken, Source::Folder, Timestamp::now()).is_err()
         {
@@ -358,14 +370,19 @@ fn watch(system: Option<&mut notify::RecommendedWatcher>, folder: &Folder) -> bo
 }
 
 /// Marks the files of a portion as seen, each with its verdict, and returns those that go to the intake. A file
-/// handed in before and unchanged since is left out.
-fn note_seen(conn: &Connection, portion: &[Looked], folders: &[Folder]) -> Vec<PathBuf> {
+/// handed in before and unchanged since is left out. An error leaves the transaction to be rolled back, so no file
+/// gets its job without its mark.
+fn note_seen(
+    conn: &Connection,
+    portion: &[Looked],
+    folders: &[Folder],
+) -> rusqlite::Result<Vec<PathBuf>> {
     let mut taken = Vec::new();
     for looked in portion {
         let Some(folder) = folder_of(folders, &looked.path) else {
             continue;
         };
-        if !is_new_or_changed(conn, folder, &looked.path) {
+        if !is_new_or_changed(conn, folder, &looked.path)? {
             continue;
         }
         let noted = Noted {
@@ -375,12 +392,11 @@ fn note_seen(conn: &Connection, portion: &[Looked], folders: &[Folder]) -> Vec<P
                 .map(|verdict| verdict.reason.as_str()),
             taken: looked.verdict.as_ref().is_none_or(|verdict| verdict.take),
         };
-        // A mark that cannot be written leaves the file to be handed in again, and the archive knows it by its hash.
-        let _ = mark_seen(conn, folder.id, &looked.path, Timestamp::now());
-        let _ = note_verdict(conn, folder.id, &looked.path, &noted);
+        mark_seen(conn, folder.id, &looked.path, Timestamp::now())?;
+        note_verdict(conn, folder.id, &looked.path, &noted)?;
         if noted.taken {
             taken.push(looked.path.clone());
         }
     }
-    taken
+    Ok(taken)
 }

@@ -148,16 +148,27 @@ pub fn is_on(conn: &Connection) -> rusqlite::Result<bool> {
         .is_some())
 }
 
+/// What "Downloads beobachten" found.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SwitchedOn {
+    /// The downloads are watched from now on, and `left` files that lay there are left alone.
+    Now {
+        left: usize,
+    },
+    Already,
+    /// The folder is watched as a folder of the owner or as the inbox and stays theirs.
+    FolderOfOwner,
+}
+
 /// Switches the downloads on: the folder is watched at its top level, and what lies there now is
-/// noted as seen and left alone. Returns how many files were left.
-pub fn switch_on(conn: &Connection, dir: &Path, now: Timestamp) -> rusqlite::Result<usize> {
+/// noted as seen and left alone.
+pub fn switch_on(conn: &Connection, dir: &Path, now: Timestamp) -> rusqlite::Result<SwitchedOn> {
     if is_on(conn)? {
-        return Ok(0);
+        return Ok(SwitchedOn::Already);
     }
     let tx = conn.unchecked_transaction()?;
-    // A folder the owner watches, or the inbox, stays theirs: the command refuses before.
     if watched_already(&tx, dir)? {
-        return Ok(0);
+        return Ok(SwitchedOn::FolderOfOwner);
     }
     tx.execute(
         "INSERT INTO watched_folders (path, is_downloads, recursive, added_at) VALUES (?1, 1, 0, ?2)",
@@ -183,7 +194,9 @@ pub fn switch_on(conn: &Connection, dir: &Path, now: Timestamp) -> rusqlite::Res
         crate::folders::note_verdict(&tx, id, path, &lay_there)?;
     }
     tx.commit()?;
-    Ok(existing.len())
+    Ok(SwitchedOn::Now {
+        left: existing.len(),
+    })
 }
 
 /// Whether the folder is watched already as a folder of the owner or as the inbox.
@@ -198,10 +211,12 @@ pub fn watched_already(conn: &Connection, dir: &Path) -> rusqlite::Result<bool> 
         .is_some())
 }
 
+/// Both deletes or neither, so no folder of the downloads stays without what it had seen.
 pub fn switch_off(conn: &Connection) -> rusqlite::Result<()> {
-    conn.execute("DELETE FROM seen_files WHERE folder_id IN (SELECT id FROM watched_folders WHERE is_downloads = 1)", [])?;
-    conn.execute("DELETE FROM watched_folders WHERE is_downloads = 1", [])?;
-    Ok(())
+    let tx = conn.unchecked_transaction()?;
+    tx.execute("DELETE FROM seen_files WHERE folder_id IN (SELECT id FROM watched_folders WHERE is_downloads = 1)", [])?;
+    tx.execute("DELETE FROM watched_folders WHERE is_downloads = 1", [])?;
+    tx.commit()
 }
 
 /// "Vorhandene prüfen": the files left when the downloads were switched on are looked at again. Returns how many.

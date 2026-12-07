@@ -209,5 +209,9 @@ fn downloads_that_cannot_be_switched_off_keep_what_was_seen() {
     .unwrap();
 
     assert!(switch_off(conn).is_err());
-    assert_eq!(counts(conn).unwrap(), (0, 0, 1), "nothing half switched off");
+    assert_eq!(
+        counts(conn).unwrap(),
+        (0, 0, 1),
+        "nothing half switched off"
+    );
 }

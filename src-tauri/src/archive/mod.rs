@@ -178,9 +178,8 @@ fn mend_search_after(number: u32, tx: &Connection) -> rusqlite::Result<()> {
 /// lock keep out of reach is an error: it is not known to be damaged, and the start must not offer a snapshot in its
 /// place.
 fn is_whole(path: &Path) -> rusqlite::Result<bool> {
-    let checked = Connection::open_with_flags(path, OpenFlags::SQLITE_OPEN_READ_ONLY).and_then(|conn| {
-        conn.query_row("PRAGMA quick_check", [], |row| row.get::<_, String>(0))
-    });
+    let checked = Connection::open_with_flags(path, OpenFlags::SQLITE_OPEN_READ_ONLY)
+        .and_then(|conn| conn.query_row("PRAGMA quick_check", [], |row| row.get::<_, String>(0)));
     match checked {
         Ok(result) => Ok(result == "ok"),
         Err(error) if is_out_of_reach(&error) => Err(error),

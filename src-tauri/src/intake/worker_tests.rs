@@ -6,7 +6,8 @@ use super::*;
 use crate::archive;
 use crate::testing;
 
-const ENDED: &str = "SELECT count(*) FROM intake_jobs WHERE stage IN ('filed', 'waiting', 'failed')";
+const ENDED: &str =
+    "SELECT count(*) FROM intake_jobs WHERE stage IN ('filed', 'waiting', 'failed')";
 
 fn ready_archive(dir: &std::path::Path) -> Arc<Mutex<Opened>> {
     Arc::new(open(&dir.join(archive::FILE_NAME)))
