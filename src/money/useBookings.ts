@@ -9,7 +9,6 @@ import type { BookingJump } from "../navigation";
 import { bookingFilter, periodRange } from "./describe";
 import { appendMonths } from "./loaded";
 
-/** The words typed come to the search this long after the last key. */
 const SEARCH_AFTER_MS = 200;
 /** At S the next months load while the end of the list is this near. */
 const LOAD_AHEAD = "400px 0px";

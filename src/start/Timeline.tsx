@@ -171,7 +171,6 @@ function daysOfLine(data: StartDaysRow, on: On) {
       .filter((day) => day.day > data.today)
       .map((day, n) => ({ day: day.day, balance: day.expectedBalance, span: { low: day.low, high: day.high }, ahead: true, spending: [], entries: paymentsOf(day.day, todayAt + 1 + n) })),
   ];
-  // A payslip that is due stands on the first day of its window and reaches to its last.
   for (const [n, one] of data.awaited.entries()) {
     const from = placeOf(one.earliest);
     days[from]?.entries.push({ key: `a${n}`, lane: "documents", name: one.name, detail: windowWords(one.earliest, one.latest), tone: "plain", expected: true, at: from, from, to: placeOf(one.latest), open: on.onAwaited });
