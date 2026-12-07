@@ -446,3 +446,84 @@ fn the_cash_half_of_an_owner_move_stays_a_move_when_its_statement_goes() {
         "the cash that came stays a move, never income"
     );
 }
+
+fn cash_account(conn: &Connection) -> i64 {
+    create_account(
+        conn,
+        "Bargeld",
+        HandKind::Cash,
+        Cents::new(5_000),
+        date(2026, 1, 1),
+        testing::t0(),
+    )
+    .unwrap()
+}
+
+#[test]
+fn a_day_that_is_none_is_refused_as_no_day() {
+    let dir = tempfile::tempdir().unwrap();
+    let ready = ready(dir.path());
+    let conn = ready.connection();
+    let cash = cash_account(conn);
+
+    let refused = add(conn, cash, &spent("2026-02-30", -500, "x"), testing::t0()).unwrap_err();
+    assert_eq!(refused.to_string(), "Bitte ein Datum wählen.");
+}
+
+#[test]
+fn a_change_whose_record_cannot_be_read_is_refused_as_unreadable() {
+    let dir = tempfile::tempdir().unwrap();
+    let ready = ready(dir.path());
+    let conn = ready.connection();
+    let cash = cash_account(conn);
+    let id = add(conn, cash, &spent("2026-02-03", -500, "x"), testing::t0()).unwrap();
+    let changed = change(conn, id, &spent("2026-02-03", -700, "x"), testing::t0()).unwrap();
+    conn.execute(
+        "UPDATE hand_changes SET before = 'kein JSON' WHERE id = ?1",
+        [changed],
+    )
+    .unwrap();
+
+    let refused = undo(conn, changed, testing::t0()).unwrap_err();
+    assert_eq!(
+        refused.to_string(),
+        "Diese Änderung lässt sich nicht lesen und nicht zurücknehmen."
+    );
+}
+
+#[test]
+fn a_booking_of_a_statement_whose_day_is_none_is_refused_as_unreadable_when_moved() {
+    let dir = tempfile::tempdir().unwrap();
+    let ready = ready(dir.path());
+    let conn = ready.connection();
+    let giro = crate::statements::account_of(
+        conn,
+        "DE89370400440532013000",
+        Some("Beispielbank eG"),
+        testing::t0(),
+    )
+    .unwrap();
+    conn.execute(
+        "INSERT INTO documents (sha256, file_type, kind, original_name, size_bytes, source, imported_at) VALUES (printf('%064d', 7), 'pdf', 'statement', 'a', 1, 'dialog', 'x')",
+        [],
+    )
+    .unwrap();
+    conn.execute(
+        "INSERT INTO statements (document_id, account_id, layout, opening_day, closing_day, opening_cents, closing_cents, bookings_cents, read_at) VALUES (?1, ?2, 'A', '2026-03-01', '2026-03-31', 100000, 80000, -20000, 'x')",
+        params![conn.last_insert_rowid(), giro],
+    )
+    .unwrap();
+    conn.execute(
+        "INSERT INTO bookings (account_id, statement_id, position, day, amount_cents, kind, purpose) VALUES (?1, ?2, 0, 'kein Tag', -20000, 'Auszahlung', 'Geldautomat')",
+        params![giro, conn.last_insert_rowid()],
+    )
+    .unwrap();
+    let withdrawal = conn.last_insert_rowid();
+    let cash = cash_account(conn);
+
+    let refused = move_to(conn, withdrawal, cash, testing::t0()).unwrap_err();
+    assert_eq!(
+        refused.to_string(),
+        "Der Tag dieser Buchung lässt sich nicht lesen."
+    );
+}
