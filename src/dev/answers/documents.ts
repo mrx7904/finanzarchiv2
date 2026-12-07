@@ -1,4 +1,4 @@
-import { type Args, centsOf, bookings, csvAmount, csvLines, csvRows, documents, MOCK_TODAY, mockPayers, orders, page, paid, withPayer } from "../mockArchive";
+import { type Args, centsOf, bookings, csvAmount, csvLines, csvRows, documents, MOCK_TODAY, mockPayers, orders, page, paid, withMarks, withOrderMark, withPayer } from "../mockArchive";
 
 export const documentsAnswers: Record<string, (args: Args) => unknown> = {
   app_status: () => ({ version: "0.0.0-dev", archive: { state: "ready" } }),
@@ -18,7 +18,7 @@ export const documentsAnswers: Record<string, (args: Args) => unknown> = {
   },
   review_questions: (args) => reviewQuestions(args?.key),
   intake_overview: () => ({ paused: false, open: 2, running: [{ id: 9, name: "Rechnung_Nov.pdf", stage: "text", error: null }, { id: 10, name: "Scan_0032.pdf", stage: "queued", error: null }], failed: [], addedToday: 3, pdfMissing: null, waitingForModel: 0, reading: 2 }),
-  list_documents: () => documents.map(withPayer),
+  list_documents: () => documents.map(withPayer).map(withMarks),
   paid_by_offer: () => ({ gross: "1.200,00 €", persons: mockPayers, suggested: 21 }),
   mark_paid_by: (args) => {
     const person = mockPayers.find((one) => one.party === args?.party);
@@ -118,7 +118,7 @@ export const documentsAnswers: Record<string, (args: Args) => unknown> = {
       ? []
       : ["Beispiel GmbH · Musterstraße 1 · 12345 Musterstadt", "Rechnung RE-2026-0315", "Datum 02.03.2026", "Pos. 1  Gitarrensaiten          10,00 €", "Netto                           100,00 €", "Umsatzsteuer 19 %                19,00 €", "Brutto                          119,00 €"].map((text, at) => ({ line: at + 1, text, value: at === 6 ? "Bruttobetrag" : at === 0 ? "Absender" : null, field: at === 6 ? "gross" : at === 0 ? "sender" : null })),
   document_checks: (args) => ({ state: args?.document === 2 ? "waiting" : "filed", rule: "file.checks:1", decidedAt: "2026-03-04T08:01:00Z", checks: [{ check: "check:sum", field: "gross", passed: true, detail: "Netto und Umsatzsteuer ergeben das Brutto." }] }),
-  list_orders: () => orders,
+  list_orders: () => orders.map(withOrderMark),
   order_invoice_candidates: () => [{ document: 4, name: "Rechnung Stadtwerke Musterstadt 2026-02", gross: "85,00 €", day: "2026-02-18" }],
   export_documents: (args) => ({ status: "written", line: `Dokumente.csv mit ${(args?.documents as number[] | undefined)?.length ?? 0} Zeilen geschrieben` }),
 };

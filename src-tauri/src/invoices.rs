@@ -79,6 +79,11 @@ impl Payment {
         }
     }
 
+    /// Not paid yet as far as the archive knows: open, or overdue.
+    pub fn is_unpaid(&self) -> bool {
+        matches!(self, Self::Open { .. } | Self::Overdue { .. })
+    }
+
     /// The person who paid it for the owner, and the owner's share in cents.
     pub fn payer(&self) -> Option<(&str, i64)> {
         match self {

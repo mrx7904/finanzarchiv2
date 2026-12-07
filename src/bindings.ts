@@ -1202,6 +1202,12 @@ export type DocumentRow_Deserialize = {
 	ownShare?: string | null,
 	/**  Whether the owner said an account without statements paid it, with `payment` "paid". */
 	paidOutside: boolean,
+	/**  The payment of a filed invoice, else its state. */
+	mark: Mark,
+	/**  Its state alone, which the filter "Zustand" reads beside `mark`. */
+	stateMark: Mark,
+	/**  Whether the menu offers to say who or what paid it: a filed invoice not paid yet. */
+	asksHowPaid: boolean,
 };
 
 export type DocumentRow_Serialize = {
@@ -1246,6 +1252,12 @@ export type DocumentRow_Serialize = {
 	ownShare: string | null,
 	/**  Whether the owner said an account without statements paid it, with `payment` "paid". */
 	paidOutside: boolean,
+	/**  The payment of a filed invoice, else its state. */
+	mark: Mark,
+	/**  Its state alone, which the filter "Zustand" reads beside `mark`. */
+	stateMark: Mark,
+	/**  Whether the menu offers to say who or what paid it: a filed invoice not paid yet. */
+	asksHowPaid: boolean,
 };
 
 export type DocumentValue = DocumentValue_Serialize | DocumentValue_Deserialize;
@@ -1712,6 +1724,12 @@ export type MailboxRow_Serialize = {
 	taken: number,
 };
 
+export type Mark = {
+	tone: Tone,
+	/**  A word of rule 11, German. */
+	label: string,
+};
+
 /**  The event that tells the window which entry of the menu bar the owner chose. */
 export type MenuChosen = {
 	entry: MenuEntry,
@@ -1870,6 +1888,7 @@ export type OrderRow_Deserialize = {
 	invoiceName?: string | null,
 	/**  The owner said it needs no invoice. */
 	noInvoice: boolean,
+	mark: Mark,
 };
 
 export type OrderRow_Serialize = {
@@ -1883,6 +1902,7 @@ export type OrderRow_Serialize = {
 	invoiceName: string | null,
 	/**  The owner said it needs no invoice. */
 	noInvoice: boolean,
+	mark: Mark,
 };
 
 export type PaidBy = {
@@ -2950,6 +2970,9 @@ export type TextLine_Serialize = {
 	value: string | null,
 	field: string | null,
 };
+
+/**  How a mark is coloured: green, amber, red or gray. */
+export type Tone = "ok" | "warn" | "danger" | "neutral";
 
 export type TrashInfo = {
 	files: number,

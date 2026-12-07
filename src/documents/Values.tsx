@@ -223,7 +223,7 @@ function menuOf(row: DocumentRow, actions: MenuActions): MenuEntry[] {
     { label: "Umbenennen …", onSelect: () => actions.open("rename") },
     { label: "Art ändern …", onSelect: actions.kind },
     { label: "Für die Steuer …", icon: "scale", onSelect: () => actions.open("tax") },
-    ...(row.state === "filed" && (row.payment === "open" || row.payment === "overdue")
+    ...(row.asksHowPaid
       ? [
           { label: "Von jemand anderem bezahlt …", onSelect: () => actions.open("paidBy") },
           { label: "Bezahlt über ein Konto ohne Auszüge", onSelect: actions.markPaidOutside },

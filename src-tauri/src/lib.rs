@@ -29,6 +29,7 @@ pub mod kinds;
 pub mod links;
 pub mod log;
 pub mod mail;
+pub mod marks;
 pub mod measured;
 pub mod menu;
 pub mod money;

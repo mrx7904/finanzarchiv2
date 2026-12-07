@@ -1,3 +1,4 @@
+import type { Mark } from "../bindings";
 import { localDay } from "../ui/day";
 export function kindLabel(kind: string): string {
   const labels: Record<string, string> = {
@@ -87,37 +88,13 @@ export function ordersLine(orders: { invoice?: number | null }[]): string {
   return `${which} auf die Rechnung. Lade sie bei Amazon unter „Meine Bestellungen“ herunter und lege sie in den Eingangsordner oder die Downloads, das Archiv ordnet sie über die Bestellnummer zu.`;
 }
 
-/** The state of a row of Dokumente in the words of rule 11 of knowledge/decision-views.md. */
-export function rowState(state: string): Mark {
-  switch (state) {
-    case "filed":
-      return { tone: "ok", label: "bestätigt" };
-    case "waiting":
-    case "held":
-      return { tone: "warn", label: "prüfen" };
-    default:
-      return { tone: "neutral", label: "läuft" };
-  }
-}
-
-type Mark = { tone: "ok" | "warn" | "danger" | "neutral"; label: string };
-
 /** Of a filed invoice: paid, credited, open or overdue, as the core decided. */
 type Payment = { payment?: string | null; paymentDay?: string | null; paidBy?: string | null; paidOutside?: boolean | null };
 
 type Dated = { day?: string | null; importedAt: string };
 
-type OrderInvoice = { invoice: number | null; noInvoice: boolean };
-
-/** The mark of a row: the payment of a filed invoice, else its state. */
-export function rowMark(row: { state: string } & Payment): Mark {
-  if (row.state === "filed" && row.payment === "paid") return { tone: "ok", label: "bezahlt" };
-  // A credit note whose money came in, as the core says.
-  if (row.state === "filed" && row.payment === "credited") return { tone: "ok", label: "erstattet" };
-  if (row.state === "filed" && row.payment === "open") return { tone: "neutral", label: "offen" };
-  if (row.state === "filed" && row.payment === "overdue") return { tone: "danger", label: "überfällig" };
-  return rowState(row.state);
-}
+/** The marks the core gives a row: of its payment as a filed invoice, else its state, and of its state alone. */
+type Marked = { mark: Mark; stateMark: Mark };
 
 /** A civil day of the core ("2026-03-15") as "15.03.2026": not a moment, so no time zone may move it. */
 export function civilDay(iso: string): string {
@@ -137,21 +114,19 @@ export function rowDetail(row: { kind: string; day?: string | null } & Payment):
   return row.day ? `${kindLabel(row.kind)} · ${civilDay(row.day)}` : kindLabel(row.kind);
 }
 
-/** Whether a row has the state chosen in the filter "Zustand": its state, or "offen" and "überfällig" of an invoice. */
-export function hasState(row: { state: string } & Payment, state: string): boolean {
-  if (state === "") return true;
-  if (state === "offen" || state === "überfällig") return rowMark(row).label === state;
-  return rowState(row.state).label === state;
+/** Whether a row has the state chosen in the filter "Zustand": the word of its state, or of its payment ("offen"). */
+export function hasState(row: Marked, state: string): boolean {
+  return state === "" || row.stateMark.label === state || row.mark.label === state;
 }
 
-export function countsLine(rows: { state: string }[]): string {
-  const waiting = rows.filter((row) => rowState(row.state).label === "prüfen").length;
+export function countsLine(rows: Marked[]): string {
+  const waiting = rows.filter((row) => row.stateMark.label === "prüfen").length;
   const shown = `${rows.length.toLocaleString("de-DE")} ${rows.length === 1 ? "Dokument" : "Dokumente"}`;
   return waiting > 0 ? `${shown} · ${waiting} prüfen` : shown;
 }
 
 /** The rows a search, a kind and a state leave, "" leaving every row. */
-export function filterRows<T extends { name: string; originalName: string; kind: string; state: string } & Payment>(rows: T[], search: string, kind: string, state: string): T[] {
+export function filterRows<T extends { name: string; originalName: string; kind: string } & Marked>(rows: T[], search: string, kind: string, state: string): T[] {
   const words = search.toLowerCase().split(/\s+/).filter(Boolean);
   return rows.filter(
     (row) =>
@@ -161,13 +136,8 @@ export function filterRows<T extends { name: string; originalName: string; kind:
   );
 }
 
-/** The state of an order: "vollständig" with an invoice or when it needs none, else "fehlt". */
-export function orderState(order: OrderInvoice): { tone: "ok" | "danger"; label: string } {
-  return order.invoice !== null || order.noInvoice ? { tone: "ok", label: "vollständig" } : { tone: "danger", label: "fehlt" };
-}
-
-export function orderCountsLine(orders: OrderInvoice[]): string {
-  const missing = orders.filter((order) => orderState(order).label === "fehlt").length;
+export function orderCountsLine(orders: { mark: Mark }[]): string {
+  const missing = orders.filter((order) => order.mark.label === "fehlt").length;
   const shown = `${orders.length} ${orders.length === 1 ? "Bestellung" : "Bestellungen"}`;
   return missing > 0 ? `${shown} · ${missing} fehlt` : shown;
 }

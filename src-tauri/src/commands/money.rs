@@ -38,6 +38,7 @@ pub struct OrderRow {
     pub invoice_name: Option<String>,
     /// The owner said it needs no invoice.
     pub no_invoice: bool,
+    pub mark: crate::marks::Mark,
 }
 
 #[tauri::command(async)]
@@ -48,6 +49,7 @@ pub fn list_orders(archive: State<'_, Arc<Mutex<Opened>>>) -> Result<Vec<OrderRo
             .map_err(database)?
             .into_iter()
             .map(|order| {
+                let mark = crate::marks::of_order(&order);
                 Ok(OrderRow {
                     id: id32(order.id)?,
                     shop: order.shop,
@@ -61,6 +63,7 @@ pub fn list_orders(archive: State<'_, Arc<Mutex<Opened>>>) -> Result<Vec<OrderRo
                         .transpose()?,
                     invoice_name: order.invoice.map(|(_, name)| name),
                     no_invoice: order.no_invoice,
+                    mark,
                 })
             })
             .collect()

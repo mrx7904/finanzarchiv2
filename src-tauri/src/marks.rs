@@ -1,0 +1,175 @@
+//! The mark of a row of Dokumente and of an order: its tone and its word, in the vocabulary of rule 11 of
+//! knowledge/decision-views.md. The list, its filter "Zustand" and the export say the state of a document with it,
+//! and the menu of a document asks how an invoice was paid where its mark says it is not.
+
+use serde::Serialize;
+use specta::Type;
+
+use crate::invoices::Payment;
+use crate::orders::ListedOrder;
+
+/// How a mark is coloured: green, amber, red or gray.
+#[derive(Debug, Clone, Copy, Serialize, Type, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub enum Tone {
+    Ok,
+    Warn,
+    Danger,
+    Neutral,
+}
+
+#[derive(Debug, Clone, Copy, Serialize, Type, PartialEq, Eq)]
+pub struct Mark {
+    pub tone: Tone,
+    /// A word of rule 11, German.
+    pub label: &'static str,
+}
+
+const fn mark(tone: Tone, label: &'static str) -> Mark {
+    Mark { tone, label }
+}
+
+/// The state of a document alone: filed, waiting for the owner or set aside by the owner, else on its way.
+pub fn of_state(state: &str) -> Mark {
+    match state {
+        "filed" => mark(Tone::Ok, "bestätigt"),
+        "waiting" | "held" => mark(Tone::Warn, "prüfen"),
+        _ => mark(Tone::Neutral, "läuft"),
+    }
+}
+
+/// The payment of a filed invoice, else the state of the document.
+pub fn of_document(state: &str, payment: Option<&Payment>) -> Mark {
+    payment
+        .filter(|_| state == "filed")
+        .and_then(of_payment)
+        .unwrap_or_else(|| of_state(state))
+}
+
+/// None where no booking is to be expected.
+fn of_payment(payment: &Payment) -> Option<Mark> {
+    let tone = match payment {
+        Payment::Open { .. } => Tone::Neutral,
+        Payment::Overdue { .. } => Tone::Danger,
+        _ => Tone::Ok,
+    };
+    payment.word().map(|word| mark(tone, word))
+}
+
+/// Whether the owner may say how a filed invoice not paid yet was paid: by another person, or over an account
+/// without statements.
+pub fn asks_how_paid(state: &str, payment: Option<&Payment>) -> bool {
+    state == "filed" && payment.is_some_and(Payment::is_unpaid)
+}
+
+/// Complete with its invoice or when the owner said it needs none, else its invoice is missing.
+pub fn of_order(order: &ListedOrder) -> Mark {
+    if order.invoice.is_some() || order.no_invoice {
+        mark(Tone::Ok, "vollständig")
+    } else {
+        mark(Tone::Danger, "fehlt")
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use jiff::civil::date;
+
+    use super::*;
+
+    #[test]
+    fn the_state_of_a_document_is_said_in_the_words_of_rule_11() {
+        assert_eq!(of_state("filed"), mark(Tone::Ok, "bestätigt"));
+        assert_eq!(of_state("waiting"), mark(Tone::Warn, "prüfen"));
+        assert_eq!(of_state("held"), mark(Tone::Warn, "prüfen"));
+        assert_eq!(of_state("open"), mark(Tone::Neutral, "läuft"));
+    }
+
+    #[test]
+    fn a_filed_invoice_is_marked_by_its_payment() {
+        let day = Some(date(2026, 3, 10));
+        let paid = Payment::Paid { day };
+        let by_other = Payment::PaidBy {
+            party: 1,
+            name: "Erika Beispiel".into(),
+            day,
+            share: 25_000,
+        };
+        let outside = Payment::Outside { day };
+        let credited = Payment::Credited { day };
+        let open = Payment::Open {
+            due: date(2026, 12, 4),
+        };
+        let overdue = Payment::Overdue {
+            due: date(2026, 10, 31),
+        };
+        let paid_mark = mark(Tone::Ok, "bezahlt");
+        assert_eq!(of_document("filed", Some(&paid)), paid_mark);
+        assert_eq!(of_document("filed", Some(&by_other)), paid_mark);
+        assert_eq!(of_document("filed", Some(&outside)), paid_mark);
+        assert_eq!(
+            of_document("filed", Some(&credited)),
+            mark(Tone::Ok, "erstattet")
+        );
+        assert_eq!(
+            of_document("filed", Some(&open)),
+            mark(Tone::Neutral, "offen")
+        );
+        assert_eq!(
+            of_document("filed", Some(&overdue)),
+            mark(Tone::Danger, "überfällig")
+        );
+    }
+
+    #[test]
+    fn a_document_without_a_payment_to_show_is_marked_by_its_state() {
+        let open = Payment::Open {
+            due: date(2026, 12, 4),
+        };
+        assert_eq!(of_document("waiting", Some(&open)), of_state("waiting"));
+        assert_eq!(
+            of_document("filed", Some(&Payment::NotExpected)),
+            of_state("filed")
+        );
+        assert_eq!(of_document("filed", None), of_state("filed"));
+    }
+
+    #[test]
+    fn only_a_filed_invoice_not_paid_yet_asks_how_it_was_paid() {
+        let open = Payment::Open {
+            due: date(2026, 12, 4),
+        };
+        let overdue = Payment::Overdue {
+            due: date(2026, 10, 31),
+        };
+        let paid = Payment::Paid {
+            day: Some(date(2026, 3, 10)),
+        };
+        assert!(asks_how_paid("filed", Some(&open)));
+        assert!(asks_how_paid("filed", Some(&overdue)));
+        assert!(!asks_how_paid("filed", Some(&paid)));
+        assert!(!asks_how_paid("filed", Some(&Payment::NotExpected)));
+        assert!(!asks_how_paid("filed", None));
+        assert!(!asks_how_paid("waiting", Some(&open)));
+    }
+
+    #[test]
+    fn an_order_is_complete_with_an_invoice_or_when_it_needs_none() {
+        let order = |invoice: Option<(i64, String)>, no_invoice: bool| ListedOrder {
+            id: 1,
+            shop: "Amazon".into(),
+            number: "028-0000000-0000000".into(),
+            day: None,
+            total: None,
+            invoice,
+            no_invoice,
+        };
+        let complete = mark(Tone::Ok, "vollständig");
+        assert_eq!(
+            of_order(&order(Some((4, "Rechnung".into())), false)),
+            complete
+        );
+        assert_eq!(of_order(&order(None, true)), complete);
+        assert_eq!(of_order(&order(None, false)), mark(Tone::Danger, "fehlt"));
+    }
+}
