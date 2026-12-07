@@ -23,7 +23,8 @@ Found by #176 on 2026-12-06 while the core of checks, review and links was read 
   4. `review::tests::a_group_names_its_field_as_the_checks_name_it` ("Wert fehlt" for `vat_rate`, `erstattung`, `invoice_number`, `period` and `invoice_date`). No check of today gives a group of "Prüfen" about one of those fields: the date check, the only one that names `invoice_date`, has its own label ("Datum unplausibel") and asks as for a missing date. So no owner read "Wert fehlt", the second list was a trap for the next check.
   5. `payments::tests::a_twin_that_cannot_go_stays_and_is_counted_as_failed`: a temporary trigger refuses the delete, the twin stayed and nothing told it.
 - [x] A point the test proves a fault is fixed, and its test fails on the commit before the fix. Points 1, 2, 4 and 5 are fixed, see "How it was settled".
-- [x] The check passes: `node scripts/check.mjs`, with its counts in the commit message. See the last commit of the branch.
+- [x] The check passes: `node scripts/check.mjs`, with its counts in the commit message.
+  - The one run on Linux as root: links, traceability, privacy, `cargo fmt`, `cargo clippy`, typecheck, lint, errors, readme, thresholds (489 files, 0 errors) and `npm test` (50 files, 376 tests) passed. `cargo test`: 611 passed, 1 failed, 5 ignored. The one is `folders::tests::a_folder_the_system_refuses_is_told_apart_from_one_that_is_gone`, which fails as root by nature and passed by name as uid 65534. The five tests of this issue passed, and `intake::tests::the_process_killed_at_random_moments_loses_nothing` passed.
 
 ## How it was settled
 
