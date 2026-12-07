@@ -118,6 +118,19 @@ impl Tool {
         )
     }
 
+    /// The year a lookup searches in: none for one without a year and for bookings searched in every year, else
+    /// the year the step names or the running one, which a month without a year is of.
+    pub(super) fn year_searched(self, step: &Step, today: Date) -> Option<i32> {
+        let running = i32::from(today.year());
+        match self {
+            tool if tool.has_no_year() => None,
+            Tool::Bookings => step
+                .year
+                .or_else(|| month_of_a_year(step.month).map(|_| running)),
+            _ => Some(step.year.unwrap_or(running)),
+        }
+    }
+
     /// Whether an "Aufstellung" of bookings can be made from what it was asked.
     pub(super) fn is_over_bookings(self) -> bool {
         matches!(self, Tool::Category | Tool::Party | Tool::Bookings)

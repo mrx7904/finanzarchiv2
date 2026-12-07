@@ -33,6 +33,9 @@ pub const NOTHING_FOUND: &str = "Dazu habe ich im Archiv nichts gefunden.";
 /// The answer when the model kept writing amounts no lookup returned.
 pub const NO_SURE_NUMBERS: &str =
     "Die Zahlen dazu kann ich nicht sicher wiedergeben. Die Quellen stehen unten.";
+/// The answer when the model wrote no text, also when asked again.
+pub const NO_TEXT: &str =
+    "Darauf konnte ich keine Antwort schreiben. Frag gern noch einmal anders.";
 pub const MAX_LOOKUPS: usize = 4;
 /// The turns of the chat that go with a question, so "Und 2025?" works.
 pub const MAX_TURNS: usize = 6;
@@ -40,6 +43,15 @@ pub const MAX_TURNS: usize = 6;
 /// What a step of the model says where it names no lookup the app has.
 const SOME_LOOKUP: &str = "Nachschlagen";
 const NOTHING: &str = "nichts";
+
+/// Why a question has no answer: the model failed, or the archive its lookups read.
+#[derive(Debug, thiserror::Error)]
+pub enum ChatError {
+    #[error(transparent)]
+    Model(#[from] ModelError),
+    #[error("Das Archiv ließ sich für die Antwort nicht lesen.")]
+    Archive(#[from] rusqlite::Error),
+}
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Source {
@@ -107,7 +119,7 @@ pub fn answer(
     question: &str,
     history: &[(String, String)],
     today: Date,
-) -> Result<Answer, ModelError> {
+) -> Result<Answer, ChatError> {
     answer_in(conn, model, question, history, today, None)
 }
 
@@ -120,7 +132,7 @@ pub fn answer_in(
     history: &[(String, String)],
     today: Date,
     range: Option<i32>,
-) -> Result<Answer, ModelError> {
+) -> Result<Answer, ChatError> {
     answer_watched(conn, model, question, history, today, range, &|_| {})
 }
 
@@ -133,7 +145,7 @@ pub fn answer_watched(
     today: Date,
     range: Option<i32>,
     on_step: &dyn Fn(&StepRun),
-) -> Result<Answer, ModelError> {
+) -> Result<Answer, ChatError> {
     let instructions = instructions(today);
     let mut talk = Talk::begin(question, history);
     loop {
@@ -283,7 +295,7 @@ impl Talk {
         mut step: Step,
         today: Date,
         range: Option<i32>,
-    ) -> Result<&StepRun, ModelError> {
+    ) -> rusqlite::Result<&StepRun> {
         // A chat held to a year asks in that year when the model names none.
         if step.year.is_none() {
             step.year = range;
@@ -291,6 +303,11 @@ impl Talk {
         let year = step.year.unwrap_or_else(|| i32::from(today.year()));
         let started = Instant::now();
         let tool = step.tool.as_deref().and_then(Tool::of);
+        let searched = tool.map_or(step.year, |tool| tool.year_searched(&step, today));
+        // Bookings of a month without a year are searched in the running year, and kept with it.
+        if tool == Some(Tool::Bookings) {
+            step.year = searched;
+        }
         let outside = range
             .filter(|range| *range != year && !tool.is_some_and(Tool::has_no_year))
             .map(|range| format!("außerhalb des Bereichs {range}"));
@@ -300,12 +317,11 @@ impl Talk {
                 empty: true,
                 ..LookedUp::default()
             },
-            None => lookup(conn, &step, today)
-                .map_err(|error| ModelError::BadAnswer(error.to_string()))?,
+            None => lookup(conn, &step, today)?,
         };
         self.steps.push(StepRun {
             tool: tool.map_or(SOME_LOOKUP, Tool::word).to_owned(),
-            asked: asked_in_words(&step, year),
+            asked: asked_in_words(&step, searched),
             found: match outside {
                 Some(refusal) => refusal,
                 None if found.empty => NOTHING.to_owned(),
@@ -315,7 +331,7 @@ impl Talk {
             ms: u64::try_from(started.elapsed().as_millis()).unwrap_or(u64::MAX),
         });
         if !found.empty && tool.is_some_and(Tool::is_over_bookings) {
-            self.asked.push(asked_over_bookings(&step, year));
+            self.asked.push(asked_over_bookings(&step, searched));
         }
         self.keep(&step, found);
         Ok(&self.steps[self.steps.len() - 1])
@@ -354,13 +370,24 @@ impl Talk {
         self.lookups.push(call);
     }
 
-    /// Holds the text of the model against what the lookups returned.
+    /// Holds the text of the model against what the lookups returned. Every answer after a lookup that touched
+    /// taxes carries the notice, whatever it says.
     fn judge(&mut self, text: String) -> Judged {
+        match self.weigh(text) {
+            Judged::Answered(text) if self.taxes => {
+                Judged::Answered(format!("{text}\n\n{}", crate::taxes::CHECK_NOTICE))
+            }
+            judged => judged,
+        }
+    }
+
+    fn weigh(&mut self, text: String) -> Judged {
         // A step without a text, a lookup past the last one included, is asked once more.
         if text.is_empty() {
             return once(
                 &mut self.pressed_for_a_text,
                 "Hinweis: Antworte jetzt mit action answer und einem text.\n".to_owned(),
+                NO_TEXT,
             );
         }
         let wrong = unchecked(&text, &self.amounts);
@@ -372,6 +399,7 @@ impl Talk {
             return once(
                 &mut self.reminded_to_look_up,
                 "Hinweis: Schlage zuerst nach, bevor du Beträge nennst.\n".to_owned(),
+                NO_SURE_NUMBERS,
             );
         }
         if self.all_empty {
@@ -385,13 +413,10 @@ impl Talk {
                     "Deine Antwort war: {text}\nDiese Beträge stehen in keinem Ergebnis: {}. Antworte noch einmal und übernimm die Beträge genau.\n",
                     wrong.join(", ")
                 ),
+                NO_SURE_NUMBERS,
             );
         }
-        Judged::Answered(if self.taxes {
-            format!("{text}\n\n{}", crate::taxes::CHECK_NOTICE)
-        } else {
-            text
-        })
+        Judged::Answered(text)
     }
 
     /// The answer with what proves it: each amount it names with the lookup that returned it and
@@ -433,20 +458,20 @@ impl Talk {
     }
 }
 
-/// The hint the first time, then the answer that names no numbers.
-fn once(given: &mut bool, hint: String) -> Judged {
+/// The hint the first time, then the answer that stands in for the model's.
+fn once(given: &mut bool, hint: String, instead: &str) -> Judged {
     if *given {
-        return Judged::Answered(NO_SURE_NUMBERS.to_owned());
+        return Judged::Answered(instead.to_owned());
     }
     *given = true;
     Judged::AskAgain(hint)
 }
 
-/// What a step asked, for the line of steps: its query, its year and its month.
-fn asked_in_words(step: &Step, year: i32) -> String {
+/// What a step asked, for the line of steps: its query, the year it searched in and its month.
+fn asked_in_words(step: &Step, searched: Option<i32>) -> String {
     [
         step.query.clone().unwrap_or_default(),
-        year.to_string(),
+        searched.map(|year| year.to_string()).unwrap_or_default(),
         step.month
             .map(|month| format!("{month:02}"))
             .unwrap_or_default(),
@@ -457,17 +482,12 @@ fn asked_in_words(step: &Step, year: i32) -> String {
     .join(", ")
 }
 
-fn asked_over_bookings(step: &Step, year: i32) -> Asked {
-    let tool = step.tool.clone().unwrap_or_default();
+/// `searched` is none for bookings searched in every year.
+fn asked_over_bookings(step: &Step, searched: Option<i32>) -> Asked {
     Asked {
-        // The bookings were searched in every year when none was named.
-        year: if tool == Tool::Bookings.code() {
-            step.year
-        } else {
-            Some(year)
-        },
-        tool,
+        tool: step.tool.clone().unwrap_or_default(),
         query: step.query.clone().unwrap_or_default(),
+        year: searched,
         month: step.month,
         made_at: String::new(),
         sum_then: None,

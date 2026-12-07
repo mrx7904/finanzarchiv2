@@ -69,24 +69,29 @@ pub fn add(
     Ok(conn.last_insert_rowid())
 }
 
+/// Keeps an answer with what proves it, in one row, so none is kept without it.
 pub fn add_answer(
     conn: &Connection,
     chat: i64,
     answer: &Answer,
     now: Timestamp,
 ) -> rusqlite::Result<i64> {
-    let id = add(conn, chat, ARCHIVE, &answer.text, &answer.sources, now)?;
     conn.execute(
-        "UPDATE chat_messages SET steps = ?2, proofs = ?3, checked = ?4, asked = ?5 WHERE id = ?1",
+        "INSERT INTO chat_messages (chat_id, role, text, sources, asked_at, steps, proofs, checked, asked)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)",
         params![
-            id,
+            chat,
+            ARCHIVE,
+            answer.text,
+            sources_json(&answer.sources),
+            now.to_string(),
             json_list(&answer.steps),
             json_list(&answer.proofs),
             answer.checked,
             json_list(&answer.asked)
         ],
     )?;
-    Ok(id)
+    Ok(conn.last_insert_rowid())
 }
 
 /// The range of a chat: a year, or none for the whole archive.
@@ -203,10 +208,12 @@ pub fn asked_of(conn: &Connection, message: i64) -> rusqlite::Result<Vec<Asked>>
         .unwrap_or_default())
 }
 
+/// Deletes a chat with its messages, or nothing of it.
 pub fn delete(conn: &Connection, chat: i64) -> rusqlite::Result<()> {
-    conn.execute("DELETE FROM chat_messages WHERE chat_id = ?1", [chat])?;
-    conn.execute("DELETE FROM chats WHERE id = ?1", [chat])?;
-    Ok(())
+    let tx = conn.unchecked_transaction()?;
+    tx.execute("DELETE FROM chat_messages WHERE chat_id = ?1", [chat])?;
+    tx.execute("DELETE FROM chats WHERE id = ?1", [chat])?;
+    tx.commit()
 }
 
 fn sources_json(sources: &[Source]) -> String {

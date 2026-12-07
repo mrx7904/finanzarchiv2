@@ -296,7 +296,10 @@ fn answer_of(
         asking.range,
         &on_step,
     )
-    .map_err(|error| CommandError::refused(error.to_string()))
+    .map_err(|error| match error {
+        chat::ChatError::Model(failed) => CommandError::refused(failed.to_string()),
+        chat::ChatError::Archive(_) => CommandError::internal(),
+    })
 }
 
 /// Keeps the question and its answer, in a new chat where `chat` is none.
