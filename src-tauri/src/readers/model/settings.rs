@@ -1,5 +1,7 @@
 //! Which model reads: the default of this computer, the owner's choice and "Ohne Modell lesen".
 
+use rusqlite::OptionalExtension;
+
 pub const MODEL_SETTING: &str = "model.name";
 /// The model that reads when the owner chose none on a computer with `LARGE_MEMORY_BYTES` or more
 /// (knowledge/decision-model.md).
@@ -34,15 +36,19 @@ pub fn default_model() -> &'static str {
     })
 }
 
-pub fn configured(conn: &rusqlite::Connection) -> String {
-    conn.query_row(
-        "SELECT value FROM settings WHERE key = ?1",
-        [MODEL_SETTING],
-        |row| row.get::<_, String>(0),
-    )
-    .ok()
-    .filter(|name| !name.trim().is_empty())
-    .unwrap_or_else(|| default_model().to_owned())
+/// The model the owner chose, the default of this computer where the owner chose none.
+pub fn configured(conn: &rusqlite::Connection) -> rusqlite::Result<String> {
+    Ok(setting(conn, MODEL_SETTING)?
+        .filter(|name| !name.trim().is_empty())
+        .unwrap_or_else(|| default_model().to_owned()))
+}
+
+/// The value of a setting, `None` where it is not there.
+fn setting(conn: &rusqlite::Connection, key: &str) -> rusqlite::Result<Option<String>> {
+    conn.query_row("SELECT value FROM settings WHERE key = ?1", [key], |row| {
+        row.get::<_, String>(0)
+    })
+    .optional()
 }
 
 /// The owner's choice of the model, empty for the default. Kept in the archive, so it holds over a restart.
@@ -62,13 +68,8 @@ pub fn choose(conn: &rusqlite::Connection, name: &str) -> rusqlite::Result<()> {
 /// "Ohne Modell lesen", off until the owner switches it on.
 pub const WITHOUT_SETTING: &str = "intake.without_model";
 
-pub fn without_model(conn: &rusqlite::Connection) -> bool {
-    conn.query_row(
-        "SELECT value FROM settings WHERE key = ?1",
-        [WITHOUT_SETTING],
-        |row| row.get::<_, String>(0),
-    )
-    .is_ok_and(|value| value == "1")
+pub fn without_model(conn: &rusqlite::Connection) -> rusqlite::Result<bool> {
+    Ok(setting(conn, WITHOUT_SETTING)?.as_deref() == Some("1"))
 }
 
 pub fn set_without_model(conn: &rusqlite::Connection, on: bool) -> rusqlite::Result<()> {
