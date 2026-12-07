@@ -134,3 +134,6 @@ pub fn requeue_unchecked(
     tx.commit()?;
     Ok(documents.len())
 }
+
+#[cfg(test)]
+mod tests;
