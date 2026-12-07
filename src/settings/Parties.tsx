@@ -6,7 +6,7 @@ import { type CategoryRow, type PartyRow, type SpellingRow, commands } from "../
 import type { BookingJump } from "../navigation";
 import { Button, ChooseField, Consequences, Dialog, EmptyState, Failure, Icon, List, ListRow, LoadingRows, TextField, type Step } from "../ui";
 import { ListPage, ListPanel, Panel, Row, Section } from "./Page";
-import { categoryMark, findParties } from "./partyRows";
+import { categoryMark, findParties, partyListOf, undoEnds } from "./partyRows";
 import { chosenOf } from "./steps";
 
 export function PartiesPage({ onBookings }: { onBookings?: (filter: BookingJump) => void }) {
@@ -22,11 +22,12 @@ export function PartiesPage({ onBookings }: { onBookings?: (filter: BookingJump)
   const selected = chosenOf(shown, chosen);
   const spellings = useSpellings(selected?.id ?? null, parties);
   const others = (parties ?? []).filter((one) => one.id !== (selected?.id ?? null));
-  const undo = () => {
+  const undo = async () => {
     if (!change) return;
-    void act(commands.undoPartyChange(change.id)).then((done) => {
-      if (done !== null) setChange(null);
-    });
+    // failure: `act` below says the refusal where the owner acted.
+    const result = await commands.undoPartyChange(change.id);
+    if (undoEnds(result)) setChange(null);
+    await act(Promise.resolve(result));
   };
   const split = async (spelling: SpellingRow) => {
     const id = await act(commands.splitSpelling(spelling.id));
@@ -45,7 +46,7 @@ export function PartiesPage({ onBookings }: { onBookings?: (filter: BookingJump)
       onRetry={() => void reload()}
       failure={failure}
       change={change?.what ?? null}
-      onUndo={undo}
+      onUndo={() => void undo()}
       spellings={spellings.rows}
       spellingsFailure={spellings.failure}
       onSpellingsRetry={spellings.retry}
@@ -80,21 +81,18 @@ function useAct(reload: () => Promise<void>): { failure: string | null; act: Act
   return { failure, act };
 }
 
-/** Every party and the categories to choose from; `unread` says what could not be read, in the list. */
+/** Every party and the categories to choose from, each `null` while it loads or after it failed; `unread` says what could not be read, in the list. */
 function usePartyList() {
-  const [parties, setParties] = useState<PartyRow[] | null>(null);
-  const [categories, setCategories] = useState<CategoryRow[]>([]);
-  const [unread, setUnread] = useState<string | null>(null);
+  const [list, setList] = useState<{ parties: PartyRow[] | null; categories: CategoryRow[] | null; unread: string | null }>({ parties: null, categories: null, unread: null });
   const reload = useCallback(async () => {
+    // failure: `partyListOf` keeps nothing of a list that failed and its sentence in `unread`.
     const [listed, known] = await Promise.all([commands.listParties(), commands.listCategories()]);
-    if (listed.status === "ok") setParties(listed.data);
-    if (known.status === "ok") setCategories(known.data);
-    setUnread(listed.status === "error" ? listed.error.message : known.status === "error" ? known.error.message : null);
+    setList(partyListOf(listed, known));
   }, []);
   useEffect(() => {
     void reload();
   }, [reload]);
-  return { parties, categories, unread, reload };
+  return { ...list, reload };
 }
 
 /** The spellings of the chosen party, `null` while they load, read again after every change of the parties, since a join or a parting moves spellings. */
@@ -165,10 +163,12 @@ type ViewProps = {
   shown: PartyRow[];
   /** The party the editor shows. */
   selected: PartyRow | null;
-  categories: CategoryRow[];
+  /** `null` while the categories load or after they could not be read. */
+  categories: CategoryRow[] | null;
   search: string;
   onSearch: (search: string) => void;
   onChoose: (party: number) => void;
+  /** Why the parties or the categories could not be read. */
   unread: string | null;
   onRetry: () => void;
   failure: string | null;
@@ -191,43 +191,22 @@ type ViewProps = {
 
 /** What the page shows for what it holds, without the core: the seam of `pages.test.tsx`. */
 export function PartiesView(props: ViewProps) {
-  const { parties, shown, selected, categories, search, onSearch, onChoose, unread, onRetry, children, step } = props;
-  const categoryName = (party: PartyRow) => categories.find((one) => one.id === party.category)?.name ?? "Ohne Kategorie";
+  const { search, onSearch, selected, unread, onRetry, children, step } = props;
   return (
     <ListPage
       id="partner"
       step={step}
       list={
         <ListPanel label="Partner" head={<TextField label="Suchen" hideLabel value={search} onChange={onSearch} icon="search" clearable placeholder="Name oder Schreibweise" data-search />}>
-          {unread && parties === null ? (
+          {unread && (
             <div className="flex flex-col items-start gap-2 px-4 py-3">
               <Failure text={unread} />
               <Button size="small" onClick={onRetry}>
                 Erneut versuchen
               </Button>
             </div>
-          ) : parties === null ? (
-            <LoadingRows loading rows={6} />
-          ) : parties.length === 0 ? (
-            <EmptyState icon="person" title="Noch keine Partner" className="py-9" />
-          ) : shown.length === 0 ? (
-            <EmptyState
-              icon="search"
-              title="Kein Partner passt"
-              actions={
-                <Button size="small" onClick={() => onSearch("")}>
-                  Suche leeren
-                </Button>
-              }
-              className="py-9"
-            />
-          ) : (
-            <List label="Partner">
-              {shown.map((party) => (
-                <ListRow key={party.id} title={party.name} detail={categoryName(party)} selected={party.id === selected?.id} onSelect={() => onChoose(party.id)} />
-              ))}
-            </List>
           )}
+          <PartyList {...props} />
         </ListPanel>
       }
       editor={selected && <PartyEditor {...props} party={selected} />}
@@ -238,9 +217,37 @@ export function PartiesView(props: ViewProps) {
   );
 }
 
+/** The rows of the list, each with its category, or what stands in their place. A list that failed is said above it, so nothing stands here then. */
+function PartyList({ parties, shown, selected, categories, onSearch, onChoose, unread }: ViewProps) {
+  if (parties === null) return unread ? null : <LoadingRows loading rows={6} />;
+  if (parties.length === 0) return <EmptyState icon="person" title="Noch keine Partner" className="py-9" />;
+  if (shown.length === 0) {
+    return (
+      <EmptyState
+        icon="search"
+        title="Kein Partner passt"
+        actions={
+          <Button size="small" onClick={() => onSearch("")}>
+            Suche leeren
+          </Button>
+        }
+        className="py-9"
+      />
+    );
+  }
+  // Without the categories no party is called "Ohne Kategorie": the failure above says why none is named.
+  const categoryName = (party: PartyRow) => categories && (categories.find((one) => one.id === party.category)?.name ?? "Ohne Kategorie");
+  return (
+    <List label="Partner">
+      {shown.map((party) => (
+        <ListRow key={party.id} title={party.name} detail={categoryName(party)} selected={party.id === selected?.id} onSelect={() => onChoose(party.id)} />
+      ))}
+    </List>
+  );
+}
+
 /** The editor of one partner: rows of a name and its control, the answer of the last change above them (rule 19 of knowledge/decision-views.md). */
 function PartyEditor({ party, categories, failure, change, onUndo, onRename, onCategory, onMerge, onBookings }: ViewProps & { party: PartyRow }) {
-  const mark = categoryMark(party.categoryBy, party.category);
   return (
     <>
       {change && (
@@ -264,15 +271,7 @@ function PartyEditor({ party, categories, failure, change, onUndo, onRename, onC
             </Button>
           </Row>
           <Row name="Kategorie">
-            {mark && <span className="shrink-0 text-small text-fg-muted">{mark}</span>}
-            <ChooseField
-              label="Kategorie"
-              hideLabel
-              value={party.category === null || party.category === undefined ? "" : String(party.category)}
-              onChange={(value) => onCategory(value === "" ? null : Number(value))}
-              options={[{ value: "", label: "Keine" }, { divider: true }, ...categories.map((one) => ({ value: String(one.id), label: one.name }))]}
-              className="w-55 max-w-full"
-            />
+            {categories ? <CategoryChoice party={party} categories={categories} onCategory={onCategory} /> : <span className="text-small text-fg-muted">Nicht geladen</span>}
           </Row>
           <Row name="Zusammenführen">
             <Button size="small" disabled={!onMerge} onClick={onMerge}>
@@ -290,6 +289,24 @@ function PartyEditor({ party, categories, failure, change, onUndo, onRename, onC
         </Panel>
         <Failure text={failure} className="px-4" />
       </Section>
+    </>
+  );
+}
+
+/** The category of the party with who chose it, and the field to choose another. */
+function CategoryChoice({ party, categories, onCategory }: { party: PartyRow; categories: CategoryRow[]; onCategory: (category: number | null) => void }) {
+  const mark = categoryMark(party.categoryBy, party.category);
+  return (
+    <>
+      {mark && <span className="shrink-0 text-small text-fg-muted">{mark}</span>}
+      <ChooseField
+        label="Kategorie"
+        hideLabel
+        value={party.category === null || party.category === undefined ? "" : String(party.category)}
+        onChange={(value) => onCategory(value === "" ? null : Number(value))}
+        options={[{ value: "", label: "Keine" }, { divider: true }, ...categories.map((one) => ({ value: String(one.id), label: one.name }))]}
+        className="w-55 max-w-full"
+      />
     </>
   );
 }
