@@ -40,6 +40,16 @@ function prose(text) {
   return text.replace(/```[\s\S]*?```/g, (block) => block.replace(/[^\n]/g, " ")).replace(/`[^`\n]*`/g, "``");
 }
 
+/** The path a link names without its anchor and its line, null when an escape of it does not decode. */
+function linkedPath(target) {
+  try {
+    return decodeURIComponent(target.split("#")[0].replace(/:\d+$/, ""));
+  } catch {
+    // A "%" that starts no escape, which the caller names as a broken link.
+    return null;
+  }
+}
+
 export function checkLinks(root, files) {
   const errors = [];
   for (const file of files.filter((f) => f.endsWith(".md"))) {
@@ -47,8 +57,9 @@ export function checkLinks(root, files) {
     for (const match of text.matchAll(/\]\(([^)\s]+)\)/g)) {
       const target = match[1];
       if (/^[a-z]+:/i.test(target) || target.startsWith("#")) continue;
-      const clean = decodeURIComponent(target.split("#")[0].replace(/:\d+$/, ""));
-      if (!existsSync(path.resolve(root, path.dirname(file), clean))) errors.push(`${file}: broken link ${target}`);
+      const clean = linkedPath(target);
+      if (clean === null) errors.push(`${file}: broken link ${target}, its % does not decode`);
+      else if (!existsSync(path.resolve(root, path.dirname(file), clean))) errors.push(`${file}: broken link ${target}`);
     }
   }
   return errors;
@@ -178,7 +189,7 @@ const CODE_STEPS = [
     probe: { file: LIB_RS, append: "\npub fn check_probe() -> u8 {\n    let value: Option<u8> = None;\n    value.unwrap()\n}\n" },
   },
   {
-    name: "cargo test", needs: "src-tauri/Cargo.toml", cwd: "src-tauri", command: "cargo", args: ["test"],
+    name: "cargo test", needs: "src-tauri/Cargo.toml", cwd: "src-tauri", command: "cargo", args: ["test"], pdfium: true,
     probe: { file: LIB_RS, append: "\n#[cfg(test)]\nmod check_probe {\n    #[test]\n    fn fails() {\n        assert_eq!(1 + 1, 3);\n    }\n}\n" },
   },
   {
@@ -221,13 +232,18 @@ function presentSteps(root) {
   return CODE_STEPS.filter((step) => existsSync(path.join(root, step.needs)));
 }
 
-/** The tests of the core read PDFs through PDFium. Fetching is a no-op when it is there. */
-function fetchPdfiumFor(root, steps) {
-  if (steps.some((step) => step.cwd === "src-tauri") && existsSync(path.join(root, "scripts", "fetch-pdfium.mjs"))) {
-    const fetched = spawnSync("node", [path.join("scripts", "fetch-pdfium.mjs")], { cwd: root, stdio: "inherit" });
-    if (fetched.status !== 0) throw new Error("PDFium could not be fetched, the Rust tests cannot run");
-  }
-  return steps;
+function fetchPdfium(root) {
+  return spawnSync("node", [path.join("scripts", "fetch-pdfium.mjs")], { cwd: root, stdio: "inherit" }).status === 0;
+}
+
+/**
+ * The steps that can run and why the others cannot: the tests of the core read PDFs through PDFium, which `fetch`
+ * fetches when it is missing and answers whether it is there.
+ */
+export function withPdfium(root, steps, fetch = fetchPdfium) {
+  const needing = steps.filter((step) => step.pdfium);
+  if (needing.length === 0 || !existsSync(path.join(root, "scripts", "fetch-pdfium.mjs")) || fetch(root)) return { steps, errors: [] };
+  return { steps: steps.filter((step) => !step.pdfium), errors: needing.map((step) => `${step.name} did not run: PDFium could not be fetched`) };
 }
 
 /** Runs one step with its probe in place and gives the tree back as it was. */
@@ -250,7 +266,9 @@ function check(root) {
     ["traceability", checkTraceability(root)],
     ["privacy", checkPrivacy(root, files)],
   ];
-  for (const step of fetchPdfiumFor(root, presentSteps(root))) steps.push([step.name, runStep(root, step, "inherit")]);
+  const pdfium = withPdfium(root, presentSteps(root));
+  steps.push(["pdfium", pdfium.errors]);
+  for (const step of pdfium.steps) steps.push([step.name, runStep(root, step, "inherit")]);
   let failed = 0;
   for (const [name, errors] of steps) {
     console.log(`${name}: ${errors.length === 0 ? "ok" : `${errors.length} error(s)`}`);
@@ -295,7 +313,9 @@ function selfTest() {
     rmSync(dir, { recursive: true, force: true });
   }
   // A step that fails on the clean tree would fail on its probe too and prove nothing, so both are asked.
-  for (const step of fetchPdfiumFor(ROOT, presentSteps(ROOT))) {
+  const pdfium = withPdfium(ROOT, presentSteps(ROOT));
+  results.push(["PDFium is there for the steps that need it", pdfium.errors.length === 0]);
+  for (const step of pdfium.steps) {
     results.push([`${step.name} passes on the clean tree`, runStep(ROOT, step, "ignore").length === 0]);
     results.push([`${step.name} fails on its probe`, failsWithProbe(ROOT, step)]);
   }
