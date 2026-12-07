@@ -115,11 +115,25 @@ const chartRules = () => `  if (content) {
     }
   }`;
 
+/**
+ * A function of the page that gives the first element of the content ending right of the window, or null. What lies in
+ * a part that scrolls sideways and itself ends inside the window is cut by that part and runs out of nothing.
+ */
+export const RUNS_OUT = `((content, W) => {
+    const cut = (el) => {
+      for (let p = el.parentElement; p && p !== content; p = p.parentElement) if (/(auto|scroll)/.test(getComputedStyle(p).overflowX) && p.getBoundingClientRect().right <= W + 1) return true;
+      return false;
+    };
+    for (const el of content ? content.querySelectorAll("*") : []) {
+      const r = el.getBoundingClientRect();
+      if (r.width > 0 && r.height > 0 && r.right > W + 1 && !cut(el)) return el;
+    }
+    return null;
+  })`;
+
 const sidewaysRule = () => `  if (document.documentElement.scrollWidth > W + 1) out.push("runs out sideways: the page is " + document.documentElement.scrollWidth + " px wide");
-  for (const el of content ? content.querySelectorAll("*") : []) {
-    const r = el.getBoundingClientRect();
-    if (r.width > 0 && r.height > 0 && r.right > W + 1) { out.push("runs out sideways: " + el.tagName.toLowerCase() + " ends at " + Math.round(r.right) + " px"); break; }
-  }`;
+  const outside = ${RUNS_OUT}(content, W);
+  if (outside) out.push("runs out sideways: " + outside.tagName.toLowerCase() + " ends at " + Math.round(outside.getBoundingClientRect().right) + " px");`;
 
 const coveredRule = () => `  const clipped = (el, x, y) => {
     for (let p = el.parentElement; p; p = p.parentElement) {

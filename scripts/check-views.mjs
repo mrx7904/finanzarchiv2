@@ -10,21 +10,22 @@
 // mark of a chart in "Auswertungen" shows no tip with its amount on hover, or a tip that runs out of the window, covers
 // its mark or stays. It drags the window from 1,280 to 5,120 px and back in steps of 40 px and fails when a view loses
 // what was chosen or runs out sideways on the way. `--self-test` plants one fault per rule and fails unless each is
-// found. The browser is found and driven by `check-views/browser.mjs`.
+// found. The browser is found and driven by `check-views/browser.mjs`. A script that fails in the page fails the probe
+// that ran it, and a token of the row width that tokens.css lacks ends the check before it starts.
 //
 //   npm run check:views
 //   npm run check:views -- --self-test
-//   npm run check:views -- --still        only the probes of the page images
+//   npm run check:views -- --still        every probe, without the views at every size, their fits, filters and states
 import { spawn } from "node:child_process";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { createServer } from "vite";
-import { browserPath, connect, sleep } from "./check-views/browser.mjs";
-import { FLICKER, JUMP, PLANT_BLOCKS, PLANT_COLUMNS, PLANT_SIZE, PLANTS, TIP_GONE, TIP_OUT, TWICE } from "./check-views/plants.mjs";
+import { browserPath, connect, launchArguments, pageValue, sleep } from "./check-views/browser.mjs";
+import { FLICKER, JUMP, PLANT_BLOCKS, PLANT_COLUMNS, PLANT_SIZE, PLANTS, SCROLLS_INSIDE, TIP_GONE, TIP_OUT, TWICE } from "./check-views/plants.mjs";
 import { busyMonth, categoryListKeepsItsPlace, DOCUMENT_ROWS, drag, endless, fluid, pageAskedOnce, pagesAskedWhileScrolling, tips, twoPages } from "./check-views/probes.mjs";
 import { rulesFor } from "./check-views/rules.mjs";
-import { ACCOUNT_MONTHS, BLOCKS, COLUMNS, FITS, FITTED, LANES, LISTS, REFERENCES, SIZES, STATES, THEMES, VIEWS } from "./check-views/tables.mjs";
+import { ACCOUNT_MONTHS, BLOCKS, COLUMNS, FITS, FITTED, LANES, LISTS, MISSING_TOKENS, REFERENCES, SIZES, STATES, THEMES, VIEWS } from "./check-views/tables.mjs";
 
 const VITE_PORT = 1431;
 const DEVTOOLS_PORT = 9333;
@@ -35,6 +36,10 @@ const RULES = rulesFor();
 
 async function main() {
   const selfTest = process.argv.includes("--self-test");
+  if (MISSING_TOKENS.length > 0) {
+    console.error(`src/ui/tokens.css lacks ${MISSING_TOKENS.join(" and ")}, the rules of the row width cannot run.`);
+    process.exit(1);
+  }
   const executable = browserPath();
   if (!executable) {
     console.error("Kein Edge oder Chrome gefunden, CHECK_VIEWS_BROWSER setzen.");
@@ -43,7 +48,8 @@ async function main() {
   const server = await createServer({ server: { port: VITE_PORT, strictPort: true }, logLevel: "error" });
   await server.listen();
   const profile = mkdtempSync(path.join(tmpdir(), "check-views-"));
-  const browser = spawn(executable, ["--headless=new", `--remote-debugging-port=${DEVTOOLS_PORT}`, `--user-data-dir=${profile}`, "--no-first-run", "about:blank"], { stdio: "ignore" });
+  const root = process.getuid?.() === 0;
+  const browser = spawn(executable, launchArguments({ port: DEVTOOLS_PORT, profile, root }), { stdio: "ignore" });
   let page;
   const started = Date.now();
   const findings = [];
@@ -84,6 +90,7 @@ async function pageTarget() {
 
 /** What a probe needs of the page: open a view, run a script in it, send a command of DevTools, run the rules. */
 function sessionOf(page) {
+  const evaluate = async (expression) => pageValue(await page.send("Runtime.evaluate", { expression, returnByValue: true, awaitPromise: true }));
   const open = async (query, [width, height], theme, settle = 900) => {
     await page.send("Emulation.setDeviceMetricsOverride", { width, height, deviceScaleFactor: 1, mobile: false });
     await page.send("Emulation.setEmulatedMedia", { features: [{ name: "prefers-color-scheme", value: theme }] });
@@ -92,55 +99,67 @@ function sessionOf(page) {
     await loaded;
     await sleep(settle);
     // Under load a view may still measure itself: wait until the size of the content stands for two frames.
-    await page.send("Runtime.evaluate", {
-      expression: `new Promise((done) => { let last = ""; let still = 0; const look = (tries) => { const c = document.querySelector("[data-content]"); const now = c ? [...c.querySelectorAll("[data-block], figure")].map((e) => Math.round(e.getBoundingClientRect().height)).join(",") : ""; still = now === last ? still + 1 : 0; last = now; if (still >= 2 || tries > 60) done(); else requestAnimationFrame(() => look(tries + 1)); }; requestAnimationFrame(() => look(0)); })`,
-      awaitPromise: true,
-    });
+    await evaluate(`new Promise((done) => { let last = ""; let still = 0; const look = (tries) => { const c = document.querySelector("[data-content]"); const now = c ? [...c.querySelectorAll("[data-block], figure")].map((e) => Math.round(e.getBoundingClientRect().height)).join(",") : ""; still = now === last ? still + 1 : 0; last = now; if (still >= 2 || tries > 60) done(); else requestAnimationFrame(() => look(tries + 1)); }; requestAnimationFrame(() => look(0)); })`);
   };
-  const evaluate = async (expression) => (await page.send("Runtime.evaluate", { expression, returnByValue: true, awaitPromise: true })).result.value;
-  const runRules = async (expression = RULES) => (await page.send("Runtime.evaluate", { expression, returnByValue: true })).result.value ?? ["the rules did not run"];
+  const runRules = async (expression = RULES) => {
+    const found = await evaluate(expression);
+    if (!Array.isArray(found)) throw new Error("the rules did not run");
+    return found;
+  };
   return { open, evaluate, send: (method, params) => page.send(method, params), runRules };
 }
 
-/** The self-test: each planted fault must be found. Gives back the names of those that were not. */
+/** The findings of a probe, and what failed in its page, which is never a pass. */
+async function probed(name, probe) {
+  try {
+    return { found: await probe(), failed: null };
+  } catch (error) {
+    return { found: [], failed: `${name}: ${error.message}` };
+  }
+}
+
+/** The self-test: each planted fault must be found, and what is kept must not. Gives back the names of those that fail. */
 async function plantsFound(session) {
   const missed = [];
-  const report = (name, found) => {
-    console.log(`${found.length > 0 ? "ok  " : "FAIL"} ${name}${found.length > 0 ? `: ${found[0]}` : " was not found"}`);
-    if (found.length === 0) missed.push(name);
+  const tell = (name, told, ok) => {
+    console.log(`${ok ? "ok  " : "FAIL"} ${name}: ${told}`);
+    if (!ok) missed.push(name);
   };
+  const found = (name, { found: seen, failed }) => tell(name, failed ?? seen[0] ?? "was not found", failed === null && seen.length > 0);
+  const kept = (name, { found: seen, failed }) => tell(name, failed ?? seen[0] ?? "nothing found", failed === null && seen.length === 0);
   for (const [rule, plant] of Object.entries(PLANTS)) {
     const [width, height, expected] = PLANT_SIZE[rule] ?? [1440, 900, null];
-    await session.open("mock&view=documents", [width, height], "light");
-    await session.send("Runtime.evaluate", { expression: plant });
     const reference = rule === "empty" || rule === "scrolls" || rule === "gap";
-    report(rule, await session.runRules(rulesFor({ expected, reference, blocks: PLANT_BLOCKS[rule] ?? null, columns: PLANT_COLUMNS[rule] ?? null })));
+    const rules = rulesFor({ expected, reference, blocks: PLANT_BLOCKS[rule] ?? null, columns: PLANT_COLUMNS[rule] ?? null });
+    found(rule, await probed(rule, () => plantedRules(session, plant, [width, height], rules)));
   }
-  report("still", await pageAskedOnce(session, FLICKER));
-  report("scrolling", await pagesAskedWhileScrolling(session, TWICE));
-  report("drag", await drag(session, true));
-  report("long", await categoryListKeepsItsPlace(session, JUMP));
-  for (const [name, plant] of [["tips out", TIP_OUT], ["tips gone", TIP_GONE]]) report(name, await tips(session, plant));
+  const sideways = async () => (await plantedRules(session, SCROLLS_INSIDE, [1440, 900], RULES)).filter((one) => one.startsWith("runs out sideways"));
+  kept("sideways inside its own scroll", await probed("inside", sideways));
+  found("still", await probed("still", () => pageAskedOnce(session, FLICKER)));
+  found("scrolling", await probed("scrolling", () => pagesAskedWhileScrolling(session, TWICE)));
+  found("drag", await probed("drag", () => drag(session, true)));
+  found("long", await probed("long", () => categoryListKeepsItsPlace(session, JUMP)));
+  for (const [name, plant] of [["tips out", TIP_OUT], ["tips gone", TIP_GONE]]) found(name, await probed(name, () => tips(session, plant)));
   return missed;
 }
 
+/** The findings of `rules` on Dokumente at `size` in light, with `plant` in the page. */
+async function plantedRules(session, plant, size, rules) {
+  await session.open("mock&view=documents", size, "light");
+  await session.evaluate(plant);
+  return session.runRules(rules);
+}
+
+/** Every probe, and with `--still` none of the views at every size, their fits, filters and states. */
 async function checkAll(session) {
-  const findings = [];
-  findings.push(...(await pageAskedOnce(session)));
-  findings.push(...(await pagesAskedWhileScrolling(session)));
-  findings.push(...(await categoryListKeepsItsPlace(session)));
-  findings.push(...(await fluid(session)));
-  findings.push(...(await endless(session)));
-  findings.push(...(await busyMonth(session)));
-  findings.push(...(await twoPages(session)));
-  findings.push(...(await tips(session)));
+  const probes = [["still", pageAskedOnce], ["scrolling", pagesAskedWhileScrolling], ["long", categoryListKeepsItsPlace], ["fluid", fluid], ["endless", endless], ["busy month", busyMonth], ["two pages", twoPages], ["tips", tips]];
   if (!process.argv.includes("--still")) {
-    findings.push(...(await checkViews(session)));
-    findings.push(...(await drag(session, false)));
-    findings.push(...(await checkFits(session)));
-    findings.push(...(await checkFilters(session)));
-    findings.push(...(await checkZusammenhang(session)));
-    findings.push(...(await checkStates(session)));
+    probes.push(["views", checkViews], ["drag", (one) => drag(one, false)], ["fits", checkFits], ["filters", checkFilters], ["Zusammenhang", checkZusammenhang], ["states", checkStates]);
+  }
+  const findings = [];
+  for (const [name, probe] of probes) {
+    const { found, failed } = await probed(name, () => probe(session));
+    findings.push(...found, ...(failed === null ? [] : [failed]));
   }
   return findings;
 }

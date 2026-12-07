@@ -26,6 +26,8 @@ export const PLANTS = {
   panel: `(() => { const s = document.createElement("section"); s.dataset.block = "line"; s.style.cssText = "height:40px;flex:none"; const f = document.createElement("div"); f.style.height = "200px"; s.append(f); document.querySelector("[data-content]").append(s); })()`,
   color: `(() => { const f = document.createElement("figure"); f.dataset.chart = "course"; f.innerHTML = '<span style="display:block;width:20px;height:20px;background:#2a78d6"></span>'; document.querySelector("[data-content]").append(f); })()`,
 };
+/** A table wider than the window in a panel that scrolls sideways and ends inside it, which runs out of nothing. */
+export const SCROLLS_INSIDE = `(() => { const p = document.createElement("section"); p.style.cssText = "overflow-x:auto;width:400px;flex:none"; p.append(Object.assign(document.createElement("div"), { style: "width:4000px;height:10px" })); document.querySelector("[data-content]").append(p); })()`;
 /** The size a plant is tried at: the size of the rule it breaks. */
 export const PLANT_SIZE = { step: [2560, 1440, "S"], empty: [2560, 1440, "M"], scrolls: [2560, 1440, "M"], gap: [2560, 1440, "M"], line: [1280, 832, "S"] };
 /** The blocks a plant is held against. */

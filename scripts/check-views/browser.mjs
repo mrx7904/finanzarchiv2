@@ -4,9 +4,14 @@ import { existsSync, readdirSync } from "node:fs";
 import { homedir } from "node:os";
 import path from "node:path";
 
-/** The Chrome for Testing that Playwright keeps in its cache, newest first, on a machine without Chrome or Edge. */
-function playwrightChromes() {
-  const caches = [path.join(homedir(), "Library/Caches/ms-playwright"), path.join(homedir(), ".cache/ms-playwright"), path.join(homedir(), "AppData/Local/ms-playwright")];
+/** The folders Playwright keeps its browsers in: the one `PLAYWRIGHT_BROWSERS_PATH` names, and its cache on each system. */
+export function cachesOf(env, home) {
+  const caches = [path.join(home, "Library/Caches/ms-playwright"), path.join(home, ".cache/ms-playwright"), path.join(home, "AppData/Local/ms-playwright")];
+  return env.PLAYWRIGHT_BROWSERS_PATH ? [env.PLAYWRIGHT_BROWSERS_PATH, ...caches] : caches;
+}
+
+/** The Chrome for Testing that Playwright keeps in `caches`, newest first, on a machine without Chrome or Edge. */
+export function playwrightChromes(caches) {
   return caches.flatMap((cache) => {
     if (!existsSync(cache)) return [];
     return readdirSync(cache)
@@ -15,7 +20,9 @@ function playwrightChromes() {
       .flatMap((name) => [
         path.join(cache, name, "chrome-mac-arm64/Google Chrome for Testing.app/Contents/MacOS/Google Chrome for Testing"),
         path.join(cache, name, "chrome-mac/Google Chrome for Testing.app/Contents/MacOS/Google Chrome for Testing"),
+        path.join(cache, name, "chrome-linux64/chrome"),
         path.join(cache, name, "chrome-linux/chrome"),
+        path.join(cache, name, "chrome-win64/chrome.exe"),
         path.join(cache, name, "chrome-win/chrome.exe"),
       ]);
   });
@@ -29,11 +36,26 @@ export function browserPath() {
     "C:/Program Files/Google/Chrome/Application/chrome.exe",
     "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
     "/Applications/Microsoft Edge.app/Contents/MacOS/Microsoft Edge",
-    ...playwrightChromes(),
+    ...playwrightChromes(cachesOf(process.env, homedir())),
     "/usr/bin/google-chrome",
     "/usr/bin/chromium",
   ].filter(Boolean);
   return candidates.find((candidate) => existsSync(candidate));
+}
+
+/** The arguments the browser starts with. Chromium will not start as root with its sandbox, as in a container. */
+export function launchArguments({ port, profile, root }) {
+  const sandbox = root ? ["--no-sandbox"] : [];
+  return ["--headless=new", ...sandbox, `--remote-debugging-port=${port}`, `--user-data-dir=${profile}`, "--no-first-run", "about:blank"];
+}
+
+/** The value of an answer of `Runtime.evaluate`. An error of the page is thrown, so the probe that asked fails. */
+export function pageValue(answer) {
+  if (answer.exceptionDetails) {
+    const { exception, text } = answer.exceptionDetails;
+    throw new Error(`the page failed: ${exception?.description ?? text}`);
+  }
+  return answer.result.value;
 }
 
 /** A small client of the DevTools protocol over the WebSocket of Node. */

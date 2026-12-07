@@ -16,10 +16,17 @@ export const SIZES = [
 ];
 /** The reference size of each step in the drafts (docs/entwurf-layout/). */
 export const REFERENCES = ["1280×832", "2560×1440", "3840×2160", "5120×1440"];
-/** The greatest width of a row, read from tokens.css so there is one number. */
+/** The pixels of a token of tokens.css, null when it is missing. */
+export function tokenPixels(css, name) {
+  const found = new RegExp(`(?<![\\w-])${name}:\\s*(\\d+)px`).exec(css);
+  return found ? Number(found[1]) : null;
+}
 const tokensCss = readFileSync(new URL("../../src/ui/tokens.css", import.meta.url), "utf8");
-const pixels = (name) => Number(new RegExp(`${name}:\\s*(\\d+)px`).exec(tokensCss)?.[1] ?? Number.NaN);
-export const ROW_MOST = { list: pixels("--row-most"), table: pixels("--table-row-most") };
+/** The greatest width of a row, read from tokens.css so there is one number. */
+const ROW_TOKENS = { list: "--row-most", table: "--table-row-most" };
+export const ROW_MOST = Object.fromEntries(Object.entries(ROW_TOKENS).map(([row, token]) => [row, tokenPixels(tokensCss, token)]));
+/** The tokens of the row width that tokens.css lacks: the rules of the row width cannot run without them. */
+export const MISSING_TOKENS = Object.values(ROW_TOKENS).filter((token) => tokenPixels(tokensCss, token) === null);
 /** The kinds of chart that draw an amount and so need an axis (src/ui/Charts.tsx). */
 export const AMOUNT_CHARTS = ["stacked", "paired", "line", "grid", "bridge", "days"];
 /** The colors a chart may show: the ramp, the three states, and the panel with its lines, its hover and its choice. */
