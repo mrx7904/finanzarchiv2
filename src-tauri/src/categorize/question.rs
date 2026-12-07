@@ -152,15 +152,29 @@ pub fn ask(
         schema: &schema,
         images: &[],
     })?;
-    // A reply that names no category is read as the answer that none fits.
-    let answer: serde_json::Value = serde_json::from_str(&answer).unwrap_or_default();
-    let chosen = answer["category"].as_str().unwrap_or(NONE_FITS);
+    let chosen = chosen_in(&answer, categories)?;
     // A purchase by card, also abroad with its rate of exchange, is no fee of the bank.
     if chosen == FEES && !looks_like_fees(&context.name, &context.purposes) {
         return Ok(None);
     }
     // Only a category in the direction of most bookings is taken.
-    Ok(in_direction(chosen, context.incoming > context.outgoing, categories).flatten())
+    Ok(in_direction(&chosen, context.incoming > context.outgoing, categories).flatten())
+}
+
+/// The name a reply chose: a category of the list or "keine". A reply that is no JSON or names
+/// neither is no answer, so the party waits to be asked again and is never taken as "keine".
+fn chosen_in(answer: &str, categories: &[(i64, String, String)]) -> Result<String, ModelError> {
+    let answer: serde_json::Value =
+        serde_json::from_str(answer).map_err(|_| ModelError::BadAnswer("kein JSON".into()))?;
+    let chosen = answer["category"]
+        .as_str()
+        .ok_or_else(|| ModelError::BadAnswer("keine Kategorie".into()))?;
+    if chosen != NONE_FITS && !categories.iter().any(|(_, name, _)| name == chosen) {
+        return Err(ModelError::BadAnswer(
+            "eine Kategorie, die es nicht gibt".into(),
+        ));
+    }
+    Ok(chosen.to_owned())
 }
 
 /// The name of a shop without what a card payment puts around it, in the case the bank printed:
@@ -212,17 +226,42 @@ pub fn context_of(conn: &Connection, party: i64) -> rusqlite::Result<Context> {
         .filter_map(|booking| booking.day.parse().ok())
         .collect();
     let (kinds, purposes) = latest_words(&bookings);
+    let directions = Directions::of(&bookings);
     Ok(Context {
         party,
         name,
-        outgoing: how_many(&bookings, |cents| cents < 0),
-        incoming: how_many(&bookings, |cents| cents >= 0),
+        outgoing: directions.outgoing,
+        incoming: directions.incoming,
         typical: typical(&bookings),
         rhythm: rhythm(&days),
         kinds,
         purposes,
         senders: senders(conn, party)?,
     })
+}
+
+/// How many bookings of a party that count took money out and how many brought it in. An amount
+/// of 0 did neither.
+pub(super) struct Directions {
+    outgoing: u32,
+    incoming: u32,
+}
+
+impl Directions {
+    fn of(bookings: &[Booked]) -> Self {
+        Self {
+            outgoing: how_many(bookings, |cents| cents < 0),
+            incoming: how_many(bookings, |cents| cents > 0),
+        }
+    }
+
+    pub(super) fn mostly_incoming(&self) -> bool {
+        self.incoming > self.outgoing
+    }
+}
+
+pub(super) fn directions_of(conn: &Connection, party: i64) -> rusqlite::Result<Directions> {
+    Ok(Directions::of(&bookings_of(conn, party)?))
 }
 
 struct Booked {
@@ -316,3 +355,6 @@ fn trimmed(text: &str, at_most: usize) -> String {
     let text: String = text.split_whitespace().collect::<Vec<_>>().join(" ");
     text.chars().take(at_most).collect()
 }
+
+#[cfg(test)]
+mod tests;

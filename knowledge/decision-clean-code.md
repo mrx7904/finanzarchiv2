@@ -303,7 +303,7 @@ This list is the only way past the step "thresholds" of `node scripts/check.mjs`
 | `src-tauri/src/archive/migrations.rs` | `the_kinds_of_accounts_keep_every_account_and_booking` | lines | 109 | K-test: a test that proves several things is cut only by an issue that may change tests (#175) |
 | `src-tauri/src/balances/tests.rs` | `statement` | arguments | 8 | K-test: a helper of the tests that builds a row takes its columns, and the tests hand them by place (#177) |
 | `src-tauri/src/categorize/rules.rs` | `rule_of` | arguments | 5 | K-reach and K-test: the commands or another section call it with these arguments, and so do its tests (#177) |
-| `src-tauri/src/categorize/tests.rs` | the file | lines | 1 056 | K-test: the tests of one module stand in one file, and the section changed no test (#177) |
+| `src-tauri/src/categorize/tests.rs` | the file | lines | 1 017 | K-test: the tests of one module stand in one file, and the section changed no test (#177) |
 | `src-tauri/src/chat.rs` | `answer` | arguments | 5 | K-reach and K-test: the commands or another section call it with these arguments, and so do its tests (#178) |
 | `src-tauri/src/chat.rs` | `answer_in` | arguments | 6 | K-reach and K-test: the commands or another section call it with these arguments, and so do its tests (#178) |
 | `src-tauri/src/chat.rs` | `answer_watched` | arguments | 7 | K-reach and K-test: the commands or another section call it with these arguments, and so do its tests (#178) |

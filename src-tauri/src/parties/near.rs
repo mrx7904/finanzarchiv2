@@ -5,7 +5,7 @@ use std::collections::{BTreeMap, HashSet};
 use std::ops::RangeInclusive;
 
 use jiff::Timestamp;
-use rusqlite::{Connection, params};
+use rusqlite::{Connection, OptionalExtension, params};
 
 pub use super::chains::name_chains;
 
@@ -307,16 +307,16 @@ pub fn name_by_use(conn: &Connection) -> rusqlite::Result<usize> {
 
 /// Whether a party's name is one of its spellings, so the app named it and may name it again.
 pub(super) fn named_by_app(conn: &Connection, party: i64, name: &str) -> rusqlite::Result<bool> {
-    // A name the owner gave is the owner's, whatever it folds like. A party that cannot be read
-    // is taken as named by the app.
-    let by_owner: bool = conn
+    // A name the owner gave is the owner's, whatever it folds like. A query that fails is no
+    // answer, or a name of the owner could be written over.
+    let by_owner: Option<bool> = conn
         .query_row(
             "SELECT name_by_owner FROM parties WHERE id = ?1",
             [party],
             |row| row.get(0),
         )
-        .unwrap_or(false);
-    if by_owner {
+        .optional()?;
+    if by_owner == Some(true) {
         return Ok(false);
     }
     let folded = super::fold(name);

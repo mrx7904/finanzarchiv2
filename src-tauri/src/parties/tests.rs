@@ -2,7 +2,7 @@ use super::*;
 use crate::archive::{self, Opened};
 use crate::testing;
 
-fn ready(dir: &std::path::Path) -> archive::Archive {
+pub(super) fn ready(dir: &std::path::Path) -> archive::Archive {
     match archive::open(&dir.join(archive::FILE_NAME), testing::t0()).unwrap() {
         Opened::Ready(ready) => ready,
         other => panic!("{other:?}"),
@@ -10,7 +10,7 @@ fn ready(dir: &std::path::Path) -> archive::Archive {
 }
 
 /// Bookings of one account with the given other sides and purposes.
-fn bookings(conn: &Connection, sides: &[(&str, &str)]) -> Vec<i64> {
+pub(super) fn bookings(conn: &Connection, sides: &[(&str, &str)]) -> Vec<i64> {
     let account = crate::statements::account_of(
         conn,
         "DE89370400440532013000",
@@ -32,7 +32,7 @@ fn bookings(conn: &Connection, sides: &[(&str, &str)]) -> Vec<i64> {
         .collect()
 }
 
-fn party(conn: &Connection, booking: i64) -> Option<i64> {
+pub(super) fn party(conn: &Connection, booking: i64) -> Option<i64> {
     conn.query_row(
         "SELECT party_id FROM bookings WHERE id = ?1",
         [booking],
@@ -788,5 +788,72 @@ fn a_paypal_purpose_names_the_shop_after_ihr_einkauf_bei() {
         )
         .as_deref(),
         Some("Beispiel Fahr ten BV")
+    );
+}
+
+#[test]
+fn a_name_whose_owner_cannot_be_read_is_no_name_of_the_app() {
+    let dir = tempfile::tempdir().unwrap();
+    let ready = ready(dir.path());
+    let conn = ready.connection();
+    let ids = bookings(conn, &[("Beispiel Verein", "Beitrag")]);
+    assign(conn, testing::t0()).unwrap();
+    let party = party(conn, ids[0]).unwrap();
+    let name: String = conn
+        .query_row("SELECT name FROM parties WHERE id = ?1", [party], |row| {
+            row.get(0)
+        })
+        .unwrap();
+    conn.execute_batch("CREATE TEMP TABLE parties (id INTEGER)")
+        .unwrap();
+
+    assert!(near::named_by_app(conn, party, &name).is_err());
+}
+
+fn category_named(conn: &Connection, name: &str) -> i64 {
+    conn.query_row("SELECT id FROM categories WHERE name = ?1", [name], |row| {
+        row.get(0)
+    })
+    .unwrap()
+}
+
+#[test]
+fn fuer_alle_von_a_booking_without_a_party_is_refused_and_changes_nothing() {
+    let dir = tempfile::tempdir().unwrap();
+    let ready = ready(dir.path());
+    let conn = ready.connection();
+    let ids = bookings(conn, &[("Beispiel Laden", "Einkauf")]);
+    let food = category_named(conn, "Lebensmittel");
+
+    assert!(choose_category(conn, ids[0], Some(food), true, testing::t0()).is_err());
+    let (category, corrections): (Option<i64>, i64) = conn
+        .query_row(
+            "SELECT category_id, (SELECT count(*) FROM corrections) FROM bookings WHERE id = ?1",
+            [ids[0]],
+            |row| Ok((row.get(0)?, row.get(1)?)),
+        )
+        .unwrap();
+    assert_eq!((category, corrections), (None, 0));
+}
+
+#[test]
+fn a_name_that_is_the_key_of_a_category_and_the_name_of_another_is_taken() {
+    let dir = tempfile::tempdir().unwrap();
+    let ready = ready(dir.path());
+    let conn = ready.connection();
+    let food = category_named(conn, "Lebensmittel");
+    rename_category(conn, food, "Essen").unwrap();
+    let other = add_category(conn, "Kost", "out").unwrap();
+    // No change of the window gives a name that is the key of another category, so the test
+    // writes it.
+    conn.execute(
+        "UPDATE categories SET name = 'lebensmittel' WHERE id = ?1",
+        [other],
+    )
+    .unwrap();
+
+    assert_eq!(
+        rename_category(conn, food, "Lebensmittel"),
+        Err(CategoryError::Taken("Lebensmittel".into()))
     );
 }

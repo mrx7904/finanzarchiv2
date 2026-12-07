@@ -114,3 +114,13 @@ Found in the bug hunt of the night:
 - "GmbH & Co. KG" written as "& Co KG", "+ Co. KG" or "u. Co. KG" folds as one.
 
 Not done: the automatic merges listed at a party with "Rückgängig", and an undo that also moves back bookings the intake gave the party since.
+
+## A pass that fails, a reply that is no answer and "Rückgängig" of a join (#189, 2026-12-07)
+
+Found by #177 and settled by #189, each with its test:
+- A pass of the categories that cannot read the archive or keep what it chose ends as a failure: the log says "Die Kategorien der Partner ließen sich nicht lesen oder behalten", and the passes wait for their next time as for a model that did not answer. Before, the loop asked the same party again at once.
+- Only a reply that names a category of the list or "keine" is an answer. A reply that is no JSON, names no category or one outside the list is an error of the model, so the party waits for the next pass. Ollama hands on whatever text the model wrote, so this is held in `categorize::ask`.
+- The direction of a party is counted once (`categorize::question::Directions`), in a pass and at the start alike: from the bookings that count, and an amount of 0 is neither money in nor money out (on the owner's behalf).
+- A join keeps what it moved besides spellings, bookings and documents, the invoices the person paid, the rules of "Künftig immer", "Braucht keinen Beleg" and "ist keine", and "Rückgängig" gives all of it back. A record that cannot be read is refused and the join stays. Joins recorded before give back their spellings, bookings and documents only (on the owner's behalf: what else they moved was not recorded).
+- Whether the owner named a party is never guessed: a query of it that fails ends the step that would rename the party, and the catch-up writes it to the log.
+

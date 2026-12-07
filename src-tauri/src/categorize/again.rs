@@ -1,9 +1,9 @@
 //! What an archive catches up on, each once at a start: the rules put above what the model gave,
 //! and the parties the model is asked again with a better question.
 
-use rusqlite::{Connection, OptionalExtension, Row, params};
+use rusqlite::{Connection, OptionalExtension, params};
 
-use super::question::context_of;
+use super::question::{context_of, directions_of};
 use super::rules::{FEES, looks_like_fees, payment_service, rule_of};
 use super::{Categories, categories};
 
@@ -16,7 +16,8 @@ const OTHER_ASKED_AGAIN: &str = "categorize.other_asked_again.121";
 /// The model chose it too often where it is meant as its last choice.
 const OTHER: &str = "Sonstige Ausgaben";
 
-/// A party the model was asked for, with the direction of most of its bookings.
+/// A party the model was asked for, with the direction of most of its bookings that count, as a
+/// pass reads it.
 struct Asked {
     id: i64,
     name: String,
@@ -25,22 +26,26 @@ struct Asked {
 }
 
 impl Asked {
-    fn with_category(row: &Row<'_>) -> rusqlite::Result<Self> {
-        Ok(Self {
-            id: row.get(0)?,
-            name: row.get(1)?,
-            category: row.get(2)?,
-            mostly_incoming: row.get::<_, i64>(3)? > row.get::<_, i64>(4)?,
-        })
-    }
-
-    fn without_category(row: &Row<'_>) -> rusqlite::Result<Self> {
-        Ok(Self {
-            id: row.get(0)?,
-            name: row.get(1)?,
-            category: None,
-            mostly_incoming: row.get::<_, i64>(2)? > row.get::<_, i64>(3)?,
-        })
+    /// The parties a query of `id`, `name` and `category_id` names.
+    fn all_of(
+        conn: &Connection,
+        sql: &str,
+        params: impl rusqlite::Params,
+    ) -> rusqlite::Result<Vec<Self>> {
+        let rows: Vec<(i64, String, Option<i64>)> = conn
+            .prepare(sql)?
+            .query_map(params, |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)))?
+            .collect::<rusqlite::Result<_>>()?;
+        rows.into_iter()
+            .map(|(id, name, category)| {
+                Ok(Self {
+                    id,
+                    name,
+                    category,
+                    mostly_incoming: directions_of(conn, id)?.mostly_incoming(),
+                })
+            })
+            .collect()
     }
 
     fn rule(
@@ -76,15 +81,12 @@ pub fn rules_over_model(conn: &Connection) -> rusqlite::Result<usize> {
 }
 
 fn answered_by_the_model(conn: &Connection) -> rusqlite::Result<Vec<Asked>> {
-    conn.prepare(
-        "SELECT p.id, p.name, p.category_id,
-                (SELECT count(*) FROM bookings b WHERE b.party_id = p.id AND b.amount_cents > 0),
-                (SELECT count(*) FROM bookings b WHERE b.party_id = p.id AND b.amount_cents < 0)
-             FROM parties p
+    Asked::all_of(
+        conn,
+        "SELECT p.id, p.name, p.category_id FROM parties p
              WHERE p.category_by = 'model' OR (p.category_by IS NULL AND p.category_asked_at IS NOT NULL)",
-    )?
-    .query_map([], Asked::with_category)?
-    .collect()
+        [],
+    )
 }
 
 /// A payment service gets no category of its own, also not one the model gave it. It stays asked.
@@ -142,19 +144,15 @@ fn follow_the_rule(
 pub fn ask_again_once(conn: &Connection) -> rusqlite::Result<usize> {
     once(conn, ASKED_AGAIN, || {
         let categories = categories(conn)?;
-        let parties: Vec<Asked> = conn
-            .prepare(
-                "SELECT p.id, p.name,
-                (SELECT count(*) FROM bookings b WHERE b.party_id = p.id AND b.amount_cents > 0),
-                (SELECT count(*) FROM bookings b WHERE b.party_id = p.id AND b.amount_cents < 0)
-             FROM parties p
+        let parties = Asked::all_of(
+            conn,
+            "SELECT p.id, p.name, p.category_id FROM parties p
              WHERE p.category_by IS NULL AND p.category_id IS NULL AND p.category_asked_at IS NOT NULL
                AND EXISTS (SELECT 1 FROM bookings b WHERE b.party_id = p.id AND b.replaced_by IS NULL
                    AND NOT EXISTS (SELECT 1 FROM booking_pairs m
                        WHERE (m.out_booking = b.id OR m.in_booking = b.id) AND m.undone_at IS NULL))",
-            )?
-            .query_map([], Asked::without_category)?
-            .collect::<rusqlite::Result<_>>()?;
+            [],
+        )?;
         let mut again = 0;
         for party in parties {
             if payment_service(&party.name) || party.rule(conn, &categories)?.is_some() {
@@ -176,19 +174,15 @@ pub fn ask_again_once(conn: &Connection) -> rusqlite::Result<usize> {
 pub fn ask_other_again_once(conn: &Connection) -> rusqlite::Result<usize> {
     once(conn, OTHER_ASKED_AGAIN, || {
         let categories = categories(conn)?;
-        let parties: Vec<Asked> = conn
-            .prepare(
-                "SELECT p.id, p.name,
-                (SELECT count(*) FROM bookings b WHERE b.party_id = p.id AND b.amount_cents > 0),
-                (SELECT count(*) FROM bookings b WHERE b.party_id = p.id AND b.amount_cents < 0)
-             FROM parties p JOIN categories c ON c.id = p.category_id
+        let parties = Asked::all_of(
+            conn,
+            "SELECT p.id, p.name, p.category_id FROM parties p JOIN categories c ON c.id = p.category_id
              WHERE p.category_by = 'model' AND coalesce(c.rule_key, c.name) = ?1
                AND EXISTS (SELECT 1 FROM bookings b WHERE b.party_id = p.id AND b.replaced_by IS NULL
                    AND NOT EXISTS (SELECT 1 FROM booking_pairs m
                        WHERE (m.out_booking = b.id OR m.in_booking = b.id) AND m.undone_at IS NULL))",
-            )?
-            .query_map([OTHER], Asked::without_category)?
-            .collect::<rusqlite::Result<_>>()?;
+            [OTHER],
+        )?;
         let mut again = 0;
         for party in parties {
             if party.rule(conn, &categories)?.is_none() {
@@ -229,3 +223,6 @@ pub(crate) fn mark_done(conn: &Connection, mark: &str) -> rusqlite::Result<()> {
     )?;
     Ok(())
 }
+
+#[cfg(test)]
+mod tests;

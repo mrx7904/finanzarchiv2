@@ -83,7 +83,7 @@ pub fn choose_category(
             for_party,
             jiff::Timestamp::now(),
         )
-        .map_err(database)
+        .map_err(refused)
     })
 }
 

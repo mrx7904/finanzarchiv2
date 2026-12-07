@@ -5,6 +5,7 @@ use std::collections::{BTreeMap, BTreeSet, HashSet};
 
 use jiff::Timestamp;
 use rusqlite::{Connection, OptionalExtension, params};
+use serde::{Deserialize, Serialize};
 
 use super::fold;
 
@@ -12,46 +13,24 @@ use super::fold;
 /// nothing by its key.
 const MARK: char = '#';
 
-/// Merges `from` into `into`: its spellings, bookings and documents go over, and the change is a
-/// correction that `undo` takes back. Returns the id of the correction.
+/// Merges `from` into `into`: its spellings, bookings and documents go over, with the invoices
+/// it paid, the rules of "Künftig immer" to it, "Braucht keinen Beleg" and "ist keine". The
+/// change is a correction that `undo` takes back. Returns the id of the correction.
 pub fn merge(conn: &Connection, from: i64, into: i64, now: Timestamp) -> rusqlite::Result<i64> {
     let tx = conn.unchecked_transaction()?;
-    let ids = |sql: &str| -> rusqlite::Result<Vec<i64>> {
-        tx.prepare(sql)?
-            .query_map([from], |row| row.get(0))?
-            .collect()
-    };
-    let aliases = ids("SELECT id FROM party_aliases WHERE party_id = ?1")?;
-    let bookings = ids("SELECT id FROM bookings WHERE party_id = ?1")?;
-    let documents = ids("SELECT id FROM documents WHERE party_id = ?1")?;
-    let category: Option<i64> = tx.query_row(
-        "SELECT category_id FROM parties WHERE id = ?1",
-        [from],
-        |row| row.get(0),
-    )?;
-    tx.execute(
-        "UPDATE party_aliases SET party_id = ?2 WHERE party_id = ?1",
-        params![from, into],
-    )?;
-    tx.execute(
-        "UPDATE bookings SET party_id = ?2 WHERE party_id = ?1",
-        params![from, into],
-    )?;
-    tx.execute(
-        "UPDATE documents SET party_id = ?2 WHERE party_id = ?1",
-        params![from, into],
-    )?;
-    // The invoices the absorbed person paid are paid by the merged one.
-    tx.execute(
-        "UPDATE paid_by SET party_id = ?2 WHERE party_id = ?1",
-        params![from, into],
-    )?;
-    // A rule of "Künftig immer" follows its payee.
-    tx.execute(
-        "UPDATE move_rules SET party_id = ?2 WHERE party_id = ?1",
-        params![from, into],
-    )?;
-    // What the owner said of the party absorbed goes with it: "Braucht keinen Beleg" and "ist keine".
+    let moved = Moved::by_merge(&tx, from, into)?;
+    for table in [
+        "party_aliases",
+        "bookings",
+        "documents",
+        "paid_by",
+        "move_rules",
+    ] {
+        tx.execute(
+            &format!("UPDATE {table} SET party_id = ?2 WHERE party_id = ?1"),
+            params![from, into],
+        )?;
+    }
     tx.execute(
         "UPDATE parties SET needs_no_document = max(needs_no_document, (SELECT needs_no_document FROM parties WHERE id = ?1)) WHERE id = ?2",
         params![from, into],
@@ -61,14 +40,135 @@ pub fn merge(conn: &Connection, from: i64, into: i64, now: Timestamp) -> rusqlit
          SELECT ?2, incoming, rhythm, since, decided_at FROM recurring_none WHERE party_id = ?1",
         params![from, into],
     )?;
-    let detail = serde_json::json!({ "from": from, "into": into, "aliases": aliases, "bookings": bookings, "documents": documents, "category": category });
-    tx.execute(
-        "INSERT INTO corrections (kind, party_id, detail, made_at) VALUES ('merge', ?1, ?2, ?3)",
-        params![into, detail.to_string(), now.to_string()],
-    )?;
-    let id = tx.last_insert_rowid();
+    let id = moved.record(&tx, "merge", now)?;
     tx.commit()?;
     Ok(id)
+}
+
+/// What a merge or a split moved from one party to the other, as its correction keeps it for
+/// `undo`. A record may lack the last four, and then gives back its spellings, bookings and
+/// documents only.
+#[derive(Debug, Default, Serialize, Deserialize)]
+struct Moved {
+    from: i64,
+    into: i64,
+    aliases: Vec<i64>,
+    bookings: Vec<i64>,
+    documents: Vec<i64>,
+    /// The category of the party merged away, as it stood.
+    category: Option<i64>,
+    #[serde(default)]
+    paid_by: Vec<i64>,
+    #[serde(default)]
+    move_rules: Vec<i64>,
+    /// The "ist keine" of the party merged away that the other did not hold yet.
+    #[serde(default)]
+    recurring_none: Vec<NotRecurring>,
+    /// Whether "Braucht keinen Beleg" came with the merge.
+    #[serde(default)]
+    needs_no_document: bool,
+}
+
+/// One "ist keine" by the key of `recurring_none`.
+#[derive(Debug, Serialize, Deserialize)]
+struct NotRecurring {
+    incoming: i64,
+    rhythm: String,
+    since: String,
+}
+
+impl Moved {
+    fn by_merge(conn: &Connection, from: i64, into: i64) -> rusqlite::Result<Self> {
+        let ids = |sql: &str| -> rusqlite::Result<Vec<i64>> {
+            conn.prepare(sql)?
+                .query_map([from], |row| row.get(0))?
+                .collect()
+        };
+        Ok(Self {
+            from,
+            into,
+            aliases: ids("SELECT id FROM party_aliases WHERE party_id = ?1")?,
+            bookings: ids("SELECT id FROM bookings WHERE party_id = ?1")?,
+            documents: ids("SELECT id FROM documents WHERE party_id = ?1")?,
+            category: conn.query_row(
+                "SELECT category_id FROM parties WHERE id = ?1",
+                [from],
+                |row| row.get(0),
+            )?,
+            paid_by: ids("SELECT id FROM paid_by WHERE party_id = ?1")?,
+            move_rules: ids("SELECT id FROM move_rules WHERE party_id = ?1")?,
+            recurring_none: not_recurring_taken(conn, from, into)?,
+            needs_no_document: conn.query_row(
+                "SELECT f.needs_no_document > i.needs_no_document FROM parties f, parties i WHERE f.id = ?1 AND i.id = ?2",
+                params![from, into],
+                |row| row.get(0),
+            )?,
+        })
+    }
+
+    /// Keeps what moved as a correction of the party it went to. Returns its id.
+    fn record(&self, conn: &Connection, kind: &str, now: Timestamp) -> rusqlite::Result<i64> {
+        let detail = serde_json::to_string(self)
+            .map_err(|error| rusqlite::Error::ToSqlConversionFailure(Box::new(error)))?;
+        conn.execute(
+            "INSERT INTO corrections (kind, party_id, detail, made_at) VALUES (?1, ?2, ?3, ?4)",
+            params![kind, self.into, detail, now.to_string()],
+        )?;
+        Ok(conn.last_insert_rowid())
+    }
+
+    /// Everything that moved goes back to the party it came from, and the party it went to loses
+    /// what it took.
+    fn move_back(&self, conn: &Connection) -> rusqlite::Result<()> {
+        for (table, ids) in [
+            ("party_aliases", &self.aliases),
+            ("bookings", &self.bookings),
+            ("documents", &self.documents),
+            ("paid_by", &self.paid_by),
+            ("move_rules", &self.move_rules),
+        ] {
+            for id in ids {
+                conn.execute(
+                    &format!("UPDATE {table} SET party_id = ?2 WHERE id = ?1"),
+                    params![id, self.from],
+                )?;
+            }
+        }
+        for none in &self.recurring_none {
+            conn.execute(
+                "DELETE FROM recurring_none WHERE party_id = ?1 AND incoming = ?2 AND rhythm = ?3 AND since = ?4",
+                params![self.into, none.incoming, none.rhythm, none.since],
+            )?;
+        }
+        if self.needs_no_document {
+            conn.execute(
+                "UPDATE parties SET needs_no_document = 0 WHERE id = ?1",
+                [self.into],
+            )?;
+        }
+        Ok(())
+    }
+}
+
+/// The "ist keine" of `from` that `into` does not hold, which a merge gives `into`.
+fn not_recurring_taken(
+    conn: &Connection,
+    from: i64,
+    into: i64,
+) -> rusqlite::Result<Vec<NotRecurring>> {
+    conn.prepare(
+        "SELECT incoming, rhythm, since FROM recurring_none f WHERE party_id = ?1
+         AND NOT EXISTS (SELECT 1 FROM recurring_none i WHERE i.party_id = ?2
+             AND i.incoming = f.incoming AND i.rhythm = f.rhythm AND i.since = f.since)",
+    )?
+    .query_map(params![from, into], |row| {
+        Ok(NotRecurring {
+            incoming: row.get(0)?,
+            rhythm: row.get(1)?,
+            since: row.get(2)?,
+        })
+    })?
+    .collect()
 }
 
 /// Splits one spelling off its party into a party of its own, with the bookings of that spelling.
@@ -110,51 +210,46 @@ pub fn split(conn: &Connection, alias: i64, now: Timestamp) -> rusqlite::Result<
             params![booking, into],
         )?;
     }
-    let detail = serde_json::json!({ "from": from, "into": into, "aliases": [alias], "bookings": bookings, "documents": [] });
-    tx.execute(
-        "INSERT INTO corrections (kind, party_id, detail, made_at) VALUES ('split', ?1, ?2, ?3)",
-        params![into, detail.to_string(), now.to_string()],
-    )?;
-    let id = tx.last_insert_rowid();
+    let moved = Moved {
+        from,
+        into,
+        aliases: vec![alias],
+        bookings,
+        ..Moved::default()
+    };
+    let id = moved.record(&tx, "split", now)?;
     tx.commit()?;
     Ok(id)
 }
 
-/// Takes a merge or split back: the spellings, bookings and documents that moved go back where
-/// they came from.
-pub fn undo(conn: &Connection, correction: i64, now: Timestamp) -> rusqlite::Result<bool> {
+/// Why a merge or a split could not be taken back. German, for the owner.
+#[derive(Debug, thiserror::Error)]
+pub enum UndoError {
+    #[error("Was diese Änderung verschoben hat, lässt sich nicht lesen. Sie bleibt, wie sie ist.")]
+    Unreadable,
+    #[error(transparent)]
+    Database(#[from] rusqlite::Error),
+}
+
+/// Takes a merge or split back: all that moved goes back where it came from. `false` for a
+/// correction that is none or was taken back already. A correction whose record cannot be read
+/// is refused and stays, since nothing of it could move back.
+pub fn undo(conn: &Connection, correction: i64, now: Timestamp) -> Result<bool, UndoError> {
     let tx = conn.unchecked_transaction()?;
-    let row: Option<(String, String)> = tx
+    let detail: Option<Option<String>> = tx
         .query_row(
-            "SELECT kind, detail FROM corrections WHERE id = ?1 AND undone_at IS NULL AND kind IN ('merge', 'split')",
+            "SELECT detail FROM corrections WHERE id = ?1 AND undone_at IS NULL AND kind IN ('merge', 'split')",
             [correction],
-            |row| Ok((row.get(0)?, row.get(1)?)),
+            |row| row.get(0),
         )
         .optional()?;
-    let Some((_, detail)) = row else {
+    let Some(detail) = detail else {
         return Ok(false);
     };
-    // A detail that cannot be read names nothing that moved, so nothing moves back.
-    let detail: serde_json::Value = serde_json::from_str(&detail).unwrap_or_default();
-    let from = detail["from"].as_i64().unwrap_or_default();
-    let list = |key: &str| -> Vec<i64> {
-        detail[key]
-            .as_array()
-            .map(|items| items.iter().filter_map(serde_json::Value::as_i64).collect())
-            .unwrap_or_default()
-    };
-    for (table, key) in [
-        ("party_aliases", "aliases"),
-        ("bookings", "bookings"),
-        ("documents", "documents"),
-    ] {
-        for id in list(key) {
-            tx.execute(
-                &format!("UPDATE {table} SET party_id = ?2 WHERE id = ?1"),
-                params![id, from],
-            )?;
-        }
-    }
+    let moved: Moved = detail
+        .and_then(|detail| serde_json::from_str(&detail).ok())
+        .ok_or(UndoError::Unreadable)?;
+    moved.move_back(&tx)?;
     tx.execute(
         "UPDATE corrections SET undone_at = ?2 WHERE id = ?1",
         params![correction, now.to_string()],
@@ -351,3 +446,6 @@ fn mark_all_but_the_first(conn: &Connection, key: &str, members: &[Alias]) -> ru
     }
     Ok(())
 }
+
+#[cfg(test)]
+mod tests;

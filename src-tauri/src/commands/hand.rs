@@ -275,8 +275,7 @@ fn refused(error: HandError) -> CommandError {
 }
 
 fn day_of(text: &str) -> Result<jiff::civil::Date, CommandError> {
-    text.parse()
-        .map_err(|_| CommandError::refused("Bitte ein Datum wählen.".to_owned()))
+    text.parse().map_err(|_| refused(HandError::Day))
 }
 
 fn depot_refused(error: crate::depot::DepotError) -> CommandError {

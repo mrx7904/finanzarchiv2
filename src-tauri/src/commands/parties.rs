@@ -145,7 +145,7 @@ pub fn undo_party_change(
 ) -> Result<(), CommandError> {
     with_ready(&archive, |conn| {
         parties::undo(conn, i64::from(change), jiff::Timestamp::now())
-            .map_err(database)
+            .map_err(undo_refused)
             .map(|_| ())
     })
 }
@@ -170,6 +170,15 @@ pub fn rows(conn: &rusqlite::Connection) -> Result<Vec<PartyRow>, CommandError> 
 
 fn id32(id: i64) -> Result<u32, CommandError> {
     u32::try_from(id).map_err(|_| CommandError::internal())
+}
+
+fn undo_refused(error: parties::UndoError) -> CommandError {
+    match error {
+        parties::UndoError::Database(_) => CommandError::internal(),
+        unreadable @ parties::UndoError::Unreadable => {
+            CommandError::refused(unreadable.to_string())
+        }
+    }
 }
 
 fn database(_: rusqlite::Error) -> CommandError {
