@@ -36,7 +36,8 @@ Found by #175 on 2026-12-06 while the core that takes documents in was read agai
   11. `tray::tests::the_pause_item_kept_is_the_one_of_the_icon_built_last`, `background::tests::keeping_on_that_cannot_be_read_is_an_error_and_not_off`, `background::tests::a_count_of_pruefen_that_cannot_be_read_is_no_count_and_not_nothing_waiting`, `catch_up::tests::every_step_of_the_catch_up_logs_a_text_of_its_own`. The tray holds the item in `PauseItem<T>`, a test of it needs no window; that `manage` of Tauri keeps the first state is its documented rule, the window was not run.
 - [x] A point the test proves a fault is fixed, and its test fails on the commit before the fix. Every point was a fault and is fixed, see "How it was settled".
 - [x] No file of a watched folder and no mail is lost without a line of the log or a reason the owner sees: the tests of points 5 and 7 prove it.
-- [x] The check passes: `node scripts/check.mjs`, with its counts in the commit message. The counts stand in the commit and the pull request of #187.
+- [x] The check passes: `node scripts/check.mjs`, with its counts in the commit message.
+  - The one run on Linux as root: links, traceability, privacy, `cargo fmt`, `cargo clippy`, typecheck, lint, errors, readme, thresholds (486 files, 0 errors) and `npm test` (50 files, 376 tests) passed. `cargo test`: 606 passed, 1 failed, 5 ignored. The one is `folders::tests::a_folder_the_system_refuses_is_told_apart_from_one_that_is_gone`, which fails as root by nature and passed by name as uid 65534. `intake::tests::the_process_killed_at_random_moments_loses_nothing` passed.
 
 ## How it was settled
 
