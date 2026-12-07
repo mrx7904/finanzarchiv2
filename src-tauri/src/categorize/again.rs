@@ -229,3 +229,6 @@ pub(crate) fn mark_done(conn: &Connection, mark: &str) -> rusqlite::Result<()> {
     )?;
     Ok(())
 }
+
+#[cfg(test)]
+mod tests;
