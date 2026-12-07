@@ -28,7 +28,9 @@ export function SalaryPage({ months, onOpenDocument, onBooking }: { months: Mont
   return (
     <Page>
       <section aria-label={`Gehalt ${words.title}`} className="overflow-x-auto rounded-panel bg-surface shadow-panel">
-        <div className="min-w-max">
+        {/* As wide as the panel, wider only where the least widths of the columns need it, and then the panel scrolls. Not
+            `min-w-max`: there every column takes the width the widest "Überwiesen" asks of its share. */}
+        <div className="min-w-fit">
           <div role="row" style={grid} className="grid items-center gap-3 border-b border-line px-4 py-2 text-small font-medium text-fg-muted">
             <span>Monat</span>
             {columns.map((column) => (
@@ -117,9 +119,15 @@ function SalaryMonth({ month, columns, grid, onOpenDocument, onBooking }: MonthP
       )}
       <span className="text-right">
         {month.paidText && booking !== undefined ? (
-          <button type="button" onClick={() => onBooking(booking)} className="-mx-1 rounded-row px-1 py-0.5 transition-quick hover:bg-hover">
-            {month.paidText}
-            {month.differenceText ? <span className="text-danger"> ({month.differenceText})</span> : null}
+          <button type="button" onClick={() => onBooking(booking)} className="-mx-1 rounded-row px-1 py-0.5 text-right transition-quick hover:bg-hover">
+            {/* Where the column is narrow the difference goes under the amount, and an amount never parts from its "€". */}
+            <span className="whitespace-nowrap">{month.paidText}</span>
+            {month.differenceText ? (
+              <>
+                {" "}
+                <span className="whitespace-nowrap text-danger">({month.differenceText})</span>
+              </>
+            ) : null}
           </button>
         ) : null}
       </span>
