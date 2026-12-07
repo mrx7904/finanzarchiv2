@@ -3,7 +3,6 @@ import { commands } from "../bindings";
 import { Button, Consequences, Dialog, Failure, TextField } from "../ui";
 import { KINDS, kindLabel } from "./describe";
 
-/** "Art ändern …" of one document: a button per kind, the kind it has the primary one. */
 export function KindDialog({ open, current, failure, onClose, onKind }: { open: boolean; current: string; failure: string | null; onClose: () => void; onKind: (kind: string) => void }) {
   return (
     <Dialog open={open} onClose={onClose} size="narrow" title="Welche Art hat das Dokument?" actions={<Button onClick={onClose}>Abbrechen</Button>}>
@@ -21,7 +20,6 @@ export function KindDialog({ open, current, failure, onClose, onKind }: { open: 
 
 type DeleteProps = { open: boolean; document: number; statement: boolean; paid: boolean; onClose: () => void; onDeleted: () => void };
 
-/** "Löschen …" of one document: what goes and what stays, and why the core refused. */
 export function DeleteDocumentDialog({ open, document, statement, paid, onClose, onDeleted }: DeleteProps) {
   const [deleteFailed, setDeleteFailed] = useState<string | null>(null);
   const close = () => {

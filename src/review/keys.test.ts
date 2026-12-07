@@ -36,7 +36,7 @@ describe("the keys of Prüfen", () => {
   });
 });
 
-describe("Der Reihe nach prüfen (#47)", () => {
+describe("Der Reihe nach prüfen", () => {
   it("goes through every reason in its order and asks each document once", () => {
     const groups = [{ key: "check:kind" }, { key: "check:agree" }, { key: "link:choose" }];
     const order = inSequence(groups, {

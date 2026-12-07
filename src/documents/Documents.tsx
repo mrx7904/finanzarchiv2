@@ -118,7 +118,6 @@ function DocumentsShown({ props, view, bar, shown }: { props: DocumentsProps; vi
   );
 }
 
-/** The list with its filters and its line of counts; gray rows while the list loads. */
 function ListBlock({ view, wide, shown }: { view: View; wide: boolean; shown: DocumentRow[] }) {
   const { filters, rows, choice, listRoom } = view;
   return (
@@ -154,7 +153,6 @@ function ListBlock({ view, wide, shown }: { view: View; wide: boolean; shown: Do
   );
 }
 
-/** The values of the chosen document, or what fits several chosen at once. Below M the sender stands under them. */
 function ValuesBlock({ props, view, wide, deleted, jump }: { props: DocumentsProps; view: View; wide: boolean; deleted: () => void; jump: (document: number) => void }) {
   const { choice, selected, rows, reload, step } = view;
   return (

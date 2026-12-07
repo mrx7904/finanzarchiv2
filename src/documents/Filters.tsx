@@ -3,10 +3,8 @@ import { Failure, SelectField, TextField, cn } from "../ui";
 import { RANGE, SORT_LABELS, SORT_ORDERS, hasState, kindLabel, kindsOf, periodOptions } from "./describe";
 import type { FilterState } from "./useDocuments";
 
-/** The states the filter "Zustand" offers, each with the count of rows that have it. */
 const STATE_FILTERS = ["prüfen", "bestätigt", "läuft", "offen", "überfällig"];
 
-/** The search and the filters above the list: kind, state, period and order, from M on in one row. */
 export function Filters({ filters, rows, wide, searchFailure }: { filters: FilterState; rows: DocumentRow[] | null; wide: boolean; searchFailure: string | null }) {
   const { search, setSearch, kind, setKind, state, setState, period, setPeriod, rangeFrom, setRangeFrom, rangeTo, setRangeTo, order, setOrder } = filters;
   return (

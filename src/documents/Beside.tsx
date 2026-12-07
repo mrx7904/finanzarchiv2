@@ -36,7 +36,6 @@ export function BesideBlocks({ row, step, page, onChanged, onOpen, onValue }: { 
   );
 }
 
-/** A block beside the document: its title and what it shows, scrolling by itself. */
 function BesidePanel({ name, title, area, children }: { name: string; title: string; area: string; children: ReactNode }) {
   return (
     <section data-block={name} aria-label={title} style={{ gridArea: area }} className="flex min-h-0 min-w-0 flex-col gap-2 overflow-y-auto rounded-panel bg-surface p-4 shadow-panel">

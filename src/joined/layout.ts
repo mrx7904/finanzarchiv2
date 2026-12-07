@@ -1,11 +1,11 @@
-// How the picture "Zusammenhang" (#73) places what the core joined. Only placing: every card and line comes from the
+// How the picture "Zusammenhang" places what the core joined. Only placing: every card and line comes from the
 // core (`joined_of`), the window derives nothing of the money or the rules.
 
 export type Card = { key: string; kind: string; name: string; day: string | null; amount: string | null };
 export type Line = { from: string; to: string; why: string; undoLink: number | null; undoMove: number | null };
 
 /** More than this many cards of one kind fold into "und n weitere". */
-export const FOLD = 12;
+const FOLD = 12;
 
 /** The columns of the picture: documents, bookings, and the rest (account, party, order, tax), each in found order. */
 export function columns(cards: Card[]): { title: string; cards: Card[] }[] {
@@ -40,7 +40,7 @@ export function cardName(card: Card): string {
   return card.name.toLowerCase().startsWith(card.kind.toLowerCase()) ? card.name : `${card.kind} ${card.name}`;
 }
 
-/** The lines of the picture as a screen reader reads them: "Rechnung Beispiel Musik mit Buchung PayPal Europe". */
+/** A line of the picture in words: "Rechnung Beispiel Musik mit Buchung PayPal Europe". */
 export function lineWords(line: Line, cards: Card[]): string {
   const name = (key: string) => {
     const card = cards.find((one) => one.key === key);

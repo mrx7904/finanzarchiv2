@@ -24,13 +24,10 @@ type ValuesProps = {
   onQuestion?: (at: ReviewAt) => void;
 };
 
-/** The field being corrected or added, as the dialog of a field names it. */
 type Edited = { field: string; name: string; amount: boolean };
 
-/** The dialog of the values that is open. */
 type Opened = "rename" | "kind" | "tax" | "paidBy" | "delete" | null;
 
-/** The values of one document with where each stands, the booking that paid it, "Warum?" and "Rückgängig". */
 export function Values({ row, step, onMark, onPlaces, onChanged, onDeleted, onJump, onOpenBooking, onQuestion }: ValuesProps) {
   const [detail, setDetail] = useState<DocumentDetail | null>(null);
   const [failure, setFailure] = useState<string | null>(null);
@@ -41,7 +38,6 @@ export function Values({ row, step, onMark, onPlaces, onChanged, onDeleted, onJu
   const notes = usePaymentNotes(row.id, changed, setFailure);
   const kind = useKindChange(row.id, changed);
   const close = () => setOpened(null);
-  /** "Öffnen" and "Datei im Ordner zeigen": a failure stands above the values. */
   const act = async (call: () => Promise<{ status: "ok" } | { status: "error"; error: { message: string } }>) => {
     const result = await call();
     setFailure(result.status === "error" ? result.error.message : null);
@@ -86,7 +82,6 @@ function useRevision(onChanged: () => void): [number, () => void] {
   return [revision, changed];
 }
 
-/** The fields a value can be added to, and the one being corrected or added with its text and why it was refused. */
 function useValueEditing(document: number, revision: number, { setDetail, setFailure, changed }: { setDetail: (detail: DocumentDetail) => void; setFailure: (failure: string) => void; changed: () => void }) {
   const [edited, setEdited] = useState<Edited | null>(null);
   const [draft, setDraft] = useState("");
@@ -184,7 +179,6 @@ function usePaymentNotes(document: number, changed: () => void, setFailure: (fai
   };
 }
 
-/** "Art ändern …": the dialog of the kinds, and why the core refused one. */
 function useKindChange(document: number, changed: () => void) {
   const [kinding, setKinding] = useState(false);
   const [kindError, setKindError] = useState<string | null>(null);
@@ -224,7 +218,6 @@ async function toQuestion(document: number, setFailure: (failure: string | null)
 
 type MenuActions = { open: (dialog: Opened) => void; kind: () => void; markPaidOutside: () => void; openFile: () => void; reveal: () => void };
 
-/** The menu at the document. An open or overdue invoice that is filed can be marked as paid another way. */
 function menuOf(row: DocumentRow, actions: MenuActions): MenuEntry[] {
   return [
     { label: "Umbenennen …", onSelect: () => actions.open("rename") },
@@ -256,7 +249,6 @@ function ValuesHead({ row, entries }: { row: DocumentRow; entries: MenuEntry[] }
   );
 }
 
-/** The values with where each was read; from M on each names its reader, from L on also its page. */
 function ValueList({ detail, step, editing, onMark, onUndo }: { detail: DocumentDetail; step: Step; editing: Editing; onMark: ValuesProps["onMark"]; onUndo: (field: string) => void }) {
   if (detail.values.length === 0 && !editing.edited) return null;
   return (
@@ -311,7 +303,6 @@ function EditForm({ editing, label }: { editing: Editing; label: string }) {
   );
 }
 
-/** "Wert hinzufügen": the fields the document has no value in yet. */
 function AddValue({ detail, fields, onAdd }: { detail: DocumentDetail; fields: FieldChoice[]; onAdd: (field: Edited) => void }) {
   const missing = fields.filter((one) => !detail.values.some((value) => value.field === one.field));
   if (missing.length === 0) return null;
@@ -328,7 +319,6 @@ function AddValue({ detail, fields, onAdd }: { detail: DocumentDetail; fields: F
   );
 }
 
-/** A booking that paid the document; it leads to the booking. */
 function PaidByLine({ booking, onOpen }: { booking: DocumentDetail["paidBy"][number]; onOpen: () => void }) {
   return (
     <button type="button" onClick={onOpen} className="flex items-center gap-2 rounded-row px-2 py-1.5 text-left transition-quick hover:bg-hover">
@@ -346,7 +336,7 @@ function PaidByLine({ booking, onOpen }: { booking: DocumentDetail["paidBy"][num
 
 type PaymentNoteProps = { title: ReactNode; share?: boolean; figure: string; why: string; shown: boolean; onWhy: () => void; onUndo: () => void };
 
-/** A payment the owner told: who or what paid, with "Warum?" and "Rückgängig". `share`: the figure is the owner's part. */
+/** `share`: the figure is the owner's part of the invoice. */
 function PaymentNote({ title, share = false, figure, why, shown, onWhy, onUndo }: PaymentNoteProps) {
   return (
     <div className="flex flex-col gap-1 px-2 py-1.5">

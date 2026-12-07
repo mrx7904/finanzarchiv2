@@ -100,16 +100,13 @@ export function rowState(state: string): Mark {
   }
 }
 
-/** The mark of a row: its tone and its word. */
 type Mark = { tone: "ok" | "warn" | "danger" | "neutral"; label: string };
 
 /** Of a filed invoice: paid, credited, open or overdue, as the core decided. */
 type Payment = { payment?: string | null; paymentDay?: string | null; paidBy?: string | null; paidOutside?: boolean | null };
 
-/** What a document is filed under in time: its own date, else the moment it came. */
 type Dated = { day?: string | null; importedAt: string };
 
-/** Whether an order has its invoice, or needs none. */
 type OrderInvoice = { invoice: number | null; noInvoice: boolean };
 
 /** The mark of a row: the payment of a filed invoice, else its state. */

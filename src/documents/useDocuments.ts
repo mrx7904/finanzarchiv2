@@ -10,7 +10,6 @@ import { keepPicked, pick as pickRows } from "./pick";
 
 /** The place of a value on its page: left, top, width and height as fractions of the page. */
 export type Place = { page: number; box: (number | null)[] | null };
-/** The value whose place the page marks, chosen in the values or in the text of the page. */
 export type Mark = Place & { document: number; field: string };
 
 /** How long the search waits after the last key before it asks the core. */
@@ -78,7 +77,6 @@ export function useSearchHits(search: string) {
   return { hits, searchFailure };
 }
 
-/** Whether the values show beside the page, as the owner left them. */
 export function useValuesShown(): [boolean, (shown: boolean) => void] {
   const [valuesShown, setValuesShown] = useState(() => readFlag("documents.values", true));
   const showValues = (shown: boolean) => {
@@ -158,7 +156,6 @@ export function useDocumentList(onWaitingChanged: (() => void) | undefined, keep
   return { rows, failed, reload };
 }
 
-/** "Importieren": the files or the folder the owner picks go into the queue, and the line of counts says so. */
 export function useImport(setQueued: (line: string | null) => void) {
   const [busy, setBusy] = useState(false);
   const importChosen = async (which: "files" | "folder") => {

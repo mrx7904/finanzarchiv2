@@ -1,7 +1,6 @@
 import type { ReactNode } from "react";
 import { BarActions, Button, EmptyState, Menu } from "../ui";
 
-/** The top bar of Dokumente: "Importieren" and "…" with "Bestellungen" and the export of the rows shown. */
 export function DocumentsBar({ busy, onImport, onOrders, onExport }: { busy: boolean; onImport: (which: "files" | "folder") => void; onOrders?: () => void; onExport: () => void }) {
   return (
     <BarActions>

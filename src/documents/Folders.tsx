@@ -63,7 +63,6 @@ export function FoldersPage() {
 
 type Watched = ReturnType<typeof useFolders>;
 
-/** The folders and the downloads as the core lists them, and what the owner does with them. */
 function useFolders() {
   const [folders, setFolders] = useState<FolderRow[] | null>(null);
   /** The list could not be read: said where it would stand, with "Erneut versuchen". */

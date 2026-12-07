@@ -13,13 +13,11 @@ type PageColumnProps = {
   wide: boolean;
   /** The value marked on the chosen document, null when none is. */
   mark: Mark | null;
-  /** The page the search found the text on. */
   searchedPage?: number | null;
   onOpenBooking?: (booking: number) => void;
   onLarge: () => void;
 };
 
-/** The page of the chosen document: the text of a mail, the table of a CSV statement, at XL two pages side by side. */
 export function PageColumn({ selected, step, wide, mark, searchedPage, onOpenBooking, onLarge }: PageColumnProps) {
   return (
     <section data-block="page" aria-label="Seite" style={wide ? { gridArea: "page" } : undefined} className="peer/page flex min-h-[320px] flex-col items-center justify-center overflow-hidden rounded-panel bg-surface p-4 shadow-panel">

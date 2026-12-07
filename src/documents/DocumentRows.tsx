@@ -84,7 +84,7 @@ function columnOf(key: DocumentColumn) {
   return DOCUMENT_COLUMNS.find((one) => one.key === key);
 }
 
-/** Scrolls the chosen row into view. Only a new choice scrolls, not every move of the window of rows drawn. */
+/** Only a new choice scrolls, not every move of the window of rows drawn. */
 function useChosenInView(view: RefObject<HTMLDivElement | null>, rowHeight: number, index: number | null) {
   useEffect(() => {
     const element = view.current;
@@ -141,7 +141,6 @@ function HeadCell({ label, order, current, onOrder, right = false }: { label: st
   );
 }
 
-/** A row of the table of Dokumente: the name and the columns that fit, in one line. */
 function TableRow({ row, columns, template, statesShown, selected, onSelect }: { row: DocumentRow; columns: DocumentColumn[]; template?: CSSProperties; statesShown: boolean; selected: boolean; onSelect: () => void }) {
   return (
     <div

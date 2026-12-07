@@ -126,7 +126,6 @@ function MailboxRows({ mailboxes, busy, onCheck, onRemove }: { mailboxes: Mailbo
 
 type AddProps = { open: boolean; busy: Busy; failure: string | null; onClose: () => void; forgetFailure: () => void; run: Run };
 
-/** "Gmail hinzufügen": the address and the app password, sent once at "Anmelden und hinzufügen". */
 function AddMailbox({ open, busy, failure, onClose, forgetFailure, run }: AddProps) {
   const formId = useId();
   const [address, setAddress] = useState("");

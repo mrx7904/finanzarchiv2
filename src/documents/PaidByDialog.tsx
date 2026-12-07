@@ -67,7 +67,7 @@ export function PaidByDialog({ open, document, onClose, onDone }: PaidByDialogPr
   );
 }
 
-/** The offer of the core, the person chosen and the transfers ticked. An offer of an invoice chosen before never stands under the one chosen now. */
+/** An offer of an invoice chosen before never stands under the one chosen now. */
 function useOffer(open: boolean, document: number) {
   const [offer, setOffer] = useState<PaidByOffer | null>(null);
   const [party, setParty] = useState<number | null>(null);
@@ -110,7 +110,6 @@ function personOf(offer: PaidByOffer, party: number | null) {
   return offer.persons.find((one) => one.party === party) ?? null;
 }
 
-/** The transfers the core ticks first for a person. */
 function tickedFirst(offer: PaidByOffer, party: number | null): number[] {
   return (personOf(offer, party)?.transfers ?? []).filter((transfer) => transfer.ticked).map((transfer) => transfer.booking);
 }

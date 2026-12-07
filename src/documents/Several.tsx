@@ -50,7 +50,6 @@ export function SeveralPanel({ documents, statements, onChanged, onDeleted }: { 
   );
 }
 
-/** "Art ändern …" of several: one kind for all, and how many the core refused. */
 function KindsDialog({ open, documents, onClose, onChanged }: { open: boolean; documents: number[]; onClose: () => void; onChanged: (refused: string | null) => void }) {
   const [kind, setKind] = useState("invoice");
   const count = documents.length;
