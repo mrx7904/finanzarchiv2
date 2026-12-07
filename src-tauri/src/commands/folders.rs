@@ -114,7 +114,6 @@ pub fn add_folder_anyway(
     watch(&archive, &watcher, &path)
 }
 
-/// The files of a folder left out, with their reason.
 #[tauri::command(async)]
 #[specta::specta]
 pub fn folder_left_out(

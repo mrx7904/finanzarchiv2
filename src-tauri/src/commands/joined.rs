@@ -11,7 +11,6 @@ use crate::archive::Opened;
 use crate::joined::{self, Thing, Undo};
 use crate::money::Cents;
 
-/// A card of the picture, with what a click on it opens.
 #[derive(Debug, Clone, Serialize, Type, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
 pub struct JoinedCard {

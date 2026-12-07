@@ -53,7 +53,6 @@ pub fn account_months(
     })
 }
 
-/// A statement with its reckoning.
 #[derive(Debug, Clone, Serialize, Type, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
 pub struct StatementRow {

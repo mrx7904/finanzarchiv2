@@ -63,8 +63,7 @@ const MONTHS_OF_A_CALL: u32 = 12;
 /// A search over every year asks for the months before those of a call this often at most.
 const MAX_CALLS_BACK: u32 = 20;
 
-/// A share is told in tenths of a percent.
-const SHARE_OF_THE_WHOLE: i64 = 1000;
+const TENTHS_OF_A_PERCENT_OF_THE_WHOLE: i64 = 1000;
 
 const ISO_DAY_LETTERS: usize = 10;
 
@@ -349,7 +348,7 @@ fn breakdown_month(
             0
         } else {
             // A month against the sum of its side is below zero: its share shows as 0.
-            u32::try_from((cents * SHARE_OF_THE_WHOLE + sum / 2) / sum).unwrap_or(0)
+            u32::try_from((cents * TENTHS_OF_A_PERCENT_OF_THE_WHOLE + sum / 2) / sum).unwrap_or(0)
         },
         bookings: month.rows.iter().map(|row| row.id).collect(),
     })

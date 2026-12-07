@@ -11,7 +11,6 @@ use crate::archive::Opened;
 use crate::kinds::Kind;
 use crate::review::{self, Answer, AnswerError};
 
-/// A group of waiting documents with the same first reason.
 #[derive(Debug, Clone, Serialize, Type, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
 pub struct ReviewGroup {
@@ -21,7 +20,6 @@ pub struct ReviewGroup {
     pub count: u32,
 }
 
-/// One reading of the field a question is about.
 #[derive(Debug, Clone, Serialize, Type, PartialEq)]
 #[serde(rename_all = "camelCase")]
 pub struct ReviewReading {
@@ -46,7 +44,6 @@ pub struct ReviewQuestion {
     pub readings: Vec<ReviewReading>,
     /// The page shown first, the page of the first reading.
     pub page: u32,
-    /// How many pages the document has.
     pub pages: u32,
     /// A mail kept as its text: its text is shown in place of a page.
     pub mail: bool,

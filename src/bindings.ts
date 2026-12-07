@@ -143,7 +143,6 @@ export const commands = {
 	listHints: (options?: InvokeOptions) => typedError<HintRow[], CommandError>(__TAURI_INVOKE("list_hints", undefined, options)),
 	/**  "Ausblenden": the hint stays away until its numbers change. */
 	dismissHint: (key: string, numbers: string, options?: InvokeOptions) => typedError<null, CommandError>(__TAURI_INVOKE("dismiss_hint", { key, numbers }, options)),
-	/**  "Rückgängig" of "Ausblenden". */
 	undismissHint: (key: string, options?: InvokeOptions) => typedError<null, CommandError>(__TAURI_INVOKE("undismiss_hint", { key }, options)),
 	taxCategories: (options?: InvokeOptions) => __TAURI_INVOKE<TaxCategoryRow[]>("tax_categories", undefined, options),
 	/**  The years with an entry, newest first. */
@@ -205,7 +204,6 @@ export const commands = {
 	/**  The documents that came in per month by kind, for the strip of Dokumente. */
 	documentsByMonth: (options?: InvokeOptions) => typedError<MonthIn[], CommandError>(__TAURI_INVOKE("documents_by_month", undefined, options)),
 	senderDocuments: (document: number, options?: InvokeOptions) => typedError<SenderRow_Serialize, CommandError>(__TAURI_INVOKE("sender_documents", { document }, options)),
-	/**  The text of a page with the lines that carry a value. */
 	pageText: (document: number, page: number, options?: InvokeOptions) => typedError<TextLine_Serialize[], CommandError>(__TAURI_INVOKE("page_text", { document, page }, options)),
 	/**  A statement exported as CSV as a table, in place of its page. `not_found` for any other document. */
 	statementTable: (document: number, options?: InvokeOptions) => typedError<StatementTable_Serialize, CommandError>(__TAURI_INVOKE("statement_table", { document }, options)),
@@ -269,7 +267,6 @@ export const commands = {
 	addFolder: (options?: InvokeOptions) => typedError<AddedFolder_Serialize, CommandError>(__TAURI_INVOKE("add_folder", undefined, options)),
 	/**  "Beobachten": the owner's yes to the large folder counted before. */
 	addFolderAnyway: (options?: InvokeOptions) => typedError<FolderRow_Serialize[], CommandError>(__TAURI_INVOKE("add_folder_anyway", undefined, options)),
-	/**  The files of a folder left out, with their reason. */
 	folderLeftOut: (folder: number, options?: InvokeOptions) => typedError<LeftOutRow[], CommandError>(__TAURI_INVOKE("folder_left_out", { folder }, options)),
 	removeFolder: (folder: number, options?: InvokeOptions) => typedError<FolderRow_Serialize[], CommandError>(__TAURI_INVOKE("remove_folder", { folder }, options)),
 	/**  Asks for another place of the inbox. */
@@ -292,7 +289,7 @@ export const commands = {
 	/**  Tries the login again. A failed login is shown with the mailbox, not as a failure. */
 	testMailbox: (id: number, options?: InvokeOptions) => typedError<MailboxRow_Serialize[], CommandError>(__TAURI_INVOKE("test_mailbox", { id }, options)),
 	removeMailbox: (id: number, options?: InvokeOptions) => typedError<MailboxRow_Serialize[], CommandError>(__TAURI_INVOKE("remove_mailbox", { id }, options)),
-	/**  Reads every mailbox now, as the round every 15 minutes would. */
+	/**  Reads every mailbox now, as the round in the background would. Refused while one is running. */
 	readMailNow: (options?: InvokeOptions) => typedError<MailboxRow_Serialize[], CommandError>(__TAURI_INVOKE("read_mail_now", undefined, options)),
 };
 
@@ -375,7 +372,6 @@ export type AccountMonthsRow_Serialize = {
 	months: AccountMonthRow_Serialize[],
 };
 
-/**  What goes with an account without statements. */
 export type AccountRemoval = {
 	bookings: number,
 	moves: number,
@@ -483,11 +479,9 @@ export type AwaitedRow = {
 export type BackgroundRow = {
 	/**  "Mit dem Computer starten": what the system says, not what the archive remembers. */
 	startWithComputer: boolean,
-	/**  "Beim Schließen weiterlaufen". */
 	keepRunning: boolean,
 };
 
-/**  The balance of every account and of all, day by day between two days. */
 export type BalanceDaysRow = {
 	accounts: AccountDays[],
 	total: DayCents[],
@@ -1004,7 +998,6 @@ export type ChatSource_Serialize = {
 	label: string,
 };
 
-/**  A lookup of an answer as it ran. */
 export type ChatStep = {
 	tool: string,
 	asked: string,
@@ -1024,7 +1017,6 @@ export type CheckRow_Deserialize = {
 	check: string,
 	field?: string | null,
 	passed: boolean,
-	/**  The German sentence of the result. */
 	detail?: string | null,
 };
 
@@ -1033,7 +1025,6 @@ export type CheckRow_Serialize = {
 	check: string,
 	field: string | null,
 	passed: boolean,
-	/**  The German sentence of the result. */
 	detail: string | null,
 };
 
@@ -1081,10 +1072,8 @@ export type DepotRow_Serialize = {
 	valueCents: number | null,
 };
 
-/**  A document as the detail of a booking shows it: what it is and what was read from it. */
 export type DocumentCard = DocumentCard_Serialize | DocumentCard_Deserialize;
 
-/**  A document as the detail of a booking shows it: what it is and what was read from it. */
 export type DocumentCard_Deserialize = {
 	/**  0 for a candidate not linked yet. */
 	link: number,
@@ -1103,7 +1092,6 @@ export type DocumentCard_Deserialize = {
 	why: string,
 };
 
-/**  A document as the detail of a booking shows it: what it is and what was read from it. */
 export type DocumentCard_Serialize = {
 	/**  0 for a candidate not linked yet. */
 	link: number,
@@ -1184,7 +1172,6 @@ export type DocumentRow_Deserialize = {
 	state: string,
 	/**  The name of the file as it came in, which the preview keeps beside the name. */
 	originalName: string,
-	/**  Whether the owner typed the name. */
 	nameByOwner: boolean,
 	/**  Why the downloads folder took it, null for every other way in. */
 	arrival?: string | null,
@@ -1229,7 +1216,6 @@ export type DocumentRow_Serialize = {
 	state: string,
 	/**  The name of the file as it came in, which the preview keeps beside the name. */
 	originalName: string,
-	/**  Whether the owner typed the name. */
 	nameByOwner: boolean,
 	/**  Why the downloads folder took it, null for every other way in. */
 	arrival: string | null,
@@ -1360,7 +1346,6 @@ export type ExportOutcome_Serialize = {
 	line: string | null,
 };
 
-/**  A field the owner may add to a document of its kind. */
 export type FieldChoice = {
 	field: string,
 	name: string,
@@ -1576,10 +1561,8 @@ export type JobRow_Serialize = {
 	error: string | null,
 };
 
-/**  A card of the picture, with what a click on it opens. */
 export type JoinedCard = JoinedCard_Serialize | JoinedCard_Deserialize;
 
-/**  A card of the picture, with what a click on it opens. */
 export type JoinedCard_Deserialize = {
 	/**  "document:5", the key the lines name. */
 	key: string,
@@ -1595,7 +1578,6 @@ export type JoinedCard_Deserialize = {
 	party?: number | null,
 };
 
-/**  A card of the picture, with what a click on it opens. */
 export type JoinedCard_Serialize = {
 	/**  "document:5", the key the lines name. */
 	key: string,
@@ -1897,7 +1879,6 @@ export type OrderRow_Serialize = {
 	noInvoice: boolean,
 };
 
-/**  A booking that paid a document. */
 export type PaidBy = {
 	booking: number,
 	account: number,
@@ -2210,7 +2191,6 @@ export type RecurringRow_Serialize = {
 
 export type ReviewAnswer = { answer: "yes" } | { answer: "no" } | { answer: "reading"; index: number } | { answer: "typed"; text: string } | { answer: "kind"; kind: string };
 
-/**  A group of waiting documents with the same first reason. */
 export type ReviewGroup = {
 	/**  The reason, for example `check:agree gross`. */
 	key: string,
@@ -2229,7 +2209,6 @@ export type ReviewQuestion_Deserialize = {
 	readings: ReviewReading_Deserialize[],
 	/**  The page shown first, the page of the first reading. */
 	page: number,
-	/**  How many pages the document has. */
 	pages: number,
 	/**  A mail kept as its text: its text is shown in place of a page. */
 	mail: boolean,
@@ -2244,16 +2223,13 @@ export type ReviewQuestion_Serialize = {
 	readings: ReviewReading_Serialize[],
 	/**  The page shown first, the page of the first reading. */
 	page: number,
-	/**  How many pages the document has. */
 	pages: number,
 	/**  A mail kept as its text: its text is shown in place of a page. */
 	mail: boolean,
 };
 
-/**  One reading of the field a question is about. */
 export type ReviewReading = ReviewReading_Serialize | ReviewReading_Deserialize;
 
-/**  One reading of the field a question is about. */
 export type ReviewReading_Deserialize = {
 	/**  Who read it, in German: Code, Modell, Bild, E-Rechnung, du. */
 	reader: string,
@@ -2265,7 +2241,6 @@ export type ReviewReading_Deserialize = {
 	mark?: (number | null)[] | null,
 };
 
-/**  One reading of the field a question is about. */
 export type ReviewReading_Serialize = {
 	/**  Who read it, in German: Code, Modell, Bild, E-Rechnung, du. */
 	reader: string,
@@ -2295,7 +2270,6 @@ export type SalaryMonthRow_Deserialize = {
 	payslips: number[],
 	amounts: SalaryAmount[],
 	paidText?: string | null,
-	/**  The bookings that paid the month. */
 	bookings: number[],
 	/**  What the bookings brought minus the Netto, "-50,00 €", when they differ. */
 	differenceText?: string | null,
@@ -2309,7 +2283,6 @@ export type SalaryMonthRow_Serialize = {
 	payslips: number[],
 	amounts: SalaryAmount[],
 	paidText: string | null,
-	/**  The bookings that paid the month. */
 	bookings: number[],
 	/**  What the bookings brought minus the Netto, "-50,00 €", when they differ. */
 	differenceText: string | null,
@@ -2421,7 +2394,6 @@ export type SnapshotRow = {
 	reason: string,
 };
 
-/**  A spelling of a party, with how many bookings and documents it was seen on. */
 export type SpellingRow = {
 	id: number,
 	spelling: string,
@@ -2510,10 +2482,8 @@ export type StatementRef_Serialize = {
 	fileType: string,
 };
 
-/**  A statement with its reckoning. */
 export type StatementRow = StatementRow_Serialize | StatementRow_Deserialize;
 
-/**  A statement with its reckoning. */
 export type StatementRow_Deserialize = {
 	statement: number,
 	document: number,
@@ -2529,7 +2499,6 @@ export type StatementRow_Deserialize = {
 	difference?: string | null,
 };
 
-/**  A statement with its reckoning. */
 export type StatementRow_Serialize = {
 	statement: number,
 	document: number,
@@ -2545,10 +2514,8 @@ export type StatementRow_Serialize = {
 	difference: string | null,
 };
 
-/**  The head of a CSV statement and its bookings, as the export lists them. */
 export type StatementTable = StatementTable_Serialize | StatementTable_Deserialize;
 
-/**  The head of a CSV statement and its bookings, as the export lists them. */
 export type StatementTable_Deserialize = {
 	/**  "Kontoname" of the head, when the export names one. */
 	name?: string | null,
@@ -2564,7 +2531,6 @@ export type StatementTable_Deserialize = {
 	rows: TableRow_Deserialize[],
 };
 
-/**  The head of a CSV statement and its bookings, as the export lists them. */
 export type StatementTable_Serialize = {
 	/**  "Kontoname" of the head, when the export names one. */
 	name: string | null,
@@ -2580,10 +2546,8 @@ export type StatementTable_Serialize = {
 	rows: TableRow_Serialize[],
 };
 
-/**  What the four steps of "Auswertungen" show of a period. */
 export type StepsRow = StepsRow_Serialize | StepsRow_Deserialize;
 
-/**  What the four steps of "Auswertungen" show of a period. */
 export type StepsRow_Deserialize = {
 	/**  ISO days. */
 	first: string,
@@ -2600,7 +2564,6 @@ export type StepsRow_Deserialize = {
 	years: PastRow[],
 };
 
-/**  What the four steps of "Auswertungen" show of a period. */
 export type StepsRow_Serialize = {
 	/**  ISO days. */
 	first: string,
@@ -2804,7 +2767,6 @@ export type TaxEntryRow_Deserialize = {
 	gross: TaxAmount,
 	counted: TaxAmount,
 	notes: string[],
-	/**  The key of its section. */
 	category: string,
 	reckoning: TaxReckoningRow_Deserialize,
 	/**  ISO day the assignment was made or last changed. */
@@ -2820,7 +2782,6 @@ export type TaxEntryRow_Serialize = {
 	gross: TaxAmount,
 	counted: TaxAmount,
 	notes: string[],
-	/**  The key of its section. */
 	category: string,
 	reckoning: TaxReckoningRow_Serialize,
 	/**  ISO day the assignment was made or last changed. */
@@ -2954,10 +2915,8 @@ export type TaxYearRow_Serialize = {
 	byDay: TaxEntryRow_Serialize[],
 };
 
-/**  A line of the text of a page, with the value it carries. */
 export type TextLine = TextLine_Serialize | TextLine_Deserialize;
 
-/**  A line of the text of a page, with the value it carries. */
 export type TextLine_Deserialize = {
 	line: number,
 	text: string,
@@ -2966,7 +2925,6 @@ export type TextLine_Deserialize = {
 	field?: string | null,
 };
 
-/**  A line of the text of a page, with the value it carries. */
 export type TextLine_Serialize = {
 	line: number,
 	text: string,

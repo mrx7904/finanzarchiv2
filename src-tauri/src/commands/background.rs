@@ -16,7 +16,6 @@ use crate::background;
 pub struct BackgroundRow {
     /// "Mit dem Computer starten": what the system says, not what the archive remembers.
     pub start_with_computer: bool,
-    /// "Beim Schließen weiterlaufen".
     pub keep_running: bool,
 }
 

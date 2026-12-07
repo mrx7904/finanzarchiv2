@@ -30,7 +30,6 @@ pub struct DocumentValue {
     pub mark: Option<Vec<f64>>,
 }
 
-/// A booking that paid a document.
 #[derive(Debug, Clone, Serialize, Type, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
 pub struct PaidBy {
@@ -120,7 +119,6 @@ pub fn detail(conn: &rusqlite::Connection, document: i64) -> Result<DocumentDeta
     })
 }
 
-/// A field the window shows, with its German name.
 pub(super) struct Field {
     pub(super) key: &'static str,
     pub(super) name: &'static str,

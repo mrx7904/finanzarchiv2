@@ -37,7 +37,6 @@ impl HandBookingInput {
     }
 }
 
-/// What goes with an account without statements.
 #[derive(Debug, Clone, Serialize, Type, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
 pub struct AccountRemoval {

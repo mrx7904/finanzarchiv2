@@ -61,7 +61,7 @@ pub async fn add_mailbox(
     rows(&archive)
 }
 
-/// Reads every mailbox now, as the round every 15 minutes would.
+/// Reads every mailbox now, as the round in the background would. Refused while one is running.
 #[tauri::command]
 #[specta::specta]
 pub async fn read_mail_now(

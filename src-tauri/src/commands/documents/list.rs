@@ -29,7 +29,6 @@ pub struct DocumentRow {
     pub state: String,
     /// The name of the file as it came in, which the preview keeps beside the name.
     pub original_name: String,
-    /// Whether the owner typed the name.
     pub name_by_owner: bool,
     /// Why the downloads folder took it, null for every other way in.
     pub arrival: Option<String>,

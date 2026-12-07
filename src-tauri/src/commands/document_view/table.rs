@@ -10,7 +10,6 @@ use specta::Type;
 use crate::commands::CommandError;
 use crate::statements::layout_b;
 
-/// The head of a CSV statement and its bookings, as the export lists them.
 #[derive(Debug, Clone, Serialize, Type, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
 pub struct StatementTable {

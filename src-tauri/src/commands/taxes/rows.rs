@@ -37,7 +37,6 @@ pub struct TaxEntryRow {
     pub gross: TaxAmount,
     pub counted: TaxAmount,
     pub notes: Vec<String>,
-    /// The key of its section.
     pub category: String,
     pub reckoning: TaxReckoningRow,
     /// ISO day the assignment was made or last changed.
@@ -398,7 +397,6 @@ fn profile_row(profile: &Profile) -> TaxProfileRow {
     }
 }
 
-/// A group with what counts in it.
 struct Counted {
     group: taxes::Group,
     cents: i64,

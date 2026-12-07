@@ -11,7 +11,6 @@ use super::internal;
 use crate::archive::Opened;
 use crate::commands::{CommandError, with_ready};
 
-/// A field the owner may add to a document of its kind.
 #[derive(Debug, Clone, Serialize, Type, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
 pub struct FieldChoice {

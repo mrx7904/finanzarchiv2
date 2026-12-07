@@ -14,7 +14,6 @@ use crate::archive::Opened;
 use crate::commands::{CommandError, Reading, read, with_ready};
 use crate::money::Cents;
 
-/// A document as the detail of a booking shows it: what it is and what was read from it.
 #[derive(Debug, Clone, Serialize, Type, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
 pub struct DocumentCard {

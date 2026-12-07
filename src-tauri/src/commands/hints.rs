@@ -41,7 +41,6 @@ pub fn list_hints(archive: State<'_, Arc<Mutex<Opened>>>) -> Result<Vec<HintRow>
     })
 }
 
-/// "Rückgängig" of "Ausblenden".
 #[tauri::command(async)]
 #[specta::specta]
 pub fn undismiss_hint(

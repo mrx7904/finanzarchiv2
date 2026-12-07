@@ -45,7 +45,6 @@ pub fn sender_documents(
     })
 }
 
-/// The text of a page with the lines that carry a value.
 #[tauri::command(async)]
 #[specta::specta]
 pub fn page_text(

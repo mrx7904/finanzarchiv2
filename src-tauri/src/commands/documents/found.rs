@@ -25,7 +25,6 @@ pub struct CheckRow {
     pub check: String,
     pub field: Option<String>,
     pub passed: bool,
-    /// The German sentence of the result.
     pub detail: Option<String>,
 }
 

@@ -31,7 +31,6 @@ pub struct SalaryMonthRow {
     pub payslips: Vec<u32>,
     pub amounts: Vec<SalaryAmount>,
     pub paid_text: Option<String>,
-    /// The bookings that paid the month.
     pub bookings: Vec<u32>,
     /// What the bookings brought minus the Netto, "-50,00 €", when they differ.
     pub difference_text: Option<String>,

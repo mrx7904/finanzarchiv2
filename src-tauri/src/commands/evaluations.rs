@@ -137,7 +137,6 @@ pub struct PastRow {
     pub categories: Vec<i32>,
 }
 
-/// What the four steps of "Auswertungen" show of a period.
 #[derive(Debug, Clone, Serialize, Type, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
 pub struct StepsRow {
@@ -172,7 +171,6 @@ pub struct AccountDays {
     pub days: Vec<DayCents>,
 }
 
-/// The balance of every account and of all, day by day between two days.
 #[derive(Debug, Clone, Serialize, Type, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
 pub struct BalanceDaysRow {

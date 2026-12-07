@@ -70,7 +70,6 @@ pub struct SenderRow {
     pub statement: Option<StatementOf>,
 }
 
-/// A line of the text of a page, with the value it carries.
 #[derive(Debug, Clone, Serialize, Type, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
 pub struct TextLine {

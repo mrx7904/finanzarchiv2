@@ -28,7 +28,6 @@ pub struct ChatRow {
     pub last_asked: String,
 }
 
-/// A lookup of an answer as it ran.
 #[derive(Debug, Clone, Serialize, Deserialize, Type, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
 pub struct ChatStep {

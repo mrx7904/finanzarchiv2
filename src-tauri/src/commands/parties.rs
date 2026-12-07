@@ -24,7 +24,6 @@ pub struct PartyRow {
     pub spellings: Vec<String>,
 }
 
-/// A spelling of a party, with how many bookings and documents it was seen on.
 #[derive(Debug, Clone, Serialize, Type, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
 pub struct SpellingRow {

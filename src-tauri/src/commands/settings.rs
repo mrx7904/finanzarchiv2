@@ -114,9 +114,9 @@ pub fn archive_info(archive: State<'_, Arc<Mutex<Opened>>>) -> Result<ArchiveInf
 pub async fn model_status(
     archive: State<'_, Arc<Mutex<Opened>>>,
 ) -> Result<ModelStatus, CommandError> {
-    let configured = with_ready(&archive, |conn| Ok(configured_of(conn)))?;
+    let configured = with_ready(&archive, |conn| Ok(model_settings(conn)))?;
     let asked = configured.name.clone();
-    let reached = tauri::async_runtime::spawn_blocking(move || reached_of(asked))
+    let reached = tauri::async_runtime::spawn_blocking(move || ollama_answer(asked))
         .await
         .map_err(|_| CommandError::internal())?;
     Ok(ModelStatus {
@@ -306,16 +306,15 @@ fn snapshot_rows(archive: &std::path::Path) -> Result<Vec<SnapshotRow>, CommandE
         .collect())
 }
 
-/// What the archive holds about the model.
-struct Configured {
+struct ModelSettings {
     name: String,
     waiting: u32,
     workers: u32,
     without_model: bool,
 }
 
-fn configured_of(conn: &rusqlite::Connection) -> Configured {
-    Configured {
+fn model_settings(conn: &rusqlite::Connection) -> ModelSettings {
+    ModelSettings {
         name: crate::readers::model::configured(conn),
         waiting: crate::intake::jobs::count_waiting_for_model(conn).unwrap_or(0),
         // The workers are 1 to 4.
@@ -324,8 +323,7 @@ fn configured_of(conn: &rusqlite::Connection) -> Configured {
     }
 }
 
-/// What Ollama answered when it was asked for the model.
-struct Reached {
+struct OllamaAnswer {
     /// Empty where `OLLAMA_HOST` names no address.
     address: String,
     reached: bool,
@@ -333,11 +331,11 @@ struct Reached {
     problem: Option<String>,
 }
 
-fn reached_of(name: String) -> Reached {
+fn ollama_answer(name: String) -> OllamaAnswer {
     let model = match crate::ollama::Ollama::from_env(&name) {
         Ok(model) => model,
         Err(error) => {
-            return Reached {
+            return OllamaAnswer {
                 address: String::new(),
                 reached: false,
                 installed: false,
@@ -347,19 +345,19 @@ fn reached_of(name: String) -> Reached {
     };
     let address = model.base().to_owned();
     match model.installed() {
-        Ok(true) => Reached {
+        Ok(true) => OllamaAnswer {
             address,
             reached: true,
             installed: true,
             problem: None,
         },
-        Ok(false) => Reached {
+        Ok(false) => OllamaAnswer {
             address,
             reached: true,
             installed: false,
             problem: Some(crate::ollama::ModelError::NotInstalled(name).to_string()),
         },
-        Err(error) => Reached {
+        Err(error) => OllamaAnswer {
             address,
             reached: false,
             installed: false,
