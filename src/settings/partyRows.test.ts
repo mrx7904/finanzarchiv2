@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { categoryMark, findParties } from "./partyRows";
+import { categoryMark, findParties, partyListOf, undoEnds } from "./partyRows";
 
 describe("the page Partner", () => {
   const parties = [
@@ -19,5 +19,20 @@ describe("the page Partner", () => {
     expect(categoryMark("owner", 3)).toBe("von dir");
     expect(categoryMark(null, 3)).toBe("von dir");
     expect(categoryMark("model", null)).toBeNull();
+  });
+
+  it("keeps nothing of a list that could not be read, and says why", () => {
+    const failed = { status: "error", error: { message: "Das ließ sich nicht laden." } } as const;
+    const categoriesFailed = partyListOf({ status: "ok", data: parties }, failed);
+    expect(categoriesFailed).toEqual({ parties, categories: null, unread: "Das ließ sich nicht laden." });
+    const partiesFailed = partyListOf(failed, { status: "ok", data: ["Lebensmittel"] });
+    expect(partiesFailed).toEqual({ parties: null, categories: ["Lebensmittel"], unread: "Das ließ sich nicht laden." });
+    expect(partyListOf({ status: "ok", data: parties }, { status: "ok", data: [] }).unread).toBeNull();
+  });
+
+  it("takes Rückgängig away when the core refuses it, and keeps it after a fault of the app", () => {
+    expect(undoEnds({ status: "ok" })).toBe(true);
+    expect(undoEnds({ status: "error", error: { kind: "refused" } })).toBe(true);
+    expect(undoEnds({ status: "error", error: { kind: "internal" } })).toBe(false);
   });
 });
