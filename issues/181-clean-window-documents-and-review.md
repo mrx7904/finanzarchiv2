@@ -31,6 +31,122 @@ Counted on 2026-12-05: 4 958 lines, 339 of them comment lines (lines that begin 
 
 The models are an estimate of 2026-12-05 from the kind of the work, not a measurement. Where a newer model of the same tier exists, it takes the place.
 
+## Found
+
+Read on 2026-12-07 at the commit `5fea238`. The findings were written into this issue and committed before a line of code was changed, and corrected afterwards where the work showed a finding could not be settled as planned. Three subagents read the files whole, each the files of one group of at most 3 000 lines (`Documents.tsx` with the page, its tools and the blocks beside it; the other files of `src/documents/`; `src/review/`, `src/joined/` and `src/export/`), and the session opened the places they named. What could not be seen at its place was dropped: a nested ternary of `toQuestion` that "could set no failure" (both answers are read before it, one of them failed), "the date flip of `Picture.tsx` belongs into `decision-search.md`" (that decision names the date a list writes, `civilDay` already does it), and the calls without `// failure:` in `Together.tsx`, `Review.tsx` and `useExport.tsx` (each reads its failure, `node scripts/check-errors.mjs` passes on them).
+
+**Counted before** with `node scripts/count-code.mjs` on the section: 35 files, 4 995 lines (636 in tests), 347 comment lines (182 of them doc comments), 401 functions, 70 of them in tests. Over a threshold: 18 functions by lines, 1 by arguments, none by depth, 1 file.
+
+**How a finding is settled.** Each line ends with what was done with it: fixed, kept with its reason, or dropped. K-test, K-does, K-shape, K-core, K-look and K-prop mean what #180 says they mean, K-reach what #179 says (settling it changes files of another section beyond a rename). Two are new, decided on the owner's behalf:
+
+- **K-id**: a prop or a parameter `document` that holds the number of a document hides the global `document` (N4). The core names that number `document` in every type the window reads (`SearchHit.document`, `ReviewQuestion.document`, `joinedOf(document, ..)`), so another name in the window alone would give one thing two words (N2). Where a file of the section reads the global, it writes `window.document`.
+- **K-field**: the value of a `SelectField` or a `TextField` is text, and "" is the value of its first option ("Jede Art", "Jeder Zustand", "Jede Zeit", "Feld wählen", "Person wählen") or of an empty field (D1). The field of the design system takes and gives text.
+
+### The whole section
+
+- Comments, in every file: the number of an issue in a comment and in a test name, history ("since #165", "no longer counted", "it stood set and opened by itself", "as in 0.7.0"), the owner's word and a date, a doc comment that repeats its name, a what above the line that says it, a doc comment on the wrong item (`RowsProps` for `DocumentRows`, the prop `onQuestion` above `Filing`, a second doc stacked on `PageImage`), where a design came from (`docs/entwurf-layout/Dok*.dc.html`, "the drafts Dok1440, Dok4K and Dok5K"), "(rule 13)" without its file, where test data come from (`csvTable.test.ts` 5), and in tests the steps of a test. → each goes or is cut to the part that stays: a why, a warning, a rule from outside (the gesture events of WebKit), a contract, a `// failure:` note. Decisions that stood in comments alone are listed below.
+- N4, K-id: the prop or parameter `document` in `Documents.tsx`, `PageView.tsx`, `PageImage.tsx`, `Beside.tsx`, `MailText.tsx`, `pageCache.ts`, `StatementTable.tsx`, `Filing.tsx`, `PaidByDialog.tsx`, `Several.tsx`, `Orders.tsx`, `Together.tsx`, `keys.ts` (`reviewPath`). → kept: K-id
+- F7: the window judges the tone and the word of a row and an order (`rowState`, `rowMark`, `hasState`, `countsLine`, `orderState`, `orderCountsLine`, `ordersLine` of `describe.ts`), what goes and stays when a document is deleted (`deleteConsequences`, `Values` in `Documents.tsx` 1048), when "Von jemand anderem bezahlt …" is offered (`Documents.tsx` 841), the order of "Der Reihe nach prüfen" (`inSequence`, `keys.ts` 43) and the question that comes next (`Review.tsx` 154, 208). → kept: K-core, named for #185
+- D2: the kind, the state, the payment and the type of a file of a document as text (`describe.ts`, `Documents.tsx` 226, 346, 841, `MailText.tsx` 44), the key of a question in Prüfen (`Review.tsx` 169, 194 to 206), the status of an export (`useExport.tsx` 22), `value.source as ValueSource` (`Documents.tsx` 864). → kept: K-shape, each is text in `src/bindings.ts`. Fixed where the window reads the spellings in more than one place: the key of a question is read once, by `answerKind` in `src/review/keys.ts`, into a closed type
+- S1, K-reach: a civil day as "dd.mm.yyyy" both by `civilDay` here and by `formatIsoDay` of `src/money/describe.ts`, the names of the months (`Beside.tsx` 9 beside `chat/Breakdown.tsx`, `evaluations/Overview.tsx`, `evaluations/period.ts`), `addButton`, the loading of a list and "Entfernen" of `Folders.tsx` and `Mailboxes.tsx` beside `money/Categories.tsx`. → kept: K-reach. Fixed inside the section: `day.split("-").reverse().join(".")` (`Documents.tsx` 923, `Picture.tsx` 31) is `civilDay`
+- S1: the fold of a search in `marked` (`describe.ts` 350) beside `ui/search.ts`. → kept: K-does, as #180 kept the fold of `chooseLogic.ts`
+- S1: a size measured by a `ResizeObserver` (`Documents.tsx` 135, `PageView.tsx` 34, `PageImage.tsx` 29), the answer of a command loaded with a flag `current` (`Documents.tsx` 771, `Beside.tsx` 46 and 142, `MailText.tsx` 12, `Together.tsx` 30, `PaidByDialog.tsx` 32, `StatementTable.tsx` 149, `Filing.tsx` 14). → kept where they differ: one measures the box with its padding and two without it, rounded, and each loading resets other state of its own (the failure, "Warum?", the person and the ticks, a retry). Fixed where two are the same: `SenderBlock` and `TextBlock` of `Beside.tsx` load by one hook
+- S3, K-test: called only by tests: `ordersLine`, `stateLabel`, `textStateLabel` (`describe.ts`), `markRect` (`pages.ts` 61), `nothingPicked` (`pick.ts` 6), `lineWords` (`layout.ts` 44), `forgetPages` and `source` (`pageCache.ts`). → kept: K-test. Exported and read by nothing outside their file: `ZOOMS`, `PINCH_STEP`, `WheelState`, `PageTools`, `tickedFirst`, `Paid`, `NAME_LEAST`, `FOLD`, `ReviewPlace`, `ReviewAction`, `PictureProps`, `TogetherShape`. → fixed: no longer exported
+- T1 and T2 in the tests of the section: `describe.test.ts` 33, 56, 77, 83, 104, 152, 192, `pick.test.ts` 10, `pages.test.ts` 12, `scroll.test.ts` 16, 24, 52, `stands-still.test.ts` 44 (a real second), 57, 79, `PageOrMail.test.tsx` 9, 18, `keys.test.ts` 7, 17, 26, `picture.test.tsx` 14, 21, the helpers `card` and `line` of `layout.test.ts` and `picture.test.tsx`, `requestWidth` asserted in two files. → kept: K-test. The number of an issue in a test name goes, which is a rename
+- V1: helpers above the function that calls them (`PageView.tsx` `useReader`, `PaidByDialog.tsx` `tickedFirst`, `Picture.tsx` `CardBox` and `Why`, `Review.tsx` `markStyle`, `describe.ts`). → fixed in the files this issue reshapes, kept in `describe.ts`: its functions are a list of answers of one kind, read by name
+
+### `src/documents/Documents.tsx`
+
+- M1: 1 101 lines of four reasons: the list with its filters, the rows of the list and the table, the values of a document with five dialogs, and the dialog of a name. → fixed: `Documents.tsx` keeps the view, `useDocuments.ts` the state of the list, the filters, the choice and the search, `DocumentsBar.tsx` the bar and the states without rows, `Filters.tsx` the fields of the list, `DocumentRows.tsx` the rows and the table, `PageColumn.tsx` the page and the two pages of XL, `Values.tsx` the values, `ValueDialogs.tsx` the dialogs of a document, and the blocks of M on stand in `Beside.tsx` with the others
+- F1: `Documents` (52) 374 lines, `DocumentRows` (540) 83, `Values` (689) 351. → fixed: named hooks and components, each under 60 lines. The effects keep their order, and every effect that calls the core stays in the component that called it, so the core is asked in the same order
+- F4: `markOutside(on: boolean)` (809). → fixed: `markPaidOutside` and `undoPaidOutside`. `edit(field, name, amount, value)` with a flag among four. → fixed: the field is one object. `states`, `right` of `DocumentRows`, `TableRow` and `HeadCell`. → kept: K-prop
+- S1: `setRevision` with `onChanged` six times (731, 741, 751, 803, 817, 1003), `setChosen(null)` with `reload` three times (374, 388, 452), `onJump ? onJump(..) : setChosen(..)` three times (392, 398, 430), `setChosen` and `choose` near copies (156, 163), the two blocks "Bezahlt von" and "Bezahlt über ein Konto ohne Auszüge" (932, 951), the close of the dialog of deleting three times (1011, 1019, 1035), the type of a marked place six times (129, 131, 480, 487, 679, 681). → fixed: one function, component or type each
+- S1: `["invoice", "receipt", "statement", "payslip", "other"]` (266) beside `KINDS` of `Beside.tsx` 10. → kept: the list of 266 is the fault named in #192, and the strip of `Beside.tsx` stacks the five kinds the core counts per month
+- S1: two `openFile` (172, 791). → kept: K-does, the one of a row shows its failure in the line of counts, the one of the values in the values
+- S2: the 200 ms of the search (103), 24 px of the padding of the list (333). → fixed: named. `?? 96` (567). → kept: `find` cannot know that every key of `DocumentColumn` is found, the fallback is never reached. Sizes in classes, `rows={8}`, `width={160}`, `1300px`. → kept: K-look
+- N2, N4: `pick` the import of files beside `pickRows` the choice of rows (191), `chosen` in `setOrder` hides the state (72), `at` of the rows hides `at` of the window (605), the constant `states` beside the prop `states` (50, 526), `ORDERS` and `Order` the sort beside the orders of Amazon. → fixed: `importChosen`, `next`, `part`, `STATE_FILTERS`, `SORT_ORDERS`, `SortOrder` and `SORT_LABELS` (the key `documents.order` of the stored layout stays)
+- D1: `listRoom` 0 until measured (134), -1 for no row chosen (549). → fixed: `null`. "" and "hide" and "unknown" in the filters (58, 266, 306). → kept: K-field, and "unknown" is a kind the core never gives, the option "Art offen"
+- N3: `box: (number | null)[]` read by place (482). → kept: K-shape, `mark` is a list of four in `src/bindings.ts`; its order is said once, at `markOn`
+- F5: refs written while rendering (54, 267). → kept: a listener registered once reads the newest value, written in an effect it would be one render late
+- Comments: the head 22 to 30 (#46, #88, the drafts, #72), the docs of the props 33 to 46, "(#62)" 64, "(#141)" 76, 83, the what with 200 ms 86, "(#53)" 116, "(#72)" 123, "(#88)" 126, 132, history 223, 263, "(rule 25)" 262, "(#119)" 405, the source of `LAYOUT` 461, docs that repeat the name 469, 479, 486, 629, 639, 754, the doc on `RowsProps` 518, "(#88)" 529, 678, "(#72)" 589, "(#62)" 603, "(#166)" 694, 795, "(#167)" 697, 807, "(#61)" 701, "(#138)" 708, "(#59)" 772, "(#120)" 829, the what 179. → fixed
+
+### `src/documents/PageView.tsx`, `PageImage.tsx`, `pages.ts`, `pageCache.ts`, `MailText.tsx`
+
+- F1, V1: `useReader` (`PageView.tsx` 21) 150 lines: the width, the scroll that waits, the count that follows, the wheel, the pinch and the drag; it stands above its callers. → fixed: `useReader.ts` with named hooks, the effects in their order
+- F1: `PageImage` (21) 67 lines. → fixed: named hooks
+- S1: the zoom around the pointer twice (`PageView.tsx` 99, 128), `requestWidth` reckons `zoomWidth` again (`pages.ts` 40), `zoom === 300` the last of `ZOOMS` (`PageView.tsx` 270), the ratio of the screen twice (`PageImage.tsx` 40, `PageView.tsx` 215). → fixed
+- S2: 4 px of a drag (`PageView.tsx` 152), 50 and 250 of the wheel (`pages.ts` 93, 94), `1e-9` (17). → fixed: named. 1.414 and "100% 0px" in `PageImage.tsx`. → kept: K-look, and the margin is the one height its comment names
+- F3: `wheelTurn` (`pages.ts` 92) 5 arguments. → kept: K-test, `scroll.test.ts` hands them by place
+- F4: `fit` and `near` of `PageImage`, `large` of `PageOrMail`. → kept: K-prop
+- D1: `WHEEL_START` of `-Infinity` (`pages.ts` 85), "long ago", so the first turn is always quiet without a case. → kept: no value is read as "none", the reckoning holds for it. 0 for an unmeasured box (`PageImage.tsx` 24). → kept: K-test, `containedRect` and `mark.test.ts` take a box of 0 as not measured
+- E1: the failure of a page dropped (`pageCache.ts` 24, 25). → fixed: one line says why
+- N1, N2, N4: `state` the newest values (`PageView.tsx` 31), `key` a class (247), `column: wide` a width (93, 122), `source` hidden by a parameter (`pageCache.ts` 28), `scrollTick` after `goTo` that sets it (53). → fixed
+- Comments: the head of `PageView.tsx` 7 to 15 (#54 to #57), "(#75)" 110, "(#56)" 289, "(#138)" 295, "(#151)" 298, docs that repeat the name 20, 212, the heads of `PageImage.tsx` 7 to 20 (#55, #56, #57, two docs), `pages.ts` "(#54)" 1, "(#75)" 9, "(#55)" 37, "(#57)" 50, "(#56)" 67, 88, 102, 109, docs that repeat the name 20, 26, 31, `pageCache.ts` "(#55)" 1, "(#60)" 41, `MailText.tsx` "(#31)" 6, "(#158)" 40, the doc 50, the tests `pages.test.ts` 4, 28, `scroll.test.ts` 1, 7, 23, 45, `stands-still.test.ts` 1 ("as it was in 0.7.0"), 35, 41, 75, `mark.test.ts` 1, 8, 20, `PageOrMail.test.tsx` 1. → fixed
+
+### `src/documents/Beside.tsx`
+
+- F1: `SenderBlock` (43) 92 lines. → fixed: the statement, the summary of S, the course and the table of invoices as components
+- S2: 24 months (18), 12 labels (30), 112 and 140 px (29, 101), 12 amounts and 10 invoices (90, 91). → fixed: named
+- D1: -1 for no month chosen (24). → fixed: `null`
+- Comments: the head with #88 and the drafts 1, "(#59)" 47, docs that say what the block is 12, 42, 138. → fixed
+
+### The pages of Einstellungen in `src/documents/`
+
+- F1, M1: `FoldersPage` (`Folders.tsx` 13) 194 lines, `MailboxesPage` (`Mailboxes.tsx` 12) 151, `TemplatesPage` (`Names.tsx` 12) 91, `OrdersPage` (`Orders.tsx` 12) 109. → fixed: named hooks and components
+- N1, N4: `shownOut` and `showOut`, `outOf` (`Folders.tsx` 25, 36, 90), `open` and `close` hide `window.open` and `window.close` (`Folders.tsx` 66, `Mailboxes.tsx` 46), `test` (`Mailboxes.tsx` 67), `wrong` (`Folders.tsx` 89, `Mailboxes.tsx` 68), `needs` (`Orders.tsx` 39). → fixed. `templates.templates` (`Names.tsx`). → kept: K-shape
+- D1: `selected.invoice ?? 0` (`Orders.tsx` 83). → fixed. `candidate.gross ?? ""`. → kept: the empty figure of a row that has none
+- D2, N1: `busy` of `Mailboxes.tsx` a text or the number of a mailbox (23). → kept: the button that turns busy is named by its action or by its mailbox, and `run` reads it once to place a failure
+- S1: the day and the total of an order twice (`Orders.tsx` 63, 79). → fixed. The color of the state of an order beside `orderState` (81). → kept: K-look, the gray of "Braucht keine Rechnung" is no tone of `orderState`
+- Comments: the heads with #27, #49, #78, #165, #164 (`Folders.tsx`), #29, #31, #165, #164 (`Mailboxes.tsx`), #32, #46 and "decided by Fable 5.2 for the owner on 2026-11-27" (`Orders.tsx` 8), #18, #49, #46, #165 (`Names.tsx` 7, 11), history "(#141)" `Names.tsx` 45, "(#59)" `Orders.tsx` 28, docs that say what a state is (`Folders.tsx` 16 to 24, `Mailboxes.tsx` 19, 21, `Names.tsx` 17, `Orders.tsx` 126). → fixed
+
+### The other files of `src/documents/`
+
+- F1: `PaidByDialog` (25) 100 lines, `SeveralPanel` (`Several.tsx` 12) 62, `StatementTable` (14) 122, `Filing` (8) 71. → fixed: named hooks and components
+- S1: `persons.find` twice (`PaidByDialog.tsx` 13, 77), the two lists of checks (`Filing.tsx` 48, 75). → fixed
+- F7, K-shape: "Art ändern …" of several calls `change_kind` once per document and counts the refusals (`Several.tsx` 20). → kept: one call for several would be a new command
+- N1, N2: `Paid` holds the payment (`describe.ts` 108). → fixed: `Payment`. The tone and label of a mark written twice, `{ day?, importedAt }` four times, `{ invoice, noInvoice }` twice (`describe.ts`). → fixed: named types
+- S2: the gap of 12 px of `documentColumns` (`describe.ts` 264). → fixed: `COLUMN_GAP_PX`. Positions in a day `YYYY-MM-DD` (`describe.ts` 122, 187). → kept: the format the contract of `civilDay` names
+- D1: "" for no person (`PaidByDialog.tsx` 58, 99), "" for open ends of a range (`describe.ts` 201). → kept: K-field
+- F4: `mods: { toggle, range }` (`pick.ts` 8), `euros(.., true)` (`csvTable.ts` 24). → kept: K-test for `pick`, whose test hands the mods, and `euros` is a piece of #180
+- Comments: `describe.ts` "(#10)" 2, "(#99)" 19, "(#140)" 24, 179, "#16" 48, "(#31)" 73, "(#32)" 85, "(#46)" 94, 165, "(#63)" 107, "(#167)" 113, 131, "(#120)" 125, "(#166)" 129, "(#62)" 177, 197, "(#88)" 250, "(#129)" 275, docs that repeat the name 29, 62, 147, 154, 170, 223, 263; `Several.tsx` "(#72)" 7; `PaidByDialog.tsx` "(#166)" 1, the note of how the rows are drawn 5, "(#59)" 34, docs 11, 21; `StatementTable.tsx` "(#102)" 6, the what 10, 34, the doc of `COLUMNS` 11; `Filing.tsx` "#16" 6, the doc on the wrong item 7, "(#138)" 26; `csvTable.ts` "(#102)" 1, "(rule 13)" 18 without its file, the doc 6; `csvTable.test.ts` where its data come from 5, "(#102)" 19; `pick.ts` "(#72)" 1; `pick.test.ts` "(#72)" 9; `describe.test.ts` the test names with "(#46)" and the others. → fixed
+
+### `src/review/`
+
+- F1: `Review` (`Review.tsx` 36) 391 lines: the loading, the answering, the keys and three views. → fixed: `useReviewLists`, `useAnswering` and `useReviewKeys` in `useReview.ts`, the views `QuestionView`, `GroupView` and `GroupsOverview`, the answers by their kind in `Answers.tsx`. The hooks keep their order, every effect that calls the core stays in `Review`, and `useColumn` is called by `Review` as before
+- S1: the form of a typed value twice (300, 357), the buttons of the readings twice (293, 350). → fixed: one component each. The pairs "Ja" and "Nein" (272, 321, 330, 339). → kept: each pair has its own words and kinds of button (K-look)
+- D2: the key of a question read in seven flags and in the keys (169, 194 to 206). → fixed: `answerKind` in `keys.ts`, one closed type
+- N1, N4: `at_` beside the prop `at` (207), `open` hides `window.open` (130), `marked` and `markedPage` beside `point` and `pointed` (190). → fixed: `position`, `openQuestion`, `shownReading`. `error` beside `loadFailure`. → fixed: `answerFailure`
+- S2: the highest digit key 9 (`keys.ts` 12). → fixed: `MOST_DIGIT`
+- D1, F5: `loadQuestions` answers `[]` for a failure and both sets the state and answers (64). → kept: K-does, `settle` leaves the group when nothing is left, and the failure stands above the overview it leads to
+- D1, D2: `SEQUENCE = "*"` a group that is all groups (`keys.ts` 37). → kept: the path in the top bar and `navigation.ts` of #180 hold the group of the sequence as a `ReviewGroup`
+- Comments: the head on `ReviewProps` 24 (#17, #47, history), "(#54)" 31, "(#166)" 49, "(#57)" 51, "(#59)" 55, 63, 164, "(#139)" 84, 113, 117, 162, "(#169)" 167, "(#144)" 196, "(#163)" 199, 201, "(#166)" 205, the whats 37, 67, 139, `keys.ts` "(#17)" 7, "(#47)" 36, docs that repeat the name 2, 56, `keys.test.ts` "(#47)" in a test name. → fixed
+
+### `src/joined/` and `src/export/`
+
+- F1: `ColumnsPicture` (`Picture.tsx` 57) 98 lines, `Together` (`Together.tsx` 22) 94, `useExport` (`useExport.tsx` 10) 65. → fixed: named hooks and components
+- S1: the two arms of `undo` (`Together.tsx` 46, 52), `joinedOf` loaded twice (35, 59), the two curves of a line (`Picture.tsx` 86, 89). → fixed
+- S2: 4 px of one column and 22 px of the bow (`Picture.tsx` 83, 86). → fixed: named. The widths of a stroke (107). → kept: K-look
+- N1, N4: `all` (`Picture.tsx` 58), `own` (101), `open` hides `window.open` (`Together.tsx` 23), `take` (`useExport.tsx` 16), `anyway` both a parameter and a local (62). → fixed. `element` of `useExport`. → kept: it is the React element the view places, read by views of #182 and #183
+- F4: `folded(items, open)` (`layout.ts` 23). → kept: K-test. `first` of `CardBox`. → kept: K-prop
+- D1: `Of` with one of two numbers (`Together.tsx` 14). → kept: K-shape, `joinedOf` takes both
+- Comments: `Picture.tsx` "(#73)", the owner's pick of 2026-11-30 5; `Together.tsx` "(#73)" 1, "(#58)" 4, "(#88)" 18, "(#59)" 31; `layout.ts` "(#73)" 1, the doc of `lineWords` 43 (it names a screen reader that does not read it); `layout.test.ts` "(#73)" 10; `picture.test.tsx` 1; `useExport.tsx` "(#69)" 5, the doc 25. → fixed
+
+### Decisions that stood in comments
+
+Searched as `knowledge/decision-clean-code.md` says: `owner`, `decided`, `chose`, `lesson of`, `rule \d`, a date and the number of an issue, every hit read and held against the decision `CLAUDE.md` routes its topic to. One stood in a comment alone and is moved before the comment goes:
+
+- The rows to tick of "Von jemand anderem bezahlt …" are drawn for this app in the tokens of Graphit after the row of `List`, no piece of a UI library (`PaidByDialog.tsx` 5). → `knowledge/decision-ui-libraries.md`, a row of its table
+
+The others stand in a decision already: "Braucht keine Rechnung" and its "Rückgängig" (`Orders.tsx` 10, decided on 2026-11-27) in `knowledge/decision-views.md` under "Drawn but not asked of the core", the picture "Spalten" (`Picture.tsx` 5) in `knowledge/decision-views.md`, "What belongs together", "Zustand ausblenden" (`Documents.tsx` 262) in rule 25 there, the steps of Dokumente (`Documents.tsx` 22) under "Dokumente in four steps", one short input (`PaidByDialog.tsx` 3) in rule 18, money in with "+" (`csvTable.ts` 18) in rule 13, the states of a row (`describe.ts` 94) in rule 11, the 1 000 files of a folder in `knowledge/decision-folders.md`, the 15 minutes of a mailbox in `knowledge/decision-mail.md`.
+
+### Faults named, not fixed
+
+- The filter "Art offen" of Dokumente shows every document whose kind is not one of five (`Documents.tsx` 266), so a "Bescheid", a "Vertrag oder Versicherung", a "Lieferschein oder Bestellung" or a "Lohnunterlage" stands under "Art offen" and under its own kind, which the same field lists (`kindsOf`). → #192
+
+### Named for #185
+
+Kept here by K-core and K-shape, for the issue that reads the window and the commands together: the tone and the word of a row and an order, what goes when a document is deleted, when a payment by another person is offered, the order of "Der Reihe nach prüfen" and the question that comes next, the kind, state, payment and file type of a document and the key of a question as text, the status of an export as text, and "Art ändern …" of several as one call per document.
+
 ## Done when
 
 - [ ] "Found" lists the findings per file with the rule each breaks, and every one is marked fixed or kept with its reason.
