@@ -2,7 +2,7 @@ use super::*;
 use crate::archive::{self, Opened};
 use crate::testing;
 
-fn ready(dir: &std::path::Path) -> archive::Archive {
+pub(super) fn ready(dir: &std::path::Path) -> archive::Archive {
     match archive::open(&dir.join(archive::FILE_NAME), testing::t0()).unwrap() {
         Opened::Ready(ready) => ready,
         other => panic!("{other:?}"),
@@ -10,7 +10,7 @@ fn ready(dir: &std::path::Path) -> archive::Archive {
 }
 
 /// Bookings of one account with the given other sides and purposes.
-fn bookings(conn: &Connection, sides: &[(&str, &str)]) -> Vec<i64> {
+pub(super) fn bookings(conn: &Connection, sides: &[(&str, &str)]) -> Vec<i64> {
     let account = crate::statements::account_of(
         conn,
         "DE89370400440532013000",
@@ -32,7 +32,7 @@ fn bookings(conn: &Connection, sides: &[(&str, &str)]) -> Vec<i64> {
         .collect()
 }
 
-fn party(conn: &Connection, booking: i64) -> Option<i64> {
+pub(super) fn party(conn: &Connection, booking: i64) -> Option<i64> {
     conn.query_row(
         "SELECT party_id FROM bookings WHERE id = ?1",
         [booking],

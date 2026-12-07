@@ -351,3 +351,6 @@ fn mark_all_but_the_first(conn: &Connection, key: &str, members: &[Alias]) -> ru
     }
     Ok(())
 }
+
+#[cfg(test)]
+mod tests;
