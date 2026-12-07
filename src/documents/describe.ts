@@ -1,4 +1,4 @@
-import type { DocumentKind, DocumentState, Mark, TextState } from "../bindings";
+import type { DocumentKind, DocumentState, Mark, PaymentState, TextState } from "../bindings";
 import { localDay } from "../ui/day";
 
 /** The word of each kind in a row, a filter and a dialog. The core reads a kind it does not know as "unknown". */
@@ -86,7 +86,7 @@ export function ordersLine(orders: { invoice?: number | null }[]): string {
 }
 
 /** Of a filed invoice: paid, credited, open or overdue, as the core decided. */
-type Payment = { payment?: string | null; paymentDay?: string | null; paidBy?: string | null; paidOutside?: boolean | null };
+type Payment = { payment?: PaymentState | null; paymentDay?: string | null; paidBy?: string | null; paidOutside?: boolean | null };
 
 type Dated = { day?: string | null; importedAt: string };
 
@@ -98,16 +98,16 @@ export function civilDay(iso: string): string {
   return `${iso.slice(8, 10)}.${iso.slice(5, 7)}.${iso.slice(0, 4)}`;
 }
 
+/** The words of a payment before its day in the line under the name of a row. */
+const PAYMENT_WORDS: Record<PaymentState, string> = { paid: "bezahlt am", credited: "erstattet am", open: "fällig am", overdue: "fällig seit" };
+
 /** The line under the name of a row: its kind and its own date, or the day paid or due of an invoice. Never the day
  * it came, which reads as the document's date; that day stands in the head of its values. */
 export function rowDetail(row: { kind: DocumentKind; day?: string | null } & Payment): string {
   const day = row.paymentDay ? civilDay(row.paymentDay) : null;
   if (row.payment === "paid" && row.paidBy) return `${kindLabel(row.kind)} · bezahlt von ${row.paidBy}`;
   if (row.payment === "paid" && row.paidOutside) return `${kindLabel(row.kind)} · bezahlt, Konto ohne Auszüge`;
-  if (day && row.payment === "credited") return `${kindLabel(row.kind)} · erstattet am ${day}`;
-  if (day && row.payment === "paid") return `${kindLabel(row.kind)} · bezahlt am ${day}`;
-  if (day && row.payment === "open") return `${kindLabel(row.kind)} · fällig am ${day}`;
-  if (day && row.payment === "overdue") return `${kindLabel(row.kind)} · fällig seit ${day}`;
+  if (day && row.payment) return `${kindLabel(row.kind)} · ${PAYMENT_WORDS[row.payment]} ${day}`;
   return row.day ? `${kindLabel(row.kind)} · ${civilDay(row.day)}` : kindLabel(row.kind);
 }
 

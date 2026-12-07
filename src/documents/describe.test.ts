@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { RANGE, countsLine, dayOf, inPeriod, kindsOf, marked, periodOptions, sortRows, filterRows, formatDay, mailParts, orderCountsLine, ordersLine, kindLabel, rowDetail, textStateLabel, filingLine, stateLabel, documentColumns } from "./describe";
-import type { DocumentKind, DocumentState, Mark } from "../bindings";
+import type { DocumentKind, DocumentState, Mark, PaymentState } from "../bindings";
 
 describe("the list of documents", () => {
   it("names every kind in German", () => {
@@ -71,7 +71,7 @@ describe("a row of Dokumente", () => {
   const STATE_MARKS: Record<string, Mark> = { filed: { tone: "ok", label: "bestätigt" }, waiting: { tone: "warn", label: "prüfen" }, open: { tone: "neutral", label: "läuft" } };
   const stateMarkOf = (state: DocumentState): Mark => STATE_MARKS[state] ?? { tone: "neutral", label: "läuft" };
   const row = (state: DocumentState, kind: DocumentKind = "invoice", name = "Rechnung Beispiel Musik") => ({ state, kind, name, originalName: "r.pdf", importedAt: "2026-03-02T08:00:00Z", mark: stateMarkOf(state), stateMark: stateMarkOf(state) });
-  const filedInvoice = (payment: string, paymentDay: string, mark: Mark) => ({ ...row("filed"), payment, paymentDay, mark });
+  const filedInvoice = (payment: PaymentState, paymentDay: string, mark: Mark) => ({ ...row("filed"), payment, paymentDay, mark });
   const PAID: Mark = { tone: "ok", label: "bezahlt" };
   it("has its kind and its own date as detail, never the day it came, and the counts say what waits", () => {
     expect(rowDetail({ ...row("filed", "statement"), day: "2025-02-28" })).toBe("Kontoauszug · 28.02.2025");

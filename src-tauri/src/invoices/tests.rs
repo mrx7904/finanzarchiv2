@@ -175,3 +175,32 @@ fn an_invoice_is_paid_by_a_link_or_a_receipt_open_overdue_or_no_longer_expected(
         }
     );
 }
+
+#[test]
+fn a_payment_crosses_the_border_as_the_text_the_window_knew() {
+    let on = Some(day("2026-03-01"));
+    let due = day("2026-03-31");
+    let cases = [
+        (Payment::Paid { day: on }, Some("paid")),
+        (
+            Payment::PaidBy {
+                party: 1,
+                name: "Beispiel Person".to_owned(),
+                day: on,
+                share: 100,
+            },
+            Some("paid"),
+        ),
+        (Payment::Outside { day: on }, Some("paid")),
+        (Payment::Credited { day: on }, Some("credited")),
+        (Payment::Open { due }, Some("open")),
+        (Payment::Overdue { due }, Some("overdue")),
+        (Payment::NotExpected, None),
+    ];
+    for (payment, text) in cases {
+        assert_eq!(
+            serde_json::to_value(payment.state()).unwrap(),
+            serde_json::json!(text)
+        );
+    }
+}

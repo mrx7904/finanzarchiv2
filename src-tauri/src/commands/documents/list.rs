@@ -11,7 +11,7 @@ use tauri::State;
 use crate::archive::Opened;
 use crate::commands::{CommandError, ErrorKind, Reading, read};
 use crate::documents::{self, DocumentState, TextState};
-use crate::invoices::Payment;
+use crate::invoices::{Payment, PaymentState};
 use crate::kinds::Kind;
 use crate::marks::{self, Mark};
 
@@ -43,9 +43,8 @@ pub struct DocumentRow {
     /// Who sent it and its number, for the quick search.
     pub sender: Option<String>,
     pub number: Option<String>,
-    /// Of a filed invoice: "paid", "open" or "overdue", "credited" for a credit note whose money came in, null when
-    /// no booking is to be expected.
-    pub payment: Option<String>,
+    /// Of a filed invoice, null when no booking is to be expected.
+    pub payment: Option<PaymentState>,
     /// The day paid, or the day due, ISO.
     pub payment_day: Option<String>,
     /// The person who paid the invoice for the owner, with `payment` "paid".
@@ -164,9 +163,7 @@ pub fn document_rows(conn: &rusqlite::Connection) -> Result<Vec<DocumentRow>, Co
                     .of(row.id, "sender")
                     .or_else(|| facts.of(row.id, "employer")),
                 number: facts.of(row.id, "invoice_number"),
-                payment: payment
-                    .and_then(|payment| payment.code())
-                    .map(str::to_owned),
+                payment: payment.and_then(Payment::state),
                 payment_day: payment.and_then(Payment::day).map(|day| day.to_string()),
                 paid_by: payment
                     .and_then(Payment::payer)

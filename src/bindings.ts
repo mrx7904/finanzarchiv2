@@ -1307,11 +1307,8 @@ export type DocumentRow_Deserialize = {
 	/**  Who sent it and its number, for the quick search. */
 	sender?: string | null,
 	number?: string | null,
-	/**
-	 *  Of a filed invoice: "paid", "open" or "overdue", "credited" for a credit note whose money came in, null when
-	 *  no booking is to be expected.
-	 */
-	payment?: string | null,
+	/**  Of a filed invoice, null when no booking is to be expected. */
+	payment?: PaymentState | null,
 	/**  The day paid, or the day due, ISO. */
 	paymentDay?: string | null,
 	/**  The person who paid the invoice for the owner, with `payment` "paid". */
@@ -1356,11 +1353,8 @@ export type DocumentRow_Serialize = {
 	/**  Who sent it and its number, for the quick search. */
 	sender: string | null,
 	number: string | null,
-	/**
-	 *  Of a filed invoice: "paid", "open" or "overdue", "credited" for a credit note whose money came in, null when
-	 *  no booking is to be expected.
-	 */
-	payment: string | null,
+	/**  Of a filed invoice, null when no booking is to be expected. */
+	payment: PaymentState | null,
 	/**  The day paid, or the day due, ISO. */
 	paymentDay: string | null,
 	/**  The person who paid the invoice for the owner, with `payment` "paid". */
@@ -2274,6 +2268,14 @@ export type PaymentMonthRow_Serialize = {
 	cents: number | null,
 	booking: number | null,
 };
+
+/**
+ *  The payment of a filed invoice as the window knows it: who paid and from where stand beside it in the row. The
+ *  core reckons it each time, so no spelling of it is stored.
+ */
+export type PaymentState = "paid" | 
+/**  A credit note whose money came in. */
+"credited" | "open" | "overdue";
 
 export type PeriodRow = PeriodRow_Serialize | PeriodRow_Deserialize;
 

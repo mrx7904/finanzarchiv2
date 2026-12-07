@@ -9,6 +9,7 @@ use std::time::{Duration, Instant};
 
 use finanzarchiv2_lib::archive::{self, Opened};
 use finanzarchiv2_lib::commands::{self as c, money::BookingFilter};
+use finanzarchiv2_lib::invoices::PaymentState;
 use finanzarchiv2_lib::{evaluations, invoices, measured, search};
 use serde_json::{Value, json};
 
@@ -282,11 +283,11 @@ fn search_times(
 fn invoice_counts(reader: &rusqlite::Connection, filter: &BookingFilter) -> Value {
     let today = utc_today();
     let payments = invoices::payments(reader, today).ok();
-    let of = |code: Option<&str>| {
+    let of = |state: Option<PaymentState>| {
         payments.as_ref().map(|payments| {
             payments
                 .values()
-                .filter(|payment| payment.code() == code)
+                .filter(|payment| payment.state() == state)
                 .count()
         })
     };
@@ -300,9 +301,9 @@ fn invoice_counts(reader: &rusqlite::Connection, filter: &BookingFilter) -> Valu
     .ok()
     .map(|page| page.total);
     json!({
-        "paid": of(Some("paid")),
-        "open": of(Some("open")),
-        "overdue": of(Some("overdue")),
+        "paid": of(Some(PaymentState::Paid)),
+        "open": of(Some(PaymentState::Open)),
+        "overdue": of(Some(PaymentState::Overdue)),
         "not_expected": of(None),
         "spendings_without_document": without,
         "payments_ms": best_time(&|| invoices::payments(reader, today).is_ok()),
