@@ -107,6 +107,15 @@ pub fn found(conn: &Connection, today: Date) -> rusqlite::Result<Vec<Hint>> {
     Ok(kept)
 }
 
+/// The bookings of the hints that name two running payments of one kind, which "Wiederkehrend" marks "doppelt?".
+pub fn doubled_bookings(hints: &[Hint]) -> BTreeSet<i64> {
+    hints
+        .iter()
+        .filter(|hint| hint.kind == Kind::Twice)
+        .flat_map(|hint| hint.bookings.iter().copied())
+        .collect()
+}
+
 /// The owner dismisses a hint with the numbers it showed.
 pub fn dismiss(
     conn: &Connection,

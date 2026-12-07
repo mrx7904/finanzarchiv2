@@ -1,14 +1,14 @@
 import { useCallback, useEffect, useState } from "react";
-import { type RecurringRow_Serialize as RecurringRow, commands } from "../bindings";
+import { type RecurringList_Serialize as RecurringList, type RecurringRow_Serialize as RecurringRow, commands } from "../bindings";
 import { Button, EdgeHill, EmptyState, Failure, List, ListRow, LoadingRows, cn, columnStyle, readFlag, useColumn, writeLayout } from "../ui";
 import { amountText, formatIsoDay } from "./describe";
-import { recurringState, recurringSums } from "./recurrence";
 
 // "Konten › Wiederkehrend": the sum of the running payments in the month and in the year, every payment with its rhythm,
 // next day, amount and state, and beside the list the chosen one with its last payments, its category, "Buchungen
 // zeigen" and "Ist keine wiederkehrende Zahlung" (knowledge/decision-recurring.md).
 export function RecurringPage({ onBookings, onBooking }: { onBookings: (text: string) => void; onBooking: (booking: number) => void }) {
-  const { rows, doubled, failure, setFailure, reload } = useRecurring();
+  const { list, failure, setFailure, reload } = useRecurring();
+  const rows = list?.payments ?? null;
   const [chosen, setChosen] = useState<string | null>(null);
   const [width, divider] = useColumn({ key: "recurring.detail", initial: 340, least: 280, most: 520, side: "right", label: "Breite der Zahlung" });
   const [detailShown, setDetailShown] = useState(() => readFlag("recurring.detail.shown", true));
@@ -38,7 +38,7 @@ export function RecurringPage({ onBookings, onBooking }: { onBookings: (text: st
   // bars and its lines read no better wider, and what is left beyond stays empty at the right.
   return (
     <div style={columnStyle("--detail", width)} className={cn("relative grid min-h-0 flex-1 gap-4 px-6 pt-4 pb-6", detailShown ? "grid-cols-[minmax(0,var(--row-most))_minmax(var(--detail),1fr)]" : "grid-cols-[minmax(0,var(--row-most))]")}>
-      <PaymentList rows={rows} doubled={doubled} failure={failure} chosen={chosen} onChoose={setChosen} onRetry={() => void reload()} />
+      <PaymentList list={list} failure={failure} chosen={chosen} onChoose={setChosen} onRetry={() => void reload()} />
       <section aria-label="Zahlung" className={cn(detailShown ? "flex" : "hidden", "peer/detail relative min-h-0 max-w-160 flex-col gap-4 overflow-y-auto rounded-panel bg-surface p-4 shadow-panel")}>
         {divider}
         {selected ? <Payment payment={selected} onBooking={onBooking} onBookings={onBookings} onNotRecurring={() => notRecurring(selected)} /> : <p className="text-fg-muted">Keine Zahlung gewählt</p>}
@@ -60,35 +60,32 @@ export function RecurringPage({ onBookings, onBooking }: { onBookings: (text: st
 /** A payment is named by its party, its direction, its rhythm and the first day of its run. */
 const paymentKey = (row: RecurringRow) => `${row.party}-${row.incoming}-${row.rhythm}-${row.since}`;
 
-/** The payments and the bookings a savings hint names twice. */
 function useRecurring() {
-  const [rows, setRows] = useState<RecurringRow[] | null>(null);
-  const [doubled, setDoubled] = useState<Set<number>>(new Set());
+  const [list, setList] = useState<RecurringList | null>(null);
   const [failure, setFailure] = useState<string | null>(null);
   const reload = useCallback(async () => {
-    const [listed, hints] = await Promise.all([commands.listRecurring(), commands.listHints()]);
-    if (listed.status === "ok") setRows(listed.data);
-    if (hints.status === "ok") setDoubled(new Set(hints.data.filter((hint) => hint.kind === "twice").flatMap((hint) => hint.bookings)));
-    setFailure(listed.status === "error" ? listed.error.message : hints.status === "error" ? hints.error.message : null);
+    const listed = await commands.listRecurring();
+    if (listed.status === "ok") setList(listed.data);
+    setFailure(listed.status === "error" ? listed.error.message : null);
   }, []);
   useEffect(() => {
     void reload();
   }, [reload]);
-  return { rows, doubled, failure, setFailure, reload };
+  return { list, failure, setFailure, reload };
 }
 
-type ListProps = { rows: RecurringRow[] | null; doubled: Set<number>; failure: string | null; chosen: string | null; onChoose: (key: string) => void; onRetry: () => void };
+type ListProps = { list: RecurringList | null; failure: string | null; chosen: string | null; onChoose: (key: string) => void; onRetry: () => void };
 
-function PaymentList({ rows, doubled, failure, chosen, onChoose, onRetry }: ListProps) {
-  const sums = recurringSums(rows ?? []);
+function PaymentList({ list, failure, chosen, onChoose, onRetry }: ListProps) {
+  const rows = list?.payments ?? null;
   return (
     <section aria-label="Wiederkehrend" className="peer/list flex min-h-0 flex-col rounded-panel bg-surface shadow-panel">
       {/* The sum never breaks before its "€"; the words beside it wrap under it on a narrow list. Nothing is summed
           before the payments came. */}
       <div className={cn("flex flex-wrap items-baseline gap-x-4 gap-y-1 border-b border-line px-3.5 py-4", rows === null && "invisible")}>
-        <span className="text-[26px] leading-tight font-semibold whitespace-nowrap tabular-nums">{amountText(sums.month, false)}</span>
+        <span className="text-[26px] leading-tight font-semibold whitespace-nowrap tabular-nums">{amountText(list?.monthCents ?? 0, false)}</span>
         <span className="text-small text-fg-muted tabular-nums">
-          im Monat · {amountText(sums.year, false)} im Jahr · {sums.running} laufend
+          im Monat · {amountText(list?.yearCents ?? 0, false)} im Jahr · {list?.running ?? 0} laufend
         </span>
       </div>
       <div className="min-h-0 flex-1 overflow-y-auto">
@@ -110,7 +107,7 @@ function PaymentList({ rows, doubled, failure, chosen, onChoose, onRetry }: List
                 title={row.name}
                 detail={`${row.rhythm}${row.next ? ` · nächste ${formatIsoDay(row.next)}` : ""}`}
                 figure={`${row.incoming ? "+" : ""}${row.text}`}
-                state={recurringState(row, doubled)}
+                state={row.mark}
                 selected={paymentKey(row) === chosen}
                 onSelect={() => onChoose(paymentKey(row))}
               />
@@ -137,7 +134,7 @@ function Payment({ payment, onBooking, onBookings, onNotRecurring }: PaymentProp
       <History points={payment.history} onBooking={onBooking} />
       <div className="flex flex-col">
         <Line name="Nächste">{payment.next ? formatIsoDay(payment.next) : "beendet"}</Line>
-        <Line name="Im Jahr">{payment.perYearText.replace("-", "")}</Line>
+        <Line name="Im Jahr">{payment.perYearText}</Line>
         {payment.change && <Line name="Betrag">{payment.change}</Line>}
         <Line name="Seit">{formatIsoDay(payment.since)}</Line>
       </div>

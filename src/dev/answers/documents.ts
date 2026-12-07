@@ -82,7 +82,7 @@ export const documentsAnswers: Record<string, (args: Args) => unknown> = {
     return { name: "Girokonto", iban: "DE89 3704 0044 0532 0130 00", bank: "Beispielbank", from: "2026-01-01", to: "2026-01-31", closing: 225_755, rows: csvRows };
   },
   document_detail: (args) => ({
-    values:
+    values: withTheAmount(
       args?.document === 3 || args?.document === 7
         ? []
         : [
@@ -93,6 +93,7 @@ export const documentsAnswers: Record<string, (args: Args) => unknown> = {
             { field: "net", name: "Netto", value: "100,00 €", amount: true, source: "sender", reader: "E-Rechnung", page: null, mark: null },
             { field: "gross", name: "Brutto", value: "119,00 €", amount: true, source: "checked", reader: "Code", page: 1, mark: [0.08, 0.43, 0.6, 0.025] },
           ],
+    ),
     paidBy: args?.document === 1 ? [{ booking: 7, account: 1, accountName: "Girokonto", day: "2026-03-05", amount: "119,00 €", incoming: false }] : [],
     payer: paid.by[Number(args?.document)] ? { party: 21, name: paid.by[Number(args?.document)]?.name ?? "", share: paid.by[Number(args?.document)]?.share ?? "", why: "Du hast es am 02.12.2026 so entschieden." } : null,
     outside: paid.outside.includes(Number(args?.document)) ? { amount: "119,00 €", why: "Du hast es am 02.12.2026 so entschieden." } : null,
@@ -166,4 +167,11 @@ function deletingChosen(chosen: number[]) {
   const stays = [one ? "Die Datei im Papierkorb des Archivs" : "Die Dateien im Papierkorb des Archivs"];
   if (statements < count) stays.push(statements > 0 ? "Die übrigen Buchungen im Konto, auch die, mit denen die anderen bezahlt wurden" : "Die Buchungen im Konto");
   return { goes, stays };
+}
+
+/** The value Steuern marks as the amount: the gross amount on a page, else the first amount on one, as the core marks it. */
+function withTheAmount<T extends { field: string; amount: boolean; page: number | null }>(values: T[]) {
+  const onPage = (value: T) => value.page !== null;
+  const chosen = values.find((value) => value.field === "gross" && onPage(value)) ?? values.find((value) => value.amount && onPage(value));
+  return values.map((value) => ({ ...value, theAmount: value === chosen }));
 }

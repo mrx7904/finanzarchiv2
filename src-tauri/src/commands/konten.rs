@@ -19,6 +19,8 @@ pub struct AccountMonthRow {
     pub month: String,
     /// "agrees", "differs", "missing", "without" or "none".
     pub state: String,
+    /// Its statement is missing or differs from the bank: "Was den Konten fehlt" names it.
+    pub lacks: bool,
     pub closing: Option<i32>,
     pub statement: Option<u32>,
     pub document: Option<u32>,
@@ -179,6 +181,7 @@ pub fn months_row(
                                 .take(MONTH_LETTERS)
                                 .collect(),
                             state: state_word(month.state).to_owned(),
+                            lacks: month.state.lacks(),
                             closing: month.closing.map(cents).transpose()?,
                             statement: month.statement.map(id32).transpose()?,
                             document: month.document.map(id32).transpose()?,

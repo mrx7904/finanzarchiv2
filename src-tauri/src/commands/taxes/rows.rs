@@ -7,6 +7,7 @@ use crate::commands::CommandError;
 use crate::commands::money::{booking_line, document_line};
 use crate::money::Cents;
 use crate::taxes::parts::{self, Reckoning};
+use crate::taxes::shown::{self, LumpSum};
 use crate::taxes::{self, On, Profile, YearValues};
 
 #[derive(Debug, Clone, Serialize, Type, PartialEq, Eq)]
@@ -60,6 +61,33 @@ pub struct TaxGroupRow {
     pub group: String,
     pub heading: String,
     pub counted: TaxAmount,
+    /// The lump sums of the profile that count in it, more than nothing.
+    pub lump_sums: Vec<TaxLumpRow>,
+    /// Its reduction by § 35a, more than nothing.
+    pub reduction: Option<TaxAmount>,
+}
+
+#[derive(Debug, Clone, Serialize, Type, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct TaxLumpRow {
+    pub kind: LumpSum,
+    pub amount: TaxAmount,
+}
+
+/// A part of the bar of Werbungskosten.
+#[derive(Debug, Clone, Serialize, Type, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct TaxBarPart {
+    pub name: String,
+    pub cents: i32,
+}
+
+/// The words beside the bar of Werbungskosten, and whether they are above the Arbeitnehmer-Pauschbetrag.
+#[derive(Debug, Clone, Serialize, Type, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct TaxPauschRow {
+    pub words: String,
+    pub above: bool,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, Type, PartialEq, Eq)]
@@ -92,6 +120,9 @@ pub struct TaxYearRow {
     pub below_pauschbetrag: Option<TaxAmount>,
     /// The groups with a section, in the order of the return.
     pub groups: Vec<TaxGroupRow>,
+    /// The way to work, the Homeoffice-Pauschale and each section of Werbungskosten that counts.
+    pub bar_parts: Vec<TaxBarPart>,
+    pub pausch: TaxPauschRow,
     /// The two lump sums in their parts, none in a year without values.
     pub commute: Option<TaxCommuteRow>,
     pub homeoffice_parts: Option<TaxHomeofficeRow>,
@@ -228,6 +259,8 @@ pub fn year_row(conn: &rusqlite::Connection, year: i32) -> Result<TaxYearRow, Co
         handwerker_reduction: optional(found.handwerker_reduction)?,
         below_pauschbetrag: optional(found.below_pauschbetrag)?,
         groups: group_rows(&found)?,
+        bar_parts: bar_part_rows(&found)?,
+        pausch: pausch_row(&found),
         commute: found
             .values
             .map(|values| commute_row(&found.profile, &values))
@@ -407,6 +440,26 @@ struct Counted {
 
 /// The groups with a section, in the order of the return. "Werbungskosten" stands first and counts the lump sums
 /// with its sections.
+fn bar_part_rows(found: &taxes::Year) -> Result<Vec<TaxBarPart>, CommandError> {
+    shown::bar_parts(found)
+        .into_iter()
+        .map(|part| {
+            Ok(TaxBarPart {
+                cents: amount(part.cents)?.cents,
+                name: part.name,
+            })
+        })
+        .collect()
+}
+
+fn pausch_row(found: &taxes::Year) -> TaxPauschRow {
+    let pausch = shown::pausch(found);
+    TaxPauschRow {
+        words: pausch.words,
+        above: pausch.above,
+    }
+}
+
 fn group_rows(found: &taxes::Year) -> Result<Vec<TaxGroupRow>, CommandError> {
     let mut groups: Vec<Counted> = Vec::new();
     if found.werbungskosten > 0 {
@@ -444,6 +497,18 @@ fn group_rows(found: &taxes::Year) -> Result<Vec<TaxGroupRow>, CommandError> {
         .into_iter()
         .map(|counted| {
             Ok(TaxGroupRow {
+                lump_sums: shown::lump_sums(found, counted.group)
+                    .into_iter()
+                    .map(|lump| {
+                        Ok(TaxLumpRow {
+                            kind: lump.kind,
+                            amount: amount(lump.cents)?,
+                        })
+                    })
+                    .collect::<Result<_, CommandError>>()?,
+                reduction: shown::reduction(found, counted.group)
+                    .map(amount)
+                    .transpose()?,
                 group: counted.group.label().to_owned(),
                 heading: match counted.group {
                     taxes::Group::Werbungskosten => "Anlage N · Werbungskosten".to_owned(),

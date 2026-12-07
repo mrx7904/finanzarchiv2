@@ -131,8 +131,7 @@ export const commands = {
 	accountPairs: (year: number, options?: InvokeOptions) => typedError<PairRow_Serialize[], CommandError>(__TAURI_INVOKE("account_pairs", { year }, options)),
 	/**  `from` and `to` are ISO days. */
 	balanceDays: (from: string, to: string, options?: InvokeOptions) => typedError<BalanceDaysRow, CommandError>(__TAURI_INVOKE("balance_days", { from, to }, options)),
-	/**  The recurring payments, the running first. */
-	listRecurring: (options?: InvokeOptions) => typedError<RecurringRow_Serialize[], CommandError>(__TAURI_INVOKE("list_recurring", undefined, options)),
+	listRecurring: (options?: InvokeOptions) => typedError<RecurringList_Serialize, CommandError>(__TAURI_INVOKE("list_recurring", undefined, options)),
 	/**
 	 *  "Ist keine": the owner says a found payment is none. Named by party, direction, rhythm and the
 	 *  day of its first payment, as `list_recurring` gave them.
@@ -330,6 +329,22 @@ export type AccountDays = {
 	days: DayCents[],
 };
 
+export type AccountEndRow = AccountEndRow_Serialize | AccountEndRow_Deserialize;
+
+export type AccountEndRow_Deserialize = {
+	id: number,
+	name: string,
+	/**  None before its first balance. */
+	cents?: number | null,
+};
+
+export type AccountEndRow_Serialize = {
+	id: number,
+	name: string,
+	/**  None before its first balance. */
+	cents: number | null,
+};
+
 export type AccountMonthRow = AccountMonthRow_Serialize | AccountMonthRow_Deserialize;
 
 export type AccountMonthRow_Deserialize = {
@@ -337,6 +352,8 @@ export type AccountMonthRow_Deserialize = {
 	month: string,
 	/**  "agrees", "differs", "missing", "without" or "none". */
 	state: string,
+	/**  Its statement is missing or differs from the bank: "Was den Konten fehlt" names it. */
+	lacks: boolean,
 	closing?: number | null,
 	statement?: number | null,
 	document?: number | null,
@@ -347,6 +364,8 @@ export type AccountMonthRow_Serialize = {
 	month: string,
 	/**  "agrees", "differs", "missing", "without" or "none". */
 	state: string,
+	/**  Its statement is missing or differs from the bank: "Was den Konten fehlt" names it. */
+	lacks: boolean,
 	closing: number | null,
 	statement: number | null,
 	document: number | null,
@@ -394,6 +413,8 @@ export type AccountRow_Deserialize = {
 	bankDay?: string | null,
 	/**  What does not match, in German. */
 	findings: string[],
+	/**  How it stands against its bank: "stimmt", "prüfen" or "ohne Bank". */
+	mark: Mark,
 	/**  A statement is missing between two others, so "Start" names the account without reading the sentences. */
 	missingStatement: boolean,
 	/**  An account without statements, which takes bookings by hand. */
@@ -421,6 +442,8 @@ export type AccountRow_Serialize = {
 	bankDay: string | null,
 	/**  What does not match, in German. */
 	findings: string[],
+	/**  How it stands against its bank: "stimmt", "prüfen" or "ohne Bank". */
+	mark: Mark,
 	/**  A statement is missing between two others, so "Start" names the account without reading the sentences. */
 	missingStatement: boolean,
 	/**  An account without statements, which takes bookings by hand. */
@@ -489,6 +512,27 @@ export type BackgroundRow = {
 export type BalanceDaysRow = {
 	accounts: AccountDays[],
 	total: DayCents[],
+	/**  Of `total`, the balance at the end of each week: each Sunday and the last day. */
+	weeks: DayCents[],
+};
+
+/**  The balance at the end of each month of the period begun by its end, of each week and of each account. */
+export type BalanceEndsRow = BalanceEndsRow_Serialize | BalanceEndsRow_Deserialize;
+
+/**  The balance at the end of each month of the period begun by its end, of each week and of each account. */
+export type BalanceEndsRow_Deserialize = {
+	/**  None for a month before the first balance. */
+	months: (number | null)[],
+	weeks: DayCents[],
+	accounts: AccountEndRow_Deserialize[],
+};
+
+/**  The balance at the end of each month of the period begun by its end, of each week and of each account. */
+export type BalanceEndsRow_Serialize = {
+	/**  None for a month before the first balance. */
+	months: (number | null)[],
+	weeks: DayCents[],
+	accounts: AccountEndRow_Serialize[],
 };
 
 /**  The balance at the end of a month, or of the last day known. */
@@ -591,6 +635,10 @@ export type BookingDetail_Deserialize = {
 	/**  "Braucht keinen Beleg" of the booking, and of every booking of its party. */
 	needsNoDocument: boolean,
 	partyNeedsNoDocument: boolean,
+	/**  Money out that is no move between own accounts, which asks for a document. */
+	spending: boolean,
+	/**  "Umbuchung nach …": a booking of a statement whose other side no own account books yet. */
+	offersMove: boolean,
 	/**  A booking by hand, which the owner may change and remove, with its whole cents and its own category. */
 	byHand: boolean,
 	cents: number,
@@ -618,6 +666,10 @@ export type BookingDetail_Serialize = {
 	/**  "Braucht keinen Beleg" of the booking, and of every booking of its party. */
 	needsNoDocument: boolean,
 	partyNeedsNoDocument: boolean,
+	/**  Money out that is no move between own accounts, which asks for a document. */
+	spending: boolean,
+	/**  "Umbuchung nach …": a booking of a statement whose other side no own account books yet. */
+	offersMove: boolean,
 	/**  A booking by hand, which the owner may change and remove, with its whole cents and its own category. */
 	byHand: boolean,
 	cents: number,
@@ -912,6 +964,43 @@ export type CategoryRow = {
 	/**  "in" or "out". */
 	direction: string,
 };
+
+/**  A category of "Wofür" in the period and in the one before, with its spending by month. */
+export type CategoryShareRow = CategoryShareRow_Serialize | CategoryShareRow_Deserialize;
+
+/**  A category of "Wofür" in the period and in the one before, with its spending by month. */
+export type CategoryShareRow_Deserialize = {
+	id?: number | null,
+	name: string,
+	cents: number,
+	count: number,
+	before: number,
+	months: number[],
+	/**  Of all spending of the period in whole percent, none without spending. */
+	percent?: number | null,
+	change?: Change | null,
+};
+
+/**  A category of "Wofür" in the period and in the one before, with its spending by month. */
+export type CategoryShareRow_Serialize = {
+	id: number | null,
+	name: string,
+	cents: number,
+	count: number,
+	before: number,
+	months: number[],
+	/**  Of all spending of the period in whole percent, none without spending. */
+	percent: number | null,
+	change: Change | null,
+};
+
+/**  "+12,3 %" from the period before, and whether that is better, worse or the same. */
+export type Change = {
+	text: string,
+	tone: ChangeTone,
+};
+
+export type ChangeTone = "better" | "worse" | "same";
 
 export type ChatAnswer = ChatAnswer_Serialize | ChatAnswer_Deserialize;
 
@@ -1288,6 +1377,11 @@ export type DocumentValue_Deserialize = {
 	 */
 	page?: number | null,
 	mark?: (number | null)[] | null,
+	/**
+	 *  The amount of the document as Steuern marks it on its page: the gross amount, else the first amount, each
+	 *  where it stands on a page. One value at most.
+	 */
+	theAmount: boolean,
 };
 
 export type DocumentValue_Serialize = {
@@ -1305,6 +1399,11 @@ export type DocumentValue_Serialize = {
 	 */
 	page: number | null,
 	mark: (number | null)[] | null,
+	/**
+	 *  The amount of the document as Steuern marks it on its page: the gross amount, else the first amount, each
+	 *  where it stands on a page. One value at most.
+	 */
+	theAmount: boolean,
 };
 
 export type DownloadsState = {
@@ -1377,23 +1476,52 @@ export type FieldChoice = {
 };
 
 /**  A key figure now and in the period before, to the same day. */
-export type FigureRow = {
+export type FigureRow = FigureRow_Serialize | FigureRow_Deserialize;
+
+/**  A key figure now and in the period before, to the same day. */
+export type FigureRow_Deserialize = {
 	now: number,
 	before: number,
 	text: string,
+	/**  From the period before, none from nothing. */
+	change?: Change | null,
 };
 
-export type FiguresRow = {
+/**  A key figure now and in the period before, to the same day. */
+export type FigureRow_Serialize = {
+	now: number,
+	before: number,
+	text: string,
+	/**  From the period before, none from nothing. */
+	change: Change | null,
+};
+
+export type FiguresRow = FiguresRow_Serialize | FiguresRow_Deserialize;
+
+export type FiguresRow_Deserialize = {
 	to: string,
 	/**  Where the period before begins and ends. */
 	beforeFrom: string,
 	beforeTo: string,
-	income: FigureRow,
-	spending: FigureRow,
-	left: FigureRow,
-	balance: FigureRow,
-	fixed: FigureRow,
-	withoutDocument: FigureRow,
+	income: FigureRow_Deserialize,
+	spending: FigureRow_Deserialize,
+	left: FigureRow_Deserialize,
+	balance: FigureRow_Deserialize,
+	fixed: FigureRow_Deserialize,
+	withoutDocument: FigureRow_Deserialize,
+};
+
+export type FiguresRow_Serialize = {
+	to: string,
+	/**  Where the period before begins and ends. */
+	beforeFrom: string,
+	beforeTo: string,
+	income: FigureRow_Serialize,
+	spending: FigureRow_Serialize,
+	left: FigureRow_Serialize,
+	balance: FigureRow_Serialize,
+	fixed: FigureRow_Serialize,
+	withoutDocument: FigureRow_Serialize,
 };
 
 export type FiledDocument = {
@@ -1703,6 +1831,12 @@ export type LinkedDocument = {
 	why: string,
 };
 
+export type LumpSum = 
+/**  The Entfernungspauschale. */
+"commute" | 
+/**  The Homeoffice-Pauschale. */
+"homeoffice";
+
 export type MailboxRow = MailboxRow_Serialize | MailboxRow_Deserialize;
 
 export type MailboxRow_Deserialize = {
@@ -1848,6 +1982,8 @@ export type MonthShare_Deserialize = {
 	id?: number | null,
 	name: string,
 	cents: number,
+	/**  Of the spending of the month, in whole percent; none without spending. */
+	percent?: number | null,
 };
 
 /**  The spending of one category in a month, the one without a category with `id` null. */
@@ -1855,7 +1991,15 @@ export type MonthShare_Serialize = {
 	id: number | null,
 	name: string,
 	cents: number,
+	/**  Of the spending of the month, in whole percent; none without spending. */
+	percent: number | null,
 };
+
+export type MonthState = "paid" | 
+/**  Paid, with another amount than the payment before. */
+"changed" | 
+/**  Not begun by the end of the period, or the month the next payment is due. */
+"open" | "none";
 
 export type MoveOf = MoveOf_Serialize | MoveOf_Deserialize;
 
@@ -1899,6 +2043,8 @@ export type OrderRow_Deserialize = {
 	invoiceName?: string | null,
 	/**  The owner said it needs no invoice. */
 	noInvoice: boolean,
+	/**  Neither an invoice nor the owner's word that it needs none: Start counts these. */
+	lacksInvoice: boolean,
 	mark: Mark,
 };
 
@@ -1913,6 +2059,8 @@ export type OrderRow_Serialize = {
 	invoiceName: string | null,
 	/**  The owner said it needs no invoice. */
 	noInvoice: boolean,
+	/**  Neither an invoice nor the owner's word that it needs none: Start counts these. */
+	lacksInvoice: boolean,
 	mark: Mark,
 };
 
@@ -2082,6 +2230,26 @@ export type Payer = {
 	why: string,
 };
 
+export type PaymentMonthRow = PaymentMonthRow_Serialize | PaymentMonthRow_Deserialize;
+
+export type PaymentMonthRow_Deserialize = {
+	/**  `YYYY-MM`. */
+	month: string,
+	state: MonthState,
+	/**  The first payment of the month, positive, and its booking. */
+	cents?: number | null,
+	booking?: number | null,
+};
+
+export type PaymentMonthRow_Serialize = {
+	/**  `YYYY-MM`. */
+	month: string,
+	state: MonthState,
+	/**  The first payment of the month, positive, and its booking. */
+	cents: number | null,
+	booking: number | null,
+};
+
 export type PeriodRow = PeriodRow_Serialize | PeriodRow_Deserialize;
 
 export type PeriodRow_Deserialize = {
@@ -2165,6 +2333,27 @@ export type QuickHits_Serialize = {
 	bookings: QuickHit_Serialize[],
 };
 
+/**  The recurring payments, the running first, and what the running payments out cost. */
+export type RecurringList = RecurringList_Serialize | RecurringList_Deserialize;
+
+/**  The recurring payments, the running first, and what the running payments out cost. */
+export type RecurringList_Deserialize = {
+	payments: RecurringRow_Deserialize[],
+	/**  Positive whole cents: the year summed, the month a twelfth of it. */
+	monthCents: number,
+	yearCents: number,
+	running: number,
+};
+
+/**  The recurring payments, the running first, and what the running payments out cost. */
+export type RecurringList_Serialize = {
+	payments: RecurringRow_Serialize[],
+	/**  Positive whole cents: the year summed, the month a twelfth of it. */
+	monthCents: number,
+	yearCents: number,
+	running: number,
+};
+
 export type RecurringPoint = {
 	/**  The booking of this payment, so a bar of the history leads to it. */
 	booking: number,
@@ -2189,6 +2378,7 @@ export type RecurringRow_Deserialize = {
 	cents: number,
 	text: string,
 	perYearCents: number,
+	/**  What it comes to in a year, without its sign. */
 	perYearText: string,
 	/**  "seit März 2026 2,00 € mehr". */
 	change?: string | null,
@@ -2199,6 +2389,8 @@ export type RecurringRow_Deserialize = {
 	bookings: number[],
 	/**  The last `HISTORY_PAYMENTS` payments, oldest first. */
 	history: RecurringPoint[],
+	/**  "beendet", "doppelt?", "gestiegen" or "läuft". */
+	mark: Mark,
 };
 
 export type RecurringRow_Serialize = {
@@ -2214,6 +2406,7 @@ export type RecurringRow_Serialize = {
 	cents: number,
 	text: string,
 	perYearCents: number,
+	/**  What it comes to in a year, without its sign. */
 	perYearText: string,
 	/**  "seit März 2026 2,00 € mehr". */
 	change: string | null,
@@ -2224,6 +2417,8 @@ export type RecurringRow_Serialize = {
 	bookings: number[],
 	/**  The last `HISTORY_PAYMENTS` payments, oldest first. */
 	history: RecurringPoint[],
+	/**  "beendet", "doppelt?", "gestiegen" or "läuft". */
+	mark: Mark,
 };
 
 export type ReviewAnswer = { answer: "yes" } | { answer: "no" } | { answer: "reading"; index: number } | { answer: "typed"; text: string } | { answer: "kind"; kind: string };
@@ -2293,6 +2488,29 @@ export type ReviewReading_Serialize = {
 	page: number | null,
 	/**  The line on the page as fractions of its width and height from the top left: left, top, width, height. */
 	mark: (number | null)[] | null,
+};
+
+/**  A recurring payment out that did not end, with the state of each month of the period. */
+export type RunningRow = RunningRow_Serialize | RunningRow_Deserialize;
+
+/**  A recurring payment out that did not end, with the state of each month of the period. */
+export type RunningRow_Deserialize = {
+	party: number,
+	rhythm: string,
+	since: string,
+	name: string,
+	text: string,
+	months: PaymentMonthRow_Deserialize[],
+};
+
+/**  A recurring payment out that did not end, with the state of each month of the period. */
+export type RunningRow_Serialize = {
+	party: number,
+	rhythm: string,
+	since: string,
+	name: string,
+	text: string,
+	months: PaymentMonthRow_Serialize[],
 };
 
 export type SalaryAmount = {
@@ -2479,6 +2697,8 @@ export type StartDaysRow_Deserialize = {
 	outUntilSalary?: string | null,
 	lowestUntilSalary?: string | null,
 	lowestDay?: string | null,
+	/**  The day of the lowest balance expected among the days ahead shown, which the line marks beside today. */
+	lowestAheadDay?: string | null,
 };
 
 export type StartDaysRow_Serialize = {
@@ -2496,6 +2716,8 @@ export type StartDaysRow_Serialize = {
 	outUntilSalary: string | null,
 	lowestUntilSalary: string | null,
 	lowestDay: string | null,
+	/**  The day of the lowest balance expected among the days ahead shown, which the line marks beside today. */
+	lowestAheadDay: string | null,
 };
 
 /**  A statement in place of a sender: its account, its period and its balance against what its bookings sum. */
@@ -2606,9 +2828,16 @@ export type StepsRow_Deserialize = {
 	weeks: WeekRow[],
 	grid: GridRowOut_Deserialize[],
 	bridge: BridgeRow_Deserialize,
-	figures: FiguresRow,
+	figures: FiguresRow_Deserialize,
 	/**  The five last years with bookings up to the one the period ends in, newest first. */
 	years: PastRow[],
+	/**  "Wofür": the categories of the grid spent on in the period or the one before. */
+	wofuer: CategoryShareRow_Deserialize[],
+	/**  The recurring payments of the spending, in whole percent; none without spending. */
+	fixedPercent?: number | null,
+	ends: BalanceEndsRow_Deserialize,
+	/**  The recurring payments out that run, the dearest first. */
+	running: RunningRow_Deserialize[],
 };
 
 export type StepsRow_Serialize = {
@@ -2622,9 +2851,16 @@ export type StepsRow_Serialize = {
 	weeks: WeekRow[],
 	grid: GridRowOut_Serialize[],
 	bridge: BridgeRow_Serialize,
-	figures: FiguresRow,
+	figures: FiguresRow_Serialize,
 	/**  The five last years with bookings up to the one the period ends in, newest first. */
 	years: PastRow[],
+	/**  "Wofür": the categories of the grid spent on in the period or the one before. */
+	wofuer: CategoryShareRow_Serialize[],
+	/**  The recurring payments of the spending, in whole percent; none without spending. */
+	fixedPercent: number | null,
+	ends: BalanceEndsRow_Serialize,
+	/**  The recurring payments out that run, the dearest first. */
+	running: RunningRow_Serialize[],
 };
 
 export type SumRow = {
@@ -2722,6 +2958,12 @@ export type TaxAssignmentRow_Serialize = {
 	sharePercent: number,
 	refundedCents: number,
 	labourCents: number | null,
+};
+
+/**  A part of the bar of Werbungskosten. */
+export type TaxBarPart = {
+	name: string,
+	cents: number,
 };
 
 /**  A line of the year beside the next one. `kind` is "group" for the sum of a form, "section" for one section. */
@@ -2841,11 +3083,36 @@ export type TaxEntryRow_Serialize = {
  *  A group of sections as the return has it, with what counts in it: for "Werbungskosten" the lump sums with the
  *  documents.
  */
-export type TaxGroupRow = {
+export type TaxGroupRow = TaxGroupRow_Serialize | TaxGroupRow_Deserialize;
+
+/**
+ *  A group of sections as the return has it, with what counts in it: for "Werbungskosten" the lump sums with the
+ *  documents.
+ */
+export type TaxGroupRow_Deserialize = {
 	/**  The label the sections carry in `category.group`. */
 	group: string,
 	heading: string,
 	counted: TaxAmount,
+	/**  The lump sums of the profile that count in it, more than nothing. */
+	lumpSums: TaxLumpRow[],
+	/**  Its reduction by § 35a, more than nothing. */
+	reduction?: TaxAmount | null,
+};
+
+/**
+ *  A group of sections as the return has it, with what counts in it: for "Werbungskosten" the lump sums with the
+ *  documents.
+ */
+export type TaxGroupRow_Serialize = {
+	/**  The label the sections carry in `category.group`. */
+	group: string,
+	heading: string,
+	counted: TaxAmount,
+	/**  The lump sums of the profile that count in it, more than nothing. */
+	lumpSums: TaxLumpRow[],
+	/**  Its reduction by § 35a, more than nothing. */
+	reduction: TaxAmount | null,
 };
 
 export type TaxHomeofficeRow = {
@@ -2856,6 +3123,11 @@ export type TaxHomeofficeRow = {
 	result: TaxAmount,
 };
 
+export type TaxLumpRow = {
+	kind: LumpSum,
+	amount: TaxAmount,
+};
+
 /**  By the day paid. */
 export type TaxMonthRow = {
 	/**  1 to 12. */
@@ -2863,6 +3135,12 @@ export type TaxMonthRow = {
 	count: number,
 	gross: TaxAmount,
 	fromInvoice: number,
+};
+
+/**  The words beside the bar of Werbungskosten, and whether they are above the Arbeitnehmer-Pauschbetrag. */
+export type TaxPauschRow = {
+	words: string,
+	above: boolean,
 };
 
 export type TaxProfileRow = {
@@ -2927,7 +3205,10 @@ export type TaxYearRow_Deserialize = {
 	handwerkerReduction?: TaxAmount | null,
 	belowPauschbetrag?: TaxAmount | null,
 	/**  The groups with a section, in the order of the return. */
-	groups: TaxGroupRow[],
+	groups: TaxGroupRow_Deserialize[],
+	/**  The way to work, the Homeoffice-Pauschale and each section of Werbungskosten that counts. */
+	barParts: TaxBarPart[],
+	pausch: TaxPauschRow,
 	/**  The two lump sums in their parts, none in a year without values. */
 	commute?: TaxCommuteRow_Deserialize | null,
 	homeofficeParts?: TaxHomeofficeRow | null,
@@ -2954,7 +3235,10 @@ export type TaxYearRow_Serialize = {
 	handwerkerReduction: TaxAmount | null,
 	belowPauschbetrag: TaxAmount | null,
 	/**  The groups with a section, in the order of the return. */
-	groups: TaxGroupRow[],
+	groups: TaxGroupRow_Serialize[],
+	/**  The way to work, the Homeoffice-Pauschale and each section of Werbungskosten that counts. */
+	barParts: TaxBarPart[],
+	pausch: TaxPauschRow,
 	/**  The two lump sums in their parts, none in a year without values. */
 	commute: TaxCommuteRow_Serialize | null,
 	homeofficeParts: TaxHomeofficeRow | null,

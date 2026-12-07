@@ -11,14 +11,14 @@ import { type ReactNode, useLayoutEffect, useRef, useState } from "react";
 import type {
   BalanceDaysRow,
   HintRow,
-  RecurringRow_Serialize as RecurringRow,
+  RunningRow,
   PeriodRow_Serialize as PeriodRow,
   SalaryPeriodRow_Serialize as SalaryPeriodRow,
   StepsRow_Serialize as StepsRow,
 } from "../bindings";
 import { formatIsoDay } from "../money/describe";
 import type { BookingJump } from "../navigation";
-import { AreaLine, Bridge, Button, CategoryGrid, ChangeMark, Course, FigureBand, MonthDots, PairedBars, StackedBars, atLeast, cn, euros, rampColor, type Change, type KeyFigure, type MonthState, type Step, wholeEuros } from "../ui";
+import { AreaLine, Bridge, Button, CategoryGrid, ChangeMark, Course, FigureBand, MonthDots, PairedBars, StackedBars, atLeast, cn, euros, rampColor, type KeyFigure, type MonthState, type Step, wholeEuros } from "../ui";
 import { missingMonths, salaryMonthLabel } from "./derive";
 import { NO_ADVICE } from "./Pages";
 import { type Months, monthsOf, periodWords, shortMonth, wholeYear, yearMonths } from "./period";
@@ -28,7 +28,6 @@ export type OverviewData = {
   steps: StepsRow;
   row: PeriodRow;
   salary: SalaryPeriodRow | null;
-  recurring: RecurringRow[];
   hints: HintRow[];
   days: BalanceDaysRow | null;
   /** The balance over the five years of XL, loaded only there. */
@@ -119,22 +118,9 @@ function baseOf(data: OverviewData, step: Step, on: Handlers) {
   return { ...data, step, on, words, year: wholeYear(data.months), to, until: (iso: string) => iso <= to, allMonths, shownMonths, last: shownMonths.length - 1, yearRange, groupNames: steps.groups.map((group) => group.name), openGroup, openCategory, monthBounds };
 }
 
-/** The change from the period before as a mark: up is better for income, worse for spending. */
-function change(now: number, before: number, upIsGood: boolean): Change | undefined {
-  if (before === 0) return undefined;
-  const percent = Math.round(((now - before) / Math.abs(before)) * 1000) / 10;
-  const text = `${percent > 0 ? "+" : ""}${percent.toLocaleString("de-DE")} %`;
-  return { text, tone: percent === 0 ? "same" : percent > 0 === upIsGood ? "better" : "worse" };
-}
-
 /** A label under every one up to `most`, else under every n-th. */
 function everyNth(count: number, most: number): number {
   return Math.max(1, Math.ceil(count / most));
-}
-
-/** The last balance of each week, and the last one of all. */
-function isWeekEnd(point: { day: string }, at: number, all: unknown[]): boolean {
-  return new Date(`${point.day}T00:00:00Z`).getUTCDay() === 0 || at === all.length - 1;
 }
 
 function balancePoints(points: { day: string; cents: number }[]) {
@@ -142,18 +128,18 @@ function balancePoints(points: { day: string; cents: number }[]) {
 }
 
 /** The band of key figures: four at S, the fixed costs from M, the spending without a document from L. */
-function figureList({ steps, row, days, step, words, to, shownMonths, yearRange, on }: Base): (KeyFigure & { open?: () => void })[] {
+function figureList({ steps, row, step, words, to, shownMonths, yearRange, on }: Base): (KeyFigure & { open?: () => void })[] {
   const monthPlaces = shownMonths.map((_, at) => at);
   const monthNames = shownMonths.map((month) => month.full);
-  const monthEnds = days ? shownMonths.map((month) => days.total.filter((point) => point.day <= month.end).at(-1)?.cents ?? 0) : [];
+  const monthEnds = steps.ends.months.map((cents) => cents ?? 0);
   const figureRow = steps.figures;
   return [
-    { label: "Einnahmen", value: euros(figureRow.income.now, true), change: change(figureRow.income.now, figureRow.income.before, true), note: words.compared, course: monthPlaces.map((at) => row.income[at]?.cents ?? 0), courseLabels: monthNames, open: () => on.onBookings({ ...yearRange, direction: "in", label: `Einnahmen ${words.title}` }) },
-    { label: "Ausgaben", value: euros(figureRow.spending.now), change: change(figureRow.spending.now, figureRow.spending.before, false), note: words.compared, course: monthPlaces.map((at) => row.spending[at]?.cents ?? 0), courseLabels: monthNames, open: () => on.onBookings({ ...yearRange, direction: "out", label: `Ausgaben ${words.title}` }) },
-    { label: "Übrig", value: euros(figureRow.left.now, true), change: change(figureRow.left.now, figureRow.left.before, true), note: words.compared },
-    { label: "Kontostand", value: euros(figureRow.balance.now), change: change(figureRow.balance.now, figureRow.balance.before, true), note: `am ${formatIsoDay(to)}`, course: monthEnds, courseLabels: monthNames },
-    ...(atLeast(step, "M") ? [{ label: "Fixkosten", value: euros(figureRow.fixed.now), change: change(figureRow.fixed.now, figureRow.fixed.before, false), note: "wiederkehrend", open: on.onRecurring }] : []),
-    ...(atLeast(step, "L") ? [{ label: "Ohne Beleg", value: euros(figureRow.withoutDocument.now), change: change(figureRow.withoutDocument.now, figureRow.withoutDocument.before, false), note: words.compared }] : []),
+    { label: "Einnahmen", value: euros(figureRow.income.now, true), change: figureRow.income.change ?? undefined, note: words.compared, course: monthPlaces.map((at) => row.income[at]?.cents ?? 0), courseLabels: monthNames, open: () => on.onBookings({ ...yearRange, direction: "in", label: `Einnahmen ${words.title}` }) },
+    { label: "Ausgaben", value: euros(figureRow.spending.now), change: figureRow.spending.change ?? undefined, note: words.compared, course: monthPlaces.map((at) => row.spending[at]?.cents ?? 0), courseLabels: monthNames, open: () => on.onBookings({ ...yearRange, direction: "out", label: `Ausgaben ${words.title}` }) },
+    { label: "Übrig", value: euros(figureRow.left.now, true), change: figureRow.left.change ?? undefined, note: words.compared },
+    { label: "Kontostand", value: euros(figureRow.balance.now), change: figureRow.balance.change ?? undefined, note: `am ${formatIsoDay(to)}`, course: monthEnds, courseLabels: monthNames },
+    ...(atLeast(step, "M") ? [{ label: "Fixkosten", value: euros(figureRow.fixed.now), change: figureRow.fixed.change ?? undefined, note: "wiederkehrend", open: on.onRecurring }] : []),
+    ...(atLeast(step, "L") ? [{ label: "Ohne Beleg", value: euros(figureRow.withoutDocument.now), change: figureRow.withoutDocument.change ?? undefined, note: words.compared }] : []),
   ];
 }
 
@@ -247,20 +233,15 @@ function monthsBlock({ steps, words, to, shownMonths, groupNames, openGroup, mon
   );
 }
 
-function categoryRows({ steps, row, last }: View) {
-  return steps.grid
-    .map((cell) => {
-      const part = row.categories.find((one) => !one.income && one.id === cell.id);
-      return { id: cell.id, name: cell.name ?? "Ohne Kategorie", cents: part?.sum.cents ?? 0, count: part?.sum.count ?? 0, before: cell.before, months: cell.months.slice(0, last + 1) };
-    })
-    .filter((one) => one.cents !== 0 || one.before !== 0);
+function categoryRows({ steps, last }: View) {
+  return steps.wofuer.map((one) => ({ ...one, months: one.months.slice(0, last + 1) }));
 }
 
 function wofuerBlock(view: View) {
   const { steps, step, words, yearRange, swatch, openCategory } = view;
   const spending = steps.figures.spending.now;
   const categories = categoryRows(view);
-  const share = spending > 0 ? Math.round((steps.figures.fixed.now / spending) * 100) : null;
+  const share = steps.fixedPercent;
   return (
     <Block name="wofuer" area="wofuer" title="Wofür" figure={`${categories.length} Kategorien · ${euros(spending)}`}>
       <div className="@container flex min-h-0 flex-1 flex-col overflow-y-auto">
@@ -276,12 +257,12 @@ function wofuerBlock(view: View) {
           </div>
         )}
         {categories.map((one) => {
-          const moved = change(one.cents, one.before, false);
+          const moved = one.change;
           return (
             <button key={one.id ?? "none"} type="button" onClick={() => openCategory(one.id, one.name, yearRange, words.title)} className={ROW_BUTTON}>
               <span aria-hidden className="size-[9px] shrink-0 rounded-[2px]" style={{ background: swatch(one.id) }} />
               <span className="min-w-[5rem] flex-1 truncate">{one.name}</span>
-              {atLeast(step, "M") && <span className="w-11 text-right text-fg-muted tabular-nums">{spending > 0 ? `${Math.round((one.cents / spending) * 100)} %` : ""}</span>}
+              {atLeast(step, "M") && <span className="w-11 text-right text-fg-muted tabular-nums">{one.percent !== null ? `${one.percent} %` : ""}</span>}
               {atLeast(step, "L") && <span className="w-12 text-right text-fg-muted tabular-nums">{one.count}</span>}
               <span className={cn("text-right font-medium whitespace-nowrap tabular-nums", atLeast(step, "M") && "w-24")}>{euros(one.cents)}</span>
               {atLeast(step, "L") && <span className="w-24 text-right text-fg-muted tabular-nums">{euros(one.before)}</span>}
@@ -368,7 +349,7 @@ function payeesBlock({ row, step, words, yearRange, on }: View) {
 }
 
 function balanceBlock({ steps, days, step, words, until }: View) {
-  const weekly = days ? days.total.filter((point, at, all) => until(point.day) && isWeekEnd(point, at, all)) : [];
+  const weekly = steps.ends.weeks;
   const daily = days ? days.total.filter((point) => until(point.day)) : [];
   return (
     <Block name="balance" area="balance" title={atLeast(step, "L") ? "Kontostand, Tag für Tag" : "Kontostand, Woche für Woche"} figure={euros(steps.figures.balance.now)}>
@@ -378,9 +359,9 @@ function balanceBlock({ steps, days, step, words, until }: View) {
             <div className="flex h-full flex-col gap-2">
               <AreaLine title={`Kontostand ${words.title} Tag für Tag`} height={height - BESIDE_DAILY_PX} points={balancePoints(daily)} every={everyNth(daily.length, LABELS.days)} />
               <div className="flex flex-wrap gap-x-4 text-small text-fg-muted tabular-nums">
-                {days?.accounts.map((account) => (
+                {steps.ends.accounts.map((account) => (
                   <span key={account.id}>
-                    {account.name} {euros(account.days.filter((point) => until(point.day)).at(-1)?.cents ?? 0)}
+                    {account.name} {euros(account.cents ?? 0)}
                   </span>
                 ))}
               </div>
@@ -431,20 +412,16 @@ function salaryBlock({ salary, step, words, allMonths, on }: View) {
 
 type Dot = { label: string; state: MonthState; cents: number | null; booking: number | null };
 
-/** Each month of a payment: paid, paid with another amount than before, due, or nothing. */
-function statesOf(payment: RecurringRow, dotMonths: View["allMonths"], to: string): Dot[] {
+/** The months of a payment the block shows, each with the state the core gave it. */
+function dotsOf(payment: RunningRow, dotMonths: View["allMonths"]): Dot[] {
   return dotMonths.map((month): Dot => {
-    const paid = payment.history.filter((point) => point.day.startsWith(month.key));
-    const previous = payment.history.filter((point) => point.day < month.key).at(-1);
-    const first = paid[0];
-    if (first) return { label: month.full, state: previous && previous.cents !== first.cents ? "changed" : "paid", cents: Math.abs(first.cents), booking: first.booking };
-    const due = payment.next !== null && payment.next.slice(0, 7) === month.key;
-    return { label: month.full, state: month.first > to || due ? "open" : "none", cents: null, booking: null };
+    const one = payment.months.find((shown) => shown.month === month.key);
+    return { label: month.full, state: one?.state ?? "none", cents: one?.cents ?? null, booking: one?.booking ?? null };
   });
 }
 
-function recurringBlock({ recurring, step, allMonths, to, on }: View) {
-  const running = recurring.filter((one) => !one.incoming && !one.ended).sort((a, b) => Math.abs(b.perYearCents) - Math.abs(a.perYearCents));
+function recurringBlock({ steps, step, allMonths, on }: View) {
+  const running = steps.running;
   const shownRecurring = atLeast(step, "M") ? running : running.slice(0, SHOWN.recurringAtS);
   const dotMonths = allMonths.slice(-DOT_MONTHS);
   return (
@@ -464,9 +441,9 @@ function recurringBlock({ recurring, step, allMonths, to, on }: View) {
           </div>
         )}
         {shownRecurring.map((payment) => {
-          const states = statesOf(payment, dotMonths, to);
+          const states = dotsOf(payment, dotMonths);
           return (
-            <div key={`${payment.party}-${payment.incoming}-${payment.rhythm}-${payment.since}`} className={cn("grid shrink-0 items-center border-t border-line py-1 text-small", atLeast(step, "M") ? "grid-cols-[minmax(0,7rem)_minmax(0,1fr)_5rem] gap-3" : "grid-cols-[minmax(0,1fr)_auto] gap-x-3")}>
+            <div key={`${payment.party}-${payment.rhythm}-${payment.since}`} className={cn("grid shrink-0 items-center border-t border-line py-1 text-small", atLeast(step, "M") ? "grid-cols-[minmax(0,7rem)_minmax(0,1fr)_5rem] gap-3" : "grid-cols-[minmax(0,1fr)_auto] gap-x-3")}>
               <span className="truncate">{payment.name}</span>
               {!atLeast(step, "M") && <span className="text-right tabular-nums">{payment.text}</span>}
               <div className={atLeast(step, "M") ? "min-w-0" : "col-span-2 min-w-0"}>
@@ -567,7 +544,7 @@ function historyBlock({ steps, history }: View) {
     <Block name="history" area="history" title={title}>
       <Fill>
         {(height) => {
-          const points = (history?.total ?? []).filter(isWeekEnd);
+          const points = history?.weeks ?? [];
           return <AreaLine title={title} height={height - BESIDE_LINE_PX} points={points.map((point) => ({ label: point.day.slice(0, 4), full: formatIsoDay(point.day), cents: point.cents }))} every={everyNth(points.length, LABELS.years)} />;
         }}
       </Fill>

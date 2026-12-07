@@ -3,11 +3,10 @@ import { type AccountMonthsRow, type AccountRow, type PairRow, type StatementRow
 import { useIntakeChanged } from "../intake/useIntakeChanged";
 import type { BookingJump } from "../navigation";
 import { BarActions, Button, EmptyState, Failure, LoadingRows, atLeast, cn, useViewStep, type Step } from "../ui";
-import { MONTH_NAMES, accountState, amountText, formatIsoDay } from "./describe";
+import { MONTH_NAMES, amountText, formatIsoDay } from "./describe";
 import { CreateAccount, DepotValue, RemoveAccount } from "./HandDialogs";
 import { AccountKind } from "./KindDialog";
 import { monthsFor, tableRows } from "./konten";
-import { recurringSums } from "./recurrence";
 import { useBox } from "./useBox";
 
 // "Konten" in four steps (knowledge/decision-views.md, "Konten in four steps"): do the accounts agree with the bank, and
@@ -111,10 +110,7 @@ function useAccountList() {
       const last = balances.data.total.at(-1);
       setTotal(last ? { text: last.text, day: last.day } : null);
     }
-    if (recurringRows.status === "ok") {
-      const sums = recurringSums(recurringRows.data);
-      setRecurring({ count: sums.running, month: sums.month });
-    }
+    if (recurringRows.status === "ok") setRecurring({ count: recurringRows.data.running, month: recurringRows.data.monthCents });
     setFailure(listed.status === "error" ? listed.error.message : balances.status === "error" ? balances.error.message : recurringRows.status === "error" ? recurringRows.error.message : null);
   }, []);
   useEffect(() => {
@@ -228,7 +224,7 @@ type BlockProps = { state: AccountsState; step: Step; wide: boolean; chosenAccou
 
 function AccountRows({ state, wide, props, rowsBox, queued }: BlockProps & { rowsBox: (element: HTMLElement | null) => void; queued: string | null }) {
   const { accounts, months, total, failure, listFailure, recurring } = state;
-  const agreeing = accounts?.filter((account) => accountState(account).label === "stimmt").length ?? 0;
+  const agreeing = accounts?.filter((account) => account.mark.tone === "ok").length ?? 0;
   return (
     <section data-block="accounts" aria-label="Konten" className="flex min-h-0 flex-col gap-3 rounded-panel bg-surface p-4 shadow-panel">
       <div className="flex items-baseline justify-between gap-3">
@@ -274,7 +270,7 @@ function AccountRowOf({ account, row, chosen, wide, onChoose, props }: RowProps)
   const shown = row?.months ?? [];
   const missing = shown.filter((month) => month.state === "missing").length;
   const differs = shown.filter((month) => month.state === "differs").length;
-  const state = accountState(account);
+  const state = account.mark;
   const sentence = `${account.name}: ${account.balance ?? "ohne Startsaldo"}, ${state.label}${missing ? `, ${missing} ${missing === 1 ? "Monat fehlt" : "Monate fehlen"}` : ""}${differs ? `, ${differs} ${differs === 1 ? "Monat weicht ab" : "Monate weichen ab"}` : ""}`;
   return (
     <div
@@ -291,13 +287,13 @@ function AccountRowOf({ account, row, chosen, wide, onChoose, props }: RowProps)
     >
       <button type="button" title={account.name} onClick={onChoose} className="flex min-w-0 items-center gap-2 text-left">
         {/* At S one state: a dot where it agrees, the words only where it does not. */}
-        {state.label === "stimmt" ? <span aria-hidden className="size-2 shrink-0 rounded-full bg-ok" /> : null}
+        {state.tone === "ok" ? <span aria-hidden className="size-2 shrink-0 rounded-full bg-ok" /> : null}
         <span className="truncate font-medium">{account.name}</span>
-        {state.label !== "stimmt" && !wide && <span className="shrink-0 text-small text-warn">{state.label}</span>}
+        {state.tone !== "ok" && !wide && <span className="shrink-0 text-small text-warn">{state.label}</span>}
       </button>
       {wide && (
         <span className="flex flex-col text-small text-fg-muted">
-          <span className={state.label === "stimmt" ? "text-fg-muted" : "text-warn"}>{state.label}</span>
+          <span className={state.tone === "ok" ? "text-fg-muted" : "text-warn"}>{state.label}</span>
           <span>{row?.rhythm ?? "ohne Auszüge"}</span>
         </span>
       )}
@@ -419,7 +415,7 @@ function lackWords(state: string): string {
 }
 
 function MissingBlock({ months, onImport, onReview }: { months: AccountMonthsRow[]; onImport: () => void; onReview: () => void }) {
-  const lacking = months.flatMap((account) => account.months.filter((month) => month.state === "missing" || month.state === "differs").map((month) => ({ account, month })));
+  const lacking = months.flatMap((account) => account.months.filter((month) => month.lacks).map((month) => ({ account, month })));
   return (
     <section data-block="lacking" aria-label="Was den Konten fehlt" className="flex min-h-0 flex-col gap-2 rounded-panel bg-surface p-4 shadow-panel">
       <span className="font-semibold">Was den Konten fehlt</span>

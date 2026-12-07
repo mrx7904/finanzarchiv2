@@ -12,6 +12,8 @@ use rusqlite::{Connection, params};
 
 use crate::money::Cents;
 
+pub mod months;
+
 /// The bookings of a party that count: not replaced by a CSV twin, no move between own accounts.
 const BOOKINGS: &str = "
     SELECT b.party_id, p.name, b.day, b.amount_cents, b.id
@@ -146,6 +148,37 @@ pub struct Change {
     pub more_cents: i64,
 }
 
+impl Change {
+    /// The amount rose, or stayed while its day moved: "mehr".
+    pub fn rose(self) -> bool {
+        self.more_cents >= 0
+    }
+}
+
+/// What the running payments out cost, as positive cents: a month is a twelfth of the year, rounded half up.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Sums {
+    pub month: i64,
+    pub year: i64,
+    pub running: u32,
+}
+
+/// The sums of the payments out that did not end, which "Wiederkehrend" and Konten show.
+pub fn sums(found: &[Recurring]) -> Sums {
+    let running: Vec<&Recurring> = found
+        .iter()
+        .filter(|payment| !payment.ended && !payment.incoming)
+        .collect();
+    let year: i64 = running.iter().map(|payment| payment.per_year.abs()).sum();
+    Sums {
+        month: (year + MONTHS_OF_YEAR / 2) / MONTHS_OF_YEAR,
+        year,
+        running: u32::try_from(running.len()).unwrap_or(u32::MAX),
+    }
+}
+
+const MONTHS_OF_YEAR: i64 = 12;
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Recurring {
     pub party: i64,
@@ -189,11 +222,7 @@ impl Recurring {
     /// The change as the window shows it: "seit März 2026 2,00 € mehr".
     pub fn change_text(&self) -> Option<String> {
         let change = self.change?;
-        let word = if change.more_cents >= 0 {
-            "mehr"
-        } else {
-            "weniger"
-        };
+        let word = if change.rose() { "mehr" } else { "weniger" };
         Some(format!(
             "seit {} {} {} {word}",
             month_name(change.day),

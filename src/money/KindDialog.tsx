@@ -53,9 +53,8 @@ export function AccountKind({ open, account, onClose, onSaved }: { open: boolean
         disabled={options === null}
         onChange={(value) => {
           setKind(value);
-          // An account by hand never expects a statement, whatever its kind.
           const starts = options?.kinds.find((one) => one.code === value)?.expects;
-          if (starts && !account.byHand) setExpects(starts);
+          if (starts) setExpects(starts);
         }}
         options={(options?.kinds ?? []).map((one) => ({ value: one.code, label: one.label }))}
       />

@@ -447,6 +447,20 @@ fn the_cash_half_of_an_owner_move_stays_a_move_when_its_statement_goes() {
     );
 }
 
+#[test]
+fn an_account_by_hand_keeps_its_expectation_whatever_kind_it_is_given() {
+    use crate::accounts::kinds::{self, Expects, Kind};
+    let dir = tempfile::tempdir().unwrap();
+    let ready = ready(dir.path());
+    let conn = ready.connection();
+    let cash = cash_account(conn);
+    let (_, before) = kinds::of(conn, cash).unwrap();
+
+    assert!(kinds::set(conn, cash, Kind::Giro, Expects::AsStatements).unwrap());
+
+    assert_eq!(kinds::of(conn, cash).unwrap(), (Kind::Giro, before));
+}
+
 fn cash_account(conn: &Connection) -> i64 {
     create_account(
         conn,

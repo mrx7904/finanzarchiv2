@@ -15,7 +15,7 @@ export const taxesAnswers: Record<string, (args: Args) => unknown> = {
     const sum = (group: string) => sections.filter((one) => one.category.group === group).reduce((total, one) => total + one.counted.cents, 0);
     const werbungskosten = sum("Werbungskosten") + (commute?.result.cents ?? 0) + (homeoffice?.result.cents ?? 0);
     const months = taxMonths(entries);
-    return {
+    return withShown({
       year, notice: "Keine Steuerberatung, bitte alles selbst prüfen.", valuesSource: values ? (year === 2026 ? "Steueränderungsgesetz 2025, Stand 31.10.2026" : "geprüft am 31.10.2026") : null,
       profile: { commuteKm: commute ? 18 : 0, commuteDays: commute ? 150 : 0, ownCar: true, employerCommuteCents: commute ? 12000 : 0, homeofficeDays: commute ? 60 : 0 },
       sections, entfernungspauschale: commute?.result ?? null, homeoffice: homeoffice?.result ?? null, werbungskosten: amountOf(werbungskosten),
@@ -23,7 +23,7 @@ export const taxesAnswers: Record<string, (args: Args) => unknown> = {
       erstausbildung: amountOf(0), haushaltReduction: values ? amountOf(Math.round(sum("Haushaltsnahe Dienstleistungen (§ 35a)") / 5)) : null, handwerkerReduction: values ? amountOf(Math.round(sum("Handwerkerleistungen (§ 35a)") / 5)) : null,
       groups: [...new Set(sections.map((one) => one.category.group))].map((group) => ({ group, heading: group === "Werbungskosten" ? "Anlage N · Werbungskosten" : group, counted: amountOf(group === "Werbungskosten" ? werbungskosten : sum(group)) })),
       commute, homeofficeParts: homeoffice, months, byDay: entries,
-    };
+    });
   },
   tax_beside: () => {
     const amount = (cents: number) => ({ cents, text: `${(cents / 100).toFixed(2).replace(".", ",")} €` });
@@ -113,4 +113,25 @@ function taxMonths(entries: TaxEntry[]) {
     const own = entries.filter((one) => Number(one.day.slice(5, 7)) === at + 1);
     return { month: at + 1, count: own.length, gross: amountOf(own.reduce((total, one) => total + one.gross.cents, 0)), fromInvoice: own.filter((one) => one.notes.length > 0).length };
   });
+}
+
+type Amount = { cents: number; text: string };
+type MockYear = { year: number; pauschbetrag: Amount | null; abovePauschbetrag: Amount | null; belowPauschbetrag: Amount | null; entfernungspauschale: Amount | null; homeoffice: Amount | null; haushaltReduction: Amount | null; handwerkerReduction: Amount | null; sections: { category: { group: string; label: string }; counted: Amount }[]; groups: { group: string }[] };
+
+/** The lump sums and reductions of each group, the parts of the bar and the words of the Pauschbetrag, as `taxes::shown` of the core gives them. */
+function withShown<T extends MockYear>(row: T) {
+  const more = (amount: Amount | null) => (amount && amount.cents > 0 ? amount : null);
+  const lumpSums = [
+    { kind: "commute", amount: more(row.entfernungspauschale) },
+    { kind: "homeoffice", amount: more(row.homeoffice) },
+  ].filter((lump) => lump.amount !== null);
+  const reductionOf = (group: string) => (group.startsWith("Haushaltsnahe") ? more(row.haushaltReduction) : group.startsWith("Handwerker") ? more(row.handwerkerReduction) : null);
+  const groups = row.groups.map((group) => ({ ...group, lumpSums: group.group === "Werbungskosten" ? lumpSums : [], reduction: reductionOf(group.group) }));
+  const barParts = [
+    ...lumpSums.map((lump) => ({ name: lump.kind === "commute" ? "Entfernung" : "Homeoffice", cents: lump.amount?.cents ?? 0 })),
+    ...row.sections.filter((one) => one.category.group === "Werbungskosten" && one.counted.cents > 0).map((one) => ({ name: one.category.label, cents: one.counted.cents })),
+  ];
+  const above = more(row.abovePauschbetrag);
+  const words = !row.pauschbetrag ? `Für ${row.year} ist kein Pauschbetrag hinterlegt` : above ? `${above.text} über dem Pauschbetrag` : `noch ${row.belowPauschbetrag?.text ?? ""} bis zum Pauschbetrag`;
+  return { ...row, groups, barParts, pausch: { words, above: above !== null } };
 }

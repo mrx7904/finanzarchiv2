@@ -154,7 +154,8 @@ pub fn of(conn: &Connection, account: i64) -> rusqlite::Result<(Kind, Expects)> 
     )
 }
 
-/// Returns whether the account exists.
+/// Returns whether the account exists. An account by hand never expects a statement, whatever its kind: it keeps
+/// the expectation it has, and `expects` is set only for an account with statements.
 pub fn set(
     conn: &Connection,
     account: i64,
@@ -162,7 +163,7 @@ pub fn set(
     expects: Expects,
 ) -> rusqlite::Result<bool> {
     Ok(conn.execute(
-        "UPDATE accounts SET kind = ?2, expects = ?3 WHERE id = ?1",
+        "UPDATE accounts SET kind = ?2, expects = CASE WHEN by_hand = 1 THEN expects ELSE ?3 END WHERE id = ?1",
         params![account, kind.code(), expects.code()],
     )? == 1)
 }

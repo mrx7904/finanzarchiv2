@@ -91,6 +91,10 @@ pub struct BookingDetail {
     /// "Braucht keinen Beleg" of the booking, and of every booking of its party.
     pub needs_no_document: bool,
     pub party_needs_no_document: bool,
+    /// Money out that is no move between own accounts, which asks for a document.
+    pub spending: bool,
+    /// "Umbuchung nach …": a booking of a statement whose other side no own account books yet.
+    pub offers_move: bool,
     /// A booking by hand, which the owner may change and remove, with its whole cents and its own category.
     pub by_hand: bool,
     pub cents: i32,
@@ -181,6 +185,8 @@ pub fn detail_of(conn: &rusqlite::Connection, booking: i64) -> Result<BookingDet
         .transpose()?;
     let marked = marked_of(conn, booking)?;
     Ok(BookingDetail {
+        spending: is_spending(head.cents, movement.as_ref()),
+        offers_move: offers_move(statement.as_ref(), movement.as_ref()),
         needs_no_document: marked.needs_no_document,
         party_needs_no_document: marked.party_needs_no_document,
         by_hand: marked.by_hand,
@@ -203,6 +209,14 @@ pub fn detail_of(conn: &rusqlite::Connection, booking: i64) -> Result<BookingDet
         counterpart,
         statement,
     })
+}
+
+fn is_spending(cents: i64, movement: Option<&MoveOf>) -> bool {
+    cents <= 0 && movement.is_none()
+}
+
+fn offers_move(statement: Option<&StatementRef>, movement: Option<&MoveOf>) -> bool {
+    statement.is_some() && movement.is_none_or(|movement| movement.other.is_none())
 }
 
 struct Head {
@@ -517,4 +531,43 @@ fn mark_party_needs_no_document(
         ));
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn moved(other: Option<&str>) -> MoveOf {
+        MoveOf {
+            pair: 1,
+            why: "Umbuchung".into(),
+            other: other.map(str::to_owned),
+            made: false,
+        }
+    }
+
+    #[test]
+    fn a_booking_is_spending_when_money_goes_out_and_it_is_no_move() {
+        assert!(is_spending(-500, None));
+        assert!(is_spending(0, None));
+        assert!(!is_spending(500, None));
+        assert!(!is_spending(-500, Some(&moved(Some("Tagesgeld")))));
+    }
+
+    #[test]
+    fn a_move_is_offered_for_a_booking_of_a_statement_whose_other_side_is_not_booked() {
+        let statement = StatementRef {
+            document: 3,
+            name: "Kontoauszug".into(),
+            page: None,
+            file_type: "pdf".into(),
+        };
+        assert!(offers_move(Some(&statement), None));
+        assert!(offers_move(Some(&statement), Some(&moved(None))));
+        assert!(!offers_move(
+            Some(&statement),
+            Some(&moved(Some("Bargeld")))
+        ));
+        assert!(!offers_move(None, None));
+    }
 }

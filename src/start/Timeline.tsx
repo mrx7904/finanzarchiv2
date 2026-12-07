@@ -179,8 +179,7 @@ function daysOfLine(data: StartDaysRow, on: On) {
 }
 
 function wordsOf(days: Day[], todayAt: number, known: number, data: StartDaysRow) {
-  const daysAhead = days.filter((day) => day.ahead && day.balance !== null);
-  const lowest = daysAhead.reduce<Day | null>((low, day) => (low === null || (day.balance ?? 0) < (low.balance ?? 0) ? day : low), null);
+  const lowest = days.find((day) => day.ahead && day.day === data.lowestAheadDay) ?? null;
   const todayBalance = days[todayAt]?.balance ?? null;
   const todayWords = todayBalance === null ? null : known < todayAt ? `heute etwa ${wholeEuros(todayBalance)}` : `heute ${data.balanceText ?? euros(todayBalance)}`;
   const spanOf = (day: Day) => (day.span && day.span.low < day.span.high ? `etwa ${wholeEuros(day.span.low)} bis ${wholeEuros(day.span.high)}` : `erwartet ${euros(day.balance ?? 0)}`);

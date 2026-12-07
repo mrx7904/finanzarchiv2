@@ -20,6 +20,8 @@ pub struct MonthShare {
     pub id: Option<u32>,
     pub name: String,
     pub cents: i32,
+    /// Of the spending of the month, in whole percent; none without spending.
+    pub percent: Option<i32>,
 }
 
 /// Its rows newest first.
@@ -192,7 +194,7 @@ fn month_column(
     month: &str,
 ) -> Result<MonthColumn, CommandError> {
     let head = head_of(conn, values, month)?;
-    let shares = shares_of(conn, values, month)?;
+    let shares = shares_of(conn, values, month, head.spending)?;
     let rows = rows_of(conn, filter, month)?;
     let left = head.income - head.spending;
     // A month comes from a stored day, so its year is a number.
@@ -252,6 +254,7 @@ fn shares_of(
     conn: &rusqlite::Connection,
     values: &[Value],
     month: &str,
+    spending: i64,
 ) -> Result<Vec<MonthShare>, CommandError> {
     struct Spent {
         category: Option<i64>,
@@ -286,6 +289,9 @@ fn shares_of(
                 .transpose()?,
             name: spent.name.unwrap_or_else(|| "Ohne Kategorie".to_owned()),
             cents: cents(spent.cents)?,
+            percent: crate::shares::percent(spent.cents, spending)
+                .map(cents)
+                .transpose()?,
         })
     })
     .collect()

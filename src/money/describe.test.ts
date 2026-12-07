@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { periodChoices, periodLabel, periodRange, accountState, amountText, bankLine, bookingFilter, bookingWho, cardLine, formatIsoDay, monthCount, monthsLine, moneyPath, partyYearLine } from "./describe";
+import { periodChoices, periodLabel, periodRange, amountText, bankLine, bookingFilter, bookingWho, cardLine, formatIsoDay, monthCount, monthsLine, moneyPath, partyYearLine } from "./describe";
 
 describe("Konten and Umsätze", () => {
   it("says the bank's last balance with its day", () => {
@@ -59,11 +59,6 @@ describe("Konten and Umsätze as designed", () => {
     expect(monthCount(1056)).toBe(2);
     expect(monthCount(1055)).toBe(1);
     expect(monthCount(9000)).toBe(6);
-  });
-  it("says how an account stands against its bank", () => {
-    expect(accountState({ findings: [], bankBalance: "1,00 €" }).label).toBe("stimmt");
-    expect(accountState({ findings: ["Am 01.03. …"], bankBalance: "1,00 €" }).label).toBe("prüfen");
-    expect(accountState({ findings: [], bankBalance: null }).label).toBe("ohne Bank");
   });
 });
 

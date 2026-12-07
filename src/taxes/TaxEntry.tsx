@@ -99,7 +99,7 @@ function countsLines({ entry, section, year, detail, onOpenBooking }: CountsProp
 
 /** The page of the chosen document at the width it is shown, the place of its amount marked where the archive stored it. */
 function MarkedPage({ document, label, detail }: { document: number; label: string; detail: DocumentDetail | null | undefined }) {
-  const gross = detail?.values.find((value) => value.field === "gross" && value.page != null) ?? detail?.values.find((value) => value.amount && value.page != null);
+  const gross = detail?.values.find((value) => value.theAmount);
   const page = gross?.page ?? 1;
   const mark = gross?.mark;
   return (

@@ -122,8 +122,8 @@ function useOverviewData({ months, page, attempt, step }: { months: Months | nul
     setHistory(null);
     let current = true;
     // failure: the steps of the period fail the page, a part beside them shows its message over the figures (`firstFailure`).
-    void Promise.all([commands.evaluationSteps(from, to), commands.evaluationPeriod(from, to), commands.salaryPeriod(from, to), commands.listRecurring(), commands.listHints(), commands.balanceDays(`${from}-01`, lastDay(to))]).then(
-      ([steps, row, salary, recurring, hints, days]) => {
+    void Promise.all([commands.evaluationSteps(from, to), commands.evaluationPeriod(from, to), commands.salaryPeriod(from, to), commands.listHints(), commands.balanceDays(`${from}-01`, lastDay(to))]).then(
+      ([steps, row, salary, hints, days]) => {
         if (!current) return;
         if (steps.status !== "ok") {
           setFailed(steps.error.message);
@@ -137,10 +137,9 @@ function useOverviewData({ months, page, attempt, step }: { months: Months | nul
           steps: steps.data,
           row: row.data,
           salary: salary.status === "ok" ? salary.data : null,
-          recurring: recurring.status === "ok" ? recurring.data : [],
           hints: hints.status === "ok" ? hints.data : [],
           days: days.status === "ok" ? days.data : null,
-          failure: firstFailure(salary, recurring, hints, days),
+          failure: firstFailure(salary, hints, days),
         });
       },
     );

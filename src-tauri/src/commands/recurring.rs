@@ -1,6 +1,7 @@
 //! The commands of the recurring payments: what comes again, and "ist keine" of the owner. Amounts cross as whole
 //! cents (`i32`) and as German text, days as `YYYY-MM-DD`.
 
+use std::collections::BTreeSet;
 use std::sync::{Arc, Mutex};
 
 use rusqlite::OptionalExtension;
@@ -28,6 +29,7 @@ pub struct RecurringRow {
     pub cents: i32,
     pub text: String,
     pub per_year_cents: i32,
+    /// What it comes to in a year, without its sign.
     pub per_year_text: String,
     /// "seit März 2026 2,00 € mehr".
     pub change: Option<String>,
@@ -38,6 +40,8 @@ pub struct RecurringRow {
     pub bookings: Vec<u32>,
     /// The last `HISTORY_PAYMENTS` payments, oldest first.
     pub history: Vec<RecurringPoint>,
+    /// "beendet", "doppelt?", "gestiegen" or "läuft".
+    pub mark: crate::marks::Mark,
 }
 
 #[derive(Debug, Clone, Serialize, Type, PartialEq, Eq)]
@@ -51,18 +55,37 @@ pub struct RecurringPoint {
     pub text: String,
 }
 
-/// The recurring payments, the running first.
+/// The recurring payments, the running first, and what the running payments out cost.
+#[derive(Debug, Clone, Serialize, Type, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct RecurringList {
+    pub payments: Vec<RecurringRow>,
+    /// Positive whole cents: the year summed, the month a twelfth of it.
+    pub month_cents: i32,
+    pub year_cents: i32,
+    pub running: u32,
+}
+
 #[tauri::command(async)]
 #[specta::specta]
 pub fn list_recurring(
     archive: State<'_, Arc<Mutex<Opened>>>,
-) -> Result<Vec<RecurringRow>, CommandError> {
+) -> Result<RecurringList, CommandError> {
     with_ready(&archive, |conn| {
-        recurring::found(conn, crate::days::local_today())
-            .map_err(|_| CommandError::internal())?
-            .iter()
-            .map(|found| row(conn, found))
-            .collect()
+        let today = crate::days::local_today();
+        let found = recurring::found(conn, today).map_err(|_| CommandError::internal())?;
+        let hints = crate::hints::found(conn, today).map_err(|_| CommandError::internal())?;
+        let doubled = crate::hints::doubled_bookings(&hints);
+        let sums = recurring::sums(&found);
+        Ok(RecurringList {
+            payments: found
+                .iter()
+                .map(|one| row(conn, one, &doubled))
+                .collect::<Result<_, CommandError>>()?,
+            month_cents: cents32(sums.month)?,
+            year_cents: cents32(sums.year)?,
+            running: sums.running,
+        })
     })
 }
 
@@ -97,7 +120,11 @@ pub fn not_recurring(
 
 const HISTORY_PAYMENTS: usize = 12;
 
-pub fn row(conn: &rusqlite::Connection, found: &Recurring) -> Result<RecurringRow, CommandError> {
+pub fn row(
+    conn: &rusqlite::Connection,
+    found: &Recurring,
+    doubled: &BTreeSet<i64>,
+) -> Result<RecurringRow, CommandError> {
     let category = category_of_party(conn, found.party)?;
     let history = found
         .bookings
@@ -108,6 +135,7 @@ pub fn row(conn: &rusqlite::Connection, found: &Recurring) -> Result<RecurringRo
         .map(|booking| point(conn, *booking))
         .collect::<Result<_, CommandError>>()?;
     Ok(RecurringRow {
+        mark: crate::marks::of_recurring(found, doubled),
         category,
         bookings: found
             .bookings
@@ -126,7 +154,7 @@ pub fn row(conn: &rusqlite::Connection, found: &Recurring) -> Result<RecurringRo
         cents: cents32(found.cents)?,
         text: Cents::new(found.cents).to_string(),
         per_year_cents: cents32(found.per_year)?,
-        per_year_text: Cents::new(found.per_year).to_string(),
+        per_year_text: Cents::new(found.per_year.abs()).to_string(),
         change: found.change_text(),
         ended: found.ended,
     })
@@ -173,14 +201,9 @@ fn id32(id: i64) -> Result<u32, CommandError> {
 mod tests {
     use super::*;
 
-    #[test]
-    fn the_category_of_a_payment_that_cannot_be_read_is_a_fault_and_not_none() {
-        let (_dir, ready) = crate::testing::ready_archive();
-        let conn = ready.connection();
-        conn.execute_batch("ALTER TABLE categories RENAME TO categories_away")
-            .unwrap();
+    fn payment() -> Recurring {
         let day = jiff::civil::date(2026, 3, 2);
-        let found = Recurring {
+        Recurring {
             party: 1,
             name: "Testhaus Energie AG".into(),
             incoming: false,
@@ -198,7 +221,23 @@ mod tests {
             late: 0,
             least: -5_000,
             most: -5_000,
-        };
-        assert!(row(conn, &found).is_err());
+        }
+    }
+
+    #[test]
+    fn the_category_of_a_payment_that_cannot_be_read_is_a_fault_and_not_none() {
+        let (_dir, ready) = crate::testing::ready_archive();
+        let conn = ready.connection();
+        conn.execute_batch("ALTER TABLE categories RENAME TO categories_away")
+            .unwrap();
+        assert!(row(conn, &payment(), &BTreeSet::new()).is_err());
+    }
+
+    #[test]
+    fn a_payment_says_what_it_comes_to_in_a_year_without_its_sign() {
+        let (_dir, ready) = crate::testing::ready_archive();
+        let shown = row(ready.connection(), &payment(), &BTreeSet::new()).unwrap();
+        assert_eq!(shown.per_year_text, "600,00 €");
+        assert_eq!(shown.per_year_cents, -60_000);
     }
 }

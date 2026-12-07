@@ -1,4 +1,4 @@
-import { type Args, bookings, centsOf, DAY_MS, documents, euroText } from "../mockArchive";
+import { type Args, bookings, centsOf, DAY_MS, documents, euroText, withAccountMark } from "../mockArchive";
 
 type BookingFilter = { text?: string | null; bookings?: number[] | null };
 
@@ -18,7 +18,7 @@ export const moneyAnswers: Record<string, (args: Args) => unknown> = {
     // Cooperative shares with one yearly statement and no rhythm, so no month is missing and Start has no step.
     { id: 5, name: "Geschäftsanteile", iban: "DE00500105170000000042", balance: "160,00 €", bankBalance: "160,00 €", bankDay: "2025-12-31", findings: [], missingStatement: false, byHand: false, openingFree: false, kind: "shares", expects: "none", depot: null },
     { id: 6, name: "Fondsdepot", iban: null, balance: "1.914,30 €", bankBalance: null, bankDay: null, findings: [], missingStatement: false, byHand: true, openingFree: true, kind: "depot", expects: "none", depot: { paidIn: "1.800,00 €", value: "1.914,30 €", valueDay: "2026-10-31", valueCents: 191430 } },
-  ],
+  ].map(withAccountMark),
   list_bookings: (args) => {
     const filter = (args?.filter ?? {}) as { offset?: number; limit?: number; around?: number | null; text?: string | null; bookings?: number[] | null };
     const found = bookingsFound(filter);
@@ -43,7 +43,7 @@ export const moneyAnswers: Record<string, (args: Args) => unknown> = {
       const spending = rows.filter((row) => !row.incoming).reduce((sum, row) => sum + cents(row.amount), 0);
       const byParty = new Map<string, number>();
       for (const row of rows.filter((one) => !one.incoming)) byParty.set(row.purpose.includes("Miete") ? "Miete und Wohnen" : row.purpose.includes("Brot") ? "Lebensmittel" : "Ohne Kategorie", (byParty.get(row.purpose.includes("Miete") ? "Miete und Wohnen" : row.purpose.includes("Brot") ? "Lebensmittel" : "Ohne Kategorie") ?? 0) + cents(row.amount));
-      return { month, title: `${names[Number(month.slice(5, 7)) - 1]} ${month.slice(0, 4)}`, count: rows.length, income, spending, incomeText: `+${euro(income)}`, spendingText: euro(spending), leftText: `${income >= spending ? "+" : "-"}${euro(income - spending)}`, shares: [...byParty].sort((a, b) => b[1] - a[1]).map(([name, sum], at) => ({ id: at + 1, name, cents: sum })), rows };
+      return { month, title: `${names[Number(month.slice(5, 7)) - 1]} ${month.slice(0, 4)}`, count: rows.length, income, spending, incomeText: `+${euro(income)}`, spendingText: euro(spending), leftText: `${income >= spending ? "+" : "-"}${euro(income - spending)}`, shares: [...byParty].sort((a, b) => b[1] - a[1]).map(([name, sum], at) => ({ id: at + 1, name, cents: sum, percent: spending > 0 ? Math.round((sum / spending) * 100) : null })), rows };
     });
     const days = [...new Set(months.flatMap((month) => month.rows.map((row) => row.day)))].sort().map((day) => {
       const rows = found.filter((row) => row.day === day);
@@ -64,7 +64,10 @@ export const moneyAnswers: Record<string, (args: Args) => unknown> = {
     const row = bookings.find((booking) => booking.id === args?.booking) ?? bookings[0];
     // The bookings of January come from the CSV export, the others from the PDF of February.
     const statement = row?.day.startsWith("2026-01") ? { document: 7, name: "Kontoauszug Girokonto 2026-01", page: 1, fileType: "csv" } : { document: 3, name: "Kontoauszug Girokonto 2026-02", page: 1, fileType: "pdf" };
-    return { ...row, byHand: false, cents: 0, category: null, valueDay: null, candidates: [], partyYear: { party: row?.party ?? "", year: 2026, count: 3, sum: row?.amount ?? "", incoming: row?.incoming ?? false, latest: [] }, counterpart: null, statement, needsNoDocument: false, partyNeedsNoDocument: false };
+    const detail = { ...row, byHand: false, cents: 0, category: null, valueDay: null, candidates: [], partyYear: { party: row?.party ?? "", year: 2026, count: 3, sum: row?.amount ?? "", incoming: row?.incoming ?? false, latest: [] }, counterpart: null, statement, needsNoDocument: false, partyNeedsNoDocument: false };
+    // When a booking is spending and offers a move, as the core judges it.
+    const movement = (detail as { movement?: { other: string | null } | null }).movement ?? null;
+    return { ...detail, spending: !detail.incoming && movement === null, offersMove: movement === null || movement.other === null };
   },
   // Document 1 and booking 3 are the invoice paid through PayPal of the showcase, everything else stands alone.
   joined_of: (args) => {
@@ -110,7 +113,7 @@ export const moneyAnswers: Record<string, (args: Args) => unknown> = {
       rhythm,
       months: months.map((month, at) => {
         const s = state(month, at);
-        return { month, state: s, closing: s === "agrees" || s === "differs" ? base + at * 1500 + (at % 3) * 900 : null, statement: s === "agrees" || s === "differs" ? 100 + at : null, document: s === "agrees" || s === "differs" ? 3 : null };
+        return { month, state: s, lacks: s === "missing" || s === "differs", closing: s === "agrees" || s === "differs" ? base + at * 1500 + (at % 3) * 900 : null, statement: s === "agrees" || s === "differs" ? 100 + at : null, document: s === "agrees" || s === "differs" ? 3 : null };
       }),
     });
     return [
@@ -149,7 +152,9 @@ export const moneyAnswers: Record<string, (args: Args) => unknown> = {
       savings.push({ day: iso, cents: s });
       total.push({ day: iso, cents: Math.round(g) + s });
     }
-    return { accounts: [{ id: 1, name: "Girokonto", days: giro }, { id: 2, name: "Tagesgeld", days: savings }], total };
+    // The end of each week as the core gives it: each Sunday and the last day.
+    const weeks = total.filter((point, at) => new Date(`${point.day}T00:00:00Z`).getUTCDay() === 0 || at === total.length - 1);
+    return { accounts: [{ id: 1, name: "Girokonto", days: giro }, { id: 2, name: "Tagesgeld", days: savings }], total, weeks };
   },
   rename_account: () => null,
   account_kind_options: () => ({

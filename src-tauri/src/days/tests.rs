@@ -530,3 +530,43 @@ fn a_payslip_no_booking_paid_awaits_the_next_at_the_end_of_its_month() {
             .is_empty()
     );
 }
+
+fn expected_day(day: Date, balance: i64) -> ExpectedDay {
+    ExpectedDay {
+        day,
+        payments: Vec::new(),
+        balance,
+        low: balance,
+        high: balance,
+    }
+}
+
+#[test]
+fn the_lowest_day_ahead_is_the_first_of_the_lowest_balances_after_today() {
+    let today = date(2026, 11, 10);
+    let shown = StartDays {
+        today,
+        balance: Some(50_000),
+        groups: Vec::new(),
+        booked: Vec::new(),
+        known: date(2026, 11, 8),
+        expected: vec![
+            expected_day(date(2026, 11, 9), 10_000),
+            expected_day(today, 12_000),
+            expected_day(date(2026, 11, 11), 40_000),
+            expected_day(date(2026, 11, 12), 31_200),
+            expected_day(date(2026, 11, 13), 31_200),
+            expected_day(date(2026, 11, 14), 45_000),
+        ],
+        everyday: None,
+        awaited: Vec::new(),
+        next_salary: None,
+        until_salary: None,
+    };
+    assert_eq!(shown.lowest_ahead(), Some(date(2026, 11, 12)));
+    let nothing_ahead = StartDays {
+        expected: shown.expected[..2].to_vec(),
+        ..shown
+    };
+    assert_eq!(nothing_ahead.lowest_ahead(), None);
+}

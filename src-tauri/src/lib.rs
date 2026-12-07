@@ -49,6 +49,7 @@ pub mod recurring;
 pub mod review;
 pub mod salary;
 pub mod search;
+pub mod shares;
 pub mod statements;
 pub mod taxes;
 #[cfg(test)]

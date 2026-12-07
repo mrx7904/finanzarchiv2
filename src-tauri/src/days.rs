@@ -138,6 +138,18 @@ pub struct UntilSalary {
     pub lowest_day: Date,
 }
 
+impl StartDays {
+    /// The day of the lowest balance expected after today among the days shown, the first of equals: the mark the
+    /// line of Start sets beside the balance of today. None when no day ahead is shown.
+    pub fn lowest_ahead(&self) -> Option<Date> {
+        self.expected
+            .iter()
+            .filter(|day| day.day > self.today)
+            .min_by_key(|day| day.balance)
+            .map(|day| day.day)
+    }
+}
+
 /// The days of Start as of `today`, `back` days back and `ahead` days ahead.
 pub fn days(conn: &Connection, today: Date, back: u32, ahead: u32) -> rusqlite::Result<StartDays> {
     let first = plus_days(today, -i64::from(back));

@@ -100,8 +100,15 @@ export function withMarks<T extends { state: string; payment?: string | null }>(
 }
 
 /** The mark the core gives an order (`marks::of_order`). */
+/** How an account stands against its bank, as `marks::of_account` of the core says it. */
+export function withAccountMark<T extends { findings: string[]; bankBalance: string | null }>(account: T) {
+  const mark = account.findings.length > 0 ? { tone: "warn", label: "prüfen" } : account.bankBalance === null ? { tone: "neutral", label: "ohne Bank" } : { tone: "ok", label: "stimmt" };
+  return { ...account, mark };
+}
+
 export function withOrderMark<T extends { invoice: number | null; noInvoice: boolean }>(order: T) {
-  return { ...order, mark: order.invoice !== null || order.noInvoice ? { tone: "ok", label: "vollständig" } : { tone: "danger", label: "fehlt" } };
+  const lacksInvoice = order.invoice === null && !order.noInvoice;
+  return { ...order, lacksInvoice, mark: lacksInvoice ? { tone: "danger", label: "fehlt" } : { tone: "ok", label: "vollständig" } };
 }
 
 export function withPayer<T extends { id: number }>(row: T) {

@@ -1,4 +1,4 @@
-import type { TaxEntryRow_Serialize as TaxEntryRow, TaxSectionRow_Serialize as TaxSectionRow, TaxYearRow_Serialize as TaxYearRow } from "../bindings";
+import type { LumpSum, TaxEntryRow_Serialize as TaxEntryRow, TaxSectionRow_Serialize as TaxSectionRow, TaxYearRow_Serialize as TaxYearRow } from "../bindings";
 import { formatIsoDay } from "../money/describe";
 import { EmptyState, Failure, LoadingRows, cn } from "../ui";
 import { reckoningLine, reckoningSentence, monthOf } from "./steuern";
@@ -6,6 +6,8 @@ import { Block, Heading, type TaxView, assignButton } from "./TaxBlock";
 import { documentsWord, entryKey, isWorkSection } from "./useTaxes";
 
 type Group = TaxYearRow["groups"][number];
+
+const LUMP_SUM_NAMES: Record<LumpSum, string> = { commute: "Entfernungspauschale", homeoffice: "Homeoffice-Pauschale" };
 
 /** "Abschnitte": the groups with their sums, each section of them, and from M on its entries below it. */
 export function sectionsBlock(view: TaxView) {
@@ -18,7 +20,7 @@ export function sectionsBlock(view: TaxView) {
         <LoadingRows loading={failure === null} />
       ) : (
         <div className="min-h-0 flex-1 overflow-y-auto">
-          {row.groups.map((group) => groupOfList(view, row, group))}
+          {row.groups.map((group) => groupOfList(view, group))}
           {sections.length === 0 && <EmptyState icon="scale" title={`Für ${year} ist nichts zugeordnet`} hint="Ein Beleg kommt über „Beleg zuordnen …“ oder „Für die Steuer …“ an ihm hierher." />}
         </div>
       )}
@@ -27,27 +29,24 @@ export function sectionsBlock(view: TaxView) {
   );
 }
 
-function groupOfList(view: TaxView, row: TaxYearRow, group: Group) {
+function groupOfList(view: TaxView, group: Group) {
   return (
     <div key={group.group} className="flex flex-col border-t border-line py-1 first:border-t-0">
       <div className="flex h-8 items-center justify-between gap-3 font-medium">
         <span className="truncate">{group.heading}</span>
         <span className="tabular-nums">{group.counted.text}</span>
       </div>
-      {group.group === "Werbungskosten" &&
-        [
-          { label: "Entfernungspauschale", value: row.entfernungspauschale },
-          { label: "Homeoffice-Pauschale", value: row.homeoffice },
-        ].map(({ label, value }) =>
-          value && value.cents > 0 ? (
-            <button key={label} type="button" onClick={view.openProfile} className="flex h-8 items-center justify-between gap-3 rounded-row pl-3 text-left text-small transition-quick hover:bg-hover">
-              <span className="truncate">
-                {label} <span className="text-fg-muted">· Profil</span>
-              </span>
-              <span className="tabular-nums">{value.text}</span>
-            </button>
-          ) : null,
-        )}
+      {group.lumpSums.map((lump) => {
+        const label = LUMP_SUM_NAMES[lump.kind];
+        return (
+          <button key={label} type="button" onClick={view.openProfile} className="flex h-8 items-center justify-between gap-3 rounded-row pl-3 text-left text-small transition-quick hover:bg-hover">
+            <span className="truncate">
+              {label} <span className="text-fg-muted">· Profil</span>
+            </span>
+            <span className="tabular-nums">{lump.amount.text}</span>
+          </button>
+        );
+      })}
       {sectionsOfGroup(view.sections, group).map((one) => sectionOfList(view, one))}
     </div>
   );

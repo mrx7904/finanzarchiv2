@@ -107,7 +107,7 @@ function useStartFacts() {
         folderProblems: folders.status === "ok" ? folders.data.filter((folder) => folder.problem).length : 0,
         mailboxProblems: mailboxes.status === "ok" ? mailboxes.data.filter((mailbox) => mailbox.problem).length : 0,
         gaps: accounts.status === "ok" ? accounts.data.filter((account) => account.missingStatement).map((account) => ({ id: account.id, name: account.name })) : [],
-        ordersMissing: orders.status === "ok" ? orders.data.filter((order) => order.invoice === null && !order.noInvoice).length : 0,
+        ordersMissing: orders.status === "ok" ? orders.data.filter((order) => order.lacksInvoice).length : 0,
         hints: hints.status === "ok" ? hints.data : [],
         overdue: overdue.status === "ok" ? overdue.data : 0,
       }),
