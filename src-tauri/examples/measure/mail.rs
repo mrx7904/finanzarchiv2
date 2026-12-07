@@ -57,10 +57,7 @@ pub fn measure_downloads(pdfium: &Pdfium, model_name: &str, folder: &Path, out: 
         };
         count(&mut tallies, how, true);
     }
-    if let Some(model) = &model {
-        // The verdicts are counted, whatever becomes of the model after.
-        let _ = model.unload();
-    }
+    unload_quietly(model.as_ref());
     let mut result = report("downloads", &tallies);
     result["reader"] = json!("downloads");
     result["files"] = json!(files.len());
@@ -74,7 +71,6 @@ pub fn measure_downloads(pdfium: &Pdfium, model_name: &str, folder: &Path, out: 
     write(&out.join("private").join("files-downloads.json"), &result);
 }
 
-/// How the rounds through the mailboxes went.
 #[derive(Default)]
 struct Rounds {
     asked: u32,
@@ -90,20 +86,10 @@ pub fn measure_mail(model_name: &str, database: &Path, days: i64, out: &Path) {
     let mailboxes = mailboxes_of(database);
     let model = ollama::Ollama::from_env(model_name).ok();
     let started = std::time::Instant::now();
-    let since = jiff::Timestamp::now()
-        .checked_sub(jiff::SignedDuration::from_hours(24 * days))
-        .unwrap_or(jiff::Timestamp::UNIX_EPOCH)
-        .to_zoned_datetime(jiff::tz::TimeZone::UTC)
-        .date();
+    let since = days_ago(days);
     let tallies: RefCell<Tallies> = RefCell::default();
     let note = |key: String| count(&mut tallies.borrow_mut(), key, true);
-    let Ok(runtime) = tokio::runtime::Builder::new_current_thread()
-        .enable_all()
-        .build()
-    else {
-        eprintln!("Kein Laufzeitsystem");
-        std::process::exit(1);
-    };
+    let runtime = runtime_or_exit();
     let mut rounds = Rounds::default();
     for mailbox in &mailboxes {
         let Ok(Some(password)) = mail::secrets::Keychain.get(mailbox) else {
@@ -142,28 +128,58 @@ pub fn measure_mail(model_name: &str, database: &Path, days: i64, out: &Path) {
             }
         }
     }
-    if let Some(model) = &model {
-        // The verdicts are counted, whatever becomes of the model after.
-        let _ = model.unload();
-    }
+    unload_quietly(model.as_ref());
     let mut result = report("mail", &tallies.into_inner());
     result["reader"] = json!("mail");
     result["mailboxes"] = json!(mailboxes.len());
     result["days"] = json!(days);
-    result["asked_model"] = json!(rounds.asked);
-    result["waiting"] = json!(rounds.waiting);
-    result["failed_mailboxes"] = json!(rounds.failed);
-    result["seconds"] = json!(started.elapsed().as_secs());
-    result["stopped"] = json!(rounds.stopped);
-    println!(
-        "  {} Postfächer, {} an das Modell, {} warten, {} ohne Erfolg, {} s",
-        mailboxes.len(),
-        rounds.asked,
-        rounds.waiting,
-        rounds.failed,
-        started.elapsed().as_secs()
-    );
+    rounds.add_to(&mut result, started.elapsed().as_secs());
+    rounds.print(mailboxes.len(), started.elapsed().as_secs());
     write(&out.join("private").join("archive-mail.json"), &result);
+}
+
+impl Rounds {
+    fn print(&self, mailboxes: usize, seconds: u64) {
+        println!(
+            "  {mailboxes} Postfächer, {} an das Modell, {} warten, {} ohne Erfolg, {seconds} s",
+            self.asked, self.waiting, self.failed
+        );
+    }
+
+    fn add_to(&self, result: &mut serde_json::Value, seconds: u64) {
+        result["asked_model"] = json!(self.asked);
+        result["waiting"] = json!(self.waiting);
+        result["failed_mailboxes"] = json!(self.failed);
+        result["seconds"] = json!(seconds);
+        result["stopped"] = json!(self.stopped);
+    }
+}
+
+/// The day `days` before now, in UTC.
+fn days_ago(days: i64) -> jiff::civil::Date {
+    jiff::Timestamp::now()
+        .checked_sub(jiff::SignedDuration::from_hours(24 * days))
+        .unwrap_or(jiff::Timestamp::UNIX_EPOCH)
+        .to_zoned_datetime(jiff::tz::TimeZone::UTC)
+        .date()
+}
+
+fn runtime_or_exit() -> tokio::runtime::Runtime {
+    let Ok(runtime) = tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .build()
+    else {
+        eprintln!("Kein Laufzeitsystem");
+        std::process::exit(1);
+    };
+    runtime
+}
+
+/// The verdicts are counted, whatever becomes of the model after.
+fn unload_quietly(model: Option<&ollama::Ollama>) {
+    if let Some(model) = model {
+        let _ = model.unload();
+    }
 }
 
 /// The addresses of the mailboxes of the copy. Only the addresses, so a copy of an older version of the archive

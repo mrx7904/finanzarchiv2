@@ -175,10 +175,7 @@ fn command_times(
     filter: &BookingFilter,
     opened: &Opened,
 ) -> BTreeMap<&'static str, f64> {
-    let year = evaluations::years(reader)
-        .ok()
-        .and_then(|years| years.first().copied())
-        .unwrap_or(2026);
+    let year = first_year(reader);
     let mut times = BTreeMap::new();
     times.insert(
         "list_documents",
@@ -228,6 +225,20 @@ fn command_times(
         "tax_year",
         best_time(&|| c::taxes::year_row(reader, year).is_ok()),
     );
+    times.extend(search_times(reader, opened));
+    times
+}
+
+/// The first year of the evaluations, 2026 for an archive without one.
+fn first_year(reader: &rusqlite::Connection) -> i32 {
+    evaluations::years(reader)
+        .ok()
+        .and_then(|years| years.first().copied())
+        .unwrap_or(2026)
+}
+
+fn search_times(reader: &rusqlite::Connection, opened: &Opened) -> BTreeMap<&'static str, f64> {
+    let mut times = BTreeMap::new();
     // Words and an amount any archive holds, never a value of this one.
     for (query, name) in [
         ("Rechnung", "search_documents Rechnung"),

@@ -14,7 +14,7 @@
 
 `balances::tests` with invented statements: every day equal to `balance_on`, a booking dated with the day of the statement before included, the bank's balance shown and a difference kept, the sum of two accounts with different openings, an account without an opening, the ends of months, ten years of days in one pass (well under two seconds in a debug build).
 
-A copy of the owner's archive (`examples/measure.rs --reader balances`, counts in `measurements/private/`):
+A copy of the owner's archive (`examples/measure/` with `--reader balances`, counts in `measurements/private/`):
 
 | What | Count |
 |---|---|

@@ -59,7 +59,6 @@ pub fn input_of(kind: finanzarchiv2_lib::kinds::Kind, lines: Vec<readers::Line>)
     }
 }
 
-/// The ids of the documents of a database, in their order.
 pub fn document_ids(conn: &rusqlite::Connection) -> Vec<i64> {
     conn.prepare("SELECT id FROM documents ORDER BY id")
         .and_then(|mut statement| statement.query_map([], |row| row.get(0))?.collect())

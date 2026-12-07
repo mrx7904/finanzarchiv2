@@ -99,7 +99,6 @@ fn run_jobs(
     }
 }
 
-/// How many documents of each kind are filed, and how many wait for each check.
 fn filed_and_waiting(conn: &rusqlite::Connection) -> Tallies {
     let mut tallies = Tallies::new();
     let states: Vec<(String, String)> = conn

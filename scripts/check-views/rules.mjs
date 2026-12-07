@@ -1,7 +1,6 @@
 // The rules of the views, run in the page as one script (knowledge/decision-views.md). Each finding is one sentence.
 import { AMOUNT_CHARTS, CHART_COLORS, MONTH_ROW_MOST, ROW_MOST, WORDS } from "./tables.mjs";
 
-/** The step the size gives. */
 const stepRule = ({ expected }) => `  if (${JSON.stringify(expected)} && content && content.dataset.step !== ${JSON.stringify(expected)}) out.push("the step is " + content.dataset.step + ", the table of #84 gives ${expected}");`;
 
 /** No row of a list, a table or a month wider than its greatest width. */
@@ -13,7 +12,6 @@ const rowWidthRules = () => `  const widest = (selector) => Math.max(0, ...[...(
   const monthRow = widest("[data-month-column] [role=option]");
   if (monthRow > ${MONTH_ROW_MOST} + 1) out.push("a row of a month is " + Math.round(monthRow) + " px wide, at most ${MONTH_ROW_MOST}");`;
 
-/** The months side by side of Umsätze. */
 const monthColumnRule = ({ columns }) => `  if (${JSON.stringify(columns)} !== null && content) {
     const counted = Number(content.querySelector("[data-columns]")?.dataset.columns ?? 0);
     if (counted !== ${JSON.stringify(columns)}) out.push(counted + " months side by side, the table of #87 gives ${columns}");
@@ -40,7 +38,6 @@ const timelineRules = ({ expected, reference, lanes }) => `  const line = conten
     }
   }`;
 
-/** The line of time of Start keeps its panel. */
 const linePanelRule = () => `  for (const panel of content ? content.querySelectorAll("[data-block=line]") : []) {
     const bottom = panel.getBoundingClientRect().bottom;
     const lowest = Math.max(bottom, ...[...panel.querySelectorAll("*")].map((e) => e.getBoundingClientRect()).filter((r) => r.width > 0 && r.height > 0).map((r) => r.bottom));
@@ -77,11 +74,9 @@ const taxNoticeRule = () => `  if (content && content.querySelector("[data-taxes
     else if (box.top < 0 || box.bottom > H || box.height === 0) out.push("the notice of Steuern is out of sight");
   }`;
 
-/** A view in steps does not scroll at its reference size. */
 const scrollRule = ({ reference }) => `  const stepped = content && content.querySelector("[data-steps]");
   if (${reference} && stepped && stepped.scrollHeight > stepped.clientHeight + 1) out.push("the view scrolls at its reference size by " + (stepped.scrollHeight - stepped.clientHeight) + " px");`;
 
-/** The blocks a view in steps shows. */
 const blockRule = ({ blocks }) => `  if (${JSON.stringify(blocks)} && content) {
     const shown = [...content.querySelectorAll("[data-block]")].map((b) => b.dataset.block).sort().join(" ");
     const wanted = [...${JSON.stringify(blocks ?? [])}].sort().join(" ");
@@ -120,14 +115,12 @@ const chartRules = () => `  if (content) {
     }
   }`;
 
-/** Nothing runs out of the window sideways. */
 const sidewaysRule = () => `  if (document.documentElement.scrollWidth > W + 1) out.push("runs out sideways: the page is " + document.documentElement.scrollWidth + " px wide");
   for (const el of content ? content.querySelectorAll("*") : []) {
     const r = el.getBoundingClientRect();
     if (r.width > 0 && r.height > 0 && r.right > W + 1) { out.push("runs out sideways: " + el.tagName.toLowerCase() + " ends at " + Math.round(r.right) + " px"); break; }
   }`;
 
-/** No control is covered. */
 const coveredRule = () => `  const clipped = (el, x, y) => {
     for (let p = el.parentElement; p; p = p.parentElement) {
       const s = getComputedStyle(p);
@@ -159,22 +152,18 @@ const lateContentRule = () => `  // An empty state is the one thing that stands 
     if (first && first.getBoundingClientRect().top > H / 4) out.push("the content starts at " + Math.round(first.getBoundingClientRect().top) + " px");
   }`;
 
-/** A read value is never cut beside its mark and its buttons. */
 const readValueRule = () => `  for (const value of document.querySelectorAll("[data-read-value]")) {
     const r = value.getBoundingClientRect();
     if (r.height === 0 && r.width === 0) continue;
     if (r.width < 48 || value.scrollWidth > value.clientWidth + 1) out.push("a value cut to " + Math.round(r.width) + " px: " + value.textContent.trim().slice(0, 30));
   }`;
 
-/** At most one primary button in the top bar. */
 const topBarRule = () => `  const header = document.querySelector("header");
   const primaries = header ? header.querySelectorAll("button[data-kind=primary]").length : 0;
   if (primaries > 1) out.push(primaries + " primary buttons in the top bar");`;
 
-/** No native select. */
 const nativeSelectRule = () => `  if (document.querySelector("select")) out.push("a native select, drawn by the system");`;
 
-/** A state word is one of rule 11. */
 const stateWordRule = () => `  const words = ${JSON.stringify(WORDS)};
   for (const capsule of document.querySelectorAll("[data-state]")) {
     const word = capsule.textContent.trim();

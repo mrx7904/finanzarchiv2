@@ -24,7 +24,6 @@ const LONG = { least: 20, waitMs: 200, moves: 2 };
  * beside its mark and never on it, and the tip goes when the pointer leaves the chart.
  */
 const TIPS = { waitMs: 400, places: [["view=evaluations", [1280, 832], "light"], ["view=evaluations", [2560, 1440], "dark"], ["view=evaluations", [3840, 2160], "light"], ["view=accounts&bookings=all", [2560, 1440], "dark"]] };
-/** The rows of the list of Dokumente. */
 export const DOCUMENT_ROWS = "[data-content] [role=listbox][aria-label=Dokumente] [role=option]";
 /** The script that clicks the button or option of a text or a label. */
 export const clickScript = (text) => `[...document.querySelectorAll("button, [role=option]")].find((b) => b.textContent.trim() === ${JSON.stringify(text)} || b.getAttribute("aria-label") === ${JSON.stringify(text)})?.click()`;

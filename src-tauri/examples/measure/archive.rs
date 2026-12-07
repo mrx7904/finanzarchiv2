@@ -85,14 +85,7 @@ fn chat_questions(conn: &rusqlite::Connection) -> Vec<(&'static str, Expected)> 
     const MARCH: usize = 2;
     const OCTOBER: usize = 9;
     let year = |y: i32| evaluations::year(conn, y).ok();
-    let category = |y: i32, name: &str| {
-        year(y).and_then(|e| {
-            e.categories
-                .iter()
-                .find(|p| p.name.as_deref() == Some(name))
-                .map(|p| p.sum.cents)
-        })
-    };
+    let category = |y: i32, name: &str| category_sum(conn, y, name);
     let total = balances::all(conn)
         .ok()
         .and_then(|(_, total)| total.last().map(|(_, c)| c.value()));
@@ -142,6 +135,15 @@ fn chat_questions(conn: &rusqlite::Connection) -> Vec<(&'static str, Expected)> 
         .into_iter()
         .filter_map(|(question, expected)| Some((question, expected?)))
         .collect()
+}
+
+/// What the year `y` spent on the category `name`, in cents.
+fn category_sum(conn: &rusqlite::Connection, y: i32, name: &str) -> Option<i64> {
+    let year = evaluations::year(conn, y).ok()?;
+    year.categories
+        .iter()
+        .find(|p| p.name.as_deref() == Some(name))
+        .map(|p| p.sum.cents)
 }
 
 fn answered_right(text: &str, expected: &Expected) -> bool {

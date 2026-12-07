@@ -147,7 +147,8 @@ fn layout_a_pages(statement: &Statement) -> Vec<Vec<Text>> {
             y -= 40;
             carried += booking.amount;
         }
-        texts.push(carried_out(statement, index, pages, carried, y));
+        let next_page = (index + 1 < pages).then_some(index + 2);
+        texts.push(carried_out(statement, next_page, carried, y));
         // The codes of the form at the left edge are no part of the table.
         texts.push(text(2, 60, 6, "9999"));
         out.push(texts);
@@ -207,17 +208,16 @@ fn carried_in(statement: &Statement, index: usize, carried: i64, y: i64) -> Text
     }
 }
 
-/// What is carried to the next page, the new balance on the last.
-fn carried_out(statement: &Statement, index: usize, pages: usize, carried: i64, y: i64) -> Text {
-    if index + 1 < pages {
-        text(
+/// What is carried to `next_page`, the new balance on the last page.
+fn carried_out(statement: &Statement, next_page: Option<usize>, carried: i64, y: i64) -> Text {
+    match next_page {
+        Some(next) => text(
             278,
             y,
             9,
-            format!("Übertrag auf Blatt {} {}", index + 2, soll_haben(carried)),
-        )
-    } else {
-        text(
+            format!("Übertrag auf Blatt {next} {}", soll_haben(carried)),
+        ),
+        None => text(
             234,
             y,
             9,
@@ -226,7 +226,7 @@ fn carried_out(statement: &Statement, index: usize, pages: usize, carried: i64, 
                 printed_day(statement.to),
                 soll_haben(statement.closing)
             ),
-        )
+        ),
     }
 }
 

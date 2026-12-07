@@ -70,18 +70,12 @@ fn main() {
     if measure_copy(&args, &reader, pdfium, &out) {
         return;
     }
-    let corpus = PathBuf::from(
-        args.value("--corpus")
-            .unwrap_or_else(|| "fixtures/synthetic".into()),
-    );
-    measure_corpus(&args, &reader, pdfium, &corpus, &out);
+    measure_corpus(&args, &reader, pdfium, &out);
 }
 
-/// The words of the command line.
 struct Args(Vec<String>);
 
 impl Args {
-    /// The word after `flag`.
     fn value(&self, flag: &str) -> Option<String> {
         self.0
             .iter()
@@ -176,7 +170,12 @@ fn measure_copy(args: &Args, reader: &str, pdfium: &Pdfium, out: &Path) -> bool 
 }
 
 /// The readers of the corpus, and the e-invoices, kinds and codes of a copy.
-fn measure_corpus(args: &Args, reader: &str, pdfium: &Pdfium, corpus: &Path, out: &Path) {
+fn measure_corpus(args: &Args, reader: &str, pdfium: &Pdfium, out: &Path) {
+    let corpus = PathBuf::from(
+        args.value("--corpus")
+            .unwrap_or_else(|| "fixtures/synthetic".into()),
+    );
+    let corpus = corpus.as_path();
     let archive = args.value("--archive");
     let source = archive
         .as_deref()

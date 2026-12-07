@@ -144,7 +144,6 @@ fn rows_at(texts: &mut Vec<Text>, rows: &[(&str, i64)], top: i64) {
     }
 }
 
-/// The gross, the deductions and `last`, as a list of rows.
 fn rows_with(slip: &Slip, last: &[(&'static str, i64)]) -> Vec<(&'static str, i64)> {
     std::iter::once(("Gesamtbrutto", slip.gross))
         .chain(

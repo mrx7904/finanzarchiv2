@@ -73,7 +73,6 @@ pub fn text_of(pdfium: &Pdfium, pdf: &Path) -> String {
     fold(&lines_of(pdfium, pdf).join("\n"))
 }
 
-/// The lines of a PDF as the readers get them, with page and box.
 pub fn reader_lines(pdfium: &Pdfium, pdf: &Path) -> Vec<readers::Line> {
     fs::read(pdf)
         .ok()
