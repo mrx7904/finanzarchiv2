@@ -790,3 +790,22 @@ fn a_paypal_purpose_names_the_shop_after_ihr_einkauf_bei() {
         Some("Beispiel Fahr ten BV")
     );
 }
+
+#[test]
+fn a_name_whose_owner_cannot_be_read_is_no_name_of_the_app() {
+    let dir = tempfile::tempdir().unwrap();
+    let ready = ready(dir.path());
+    let conn = ready.connection();
+    let ids = bookings(conn, &[("Beispiel Verein", "Beitrag")]);
+    assign(conn, testing::t0()).unwrap();
+    let party = party(conn, ids[0]).unwrap();
+    let name: String = conn
+        .query_row("SELECT name FROM parties WHERE id = ?1", [party], |row| {
+            row.get(0)
+        })
+        .unwrap();
+    conn.execute_batch("CREATE TEMP TABLE parties (id INTEGER)")
+        .unwrap();
+
+    assert!(near::named_by_app(conn, party, &name).is_err());
+}
