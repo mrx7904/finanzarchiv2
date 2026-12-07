@@ -2,7 +2,7 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "nod
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterAll, describe, expect, it } from "vitest";
-import { countFile, filesOf, sample, summarize, THRESHOLDS } from "./count-code.mjs";
+import { countFile, filesOf, missingOf, sample, summarize, THRESHOLDS } from "./count-code.mjs";
 
 const root = mkdtempSync(path.join(tmpdir(), "count-code-"));
 afterAll(() => rmSync(root, { recursive: true, force: true }));
@@ -67,11 +67,46 @@ describe("the count of clean code", () => {
     );
 
     expect(counted.functions.map((one) => [one.name, one.line, one.arguments, one.depth])).toEqual([
-      ["View", 1, 1, 1],
+      ["View", 1, 1, 0],
       ["sum", 2, 2, 1],
       ["(given to useEffect)", 8, 0, 0],
     ]);
     expect(counted.balanced).toBe(true);
+  });
+
+  it("leaves the branches of a closure out of the depth of the function it stands in", () => {
+    const rust = written("src/closure.rs", "fn outer(items: &[u8]) {\n    let check = |x: &u8| {\n        if *x > 1 {\n            go();\n        }\n    };\n    items.iter().for_each(|x| match x {\n        1 => go(),\n        _ => {}\n    });\n}\n");
+    const script = written("src/closure.ts", "export function outer(items: number[]): void {\n  items.forEach((x) => {\n    if (x) {\n      go();\n    }\n  });\n}\n");
+
+    expect(rust.functions.map((one) => [one.name, one.depth])).toEqual([["outer", 0]]);
+    expect(script.functions.map((one) => [one.name, one.depth])).toEqual([["outer", 0], ["(given to items.forEach)", 1]]);
+  });
+
+  it("finds a method with a return type and an arrow whose return type stands in brackets", () => {
+    const counted = written("src/typed.ts", "export const store = {\n  load(id: number, at: string): Promise<{ id: number }> {\n    return fetch(id, at);\n  },\n};\n\nexport const pick = (a: number, b: number): (string | null) => {\n  return null;\n};\n");
+
+    expect(counted.functions.map((one) => [one.name, one.line, one.arguments])).toEqual([
+      ["load", 2, 2],
+      ["pick", 7, 2],
+    ]);
+  });
+
+  it("takes no word in the text of an element for a branch", () => {
+    const counted = written("src/Hint.tsx", "export function Hint({ name }: Props) {\n  return <p>Wait for {name} if you can</p>;\n}\n");
+
+    expect(counted.functions[0].depth).toBe(0);
+  });
+
+  it("keeps a block comment with an empty line in it one comment", () => {
+    const counted = written("src/spaced.ts", "/*\n * why\n\n * and why\n */\nexport const one = 1;\n");
+
+    expect(summarize([counted])).toMatchObject({ comments: 1, commentLines: 5 });
+  });
+
+  it("names a path that does not exist", () => {
+    written("src/there.ts", "export const one = 1;\n");
+
+    expect(missingOf(["src/there.ts", "src/nowhere.ts"], root)).toEqual(["src/nowhere.ts"]);
   });
 
   it("holds a test to the thresholds of tests: a test file, a module under cfg(test), and never a describe", () => {
