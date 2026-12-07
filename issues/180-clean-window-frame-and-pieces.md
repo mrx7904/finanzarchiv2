@@ -165,6 +165,8 @@ Over a threshold are 5 functions and no file, each listed above as kept: `stackC
 
 **The second reader** (one subagent on Opus 5.5 with a fresh context, the diff, the old files from git and requirement 4) compared every old function and component with its new place: the actions of the navigation and their places, the effects and their dependencies, the markup, keys and classes, the state that a view keeps, the stand-in of the core and its amounts, and the tests. It found one difference: the window asked the core for its status before it asked for the count of Prüfen, where before it asked the other way round. Nothing showed it, and it was settled before the check ran: the hooks of `App` stand in the old order again. Everything else it found the same.
 
+**The check of the views** (`npm run check:views`, which runs no test, here with the Chromium of the container and `--no-sandbox`, since the container runs as root) on the branch: every probe of the window as on `main`, 3 findings, each also found on `main` in the same container (4 there): Konten and the page "Gehalt" of Auswertungen run out sideways at 960 × 600 by 34 and 20 px. Neither view belongs to this section, and the frame around them is drawn as before. Whether a font of the container that the owner's machines do not have is the cause is not known. **The look itself is UNVERIFIED**: no picture of the window was looked at.
+
 ### Decisions that stood in comments
 
 Searched as `knowledge/decision-clean-code.md` says ("A decision that lives only in a comment"): `owner`, `decided`, `chose`, `lesson of`, `rule \d`, a date and the number of an issue, every hit read and held against the decision `CLAUDE.md` routes its topic to. One stood in a comment alone and was moved before the comment went:
