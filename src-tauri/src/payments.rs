@@ -443,10 +443,18 @@ pub fn pairs(conn: &Connection) -> rusqlite::Result<std::collections::HashMap<i6
     Ok(found)
 }
 
+/// What `merge_twins` did with the twins.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Merged {
+    pub gone: usize,
+    /// The twins whose delete the archive refused: each stays a document of its own until the next start tries again.
+    pub failed: usize,
+}
+
 /// Two mails of one PayPal payment are one: of the documents with the same transaction code, the
 /// first stays and the others go to the Papierkorb, unless the owner did something with them.
-/// The one that stays is decided again. Returns how many went.
-pub fn merge_twins(conn: &Connection, root: &Path, now: Timestamp) -> rusqlite::Result<usize> {
+/// The one that stays is decided again.
+pub fn merge_twins(conn: &Connection, root: &Path, now: Timestamp) -> rusqlite::Result<Merged> {
     let groups: Vec<(String, String)> = conn
         .prepare(
             "SELECT n.value, group_concat(n.document_id) FROM field_values n
@@ -455,7 +463,7 @@ pub fn merge_twins(conn: &Connection, root: &Path, now: Timestamp) -> rusqlite::
         )?
         .query_map([VIA], |row| Ok((row.get(0)?, row.get(1)?)))?
         .collect::<rusqlite::Result<_>>()?;
-    let mut gone = 0;
+    let mut merged = Merged { gone: 0, failed: 0 };
     for (_, ids) in groups {
         let mut ids: Vec<i64> = ids.split(',').filter_map(|id| id.parse().ok()).collect();
         ids.sort_unstable();
@@ -464,11 +472,13 @@ pub fn merge_twins(conn: &Connection, root: &Path, now: Timestamp) -> rusqlite::
             continue;
         };
         for twin in twins {
-            // A twin that cannot go stays a document of its own and is not counted.
-            if !touched_by_owner(conn, *twin)?
-                && crate::documents::delete(conn, root, *twin).is_ok()
-            {
-                gone += 1;
+            if touched_by_owner(conn, *twin)? {
+                continue;
+            }
+            // One twin that cannot go stops neither the others nor the decision of the one that stays.
+            match crate::documents::delete(conn, root, *twin) {
+                Ok(_) => merged.gone += 1,
+                Err(_) => merged.failed += 1,
             }
         }
         let waiting: bool = conn
@@ -483,7 +493,7 @@ pub fn merge_twins(conn: &Connection, root: &Path, now: Timestamp) -> rusqlite::
             crate::checks::decide(conn, keep, now)?;
         }
     }
-    Ok(gone)
+    Ok(merged)
 }
 
 /// A twin with a value, a name, a link or a tax assignment of the owner is the owner's work and stays.
