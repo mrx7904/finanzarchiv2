@@ -1,4 +1,4 @@
-// The answers of the core in the window (#59): every failure is read, and an answer that a newer question overtook is
+// The answers of the core in the window: every failure is read, and an answer that a newer question overtook is
 // thrown away.
 import type { CommandError } from "./bindings";
 
@@ -24,15 +24,6 @@ export function newest() {
       const mine = count;
       return () => mine === count;
     },
-  };
-}
-
-/** Runs `run` once the input rested for `ms`, a newer input cancels the older (the search of Umsätze, 200 ms). */
-export function settleAfter(ms: number) {
-  let timer: ReturnType<typeof setTimeout> | undefined;
-  return (run: () => void) => {
-    if (timer !== undefined) clearTimeout(timer);
-    timer = setTimeout(run, ms);
   };
 }
 

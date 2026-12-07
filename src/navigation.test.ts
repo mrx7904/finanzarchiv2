@@ -9,7 +9,7 @@ function inAccounts(): Nav {
   return nav;
 }
 
-describe("a jump to one booking (#58)", () => {
+describe("a jump to one booking", () => {
   it("opens all bookings without a filter with the booking chosen, and goes back to where it began", () => {
     let nav = navigate(initialNav, { type: "go", view: "chat" });
     nav = navigate(nav, { type: "jump", to: bookingSpot(812) });
@@ -47,7 +47,6 @@ describe("the navigation", () => {
     expect(nav.view).toBe("accounts");
     expect(nav.places.accounts.bookingsOf).toEqual(account);
     expect(nav.back).toHaveLength(0);
-    // With the stack empty, back does nothing.
     expect(navigate(nav, { type: "back" })).toBe(nav);
   });
 
@@ -77,7 +76,7 @@ describe("the navigation", () => {
   });
 });
 
-describe("the place a URL of the dev server names (#51)", () => {
+describe("the place a URL of the dev server names", () => {
   it("opens a view, a sub page or a page of Einstellungen, and nothing else", () => {
     expect(navFromUrl(initialNav, "?view=accounts&bookings=all").places.accounts.bookingsOf).toBeNull();
     expect(navFromUrl(initialNav, "?view=accounts&bookings=3").places.accounts.bookingsOf?.id).toBe(3);

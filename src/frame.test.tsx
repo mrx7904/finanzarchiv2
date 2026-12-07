@@ -1,4 +1,3 @@
-// What the frame of #44 gives a view.
 import { readFileSync } from "node:fs";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
@@ -28,7 +27,7 @@ describe("the frame", () => {
     expect(withBack).toContain('aria-label="Zurück"');
   });
 
-  it("shows what the core found and opens each in its view (#80)", () => {
+  it("shows what the core found and opens each in its view", () => {
     const openDocument = vi.fn();
     const openBookings = vi.fn();
     const openBooking = vi.fn();
@@ -57,7 +56,7 @@ describe("the frame", () => {
     expect(openParty).toHaveBeenCalledWith(7, "Beispiel Markt");
     entries.find((entry) => entry.id === "account:2")?.onSelect();
     expect(openBookings).toHaveBeenCalledWith({ id: 2, name: "Girokonto" }, "");
-    // A booking found leads to that booking, not to the bookings of its party (#58).
+    // A booking found leads to that booking, not to the bookings of its party.
     entries.find((entry) => entry.id === "booking:9")?.onSelect();
     expect(openBooking).toHaveBeenCalledWith(9);
     expect(entries.some((entry) => entry.id === "action:back")).toBe(true);
