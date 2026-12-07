@@ -477,6 +477,14 @@ export type AddedFolder_Serialize = {
 	ask: FolderCount | null,
 };
 
+/**
+ *  How the owner answers a question, read from its key: a button per kind, the bookings of a payment picked by their
+ *  number or none, a receipt and an invoice of another gross, a person who may have paid, a date asked for, a date
+ *  that cannot be the document's own, a double, a filing undone or a statement that does not add up, else yes, or no
+ *  and the value that is right.
+ */
+export type AnswerKind = "kind" | "link" | "pair" | "paidBy" | "missingDate" | "date" | "duplicate" | "undone" | "check";
+
 export type AppStatus = {
 	version: string,
 	archive: ArchiveStatus,
@@ -2499,7 +2507,9 @@ export type ReviewQuestion = ReviewQuestion_Serialize | ReviewQuestion_Deseriali
 export type ReviewQuestion_Deserialize = {
 	document: number,
 	name: string,
+	/**  The group the question stands in, which the window hands back as it came and never reads. */
 	key: string,
+	answer: AnswerKind,
 	field?: string | null,
 	text: string,
 	readings: ReviewReading_Deserialize[],
@@ -2513,7 +2523,9 @@ export type ReviewQuestion_Deserialize = {
 export type ReviewQuestion_Serialize = {
 	document: number,
 	name: string,
+	/**  The group the question stands in, which the window hands back as it came and never reads. */
 	key: string,
+	answer: AnswerKind,
 	field: string | null,
 	text: string,
 	readings: ReviewReading_Serialize[],

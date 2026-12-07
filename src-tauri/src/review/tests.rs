@@ -791,3 +791,28 @@ fn the_questions_waiting_count_a_document_asked_for_two_reasons_in_each() {
     assert_eq!(questions_waiting(&groups), 3);
     assert_eq!(questions_waiting(&[]), 0);
 }
+
+#[test]
+fn a_question_is_answered_by_the_kind_its_key_names_as_the_window_read_it() {
+    let cases = [
+        ("check:kind", AnswerKind::Kind, "kind"),
+        ("link:choose", AnswerKind::Link, "link"),
+        ("link:pair", AnswerKind::Pair, "pair"),
+        ("link:paid-by", AnswerKind::PaidBy, "paidBy"),
+        ("link:date", AnswerKind::MissingDate, "missingDate"),
+        ("check:date invoice_date", AnswerKind::Date, "date"),
+        ("check:duplicate", AnswerKind::Duplicate, "duplicate"),
+        ("check:undone", AnswerKind::Undone, "undone"),
+        ("check:balance", AnswerKind::Undone, "undone"),
+        ("check:agree gross", AnswerKind::Check, "check"),
+    ];
+    for (key, kind, text) in cases {
+        assert_eq!(answer_kind(key), kind, "{key}");
+        assert_eq!(serde_json::to_value(kind).unwrap(), text);
+    }
+}
+
+#[test]
+fn a_key_this_version_does_not_know_is_answered_yes_or_no() {
+    assert_eq!(answer_kind("check:something-new"), AnswerKind::Check);
+}

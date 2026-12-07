@@ -5,7 +5,7 @@ import { newest } from "../answers";
 import { type ReviewGroup, type ReviewQuestion, commands } from "../bindings";
 import { useIntakeChanged } from "../intake/useIntakeChanged";
 import { isKey } from "../keys";
-import { SEQUENCE, answerKind, picksByNumber, reviewKey } from "./keys";
+import { SEQUENCE, picksByNumber, reviewKey } from "./keys";
 import type { ReviewAt } from "./Review";
 
 type Answered = { status: "ok" } | { status: "error"; error: { message: string } };
@@ -134,7 +134,7 @@ export function useReviewKeys({ at, onAt, lists, answering, focusing, onFocus }:
       // An open dialog has the keys, Prüfen does not.
       if (document.querySelector("dialog[open]")) return;
       const list = at.group ? questions : groups;
-      const picked = answering.denied || picksByNumber(answerKind(at.question?.key ?? ""));
+      const picked = answering.denied || (at.question ? picksByNumber(at.question.answer) : false);
       const action = reviewKey(event.key, { count: list.length, index, open: at.question !== null, readings: picked ? (at.question?.readings ?? []).length : 0 });
       if (action.kind === "move") setIndex(action.index);
       else if (action.kind === "open") {

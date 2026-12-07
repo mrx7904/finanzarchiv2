@@ -1,9 +1,8 @@
-// The answers of a question in Prüfen, by the kind of the question (`answerKind`). Every answer keeps its keys: the
+// The answers of a question in Prüfen, by the kind of the question (`ReviewQuestion.answer`). Every answer keeps its keys: the
 // number keys pick a reading where the readings stand as numbered buttons.
-import type { ReviewQuestion } from "../bindings";
+import type { AnswerKind, ReviewQuestion } from "../bindings";
 import { KINDS, kindLabel } from "../documents/describe";
 import { Button, TextField } from "../ui";
-import type { AnswerKind } from "./keys";
 import type { Answering } from "./useReview";
 
 type Reading = ReviewQuestion["readings"][number];

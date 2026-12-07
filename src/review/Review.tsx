@@ -6,7 +6,7 @@ import { PageView } from "../documents/PageView";
 import { PaidByDialog } from "../documents/PaidByDialog";
 import { BarActions, Button, Dialog, EmptyState, Failure, List, ListRow, columnStyle, useColumn } from "../ui";
 import { AnswerControls, PaidByTransfers } from "./Answers";
-import { SEQUENCE, answerKind, questionLine } from "./keys";
+import { SEQUENCE, questionLine } from "./keys";
 import { type Answering, type Lists, useAnswering, useReviewKeys, useReviewLists } from "./useReview";
 
 /** Where "Prüfen" stands: the group chosen and the question open, both lifted into the app for the path. */
@@ -67,7 +67,7 @@ type QuestionProps = { question: ReviewQuestion; questions: ReviewQuestion[]; an
 
 function questionView({ question, questions, answering, focusing, onFocus }: QuestionProps) {
   const { pointed, setPointed, settle } = answering;
-  const kind = answerKind(question.key);
+  const kind = question.answer;
   const first = question.readings[0];
   const shownReading = question.readings[pointed] ?? first;
   const shownPage = shownReading?.page ?? question.page;

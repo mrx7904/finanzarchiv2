@@ -46,7 +46,9 @@ pub struct ReviewReading {
 pub struct ReviewQuestion {
     pub document: u32,
     pub name: String,
+    /// The group the question stands in, which the window hands back as it came and never reads.
     pub key: String,
+    pub answer: review::AnswerKind,
     pub field: Option<String>,
     pub text: String,
     pub readings: Vec<ReviewReading>,
@@ -199,6 +201,7 @@ fn question_row(question: review::Question) -> Result<ReviewQuestion, CommandErr
             })
             .collect(),
         name: question.name,
+        answer: review::answer_kind(&question.key),
         key: question.key,
         field: question.field,
         text: question.text,
