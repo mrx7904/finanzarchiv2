@@ -158,7 +158,6 @@ impl Run<'_> {
     /// (else `SETTLED_BEFORE` days before its date) to `SETTLED_WITHIN` days after its date that still hold its
     /// amount. After the day of the order the first settlement comes first, without it the nearest to the date.
     fn settlements_of_a_card_not_named(&self, document: &Document) -> Vec<&Settlement> {
-        let today = self.today();
         let mut unnamed: Vec<&Settlement> = self
             .settlements
             .iter()
@@ -169,7 +168,7 @@ impl Run<'_> {
                     && document.means.is_none()
                     && !self.has_a_partner(document)
                     && (document.ordered.is_some()
-                        || plus(document.on, parameters::OLD_AFTER) < today)
+                        || plus(document.on, parameters::OLD_AFTER) < self.today)
                     && settlement.day
                         >= document
                             .ordered
