@@ -2,7 +2,7 @@ import { type ReactNode, useEffect, useState } from "react";
 import { type DocumentDetail, type DocumentRow_Serialize as DocumentRow, type FieldChoice, commands } from "../bindings";
 import type { ReviewAt } from "../review/Review";
 import { Together } from "../joined/Together";
-import { AssignTax } from "../taxes/Taxes";
+import { AssignTax } from "../taxes/AssignTax";
 import { Button, Failure, Icon, Menu, SelectField, TextField, ValueRow, atLeast, type MenuEntry, type Step, type ValueSource } from "../ui";
 import { civilDay, formatDay } from "./describe";
 import { Filing } from "./Filing";
