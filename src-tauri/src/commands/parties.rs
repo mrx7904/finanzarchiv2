@@ -1,4 +1,4 @@
-//! The commands of the page "Partner" (#66): the parties with their spellings, renaming, the owner's category, joining,
+//! The commands of the page "Partner": the parties with their spellings, renaming, the owner's category, joining,
 //! parting and "Rückgängig". The rules stand in `knowledge/decision-parties.md`.
 
 use std::sync::{Arc, Mutex};
@@ -7,25 +7,24 @@ use serde::Serialize;
 use specta::Type;
 use tauri::State;
 
-use super::CommandError;
+use super::{CommandError, with_ready};
 use crate::archive::Opened;
 use crate::parties::{self, overview};
 
-/// A party in the list of "Partner".
 #[derive(Debug, Clone, Serialize, Type, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
 pub struct PartyRow {
     pub id: u32,
     pub name: String,
     pub category: Option<u32>,
-    /// "owner" or "model" (FA-46), null without a category.
+    /// "owner" or "model", null without a category.
     pub category_by: Option<String>,
     pub bookings: u32,
     pub documents: u32,
     pub spellings: Vec<String>,
 }
 
-/// A spelling of a party, with the bookings and documents it was seen on.
+/// A spelling of a party, with how many bookings and documents it was seen on.
 #[derive(Debug, Clone, Serialize, Type, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
 pub struct SpellingRow {
@@ -33,43 +32,6 @@ pub struct SpellingRow {
     pub spelling: String,
     pub bookings: u32,
     pub documents: u32,
-}
-
-fn id32(id: i64) -> Result<u32, CommandError> {
-    u32::try_from(id).map_err(|_| CommandError::internal())
-}
-
-fn database(_: rusqlite::Error) -> CommandError {
-    CommandError::internal()
-}
-
-fn with_ready<T>(
-    archive: &Mutex<Opened>,
-    run: impl FnOnce(&rusqlite::Connection) -> Result<T, CommandError>,
-) -> Result<T, CommandError> {
-    let opened = crate::archive::lock(archive);
-    let Opened::Ready(ready) = &*opened else {
-        return Err(CommandError::archive_not_ready());
-    };
-    run(ready.connection())
-}
-
-pub fn rows(conn: &rusqlite::Connection) -> Result<Vec<PartyRow>, CommandError> {
-    overview::list(conn)
-        .map_err(database)?
-        .into_iter()
-        .map(|line| {
-            Ok(PartyRow {
-                id: id32(line.id)?,
-                name: line.name,
-                category: line.category.map(id32).transpose()?,
-                category_by: line.category_by,
-                bookings: line.bookings,
-                documents: line.documents,
-                spellings: line.spellings,
-            })
-        })
-        .collect()
 }
 
 /// The parties that hold a spelling, a booking or a document, by name.
@@ -82,7 +44,6 @@ pub fn list_parties(
     super::read(&reading, &archive, rows)
 }
 
-/// The spellings of a party with where each was seen.
 #[tauri::command(async)]
 #[specta::specta]
 pub fn party_spellings(
@@ -106,7 +67,6 @@ pub fn party_spellings(
     })
 }
 
-/// "Umbenennen …" of a party.
 #[tauri::command(async)]
 #[specta::specta]
 pub fn rename_party(
@@ -122,7 +82,6 @@ pub fn rename_party(
     })
 }
 
-/// The owner's category of a party, also none.
 #[tauri::command(async)]
 #[specta::specta]
 pub fn set_party_category(
@@ -179,7 +138,6 @@ pub fn split_spelling(
     })
 }
 
-/// "Rückgängig" of a join or a parting.
 #[tauri::command(async)]
 #[specta::specta]
 pub fn undo_party_change(
@@ -191,4 +149,30 @@ pub fn undo_party_change(
             .map_err(database)
             .map(|_| ())
     })
+}
+
+pub fn rows(conn: &rusqlite::Connection) -> Result<Vec<PartyRow>, CommandError> {
+    overview::list(conn)
+        .map_err(database)?
+        .into_iter()
+        .map(|line| {
+            Ok(PartyRow {
+                id: id32(line.id)?,
+                name: line.name,
+                category: line.category.map(id32).transpose()?,
+                category_by: line.category_by,
+                bookings: line.bookings,
+                documents: line.documents,
+                spellings: line.spellings,
+            })
+        })
+        .collect()
+}
+
+fn id32(id: i64) -> Result<u32, CommandError> {
+    u32::try_from(id).map_err(|_| CommandError::internal())
+}
+
+fn database(_: rusqlite::Error) -> CommandError {
+    CommandError::internal()
 }

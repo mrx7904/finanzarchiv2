@@ -1,4 +1,4 @@
-//! The commands of "Prüfen" (#17).
+//! The commands of "Prüfen".
 
 use std::sync::{Arc, Mutex};
 
@@ -6,7 +6,7 @@ use serde::{Deserialize, Serialize};
 use specta::Type;
 use tauri::State;
 
-use super::CommandError;
+use super::{CommandError, mark_on_page, with_archive, with_ready};
 use crate::archive::Opened;
 use crate::kinds::Kind;
 use crate::review::{self, Answer, AnswerError};
@@ -35,7 +35,6 @@ pub struct ReviewReading {
     pub mark: Option<Vec<f64>>,
 }
 
-/// A question about a waiting document.
 #[derive(Debug, Clone, Serialize, Type, PartialEq)]
 #[serde(rename_all = "camelCase")]
 pub struct ReviewQuestion {
@@ -47,13 +46,12 @@ pub struct ReviewQuestion {
     pub readings: Vec<ReviewReading>,
     /// The page shown first, the page of the first reading.
     pub page: u32,
-    /// The pages of the document (#57).
+    /// How many pages the document has.
     pub pages: u32,
-    /// A mail kept as its text: its text is shown in place of a page (#152).
+    /// A mail kept as its text: its text is shown in place of a page.
     pub mail: bool,
 }
 
-/// What the owner answered.
 #[derive(Debug, Clone, Deserialize, Type, PartialEq, Eq)]
 #[serde(tag = "answer", rename_all = "camelCase")]
 pub enum ReviewAnswer {
@@ -64,18 +62,6 @@ pub enum ReviewAnswer {
     Kind { kind: String },
 }
 
-fn with_ready<T>(
-    archive: &Mutex<Opened>,
-    run: impl FnOnce(&rusqlite::Connection) -> Result<T, CommandError>,
-) -> Result<T, CommandError> {
-    let opened = crate::archive::lock(archive);
-    let Opened::Ready(ready) = &*opened else {
-        return Err(CommandError::archive_not_ready());
-    };
-    run(ready.connection())
-}
-
-/// The groups of "Prüfen" with their counts.
 #[tauri::command(async)]
 #[specta::specta]
 pub fn review_groups(
@@ -97,24 +83,6 @@ pub fn review_groups(
     })
 }
 
-fn shown(field: Option<&str>, value: &str) -> String {
-    // A date offered for a document (#169) reads as a date is written.
-    if matches!(field, Some("invoice_date" | "date"))
-        && let Ok(day) = value.parse::<jiff::civil::Date>()
-    {
-        return day.strftime("%d.%m.%Y").to_string();
-    }
-    let amount = !matches!(
-        field,
-        Some("sender" | "employer" | "invoice_number" | "period" | "iban")
-    );
-    match value.parse::<i64>() {
-        Ok(cents) if amount => crate::money::Cents::new(cents).to_string(),
-        _ => value.to_owned(),
-    }
-}
-
-/// The questions of a group.
 #[tauri::command(async)]
 #[specta::specta]
 pub fn review_questions(
@@ -123,50 +91,10 @@ pub fn review_questions(
     key: String,
 ) -> Result<Vec<ReviewQuestion>, CommandError> {
     super::read(&reading, &archive, |conn| {
-        let questions = review::questions(conn, &key).map_err(|_| CommandError::internal())?;
-        questions
+        review::questions(conn, &key)
+            .map_err(|_| CommandError::internal())?
             .into_iter()
-            .map(|question| {
-                Ok(ReviewQuestion {
-                    document: u32::try_from(question.document)
-                        .map_err(|_| CommandError::internal())?,
-                    readings: question
-                        .readings
-                        .iter()
-                        .map(|reading| ReviewReading {
-                            reader: reading.reader.clone(),
-                            printed: reading.printed.clone(),
-                            // A booking, an invoice or a transfer asked about is shown as its line, its value is its id.
-                            shown: if matches!(
-                                question.field.as_deref(),
-                                Some("booking" | "invoice" | "transfer")
-                            ) {
-                                reading.printed.clone()
-                            } else {
-                                shown(question.field.as_deref(), &reading.value)
-                            },
-                            page: reading.page,
-                            mark: reading.rect.zip(reading.size).map(
-                                |([left, bottom, right, top], (width, height))| {
-                                    vec![
-                                        left / width,
-                                        (height - top) / height,
-                                        (right - left) / width,
-                                        (top - bottom) / height,
-                                    ]
-                                },
-                            ),
-                        })
-                        .collect(),
-                    name: question.name,
-                    key: question.key,
-                    field: question.field,
-                    text: question.text,
-                    page: question.page,
-                    pages: question.pages,
-                    mail: question.mail,
-                })
-            })
+            .map(question_row)
             .collect()
     })
 }
@@ -197,10 +125,7 @@ pub fn answer_question(
             &answer,
             jiff::Timestamp::now(),
         )
-        .map_err(|error| match error {
-            AnswerError::Refused(refused) => CommandError::refused(refused.to_string()),
-            AnswerError::Database(_) => CommandError::internal(),
-        })
+        .map_err(refused_or_internal)
     })
 }
 
@@ -212,20 +137,75 @@ pub fn delete_duplicate(
     archive: State<'_, Arc<Mutex<Opened>>>,
     document: u32,
 ) -> Result<(), CommandError> {
-    let opened = crate::archive::lock(&archive);
-    let Opened::Ready(ready) = &*opened else {
-        return Err(CommandError::archive_not_ready());
-    };
-    let root = crate::documents::archive_root(ready.path());
-    review::delete_duplicate(
-        ready.connection(),
-        &root,
-        i64::from(document),
-        jiff::Timestamp::now(),
-    )
-    .map(|_| ())
-    .map_err(|error| match error {
+    with_archive(&archive, |ready| {
+        let root = crate::documents::archive_root(ready.path());
+        review::delete_duplicate(
+            ready.connection(),
+            &root,
+            i64::from(document),
+            jiff::Timestamp::now(),
+        )
+        .map(|_| ())
+        .map_err(refused_or_internal)
+    })
+}
+
+fn question_row(question: review::Question) -> Result<ReviewQuestion, CommandError> {
+    // A booking, an invoice or a transfer asked about is shown as its line, its value is its id.
+    let names_a_row = matches!(
+        question.field.as_deref(),
+        Some("booking" | "invoice" | "transfer")
+    );
+    Ok(ReviewQuestion {
+        document: u32::try_from(question.document).map_err(|_| CommandError::internal())?,
+        readings: question
+            .readings
+            .iter()
+            .map(|reading| ReviewReading {
+                reader: reading.reader.clone(),
+                printed: reading.printed.clone(),
+                shown: if names_a_row {
+                    reading.printed.clone()
+                } else {
+                    shown(question.field.as_deref(), &reading.value)
+                },
+                page: reading.page,
+                mark: reading
+                    .rect
+                    .zip(reading.size)
+                    .map(|(rect, size)| mark_on_page(rect, size)),
+            })
+            .collect(),
+        name: question.name,
+        key: question.key,
+        field: question.field,
+        text: question.text,
+        page: question.page,
+        pages: question.pages,
+        mail: question.mail,
+    })
+}
+
+fn shown(field: Option<&str>, value: &str) -> String {
+    // A date offered for a document reads as a date is written.
+    if matches!(field, Some("invoice_date" | "date"))
+        && let Ok(day) = value.parse::<jiff::civil::Date>()
+    {
+        return day.strftime("%d.%m.%Y").to_string();
+    }
+    let amount = !matches!(
+        field,
+        Some("sender" | "employer" | "invoice_number" | "period" | "iban")
+    );
+    match value.parse::<i64>() {
+        Ok(cents) if amount => crate::money::Cents::new(cents).to_string(),
+        _ => value.to_owned(),
+    }
+}
+
+fn refused_or_internal(error: AnswerError) -> CommandError {
+    match error {
         AnswerError::Refused(refused) => CommandError::refused(refused.to_string()),
         AnswerError::Database(_) => CommandError::internal(),
-    })
+    }
 }

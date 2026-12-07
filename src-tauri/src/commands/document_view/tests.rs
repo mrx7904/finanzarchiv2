@@ -90,7 +90,7 @@ fn a_value_says_where_it_stands_and_the_booking_that_paid_it_stands_beside() {
     assert_eq!(found.paid_by.len(), 1);
     assert_eq!(found.paid_by[0].amount, "119,00 €");
     assert_eq!(found.paid_by[0].day, "2026-03-05");
-    // Each value names its reader and its page (#88); a value the owner typed stands on no page.
+    // A value the owner typed stands on no page.
     let readers: Vec<(&str, &str, Option<u32>)> = found
         .values
         .iter()
@@ -210,7 +210,6 @@ fn an_order_needs_no_invoice_until_the_owner_says_otherwise_or_one_is_assigned()
     assert!(order_of(conn).no_invoice);
     assert!(crate::orders::set_needs_invoice(conn, order, true, testing::t0()).unwrap());
     assert!(!order_of(conn).no_invoice);
-    // The same total first, then the nearest day.
     let candidates: Vec<i64> = crate::orders::candidates(conn, order)
         .unwrap()
         .iter()
@@ -222,7 +221,6 @@ fn an_order_needs_no_invoice_until_the_owner_says_otherwise_or_one_is_assigned()
     let assigned = order_of(conn);
     assert_eq!(assigned.invoice.map(|(id, _)| id), Some(same));
     assert!(!assigned.no_invoice);
-    // An invoice an order holds is no candidate of another.
     assert!(
         !crate::orders::candidates(conn, order)
             .unwrap()
@@ -231,7 +229,6 @@ fn an_order_needs_no_invoice_until_the_owner_says_otherwise_or_one_is_assigned()
     );
 }
 
-/// #72: several documents go with one call, the others stay.
 #[test]
 fn several_documents_are_deleted_at_once() {
     let dir = tempfile::tempdir().unwrap();
@@ -259,7 +256,7 @@ fn several_documents_are_deleted_at_once() {
     assert_eq!(left, [ids[3]]);
 }
 
-/// An invented CSV export of layout B with a name of the account, newest first (#102).
+/// An export of layout B with a name of the account, newest first.
 const CSV: &str = "Umsatzanzeige;Datei erstellt am: 01.02.2026 08:00
 
 IBAN;DE89 3704 0044 0532 0130 00
@@ -375,7 +372,7 @@ fn a_row_another_export_took_over_leads_to_the_booking_that_counts() {
     let ready = ready(dir.path());
     let conn = ready.connection();
     let earlier = csv_document(conn, 1, CSV);
-    // A later export of the same account repeats the booking of the 20th (#97).
+    // A later export of the same account repeats the booking of the 20th.
     let later = csv_document(
         conn,
         2,
@@ -417,7 +414,7 @@ fn deleting_several_documents_is_one_change_and_takes_their_page_images() {
         let second = invoice(conn, 2, &[("gross", "1200", "code:5")]);
         (first, second, crate::documents::archive_root(ready.path()))
     };
-    // A page image of the first, named by its hash as the cache names them.
+    // Named by its hash as the cache names them.
     let cache = root.parent().unwrap().join(crate::previews::FOLDER);
     std::fs::create_dir_all(&cache).unwrap();
     let image = cache.join(format!("{:064x}-1-640.png", 1));
@@ -432,7 +429,7 @@ fn deleting_several_documents_is_one_change_and_takes_their_page_images() {
             .query_row("SELECT count(*) FROM documents", [], |row| row.get(0))
             .unwrap()
     };
-    // The third does not exist: nothing goes (#129).
+    // The third does not exist.
     let missing = u32::try_from(second + 100).unwrap();
     assert!(
         delete_all(

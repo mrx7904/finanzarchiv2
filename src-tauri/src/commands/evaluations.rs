@@ -1,7 +1,6 @@
-//! The commands of the evaluations (#33): what a period brought, by month, category and party. Since #112 a command
-//! takes a period of whole months (`from` and `to` as `YYYY-MM`), a year being its twelve months.
-//! Amounts cross as whole cents (`i32`, a year of a household stays far below its limit) for the
-//! charts and as German text for reading, never as a float.
+//! The commands of the evaluations: what a period brought, by month, category and party. A command takes a period of
+//! whole months (`from` and `to` as `YYYY-MM`), a year being its twelve months. Amounts cross as whole cents (`i32`,
+//! a year of a household stays far below its limit) for the charts and as German text for reading, never as a float.
 
 use std::sync::{Arc, Mutex};
 
@@ -11,30 +10,14 @@ use tauri::State;
 
 use super::CommandError;
 use crate::archive::Opened;
-use crate::evaluations::{self, Part, Period, Side, Sum};
+use crate::evaluations::{self, Part, Period, Side, Sum, steps};
 
-/// The period of the months `from` to `to` (`YYYY-MM`), refused in German when it is none.
-pub fn period_of(from: &str, to: &str) -> Result<Period, CommandError> {
-    Period::of_months(from, to).ok_or_else(|| {
-        CommandError::refused("Dieser Zeitraum ist kein Zeitraum von Monaten.".into())
-    })
-}
-
-/// A sum as the window takes it.
 #[derive(Debug, Clone, Serialize, Type, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
 pub struct SumRow {
     pub cents: i32,
     pub text: String,
     pub count: u32,
-}
-
-fn sum_row(sum: Sum) -> Result<SumRow, CommandError> {
-    Ok(SumRow {
-        cents: i32::try_from(sum.cents).map_err(|_| CommandError::internal())?,
-        text: evaluations::text(sum.cents),
-        count: sum.count,
-    })
 }
 
 /// A category or a party with its sum. `id` null is "Ohne Kategorie" or "Ohne Partei".
@@ -47,23 +30,10 @@ pub struct PartRow {
     pub sum: SumRow,
 }
 
-fn part_row(part: Part) -> Result<PartRow, CommandError> {
-    Ok(PartRow {
-        id: part
-            .id
-            .map(|id| u32::try_from(id).map_err(|_| CommandError::internal()))
-            .transpose()?,
-        name: part.name,
-        income: part.side == Side::Income,
-        sum: sum_row(part.sum)?,
-    })
-}
-
-/// What a period brought, and the period before for comparison.
 #[derive(Debug, Clone, Serialize, Type, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
 pub struct PeriodRow {
-    /// The first and the last day of the period.
+    /// ISO days.
     pub first: String,
     pub last: String,
     /// One per month of the period.
@@ -71,87 +41,13 @@ pub struct PeriodRow {
     pub spending: Vec<SumRow>,
     pub income_total: SumRow,
     pub spending_total: SumRow,
-    /// Income minus spending.
+    /// Income minus spending, with the count of both.
     pub balance: SumRow,
     pub categories: Vec<PartRow>,
     pub parties: Vec<PartRow>,
     /// The period before: as many months, just before it.
     pub previous_income: SumRow,
     pub previous_spending: SumRow,
-}
-
-#[tauri::command(async)]
-#[specta::specta]
-pub fn evaluation_years(
-    archive: State<'_, Arc<Mutex<Opened>>>,
-    reading: State<'_, super::Reading>,
-) -> Result<Vec<i32>, CommandError> {
-    super::read(&reading, &archive, |conn| {
-        evaluations::years(conn).map_err(|_| CommandError::internal())
-    })
-}
-
-pub fn period_row(conn: &rusqlite::Connection, period: Period) -> Result<PeriodRow, CommandError> {
-    let this = evaluations::period(conn, period).map_err(|_| CommandError::internal())?;
-    let before =
-        evaluations::period(conn, period.before()).map_err(|_| CommandError::internal())?;
-    let income_total = this.total(Side::Income);
-    let spending_total = this.total(Side::Spending);
-    Ok(PeriodRow {
-        first: period.first.to_string(),
-        last: period.last.to_string(),
-        income: this
-            .income
-            .iter()
-            .map(|sum| sum_row(*sum))
-            .collect::<Result<_, _>>()?,
-        spending: this
-            .spending
-            .iter()
-            .map(|sum| sum_row(*sum))
-            .collect::<Result<_, _>>()?,
-        income_total: sum_row(income_total)?,
-        spending_total: sum_row(spending_total)?,
-        balance: sum_row(Sum {
-            cents: income_total.cents - spending_total.cents,
-            count: income_total.count + spending_total.count,
-        })?,
-        categories: this
-            .categories
-            .into_iter()
-            .map(part_row)
-            .collect::<Result<_, _>>()?,
-        parties: this
-            .parties
-            .into_iter()
-            .map(part_row)
-            .collect::<Result<_, _>>()?,
-        previous_income: sum_row(before.total(Side::Income))?,
-        previous_spending: sum_row(before.total(Side::Spending))?,
-    })
-}
-
-#[tauri::command(async)]
-#[specta::specta]
-pub fn evaluation_period(
-    archive: State<'_, Arc<Mutex<Opened>>>,
-    reading: State<'_, super::Reading>,
-    from: String,
-    to: String,
-) -> Result<PeriodRow, CommandError> {
-    let period = period_of(&from, &to)?;
-    super::read(&reading, &archive, |conn| period_row(conn, period))
-}
-
-/// Whole cents for a chart, refused above the limit of `i32` rather than cut.
-fn cents(value: i64) -> Result<i32, CommandError> {
-    i32::try_from(value).map_err(|_| CommandError::internal())
-}
-
-fn id(value: Option<i64>) -> Result<Option<u32>, CommandError> {
-    value
-        .map(|id| u32::try_from(id).map_err(|_| CommandError::internal()))
-        .transpose()
 }
 
 /// A group of a chart: one category, or "Übrige" (`rest`), which holds every other one and the spending without one.
@@ -185,7 +81,7 @@ pub struct GridRowOut {
     pub before: i32,
 }
 
-/// A step of the bridge: its name, its amount with sign, and the category it opens.
+/// A step of the bridge: its amount with its sign, and the category it opens.
 #[derive(Debug, Clone, Serialize, Type, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
 pub struct BridgeStep {
@@ -230,7 +126,6 @@ pub struct FiguresRow {
     pub without_document: FigureRow,
 }
 
-/// A year of the comparison of five years.
 #[derive(Debug, Clone, Serialize, Type, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
 pub struct PastRow {
@@ -242,11 +137,11 @@ pub struct PastRow {
     pub categories: Vec<i32>,
 }
 
-/// What the four steps of "Auswertungen" show of a period (#86, #112).
+/// What the four steps of "Auswertungen" show of a period.
 #[derive(Debug, Clone, Serialize, Type, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
 pub struct StepsRow {
-    /// The first and the last day of the period.
+    /// ISO days.
     pub first: String,
     pub last: String,
     pub groups: Vec<GroupRow>,
@@ -261,157 +156,7 @@ pub struct StepsRow {
     pub years: Vec<PastRow>,
 }
 
-fn figure(value: evaluations::steps::Figure) -> Result<FigureRow, CommandError> {
-    Ok(FigureRow {
-        now: cents(value.now)?,
-        before: cents(value.before)?,
-        text: evaluations::text(value.now),
-    })
-}
-
-pub fn steps_row(
-    conn: &rusqlite::Connection,
-    period: Period,
-    today: jiff::civil::Date,
-) -> Result<StepsRow, CommandError> {
-    use evaluations::steps;
-    let shown = steps::of_period(conn, period, today).map_err(|_| CommandError::internal())?;
-    let past = steps::history(conn, &shown, period.last.year(), 5)
-        .map_err(|_| CommandError::internal())?;
-    let list = |values: &[i64]| {
-        values
-            .iter()
-            .map(|value| cents(*value))
-            .collect::<Result<Vec<_>, _>>()
-    };
-    let bridge = &shown.bridge;
-    let mut bridge_steps = vec![BridgeStep {
-        name: "Einnahmen".into(),
-        cents: cents(bridge.income)?,
-        kind: "income".into(),
-        category: None,
-    }];
-    for (category, name, spent) in &bridge.spending {
-        bridge_steps.push(BridgeStep {
-            name: name.clone().unwrap_or_else(|| "Ohne Kategorie".into()),
-            cents: cents(-spent)?,
-            kind: "spending".into(),
-            category: id(*category)?,
-        });
-    }
-    if bridge.moves != 0 {
-        bridge_steps.push(BridgeStep {
-            name: "Umbuchungen".into(),
-            cents: cents(bridge.moves)?,
-            kind: "moves".into(),
-            category: None,
-        });
-    }
-    if bridge.difference != 0 {
-        bridge_steps.push(BridgeStep {
-            name: "Abweichung zur Bank".into(),
-            cents: cents(bridge.difference)?,
-            kind: "difference".into(),
-            category: None,
-        });
-    }
-    let figures = &shown.figures;
-    Ok(StepsRow {
-        first: period.first.to_string(),
-        last: period.last.to_string(),
-        groups: shown
-            .groups
-            .iter()
-            .map(|group| {
-                Ok(GroupRow {
-                    id: id(group.id)?,
-                    name: group.name.clone(),
-                    rest: group.rest,
-                })
-            })
-            .collect::<Result<_, CommandError>>()?,
-        months: shown
-            .months
-            .iter()
-            .map(|month| list(month))
-            .collect::<Result<_, _>>()?,
-        month_income: list(&shown.month_income)?,
-        weeks: shown
-            .weeks
-            .iter()
-            .map(|week| {
-                Ok(WeekRow {
-                    from: week.from.to_string(),
-                    to: week.to.to_string(),
-                    parts: list(&week.parts)?,
-                    income: cents(week.income)?,
-                })
-            })
-            .collect::<Result<_, CommandError>>()?,
-        grid: shown
-            .grid
-            .iter()
-            .map(|row| {
-                Ok(GridRowOut {
-                    id: id(row.id)?,
-                    name: row.name.clone(),
-                    months: list(&row.months)?,
-                    before: cents(row.before)?,
-                })
-            })
-            .collect::<Result<_, CommandError>>()?,
-        bridge: BridgeRow {
-            start_day: bridge.start_day.to_string(),
-            start: cents(bridge.start)?,
-            steps: bridge_steps,
-            end_day: bridge.end_day.to_string(),
-            end: cents(bridge.end)?,
-        },
-        figures: FiguresRow {
-            to: figures.to.to_string(),
-            before_from: figures.before_from.to_string(),
-            before_to: figures.before_to.to_string(),
-            income: figure(figures.income)?,
-            spending: figure(figures.spending)?,
-            left: figure(figures.left)?,
-            balance: figure(figures.balance)?,
-            fixed: figure(figures.fixed)?,
-            without_document: figure(figures.without_document)?,
-        },
-        years: past
-            .iter()
-            .map(|one| {
-                Ok(PastRow {
-                    year: i32::from(one.year),
-                    income: cents(one.income)?,
-                    spending: cents(one.spending)?,
-                    months: one
-                        .months
-                        .iter()
-                        .map(|month| list(month))
-                        .collect::<Result<_, _>>()?,
-                    categories: list(&one.categories)?,
-                })
-            })
-            .collect::<Result<_, CommandError>>()?,
-    })
-}
-
-#[tauri::command(async)]
-#[specta::specta]
-pub fn evaluation_steps(
-    archive: State<'_, Arc<Mutex<Opened>>>,
-    reading: State<'_, super::Reading>,
-    from: String,
-    to: String,
-) -> Result<StepsRow, CommandError> {
-    let period = period_of(&from, &to)?;
-    super::read(&reading, &archive, |conn| {
-        steps_row(conn, period, super::recurring::today())
-    })
-}
-
-/// A balance at the end of a day.
+/// The balance at the end of a day.
 #[derive(Debug, Clone, Serialize, Type, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
 pub struct DayCents {
@@ -427,7 +172,7 @@ pub struct AccountDays {
     pub days: Vec<DayCents>,
 }
 
-/// The balance of every account and of all, day by day between two days (#86).
+/// The balance of every account and of all, day by day between two days.
 #[derive(Debug, Clone, Serialize, Type, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
 pub struct BalanceDaysRow {
@@ -435,6 +180,46 @@ pub struct BalanceDaysRow {
     pub total: Vec<DayCents>,
 }
 
+const YEARS_COMPARED: usize = 5;
+
+#[tauri::command(async)]
+#[specta::specta]
+pub fn evaluation_years(
+    archive: State<'_, Arc<Mutex<Opened>>>,
+    reading: State<'_, super::Reading>,
+) -> Result<Vec<i32>, CommandError> {
+    super::read(&reading, &archive, |conn| {
+        evaluations::years(conn).map_err(|_| CommandError::internal())
+    })
+}
+
+#[tauri::command(async)]
+#[specta::specta]
+pub fn evaluation_period(
+    archive: State<'_, Arc<Mutex<Opened>>>,
+    reading: State<'_, super::Reading>,
+    from: String,
+    to: String,
+) -> Result<PeriodRow, CommandError> {
+    let period = period_of(&from, &to)?;
+    super::read(&reading, &archive, |conn| period_row(conn, period))
+}
+
+#[tauri::command(async)]
+#[specta::specta]
+pub fn evaluation_steps(
+    archive: State<'_, Arc<Mutex<Opened>>>,
+    reading: State<'_, super::Reading>,
+    from: String,
+    to: String,
+) -> Result<StepsRow, CommandError> {
+    let period = period_of(&from, &to)?;
+    super::read(&reading, &archive, |conn| {
+        steps_row(conn, period, crate::days::local_today())
+    })
+}
+
+/// `from` and `to` are ISO days.
 #[tauri::command(async)]
 #[specta::specta]
 pub fn balance_days(
@@ -443,7 +228,7 @@ pub fn balance_days(
     from: String,
     to: String,
 ) -> Result<BalanceDaysRow, CommandError> {
-    let (Ok(from), Ok(to)) = (
+    let (Ok(first), Ok(last)) = (
         from.parse::<jiff::civil::Date>(),
         to.parse::<jiff::civil::Date>(),
     ) else {
@@ -451,29 +236,252 @@ pub fn balance_days(
     };
     super::read(&reading, &archive, |conn| {
         let (accounts, total) =
-            evaluations::steps::days(conn, from, to).map_err(|_| CommandError::internal())?;
-        let days = |days: &[(jiff::civil::Date, i64)]| {
-            days.iter()
-                .map(|(day, value)| {
-                    Ok(DayCents {
-                        day: day.to_string(),
-                        cents: cents(*value)?,
-                    })
-                })
-                .collect::<Result<Vec<_>, CommandError>>()
-        };
+            steps::days(conn, first, last).map_err(|_| CommandError::internal())?;
         Ok(BalanceDaysRow {
             accounts: accounts
                 .iter()
-                .map(|(id, name, list)| {
+                .map(|(id, name, balances)| {
                     Ok(AccountDays {
                         id: u32::try_from(*id).map_err(|_| CommandError::internal())?,
                         name: name.clone(),
-                        days: days(list)?,
+                        days: day_cents(balances)?,
                     })
                 })
                 .collect::<Result<_, CommandError>>()?,
-            total: days(&total)?,
+            total: day_cents(&total)?,
         })
     })
+}
+
+/// The period of the months `from` to `to` (`YYYY-MM`), refused in German when it is none.
+pub fn period_of(from: &str, to: &str) -> Result<Period, CommandError> {
+    Period::of_months(from, to).ok_or_else(|| {
+        CommandError::refused("Dieser Zeitraum ist kein Zeitraum von Monaten.".into())
+    })
+}
+
+pub fn period_row(conn: &rusqlite::Connection, period: Period) -> Result<PeriodRow, CommandError> {
+    let this = evaluations::period(conn, period).map_err(|_| CommandError::internal())?;
+    let before =
+        evaluations::period(conn, period.before()).map_err(|_| CommandError::internal())?;
+    let income_total = this.total(Side::Income);
+    let spending_total = this.total(Side::Spending);
+    Ok(PeriodRow {
+        first: period.first.to_string(),
+        last: period.last.to_string(),
+        income: this
+            .income
+            .iter()
+            .map(|sum| sum_row(*sum))
+            .collect::<Result<_, _>>()?,
+        spending: this
+            .spending
+            .iter()
+            .map(|sum| sum_row(*sum))
+            .collect::<Result<_, _>>()?,
+        income_total: sum_row(income_total)?,
+        spending_total: sum_row(spending_total)?,
+        balance: sum_row(Sum {
+            cents: income_total.cents - spending_total.cents,
+            count: income_total.count + spending_total.count,
+        })?,
+        categories: this
+            .categories
+            .into_iter()
+            .map(part_row)
+            .collect::<Result<_, _>>()?,
+        parties: this
+            .parties
+            .into_iter()
+            .map(part_row)
+            .collect::<Result<_, _>>()?,
+        previous_income: sum_row(before.total(Side::Income))?,
+        previous_spending: sum_row(before.total(Side::Spending))?,
+    })
+}
+
+pub fn steps_row(
+    conn: &rusqlite::Connection,
+    period: Period,
+    today: jiff::civil::Date,
+) -> Result<StepsRow, CommandError> {
+    let shown = steps::of_period(conn, period, today).map_err(|_| CommandError::internal())?;
+    let past = steps::history(conn, &shown, period.last.year(), YEARS_COMPARED)
+        .map_err(|_| CommandError::internal())?;
+    Ok(StepsRow {
+        first: period.first.to_string(),
+        last: period.last.to_string(),
+        groups: shown
+            .groups
+            .iter()
+            .map(|group| {
+                Ok(GroupRow {
+                    id: id_of(group.id)?,
+                    name: group.name.clone(),
+                    rest: group.rest,
+                })
+            })
+            .collect::<Result<_, CommandError>>()?,
+        months: shown
+            .months
+            .iter()
+            .map(|month| cents_of(month))
+            .collect::<Result<_, _>>()?,
+        month_income: cents_of(&shown.month_income)?,
+        weeks: shown
+            .weeks
+            .iter()
+            .map(|week| {
+                Ok(WeekRow {
+                    from: week.from.to_string(),
+                    to: week.to.to_string(),
+                    parts: cents_of(&week.parts)?,
+                    income: cents(week.income)?,
+                })
+            })
+            .collect::<Result<_, CommandError>>()?,
+        grid: shown
+            .grid
+            .iter()
+            .map(|row| {
+                Ok(GridRowOut {
+                    id: id_of(row.id)?,
+                    name: row.name.clone(),
+                    months: cents_of(&row.months)?,
+                    before: cents(row.before)?,
+                })
+            })
+            .collect::<Result<_, CommandError>>()?,
+        bridge: bridge_row(&shown.bridge)?,
+        figures: figures_row(&shown.figures)?,
+        years: past
+            .iter()
+            .map(past_row)
+            .collect::<Result<_, CommandError>>()?,
+    })
+}
+
+fn bridge_row(bridge: &steps::Bridge) -> Result<BridgeRow, CommandError> {
+    Ok(BridgeRow {
+        start_day: bridge.start_day.to_string(),
+        start: cents(bridge.start)?,
+        steps: bridge_steps(bridge)?,
+        end_day: bridge.end_day.to_string(),
+        end: cents(bridge.end)?,
+    })
+}
+
+/// The income, each category of spending, then the moves and the difference to the bank where they are not zero.
+fn bridge_steps(bridge: &steps::Bridge) -> Result<Vec<BridgeStep>, CommandError> {
+    let step = |name: &str, kind: &str, amount: i64| {
+        Ok::<_, CommandError>(BridgeStep {
+            name: name.to_owned(),
+            cents: cents(amount)?,
+            kind: kind.to_owned(),
+            category: None,
+        })
+    };
+    let mut steps = vec![step("Einnahmen", "income", bridge.income)?];
+    for (category, name, spent) in &bridge.spending {
+        steps.push(BridgeStep {
+            name: name.clone().unwrap_or_else(|| "Ohne Kategorie".into()),
+            cents: cents(-spent)?,
+            kind: "spending".into(),
+            category: id_of(*category)?,
+        });
+    }
+    if bridge.moves != 0 {
+        steps.push(step("Umbuchungen", "moves", bridge.moves)?);
+    }
+    if bridge.difference != 0 {
+        steps.push(step(
+            "Abweichung zur Bank",
+            "difference",
+            bridge.difference,
+        )?);
+    }
+    Ok(steps)
+}
+
+fn figures_row(figures: &steps::Figures) -> Result<FiguresRow, CommandError> {
+    Ok(FiguresRow {
+        to: figures.to.to_string(),
+        before_from: figures.before_from.to_string(),
+        before_to: figures.before_to.to_string(),
+        income: figure_row(figures.income)?,
+        spending: figure_row(figures.spending)?,
+        left: figure_row(figures.left)?,
+        balance: figure_row(figures.balance)?,
+        fixed: figure_row(figures.fixed)?,
+        without_document: figure_row(figures.without_document)?,
+    })
+}
+
+fn figure_row(figure: steps::Figure) -> Result<FigureRow, CommandError> {
+    Ok(FigureRow {
+        now: cents(figure.now)?,
+        before: cents(figure.before)?,
+        text: evaluations::text(figure.now),
+    })
+}
+
+fn past_row(year: &steps::Past) -> Result<PastRow, CommandError> {
+    Ok(PastRow {
+        year: i32::from(year.year),
+        income: cents(year.income)?,
+        spending: cents(year.spending)?,
+        months: year
+            .months
+            .iter()
+            .map(|month| cents_of(month))
+            .collect::<Result<_, _>>()?,
+        categories: cents_of(&year.categories)?,
+    })
+}
+
+fn day_cents(balances: &[(jiff::civil::Date, i64)]) -> Result<Vec<DayCents>, CommandError> {
+    balances
+        .iter()
+        .map(|(day, balance)| {
+            Ok(DayCents {
+                day: day.to_string(),
+                cents: cents(*balance)?,
+            })
+        })
+        .collect()
+}
+
+fn sum_row(sum: Sum) -> Result<SumRow, CommandError> {
+    Ok(SumRow {
+        cents: i32::try_from(sum.cents).map_err(|_| CommandError::internal())?,
+        text: evaluations::text(sum.cents),
+        count: sum.count,
+    })
+}
+
+fn part_row(part: Part) -> Result<PartRow, CommandError> {
+    Ok(PartRow {
+        id: part
+            .id
+            .map(|id| u32::try_from(id).map_err(|_| CommandError::internal()))
+            .transpose()?,
+        name: part.name,
+        income: part.side == Side::Income,
+        sum: sum_row(part.sum)?,
+    })
+}
+
+fn cents_of(amounts: &[i64]) -> Result<Vec<i32>, CommandError> {
+    amounts.iter().map(|amount| cents(*amount)).collect()
+}
+
+/// Whole cents for a chart, refused above the limit of `i32` rather than cut.
+fn cents(value: i64) -> Result<i32, CommandError> {
+    i32::try_from(value).map_err(|_| CommandError::internal())
+}
+
+fn id_of(stored: Option<i64>) -> Result<Option<u32>, CommandError> {
+    stored
+        .map(|id| u32::try_from(id).map_err(|_| CommandError::internal()))
+        .transpose()
 }

@@ -1,4 +1,4 @@
-//! The command of the picture "Zusammenhang" (#73): everything joined to a document or a booking, as the core found it.
+//! The command of the picture "Zusammenhang": everything joined to a document or a booking, as the core found it.
 
 use std::sync::{Arc, Mutex};
 
@@ -11,7 +11,7 @@ use crate::archive::Opened;
 use crate::joined::{self, Thing, Undo};
 use crate::money::Cents;
 
-/// A card of the picture: its kind, name, day and amount, and what a click opens.
+/// A card of the picture, with what a click on it opens.
 #[derive(Debug, Clone, Serialize, Type, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
 pub struct JoinedCard {
@@ -29,7 +29,6 @@ pub struct JoinedCard {
     pub party: Option<u32>,
 }
 
-/// A line between two cards, with "Warum?" and what undoes it.
 #[derive(Debug, Clone, Serialize, Type, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
 pub struct JoinedLine {
@@ -47,8 +46,21 @@ pub struct JoinedRow {
     pub lines: Vec<JoinedLine>,
 }
 
-fn id32(id: i64) -> Result<u32, CommandError> {
-    u32::try_from(id).map_err(|_| CommandError::internal())
+/// Everything joined to a document or to a booking: exactly one of the two is given.
+#[tauri::command(async)]
+#[specta::specta]
+pub fn joined_of(
+    archive: State<'_, Arc<Mutex<Opened>>>,
+    reading: State<'_, super::Reading>,
+    document: Option<u32>,
+    booking: Option<u32>,
+) -> Result<JoinedRow, CommandError> {
+    let start = match (document, booking) {
+        (Some(document), None) => Thing::Document(i64::from(document)),
+        (None, Some(booking)) => Thing::Booking(i64::from(booking)),
+        _ => return Err(CommandError::not_found()),
+    };
+    super::read(&reading, &archive, |conn| joined_row(conn, start))
 }
 
 pub fn joined_row(conn: &rusqlite::Connection, start: Thing) -> Result<JoinedRow, CommandError> {
@@ -57,29 +69,28 @@ pub fn joined_row(conn: &rusqlite::Connection, start: Thing) -> Result<JoinedRow
         .cards
         .iter()
         .map(|card| {
-            let id = |pick: fn(Thing) -> Option<i64>| pick(card.thing).map(id32).transpose();
             Ok(JoinedCard {
                 key: card.thing.key(),
                 kind: card.kind.clone(),
                 name: card.name.clone(),
                 day: card.day.clone(),
                 amount: card.cents.map(|cents| Cents::new(cents).to_string()),
-                document: id(|thing| match thing {
-                    Thing::Document(id) => Some(id),
+                document: match card.thing {
+                    Thing::Document(id) => Some(id32(id)?),
                     _ => None,
-                })?,
-                booking: id(|thing| match thing {
-                    Thing::Booking(id) => Some(id),
+                },
+                booking: match card.thing {
+                    Thing::Booking(id) => Some(id32(id)?),
                     _ => None,
-                })?,
-                account: id(|thing| match thing {
-                    Thing::Account(id) => Some(id),
+                },
+                account: match card.thing {
+                    Thing::Account(id) => Some(id32(id)?),
                     _ => None,
-                })?,
-                party: id(|thing| match thing {
-                    Thing::Party(id) => Some(id),
+                },
+                party: match card.thing {
+                    Thing::Party(id) => Some(id32(id)?),
                     _ => None,
-                })?,
+                },
             })
         })
         .collect::<Result<_, CommandError>>()?;
@@ -105,19 +116,6 @@ pub fn joined_row(conn: &rusqlite::Connection, start: Thing) -> Result<JoinedRow
     Ok(JoinedRow { cards, lines })
 }
 
-/// Everything joined to a document or to a booking, one of the two.
-#[tauri::command(async)]
-#[specta::specta]
-pub fn joined_of(
-    archive: State<'_, Arc<Mutex<Opened>>>,
-    reading: State<'_, super::Reading>,
-    document: Option<u32>,
-    booking: Option<u32>,
-) -> Result<JoinedRow, CommandError> {
-    let start = match (document, booking) {
-        (Some(document), None) => Thing::Document(i64::from(document)),
-        (None, Some(booking)) => Thing::Booking(i64::from(booking)),
-        _ => return Err(CommandError::not_found()),
-    };
-    super::read(&reading, &archive, |conn| joined_row(conn, start))
+fn id32(id: i64) -> Result<u32, CommandError> {
+    u32::try_from(id).map_err(|_| CommandError::internal())
 }

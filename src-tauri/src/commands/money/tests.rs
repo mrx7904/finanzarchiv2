@@ -11,7 +11,6 @@ fn party(conn: &Connection, name: &str) -> i64 {
         .unwrap()
 }
 
-/// A filed document of the kind with its values as code read them.
 fn document(conn: &Connection, number: u8, kind: Kind, party: i64, values: &[(&str, &str)]) -> i64 {
     conn.execute(
         "INSERT INTO documents (sha256, file_type, kind, original_name, size_bytes, source, imported_at, state, party_id)
@@ -172,7 +171,6 @@ fn a_jump_to_a_booking_beyond_the_first_rows_loads_the_rows_around_it() {
     };
     let conn = ready.connection();
     let market = party(conn, "Beispiel Markt");
-    // 300 bookings, one a day backwards from 2026-10-31, the newest first in the list.
     let mut ids = Vec::new();
     let mut day = jiff::civil::date(2026, 10, 31);
     for at in 0..300 {
@@ -188,22 +186,20 @@ fn a_jump_to_a_booking_beyond_the_first_rows_loads_the_rows_around_it() {
     let wanted = ids[250];
     let page = bookings_page(conn, &filter(Some(u32::try_from(wanted).unwrap()))).unwrap();
     assert!(!page.missing);
-    assert_eq!(page.offset, 250 - AROUND_BEFORE);
+    assert_eq!(page.offset, 250 - ROWS_ABOVE_A_JUMP);
     assert_eq!(page.total, 300);
     assert!(
         page.rows.iter().any(|row| i64::from(row.id) == wanted),
         "the booking stands among the rows loaded"
     );
     assert_eq!(
-        i64::from(page.rows[usize::try_from(AROUND_BEFORE).unwrap()].id),
+        i64::from(page.rows[usize::try_from(ROWS_ABOVE_A_JUMP).unwrap()].id),
         wanted
     );
 
-    // The newest booking needs no rows above it.
     let first = bookings_page(conn, &filter(Some(u32::try_from(ids[0]).unwrap()))).unwrap();
     assert_eq!(first.offset, 0);
 
-    // A booking that does not exist is told, the list starts at the top.
     let gone = bookings_page(conn, &filter(Some(999_999))).unwrap();
     assert!(gone.missing);
     assert_eq!(gone.offset, 0);
@@ -217,7 +213,7 @@ fn a_jump_to_a_booking_beyond_the_first_rows_loads_the_rows_around_it() {
     assert_eq!(document_line(conn, 999_999).unwrap(), "Dokument");
 }
 
-/// The sum of every booking a filter finds, page after page, in cents as booked.
+/// In cents as booked.
 fn listed_sum(conn: &Connection, filter: &BookingFilter) -> (i64, u32) {
     let mut sum = 0;
     let mut count = 0;
@@ -249,9 +245,8 @@ fn listed_sum(conn: &Connection, filter: &BookingFilter) -> (i64, u32) {
     }
 }
 
-/// #64: a figure of "Auswertungen" opens the bookings it sums, and their sum is the figure to the cent, for a year
-/// generated with refunds, money out on a category of income, moves between own accounts and bookings without a
-/// category.
+/// The year is generated with refunds, money out on a category of income, moves between own accounts and bookings
+/// without a category.
 #[test]
 fn a_figure_of_the_evaluations_opens_the_bookings_that_make_it_to_the_cent() {
     let dir = tempfile::tempdir().unwrap();
@@ -299,7 +294,6 @@ fn a_figure_of_the_evaluations_opens_the_bookings_that_make_it_to_the_cent() {
         .unwrap();
         ids.push(id);
     }
-    // Two moves between own accounts count on neither side.
     for pair in ids.chunks(2).take(2) {
         conn.execute(
             "INSERT INTO booking_pairs (out_booking, in_booking, rule, inputs, decided_at) VALUES (?1, ?2, 'move.test:1', '{}', 'x')",
@@ -363,7 +357,6 @@ fn a_figure_of_the_evaluations_opens_the_bookings_that_make_it_to_the_cent() {
         let listed = if direction == "out" { -listed } else { listed };
         assert_eq!((listed, count), without, "Ohne Kategorie {direction}");
     }
-    // The search finds an amount as typed.
     let amount = conn
         .query_row(
             "SELECT abs(amount_cents) FROM bookings WHERE id = ?1",
@@ -386,8 +379,6 @@ fn a_figure_of_the_evaluations_opens_the_bookings_that_make_it_to_the_cent() {
     assert!(found.rows.iter().any(|row| i64::from(row.id) == ids[10]));
 }
 
-/// #63: "ohne Beleg" is a spending without a linked document that is no move and was not marked as needing none,
-/// itself or by its party; "mit Beleg" is one with a linked document.
 #[test]
 fn a_spending_without_a_document_is_found_and_a_marked_one_is_not() {
     let dir = tempfile::tempdir().unwrap();
@@ -446,7 +437,6 @@ fn a_spending_without_a_document_is_found_and_a_marked_one_is_not() {
     assert!(!ids("without").contains(&income));
 }
 
-/// #65: a party of "Auswertungen" opens the bookings that make its sum, on its side, to the cent; "Ohne Partei" too.
 #[test]
 fn a_party_of_the_evaluations_opens_the_bookings_that_make_its_sum() {
     let dir = tempfile::tempdir().unwrap();
@@ -493,7 +483,6 @@ fn a_party_of_the_evaluations_opens_the_bookings_that_make_its_sum() {
         );
     }
     assert!(year.parties.iter().any(|part| part.id.is_none()));
-    // A hint's bookings, exactly those.
     let first = listed_sum(
         conn,
         &BookingFilter {
@@ -569,7 +558,6 @@ fn a_cell_of_category_by_month_and_a_part_of_a_week_open_the_bookings_that_make_
         direction: Some("out".into()),
         ..filter(None)
     };
-    // Each cell of the grid: its category and month.
     for row in shown.grid.iter().filter(|row| row.id.is_some()) {
         for (month, cents) in row.months.iter().enumerate().step_by(3) {
             let first = jiff::civil::date(2026, i8::try_from(month + 1).unwrap(), 1);
@@ -583,7 +571,7 @@ fn a_cell_of_category_by_month_and_a_part_of_a_week_open_the_bookings_that_make_
             assert_eq!(-listed, *cents, "{:?} im Monat {}", row.name, month + 1);
         }
     }
-    // Each part of a week, "Übrige" as every category but the five of their own.
+    // "Übrige" is every category but the five of their own.
     let own: Vec<u32> = shown
         .groups
         .iter()
@@ -665,7 +653,6 @@ fn the_head_of_a_month_is_the_sum_of_its_rows_and_the_days_sum_to_the_months_und
             ids.push(id);
         }
     }
-    // Two halves of a move count in no head.
     conn.execute(
         "INSERT INTO booking_pairs (out_booking, in_booking, rule, inputs, decided_at) VALUES (?1, ?2, 'move.test:1', '{}', 'x')",
         params![ids[3], ids[4]],
@@ -765,7 +752,6 @@ fn the_head_of_a_month_is_the_sum_of_its_rows_and_the_days_sum_to_the_months_und
             );
         }
     }
-    // A jump to one booking makes its month the first.
     let jumped = months::booking_months(
         conn,
         &filter(Some(u32::try_from(ids[10]).unwrap())),

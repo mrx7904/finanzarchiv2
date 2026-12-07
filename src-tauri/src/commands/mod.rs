@@ -1,5 +1,5 @@
 //! The commands the window may call. Each is written once here, the TypeScript bindings in
-//! `src/bindings.ts` are generated from them (FA-06), and a test fails when they drift apart.
+//! `src/bindings.ts` are generated from them, and a test fails when they drift apart.
 
 pub mod background;
 pub mod balances;
@@ -32,9 +32,9 @@ use serde::Serialize;
 use specta::Type;
 use tauri::State;
 
-use crate::archive::{Opened, Snapshot};
+use crate::archive::{Archive, Opened, Snapshot};
 
-/// The reading connection of the window (#60), `None` while the archive is not ready. Its own lock is held only by
+/// The reading connection of the window, `None` while the archive is not ready. Its own lock is held only by
 /// readers, so a list does not wait for a writer that holds the archive.
 pub struct Reading(pub Mutex<Option<rusqlite::Connection>>);
 
@@ -44,19 +44,49 @@ pub fn read<T>(
     archive: &Mutex<Opened>,
     run: impl FnOnce(&rusqlite::Connection) -> Result<T, CommandError>,
 ) -> Result<T, CommandError> {
+    // A reader that broke off leaves the lock poisoned: the archive answers in its place.
     if let Ok(guard) = reading.0.lock()
         && let Some(conn) = guard.as_ref()
     {
         return run(conn);
     }
+    with_ready(archive, run)
+}
+
+/// Runs a command on the connection of the archive, which it holds until the command ends.
+pub(crate) fn with_ready<T>(
+    archive: &Mutex<Opened>,
+    run: impl FnOnce(&rusqlite::Connection) -> Result<T, CommandError>,
+) -> Result<T, CommandError> {
+    with_archive(archive, |ready| run(ready.connection()))
+}
+
+/// As `with_ready`, for a command that needs the path of the archive too.
+pub(crate) fn with_archive<T>(
+    archive: &Mutex<Opened>,
+    run: impl FnOnce(&Archive) -> Result<T, CommandError>,
+) -> Result<T, CommandError> {
     let opened = crate::archive::lock(archive);
     let Opened::Ready(ready) = &*opened else {
         return Err(CommandError::archive_not_ready());
     };
-    run(ready.connection())
+    run(ready)
 }
 
-/// What went wrong, as a kind the window can act on and a German sentence for the owner.
+/// The place of a value on its page as the window draws it: left, top, width and height as fractions of the page.
+/// `rect` is left, bottom, right, top in PDF points from the lower left corner.
+pub(crate) fn mark_on_page(
+    [left, bottom, right, top]: [f64; 4],
+    (width, height): (f64, f64),
+) -> Vec<f64> {
+    vec![
+        left / width,
+        (height - top) / height,
+        (right - left) / width,
+        (top - bottom) / height,
+    ]
+}
+
 /// It never carries the text of a library, which could quote a document.
 #[derive(Debug, Clone, Serialize, Type, PartialEq, Eq)]
 pub struct CommandError {
@@ -69,11 +99,9 @@ pub struct CommandError {
 pub enum ErrorKind {
     /// A fault of the app itself. Restarting it is the owner's way out.
     Internal,
-    /// The archive is damaged or missing, so nothing can be written.
     ArchiveNotReady,
-    /// What was asked for is not in the archive.
     NotFound,
-    /// The owner's answer was not taken, the message says why (#17).
+    /// The owner's answer was not taken, the message says why.
     Refused,
 }
 
@@ -85,7 +113,7 @@ impl CommandError {
         }
     }
 
-    /// A fault the window shows: logged with the place in the command that met it (#70).
+    /// Logged with the place in the command that met it.
     #[track_caller]
     pub(crate) fn internal() -> Self {
         crate::log::problem_of("Ein Befehl des Fensters schlug fehl", "intern");
@@ -119,7 +147,6 @@ pub struct AppStatus {
     pub archive: ArchiveStatus,
 }
 
-/// The state of the archive as the window shows it.
 #[derive(Debug, Clone, Serialize, Type, PartialEq, Eq)]
 #[serde(tag = "state", rename_all = "camelCase")]
 pub enum ArchiveStatus {
@@ -143,6 +170,7 @@ impl From<&Snapshot> for SnapshotInfo {
                 .path
                 .file_name()
                 .map(|name| name.to_string_lossy().into_owned())
+                // A snapshot is found by its file name, so it has one.
                 .unwrap_or_default(),
             taken_at: snapshot.taken_at.to_string(),
         }
@@ -168,7 +196,6 @@ impl From<&Opened> for ArchiveStatus {
     }
 }
 
-/// The version of the app and the state of its archive.
 #[tauri::command(async)]
 #[specta::specta]
 pub fn app_status(
@@ -182,25 +209,24 @@ pub fn app_status(
     })
 }
 
-/// Every command and event of the app, for the invoke handler and for the bindings.
 pub fn builder() -> tauri_specta::Builder<tauri::Wry> {
     tauri_specta::Builder::<tauri::Wry>::new()
         .commands(tauri_specta::collect_commands![
             app_status,
-            documents::import_files,
-            documents::import_folder,
-            documents::intake_overview,
-            documents::set_intake_paused,
-            documents::dismiss_failed,
-            documents::list_documents,
-            documents::overdue_invoices,
-            documents::filed_summary,
-            documents::search_documents,
-            documents::quick_search,
-            documents::page_image,
-            documents::mail_text,
-            documents::document_checks,
-            documents::undo_filing,
+            documents::intake::import_files,
+            documents::intake::import_folder,
+            documents::intake::intake_overview,
+            documents::intake::set_intake_paused,
+            documents::intake::dismiss_failed,
+            documents::list::list_documents,
+            documents::list::overdue_invoices,
+            documents::list::filed_summary,
+            documents::found::search_documents,
+            documents::found::quick_search,
+            documents::pages::page_image,
+            documents::pages::mail_text,
+            documents::found::document_checks,
+            documents::found::undo_filing,
             review::review_groups,
             review::review_questions,
             review::answer_question,
@@ -213,16 +239,16 @@ pub fn builder() -> tauri_specta::Builder<tauri::Wry> {
             names::name_templates,
             names::set_name_template,
             names::rename_document,
-            money::list_accounts,
-            money::list_bookings,
+            money::accounts::list_accounts,
+            money::page::list_bookings,
             money::list_booking_months,
-            money::set_needs_no_document,
-            money::booking_detail,
-            money::link_to_booking,
+            money::detail::set_needs_no_document,
+            money::detail::booking_detail,
+            money::detail::link_to_booking,
             money::list_orders,
-            money::rename_account,
-            money::account_kind_options,
-            money::set_account_kind,
+            money::accounts::rename_account,
+            money::accounts::account_kind_options,
+            money::accounts::set_account_kind,
             background::background_settings,
             background::set_start_with_computer,
             background::set_keep_running,
@@ -284,30 +310,30 @@ pub fn builder() -> tauri_specta::Builder<tauri::Wry> {
             export::export_documents,
             export::export_bookings,
             export::reveal_export,
-            document_view::document_detail,
+            document_view::detail::document_detail,
             document_view::documents_by_month,
             document_view::sender_documents,
             document_view::page_text,
             document_view::statement_table,
-            document_view::delete_document,
-            document_view::delete_documents,
-            document_view::open_document,
+            document_view::files::delete_document,
+            document_view::files::delete_documents,
+            document_view::files::open_document,
             joined::joined_of,
-            document_view::reveal_document,
-            document_view::reveal_log,
-            document_view::correct_value,
-            document_view::undo_correction,
-            document_view::change_kind,
-            document_view::document_fields,
-            document_view::document_question,
-            document_view::set_order_needs_invoice,
-            document_view::order_invoice_candidates,
-            document_view::assign_order_invoice,
-            money::list_categories,
-            money::add_category,
-            money::rename_category,
-            money::remove_category,
-            money::choose_category,
+            document_view::files::reveal_document,
+            document_view::files::reveal_log,
+            document_view::corrections::correct_value,
+            document_view::corrections::undo_correction,
+            document_view::corrections::change_kind,
+            document_view::corrections::document_fields,
+            document_view::corrections::document_question,
+            document_view::orders::set_order_needs_invoice,
+            document_view::orders::order_invoice_candidates,
+            document_view::orders::assign_order_invoice,
+            money::categories::list_categories,
+            money::categories::add_category,
+            money::categories::rename_category,
+            money::categories::remove_category,
+            money::categories::choose_category,
             parties::list_parties,
             parties::party_spellings,
             parties::rename_party,
@@ -341,12 +367,12 @@ pub fn builder() -> tauri_specta::Builder<tauri::Wry> {
             crate::menu::MenuChosen,
             chat::ChatStepDone
         ])
-        // The widths the core renders a page at, so the window asks only for those (#55).
+        // The widths the core renders a page at, so the window asks only for those.
         .constant("PAGE_WIDTHS", crate::previews::WIDTHS)
         .error_handling(tauri_specta::ErrorHandlingMode::Result)
 }
 
-/// The generated TypeScript, with the line endings of the repository.
+/// With the line endings of the repository.
 pub fn bindings() -> Result<String, String> {
     let dir = tempfile_dir()?;
     let path = dir.join("bindings.ts");
@@ -354,6 +380,7 @@ pub fn bindings() -> Result<String, String> {
         .export(specta_typescript::Typescript::default(), &path)
         .map_err(|error| error.to_string())?;
     let text = std::fs::read_to_string(&path).map_err(|error| error.to_string())?;
+    // A folder left in the temporary files of the system costs nothing the bindings need.
     let _ = std::fs::remove_dir_all(&dir);
     Ok(text.replace("\r\n", "\n"))
 }
@@ -373,8 +400,8 @@ mod tests {
         PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../src/bindings.ts")
     }
 
-    /// A command without `async` runs on the main thread of Tauri 2 and holds the window while it works (#60, read at
-    /// v2.tauri.app/develop/calling-rust on 2026-11-29). Every command is `async` or runs in the thread pool.
+    /// A command without `async` runs on the main thread of Tauri 2 and holds the window while it works
+    /// (`knowledge/decision-stack.md`). Every command is `async` or runs in the thread pool.
     #[test]
     fn no_command_runs_on_the_main_thread() {
         let dir = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("src");
@@ -405,7 +432,7 @@ mod tests {
         assert!(found.is_empty(), "commands on the main thread: {found:?}");
     }
 
-    /// Every query the reading connection runs reads only: a hidden write would fail there (#60).
+    /// Every query the reading connection runs reads only: a hidden write would fail there.
     #[test]
     fn the_reading_commands_write_nothing() {
         let dir = tempfile::tempdir().unwrap();
@@ -449,7 +476,6 @@ mod tests {
         assert_eq!(money::bookings_page(&reader, &filter).unwrap().total, 1);
         money::detail_of(&reader, 1).unwrap();
         documents::document_rows(&reader).unwrap();
-        // No invoice with this id: refused, and nothing was written on the way.
         assert!(paid_by::offer_row(&reader, 1).is_err());
         documents::filed_of(&reader, "").unwrap();
         balances::balances_row(&reader).unwrap();
@@ -463,7 +489,6 @@ mod tests {
         crate::taxes::years(&reader).unwrap();
     }
 
-    /// A writer holds the archive, and the window still reads (#60).
     #[test]
     fn a_reading_command_does_not_wait_for_a_writer() {
         let dir = tempfile::tempdir().unwrap();
@@ -477,7 +502,6 @@ mod tests {
         let crate::archive::Opened::Ready(ready) = &*held else {
             panic!("not ready")
         };
-        // The writer is in the middle of a transaction.
         ready.connection().execute_batch("BEGIN IMMEDIATE").unwrap();
         ready
             .connection()
@@ -505,7 +529,6 @@ mod tests {
         drop(held);
         let after = read(&reading, &archive, |conn| documents::filed_of(conn, "")).unwrap();
         assert_eq!(after.filed, 1);
-        // The reading connection refuses to write.
         let refused = read(&reading, &archive, |conn| {
             conn.execute("DELETE FROM documents", [])
                 .map_err(|_| CommandError::internal())
@@ -524,7 +547,6 @@ mod tests {
         );
     }
 
-    /// Writes `src/bindings.ts`. Run through `npm run bindings`, never as part of the check.
     #[test]
     #[ignore = "writes src/bindings.ts, run by npm run bindings"]
     fn write_bindings() {

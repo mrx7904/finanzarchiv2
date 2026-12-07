@@ -1,6 +1,6 @@
-//! The commands of accounts without statements and bookings by hand (#68): "Konto anlegen …", "Startsaldo …", a
-//! booking by hand with its change, its removal and "Rückgängig", and "Umbuchung nach …". Since #160 also a depot:
-//! "Wert am …" and "Künftig immer".
+//! The commands of accounts without statements and bookings by hand: "Konto anlegen …", "Startsaldo …", a booking by
+//! hand with its change, its removal and "Rückgängig", "Umbuchung nach …", and of a depot "Wert am …" and "Künftig
+//! immer".
 
 use std::sync::{Arc, Mutex};
 
@@ -8,99 +8,12 @@ use serde::{Deserialize, Serialize};
 use specta::Type;
 use tauri::State;
 
-use super::CommandError;
+use super::{CommandError, with_ready};
 use crate::archive::Opened;
 use crate::hand::{self, HandError, HandKind};
 use crate::money::Cents;
 
-fn id32(id: i64) -> Result<u32, CommandError> {
-    u32::try_from(id).map_err(|_| CommandError::internal())
-}
-
-fn refused(error: HandError) -> CommandError {
-    match error {
-        HandError::Database(_) => CommandError::internal(),
-        other => CommandError::refused(other.to_string()),
-    }
-}
-
-fn day(text: &str) -> Result<jiff::civil::Date, CommandError> {
-    text.parse()
-        .map_err(|_| CommandError::refused("Bitte ein Datum wählen.".to_owned()))
-}
-
-fn with_ready<T>(
-    archive: &Mutex<Opened>,
-    run: impl FnOnce(&rusqlite::Connection) -> Result<T, CommandError>,
-) -> Result<T, CommandError> {
-    let opened = crate::archive::lock(archive);
-    let Opened::Ready(ready) = &*opened else {
-        return Err(CommandError::archive_not_ready());
-    };
-    run(ready.connection())
-}
-
-fn depot_refused(error: crate::depot::DepotError) -> CommandError {
-    match error {
-        crate::depot::DepotError::Database(_) => CommandError::internal(),
-        other => CommandError::refused(other.to_string()),
-    }
-}
-
-/// "Konto anlegen …": an account without statements, "cash", "depot" (#160) or "other", with its opening balance on a
-/// day.
-#[tauri::command(async)]
-#[specta::specta]
-pub fn create_hand_account(
-    archive: State<'_, Arc<Mutex<Opened>>>,
-    name: String,
-    kind: String,
-    opening_cents: i32,
-    opening_day: String,
-) -> Result<u32, CommandError> {
-    let kind = match kind.as_str() {
-        "cash" => HandKind::Cash,
-        "depot" => HandKind::Depot,
-        _ => HandKind::Other,
-    };
-    with_ready(&archive, |conn| {
-        hand::create_account(
-            conn,
-            &name,
-            kind,
-            Cents::new(i64::from(opening_cents)),
-            day(&opening_day)?,
-            jiff::Timestamp::now(),
-        )
-        .map_err(refused)
-        .and_then(id32)
-    })
-}
-
-/// "Startsaldo …": the balance an account started with, where its statements give none. Stored as the owner's value.
-#[tauri::command(async)]
-#[specta::specta]
-pub fn set_opening_balance(
-    archive: State<'_, Arc<Mutex<Opened>>>,
-    account: u32,
-    cents: i32,
-    on: String,
-) -> Result<(), CommandError> {
-    with_ready(&archive, |conn| {
-        let account = i64::from(account);
-        let opening =
-            crate::accounts::opening(conn, account).map_err(|_| CommandError::internal())?;
-        if opening.is_some_and(|opening| !opening.by_owner) {
-            return Err(CommandError::refused(
-                "Der Startsaldo kommt vom ersten Kontoauszug.".to_owned(),
-            ));
-        }
-        crate::accounts::set_opening(conn, account, day(&on)?, Cents::new(i64::from(cents)))
-            .map_err(|_| CommandError::internal())
-    })
-}
-
-/// A booking by hand as the window sends it: money in positive, money out negative.
+/// Money in positive, money out negative.
 #[derive(Debug, Clone, Deserialize, Serialize, Type, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
 pub struct HandBookingInput {
@@ -124,6 +37,77 @@ impl HandBookingInput {
     }
 }
 
+/// What goes with an account without statements.
+#[derive(Debug, Clone, Serialize, Type, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct AccountRemoval {
+    pub bookings: u32,
+    pub moves: u32,
+}
+
+impl From<hand::Removal> for AccountRemoval {
+    fn from(removal: hand::Removal) -> Self {
+        // A count of rows is never below zero, and one beyond the type shows as the largest.
+        let count = |n: i64| u32::try_from(n).unwrap_or(u32::MAX);
+        Self {
+            bookings: count(removal.bookings),
+            moves: count(removal.moves),
+        }
+    }
+}
+
+/// "Konto anlegen …": an account without statements of the kind "cash" or "depot", any other text being "other", with
+/// its opening balance on a day.
+#[tauri::command(async)]
+#[specta::specta]
+pub fn create_hand_account(
+    archive: State<'_, Arc<Mutex<Opened>>>,
+    name: String,
+    kind: String,
+    opening_cents: i32,
+    opening_day: String,
+) -> Result<u32, CommandError> {
+    let hand_kind = match kind.as_str() {
+        "cash" => HandKind::Cash,
+        "depot" => HandKind::Depot,
+        _ => HandKind::Other,
+    };
+    with_ready(&archive, |conn| {
+        hand::create_account(
+            conn,
+            &name,
+            hand_kind,
+            Cents::new(i64::from(opening_cents)),
+            day_of(&opening_day)?,
+            jiff::Timestamp::now(),
+        )
+        .map_err(refused)
+        .and_then(id32)
+    })
+}
+
+/// "Startsaldo …": the balance an account started with. Refused where its statements give one.
+#[tauri::command(async)]
+#[specta::specta]
+pub fn set_opening_balance(
+    archive: State<'_, Arc<Mutex<Opened>>>,
+    account: u32,
+    cents: i32,
+    on: String,
+) -> Result<(), CommandError> {
+    with_ready(&archive, |conn| {
+        let id = i64::from(account);
+        let opening = crate::accounts::opening(conn, id).map_err(|_| CommandError::internal())?;
+        if opening.is_some_and(|opening| !opening.by_owner) {
+            return Err(CommandError::refused(
+                "Der Startsaldo kommt vom ersten Kontoauszug.".to_owned(),
+            ));
+        }
+        crate::accounts::set_opening(conn, id, day_of(&on)?, Cents::new(i64::from(cents)))
+            .map_err(|_| CommandError::internal())
+    })
+}
+
 #[tauri::command(async)]
 #[specta::specta]
 pub fn add_hand_booking(
@@ -143,7 +127,7 @@ pub fn add_hand_booking(
     })
 }
 
-/// Changes a booking by hand; returns the change for "Rückgängig".
+/// Returns the change for "Rückgängig".
 #[tauri::command(async)]
 #[specta::specta]
 pub fn change_hand_booking(
@@ -163,25 +147,7 @@ pub fn change_hand_booking(
     })
 }
 
-/// What goes with an account without statements: its bookings by hand and its moves.
-#[derive(Debug, Clone, Serialize, Type, PartialEq, Eq)]
-#[serde(rename_all = "camelCase")]
-pub struct AccountRemoval {
-    pub bookings: u32,
-    pub moves: u32,
-}
-
-impl From<hand::Removal> for AccountRemoval {
-    fn from(removal: hand::Removal) -> Self {
-        let count = |n: i64| u32::try_from(n).unwrap_or(u32::MAX);
-        Self {
-            bookings: count(removal.bookings),
-            moves: count(removal.moves),
-        }
-    }
-}
-
-/// What "Konto entfernen …" would take with it, for its question (#123).
+/// What "Konto entfernen …" would take with it, for its question.
 #[tauri::command(async)]
 #[specta::specta]
 pub fn hand_account_removal(
@@ -195,7 +161,7 @@ pub fn hand_account_removal(
     })
 }
 
-/// "Konto entfernen …": an account without statements goes with its bookings by hand and its moves (#123).
+/// "Konto entfernen …": an account without statements goes with its bookings by hand and its moves.
 #[tauri::command(async)]
 #[specta::specta]
 pub fn remove_hand_account(
@@ -210,7 +176,7 @@ pub fn remove_hand_account(
     })
 }
 
-/// Removes a booking by hand; returns the change for "Rückgängig".
+/// Returns the change for "Rückgängig".
 #[tauri::command(async)]
 #[specta::specta]
 pub fn remove_hand_booking(
@@ -236,8 +202,8 @@ pub fn undo_hand_change(
 }
 
 /// "Umbuchung nach …": a booking of a statement moved money into an account without statements. Returns the pair,
-/// which `undo_move` takes back. With `always` ("Künftig immer", #160) later bookings to the same payee are moved
-/// there by themselves, those already in the archive at once; taking the pair back ends that rule.
+/// which `undo_move` takes back. With `always` ("Künftig immer") later bookings to the same payee are moved there by
+/// themselves, those already in the archive at once; taking the pair back ends that rule.
 #[tauri::command(async)]
 #[specta::specta]
 pub fn move_to_hand_account(
@@ -247,26 +213,25 @@ pub fn move_to_hand_account(
     always: bool,
 ) -> Result<u32, CommandError> {
     with_ready(&archive, |conn| {
-        let (booking, account, now) = (
+        let (from, to, now) = (
             i64::from(booking),
             i64::from(account),
             jiff::Timestamp::now(),
         );
         if always {
             // Asked first, so a booking without a payee is not moved without its rule.
-            crate::depot::can_always(conn, booking).map_err(depot_refused)?;
+            crate::depot::can_always(conn, from).map_err(depot_refused)?;
         }
-        let pair = hand::move_to(conn, booking, account, now).map_err(refused)?;
+        let pair = hand::move_to(conn, from, to, now).map_err(refused)?;
         if always {
-            crate::depot::always(conn, booking, account, pair, now).map_err(depot_refused)?;
+            crate::depot::always(conn, from, to, pair, now).map_err(depot_refused)?;
             crate::depot::apply_rules(conn, now).map_err(|_| CommandError::internal())?;
         }
         id32(pair)
     })
 }
 
-/// "Wert am …" (#160): what a depot is worth at the end of a day, whole cents, a value of the owner. A value of the
-/// same day is replaced.
+/// "Wert am …": what a depot is worth at the end of a day, in whole cents. A value of the same day is replaced.
 #[tauri::command(async)]
 #[specta::specta]
 pub fn set_depot_value(
@@ -279,7 +244,7 @@ pub fn set_depot_value(
         crate::depot::set_value(
             conn,
             i64::from(account),
-            day(&on)?,
+            day_of(&on)?,
             Cents::new(i64::from(cents)),
             jiff::Timestamp::now(),
         )
@@ -287,7 +252,6 @@ pub fn set_depot_value(
     })
 }
 
-/// Takes the value of a depot on a day away again (#160).
 #[tauri::command(async)]
 #[specta::specta]
 pub fn remove_depot_value(
@@ -296,6 +260,29 @@ pub fn remove_depot_value(
     on: String,
 ) -> Result<(), CommandError> {
     with_ready(&archive, |conn| {
-        crate::depot::remove_value(conn, i64::from(account), day(&on)?).map_err(depot_refused)
+        crate::depot::remove_value(conn, i64::from(account), day_of(&on)?).map_err(depot_refused)
     })
+}
+
+fn id32(id: i64) -> Result<u32, CommandError> {
+    u32::try_from(id).map_err(|_| CommandError::internal())
+}
+
+fn refused(error: HandError) -> CommandError {
+    match error {
+        HandError::Database(_) => CommandError::internal(),
+        other => CommandError::refused(other.to_string()),
+    }
+}
+
+fn day_of(text: &str) -> Result<jiff::civil::Date, CommandError> {
+    text.parse()
+        .map_err(|_| CommandError::refused("Bitte ein Datum wählen.".to_owned()))
+}
+
+fn depot_refused(error: crate::depot::DepotError) -> CommandError {
+    match error {
+        crate::depot::DepotError::Database(_) => CommandError::internal(),
+        other => CommandError::refused(other.to_string()),
+    }
 }

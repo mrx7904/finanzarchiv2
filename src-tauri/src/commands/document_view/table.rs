@@ -1,5 +1,5 @@
-//! A statement exported as CSV shown as a table where a PDF shows its page (#102). The stored lines of the file are
-//! read again by `statements::layout_b::table`, the one parser of the export, so the window parses nothing.
+//! A statement exported as CSV shown as a table where a PDF shows its page. The stored lines of the file are read
+//! again by `statements::layout_b::table`, the one parser of the export, so the window parses nothing.
 
 use std::collections::HashMap;
 
@@ -9,14 +9,6 @@ use specta::Type;
 
 use crate::commands::CommandError;
 use crate::statements::layout_b;
-
-fn database(_: rusqlite::Error) -> CommandError {
-    CommandError::internal()
-}
-
-fn cents32(cents: crate::money::Cents) -> Result<i32, CommandError> {
-    i32::try_from(cents.value()).map_err(|_| CommandError::internal())
-}
 
 /// The head of a CSV statement and its bookings, as the export lists them.
 #[derive(Debug, Clone, Serialize, Type, PartialEq, Eq)]
@@ -36,7 +28,6 @@ pub struct StatementTable {
     pub rows: Vec<TableRow>,
 }
 
-/// One booking of the table.
 #[derive(Debug, Clone, Serialize, Type, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
 pub struct TableRow {
@@ -53,18 +44,8 @@ pub struct TableRow {
     /// The balance after the booking, in cents.
     pub balance: i32,
     /// The booking of the archive that counts for this line, so the row can open it. A booking another export or
-    /// statement took over (#21, #97) leads to the one that counts.
+    /// statement took over leads to the one that counts.
     pub booking: Option<u32>,
-}
-
-/// The IBAN in groups of four, the last group shorter.
-fn grouped(iban: &str) -> String {
-    iban.chars()
-        .collect::<Vec<_>>()
-        .chunks(4)
-        .map(|group| group.iter().collect::<String>())
-        .collect::<Vec<_>>()
-        .join(" ")
 }
 
 /// The table of a CSV statement. `not_found` for a document that is no CSV of layout B.
@@ -82,7 +63,6 @@ pub fn of_document(conn: &Connection, document: i64) -> Result<StatementTable, C
     }
     let lines = crate::readers::lines_of(conn, document).map_err(database)?;
     let table = layout_b::table(&lines).ok_or_else(CommandError::not_found)?;
-    // A booking is stored with the place of its line, which for a CSV is its index below the first line (`lines_of`).
     let bookings: HashMap<i64, i64> = conn
         .prepare(
             "SELECT b.top, coalesce(b.replaced_by, b.id) FROM bookings b JOIN statements s ON s.id = b.statement_id
@@ -93,14 +73,14 @@ pub fn of_document(conn: &Connection, document: i64) -> Result<StatementTable, C
             Ok((row.get::<_, f64>(0)?, row.get::<_, i64>(1)?))
         })
         .map_err(database)?
-        .map(|row| row.map(|(top, booking)| ((-top).round() as i64, booking)))
+        .map(|row| row.map(|(top, booking)| (line_index(top), booking)))
         .collect::<rusqlite::Result<_>>()
         .map_err(database)?;
     let rows = table
         .rows
         .iter()
         .map(|(booking, balance)| {
-            let index = (-booking.line.top).round() as i64;
+            let index = line_index(booking.line.top);
             Ok(TableRow {
                 line: u32::try_from(index + 1).map_err(|_| CommandError::internal())?,
                 day: booking.day.to_string(),
@@ -125,4 +105,28 @@ pub fn of_document(conn: &Connection, document: i64) -> Result<StatementTable, C
         closing: cents32(table.closing)?,
         rows,
     })
+}
+
+/// A booking is stored with the place of its line, which for a CSV is its index below the first line, as a negative
+/// number (`readers::lines_of`).
+fn line_index(top: f64) -> i64 {
+    (-top).round() as i64
+}
+
+/// The IBAN in groups of four, the last group shorter.
+fn grouped(iban: &str) -> String {
+    iban.chars()
+        .collect::<Vec<_>>()
+        .chunks(4)
+        .map(|group| group.iter().collect::<String>())
+        .collect::<Vec<_>>()
+        .join(" ")
+}
+
+fn database(_: rusqlite::Error) -> CommandError {
+    CommandError::internal()
+}
+
+fn cents32(cents: crate::money::Cents) -> Result<i32, CommandError> {
+    i32::try_from(cents.value()).map_err(|_| CommandError::internal())
 }
