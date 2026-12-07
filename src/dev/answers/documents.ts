@@ -146,7 +146,7 @@ function reviewQuestions(key: unknown): MockQuestion[] {
 
 const isStatement = (document: number) => documents.some((row) => row.id === document && row.kind === "statement");
 
-/** What the core says a delete of the document shown takes along (`documents::deleting::of_one`); document 1 is paid. */
+/** What the core says a delete of the document shown takes along (`documents::deleting::of_one`). Document 1 is paid. */
 function deletingOne(document: number) {
   const statement = isStatement(document);
   const linked = document === 1;

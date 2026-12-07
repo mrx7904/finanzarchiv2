@@ -125,7 +125,7 @@ export function DeleteSeveral({ open, documents, onClose, onDeleted }: { open: b
   );
 }
 
-/** What goes and what stays, asked of the core each time the dialog opens; the dialog shows once it is answered. */
+/** What goes and what stays, asked of the core each time the dialog opens. The dialog shows once it is answered. */
 function useConsequences(open: boolean, documents: number[]) {
   const [consequences, setConsequences] = useState<Deleting | null>(null);
   const [loadFailure, setLoadFailure] = useState<string | null>(null);

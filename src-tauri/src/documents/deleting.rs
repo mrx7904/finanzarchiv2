@@ -1,5 +1,5 @@
 //! What the dialog that asks before a delete says goes with the documents and what stays, in German. The bookings of
-//! a statement go with it; a booking that paid another document stays in its account and loses only its link.
+//! a statement go with it, a booking that paid another document stays in its account and loses only its link.
 
 use rusqlite::{Connection, OptionalExtension};
 use serde::Serialize;
