@@ -3,11 +3,11 @@ use crate::archive;
 use crate::readers::model::tests::Scripted;
 use crate::testing;
 
-fn opened(dir: &std::path::Path) -> Mutex<Opened> {
+pub(super) fn opened(dir: &std::path::Path) -> Mutex<Opened> {
     Mutex::new(archive::open(&dir.join(archive::FILE_NAME), testing::t0()).unwrap())
 }
 
-fn with_conn<T>(archive: &Mutex<Opened>, run: impl FnOnce(&Connection) -> T) -> T {
+pub(super) fn with_conn<T>(archive: &Mutex<Opened>, run: impl FnOnce(&Connection) -> T) -> T {
     let guard = archive.lock().unwrap();
     let Opened::Ready(ready) = &*guard else {
         panic!("not ready")
@@ -15,7 +15,7 @@ fn with_conn<T>(archive: &Mutex<Opened>, run: impl FnOnce(&Connection) -> T) -> 
     run(ready.connection())
 }
 
-fn party_with_bookings(
+pub(super) fn party_with_bookings(
     conn: &Connection,
     name: &str,
     cents: i64,
@@ -42,7 +42,7 @@ fn party_with_bookings(
     party
 }
 
-fn answer(name: &str) -> Result<String, ModelError> {
+pub(super) fn answer(name: &str) -> Result<String, ModelError> {
     Ok(format!(r#"{{"category":"{name}"}}"#))
 }
 
@@ -92,11 +92,11 @@ fn every_party_is_asked_once_and_the_owner_choice_stays() {
     });
     let model = Scripted::new(vec![answer("Abos und Medien"), answer("keine")]);
     assert_eq!(
-        pass(&archive, &model, 40),
+        pass(&archive, &model, 40).unwrap(),
         Some(2),
         "the owner's party is not asked"
     );
-    assert_eq!(pass(&archive, &model, 40), Some(0), "once");
+    assert_eq!(pass(&archive, &model, 40).unwrap(), Some(0), "once");
     with_conn(&archive, |conn| {
         let category = |party: i64| -> (Option<String>, Option<String>) {
             conn.query_row(
@@ -148,9 +148,13 @@ fn without_an_answer_the_parties_wait() {
         party_with_bookings(conn, "Beispiel Musik AB", -999, &["2026-01-05"], "Abo");
     });
     let away = Scripted::new(vec![Err(ModelError::Unreachable("127.0.0.1:11434".into()))]);
-    assert_eq!(pass(&archive, &away, 40), None);
+    assert_eq!(pass(&archive, &away, 40).unwrap(), None);
     let model = Scripted::new(vec![answer("Abos und Medien")]);
-    assert_eq!(pass(&archive, &model, 40), Some(1), "asked again later");
+    assert_eq!(
+        pass(&archive, &model, 40).unwrap(),
+        Some(1),
+        "asked again later"
+    );
 }
 
 #[test]
@@ -347,7 +351,7 @@ fn the_models_fee_for_a_shop_paid_by_card_is_asked_again_and_never_kept() {
         assert_eq!(rules_over_model(conn).unwrap(), 0, "once");
     });
     let model = Scripted::new(vec![answer("Bankgebühren")]);
-    assert_eq!(pass(&archive, &model, 40), Some(1));
+    assert_eq!(pass(&archive, &model, 40).unwrap(), Some(1));
     with_conn(&archive, |conn| {
         let category: Option<i64> = conn
             .query_row(
@@ -515,7 +519,7 @@ fn a_cash_machine_under_the_banks_name_is_cash_by_its_purposes_and_direction() {
         machine
     });
     let model = Scripted::new(vec![answer("keine")]);
-    assert_eq!(pass(&archive, &model, 40), Some(3));
+    assert_eq!(pass(&archive, &model, 40).unwrap(), Some(3));
     assert_eq!(model.prompts.lock().unwrap().len(), 1);
     with_conn(&archive, |conn| {
         assert_eq!(
@@ -647,7 +651,7 @@ fn a_party_answered_none_is_asked_once_again_and_never_the_owners() {
         unknown
     });
     let model = Scripted::new(vec![answer("Freizeit und Hobby")]);
-    assert_eq!(pass(&archive, &model, 40), Some(1));
+    assert_eq!(pass(&archive, &model, 40).unwrap(), Some(1));
     with_conn(&archive, |conn| {
         assert_eq!(
             category_of_party(conn, unknown),
@@ -1024,7 +1028,7 @@ fn an_error_of_the_model_is_no_answer() {
         party_with_bookings(conn, "Beispiel Musik AB", -999, &["2026-01-05"], "Abo");
     });
     let broken = Scripted::new(vec![Err(ModelError::BadAnswer("500".into()))]);
-    assert_eq!(pass(&archive, &broken, 40), None, "it waits");
+    assert_eq!(pass(&archive, &broken, 40).unwrap(), None, "it waits");
     let asked: Option<String> = with_conn(&archive, |conn| {
         conn.query_row("SELECT category_asked_at FROM parties", [], |row| {
             row.get(0)
