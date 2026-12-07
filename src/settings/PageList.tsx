@@ -1,11 +1,10 @@
-// The list of pages of "Einstellungen" (#165): three groups parted by a gap and without a title, as the sidebar is,
-// each page with the plain icon that says it. A page with a problem carries the danger dot, the only colour here.
+// The list of pages of "Einstellungen": three groups parted by a gap and without a title, as the sidebar is, each page
+// with the plain icon that says it. A page with a problem carries the danger dot, the only colour here.
 import { Icon, cn, type Step } from "../ui";
 import { frameOf, pageGroups, settingsPages, type SettingsPageId } from "./steps";
 
 type PageListProps = {
   page: SettingsPageId;
-  /** The pages where something is wrong. */
   problems: ReadonlySet<SettingsPageId>;
   onPage: (page: SettingsPageId) => void;
   step: Step;

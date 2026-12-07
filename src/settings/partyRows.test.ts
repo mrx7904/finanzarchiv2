@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { categoryMark, findParties } from "./partyRows";
 
-describe("the page Partner (#66)", () => {
+describe("the page Partner", () => {
   const parties = [
     { name: "Beispiel Markt", spellings: ["BEISPIEL MARKT GMBH", "Beispiel-Markt Filiale 12"] },
     { name: "Bäckerei Muster", spellings: ["Muster Bäckerei"] },

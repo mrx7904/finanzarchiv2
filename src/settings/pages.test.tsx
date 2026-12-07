@@ -1,6 +1,6 @@
-// Einstellungen in four steps (#165), rendered as the window gets it: the columns of each page per step, the list of
-// pages with its groups and the dot of a problem, the pieces of a row, and Kategorien and Partner with the chosen entry
-// in its editor. Every name here is invented.
+// Einstellungen in four steps, rendered as the window gets it: the columns of each page per step, the list of pages
+// with its groups and the dot of a problem, the pieces of a row, and Kategorien and Partner with the chosen entry in
+// its editor.
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import type { ComponentProps } from "react";
@@ -27,7 +27,7 @@ function renderPage(page: SectionPage, step: Step, keys: readonly string[] = PAG
   return renderToStaticMarkup(<Page id={page} step={step} sections={sections as never} />);
 }
 
-describe("a page of sections at each step (#165)", () => {
+describe("a page of sections at each step", () => {
   for (const page of Object.keys(PAGE_SECTIONS) as SectionPage[]) {
     it(`${page}: one column in the middle at every step, as wide as the step gives it`, () => {
       for (const step of STEPS) {
@@ -131,7 +131,6 @@ describe("the pieces of a row", () => {
   });
 });
 
-/** The title of the row that is chosen in a list. */
 const chosenRow = (html: string) => /aria-selected="true"[\s\S]*?title="([^"]+)"/.exec(html)?.[1];
 
 describe("Kategorien: a list with the editor of the chosen one", () => {

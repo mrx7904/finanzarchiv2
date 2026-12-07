@@ -23,7 +23,7 @@ import {
 
 const STEPS: Step[] = ["S", "M", "L", "XL"];
 
-describe("the list of pages of Einstellungen (#165)", () => {
+describe("the list of pages of Einstellungen", () => {
   it("has three groups that hold every page once, in the order of the list", () => {
     expect(pageGroups).toEqual([
       ["ordner", "postfaecher"],

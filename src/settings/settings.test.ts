@@ -11,7 +11,7 @@ describe("the pages of Einstellungen", () => {
       .filter((entry) => matchScore(entry.id, query, [entry.label, ...(entry.detail ? [entry.detail] : []), ...(entry.keywords ?? [])]) > 0)
       .map((entry) => entry.id);
 
-  it("are each found by the quick search in the owner's words (rule 22)", () => {
+  it("are each found by the quick search in the owner's words", () => {
     expect(found("Gmail")).toContain("settings:postfaecher");
     expect(found("App-Passwort")).toContain("settings:postfaecher");
     expect(found("Downloads")).toContain("settings:ordner");
@@ -25,7 +25,7 @@ describe("the pages of Einstellungen", () => {
     expect(found("Autostart")).toContain("settings:hintergrund");
   });
 
-  it("are all in the quick search, each once, in the order of the list (#165)", () => {
+  it("are all in the quick search, each once, in the order of the list", () => {
     expect(entries.filter((entry) => entry.id.startsWith("settings:")).map((entry) => entry.id)).toEqual(settingsPages.map((page) => `settings:${page.id}`));
     expect(settingsPages).toHaveLength(10);
   });

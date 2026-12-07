@@ -1,4 +1,4 @@
-// What the page "Modell" (#67) derives from the status of the core, kept pure for its tests.
+// What the page "Modell" derives from the status of the core.
 
 export type SetupStep = { text: string; command?: string };
 
@@ -17,7 +17,7 @@ export function setupSteps(status: { reached: boolean; installed: boolean; name:
   return [{ text: "Modell laden", command: `ollama pull ${status.name}` }];
 }
 
-/** The label of a model in the list: its name, its size, and the measured default marked. */
+/** The name, the size, and the measured default marked. */
 export function modelLabel(model: { name: string; size: string; default: boolean }): string {
   return `${model.name} · ${model.size}${model.default ? " · Standard" : ""}`;
 }
