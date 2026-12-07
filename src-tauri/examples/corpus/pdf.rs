@@ -174,3 +174,20 @@ pub fn attach_factur_x(doc: &mut Document, xml: &str) {
         catalog.set("AF", vec![spec.into()]);
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_factur_x_is_attached_to_a_document_of_pages() {
+        let mut doc = pages_pdf(&[vec![text(60, 780, 10, "Rechnung")]]);
+        assert!(attach_factur_x(&mut doc, "<rsm:CrossIndustryInvoice/>"));
+    }
+
+    #[test]
+    fn a_document_without_a_catalog_says_its_factur_x_was_not_attached() {
+        let mut doc = Document::new();
+        assert!(!attach_factur_x(&mut doc, "<rsm:CrossIndustryInvoice/>"));
+    }
+}

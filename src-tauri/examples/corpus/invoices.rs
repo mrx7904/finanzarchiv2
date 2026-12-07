@@ -146,3 +146,19 @@ fn factur_x(invoice: &Invoice) -> String {
         gross = amount(invoice.gross),
     )
 }
+
+#[cfg(test)]
+mod tests {
+    use std::collections::BTreeSet;
+
+    use super::*;
+
+    #[test]
+    fn invoices_are_drawn_in_every_month_december_too() {
+        let mut rng = Rng(2026);
+        let months: BTreeSet<i8> = (1..=240)
+            .map(|number| draw_invoice(&mut rng, number).issued.month())
+            .collect();
+        assert_eq!(months, (1..=12).collect::<BTreeSet<i8>>());
+    }
+}
