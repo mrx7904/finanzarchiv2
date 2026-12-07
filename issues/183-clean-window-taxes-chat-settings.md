@@ -83,6 +83,28 @@ Read on 2026-12-07 at the commit `6d65d15`. The findings were written into this 
 - S2: 1 to 4 workers (189). → kept: K-core, the core's limit. The sizes and percents of the pictures and rows. → kept: K-look
 - Comments: `Settings.tsx` the head 1 (#49, "before", "since #165", who chose, the old steps), the what 32, "(#141)" 37, the docs that repeat their names 83, 85, 87, 230, 233, 349, "(#164)" 312, "(#71)" 345, "(#164)" and the drafts 404, the what 439, 534; `Page.tsx` the head 1 (#49, #114, #165, the owner's word, the drafts), "(rule 2)" 14, the docs that repeat their names 20, 26, 50, 52, 54, 60, 85, 95, 100, 116 to 124, 173, 201, 211, 228, "(rule 5)" 180, "(rule 15)" 222, "(rule 16)" 237, "(#164)" 251; `PageList.tsx` "(#165)" 1, the doc 9; `Parties.tsx` the head 9 (#66, #165, who chose, the old steps), the docs 22, 24, 26, 44, 141, 143, 152, 165, "(rule 19)" 219; `steps.ts` the head 1 (#165, the owner's word), "(rule 22)" 9, the drafts 30, the docs 23, 32 to 45, 60, 75, 83, 93, 106, 127, 146, 154; `model.ts` "(#67)" 1, the doc 20; `partyRows.ts` "(#66)" 1, "(FA-46)" 22; `theme.ts` "(#49, ..)" 1; the tests: the head and "Every name here is invented." of `pages.test.tsx`, the doc 134, the test names with "(#165)", "(#67)", "(#66)" and "(rule 22)". → fixed. `steps.test.ts` 57 and 62, `pages.test.tsx` 43, 72, 152, 243 and 261. → kept: the reckoning behind the expected value, or what a pattern of an assertion means
 
+### Counted after
+
+With `node scripts/count-code.mjs src/taxes src/chat src/settings`, on 2026-12-07: 35 files, 4 602 lines (667 in tests), 236 comment lines (168 of them doc comments), 199 comments, 397 functions, 60 of them in tests. Before: 20 files, 4 107 lines, 235 comment lines, 179 comments, 325 functions.
+
+Over a threshold is 1 function and no file, listed above as kept: `way` of `steuern.test.ts` (8 arguments), whose test hands its arguments by place (K-test). No function is over 60 lines and none is deeper than 3. `Taxes` (399 lines), `Chat` (345), `ModelPage` (141), `BreakdownWindow` (127), `ArchivePage` (115), `PartiesPage` (111), `Answer` (99), `AssignTax` (97), `ProfileForm` (80), `LookPage` (74) and the layouts of Steuern (71) are each cut into pieces under 60 lines; `Taxes.tsx` went from 930 lines to 200 with seven files beside it, `Settings.tsx` from 595 to 72 with five, `Chat.tsx` from 538 to 386 with two.
+
+**The comment lines by place**, counted by the count command, which counts the lines that hold only a comment: 235 before, 236 after (the head of this issue counted 232 by the lines that begin with `//`, `/*` or `*`, which leaves out the comments inside the markup). Those of the code went from 222 to 224, those of the tests from 13 to 12. What went are the numbers of issues, the owner's words with their dates, the drafts, history, heads that described an old layout, docs that repeated a name and whats; what came are the heads and contracts of the thirteen new files, of the hooks and pieces that carry a unit, a `null` or a step in their doc, the constants with their unit, and two lines that say why a refusal is dropped. A comment that only named a new piece was not written.
+
+| Place | Code before | Code after | Tests before | Tests after | Lines of code before | Lines of code after |
+|---|---|---|---|---|---|---|
+| `src/taxes/` | 38 | 56 | 0 | 0 | 1 032 | 1 277 |
+| `src/chat/` | 53 | 63 | 0 | 0 | 883 | 1 072 |
+| `src/settings/` | 131 | 105 | 13 | 12 | 1 524 | 1 586 |
+
+**The sample.** `node scripts/count-code.mjs src/taxes src/chat src/settings --sample 30 --seed 183` drew 30 of the comments that stayed. Each was read: 17 say a contract (a unit, what `null` or a missing prop means, at which step a piece shows, where a refusal stands, what a function gives back), 6 head a file, 5 give a why (the snapshots in the folder, the list that gives way first, a tip out of the layout, the dot looked at again, the year of the address in the dev build) and 2 are notes for a tool (a lint switched off with its reason, a `// failure:` note). None carries a number of an issue, a date or history, and none says only what its line says.
+
+**The tests.** 55 tests in 7 files, 74 names of `describe` and `it` before and after, compared by a script: 11 names lost the number of an issue, "(rule 22)" or "as the drafts do", the others are the same. 210 calls of `expect` before and after. The test files changed only in those names, the head of `pages.test.tsx` and one doc that repeated its name.
+
+**The strings.** Every text between quotation marks and every text of an element of the section outside its tests was compared before and after by a script, white space folded. No German text a view shows changed. What differs: the paths of imports; the names of the months, drawn now from `MONTH_NAMES` of `money/describe.ts` and `shortMonth` of `evaluations/period.ts`; a day as `formatIsoDay` where it was `split("-").reverse().join(".")`; three class strings built by `cn` around a named part (`TALK_WIDTH`, `BY_DAY_COLUMNS`), which join to the same text; the names of locals inside a template; and the types that index a row by a key (`TaxYearRow["groups"]`).
+
+**`src/bindings.ts`** is unchanged.
+
 ### Decisions that stood in comments
 
 Searched as `knowledge/decision-clean-code.md` says: `owner`, `decided`, `chose`, `lesson of`, `rule \d`, a date and the number of an issue, every hit read and held against the decision `CLAUDE.md` routes its topic to. Each stands in a decision already, so the comments lose their history and keep at most their why:
