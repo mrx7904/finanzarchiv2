@@ -815,7 +815,7 @@ export type BookingRow_Deserialize = {
 	amount: string,
 	category?: number | null,
 	categoryByParty: boolean,
-	documents: LinkedDocument[],
+	documents: LinkedDocument_Deserialize[],
 	movement?: MoveOf_Deserialize | null,
 	/**  The document of the statement it was read from. */
 	statement?: number | null,
@@ -835,7 +835,7 @@ export type BookingRow_Serialize = {
 	amount: string,
 	category: number | null,
 	categoryByParty: boolean,
-	documents: LinkedDocument[],
+	documents: LinkedDocument_Serialize[],
 	movement: MoveOf_Serialize | null,
 	/**  The document of the statement it was read from. */
 	statement: number | null,
@@ -1178,7 +1178,8 @@ export type DocumentCard_Deserialize = {
 	document: number,
 	name: string,
 	kind: DocumentKind,
-	fileType: string,
+	/**  Null for a type this version does not know. */
+	fileType?: FileType | null,
 	sender?: string | null,
 	/**  The invoice number, or the period of a payslip. */
 	number?: string | null,
@@ -1196,7 +1197,8 @@ export type DocumentCard_Serialize = {
 	document: number,
 	name: string,
 	kind: DocumentKind,
-	fileType: string,
+	/**  Null for a type this version does not know. */
+	fileType: FileType | null,
 	sender: string | null,
 	/**  The invoice number, or the period of a payslip. */
 	number: string | null,
@@ -1233,8 +1235,11 @@ export type DocumentChecks_Serialize = {
 export type DocumentDetail = DocumentDetail_Serialize | DocumentDetail_Deserialize;
 
 export type DocumentDetail_Deserialize = {
-	/**  A mail has no page to show, its text stands in its place. */
-	fileType: string,
+	/**
+	 *  A mail has no page to show, its text stands in its place. Null for a type this version does not know and
+	 *  for a document that is gone.
+	 */
+	fileType?: FileType | null,
 	values: DocumentValue_Deserialize[],
 	paidBy: PaidBy[],
 	/**  The person who paid the invoice for the owner. */
@@ -1246,8 +1251,11 @@ export type DocumentDetail_Deserialize = {
 };
 
 export type DocumentDetail_Serialize = {
-	/**  A mail has no page to show, its text stands in its place. */
-	fileType: string,
+	/**
+	 *  A mail has no page to show, its text stands in its place. Null for a type this version does not know and
+	 *  for a document that is gone.
+	 */
+	fileType: FileType | null,
 	values: DocumentValue_Serialize[],
 	paidBy: PaidBy[],
 	/**  The person who paid the invoice for the owner. */
@@ -1283,7 +1291,8 @@ export type DocumentRow_Deserialize = {
 	id: number,
 	name: string,
 	kind: DocumentKind,
-	fileType: string,
+	/**  Null for a type this version does not know, whose page the window asks for as of a PDF. */
+	fileType?: FileType | null,
 	pages?: number | null,
 	/**  UTC, ISO 8601. */
 	importedAt: string,
@@ -1329,7 +1338,8 @@ export type DocumentRow_Serialize = {
 	id: number,
 	name: string,
 	kind: DocumentKind,
-	fileType: string,
+	/**  Null for a type this version does not know, whose page the window asks for as of a PDF. */
+	fileType: FileType | null,
 	pages: number | null,
 	/**  UTC, ISO 8601. */
 	importedAt: string,
@@ -1542,6 +1552,16 @@ export type FiguresRow_Serialize = {
 	fixed: FigureRow_Serialize,
 	withoutDocument: FigureRow_Serialize,
 };
+
+/**
+ *  Stored as its code, and sent to the window as that code: `serde` writes each case in lower case, which is the
+ *  code.
+ */
+export type FileType = "pdf" | "png" | "jpeg" | "webp" | 
+/**  A CSV export of a bank, taken only when it reads as a statement of a known layout. */
+"csv" | 
+/**  A mail that is the document itself, as its prepared text, starting with [`MAIL_MARK`]. */
+"mail";
 
 export type FiledDocument = {
 	id: number,
@@ -1841,12 +1861,23 @@ export type LeftOutRow = {
 	reason: string,
 };
 
-export type LinkedDocument = {
+export type LinkedDocument = LinkedDocument_Serialize | LinkedDocument_Deserialize;
+
+export type LinkedDocument_Deserialize = {
 	link: number,
 	document: number,
 	name: string,
-	/**  A mail has no page to show, its text stands in its place. */
-	fileType: string,
+	/**  A mail has no page to show, its text stands in its place. Null for a type this version does not know. */
+	fileType?: FileType | null,
+	why: string,
+};
+
+export type LinkedDocument_Serialize = {
+	link: number,
+	document: number,
+	name: string,
+	/**  A mail has no page to show, its text stands in its place. Null for a type this version does not know. */
+	fileType: FileType | null,
 	why: string,
 };
 
@@ -2766,16 +2797,16 @@ export type StatementRef_Deserialize = {
 	document: number,
 	name: string,
 	page?: number | null,
-	/**  "pdf", or "csv" for an export the window shows as a table. */
-	fileType: string,
+	/**  A CSV export the window shows as a table, else a page. Null for a type this version does not know. */
+	fileType?: FileType | null,
 };
 
 export type StatementRef_Serialize = {
 	document: number,
 	name: string,
 	page: number | null,
-	/**  "pdf", or "csv" for an export the window shows as a table. */
-	fileType: string,
+	/**  A CSV export the window shows as a table, else a page. Null for a type this version does not know. */
+	fileType: FileType | null,
 };
 
 export type StatementRow = StatementRow_Serialize | StatementRow_Deserialize;

@@ -12,6 +12,7 @@ use super::page::MoveOf;
 use super::{MOVED, OTHER_HALF, database, id32, why_of};
 use crate::archive::Opened;
 use crate::commands::{CommandError, Reading, read, with_ready};
+use crate::documents::FileType;
 use crate::kinds::Kind;
 use crate::money::Cents;
 
@@ -23,7 +24,8 @@ pub struct DocumentCard {
     pub document: u32,
     pub name: String,
     pub kind: Kind,
-    pub file_type: String,
+    /// Null for a type this version does not know.
+    pub file_type: Option<FileType>,
     pub sender: Option<String>,
     /// The invoice number, or the period of a payslip.
     pub number: Option<String>,
@@ -65,8 +67,8 @@ pub struct StatementRef {
     pub document: u32,
     pub name: String,
     pub page: Option<u32>,
-    /// "pdf", or "csv" for an export the window shows as a table.
-    pub file_type: String,
+    /// A CSV export the window shows as a table, else a page. Null for a type this version does not know.
+    pub file_type: Option<FileType>,
 }
 
 #[derive(Debug, Clone, Serialize, Type, PartialEq, Eq)]
@@ -336,7 +338,7 @@ fn document_card(
         document: id32(document)?,
         name,
         kind,
-        file_type,
+        file_type: FileType::from_code(&file_type),
         sender: text(if payslip { "employer" } else { "sender" }),
         number: text(if payslip { "period" } else { "invoice_number" }),
         amount,
@@ -490,7 +492,7 @@ fn statement_ref(head: &Head) -> Result<Option<StatementRef>, CommandError> {
         name,
         // A page is a small number above zero.
         page: head.page.and_then(|page| u32::try_from(page).ok()),
-        file_type: head.statement_type.clone().unwrap_or_default(),
+        file_type: head.statement_type.as_deref().and_then(FileType::from_code),
     }))
 }
 
@@ -562,7 +564,7 @@ mod tests {
             document: 3,
             name: "Kontoauszug".into(),
             page: None,
-            file_type: "pdf".into(),
+            file_type: Some(FileType::Pdf),
         };
         assert!(offers_move(Some(&statement), None));
         assert!(offers_move(Some(&statement), Some(&moved(None))));

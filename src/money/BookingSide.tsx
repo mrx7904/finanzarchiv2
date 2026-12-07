@@ -1,4 +1,4 @@
-import { type BookingRow, type CategoryRow, commands } from "../bindings";
+import { type BookingRow, type CategoryRow, type FileType, commands } from "../bindings";
 import { PageOrMail } from "../documents/MailText";
 import { PageImage } from "../documents/PageImage";
 import { Button, Failure, SelectField, atLeast, type Step } from "../ui";
@@ -115,14 +115,14 @@ function removed(choice: BookingChoice, onChanged: () => void) {
 }
 
 /** The page whole at L, small with its name at XL. */
-function BookingPage({ step, document }: { step: Step; document: { document: number; name: string; fileType: string } }) {
+function BookingPage({ step, document }: { step: Step; document: { document: number; name: string; fileType?: FileType | null } }) {
   return step === "L" ? (
-    <PageOrMail document={document.document} fileType={document.fileType} large className="rounded-control">
+    <PageOrMail document={document.document} fileType={document.fileType ?? null} large className="rounded-control">
       <PageImage document={document.document} page={1} width={DETAIL_WITH_PAGE - DETAIL_PADDING_PX} label={`Seite 1 von ${document.name}`} className="rounded-control" />
     </PageOrMail>
   ) : (
     <div className="flex items-start gap-3">
-      <PageOrMail document={document.document} fileType={document.fileType} large={false} className="h-32 w-24 shrink-0 rounded-[4px]">
+      <PageOrMail document={document.document} fileType={document.fileType ?? null} large={false} className="h-32 w-24 shrink-0 rounded-[4px]">
         <PageImage document={document.document} page={1} width={SMALL_PAGE_PX} label={`Seite 1 von ${document.name}`} className="w-24 shrink-0 rounded-[4px]" />
       </PageOrMail>
       <span className="min-w-0 text-small">

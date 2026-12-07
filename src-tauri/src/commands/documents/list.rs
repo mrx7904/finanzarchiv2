@@ -10,7 +10,7 @@ use tauri::State;
 
 use crate::archive::Opened;
 use crate::commands::{CommandError, ErrorKind, Reading, read};
-use crate::documents::{self, DocumentState, TextState};
+use crate::documents::{self, DocumentState, FileType, TextState};
 use crate::invoices::{Payment, PaymentState};
 use crate::kinds::Kind;
 use crate::marks::{self, Mark};
@@ -21,7 +21,8 @@ pub struct DocumentRow {
     pub id: u32,
     pub name: String,
     pub kind: Kind,
-    pub file_type: String,
+    /// Null for a type this version does not know, whose page the window asks for as of a PDF.
+    pub file_type: Option<FileType>,
     pub pages: Option<u32>,
     /// UTC, ISO 8601.
     pub imported_at: String,
@@ -148,7 +149,7 @@ pub fn document_rows(conn: &rusqlite::Connection) -> Result<Vec<DocumentRow>, Co
                 id: u32::try_from(row.id).map_err(|_| CommandError::internal())?,
                 name: row.name,
                 kind: Kind::from_code(&row.kind),
-                file_type: row.file_type,
+                file_type: FileType::from_code(&row.file_type),
                 // A count of pages is a small number above zero.
                 pages: row.pages.and_then(|pages| u32::try_from(pages).ok()),
                 imported_at: row.imported_at,
