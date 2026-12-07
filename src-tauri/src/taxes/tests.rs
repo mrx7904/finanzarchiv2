@@ -660,3 +660,87 @@ fn a_payment_assigned_on_both_sides_before_its_link_counts_once() {
         1
     );
 }
+
+#[test]
+fn the_year_paid_of_a_document_is_not_that_of_a_booking_its_twin_replaced() {
+    let dir = tempfile::tempdir().unwrap();
+    let ready = ready(dir.path());
+    let conn = ready.connection();
+    let bill = invoice(conn, 1, 12_000, "2025-12-20");
+    let replaced = booking(conn, "2025-12-30", -12_000);
+    let twin = booking(conn, "2026-01-02", -12_000);
+    conn.execute(
+        "UPDATE bookings SET replaced_by = ?2 WHERE id = ?1",
+        params![replaced, twin],
+    )
+    .unwrap();
+    link(conn, bill, replaced, -12_000);
+    link(conn, bill, twin, -12_000);
+    assign(
+        conn,
+        On::Document(bill),
+        &assignment("arbeitsmittel"),
+        testing::t0(),
+    )
+    .unwrap();
+    assert_eq!(years(conn).unwrap(), vec![2026]);
+}
+
+#[test]
+fn a_booking_whose_assigned_document_counts_nowhere_counts_itself() {
+    let dir = tempfile::tempdir().unwrap();
+    let ready = ready(dir.path());
+    let conn = ready.connection();
+    let bill = invoice(conn, 1, 12_000, "2026-03-01");
+    conn.execute(
+        "DELETE FROM field_values WHERE document_id = ?1 AND field = 'gross'",
+        [bill],
+    )
+    .unwrap();
+    let paid = booking(conn, "2026-03-05", -12_000);
+    // Both assigned while they were not linked, which `assign` allows.
+    for on in [On::Document(bill), On::Booking(paid)] {
+        assign(conn, on, &assignment("arbeitsmittel"), testing::t0()).unwrap();
+    }
+    link(conn, bill, paid, -12_000);
+    let counted: i64 = year(conn, 2026)
+        .unwrap()
+        .sections
+        .iter()
+        .flat_map(|section| &section.entries)
+        .map(|entry| entry.counted)
+        .sum();
+    assert_eq!(counted, 12_000);
+}
+
+#[test]
+fn a_lump_sum_of_a_year_without_values_stands_as_none_beside_one_with() {
+    let dir = tempfile::tempdir().unwrap();
+    let ready = ready(dir.path());
+    let conn = ready.connection();
+    set_profile(
+        conn,
+        2026,
+        &Profile {
+            homeoffice_days: 50,
+            ..Profile::default()
+        },
+        testing::t0(),
+    )
+    .unwrap();
+    let shown = parts::beside(conn, 2027, jiff::civil::date(2027, 3, 1)).unwrap();
+    let home = shown
+        .lines
+        .iter()
+        .find(|line| line.line == parts::Line::Homeoffice)
+        .copied()
+        .unwrap();
+    assert_eq!((home.earlier, home.later), (Some(30_000), None));
+    let group = shown
+        .lines
+        .iter()
+        .find(|line| line.line == parts::Line::Group(Group::Werbungskosten))
+        .copied()
+        .unwrap();
+    assert_eq!((group.earlier, group.later), (Some(30_000), None));
+}

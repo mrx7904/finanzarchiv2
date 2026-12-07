@@ -178,3 +178,58 @@ fn two_payslips_of_a_month_add_their_payout_or_their_netto() {
     };
     assert_eq!(month.difference(), None);
 }
+
+fn linked(conn: &Connection, payslip: i64, booking: i64, cents: i64) {
+    conn.execute(
+        "INSERT INTO links (document_id, booking_id, cents, rule, inputs, decided_at) VALUES (?1, ?2, ?3, 'test', '{}', 'x')",
+        params![payslip, booking, cents],
+    )
+    .unwrap();
+}
+
+fn last_booking(conn: &Connection) -> i64 {
+    conn.query_row("SELECT max(id) FROM bookings", [], |row| row.get(0))
+        .unwrap()
+}
+
+#[test]
+fn the_bookings_of_a_month_with_two_payslips_stand_the_oldest_first() {
+    let dir = tempfile::tempdir().unwrap();
+    let ready = ready(dir.path());
+    let conn = ready.connection();
+    let first = add(conn, 1, "2026-03", "400000", "259440");
+    let second = add(conn, 2, "2026-03", "100000", "80000");
+    paid(conn, first, "2026-03-28", 259_440);
+    let later = last_booking(conn);
+    paid(conn, second, "2026-03-15", 80_000);
+    let earlier = last_booking(conn);
+    let months = months(conn).unwrap();
+    assert_eq!(months[0].bookings, [earlier, later]);
+}
+
+#[test]
+fn a_booking_linked_to_both_payslips_of_a_month_stands_once() {
+    let dir = tempfile::tempdir().unwrap();
+    let ready = ready(dir.path());
+    let conn = ready.connection();
+    let first = add(conn, 1, "2026-03", "400000", "259440");
+    let second = add(conn, 2, "2026-03", "100000", "80000");
+    paid(conn, first, "2026-03-28", 259_440);
+    let both = last_booking(conn);
+    linked(conn, second, both, 80_000);
+    let months = months(conn).unwrap();
+    assert_eq!(months[0].bookings, [both]);
+}
+
+#[test]
+fn a_filed_payslip_whose_month_cannot_be_read_is_told_with_the_months() {
+    let dir = tempfile::tempdir().unwrap();
+    let ready = ready(dir.path());
+    let conn = ready.connection();
+    add(conn, 1, "2026-02", "400000", "259440");
+    let unread = add(conn, 2, "Februar", "400000", "259440");
+    let within = of_period(conn, crate::evaluations::Period::year(2026).unwrap())
+        .unwrap()
+        .unwrap();
+    assert_eq!(within.without_month, [unread]);
+}

@@ -381,6 +381,66 @@ mod tests {
         );
     }
 
+    fn ready_archive(dir: &std::path::Path) -> archive::Archive {
+        let Opened::Ready(ready) =
+            archive::open(&dir.join(archive::FILE_NAME), testing::t0()).unwrap()
+        else {
+            panic!("not ready")
+        };
+        ready
+    }
+
+    #[test]
+    fn a_name_a_sender_and_a_number_are_found_folded_as_the_owner_types_them() {
+        let dir = tempfile::tempdir().unwrap();
+        let ready = ready_archive(dir.path());
+        let conn = ready.connection();
+        let doctor = document(conn, 3, "Rechnung ÄRZTEHAUS", &[]);
+        let bakery = document(conn, 4, "Quittung", &[]);
+        value(conn, bakery, "sender", "BÄCKEREI MÜLLER", "BÄCKEREI MÜLLER");
+        let ids = |text: &str| {
+            documents(conn, text, MAX_DOCUMENTS)
+                .unwrap()
+                .iter()
+                .map(|hit| hit.document)
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(ids("arztehaus"), [doctor]);
+        assert_eq!(ids("backerei muller"), [bakery]);
+    }
+
+    #[test]
+    fn a_typed_underscore_is_the_letter_itself() {
+        let dir = tempfile::tempdir().unwrap();
+        let ready = ready_archive(dir.path());
+        let conn = ready.connection();
+        let bill = document(conn, 3, "Rechnung", &[]);
+        value(conn, bill, "invoice_number", "RX2026", "RX2026");
+        assert!(documents(conn, "R_2026", MAX_DOCUMENTS).unwrap().is_empty());
+    }
+
+    #[test]
+    fn many_lines_of_new_documents_hide_no_old_one() {
+        let dir = tempfile::tempdir().unwrap();
+        let ready = ready_archive(dir.path());
+        let conn = ready.connection();
+        let old = document(conn, 3, "Alt", &["Gitarrensaiten"]);
+        let new = document(conn, 4, "Neu", &[]);
+        for line in 1..=2001 {
+            conn.execute(
+                "INSERT INTO page_lines (document_id, page, line, text, left, bottom, right, top) VALUES (?1, 1, ?2, 'Gitarrensaiten', 0, 0, 1, 1)",
+                params![new, line],
+            )
+            .unwrap();
+        }
+        let found: Vec<i64> = documents(conn, "gitarrensaiten", MAX_DOCUMENTS)
+            .unwrap()
+            .iter()
+            .map(|hit| hit.document)
+            .collect();
+        assert_eq!(found, [new, old]);
+    }
+
     #[test]
     fn an_archive_of_before_is_mended_once_at_its_start() {
         let dir = tempfile::tempdir().unwrap();

@@ -480,3 +480,47 @@ fn the_bridge_counts_only_what_the_balances_count() {
         bridge.end
     );
 }
+
+/// Three monthly payments out to a party whose category is one of income, so each lowers the income and none is
+/// spending.
+fn repayments_to_an_employer(conn: &Connection) {
+    let income = category(conn, "Testkategorie Gehalt", "in");
+    let account = account_with_statement(conn, date(2025, 12, 31), date(2026, 4, 30), 0, &[]);
+    let employer = crate::parties::party_of(conn, "Beispiel Arbeitgeber GmbH", None, testing::t0())
+        .unwrap()
+        .unwrap();
+    conn.execute(
+        "UPDATE parties SET category_id = ?2 WHERE id = ?1",
+        params![employer, income],
+    )
+    .unwrap();
+    for (position, day) in [(1, "2026-01-15"), (2, "2026-02-15"), (3, "2026-03-15")] {
+        conn.execute(
+            "INSERT INTO bookings (account_id, position, day, amount_cents, kind, purpose, party_id) VALUES (?1, ?2, ?3, -5000, 'Buchung', 'Rueckzahlung', ?4)",
+            params![account, position, day, employer],
+        )
+        .unwrap();
+    }
+}
+
+#[test]
+fn money_out_that_lowers_an_income_is_no_fixed_cost() {
+    let dir = tempfile::tempdir().unwrap();
+    let ready = ready(dir.path());
+    let conn = ready.connection();
+    repayments_to_an_employer(conn);
+    let figures = of_year(conn, 2026, date(2026, 4, 30)).unwrap().figures;
+    assert_eq!(figures.spending.now, 0);
+    assert_eq!(figures.fixed.now, 0);
+}
+
+#[test]
+fn money_out_that_lowers_an_income_is_no_spending_without_a_document() {
+    let dir = tempfile::tempdir().unwrap();
+    let ready = ready(dir.path());
+    let conn = ready.connection();
+    repayments_to_an_employer(conn);
+    let figures = of_year(conn, 2026, date(2026, 4, 30)).unwrap().figures;
+    assert_eq!(figures.spending.now, 0);
+    assert_eq!(figures.without_document.now, 0);
+}
