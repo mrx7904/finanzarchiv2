@@ -192,7 +192,7 @@ Issue: #25, #189
 
 "Konten" shows each account with its balance, the bank's last balance and what does not match. A list shows the bookings of an account or of all, with their statement, their documents and their category, filtered by period, party and category.
 
-Issue: #26
+Issue: #26, #191
 
 ## Stage 4 Coming in by itself
 
@@ -238,7 +238,7 @@ Issue: #33, #190
 
 Payments that come again (subscriptions, contracts, insurances, rent) are found from the bookings by their party, their rhythm and their amount, with the next one expected and a change of the amount named.
 
-Issue: #34, #190
+Issue: #34, #190, #191
 
 ### FA-39 Salary from the payslips
 
@@ -372,7 +372,7 @@ Issue: #58
 
 A command that fails or refuses says so at the place of the action. A view never shows the answer to a question it no longer asks, and no rule of the archive is derived from a sentence in the window.
 
-Issue: #59
+Issue: #59, #191
 
 ### FA-60 A fluid window
 
@@ -420,19 +420,19 @@ Issue: #66
 
 The owner chooses the model among those installed, is told what to do when Ollama or the model is missing, sets the workers of the intake and empties the Papierkorb.
 
-Issue: #67
+Issue: #67, #191
 
 ### FA-68 Money without a statement
 
 An account can be given its opening balance. Once the owner decided for it, accounts without statements take bookings by hand, which no statement can double. Such an account can be removed again with what it holds (#123).
 
-Issue: #68, #189
+Issue: #68, #189, #191
 
 ### FA-69 Out of the archive as files
 
 The entries and documents of a tax year, and any filtered list, are written as files into a folder the owner picks. The archive is unchanged and nothing is sent.
 
-Issue: #69
+Issue: #69, #191
 
 ### FA-70 A log and one instance
 
@@ -566,7 +566,7 @@ Issue: #89
 
 The chat works after the model of Claude Desktop in what it does: the chats at the left, the talk as one column, the lookups of an answer to unfold, its sources as marks in the sentence, and what an answer worked out as a thing of its own, written by the core, that opens beside the talk. With more room it stands open with its bookings, its sources and a second one to compare. The rules of FA-45 hold.
 
-Issue: #90
+Issue: #90, #191
 
 ### FA-91 Konten in four steps
 
