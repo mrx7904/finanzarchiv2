@@ -1,14 +1,78 @@
-//! The quick search (#80): the core answers the typed text with at most [`PER_GROUP`] hits per group, documents,
+//! The quick search: the core answers the typed text with at most [`MAX_PER_GROUP`] hits per group, documents,
 //! accounts, parties and bookings, so the window loads nothing when it opens and finds every booking and party of the
 //! archive. Names fold as the owner types them: case, umlauts and "ß" do not matter ("muller" finds "MÜLLER",
-//! "strasse" finds "Straße").
+//! "strasse" finds "Straße") (knowledge/decision-search.md).
 
 use rusqlite::{Connection, params};
 
 use crate::money::Cents;
 
-/// The hits of one group at most.
-pub const PER_GROUP: usize = 20;
+pub const MAX_PER_GROUP: usize = 20;
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Named {
+    pub id: i64,
+    pub name: String,
+    pub detail: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct Found {
+    pub documents: Vec<Named>,
+    pub accounts: Vec<Named>,
+    pub parties: Vec<Named>,
+    pub bookings: Vec<Named>,
+}
+
+/// Everything that fits the text, newest bookings first. Bookings without their folded text are found by party and
+/// amount only, so [`fill`] runs first.
+pub fn search(conn: &Connection, text: &str) -> rusqlite::Result<Found> {
+    let text = text.trim();
+    if text.is_empty() {
+        return Ok(Found::default());
+    }
+    let pattern = like_pattern(text);
+    Ok(Found {
+        documents: documents(conn, text)?,
+        accounts: accounts(conn, &pattern)?,
+        parties: parties(conn, &pattern)?,
+        bookings: bookings(conn, text, &pattern)?,
+    })
+}
+
+/// Keeps the folded text of every booking that has none yet: its other side and its purpose, which a reading never
+/// changes. Run on the writing connection before a search; with every booking filled it finds nothing to do.
+pub fn fill(conn: &Connection) -> rusqlite::Result<usize> {
+    let unfolded: Vec<Unfolded> = conn
+        .prepare("SELECT id, other_side, purpose FROM bookings WHERE search_text IS NULL")?
+        .query_map([], |row| {
+            Ok(Unfolded {
+                booking: row.get(0)?,
+                other_side: row.get(1)?,
+                purpose: row.get(2)?,
+            })
+        })?
+        .collect::<rusqlite::Result<_>>()?;
+    if unfolded.is_empty() {
+        return Ok(0);
+    }
+    let tx = conn.unchecked_transaction()?;
+    {
+        let mut update = tx.prepare("UPDATE bookings SET search_text = ?2 WHERE id = ?1")?;
+        for one in &unfolded {
+            update.execute(params![
+                one.booking,
+                fold(&format!(
+                    "{} {}",
+                    one.other_side.as_deref().unwrap_or(""),
+                    one.purpose
+                ))
+            ])?;
+        }
+    }
+    tx.commit()?;
+    Ok(unfolded.len())
+}
 
 /// A text as the quick search compares it: lower case, umlauts without their dots, "ß" as "ss".
 pub fn fold(text: &str) -> String {
@@ -26,23 +90,14 @@ pub fn fold(text: &str) -> String {
     out
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Named {
-    pub id: i64,
-    pub name: String,
-    pub detail: Option<String>,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq, Default)]
-pub struct Found {
-    pub documents: Vec<Named>,
-    pub accounts: Vec<Named>,
-    pub parties: Vec<Named>,
-    pub bookings: Vec<Named>,
+struct Unfolded {
+    booking: i64,
+    other_side: Option<String>,
+    purpose: String,
 }
 
 /// The fold of [`fold`] as SQL, by SQLite's own `replace` and the case-blind `LIKE`: a function of Rust called per row
-/// took 40 ms for 50,000 bookings, more than the search may take in all (#80).
+/// took 40 ms for 50,000 bookings, more than the search may take in all.
 fn folded(column: &str) -> String {
     let mut sql = column.to_owned();
     for (from, to) in [
@@ -56,7 +111,7 @@ fn folded(column: &str) -> String {
         ("ẞ", "ss"),
         ("é", "e"),
         ("É", "e"),
-        // The same letters as `fold` (#141): "Crème" typed exactly did not find a party named so.
+        // The same small letters as `fold`: a name typed exactly must find itself.
         ("á", "a"),
         ("à", "a"),
         ("â", "a"),
@@ -75,7 +130,7 @@ fn folded(column: &str) -> String {
     sql
 }
 
-fn like(text: &str) -> String {
+fn like_pattern(text: &str) -> String {
     let escaped = fold(text.trim())
         .replace('\\', "\\\\")
         .replace('%', "\\%")
@@ -83,44 +138,23 @@ fn like(text: &str) -> String {
     format!("%{escaped}%")
 }
 
-/// Keeps the folded text of every booking that has none yet (#80): its other side and its purpose, which a reading
-/// never changes. Run on the writing connection before a search; with every booking filled it finds nothing to do.
-pub fn fill(conn: &Connection) -> rusqlite::Result<usize> {
-    let unfolded: Vec<(i64, Option<String>, String)> = conn
-        .prepare("SELECT id, other_side, purpose FROM bookings WHERE search_text IS NULL")?
-        .query_map([], |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)))?
-        .collect::<rusqlite::Result<_>>()?;
-    if unfolded.is_empty() {
-        return Ok(0);
-    }
-    let tx = conn.unchecked_transaction()?;
-    {
-        let mut update = tx.prepare("UPDATE bookings SET search_text = ?2 WHERE id = ?1")?;
-        for (id, other, purpose) in &unfolded {
-            update.execute(params![
-                id,
-                fold(&format!("{} {purpose}", other.as_deref().unwrap_or("")))
-            ])?;
-        }
-    }
-    tx.commit()?;
-    Ok(unfolded.len())
+/// The parties whose name or any spelling fits the pattern `?1`.
+fn fitting_parties() -> String {
+    format!(
+        "{} LIKE ?1 ESCAPE '\\'
+                OR EXISTS (SELECT 1 FROM party_aliases a WHERE a.party_id = p.id AND {} LIKE ?1 ESCAPE '\\')",
+        folded("p.name"),
+        folded("a.spelling")
+    )
 }
 
-/// Everything that fits the text, newest bookings first. Bookings without their folded text are found by party and
-/// amount only, so [`fill`] runs first.
-pub fn search(conn: &Connection, text: &str) -> rusqlite::Result<Found> {
-    let text = text.trim();
-    if text.is_empty() {
-        return Ok(Found::default());
-    }
-    let pattern = like(text);
-    let limit = i64::try_from(PER_GROUP).unwrap_or(20);
-    let amount = Cents::parse_de(text.trim_end_matches('€').trim())
-        .ok()
-        .map(|cents| cents.value().abs());
+fn max_per_group() -> i64 {
+    // A bound too large for its type is no bound.
+    i64::try_from(MAX_PER_GROUP).unwrap_or(i64::MAX)
+}
 
-    let documents = super::documents(conn, text, PER_GROUP)?
+fn documents(conn: &Connection, text: &str) -> rusqlite::Result<Vec<Named>> {
+    super::documents(conn, text, MAX_PER_GROUP)?
         .into_iter()
         .map(|hit| {
             let name: String = conn.query_row(
@@ -134,90 +168,96 @@ pub fn search(conn: &Connection, text: &str) -> rusqlite::Result<Found> {
                 detail: hit.line,
             })
         })
-        .collect::<rusqlite::Result<_>>()?;
+        .collect()
+}
 
-    let accounts = conn
-        .prepare(&format!(
-            "SELECT id, name, iban FROM accounts WHERE {} LIKE ?1 ESCAPE '\\' OR replace(coalesce(iban, ''), ' ', '') LIKE ?2 ESCAPE '\\'
+fn accounts(conn: &Connection, pattern: &str) -> rusqlite::Result<Vec<Named>> {
+    conn.prepare(&format!(
+        "SELECT id, name, iban FROM accounts WHERE {} LIKE ?1 ESCAPE '\\' OR replace(coalesce(iban, ''), ' ', '') LIKE ?2 ESCAPE '\\'
              ORDER BY name LIMIT ?3",
-            folded("name")
-        ))?
-        .query_map(params![pattern, pattern.replace(' ', "").to_uppercase(), limit], |row| {
+        folded("name")
+    ))?
+    .query_map(
+        params![pattern, pattern.replace(' ', "").to_uppercase(), max_per_group()],
+        |row| {
             Ok(Named {
                 id: row.get(0)?,
                 name: row.get(1)?,
                 detail: row.get(2)?,
             })
-        })?
-        .collect::<rusqlite::Result<_>>()?;
+        },
+    )?
+    .collect()
+}
 
-    // A party by its name or any spelling, with how many bookings carry it.
-    let parties = conn
-        .prepare(&format!(
-            "SELECT p.id, p.name, (SELECT count(*) FROM bookings b WHERE b.party_id = p.id AND b.replaced_by IS NULL) AS n
+fn parties(conn: &Connection, pattern: &str) -> rusqlite::Result<Vec<Named>> {
+    conn.prepare(&format!(
+        "SELECT p.id, p.name, (SELECT count(*) FROM bookings b WHERE b.party_id = p.id AND b.replaced_by IS NULL) AS n
              FROM parties p
-             WHERE {} LIKE ?1 ESCAPE '\\'
-                OR EXISTS (SELECT 1 FROM party_aliases a WHERE a.party_id = p.id AND {} LIKE ?1 ESCAPE '\\')
+             WHERE {}
              ORDER BY n DESC, p.name LIMIT ?2",
-            folded("p.name"),
-            folded("a.spelling")
-        ))?
-        .query_map(params![pattern, limit], |row| {
-            let count: i64 = row.get(2)?;
-            Ok(Named {
-                id: row.get(0)?,
-                name: row.get(1)?,
-                detail: Some(if count == 1 {
-                    "1 Buchung".to_owned()
-                } else {
-                    format!("{count} Buchungen")
-                }),
-            })
-        })?
-        .collect::<rusqlite::Result<_>>()?;
+        fitting_parties()
+    ))?
+    .query_map(params![pattern, max_per_group()], |row| {
+        let count: i64 = row.get(2)?;
+        Ok(Named {
+            id: row.get(0)?,
+            name: row.get(1)?,
+            detail: Some(if count == 1 {
+                "1 Buchung".to_owned()
+            } else {
+                format!("{count} Buchungen")
+            }),
+        })
+    })?
+    .collect()
+}
 
-    // Every party that fits, not only the first 20 shown: a booking is found by its party too.
-    let party_ids: Vec<i64> = conn
+/// Every party that fits, not only those of the group shown: a booking is found by its party too.
+fn fitting_party_ids(conn: &Connection, pattern: &str) -> rusqlite::Result<String> {
+    let ids: Vec<i64> = conn
         .prepare(&format!(
             "SELECT p.id FROM parties p
-             WHERE {} LIKE ?1 ESCAPE '\\'
-                OR EXISTS (SELECT 1 FROM party_aliases a WHERE a.party_id = p.id AND {} LIKE ?1 ESCAPE '\\')",
-            folded("p.name"),
-            folded("a.spelling")
+             WHERE {}",
+            fitting_parties()
         ))?
-        .query_map([&pattern], |row| row.get(0))?
+        .query_map([pattern], |row| row.get(0))?
         .collect::<rusqlite::Result<_>>()?;
-    let party_ids = serde_json::to_string(&party_ids).unwrap_or_else(|_| "[]".into());
-    let bookings = conn
-        .prepare(
-            "SELECT b.id, coalesce(p.name, b.other_side, b.purpose), b.day, b.amount_cents
+    // A list of numbers is always written. Were it not, no party would be asked for.
+    Ok(serde_json::to_string(&ids).unwrap_or_else(|_| "[]".into()))
+}
+
+fn bookings(conn: &Connection, text: &str, pattern: &str) -> rusqlite::Result<Vec<Named>> {
+    let amount = super::typed_amount(text).map(|cents| cents.value().abs());
+    let party_ids = fitting_party_ids(conn, pattern)?;
+    conn.prepare(
+        "SELECT b.id, coalesce(p.name, b.other_side, b.purpose), b.day, b.amount_cents
              FROM bookings b LEFT JOIN parties p ON p.id = b.party_id
              WHERE b.replaced_by IS NULL
                AND (b.search_text LIKE ?1 ESCAPE '\\' OR abs(b.amount_cents) = ?2
                     OR b.party_id IN (SELECT value FROM json_each(?4)))
              ORDER BY b.day DESC, b.id DESC LIMIT ?3",
-        )?
-        .query_map(params![pattern, amount, limit, party_ids], |row| {
-            let day: String = row.get(2)?;
+    )?
+    .query_map(
+        params![pattern, amount, max_per_group(), party_ids],
+        |row| {
+            let stored_day: String = row.get(2)?;
             let cents: i64 = row.get(3)?;
-            let day = day
+            // A stored day that is none is shown as it stands.
+            let shown_day = stored_day
                 .parse::<jiff::civil::Date>()
-                .map_or(day.clone(), |day| day.strftime("%d.%m.%Y").to_string());
+                .map_or(stored_day.clone(), |day| {
+                    day.strftime("%d.%m.%Y").to_string()
+                });
             let sign = if cents > 0 { "+" } else { "" };
             Ok(Named {
                 id: row.get(0)?,
                 name: row.get(1)?,
-                detail: Some(format!("{day} · {sign}{}", Cents::new(cents))),
+                detail: Some(format!("{shown_day} · {sign}{}", Cents::new(cents))),
             })
-        })?
-        .collect::<rusqlite::Result<_>>()?;
-
-    Ok(Found {
-        documents,
-        accounts,
-        parties,
-        bookings,
-    })
+        },
+    )?
+    .collect()
 }
 
 #[cfg(test)]

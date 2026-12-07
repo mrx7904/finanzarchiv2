@@ -9,7 +9,6 @@ fn ready(dir: &std::path::Path) -> archive::Archive {
     }
 }
 
-/// An account whose statement of the whole year opens at `opening` on `from`.
 fn account_with_statement(
     conn: &Connection,
     from: Date,
@@ -137,7 +136,6 @@ fn the_weeks_sum_to_the_months_and_the_grid_to_its_rows_and_columns() {
             row.name
         );
     }
-    // Each week lies in the year, Monday to Sunday, without a gap.
     assert_eq!(steps.weeks.first().unwrap().from, date(2026, 1, 1));
     assert_eq!(steps.weeks.last().unwrap().to, date(2026, 12, 31));
     for pair in steps.weeks.windows(2) {
@@ -225,7 +223,6 @@ fn a_change_compares_the_same_period_of_the_year_before() {
     ];
     account_with_statement(conn, date(2024, 12, 31), date(2026, 10, 31), 0, &rows);
     let steps = of_year(conn, 2026, date(2026, 10, 15)).unwrap();
-    // The category compares with the same period too.
     assert_eq!(
         (
             steps.grid[0].months.iter().sum::<i64>(),
@@ -352,7 +349,6 @@ fn a_period_across_the_end_of_a_year_sums_its_months_weeks_and_bridge() {
         vec![1_000, 2_000, 3_500]
     );
     assert_eq!(steps.month_income, vec![0, 250_000, 0]);
-    // The weeks run from the first to the last day of the period, across the new year, and sum to its spending.
     assert_eq!(steps.weeks.first().unwrap().from, date(2025, 11, 1));
     assert_eq!(steps.weeks.last().unwrap().to, date(2026, 1, 31));
     assert!(
@@ -370,7 +366,6 @@ fn a_period_across_the_end_of_a_year_sums_its_months_weeks_and_bridge() {
             .sum::<i64>(),
         6_500
     );
-    // The bridge starts at the end of the day before and reaches the balance at the last day.
     let bridge = &steps.bridge;
     assert_eq!(
         (bridge.start_day, bridge.start),
@@ -381,7 +376,6 @@ fn a_period_across_the_end_of_a_year_sums_its_months_weeks_and_bridge() {
         (date(2026, 1, 31), 250_000 - 6_500)
     );
     assert_eq!(bridge.difference, 0);
-    // The key figures compare with August to October 2025.
     let figures = &steps.figures;
     assert_eq!(
         (figures.before_from, figures.before_to),
@@ -465,7 +459,7 @@ fn the_bridge_counts_only_what_the_balances_count() {
         &bookings,
     );
     // An own account without an opening, a card account read before its statements: its spending counts in the
-    // evaluations, but in no balance, so the bridge leaves it out (#135).
+    // evaluations, but in no balance, so the bridge leaves it out.
     let card = crate::statements::account_of(
         conn,
         "GB82WEST12345698765432",

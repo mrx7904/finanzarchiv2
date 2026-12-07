@@ -280,7 +280,6 @@ fn ended_is_judged_by_the_last_statement_not_by_today() {
     for month in 3..=7 {
         book(conn, giro, film, &format!("2026-{month:02}-20"), -1_399);
     }
-    // The last statement read ends in July, today is November.
     let found = found(conn, today()).unwrap();
     assert_eq!(found.len(), 1);
     assert!(!found[0].ended);
@@ -329,7 +328,6 @@ fn a_missed_month_keeps_the_payment_and_a_one_off_between_is_left_out() {
     ] {
         book(conn, giro, landlord, day, -78_000);
     }
-    // The bill of the heating costs, once.
     book(conn, giro, landlord, "2026-04-15", -31_250);
     let found = found(conn, day("2026-06-10")).unwrap();
     assert_eq!(found.len(), 1);
@@ -370,7 +368,6 @@ fn a_subscription_has_its_day_and_a_bill_that_wanders_has_a_window() {
     let giro = account(conn);
     let music = party(conn, "Beispiel Musik");
     let power = party(conn, "Stadtwerke Musterstadt");
-    // The subscription comes on the 3rd, once a day late; the bill between the 8th and the 12th.
     for (month, sub, bill, cents) in [
         (6, 3, 10, -8_500),
         (7, 3, 8, -9_100),

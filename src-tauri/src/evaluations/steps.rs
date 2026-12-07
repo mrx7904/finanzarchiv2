@@ -1,7 +1,7 @@
-//! What the four steps of "Auswertungen" show beside the year (#86, knowledge/decision-evaluations.md): spending by
+//! What the four steps of "Auswertungen" show beside the year (knowledge/decision-evaluations.md): spending by
 //! category per month and per week, category by month, the bridge from balance to balance and the key figures against
-//! the period before. Since #112 all of it is of a period of whole months (`Period`), a year being its twelve months
-//! and the period before it the year before. The rules of what counts are those of `year`: a booking counts once, a move
+//! the period before. All of it is of a period of whole months (`Period`), a year being its twelve months and the
+//! period before it the year before. The rules of what counts are those of `year`: a booking counts once, a move
 //! between own accounts counts in no income or spending and stands in the bridge as its own step.
 
 use std::collections::BTreeMap;
@@ -9,27 +9,19 @@ use std::collections::BTreeMap;
 use jiff::ToSpan;
 use jiff::civil::{Date, Weekday, date};
 
-use super::Period;
 use rusqlite::{Connection, params};
 
-use super::{PIECES, Side, side_of};
+use super::{CATEGORY, PIECES, Period, Side, THAT_COUNT, side_of};
 use crate::balances;
 
-/// A chart has six grays (#84): the five largest categories of spending and the rest.
+mod figures;
+
+use figures::{bridge, figures, sides};
+
+/// A chart has six grays: the five largest categories of spending and the rest.
 pub const GROUPS: usize = 6;
 
-/// A booking that counts, with what the steps ask of it.
-#[derive(Debug, Clone)]
-struct Counted {
-    day: Date,
-    side: Side,
-    /// What it adds to its side, negative for a refund.
-    amount: i64,
-    category: Option<i64>,
-    category_name: Option<String>,
-    /// Whether the balances count it (#135): its account has an opening and it lies after it.
-    in_balance: bool,
-}
+const MONTHS_OF_A_YEAR: usize = 12;
 
 /// The bookings of account `a` the balances count (`accounts::AFTER_OPENING` for every account at once): its account
 /// has an opening, and the booking lies after its day, belongs to its earliest statement, or is on the day an account
@@ -37,62 +29,6 @@ struct Counted {
 const IN_BALANCE: &str = "(a.opening_day IS NOT NULL AND (b.day > a.opening_day
      OR b.statement_id IN (SELECT id FROM statements s WHERE s.account_id = a.id AND s.opening_day = a.opening_day)
      OR (b.day = a.opening_day AND a.by_hand = 1)))";
-
-/// The bookings that count between two days, both included, moves left out.
-fn counted(conn: &Connection, from: Date, to: Date) -> rusqlite::Result<Vec<Counted>> {
-    let mut statement = conn.prepare(&format!(
-        "SELECT b.day, b.amount_cents, iif(b.no_category, NULL, coalesce(b.category_id, p.category_id)), c.direction, c.name,
-                coalesce({IN_BALANCE}, 0)
-         FROM {PIECES} b
-         LEFT JOIN accounts a ON a.id = b.account_id
-         LEFT JOIN parties p ON p.id = b.party_id
-         LEFT JOIN categories c ON c.id = iif(b.no_category, NULL, coalesce(b.category_id, p.category_id))
-         WHERE b.replaced_by IS NULL AND (b.whole OR b.amount_cents <> 0)
-           AND NOT EXISTS (SELECT 1 FROM booking_pairs m WHERE (m.out_booking = b.id OR m.in_booking = b.id) AND m.undone_at IS NULL)
-           AND b.day >= ?1 AND b.day <= ?2"
-    ))?;
-    let rows = statement.query_map(params![from.to_string(), to.to_string()], |row| {
-        Ok((
-            row.get::<_, String>(0)?,
-            row.get::<_, i64>(1)?,
-            row.get::<_, Option<i64>>(2)?,
-            row.get::<_, Option<String>>(3)?,
-            row.get::<_, Option<String>>(4)?,
-            row.get::<_, bool>(5)?,
-        ))
-    })?;
-    let mut out = Vec::new();
-    for row in rows {
-        let (day, cents, category, direction, category_name, in_balance) = row?;
-        let Ok(day) = day.parse::<Date>() else {
-            continue;
-        };
-        let (side, amount) = side_of(cents, direction.as_deref());
-        out.push(Counted {
-            day,
-            side,
-            amount,
-            category,
-            category_name,
-            in_balance,
-        });
-    }
-    Ok(out)
-}
-
-/// The sum of the moves between own accounts between two days, on the accounts that count in the balance (those with an
-/// opening, from its day): zero where both accounts count and the money only went from one to the other, the half that
-/// left where the other account has no opening.
-fn moves(conn: &Connection, from: Date, to: Date) -> rusqlite::Result<i64> {
-    conn.query_row(
-        &format!("SELECT coalesce(sum(b.amount_cents), 0) FROM bookings b JOIN accounts a ON a.id = b.account_id
-         WHERE b.replaced_by IS NULL AND b.day >= ?1 AND b.day <= ?2
-           AND {IN_BALANCE}
-           AND EXISTS (SELECT 1 FROM booking_pairs m WHERE (m.out_booking = b.id OR m.in_booking = b.id) AND m.undone_at IS NULL)"),
-        params![from.to_string(), to.to_string()],
-        |row| row.get(0),
-    )
-}
 
 /// A group of a chart: one category, or the rest of them (`rest`), which also holds the spending without a category.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -122,6 +58,12 @@ pub struct GridRow {
     pub before: i64,
 }
 
+impl GridRow {
+    fn total(&self) -> i64 {
+        self.months.iter().sum()
+    }
+}
+
 /// From the balance before the period to the balance at its last day.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Bridge {
@@ -129,7 +71,7 @@ pub struct Bridge {
     pub start_day: Date,
     pub start: i64,
     pub income: i64,
-    /// Spending per category, the largest first, as positive amounts.
+    /// Spending per category by id and name, the largest first, as positive amounts.
     pub spending: Vec<(Option<i64>, Option<String>, i64)>,
     pub moves: i64,
     /// What the bank printed beside what the bookings sum, so the bridge ends where the balance stands.
@@ -145,7 +87,6 @@ pub struct Figure {
     pub before: i64,
 }
 
-/// The key figures of the band.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Figures {
     /// The last day of the period, or today in a running one.
@@ -159,11 +100,10 @@ pub struct Figures {
     pub balance: Figure,
     /// Spending of the recurring payments in the period.
     pub fixed: Figure,
-    /// Spending that is no move, has no linked document and was not marked as needing none (#63).
+    /// Spending that is no move, has no linked document and was not marked as needing none.
     pub without_document: Figure,
 }
 
-/// Everything the steps show beside the key figures.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Steps {
     pub period: Period,
@@ -177,31 +117,25 @@ pub struct Steps {
     pub figures: Figures,
 }
 
-/// The weeks of a period, Monday to Sunday, cut at its ends.
-pub fn weeks_of(period: Period) -> Vec<(Date, Date)> {
-    let (first, last) = (period.first, period.last);
-    let mut weeks = Vec::new();
-    let mut from = first;
-    while from <= last {
-        let to_sunday = i64::from(Weekday::Sunday.to_monday_one_offset())
-            - i64::from(from.weekday().to_monday_one_offset());
-        let to = from.checked_add(to_sunday.days()).unwrap_or(last).min(last);
-        weeks.push((from, to));
-        let Ok(next) = to.checked_add(1.day()) else {
-            break;
-        };
-        from = next;
-    }
-    weeks
+/// One year of the comparison of several years.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Past {
+    pub year: i16,
+    pub income: i64,
+    pub spending: i64,
+    /// Spending per group of the chosen period, index 0 is January.
+    pub months: [Vec<i64>; MONTHS_OF_A_YEAR],
+    /// Spending per category of the grid of the chosen period, in its order, and what no row of it holds last.
+    pub categories: Vec<i64>,
 }
 
-/// The sum of all accounts at the end of a day, from the series of `balances::all`. Zero before the first opening.
-fn total_on(total: &balances::Total, day: Date) -> i64 {
-    let at = total.partition_point(|(known, _)| *known <= day);
-    at.checked_sub(1).map_or(0, |at| total[at].1.value())
-}
+/// An account by id and name with its balance at the end of each day.
+pub type AccountDays = (i64, String, Vec<(Date, i64)>);
 
-/// What the steps of a year show. `today` ends a running year.
+/// Every account with its days, and the sum of all by day.
+pub type Days = (Vec<AccountDays>, Vec<(Date, i64)>);
+
+/// `today` ends a running year.
 pub fn of_year(conn: &Connection, year: i16, today: Date) -> rusqlite::Result<Steps> {
     of_period(
         conn,
@@ -213,289 +147,44 @@ pub fn of_year(conn: &Connection, year: i16, today: Date) -> rusqlite::Result<St
     )
 }
 
-/// What the steps of a period show. `today` ends a running period.
+/// `today` ends a running period.
 pub fn of_period(conn: &Connection, period: Period, today: Date) -> rusqlite::Result<Steps> {
-    let (first, last) = (period.first, period.last);
-    let count = period.months();
-    let index = |day: Date| {
-        period
-            .month_of(day)
-            .unwrap_or(0)
-            .min(count.saturating_sub(1))
-    };
-    let booked = counted(conn, first, last)?;
-
-    // The categories of spending, the largest first, the one without a category in the grid but never a group of its own.
-    let mut by_category: BTreeMap<Option<i64>, (Option<String>, Vec<i64>)> = BTreeMap::new();
-    let mut month_income = vec![0; count];
-    for one in &booked {
-        match one.side {
-            Side::Income => {
-                if let Some(month) = month_income.get_mut(index(one.day)) {
-                    *month += one.amount;
-                }
-            }
-            Side::Spending => {
-                let entry = by_category
-                    .entry(one.category)
-                    .or_insert_with(|| (one.category_name.clone(), vec![0; count]));
-                if let Some(month) = entry.1.get_mut(index(one.day)) {
-                    *month += one.amount;
-                }
-            }
-        }
-    }
-    let end_day = period.end(today);
-    let before_from = period.before().first;
-    let before_to = period.before_end(end_day);
-    let mut before: BTreeMap<Option<i64>, i64> = BTreeMap::new();
-    for one in counted(conn, before_from, before_to)?
-        .iter()
-        .filter(|one| one.side == Side::Spending)
-    {
-        *before.entry(one.category).or_default() += one.amount;
-    }
-    let mut grid: Vec<GridRow> = by_category
-        .into_iter()
-        .map(|(id, (name, months))| GridRow {
-            before: before.get(&id).copied().unwrap_or(0),
-            id,
-            name,
-            months,
-        })
-        .collect();
-    let total = |row: &GridRow| row.months.iter().sum::<i64>();
-    grid.sort_by(|a, b| {
-        a.id.is_none()
-            .cmp(&b.id.is_none())
-            .then(total(b).cmp(&total(a)))
-            .then(a.name.cmp(&b.name))
-    });
-
-    let named: Vec<&GridRow> = grid
-        .iter()
-        .filter(|row| row.id.is_some() && total(row) > 0)
-        .collect();
-    let mut groups: Vec<Group> = named
-        .iter()
-        .take(GROUPS - 1)
-        .map(|row| Group {
-            id: row.id,
-            name: row.name.clone().unwrap_or_default(),
-            rest: false,
-        })
-        .collect();
-    // A rest group whenever a spending falls outside the named ones (#135), also one whose category nets to zero: its
-    // days landed on the last named group before.
-    let rest_needed = grid
-        .iter()
-        .any(|row| !groups.iter().any(|group| group.id == row.id) && total(row) != 0)
-        || booked.iter().any(|one| {
-            one.side == Side::Spending
-                && !groups
-                    .iter()
-                    .any(|group| group.id.is_some() && group.id == one.category)
-        });
-    if rest_needed {
-        groups.push(Group {
-            id: None,
-            name: "Übrige".to_owned(),
-            rest: true,
-        });
-    }
-    let group_of = |category: Option<i64>| -> usize {
-        groups
-            .iter()
-            .position(|group| !group.rest && group.id == category && category.is_some())
-            .unwrap_or(groups.len().saturating_sub(1))
-    };
-
-    let mut months: Vec<Vec<i64>> = vec![vec![0; groups.len()]; count];
-    let spans = weeks_of(period);
-    let mut weeks: Vec<Week> = spans
-        .iter()
-        .map(|(from, to)| Week {
-            from: *from,
-            to: *to,
-            parts: vec![0; groups.len()],
-            income: 0,
-        })
-        .collect();
-    for one in &booked {
-        let week = spans
-            .partition_point(|(_, to)| *to < one.day)
-            .min(weeks.len().saturating_sub(1));
-        match one.side {
-            Side::Income => {
-                if let Some(week) = weeks.get_mut(week) {
-                    week.income += one.amount;
-                }
-            }
-            Side::Spending => {
-                let group = group_of(one.category);
-                if let Some(part) = months
-                    .get_mut(index(one.day))
-                    .and_then(|month| month.get_mut(group))
-                {
-                    *part += one.amount;
-                }
-                if let Some(part) = weeks
-                    .get_mut(week)
-                    .and_then(|week| week.parts.get_mut(group))
-                {
-                    *part += one.amount;
-                }
-            }
-        }
-    }
-
-    // The bridge and the balance come from the series of every account, the bank's balance where it printed one.
+    let booked = counted(conn, period.first, period.last)?;
+    let compared = Compared::of(period, today);
+    let booked_before = counted(conn, compared.before_from, compared.before_to)?;
+    let grid = grid(period, &booked, &booked_before);
+    let groups = groups(&grid, &booked);
     let (_, series) = balances::all(conn)?;
-    let start_day = first.checked_sub(1.day()).unwrap_or(first);
-    let start = total_on(&series, start_day);
-    let end = total_on(&series, end_day);
-    // The bridge leads from balance to balance, so it counts what the balances count (#135): income and spending of an
-    // account without an opening, or before it, stood in it as a made-up difference to the bank.
-    let in_period: Vec<&Counted> = booked
-        .iter()
-        .filter(|one| one.day <= end_day && one.in_balance)
-        .collect();
-    let income: i64 = in_period
-        .iter()
-        .filter(|one| one.side == Side::Income)
-        .map(|one| one.amount)
-        .sum();
-    let mut spending: BTreeMap<Option<i64>, (Option<String>, i64)> = BTreeMap::new();
-    for one in in_period.iter().filter(|one| one.side == Side::Spending) {
-        spending
-            .entry(one.category)
-            .or_insert_with(|| (one.category_name.clone(), 0))
-            .1 += one.amount;
-    }
-    let mut spending: Vec<(Option<i64>, Option<String>, i64)> = spending
-        .into_iter()
-        .map(|(id, (name, cents))| (id, name, cents))
-        .filter(|(_, _, cents)| *cents != 0)
-        .collect();
-    spending.sort_by(|a, b| a.0.is_none().cmp(&b.0.is_none()).then(b.2.cmp(&a.2)));
-    let moved = moves(conn, first, end_day)?;
-    let spent: i64 = spending.iter().map(|(_, _, cents)| cents).sum();
-    // What the bookings cannot explain, such as a balance the bank printed beside the counted one, is a step of its own.
-    let difference = end - (start + income - spent + moved);
-
-    let figures = figures(
-        conn,
-        &series,
-        (first, end_day),
-        (before_from, before_to),
-        today,
-    )?;
-
     Ok(Steps {
         period,
+        months: months_by_group(period, &groups, &booked),
+        month_income: month_income(period, &booked),
+        weeks: weeks(period, &groups, &booked),
+        bridge: bridge(conn, &booked, &series, &compared)?,
+        figures: figures(conn, &series, &compared, today)?,
         groups,
-        months,
-        month_income,
-        weeks,
         grid,
-        bridge: Bridge {
-            start_day,
-            start,
-            income,
-            spending,
-            moves: moved,
-            difference,
-            end_day,
-            end,
-        },
-        figures,
     })
 }
 
-fn sides(booked: &[Counted]) -> (i64, i64) {
-    booked
-        .iter()
-        .fold((0, 0), |(income, spending), one| match one.side {
-            Side::Income => (income + one.amount, spending),
-            Side::Spending => (income, spending + one.amount),
-        })
+/// The weeks of a period by their first and last day, Monday to Sunday, cut at its ends.
+pub fn weeks_of(period: Period) -> Vec<(Date, Date)> {
+    let (first, last) = (period.first, period.last);
+    let mut weeks = Vec::new();
+    let mut from = first;
+    while from <= last {
+        let to_sunday = i64::from(Weekday::Sunday.to_monday_one_offset())
+            - i64::from(from.weekday().to_monday_one_offset());
+        // A Sunday past the end of the calendar ends the week at the end of the period.
+        let to = from.checked_add(to_sunday.days()).unwrap_or(last).min(last);
+        weeks.push((from, to));
+        let Ok(next) = to.checked_add(1.day()) else {
+            break;
+        };
+        from = next;
+    }
+    weeks
 }
-
-/// The spending of bookings that belong to a recurring payment, between two days.
-fn fixed(conn: &Connection, bookings: &[i64], from: Date, to: Date) -> rusqlite::Result<i64> {
-    let ids = serde_json::to_string(bookings).unwrap_or_else(|_| "[]".into());
-    conn.query_row(
-        "SELECT coalesce(-sum(b.amount_cents), 0) FROM bookings b
-         WHERE b.amount_cents < 0 AND b.replaced_by IS NULL AND b.day >= ?1 AND b.day <= ?2 AND b.id IN (SELECT value FROM json_each(?3))",
-        params![from.to_string(), to.to_string(), ids],
-        |row| row.get(0),
-    )
-}
-
-/// The spending without a document between two days, as the filter "ohne Beleg" of "Umsätze" finds it (#63).
-fn without_document(conn: &Connection, from: Date, to: Date) -> rusqlite::Result<i64> {
-    conn.query_row(
-        "SELECT coalesce(-sum(b.amount_cents), 0) FROM bookings b LEFT JOIN parties p ON p.id = b.party_id
-         WHERE b.replaced_by IS NULL AND b.amount_cents < 0 AND b.day >= ?1 AND b.day <= ?2
-           AND NOT EXISTS (SELECT 1 FROM links l WHERE l.booking_id = b.id AND l.undone_at IS NULL)
-           AND NOT EXISTS (SELECT 1 FROM booking_pairs m WHERE (m.out_booking = b.id OR m.in_booking = b.id) AND m.undone_at IS NULL)
-           AND b.needs_no_document = 0 AND coalesce(p.needs_no_document, 0) = 0",
-        params![from.to_string(), to.to_string()],
-        |row| row.get(0),
-    )
-}
-
-/// The key figures from `now.0` to `now.1`, against those from `before.0` to `before.1`.
-fn figures(
-    conn: &Connection,
-    series: &balances::Total,
-    (first, to): (Date, Date),
-    (before_first, before_to): (Date, Date),
-    today: Date,
-) -> rusqlite::Result<Figures> {
-    let (income, spending) = sides(&counted(conn, first, to)?);
-    let (income_before, spending_before) = sides(&counted(conn, before_first, before_to)?);
-    let recurring: Vec<i64> = crate::recurring::found(conn, today)?
-        .into_iter()
-        .filter(|one| !one.incoming)
-        .flat_map(|one| one.bookings)
-        .collect();
-    Ok(Figures {
-        to,
-        before_from: before_first,
-        before_to,
-        income: Figure {
-            now: income,
-            before: income_before,
-        },
-        spending: Figure {
-            now: spending,
-            before: spending_before,
-        },
-        left: Figure {
-            now: income - spending,
-            before: income_before - spending_before,
-        },
-        balance: Figure {
-            now: total_on(series, to),
-            before: total_on(series, before_to),
-        },
-        fixed: Figure {
-            now: fixed(conn, &recurring, first, to)?,
-            before: fixed(conn, &recurring, before_first, before_to)?,
-        },
-        without_document: Figure {
-            now: without_document(conn, first, to)?,
-            before: without_document(conn, before_first, before_to)?,
-        },
-    })
-}
-
-/// An account by id and name with its balance at the end of each day.
-pub type AccountDays = (i64, String, Vec<(Date, i64)>);
-
-/// Every account with its days, and the sum of all.
-pub type Days = (Vec<AccountDays>, Vec<(Date, i64)>);
 
 /// The balance of every account and of all at the end of each day between two days, the bank's where it printed one.
 pub fn days(conn: &Connection, from: Date, to: Date) -> rusqlite::Result<Days> {
@@ -521,18 +210,6 @@ pub fn days(conn: &Connection, from: Date, to: Date) -> rusqlite::Result<Days> {
     Ok((accounts, total))
 }
 
-/// One year of the comparison of several years (XL).
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Past {
-    pub year: i16,
-    pub income: i64,
-    pub spending: i64,
-    /// Spending per group of the chosen period, index 0 is January.
-    pub months: [Vec<i64>; 12],
-    /// Spending per category of the grid of the chosen period, in its order, and what no row of it holds last.
-    pub categories: Vec<i64>,
-}
-
 /// The last `count` years with bookings up to the year the chosen period ends in, newest first, each grouped as the
 /// chosen period is, so a category keeps its gray across the years.
 pub fn history(
@@ -541,48 +218,261 @@ pub fn history(
     year: i16,
     count: usize,
 ) -> rusqlite::Result<Vec<Past>> {
-    let years: Vec<i16> = super::years(conn)?
+    super::years(conn)?
         .into_iter()
-        .filter_map(|one| i16::try_from(one).ok())
-        .filter(|one| *one <= year)
+        .filter_map(|with_bookings| i16::try_from(with_bookings).ok())
+        .filter(|with_bookings| *with_bookings <= year)
         .take(count)
-        .collect();
-    let mut out = Vec::new();
-    for one in years {
-        let booked = counted(conn, date(one, 1, 1), date(one, 12, 31))?;
-        let (income, spending) = sides(&booked);
-        let mut months: [Vec<i64>; 12] = std::array::from_fn(|_| vec![0; chosen.groups.len()]);
-        let mut categories = vec![0; chosen.grid.len() + 1];
-        for spent in booked.iter().filter(|spent| spent.side == Side::Spending) {
-            // A category of that year the chosen period does not name goes to its rest group, never to a named one
-            // (#135); without a rest group it stands in no month of the chart.
-            let group = chosen
-                .groups
-                .iter()
-                .position(|group| !group.rest && group.id.is_some() && group.id == spent.category)
-                .or_else(|| chosen.groups.iter().position(|group| group.rest));
-            let month = usize::try_from(spent.day.month() - 1).unwrap_or(0).min(11);
-            if let Some(part) = group.and_then(|group| months[month].get_mut(group)) {
-                *part += spent.amount;
-            }
-            let row = chosen
-                .grid
-                .iter()
-                .position(|row| row.id == spent.category)
-                .unwrap_or(chosen.grid.len());
-            if let Some(part) = categories.get_mut(row) {
-                *part += spent.amount;
-            }
-        }
-        out.push(Past {
-            year: one,
-            income,
-            spending,
-            months,
-            categories,
+        .map(|past_year| past_of(conn, chosen, past_year))
+        .collect()
+}
+
+#[derive(Debug, Clone)]
+struct Counted {
+    day: Date,
+    side: Side,
+    /// What it adds to its side, negative for a refund.
+    amount: i64,
+    category: Option<i64>,
+    category_name: Option<String>,
+    /// Whether the balances count it: its account has an opening and it lies after it.
+    in_balance: bool,
+}
+
+/// The bookings that count between two days, both included, moves left out.
+fn counted(conn: &Connection, from: Date, to: Date) -> rusqlite::Result<Vec<Counted>> {
+    let mut statement = conn.prepare(&format!(
+        "SELECT b.day, b.amount_cents, {CATEGORY}, c.direction, c.name,
+                coalesce({IN_BALANCE}, 0)
+         FROM {PIECES} b
+         LEFT JOIN accounts a ON a.id = b.account_id
+         LEFT JOIN parties p ON p.id = b.party_id
+         LEFT JOIN categories c ON c.id = {CATEGORY}
+         WHERE {THAT_COUNT}"
+    ))?;
+    let rows = statement.query_map(params![from.to_string(), to.to_string()], |row| {
+        Ok((
+            row.get::<_, String>(0)?,
+            row.get::<_, i64>(1)?,
+            row.get::<_, Option<i64>>(2)?,
+            row.get::<_, Option<String>>(3)?,
+            row.get::<_, Option<String>>(4)?,
+            row.get::<_, bool>(5)?,
+        ))
+    })?;
+    let mut booked = Vec::new();
+    for row in rows {
+        let (day, cents, category, direction, category_name, in_balance) = row?;
+        // A booking whose stored day is none lies in no month and no week.
+        let Ok(day) = day.parse::<Date>() else {
+            continue;
+        };
+        let (side, amount) = side_of(cents, direction.as_deref());
+        booked.push(Counted {
+            day,
+            side,
+            amount,
+            category,
+            category_name,
+            in_balance,
         });
     }
-    Ok(out)
+    Ok(booked)
+}
+
+/// The days the figures reach, and the days of the period before they are held against.
+struct Compared {
+    from: Date,
+    to: Date,
+    before_from: Date,
+    before_to: Date,
+}
+
+impl Compared {
+    fn of(period: Period, today: Date) -> Self {
+        let to = period.end(today);
+        Self {
+            from: period.first,
+            to,
+            before_from: period.before().first,
+            before_to: period.before_end(to),
+        }
+    }
+}
+
+fn month_index(period: Period, day: Date) -> usize {
+    // No day lies outside the period: the query asks for its days alone.
+    period
+        .month_of(day)
+        .unwrap_or(0)
+        .min(period.months().saturating_sub(1))
+}
+
+fn month_income(period: Period, booked: &[Counted]) -> Vec<i64> {
+    let mut by_month = vec![0; period.months()];
+    for earned in booked.iter().filter(|earned| earned.side == Side::Income) {
+        if let Some(month) = by_month.get_mut(month_index(period, earned.day)) {
+            *month += earned.amount;
+        }
+    }
+    by_month
+}
+
+/// The categories of spending, the largest first. The one without a category stands last in the grid.
+fn grid(period: Period, booked: &[Counted], booked_before: &[Counted]) -> Vec<GridRow> {
+    let mut by_category: BTreeMap<Option<i64>, GridRow> = BTreeMap::new();
+    for spent in booked.iter().filter(|spent| spent.side == Side::Spending) {
+        let row = by_category
+            .entry(spent.category)
+            .or_insert_with(|| GridRow {
+                id: spent.category,
+                name: spent.category_name.clone(),
+                months: vec![0; period.months()],
+                before: 0,
+            });
+        if let Some(month) = row.months.get_mut(month_index(period, spent.day)) {
+            *month += spent.amount;
+        }
+    }
+    for spent in booked_before
+        .iter()
+        .filter(|spent| spent.side == Side::Spending)
+    {
+        if let Some(row) = by_category.get_mut(&spent.category) {
+            row.before += spent.amount;
+        }
+    }
+    let mut rows: Vec<GridRow> = by_category.into_values().collect();
+    rows.sort_by(|a, b| {
+        a.id.is_none()
+            .cmp(&b.id.is_none())
+            .then(b.total().cmp(&a.total()))
+            .then(a.name.cmp(&b.name))
+    });
+    rows
+}
+
+/// The largest categories by name, and the rest. The spending without a category is never a group of its own.
+fn groups(grid: &[GridRow], booked: &[Counted]) -> Vec<Group> {
+    let mut groups: Vec<Group> = grid
+        .iter()
+        .filter(|row| row.id.is_some() && row.total() > 0)
+        .take(GROUPS - 1)
+        .map(|row| Group {
+            id: row.id,
+            name: row.name.clone().unwrap_or_default(),
+            rest: false,
+        })
+        .collect();
+    // A rest group whenever a spending falls outside the named ones, also one whose category nets to zero: without
+    // it its days would land on the last named group.
+    let rest_needed = grid
+        .iter()
+        .any(|row| !groups.iter().any(|group| group.id == row.id) && row.total() != 0)
+        || booked.iter().any(|spent| {
+            spent.side == Side::Spending
+                && !groups
+                    .iter()
+                    .any(|group| group.id.is_some() && group.id == spent.category)
+        });
+    if rest_needed {
+        groups.push(Group {
+            id: None,
+            name: "Übrige".to_owned(),
+            rest: true,
+        });
+    }
+    groups
+}
+
+/// The place of the group a category is charted in: its own, else the last, which is the rest.
+fn group_of(groups: &[Group], category: Option<i64>) -> usize {
+    groups
+        .iter()
+        .position(|group| !group.rest && group.id == category && category.is_some())
+        .unwrap_or(groups.len().saturating_sub(1))
+}
+
+fn months_by_group(period: Period, groups: &[Group], booked: &[Counted]) -> Vec<Vec<i64>> {
+    let mut months: Vec<Vec<i64>> = vec![vec![0; groups.len()]; period.months()];
+    for spent in booked.iter().filter(|spent| spent.side == Side::Spending) {
+        if let Some(part) = months
+            .get_mut(month_index(period, spent.day))
+            .and_then(|month| month.get_mut(group_of(groups, spent.category)))
+        {
+            *part += spent.amount;
+        }
+    }
+    months
+}
+
+fn weeks(period: Period, groups: &[Group], booked: &[Counted]) -> Vec<Week> {
+    let spans = weeks_of(period);
+    let mut weeks: Vec<Week> = spans
+        .iter()
+        .map(|(from, to)| Week {
+            from: *from,
+            to: *to,
+            parts: vec![0; groups.len()],
+            income: 0,
+        })
+        .collect();
+    for one in booked {
+        let at = spans
+            .partition_point(|(_, to)| *to < one.day)
+            .min(weeks.len().saturating_sub(1));
+        let Some(week) = weeks.get_mut(at) else {
+            continue;
+        };
+        match one.side {
+            Side::Income => week.income += one.amount,
+            Side::Spending => {
+                if let Some(part) = week.parts.get_mut(group_of(groups, one.category)) {
+                    *part += one.amount;
+                }
+            }
+        }
+    }
+    weeks
+}
+
+fn past_of(conn: &Connection, chosen: &Steps, year: i16) -> rusqlite::Result<Past> {
+    let booked = counted(conn, date(year, 1, 1), date(year, 12, 31))?;
+    let (income, spending) = sides(&booked);
+    let mut months: [Vec<i64>; MONTHS_OF_A_YEAR] =
+        std::array::from_fn(|_| vec![0; chosen.groups.len()]);
+    let mut categories = vec![0; chosen.grid.len() + 1];
+    for spent in booked.iter().filter(|spent| spent.side == Side::Spending) {
+        // A category of that year the chosen period does not name goes to its rest group, never to a named one.
+        // Without a rest group it stands in no month of the chart.
+        let group = chosen
+            .groups
+            .iter()
+            .position(|group| !group.rest && group.id.is_some() && group.id == spent.category)
+            .or_else(|| chosen.groups.iter().position(|group| group.rest));
+        // The month of a day is one of the twelve.
+        let month = usize::try_from(spent.day.month() - 1)
+            .unwrap_or(0)
+            .min(MONTHS_OF_A_YEAR - 1);
+        if let Some(part) = group.and_then(|group| months[month].get_mut(group)) {
+            *part += spent.amount;
+        }
+        let row = chosen
+            .grid
+            .iter()
+            .position(|row| row.id == spent.category)
+            .unwrap_or(chosen.grid.len());
+        if let Some(part) = categories.get_mut(row) {
+            *part += spent.amount;
+        }
+    }
+    Ok(Past {
+        year,
+        income,
+        spending,
+        months,
+        categories,
+    })
 }
 
 #[cfg(test)]

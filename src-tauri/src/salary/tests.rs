@@ -70,7 +70,7 @@ fn every_month_of_the_range_has_its_amounts_and_one_without_a_payslip_is_missing
     let months = months(conn).unwrap();
     let shown: Vec<(i32, i8, bool)> = months
         .iter()
-        .map(|m| (m.year, m.month, m.missing()))
+        .map(|m| (m.year, m.month, m.is_missing()))
         .collect();
     assert_eq!(
         shown,
@@ -105,7 +105,6 @@ fn a_year_sums_its_months_and_counts_what_is_missing() {
     assert_eq!(this.missing(), 1);
     assert_eq!(this.totals.get("brutto"), Some(&810_000));
     assert_eq!(this.totals.get("lohnsteuer"), Some(&104_000));
-    // Months after the last payslip show nothing.
     assert_eq!(this.months.last().map(|m| m.month), Some(3));
 }
 
@@ -121,11 +120,7 @@ fn the_netto_stands_against_the_booking_that_paid_it() {
     paid(conn, december, "2025-12-29", 254_440);
     let months = months(conn).unwrap();
     assert_eq!(months[0].paid, Some(259_440));
-    assert_eq!(
-        months[0].bookings.len(),
-        1,
-        "the booking that paid it (#65)"
-    );
+    assert_eq!(months[0].bookings.len(), 1, "the booking that paid it");
     assert_eq!(months[0].difference(), None);
     assert_eq!(months[1].difference(), Some(-5_000));
     assert_eq!(months[2].paid, None);
@@ -175,7 +170,7 @@ fn no_payslip_no_months() {
 
 #[test]
 fn two_payslips_of_a_month_add_their_payout_or_their_netto() {
-    // One employer prints a payout, the other only its Netto (#137): both reached the account.
+    // One employer prints a payout, the other only its Netto: both reached the account.
     let month = Month {
         expected: Some(200_000 + 150_000),
         paid: Some(350_000),

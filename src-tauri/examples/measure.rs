@@ -1352,11 +1352,11 @@ fn measure_salary(database: &Path, out: &Path) {
     counts.insert("Monate".into(), months.len());
     counts.insert(
         "mit Abrechnung".into(),
-        months.iter().filter(|m| !m.missing()).count(),
+        months.iter().filter(|m| !m.is_missing()).count(),
     );
     counts.insert(
         "fehlt".into(),
-        months.iter().filter(|m| m.missing()).count(),
+        months.iter().filter(|m| m.is_missing()).count(),
     );
     counts.insert(
         "mit Brutto und Netto".into(),
@@ -2298,7 +2298,7 @@ fn measure_commands(database: &Path, files: Option<&Path>, count: usize, out: &P
                 finanzarchiv2_lib::search::documents(
                     &reader,
                     query,
-                    finanzarchiv2_lib::search::MOST,
+                    finanzarchiv2_lib::search::MAX_DOCUMENTS,
                 )
                 .is_ok()
             }),

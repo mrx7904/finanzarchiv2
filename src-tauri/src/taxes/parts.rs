@@ -1,13 +1,15 @@
-//! The parts of a tax year (#92): every amount that counts as the reckoning it is made of, the two lump sums
+//! The parts of a tax year: every amount that counts as the reckoning it is made of, the two lump sums
 //! written out, the months of payment, the entries by the day paid and the year beside the next one. The window
 //! writes them in words and computes none of them (`knowledge/conventions.md`).
 
 use jiff::civil::Date;
 use rusqlite::Connection;
 
-use super::{Assignment, Category, Entry, Group, Note, Profile, Year, YearValues, category_of};
+use super::{
+    Assignment, CATEGORIES, Category, ERSTAUSBILDUNG, Entry, Group, KM_AT_THE_FIRST_RATE, Note,
+    Profile, Year, YearValues, category_of, percent_of,
+};
 
-/// How an entry counts, in the parts it is made of.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Reckoning {
     /// The amount, less what was paid back, times the share.
@@ -27,7 +29,6 @@ pub enum Reckoning {
     NoLabour { gross: i64 },
 }
 
-/// The parts of what an entry of `gross` counts by its assignment.
 pub fn reckoning(gross: i64, assignment: &Assignment) -> Reckoning {
     let craftsman = category_of(&assignment.category)
         .is_some_and(|category| category.group == Group::Handwerker);
@@ -64,7 +65,7 @@ impl Reckoning {
             } => (labour, refunded, share_percent),
             Reckoning::NoLabour { .. } => return 0,
         };
-        ((base - refunded).max(0) * share + 50) / 100
+        percent_of((base - refunded).max(0), share)
     }
 }
 
@@ -88,8 +89,8 @@ pub struct Commute {
 }
 
 pub fn commute(profile: &Profile, values: &YearValues) -> Commute {
-    let first_km = profile.commute_km.min(20);
-    let rest_km = (profile.commute_km - 20).max(0);
+    let first_km = profile.commute_km.min(KM_AT_THE_FIRST_RATE);
+    let rest_km = (profile.commute_km - KM_AT_THE_FIRST_RATE).max(0);
     let full = (first_km * values.entfernung_first_20 + rest_km * values.entfernung_from_21)
         * profile.commute_days;
     let cap = (!profile.own_car && full > values.entfernung_max_ohne_auto)
@@ -165,7 +166,6 @@ impl Year {
     }
 }
 
-/// A line of the year beside the next one.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Line {
     /// The sum of a group, the documents and for "Werbungskosten" the lump sums with them.
@@ -203,107 +203,138 @@ pub struct Beside {
     pub alone: Vec<Alone>,
 }
 
-const GROUPS: [Group; 5] = [
-    Group::Werbungskosten,
-    Group::Sonderausgaben,
-    Group::Belastungen,
-    Group::Haushalt,
-    Group::Handwerker,
-];
-
 /// The year beside the next one; a year that runs or lies ahead stands beside the one before it.
 pub fn beside(conn: &Connection, year: i32, today: Date) -> rusqlite::Result<Beside> {
-    let now = i32::from(today.year());
-    let (earlier, later) = if year >= now {
+    let running_year = i32::from(today.year());
+    let (earlier, later) = if year >= running_year {
         (year - 1, year)
     } else {
         (year, year + 1)
     };
-    let first = super::year(conn, earlier)?;
-    let second = super::year(conn, later)?;
-    let counted = |year: &Year, category: &Category| -> Option<i64> {
-        year.sections
-            .iter()
-            .find(|section| section.category.key == category.key)
-            // The Erstausbildung counts up to its cap, as the year's own line does (#128).
-            .map(|section| {
-                if section.category.key == "erstausbildung" {
-                    year.erstausbildung
-                } else {
-                    section.counted
-                }
-            })
+    let pair = Pair {
+        earlier: super::year(conn, earlier)?,
+        later: super::year(conn, later)?,
     };
     let mut lines = Vec::new();
-    let mut alone = Vec::new();
-    for group in GROUPS {
-        let mut inner = Vec::new();
-        if group == Group::Werbungskosten {
-            for (line, a, b) in [
-                (
-                    Line::Entfernungspauschale,
-                    first.entfernungspauschale,
-                    second.entfernungspauschale,
-                ),
-                (Line::Homeoffice, first.homeoffice, second.homeoffice),
-            ] {
-                let (a, b) = (a.unwrap_or(0), b.unwrap_or(0));
-                if a != 0 || b != 0 {
-                    inner.push(BesideLine {
-                        line,
-                        earlier: a,
-                        later: b,
-                    });
-                }
-            }
-        }
-        for category in super::CATEGORIES.iter().filter(|one| one.group == group) {
-            let (a, b) = (counted(&first, category), counted(&second, category));
-            if a.is_none() && b.is_none() {
-                continue;
-            }
-            inner.push(BesideLine {
-                line: Line::Category(category),
-                earlier: a.unwrap_or(0),
-                later: b.unwrap_or(0),
-            });
-            let last = |year: &Year| {
-                year.sections
-                    .iter()
-                    .find(|section| section.category.key == category.key)
-                    .and_then(|section| section.entries.iter().map(|entry| entry.day).max())
-            };
-            match (last(&first), last(&second)) {
-                (Some(day), None) => alone.push(Alone {
-                    category,
-                    has: earlier,
-                    last: day,
-                    lacks: later,
-                }),
-                (None, Some(day)) => alone.push(Alone {
-                    category,
-                    has: later,
-                    last: day,
-                    lacks: earlier,
-                }),
-                _ => {}
-            }
-        }
-        if inner.is_empty() {
+    for group in Group::ALL {
+        let of_group = pair.lines_of(group);
+        if of_group.is_empty() {
             continue;
         }
         lines.push(BesideLine {
             line: Line::Group(group),
-            earlier: inner.iter().map(|line| line.earlier).sum(),
-            later: inner.iter().map(|line| line.later).sum(),
+            earlier: of_group.iter().map(|line| line.earlier).sum(),
+            later: of_group.iter().map(|line| line.later).sum(),
         });
-        lines.extend(inner);
+        lines.extend(of_group);
     }
     Ok(Beside {
         earlier,
         later,
-        running: (later == now).then_some(today),
+        running: (later == running_year).then_some(today),
         lines,
-        alone,
+        alone: pair.alone(),
     })
+}
+
+struct Pair {
+    earlier: Year,
+    later: Year,
+}
+
+impl Pair {
+    /// The lines of a group: for "Werbungskosten" the lump sums either year has, then every category either year has.
+    fn lines_of(&self, group: Group) -> Vec<BesideLine> {
+        let mut lines = Vec::new();
+        if group == Group::Werbungskosten {
+            lines.extend(self.lump_sums());
+        }
+        for category in CATEGORIES.iter().filter(|one| one.group == group) {
+            let (earlier, later) = (
+                counted_in(&self.earlier, category),
+                counted_in(&self.later, category),
+            );
+            if earlier.is_none() && later.is_none() {
+                continue;
+            }
+            lines.push(BesideLine {
+                line: Line::Category(category),
+                earlier: earlier.unwrap_or(0),
+                later: later.unwrap_or(0),
+            });
+        }
+        lines
+    }
+
+    fn lump_sums(&self) -> Vec<BesideLine> {
+        [
+            (
+                Line::Entfernungspauschale,
+                self.earlier.entfernungspauschale,
+                self.later.entfernungspauschale,
+            ),
+            (
+                Line::Homeoffice,
+                self.earlier.homeoffice,
+                self.later.homeoffice,
+            ),
+        ]
+        .into_iter()
+        .map(|(line, earlier, later)| BesideLine {
+            line,
+            earlier: earlier.unwrap_or(0),
+            later: later.unwrap_or(0),
+        })
+        .filter(|line| line.earlier != 0 || line.later != 0)
+        .collect()
+    }
+
+    fn alone(&self) -> Vec<Alone> {
+        let mut alone = Vec::new();
+        for group in Group::ALL {
+            for category in CATEGORIES.iter().filter(|one| one.group == group) {
+                match (
+                    last_paid(&self.earlier, category),
+                    last_paid(&self.later, category),
+                ) {
+                    (Some(day), None) => alone.push(Alone {
+                        category,
+                        has: self.earlier.year,
+                        last: day,
+                        lacks: self.later.year,
+                    }),
+                    (None, Some(day)) => alone.push(Alone {
+                        category,
+                        has: self.later.year,
+                        last: day,
+                        lacks: self.earlier.year,
+                    }),
+                    _ => {}
+                }
+            }
+        }
+        alone
+    }
+}
+
+/// What a category counts in a year, None where the year has no entry of it.
+fn counted_in(year: &Year, category: &Category) -> Option<i64> {
+    year.sections
+        .iter()
+        .find(|section| section.category.key == category.key)
+        .map(|section| {
+            // The Erstausbildung counts up to its cap, as the year's own line does.
+            if section.category.key == ERSTAUSBILDUNG {
+                year.erstausbildung
+            } else {
+                section.counted
+            }
+        })
+}
+
+fn last_paid(year: &Year, category: &Category) -> Option<Date> {
+    year.sections
+        .iter()
+        .find(|section| section.category.key == category.key)
+        .and_then(|section| section.entries.iter().map(|entry| entry.day).max())
 }

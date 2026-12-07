@@ -232,19 +232,19 @@ Issue: #32, #188
 
 The archive tells its income and spending per month and per year, or for the months from one to another, from the bookings, the only source of money, with the moves between own accounts left out and a refund lowering what it refunds. Every sum opens the bookings behind it, by category and by party.
 
-Issue: #33
+Issue: #33, #190
 
 ### FA-38 Recurring payments
 
 Payments that come again (subscriptions, contracts, insurances, rent) are found from the bookings by their party, their rhythm and their amount, with the next one expected and a change of the amount named.
 
-Issue: #34
+Issue: #34, #190
 
 ### FA-39 Salary from the payslips
 
 Brutto, Netto and the deductions of every month come from the payslips, a month without a payslip within the archived range is named as missing, never counted as zero.
 
-Issue: #35
+Issue: #35, #190
 
 ### FA-40 Balances over time
 
@@ -262,7 +262,7 @@ Issue: #37, #38
 
 Observations from the archive that can save money: a recurring payment whose amount rose, two recurring payments of the same kind, fees, a category above the year before. Each says what it rests on with its numbers and opens the bookings, and none is financial or investment advice.
 
-Issue: #39
+Issue: #39, #190
 
 ### FA-43 The start view
 
@@ -274,13 +274,13 @@ Issue: #40
 
 What is relevant for the owner's own tax return is assigned to invoices and bookings, never copied, and summed per tax year by the day it was paid, with the values the law fixes per year from checked sources. It names form and section, never computes a refund and never presents a matter as settled. Taken over from 1.0 (`decision-tax.md` there, 2026-10-31), the owner's situation unchanged (2026-11-26).
 
-Issue: #41
+Issue: #41, #190
 
 ### FA-45 The chat over the archive
 
 The owner asks the archive in words. The local model reaches data only through fixed tools on a connection that cannot write, code formats and checks every number of an answer, and the sources of an answer are the documents and bookings the tools returned. Taken over from 1.0 (`decision-chat.md` there).
 
-Issue: #42
+Issue: #42, #190
 
 ### FA-46 Categories by the model
 
@@ -390,7 +390,7 @@ Issue: #61
 
 A document is found by the text of its pages, its sender, its number or its amount, narrowed by time and sorted as the owner chooses.
 
-Issue: #62, #120
+Issue: #62, #120, #190
 
 ### FA-63 Open invoices and bookings without a document
 
@@ -502,7 +502,7 @@ Issue: #79
 
 The quick search asks the core, finds every party and booking whatever its age, and loads nothing when it opens.
 
-Issue: #80
+Issue: #80, #190
 
 ### FA-81 A README that is current
 

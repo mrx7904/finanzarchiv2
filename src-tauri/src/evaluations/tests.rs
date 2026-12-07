@@ -162,8 +162,6 @@ fn the_side_of_a_booking() {
     assert_eq!(side_of(-1_000, Some("out")), (Side::Spending, 1_000));
 }
 
-/// #166: what the owner transferred to a person for an invoice that person paid counts as spending in the category of
-/// the invoice's party, not of the person. What the person paid of the gross is no spending of the owner.
 #[test]
 fn a_transfer_for_an_invoice_someone_else_paid_counts_in_the_category_of_the_invoices_party() {
     let dir = tempfile::tempdir().unwrap();
@@ -266,7 +264,6 @@ fn a_transfer_for_an_invoice_someone_else_paid_counts_in_the_category_of_the_inv
         "March, the month the money moved"
     );
 
-    // The steps of "Auswertungen" count the same.
     let shown = steps::of_year(conn, 2026, jiff::civil::date(2027, 1, 15)).unwrap();
     let row = shown
         .grid
@@ -275,7 +272,6 @@ fn a_transfer_for_an_invoice_someone_else_paid_counts_in_the_category_of_the_inv
         .expect("the category of the invoice's party");
     assert_eq!(row.months[2], 40_000);
 
-    // "Rückgängig" gives the transfer back to the person.
     crate::paid_by::undo(conn, small, testing::t0()).unwrap();
     let undone = year(conn, 2026).unwrap();
     assert!(undone.categories.iter().all(|part| part.id != Some(travel)));

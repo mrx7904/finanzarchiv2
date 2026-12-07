@@ -43,6 +43,7 @@ The skills come from the vault plugin `agentos` (the vault's `skills/`), enabled
 | touch the savings hints, their kinds or dismissing one | [`knowledge/decision-hints.md`](./knowledge/decision-hints.md) |
 | touch taxes, a tax assignment, the values of a tax year or the tax profile | [`knowledge/decision-taxes.md`](./knowledge/decision-taxes.md) |
 | touch the chat, its lookups, the check of its numbers or its history | [`knowledge/decision-chat.md`](./knowledge/decision-chat.md) |
+| touch the quick search, the fold of a typed text or the date a list writes out | [`knowledge/decision-search.md`](./knowledge/decision-search.md) |
 | generate the corpus, measure a reader or add test documents | [`knowledge/decision-corpus.md`](./knowledge/decision-corpus.md) |
 | touch the intake queue, its stages, workers or the pause | [`knowledge/decision-intake.md`](./knowledge/decision-intake.md) |
 | touch starting with the computer, running with the window closed, the tray or the page "Hintergrund" | [`knowledge/decision-background.md`](./knowledge/decision-background.md) |
