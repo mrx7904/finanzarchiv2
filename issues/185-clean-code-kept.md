@@ -107,7 +107,7 @@ The drawn places:
 - `src-tauri/src/hints.rs:255` "Without its row, and where the query fails, the key stands for the name.": the line E1 asks for where an error is dropped on purpose by `unwrap_or_else`.
 - `src-tauri/src/parties/categories.rs:234` "Why a change of the categories was not taken. German, for the owner.": a contract, it says when the error arises and that its text is shown as it is.
 
-The other 42 stay whole: 27 contracts, 9 whys or warnings, 3 rules from outside, 1 head of a file, 1 note for a tool (`// failure:`), 1 contract with its why. So the sample holds five comments of a kind that goes, three whole and two in part, in five sections. They are not settled here: this issue changes no code of a section (its "Out of scope").
+The other 42 stay whole, by the reader's kinds: 25 contracts, 4 contracts with a why or a rule from outside, 9 whys or warnings (one with a rule from outside), 2 rules from outside, 1 head of a file and 1 note for a tool (`// failure:`). So the sample holds five comments of a kind that goes, three whole and two in part, in five sections. They are not settled here: this issue changes no code of a section (its "Out of scope").
 
 ## Out of scope
 
