@@ -1,4 +1,5 @@
 // What the page "Partner" derives from the rows of the core.
+import type { ErrorKind } from "../bindings";
 
 /** The parties whose name or a spelling holds every word of the search, folded like the core folds a spelling. */
 export function findParties<T extends { name: string; spellings: string[] }>(parties: T[], search: string): T[] {
@@ -23,4 +24,20 @@ function fold(text: string): string {
 export function categoryMark(by: string | null | undefined, category: number | null | undefined): string | null {
   if (category === null || category === undefined) return null;
   return by === "model" ? "vom Modell" : "von dir";
+}
+
+type Answer<T> = { status: "ok"; data: T } | { status: "error"; error: { message: string } };
+
+/** The parties and the categories as the core gave them: a list that failed is `null`, and `unread` says why, the parties' sentence first. */
+export function partyListOf<P, C>(listed: Answer<P[]>, known: Answer<C[]>): { parties: P[] | null; categories: C[] | null; unread: string | null } {
+  return {
+    parties: listed.status === "ok" ? listed.data : null,
+    categories: known.status === "ok" ? known.data : null,
+    unread: listed.status === "error" ? listed.error.message : known.status === "error" ? known.error.message : null,
+  };
+}
+
+/** Whether "Rückgängig" goes after it was pressed: the change was taken back, or the core refused it, which a second press would meet again. */
+export function undoEnds(result: { status: "ok" } | { status: "error"; error: { kind: ErrorKind } }): boolean {
+  return result.status === "ok" || result.error.kind === "refused";
 }

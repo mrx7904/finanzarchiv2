@@ -93,25 +93,37 @@ export function useChatSearch(setListFailed: (failure: string) => void) {
   return { search, setSearch, foundIds };
 }
 
+/** A talk as the core gave it, with the chat it is the talk of. */
+export type LoadedTalk = { chat: number; rows: ChatMessageRow[] };
+
+/** One array for every new chat, since the effects that follow the talk run again for each new one. */
+const NEW_TALK: ChatMessageRow[] = [];
+
+/** The talk of the chat chosen now: empty for a new chat, `null` while it loads or after it could not be loaded, never the talk of another chat. */
+export function messagesOf(talk: LoadedTalk | null, chosen: number | null): ChatMessageRow[] | null {
+  if (chosen === null) return NEW_TALK;
+  return talk?.chat === chosen ? talk.rows : null;
+}
+
+/** The talk of the chosen chat, a failure of the last load or question in `error`, and `retry` to load the talk again. */
 export function useMessages(chosen: number | null) {
-  const [messages, setMessages] = useState<ChatMessageRow[]>([]);
+  const [talk, setTalk] = useState<LoadedTalk | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [asked, setAsked] = useState(0);
   useEffect(() => {
-    if (chosen === null) {
-      setMessages([]);
-      return;
-    }
+    setError(null);
+    if (chosen === null) return;
     let current = true;
     void commands.chatMessages(chosen).then((result) => {
       if (!current) return;
-      if (result.status === "ok") setMessages(result.data);
-      setError(result.status === "error" ? result.error.message : null);
+      if (result.status === "ok") setTalk({ chat: chosen, rows: result.data });
+      else setError(result.error.message);
     });
     return () => {
       current = false;
     };
-  }, [chosen]);
-  return { messages, setMessages, error, setError };
+  }, [chosen, asked]);
+  return { messages: messagesOf(talk, chosen), setTalk, error, setError, retry: () => setAsked((times) => times + 1) };
 }
 
 /**
@@ -132,7 +144,7 @@ type AskOf = {
   chosenNow: RefObject<number | null>;
   range: string;
   setChosen: (chat: number) => void;
-  setMessages: (messages: ChatMessageRow[]) => void;
+  setTalk: (talk: LoadedTalk) => void;
   setError: (error: string | null) => void;
   setLiveSteps: (steps: ChatStep[]) => void;
   loadChats: () => Promise<void>;
@@ -166,7 +178,7 @@ export function useAsk(of: AskOf) {
     if (askedIn !== result.data.chat) of.setChosen(result.data.chat);
     else {
       const listed = await commands.chatMessages(result.data.chat);
-      if (listed.status === "ok") of.setMessages(listed.data);
+      if (listed.status === "ok") of.setTalk({ chat: result.data.chat, rows: listed.data });
       else of.setError(listed.error.message);
     }
     void of.loadChats();

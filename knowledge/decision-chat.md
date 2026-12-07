@@ -52,3 +52,7 @@ Found in the bug hunt of the night:
 - **The notice after taxes, always.** Every answer after a lookup that touched taxes carries `taxes::CHECK_NOTICE`, also the answer without sure numbers and the one for a model that wrote no text. That one is `NO_TEXT` ("Darauf konnte ich keine Antwort schreiben. Frag gern noch einmal anders."), a sentence about no text, not about numbers. Its words were chosen on the owner's behalf.
 - **The year a lookup searched in.** Bookings of a month the model named without a year are searched in the running year and kept with it, so the "Aufstellung" made anew in another year shows the same month. The line of steps names the year a lookup searched in and none for a lookup without one, or for bookings searched in every year (`Tool::year_searched`). An "Aufstellung" kept before with a month and no year still takes the running year.
 - **Kept whole.** An answer is kept with what proves it in one row, a chat is deleted with its messages in one transaction.
+
+## A talk that could not be loaded (#194, 2026-12-07)
+
+The window keeps a talk with the chat it was loaded for (`messagesOf` of `src/chat/useChat.ts`), so the talk of the chat chosen before never stands under another. While a talk loads nothing stands, and one that could not be loaded is said where it would stand, with "Erneut versuchen" and without the questions of an empty chat. The failure of a chat goes when another is chosen.

@@ -298,4 +298,20 @@ describe("Partner: a list with the editor of the chosen one", () => {
     const failed = view({ parties: null, shown: [], selected: null, unread: "Das ließ sich nicht laden." });
     expect(failed).toContain("Erneut versuchen");
   });
+
+  it("says in the list that the categories could not be read, above the partners, and calls none of them Ohne Kategorie", () => {
+    const list = view({ categories: null, unread: "Die Kategorien ließen sich nicht laden." }).split("data-settings-column=")[1] ?? "";
+    expect(list).toContain("Die Kategorien ließen sich nicht laden.");
+    expect(list).toContain("Erneut versuchen");
+    expect(list.indexOf("Erneut versuchen")).toBeLessThan(list.indexOf('role="listbox"'));
+    expect(list.match(/role="option"/g)).toHaveLength(3);
+    expect(list).not.toContain("Ohne Kategorie");
+  });
+
+  it("offers no category to choose in the editor while the categories could not be read", () => {
+    const editor = view({ categories: null, unread: "Die Kategorien ließen sich nicht laden." }).split("data-settings-column=")[2] ?? "";
+    expect(editor).toContain("Kategorie");
+    expect(editor).not.toContain("Keine");
+    expect(editor).not.toContain("vom Modell");
+  });
 });

@@ -124,3 +124,9 @@ Found by #177 and settled by #189, each with its test:
 - A join keeps what it moved besides spellings, bookings and documents, the invoices the person paid, the rules of "Künftig immer", "Braucht keinen Beleg" and "ist keine", and "Rückgängig" gives all of it back. A record that cannot be read is refused and the join stays. Joins recorded before give back their spellings, bookings and documents only (on the owner's behalf: what else they moved was not recorded).
 - Whether the owner named a party is never guessed: a query of it that fails ends the step that would rename the party, and the catch-up writes it to the log.
 
+## A list that failed in "Partner" and "Rückgängig" refused (#194, 2026-12-07)
+
+- The page keeps nothing of a list that could not be read (`partyListOf` of `src/settings/partyRows.ts`). Its sentence stands at the top of the list with "Erneut versuchen", which reads the parties and the categories again, and the partners stand under it when they came.
+- Without the categories no partner is called "Ohne Kategorie": the rows show the name only, and the row "Kategorie" of the editor says "Nicht geladen" in place of the field, which would offer "Keine" for a category it does not know (on the owner's behalf).
+- "Rückgängig" goes when the core refuses it (`undoEnds`): a correction taken back already or one whose record cannot be read is refused again on any later press. After a fault of the app it stays to be pressed again.
+

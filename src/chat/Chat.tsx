@@ -27,9 +27,9 @@ export function Chat({ onOpenDocument, onOpenBooking, onBookings }: Jumps) {
   const panes = panesOf(useViewStep());
   const list = useChatList();
   const search = useChatSearch(list.setListFailed);
-  const { messages, setMessages, error, setError } = useMessages(chosen);
+  const { messages, setTalk, error, setError, retry } = useMessages(chosen);
   const [range, setRange] = useRange(list.chats, chosen);
-  const ask = useAsk({ chosen, chosenNow, range, setChosen, setMessages, setError, setLiveSteps, loadChats: list.loadChats });
+  const ask = useAsk({ chosen, chosenNow, range, setChosen, setTalk, setError, setLiveSteps, loadChats: list.loadChats });
   const [deleting, setDeleting] = useState(false);
   const [renaming, setRenaming] = useState<ChatRow | null>(null);
   useEffect(() => {
@@ -37,7 +37,7 @@ export function Chat({ onOpenDocument, onOpenBooking, onBookings }: Jumps) {
   }, [messages, ask.pending]);
   useOpenNewest(messages, panes.windows > 0, beside.setOpen);
   const jumps = { onOpenDocument, onOpenBooking, onBookings };
-  const talk = talkOf({ ...jumps, messages, chosen, starters: list.starters, liveSteps, ask, error, modelMissing, talkEnd, range, setRange, years: list.years, open: beside.open, panes, onBreakdown: beside.setOpen });
+  const talk = talkOf({ ...jumps, messages, chosen, starters: list.starters, liveSteps, ask, error, onRetry: retry, modelMissing, talkEnd, range, setRange, years: list.years, open: beside.open, panes, onBreakdown: beside.setOpen });
   return (
     <>
       <BarActions>
@@ -69,9 +69,9 @@ export function Chat({ onOpenDocument, onOpenBooking, onBookings }: Jumps) {
 }
 
 /** The newest answer with an "Aufstellung" opens it beside the talk from M on. */
-function useOpenNewest(messages: ChatMessageRow[], windows: boolean, setOpen: (at: BreakdownAt) => void) {
+function useOpenNewest(messages: ChatMessageRow[] | null, windows: boolean, setOpen: (at: BreakdownAt) => void) {
   useEffect(() => {
-    const last = [...messages].reverse().find((message) => message.breakdowns > 0);
+    const last = [...(messages ?? [])].reverse().find((message) => message.breakdowns > 0);
     if (last && windows) setOpen({ message: last.id, index: 0 });
   }, [messages, windows]);
 }
@@ -131,13 +131,16 @@ function chatRow(of: ListOf, chat: ChatRow) {
   );
 }
 
-type TalkOf = Jumps & {
-  messages: ChatMessageRow[];
+export type TalkOf = Jumps & {
+  /** `null` while the talk loads or after it could not be loaded. */
+  messages: ChatMessageRow[] | null;
   chosen: number | null;
   starters: string[];
   liveSteps: ReturnType<typeof useLiveSteps>[0];
   ask: ReturnType<typeof useAsk>;
   error: string | null;
+  /** Loads the talk again after it could not be loaded. */
+  onRetry: () => void;
   modelMissing: string | null;
   talkEnd: RefObject<HTMLDivElement | null>;
   range: string;
@@ -148,8 +151,10 @@ type TalkOf = Jumps & {
   onBreakdown: (at: BreakdownAt) => void;
 };
 
-function talkOf(of: TalkOf) {
-  const { messages, ask, chosen } = of;
+/** The talk of the chosen chat and the field to ask in: the seam of `talk.test.tsx`. */
+export function talkOf(of: TalkOf) {
+  const { ask, chosen } = of;
+  const messages = of.messages ?? [];
   const pendingHere = ask.pending !== null && ask.pendingIn === chosen;
   const questionOf = (message: ChatMessageRow) => {
     const at = messages.indexOf(message);
@@ -160,7 +165,7 @@ function talkOf(of: TalkOf) {
       <div className="min-h-0 flex-1 overflow-y-auto">
         {/* The one column of the app that stands in the middle: a talk is read like a letter (decision-views.md). */}
         <div className={cn("mx-auto flex w-full", TALK_WIDTH, "flex-col gap-6 px-6 py-6")}>
-          {messages.length === 0 && !pendingHere && starters(of)}
+          {of.messages?.length === 0 && !pendingHere && starters(of)}
           {messages.map((message) =>
             message.role === "owner" ? (
               <Question key={message.id} text={message.text} />
@@ -182,13 +187,25 @@ function talkOf(of: TalkOf) {
             ),
           )}
           {pendingHere && pendingQuestion(ask.pending ?? "", of.liveSteps)}
-          <Failure text={of.error} />
+          {of.messages === null && of.error ? loadFailed(of.error, of.onRetry) : <Failure text={of.error} />}
           {of.modelMissing && <p className="text-small text-fg-muted">Der Chat braucht das lokale Modell. {of.modelMissing}</p>}
           <div ref={of.talkEnd} />
         </div>
       </div>
       {askForm(of)}
     </section>
+  );
+}
+
+/** A talk that could not be loaded, said where it would stand. */
+function loadFailed(error: string, onRetry: () => void) {
+  return (
+    <div className="flex flex-col items-start gap-2">
+      <Failure text={error} />
+      <Button size="small" onClick={onRetry}>
+        Erneut versuchen
+      </Button>
+    </div>
   );
 }
 
@@ -253,7 +270,7 @@ function askForm(of: TalkOf) {
   );
 }
 
-type ColumnsOf = Jumps & { talk: ReactNode; beside: ReturnType<typeof useBeside>; panes: ReturnType<typeof panesOf>; messages: ChatMessageRow[] };
+type ColumnsOf = Jumps & { talk: ReactNode; beside: ReturnType<typeof useBeside>; panes: ReturnType<typeof panesOf>; messages: ChatMessageRow[] | null };
 
 /** The talk and what stands beside it: at S an opened "Aufstellung" in place of the talk, from M on windows beside it. */
 function columnsBeside(of: ColumnsOf) {
@@ -264,7 +281,7 @@ function columnsBeside(of: ColumnsOf) {
   // keep their hill in the last one.
   const pinnedApart = pinned !== null && !sameAt(pinned, open);
   const breakdownOpen = open !== null && (panes.windows > 0 || panes.breakdown === "card");
-  const openMessage = of.messages.find((message) => message.id === open?.message) ?? null;
+  const openMessage = of.messages?.find((message) => message.id === open?.message) ?? null;
   const columns = sideBySide ? (panes.sources && sourcesShown ? (panes.windows > 1 && pinnedApart ? COLUMNS_PINNED : COLUMNS_SOURCES) : COLUMNS_BESIDE) : COLUMNS_ONE;
   const close = () => beside.setOpen(null);
   return (
