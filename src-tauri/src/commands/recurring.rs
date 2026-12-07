@@ -162,3 +162,37 @@ fn cents32(cents: i64) -> Result<i32, CommandError> {
 fn id32(id: i64) -> Result<u32, CommandError> {
     u32::try_from(id).map_err(|_| CommandError::internal())
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_category_of_a_payment_that_cannot_be_read_is_a_fault_and_not_none() {
+        let (_dir, ready) = crate::testing::ready_archive();
+        let conn = ready.connection();
+        conn.execute_batch("ALTER TABLE categories RENAME TO categories_away")
+            .unwrap();
+        let day = jiff::civil::date(2026, 3, 2);
+        let found = Recurring {
+            party: 1,
+            name: "Testhaus Energie AG".into(),
+            incoming: false,
+            rhythm: Rhythm::Monthly,
+            since: day,
+            last: day,
+            next: None,
+            count: 1,
+            cents: -5_000,
+            per_year: -60_000,
+            change: None,
+            ended: false,
+            bookings: Vec::new(),
+            early: 0,
+            late: 0,
+            least: -5_000,
+            most: -5_000,
+        };
+        assert!(row(conn, &found).is_err());
+    }
+}

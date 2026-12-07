@@ -485,3 +485,14 @@ fn id_of(stored: Option<i64>) -> Result<Option<u32>, CommandError> {
         .map(|id| u32::try_from(id).map_err(|_| CommandError::internal()))
         .transpose()
 }
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn a_day_the_window_sends_wrong_is_refused_and_no_internal_fault() {
+        for (from, to) in [("2026-13-45", "2026-12-31"), ("2026-01-01", "Silvester")] {
+            let error = super::days_of(from, to).unwrap_err();
+            assert_eq!(error.kind, crate::commands::ErrorKind::Refused);
+        }
+    }
+}

@@ -324,3 +324,15 @@ fn refused(error: FolderError) -> CommandError {
         other => CommandError::refused(other.to_string()),
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn beobachten_without_a_folder_that_waits_says_that_no_folder_waits() {
+        let error = waiting_folder(&PendingFolder(Mutex::new(None))).unwrap_err();
+        assert_eq!(error.kind, crate::commands::ErrorKind::NotFound);
+        assert!(error.message.contains("Ordner"), "{}", error.message);
+    }
+}

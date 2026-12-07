@@ -767,3 +767,107 @@ fn the_head_of_a_month_is_the_sum_of_its_rows_and_the_days_sum_to_the_months_und
             .any(|row| i64::from(row.id) == ids[10])
     );
 }
+
+fn half_alone(conn: &Connection, out: i64) -> i64 {
+    conn.execute(
+        "INSERT INTO booking_pairs (out_booking, in_booking, rule, inputs, decided_at) VALUES (?1, NULL, ?2, '{}', 'x')",
+        params![out, crate::moves::RULE_OWN_NAME_ALONE],
+    )
+    .unwrap();
+    conn.last_insert_rowid()
+}
+
+#[test]
+fn a_booking_that_is_not_there_says_that_the_booking_is_not_there() {
+    let (_dir, ready) = testing::ready_archive();
+    let error = detail_of(ready.connection(), 999).unwrap_err();
+    assert_eq!(error.kind, crate::commands::ErrorKind::NotFound);
+    assert!(error.message.contains("Buchung"), "{}", error.message);
+}
+
+#[test]
+fn a_half_alone_shows_its_move_in_the_detail_as_in_the_list() {
+    let (_dir, ready) = testing::ready_archive();
+    let conn = ready.connection();
+    let out = booking(conn, "2026-03-02", -50_000, None, "Übertrag");
+    let pair = half_alone(conn, out);
+    let shown = page::move_of(conn, out)
+        .unwrap()
+        .expect("a move in the list");
+    let detail = detail_of(conn, out).unwrap();
+    assert_eq!(detail.movement, Some(shown));
+    assert_eq!(
+        detail.movement.map(|movement| i64::from(movement.pair)),
+        Some(pair)
+    );
+    assert_eq!(detail.counterpart, None);
+}
+
+#[test]
+fn a_move_that_cannot_be_read_is_a_fault_and_not_no_move() {
+    let (_dir, ready) = testing::ready_archive();
+    let conn = ready.connection();
+    let out = booking(conn, "2026-03-02", -50_000, None, "Übertrag");
+    half_alone(conn, out);
+    conn.execute_batch("ALTER TABLE booking_pairs RENAME TO booking_pairs_away")
+        .unwrap();
+    assert!(page::move_of(conn, out).is_err(), "the list");
+    assert_eq!(
+        detail_of(conn, out).unwrap_err().kind,
+        crate::commands::ErrorKind::Internal,
+        "the detail"
+    );
+}
+
+#[test]
+fn the_other_half_of_a_move_that_cannot_be_read_is_a_fault_and_not_none() {
+    let (_dir, ready) = testing::ready_archive();
+    let conn = ready.connection();
+    let other = booking(conn, "2026-03-02", 50_000, None, "Übertrag");
+    conn.execute_batch("ALTER TABLE accounts RENAME TO accounts_away")
+        .unwrap();
+    assert!(detail::brief_of(conn, other).is_err());
+}
+
+#[test]
+fn a_booking_the_archive_cannot_read_is_a_fault_and_not_a_booking_that_is_gone() {
+    let (_dir, ready) = testing::ready_archive();
+    let conn = ready.connection();
+    let id = booking(conn, "2026-03-02", -1_000, None, "Einkauf");
+    conn.execute_batch("ALTER TABLE accounts RENAME TO accounts_away")
+        .unwrap();
+    assert_eq!(
+        detail_of(conn, id).unwrap_err().kind,
+        crate::commands::ErrorKind::Internal
+    );
+}
+
+#[test]
+fn a_stored_list_of_candidates_that_is_no_list_is_a_fault_and_not_empty() {
+    let (_dir, ready) = testing::ready_archive();
+    let conn = ready.connection();
+    let energy = party(conn, "Testhaus Energie AG");
+    let id = booking(conn, "2026-03-02", -1_000, None, "Abschlag");
+    let invoice = document(conn, 1, Kind::Invoice, energy, &[]);
+    conn.execute(
+        "INSERT INTO link_questions (document_id, candidates, asked_at) VALUES (?1, 'keine Liste', 'x')",
+        [invoice],
+    )
+    .unwrap();
+    assert_eq!(
+        detail_of(conn, id).unwrap_err().kind,
+        crate::commands::ErrorKind::Internal
+    );
+}
+
+#[test]
+fn a_day_whose_year_is_no_number_is_a_fault_and_not_the_year_0() {
+    let (_dir, ready) = testing::ready_archive();
+    let conn = ready.connection();
+    let energy = party(conn, "Testhaus Energie AG");
+    let id = booking(conn, "XXXX-03-02", -1_000, Some(energy), "Abschlag");
+    assert_eq!(
+        detail_of(conn, id).unwrap_err().kind,
+        crate::commands::ErrorKind::Internal
+    );
+}

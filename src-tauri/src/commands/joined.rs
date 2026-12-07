@@ -122,3 +122,15 @@ pub fn joined_row(conn: &rusqlite::Connection, start: Thing) -> Result<JoinedRow
 fn id32(id: i64) -> Result<u32, CommandError> {
     u32::try_from(id).map_err(|_| CommandError::internal())
 }
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn joined_of_neither_a_document_nor_a_booking_is_refused() {
+        for (document, booking) in [(None, None), (Some(1), Some(2))] {
+            let error = super::start_of(document, booking).unwrap_err();
+            assert_eq!(error.kind, crate::commands::ErrorKind::Refused);
+            assert!(error.message.contains("Buchung"), "{}", error.message);
+        }
+    }
+}

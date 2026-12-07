@@ -21,6 +21,17 @@ pub fn t0() -> Timestamp {
     "2026-11-25T08:00:00Z".parse().unwrap()
 }
 
+/// A new archive, ready, in a folder that lives as long as the first of the two.
+pub fn ready_archive() -> (tempfile::TempDir, crate::archive::Archive) {
+    let dir = tempfile::tempdir().unwrap();
+    let crate::archive::Opened::Ready(ready) =
+        crate::archive::open(&dir.path().join(crate::archive::FILE_NAME), t0()).unwrap()
+    else {
+        panic!("not ready")
+    };
+    (dir, ready)
+}
+
 /// PDFium as `node scripts/fetch-pdfium.mjs` unpacks it. The check fetches it before the tests.
 pub fn pdfium() -> &'static Pdfium {
     let root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("pdfium");

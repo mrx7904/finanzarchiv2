@@ -578,6 +578,13 @@ mod tests {
     }
 
     #[test]
+    fn an_archive_that_is_not_ready_names_no_import() {
+        let error = CommandError::archive_not_ready();
+        assert_eq!(error.kind, ErrorKind::ArchiveNotReady);
+        assert!(!error.message.contains("import"), "{}", error.message);
+    }
+
+    #[test]
     fn an_error_says_its_kind_and_a_german_sentence() {
         let json = serde_json::to_value(CommandError::internal()).unwrap();
         assert_eq!(json["kind"], "internal");

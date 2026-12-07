@@ -481,6 +481,23 @@ mod tests {
     }
 
     #[test]
+    fn jobs_that_cannot_be_counted_are_a_fault_and_not_0() {
+        let (_dir, ready) = crate::testing::ready_archive();
+        let conn = ready.connection();
+        conn.execute_batch("ALTER TABLE intake_jobs RENAME TO intake_jobs_away")
+            .unwrap();
+        assert!(super::model_settings(conn).is_err());
+    }
+
+    #[test]
+    fn a_model_is_refused_while_ollama_cannot_say_that_it_lies_on_this_machine() {
+        let error =
+            super::held_to_this_machine("entfernt:cloud", Err(crate::ollama::ModelError::Timeout))
+                .unwrap_err();
+        assert_eq!(error.kind, crate::commands::ErrorKind::Refused);
+    }
+
+    #[test]
     fn the_trash_is_counted_and_emptied() {
         let dir = tempfile::tempdir().unwrap();
         let root = dir.path().join(crate::documents::ARCHIVE_FOLDER);

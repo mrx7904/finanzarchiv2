@@ -288,3 +288,15 @@ fn depot_refused(error: crate::depot::DepotError) -> CommandError {
         other => CommandError::refused(other.to_string()),
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_kind_of_account_that_is_none_is_refused_and_not_other() {
+        assert_eq!(hand_kind("other"), Ok(HandKind::Other));
+        let error = hand_kind("bargeld").unwrap_err();
+        assert_eq!(error.kind, crate::commands::ErrorKind::Refused);
+    }
+}

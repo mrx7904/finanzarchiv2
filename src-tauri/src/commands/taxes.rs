@@ -150,3 +150,15 @@ fn tax_error(error: TaxError) -> CommandError {
         other => CommandError::refused(other.to_string()),
     }
 }
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn a_tax_assignment_that_names_neither_a_document_nor_a_booking_is_refused() {
+        for (document, booking) in [(None, None), (Some(1), Some(2))] {
+            let error = super::on(document, booking).unwrap_err();
+            assert_eq!(error.kind, crate::commands::ErrorKind::Refused);
+            assert!(error.message.contains("Buchung"), "{}", error.message);
+        }
+    }
+}

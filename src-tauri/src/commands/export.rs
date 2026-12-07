@@ -207,3 +207,22 @@ fn failed(error: ExportError) -> CommandError {
         other => CommandError::refused(other.to_string()),
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn showing_an_export_before_any_says_that_nothing_was_exported() {
+        let error = last_folder(&Exports::default()).unwrap_err();
+        assert_eq!(error.kind, crate::commands::ErrorKind::NotFound);
+        assert!(error.message.contains("exportiert"), "{}", error.message);
+    }
+
+    #[test]
+    fn a_yes_to_a_folder_that_was_not_empty_without_one_says_that_no_folder_waits() {
+        let error = waiting_folder(&Exports::default()).unwrap_err();
+        assert_eq!(error.kind, crate::commands::ErrorKind::NotFound);
+        assert!(error.message.contains("Ordner"), "{}", error.message);
+    }
+}
