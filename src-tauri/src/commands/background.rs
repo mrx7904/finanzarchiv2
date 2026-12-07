@@ -1,4 +1,4 @@
-//! The commands of Einstellungen › Hintergrund (#71): the two switches, both off at the start.
+//! The commands of Einstellungen › Hintergrund: the two switches, both off at the start.
 
 use std::sync::{Arc, Mutex};
 
@@ -7,7 +7,7 @@ use specta::Type;
 use tauri::{AppHandle, State};
 use tauri_plugin_autostart::ManagerExt;
 
-use super::CommandError;
+use super::{CommandError, with_ready};
 use crate::archive::Opened;
 use crate::background;
 
@@ -16,19 +16,7 @@ use crate::background;
 pub struct BackgroundRow {
     /// "Mit dem Computer starten": what the system says, not what the archive remembers.
     pub start_with_computer: bool,
-    /// "Beim Schließen weiterlaufen".
     pub keep_running: bool,
-}
-
-fn with_ready<T>(
-    archive: &Mutex<Opened>,
-    run: impl FnOnce(&rusqlite::Connection) -> Result<T, CommandError>,
-) -> Result<T, CommandError> {
-    let opened = crate::archive::lock(archive);
-    let Opened::Ready(ready) = &*opened else {
-        return Err(CommandError::archive_not_ready());
-    };
-    run(ready.connection())
 }
 
 #[tauri::command(async)]
@@ -39,6 +27,7 @@ pub fn background_settings(
 ) -> Result<BackgroundRow, CommandError> {
     let keep_running = with_ready(&archive, |conn| Ok(background::keep_running(conn)))?;
     Ok(BackgroundRow {
+        // A system that cannot say whether the app starts with it shows the switch as off.
         start_with_computer: app.autolaunch().is_enabled().unwrap_or(false),
         keep_running,
     })

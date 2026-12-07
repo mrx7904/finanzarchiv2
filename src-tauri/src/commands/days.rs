@@ -1,4 +1,4 @@
-//! The command of the line of time of Start (#89): the days back as booked and the days after the last known one as
+//! The command of the line of time of Start: the days back as booked and the days after the last known one as
 //! expected, in types of their own, whole cents for the chart and German text for reading.
 
 use std::sync::{Arc, Mutex};
@@ -12,14 +12,6 @@ use crate::archive::Opened;
 use crate::days;
 use crate::money::Cents;
 
-fn cents(value: i64) -> Result<i32, CommandError> {
-    i32::try_from(value).map_err(|_| CommandError::internal())
-}
-
-fn id32(value: i64) -> Result<u32, CommandError> {
-    u32::try_from(value).map_err(|_| CommandError::internal())
-}
-
 /// A booking a day names: money in or a payment of a recurring run.
 #[derive(Debug, Clone, Serialize, Type, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
@@ -31,7 +23,6 @@ pub struct BookedRow {
     pub recurring: bool,
 }
 
-/// A document on the day it came.
 #[derive(Debug, Clone, Serialize, Type, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
 pub struct CameInRow {
@@ -41,7 +32,7 @@ pub struct CameInRow {
     pub line: String,
 }
 
-/// A day back or today, as booked.
+/// A day back or today, as booked. `spending` holds one amount per group of `StartDaysRow.groups`.
 #[derive(Debug, Clone, Serialize, Type, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
 pub struct BookedDayRow {
@@ -62,7 +53,7 @@ pub struct ExpectedPaymentRow {
     pub cents: i32,
     pub text: String,
     pub incoming: bool,
-    /// The window of days the run kept so far, ISO days; the same day twice for a payment that has its day (#172).
+    /// The window of days the run kept so far, ISO days; the same day twice for a payment that has its day.
     pub earliest: String,
     pub latest: String,
     pub exact: bool,
@@ -70,7 +61,7 @@ pub struct ExpectedPaymentRow {
     pub about: bool,
 }
 
-/// A day after the last known one: the balance expected at its end and the span it lies in (#172).
+/// A day after the last known one: the balance expected at its end and the span it lies in.
 #[derive(Debug, Clone, Serialize, Type, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
 pub struct ExpectedDayRow {
@@ -81,7 +72,7 @@ pub struct ExpectedDayRow {
     pub high: i32,
 }
 
-/// A payslip that is due, in the window it is awaited in. Not a document (#172).
+/// A payslip that is due, in the window it is awaited in. Not a document.
 #[derive(Debug, Clone, Serialize, Type, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
 pub struct AwaitedRow {
@@ -98,7 +89,6 @@ pub struct SpendingGroup {
     pub rest: bool,
 }
 
-/// The days around today of Start (#89).
 #[derive(Debug, Clone, Serialize, Type, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
 pub struct StartDaysRow {
@@ -112,10 +102,26 @@ pub struct StartDaysRow {
     pub expected: Vec<ExpectedDayRow>,
     pub awaited: Vec<AwaitedRow>,
     pub next_salary: Option<String>,
-    /// What goes out until the next salary and the lowest balance until then, reckoned by the core (#133).
+    /// What goes out until the next salary and the lowest balance until then, reckoned by the core.
     pub out_until_salary: Option<String>,
     pub lowest_until_salary: Option<String>,
     pub lowest_day: Option<String>,
+}
+
+const MAX_DAYS: u32 = 400;
+
+/// The days around today: `back` days as booked, `ahead` days as expected, each at most 400.
+#[tauri::command(async)]
+#[specta::specta]
+pub fn start_days(
+    archive: State<'_, Arc<Mutex<Opened>>>,
+    reading: State<'_, super::Reading>,
+    back: u32,
+    ahead: u32,
+) -> Result<StartDaysRow, CommandError> {
+    super::read(&reading, &archive, |conn| {
+        start_days_row(conn, crate::days::local_today(), back, ahead)
+    })
 }
 
 pub fn start_days_row(
@@ -124,14 +130,9 @@ pub fn start_days_row(
     back: u32,
     ahead: u32,
 ) -> Result<StartDaysRow, CommandError> {
-    let shown = days::days(conn, today, back.min(400), ahead.min(400))
+    let shown = days::days(conn, today, back.min(MAX_DAYS), ahead.min(MAX_DAYS))
         .map_err(|_| CommandError::internal())?;
-    let list = |values: &[i64]| {
-        values
-            .iter()
-            .map(|value| cents(*value))
-            .collect::<Result<Vec<_>, _>>()
-    };
+    let until_salary = shown.until_salary.as_ref();
     Ok(StartDaysRow {
         today: shown.today.to_string(),
         balance: shown.balance.map(cents).transpose()?,
@@ -139,78 +140,17 @@ pub fn start_days_row(
         groups: shown
             .groups
             .iter()
-            .map(|group| {
-                Ok(SpendingGroup {
-                    id: group.id.map(id32).transpose()?,
-                    name: group.name.clone(),
-                    rest: group.rest,
-                })
-            })
+            .map(spending_group)
             .collect::<Result<_, CommandError>>()?,
         booked: shown
             .booked
             .iter()
-            .map(|day| {
-                Ok(BookedDayRow {
-                    day: day.day.to_string(),
-                    balance: day.balance.map(cents).transpose()?,
-                    booked: day
-                        .booked
-                        .iter()
-                        .map(|one| {
-                            Ok(BookedRow {
-                                booking: id32(one.booking)?,
-                                name: one.name.clone(),
-                                cents: cents(one.cents)?,
-                                text: Cents::new(one.cents).to_string(),
-                                recurring: one.recurring,
-                            })
-                        })
-                        .collect::<Result<_, CommandError>>()?,
-                    documents: day
-                        .documents
-                        .iter()
-                        .map(|one| {
-                            Ok(CameInRow {
-                                document: id32(one.document)?,
-                                name: one.name.clone(),
-                                state: one.state.clone(),
-                                line: one.line.clone(),
-                            })
-                        })
-                        .collect::<Result<_, CommandError>>()?,
-                    spending: list(&day.spending)?,
-                })
-            })
+            .map(booked_day_row)
             .collect::<Result<_, CommandError>>()?,
         expected: shown
             .expected
             .iter()
-            .map(|day| {
-                Ok(ExpectedDayRow {
-                    day: day.day.to_string(),
-                    payments: day
-                        .payments
-                        .iter()
-                        .map(|one| {
-                            Ok(ExpectedPaymentRow {
-                                party: id32(one.party)?,
-                                name: one.name.clone(),
-                                cents: cents(one.cents)?,
-                                text: Cents::new(one.cents).to_string(),
-                                incoming: one.incoming,
-                                earliest: one.earliest.to_string(),
-                                latest: one.latest.to_string(),
-                                exact: one.exact,
-                                about: one.least != one.most,
-                            })
-                        })
-                        .collect::<Result<_, CommandError>>()?,
-                    expected_balance: cents(day.balance)?,
-                    low: cents(day.low)?,
-                    high: cents(day.high)?,
-                })
-            })
+            .map(expected_day_row)
             .collect::<Result<_, CommandError>>()?,
         known_until: shown.known.to_string(),
         awaited: shown
@@ -223,31 +163,89 @@ pub fn start_days_row(
             })
             .collect(),
         next_salary: shown.next_salary.map(|day| day.to_string()),
-        out_until_salary: shown
-            .until_salary
-            .as_ref()
-            .map(|until| Cents::new(until.out).to_string()),
-        lowest_until_salary: shown
-            .until_salary
-            .as_ref()
-            .map(|until| Cents::new(until.lowest).to_string()),
-        lowest_day: shown
-            .until_salary
-            .as_ref()
-            .map(|until| until.lowest_day.to_string()),
+        out_until_salary: until_salary.map(|until| Cents::new(until.out).to_string()),
+        lowest_until_salary: until_salary.map(|until| Cents::new(until.lowest).to_string()),
+        lowest_day: until_salary.map(|until| until.lowest_day.to_string()),
     })
 }
 
-/// The days around today: `back` days as booked, `ahead` days as expected (#89).
-#[tauri::command(async)]
-#[specta::specta]
-pub fn start_days(
-    archive: State<'_, Arc<Mutex<Opened>>>,
-    reading: State<'_, super::Reading>,
-    back: u32,
-    ahead: u32,
-) -> Result<StartDaysRow, CommandError> {
-    super::read(&reading, &archive, |conn| {
-        start_days_row(conn, super::recurring::today(), back, ahead)
+fn spending_group(group: &days::Group) -> Result<SpendingGroup, CommandError> {
+    Ok(SpendingGroup {
+        id: group.id.map(id32).transpose()?,
+        name: group.name.clone(),
+        rest: group.rest,
     })
+}
+
+fn booked_day_row(day: &days::BookedDay) -> Result<BookedDayRow, CommandError> {
+    Ok(BookedDayRow {
+        day: day.day.to_string(),
+        balance: day.balance.map(cents).transpose()?,
+        booked: day
+            .booked
+            .iter()
+            .map(|one| {
+                Ok(BookedRow {
+                    booking: id32(one.booking)?,
+                    name: one.name.clone(),
+                    cents: cents(one.cents)?,
+                    text: Cents::new(one.cents).to_string(),
+                    recurring: one.recurring,
+                })
+            })
+            .collect::<Result<_, CommandError>>()?,
+        documents: day
+            .documents
+            .iter()
+            .map(|one| {
+                Ok(CameInRow {
+                    document: id32(one.document)?,
+                    name: one.name.clone(),
+                    state: one.state.clone(),
+                    line: one.line.clone(),
+                })
+            })
+            .collect::<Result<_, CommandError>>()?,
+        spending: day
+            .spending
+            .iter()
+            .map(|value| cents(*value))
+            .collect::<Result<_, CommandError>>()?,
+    })
+}
+
+fn expected_day_row(day: &days::ExpectedDay) -> Result<ExpectedDayRow, CommandError> {
+    Ok(ExpectedDayRow {
+        day: day.day.to_string(),
+        payments: day
+            .payments
+            .iter()
+            .map(expected_payment_row)
+            .collect::<Result<_, CommandError>>()?,
+        expected_balance: cents(day.balance)?,
+        low: cents(day.low)?,
+        high: cents(day.high)?,
+    })
+}
+
+fn expected_payment_row(one: &days::ExpectedPayment) -> Result<ExpectedPaymentRow, CommandError> {
+    Ok(ExpectedPaymentRow {
+        party: id32(one.party)?,
+        name: one.name.clone(),
+        cents: cents(one.cents)?,
+        text: Cents::new(one.cents).to_string(),
+        incoming: one.incoming,
+        earliest: one.earliest.to_string(),
+        latest: one.latest.to_string(),
+        exact: one.exact,
+        about: one.least != one.most,
+    })
+}
+
+fn cents(value: i64) -> Result<i32, CommandError> {
+    i32::try_from(value).map_err(|_| CommandError::internal())
+}
+
+fn id32(value: i64) -> Result<u32, CommandError> {
+    u32::try_from(value).map_err(|_| CommandError::internal())
 }

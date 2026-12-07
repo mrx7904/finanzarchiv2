@@ -1,6 +1,5 @@
-//! The commands of the pages of "Einstellungen" (#49) that no other view had: where the archive
-//! lies with its counts and snapshots, and whether the local model is reached. Since #67 the choice of the model,
-//! the number of workers and the Papierkorb.
+//! The commands of the pages of "Einstellungen" that no other view had: where the archive lies with its counts and
+//! snapshots, whether the local model is reached, the choice of the model, the number of workers and the Papierkorb.
 
 use std::sync::{Arc, Mutex};
 
@@ -8,7 +7,7 @@ use serde::Serialize;
 use specta::Type;
 use tauri::State;
 
-use super::CommandError;
+use super::{CommandError, with_archive, with_ready};
 use crate::archive::{Opened, snapshots};
 
 #[derive(Debug, Clone, Serialize, Type, PartialEq, Eq)]
@@ -25,77 +24,14 @@ pub struct SnapshotRow {
 #[serde(rename_all = "camelCase")]
 pub struct ArchiveInfo {
     pub folder: String,
-    /// What the archive is, in one line (#77): the file, the folder of the originals and the folder of the snapshots.
+    /// What the archive is, in one line: the file, the folder of the originals and the folder of the snapshots.
     pub parts: String,
     pub documents: u32,
     pub bookings: u32,
     pub accounts: u32,
     pub snapshots: Vec<SnapshotRow>,
-    /// "bereit", or why PDFs are not read (#82).
+    /// "bereit", or why PDFs are not read.
     pub pdf: String,
-}
-
-/// The reason of a snapshot, from its name.
-pub fn reason_of(name: &str) -> &'static str {
-    if name.contains("vor-migration") {
-        "vor einer Umstellung"
-    } else if name.contains("nach-import") {
-        "nach einem Import"
-    } else {
-        "täglich"
-    }
-}
-
-#[tauri::command(async)]
-#[specta::specta]
-pub fn archive_info(archive: State<'_, Arc<Mutex<Opened>>>) -> Result<ArchiveInfo, CommandError> {
-    let opened = crate::archive::lock(&archive);
-    let Opened::Ready(ready) = &*opened else {
-        return Err(CommandError::archive_not_ready());
-    };
-    let conn = ready.connection();
-    let count = |sql: &str| -> Result<u32, CommandError> {
-        conn.query_row(sql, [], |row| row.get::<_, u32>(0))
-            .map_err(|_| CommandError::internal())
-    };
-    let snapshots = snapshots::list(ready.path())
-        .map_err(|_| CommandError::internal())?
-        .into_iter()
-        .map(|snapshot| {
-            let name = snapshot
-                .path
-                .file_name()
-                .map(|name| name.to_string_lossy().into_owned())
-                .unwrap_or_default();
-            SnapshotRow {
-                reason: reason_of(&name).to_owned(),
-                taken_at: snapshot.taken_at.to_string(),
-                name,
-            }
-        })
-        .collect();
-    Ok(ArchiveInfo {
-        folder: ready
-            .path()
-            .parent()
-            .map(|folder| folder.display().to_string())
-            .unwrap_or_default(),
-        parts: format!(
-            "{}, Ordner „{}“ und „{}“",
-            crate::archive::FILE_NAME,
-            crate::documents::ARCHIVE_FOLDER,
-            crate::archive::snapshots::FOLDER
-        ),
-        documents: count("SELECT count(*) FROM documents")?,
-        bookings: count("SELECT count(*) FROM bookings WHERE replaced_by IS NULL")?,
-        accounts: count("SELECT count(*) FROM accounts")?,
-        snapshots,
-        pdf: if crate::pdf::engine().is_ok() {
-            "bereit".to_owned()
-        } else {
-            crate::pdf::MISSING_LINE.to_owned()
-        },
-    })
 }
 
 #[derive(Debug, Clone, Serialize, Type, PartialEq, Eq)]
@@ -109,100 +45,18 @@ pub struct ModelStatus {
     pub problem: Option<String>,
     /// The measured default (`decision-model.md`).
     pub default_name: String,
-    /// Documents that wait for the model (#67); they go on by themselves once it answers.
+    /// Documents that wait for the model; they go on by themselves once it answers.
     pub waiting: u32,
     /// The workers of the intake as set, and the measured default (`decision-intake.md`). A change counts at the next
     /// start.
     pub workers: u32,
     pub default_workers: u32,
-    /// "Ohne Modell lesen" (#76).
     pub without_model: bool,
 }
 
-/// Whether the local model answers: "Verbindung testen" calls it again.
-#[tauri::command]
-#[specta::specta]
-pub async fn model_status(
-    archive: State<'_, Arc<Mutex<Opened>>>,
-) -> Result<ModelStatus, CommandError> {
-    let (name, waiting, workers, without_model) = {
-        let opened = crate::archive::lock(&archive);
-        let Opened::Ready(ready) = &*opened else {
-            return Err(CommandError::archive_not_ready());
-        };
-        let conn = ready.connection();
-        (
-            crate::readers::model::configured(conn),
-            crate::intake::jobs::count_waiting_for_model(conn).unwrap_or(0),
-            u32::try_from(crate::intake::jobs::workers(conn)).unwrap_or(0),
-            crate::readers::model::without_model(conn),
-        )
-    };
-    let asked = name.clone();
-    let (address, reached, installed, problem) = tauri::async_runtime::spawn_blocking(move || {
-        let model = match crate::ollama::Ollama::from_env(&asked) {
-            Ok(model) => model,
-            Err(error) => return (String::new(), false, false, Some(error.to_string())),
-        };
-        let address = model.base().to_owned();
-        match model.installed() {
-            Ok(true) => (address, true, true, None),
-            Ok(false) => (
-                address,
-                true,
-                false,
-                Some(crate::ollama::ModelError::NotInstalled(asked).to_string()),
-            ),
-            Err(error) => (address, false, false, Some(error.to_string())),
-        }
-    })
-    .await
-    .map_err(|_| CommandError::internal())?;
-    Ok(ModelStatus {
-        name,
-        address,
-        reached,
-        installed,
-        problem,
-        default_name: crate::readers::model::default_model().to_owned(),
-        waiting,
-        workers,
-        default_workers: u32::try_from(crate::intake::jobs::DEFAULT_WORKERS).unwrap_or(0),
-        without_model,
-    })
-}
-
-/// "Erneut prüfen" (#76): the jobs that rest for a missing model are asked again, once.
-#[tauri::command(async)]
-#[specta::specta]
-pub fn recheck_model(intake: State<'_, Arc<crate::intake::Intake>>) {
-    intake.recheck_model();
-}
-
-/// "Ohne Modell lesen" (#76): on, the documents that wait for the model go on with what code read.
-#[tauri::command(async)]
-#[specta::specta]
-pub fn set_without_model(
-    archive: State<'_, Arc<Mutex<Opened>>>,
-    intake: State<'_, Arc<crate::intake::Intake>>,
-    on: bool,
-) -> Result<(), CommandError> {
-    {
-        let opened = crate::archive::lock(&archive);
-        let Opened::Ready(ready) = &*opened else {
-            return Err(CommandError::archive_not_ready());
-        };
-        crate::readers::model::set_without_model(ready.connection(), on)
-            .map_err(|_| CommandError::internal())?;
-    }
-    intake.recheck_model();
-    Ok(())
-}
-
-/// The model the owner chose, `None` when `OLLAMA_HOST` names no address (#67).
+/// The model the owner chose, `None` when `OLLAMA_HOST` names no address.
 pub struct ModelChoice(pub Option<Arc<crate::ollama::Chosen>>);
 
-/// A model installed in Ollama.
 #[derive(Debug, Clone, Serialize, Type, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
 pub struct ModelRow {
@@ -212,16 +66,93 @@ pub struct ModelRow {
     pub default: bool,
 }
 
-/// "7,6 GB" of a size in bytes, "812 MB" below one GB.
-pub fn size_text(bytes: u64) -> String {
-    const GB: u64 = 1_000_000_000;
-    const MB: u64 = 1_000_000;
-    if bytes >= GB {
-        let tenths = (bytes + GB / 20) / (GB / 10);
-        format!("{},{} GB", tenths / 10, tenths % 10)
-    } else {
-        format!("{} MB", (bytes + MB / 2) / MB)
-    }
+#[derive(Debug, Clone, Serialize, Type, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct TrashInfo {
+    pub files: u32,
+    pub size: String,
+}
+
+#[tauri::command(async)]
+#[specta::specta]
+pub fn archive_info(archive: State<'_, Arc<Mutex<Opened>>>) -> Result<ArchiveInfo, CommandError> {
+    with_archive(&archive, |ready| {
+        let conn = ready.connection();
+        let snapshots = snapshot_rows(ready.path())?;
+        Ok(ArchiveInfo {
+            folder: ready
+                .path()
+                .parent()
+                .map(|folder| folder.display().to_string())
+                // The archive is a file, so it lies in a folder.
+                .unwrap_or_default(),
+            parts: format!(
+                "{}, Ordner „{}“ und „{}“",
+                crate::archive::FILE_NAME,
+                crate::documents::ARCHIVE_FOLDER,
+                crate::archive::snapshots::FOLDER
+            ),
+            documents: counted(conn, "SELECT count(*) FROM documents")?,
+            bookings: counted(
+                conn,
+                "SELECT count(*) FROM bookings WHERE replaced_by IS NULL",
+            )?,
+            accounts: counted(conn, "SELECT count(*) FROM accounts")?,
+            snapshots,
+            pdf: if crate::pdf::engine().is_ok() {
+                "bereit".to_owned()
+            } else {
+                crate::pdf::MISSING_LINE.to_owned()
+            },
+        })
+    })
+}
+
+/// Whether the local model answers: "Verbindung testen" calls it again.
+#[tauri::command]
+#[specta::specta]
+pub async fn model_status(
+    archive: State<'_, Arc<Mutex<Opened>>>,
+) -> Result<ModelStatus, CommandError> {
+    let configured = with_ready(&archive, |conn| Ok(model_settings(conn)))?;
+    let asked = configured.name.clone();
+    let reached = tauri::async_runtime::spawn_blocking(move || ollama_answer(asked))
+        .await
+        .map_err(|_| CommandError::internal())?;
+    Ok(ModelStatus {
+        name: configured.name,
+        address: reached.address,
+        reached: reached.reached,
+        installed: reached.installed,
+        problem: reached.problem,
+        default_name: crate::readers::model::default_model().to_owned(),
+        waiting: configured.waiting,
+        workers: configured.workers,
+        default_workers: u32::try_from(crate::intake::jobs::DEFAULT_WORKERS).unwrap_or(0),
+        without_model: configured.without_model,
+    })
+}
+
+/// "Erneut prüfen": the jobs that rest for a missing model are asked again, once.
+#[tauri::command(async)]
+#[specta::specta]
+pub fn recheck_model(intake: State<'_, Arc<crate::intake::Intake>>) {
+    intake.recheck_model();
+}
+
+/// "Ohne Modell lesen": on, the documents that wait for the model go on with what code read.
+#[tauri::command(async)]
+#[specta::specta]
+pub fn set_without_model(
+    archive: State<'_, Arc<Mutex<Opened>>>,
+    intake: State<'_, Arc<crate::intake::Intake>>,
+    on: bool,
+) -> Result<(), CommandError> {
+    with_ready(&archive, |conn| {
+        crate::readers::model::set_without_model(conn, on).map_err(|_| CommandError::internal())
+    })?;
+    intake.recheck_model();
+    Ok(())
 }
 
 /// The models installed in Ollama, by name. Ollama out of reach is a failure with its German reason.
@@ -255,30 +186,25 @@ pub fn choose_model(
     intake: State<'_, Arc<crate::intake::Intake>>,
     name: String,
 ) -> Result<(), CommandError> {
-    let name = name.trim().to_owned();
-    if name.is_empty() {
+    let chosen_name = name.trim().to_owned();
+    if chosen_name.is_empty() {
         return Err(CommandError::refused("Welches Modell?".into()));
     }
-    // Only a model of this machine (#141): a remote one would send the text of documents away. The window offers only
-    // local ones; the core holds to it as well, where Ollama answers.
-    if let Ok(asked) = crate::ollama::Ollama::from_env(&name)
+    // Only a model of this machine: a remote one would send the text of documents away. The window offers only local
+    // ones; the core holds to it as well, where Ollama answers.
+    if let Ok(asked) = crate::ollama::Ollama::from_env(&chosen_name)
         && let Ok(local) = asked.models()
-        && !local.iter().any(|model| model.name == name)
+        && !local.iter().any(|model| model.name == chosen_name)
     {
         return Err(CommandError::refused(
             "Dieses Modell ist nicht auf diesem Rechner installiert.".into(),
         ));
     }
-    {
-        let opened = crate::archive::lock(&archive);
-        let Opened::Ready(ready) = &*opened else {
-            return Err(CommandError::archive_not_ready());
-        };
-        crate::readers::model::choose(ready.connection(), &name)
-            .map_err(|_| CommandError::internal())?;
-    }
+    with_ready(&archive, |conn| {
+        crate::readers::model::choose(conn, &chosen_name).map_err(|_| CommandError::internal())
+    })?;
     if let Some(chosen) = &choice.0 {
-        let model = crate::ollama::Ollama::from_env(&name)
+        let model = crate::ollama::Ollama::from_env(&chosen_name)
             .map_err(|error| CommandError::refused(error.to_string()))?;
         chosen.switch(model);
     }
@@ -290,35 +216,16 @@ pub fn choose_model(
 #[tauri::command(async)]
 #[specta::specta]
 pub fn set_workers(archive: State<'_, Arc<Mutex<Opened>>>, count: u32) -> Result<(), CommandError> {
-    let opened = crate::archive::lock(&archive);
-    let Opened::Ready(ready) = &*opened else {
-        return Err(CommandError::archive_not_ready());
-    };
-    let count = usize::try_from(count).map_err(|_| CommandError::internal())?;
-    match crate::intake::jobs::set_workers(ready.connection(), count) {
-        Ok(true) => Ok(()),
-        Ok(false) => Err(CommandError::refused("1 bis 4 Arbeiter.".into())),
-        Err(_) => Err(CommandError::internal()),
-    }
+    with_ready(&archive, |conn| {
+        let workers = usize::try_from(count).map_err(|_| CommandError::internal())?;
+        match crate::intake::jobs::set_workers(conn, workers) {
+            Ok(true) => Ok(()),
+            Ok(false) => Err(CommandError::refused("1 bis 4 Arbeiter.".into())),
+            Err(_) => Err(CommandError::internal()),
+        }
+    })
 }
 
-/// What lies in the Papierkorb beside the archive (#67).
-#[derive(Debug, Clone, Serialize, Type, PartialEq, Eq)]
-#[serde(rename_all = "camelCase")]
-pub struct TrashInfo {
-    pub files: u32,
-    pub size: String,
-}
-
-fn archive_root(archive: &Mutex<Opened>) -> Result<std::path::PathBuf, CommandError> {
-    let opened = crate::archive::lock(archive);
-    let Opened::Ready(ready) = &*opened else {
-        return Err(CommandError::archive_not_ready());
-    };
-    Ok(crate::documents::archive_root(ready.path()))
-}
-
-/// The files and the size of the Papierkorb.
 #[tauri::command(async)]
 #[specta::specta]
 pub fn trash_info(archive: State<'_, Arc<Mutex<Opened>>>) -> Result<TrashInfo, CommandError> {
@@ -330,7 +237,6 @@ pub fn trash_info(archive: State<'_, Arc<Mutex<Opened>>>) -> Result<TrashInfo, C
     })
 }
 
-/// "Im Ordner zeigen" of the Papierkorb.
 #[tauri::command(async)]
 #[specta::specta]
 pub fn reveal_trash(archive: State<'_, Arc<Mutex<Opened>>>) -> Result<(), CommandError> {
@@ -338,7 +244,7 @@ pub fn reveal_trash(archive: State<'_, Arc<Mutex<Opened>>>) -> Result<(), Comman
     if !folder.exists() {
         std::fs::create_dir_all(&folder).map_err(|_| CommandError::internal())?;
     }
-    super::document_view::show_in_folder(&folder)
+    super::document_view::files::show_in_folder(&folder)
 }
 
 /// "Papierkorb leeren …": the files in it are deleted for good. Returns how many.
@@ -349,6 +255,120 @@ pub fn empty_trash(archive: State<'_, Arc<Mutex<Opened>>>) -> Result<u32, Comman
         CommandError::refused(
             "Der Papierkorb ließ sich nicht ganz leeren. Ist eine Datei darin geöffnet?".into(),
         )
+    })
+}
+
+/// The reason of a snapshot, from the name of its file.
+pub fn reason_of(name: &str) -> &'static str {
+    if name.contains("vor-migration") {
+        "vor einer Umstellung"
+    } else if name.contains("nach-import") {
+        "nach einem Import"
+    } else {
+        "täglich"
+    }
+}
+
+/// "7,6 GB" of a size in bytes, "812 MB" below one GB.
+pub fn size_text(bytes: u64) -> String {
+    const GB: u64 = 1_000_000_000;
+    const MB: u64 = 1_000_000;
+    if bytes >= GB {
+        let tenths = (bytes + GB / 20) / (GB / 10);
+        format!("{},{} GB", tenths / 10, tenths % 10)
+    } else {
+        format!("{} MB", (bytes + MB / 2) / MB)
+    }
+}
+
+fn counted(conn: &rusqlite::Connection, sql: &str) -> Result<u32, CommandError> {
+    conn.query_row(sql, [], |row| row.get::<_, u32>(0))
+        .map_err(|_| CommandError::internal())
+}
+
+fn snapshot_rows(archive: &std::path::Path) -> Result<Vec<SnapshotRow>, CommandError> {
+    Ok(snapshots::list(archive)
+        .map_err(|_| CommandError::internal())?
+        .into_iter()
+        .map(|snapshot| {
+            let name = snapshot
+                .path
+                .file_name()
+                .map(|name| name.to_string_lossy().into_owned())
+                // A snapshot is found by its file name, so it has one.
+                .unwrap_or_default();
+            SnapshotRow {
+                reason: reason_of(&name).to_owned(),
+                taken_at: snapshot.taken_at.to_string(),
+                name,
+            }
+        })
+        .collect())
+}
+
+struct ModelSettings {
+    name: String,
+    waiting: u32,
+    workers: u32,
+    without_model: bool,
+}
+
+fn model_settings(conn: &rusqlite::Connection) -> ModelSettings {
+    ModelSettings {
+        name: crate::readers::model::configured(conn),
+        waiting: crate::intake::jobs::count_waiting_for_model(conn).unwrap_or(0),
+        // The workers are 1 to 4.
+        workers: u32::try_from(crate::intake::jobs::workers(conn)).unwrap_or(0),
+        without_model: crate::readers::model::without_model(conn),
+    }
+}
+
+struct OllamaAnswer {
+    /// Empty where `OLLAMA_HOST` names no address.
+    address: String,
+    reached: bool,
+    installed: bool,
+    problem: Option<String>,
+}
+
+fn ollama_answer(name: String) -> OllamaAnswer {
+    let model = match crate::ollama::Ollama::from_env(&name) {
+        Ok(model) => model,
+        Err(error) => {
+            return OllamaAnswer {
+                address: String::new(),
+                reached: false,
+                installed: false,
+                problem: Some(error.to_string()),
+            };
+        }
+    };
+    let address = model.base().to_owned();
+    match model.installed() {
+        Ok(true) => OllamaAnswer {
+            address,
+            reached: true,
+            installed: true,
+            problem: None,
+        },
+        Ok(false) => OllamaAnswer {
+            address,
+            reached: true,
+            installed: false,
+            problem: Some(crate::ollama::ModelError::NotInstalled(name).to_string()),
+        },
+        Err(error) => OllamaAnswer {
+            address,
+            reached: false,
+            installed: false,
+            problem: Some(error.to_string()),
+        },
+    }
+}
+
+fn archive_root(archive: &Mutex<Opened>) -> Result<std::path::PathBuf, CommandError> {
+    with_archive(archive, |ready| {
+        Ok(crate::documents::archive_root(ready.path()))
     })
 }
 
@@ -377,7 +397,6 @@ mod tests {
         assert_eq!(super::size_text(0), "0 MB");
     }
 
-    /// #67: the models Ollama lists, a model that is missing, the choice held over a restart, the workers 1 to 4.
     #[test]
     fn the_models_are_listed_and_the_choice_and_the_workers_hold_over_a_restart() {
         let (address, requests) = crate::testing::fake_server(crate::testing::http_response(
@@ -420,7 +439,6 @@ mod tests {
         let conn = ready.connection();
         assert_eq!(crate::readers::model::configured(conn), "beispiel:1b");
         assert_eq!(crate::intake::jobs::workers(conn), 3);
-        // The default chosen again removes the setting.
         crate::readers::model::choose(conn, crate::readers::model::default_model()).unwrap();
         assert_eq!(
             crate::readers::model::configured(conn),
@@ -439,7 +457,6 @@ mod tests {
             crate::ollama::Ollama::new(&address, "fehlt:3b", std::time::Duration::from_secs(5))
                 .unwrap();
         assert!(!model.installed().unwrap());
-        // A choice counts from the next question on: the workers hold the switchable model.
         use crate::ollama::LocalModel;
         let chosen = crate::ollama::Chosen::new(model);
         assert_eq!(chosen.name(), "fehlt:3b");

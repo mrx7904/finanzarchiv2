@@ -1,4 +1,4 @@
-//! The commands of names by template (#18).
+//! The commands of names by template.
 
 use std::sync::{Arc, Mutex};
 
@@ -6,12 +6,11 @@ use serde::Serialize;
 use specta::Type;
 use tauri::State;
 
-use super::CommandError;
+use super::{CommandError, with_ready};
 use crate::archive::Opened;
 use crate::kinds::Kind;
 use crate::naming;
 
-/// The template of one kind, as the owner edits it.
 #[derive(Debug, Clone, Serialize, Type, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
 pub struct NameTemplate {
@@ -20,7 +19,6 @@ pub struct NameTemplate {
     pub default_template: String,
 }
 
-/// A placeholder with what it stands for.
 #[derive(Debug, Clone, Serialize, Type, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
 pub struct Placeholder {
@@ -35,15 +33,45 @@ pub struct NameTemplates {
     pub placeholders: Vec<Placeholder>,
 }
 
-fn with_ready<T>(
-    archive: &Mutex<Opened>,
-    run: impl FnOnce(&rusqlite::Connection) -> Result<T, CommandError>,
-) -> Result<T, CommandError> {
-    let opened = crate::archive::lock(archive);
-    let Opened::Ready(ready) = &*opened else {
-        return Err(CommandError::archive_not_ready());
-    };
-    run(ready.connection())
+#[tauri::command(async)]
+#[specta::specta]
+pub fn name_templates(
+    archive: State<'_, Arc<Mutex<Opened>>>,
+) -> Result<NameTemplates, CommandError> {
+    with_ready(&archive, templates)
+}
+
+/// Stores the owner's template of a kind (empty restores the default) and names the filed
+/// documents of that kind again, those the owner named excepted.
+#[tauri::command(async)]
+#[specta::specta]
+pub fn set_name_template(
+    archive: State<'_, Arc<Mutex<Opened>>>,
+    kind: String,
+    template: String,
+) -> Result<NameTemplates, CommandError> {
+    with_ready(&archive, |conn| {
+        let kind = Kind::from_code(&kind);
+        naming::set_template(conn, kind, &template)
+            .map_err(|error| CommandError::refused(error.to_string()))?;
+        for document in filed_by_template(conn, kind)? {
+            naming::name_document(conn, document).map_err(|_| CommandError::internal())?;
+        }
+        templates(conn)
+    })
+}
+
+/// The owner's name of a document, kept from now on. Empty gives it back to its template.
+#[tauri::command(async)]
+#[specta::specta]
+pub fn rename_document(
+    archive: State<'_, Arc<Mutex<Opened>>>,
+    document: u32,
+    name: String,
+) -> Result<Option<String>, CommandError> {
+    with_ready(&archive, |conn| {
+        naming::rename(conn, i64::from(document), &name).map_err(|_| CommandError::internal())
+    })
 }
 
 fn templates(conn: &rusqlite::Connection) -> Result<NameTemplates, CommandError> {
@@ -73,52 +101,15 @@ fn templates(conn: &rusqlite::Connection) -> Result<NameTemplates, CommandError>
     })
 }
 
-/// The templates of the names with their placeholders.
-#[tauri::command(async)]
-#[specta::specta]
-pub fn name_templates(
-    archive: State<'_, Arc<Mutex<Opened>>>,
-) -> Result<NameTemplates, CommandError> {
-    with_ready(&archive, templates)
-}
-
-/// Stores the owner's template of a kind (empty restores the default) and names the filed
-/// documents of that kind again, those the owner named excepted.
-#[tauri::command(async)]
-#[specta::specta]
-pub fn set_name_template(
-    archive: State<'_, Arc<Mutex<Opened>>>,
-    kind: String,
-    template: String,
-) -> Result<NameTemplates, CommandError> {
-    with_ready(&archive, |conn| {
-        let kind = Kind::from_code(&kind);
-        naming::set_template(conn, kind, &template)
-            .map_err(|error| CommandError::refused(error.to_string()))?;
-        let filed: Vec<i64> = conn
-            .prepare("SELECT id FROM documents WHERE kind = ?1 AND state = 'filed' AND name_by_owner = 0")
-            .and_then(|mut statement| {
-                statement
-                    .query_map([kind.code()], |row| row.get(0))?
-                    .collect()
-            })
-            .map_err(|_| CommandError::internal())?;
-        for document in filed {
-            naming::name_document(conn, document).map_err(|_| CommandError::internal())?;
-        }
-        templates(conn)
+/// The filed documents of a kind the owner did not name himself.
+fn filed_by_template(conn: &rusqlite::Connection, kind: Kind) -> Result<Vec<i64>, CommandError> {
+    conn.prepare(
+        "SELECT id FROM documents WHERE kind = ?1 AND state = 'filed' AND name_by_owner = 0",
+    )
+    .and_then(|mut statement| {
+        statement
+            .query_map([kind.code()], |row| row.get(0))?
+            .collect()
     })
-}
-
-/// The owner's name of a document, kept from now on. Empty gives it back to its template.
-#[tauri::command(async)]
-#[specta::specta]
-pub fn rename_document(
-    archive: State<'_, Arc<Mutex<Opened>>>,
-    document: u32,
-    name: String,
-) -> Result<Option<String>, CommandError> {
-    with_ready(&archive, |conn| {
-        naming::rename(conn, i64::from(document), &name).map_err(|_| CommandError::internal())
-    })
+    .map_err(|_| CommandError::internal())
 }

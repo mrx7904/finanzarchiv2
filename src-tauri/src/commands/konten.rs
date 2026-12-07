@@ -1,5 +1,5 @@
-//! The commands of Konten in four steps (#91): the months of every account, the statements of one with their
-//! reckoning, and the moves between own accounts of a year. Whole cents for the window and German text for reading.
+//! The commands of Konten in four steps: the months of every account, the statements of one with their reckoning, and
+//! the moves between own accounts of a year. Whole cents for the window and German text for reading.
 
 use std::sync::{Arc, Mutex};
 
@@ -12,20 +12,12 @@ use crate::account_months::{self, MonthState};
 use crate::archive::Opened;
 use crate::money::Cents;
 
-fn id32(id: i64) -> Result<u32, CommandError> {
-    u32::try_from(id).map_err(|_| CommandError::internal())
-}
-
-fn cents(value: i64) -> Result<i32, CommandError> {
-    i32::try_from(value).map_err(|_| CommandError::internal())
-}
-
-/// A month of an account: "agrees", "differs", "missing", "without" or "none".
 #[derive(Debug, Clone, Serialize, Type, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
 pub struct AccountMonthRow {
     /// `YYYY-MM`.
     pub month: String,
+    /// "agrees", "differs", "missing", "without" or "none".
     pub state: String,
     pub closing: Option<i32>,
     pub statement: Option<u32>,
@@ -38,65 +30,17 @@ pub struct AccountMonthsRow {
     pub id: u32,
     pub name: String,
     /// "monatlich", "vierteljährlich" or "jährlich", the rhythm in use; none without statements and for an account
-    /// that expects none (#159).
+    /// that expects none.
     pub rhythm: Option<String>,
     pub months: Vec<AccountMonthRow>,
 }
 
-fn state_word(state: MonthState) -> &'static str {
-    match state {
-        MonthState::Agrees => "agrees",
-        MonthState::Differs => "differs",
-        MonthState::Missing => "missing",
-        MonthState::WithoutStatements => "without",
-        MonthState::None => "none",
-    }
-}
+const MAX_MONTHS: u32 = 120;
 
-pub fn months_row(
-    conn: &rusqlite::Connection,
-    today: jiff::civil::Date,
-    count: u32,
-) -> Result<Vec<AccountMonthsRow>, CommandError> {
-    let count = count.clamp(1, 120);
-    let first = today
-        .first_of_month()
-        .checked_sub(jiff::Span::new().months(i64::from(count) - 1))
-        .map_err(|_| CommandError::internal())?;
-    account_months::months(conn, today, first, count)
-        .map_err(|_| CommandError::internal())?
-        .into_iter()
-        .map(|account| {
-            Ok(AccountMonthsRow {
-                id: id32(account.id)?,
-                name: account.name,
-                rhythm: account.rhythm.map(|months| {
-                    match months {
-                        12.. => "jährlich",
-                        3.. => "vierteljährlich",
-                        _ => "monatlich",
-                    }
-                    .to_owned()
-                }),
-                months: account
-                    .months
-                    .into_iter()
-                    .map(|month| {
-                        Ok(AccountMonthRow {
-                            month: month.month.to_string().chars().take(7).collect(),
-                            state: state_word(month.state).to_owned(),
-                            closing: month.closing.map(cents).transpose()?,
-                            statement: month.statement.map(id32).transpose()?,
-                            document: month.document.map(id32).transpose()?,
-                        })
-                    })
-                    .collect::<Result<_, CommandError>>()?,
-            })
-        })
-        .collect()
-}
+/// "YYYY-MM", the head of an ISO day.
+const MONTH_LETTERS: usize = 7;
 
-/// The months of every account, the last `count` up to the running one (#91).
+/// The last `count` months up to the running one.
 #[tauri::command(async)]
 #[specta::specta]
 pub fn account_months(
@@ -105,11 +49,10 @@ pub fn account_months(
     count: u32,
 ) -> Result<Vec<AccountMonthsRow>, CommandError> {
     super::read(&reading, &archive, |conn| {
-        months_row(conn, super::recurring::today(), count)
+        months_row(conn, crate::days::local_today(), count)
     })
 }
 
-/// A statement with its reckoning, as the table and "Warum … nicht stimmt" show it.
 #[derive(Debug, Clone, Serialize, Type, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
 pub struct StatementRow {
@@ -127,7 +70,7 @@ pub struct StatementRow {
     pub difference: Option<String>,
 }
 
-/// The statements of an account, the newest first (#91).
+/// The newest first.
 #[tauri::command(async)]
 #[specta::specta]
 pub fn account_statements(
@@ -161,7 +104,6 @@ pub fn account_statements(
     })
 }
 
-/// The moves between two own accounts in a year.
 #[derive(Debug, Clone, Serialize, Type, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
 pub struct PairRow {
@@ -172,11 +114,10 @@ pub struct PairRow {
     pub cents: i32,
     pub text: String,
     pub unsure: u32,
-    /// The bookings of the pair's moves, which "Umsätze" opens (#91).
+    /// The bookings of the pair's moves, which "Umsätze" opens.
     pub bookings: Vec<u32>,
 }
 
-/// The moves between own accounts of a year, by pair (#91).
 #[tauri::command(async)]
 #[specta::specta]
 pub fn account_pairs(
@@ -206,4 +147,72 @@ pub fn account_pairs(
             })
             .collect()
     })
+}
+
+pub fn months_row(
+    conn: &rusqlite::Connection,
+    today: jiff::civil::Date,
+    count: u32,
+) -> Result<Vec<AccountMonthsRow>, CommandError> {
+    let shown = count.clamp(1, MAX_MONTHS);
+    let first = today
+        .first_of_month()
+        .checked_sub(jiff::Span::new().months(i64::from(shown) - 1))
+        .map_err(|_| CommandError::internal())?;
+    account_months::months(conn, today, first, shown)
+        .map_err(|_| CommandError::internal())?
+        .into_iter()
+        .map(|account| {
+            Ok(AccountMonthsRow {
+                id: id32(account.id)?,
+                name: account.name,
+                rhythm: account.rhythm.map(|months| rhythm_word(months).to_owned()),
+                months: account
+                    .months
+                    .into_iter()
+                    .map(|month| {
+                        Ok(AccountMonthRow {
+                            month: month
+                                .month
+                                .to_string()
+                                .chars()
+                                .take(MONTH_LETTERS)
+                                .collect(),
+                            state: state_word(month.state).to_owned(),
+                            closing: month.closing.map(cents).transpose()?,
+                            statement: month.statement.map(id32).transpose()?,
+                            document: month.document.map(id32).transpose()?,
+                        })
+                    })
+                    .collect::<Result<_, CommandError>>()?,
+            })
+        })
+        .collect()
+}
+
+fn state_word(state: MonthState) -> &'static str {
+    match state {
+        MonthState::Agrees => "agrees",
+        MonthState::Differs => "differs",
+        MonthState::Missing => "missing",
+        MonthState::WithoutStatements => "without",
+        MonthState::None => "none",
+    }
+}
+
+/// The word of a rhythm from the months between two statements.
+fn rhythm_word(months: u8) -> &'static str {
+    match months {
+        12.. => "jährlich",
+        3.. => "vierteljährlich",
+        _ => "monatlich",
+    }
+}
+
+fn id32(id: i64) -> Result<u32, CommandError> {
+    u32::try_from(id).map_err(|_| CommandError::internal())
+}
+
+fn cents(value: i64) -> Result<i32, CommandError> {
+    i32::try_from(value).map_err(|_| CommandError::internal())
 }

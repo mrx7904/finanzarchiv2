@@ -1,5 +1,5 @@
-//! The commands of the export (#69). The window never sends a path: the core asks the system dialog itself and keeps
-//! the folder it wrote to, for "Im Ordner zeigen" and for writing into a folder that was not empty once the owner agrees.
+//! The commands of the export. The window never sends a path: the core asks the system dialog itself and keeps the
+//! folder it wrote to, for "Im Ordner zeigen" and for writing into a folder that was not empty once the owner agrees.
 
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
@@ -9,8 +9,8 @@ use specta::Type;
 use tauri::{AppHandle, State};
 use tauri_plugin_dialog::DialogExt;
 
-use super::CommandError;
 use super::money::BookingFilter;
+use super::{CommandError, with_archive};
 use crate::archive::Opened;
 use crate::export::{self, ExportError, Written};
 
@@ -21,84 +21,13 @@ pub struct Exports {
     waiting: Mutex<Option<PathBuf>>,
 }
 
-/// What an export did.
 #[derive(Debug, Clone, Serialize, Type, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
 pub struct ExportOutcome {
     /// "written", "notEmpty" (the folder holds files, the owner is asked) or "cancelled".
     pub status: String,
-    /// What was written, in one line.
+    /// What was written, in one line. None unless `status` is "written".
     pub line: Option<String>,
-}
-
-fn outcome(status: &str, line: Option<String>) -> ExportOutcome {
-    ExportOutcome {
-        status: status.to_owned(),
-        line,
-    }
-}
-
-fn failed(error: ExportError) -> CommandError {
-    match error {
-        ExportError::Database(_) => CommandError::internal(),
-        other => CommandError::refused(other.to_string()),
-    }
-}
-
-fn remember(exports: &Exports, written: &Written) {
-    if let Ok(mut last) = exports.last.lock() {
-        *last = written.table.parent().map(PathBuf::from);
-    }
-}
-
-fn written_line(written: &Written) -> String {
-    let name = written
-        .table
-        .file_name()
-        .map(|name| name.to_string_lossy().into_owned())
-        .unwrap_or_default();
-    match written.files {
-        0 => format!("{name} mit {} Zeilen geschrieben", written.rows),
-        1 => format!("{name} und 1 Dokument geschrieben"),
-        files => format!("{name} und {files} Dokumente geschrieben"),
-    }
-}
-
-fn with_ready<T>(
-    archive: &Mutex<Opened>,
-    run: impl FnOnce(&rusqlite::Connection, &std::path::Path) -> Result<T, CommandError>,
-) -> Result<T, CommandError> {
-    let opened = crate::archive::lock(archive);
-    let Opened::Ready(ready) = &*opened else {
-        return Err(CommandError::archive_not_ready());
-    };
-    let root = crate::documents::archive_root(ready.path());
-    run(ready.connection(), &root)
-}
-
-fn tax_year_into(
-    archive: &Mutex<Opened>,
-    exports: &Exports,
-    year: i32,
-    folder: PathBuf,
-    into_non_empty: bool,
-) -> Result<ExportOutcome, CommandError> {
-    let result = with_ready(archive, |conn, root| {
-        Ok(export::tax_year(conn, root, year, &folder, into_non_empty))
-    })?;
-    match result {
-        Ok(written) => {
-            remember(exports, &written);
-            Ok(outcome("written", Some(written_line(&written))))
-        }
-        Err(ExportError::NotEmpty) => {
-            if let Ok(mut waiting) = exports.waiting.lock() {
-                *waiting = Some(folder);
-            }
-            Ok(outcome("notEmpty", None))
-        }
-        Err(error) => Err(failed(error)),
-    }
 }
 
 /// "Exportieren …" of Steuern: the owner picks a folder, it receives the table and the documents of the year.
@@ -139,16 +68,6 @@ pub fn export_tax_year_anyway(
     tax_year_into(&archive, &exports, year, folder, true)
 }
 
-fn save_as(app: &AppHandle, title: &str, name: &str) -> Option<PathBuf> {
-    app.dialog()
-        .file()
-        .set_title(title)
-        .set_file_name(name)
-        .add_filter("Tabelle", &["csv"])
-        .blocking_save_file()
-        .and_then(|file| file.into_path().ok())
-}
-
 /// "Als Tabelle exportieren …" of Dokumente: the documents the list shows, in its order.
 #[tauri::command]
 #[specta::specta]
@@ -165,8 +84,7 @@ pub async fn export_documents(
     let written = with_ready(&archive, |conn, _| {
         export::documents(conn, &ids, &path).map_err(failed)
     })?;
-    remember(&exports, &written);
-    Ok(outcome("written", Some(written_line(&written))))
+    Ok(written_outcome(&exports, &written))
 }
 
 /// "Als Tabelle exportieren …" of Umsätze: every booking the filter leaves, not only the rows loaded.
@@ -182,31 +100,15 @@ pub async fn export_bookings(
         return Ok(outcome("cancelled", None));
     };
     let written = with_ready(&archive, |conn, _| {
-        let mut ids = Vec::new();
-        let mut offset = 0;
-        loop {
-            let page = super::money::bookings_page(
-                conn,
-                &BookingFilter {
-                    offset,
-                    limit: 500,
-                    around: None,
-                    ..filter.clone()
-                },
-            )?;
-            ids.extend(page.rows.iter().map(|row| i64::from(row.id)));
-            offset += 500;
-            if page.rows.len() < 500 {
-                break;
-            }
-        }
+        let ids: Vec<i64> = super::money::page::every_row(conn, &filter)?
+            .iter()
+            .map(|row| i64::from(row.id))
+            .collect();
         export::bookings(conn, &ids, &path).map_err(failed)
     })?;
-    remember(&exports, &written);
-    Ok(outcome("written", Some(written_line(&written))))
+    Ok(written_outcome(&exports, &written))
 }
 
-/// "Im Ordner zeigen" of the last export.
 #[tauri::command(async)]
 #[specta::specta]
 pub fn reveal_export(exports: State<'_, Exports>) -> Result<(), CommandError> {
@@ -216,5 +118,85 @@ pub fn reveal_export(exports: State<'_, Exports>) -> Result<(), CommandError> {
         .ok()
         .and_then(|last| last.clone())
         .ok_or_else(CommandError::not_found)?;
-    super::document_view::show_in_folder(&folder)
+    super::document_view::files::show_in_folder(&folder)
+}
+
+fn tax_year_into(
+    archive: &Mutex<Opened>,
+    exports: &Exports,
+    year: i32,
+    folder: PathBuf,
+    into_non_empty: bool,
+) -> Result<ExportOutcome, CommandError> {
+    let result = with_ready(archive, |conn, root| {
+        Ok(export::tax_year(conn, root, year, &folder, into_non_empty))
+    })?;
+    match result {
+        Ok(written) => Ok(written_outcome(exports, &written)),
+        Err(ExportError::NotEmpty) => {
+            // A lock a broken command poisoned keeps no folder, and the owner's yes then finds none.
+            if let Ok(mut waiting) = exports.waiting.lock() {
+                *waiting = Some(folder);
+            }
+            Ok(outcome("notEmpty", None))
+        }
+        Err(error) => Err(failed(error)),
+    }
+}
+
+fn save_as(app: &AppHandle, title: &str, name: &str) -> Option<PathBuf> {
+    app.dialog()
+        .file()
+        .set_title(title)
+        .set_file_name(name)
+        .add_filter("Tabelle", &["csv"])
+        .blocking_save_file()
+        .and_then(|file| file.into_path().ok())
+}
+
+fn with_ready<T>(
+    archive: &Mutex<Opened>,
+    run: impl FnOnce(&rusqlite::Connection, &std::path::Path) -> Result<T, CommandError>,
+) -> Result<T, CommandError> {
+    with_archive(archive, |ready| {
+        let root = crate::documents::archive_root(ready.path());
+        run(ready.connection(), &root)
+    })
+}
+
+/// Remembers the folder for "Im Ordner zeigen" and tells what was written.
+fn written_outcome(exports: &Exports, written: &Written) -> ExportOutcome {
+    // A lock a broken command poisoned keeps no folder, and "Im Ordner zeigen" then finds none.
+    if let Ok(mut last) = exports.last.lock() {
+        *last = written.table.parent().map(PathBuf::from);
+    }
+    outcome("written", Some(written_line(written)))
+}
+
+fn written_line(written: &Written) -> String {
+    let name = written
+        .table
+        .file_name()
+        .map(|name| name.to_string_lossy().into_owned())
+        // A table is written to a file, so it has a name.
+        .unwrap_or_default();
+    match written.files {
+        0 => format!("{name} mit {} Zeilen geschrieben", written.rows),
+        1 => format!("{name} und 1 Dokument geschrieben"),
+        files => format!("{name} und {files} Dokumente geschrieben"),
+    }
+}
+
+fn outcome(status: &str, line: Option<String>) -> ExportOutcome {
+    ExportOutcome {
+        status: status.to_owned(),
+        line,
+    }
+}
+
+fn failed(error: ExportError) -> CommandError {
+    match error {
+        ExportError::Database(_) => CommandError::internal(),
+        other => CommandError::refused(other.to_string()),
+    }
 }

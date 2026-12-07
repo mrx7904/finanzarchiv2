@@ -66,7 +66,6 @@ fn the_strip_counts_every_document_once_by_the_month_of_its_day_as_the_list_filt
         months.first().map(|month| month.month.as_str()),
         Some("2025-12")
     );
-    // Each bar against the rows the filter "Zeitraum" of the list leaves for its month and kind.
     for month in &months {
         for kind in &month.kinds {
             let own = rows
@@ -169,7 +168,6 @@ fn a_sender_lists_its_documents_with_number_amount_and_the_day_they_were_paid() 
         ),
         (Some("87,00 €"), None)
     );
-    // A document without a sender has no list.
     let alone = document(conn, 4, "other", "2026-03-01T08:00:00Z", None);
     assert_eq!(of_document(conn, alone).unwrap().documents.len(), 0);
 }

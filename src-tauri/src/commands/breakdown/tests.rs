@@ -34,7 +34,6 @@ fn an_aufstellung_sums_its_months_to_the_cent_and_its_bookings_to_their_month() 
             .checked_add(jiff::Span::new().days(i64::try_from(day).unwrap()))
             .unwrap();
         let cents = i64::try_from(next() % 8_000).unwrap() + 1;
-        // Spending of the category, a refund now and then, and bookings of no category.
         let (amount, category) = match next() % 6 {
             0 => (cents / 3 + 1, Some(food)),
             1 | 2 => (-cents, None),
@@ -94,7 +93,6 @@ fn an_aufstellung_sums_its_months_to_the_cent_and_its_bookings_to_their_month() 
         .find(|part| part.id == Some(food) && part.side == crate::evaluations::Side::Spending)
         .unwrap();
     assert_eq!(i64::from(made.sum), counted.sum.cents);
-    // Opened again after the archive changed, it says so.
     let changed = of(
         conn,
         &Asked {

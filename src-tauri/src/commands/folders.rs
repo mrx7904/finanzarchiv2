@@ -1,4 +1,4 @@
-//! The commands of "Ordner" (#27): the watched folders, the inbox, adding, removing and opening.
+//! The commands of "Ordner": the watched folders, the inbox, adding, removing and opening.
 
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
@@ -8,11 +8,10 @@ use specta::Type;
 use tauri::{AppHandle, State};
 use tauri_plugin_dialog::DialogExt;
 
-use super::CommandError;
+use super::{CommandError, with_archive, with_ready};
 use crate::archive::Opened;
 use crate::folders::{self, FolderError, Watcher};
 
-/// A watched folder as "Ordner" shows it.
 #[derive(Debug, Clone, Serialize, Type, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
 pub struct FolderRow {
@@ -21,12 +20,12 @@ pub struct FolderRow {
     pub is_inbox: bool,
     /// Why the folder is not watched right now, in German.
     pub problem: Option<String>,
-    /// The files handed to the intake and those left out (#78).
+    /// The files handed to the intake and those left out.
     pub taken: u32,
     pub left_out: u32,
 }
 
-/// A file a watched folder holds that made no job, with its reason (#78).
+/// A file a watched folder holds that made no job, with its reason.
 #[derive(Debug, Clone, Serialize, Type, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
 pub struct LeftOutRow {
@@ -34,7 +33,7 @@ pub struct LeftOutRow {
     pub reason: String,
 }
 
-/// What "Ordner hinzufügen …" did: the folders, or the question before a folder of more than 1,000 files (#78).
+/// What "Ordner hinzufügen …" did: the folders, or the question before a folder of more than 1,000 files.
 #[derive(Debug, Clone, Serialize, Type, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
 pub struct AddedFolder {
@@ -50,62 +49,9 @@ pub struct FolderCount {
     pub readable: u32,
 }
 
-/// The folder that waits for the owner's "Beobachten" (#78).
+/// The folder that waits for the owner's "Beobachten".
 #[derive(Default)]
 pub struct PendingFolder(pub Mutex<Option<PathBuf>>);
-
-fn rows(archive: &Mutex<Opened>) -> Result<Vec<FolderRow>, CommandError> {
-    let opened = crate::archive::lock(archive);
-    let Opened::Ready(ready) = &*opened else {
-        return Err(CommandError::archive_not_ready());
-    };
-    folders::list(ready.connection())
-        .map_err(|_| CommandError::internal())?
-        .into_iter()
-        .map(|folder| {
-            Ok(FolderRow {
-                id: u32::try_from(folder.id).map_err(|_| CommandError::internal())?,
-                path: folder.path.to_string_lossy().into_owned(),
-                is_inbox: folder.is_inbox,
-                problem: folder.problem,
-                taken: folder.taken,
-                left_out: folder.left_out,
-            })
-        })
-        .collect()
-}
-
-fn refused(error: FolderError) -> CommandError {
-    match error {
-        FolderError::Database => CommandError::internal(),
-        other => CommandError::refused(other.to_string()),
-    }
-}
-
-fn change(
-    archive: &Mutex<Opened>,
-    watcher: &Arc<Watcher>,
-    run: impl FnOnce(&rusqlite::Connection, &std::path::Path) -> Result<(), FolderError>,
-) -> Result<Vec<FolderRow>, CommandError> {
-    {
-        let opened = crate::archive::lock(archive);
-        let Opened::Ready(ready) = &*opened else {
-            return Err(CommandError::archive_not_ready());
-        };
-        let archive_dir = ready.path().parent().map(PathBuf::from).unwrap_or_default();
-        run(ready.connection(), &archive_dir).map_err(refused)?;
-    }
-    watcher.refresh();
-    rows(archive)
-}
-
-fn pick(app: &AppHandle, title: &str) -> Option<PathBuf> {
-    app.dialog()
-        .file()
-        .set_title(title)
-        .blocking_pick_folder()
-        .and_then(|folder| folder.into_path().ok())
-}
 
 #[tauri::command(async)]
 #[specta::specta]
@@ -115,7 +61,7 @@ pub fn list_folders(
     rows(&archive)
 }
 
-/// Asks for a folder and watches it. A folder of more than 1,000 files is counted first and the owner asked (#78).
+/// Asks for a folder and watches it. A folder of more than 1,000 files is counted first and the owner asked.
 #[tauri::command]
 #[specta::specta]
 pub async fn add_folder(
@@ -132,21 +78,21 @@ pub async fn add_folder(
     };
     let (files, readable) = folders::count(&path, true);
     if files > folders::ASK_ABOVE {
+        // A lock a broken command poisoned keeps no folder, and "Beobachten" then finds none.
         if let Ok(mut waiting) = pending.0.lock() {
             *waiting = Some(path);
         }
         return Ok(AddedFolder {
             folders: rows(&archive)?,
             ask: Some(FolderCount {
+                // More files than the type holds show as the largest count.
                 files: u32::try_from(files).unwrap_or(u32::MAX),
                 readable: u32::try_from(readable).unwrap_or(u32::MAX),
             }),
         });
     }
     Ok(AddedFolder {
-        folders: change(&archive, &watcher, |conn, archive_dir| {
-            folders::add(conn, archive_dir, &path, jiff::Timestamp::now()).map(|_| ())
-        })?,
+        folders: watch(&archive, &watcher, &path)?,
         ask: None,
     })
 }
@@ -165,32 +111,27 @@ pub fn add_folder_anyway(
         .ok()
         .and_then(|mut waiting| waiting.take())
         .ok_or_else(CommandError::not_found)?;
-    change(&archive, &watcher, |conn, archive_dir| {
-        folders::add(conn, archive_dir, &path, jiff::Timestamp::now()).map(|_| ())
-    })
+    watch(&archive, &watcher, &path)
 }
 
-/// The files of a folder left out, with their reason (#78).
 #[tauri::command(async)]
 #[specta::specta]
 pub fn folder_left_out(
     archive: State<'_, Arc<Mutex<Opened>>>,
     folder: u32,
 ) -> Result<Vec<LeftOutRow>, CommandError> {
-    let opened = crate::archive::lock(&archive);
-    let Opened::Ready(ready) = &*opened else {
-        return Err(CommandError::archive_not_ready());
-    };
-    Ok(folders::left_out(ready.connection(), i64::from(folder))
-        .map_err(|_| CommandError::internal())?
-        .into_iter()
-        .map(|(path, reason)| LeftOutRow {
-            name: std::path::Path::new(&path)
-                .file_name()
-                .map_or(path.clone(), |name| name.to_string_lossy().into_owned()),
-            reason,
-        })
-        .collect())
+    with_ready(&archive, |conn| {
+        Ok(folders::left_out(conn, i64::from(folder))
+            .map_err(|_| CommandError::internal())?
+            .into_iter()
+            .map(|(path, reason)| LeftOutRow {
+                name: std::path::Path::new(&path)
+                    .file_name()
+                    .map_or(path.clone(), |name| name.to_string_lossy().into_owned()),
+                reason,
+            })
+            .collect())
+    })
 }
 
 #[tauri::command(async)]
@@ -234,20 +175,11 @@ pub fn open_folder(
         .find(|row| row.id == folder)
         .map(|row| PathBuf::from(row.path))
         .ok_or_else(CommandError::not_found)?;
+    // A folder that cannot be made is told by the file manager, which then opens nothing.
     let _ = std::fs::create_dir_all(&path);
-    let program = match std::env::consts::OS {
-        "windows" => "explorer",
-        "macos" => "open",
-        _ => "xdg-open",
-    };
-    std::process::Command::new(program)
-        .arg(&path)
-        .spawn()
-        .map(|_| ())
-        .map_err(|_| CommandError::internal())
+    super::document_view::files::open_in_system(&path).map_err(|_| CommandError::internal())
 }
 
-/// The downloads as "Ordner" shows them: switched on or not, and what they gave.
 #[derive(Debug, Clone, Serialize, Type, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
 pub struct DownloadsState {
@@ -256,23 +188,6 @@ pub struct DownloadsState {
     pub left_out: u32,
     /// Files that lay there when the downloads were switched on, not looked at yet.
     pub lying: u32,
-}
-
-fn downloads_state_of(archive: &Mutex<Opened>) -> Result<DownloadsState, CommandError> {
-    let opened = crate::archive::lock(archive);
-    let Opened::Ready(ready) = &*opened else {
-        return Err(CommandError::archive_not_ready());
-    };
-    let conn = ready.connection();
-    let on = crate::downloads::is_on(conn).map_err(|_| CommandError::internal())?;
-    let (taken, left_out, lying) =
-        crate::downloads::counts(conn).map_err(|_| CommandError::internal())?;
-    Ok(DownloadsState {
-        on,
-        taken,
-        left_out,
-        lying,
-    })
 }
 
 #[tauri::command(async)]
@@ -293,35 +208,28 @@ pub fn set_downloads(
     on: bool,
 ) -> Result<DownloadsState, CommandError> {
     use tauri::Manager;
-    {
-        let opened = crate::archive::lock(&archive);
-        let Opened::Ready(ready) = &*opened else {
-            return Err(CommandError::archive_not_ready());
-        };
-        if on {
-            let dir = app
-                .path()
-                .download_dir()
-                .map_err(|_| CommandError::not_found())?;
-            if crate::downloads::watched_already(ready.connection(), &dir)
-                .map_err(|_| CommandError::internal())?
-            {
-                return Err(CommandError::refused(
-                    "Der Download-Ordner wird schon beobachtet, als Ordner oder als Eingangsordner. Dort bleibt er so, wie er ist.".to_owned(),
-                ));
-            }
-            crate::downloads::switch_on(ready.connection(), &dir, jiff::Timestamp::now())
-                .map_err(|_| CommandError::internal())?;
-        } else {
-            crate::downloads::switch_off(ready.connection())
-                .map_err(|_| CommandError::internal())?;
+    with_ready(&archive, |conn| {
+        if !on {
+            return crate::downloads::switch_off(conn).map_err(|_| CommandError::internal());
         }
-    }
+        let dir = app
+            .path()
+            .download_dir()
+            .map_err(|_| CommandError::not_found())?;
+        if crate::downloads::watched_already(conn, &dir).map_err(|_| CommandError::internal())? {
+            return Err(CommandError::refused(
+                "Der Download-Ordner wird schon beobachtet, als Ordner oder als Eingangsordner. Dort bleibt er so, wie er ist.".to_owned(),
+            ));
+        }
+        crate::downloads::switch_on(conn, &dir, jiff::Timestamp::now())
+            .map(|_| ())
+            .map_err(|_| CommandError::internal())
+    })?;
     watcher.refresh();
     downloads_state_of(&archive)
 }
 
-/// "Erneut prüfen" at a folder the system refused or that was gone (#79): every folder is read again.
+/// "Erneut prüfen" at a folder the system refused or that was gone: every folder is read again.
 #[tauri::command(async)]
 #[specta::specta]
 pub fn recheck_folders(
@@ -339,13 +247,81 @@ pub fn recheck_downloads(
     archive: State<'_, Arc<Mutex<Opened>>>,
     watcher: State<'_, Arc<Watcher>>,
 ) -> Result<DownloadsState, CommandError> {
-    {
-        let opened = crate::archive::lock(&archive);
-        let Opened::Ready(ready) = &*opened else {
-            return Err(CommandError::archive_not_ready());
-        };
-        crate::downloads::recheck(ready.connection()).map_err(|_| CommandError::internal())?;
-    }
+    with_ready(&archive, |conn| {
+        crate::downloads::recheck(conn).map_err(|_| CommandError::internal())
+    })?;
     watcher.refresh();
     downloads_state_of(&archive)
+}
+
+fn rows(archive: &Mutex<Opened>) -> Result<Vec<FolderRow>, CommandError> {
+    with_ready(archive, |conn| {
+        folders::list(conn)
+            .map_err(|_| CommandError::internal())?
+            .into_iter()
+            .map(|folder| {
+                Ok(FolderRow {
+                    id: u32::try_from(folder.id).map_err(|_| CommandError::internal())?,
+                    path: folder.path.to_string_lossy().into_owned(),
+                    is_inbox: folder.is_inbox,
+                    problem: folder.problem,
+                    taken: folder.taken,
+                    left_out: folder.left_out,
+                })
+            })
+            .collect()
+    })
+}
+
+fn watch(
+    archive: &Mutex<Opened>,
+    watcher: &Arc<Watcher>,
+    path: &std::path::Path,
+) -> Result<Vec<FolderRow>, CommandError> {
+    change(archive, watcher, |conn, archive_dir| {
+        folders::add(conn, archive_dir, path, jiff::Timestamp::now()).map(|_| ())
+    })
+}
+
+fn change(
+    archive: &Mutex<Opened>,
+    watcher: &Arc<Watcher>,
+    run: impl FnOnce(&rusqlite::Connection, &std::path::Path) -> Result<(), FolderError>,
+) -> Result<Vec<FolderRow>, CommandError> {
+    with_archive(archive, |ready| {
+        // The archive is a file, so it lies in a folder.
+        let archive_dir = ready.path().parent().map(PathBuf::from).unwrap_or_default();
+        run(ready.connection(), &archive_dir).map_err(refused)
+    })?;
+    watcher.refresh();
+    rows(archive)
+}
+
+fn pick(app: &AppHandle, title: &str) -> Option<PathBuf> {
+    app.dialog()
+        .file()
+        .set_title(title)
+        .blocking_pick_folder()
+        .and_then(|folder| folder.into_path().ok())
+}
+
+fn downloads_state_of(archive: &Mutex<Opened>) -> Result<DownloadsState, CommandError> {
+    with_ready(archive, |conn| {
+        let on = crate::downloads::is_on(conn).map_err(|_| CommandError::internal())?;
+        let (taken, left_out, lying) =
+            crate::downloads::counts(conn).map_err(|_| CommandError::internal())?;
+        Ok(DownloadsState {
+            on,
+            taken,
+            left_out,
+            lying,
+        })
+    })
+}
+
+fn refused(error: FolderError) -> CommandError {
+    match error {
+        FolderError::Database => CommandError::internal(),
+        other => CommandError::refused(other.to_string()),
+    }
 }

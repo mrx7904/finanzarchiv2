@@ -1,4 +1,4 @@
-//! The commands of "Postfächer" (#29): add a mailbox after its login worked, test it, remove it.
+//! The commands of "Postfächer": add a mailbox after its login worked, test it, remove it.
 //! The app password goes from the window straight to the login and the keychain, never further.
 
 use std::sync::{Arc, Mutex};
@@ -7,11 +7,10 @@ use serde::Serialize;
 use specta::Type;
 use tauri::State;
 
-use super::CommandError;
+use super::{CommandError, with_ready};
 use crate::archive::Opened;
 use crate::mail::{self, MailboxError, reader::Reader, secrets::Keychain};
 
-/// A mailbox as "Postfächer" shows it.
 #[derive(Debug, Clone, Serialize, Type, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
 pub struct MailboxRow {
@@ -23,41 +22,10 @@ pub struct MailboxRow {
     pub problem: Option<String>,
     /// When the last round through it ended, UTC, ISO 8601.
     pub read_at: Option<String>,
-    /// Mails looked at so far (#31).
+    /// Mails looked at so far.
     pub looked: u32,
     /// Mails that gave the archive a document.
     pub taken: u32,
-}
-
-fn rows(archive: &Mutex<Opened>) -> Result<Vec<MailboxRow>, CommandError> {
-    let opened = crate::archive::lock(archive);
-    let Opened::Ready(ready) = &*opened else {
-        return Err(CommandError::archive_not_ready());
-    };
-    mail::list(ready.connection())
-        .map_err(|_| CommandError::internal())?
-        .into_iter()
-        .map(|mailbox| {
-            let (looked, taken) = mail::reader::totals(ready.connection(), mailbox.id)
-                .map_err(|_| CommandError::internal())?;
-            Ok(MailboxRow {
-                id: u32::try_from(mailbox.id).map_err(|_| CommandError::internal())?,
-                address: mailbox.address,
-                checked_at: mailbox.checked_at,
-                problem: mailbox.problem,
-                read_at: mailbox.read_at,
-                looked,
-                taken,
-            })
-        })
-        .collect()
-}
-
-fn refused(error: MailboxError) -> CommandError {
-    match error {
-        MailboxError::Database => CommandError::internal(),
-        other => CommandError::refused(other.to_string()),
-    }
 }
 
 #[tauri::command(async)]
@@ -88,11 +56,12 @@ pub async fn add_mailbox(
     .await
     .map_err(refused)?;
     let reader = Arc::clone(&reader);
+    // The round goes on by itself: the mailbox is shown at once, and a round that is running already is enough.
     std::thread::spawn(move || reader.round());
     rows(&archive)
 }
 
-/// Reads every mailbox now, as the round every 15 minutes would.
+/// Reads every mailbox now, as the round in the background would. Refused while one is running.
 #[tauri::command]
 #[specta::specta]
 pub async fn read_mail_now(
@@ -138,4 +107,33 @@ pub fn remove_mailbox(
 ) -> Result<Vec<MailboxRow>, CommandError> {
     mail::remove(&archive, &Keychain, i64::from(id)).map_err(refused)?;
     rows(&archive)
+}
+
+fn rows(archive: &Mutex<Opened>) -> Result<Vec<MailboxRow>, CommandError> {
+    with_ready(archive, |conn| {
+        mail::list(conn)
+            .map_err(|_| CommandError::internal())?
+            .into_iter()
+            .map(|mailbox| {
+                let (looked, taken) =
+                    mail::reader::totals(conn, mailbox.id).map_err(|_| CommandError::internal())?;
+                Ok(MailboxRow {
+                    id: u32::try_from(mailbox.id).map_err(|_| CommandError::internal())?,
+                    address: mailbox.address,
+                    checked_at: mailbox.checked_at,
+                    problem: mailbox.problem,
+                    read_at: mailbox.read_at,
+                    looked,
+                    taken,
+                })
+            })
+            .collect()
+    })
+}
+
+fn refused(error: MailboxError) -> CommandError {
+    match error {
+        MailboxError::Database => CommandError::internal(),
+        other => CommandError::refused(other.to_string()),
+    }
 }

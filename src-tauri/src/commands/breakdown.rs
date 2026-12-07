@@ -1,18 +1,19 @@
-//! The "Aufstellung" of an answer of the chat (#90): what a lookup over bookings worked out, made by the core from the
+//! The "Aufstellung" of an answer of the chat: what a lookup over bookings worked out, made by the core from the
 //! bookings themselves whenever it is opened, never by the model. Its title, period, count and sum, the mean per month,
 //! the highest and the lowest month, each month with its count, share and amount, and the bookings by month, with the
-//! filter of "Umsätze" that gives exactly these bookings (#64).
+//! filter of "Umsätze" that gives exactly these bookings.
 
 use rusqlite::Connection;
 use serde::Serialize;
 use specta::Type;
 
 use super::CommandError;
-use super::money::{BookingFilter, months::booking_months};
+use super::money::months::{MonthColumn, booking_months, month_word};
+use super::money::page::MAX_PAGE_ROWS;
+use super::money::{BookingFilter, CATEGORY};
 use crate::chat::{Asked, contains_all, words};
 use crate::money::Cents;
 
-/// A month of an "Aufstellung".
 #[derive(Debug, Clone, Serialize, Type, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
 pub struct BreakdownMonth {
@@ -57,68 +58,126 @@ pub struct Breakdown {
     pub changed: Option<String>,
 }
 
-fn database(_: rusqlite::Error) -> CommandError {
-    CommandError::internal()
-}
+const MONTHS_OF_A_CALL: u32 = 12;
 
-const MONTHS: [&str; 12] = [
-    "Januar",
-    "Februar",
-    "März",
-    "April",
-    "Mai",
-    "Juni",
-    "Juli",
-    "August",
-    "September",
-    "Oktober",
-    "November",
-    "Dezember",
-];
+/// A search over every year asks for the months before those of a call this often at most.
+const MAX_CALLS_BACK: u32 = 20;
 
-fn month_name(month: &str) -> String {
-    let at: usize = month.get(5..7).and_then(|at| at.parse().ok()).unwrap_or(1);
-    format!(
-        "{} {}",
-        MONTHS.get(at.saturating_sub(1)).copied().unwrap_or(""),
-        month.get(0..4).unwrap_or("")
-    )
-}
+const TENTHS_OF_A_PERCENT_OF_THE_WHOLE: i64 = 1000;
 
-/// How many bookings of the range a category or a party has, so of several that match the words the one with
-/// bookings is taken. `column` is one of two fixed expressions of this file.
-fn booked(conn: &Connection, column: &str, id: i64, from: &str, to: &str) -> i64 {
-    conn.query_row(
-        &format!("SELECT count(*) FROM bookings b LEFT JOIN parties p ON p.id = b.party_id WHERE {column} = ?1 AND b.day >= ?2 AND b.day <= ?3 AND b.replaced_by IS NULL"),
-        rusqlite::params![id, from, to],
-        |row| row.get(0),
-    )
-    .unwrap_or(0)
-}
+const ISO_DAY_LETTERS: usize = 10;
 
 /// The "Aufstellung" of what a lookup asked, or none when the lookup names nothing the archive holds.
 pub fn of(conn: &Connection, asked: &Asked) -> Result<Option<Breakdown>, CommandError> {
-    let wanted = words(Some(&asked.query));
-    // A search in every year reaches from the first day the archive could hold to the last.
-    let (from, to) = match (
-        asked.year,
-        asked.month.filter(|month| (1..=12).contains(month)),
-    ) {
-        (Some(year), Some(month)) => (
-            format!("{year}-{month:02}-01"),
-            format!("{year}-{month:02}-31"),
-        ),
-        (Some(year), None) => (format!("{year}-01-01"), format!("{year}-12-31")),
-        (None, _) => ("0001-01-01".to_owned(), "9999-12-31".to_owned()),
+    let range = Range::of(asked);
+    let Some(looked_up) = looked_up(conn, asked, &range)? else {
+        return Ok(None);
     };
-    let base = BookingFilter {
+    let filter = looked_up.filter;
+    let found = months_found(conn, &filter, &range, asked.year.is_none())?;
+    if found.is_empty() {
+        return Ok(None);
+    }
+    let direction = direction_of(&filter, &found);
+    let amount_of = |month: &MonthColumn| {
+        let (income, spending) = (i64::from(month.income), i64::from(month.spending));
+        if direction == "in" {
+            income - spending
+        } else {
+            spending - income
+        }
+    };
+    let sum: i64 = found.iter().map(amount_of).sum();
+    let mut months: Vec<BreakdownMonth> = found
+        .iter()
+        .map(|month| breakdown_month(month, amount_of(month), sum))
+        .collect::<Result<_, CommandError>>()?;
+    months.sort_by(|a, b| a.month.cmp(&b.month));
+    let (first, last) = (month_at(months.first()), month_at(months.last()));
+    let mean = sum / months_between(&first, &last).max(1);
+    let count = months.iter().map(|month| month.count).sum();
+    let sum32 = i32::try_from(sum).map_err(|_| CommandError::internal())?;
+    Ok(Some(Breakdown {
+        title: match asked.year {
+            Some(year) => format!("{} {year}", looked_up.title),
+            None => looked_up.title,
+        },
+        period: period_text(&first, &last),
+        direction: direction.clone(),
+        count,
+        sum: sum32,
+        sum_text: Cents::new(sum).to_string(),
+        mean_text: Cents::new(mean).to_string(),
+        highest: months
+            .iter()
+            .max_by_key(|month| month.cents)
+            .map(month_with_amount),
+        lowest: months
+            .iter()
+            .min_by_key(|month| month.cents)
+            .map(month_with_amount),
+        months,
+        jump: BreakdownJump {
+            from: range.from,
+            to: range.to,
+            category: filter.category,
+            party: filter.party,
+            text: filter.text,
+            direction,
+        },
+        changed: changed_since(asked, sum),
+    }))
+}
+
+/// The first and the last day a lookup reaches, as ISO days.
+struct Range {
+    from: String,
+    to: String,
+}
+
+impl Range {
+    fn of(asked: &Asked) -> Self {
+        match (
+            asked.year,
+            asked.month.filter(|month| (1..=12).contains(month)),
+        ) {
+            // No month has a later day than the 31st, and days are compared as text.
+            (Some(year), Some(month)) => Self {
+                from: format!("{year}-{month:02}-01"),
+                to: format!("{year}-{month:02}-31"),
+            },
+            (Some(year), None) => Self {
+                from: format!("{year}-01-01"),
+                to: format!("{year}-12-31"),
+            },
+            // A search in every year reaches from the first day the archive could hold to the last.
+            (None, _) => Self {
+                from: "0001-01-01".to_owned(),
+                to: "9999-12-31".to_owned(),
+            },
+        }
+    }
+}
+
+/// The filter of "Umsätze" that finds what a lookup named, and what it is called.
+struct LookedUp {
+    filter: BookingFilter,
+    title: String,
+}
+
+fn looked_up(
+    conn: &Connection,
+    asked: &Asked,
+    range: &Range,
+) -> Result<Option<LookedUp>, CommandError> {
+    let in_range = BookingFilter {
         account: None,
-        from: Some(from.clone()),
-        to: Some(to.clone()),
+        from: Some(range.from.clone()),
+        to: Some(range.to.clone()),
         category: None,
         text: None,
         offset: 0,
-        limit: 500,
+        limit: MAX_PAGE_ROWS,
         around: None,
         direction: None,
         without_category: None,
@@ -127,220 +186,228 @@ pub fn of(conn: &Connection, asked: &Asked) -> Result<Option<Breakdown>, Command
         document: None,
         except_categories: None,
     };
-    let (filter, title) = match asked.tool.as_str() {
-        "kategorie" => {
-            let found: Option<(i64, String, String)> = conn
-                .prepare("SELECT id, name, direction FROM categories ORDER BY position, id")
-                .map_err(database)?
-                .query_map([], |row| {
-                    Ok((
-                        row.get::<_, i64>(0)?,
-                        row.get::<_, String>(1)?,
-                        row.get::<_, String>(2)?,
-                    ))
-                })
-                .map_err(database)?
-                .filter_map(Result::ok)
-                .filter(|(_, name, _)| !wanted.is_empty() && contains_all(name, &wanted))
-                .max_by_key(|(id, _, _)| {
-                    booked(
-                        conn,
-                        "iif(b.no_category, NULL, coalesce(b.category_id, p.category_id))",
-                        *id,
-                        &from,
-                        &to,
-                    )
-                });
-            let Some((id, name, direction)) = found else {
-                return Ok(None);
-            };
-            (
-                BookingFilter {
-                    category: u32::try_from(id).ok(),
-                    direction: Some(if direction == "in" { "in" } else { "out" }.to_owned()),
-                    ..base
-                },
-                name,
-            )
-        }
-        "partei" => {
-            let found: Option<(i64, String)> = conn
-                .prepare("SELECT id, name FROM parties ORDER BY id")
-                .map_err(database)?
-                .query_map([], |row| {
-                    Ok((row.get::<_, i64>(0)?, row.get::<_, String>(1)?))
-                })
-                .map_err(database)?
-                .filter_map(Result::ok)
-                .filter(|(_, name)| !wanted.is_empty() && contains_all(name, &wanted))
-                .max_by_key(|(id, _)| booked(conn, "b.party_id", *id, &from, &to));
-            let Some((id, name)) = found else {
-                return Ok(None);
-            };
-            (
-                BookingFilter {
-                    party: u32::try_from(id).ok(),
-                    ..base
-                },
-                name,
-            )
-        }
-        // Exactly the bookings the answer found (#134): the whole query as one text found others.
-        "buchungen" if !asked.query.trim().is_empty() => {
-            let hits = crate::chat::booking_hits(conn, Some(&asked.query), asked.year, asked.month)
-                .map_err(database)?;
-            if hits.is_empty() {
-                return Ok(None);
-            }
-            (
-                BookingFilter {
-                    bookings: Some(
-                        hits.iter()
-                            .filter_map(|hit| u32::try_from(hit.id).ok())
-                            .collect(),
-                    ),
-                    ..base
-                },
-                format!("„{}“", asked.query.trim()),
-            )
-        }
-        _ => return Ok(None),
-    };
-    let last_month = to.get(0..7).map(str::to_owned);
-    let mut shown = booking_months(conn, &filter, last_month, 12)?;
-    // A search over every year holds more than the 12 months a call gives (#151): the older ones are fetched too, so the
-    // "Aufstellung" sums what the answer summed.
-    if asked.year.is_none() {
-        let mut older = shown.older.clone();
-        for _ in 0..20 {
-            let Some(anchor) = older.take() else { break };
-            let more = booking_months(conn, &filter, Some(anchor), 12)?;
-            older = more.older.clone();
-            shown.months.extend(more.months);
-        }
+    match asked.tool.as_str() {
+        "kategorie" => category_asked(conn, asked, range, in_range),
+        "partei" => party_asked(conn, asked, range, in_range),
+        "buchungen" if !asked.query.trim().is_empty() => bookings_asked(conn, asked, in_range),
+        _ => Ok(None),
     }
-    if shown.months.is_empty() {
-        return Ok(None);
+}
+
+fn category_asked(
+    conn: &Connection,
+    asked: &Asked,
+    range: &Range,
+    in_range: BookingFilter,
+) -> Result<Option<LookedUp>, CommandError> {
+    struct Category {
+        id: i64,
+        name: String,
+        direction: String,
     }
-    // A party or a search counts on the side that holds more money, a category on its own; money the other way lowers
-    // it, as "Auswertungen" counts a refund (knowledge/decision-evaluations.md).
-    let income: i64 = shown
-        .months
-        .iter()
-        .map(|month| i64::from(month.income))
-        .sum();
-    let spending: i64 = shown
-        .months
-        .iter()
-        .map(|month| i64::from(month.spending))
-        .sum();
-    let direction = filter
-        .direction
-        .clone()
-        .unwrap_or_else(|| if income > spending { "in" } else { "out" }.to_owned());
-    let cents_of = |income: i32, spending: i32| {
-        if direction == "in" {
-            i64::from(income) - i64::from(spending)
-        } else {
-            i64::from(spending) - i64::from(income)
-        }
-    };
-    let sum: i64 = shown
-        .months
-        .iter()
-        .map(|month| cents_of(month.income, month.spending))
-        .sum();
-    let mut months: Vec<BreakdownMonth> = shown
-        .months
-        .iter()
-        .map(|month| {
-            let cents = cents_of(month.income, month.spending);
-            Ok(BreakdownMonth {
-                month: month.month.clone(),
-                count: month.count,
-                cents: i32::try_from(cents).map_err(|_| CommandError::internal())?,
-                text: Cents::new(cents).to_string(),
-                share: if sum == 0 {
-                    0
-                } else {
-                    u32::try_from((cents * 1000 + sum / 2) / sum).unwrap_or(0)
-                },
-                bookings: month.rows.iter().map(|row| row.id).collect(),
+    let wanted = words(Some(&asked.query));
+    let found = conn
+        .prepare("SELECT id, name, direction FROM categories ORDER BY position, id")
+        .map_err(database)?
+        .query_map([], |row| {
+            Ok(Category {
+                id: row.get(0)?,
+                name: row.get(1)?,
+                direction: row.get(2)?,
             })
         })
-        .collect::<Result<_, CommandError>>()?;
-    months.sort_by(|a, b| a.month.cmp(&b.month));
-    let first = months
-        .first()
-        .map(|month| month.month.clone())
-        .unwrap_or_default();
-    let last = months
-        .last()
-        .map(|month| month.month.clone())
-        .unwrap_or_default();
-    let span = |from: &str, to: &str| -> i64 {
-        let number = |month: &str| {
-            month
-                .get(0..4)
-                .and_then(|year| year.parse::<i64>().ok())
-                .unwrap_or(0)
-                * 12
-                + month
-                    .get(5..7)
-                    .and_then(|at| at.parse::<i64>().ok())
-                    .unwrap_or(1)
-        };
-        number(to) - number(from) + 1
+        .map_err(database)?
+        .filter_map(Result::ok)
+        .filter(|category| !wanted.is_empty() && contains_all(&category.name, &wanted))
+        .max_by_key(|category| booked(conn, CATEGORY, category.id, range));
+    Ok(found.map(|category| LookedUp {
+        filter: BookingFilter {
+            // An id of the archive fits the type.
+            category: u32::try_from(category.id).ok(),
+            direction: Some(
+                if category.direction == "in" {
+                    "in"
+                } else {
+                    "out"
+                }
+                .to_owned(),
+            ),
+            ..in_range
+        },
+        title: category.name,
+    }))
+}
+
+fn party_asked(
+    conn: &Connection,
+    asked: &Asked,
+    range: &Range,
+    in_range: BookingFilter,
+) -> Result<Option<LookedUp>, CommandError> {
+    let wanted = words(Some(&asked.query));
+    let found: Option<(i64, String)> = conn
+        .prepare("SELECT id, name FROM parties ORDER BY id")
+        .map_err(database)?
+        .query_map([], |row| {
+            Ok((row.get::<_, i64>(0)?, row.get::<_, String>(1)?))
+        })
+        .map_err(database)?
+        .filter_map(Result::ok)
+        .filter(|(_, name)| !wanted.is_empty() && contains_all(name, &wanted))
+        .max_by_key(|(id, _)| booked(conn, "b.party_id", *id, range));
+    Ok(found.map(|(id, name)| LookedUp {
+        filter: BookingFilter {
+            // An id of the archive fits the type.
+            party: u32::try_from(id).ok(),
+            ..in_range
+        },
+        title: name,
+    }))
+}
+
+/// Exactly the bookings the answer found: the whole query as one text would find others.
+fn bookings_asked(
+    conn: &Connection,
+    asked: &Asked,
+    in_range: BookingFilter,
+) -> Result<Option<LookedUp>, CommandError> {
+    let hits = crate::chat::booking_hits(conn, Some(&asked.query), asked.year, asked.month)
+        .map_err(database)?;
+    if hits.is_empty() {
+        return Ok(None);
+    }
+    Ok(Some(LookedUp {
+        filter: BookingFilter {
+            bookings: Some(
+                hits.iter()
+                    .filter_map(|hit| u32::try_from(hit.id).ok())
+                    .collect(),
+            ),
+            ..in_range
+        },
+        title: format!("„{}“", asked.query.trim()),
+    }))
+}
+
+/// How many bookings of the range a category or a party has, so of several that match the words the one with
+/// bookings is taken. `column` is one of two fixed expressions of this file.
+fn booked(conn: &Connection, column: &str, id: i64, range: &Range) -> i64 {
+    conn.query_row(
+        &format!("SELECT count(*) FROM bookings b LEFT JOIN parties p ON p.id = b.party_id WHERE {column} = ?1 AND b.day >= ?2 AND b.day <= ?3 AND b.replaced_by IS NULL"),
+        rusqlite::params![id, range.from, range.to],
+        |row| row.get(0),
+    )
+    .unwrap_or(0)
+}
+
+/// The months with bookings, the newest first. A search over every year holds more than the months a call gives: the
+/// older ones are fetched too, so the "Aufstellung" sums what the answer summed.
+fn months_found(
+    conn: &Connection,
+    filter: &BookingFilter,
+    range: &Range,
+    of_every_year: bool,
+) -> Result<Vec<MonthColumn>, CommandError> {
+    let last_month = range.to.get(0..7).map(str::to_owned);
+    let newest = booking_months(conn, filter, last_month, MONTHS_OF_A_CALL)?;
+    let mut months = newest.months;
+    if of_every_year {
+        let mut older = newest.older;
+        for _ in 0..MAX_CALLS_BACK {
+            let Some(anchor) = older.take() else { break };
+            let more = booking_months(conn, filter, Some(anchor), MONTHS_OF_A_CALL)?;
+            older = more.older;
+            months.extend(more.months);
+        }
+    }
+    Ok(months)
+}
+
+/// "in" or "out". A party or a search counts on the side that holds more money, a category on its own; money the
+/// other way lowers it, as "Auswertungen" counts a refund (knowledge/decision-evaluations.md).
+fn direction_of(filter: &BookingFilter, months: &[MonthColumn]) -> String {
+    let income: i64 = months.iter().map(|month| i64::from(month.income)).sum();
+    let spending: i64 = months.iter().map(|month| i64::from(month.spending)).sum();
+    filter
+        .direction
+        .clone()
+        .unwrap_or_else(|| if income > spending { "in" } else { "out" }.to_owned())
+}
+
+fn breakdown_month(
+    month: &MonthColumn,
+    cents: i64,
+    sum: i64,
+) -> Result<BreakdownMonth, CommandError> {
+    Ok(BreakdownMonth {
+        month: month.month.clone(),
+        count: month.count,
+        cents: i32::try_from(cents).map_err(|_| CommandError::internal())?,
+        text: Cents::new(cents).to_string(),
+        share: if sum == 0 {
+            0
+        } else {
+            // A month against the sum of its side is below zero: its share shows as 0.
+            u32::try_from((cents * TENTHS_OF_A_PERCENT_OF_THE_WHOLE + sum / 2) / sum).unwrap_or(0)
+        },
+        bookings: month.rows.iter().map(|row| row.id).collect(),
+    })
+}
+
+fn month_at(end: Option<&BreakdownMonth>) -> String {
+    end.map(|month| month.month.clone()).unwrap_or_default()
+}
+
+/// How many months lie from the first to the last, both counted.
+fn months_between(first: &str, last: &str) -> i64 {
+    // A month comes from a stored day, so its year and its month are numbers.
+    let number = |month: &str| {
+        month
+            .get(0..4)
+            .and_then(|year| year.parse::<i64>().ok())
+            .unwrap_or(0)
+            * 12
+            + month
+                .get(5..7)
+                .and_then(|at| at.parse::<i64>().ok())
+                .unwrap_or(1)
     };
-    let mean = sum / span(&first, &last).max(1);
-    let highest = months
-        .iter()
-        .max_by_key(|month| month.cents)
-        .map(|month| format!("{} mit {}", month_name(&month.month), month.text));
-    let lowest = months
-        .iter()
-        .min_by_key(|month| month.cents)
-        .map(|month| format!("{} mit {}", month_name(&month.month), month.text));
-    let count = months.iter().map(|month| month.count).sum();
-    let sum32 = i32::try_from(sum).map_err(|_| CommandError::internal())?;
-    let changed = asked.sum_then.filter(|then| *then != sum).map(|_| {
+    number(last) - number(first) + 1
+}
+
+fn month_with_amount(month: &BreakdownMonth) -> String {
+    format!("{} mit {}", month_title(&month.month), month.text)
+}
+
+fn period_text(first: &str, last: &str) -> String {
+    if first == last {
+        month_title(first)
+    } else {
+        format!("{} bis {}", month_title(first), month_title(last))
+    }
+}
+
+/// "Januar 2026" of `YYYY-MM`.
+fn month_title(month: &str) -> String {
+    format!("{} {}", month_word(month), month.get(0..4).unwrap_or(""))
+}
+
+/// Told when the sum is another than on the day the "Aufstellung" was first made.
+fn changed_since(asked: &Asked, sum: i64) -> Option<String> {
+    asked.sum_then.filter(|then| *then != sum).map(|_| {
         format!(
             "Seit dem {} hat sich das Archiv geändert",
             asked
                 .made_at
-                .get(0..10)
+                .get(0..ISO_DAY_LETTERS)
                 .map(|day| day.split('-').rev().collect::<Vec<_>>().join("."))
                 .unwrap_or_default()
         )
-    });
-    Ok(Some(Breakdown {
-        title: match asked.year {
-            Some(year) => format!("{title} {year}"),
-            None => title,
-        },
-        period: if first == last {
-            month_name(&first)
-        } else {
-            format!("{} bis {}", month_name(&first), month_name(&last))
-        },
-        direction: direction.clone(),
-        count,
-        sum: sum32,
-        sum_text: Cents::new(sum).to_string(),
-        mean_text: Cents::new(mean).to_string(),
-        highest,
-        lowest,
-        months,
-        jump: BreakdownJump {
-            from,
-            to,
-            category: filter.category,
-            party: filter.party,
-            text: filter.text.clone(),
-            direction,
-        },
-        changed,
-    }))
+    })
+}
+
+fn database(_: rusqlite::Error) -> CommandError {
+    CommandError::internal()
 }
 
 #[cfg(test)]
