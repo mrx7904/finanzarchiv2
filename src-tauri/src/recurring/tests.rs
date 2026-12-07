@@ -523,3 +523,44 @@ fn a_payment_after_two_missed_begins_a_new_run_and_widens_no_window() {
         .collect();
     assert_eq!(runs, [(day("2026-07-03"), 0, 0), (day("2026-02-03"), 0, 0)]);
 }
+
+fn running(per_year: i64, incoming: bool, ended: bool) -> Recurring {
+    let since = day("2026-01-05");
+    Recurring {
+        party: 1,
+        name: "Testhaus Energie AG".into(),
+        incoming,
+        rhythm: Rhythm::Monthly,
+        since,
+        last: since,
+        next: None,
+        count: 3,
+        cents: per_year / 12,
+        per_year,
+        change: None,
+        ended,
+        bookings: Vec::new(),
+        early: 0,
+        late: 0,
+        least: per_year / 12,
+        most: per_year / 12,
+    }
+}
+
+#[test]
+fn the_running_payments_out_are_summed_by_month_and_year() {
+    let found = [
+        running(-13_188, false, false),
+        running(-22_032, false, false),
+        running(-99_900, false, true),
+        running(4_620_000, true, false),
+    ];
+    assert_eq!(
+        sums(&found),
+        Sums {
+            month: 2_935,
+            year: 35_220,
+            running: 2
+        }
+    );
+}

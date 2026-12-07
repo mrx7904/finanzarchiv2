@@ -3,12 +3,15 @@
 //! the menu of a document asks how an invoice was paid where its mark says it is not, and Konten says with it how an
 //! account stands against its bank.
 
+use std::collections::BTreeSet;
+
 use serde::Serialize;
 use specta::Type;
 
 use crate::accounts::ListedAccount;
 use crate::invoices::Payment;
 use crate::orders::ListedOrder;
+use crate::recurring::{Change, Recurring};
 
 /// How a mark is coloured: green, amber, red or gray.
 #[derive(Debug, Clone, Copy, Serialize, Type, PartialEq, Eq)]
@@ -73,6 +76,24 @@ pub fn of_account(account: &ListedAccount) -> Mark {
         mark(Tone::Neutral, "ohne Bank")
     } else {
         mark(Tone::Ok, "stimmt")
+    }
+}
+
+/// A recurring payment: "beendet", "doppelt?" when a savings hint names one of its bookings among two running
+/// payments of one kind (`doubled`), "gestiegen" when its amount rose, else "läuft".
+pub fn of_recurring(payment: &Recurring, doubled: &BTreeSet<i64>) -> Mark {
+    if payment.ended {
+        mark(Tone::Neutral, "beendet")
+    } else if payment
+        .bookings
+        .iter()
+        .any(|booking| doubled.contains(booking))
+    {
+        mark(Tone::Danger, "doppelt?")
+    } else if payment.change.is_some_and(Change::rose) {
+        mark(Tone::Warn, "gestiegen")
+    } else {
+        mark(Tone::Neutral, "läuft")
     }
 }
 
@@ -197,6 +218,59 @@ mod tests {
             of_account(&account(None, Vec::new())),
             mark(Tone::Neutral, "ohne Bank")
         );
+    }
+
+    #[test]
+    fn a_recurring_payment_says_beendet_doppelt_gestiegen_or_laeuft() {
+        let day = date(2026, 3, 2);
+        let payment = Recurring {
+            party: 1,
+            name: "Beispiel Musik".into(),
+            incoming: false,
+            rhythm: crate::recurring::Rhythm::Monthly,
+            since: day,
+            last: day,
+            next: None,
+            count: 3,
+            cents: -1_099,
+            per_year: -13_188,
+            change: None,
+            ended: false,
+            bookings: vec![1, 2, 3],
+            early: 0,
+            late: 0,
+            least: -1_099,
+            most: -1_099,
+        };
+        let none = BTreeSet::new();
+        let rose = Some(Change {
+            day,
+            more_cents: 200,
+        });
+        let fell = Some(Change {
+            day,
+            more_cents: -200,
+        });
+        let ended = Recurring {
+            ended: true,
+            ..payment.clone()
+        };
+        assert_eq!(of_recurring(&ended, &none), mark(Tone::Neutral, "beendet"));
+        assert_eq!(
+            of_recurring(&payment, &BTreeSet::from([2])),
+            mark(Tone::Danger, "doppelt?")
+        );
+        let risen = Recurring {
+            change: rose,
+            ..payment.clone()
+        };
+        assert_eq!(of_recurring(&risen, &none), mark(Tone::Warn, "gestiegen"));
+        let fallen = Recurring {
+            change: fell,
+            ..payment.clone()
+        };
+        assert_eq!(of_recurring(&fallen, &none), mark(Tone::Neutral, "läuft"));
+        assert_eq!(of_recurring(&payment, &none), mark(Tone::Neutral, "läuft"));
     }
 
     fn order(invoice: Option<(i64, String)>, no_invoice: bool) -> ListedOrder {
