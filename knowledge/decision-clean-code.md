@@ -239,7 +239,7 @@ The issue of the section lists under "Found" each decision it moved and where to
 
 ## The count
 
-`node scripts/count-code.mjs <path>...` prints for any path the files, the lines, the comment lines, the functions and everything over a threshold with file and line. `--sample n` adds `n` comments drawn by chance, the same ones for one `--seed`. `--distribution` adds the spread the thresholds were set from. `--sections` prints the table below. It reads text and builds nothing, so it runs in a second, and twice on the same tree it prints the same. Its test is `scripts/count-code.test.mjs`.
+`node scripts/count-code.mjs <path>...` prints for any path the files, the lines, the comment lines, the functions and everything over a threshold with file and line. `--sample n` adds `n` comments drawn by chance, the same ones for one `--seed`. `--distribution` adds the spread the thresholds were set from. `--sections` prints the table below, with a row of the files no section covers, if any, and a row of the whole code. It reads text and builds nothing, so it runs in a second, and twice on the same tree it prints the same. Its test is `scripts/count-code.test.mjs`.
 
 A comment line is a line that holds only a comment. A `//` inside a string is none, the command walks the file to tell them apart. Its limits stand at its top: the text of an element of JSX with an apostrophe or with `//` can mislead it, and it names a file whose braces do not close instead of counting it wrong. On 2026-12-05 it names none.
 
@@ -375,14 +375,24 @@ Read on 2026-12-05 for the versions the repository pins: `clippy` 0.1.100 of Rus
 
 - A rule of oxlint with options is set in `.oxlintrc.json` as `"rule": ["error", { .. }]`, and `overrides` with `files` gives test files their own numbers. The repository has no `.oxlintrc.json` today, `npm run lint` runs the defaults.
 - **Not confirmed:** the groups of `too_many_lines` and `too_many_arguments`, since `--explain` does not print a group and the page of the lints could not be read to its end. What is observed is in the table. Whether `too_many_lines` leaves out comments and empty lines as the count command does is not confirmed either. The options of `max-params`, `max-depth` and `max-lines` were not read.
-- **No lint counts as the count command counts.** `excessive_nesting` counts every block, a closure and a `match` arm too, where the count command counts branches and loops. `clippy.toml` has one number per lint, with no second one for tests. #185 decides for each threshold whether a lint holds it or a step of the check that runs the count command, and until then the count command is the measure.
+- **No lint counts as the count command counts.** `excessive_nesting` counts every block, a closure and a `match` arm too, where the count command counts branches and loops. `clippy.toml` has one number per lint, with no second one for tests. Which holds each threshold stands below.
 - No lint tells a needed comment from a needless one. The kinds are held by the reading and by the checklist.
+
+**How the thresholds are held (#185, decided on the owner's behalf on 2026-12-07).** Each lint above was switched on once at the thresholds over the whole code and its findings held against those of the count command:
+
+- `clippy` `too_many_lines` at 60 names 88 functions, 87 of them tests: `clippy.toml` has one number, so 62 tests under their threshold of 100 are named, and it counts from the body, not from the head (`builder` 159 where the count has 161).
+- `clippy` `too_many_arguments` at 4 names 64 functions: it counts `self` (`depot.rs` `move_by`, `statements/mod.rs` `insert`) and holds the helpers of the tests to the number of the code.
+- `clippy` `excessive_nesting` at 3 names 249 blocks: it counts every block, a closure and an arm too.
+- `oxlint` `max-params` at 4, `max-lines-per-function` at 60 with `skipComments` and `skipBlankLines`, and `max-lines` at 600, with 5, 100 and 1 000 for `*.test.*` by `overrides`, name in the window and the scripts what the count names. `max-depth` at 3 names two functions the count holds at 3 (`checkPrivacy` of `scripts/check.mjs`, `checkViews` of `scripts/check-views.mjs`), since it counts an `if` without braces as a step.
+- A lint is passed by an attribute or a comment beside the function, a second way past beside the list of this decision.
+
+So the count command holds all four thresholds in both languages, by the step "thresholds" of the check, and "What stays over a threshold" is the one way past it. No lint was switched on for them: `clippy.toml` and the defaults of `oxlint` stay, and `too_many_arguments` stays on at its default of 7. The step is `scripts/check-thresholds.mjs`, its probe in `CODE_STEPS` of `scripts/check.mjs` plants a function of five arguments.
 
 ## Checklist for every change
 
 Mandatory (`conventions.md`, "Code"). It is the self-review of every change to code, for the lines the change adds or touches.
 
-- [ ] `node scripts/count-code.mjs <the files changed>` names nothing new over a threshold: a function of 60 lines, 4 arguments or depth 3, a file of 600 lines, for tests 100, 5, 3 and 1 000. What stays over has its reason in the commit message.
+- [ ] `node scripts/check-thresholds.mjs`, a step of the check, passes: nothing over a threshold that "What stays over a threshold" does not keep (a function of 60 lines, 4 arguments or depth 3, a file of 600 lines, for tests 100, 5, 3 and 1 000). What stays over gets its row there with its reason, and the reason in the commit message too.
 - [ ] Every new comment is a why, a warning, a rule from outside, a contract or a note for a tool. None says what the code says.
 - [ ] No history in a comment: no number of an issue, no date, no "since", "before" or "no longer", no who decided. A decision stands in `knowledge/`.
 - [ ] A doc comment adds what the name and the types do not say, on a command too.
