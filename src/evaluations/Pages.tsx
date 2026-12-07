@@ -28,8 +28,8 @@ export function SalaryPage({ months, onOpenDocument, onBooking }: { months: Mont
   return (
     <Page>
       <section aria-label={`Gehalt ${words.title}`} className="overflow-x-auto rounded-panel bg-surface shadow-panel">
-        {/* As wide as the panel, wider only where the least widths of the columns need it, and then the panel scrolls. At its
-            widest content the table would take every column as wide as the widest "Überwiesen" asks. */}
+        {/* As wide as the panel, wider only where the least widths of the columns need it, and then the panel scrolls. Not
+            `min-w-max`: there every column takes the width the widest "Überwiesen" asks of its share. */}
         <div className="min-w-fit">
           <div role="row" style={grid} className="grid items-center gap-3 border-b border-line px-4 py-2 text-small font-medium text-fg-muted">
             <span>Monat</span>
