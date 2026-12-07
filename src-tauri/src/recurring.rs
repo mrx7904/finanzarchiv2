@@ -89,7 +89,7 @@ impl Rhythm {
         MONTHS_OF_A_YEAR / self.months()
     }
 
-    /// The word the window shows, and the one "ist keine" is stored by.
+    /// The word the window shows.
     pub fn name(self) -> &'static str {
         match self {
             Rhythm::Monthly => "monatlich",
@@ -100,6 +100,20 @@ impl Rhythm {
 
     pub fn from_name(name: &str) -> Option<Rhythm> {
         Rhythm::ALL.into_iter().find(|rhythm| rhythm.name() == name)
+    }
+
+    /// What `recurring_none` stores, apart from the word the window shows, so a changed word keeps what the owner
+    /// said.
+    fn code(self) -> &'static str {
+        match self {
+            Rhythm::Monthly => "monthly",
+            Rhythm::Quarterly => "quarterly",
+            Rhythm::Yearly => "yearly",
+        }
+    }
+
+    fn of_code(code: &str) -> Option<Rhythm> {
+        Rhythm::ALL.into_iter().find(|rhythm| rhythm.code() == code)
     }
 
     fn fits(self, days: i32) -> bool {
@@ -237,7 +251,7 @@ pub fn reject(
 ) -> rusqlite::Result<()> {
     conn.execute(
         "INSERT OR IGNORE INTO recurring_none (party_id, incoming, rhythm, since, decided_at) VALUES (?1, ?2, ?3, ?4, ?5)",
-        params![party, i64::from(incoming), rhythm.name(), since.to_string(), now.to_string()],
+        params![party, i64::from(incoming), rhythm.code(), since.to_string(), now.to_string()],
     )?;
     Ok(())
 }
@@ -289,7 +303,8 @@ fn paid_by_party(conn: &Connection) -> rusqlite::Result<BTreeMap<Side, Paid>> {
 struct Rejected {
     party: i64,
     incoming: bool,
-    rhythm: String,
+    /// None for a code this version does not know, which names no payment.
+    rhythm: Option<Rhythm>,
     since: String,
 }
 
@@ -297,7 +312,7 @@ impl Rejected {
     fn names(&self, one: &Recurring) -> bool {
         self.party == one.party
             && self.incoming == one.incoming
-            && self.rhythm == one.rhythm.name()
+            && self.rhythm == Some(one.rhythm)
             && self.since == one.since.to_string()
     }
 }
@@ -308,7 +323,7 @@ fn rejected(conn: &Connection) -> rusqlite::Result<Vec<Rejected>> {
             Ok(Rejected {
                 party: row.get(0)?,
                 incoming: row.get::<_, i64>(1)? != 0,
-                rhythm: row.get(2)?,
+                rhythm: Rhythm::of_code(&row.get::<_, String>(2)?),
                 since: row.get(3)?,
             })
         })?

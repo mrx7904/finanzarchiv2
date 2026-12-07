@@ -6,13 +6,14 @@ use std::sync::LazyLock;
 use regex::Regex;
 
 use crate::fixed;
+use crate::money::Cents;
 
 /// Every way an answer writes an amount: with cents, with "€", "EUR" or "Euro" after it, or "€"
 /// before it. An amount without cents and without its sign of money is none, so a year or a count
-/// passes.
+/// passes. The euros are read whole, with their points or without: "1234,56 €" is no "234,56 €".
 static AMOUNT: LazyLock<Regex> = LazyLock::new(|| {
     fixed::pattern(
-        r"€\s?\d{1,3}(?:\.\d{3})*(?:,\d{2})?|\d{1,3}(?:\.\d{3})*(?:,\d{2})?\s?(?:€|EUR\b|Euro\b)|\d{1,3}(?:\.\d{3})*,\d{2}",
+        r"€\s?(?:\d{1,3}(?:\.\d{3})+|\d+)(?:,\d{2})?|(?:\d{1,3}(?:\.\d{3})+|\d+)(?:,\d{2})?\s?(?:€|EUR\b|Euro\b)|(?:\d{1,3}(?:\.\d{3})+|\d+),\d{2}",
     )
 });
 
@@ -41,11 +42,17 @@ pub(super) fn without_sign(amount: &str) -> String {
 fn canonical(found: &str) -> String {
     let digits: String = found
         .chars()
-        .filter(|c| c.is_ascii_digit() || *c == '.' || *c == ',')
+        .filter(|c| c.is_ascii_digit() || *c == ',')
         .collect();
-    let digits = digits.trim_matches(['.', ',']);
-    match digits.split_once(',') {
-        Some((whole, cents)) => format!("{whole},{cents}€"),
-        None => format!("{digits},00€"),
+    let (euros, cents) = digits.split_once(',').unwrap_or((&digits, "0"));
+    let value = euros
+        .parse::<i64>()
+        .ok()
+        .zip(cents.parse::<i64>().ok())
+        .and_then(|(euros, cents)| euros.checked_mul(100)?.checked_add(cents));
+    match value {
+        Some(value) => without_sign(&Cents::new(value).to_string()),
+        // An amount too large for any lookup stays as it was written, so the check names it.
+        None => without_sign(found),
     }
 }

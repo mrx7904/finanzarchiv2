@@ -18,3 +18,8 @@
 A copy of the owner's archive (`examples/measure/` with `--reader salary`, counts in `measurements/private/`): **no payslip is in the archive yet**, so no month. The money in that comes monthly is found by #34 from the bookings.
 
 **Open:** measured again once the owner has imported payslips.
+
+## A month's bookings once, a payslip without a month told (#190, 2026-12-07)
+
+- The bookings of a month are read once for all its payslips: each booking once, the oldest first, also with two payslips and a booking linked to both.
+- A filed payslip whose month cannot be read still counts in no month, as decided above. It is no longer silent: `salary::of_period` names it (`without_month`), and the page "Gehalt" says beside the months that it counts in no month and opens it, so the owner can write its month. Decided on the owner's behalf, in place of guessing a month from another value.

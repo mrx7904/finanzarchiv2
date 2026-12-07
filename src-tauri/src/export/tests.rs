@@ -280,3 +280,79 @@ fn amounts_and_days_are_written_as_a_german_table_reads_them() {
     assert_eq!(day("2026-03-01T08:00:00Z"), "01.03.2026");
     assert_eq!(safe("Rechnung: A/B?"), "Rechnung_ A_B_");
 }
+
+#[test]
+fn a_document_with_its_sender_is_written_without_asking_its_name() {
+    let dir = tempfile::tempdir().unwrap();
+    let ready = ready(dir.path());
+    let conn = ready.connection();
+    let root = crate::documents::archive_root(ready.path());
+    let bill = invoice(conn, &root, 1, "Beispiel Verlag", 4_990, "2026-02-10");
+    crate::taxes::assign(
+        conn,
+        crate::taxes::On::Document(bill),
+        &assignment("fachliteratur", 100, 0),
+        testing::t0(),
+    )
+    .unwrap();
+    // The row of the document is gone, so its name cannot be asked; its values and its sender stay.
+    conn.execute_batch(&format!(
+        "PRAGMA foreign_keys = OFF; DELETE FROM documents WHERE id = {bill}; PRAGMA foreign_keys = ON;"
+    ))
+    .unwrap();
+    let target = dir.path().join("Steuern");
+    let written = tax_year(conn, &root, 2026, &target, false).unwrap();
+    assert_eq!(written.rows, 1);
+}
+
+#[test]
+fn a_second_export_into_its_folder_numbers_the_new_copies_and_keeps_the_first_as_decided() {
+    let dir = tempfile::tempdir().unwrap();
+    let ready = ready(dir.path());
+    let conn = ready.connection();
+    let root = crate::documents::archive_root(ready.path());
+    let bill = invoice(conn, &root, 1, "Beispiel Verlag", 4_990, "2026-02-10");
+    crate::taxes::assign(
+        conn,
+        crate::taxes::On::Document(bill),
+        &assignment("fachliteratur", 100, 0),
+        testing::t0(),
+    )
+    .unwrap();
+    let target = dir.path().join("Steuern");
+    tax_year(conn, &root, 2026, &target, false).unwrap();
+    let again = tax_year(conn, &root, 2026, &target, true).unwrap();
+    let section = target.join("Fachliteratur");
+    let mut copies: Vec<String> = fs::read_dir(&section)
+        .unwrap()
+        .map(|entry| entry.unwrap().file_name().to_string_lossy().into_owned())
+        .collect();
+    copies.sort();
+    assert_eq!(
+        copies,
+        [
+            "Rechnung Beispiel Verlag (2).pdf",
+            "Rechnung Beispiel Verlag.pdf"
+        ]
+    );
+    let lines = read_back(&again.table);
+    assert!(
+        lines
+            .iter()
+            .any(|line| line.len() == 8 && line[7].ends_with("Rechnung Beispiel Verlag (2).pdf"))
+    );
+}
+
+#[test]
+fn a_name_windows_keeps_for_a_device_is_no_name_of_a_file() {
+    for reserved in ["CON", "nul", "Com1", "LPT9", "aux.pdf", "PRN "] {
+        let named = safe(reserved);
+        let stem = named.split('.').next().unwrap().trim().to_uppercase();
+        assert!(
+            !["CON", "PRN", "AUX", "NUL", "COM1", "LPT9"].contains(&stem.as_str()),
+            "{reserved} became {named}"
+        );
+    }
+    assert_eq!(safe("Rechnung CON"), "Rechnung CON");
+    assert_eq!(safe("Console"), "Console");
+}

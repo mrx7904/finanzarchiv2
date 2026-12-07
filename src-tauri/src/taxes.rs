@@ -285,7 +285,7 @@ impl Stored {
     }
 }
 
-/// The year paid of a document: the first booking that paid it, else the invoice date.
+/// The year paid of a document: the first booking that paid it and still counts, else the invoice date.
 fn paid_document(conn: &Connection, document: i64) -> rusqlite::Result<Option<Paid>> {
     let chosen = crate::checks::chosen_of(conn, document)?;
     let gross = chosen
@@ -293,7 +293,8 @@ fn paid_document(conn: &Connection, document: i64) -> rusqlite::Result<Option<Pa
         .and_then(|seen| seen.value.parse::<i64>().ok());
     let first_paid: Option<String> = conn
         .query_row(
-            "SELECT min(b.day) FROM links l JOIN bookings b ON b.id = l.booking_id WHERE l.document_id = ?1 AND l.undone_at IS NULL",
+            "SELECT min(b.day) FROM links l JOIN bookings b ON b.id = l.booking_id
+             WHERE l.document_id = ?1 AND l.undone_at IS NULL AND b.replaced_by IS NULL",
             [document],
             |row| row.get(0),
         )
@@ -316,18 +317,15 @@ fn paid_document(conn: &Connection, document: i64) -> rusqlite::Result<Option<Pa
     }))
 }
 
-/// A payment counts once: a booking that no longer counts, or whose linked document is assigned itself (both
-/// assigned before they were linked), is left out.
+/// A payment counts once: a booking that no longer counts, or whose linked document is assigned and counts itself
+/// (both assigned before they were linked), is left out.
 fn paid_booking(conn: &Connection, booking: i64) -> rusqlite::Result<Option<Paid>> {
-    let (day, cents, replaced, document_assigned): (String, i64, bool, bool) = conn.query_row(
-        "SELECT day, amount_cents, replaced_by IS NOT NULL,
-                            EXISTS (SELECT 1 FROM links l JOIN tax_assignments t ON t.document_id = l.document_id
-                                    WHERE l.booking_id = b.id AND l.undone_at IS NULL)
-                     FROM bookings b WHERE id = ?1",
+    let (day, cents, replaced): (String, i64, bool) = conn.query_row(
+        "SELECT day, amount_cents, replaced_by IS NOT NULL FROM bookings WHERE id = ?1",
         [booking],
-        |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?, row.get(3)?)),
+        |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)),
     )?;
-    if replaced || document_assigned {
+    if replaced || counts_on_its_document(conn, booking)? {
         return Ok(None);
     }
     Ok(day_of(&day).map(|day| Paid {
@@ -336,6 +334,23 @@ fn paid_booking(conn: &Connection, booking: i64) -> rusqlite::Result<Option<Paid
         gross: cents.abs(),
         by_invoice_date: false,
     }))
+}
+
+/// Whether a document linked to the booking is assigned and counts itself: a known category, a gross and a day.
+fn counts_on_its_document(conn: &Connection, booking: i64) -> rusqlite::Result<bool> {
+    let assigned: Vec<(i64, String)> = conn
+        .prepare(
+            "SELECT l.document_id, t.category FROM links l JOIN tax_assignments t ON t.document_id = l.document_id
+             WHERE l.booking_id = ?1 AND l.undone_at IS NULL",
+        )?
+        .query_map([booking], |row| Ok((row.get(0)?, row.get(1)?)))?
+        .collect::<rusqlite::Result<_>>()?;
+    for (document, category) in assigned {
+        if category_of(&category).is_some() && paid_document(conn, document)?.is_some() {
+            return Ok(true);
+        }
+    }
+    Ok(false)
 }
 
 fn day_of(moment: &str) -> Option<Date> {

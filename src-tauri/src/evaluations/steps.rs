@@ -30,6 +30,13 @@ const IN_BALANCE: &str = "(a.opening_day IS NOT NULL AND (b.day > a.opening_day
      OR b.statement_id IN (SELECT id FROM statements s WHERE s.account_id = a.id AND s.opening_day = a.opening_day)
      OR (b.day = a.opening_day AND a.by_hand = 1)))";
 
+/// Whether the booking of a piece `b` of the party `p` has no document: none is linked, and neither the booking nor its
+/// party was marked as needing none. An invoice paid from an account without statements has no booking and is a document.
+const WITHOUT_DOCUMENT: &str =
+    "(NOT EXISTS (SELECT 1 FROM links l WHERE l.booking_id = b.id AND l.undone_at IS NULL)
+     AND coalesce((SELECT x.needs_no_document FROM bookings x WHERE x.id = b.id), 1) = 0
+     AND coalesce(p.needs_no_document, 0) = 0)";
+
 /// A group of a chart: one category, or the rest of them (`rest`), which also holds the spending without a category.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Group {
@@ -229,6 +236,8 @@ pub fn history(
 
 #[derive(Debug, Clone)]
 struct Counted {
+    /// The booking it is of, negative for an invoice paid from an account without statements.
+    booking: i64,
     day: Date,
     side: Side,
     /// What it adds to its side, negative for a refund.
@@ -237,13 +246,16 @@ struct Counted {
     category_name: Option<String>,
     /// Whether the balances count it: its account has an opening and it lies after it.
     in_balance: bool,
+    /// Its booking has no linked document and was not marked, itself or by its party, as needing none, as the filter
+    /// "ohne Beleg" of "Umsätze" finds it.
+    without_document: bool,
 }
 
 /// The bookings that count between two days, both included, moves left out.
 fn counted(conn: &Connection, from: Date, to: Date) -> rusqlite::Result<Vec<Counted>> {
     let mut statement = conn.prepare(&format!(
         "SELECT b.day, b.amount_cents, {CATEGORY}, c.direction, c.name,
-                coalesce({IN_BALANCE}, 0)
+                coalesce({IN_BALANCE}, 0), b.id, {WITHOUT_DOCUMENT}
          FROM {PIECES} b
          LEFT JOIN accounts a ON a.id = b.account_id
          LEFT JOIN parties p ON p.id = b.party_id
@@ -251,33 +263,28 @@ fn counted(conn: &Connection, from: Date, to: Date) -> rusqlite::Result<Vec<Coun
          WHERE {THAT_COUNT}"
     ))?;
     let rows = statement.query_map(params![from.to_string(), to.to_string()], |row| {
-        Ok((
+        let (day, cents, direction) = (
             row.get::<_, String>(0)?,
             row.get::<_, i64>(1)?,
-            row.get::<_, Option<i64>>(2)?,
             row.get::<_, Option<String>>(3)?,
-            row.get::<_, Option<String>>(4)?,
-            row.get::<_, bool>(5)?,
-        ))
-    })?;
-    let mut booked = Vec::new();
-    for row in rows {
-        let (day, cents, category, direction, category_name, in_balance) = row?;
+        );
+        let (side, amount) = side_of(cents, direction.as_deref());
         // A booking whose stored day is none lies in no month and no week.
         let Ok(day) = day.parse::<Date>() else {
-            continue;
+            return Ok(None);
         };
-        let (side, amount) = side_of(cents, direction.as_deref());
-        booked.push(Counted {
+        Ok(Some(Counted {
+            booking: row.get(6)?,
             day,
             side,
             amount,
-            category,
-            category_name,
-            in_balance,
-        });
-    }
-    Ok(booked)
+            category: row.get(2)?,
+            category_name: row.get(4)?,
+            in_balance: row.get(5)?,
+            without_document: row.get(7)?,
+        }))
+    })?;
+    rows.filter_map(Result::transpose).collect()
 }
 
 /// The days the figures reach, and the days of the period before they are held against.

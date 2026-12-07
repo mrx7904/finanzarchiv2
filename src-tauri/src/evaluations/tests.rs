@@ -277,3 +277,26 @@ fn a_transfer_for_an_invoice_someone_else_paid_counts_in_the_category_of_the_inv
     assert!(undone.categories.iter().all(|part| part.id != Some(travel)));
     assert_eq!(undone.total(Side::Spending).cents, 47_000);
 }
+
+#[test]
+fn a_year_with_nothing_but_an_invoice_paid_outside_is_one_of_the_years() {
+    let dir = tempfile::tempdir().unwrap();
+    let ready = ready(dir.path());
+    let conn = ready.connection();
+    let giro = account(conn, "DE89370400440532013000");
+    booking(conn, giro, "2026-05-04", -1_000, None, None);
+    conn.execute(
+        "INSERT INTO documents (sha256, file_type, kind, original_name, size_bytes, source, imported_at, state)
+         VALUES (?1, 'pdf', 'invoice', 'r.pdf', 1, 'dialog', '2024-06-01T08:00:00Z', 'filed')",
+        params![format!("{:064x}", 7)],
+    )
+    .unwrap();
+    let bill = conn.last_insert_rowid();
+    conn.execute(
+        "INSERT INTO paid_outside (document_id, cents, day, rule, inputs, decided_at) VALUES (?1, 5000, '2024-06-01', 'owner', '{}', 'x')",
+        [bill],
+    )
+    .unwrap();
+    assert_eq!(year(conn, 2024).unwrap().total(Side::Spending).cents, 5_000);
+    assert_eq!(years(conn).unwrap(), [2026, 2024]);
+}

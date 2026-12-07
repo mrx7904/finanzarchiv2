@@ -87,6 +87,50 @@ fn archive_with_bookings(dir: &std::path::Path) -> (archive::Archive, Connection
     (ready, read_only(&path).unwrap())
 }
 
+fn guitar_strings(ready: &archive::Archive) -> i64 {
+    ready
+        .connection()
+        .query_row(
+            "SELECT id FROM bookings WHERE purpose LIKE 'Gitarren%'",
+            [],
+            |row| row.get(0),
+        )
+        .unwrap()
+}
+
+fn assign_to_arbeitsmittel(ready: &archive::Archive, booking: i64) {
+    crate::taxes::assign(
+        ready.connection(),
+        crate::taxes::On::Booking(booking),
+        &crate::taxes::Assignment {
+            category: "arbeitsmittel".into(),
+            share_percent: 100,
+            refunded_cents: 0,
+            labour_cents: None,
+        },
+        testing::t0(),
+    )
+    .unwrap();
+}
+
+/// An answer with one step, as `add_answer` keeps it.
+fn proved_answer() -> Answer {
+    Answer {
+        text: "Für die Gitarrensaiten gingen 49,95 € weg.".into(),
+        sources: vec![Source::Booking(7)],
+        lookups: vec!["buchungen(Gitarrensaiten, , )".into()],
+        steps: vec![StepRun {
+            tool: "Buchungen".into(),
+            asked: "Gitarrensaiten".into(),
+            found: "1 Buchungen, zusammen -49,95 €".into(),
+            ms: 3,
+        }],
+        proofs: Vec::new(),
+        checked: 0,
+        asked: Vec::new(),
+    }
+}
+
 #[test]
 fn the_lookups_run_on_a_connection_that_cannot_write() {
     let dir = tempfile::tempdir().unwrap();
@@ -218,26 +262,8 @@ fn each_lookup_is_told_as_it_finishes_in_the_order_it_ran() {
 fn an_answer_on_taxes_carries_the_notice_and_the_history_goes_with_the_question() {
     let dir = tempfile::tempdir().unwrap();
     let (ready, conn) = archive_with_bookings(dir.path());
-    let booking: i64 = ready
-        .connection()
-        .query_row(
-            "SELECT id FROM bookings WHERE purpose LIKE 'Gitarren%'",
-            [],
-            |row| row.get(0),
-        )
-        .unwrap();
-    crate::taxes::assign(
-        ready.connection(),
-        crate::taxes::On::Booking(booking),
-        &crate::taxes::Assignment {
-            category: "arbeitsmittel".into(),
-            share_percent: 100,
-            refunded_cents: 0,
-            labour_cents: None,
-        },
-        testing::t0(),
-    )
-    .unwrap();
+    let booking = guitar_strings(&ready);
+    assign_to_arbeitsmittel(&ready, booking);
     let model = Scripted::new(&[
         json!({ "action": "lookup", "tool": "steuern", "year": 2026 }),
         json!({ "action": "answer", "text": "Für Arbeitsmittel sind 49,95 € gesammelt." }),
@@ -456,4 +482,158 @@ fn every_way_of_writing_an_amount_is_checked() {
     ] {
         assert!(unchecked(answer, &amounts).is_empty(), "{answer}");
     }
+}
+
+#[test]
+fn an_amount_without_its_thousands_point_is_checked_whole() {
+    let only_the_tail: BTreeSet<String> = ["234,56€".to_owned()].into();
+    assert_eq!(
+        unchecked("Es waren 1234,56 €.", &only_the_tail),
+        vec!["1.234,56€".to_owned()]
+    );
+    let the_whole: BTreeSet<String> = ["1.234,56€".to_owned()].into();
+    assert!(unchecked("Es waren 1234,56 €.", &the_whole).is_empty());
+}
+
+#[test]
+fn a_lookup_the_archive_cannot_run_is_told_as_a_fault_of_the_archive() {
+    let no_tables = Connection::open_in_memory().unwrap();
+    let model =
+        Scripted::new(&[json!({ "action": "lookup", "tool": "buchungen", "query": "Miete" })]);
+    let failed = answer(&no_tables, &model, "Was kostete die Miete?", &[], today()).unwrap_err();
+    assert_eq!(
+        failed.to_string(),
+        "Das Archiv ließ sich für die Antwort nicht lesen."
+    );
+}
+
+#[test]
+fn an_answer_without_sure_numbers_after_a_lookup_of_taxes_carries_the_notice() {
+    let dir = tempfile::tempdir().unwrap();
+    let (ready, conn) = archive_with_bookings(dir.path());
+    assign_to_arbeitsmittel(&ready, guitar_strings(&ready));
+    let model = Scripted::new(&[
+        json!({ "action": "lookup", "tool": "steuern", "year": 2026 }),
+        json!({ "action": "answer", "text": "Gesammelt sind 50,00 €." }),
+        json!({ "action": "answer", "text": "Gesammelt sind 51,00 €." }),
+    ]);
+    let answer = answer(&conn, &model, "Was ist für die Steuer?", &[], today()).unwrap();
+    assert!(answer.text.starts_with(NO_SURE_NUMBERS), "{}", answer.text);
+    assert!(
+        answer.text.ends_with(crate::taxes::CHECK_NOTICE),
+        "{}",
+        answer.text
+    );
+}
+
+#[test]
+fn an_answer_without_a_text_after_a_lookup_of_taxes_carries_the_notice() {
+    let dir = tempfile::tempdir().unwrap();
+    let (ready, conn) = archive_with_bookings(dir.path());
+    assign_to_arbeitsmittel(&ready, guitar_strings(&ready));
+    let model = Scripted::new(&[
+        json!({ "action": "lookup", "tool": "steuern", "year": 2026 }),
+        json!({ "action": "answer" }),
+        json!({ "action": "answer", "text": "  " }),
+    ]);
+    let answer = answer(&conn, &model, "Was ist für die Steuer?", &[], today()).unwrap();
+    assert!(
+        answer.text.ends_with(crate::taxes::CHECK_NOTICE),
+        "{}",
+        answer.text
+    );
+}
+
+#[test]
+fn a_model_that_writes_no_text_is_not_answered_with_a_sentence_about_numbers() {
+    let dir = tempfile::tempdir().unwrap();
+    let (_ready, conn) = archive_with_bookings(dir.path());
+    let model = Scripted::new(&[
+        json!({ "action": "answer" }),
+        json!({ "action": "answer", "text": "" }),
+    ]);
+    let answer = answer(&conn, &model, "Wie geht es dir?", &[], today()).unwrap();
+    assert!(!answer.text.contains("Zahlen"), "{}", answer.text);
+    assert!(!answer.text.is_empty());
+}
+
+#[test]
+fn bookings_of_a_month_without_a_year_are_kept_with_the_year_they_were_searched_in() {
+    let dir = tempfile::tempdir().unwrap();
+    let (_ready, conn) = archive_with_bookings(dir.path());
+    let model = Scripted::new(&[
+        json!({ "action": "lookup", "tool": "buchungen", "query": "Miete", "month": 3 }),
+        json!({ "action": "answer", "text": "Die Miete im März war 780,00 €." }),
+    ]);
+    let answer = answer(
+        &conn,
+        &model,
+        "Was kostete die Miete im März?",
+        &[],
+        today(),
+    )
+    .unwrap();
+    assert_eq!(answer.asked.len(), 1);
+    assert_eq!(answer.asked[0].year, Some(2026));
+    assert_eq!(answer.asked[0].month, Some(3));
+}
+
+#[test]
+fn the_line_of_steps_names_no_year_for_a_lookup_that_has_none() {
+    let dir = tempfile::tempdir().unwrap();
+    let (_ready, conn) = archive_with_bookings(dir.path());
+    let model = Scripted::new(&[
+        json!({ "action": "lookup", "tool": "buchungen", "query": "Miete" }),
+        json!({ "action": "lookup", "tool": "offene_rechnungen" }),
+        json!({ "action": "lookup", "tool": "buchungen", "query": "Miete", "month": 3 }),
+        json!({ "action": "answer", "text": "Die Miete war 780,00 €." }),
+    ]);
+    let answer = answer(&conn, &model, "Was kostete die Miete?", &[], today()).unwrap();
+    let asked: Vec<&str> = answer
+        .steps
+        .iter()
+        .map(|step| step.asked.as_str())
+        .collect();
+    assert_eq!(asked, ["Miete", "", "Miete, 2026, 03"]);
+}
+
+#[test]
+fn an_answer_is_kept_with_what_proves_it_or_not_at_all() {
+    let dir = tempfile::tempdir().unwrap();
+    let ready = ready(dir.path());
+    let conn = ready.connection();
+    let chat = new_chat(conn, "Was kosteten die Saiten?", testing::t0()).unwrap();
+    conn.execute_batch(
+        "CREATE TEMP TRIGGER no_change BEFORE UPDATE ON chat_messages BEGIN SELECT RAISE(ABORT, 'refused'); END;",
+    )
+    .unwrap();
+    let proved = proved_answer();
+    // Whether the archive kept it is not asked here, only that nothing is kept half.
+    let _ = add_answer(conn, chat, &proved, testing::t0());
+    for kept in messages(conn, chat).unwrap() {
+        assert_eq!(kept.steps, proved.steps);
+    }
+}
+
+#[test]
+fn a_chat_that_cannot_be_deleted_keeps_its_messages() {
+    let dir = tempfile::tempdir().unwrap();
+    let ready = ready(dir.path());
+    let conn = ready.connection();
+    let chat = new_chat(conn, "Was kosteten die Saiten?", testing::t0()).unwrap();
+    add(
+        conn,
+        chat,
+        OWNER,
+        "Was kosteten die Saiten?",
+        &[],
+        testing::t0(),
+    )
+    .unwrap();
+    conn.execute_batch(
+        "CREATE TEMP TRIGGER no_delete BEFORE DELETE ON chats BEGIN SELECT RAISE(ABORT, 'refused'); END;",
+    )
+    .unwrap();
+    assert!(delete(conn, chat).is_err());
+    assert_eq!(messages(conn, chat).unwrap().len(), 1);
 }

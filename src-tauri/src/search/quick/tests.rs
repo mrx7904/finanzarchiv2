@@ -182,3 +182,14 @@ fn measure_quick_search() {
     }
     println!("50,000 bookings: the slowest search {slowest:?}");
 }
+
+#[test]
+fn a_party_whose_name_begins_with_a_capital_accent_is_found_by_its_letters() {
+    let dir = tempfile::tempdir().unwrap();
+    let ready = ready(dir.path());
+    let conn = ready.connection();
+    crate::parties::party_of(conn, "ÈVE ÓPTICA", None, testing::t0())
+        .unwrap()
+        .unwrap();
+    assert_eq!(search(conn, "eve optica").unwrap().parties.len(), 1);
+}

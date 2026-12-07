@@ -41,3 +41,9 @@ The first version (groups of near amounts, three of four gaps in the rhythm) fou
 Most are ended because the main account of the archive has 38 to 47 bookings a month until July 2026 and 2 to 12 a month in the statements of August to October: the payments do not run over it any more. That is the archive, not the rule.
 
 **Open:** the sample checked by the owner (`measurements/private/recurring-sample.json`), asked when the owner is back.
+
+## "Ist keine" is stored by a code (#190, 2026-12-07)
+
+`recurring_none` names the rhythm by `monthly`, `quarterly` or `yearly` (`Rhythm::code`), no longer by the word the window shows, so a changed word brings back no payment the owner said is none. Migration 42 rewrote the rows kept by the word. The window still sends the word to the command, which reads it with `Rhythm::from_name`.
+
+A payment after two missed ones begins a new run: a chain links payments one rhythm or one missed rhythm apart only, so the window of a run never grows by months. `recurring::tests::a_payment_after_two_missed_begins_a_new_run_and_widens_no_window` proves it.

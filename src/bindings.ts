@@ -2296,6 +2296,8 @@ export type SalaryPeriodRow_Deserialize = {
 	months: SalaryMonthRow_Deserialize[],
 	totals: SalaryAmount[],
 	missing: number,
+	/**  The filed payslips whose month cannot be read, so they stand in no month. */
+	withoutMonth: number[],
 };
 
 /**  The months oldest first, and their sums. */
@@ -2303,6 +2305,8 @@ export type SalaryPeriodRow_Serialize = {
 	months: SalaryMonthRow_Serialize[],
 	totals: SalaryAmount[],
 	missing: number,
+	/**  The filed payslips whose month cannot be read, so they stand in no month. */
+	withoutMonth: number[],
 };
 
 /**  A document found by the search of Dokumente, with the line of a page that matched. */
@@ -2684,9 +2688,10 @@ export type TaxBesideLineRow = TaxBesideLineRow_Serialize | TaxBesideLineRow_Des
 export type TaxBesideLineRow_Deserialize = {
 	kind: string,
 	label: string,
-	earlier: TaxAmount,
-	later: TaxAmount,
-	/**  The later less the earlier; `None` where both are equal. */
+	/**  `None` for a lump sum of a year the app has no values for, and the sum of its group. */
+	earlier?: TaxAmount | null,
+	later?: TaxAmount | null,
+	/**  The later less the earlier; `None` where both are equal or one is not known. */
 	difference?: TaxAmount | null,
 };
 
@@ -2694,9 +2699,10 @@ export type TaxBesideLineRow_Deserialize = {
 export type TaxBesideLineRow_Serialize = {
 	kind: string,
 	label: string,
-	earlier: TaxAmount,
-	later: TaxAmount,
-	/**  The later less the earlier; `None` where both are equal. */
+	/**  `None` for a lump sum of a year the app has no values for, and the sum of its group. */
+	earlier: TaxAmount | null,
+	later: TaxAmount | null,
+	/**  The later less the earlier; `None` where both are equal or one is not known. */
 	difference: TaxAmount | null,
 };
 

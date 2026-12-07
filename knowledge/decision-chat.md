@@ -44,3 +44,11 @@ Found in the bug hunt of the night:
 - A chat held to a year asked lookups without a year in the running year and refused them as outside its range. A missing year is now the chat's year, and the tools without a year are never outside it.
 - The "Aufstellung" of a lookup "buchungen" took other bookings than the answer: another year, the whole query as one text, sums with moves. Both now come from one search (`chat::booking_hits`): every word in party or purpose, in every year when none was asked (`Asked.year` is then none), and the answer's sum leaves moves out as the "Aufstellung" does.
 - Switching chats while an answer was pending wrote the old chat's talk under the new one; the pending question and its answer stay in their own chat. Choosing or deleting a chat closes what stood beside it, and each "Aufstellung" is a window of its own, so none keeps the rows of the one before.
+
+## The faults #178 found, settled (#190, 2026-12-07)
+
+- **An amount is read whole.** The check of an answer reads the euros of an amount with their points or without and compares it as `Cents` writes it, so "1234,56 €" is checked as 1.234,56 €, never as its tail 234,56 € (`chat::amounts`).
+- **A failed lookup is a fault of the archive.** A lookup the archive cannot run ends the answer with `ChatError::Archive`, which the command logs and answers as a fault of the app, no longer as a bad answer of the model.
+- **The notice after taxes, always.** Every answer after a lookup that touched taxes carries `taxes::CHECK_NOTICE`, also the answer without sure numbers and the one for a model that wrote no text. That one is `NO_TEXT` ("Darauf konnte ich keine Antwort schreiben. Frag gern noch einmal anders."), a sentence about no text, not about numbers. Its words were chosen on the owner's behalf.
+- **The year a lookup searched in.** Bookings of a month the model named without a year are searched in the running year and kept with it, so the "Aufstellung" made anew in another year shows the same month. The line of steps names the year a lookup searched in and none for a lookup without one, or for bookings searched in every year (`Tool::year_searched`). An "Aufstellung" kept before with a month and no year still takes the running year.
+- **Kept whole.** An answer is kept with what proves it in one row, a chat is deleted with its messages in one transaction.

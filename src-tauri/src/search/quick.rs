@@ -74,17 +74,34 @@ pub fn fill(conn: &Connection) -> rusqlite::Result<usize> {
     Ok(unfolded.len())
 }
 
-/// A text as the quick search compares it: lower case, umlauts without their dots, "ß" as "ss".
+/// The letters the search folds, as small letters, and what each becomes. Their capitals fold the same.
+const FOLDS: [(char, &str); 17] = [
+    ('ä', "a"),
+    ('á', "a"),
+    ('à', "a"),
+    ('â', "a"),
+    ('ö', "o"),
+    ('ó', "o"),
+    ('ò', "o"),
+    ('ô', "o"),
+    ('ü', "u"),
+    ('ú', "u"),
+    ('ù', "u"),
+    ('û', "u"),
+    ('é', "e"),
+    ('è', "e"),
+    ('ê', "e"),
+    ('ë', "e"),
+    ('ß', "ss"),
+];
+
+/// A text as the quick search compares it: lower case, umlauts and accents without their marks, "ß" as "ss".
 pub fn fold(text: &str) -> String {
     let mut out = String::with_capacity(text.len());
     for c in text.chars().flat_map(char::to_lowercase) {
-        match c {
-            'ä' | 'á' | 'à' | 'â' => out.push('a'),
-            'ö' | 'ó' | 'ò' | 'ô' => out.push('o'),
-            'ü' | 'ú' | 'ù' | 'û' => out.push('u'),
-            'é' | 'è' | 'ê' | 'ë' => out.push('e'),
-            'ß' => out.push_str("ss"),
-            other => out.push(other),
+        match FOLDS.iter().find(|(small, _)| *small == c) {
+            Some((_, to)) => out.push_str(to),
+            None => out.push(c),
         }
     }
     out
@@ -97,40 +114,33 @@ struct Unfolded {
 }
 
 /// The fold of [`fold`] as SQL, by SQLite's own `replace` and the case-blind `LIKE`: a function of Rust called per row
-/// took 40 ms for 50,000 bookings, more than the search may take in all.
-fn folded(column: &str) -> String {
+/// took 40 ms for 50,000 bookings, more than the search may take in all. `LIKE` folds the case of ASCII alone, so each
+/// letter of [`FOLDS`] is replaced in both its cases.
+pub(crate) fn folded(column: &str) -> String {
     let mut sql = column.to_owned();
-    for (from, to) in [
-        ("Ä", "a"),
-        ("ä", "a"),
-        ("Ö", "o"),
-        ("ö", "o"),
-        ("Ü", "u"),
-        ("ü", "u"),
-        ("ß", "ss"),
-        ("ẞ", "ss"),
-        ("é", "e"),
-        ("É", "e"),
-        // The same small letters as `fold`: a name typed exactly must find itself.
-        ("á", "a"),
-        ("à", "a"),
-        ("â", "a"),
-        ("ó", "o"),
-        ("ò", "o"),
-        ("ô", "o"),
-        ("ú", "u"),
-        ("ù", "u"),
-        ("û", "u"),
-        ("è", "e"),
-        ("ê", "e"),
-        ("ë", "e"),
-    ] {
-        sql = format!("replace({sql}, '{from}', '{to}')");
+    for (small, to) in FOLDS {
+        for letter in std::iter::once(small).chain(capital_of(small)) {
+            sql = format!("replace({sql}, '{letter}', '{to}')");
+        }
     }
     sql
 }
 
-fn like_pattern(text: &str) -> String {
+/// The capital of a small letter of [`FOLDS`]. Unicode writes the capital of "ß" as "SS", which `LIKE` finds by "ss"
+/// already, and has "ẞ" besides.
+fn capital_of(small: char) -> Option<char> {
+    if small == 'ß' {
+        return Some('ẞ');
+    }
+    let mut capitals = small.to_uppercase();
+    match (capitals.next(), capitals.next()) {
+        (Some(capital), None) if capital != small => Some(capital),
+        _ => None,
+    }
+}
+
+/// The folded text as a pattern of `LIKE … ESCAPE '\'`: a typed "%" or "_" is that letter, no wildcard.
+pub(crate) fn like_pattern(text: &str) -> String {
     let escaped = fold(text.trim())
         .replace('\\', "\\\\")
         .replace('%', "\\%")

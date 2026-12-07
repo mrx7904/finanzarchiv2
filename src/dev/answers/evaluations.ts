@@ -118,7 +118,7 @@ export const evaluationsAnswers: Record<string, (args: Args) => unknown> = {
     const read = months.filter((month) => !month.missing).length;
     const euro = euroText;
     const amount = (field: string, label: string, cents: number) => ({ field, label, cents: cents * read, text: euro(cents * read) });
-    return { missing: months.length - read, totals: [amount("brutto", "Brutto", 410000), amount("lohnsteuer", "Lohnsteuer", 61233), amount("netto", "Netto", 259440)], months };
+    return { missing: months.length - read, totals: [amount("brutto", "Brutto", 410000), amount("lohnsteuer", "Lohnsteuer", 61233), amount("netto", "Netto", 259440)], months, withoutMonth: [] };
   },
   list_recurring: () => [
     { party: 11, name: "Beispiel Musik", incoming: false, rhythm: "monatlich", since: "2025-04-05", last: "2026-03-05", next: "2026-04-05", count: 12, cents: -1199, text: "11,99 €", perYearCents: -14388, perYearText: "-143,88 €", change: "seit August 2025 2,00 € mehr", ended: false, category: "Abos und Medien", bookings: [21, 22], history: ["2025-04-05", "2025-05-05", "2025-06-05", "2025-07-05", "2025-08-05", "2025-09-05", "2025-10-05", "2025-11-05", "2025-12-05", "2026-01-05", "2026-02-05", "2026-03-05"].map((day, at) => ({ booking: 120 + at, day, cents: at < 4 ? -999 : -1199, text: at < 4 ? "9,99 €" : "11,99 €" })) },

@@ -1,6 +1,6 @@
 //! The bridge from balance to balance and the key figures against the period before.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashSet};
 
 use jiff::ToSpan;
 use jiff::civil::Date;
@@ -102,9 +102,13 @@ pub(super) fn figures(
 ) -> rusqlite::Result<Figures> {
     let (from, to) = (compared.from, compared.to);
     let (before_from, before_to) = (compared.before_from, compared.before_to);
-    let (income, spending) = sides(&counted(conn, from, to)?);
-    let (income_before, spending_before) = sides(&counted(conn, before_from, before_to)?);
-    let recurring: Vec<i64> = crate::recurring::found(conn, today)?
+    let (booked, booked_before) = (
+        counted(conn, from, to)?,
+        counted(conn, before_from, before_to)?,
+    );
+    let (income, spending) = sides(&booked);
+    let (income_before, spending_before) = sides(&booked_before);
+    let recurring: HashSet<i64> = crate::recurring::found(conn, today)?
         .into_iter()
         .filter(|payment| !payment.incoming)
         .flat_map(|payment| payment.bookings)
@@ -130,12 +134,12 @@ pub(super) fn figures(
             before: total_on(series, before_to),
         },
         fixed: Figure {
-            now: fixed(conn, &recurring, from, to)?,
-            before: fixed(conn, &recurring, before_from, before_to)?,
+            now: fixed(&booked, &recurring),
+            before: fixed(&booked_before, &recurring),
         },
         without_document: Figure {
-            now: without_document(conn, from, to)?,
-            before: without_document(conn, before_from, before_to)?,
+            now: without_document(&booked),
+            before: without_document(&booked_before),
         },
     })
 }
@@ -150,27 +154,20 @@ pub(super) fn sides(booked: &[Counted]) -> (i64, i64) {
         })
 }
 
-/// The spending of bookings that belong to a recurring payment, between two days.
-fn fixed(conn: &Connection, bookings: &[i64], from: Date, to: Date) -> rusqlite::Result<i64> {
-    // A list of numbers is always written. Were it not, no booking would be asked for.
-    let ids = serde_json::to_string(bookings).unwrap_or_else(|_| "[]".into());
-    conn.query_row(
-        "SELECT coalesce(-sum(b.amount_cents), 0) FROM bookings b
-         WHERE b.amount_cents < 0 AND b.replaced_by IS NULL AND b.day >= ?1 AND b.day <= ?2 AND b.id IN (SELECT value FROM json_each(?3))",
-        params![from.to_string(), to.to_string(), ids],
-        |row| row.get(0),
-    )
+/// The spending of the pieces whose booking belongs to a recurring payment. As every figure beside it, it counts what
+/// "Ausgaben" counts: no move, and money out that lowers an income is none.
+fn fixed(booked: &[Counted], recurring: &HashSet<i64>) -> i64 {
+    spent(booked.iter().filter(|one| recurring.contains(&one.booking)))
 }
 
-/// The spending without a document between two days, as the filter "ohne Beleg" of "Umsätze" finds it.
-fn without_document(conn: &Connection, from: Date, to: Date) -> rusqlite::Result<i64> {
-    conn.query_row(
-        "SELECT coalesce(-sum(b.amount_cents), 0) FROM bookings b LEFT JOIN parties p ON p.id = b.party_id
-         WHERE b.replaced_by IS NULL AND b.amount_cents < 0 AND b.day >= ?1 AND b.day <= ?2
-           AND NOT EXISTS (SELECT 1 FROM links l WHERE l.booking_id = b.id AND l.undone_at IS NULL)
-           AND NOT EXISTS (SELECT 1 FROM booking_pairs m WHERE (m.out_booking = b.id OR m.in_booking = b.id) AND m.undone_at IS NULL)
-           AND b.needs_no_document = 0 AND coalesce(p.needs_no_document, 0) = 0",
-        params![from.to_string(), to.to_string()],
-        |row| row.get(0),
-    )
+/// The spending without a document, counted as "Ausgaben" counts it.
+fn without_document(booked: &[Counted]) -> i64 {
+    spent(booked.iter().filter(|one| one.without_document))
+}
+
+fn spent<'a>(pieces: impl Iterator<Item = &'a Counted>) -> i64 {
+    pieces
+        .filter(|one| one.side == Side::Spending)
+        .map(|one| one.amount)
+        .sum()
 }

@@ -94,7 +94,7 @@ pub fn found(conn: &Connection, today: Date) -> rusqlite::Result<Vec<Hint>> {
     let running: Vec<&Recurring> = all.iter().filter(|payment| !payment.ended).collect();
     let categories = party_categories(conn, &running)?;
     let mut hints = rose(&running, &categories);
-    hints.extend(twice(conn, &running, &categories));
+    hints.extend(twice(conn, &running, &categories)?);
     hints.extend(fees(conn, until)?);
     hints.extend(above(conn, until)?);
     hints.extend(still_runs(conn, &running)?);
@@ -147,7 +147,8 @@ fn party_categories(
 ) -> rusqlite::Result<BTreeMap<i64, String>> {
     let mut categories = BTreeMap::new();
     for payment in running {
-        let Some(last) = payment.bookings.iter().max() else {
+        // The bookings of a run stand by day, so the last is the last paid, whatever order they were read in.
+        let Some(last) = payment.bookings.last() else {
             continue;
         };
         let name: Option<String> = conn
@@ -201,7 +202,7 @@ fn twice(
     conn: &Connection,
     running: &[&Recurring],
     categories: &BTreeMap<i64, String>,
-) -> Vec<Hint> {
+) -> rusqlite::Result<Vec<Hint>> {
     let mut by_category: BTreeMap<&str, Vec<&Recurring>> = BTreeMap::new();
     for payment in running.iter().filter(|payment| !payment.incoming) {
         if let Some(name) = categories.get(&payment.party)
@@ -210,23 +211,30 @@ fn twice(
             by_category.entry(name.as_str()).or_default().push(payment);
         }
     }
-    by_category
-        .into_iter()
-        .filter_map(|(category, payments)| twice_in(conn, category, &payments))
-        .collect()
+    let mut hints = Vec::new();
+    for (category, payments) in by_category {
+        if let Some(hint) = twice_in(conn, category, &payments)? {
+            hints.push(hint);
+        }
+    }
+    Ok(hints)
 }
 
-fn twice_in(conn: &Connection, category: &str, payments: &[&Recurring]) -> Option<Hint> {
+fn twice_in(
+    conn: &Connection,
+    category: &str,
+    payments: &[&Recurring],
+) -> rusqlite::Result<Option<Hint>> {
     let parties: BTreeSet<i64> = payments.iter().map(|payment| payment.party).collect();
     if parties.len() < 2 {
-        return None;
+        return Ok(None);
     }
     let per_year: i64 = payments.iter().map(|payment| payment.per_year).sum();
     let names: Vec<&str> = payments
         .iter()
         .map(|payment| payment.name.as_str())
         .collect();
-    Some(Hint {
+    Ok(Some(Hint {
         kind: Kind::Twice,
         key: format!("twice:{category}"),
         numbers: parties
@@ -234,7 +242,7 @@ fn twice_in(conn: &Connection, category: &str, payments: &[&Recurring]) -> Optio
             .map(i64::to_string)
             .collect::<Vec<_>>()
             .join(","),
-        subject: shown_name(conn, category),
+        subject: shown_name(conn, category)?,
         line: format!(
             "{} laufend: {}, zusammen {} im Jahr",
             payments.len(),
@@ -247,18 +255,20 @@ fn twice_in(conn: &Connection, category: &str, payments: &[&Recurring]) -> Optio
             .flat_map(|payment| payment.bookings.iter().copied())
             .collect(),
         documents: Vec::new(),
-    })
+    }))
 }
 
 /// The name the owner sees of a category the rules know by `key`.
-fn shown_name(conn: &Connection, key: &str) -> String {
-    // Without its row, and where the query fails, the key stands for the name.
-    conn.query_row(
-        "SELECT name FROM categories WHERE coalesce(rule_key, name) = ?1 ORDER BY id LIMIT 1",
-        [key],
-        |row| row.get(0),
-    )
-    .unwrap_or_else(|_| key.to_owned())
+fn shown_name(conn: &Connection, key: &str) -> rusqlite::Result<String> {
+    // Without its row the key stands for the name.
+    Ok(conn
+        .query_row(
+            "SELECT name FROM categories WHERE coalesce(rule_key, name) = ?1 ORDER BY id LIMIT 1",
+            [key],
+            |row| row.get(0),
+        )
+        .optional()?
+        .unwrap_or_else(|| key.to_owned()))
 }
 
 /// A booking that counts, with the key the rules know its category by, so a renamed category
@@ -302,7 +312,7 @@ fn fees(conn: &Connection, until: Date) -> rusqlite::Result<Vec<Hint>> {
         kind: Kind::Fees,
         key: format!("fees:{}", until.year()),
         numbers: format!("{sum}:{}", paid.len()),
-        subject: shown_name(conn, FEES),
+        subject: shown_name(conn, FEES)?,
         line: format!(
             "{}: {} in {} Buchungen",
             until.year(),
@@ -346,29 +356,33 @@ fn above(conn: &Connection, until: Date) -> rusqlite::Result<Vec<Hint>> {
     };
     let this_year = sums_by_category(spending(conn, from, until)?);
     let year_before = sums_by_category(spending(conn, before_from, before_until)?);
-    Ok(this_year
-        .into_iter()
-        .filter_map(|(category, now)| {
-            let was = year_before.get(&category)?.cents;
-            let more = now.cents - was;
-            (was > 0 && more >= MIN_MORE_CENTS && more * MIN_MORE_ONE_IN >= was).then(|| Hint {
-                kind: Kind::Above,
-                key: format!("above:{}:{category}", until.year()),
-                numbers: format!("{}:{was}", now.cents),
-                subject: shown_name(conn, &category),
-                line: format!(
-                    "{} bis {}: {} statt {}",
-                    until.year(),
-                    month_name(until),
-                    Cents::new(now.cents),
-                    Cents::new(was)
-                ),
-                cents: -more,
-                bookings: now.bookings,
-                documents: Vec::new(),
-            })
-        })
-        .collect())
+    let mut hints = Vec::new();
+    for (category, now) in this_year {
+        let Some(was) = year_before.get(&category).map(|before| before.cents) else {
+            continue;
+        };
+        let more = now.cents - was;
+        if was <= 0 || more < MIN_MORE_CENTS || more * MIN_MORE_ONE_IN < was {
+            continue;
+        }
+        hints.push(Hint {
+            kind: Kind::Above,
+            key: format!("above:{}:{category}", until.year()),
+            numbers: format!("{}:{was}", now.cents),
+            subject: shown_name(conn, &category)?,
+            line: format!(
+                "{} bis {}: {} statt {}",
+                until.year(),
+                month_name(until),
+                Cents::new(now.cents),
+                Cents::new(was)
+            ),
+            cents: -more,
+            bookings: now.bookings,
+            documents: Vec::new(),
+        });
+    }
+    Ok(hints)
 }
 
 fn still_runs(conn: &Connection, running: &[&Recurring]) -> rusqlite::Result<Vec<Hint>> {
@@ -376,6 +390,8 @@ fn still_runs(conn: &Connection, running: &[&Recurring]) -> rusqlite::Result<Vec
     for payment in running.iter().filter(|payment| !payment.incoming) {
         let earliest = cancellations(conn, payment.party)?
             .into_iter()
+            // A letter before the run began cancelled an earlier contract, not this one.
+            .filter(|cancellation| cancellation.day >= payment.since)
             .min_by_key(|cancellation| cancellation.day);
         let Some(Cancellation { document, day }) = earliest else {
             continue;
@@ -413,8 +429,8 @@ struct Cancellation {
 
 fn cancellations(conn: &Connection, party: i64) -> rusqlite::Result<Vec<Cancellation>> {
     let letters: Vec<(i64, String)> = conn
-        // An invoice or a receipt bills, it does not cancel.
-        .prepare("SELECT id, imported_at FROM documents WHERE party_id = ?1 AND kind NOT IN ('statement', 'payslip', 'invoice', 'receipt')")?
+        // An invoice or a receipt bills, it does not cancel. A letter that waits in "Prüfen" is not read yet.
+        .prepare("SELECT id, imported_at FROM documents WHERE party_id = ?1 AND state = 'filed' AND kind NOT IN ('statement', 'payslip', 'invoice', 'receipt')")?
         .query_map([party], |row| Ok((row.get(0)?, row.get(1)?)))?
         .collect::<rusqlite::Result<_>>()?;
     let mut found = Vec::new();
@@ -440,12 +456,11 @@ fn cancellations(conn: &Connection, party: i64) -> rusqlite::Result<Vec<Cancella
 }
 
 fn cancels(conn: &Connection, document: i64) -> rusqlite::Result<bool> {
-    Ok(conn
+    let lines: Vec<String> = conn
         .prepare("SELECT text FROM page_lines WHERE document_id = ?1")?
-        .query_map([document], |row| row.get::<_, String>(0))?
-        // A line that cannot be read is no line that cancels.
-        .filter_map(Result::ok)
-        .any(|text| CANCELLED.is_match(&text)))
+        .query_map([document], |row| row.get(0))?
+        .collect::<rusqlite::Result<_>>()?;
+    Ok(lines.iter().any(|text| CANCELLED.is_match(text)))
 }
 
 /// The bookings later than a rhythm after a day.

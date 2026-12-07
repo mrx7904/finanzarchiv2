@@ -460,3 +460,66 @@ fn spending_that_jumps_once_is_still_no_payment_of_the_run() {
     assert_eq!(found.len(), 1);
     assert_eq!(found[0].count, 3);
 }
+
+#[test]
+fn a_payment_said_none_is_stored_by_a_code_and_not_by_the_word_the_window_shows() {
+    let dir = tempfile::tempdir().unwrap();
+    let ready = ready(dir.path());
+    let conn = ready.connection();
+    let friend = party(conn, "Erika Beispiel");
+    reject(
+        conn,
+        friend,
+        false,
+        Rhythm::Monthly,
+        day("2026-06-15"),
+        testing::t0(),
+    )
+    .unwrap();
+    let stored: String = conn
+        .query_row("SELECT rhythm FROM recurring_none", [], |row| row.get(0))
+        .unwrap();
+    assert_eq!(stored, "monthly");
+}
+
+#[test]
+fn a_payment_said_none_before_the_code_stays_none() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join(archive::FILE_NAME);
+    {
+        let Opened::Ready(old) = archive::open_before(&path, testing::t0(), 42).unwrap() else {
+            panic!("not ready")
+        };
+        let conn = old.connection();
+        let giro = account(conn);
+        let friend = party(conn, "Erika Beispiel");
+        for month in 6..=10 {
+            book(conn, giro, friend, &format!("2026-{month:02}-15"), -5_000);
+        }
+        conn.execute(
+            "INSERT INTO recurring_none (party_id, incoming, rhythm, since, decided_at) VALUES (?1, 0, 'monatlich', '2026-06-15', 'x')",
+            [friend],
+        )
+        .unwrap();
+    }
+    let ready = ready(dir.path());
+    assert!(found(ready.connection(), today()).unwrap().is_empty());
+}
+
+#[test]
+fn a_payment_after_two_missed_begins_a_new_run_and_widens_no_window() {
+    let dir = tempfile::tempdir().unwrap();
+    let ready = ready(dir.path());
+    let conn = ready.connection();
+    let giro = account(conn);
+    let music = party(conn, "Beispiel Musik");
+    for month in [2, 3, 4, 7, 8, 9, 10, 11] {
+        book(conn, giro, music, &format!("2026-{month:02}-03"), -1_099);
+    }
+    let found = found(conn, today()).unwrap();
+    let runs: Vec<(Date, i64, i64)> = found
+        .iter()
+        .map(|one| (one.since, one.early, one.late))
+        .collect();
+    assert_eq!(runs, [(day("2026-07-03"), 0, 0), (day("2026-02-03"), 0, 0)]);
+}

@@ -43,6 +43,8 @@ pub struct SalaryPeriodRow {
     pub months: Vec<SalaryMonthRow>,
     pub totals: Vec<SalaryAmount>,
     pub missing: u32,
+    /// The filed payslips whose month cannot be read, so they stand in no month.
+    pub without_month: Vec<u32>,
 }
 
 /// The months of the payslips within the months `from` to `to` (`YYYY-MM`), null when none falls into them.
@@ -62,8 +64,11 @@ pub fn period_row(
     conn: &rusqlite::Connection,
     period: crate::evaluations::Period,
 ) -> Result<Option<SalaryPeriodRow>, CommandError> {
-    let Some(salary::PeriodMonths { months, totals }) =
-        salary::of_period(conn, period).map_err(|_| CommandError::internal())?
+    let Some(salary::PeriodMonths {
+        months,
+        totals,
+        without_month,
+    }) = salary::of_period(conn, period).map_err(|_| CommandError::internal())?
     else {
         return Ok(None);
     };
@@ -72,6 +77,7 @@ pub fn period_row(
             .map_err(|_| CommandError::internal())?,
         months: months.iter().map(month_row).collect::<Result<_, _>>()?,
         totals: amounts(&totals)?,
+        without_month: ids(&without_month)?,
     }))
 }
 
@@ -96,20 +102,19 @@ fn month_row(month: &Month) -> Result<SalaryMonthRow, CommandError> {
     Ok(SalaryMonthRow {
         month: format!("{:04}-{:02}", month.year, month.month),
         missing: month.is_missing(),
-        payslips: month
-            .payslips
-            .iter()
-            .map(|id| u32::try_from(*id).map_err(|_| CommandError::internal()))
-            .collect::<Result<_, _>>()?,
+        payslips: ids(&month.payslips)?,
         amounts: amounts(&month.amounts)?,
         paid_text: month.paid.map(|cents| Cents::new(cents).to_string()),
-        bookings: month
-            .bookings
-            .iter()
-            .map(|id| u32::try_from(*id).map_err(|_| CommandError::internal()))
-            .collect::<Result<_, _>>()?,
+        bookings: ids(&month.bookings)?,
         difference_text: month
             .difference()
             .map(|cents| Cents::new(cents).to_string()),
     })
+}
+
+fn ids(stored: &[i64]) -> Result<Vec<u32>, CommandError> {
+    stored
+        .iter()
+        .map(|id| u32::try_from(*id).map_err(|_| CommandError::internal()))
+        .collect()
 }

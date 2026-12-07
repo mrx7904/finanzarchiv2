@@ -238,6 +238,12 @@ fn field(text: &str) -> String {
     }
 }
 
+/// The names Windows keeps for its devices, with any extension: a file cannot carry them.
+const DEVICES: [&str; 22] = [
+    "CON", "PRN", "AUX", "NUL", "COM1", "COM2", "COM3", "COM4", "COM5", "COM6", "COM7", "COM8",
+    "COM9", "LPT1", "LPT2", "LPT3", "LPT4", "LPT5", "LPT6", "LPT7", "LPT8", "LPT9",
+];
+
 /// A name a file may carry on Windows and macOS.
 fn safe(name: &str) -> String {
     let cleaned: String = name
@@ -251,8 +257,11 @@ fn safe(name: &str) -> String {
         })
         .collect();
     let trimmed = cleaned.trim().trim_end_matches('.').to_owned();
+    let stem = trimmed.split('.').next().unwrap_or_default().trim_end();
     if trimmed.is_empty() {
         "Dokument".to_owned()
+    } else if DEVICES.contains(&stem.to_uppercase().as_str()) {
+        format!("_{trimmed}")
     } else {
         trimmed
     }
@@ -284,7 +293,10 @@ impl Copies<'_> {
     fn line_of(&mut self, section: &Section, entry: &Entry) -> Result<Vec<String>, ExportError> {
         let (who, file) = match entry.on {
             On::Document(id) => {
-                let who = sender(self.conn, id)?.unwrap_or(document_name(self.conn, id)?);
+                let who = match sender(self.conn, id)? {
+                    Some(sender) => sender,
+                    None => document_name(self.conn, id)?,
+                };
                 let section_folder = self.into.join(safe(section.category.label));
                 (who, self.copy_original(id, &section_folder)?)
             }
