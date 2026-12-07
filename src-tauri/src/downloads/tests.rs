@@ -79,11 +79,14 @@ fn switching_on_leaves_what_lay_there_until_the_owner_asks() {
     );
     file(&downloads, "urlaub.png", testing::PNG);
     assert!(!is_on(conn).unwrap());
-    assert_eq!(switch_on(conn, &downloads, testing::t0()).unwrap(), 2);
+    assert_eq!(
+        switch_on(conn, &downloads, testing::t0()).unwrap(),
+        SwitchedOn::Now { left: 2 }
+    );
     assert!(is_on(conn).unwrap());
     assert_eq!(
         switch_on(conn, &downloads, testing::t0()).unwrap(),
-        0,
+        SwitchedOn::Already,
         "never twice"
     );
     let folder = crate::folders::list(conn)
@@ -165,4 +168,46 @@ fn a_taken_download_shows_why_with_its_document() {
             Some("Aus den Downloads übernommen (sieht aus wie eine Rechnung).")
         );
     });
+}
+
+#[test]
+fn downloads_without_files_are_switched_on_and_told_apart_from_downloads_on_already() {
+    let dir = tempfile::tempdir().unwrap();
+    let archive = archive::open(&dir.path().join(archive::FILE_NAME), testing::t0()).unwrap();
+    let Opened::Ready(ready) = &archive else {
+        panic!("not ready")
+    };
+    let conn = ready.connection();
+    let downloads = dir.path().join("Downloads");
+    std::fs::create_dir_all(&downloads).unwrap();
+
+    assert_eq!(
+        switch_on(conn, &downloads, testing::t0()).unwrap(),
+        SwitchedOn::Now { left: 0 }
+    );
+    assert_eq!(
+        switch_on(conn, &downloads, testing::t0()).unwrap(),
+        SwitchedOn::Already
+    );
+}
+
+#[test]
+fn downloads_that_cannot_be_switched_off_keep_what_was_seen() {
+    let dir = tempfile::tempdir().unwrap();
+    let archive = archive::open(&dir.path().join(archive::FILE_NAME), testing::t0()).unwrap();
+    let Opened::Ready(ready) = &archive else {
+        panic!("not ready")
+    };
+    let conn = ready.connection();
+    let downloads = dir.path().join("Downloads");
+    std::fs::create_dir_all(&downloads).unwrap();
+    file(&downloads, "urlaub.png", testing::PNG);
+    switch_on(conn, &downloads, testing::t0()).unwrap();
+    conn.execute_batch(
+        "CREATE TRIGGER kept BEFORE DELETE ON watched_folders BEGIN SELECT RAISE(ABORT, 'belegt'); END;",
+    )
+    .unwrap();
+
+    assert!(switch_off(conn).is_err());
+    assert_eq!(counts(conn).unwrap(), (0, 0, 1), "nothing half switched off");
 }
