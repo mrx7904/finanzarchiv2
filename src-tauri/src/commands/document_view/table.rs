@@ -10,6 +10,8 @@ use specta::Type;
 use crate::commands::CommandError;
 use crate::statements::layout_b;
 
+const NO_TABLE: &str = "Dieses Dokument ist kein Kontoauszug als Tabelle.";
+
 #[derive(Debug, Clone, Serialize, Type, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
 pub struct StatementTable {
@@ -58,10 +60,10 @@ pub fn of_document(conn: &Connection, document: i64) -> Result<StatementTable, C
         .optional()
         .map_err(database)?;
     if file_type.as_deref() != Some("csv") {
-        return Err(CommandError::not_found());
+        return Err(CommandError::not_found(NO_TABLE));
     }
     let lines = crate::readers::lines_of(conn, document).map_err(database)?;
-    let table = layout_b::table(&lines).ok_or_else(CommandError::not_found)?;
+    let table = layout_b::table(&lines).ok_or_else(|| CommandError::not_found(NO_TABLE))?;
     let bookings: HashMap<i64, i64> = conn
         .prepare(
             "SELECT b.top, coalesce(b.replaced_by, b.id) FROM bookings b JOIN statements s ON s.id = b.statement_id

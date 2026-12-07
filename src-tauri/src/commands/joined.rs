@@ -54,12 +54,16 @@ pub fn joined_of(
     document: Option<u32>,
     booking: Option<u32>,
 ) -> Result<JoinedRow, CommandError> {
-    let start = match (document, booking) {
-        (Some(document), None) => Thing::Document(i64::from(document)),
-        (None, Some(booking)) => Thing::Booking(i64::from(booking)),
-        _ => return Err(CommandError::not_found()),
-    };
+    let start = start_of(document, booking)?;
     super::read(&reading, &archive, |conn| joined_row(conn, start))
+}
+
+fn start_of(document: Option<u32>, booking: Option<u32>) -> Result<Thing, CommandError> {
+    match (document, booking) {
+        (Some(document), None) => Ok(Thing::Document(i64::from(document))),
+        (None, Some(booking)) => Ok(Thing::Booking(i64::from(booking))),
+        _ => Err(CommandError::refused(super::ONE_OF_THE_TWO.into())),
+    }
 }
 
 pub fn joined_row(conn: &rusqlite::Connection, start: Thing) -> Result<JoinedRow, CommandError> {
@@ -117,4 +121,16 @@ pub fn joined_row(conn: &rusqlite::Connection, start: Thing) -> Result<JoinedRow
 
 fn id32(id: i64) -> Result<u32, CommandError> {
     u32::try_from(id).map_err(|_| CommandError::internal())
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn joined_of_neither_a_document_nor_a_booking_is_refused() {
+        for (document, booking) in [(None, None), (Some(1), Some(2))] {
+            let error = super::start_of(document, booking).unwrap_err();
+            assert_eq!(error.kind, crate::commands::ErrorKind::Refused);
+            assert!(error.message.contains("Buchung"), "{}", error.message);
+        }
+    }
 }

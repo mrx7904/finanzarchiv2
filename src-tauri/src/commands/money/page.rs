@@ -330,7 +330,10 @@ fn linked_documents(
     .collect()
 }
 
-fn move_of(conn: &rusqlite::Connection, booking: i64) -> Result<Option<MoveOf>, CommandError> {
+pub(super) fn move_of(
+    conn: &rusqlite::Connection,
+    booking: i64,
+) -> Result<Option<MoveOf>, CommandError> {
     struct Paired {
         pair: i64,
         rule: String,
@@ -354,7 +357,8 @@ fn move_of(conn: &rusqlite::Connection, booking: i64) -> Result<Option<MoveOf>, 
             })
         },
     )
-    .ok()
+    .optional()
+    .map_err(database)?
     .map(|paired| {
         Ok(MoveOf {
             pair: id32(paired.pair)?,

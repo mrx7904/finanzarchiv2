@@ -7,7 +7,7 @@ use std::sync::{Arc, Mutex};
 
 use tauri::State;
 
-use super::{CommandError, with_ready};
+use super::{CommandError, ONE_OF_THE_TWO, with_ready};
 use crate::archive::Opened;
 use crate::taxes::{self, Assignment, On, Profile, TaxError};
 
@@ -140,7 +140,7 @@ fn on(document: Option<u32>, booking: Option<u32>) -> Result<On, CommandError> {
     match (document, booking) {
         (Some(document), None) => Ok(On::Document(i64::from(document))),
         (None, Some(booking)) => Ok(On::Booking(i64::from(booking))),
-        _ => Err(CommandError::not_found()),
+        _ => Err(CommandError::refused(ONE_OF_THE_TWO.into())),
     }
 }
 
@@ -148,5 +148,17 @@ fn tax_error(error: TaxError) -> CommandError {
     match error {
         TaxError::Database(_) => CommandError::internal(),
         other => CommandError::refused(other.to_string()),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn a_tax_assignment_that_names_neither_a_document_nor_a_booking_is_refused() {
+        for (document, booking) in [(None, None), (Some(1), Some(2))] {
+            let error = super::on(document, booking).unwrap_err();
+            assert_eq!(error.kind, crate::commands::ErrorKind::Refused);
+            assert!(error.message.contains("Buchung"), "{}", error.message);
+        }
     }
 }

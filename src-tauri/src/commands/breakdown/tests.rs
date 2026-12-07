@@ -120,3 +120,53 @@ fn an_aufstellung_sums_its_months_to_the_cent_and_its_bookings_to_their_month() 
         .is_none()
     );
 }
+
+fn asked(tool: &str, query: &str) -> Asked {
+    Asked {
+        tool: tool.into(),
+        query: query.into(),
+        year: Some(2026),
+        month: None,
+        made_at: "2026-11-03T10:00:00Z".into(),
+        sum_then: None,
+    }
+}
+
+#[test]
+fn a_count_of_bookings_that_fails_is_a_fault_and_not_0() {
+    let (_dir, ready) = testing::ready_archive();
+    let conn = ready.connection();
+    conn.execute("INSERT INTO categories (name, direction, position) VALUES ('Testkategorie Lebensmittel', 'out', 99)", []).unwrap();
+    conn.execute_batch("ALTER TABLE bookings RENAME TO bookings_away")
+        .unwrap();
+    let asked = asked("kategorie", "Lebensmittel");
+    assert!(looked_up(conn, &asked, &Range::of(&asked)).is_err());
+}
+
+#[test]
+fn a_category_that_cannot_be_read_is_a_fault_and_not_left_out() {
+    let (_dir, ready) = testing::ready_archive();
+    let conn = ready.connection();
+    conn.execute_batch(
+        "ALTER TABLE categories RENAME TO categories_away;
+         CREATE TABLE categories (id INTEGER PRIMARY KEY, name, direction, position);
+         INSERT INTO categories (name, direction, position) VALUES ('Testkategorie Lebensmittel', NULL, 1);",
+    )
+    .unwrap();
+    let asked = asked("kategorie", "Lebensmittel");
+    assert!(looked_up(conn, &asked, &Range::of(&asked)).is_err());
+}
+
+#[test]
+fn a_party_that_cannot_be_read_is_a_fault_and_not_left_out() {
+    let (_dir, ready) = testing::ready_archive();
+    let conn = ready.connection();
+    conn.execute_batch(
+        "ALTER TABLE parties RENAME TO parties_away;
+         CREATE TABLE parties (id INTEGER PRIMARY KEY, name);
+         INSERT INTO parties (name) VALUES (NULL);",
+    )
+    .unwrap();
+    let asked = asked("partei", "Testhaus");
+    assert!(looked_up(conn, &asked, &Range::of(&asked)).is_err());
+}

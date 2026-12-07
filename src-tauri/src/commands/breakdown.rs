@@ -206,7 +206,7 @@ fn category_asked(
         direction: String,
     }
     let wanted = words(Some(&asked.query));
-    let found = conn
+    let categories = conn
         .prepare("SELECT id, name, direction FROM categories ORDER BY position, id")
         .map_err(database)?
         .query_map([], |row| {
@@ -217,9 +217,14 @@ fn category_asked(
             })
         })
         .map_err(database)?
-        .filter_map(Result::ok)
-        .filter(|category| !wanted.is_empty() && contains_all(&category.name, &wanted))
-        .max_by_key(|category| booked(conn, CATEGORY, category.id, range));
+        .collect::<rusqlite::Result<Vec<_>>>()
+        .map_err(database)?;
+    let found = most_booked(
+        categories
+            .into_iter()
+            .filter(|category| !wanted.is_empty() && contains_all(&category.name, &wanted)),
+        |category| booked(conn, CATEGORY, category.id, range),
+    )?;
     Ok(found.map(|category| LookedUp {
         filter: BookingFilter {
             // An id of the archive fits the type.
@@ -245,16 +250,21 @@ fn party_asked(
     in_range: BookingFilter,
 ) -> Result<Option<LookedUp>, CommandError> {
     let wanted = words(Some(&asked.query));
-    let found: Option<(i64, String)> = conn
+    let parties = conn
         .prepare("SELECT id, name FROM parties ORDER BY id")
         .map_err(database)?
         .query_map([], |row| {
             Ok((row.get::<_, i64>(0)?, row.get::<_, String>(1)?))
         })
         .map_err(database)?
-        .filter_map(Result::ok)
-        .filter(|(_, name)| !wanted.is_empty() && contains_all(name, &wanted))
-        .max_by_key(|(id, _)| booked(conn, "b.party_id", *id, range));
+        .collect::<rusqlite::Result<Vec<_>>>()
+        .map_err(database)?;
+    let found = most_booked(
+        parties
+            .into_iter()
+            .filter(|(_, name)| !wanted.is_empty() && contains_all(name, &wanted)),
+        |(id, _)| booked(conn, "b.party_id", *id, range),
+    )?;
     Ok(found.map(|(id, name)| LookedUp {
         filter: BookingFilter {
             // An id of the archive fits the type.
@@ -291,13 +301,28 @@ fn bookings_asked(
 
 /// How many bookings of the range a category or a party has, so of several that match the words the one with
 /// bookings is taken. `column` is one of two fixed expressions of this file.
-fn booked(conn: &Connection, column: &str, id: i64, range: &Range) -> i64 {
+/// Of the matches, the one with the most bookings, the last of equals.
+fn most_booked<T>(
+    matches: impl Iterator<Item = T>,
+    booked: impl Fn(&T) -> Result<i64, CommandError>,
+) -> Result<Option<T>, CommandError> {
+    let mut most: Option<(i64, T)> = None;
+    for one in matches {
+        let count = booked(&one)?;
+        if most.as_ref().is_none_or(|(highest, _)| count >= *highest) {
+            most = Some((count, one));
+        }
+    }
+    Ok(most.map(|(_, one)| one))
+}
+
+fn booked(conn: &Connection, column: &str, id: i64, range: &Range) -> Result<i64, CommandError> {
     conn.query_row(
         &format!("SELECT count(*) FROM bookings b LEFT JOIN parties p ON p.id = b.party_id WHERE {column} = ?1 AND b.day >= ?2 AND b.day <= ?3 AND b.replaced_by IS NULL"),
         rusqlite::params![id, range.from, range.to],
         |row| row.get(0),
     )
-    .unwrap_or(0)
+    .map_err(database)
 }
 
 /// The months with bookings, the newest first. A search over every year holds more than the months a call gives: the

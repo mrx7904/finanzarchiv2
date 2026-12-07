@@ -1,0 +1,88 @@
+//! The error every command answers with: its kind and a German sentence for the owner.
+
+use serde::Serialize;
+use specta::Type;
+
+pub(crate) const NO_DOCUMENT: &str = "Das Dokument gibt es nicht.";
+
+/// For a command that takes a document or a booking and was given both or neither.
+pub(crate) const ONE_OF_THE_TWO: &str =
+    "Es muss genau ein Dokument oder eine Buchung genannt sein.";
+
+/// It never carries the text of a library, which could quote a document.
+#[derive(Debug, Clone, Serialize, Type, PartialEq, Eq)]
+pub struct CommandError {
+    pub kind: ErrorKind,
+    pub message: String,
+}
+
+#[derive(Debug, Clone, Copy, Serialize, Type, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub enum ErrorKind {
+    /// A fault of the app itself. Restarting it is the owner's way out.
+    Internal,
+    ArchiveNotReady,
+    NotFound,
+    /// The owner's answer was not taken, the message says why.
+    Refused,
+}
+
+impl CommandError {
+    pub(crate) fn refused(message: String) -> Self {
+        Self {
+            kind: ErrorKind::Refused,
+            message,
+        }
+    }
+
+    /// Logged with the place in the command that met it.
+    #[track_caller]
+    pub(crate) fn internal() -> Self {
+        crate::log::problem_of("Ein Befehl des Fensters schlug fehl", "intern");
+        Self {
+            kind: ErrorKind::Internal,
+            message: "Ein interner Fehler ist aufgetreten. Bitte starte Finanzarchiv neu.".into(),
+        }
+    }
+
+    /// `message` says what the command did not find, in German.
+    #[track_caller]
+    pub(crate) fn not_found(message: &str) -> Self {
+        crate::log::problem_of("Ein Befehl des Fensters fand nichts", "nicht gefunden");
+        Self {
+            kind: ErrorKind::NotFound,
+            message: message.into(),
+        }
+    }
+
+    pub(crate) fn archive_not_ready() -> Self {
+        Self {
+            kind: ErrorKind::ArchiveNotReady,
+            message: "Das Archiv ist nicht bereit.".into(),
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn an_archive_that_is_not_ready_names_no_import() {
+        let error = CommandError::archive_not_ready();
+        assert_eq!(error.kind, ErrorKind::ArchiveNotReady);
+        assert!(!error.message.contains("import"), "{}", error.message);
+    }
+
+    #[test]
+    fn an_error_says_its_kind_and_a_german_sentence() {
+        let json = serde_json::to_value(CommandError::internal()).unwrap();
+        assert_eq!(json["kind"], "internal");
+        assert!(
+            json["message"]
+                .as_str()
+                .unwrap()
+                .contains("Finanzarchiv neu")
+        );
+    }
+}

@@ -302,8 +302,22 @@ fn answer_of(
     })
 }
 
-/// Keeps the question and its answer, in a new chat where `chat` is none.
+/// Keeps the question and its answer together, in a new chat where `chat` is none.
 fn keep(
+    conn: &rusqlite::Connection,
+    chat: Option<i64>,
+    asked: &Asking,
+    answer: Answer,
+) -> Result<ChatAnswer, CommandError> {
+    let tx = conn
+        .unchecked_transaction()
+        .map_err(|_| CommandError::internal())?;
+    let kept = keep_in(&tx, chat, asked, answer)?;
+    tx.commit().map_err(|_| CommandError::internal())?;
+    Ok(kept)
+}
+
+fn keep_in(
     conn: &rusqlite::Connection,
     chat: Option<i64>,
     asked: &Asking,
@@ -402,4 +416,44 @@ fn step_row(step: &StepRun) -> ChatStep {
 
 fn id32(id: i64) -> Result<u32, CommandError> {
     u32::try_from(id).map_err(|_| CommandError::internal())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_question_whose_answer_cannot_be_kept_is_not_kept_either() {
+        let (_dir, ready) = crate::testing::ready_archive();
+        let conn = ready.connection();
+        conn.execute_batch(
+            "CREATE TEMP TRIGGER no_answer BEFORE INSERT ON chat_messages WHEN NEW.role = 'archive'
+             BEGIN SELECT RAISE(ABORT, 'voll'); END;",
+        )
+        .unwrap();
+        let asking = Asking {
+            path: std::path::PathBuf::new(),
+            question: "Was kostet der Strom?".into(),
+            history: Vec::new(),
+            range: Some(2026),
+        };
+        let answer = Answer {
+            text: "Nichts gefunden.".into(),
+            sources: Vec::new(),
+            lookups: Vec::new(),
+            steps: Vec::new(),
+            proofs: Vec::new(),
+            checked: 0,
+            asked: Vec::new(),
+        };
+        assert!(keep(conn, None, &asking, answer).is_err());
+        let kept: (i64, i64) = conn
+            .query_row(
+                "SELECT (SELECT count(*) FROM chats), (SELECT count(*) FROM chat_messages)",
+                [],
+                |row| Ok((row.get(0)?, row.get(1)?)),
+            )
+            .unwrap();
+        assert_eq!(kept, (0, 0));
+    }
 }

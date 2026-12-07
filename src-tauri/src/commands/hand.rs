@@ -55,7 +55,7 @@ impl From<hand::Removal> for AccountRemoval {
     }
 }
 
-/// "Konto anlegen …": an account without statements of the kind "cash" or "depot", any other text being "other", with
+/// "Konto anlegen …": an account without statements of the kind "cash", "depot" or "other", any other kind refused, with
 /// its opening balance on a day.
 #[tauri::command(async)]
 #[specta::specta]
@@ -66,11 +66,7 @@ pub fn create_hand_account(
     opening_cents: i32,
     opening_day: String,
 ) -> Result<u32, CommandError> {
-    let hand_kind = match kind.as_str() {
-        "cash" => HandKind::Cash,
-        "depot" => HandKind::Depot,
-        _ => HandKind::Other,
-    };
+    let hand_kind = hand_kind(&kind)?;
     with_ready(&archive, |conn| {
         hand::create_account(
             conn,
@@ -267,6 +263,17 @@ fn id32(id: i64) -> Result<u32, CommandError> {
     u32::try_from(id).map_err(|_| CommandError::internal())
 }
 
+fn hand_kind(kind: &str) -> Result<HandKind, CommandError> {
+    match kind {
+        "cash" => Ok(HandKind::Cash),
+        "depot" => Ok(HandKind::Depot),
+        "other" => Ok(HandKind::Other),
+        _ => Err(CommandError::refused(
+            "Diese Art von Konto gibt es nicht.".into(),
+        )),
+    }
+}
+
 fn refused(error: HandError) -> CommandError {
     match error {
         HandError::Database(_) => CommandError::internal(),
@@ -282,5 +289,17 @@ fn depot_refused(error: crate::depot::DepotError) -> CommandError {
     match error {
         crate::depot::DepotError::Database(_) => CommandError::internal(),
         other => CommandError::refused(other.to_string()),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_kind_of_account_that_is_none_is_refused_and_not_other() {
+        assert_eq!(hand_kind("other"), Ok(HandKind::Other));
+        let error = hand_kind("bargeld").unwrap_err();
+        assert_eq!(error.kind, crate::commands::ErrorKind::Refused);
     }
 }

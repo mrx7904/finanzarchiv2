@@ -32,7 +32,7 @@ pub fn set_order_needs_invoice(
         crate::orders::set_needs_invoice(conn, i64::from(order), needs, jiff::Timestamp::now())
             .map_err(internal)?
             .then_some(())
-            .ok_or_else(CommandError::not_found)
+            .ok_or_else(|| CommandError::not_found("Die Bestellung gibt es nicht."))
     })
 }
 
@@ -70,6 +70,8 @@ pub fn assign_order_invoice(
         crate::orders::assign(conn, i64::from(order), i64::from(document))
             .map_err(internal)?
             .then_some(())
-            .ok_or_else(CommandError::not_found)
+            .ok_or_else(|| {
+                CommandError::not_found("Die Bestellung oder die Rechnung gibt es nicht.")
+            })
     })
 }

@@ -80,3 +80,10 @@ Applies to `ollama.rs` (`Ollama::chat`, `ModelError::Busy`). Until #174 this sto
 - `model.name` and `intake.without_model` that are not there give the default model and "off", as before. A query of them that fails is an error and never the default, else the documents would be read by another model than the owner chose, or the model would be asked although the owner switched it off.
 - In the intake the error stops the job as any other error of the archive does (`Stopped::Database`), so it keeps its stage and the intake rests. The page "Modell" of Einstellungen answers with its failure.
 - At the start a model that cannot be read starts no part of the core on the archive, as for an archive that is not open, and the log says "Das gewählte Modell ließ sich nicht lesen, der Eingang ruht". The jobs wait for the next start. Starting with the default model would read with a model the owner did not choose, starting without one would read every document as "Ohne Modell lesen", so both were refused. The owner may decide otherwise.
+
+## A model is chosen only while Ollama can list it (#191)
+
+**Decided:** 2026-12-07, on the owner's behalf by the session of #191, from "remote models left out" above and the rule of `conventions.md` that no content of the archive goes to a third-party service · applies to `held_to_this_machine` in `commands/settings.rs`
+
+- `choose_model` keeps a name only when Ollama lists it among the models of this machine. While Ollama does not answer, or `OLLAMA_HOST` names no address, the choice is refused with the reason of Ollama and "Ohne Antwort lässt sich nicht prüfen, ob das Modell auf diesem Rechner liegt." Keeping any name then would keep a remote model too, which the documents would be sent to once Ollama answers.
+- It costs the owner nothing the window offers: the page "Modell" lists the models from Ollama (`list_models`), so without an answer it offers none to choose. The owner may decide otherwise.

@@ -92,7 +92,7 @@ export const commands = {
 	/**  "Beim Schließen weiterlaufen": closing the window leaves the app with its icon in the tray. */
 	setKeepRunning: (on: boolean, options?: InvokeOptions) => typedError<null, CommandError>(__TAURI_INVOKE("set_keep_running", { on }, options)),
 	/**
-	 *  "Konto anlegen …": an account without statements of the kind "cash" or "depot", any other text being "other", with
+	 *  "Konto anlegen …": an account without statements of the kind "cash", "depot" or "other", any other kind refused, with
 	 *  its opening balance on a day.
 	 */
 	createHandAccount: (name: string, kind: string, openingCents: number, openingDay: string, options?: InvokeOptions) => typedError<number, CommandError>(__TAURI_INVOKE("create_hand_account", { name, kind, openingCents, openingDay }, options)),

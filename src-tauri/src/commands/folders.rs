@@ -70,7 +70,7 @@ pub async fn add_folder(
     watcher: State<'_, Arc<Watcher>>,
     pending: State<'_, PendingFolder>,
 ) -> Result<AddedFolder, CommandError> {
-    let Some(path) = pick(&app, "Ordner beobachten") else {
+    let Some(path) = pick(&app, "Ordner beobachten")? else {
         return Ok(AddedFolder {
             folders: rows(&archive)?,
             ask: None,
@@ -105,12 +105,7 @@ pub fn add_folder_anyway(
     watcher: State<'_, Arc<Watcher>>,
     pending: State<'_, PendingFolder>,
 ) -> Result<Vec<FolderRow>, CommandError> {
-    let path = pending
-        .0
-        .lock()
-        .ok()
-        .and_then(|mut waiting| waiting.take())
-        .ok_or_else(CommandError::not_found)?;
+    let path = waiting_folder(&pending)?;
     watch(&archive, &watcher, &path)
 }
 
@@ -154,7 +149,7 @@ pub async fn move_inbox(
     archive: State<'_, Arc<Mutex<Opened>>>,
     watcher: State<'_, Arc<Watcher>>,
 ) -> Result<Vec<FolderRow>, CommandError> {
-    let Some(path) = pick(&app, "Anderen Ort für den Eingang wählen") else {
+    let Some(path) = pick(&app, "Anderen Ort für den Eingang wählen")? else {
         return rows(&archive);
     };
     change(&archive, &watcher, |conn, archive_dir| {
@@ -174,7 +169,7 @@ pub fn open_folder(
         .into_iter()
         .find(|row| row.id == folder)
         .map(|row| PathBuf::from(row.path))
-        .ok_or_else(CommandError::not_found)?;
+        .ok_or_else(|| CommandError::not_found("Dieser Ordner wird nicht beobachtet."))?;
     // A folder that cannot be made is told by the file manager, which then opens nothing.
     let _ = std::fs::create_dir_all(&path);
     super::document_view::files::open_in_system(&path).map_err(|_| CommandError::internal())
@@ -215,7 +210,7 @@ pub fn set_downloads(
         let dir = app
             .path()
             .download_dir()
-            .map_err(|_| CommandError::not_found())?;
+            .map_err(|_| CommandError::not_found("Das System nennt keinen Download-Ordner."))?;
         match crate::downloads::switch_on(conn, &dir, jiff::Timestamp::now()) {
             Ok(crate::downloads::SwitchedOn::FolderOfOwner) => Err(CommandError::refused(
                 "Der Download-Ordner wird schon beobachtet, als Ordner oder als Eingangsordner. Dort bleibt er so, wie er ist.".to_owned(),
@@ -296,12 +291,17 @@ fn change(
     rows(archive)
 }
 
-fn pick(app: &AppHandle, title: &str) -> Option<PathBuf> {
-    app.dialog()
-        .file()
-        .set_title(title)
-        .blocking_pick_folder()
-        .and_then(|folder| folder.into_path().ok())
+fn pick(app: &AppHandle, title: &str) -> Result<Option<PathBuf>, CommandError> {
+    super::dialog::picked_path(app.dialog().file().set_title(title).blocking_pick_folder())
+}
+
+fn waiting_folder(pending: &PendingFolder) -> Result<PathBuf, CommandError> {
+    pending
+        .0
+        .lock()
+        .ok()
+        .and_then(|mut waiting| waiting.take())
+        .ok_or_else(|| CommandError::not_found("Kein Ordner wartet auf „Beobachten“."))
 }
 
 fn downloads_state_of(archive: &Mutex<Opened>) -> Result<DownloadsState, CommandError> {
@@ -322,5 +322,17 @@ fn refused(error: FolderError) -> CommandError {
     match error {
         FolderError::Database => CommandError::internal(),
         other => CommandError::refused(other.to_string()),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn beobachten_without_a_folder_that_waits_says_that_no_folder_waits() {
+        let error = waiting_folder(&PendingFolder(Mutex::new(None))).unwrap_err();
+        assert_eq!(error.kind, crate::commands::ErrorKind::NotFound);
+        assert!(error.message.contains("Ordner"), "{}", error.message);
     }
 }

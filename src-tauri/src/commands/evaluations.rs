@@ -226,12 +226,7 @@ pub fn balance_days(
     from: String,
     to: String,
 ) -> Result<BalanceDaysRow, CommandError> {
-    let (Ok(first), Ok(last)) = (
-        from.parse::<jiff::civil::Date>(),
-        to.parse::<jiff::civil::Date>(),
-    ) else {
-        return Err(CommandError::internal());
-    };
+    let (first, last) = days_of(&from, &to)?;
     super::read(&reading, &archive, |conn| {
         let (accounts, total) =
             steps::days(conn, first, last).map_err(|_| CommandError::internal())?;
@@ -249,6 +244,15 @@ pub fn balance_days(
             total: day_cents(&total)?,
         })
     })
+}
+
+fn days_of(from: &str, to: &str) -> Result<(jiff::civil::Date, jiff::civil::Date), CommandError> {
+    let (Ok(first), Ok(last)) = (from.parse(), to.parse()) else {
+        return Err(CommandError::refused(
+            "Dieser Zeitraum ist kein Zeitraum von Tagen.".into(),
+        ));
+    };
+    Ok((first, last))
 }
 
 /// The period of the months `from` to `to` (`YYYY-MM`), refused in German when it is none.
@@ -482,4 +486,15 @@ fn id_of(stored: Option<i64>) -> Result<Option<u32>, CommandError> {
     stored
         .map(|id| u32::try_from(id).map_err(|_| CommandError::internal()))
         .transpose()
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn a_day_the_window_sends_wrong_is_refused_and_no_internal_fault() {
+        for (from, to) in [("2026-13-45", "2026-12-31"), ("2026-01-01", "Silvester")] {
+            let error = super::days_of(from, to).unwrap_err();
+            assert_eq!(error.kind, crate::commands::ErrorKind::Refused);
+        }
+    }
 }

@@ -192,16 +192,10 @@ pub fn choose_model(
     if chosen_name.is_empty() {
         return Err(CommandError::refused("Welches Modell?".into()));
     }
-    // Only a model of this machine: a remote one would send the text of documents away. The window offers only local
-    // ones; the core holds to it as well, where Ollama answers.
-    if let Ok(asked) = crate::ollama::Ollama::from_env(&chosen_name)
-        && let Ok(local) = asked.models()
-        && !local.iter().any(|model| model.name == chosen_name)
-    {
-        return Err(CommandError::refused(
-            "Dieses Modell ist nicht auf diesem Rechner installiert.".into(),
-        ));
-    }
+    held_to_this_machine(
+        &chosen_name,
+        crate::ollama::Ollama::from_env(&chosen_name).and_then(|asked| asked.models()),
+    )?;
     with_ready(&archive, |conn| {
         crate::readers::model::choose(conn, &chosen_name).map_err(|_| CommandError::internal())
     })?;
@@ -283,6 +277,24 @@ pub fn size_text(bytes: u64) -> String {
     }
 }
 
+/// Only a model of this machine: a remote one would send the text of documents away. The window offers only local
+/// ones, the core holds to it as well and takes no name while Ollama cannot list the models of this machine
+/// (`knowledge/decision-model.md`).
+fn held_to_this_machine(
+    name: &str,
+    local: Result<Vec<crate::ollama::Installed>, crate::ollama::ModelError>,
+) -> Result<(), CommandError> {
+    match local {
+        Ok(local) if local.iter().any(|model| model.name == name) => Ok(()),
+        Ok(_) => Err(CommandError::refused(
+            "Dieses Modell ist nicht auf diesem Rechner installiert.".into(),
+        )),
+        Err(error) => Err(CommandError::refused(format!(
+            "{error} Ohne Antwort lässt sich nicht prüfen, ob das Modell auf diesem Rechner liegt."
+        ))),
+    }
+}
+
 fn counted(conn: &rusqlite::Connection, sql: &str) -> Result<u32, CommandError> {
     conn.query_row(sql, [], |row| row.get::<_, u32>(0))
         .map_err(|_| CommandError::internal())
@@ -318,7 +330,7 @@ struct ModelSettings {
 fn model_settings(conn: &rusqlite::Connection) -> rusqlite::Result<ModelSettings> {
     Ok(ModelSettings {
         name: crate::readers::model::configured(conn)?,
-        waiting: crate::intake::jobs::count_waiting_for_model(conn).unwrap_or(0),
+        waiting: crate::intake::jobs::count_waiting_for_model(conn)?,
         // The workers are 1 to 4.
         workers: u32::try_from(crate::intake::jobs::workers(conn)?).unwrap_or(0),
         without_model: crate::readers::model::without_model(conn)?,
@@ -470,6 +482,23 @@ mod tests {
                 .unwrap(),
         );
         assert_eq!(chosen.name(), "beispiel:1b");
+    }
+
+    #[test]
+    fn jobs_that_cannot_be_counted_are_a_fault_and_not_0() {
+        let (_dir, ready) = crate::testing::ready_archive();
+        let conn = ready.connection();
+        conn.execute_batch("ALTER TABLE intake_jobs RENAME TO intake_jobs_away")
+            .unwrap();
+        assert!(super::model_settings(conn).is_err());
+    }
+
+    #[test]
+    fn a_model_is_refused_while_ollama_cannot_say_that_it_lies_on_this_machine() {
+        let error =
+            super::held_to_this_machine("entfernt:cloud", Err(crate::ollama::ModelError::Timeout))
+                .unwrap_err();
+        assert_eq!(error.kind, crate::commands::ErrorKind::Refused);
     }
 
     #[test]

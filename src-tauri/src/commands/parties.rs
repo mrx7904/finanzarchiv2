@@ -143,11 +143,17 @@ pub fn undo_party_change(
     archive: State<'_, Arc<Mutex<Opened>>>,
     change: u32,
 ) -> Result<(), CommandError> {
-    with_ready(&archive, |conn| {
-        parties::undo(conn, i64::from(change), jiff::Timestamp::now())
-            .map_err(undo_refused)
-            .map(|_| ())
-    })
+    with_ready(&archive, |conn| undo_change(conn, i64::from(change)))
+}
+
+fn undo_change(conn: &rusqlite::Connection, change: i64) -> Result<(), CommandError> {
+    if parties::undo(conn, change, jiff::Timestamp::now()).map_err(undo_refused)? {
+        Ok(())
+    } else {
+        Err(CommandError::refused(
+            "Diese Korrektur ist schon zurückgenommen.".into(),
+        ))
+    }
 }
 
 pub fn rows(conn: &rusqlite::Connection) -> Result<Vec<PartyRow>, CommandError> {
@@ -183,4 +189,14 @@ fn undo_refused(error: parties::UndoError) -> CommandError {
 
 fn database(_: rusqlite::Error) -> CommandError {
     CommandError::internal()
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn rueckgaengig_of_a_correction_already_taken_back_is_refused_and_not_done() {
+        let (_dir, ready) = crate::testing::ready_archive();
+        let error = super::undo_change(ready.connection(), 999).unwrap_err();
+        assert_eq!(error.kind, crate::commands::ErrorKind::Refused);
+    }
 }

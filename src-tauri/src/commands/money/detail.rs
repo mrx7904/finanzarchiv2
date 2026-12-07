@@ -3,7 +3,7 @@
 
 use std::sync::{Arc, Mutex};
 
-use rusqlite::params;
+use rusqlite::{OptionalExtension, params};
 use serde::Serialize;
 use specta::Type;
 use tauri::State;
@@ -171,9 +171,9 @@ pub fn detail_of(conn: &rusqlite::Connection, booking: i64) -> Result<BookingDet
         )?),
         _ => None,
     };
-    let pair = pair_of(conn, booking);
-    let counterpart = match &pair {
-        Some(pair) => brief_of(conn, pair.other)?,
+    let pair = pair_of(conn, booking)?;
+    let counterpart = match pair.as_ref().and_then(|pair| pair.other) {
+        Some(other) => brief_of(conn, other)?,
         None => None,
     };
     let movement = pair
@@ -247,7 +247,10 @@ fn head_of(conn: &rusqlite::Connection, booking: i64) -> Result<Head, CommandErr
             })
         },
     )
-    .map_err(|_| CommandError::not_found())
+    .map_err(|error| match error {
+        rusqlite::Error::QueryReturnedNoRows => CommandError::not_found("Die Buchung gibt es nicht."),
+        other => database(other),
+    })
 }
 
 fn linked_cards(
@@ -278,15 +281,15 @@ fn candidate_cards(
         .map_err(database)?
         .collect::<rusqlite::Result<_>>()
         .map_err(database)?;
-    asking
-        .into_iter()
-        .filter(|(_, candidates)| {
-            serde_json::from_str::<Vec<i64>>(candidates)
-                .unwrap_or_default()
-                .contains(&booking)
-        })
-        .map(|(document, _)| document_card(conn, 0, document, String::new()))
-        .collect()
+    let mut cards = Vec::new();
+    for (document, candidates) in asking {
+        let candidates: Vec<i64> =
+            serde_json::from_str(&candidates).map_err(|_| CommandError::internal())?;
+        if candidates.contains(&booking) {
+            cards.push(document_card(conn, 0, document, String::new())?);
+        }
+    }
+    Ok(cards)
 }
 
 fn document_card(
@@ -340,7 +343,10 @@ fn party_year(
     party: Party,
     day: &str,
 ) -> Result<PartyYear, CommandError> {
-    let year: i32 = day.get(..4).and_then(|year| year.parse().ok()).unwrap_or(0);
+    let year: i32 = day
+        .get(..4)
+        .and_then(|year| year.parse().ok())
+        .ok_or_else(CommandError::internal)?;
     let (count, sum): (u32, i64) = conn
         .query_row(
             &format!("SELECT count(*), coalesce(sum(b.amount_cents), 0) FROM bookings b WHERE b.party_id = ?1 AND b.replaced_by IS NULL AND substr(b.day, 1, 4) = ?2 AND NOT {MOVED}"),
@@ -396,12 +402,13 @@ fn brief_row(stored: StoredBrief) -> Result<BookingBrief, CommandError> {
     })
 }
 
-fn brief_of(
+pub(super) fn brief_of(
     conn: &rusqlite::Connection,
     booking: i64,
 ) -> Result<Option<BookingBrief>, CommandError> {
     conn.query_row(&format!("{BRIEF} WHERE b.id = ?1"), [booking], stored_brief)
-        .ok()
+        .optional()
+        .map_err(database)?
         .map(brief_row)
         .transpose()
 }
@@ -409,11 +416,12 @@ fn brief_of(
 struct Pair {
     id: i64,
     rule: String,
-    other: i64,
+    /// `None` for a half alone, whose other half no statement holds yet.
+    other: Option<i64>,
     made: bool,
 }
 
-fn pair_of(conn: &rusqlite::Connection, booking: i64) -> Option<Pair> {
+fn pair_of(conn: &rusqlite::Connection, booking: i64) -> Result<Option<Pair>, CommandError> {
     conn.query_row(
         &format!(
             "SELECT m.id, m.rule, {OTHER_HALF},
@@ -430,7 +438,8 @@ fn pair_of(conn: &rusqlite::Connection, booking: i64) -> Option<Pair> {
             })
         },
     )
-    .ok()
+    .optional()
+    .map_err(database)
 }
 
 struct Marked {
