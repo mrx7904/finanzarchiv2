@@ -18,7 +18,7 @@ pub use categories::{
     category_of, choose_category, remove_category, rename_category, seed_categories,
 };
 pub(crate) use joins::of_spelling;
-pub use joins::{merge, refold, split, undo};
+pub use joins::{UndoError, merge, refold, split, undo};
 pub use payees::{
     BANK_FEE, CARD_SETTLEMENT, bought_at, card_settlement, payee_of, payees, payees_by_documents,
 };
