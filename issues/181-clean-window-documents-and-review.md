@@ -158,6 +158,8 @@ Over a threshold is 1 function and no file, listed above as kept: `wheelTurn` (5
 
 **The check of the views** (`npm run check:views`, which runs no test, here with the Chromium of the container and `--no-sandbox`, since the container runs as root, each run on a clean worktree of its commit): on `main` 4 findings, on the branch the same 4 and no more: Konten and the page "Gehalt" of Auswertungen run out sideways at 960 × 600 by 34 and 20 px, in light and dark. Neither view belongs to this section. Every probe of Dokumente and Prüfen passed as on `main` (the pages asked while standing still and scrolling, 5 000 rows, two pages at XL, the choice kept while the window is dragged). **The look itself is UNVERIFIED**: no picture of the window was looked at.
 
+**The one run of the check** (`node scripts/check.mjs`, 2026-12-07, as root in a container, on the commit with the code as it stands): links, traceability, privacy, `cargo fmt`, `cargo clippy`, typecheck, lint, errors and readme ok, `npm test` 371 passed in 49 files, `cargo test` 579 passed, 1 failed, 5 ignored. The one that failed is `folders::tests::a_folder_the_system_refuses_is_told_apart_from_one_that_is_gone`, a test of #175's section: root is refused no folder. Run by its name as a user who is not root it passed (1 passed, 584 filtered out). `main` shows the same 579, 1 and 5 in such a container. Before that run only the steps without tests ran: `npm run typecheck`, `npm run lint`, `node scripts/check-errors.mjs`, the checks of links, traceability and privacy, the count command, `cargo clippy` and `npm run check:views`.
+
 ### Decisions that stood in comments
 
 Searched as `knowledge/decision-clean-code.md` says: `owner`, `decided`, `chose`, `lesson of`, `rule \d`, a date and the number of an issue, every hit read and held against the decision `CLAUDE.md` routes its topic to. One stood in a comment alone and is moved before the comment goes:
@@ -181,7 +183,7 @@ Kept here by K-core and K-shape, for the issue that reads the window and the com
 - [x] The comment lines of the section before and after stand in this issue, and a sample of 30 comments that stayed, drawn by the count command, holds none of a kind that goes.
 - [x] The tests of the section before and after: the same names or renamed ones, none fewer, the counts in this issue.
 - [x] `git diff` of the change shows no changed string between quotation marks in a file outside tests, apart from names of code. `src/bindings.ts` is unchanged.
-- [ ] The check passes: `node scripts/check.mjs`, with its counts in the commit message.
+- [x] The check passes: `node scripts/check.mjs`, with its counts in the commit message. Here it passed but for the one test root cannot pass, which passed by its name as another user ("Counted after").
 
 ## When it is done
 
