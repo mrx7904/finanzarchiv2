@@ -707,3 +707,34 @@ fn a_settlement_and_a_booking_before_the_date_say_what_they_are() {
         .unwrap();
     assert_eq!(part, -4_990, "its own amount of the settlement");
 }
+
+#[test]
+fn a_refusal_of_who_paid_an_invoice_says_its_reason() {
+    for reason in [
+        crate::paid_by::Refused::Invoice,
+        crate::paid_by::Refused::Person,
+        crate::paid_by::Refused::Transfer,
+    ] {
+        let told = reason.to_string();
+        let answered = AnswerError::from(crate::paid_by::MarkError::Refused(reason));
+        assert_eq!(answered.to_string(), told);
+    }
+}
+
+#[test]
+fn a_group_names_its_field_as_the_checks_name_it() {
+    for field in [
+        "gross",
+        "vat_rate",
+        "erstattung",
+        "invoice_number",
+        "period",
+        "invoice_date",
+    ] {
+        assert_eq!(
+            group_label(&key(checks::PRESENT, Some(field))),
+            format!("{} fehlt", checks::field_label(field)),
+            "{field}"
+        );
+    }
+}
