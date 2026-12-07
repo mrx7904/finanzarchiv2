@@ -164,7 +164,7 @@ Over a threshold are 11 functions and no file, each listed above as kept:
 - By lines, in tests: three tests of `money/tests.rs` (163, 130, 105) and the one of `breakdown/tests.rs` (114). K-test.
 - By depth, in tests: `no_command_runs_on_the_main_thread` of `mod.rs` (5). K-test.
 
-No function of the code but `builder` is over 60 lines, none is deeper than 3, and no file is over its threshold: `money.rs` went from 1 157 lines to 172 with five files beside it, `documents.rs` from 770 to 131 with four, `document_view.rs` from 716 to 89 with four, `taxes.rs` from 622 to 153 with one.
+No function of the code but `builder` is over 60 lines, none is deeper than 3, and no file is over its threshold: `money.rs` went from 1 157 lines to 165 with five files beside it, `documents.rs` from 770 to 131 with four, `document_view.rs` from 716 to 83 with four, `taxes.rs` from 622 to 152 with one.
 
 **The comment lines by place**, lines that begin with `//`, `/*` or `*`, as the head of this issue counted them. The count command counts a few fewer (655 and 605), since it takes only a line that holds nothing but a comment. They fell from 660 to 609: those of the code from 594 to 582, those of the tests from 66 to 27. The lines of the code grew by 829, from 8 277 to 9 106: fourteen functions over 60 lines and four files over 600 became 87 functions more in fourteen files more, each new file with a head of one or two lines, and E1 asked for a line at every error that is dropped on purpose, about 35 of them. So the comment lines of the code went from 7.2 to 6.4 of every hundred lines. Where a module rose (`breakdown`, `chat`, `document_view`, `documents`), it is by those heads and those lines of E1.
 
