@@ -9,7 +9,7 @@ import { execFileSync, spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { ROOT } from "./root.mjs";
+import { isCommand, ROOT } from "./root.mjs";
 
 function trackedFiles(root) {
   if (existsSync(path.join(root, ".git"))) {
@@ -40,7 +40,7 @@ function prose(text) {
   return text.replace(/```[\s\S]*?```/g, (block) => block.replace(/[^\n]/g, " ")).replace(/`[^`\n]*`/g, "``");
 }
 
-function checkLinks(root, files) {
+export function checkLinks(root, files) {
   const errors = [];
   for (const file of files.filter((f) => f.endsWith(".md"))) {
     const text = prose(readText(root, file) ?? "");
@@ -305,4 +305,4 @@ function selfTest() {
   return failed;
 }
 
-process.exit((process.argv.includes("--self-test") ? selfTest() : check(ROOT)) === 0 ? 0 : 1);
+if (isCommand(import.meta)) process.exit((process.argv.includes("--self-test") ? selfTest() : check(ROOT)) === 0 ? 0 : 1);
