@@ -14,11 +14,11 @@ import { execFileSync } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { fileURLToPath } from "node:url";
+import { ROOT } from "./root.mjs";
 
 const RELEASE = "chromium/8125";
 const BASE = `https://github.com/bblanchon/pdfium-binaries/releases/download/${RELEASE}`;
-// Digests as GitHub reports them for the release assets, read on 2026-11-25.
+// Digests as GitHub reports them for the release assets (knowledge/decision-pdf.md).
 const PLATFORMS = {
   "win-x64": { sha256: "9a964261760cff52570aabf038ab346d3a5034dd8b30d0d5fe8861235d356b8b", library: "bin/pdfium.dll" },
   "mac-arm64": { sha256: "4939bd935ac83ddc09a3a4f038bc43a19cea1660316a3667f26cb07a070e139d", library: "lib/libpdfium.dylib" },
@@ -26,7 +26,6 @@ const PLATFORMS = {
   "linux-x64": { sha256: "e1c3ce6e270cb5e0c20816b379ad9f2c1309972697c505f508de92bf5e7d6659", library: "lib/libpdfium.so" },
 };
 
-const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const TARGET = path.join(ROOT, "src-tauri", "pdfium");
 
 function currentPlatform() {

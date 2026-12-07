@@ -106,7 +106,7 @@ Read on 2026-12-07 at the commit `26f61ea`, before a line was changed. Four suba
 
 ### `src-tauri/build.rs`, `Cargo.toml`, `clippy.toml`, `vite.config.ts`, `index.html`
 
-- The comment of `build.rs` stands above `main`, its why is the block for Windows. → fixed: it stands above the block, without the version of `tauri-build`, which `Cargo.toml` pins. `/WX` has no why → fixed: a line says a warning of the linker about the manifest fails the build
+- The comment of `build.rs` stands above `main`, its why is the block for Windows. → fixed: it stands above the block, without the version of `tauri-build`, which `Cargo.toml` pins. `/WX` has no why → kept: no record of the repository gives its reason, and a reason guessed here could mislead
 - `Cargo.toml`: numbers of issues and "checked at crates.io on 2026-12-01", which stands in `knowledge/decision-stack.md` and `decision-background.md`. → fixed
 - `clippy.toml`, `index.html`: nothing. `vite.config.ts`: the comment on the wrong item → fixed
 

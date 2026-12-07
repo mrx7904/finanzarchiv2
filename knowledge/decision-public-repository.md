@@ -14,7 +14,7 @@
 
 ## Enforcement
 
-`node scripts/check.mjs` scans every tracked file and refuses an IBAN with a valid check sum outside `fixtures/synthetic/` (since 2026-11-25 a string with a wrong check sum is no account and is not refused, and the two public examples of ISO 13616, DE89 3704 … and GB82 WEST …, are allowed for tests), a mail address other than an example or noreply address, and an absolute path into a user's home folder. `--self-test` proves the scan fails on each.
+`node scripts/check.mjs` scans every tracked file and refuses an IBAN with a valid check sum outside `fixtures/synthetic/` (since 2026-11-25 a string with a wrong check sum is no account and is not refused, and the two public examples of ISO 13616, DE89 3704 … and GB82 WEST …, are allowed for tests), a mail address other than an example or noreply address or a public sender of PayPal or Amazon (the owner on 2026-11-26: the readers of mails of PayPal and Amazon are tested on those senders' own domains, every other address stays refused, as `scripts/check.mjs` said in a comment until #184), and an absolute path into a user's home folder. `--self-test` proves the scan fails on each.
 
 ## Why
 

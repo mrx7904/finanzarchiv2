@@ -15,7 +15,7 @@ function written(name, text) {
 
 const statements = (count) => Array.from({ length: count }, (_, at) => `    let step_${at} = ${at};`).join("\n");
 
-describe("the count of clean code (#173)", () => {
+describe("the count of clean code", () => {
   it("reports a function over the threshold with its file and line, and none under it", () => {
     const long = THRESHOLDS.code.lines + 1;
     const counted = written("src/long.rs", `fn short() {\n    let one = 1;\n}\n\nfn long_one() {\n${statements(long - 2)}\n}\n`);

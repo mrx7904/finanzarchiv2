@@ -1,5 +1,5 @@
 /**
- * The functions of a file, found by their heads and their braces (scripts/count-code.mjs, #173).
+ * The functions of a file for scripts/count-code.mjs, found by their heads and their braces.
  * `code` is the text with every comment and string blanked, so a brace in a string is no brace.
  */
 export const OPENING = { "(": ")", "[": "]", "{": "}" };
@@ -65,11 +65,20 @@ const BRANCHES = {
   script: /\b(if|else|for|while|do|switch|try|catch|finally)\b/,
 };
 
+/** How far back the head of a block is searched, in characters. */
+const HEAD_REACH = 2000;
+/** How far back the name or the attributes of a function are searched, in characters. */
+const NAME_REACH = 200;
+/** How far back the arguments of an arrow are searched, in characters. */
+const ARROW_REACH = 400;
+/** How far back `function` is searched before the name of a method, in characters. */
+const KEYWORD_REACH = 12;
+
 /** What stands before the brace at `at` since its statement began: back to a ";", a brace or an open bracket. */
 function headOf(code, at) {
   let depth = 0;
   let from = at - 1;
-  for (; from >= 0 && at - from < 2000; from -= 1) {
+  for (; from >= 0 && at - from < HEAD_REACH; from -= 1) {
     const char = code[from];
     if (char === ")" || char === "]") depth += 1;
     else if (char === "(" || char === "[") depth -= 1;
@@ -96,6 +105,17 @@ export function depthOf(code, open, close, language) {
   return deepest;
 }
 
+/**
+ * The brackets of the arguments that open at `open`, the brace of the body after them and the brace that closes it,
+ * null for a head without a body.
+ */
+function bodyOf(code, open) {
+  const close = code[open] === "(" ? closingOf(code, open) : -1;
+  const body = close === -1 ? -1 : bodyAfter(code, close + 1);
+  const end = body === -1 ? -1 : closingOf(code, body);
+  return end === -1 ? null : { close, body, end };
+}
+
 /** The place of the brace that opens the body after a head that ends at `from`, -1 for a head without a body. */
 function bodyAfter(code, from) {
   let depth = 0;
@@ -113,11 +133,10 @@ function rustFunctions(code) {
   const found = [];
   for (const match of code.matchAll(/\bfn\s+([A-Za-z_]\w*)/g)) {
     const open = afterGenerics(code, skipSpace(code, match.index + match[0].length));
-    const close = code[open] === "(" ? closingOf(code, open) : -1;
-    const body = close === -1 ? -1 : bodyAfter(code, close + 1);
-    const end = body === -1 ? -1 : closingOf(code, body);
-    if (end === -1) continue;
-    const head = code.slice(Math.max(0, match.index - 200), match.index);
+    const brackets = bodyOf(code, open);
+    if (!brackets) continue;
+    const { close, body, end } = brackets;
+    const head = code.slice(Math.max(0, match.index - NAME_REACH), match.index);
     const test = /#\[(?:\w+::)?test\]\s*(?:#\[[^\]]*\]\s*)*(?:pub\s+)?(?:async\s+)?$/.test(head);
     found.push({ name: match[1], start: match.index, body, end, arguments: argumentsOf(code, open, close).length, test });
   }
@@ -132,10 +151,9 @@ function namedFunctions(code) {
   const found = [];
   for (const match of code.matchAll(/\bfunction\b\s*\*?\s*([\w$]*)\s*/g)) {
     const open = afterGenerics(code, match.index + match[0].length);
-    const close = code[open] === "(" ? closingOf(code, open) : -1;
-    const body = close === -1 ? -1 : bodyAfter(code, close + 1);
-    const end = body === -1 ? -1 : closingOf(code, body);
-    if (end === -1) continue;
+    const brackets = bodyOf(code, open);
+    if (!brackets) continue;
+    const { close, body, end } = brackets;
     const name = match[1] || "(function)";
     found.push({ name, start: match.index, body, end, arguments: argumentsOf(code, open, close).length });
   }
@@ -148,7 +166,7 @@ function methods(code) {
     const open = match.index + match[0].length - 1;
     const close = closingOf(code, open);
     const body = close === -1 ? -1 : skipSpace(code, close + 1);
-    const before = code.slice(Math.max(0, match.index - 12), match.index);
+    const before = code.slice(Math.max(0, match.index - KEYWORD_REACH), match.index);
     if (code[body] !== "{" || NO_NAME_OF_A_METHOD.has(match[1]) || /\bfunction\s*\*?\s*$/.test(before)) continue;
     const end = closingOf(code, body);
     if (end === -1) continue;
@@ -159,7 +177,7 @@ function methods(code) {
 
 /** The brackets of the arguments that end before the arrow at `arrow`, null for one bare name. */
 function arrowArguments(code, arrow) {
-  const before = code.slice(Math.max(0, arrow - 400), arrow);
+  const before = code.slice(Math.max(0, arrow - ARROW_REACH), arrow);
   const typed = /\)(\s*:\s*[^(){};=]+)?\s*$/.exec(before);
   if (!typed) return null;
   const close = arrow - before.length + typed.index;
@@ -168,7 +186,7 @@ function arrowArguments(code, arrow) {
 }
 
 function arrowName(code, start) {
-  const before = code.slice(Math.max(0, start - 200), start);
+  const before = code.slice(Math.max(0, start - NAME_REACH), start);
   const named = /(?:const|let|var)\s+([\w$]+)\s*(?::[^=;]+)?=\s*(?:async\s+)?(?:[\w$.]+\s*\(\s*)*(?:async\s+)?$/.exec(before);
   if (named) return named[1];
   const given = /([\w$.]+)\s*\(\s*(?:[^(){};]*,\s*)?(?:async\s+)?$/.exec(before);
@@ -177,7 +195,7 @@ function arrowName(code, start) {
 
 /** A `describe` only groups tests: its callback is no function to hold to a length. */
 function groupsTests(code, start) {
-  return /\bdescribe(?:\.\w+)*\s*\(\s*[^;{}]*,\s*(?:async\s+)?$/.test(code.slice(Math.max(0, start - 200), start));
+  return /\bdescribe(?:\.\w+)*\s*\(\s*[^;{}]*,\s*(?:async\s+)?$/.test(code.slice(Math.max(0, start - NAME_REACH), start));
 }
 
 function arrowFunctions(code) {

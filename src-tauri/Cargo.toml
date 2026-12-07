@@ -41,10 +41,10 @@ keyring = "=4.2.0"
 futures-util = "=0.3.34"
 mail-parser = { version = "=1.0.2", default-features = false }
 
-# One instance per user (#70): a second start brings the first window forward and hands it its files.
+# One instance per user: a second start brings the first window forward and hands it its files.
 [target.'cfg(any(target_os = "macos", windows, target_os = "linux"))'.dependencies]
 tauri-plugin-single-instance = "=2.5.5"
-# Starting with the computer (#71), off until the owner switches it on; checked at crates.io on 2026-12-01.
+# Starting with the computer, off until the owner switches it on (knowledge/decision-background.md).
 tauri-plugin-autostart = "=2.7.0"
 
 [dev-dependencies]
@@ -58,11 +58,11 @@ unsafe_code = "forbid"
 [lints.clippy]
 unwrap_used = "deny"
 expect_used = "deny"
-# Nobody sees the console of the installed app: a problem goes to the log (#70).
+# Nobody sees the console of the installed app: a problem goes to the log (knowledge/conventions.md, "Rust").
 print_stderr = "deny"
 print_stdout = "deny"
 
-# The generated corpus and the measure command of #09. Examples, so they are never part of the app.
+# The generated corpus and the measure command (knowledge/decision-corpus.md). Examples, so they are never part of the app.
 [[example]]
 name = "corpus"
 test = true
