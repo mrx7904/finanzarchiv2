@@ -1,47 +1,84 @@
-import { useEffect, useLayoutEffect, useState } from "react";
+import { useEffect, useState } from "react";
 import { type CameInRow, type StartDaysRow, commands } from "../bindings";
 import { useIntakeChanged } from "../intake/useIntakeChanged";
+import { formatIsoDay } from "../money/describe";
+import { useBox } from "../money/useBox";
 import type { BookingJump } from "../navigation";
-import { Button, Icon, LoadingRows, atLeast, cn, useViewStep } from "../ui";
+import { Button, Icon, LoadingRows, atLeast, cn, useViewStep, type Step as ViewStep } from "../ui";
 import { foldDay, moreDocuments, reach, windowWords } from "./line";
 import { type Step, type StepTarget, nextSteps, startSentence } from "./steps";
 import { Timeline, daysBetween, timelineLeast } from "./Timeline";
 
-// "Start" (#40, FA-43) in four steps (#89, docs/entwurf-layout/Start*.dc.html): it answers what was since the last look,
-// what waits now and what comes next, and leads into the other views without repeating them. One sentence on what waits,
-// "Als Nächstes" with one button each, and the days around today on one line of time: the balance booked at the left of
-// the last statement, after it the balance expected from the recurring payments and a usual week, with its span (#172).
-// With more room the line reaches further and says more about each day. The steps are derived from the archive every
-// time and never stored; nothing expected is.
+// "Start" in four steps (knowledge/decision-views.md, "Start in four steps"): it answers what was since the last look,
+// what waits now and what comes next, and leads into the other views without repeating them. One sentence on what
+// waits, "Als Nächstes" with one button each, and the days around today on one line of time. The steps are derived from
+// the archive every time and never stored; nothing expected is.
 
-/** The documents a day shows in the list at S before the rest is one row that opens Dokumente (#95). */
+/** The documents a day shows in the list at S before the rest is one row that opens Dokumente. */
 const DAY_DOCUMENTS = 5;
+/** "Abgelegt in 7 Tagen". */
+const FILED_DAYS = 7;
+const DAY_MS = 24 * 60 * 60 * 1000;
+/** The axis beside the line of time. */
+const CHART_GUTTER_PX = 64;
+/** The padding of the panel of the line, p-4 on both sides. */
+const PANEL_PADDING_PX = 32;
 
-export function Start({ onTarget, onOpenDocument, onBooking, onBookings, onRecurring, onSalary }: { onTarget: (target: StepTarget) => void; onOpenDocument: (document: number) => void; onBooking: (booking: number) => void; onBookings: (jump: BookingJump) => void; onRecurring: () => void; onSalary: () => void }) {
-  const [steps, setSteps] = useState<Step[] | null>(null);
-  const [days, setDays] = useState<StartDaysRow | null>(null);
-  const [daysFailure, setDaysFailure] = useState<string | null>(null);
-  const [filed, setFiled] = useState<number | null>(null);
-  const [intake, setIntake] = useState<{ open: number; paused: boolean } | null>(null);
+type StartProps = { onTarget: (target: StepTarget) => void; onOpenDocument: (document: number) => void; onBooking: (booking: number) => void; onBookings: (jump: BookingJump) => void; onRecurring: () => void; onSalary: () => void };
+
+export function Start(props: StartProps) {
+  const [lineBox, room] = useBox();
   const step = useViewStep();
   const wide = atLeast(step, "M");
-  // The line takes the room it is given: as many days as fit, today at about a third (#89).
-  // The box of the line is drawn anew when the step changes its place, so it is followed by the element itself.
-  const [box, setBox] = useState<HTMLDivElement | null>(null);
-  const [room, setRoom] = useState({ width: 0, height: 0 });
-  useLayoutEffect(() => {
-    if (!box) return;
-    const measure = () => setRoom({ width: box.clientWidth, height: box.clientHeight });
-    measure();
-    const observer = new ResizeObserver(measure);
-    observer.observe(box);
-    return () => observer.disconnect();
-  }, [box]);
-  const lineWidth = Math.max(0, room.width - 64);
-  // From M on the next salary stays in sight (the draft of M, "so the next salary is in sight"); S stays calm and short.
-  const toSalary = wide && days?.nextSalary ? daysBetween(days.today, days.nextSalary) : null;
-  const { back, ahead } = reach(lineWidth, wide, toSalary);
+  const facts = useStartFacts();
+  const line = useStartDays(room.width, wide, facts.load);
+  const view = { ...props, step, wide, facts, line, lineBox, room };
+  const sentence = <p className={cn("leading-tight font-semibold tracking-tight", wide ? "text-[28px]" : "text-[24px]")}>{facts.steps ? startSentence(facts.steps) : " "}</p>;
+  const waiting = waitingList(view);
+  const band = wide && todayBand(view);
+  const lineOfTime = lineSection(view);
+  if (step === "XL") {
+    return (
+      <div data-steps className="grid min-h-0 flex-1 grid-cols-[minmax(0,420px)_minmax(0,1fr)] gap-5 px-6 pt-4 pb-6">
+        <div className="flex min-h-0 flex-col gap-4 overflow-y-auto">
+          {sentence}
+          {band}
+          {waiting}
+        </div>
+        {lineOfTime}
+      </div>
+    );
+  }
+  if (wide) {
+    return (
+      <div data-steps className="flex min-h-0 flex-1 flex-col gap-5 overflow-y-auto px-6 pt-4 pb-6">
+        {sentence}
+        {band}
+        {waiting}
+        {lineOfTime}
+      </div>
+    );
+  }
+  return (
+    <div data-steps className="grid min-h-0 flex-1 grid-cols-[minmax(0,1fr)_minmax(0,1.6fr)] gap-4 overflow-y-auto px-6 pt-4 pb-6 max-[1100px]:grid-cols-1">
+      <div className="flex min-h-0 flex-col gap-4 overflow-y-auto">
+        {sentence}
+        {waiting}
+      </div>
+      <div className="flex min-h-0 flex-col gap-4">
+        {lineOfTime}
+        {line.days ? daysList(view, line.days) : null}
+      </div>
+    </div>
+  );
+}
+type View = StartProps & { step: ViewStep; wide: boolean; facts: ReturnType<typeof useStartFacts>; line: ReturnType<typeof useStartDays>; lineBox: (element: HTMLElement | null) => void; room: { width: number; height: number } };
 
+/** What waits, what was filed in the last days and the state of the intake. */
+function useStartFacts() {
+  const [steps, setSteps] = useState<Step[] | null>(null);
+  const [filed, setFiled] = useState<number | null>(null);
+  const [intake, setIntake] = useState<{ open: number; paused: boolean } | null>(null);
   const load = async () => {
     const [groups, model, folders, mailboxes, accounts, orders, hints, overdue] = await Promise.all([
       commands.reviewGroups(),
@@ -53,7 +90,7 @@ export function Start({ onTarget, onOpenDocument, onBooking, onBookings, onRecur
       commands.listHints(),
       commands.overdueInvoices(),
     ]);
-    // Each lookup that failed is named as a step of its own, so it never reads as a zero (#59).
+    // Each lookup that failed is named as a step of its own, so it never reads as a zero.
     const failed = [
       groups.status === "error" ? { what: "Prüfen", target: { view: "review" } as const } : null,
       model.status === "error" ? { what: "Das Modell", target: { view: "settings", page: "modell" } as const } : null,
@@ -78,9 +115,9 @@ export function Start({ onTarget, onOpenDocument, onBooking, onBookings, onRecur
         overdue: overdue.status === "ok" ? overdue.data : 0,
       }),
     );
-    const week = new Date(Date.now() - 7 * 24 * 60 * 60 * 1000).toISOString();
+    const since = new Date(Date.now() - FILED_DAYS * DAY_MS).toISOString();
     // failure: the figure of what was filed stays away, the steps above say what failed.
-    const summary = await commands.filedSummary(week);
+    const summary = await commands.filedSummary(since);
     setFiled(summary.status === "ok" ? summary.data.filed : null);
     // failure: the figure of the intake stays away.
     const overview = await commands.intakeOverview();
@@ -89,6 +126,19 @@ export function Start({ onTarget, onOpenDocument, onBooking, onBookings, onRecur
   useEffect(() => {
     void load();
   }, []);
+  return { steps, filed, intake, load };
+}
+
+/**
+ * The days of the line of time: as many as fit its width, today at about a third. From M on the next salary stays in
+ * sight; S stays calm and short.
+ */
+function useStartDays(roomWidth: number, wide: boolean, load: () => Promise<void>) {
+  const [days, setDays] = useState<StartDaysRow | null>(null);
+  const [daysFailure, setDaysFailure] = useState<string | null>(null);
+  const lineWidth = Math.max(0, roomWidth - CHART_GUTTER_PX);
+  const toSalary = wide && days?.nextSalary ? daysBetween(days.today, days.nextSalary) : null;
+  const { back, ahead } = reach(lineWidth, wide, toSalary);
   const [version, setVersion] = useState(0);
   useEffect(() => {
     if (lineWidth <= 0) return;
@@ -104,29 +154,20 @@ export function Start({ onTarget, onOpenDocument, onBooking, onBookings, onRecur
       current = false;
     };
   }, [back, ahead, lineWidth > 0, version]);
-  // A statement read meanwhile changes the line and the balance too (#133).
+  // A statement read meanwhile changes the line and the balance too.
   useIntakeChanged(() => {
     void load();
     setVersion((before) => before + 1);
   });
+  return { days, daysFailure, lineWidth };
+}
 
-  // The figures of today from M on: the balance, what goes out until the next salary, the lowest balance until then,
-  // what was filed in the last seven days and the state of the intake. Each leads to its view.
-  // Both reckoned by the core up to the next salary (#133): taken from the line, they stopped where the line ended.
-  // A balance is of the day its last statement ends, and says so when that is not today (#172).
-  const old = days !== null && days.knownUntil < days.today;
-  const figures = [
-    { label: old ? "Kontostand" : "Kontostand heute", value: days?.balanceText ?? "–", note: old ? `Stand ${windowWords(days.knownUntil, days.knownUntil)}` : undefined, open: () => onTarget({ view: "accounts", account: null }) },
-    { label: "Geht raus bis zum Gehalt", value: days?.outUntilSalary ?? "–", note: "erwartet", open: onRecurring },
-    { label: "Tiefster Stand bis dahin", value: days?.lowestUntilSalary ?? "–", note: "erwartet", open: onRecurring },
-    { label: "Abgelegt in 7 Tagen", value: filed === null ? "–" : String(filed), open: () => onTarget({ view: "documents", state: "bestätigt" }) },
-    { label: "Eingang", value: intake === null ? "–" : intake.paused ? "angehalten" : intake.open === 0 ? "nichts offen" : `${intake.open} offen`, open: () => onTarget({ view: "review" }) },
-  ];
-  const sentence = <p className={cn("leading-tight font-semibold tracking-tight", wide ? "text-[28px]" : "text-[24px]")}>{steps ? startSentence(steps) : " "}</p>;
-  const waiting =
-    steps === null ? (
-      <LoadingRows loading rows={4} />
-    ) : steps.length === 0 ? null : wide ? (
+/** At S a list, from M on a card for each step. */
+function waitingList({ facts: { steps }, step, wide, onTarget }: View) {
+  if (steps === null) return <LoadingRows loading rows={4} />;
+  if (steps.length === 0) return null;
+  if (wide)
+    return (
       <ul data-block="waits" aria-label="Als Nächstes" className={cn("grid gap-3", step === "XL" ? "grid-cols-1" : "grid-cols-[repeat(auto-fill,minmax(260px,1fr))]")}>
         {steps.map((one) => (
           <li key={one.key} className="flex flex-col gap-2 rounded-panel bg-surface p-4 shadow-panel">
@@ -135,33 +176,52 @@ export function Start({ onTarget, onOpenDocument, onBooking, onBookings, onRecur
               {one.title}
             </span>
             {one.detail && <span className={cn("text-small text-fg-muted", atLeast(step, "L") ? "line-clamp-2" : "truncate")}>{one.detail}</span>}
-            <Button size="small" className="mt-auto self-start" onClick={() => onTarget(one.target)}>
-              {one.action}
-              <Icon name="chevronRight" size={14} />
-            </Button>
+            <StepButton step={one} className="mt-auto self-start" onTarget={onTarget} />
           </li>
         ))}
       </ul>
-    ) : (
-      <div data-block="waits" className="flex flex-col gap-2">
-        <span className="text-small font-medium text-fg-muted">Als Nächstes</span>
-        <ul aria-label="Als Nächstes" className="flex flex-col rounded-panel bg-surface shadow-panel">
-          {steps.map((one) => (
-            <li key={one.key} className="flex min-h-14 items-center gap-3 border-b border-line px-4 py-2.5 last:border-b-0">
-              <span className="flex min-w-0 flex-1 flex-col">
-                <span className="font-medium">{one.title}</span>
-                {one.detail && <span className="truncate text-small text-fg-muted">{one.detail}</span>}
-              </span>
-              <Button size="small" onClick={() => onTarget(one.target)}>
-                {one.action}
-                <Icon name="chevronRight" size={14} />
-              </Button>
-            </li>
-          ))}
-        </ul>
-      </div>
     );
-  const band = wide && (
+  return (
+    <div data-block="waits" className="flex flex-col gap-2">
+      <span className="text-small font-medium text-fg-muted">Als Nächstes</span>
+      <ul aria-label="Als Nächstes" className="flex flex-col rounded-panel bg-surface shadow-panel">
+        {steps.map((one) => (
+          <li key={one.key} className="flex min-h-14 items-center gap-3 border-b border-line px-4 py-2.5 last:border-b-0">
+            <span className="flex min-w-0 flex-1 flex-col">
+              <span className="font-medium">{one.title}</span>
+              {one.detail && <span className="truncate text-small text-fg-muted">{one.detail}</span>}
+            </span>
+            <StepButton step={one} onTarget={onTarget} />
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
+function StepButton({ step, className, onTarget }: { step: Step; className?: string; onTarget: (target: StepTarget) => void }) {
+  return (
+    <Button size="small" className={className} onClick={() => onTarget(step.target)}>
+      {step.action}
+      <Icon name="chevronRight" size={14} />
+    </Button>
+  );
+}
+
+/**
+ * The figures of today from M on, each leading to its view. What goes out and the lowest balance are reckoned by the
+ * core up to the next salary. A balance is of the day its last statement ends, and says so when that is not today.
+ */
+function todayBand({ line: { days }, facts: { filed, intake }, step, onTarget, onRecurring }: View) {
+  const balanceIsOld = days !== null && days.knownUntil < days.today;
+  const figures = [
+    { label: balanceIsOld ? "Kontostand" : "Kontostand heute", value: days?.balanceText ?? "–", note: balanceIsOld ? `Stand ${windowWords(days.knownUntil, days.knownUntil)}` : undefined, open: () => onTarget({ view: "accounts", account: null }) },
+    { label: "Geht raus bis zum Gehalt", value: days?.outUntilSalary ?? "–", note: "erwartet", open: onRecurring },
+    { label: "Tiefster Stand bis dahin", value: days?.lowestUntilSalary ?? "–", note: "erwartet", open: onRecurring },
+    { label: "Abgelegt in 7 Tagen", value: filed === null ? "–" : String(filed), open: () => onTarget({ view: "documents", state: "bestätigt" }) },
+    { label: "Eingang", value: intake === null ? "–" : intake.paused ? "angehalten" : intake.open === 0 ? "nichts offen" : `${intake.open} offen`, open: () => onTarget({ view: "review" }) },
+  ];
+  return (
     <div data-block="figures" aria-label="Heute" className={cn("grid rounded-panel bg-surface shadow-panel", step === "XL" ? "grid-cols-1" : "grid-cols-5")}>
       {figures.map((figure, at) => (
         <button key={figure.label} type="button" onClick={figure.open} className={cn("flex flex-col px-5 py-3.5 text-left transition-quick hover:bg-hover", at > 0 && (step === "XL" ? "border-t border-line" : "border-l border-line"))}>
@@ -172,11 +232,16 @@ export function Start({ onTarget, onOpenDocument, onBooking, onBookings, onRecur
       ))}
     </div>
   );
-  // The line keeps at least the room its chart needs, with the padding of its panel (p-4), however long what stands
-  // beside it grows: the list at S and "Als Nächstes" from M on give way and scroll instead (#95).
-  const line = (
-    <section data-block="line" aria-label="Die Tage um heute" className="flex min-w-0 flex-1 flex-col gap-2 rounded-panel bg-surface p-4 shadow-panel" style={{ minHeight: timelineLeast(step) + 32 }}>
-      <div ref={setBox} className="min-h-0 flex-1">
+}
+
+/**
+ * The line keeps at least the room its chart needs, with the padding of its panel, however long what stands beside it
+ * grows: the list at S and "Als Nächstes" from M on give way and scroll instead.
+ */
+function lineSection({ line: { days, daysFailure, lineWidth }, lineBox, room, step, onTarget, onOpenDocument, onBooking, onBookings, onRecurring, onSalary }: View) {
+  return (
+    <section data-block="line" aria-label="Die Tage um heute" className="flex min-w-0 flex-1 flex-col gap-2 rounded-panel bg-surface p-4 shadow-panel" style={{ minHeight: timelineLeast(step) + PANEL_PADDING_PX }}>
+      <div ref={lineBox} className="min-h-0 flex-1">
         {daysFailure ? (
           <p className="text-danger">{daysFailure}</p>
         ) : days && days.balance === null ? (
@@ -196,8 +261,8 @@ export function Start({ onTarget, onOpenDocument, onBooking, onBookings, onRecur
             onRecurring={onRecurring}
             onAwaited={onSalary}
             onDocument={(document, waits) => (waits ? onTarget({ view: "review" }) : onOpenDocument(document))}
-            onSpending={(day) => onBookings({ from: day, to: day, direction: "out", label: `Ausgaben am ${day.split("-").reverse().join(".")}` })}
-            onMore={(lane, day, expected) => (lane === "documents" ? onTarget({ view: "documents" }) : expected ? onRecurring() : onBookings({ from: day, to: day, label: `Umsätze am ${day.split("-").reverse().join(".")}` }))}
+            onSpending={(day) => onBookings({ from: day, to: day, direction: "out", label: `Ausgaben am ${formatIsoDay(day)}` })}
+            onMore={(lane, day, expected) => (lane === "documents" ? onTarget({ view: "documents" }) : expected ? onRecurring() : onBookings({ from: day, to: day, label: `Umsätze am ${formatIsoDay(day)}` }))}
           />
         ) : (
           <LoadingRows loading rows={3} />
@@ -205,89 +270,62 @@ export function Start({ onTarget, onOpenDocument, onBooking, onBookings, onRecur
       </div>
     </section>
   );
-  // "Die Tage um heute" at S: from yesterday on, each day with its payments and its first documents, a dot only where a
-  // state is told. The documents past DAY_DOCUMENTS are one row that opens Dokumente.
-  const documentRows = (documents: CameInRow[]) => {
-    const { shown, more } = foldDay(documents, DAY_DOCUMENTS);
-    return [
-      ...shown.map((one) => ({ key: `d${one.document}`, name: one.name, figure: one.line, dot: one.state === "waiting" ? "bg-warn" : null, muted: false, open: () => (one.state === "waiting" ? onTarget({ view: "review" }) : onOpenDocument(one.document)) })),
-      ...(more > 0 ? [{ key: "more", name: moreDocuments(more), figure: "", dot: null, muted: true, open: () => onTarget({ view: "documents" }) }] : []),
-    ];
-  };
-  // What is expected, each under the days of its window, the nearest first; a window that is over is left to the line.
-  const expectedGroups = days
-    ? [
-        ...days.expected.flatMap((day) => day.payments.map((one, n) => ({ day: day.day, earliest: one.exact ? day.day : one.earliest, latest: one.exact ? day.day : one.latest, row: { key: `e${day.day}${one.party}-${n}`, name: one.name, figure: `${one.about ? "etwa " : ""}${one.text}`, dot: null, muted: false, open: onRecurring } }))),
-        ...days.awaited.map((one, n) => ({ day: one.earliest, earliest: one.earliest, latest: one.latest, row: { key: `a${n}`, name: one.name, figure: "", dot: null, muted: false, open: onSalary } })),
-      ]
-        .filter((one) => one.latest >= days.today)
-        .sort((a, b) => a.day.localeCompare(b.day))
-        .reduce<{ day: string; when: string; expected: boolean; rows: { key: string; name: string; figure: string; dot: string | null; muted: boolean; open: () => void }[] }[]>((groups, one) => {
-          const when = windowWords(one.earliest, one.latest);
-          const group = groups.find((before) => before.when === when);
-          if (group) group.rows.push(one.row);
-          else groups.push({ day: one.day, when, expected: true, rows: [one.row] });
-          return groups;
-        }, [])
-    : [];
-  const list =
-    !wide && days ? (
-      <section data-block="days" aria-label="Die Tage um heute" className="flex min-h-0 flex-col gap-2 overflow-y-auto">
-        <span className="text-small font-medium text-fg-muted">Die Tage um heute</span>
-        <ul className="flex flex-col rounded-panel bg-surface shadow-panel">
-          {[...days.booked.slice(-2).map((day) => ({ day: day.day, when: day.day === days.today ? "Heute" : day.day.split("-").reverse().join("."), expected: false, rows: [...day.booked.map((one) => ({ key: `b${one.booking}`, name: one.name, figure: one.text, dot: one.cents > 0 ? "bg-ok" : null, muted: false, open: () => onBooking(one.booking) })), ...documentRows(day.documents)] })), ...expectedGroups]
-            .filter((day) => day.rows.length > 0)
-            .map((day) => (
-              <li key={`${day.day}${day.when}`} className="border-b border-line px-4 py-2 last:border-b-0">
-                <span className="text-small text-fg-muted">
-                  {day.when}
-                  {day.expected ? " · erwartet" : ""}
-                </span>
-                {day.rows.map((row) => (
-                  <button key={row.key} type="button" onClick={row.open} className="flex w-full items-center gap-2 py-1 text-left transition-quick hover:bg-hover">
-                    {row.dot && <span aria-hidden className={cn("size-2 shrink-0 rounded-full", row.dot)} />}
-                    <span className={cn("min-w-0 flex-1 truncate", row.muted && "text-fg-muted")}>{row.name}</span>
-                    <span className={cn("shrink-0 text-small tabular-nums", day.expected ? "text-fg-muted" : "")}>{row.figure}</span>
-                  </button>
-                ))}
-              </li>
-            ))}
-        </ul>
-      </section>
-    ) : null;
+}
 
-  if (step === "XL") {
-    return (
-      <div data-steps className="grid min-h-0 flex-1 grid-cols-[minmax(0,420px)_minmax(0,1fr)] gap-5 px-6 pt-4 pb-6">
-        <div className="flex min-h-0 flex-col gap-4 overflow-y-auto">
-          {sentence}
-          {band}
-          {waiting}
-        </div>
-        {line}
-      </div>
-    );
-  }
-  if (wide) {
-    return (
-      <div data-steps className="flex min-h-0 flex-1 flex-col gap-5 overflow-y-auto px-6 pt-4 pb-6">
-        {sentence}
-        {band}
-        {waiting}
-        {line}
-      </div>
-    );
-  }
+type DayRow = { key: string; name: string; figure: string; dot: string | null; muted: boolean; open: () => void };
+type DayGroup = { day: string; when: string; expected: boolean; rows: DayRow[] };
+
+/** The documents past DAY_DOCUMENTS are one row that opens Dokumente. */
+function documentRows(documents: CameInRow[], { onTarget, onOpenDocument }: View): DayRow[] {
+  const { shown, more } = foldDay(documents, DAY_DOCUMENTS);
+  return [
+    ...shown.map((one) => ({ key: `d${one.document}`, name: one.name, figure: one.line, dot: one.state === "waiting" ? "bg-warn" : null, muted: false, open: () => (one.state === "waiting" ? onTarget({ view: "review" }) : onOpenDocument(one.document)) })),
+    ...(more > 0 ? [{ key: "more", name: moreDocuments(more), figure: "", dot: null, muted: true, open: () => onTarget({ view: "documents" }) }] : []),
+  ];
+}
+
+/** What is expected, each under the days of its window, the nearest first; a window that is over is left to the line. */
+function expectedGroups(days: StartDaysRow, { onRecurring, onSalary }: View): DayGroup[] {
+  return [
+    ...days.expected.flatMap((day) => day.payments.map((one, n) => ({ day: day.day, earliest: one.exact ? day.day : one.earliest, latest: one.exact ? day.day : one.latest, row: { key: `e${day.day}${one.party}-${n}`, name: one.name, figure: `${one.about ? "etwa " : ""}${one.text}`, dot: null, muted: false, open: onRecurring } }))),
+    ...days.awaited.map((one, n) => ({ day: one.earliest, earliest: one.earliest, latest: one.latest, row: { key: `a${n}`, name: one.name, figure: "", dot: null, muted: false, open: onSalary } })),
+  ]
+    .filter((one) => one.latest >= days.today)
+    .sort((a, b) => a.day.localeCompare(b.day))
+    .reduce<DayGroup[]>((groups, one) => {
+      const when = windowWords(one.earliest, one.latest);
+      const group = groups.find((before) => before.when === when);
+      if (group) group.rows.push(one.row);
+      else groups.push({ day: one.day, when, expected: true, rows: [one.row] });
+      return groups;
+    }, []);
+}
+
+/** "Die Tage um heute" at S: from yesterday on, each day with its payments and its first documents, a dot only where a state is told. */
+function daysList(view: View, days: StartDaysRow) {
+  const booked: DayGroup[] = days.booked.slice(-2).map((day) => ({ day: day.day, when: day.day === days.today ? "Heute" : formatIsoDay(day.day), expected: false, rows: [...day.booked.map((one) => ({ key: `b${one.booking}`, name: one.name, figure: one.text, dot: one.cents > 0 ? "bg-ok" : null, muted: false, open: () => view.onBooking(one.booking) })), ...documentRows(day.documents, view)] }));
   return (
-    <div data-steps className="grid min-h-0 flex-1 grid-cols-[minmax(0,1fr)_minmax(0,1.6fr)] gap-4 overflow-y-auto px-6 pt-4 pb-6 max-[1100px]:grid-cols-1">
-      <div className="flex min-h-0 flex-col gap-4 overflow-y-auto">
-        {sentence}
-        {waiting}
-      </div>
-      <div className="flex min-h-0 flex-col gap-4">
-        {line}
-        {list}
-      </div>
-    </div>
+    <section data-block="days" aria-label="Die Tage um heute" className="flex min-h-0 flex-col gap-2 overflow-y-auto">
+      <span className="text-small font-medium text-fg-muted">Die Tage um heute</span>
+      <ul className="flex flex-col rounded-panel bg-surface shadow-panel">
+        {[...booked, ...expectedGroups(days, view)]
+          .filter((day) => day.rows.length > 0)
+          .map((day) => (
+            <li key={`${day.day}${day.when}`} className="border-b border-line px-4 py-2 last:border-b-0">
+              <span className="text-small text-fg-muted">
+                {day.when}
+                {day.expected ? " · erwartet" : ""}
+              </span>
+              {day.rows.map((row) => (
+                <button key={row.key} type="button" onClick={row.open} className="flex w-full items-center gap-2 py-1 text-left transition-quick hover:bg-hover">
+                  {row.dot && <span aria-hidden className={cn("size-2 shrink-0 rounded-full", row.dot)} />}
+                  <span className={cn("min-w-0 flex-1 truncate", row.muted && "text-fg-muted")}>{row.name}</span>
+                  <span className={cn("shrink-0 text-small tabular-nums", day.expected ? "text-fg-muted" : "")}>{row.figure}</span>
+                </button>
+              ))}
+            </li>
+          ))}
+      </ul>
+    </section>
   );
 }
