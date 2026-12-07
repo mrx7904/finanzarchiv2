@@ -101,3 +101,10 @@ Found in the bug hunt of the night:
 - **The bridge still reaches the balance.** Its step of the moves sums every paired booking on the accounts that count, so a half alone shows there as money that came from or went to an account outside, and the booking stays in the balance of its own account.
 - **Estimated before and after** on a copy of the owner's archive, by a script that ports the rules, since the session that wrote this ran no build (counts only): of 81 months with bookings 27 change; 56 bookings more count as moves, 51 of them money in and 5 money out; no booking that was a move counts again. The income and spending per month before and after, measured with the built app, are open.
 - Tested with invented accounts in `moves::tests`, not run in the session that wrote this.
+
+## The figures beside "Ausgaben" count what it counts (#190, 2026-12-07)
+
+**Decided on the owner's behalf** while #178's findings were settled · applies to `evaluations::years`, `evaluations::steps::counted` and its figures
+
+- **The years** with something that counts read `PIECES`, so a year with nothing but an invoice paid from an account without statements is one of the years, as its figures already were.
+- **"Fixkosten" and "Ohne Beleg"** are summed from the same pieces as "Ausgaben", by its rules: no move, money in with a category of spending is a refund and lowers them, money out with a category of income lowers that income and is no spending. "Fixkosten" are the pieces of the bookings of recurring payments, "Ohne Beleg" the pieces whose booking has no linked document and was not marked as needing none, itself or by its party, as the filter "ohne Beleg" of "Umsätze" finds a booking. An invoice paid outside is a document and so never "Ohne Beleg". So neither figure can stand above "Ausgaben" for a reason "Ausgaben" does not know.

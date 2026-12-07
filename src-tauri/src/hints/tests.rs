@@ -278,7 +278,10 @@ fn an_invoice_that_names_its_notice_period_is_no_cancellation() {
 }
 
 /// A letter of a party with one line, dated by what it reads.
-fn letter(conn: &Connection, number: u8, party: i64, state: &str, dated: &str, line: &str) -> i64 {
+fn letter(conn: &Connection, party: i64, state: &str, dated: &str, line: &str) -> i64 {
+    let number: i64 = conn
+        .query_row("SELECT count(*) + 1 FROM documents", [], |row| row.get(0))
+        .unwrap();
     conn.execute(
         "INSERT INTO documents (sha256, file_type, kind, original_name, size_bytes, source, imported_at, state, party_id)
          VALUES (?1, 'pdf', 'other', 'k.pdf', 1, 'dialog', '2026-07-01T08:00:00Z', ?2, ?3)",
@@ -341,7 +344,6 @@ fn a_letter_that_waits_in_pruefen_cancels_nothing() {
     monthly(conn, giro, gym, 3, 11, -1_999);
     letter(
         conn,
-        7,
         gym,
         "waiting",
         "2026-06-15",
@@ -360,7 +362,6 @@ fn a_line_of_a_letter_that_cannot_be_read_is_a_failure_and_not_a_line_that_cance
     monthly(conn, giro, gym, 3, 11, -1_999);
     let unread = letter(
         conn,
-        7,
         gym,
         "filed",
         "2026-06-15",
@@ -386,7 +387,6 @@ fn a_letter_of_an_earlier_run_of_its_party_cancels_no_later_one() {
     }
     letter(
         conn,
-        7,
         gym,
         "filed",
         "2024-05-10",

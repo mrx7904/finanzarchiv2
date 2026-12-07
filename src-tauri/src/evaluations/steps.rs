@@ -30,8 +30,8 @@ const IN_BALANCE: &str = "(a.opening_day IS NOT NULL AND (b.day > a.opening_day
      OR b.statement_id IN (SELECT id FROM statements s WHERE s.account_id = a.id AND s.opening_day = a.opening_day)
      OR (b.day = a.opening_day AND a.by_hand = 1)))";
 
-/// Whether the booking of a piece `b` of the party `p` has no document: no linked one, and none it or its party was
-/// marked as needing none. An invoice paid from an account without statements has no booking and is a document.
+/// Whether the booking of a piece `b` of the party `p` has no document: none is linked, and neither the booking nor its
+/// party was marked as needing none. An invoice paid from an account without statements has no booking and is a document.
 const WITHOUT_DOCUMENT: &str =
     "(NOT EXISTS (SELECT 1 FROM links l WHERE l.booking_id = b.id AND l.undone_at IS NULL)
      AND coalesce((SELECT x.needs_no_document FROM bookings x WHERE x.id = b.id), 1) = 0

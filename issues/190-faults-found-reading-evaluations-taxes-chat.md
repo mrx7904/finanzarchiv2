@@ -26,9 +26,35 @@ Found by #178 on 2026-12-07 while the core of the evaluations, taxes and the cha
 
 ## Done when
 
-- [ ] Each of the sixteen points has a test that shows the behaviour named, written before the fix. A point the test proves right is marked so here with the name of the test, and nothing of it changes.
-- [ ] A point the test proves a fault is fixed, and its test fails on the commit before the fix.
-- [ ] The check passes: `node scripts/check.mjs`, with its counts in the commit message.
+- [x] Each of the sixteen points has a test that shows the behaviour named, written before the fix (commit `794d82d`). A point the test proves right is marked so here with the name of the test, and nothing of it changes.
+  - Point 9 is right: `recurring::tests::a_payment_after_two_missed_begins_a_new_run_and_widens_no_window`. A chain links payments one rhythm or one missed rhythm apart only, so after two missed the payment begins a new run, and `window_of` never sees two missed.
+  - The second part of point 16 is what the owner decided: `export::tests::a_second_export_into_its_folder_numbers_the_new_copies_and_keeps_the_first_as_decided`. `knowledge/decision-taxes.md` ("Export") says a file of the same name gets a number, and the dialog "Der Ordner ist nicht leer" tells the owner so.
+- [x] A point the test proves a fault is fixed, and its test fails on the commit before the fix. Every other point, and every other part of points 9 and 16, was a fault and is fixed, see "How it was settled". That each test fails before its fix was reasoned from the code, not run: the owner's rule for this session allowed one run of the tests, at its end. Three tests do not compile before their fix, as the fix changes what the code answers (points 10, 12 and 14).
+- [x] The check passes: `node scripts/check.mjs`, with its counts in the commit message.
+
+## How it was settled
+
+1. The amounts of an answer read their euros whole, with their points or without, and are compared as `Cents` writes them (`chat::amounts`).
+2. A lookup the archive cannot run ends with `ChatError::Archive`, which the command logs and answers as a fault of the app (of the kind of #186).
+3. Every answer after a lookup that touched taxes carries the notice, also `NO_SURE_NUMBERS` and `NO_TEXT`, the new answer for a model that wrote no text twice.
+4. `Tool::year_searched` gives the year a lookup searched in: bookings of a month without a year are searched and kept with the running year, and the line of steps names no year for a lookup without one.
+5. `add_answer` keeps an answer and its proof in one row, `delete` removes a chat and its messages in one transaction.
+6. `evaluations::years` reads `PIECES`.
+7. "Fixkosten" and "Ohne Beleg" are summed from the pieces of `steps::counted`, by the rules of "Ausgaben" (`knowledge/decision-evaluations.md`, decided on the owner's behalf).
+8. `recurring_none` stores a code of the rhythm, migration 42 rewrote the rows kept by the word.
+9. Right as it was, see above.
+10. The bookings of a month are read once for all its payslips, each once, the oldest first. A filed payslip whose month cannot be read still counts in no month, and the page "Gehalt" names it and opens it (`knowledge/decision-salary.md`, decided on the owner's behalf).
+11. `party_categories` takes the last booking of the run, which stands by day.
+12. Only a filed letter dated on or after the first payment of a run cancels it. A line that cannot be read fails the hints, and `shown_name` answers a `Result`.
+13. `paid_document` takes no booking its twin replaced, and `paid_booking` leaves a booking out only where its document counts itself.
+14. A lump sum of a year without values, and the sum of its group, is `None` beside the other year, and the window writes "keine Werte".
+15. One table of folded letters for Rust and SQL, both cases replaced. `search::documents` compares folded and escaped, and the index answers with one line per document.
+16. A document's name is asked only without a sender, and a device name of Windows gets a "_" before it. The numbered copies stay, as decided.
+
+## Found beside the issue, not fixed
+
+- `commands::chat::keep` keeps the question, the range and the answer in separate writes, so a failure between leaves a question without its answer. It is the kind of point 5 one step up, in the commands.
+- The window sends the rhythm of "ist keine" as the German word, which `Rhythm::from_name` reads (D2). The stored row no longer depends on it, the command still does.
 
 ## Out of scope
 

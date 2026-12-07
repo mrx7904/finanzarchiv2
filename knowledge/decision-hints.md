@@ -31,3 +31,9 @@ A copy of the owner's archive after the categories of #43 (`examples/measure/` w
 ## A cancellation hint needs a cancellation (#136, 2026-12-02)
 
 Found in the bug hunt of the night: any document of a party that printed a word beginning with "Kündigung" counted as a cancellation, also "Kündigungsfrist" on every monthly invoice, and each made its own hint. Now only "Kündigung" as a word of its own, "Kündigungsbestätigung" or "gekündigt" count, invoices and receipts are no cancellation, a run has one hint of its earliest cancellation, and its day is the date that counts (`checks::chosen`), not the first reader's. The categories of the hints ("nie bei Versicherungen", two of one kind) are those of each run's last booking, its own where the owner set one, by the key the rules know them by.
+
+## The faults #178 found, settled (#190, 2026-12-07)
+
+- The last booking of a run is the last by day, whatever order the statements were read in, no longer the one with the largest id.
+- Only a filed letter cancels: one that waits in "Prüfen" is not read yet. A letter dated before the first payment of a run cancelled an earlier contract and cancels nothing of this run.
+- A line of a letter that cannot be read, and a name of a category that cannot be asked, are failures of the hints, no longer a line that cancels nothing or a name that is its key. A category without its row is still named by its key.

@@ -41,3 +41,10 @@ Found in the bug hunt of the night:
 - "Zuordnung ändern …" opened with defaults and overwrote the share and the refund. It now starts from the assignment as it stands (`tax_assignment`).
 - `assign` refuses a second assignment of one payment only when document and booking are linked at that moment. When both were assigned before they were linked, the booking's entry is left out (`taxes::entries`), and so is one on a booking that no longer counts.
 - The group "Sonderausgaben" and the year beside it sum the Erstausbildung capped, as its own line does.
+
+## The faults #178 found, settled (#190, 2026-12-07)
+
+- **The year paid** of a document is that of the first linked booking that still counts, never one its CSV twin replaced.
+- **A payment counts once, and at least once:** a booking whose linked document is assigned is left out only where that document counts itself (a known category, a gross and a day). Where it counts nowhere, the booking counts.
+- **The year beside a year without values:** a lump sum of a year the app has no values for is none, not 0, and so is the sum of its group. The window writes "keine Werte" and no difference there.
+- **The export** asks the name of a document only where no sender stands. A name Windows keeps for a device ("CON", "NUL", "COM1" …, with any extension) gets a "_" before it. A second export into a folder that is not empty numbers its copies and keeps the first, as "Export" above decided and the dialog tells.
