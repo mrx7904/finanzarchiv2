@@ -239,7 +239,7 @@ The issue of the section lists under "Found" each decision it moved and where to
 
 ## The count
 
-`node scripts/count-code.mjs <path>...` prints for any path the files, the lines, the comment lines, the functions and everything over a threshold with file and line. `--sample n` adds `n` comments drawn by chance, the same ones for one `--seed`. `--distribution` adds the spread the thresholds were set from. `--sections` prints the table below, with a row of the files no section covers, if any, and a row of the whole code. It reads text and builds nothing, so it runs in a second, and twice on the same tree it prints the same. Its test is `scripts/count-code.test.mjs`.
+`node scripts/count-code.mjs <path>...` names a path that does not exist and ends with 1, and prints for any other path the files, the lines, the comment lines, the functions and everything over a threshold with file and line. `--sample n` adds `n` comments drawn by chance, the same ones for one `--seed`. `--distribution` adds the spread the thresholds were set from. `--sections` prints the table below, with a row of the files no section covers, if any, and a row of the whole code. It reads text and builds nothing, so it runs in a second, and twice on the same tree it prints the same. Its test is `scripts/count-code.test.mjs`.
 
 A comment line is a line that holds only a comment. A `//` inside a string is none, the command walks the file to tell them apart. Its limits stand at its top: the text of an element of JSX with an apostrophe or with `//` can mislead it, and it names a file whose braces do not close instead of counting it wrong. On 2026-12-05 it names none.
 
@@ -294,6 +294,8 @@ What the table shows:
 
 Every function and file of the code that stays over a threshold, each with its reason, taken from "Found" and "Counted after" of the issue of its section (#174 to #184) and gathered by #185 on 2026-12-07. The reasons are named there in full: **K-test** a test, a helper of the tests or an argument list the tests hand by place, which a section that changes no test does not cut; **K-reach** an argument list the commands or another section call, which a section reaches into only for a rename; **K-shape** what the window calls, whose shape `src/bindings.ts` keeps.
 
+On 2026-12-07 #195 brought the count to what "How each is measured" says: the branches of a closure and of a function inside another are left out of its depth, and a `match` right after a bracket (`Ok(match x {`) is a branch, where the first letter of the head was lost. 265 functions count shallower and 10 deeper, none over its threshold; `no_command_runs_on_the_main_thread` counts 3 and its row went, so 78 functions and 4 files stay.
+
 This list is the only way past the step "thresholds" of `node scripts/check.mjs` (`scripts/check-thresholds.mjs`). A row keeps a function by its file and its name and lets it be at most its count. A row that keeps nothing any more fails the step too, so the list stays true: a change that brings a function under its threshold removes its row. A new row needs its reason here and in the commit message.
 
 | File | Function | Measure | Count | Reason |
@@ -314,7 +316,6 @@ This list is the only way past the step "thresholds" of `node scripts/check.mjs`
 | `src-tauri/src/commands/export.rs` | `tax_year_into` | arguments | 5 | K-reach: it hands on the arguments of `export::tax_year`, which the core keeps (#179) |
 | `src-tauri/src/commands/hand.rs` | `create_hand_account` | arguments | 5 | K-shape: the window calls it with these arguments, and `src/bindings.ts` keeps them (#179) |
 | `src-tauri/src/commands/mod.rs` | `builder` | lines | 161 | one list of the commands handed to one macro of `tauri-specta`, with no step that could carry a name (#179) |
-| `src-tauri/src/commands/mod.rs` | `no_command_runs_on_the_main_thread` | depth | 5 | K-test: the test walks the folder of the commands and each of their lines, and the section changed no test but for a name it uses (#179) |
 | `src-tauri/src/commands/money.rs` | `list_booking_months` | arguments | 5 | K-shape: the window calls it with these arguments, and `src/bindings.ts` keeps them (#179) |
 | `src-tauri/src/commands/money/tests.rs` | `a_figure_of_the_evaluations_opens_the_bookings_that_make_it_to_the_cent` | lines | 130 | K-test: a test that proves several things is cut only by an issue that may change tests (#179) |
 | `src-tauri/src/commands/money/tests.rs` | `a_cell_of_category_by_month_and_a_part_of_a_week_open_the_bookings_that_make_them_to_the_cent` | lines | 105 | K-test: a test that proves several things is cut only by an issue that may change tests (#179) |

@@ -68,7 +68,9 @@ function linesOf(text, kinds) {
       if (first === -1) first = kinds[i];
       if (kinds[i] === COMMENT) comment = true;
     }
-    lines.push({ start, end, first, comment });
+    // An empty line inside a block comment: the comment goes on over its line break.
+    const inComment = first === -1 && kinds[end] === COMMENT;
+    lines.push({ start, end, first, comment, inComment });
     start = end + 1;
   }
   return lines;
@@ -82,7 +84,9 @@ function commentsOf(text, lines) {
   let open = null;
   lines.forEach((line, index) => {
     const words = text.slice(line.start, line.end);
-    if (line.first !== COMMENT) {
+    if (line.inComment && open) {
+      open.lines += 1;
+    } else if (line.first !== COMMENT) {
       open = null;
       if (line.comment) comments.push({ line: index + 1, lines: 1, text: words.trim(), doc: false, beside: true });
     } else if (open) {
@@ -171,11 +175,13 @@ export function countFile(file, name = file) {
   const wholeTest = isTestFile(file, language);
   const ranges = language === "rust" && !wholeTest ? testRanges(code) : [];
   const inTests = (place) => wholeTest || ranges.some(([from, to]) => place > from && place < to);
-  const functions = functionsOf(code, language, file).map((one) => {
+  const found = functionsOf(code, language, file);
+  const bodies = new Set(found.map((one) => one.body));
+  const functions = found.map((one) => {
     const first = lineAt(lines, one.start);
     const last = lineAt(lines, one.end);
     const written = lines.slice(first, last + 1).filter((line) => line.first !== -1 && line.first !== COMMENT).length;
-    const depth = code[one.body] === "{" ? depthOf(code, one.body, one.end, language) : 0;
+    const depth = code[one.body] === "{" ? depthOf(code, { open: one.body, close: one.end }, language, bodies) : 0;
     const test = one.test || inTests(one.start);
     return { file: name, line: first + 1, name: one.name, lines: written, arguments: one.arguments, depth, test };
   });
@@ -214,6 +220,11 @@ function filesIn(folder) {
 
 function entriesOf(folder) {
   return readdirSync(folder, { withFileTypes: true }).sort((a, b) => (a.name < b.name ? -1 : 1));
+}
+
+/** The given paths that do not exist, each named rather than counted as nothing. */
+export function missingOf(paths, root = process.cwd()) {
+  return paths.filter((given) => !existsSync(path.resolve(root, given)));
 }
 
 /** The files under the given paths that are counted, each once and in the same order every time. */
@@ -400,6 +411,11 @@ function main(args) {
   const flags = ["--sample", "--seed"];
   const paths = args.filter((arg, index) => !arg.startsWith("--") && !flags.includes(args[index - 1]));
   if (paths.length === 0) return ["usage: node scripts/count-code.mjs <path>... [--sample n] [--seed n] [--distribution] | --sections"];
+  const missing = missingOf(paths);
+  if (missing.length > 0) {
+    process.exitCode = 1;
+    return missing.map((given) => `${given}: no such file or folder`);
+  }
   const counted = filesOf(paths).map((name) => countFile(name));
   const size = valueOf(args, "--sample", 0);
   return [
