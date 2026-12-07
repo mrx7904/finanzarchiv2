@@ -126,6 +126,13 @@ describe("a row of Dokumente", () => {
     expect(filterRows(rows, "", "statement", "").map((r) => r.name)).toEqual(["Kontoauszug März"]);
     expect(filterRows(rows, "", "", "prüfen").map((r) => r.kind)).toEqual(["receipt"]);
   });
+  it("shows a document under its own kind and under Art offen only when its kind is none of the kinds", () => {
+    const notice = row("filed", "notice", "Bescheid Beispiel Amt");
+    const odd = row("filed", "something new", "Beispiel Neu");
+    expect(kindsOf([notice, odd]).map(kindLabel)).toEqual(["Bescheid", "Art offen"]);
+    expect(filterRows([notice, odd], "", "notice", "")).toEqual([notice]);
+    expect(filterRows([notice, odd], "", "unknown", "")).toEqual([odd]);
+  });
   it("an order is complete with an invoice or when it needs none", () => {
     expect(orderState({ invoice: 4, noInvoice: false }).label).toBe("vollständig");
     expect(orderState({ invoice: null, noInvoice: true }).label).toBe("vollständig");

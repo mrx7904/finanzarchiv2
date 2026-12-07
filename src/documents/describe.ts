@@ -155,7 +155,7 @@ export function filterRows<T extends { name: string; originalName: string; kind:
   const words = search.toLowerCase().split(/\s+/).filter(Boolean);
   return rows.filter(
     (row) =>
-      (kind === "" || row.kind === kind) &&
+      (kind === "" || kindChoice(row.kind) === kind) &&
       hasState(row, state) &&
       words.every((word) => `${row.name} ${row.originalName}`.toLowerCase().includes(word)),
   );
@@ -218,11 +218,18 @@ export function sortRows<T extends { name: string; cents?: number | null } & Dat
   return sorted;
 }
 
-/** Every kind the archive holds, in a fixed order, "Art offen" for a document whose kind is not known. */
+/** The choice of the filter "Art" for a document whose kind is none of KINDS, named "Art offen". */
+const KIND_OPEN = "unknown";
+
+/** The choice of the filter "Art" a document stands under: its own kind, or KIND_OPEN for one outside KINDS. */
+function kindChoice(kind: string): string {
+  return KINDS.includes(kind) ? kind : KIND_OPEN;
+}
+
+/** Every kind the archive holds, in a fixed order, "Art offen" last. */
 export function kindsOf(rows: { kind: string }[]): string[] {
-  const order = [...KINDS, "unknown"];
-  const held = new Set(rows.map((row) => (order.includes(row.kind) ? row.kind : "unknown")));
-  return order.filter((kind) => held.has(kind));
+  const held = new Set(rows.map((row) => kindChoice(row.kind)));
+  return [...KINDS, KIND_OPEN].filter((kind) => held.has(kind));
 }
 
 /** A line of a page split where the words of the search stand in it, umlauts folded, for marking them. */

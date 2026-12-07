@@ -203,7 +203,7 @@ function gridBelowM(valuesShown: boolean) {
  */
 function shownRows(rows: DocumentRow[] | null, hits: Map<number, SearchHit> | null, { kind, state, period, rangeFrom, rangeTo, order }: FilterState) {
   const found = rows ? rows.filter((row) => (hits === null ? true : hits.has(row.id)) && inPeriod(row, period, rangeFrom, rangeTo)) : [];
-  return sortRows(filterRows(found, "", kind === "unknown" ? "" : kind, state === "hide" ? "" : state).filter((row) => kind !== "unknown" || !["invoice", "receipt", "statement", "payslip", "other"].includes(row.kind)), order);
+  return sortRows(filterRows(found, "", kind, state === "hide" ? "" : state), order);
 }
 
 function statementsAmong(rows: DocumentRow[] | null, documents: number[]) {
