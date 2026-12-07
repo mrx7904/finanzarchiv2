@@ -175,6 +175,10 @@ The others stand in a decision already: the top bar as the title bar and the pat
 
 None. Nothing read in the section was seen to do wrong. What looks like one was held against its callers and dropped above.
 
+### Named for #185
+
+Kept here by K-core and K-shape, for the issue that reads the window and the commands together: the sums, shares, changes in percent and judgements of better or worse that the charts and their tips reckon from the figures of the core, the count that waits in Prüfen summed from the groups, what counts as being read in the intake, the stage of a job as text, and the 0 of "Ohne Partei" in a jump to "Umsätze".
+
 ## Done when
 
 - [ ] "Found" lists the findings per file with the rule each breaks, and every one is marked fixed or kept with its reason.
