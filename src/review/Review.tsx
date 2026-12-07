@@ -140,13 +140,12 @@ function DeleteDouble({ name, document, answering }: { name: string; document: n
 }
 
 function groupsOverview({ lists, onAt }: { lists: Lists; onAt: (at: ReviewAt) => void }) {
-  const { groups, loadFailure, filed, index } = lists;
+  const { groups, waiting, loadFailure, filed, index } = lists;
   const startSequence = async () => {
     const all = await lists.loadQuestions(SEQUENCE);
     const sequence: ReviewGroup = { key: SEQUENCE, label: "Der Reihe nach", count: all.length };
     onAt({ group: sequence, question: all[0] ?? null });
   };
-  const waiting = groups.reduce((sum, group) => sum + group.count, 0);
   return (
     <>
       <BarActions>

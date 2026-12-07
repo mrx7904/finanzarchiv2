@@ -38,9 +38,7 @@ export function queuedLine(files: number): string | null {
 /** `null` while nothing is read, paused or refused. */
 export function footLine(overview: IntakeOverview): string | null {
   if (overview.paused) return overview.open > 0 ? `${overview.open} angehalten` : "Eingang angehalten";
-  // What waits for the model is counted apart from what is read.
-  const reading = overview.open - overview.waitingForModel;
-  if (reading > 0) return `${reading} ${reading === 1 ? "wird" : "werden"} gelesen`;
+  if (overview.reading > 0) return `${overview.reading} ${overview.reading === 1 ? "wird" : "werden"} gelesen`;
   if (overview.waitingForModel > 0) return `${overview.waitingForModel} ${overview.waitingForModel === 1 ? "wartet" : "warten"} auf das Modell`;
   if (overview.pdfMissing) return "PDFs werden nicht gelesen";
   if (overview.failed.length > 0) return `${overview.failed.length} nicht angenommen`;

@@ -2,7 +2,7 @@ import { type CSSProperties, type ReactNode, type RefObject, useEffect, useRef }
 import type { DocumentRow_Serialize as DocumentRow, SearchHit } from "../bindings";
 import { isKey } from "../keys";
 import { Capsule, List, ListRow, cn, euros, useWindow } from "../ui";
-import { DOCUMENT_COLUMNS, type DocumentColumn, type SortOrder, dayOf, formatDay, kindLabel, marked, rowDetail, rowMark } from "./describe";
+import { DOCUMENT_COLUMNS, type DocumentColumn, type SortOrder, dayOf, formatDay, kindLabel, marked, rowDetail } from "./describe";
 import { MailMark } from "./MailText";
 import { PageImage } from "./PageImage";
 import { TableMark } from "./StatementTable";
@@ -65,7 +65,7 @@ export function DocumentRows({ rows, chosen, picked, statesShown, hits, search, 
             {columns ? (
               <TableRow row={row} columns={columns} template={template} statesShown={statesShown} selected={isSelected(row)} onSelect={() => chooseRow(row.id)} />
             ) : (
-              <ListRow title={row.name} detail={detailOf(row, hits?.get(row.id)?.line, search)} leading={<RowLeading row={row} />} state={statesShown ? rowMark(row) : undefined} selected={isSelected(row)} onSelect={() => chooseRow(row.id)} />
+              <ListRow title={row.name} detail={detailOf(row, hits?.get(row.id)?.line, search)} leading={<RowLeading row={row} />} state={statesShown ? row.mark : undefined} selected={isSelected(row)} onSelect={() => chooseRow(row.id)} />
             )}
           </div>
         ))}
@@ -169,7 +169,7 @@ function TableRow({ row, columns, template, statesShown, selected, onSelect }: {
 }
 
 function TableCell({ row, column, statesShown }: { row: DocumentRow; column: DocumentColumn; statesShown: boolean }) {
-  if (column === "state") return statesShown ? <Capsule tone={rowMark(row).tone}>{rowMark(row).label}</Capsule> : <span />;
+  if (column === "state") return statesShown ? <Capsule tone={row.mark.tone}>{row.mark.label}</Capsule> : <span />;
   if (column === "day") return <span className="tabular-nums text-fg-muted">{formatDay(dayOf(row))}</span>;
   if (column === "amount") return <span className="text-right font-medium tabular-nums">{row.cents === null ? "" : euros(row.cents)}</span>;
   if (column === "kind") return <span className="truncate text-fg-muted">{kindLabel(row.kind)}</span>;

@@ -3,7 +3,7 @@ import { type InvoiceCandidate, type OrderRow_Serialize as OrderRow, commands } 
 import { formatIsoDay } from "../money/describe";
 import { useIntakeChanged } from "../intake/useIntakeChanged";
 import { Button, Dialog, EmptyState, Failure, List, ListRow, LoadingRows, cn, columnStyle, useColumn } from "../ui";
-import { orderCountsLine, orderState } from "./describe";
+import { orderCountsLine } from "./describe";
 
 // "Bestellungen", a page below Dokumente: every order the mails of Amazon told, "fehlt" or "vollständig", beside it
 // its invoice. "Rechnung zuordnen …" lists the invoices no order holds, the likeliest first; "Braucht keine Rechnung"
@@ -33,7 +33,7 @@ export function OrdersPage({ onOpenDocument }: { onOpenDocument: (document: numb
           ) : (
             <List label="Bestellungen">
               {orders.map((order) => (
-                <ListRow key={order.id} title={`${order.shop} ${order.number}`} detail={order.invoiceName ?? (order.noInvoice ? "Braucht keine Rechnung" : dayAndTotal(order))} state={orderState(order)} selected={order.id === chosen} onSelect={() => setChosen(order.id)} />
+                <ListRow key={order.id} title={`${order.shop} ${order.number}`} detail={order.invoiceName ?? (order.noInvoice ? "Braucht keine Rechnung" : dayAndTotal(order))} state={order.mark} selected={order.id === chosen} onSelect={() => setChosen(order.id)} />
               ))}
             </List>
           )}

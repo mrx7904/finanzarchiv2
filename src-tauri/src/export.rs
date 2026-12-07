@@ -137,15 +137,9 @@ pub fn documents(conn: &Connection, ids: &[i64], path: &Path) -> Result<Written,
         let cents = value("gross")
             .or_else(|| value("netto"))
             .and_then(|cents| cents.parse::<i64>().ok());
-        let shown_state = match (
-            state.as_str(),
-            payments.get(id).and_then(|payment| payment.word()),
-        ) {
-            ("filed", Some(word)) => word.to_owned(),
-            ("filed", None) => "bestätigt".to_owned(),
-            ("waiting" | "held", _) => "prüfen".to_owned(),
-            _ => "läuft".to_owned(),
-        };
+        let shown_state = crate::marks::of_document(&state, payments.get(id))
+            .label
+            .to_owned();
         lines.push(vec![
             name,
             kind_label(&kind).to_owned(),

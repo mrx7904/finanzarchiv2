@@ -101,7 +101,7 @@ function useStartFacts() {
     setSteps(
       nextSteps({
         failed,
-        waiting: groups.status === "ok" ? groups.data.reduce((sum, group) => sum + group.count, 0) : 0,
+        waiting: groups.status === "ok" ? groups.data.waiting : 0,
         modelProblem: model.status === "ok" && !model.data.installed ? (model.data.problem ?? "nicht erreichbar") : null,
         waitingForModel: model.status === "ok" ? model.data.waiting : 0,
         folderProblems: folders.status === "ok" ? folders.data.filter((folder) => folder.problem).length : 0,

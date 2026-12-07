@@ -53,6 +53,8 @@ pub struct DocumentDetail {
     pub payer: Option<Payer>,
     /// The owner's word that an account without statements paid it.
     pub outside: Option<PaidOutside>,
+    /// What goes and what stays when it is deleted.
+    pub deleting: crate::documents::deleting::Consequences,
 }
 
 /// An invoice paid from an account without statements: the decision with its "Warum?", undone by
@@ -101,17 +103,18 @@ pub fn detail(conn: &rusqlite::Connection, document: i64) -> Result<DocumentDeta
                 local_day(&marked.decided_at)
             ),
         });
-    let file_type: String = conn
+    let (file_type, kind): (String, String) = conn
         .query_row(
-            "SELECT file_type FROM documents WHERE id = ?1",
+            "SELECT file_type, kind FROM documents WHERE id = ?1",
             [document],
-            |row| row.get(0),
+            |row| Ok((row.get(0)?, row.get(1)?)),
         )
         .optional()
         .map_err(internal)?
         .unwrap_or_default();
     Ok(DocumentDetail {
         file_type,
+        deleting: crate::documents::deleting::of_one(&kind, paid_by.len()),
         values,
         paid_by,
         payer,

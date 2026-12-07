@@ -78,7 +78,7 @@ function useDocumentsView({ focus = null, onChoose, initialState = "", onWaiting
 type View = ReturnType<typeof useDocumentsView>;
 
 function documentsShown({ props, view, bar, shown }: { props: DocumentsProps; view: View; bar: ReactNode; shown: DocumentRow[] }) {
-  const { step, selected, choice, rows, reload, valuesShown, mark, places, setMark } = view;
+  const { step, selected, choice, reload, valuesShown, mark, places, setMark } = view;
   const wide = atLeast(step, "M");
   const deleted = () => {
     choice.setChosen(null);
@@ -114,7 +114,7 @@ function documentsShown({ props, view, bar, shown }: { props: DocumentsProps; vi
           />
         )}
       </div>
-      <DeleteSeveral open={view.removing !== null} documents={view.removing ?? []} statements={statementsAmong(rows, view.removing ?? [])} onClose={() => view.setRemoving(null)} onDeleted={deleted} />
+      <DeleteSeveral open={view.removing !== null} documents={view.removing ?? []} onClose={() => view.setRemoving(null)} onDeleted={deleted} />
     </>
   );
 }
@@ -155,11 +155,11 @@ function ListBlock({ view, wide, shown }: { view: View; wide: boolean; shown: Do
 }
 
 function ValuesBlock({ props, view, wide, deleted, jump }: { props: DocumentsProps; view: View; wide: boolean; deleted: () => void; jump: (document: number) => void }) {
-  const { choice, selected, rows, reload, step } = view;
+  const { choice, selected, reload, step } = view;
   return (
     <section data-block="values" aria-label="Angaben" style={wide ? { gridArea: "values" } : undefined} className={cn(view.valuesShown || wide ? "flex" : "hidden", "peer/values min-h-0 flex-col overflow-y-auto rounded-panel bg-surface shadow-panel", !wide && "min-[1300px]:col-start-3 min-[1300px]:row-start-1")}>
       {choice.picked.length > 1 ? (
-        <SeveralPanel documents={choice.picked} statements={statementsAmong(rows, choice.picked)} onChanged={() => void reload()} onDeleted={deleted} />
+        <SeveralPanel documents={choice.picked} onChanged={() => void reload()} onDeleted={deleted} />
       ) : selected && (
         <>
           <Values
@@ -204,10 +204,6 @@ function gridBelowM(valuesShown: boolean) {
 function shownRows(rows: DocumentRow[] | null, hits: Map<number, SearchHit> | null, { kind, state, period, rangeFrom, rangeTo, order }: FilterState) {
   const found = rows ? rows.filter((row) => (hits === null ? true : hits.has(row.id)) && inPeriod(row, period, rangeFrom, rangeTo)) : [];
   return sortRows(filterRows(found, "", kind, state === "hide" ? "" : state), order);
-}
-
-function statementsAmong(rows: DocumentRow[] | null, documents: number[]) {
-  return (rows ?? []).filter((row) => documents.includes(row.id) && row.kind === "statement").length;
 }
 
 function openDocument(document: number, setQueued: (line: string | null) => void) {

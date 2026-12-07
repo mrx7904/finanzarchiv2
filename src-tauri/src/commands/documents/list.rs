@@ -12,6 +12,7 @@ use crate::archive::Opened;
 use crate::commands::{CommandError, ErrorKind, Reading, read};
 use crate::documents;
 use crate::invoices::Payment;
+use crate::marks::{self, Mark};
 
 #[derive(Debug, Clone, Serialize, Type, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
@@ -53,6 +54,12 @@ pub struct DocumentRow {
     pub own_share: Option<String>,
     /// Whether the owner said an account without statements paid it, with `payment` "paid".
     pub paid_outside: bool,
+    /// The payment of a filed invoice, else its state.
+    pub mark: Mark,
+    /// Its state alone, which the filter "Zustand" reads beside `mark`.
+    pub state_mark: Mark,
+    /// Whether the menu offers to say who or what paid it: a filed invoice not paid yet.
+    pub asks_how_paid: bool,
 }
 
 /// The invoice of a PayPal receipt, or the PayPal receipt of an invoice.
@@ -146,7 +153,6 @@ pub fn document_rows(conn: &rusqlite::Connection) -> Result<Vec<DocumentRow>, Co
                 pages: row.pages.and_then(|pages| u32::try_from(pages).ok()),
                 imported_at: row.imported_at,
                 text_state: row.text_state,
-                state: row.state,
                 original_name: row.original_name,
                 name_by_owner: row.name_by_owner,
                 arrival: row.arrival,
@@ -168,6 +174,10 @@ pub fn document_rows(conn: &rusqlite::Connection) -> Result<Vec<DocumentRow>, Co
                     .and_then(Payment::payer)
                     .map(|(_, share)| crate::money::Cents::new(share).to_string()),
                 paid_outside: payment.is_some_and(Payment::outside),
+                mark: marks::of_document(&row.state, payment),
+                state_mark: marks::of_state(&row.state),
+                asks_how_paid: marks::asks_how_paid(&row.state, payment),
+                state: row.state,
             })
         })
         .collect()

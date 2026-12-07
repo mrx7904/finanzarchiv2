@@ -37,8 +37,10 @@ export const commands = {
 	documentChecks: (document: number, options?: InvokeOptions) => typedError<DocumentChecks_Serialize, CommandError>(__TAURI_INVOKE("document_checks", { document }, options)),
 	/**  "Rückgängig": the document that was filed by itself waits for the owner again. */
 	undoFiling: (document: number, options?: InvokeOptions) => typedError<DocumentChecks_Serialize, CommandError>(__TAURI_INVOKE("undo_filing", { document }, options)),
-	reviewGroups: (options?: InvokeOptions) => typedError<ReviewGroup[], CommandError>(__TAURI_INVOKE("review_groups", undefined, options)),
+	reviewGroups: (options?: InvokeOptions) => typedError<ReviewGroups, CommandError>(__TAURI_INVOKE("review_groups", undefined, options)),
 	reviewQuestions: (key: string, options?: InvokeOptions) => typedError<ReviewQuestion_Serialize[], CommandError>(__TAURI_INVOKE("review_questions", { key }, options)),
+	/**  "Der Reihe nach prüfen": the questions of every group, each document once. */
+	reviewSequence: (options?: InvokeOptions) => typedError<ReviewQuestion_Serialize[], CommandError>(__TAURI_INVOKE("review_sequence", undefined, options)),
 	/**  Takes the owner's answer and returns the document's new state, `filed` or `waiting`. */
 	answerQuestion: (document: number, key: string, answer: ReviewAnswer, options?: InvokeOptions) => typedError<string, CommandError>(__TAURI_INVOKE("answer_question", { document, key, answer }, options)),
 	/**
@@ -214,6 +216,8 @@ export const commands = {
 	deleteDocument: (document: number, options?: InvokeOptions) => typedError<null, CommandError>(__TAURI_INVOKE("delete_document", { document }, options)),
 	/**  "Löschen …" of several documents chosen at once: either all of them go or none. */
 	deleteDocuments: (documents: number[], options?: InvokeOptions) => typedError<null, CommandError>(__TAURI_INVOKE("delete_documents", { documents }, options)),
+	/**  What goes and what stays when the chosen documents are deleted, for the dialog that asks first. */
+	deleteConsequences: (documents: number[], options?: InvokeOptions) => typedError<Consequences, CommandError>(__TAURI_INVOKE("delete_consequences", { documents }, options)),
 	/**
 	 *  "Öffnen": the original in the program of the system. The core resolves the path from the archive itself, the
 	 *  window sends only the number of the document, so nothing outside the archive folder can be opened this way, and the
@@ -1034,6 +1038,11 @@ export type CommandError = {
 	message: string,
 };
 
+export type Consequences = {
+	goes: string[],
+	stays: string[],
+};
+
 /**  The balance at the end of a day. */
 export type DayCents = {
 	day: string,
@@ -1143,6 +1152,8 @@ export type DocumentDetail_Deserialize = {
 	payer?: Payer | null,
 	/**  The owner's word that an account without statements paid it. */
 	outside?: PaidOutside | null,
+	/**  What goes and what stays when it is deleted. */
+	deleting: Consequences,
 };
 
 export type DocumentDetail_Serialize = {
@@ -1154,6 +1165,8 @@ export type DocumentDetail_Serialize = {
 	payer: Payer | null,
 	/**  The owner's word that an account without statements paid it. */
 	outside: PaidOutside | null,
+	/**  What goes and what stays when it is deleted. */
+	deleting: Consequences,
 };
 
 export type DocumentRow = DocumentRow_Serialize | DocumentRow_Deserialize;
@@ -1200,6 +1213,12 @@ export type DocumentRow_Deserialize = {
 	ownShare?: string | null,
 	/**  Whether the owner said an account without statements paid it, with `payment` "paid". */
 	paidOutside: boolean,
+	/**  The payment of a filed invoice, else its state. */
+	mark: Mark,
+	/**  Its state alone, which the filter "Zustand" reads beside `mark`. */
+	stateMark: Mark,
+	/**  Whether the menu offers to say who or what paid it: a filed invoice not paid yet. */
+	asksHowPaid: boolean,
 };
 
 export type DocumentRow_Serialize = {
@@ -1244,6 +1263,12 @@ export type DocumentRow_Serialize = {
 	ownShare: string | null,
 	/**  Whether the owner said an account without statements paid it, with `payment` "paid". */
 	paidOutside: boolean,
+	/**  The payment of a filed invoice, else its state. */
+	mark: Mark,
+	/**  Its state alone, which the filter "Zustand" reads beside `mark`. */
+	stateMark: Mark,
+	/**  Whether the menu offers to say who or what paid it: a filed invoice not paid yet. */
+	asksHowPaid: boolean,
 };
 
 export type DocumentValue = DocumentValue_Serialize | DocumentValue_Deserialize;
@@ -1507,6 +1532,8 @@ export type IntakeOverview_Deserialize = {
 	pdfMissing?: string | null,
 	/**  The open jobs that wait for the model, apart from those being read. */
 	waitingForModel: number,
+	/**  The open jobs being read: those that wait for the model are not. */
+	reading: number,
 };
 
 export type IntakeOverview_Serialize = {
@@ -1521,6 +1548,8 @@ export type IntakeOverview_Serialize = {
 	pdfMissing: string | null,
 	/**  The open jobs that wait for the model, apart from those being read. */
 	waitingForModel: number,
+	/**  The open jobs being read: those that wait for the model are not. */
+	reading: number,
 };
 
 export type InvoiceCandidate = InvoiceCandidate_Serialize | InvoiceCandidate_Deserialize;
@@ -1706,6 +1735,12 @@ export type MailboxRow_Serialize = {
 	taken: number,
 };
 
+export type Mark = {
+	tone: Tone,
+	/**  A word of rule 11, German. */
+	label: string,
+};
+
 /**  The event that tells the window which entry of the menu bar the owner chose. */
 export type MenuChosen = {
 	entry: MenuEntry,
@@ -1864,6 +1899,7 @@ export type OrderRow_Deserialize = {
 	invoiceName?: string | null,
 	/**  The owner said it needs no invoice. */
 	noInvoice: boolean,
+	mark: Mark,
 };
 
 export type OrderRow_Serialize = {
@@ -1877,6 +1913,7 @@ export type OrderRow_Serialize = {
 	invoiceName: string | null,
 	/**  The owner said it needs no invoice. */
 	noInvoice: boolean,
+	mark: Mark,
 };
 
 export type PaidBy = {
@@ -2196,6 +2233,12 @@ export type ReviewGroup = {
 	key: string,
 	label: string,
 	count: number,
+};
+
+export type ReviewGroups = {
+	groups: ReviewGroup[],
+	/**  The questions of all groups together: a document asked for two reasons counts in each. */
+	waiting: number,
 };
 
 export type ReviewQuestion = ReviewQuestion_Serialize | ReviewQuestion_Deserialize;
@@ -2938,6 +2981,9 @@ export type TextLine_Serialize = {
 	value: string | null,
 	field: string | null,
 };
+
+/**  How a mark is coloured: green, amber, red or gray. */
+export type Tone = "ok" | "warn" | "danger" | "neutral";
 
 export type TrashInfo = {
 	files: number,

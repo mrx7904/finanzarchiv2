@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { inSequence, questionLine, reviewKey, reviewPath } from "./keys";
+import { questionLine, reviewKey, reviewPath } from "./keys";
 
 const list = { count: 3, index: 1, open: false, readings: 0 };
 
@@ -37,17 +37,6 @@ describe("the keys of Prüfen", () => {
 });
 
 describe("Der Reihe nach prüfen", () => {
-  it("goes through every reason in its order and asks each document once", () => {
-    const groups = [{ key: "check:kind" }, { key: "check:agree" }, { key: "link:choose" }];
-    const order = inSequence(groups, {
-      "check:agree": [{ document: 3 }, { document: 1 }],
-      "check:kind": [{ document: 1 }, { document: 2 }],
-      "link:choose": [{ document: 4 }],
-    });
-    expect(order.map((question) => question.document)).toEqual([1, 2, 3, 4]);
-    expect(inSequence([], {})).toEqual([]);
-  });
-
   it("names the question it stands at", () => {
     expect(questionLine(0, 12)).toBe("Frage 1 von 12");
   });

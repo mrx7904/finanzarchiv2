@@ -1,14 +1,14 @@
-import { useState } from "react";
-import { commands } from "../bindings";
+import { useEffect, useState } from "react";
+import { type Consequences as Deleting, commands } from "../bindings";
 import { AssignTax } from "../taxes/AssignTax";
 import { Button, Consequences, Dialog, Failure, SelectField } from "../ui";
-import { KINDS, deleteConsequences, kindLabel } from "./describe";
+import { KINDS, kindLabel } from "./describe";
 
 // What fits several documents chosen at once in Dokumente: their count and "Löschen …", "Für die Steuer …" and
 // "Art ändern …". None of the three can be undone for one document either, so neither can it for several; the dialog
 // of deleting names the count and what goes.
 
-export function SeveralPanel({ documents, statements, onChanged, onDeleted }: { documents: number[]; statements: number; onChanged: () => void; onDeleted: () => void }) {
+export function SeveralPanel({ documents, onChanged, onDeleted }: { documents: number[]; onChanged: () => void; onDeleted: () => void }) {
   const [deleting, setDeleting] = useState(false);
   const [taxing, setTaxing] = useState(false);
   const [kinding, setKinding] = useState(false);
@@ -45,7 +45,7 @@ export function SeveralPanel({ documents, statements, onChanged, onDeleted }: { 
           onChanged();
         }}
       />
-      <DeleteSeveral open={deleting} documents={documents} statements={statements} onClose={() => setDeleting(false)} onDeleted={onDeleted} />
+      <DeleteSeveral open={deleting} documents={documents} onClose={() => setDeleting(false)} onDeleted={onDeleted} />
     </div>
   );
 }
@@ -86,10 +86,10 @@ function KindsDialog({ open, documents, onClose, onChanged }: { open: boolean; d
 }
 
 /** The question before several documents go, also for one chosen by "Entf" in the list. */
-export function DeleteSeveral({ open, documents, statements, onClose, onDeleted }: { open: boolean; documents: number[]; statements: number; onClose: () => void; onDeleted: () => void }) {
+export function DeleteSeveral({ open, documents, onClose, onDeleted }: { open: boolean; documents: number[]; onClose: () => void; onDeleted: () => void }) {
   const [failed, setFailed] = useState<string | null>(null);
   const one = documents.length === 1;
-  const consequences = deleteConsequences(documents.length, statements);
+  const { consequences, loadFailure } = useConsequences(open, documents);
   const close = () => {
     setFailed(null);
     onClose();
@@ -106,7 +106,7 @@ export function DeleteSeveral({ open, documents, statements, onClose, onDeleted 
   };
   return (
     <Dialog
-      open={open}
+      open={open && (consequences !== null || loadFailure !== null)}
       onClose={close}
       size="narrow"
       title={one ? "Dokument löschen?" : `${documents.length} Dokumente löschen?`}
@@ -119,8 +119,30 @@ export function DeleteSeveral({ open, documents, statements, onClose, onDeleted 
         </>
       }
     >
-      <Consequences goes={consequences.goes} stays={consequences.stays} />
-      <Failure text={failed} />
+      {consequences && <Consequences goes={consequences.goes} stays={consequences.stays} />}
+      <Failure text={failed ?? loadFailure} />
     </Dialog>
   );
+}
+
+/** What goes and what stays, asked of the core each time the dialog opens. The dialog shows once it is answered. */
+function useConsequences(open: boolean, documents: number[]) {
+  const [consequences, setConsequences] = useState<Deleting | null>(null);
+  const [loadFailure, setLoadFailure] = useState<string | null>(null);
+  const chosen = documents.join(",");
+  useEffect(() => {
+    setConsequences(null);
+    setLoadFailure(null);
+    if (!open || chosen === "") return;
+    let current = true;
+    void commands.deleteConsequences(chosen.split(",").map(Number)).then((result) => {
+      if (!current) return;
+      if (result.status === "ok") setConsequences(result.data);
+      else setLoadFailure(result.error.message);
+    });
+    return () => {
+      current = false;
+    };
+  }, [open, chosen]);
+  return { consequences, loadFailure };
 }

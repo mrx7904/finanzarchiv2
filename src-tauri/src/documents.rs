@@ -1,5 +1,6 @@
 //! Unchanged originals under their hash (knowledge/decision-data-model.md).
 
+pub mod deleting;
 mod listing;
 mod trash;
 

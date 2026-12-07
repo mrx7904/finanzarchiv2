@@ -67,7 +67,7 @@ export function Values({ row, step, onMark, onPlaces, onChanged, onDeleted, onJu
       <AssignTax open={opened === "tax"} document={row.id} onClose={close} />
       <PaidByDialog open={opened === "paidBy"} document={row.id} onClose={close} onDone={changed} />
       <RenameDialog open={opened === "rename"} document={row.id} name={row.name} onClose={close} onRenamed={onChanged} />
-      <DeleteDocumentDialog open={opened === "delete"} document={row.id} statement={row.kind === "statement"} paid={(detail?.paidBy.length ?? 0) > 0} onClose={close} onDeleted={onDeleted} />
+      <DeleteDocumentDialog open={opened === "delete"} document={row.id} consequences={detail?.deleting ?? null} onClose={close} onDeleted={onDeleted} />
     </div>
   );
 }
@@ -211,7 +211,7 @@ async function toQuestion(document: number, setFailure: (failure: string | null)
     setFailure(groups.status === "error" ? groups.error.message : questions.status === "error" ? questions.error.message : null);
     return;
   }
-  const group = groups.data.find((one) => one.key === key.data);
+  const group = groups.data.groups.find((one) => one.key === key.data);
   const question = questions.data.find((one) => one.document === document);
   if (group && question) onQuestion({ group, question });
 }
@@ -223,7 +223,7 @@ function menuOf(row: DocumentRow, actions: MenuActions): MenuEntry[] {
     { label: "Umbenennen …", onSelect: () => actions.open("rename") },
     { label: "Art ändern …", onSelect: actions.kind },
     { label: "Für die Steuer …", icon: "scale", onSelect: () => actions.open("tax") },
-    ...(row.state === "filed" && (row.payment === "open" || row.payment === "overdue")
+    ...(row.asksHowPaid
       ? [
           { label: "Von jemand anderem bezahlt …", onSelect: () => actions.open("paidBy") },
           { label: "Bezahlt über ein Konto ohne Auszüge", onSelect: actions.markPaidOutside },

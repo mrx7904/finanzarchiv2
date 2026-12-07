@@ -62,10 +62,9 @@ pub fn tray_title(waiting: u32) -> Option<String> {
 
 /// How many documents wait in "Prüfen" now.
 pub fn waiting(conn: &Connection) -> rusqlite::Result<u32> {
-    Ok(crate::review::groups(conn)?
-        .iter()
-        .map(|(_, count)| count)
-        .sum())
+    Ok(crate::review::questions_waiting(&crate::review::groups(
+        conn,
+    )?))
 }
 
 /// `waiting` for the tray: a count that cannot be read is told and is `None`, so the tray keeps what it showed rather

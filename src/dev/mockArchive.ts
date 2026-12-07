@@ -88,6 +88,22 @@ function payment(id: number) {
   const none = { paidBy: null, ownShare: null, paidOutside: false };
   return id === 1 ? { payment: "paid", paymentDay: "2026-03-05", ...none } : id === 4 ? { payment: "overdue", paymentDay: "2026-03-06", ...none } : id === 8 ? { payment: "overdue", paymentDay: "2026-03-16", ...none } : { payment: null, paymentDay: null, ...none };
 }
+const STATE_MARKS: Record<string, { tone: string; label: string }> = { filed: { tone: "ok", label: "bestätigt" }, waiting: { tone: "warn", label: "prüfen" }, held: { tone: "warn", label: "prüfen" } };
+const PAYMENT_MARKS: Record<string, { tone: string; label: string }> = { paid: { tone: "ok", label: "bezahlt" }, credited: { tone: "ok", label: "erstattet" }, open: { tone: "neutral", label: "offen" }, overdue: { tone: "danger", label: "überfällig" } };
+
+/** The marks the core gives a row of Dokumente (`marks::of_document`, `marks::of_state`, `marks::asks_how_paid`). */
+export function withMarks<T extends { state: string; payment?: string | null }>(row: T) {
+  const stateMark = STATE_MARKS[row.state] ?? { tone: "neutral", label: "läuft" };
+  const filed = row.state === "filed";
+  const paymentMark = filed && row.payment ? PAYMENT_MARKS[row.payment] : undefined;
+  return { ...row, mark: paymentMark ?? stateMark, stateMark, asksHowPaid: filed && (row.payment === "open" || row.payment === "overdue") };
+}
+
+/** The mark the core gives an order (`marks::of_order`). */
+export function withOrderMark<T extends { invoice: number | null; noInvoice: boolean }>(order: T) {
+  return { ...order, mark: order.invoice !== null || order.noInvoice ? { tone: "ok", label: "vollständig" } : { tone: "danger", label: "fehlt" } };
+}
+
 export function withPayer<T extends { id: number }>(row: T) {
   const payer = paid.by[row.id];
   if (paid.outside.includes(row.id)) return { ...row, payment: "paid", paymentDay: MOCK_TODAY, paidOutside: true };

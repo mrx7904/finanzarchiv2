@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { footLine, intakeLine, queuedLine, stageLabel } from "./describe";
 
-const overview = { paused: false, open: 0, running: [], failed: [], addedToday: 0, pdfMissing: null, waitingForModel: 0 };
+const overview = { paused: false, open: 0, running: [], failed: [], addedToday: 0, pdfMissing: null, waitingForModel: 0, reading: 0 };
 const failed = { id: 1, name: "notiz.txt", stage: "failed", error: "Dateien dieser Art nimmt das Archiv nicht an." };
 
 describe("the intake", () => {
@@ -36,27 +36,27 @@ describe("the intake", () => {
 });
 
 describe("the line at the foot of the sidebar", () => {
-  const quiet = { paused: false, open: 0, running: [], failed: [], addedToday: 4, pdfMissing: null, waitingForModel: 0 };
+  const quiet = { paused: false, open: 0, running: [], failed: [], addedToday: 4, pdfMissing: null, waitingForModel: 0, reading: 0 };
   const job = { id: 1, name: "a.pdf", stage: "queued", error: null } as never;
   it("is gone while nothing is read, paused or refused", () => {
     expect(footLine(quiet)).toBeNull();
   });
   it("says what is read, what is paused and what was refused", () => {
-    expect(footLine({ ...quiet, open: 1 })).toBe("1 wird gelesen");
-    expect(footLine({ ...quiet, open: 3 })).toBe("3 werden gelesen");
+    expect(footLine({ ...quiet, open: 1, reading: 1 })).toBe("1 wird gelesen");
+    expect(footLine({ ...quiet, open: 3, reading: 3 })).toBe("3 werden gelesen");
     expect(footLine({ ...quiet, paused: true })).toBe("Eingang angehalten");
-    expect(footLine({ ...quiet, paused: true, open: 2 })).toBe("2 angehalten");
+    expect(footLine({ ...quiet, paused: true, open: 2, reading: 2 })).toBe("2 angehalten");
     expect(footLine({ ...quiet, failed: [job, job] })).toBe("2 nicht angenommen");
   });
-  it("counts what waits for the model apart from what is read", () => {
-    expect(footLine({ ...quiet, open: 20, waitingForModel: 20 })).toBe("20 warten auf das Modell");
-    expect(footLine({ ...quiet, open: 1, waitingForModel: 1 })).toBe("1 wartet auf das Modell");
-    expect(footLine({ ...quiet, open: 23, waitingForModel: 20 })).toBe("3 werden gelesen");
+  it("says what waits for the model when nothing is read", () => {
+    expect(footLine({ ...quiet, open: 20, waitingForModel: 20, reading: 0 })).toBe("20 warten auf das Modell");
+    expect(footLine({ ...quiet, open: 1, waitingForModel: 1, reading: 0 })).toBe("1 wartet auf das Modell");
+    expect(footLine({ ...quiet, open: 23, waitingForModel: 20, reading: 3 })).toBe("3 werden gelesen");
   });
   it("says once that PDFs are not read, before the files that were refused for it", () => {
     const missing = { ...quiet, failed: [job, job], pdfMissing: "PDFium fehlt: PDFs werden nicht angenommen" };
     expect(footLine(missing)).toBe("PDFs werden nicht gelesen");
-    expect(footLine({ ...missing, open: 1 })).toBe("1 wird gelesen");
+    expect(footLine({ ...missing, open: 1, reading: 1 })).toBe("1 wird gelesen");
     expect(intakeLine(missing)).toBe("Heute 4 aufgenommen, 2 nicht angenommen, PDFium fehlt: PDFs werden nicht angenommen.");
   });
 });
