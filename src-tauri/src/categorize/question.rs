@@ -226,17 +226,42 @@ pub fn context_of(conn: &Connection, party: i64) -> rusqlite::Result<Context> {
         .filter_map(|booking| booking.day.parse().ok())
         .collect();
     let (kinds, purposes) = latest_words(&bookings);
+    let directions = Directions::of(&bookings);
     Ok(Context {
         party,
         name,
-        outgoing: how_many(&bookings, |cents| cents < 0),
-        incoming: how_many(&bookings, |cents| cents >= 0),
+        outgoing: directions.outgoing,
+        incoming: directions.incoming,
         typical: typical(&bookings),
         rhythm: rhythm(&days),
         kinds,
         purposes,
         senders: senders(conn, party)?,
     })
+}
+
+/// How many bookings of a party that count took money out and how many brought it in. An amount
+/// of 0 did neither.
+pub(super) struct Directions {
+    outgoing: u32,
+    incoming: u32,
+}
+
+impl Directions {
+    fn of(bookings: &[Booked]) -> Self {
+        Self {
+            outgoing: how_many(bookings, |cents| cents < 0),
+            incoming: how_many(bookings, |cents| cents > 0),
+        }
+    }
+
+    pub(super) fn mostly_incoming(&self) -> bool {
+        self.incoming > self.outgoing
+    }
+}
+
+pub(super) fn directions_of(conn: &Connection, party: i64) -> rusqlite::Result<Directions> {
+    Ok(Directions::of(&bookings_of(conn, party)?))
 }
 
 struct Booked {
