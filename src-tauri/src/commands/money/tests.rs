@@ -133,7 +133,7 @@ fn a_booking_shows_its_document_its_party_over_the_year_and_what_might_be_its_do
     let asked = detail_of(conn, first).unwrap();
     assert_eq!(asked.candidates.len(), 1, "a question in Prüfen names it");
     assert_eq!(asked.candidates[0].document, u32::try_from(twice).unwrap());
-    assert_eq!(asked.candidates[0].link, 0);
+    assert_eq!(asked.candidates[0].link, None);
     crate::links::answer(conn, twice, Some(first), testing::t0()).unwrap();
     let answered = detail_of(conn, first).unwrap();
     assert!(answered.candidates.is_empty());

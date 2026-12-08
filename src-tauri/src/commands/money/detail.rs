@@ -19,8 +19,8 @@ use crate::money::Cents;
 #[derive(Debug, Clone, Serialize, Type, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
 pub struct DocumentCard {
-    /// 0 for a candidate not linked yet.
-    pub link: u32,
+    /// The link to undo, none for a candidate not linked yet.
+    pub link: Option<u32>,
     pub document: u32,
     pub name: String,
     pub kind: Kind,
@@ -283,7 +283,7 @@ fn linked_cards(
         .map_err(database)?;
     linked
         .into_iter()
-        .map(|(link, document, rule)| document_card(conn, link, document, why_of(&rule)))
+        .map(|(link, document, rule)| document_card(conn, Some(link), document, why_of(&rule)))
         .collect()
 }
 
@@ -303,7 +303,7 @@ fn candidate_cards(
         let candidates: Vec<i64> =
             serde_json::from_str(&candidates).map_err(|_| CommandError::internal())?;
         if candidates.contains(&booking) {
-            cards.push(document_card(conn, 0, document, String::new())?);
+            cards.push(document_card(conn, None, document, String::new())?);
         }
     }
     Ok(cards)
@@ -311,7 +311,7 @@ fn candidate_cards(
 
 fn document_card(
     conn: &rusqlite::Connection,
-    link: i64,
+    link: Option<i64>,
     document: i64,
     why: String,
 ) -> Result<DocumentCard, CommandError> {
@@ -334,7 +334,7 @@ fn document_card(
     .and_then(|seen| seen.value.parse::<i64>().ok())
     .map(|cents| Cents::new(cents).to_string());
     Ok(DocumentCard {
-        link: id32(link)?,
+        link: link.map(id32).transpose()?,
         document: id32(document)?,
         name,
         kind,

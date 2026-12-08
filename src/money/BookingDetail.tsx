@@ -242,13 +242,16 @@ function Documents({ detail, actions, onOpenDocument }: { detail: Detail; action
           ) : null}
         </div>
       ) : null}
-      {detail.documents.map((card) => (
-        <Card key={card.link} card={card} onOpen={onOpenDocument}>
-          <Button size="small" kind="plain" onClick={() => void actions.undoLink(card.link)}>
-            Rückgängig
-          </Button>
-        </Card>
-      ))}
+      {detail.documents.map((card) => {
+        const link = card.link ?? null;
+        return link === null ? null : (
+          <Card key={link} card={card} onOpen={onOpenDocument}>
+            <Button size="small" kind="plain" onClick={() => void actions.undoLink(link)}>
+              Rückgängig
+            </Button>
+          </Card>
+        );
+      })}
       {detail.candidates.length > 0 ? <p className="text-fg-muted">Vielleicht gehört dazu:</p> : null}
       {detail.candidates.map((card) => (
         <Card key={card.document} card={card} onOpen={onOpenDocument}>

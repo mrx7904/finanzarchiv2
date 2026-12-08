@@ -1179,8 +1179,8 @@ export type Direction = "in" | "out";
 export type DocumentCard = DocumentCard_Serialize | DocumentCard_Deserialize;
 
 export type DocumentCard_Deserialize = {
-	/**  0 for a candidate not linked yet. */
-	link: number,
+	/**  The link to undo, none for a candidate not linked yet. */
+	link?: number | null,
 	document: number,
 	name: string,
 	kind: DocumentKind,
@@ -1198,8 +1198,8 @@ export type DocumentCard_Deserialize = {
 };
 
 export type DocumentCard_Serialize = {
-	/**  0 for a candidate not linked yet. */
-	link: number,
+	/**  The link to undo, none for a candidate not linked yet. */
+	link: number | null,
 	document: number,
 	name: string,
 	kind: DocumentKind,
