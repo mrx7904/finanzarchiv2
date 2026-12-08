@@ -3116,8 +3116,11 @@ export type TaxCommuteRow_Deserialize = {
 	restRate: TaxAmount,
 	full: TaxAmount,
 	cap?: TaxAmount | null,
-	employer: TaxAmount,
+	/**  What the employer paid towards the way, none when nothing. */
+	employer?: TaxAmount | null,
 	result: TaxAmount,
+	oneRate: boolean,
+	ratesAlike: boolean,
 };
 
 export type TaxCommuteRow_Serialize = {
@@ -3129,8 +3132,11 @@ export type TaxCommuteRow_Serialize = {
 	restRate: TaxAmount,
 	full: TaxAmount,
 	cap: TaxAmount | null,
-	employer: TaxAmount,
+	/**  What the employer paid towards the way, none when nothing. */
+	employer: TaxAmount | null,
 	result: TaxAmount,
+	oneRate: boolean,
+	ratesAlike: boolean,
 };
 
 export type TaxEntryRow = TaxEntryRow_Serialize | TaxEntryRow_Deserialize;
@@ -3207,6 +3213,7 @@ export type TaxHomeofficeRow = {
 	full: TaxAmount,
 	max: TaxAmount,
 	result: TaxAmount,
+	capped: boolean,
 };
 
 export type TaxLumpRow = {

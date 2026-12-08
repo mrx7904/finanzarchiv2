@@ -15,15 +15,15 @@ describe("Steuern in four steps", () => {
   });
 
   it("writes the two lump sums out with one rate, two rates, the cap and the employer's support", () => {
-    const way = (km: number, firstKm: number, restKm: number, first: number, rest: number, full: number, cap: number | null, employer: number) => ({ km, days: 150, firstKm, firstRate: amount(first), restKm, restRate: amount(rest), full: amount(full), cap: cap === null ? null : amount(cap), employer: amount(employer), result: amount(0) });
+    const way = (km: number, firstKm: number, restKm: number, first: number, rest: number, full: number, cap: number | null, employer: number) => ({ km, days: 150, firstKm, firstRate: amount(first), restKm, restRate: amount(rest), full: amount(full), cap: cap === null ? null : amount(cap), employer: employer > 0 ? amount(employer) : null, result: amount(0), oneRate: restKm === 0 || first === rest, ratesAlike: first === rest });
     expect(commuteLine(way(18, 18, 0, 30, 38, 81000, null, 12000))).toBe("18 km × 150 Tage × 0,30 € = 810,00 € · weniger 120,00 € Zuschuss des Arbeitgebers");
     expect(commuteLine(way(30, 20, 10, 30, 38, 147000, null, 0))).toBe("(20 km × 0,30 € + 10 km × 0,38 €) × 150 Tage = 1.470,00 €");
     expect(commuteLine(way(30, 20, 10, 38, 38, 171000, null, 0))).toBe("30 km × 150 Tage × 0,38 € = 1.710,00 €");
     expect(commuteLine(way(80, 20, 60, 38, 38, 456000, 450000, 0))).toBe("80 km × 150 Tage × 0,38 € = 4.560,00 € · höchstens 4.500,00 € ohne eigenes Auto");
     expect(ratesLine(way(18, 18, 0, 30, 38, 0, null, 0), 2025)).toBe("Satz 2025: 0,30 € bis km 20, 0,38 € ab km 21");
     expect(ratesLine(way(18, 18, 0, 38, 38, 0, null, 0), 2026)).toBe("Satz 2026: 0,38 € ab dem ersten Kilometer");
-    expect(homeofficeLine({ days: 60, perDay: amount(600), full: amount(36000), max: amount(126000), result: amount(36000) })).toBe("60 Tage zu Hause × 6,00 € = 360,00 €");
-    expect(homeofficeLine({ days: 250, perDay: amount(600), full: amount(150000), max: amount(126000), result: amount(126000) })).toBe("250 Tage zu Hause × 6,00 € = 1.500,00 € · höchstens 1.260,00 € im Jahr");
+    expect(homeofficeLine({ days: 60, perDay: amount(600), full: amount(36000), max: amount(126000), result: amount(36000), capped: false })).toBe("60 Tage zu Hause × 6,00 € = 360,00 €");
+    expect(homeofficeLine({ days: 250, perDay: amount(600), full: amount(150000), max: amount(126000), result: amount(126000), capped: true })).toBe("250 Tage zu Hause × 6,00 € = 1.500,00 € · höchstens 1.260,00 € im Jahr");
   });
 
   it("cuts a month far above the others at the axis and names it", () => {

@@ -10,8 +10,8 @@ export const taxesAnswers: Record<string, (args: Args) => unknown> = {
     const sections = taxSections(entries);
     const values = year >= 2023 && year <= 2026;
     const rate = year === 2026 ? 38 : 30;
-    const commute = values && year >= 2025 ? { km: 18, days: 150, firstKm: 18, firstRate: amountOf(rate), restKm: 0, restRate: amountOf(38), full: amountOf(18 * 150 * rate), cap: null, employer: amountOf(12000), result: amountOf(18 * 150 * rate - 12000) } : null;
-    const homeoffice = values && year >= 2025 ? { days: 60, perDay: amountOf(600), full: amountOf(36000), max: amountOf(126000), result: amountOf(36000) } : null;
+    const commute = values && year >= 2025 ? { km: 18, days: 150, firstKm: 18, firstRate: amountOf(rate), restKm: 0, restRate: amountOf(38), full: amountOf(18 * 150 * rate), cap: null, employer: amountOf(12000), result: amountOf(18 * 150 * rate - 12000), oneRate: true, ratesAlike: rate === 38 } : null;
+    const homeoffice = values && year >= 2025 ? { days: 60, perDay: amountOf(600), full: amountOf(36000), max: amountOf(126000), result: amountOf(36000), capped: false } : null;
     const sum = (group: string) => sections.filter((one) => one.category.group === group).reduce((total, one) => total + one.counted.cents, 0);
     const werbungskosten = sum("Werbungskosten") + (commute?.result.cents ?? 0) + (homeoffice?.result.cents ?? 0);
     const months = taxMonths(entries);
