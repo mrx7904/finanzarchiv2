@@ -4,6 +4,7 @@ pub mod deleting;
 mod listing;
 mod state;
 mod trash;
+pub mod twins;
 
 use std::fs;
 use std::path::{Path, PathBuf};

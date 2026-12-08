@@ -6,7 +6,6 @@ use tauri::State;
 
 use super::internal;
 use crate::archive::Opened;
-use crate::checks;
 use crate::commands::{CommandError, NO_DOCUMENT, with_archive, with_ready};
 
 /// "Löschen …": the document and every row about it go, a statement with its bookings. The file
@@ -149,21 +148,6 @@ pub(super) fn delete_all(archive: &Mutex<Opened>, documents: &[u32]) -> Result<(
         // What the deleted bookings were half of or paid is looked for again.
         crate::moves::find(conn, jiff::Timestamp::now()).map_err(internal)?;
         crate::links::find(conn, jiff::Timestamp::now()).map_err(internal)?;
-        judge_twins_again(conn)
+        crate::documents::twins::judge_again(conn, jiff::Timestamp::now()).map_err(internal)
     })
-}
-
-/// A document that waited as the twin of a deleted one is judged again.
-fn judge_twins_again(conn: &rusqlite::Connection) -> Result<(), CommandError> {
-    let twins: Vec<i64> = conn
-        .prepare("SELECT DISTINCT document_id FROM field_checks WHERE check_id = ?1 AND passed = 0")
-        .map_err(internal)?
-        .query_map([checks::DUPLICATE], |row| row.get(0))
-        .map_err(internal)?
-        .collect::<rusqlite::Result<_>>()
-        .map_err(internal)?;
-    for twin in twins {
-        checks::decide(conn, twin, jiff::Timestamp::now()).map_err(internal)?;
-    }
-    Ok(())
 }
