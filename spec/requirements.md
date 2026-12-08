@@ -274,7 +274,7 @@ Issue: #40
 
 What is relevant for the owner's own tax return is assigned to invoices and bookings, never copied, and summed per tax year by the day it was paid, with the values the law fixes per year from checked sources. It names form and section, never computes a refund and never presents a matter as settled. Taken over from 1.0 (`decision-tax.md` there, 2026-10-31), the owner's situation unchanged (2026-11-26).
 
-Issue: #41, #190, #197
+Issue: #41, #190, #197, #207
 
 ### FA-45 The chat over the archive
 
@@ -671,3 +671,11 @@ Issue: #202
 While the model works the chat shows what it does: that it is loaded, what it thinks, which lookup it calls with what, what that found, and the answer as it is written, with the time each took. The same way stands at the answer when the chat is opened again. No amount looks checked before it is, and the owner can stop a question. The look is chosen by the owner from drafts at the four reference sizes.
 
 Issue: #203, #204
+
+## Asked by the owner on 2026-12-08
+
+### FA-107 The documents of a sender for the taxes, within a period
+
+The owner assigns every document of one sender to a tax category in one step, bounded by a period from a day to a day by the date of the document. What is refunded can be a share of each document. The assignment is kept as a rule: a later document of that sender inside the period is assigned by itself, as a decision the owner can read and take back, and an assignment the owner made by hand always wins. The rules of FA-44 hold.
+
+Issue: #207
