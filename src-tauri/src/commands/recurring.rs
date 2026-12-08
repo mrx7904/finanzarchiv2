@@ -4,7 +4,7 @@
 use std::collections::BTreeSet;
 use std::sync::{Arc, Mutex};
 
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use specta::Type;
 use tauri::State;
 
@@ -97,25 +97,29 @@ pub fn list_recurring(
 #[specta::specta]
 pub fn not_recurring(
     archive: State<'_, Arc<Mutex<Opened>>>,
-    party: u32,
-    incoming: bool,
-    rhythm: Rhythm,
-    since: String,
+    payment: NotRecurring,
 ) -> Result<(), CommandError> {
-    let since = since
-        .parse::<jiff::civil::Date>()
-        .map_err(|_| CommandError::refused("Dieser Tag ist kein Tag.".into()))?;
+    let key = recurring::RecurringKey {
+        party: i64::from(payment.party),
+        incoming: payment.incoming,
+        rhythm: payment.rhythm,
+        since: payment
+            .since
+            .parse::<jiff::civil::Date>()
+            .map_err(|_| CommandError::refused("Dieser Tag ist kein Tag.".into()))?,
+    };
     with_ready(&archive, |conn| {
-        recurring::reject(
-            conn,
-            i64::from(party),
-            incoming,
-            rhythm,
-            since,
-            jiff::Timestamp::now(),
-        )
-        .map_err(|_| CommandError::internal())
+        recurring::reject(conn, &key, jiff::Timestamp::now()).map_err(|_| CommandError::internal())
     })
+}
+
+/// A found payment as `list_recurring` named it.
+#[derive(Debug, Clone, Deserialize, Type)]
+pub struct NotRecurring {
+    pub party: u32,
+    pub incoming: bool,
+    pub rhythm: Rhythm,
+    pub since: String,
 }
 
 const HISTORY_PAYMENTS: usize = 12;

@@ -318,7 +318,6 @@ This list is the only way past the step "thresholds" of `node scripts/check.mjs`
 | `src-tauri/src/commands/money/tests.rs` | `a_figure_of_the_evaluations_opens_the_bookings_that_make_it_to_the_cent` | lines | 130 | K-test: a test that proves several things is cut only by an issue that may change tests (#179) |
 | `src-tauri/src/commands/money/tests.rs` | `a_cell_of_category_by_month_and_a_part_of_a_week_open_the_bookings_that_make_them_to_the_cent` | lines | 105 | K-test: a test that proves several things is cut only by an issue that may change tests (#179) |
 | `src-tauri/src/commands/money/tests.rs` | `the_head_of_a_month_is_the_sum_of_its_rows_and_the_days_sum_to_the_months_under_any_filter` | lines | 163 | K-test: a test that proves several things is cut only by an issue that may change tests (#179) |
-| `src-tauri/src/commands/recurring.rs` | `not_recurring` | arguments | 5 | K-shape: the window calls it with these arguments, and `src/bindings.ts` keeps them (#179) |
 | `src-tauri/src/corrections.rs` | `correct` | arguments | 5 | K-reach and K-test: the commands or another section call it with these arguments, and so do its tests (#176) |
 | `src-tauri/src/corrections/tests.rs` | `value` | arguments | 6 | K-test: a helper of the tests that builds a row takes its columns, and the tests hand them by place (#176) |
 | `src-tauri/src/dates/tests.rs` | `value` | arguments | 6 | K-test: a helper of the tests that builds a row takes its columns, and the tests hand them by place (#174) |
@@ -361,7 +360,6 @@ This list is the only way past the step "thresholds" of `node scripts/check.mjs`
 | `src-tauri/src/parties/tests.rs` | `parties_of_one_shop_read_before_are_merged_once_unless_the_owner_parted_them` | lines | 105 | K-test: a test that proves several things is cut only by an issue that may change tests (#177) |
 | `src-tauri/src/payments/tests.rs` | `paypal` | arguments | 6 | K-test: a helper of the tests that builds a row takes its columns, and the tests hand them by place (#176) |
 | `src-tauri/src/payments/tests.rs` | `a_receipt_of_another_gross_is_asked_about_and_once_paired_shares_one_booking` | lines | 106 | K-test: a test that proves several things is cut only by an issue that may change tests (#176) |
-| `src-tauri/src/recurring.rs` | `reject` | arguments | 6 | K-reach and K-test: the commands or another section call it with these arguments, and so do its tests (#178) |
 | `src-tauri/src/review/answers.rs` | `answer` | arguments | 5 | K-reach and K-test: the commands or another section call it with these arguments, and so do its tests (#176) |
 | `src-tauri/src/review/answers.rs` | `store_owner` | arguments | 7 | K-reach and K-test: the commands or another section call it with these arguments, and so do its tests (#176) |
 | `src-tauri/src/review/tests.rs` | `value` | arguments | 6 | K-test: a helper of the tests that builds a row takes its columns, and the tests hand them by place (#176) |

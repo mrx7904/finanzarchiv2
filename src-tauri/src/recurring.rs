@@ -279,15 +279,24 @@ pub fn known_until(conn: &Connection, today: Date) -> rusqlite::Result<Date> {
         .map_or(today, |day| day.min(today)))
 }
 
+/// What names a found payment from one finding to the next: its party, whether the money comes in, its rhythm and the
+/// day of its first payment.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct RecurringKey {
+    pub party: i64,
+    pub incoming: bool,
+    pub rhythm: Rhythm,
+    pub since: Date,
+}
+
 /// The owner says a found payment is none. It is not found again.
-pub fn reject(
-    conn: &Connection,
-    party: i64,
-    incoming: bool,
-    rhythm: Rhythm,
-    since: Date,
-    now: Timestamp,
-) -> rusqlite::Result<()> {
+pub fn reject(conn: &Connection, payment: &RecurringKey, now: Timestamp) -> rusqlite::Result<()> {
+    let RecurringKey {
+        party,
+        incoming,
+        rhythm,
+        since,
+    } = *payment;
     conn.execute(
         "INSERT OR IGNORE INTO recurring_none (party_id, incoming, rhythm, since, decided_at) VALUES (?1, ?2, ?3, ?4, ?5)",
         params![party, i64::from(incoming), rhythm.code(), since.to_string(), now.to_string()],

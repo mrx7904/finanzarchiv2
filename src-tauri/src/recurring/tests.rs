@@ -248,24 +248,14 @@ fn one_the_owner_said_is_none_is_not_found_again() {
     let found_now = found(conn, today()).unwrap();
     assert_eq!(found_now.len(), 1);
     let one = &found_now[0];
-    reject(
-        conn,
-        one.party,
-        one.incoming,
-        one.rhythm,
-        one.since,
-        testing::t0(),
-    )
-    .unwrap();
-    reject(
-        conn,
-        one.party,
-        one.incoming,
-        one.rhythm,
-        one.since,
-        testing::t0(),
-    )
-    .unwrap();
+    let key = RecurringKey {
+        party: one.party,
+        incoming: one.incoming,
+        rhythm: one.rhythm,
+        since: one.since,
+    };
+    reject(conn, &key, testing::t0()).unwrap();
+    reject(conn, &key, testing::t0()).unwrap();
     book(conn, giro, friend, "2026-11-15", -5_000);
     assert!(found(conn, today()).unwrap().is_empty());
 }
@@ -467,15 +457,13 @@ fn a_payment_said_none_is_stored_by_a_code_and_not_by_the_word_the_window_shows(
     let ready = ready(dir.path());
     let conn = ready.connection();
     let friend = party(conn, "Erika Beispiel");
-    reject(
-        conn,
-        friend,
-        false,
-        Rhythm::Monthly,
-        day("2026-06-15"),
-        testing::t0(),
-    )
-    .unwrap();
+    let key = RecurringKey {
+        party: friend,
+        incoming: false,
+        rhythm: Rhythm::Monthly,
+        since: day("2026-06-15"),
+    };
+    reject(conn, &key, testing::t0()).unwrap();
     let stored: String = conn
         .query_row("SELECT rhythm FROM recurring_none", [], |row| row.get(0))
         .unwrap();

@@ -133,7 +133,7 @@ export const commands = {
 	 *  "Ist keine": the owner says a found payment is none. Named by party, direction, rhythm and the
 	 *  day of its first payment, as `list_recurring` gave them.
 	 */
-	notRecurring: (party: number, incoming: boolean, rhythm: Rhythm, since: string, options?: InvokeOptions) => typedError<null, CommandError>(__TAURI_INVOKE("not_recurring", { party, incoming, rhythm, since }, options)),
+	notRecurring: (payment: NotRecurring, options?: InvokeOptions) => typedError<null, CommandError>(__TAURI_INVOKE("not_recurring", { payment }, options)),
 	/**  The months of the payslips within the months `from` to `to` (`YYYY-MM`), null when none falls into them. */
 	salaryPeriod: (from: string, to: string, options?: InvokeOptions) => typedError<SalaryPeriodRow_Serialize | null, CommandError>(__TAURI_INVOKE("salary_period", { from, to }, options)),
 	balancesByMonth: (options?: InvokeOptions) => typedError<BalancesRow_Serialize, CommandError>(__TAURI_INVOKE("balances_by_month", undefined, options)),
@@ -2091,6 +2091,14 @@ export type NameTemplate = {
 export type NameTemplates = {
 	templates: NameTemplate[],
 	placeholders: Placeholder[],
+};
+
+/**  A found payment as `list_recurring` named it. */
+export type NotRecurring = {
+	party: number,
+	incoming: boolean,
+	rhythm: Rhythm,
+	since: string,
 };
 
 export type OrderRow = OrderRow_Serialize | OrderRow_Deserialize;
