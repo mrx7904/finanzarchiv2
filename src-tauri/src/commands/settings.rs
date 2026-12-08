@@ -51,6 +51,8 @@ pub struct ModelStatus {
     /// start.
     pub workers: u32,
     pub default_workers: u32,
+    /// The owner may set from one worker up to these.
+    pub most_workers: u32,
     pub without_model: bool,
 }
 
@@ -129,6 +131,7 @@ pub async fn model_status(
         waiting: configured.waiting,
         workers: configured.workers,
         default_workers: u32::try_from(crate::intake::jobs::DEFAULT_WORKERS).unwrap_or(0),
+        most_workers: u32::try_from(crate::intake::jobs::MOST_WORKERS).unwrap_or(0),
         without_model: configured.without_model,
     })
 }

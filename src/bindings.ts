@@ -1994,6 +1994,8 @@ export type ModelStatus_Deserialize = {
 	 */
 	workers: number,
 	defaultWorkers: number,
+	/**  The owner may set from one worker up to these. */
+	mostWorkers: number,
 	withoutModel: boolean,
 };
 
@@ -2014,6 +2016,8 @@ export type ModelStatus_Serialize = {
 	 */
 	workers: number,
 	defaultWorkers: number,
+	/**  The owner may set from one worker up to these. */
+	mostWorkers: number,
 	withoutModel: boolean,
 };
 
