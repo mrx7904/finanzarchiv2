@@ -136,13 +136,19 @@ fn a_booking_takes_its_partys_category_unless_the_owner_gave_it_another() {
         )
         .unwrap();
     assert_eq!(category_of(conn, ids[0]).unwrap(), None);
-    choose_category(conn, ids[0], Some(food), true, testing::t0()).unwrap();
+    choose_category(conn, ids[0], Choice::for_party(Some(food)), testing::t0()).unwrap();
     assert_eq!(
         category_of(conn, ids[1]).unwrap(),
         Some(food),
         "für alle von Muster Bäckerei"
     );
-    choose_category(conn, ids[2], Some(gifts), false, testing::t0()).unwrap();
+    choose_category(
+        conn,
+        ids[2],
+        Choice::for_booking(Some(gifts)),
+        testing::t0(),
+    )
+    .unwrap();
     assert_eq!(
         category_of(conn, ids[2]).unwrap(),
         Some(gifts),
@@ -652,15 +658,15 @@ fn keine_for_one_booking_holds_against_its_partys_category() {
             |row| row.get(0),
         )
         .unwrap();
-    choose_category(conn, ids[0], Some(food), true, testing::t0()).unwrap();
-    choose_category(conn, ids[1], None, false, testing::t0()).unwrap();
+    choose_category(conn, ids[0], Choice::for_party(Some(food)), testing::t0()).unwrap();
+    choose_category(conn, ids[1], Choice::for_booking(None), testing::t0()).unwrap();
     assert_eq!(
         category_of(conn, ids[1]).unwrap(),
         None,
         "\"Keine\" holds against the category of the party"
     );
     assert_eq!(category_of(conn, ids[0]).unwrap(), Some(food));
-    choose_category(conn, ids[1], Some(food), true, testing::t0()).unwrap();
+    choose_category(conn, ids[1], Choice::for_party(Some(food)), testing::t0()).unwrap();
     assert_eq!(category_of(conn, ids[1]).unwrap(), Some(food));
 }
 
@@ -825,7 +831,7 @@ fn fuer_alle_von_a_booking_without_a_party_is_refused_and_changes_nothing() {
     let ids = bookings(conn, &[("Beispiel Laden", "Einkauf")]);
     let food = category_named(conn, "Lebensmittel");
 
-    assert!(choose_category(conn, ids[0], Some(food), true, testing::t0()).is_err());
+    assert!(choose_category(conn, ids[0], Choice::for_party(Some(food)), testing::t0()).is_err());
     let (category, corrections): (Option<i64>, i64) = conn
         .query_row(
             "SELECT category_id, (SELECT count(*) FROM corrections) FROM bookings WHERE id = ?1",

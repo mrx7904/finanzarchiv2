@@ -1,5 +1,6 @@
 use super::test_rows::{answer, opened, party_with_bookings, with_conn};
 use super::*;
+use crate::parties::{Choice, choose_category};
 use crate::readers::model::tests::Scripted;
 use crate::testing;
 
@@ -44,7 +45,7 @@ fn every_party_is_asked_once_and_the_owner_choice_stays() {
                 |row| row.get(0),
             )
             .unwrap();
-        crate::parties::choose_category(conn, booking, None, true, testing::t0()).unwrap();
+        choose_category(conn, booking, Choice::for_party(None), testing::t0()).unwrap();
         (music, owned, unclear)
     });
     let model = Scripted::new(vec![answer("Abos und Medien"), answer("keine")]);
@@ -88,7 +89,7 @@ fn every_party_is_asked_once_and_the_owner_choice_stays() {
                 |row| row.get(0),
             )
             .unwrap();
-        crate::parties::choose_category(conn, booking, Some(other), true, testing::t0()).unwrap();
+        choose_category(conn, booking, Choice::for_party(Some(other)), testing::t0()).unwrap();
         keep(conn, music, None, testing::t0()).unwrap();
         assert_eq!(
             category(music),

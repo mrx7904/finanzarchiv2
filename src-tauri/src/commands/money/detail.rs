@@ -8,7 +8,6 @@ use specta::Type;
 use tauri::State;
 
 use super::page::MoveOf;
-use super::scope::Scope;
 use super::why_of;
 use crate::archive::Opened;
 use crate::bookings::detail;
@@ -17,6 +16,7 @@ use crate::commands::{OrInternal, id32};
 use crate::documents::FileType;
 use crate::kinds::Kind;
 use crate::money::Cents;
+use crate::parties::Scope;
 
 #[derive(Debug, Clone, Serialize, Type, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]

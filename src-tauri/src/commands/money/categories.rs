@@ -6,12 +6,12 @@ use serde::Serialize;
 use specta::Type;
 use tauri::State;
 
-use super::scope::Scope;
 use crate::archive::Opened;
 use crate::commands::{CommandError, with_ready};
 use crate::commands::{OrInternal, id32};
 use crate::directions::Direction;
 use crate::parties::CategoryError;
+use crate::parties::Scope;
 
 #[derive(Debug, Clone, Serialize, Type, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
@@ -77,14 +77,12 @@ pub fn choose_category(
     scope: Scope,
 ) -> Result<(), CommandError> {
     with_ready(&archive, |conn| {
-        crate::parties::choose_category(
-            conn,
-            i64::from(booking),
-            category.map(i64::from),
-            scope == Scope::Party,
-            jiff::Timestamp::now(),
-        )
-        .map_err(refused)
+        let choice = crate::parties::Choice {
+            category: category.map(i64::from),
+            scope,
+        };
+        crate::parties::choose_category(conn, i64::from(booking), choice, jiff::Timestamp::now())
+            .map_err(refused)
     })
 }
 

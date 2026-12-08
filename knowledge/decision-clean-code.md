@@ -355,7 +355,6 @@ This list is the only way past the step "thresholds" of `node scripts/check.mjs`
 | `src-tauri/src/paid_by/tests.rs` | `transfer` | arguments | 6 | K-test: a helper of the tests that builds a row takes its columns, and the tests hand them by place (#176) |
 | `src-tauri/src/paid_by/tests.rs` | `an_invoice_long_overdue_is_asked_about_with_the_right_transfers_first_and_never_decided_by_itself` | lines | 106 | K-test: a test that proves several things is cut only by an issue that may change tests (#176) |
 | `src-tauri/src/paid_outside/tests.rs` | `an_invoice_paid_from_an_account_without_statements_is_paid_and_counts_as_spending` | lines | 108 | K-test: a test that proves several things is cut only by an issue that may change tests (#176) |
-| `src-tauri/src/parties/categories.rs` | `choose_category` | arguments | 5 | K-reach and K-test: the commands or another section call it with these arguments, and so do its tests (#177) |
 | `src-tauri/src/parties/tests.rs` | `parties_of_one_shop_read_before_are_merged_once_unless_the_owner_parted_them` | lines | 105 | K-test: a test that proves several things is cut only by an issue that may change tests (#177) |
 | `src-tauri/src/payments/tests.rs` | `paypal` | arguments | 6 | K-test: a helper of the tests that builds a row takes its columns, and the tests hand them by place (#176) |
 | `src-tauri/src/payments/tests.rs` | `a_receipt_of_another_gross_is_asked_about_and_once_paired_shares_one_booking` | lines | 106 | K-test: a test that proves several things is cut only by an issue that may change tests (#176) |
