@@ -280,7 +280,7 @@ Issue: #41, #190, #197
 
 The owner asks the archive in words. The local model reaches data only through fixed tools on a connection that cannot write, code formats and checks every number of an answer, and the sources of an answer are the documents and bookings the tools returned. Taken over from 1.0 (`decision-chat.md` there).
 
-Issue: #42, #190
+Issue: #42, #190, #199, #200, #201
 
 ### FA-46 Categories by the model
 
@@ -566,7 +566,7 @@ Issue: #89
 
 The chat works after the model of Claude Desktop in what it does: the chats at the left, the talk as one column, the lookups of an answer to unfold, its sources as marks in the sentence, and what an answer worked out as a thing of its own, written by the core, that opens beside the talk. With more room it stands open with its bookings, its sources and a second one to compare. The rules of FA-45 hold.
 
-Issue: #90, #191, #194
+Issue: #90, #191, #194, #203, #204
 
 ### FA-91 Konten in four steps
 
@@ -631,3 +631,43 @@ Issue: #173, #174, #175, #176, #177, #178, #179, #180, #181, #182, #183, #184, #
 A comment stays only where the code cannot say it: why something is so, a warning of a consequence, a rule of an outside system, or what a tool needs to read. Every other comment goes: one that says what the code says, history that git keeps, code that is commented out. What a name can say moves into the name, and a decision that stood only in a comment moves to `knowledge/`.
 
 Issue: #173, #174, #175, #176, #177, #178, #179, #180, #181, #182, #183, #184, #185
+
+## A better chat
+
+Asked by the owner on 2026-12-08. The rules of FA-45 hold in every one of them: fixed lookups on a connection that cannot write, every amount written and checked by code, the sources what the lookups returned, nothing of the archive leaves the machine.
+
+### FA-101 The chat is measured
+
+A fixed set of questions, each with a right answer the core computes on the same archive, is asked of the chat by one command, on the generated corpus and on a copy of the owner's archive. It counts per kind of question how many answers are right, which lookups were asked and how long the owner waits. Its first run is the baseline, and a change to the chat, its lookups or its model is held against it.
+
+Issue: #198, #205
+
+### FA-102 The model thinks and calls its lookups itself
+
+The chat asks the model as a talk with tools: the model may think before it acts, calls the lookups as its own tool calls, and has a context length the core sets so that no prompt is cut unseen. The core hears the thinking, each call and the answer as they come, keeps the thinking with the answer, and can stop a question. The readers of the documents are asked as before.
+
+Issue: #199
+
+### FA-103 Lookups for what an owner asks
+
+The lookups return what the questions of an owner need: two periods side by side with their difference, a course over months, the largest of a period, one document with its values and the lines of its text, and a sum, a difference, a share or a mean reckoned by code from amounts a lookup returned. A name is found as a person would write it. The model writes no number of its own.
+
+Issue: #200
+
+### FA-104 An answer that is whole
+
+An answer says first what was asked for and has the form that fits it, text, a list or a table, each amount checked. A follow-up has what the talk before it found. Where a question has two readings the chat asks back, and where a part was not found it says so and keeps the rest.
+
+Issue: #201
+
+### FA-105 A model for the chat
+
+The model that answers the chat is chosen by the measurement of FA-101, apart from the model that reads the documents, and the owner can choose another from the models of this machine. How the two share the memory of the machine is a written rule, and an answer names the model that wrote it. A model is downloaded only on the owner's word.
+
+Issue: #202
+
+### FA-106 The way to an answer is shown
+
+While the model works the chat shows what it does: that it is loaded, what it thinks, which lookup it calls with what, what that found, and the answer as it is written, with the time each took. The same way stands at the answer when the chat is opened again. No amount looks checked before it is, and the owner can stop a question. The look is chosen by the owner from drafts at the four reference sizes.
+
+Issue: #203, #204
