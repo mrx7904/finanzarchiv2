@@ -243,7 +243,10 @@ What the four parts kept, each with its reason in its part:
 
 ### What ran
 
-(The one run of the tests and its counts follow in the commit after it.)
+- The one run of the tests was `node scripts/check.mjs` on `85119a5`, as uid 65534 (`setpriv --reuid=65534 --regid=65534 --clear-groups`) on a clone of the tree owned by that uid, with copies of `CARGO_HOME` and `RUSTUP_HOME` and a `HOME` and `TMPDIR` it can write, as parts 1 to 3 did. Every step passed, 1 012 files checked, 0 errors: the core 805 tests passed, 0 failed, 5 ignored (790 in the library, 7 and 8 in the examples), the window and the scripts 401 tests in 56 files. Part 3 counted 741 in the library and 404 in the window: 49 tests of the core are new, and the window lost the three tests that alone called the dead functions. The clone was clean afterwards. The commit after it changes only this file. A first start stopped while it compiled, before any test ran: the uid could not read the CA bundle of the proxy, so PDFium could not be fetched; with a copy it can read, the run above began anew.
+- `npm run check:views` on `add88ef`, whose code `85119a5` keeps: 0 findings, 676 s, as on `main`.
+- Before the one run, after each item: `cargo fmt`, `cargo clippy --all-targets -- -D warnings`, `npm run bindings` where a command changed, `npm run typecheck`, `npm run lint`, `node scripts/check-errors.mjs` and `node scripts/check-thresholds.mjs` (0 errors).
+- Playwright screenshots of the dev window at `main` and at this part, light, reduced motion, 1440 × 900 and 960 × 600: every view of `VIEWS` of the check of the views, 62 pairs, and at 1440 × 900 the profile of Steuern 2026 and 2025, "Art ändern …" of three documents opened and done, and a recurring payment chosen, 5 pairs. All 67 are the same byte for byte. UNVERIFIED: the dark theme and the other sizes by picture, the refusal line of "Art ändern …" of several, "Konto anlegen …", "Ist keine" and asking the chat clicked through, the log line of a fault in a running app, the Tauri window itself, Windows and macOS.
 
 ## Out of scope
 
