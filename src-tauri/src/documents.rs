@@ -3,6 +3,7 @@
 pub mod deleting;
 pub mod facts;
 mod listing;
+pub mod sender;
 mod state;
 mod trash;
 pub mod twins;

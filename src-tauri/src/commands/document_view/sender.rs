@@ -4,13 +4,13 @@
 
 use std::collections::BTreeMap;
 
-use rusqlite::{Connection, OptionalExtension};
+use rusqlite::Connection;
 use serde::Serialize;
 use specta::Type;
 
 use crate::commands::CommandError;
+use crate::documents::sender;
 use crate::kinds::Kind;
-use crate::money::Cents;
 
 /// One month of the strip: how many documents it holds, by kind.
 #[derive(Debug, Clone, Serialize, Type, PartialEq, Eq)]
@@ -91,8 +91,6 @@ const KINDS: [Kind; 5] = [
 ];
 const OTHER: usize = KINDS.len() - 1;
 
-const ISO_DAY_LETTERS: usize = 10;
-
 /// The documents per month by kind, the oldest month first. The month is that of the day the list of Dokumente gives a
 /// document (its date, else the day it came in), so a bar of the strip opens the documents it counts through the filter
 /// "Zeitraum". A kind the archive does not know counts as "other", so the counts sum to the documents.
@@ -124,23 +122,15 @@ pub fn months_in(conn: &Connection) -> Result<Vec<MonthIn>, CommandError> {
 
 /// The documents of the sender of `document`: its party, the same party on every other document.
 pub fn of_document(conn: &Connection, document: i64) -> Result<SenderRow, CommandError> {
-    if let Some(statement) = statement_of(conn, document)? {
+    if let Some(statement) = sender::statement_of(conn, document).map_err(database)? {
         return Ok(SenderRow {
             party: None,
             name: None,
             documents: Vec::new(),
-            statement: Some(statement),
+            statement: Some(statement_row(statement)?),
         });
     }
-    let party: Option<(i64, String)> = conn
-        .query_row(
-            "SELECT p.id, p.name FROM documents d JOIN parties p ON p.id = d.party_id WHERE d.id = ?1",
-            [document],
-            |row| Ok((row.get(0)?, row.get(1)?)),
-        )
-        .optional()
-        .map_err(database)?;
-    let Some((party, name)) = party else {
+    let Some(found) = sender::of_document(conn, document).map_err(database)? else {
         return Ok(SenderRow {
             party: None,
             name: None,
@@ -149,9 +139,13 @@ pub fn of_document(conn: &Connection, document: i64) -> Result<SenderRow, Comman
         });
     };
     Ok(SenderRow {
-        party: Some(id32(party)?),
-        name: Some(name),
-        documents: documents_of(conn, party)?,
+        party: Some(id32(found.party)?),
+        name: Some(found.name),
+        documents: sender::documents_of(conn, found.party)
+            .map_err(database)?
+            .into_iter()
+            .map(document_row)
+            .collect::<Result<_, _>>()?,
         statement: None,
     })
 }
@@ -162,150 +156,49 @@ pub fn page_text(
     document: i64,
     page: i64,
 ) -> Result<Vec<TextLine>, CommandError> {
-    let places = places_on(conn, document, page)?;
-    let lines: Vec<(i64, String, f64, f64)> = conn
-        .prepare("SELECT line, text, bottom, top FROM page_lines WHERE document_id = ?1 AND page = ?2 ORDER BY line")
+    sender::page_text(conn, document, page)
         .map_err(database)?
-        .query_map(rusqlite::params![document, page], |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?, row.get(3)?)))
-        .map_err(database)?
-        .collect::<rusqlite::Result<_>>()
-        .map_err(database)?;
-    lines
         .into_iter()
-        .map(|(line, text, bottom, top)| {
-            // A value lies on the line whose height holds the middle of its place.
-            let value = places.iter().find(|place| {
-                let middle = (place.bottom + place.top) / 2.0;
-                middle >= bottom.min(top) && middle <= bottom.max(top)
-            });
+        .map(|line| {
             Ok(TextLine {
-                line: id32(line)?,
-                text,
-                value: value.map(|place| crate::checks::field_label(&place.field).to_owned()),
-                field: value.map(|place| place.field.clone()),
+                line: id32(line.line)?,
+                text: line.text,
+                value: line
+                    .field
+                    .as_deref()
+                    .map(|field| crate::checks::field_label(field).to_owned()),
+                field: line.field,
             })
         })
         .collect()
 }
 
-fn statement_of(conn: &Connection, document: i64) -> Result<Option<StatementOf>, CommandError> {
-    struct Stored {
-        account: i64,
-        account_name: String,
-        from: String,
-        to: String,
-        opening: i64,
-        closing: i64,
-        bookings: i64,
-    }
-    conn.query_row(
-        "SELECT s.account_id, a.name, s.opening_day, s.closing_day, s.opening_cents, s.closing_cents, s.bookings_cents
-             FROM statements s JOIN accounts a ON a.id = s.account_id WHERE s.document_id = ?1",
-        [document],
-        |row| {
-            Ok(Stored {
-                account: row.get(0)?,
-                account_name: row.get(1)?,
-                from: row.get(2)?,
-                to: row.get(3)?,
-                opening: row.get(4)?,
-                closing: row.get(5)?,
-                bookings: row.get(6)?,
-            })
-        },
-    )
-    .optional()
-    .map_err(database)?
-    .map(|stored| {
-        Ok(StatementOf {
-            account: id32(stored.account)?,
-            account_name: stored.account_name,
-            from: stored.from,
-            to: stored.to,
-            opening: Cents::new(stored.opening).to_string(),
-            closing: Cents::new(stored.closing).to_string(),
-            matches: stored.opening + stored.bookings == stored.closing,
-        })
+fn statement_row(shown: sender::StatementShown) -> Result<StatementOf, CommandError> {
+    Ok(StatementOf {
+        account: id32(shown.account)?,
+        account_name: shown.account_name,
+        from: shown.from,
+        to: shown.to,
+        opening: shown.opening.to_string(),
+        closing: shown.closing.to_string(),
+        matches: shown.matches,
     })
-    .transpose()
 }
 
-/// The newest first.
-fn documents_of(conn: &Connection, party: i64) -> Result<Vec<SenderDocument>, CommandError> {
-    struct Stored {
-        id: i64,
-        name: String,
-        kind: String,
-        imported_at: String,
-    }
-    let stored: Vec<Stored> = conn
-        .prepare("SELECT id, coalesce(name, original_name), kind, imported_at FROM documents WHERE party_id = ?1")
-        .map_err(database)?
-        .query_map([party], |row| {
-            Ok(Stored {
-                id: row.get(0)?,
-                name: row.get(1)?,
-                kind: row.get(2)?,
-                imported_at: row.get(3)?,
-            })
-        })
-        .map_err(database)?
-        .collect::<rusqlite::Result<_>>()
-        .map_err(database)?;
-    let mut documents = Vec::new();
-    for one in stored {
-        let chosen = crate::checks::chosen(&crate::checks::values(conn, one.id).map_err(database)?);
-        let value = |field: &str| chosen.get(field).map(|seen| seen.value.clone());
-        // An amount is stored as its cents.
-        let cents = value("gross").and_then(|value| value.parse::<i64>().ok());
-        documents.push(SenderDocument {
-            id: id32(one.id)?,
-            name: one.name,
-            kind: Kind::from_code(&one.kind),
-            day: value("invoice_date")
-                .filter(|day| day.len() == ISO_DAY_LETTERS)
-                .unwrap_or_else(|| one.imported_at.chars().take(ISO_DAY_LETTERS).collect()),
-            number: value("invoice_number"),
-            cents: cents
-                .map(|cents| i32::try_from(cents).map_err(|_| CommandError::internal()))
-                .transpose()?,
-            amount: cents.map(|cents| Cents::new(cents).to_string()),
-            paid: day_paid(conn, one.id)?,
-        });
-    }
-    documents.sort_by(|a, b| b.day.cmp(&a.day).then(b.id.cmp(&a.id)));
-    Ok(documents)
-}
-
-fn day_paid(conn: &Connection, document: i64) -> Result<Option<String>, CommandError> {
-    conn.query_row(
-        "SELECT min(b.day) FROM links l JOIN bookings b ON b.id = l.booking_id WHERE l.document_id = ?1 AND l.undone_at IS NULL",
-        [document],
-        |row| row.get(0),
-    )
-    .map_err(database)
-}
-
-/// The place of a value on a page, by its lower and its upper edge in PDF points.
-struct ValuePlace {
-    field: String,
-    bottom: f64,
-    top: f64,
-}
-
-fn places_on(conn: &Connection, document: i64, page: i64) -> Result<Vec<ValuePlace>, CommandError> {
-    conn.prepare("SELECT field, bottom, top FROM field_values WHERE document_id = ?1 AND page = ?2 AND top IS NOT NULL AND bottom IS NOT NULL")
-        .map_err(database)?
-        .query_map(rusqlite::params![document, page], |row| {
-            Ok(ValuePlace {
-                field: row.get(0)?,
-                bottom: row.get(1)?,
-                top: row.get(2)?,
-            })
-        })
-        .map_err(database)?
-        .collect::<rusqlite::Result<_>>()
-        .map_err(database)
+fn document_row(one: sender::SenderDocument) -> Result<SenderDocument, CommandError> {
+    Ok(SenderDocument {
+        id: id32(one.id)?,
+        name: one.name,
+        kind: one.kind,
+        day: one.day,
+        number: one.number,
+        cents: one
+            .cents
+            .map(|cents| i32::try_from(cents.value()).map_err(|_| CommandError::internal()))
+            .transpose()?,
+        amount: one.cents.map(|cents| cents.to_string()),
+        paid: one.paid,
+    })
 }
 
 fn database(_: rusqlite::Error) -> CommandError {
