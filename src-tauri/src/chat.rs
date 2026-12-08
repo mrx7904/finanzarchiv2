@@ -17,6 +17,7 @@ use serde_json::{Value, json};
 use crate::ollama::{LocalModel, ModelError, Question};
 
 mod amounts;
+pub mod breakdown;
 mod kept;
 mod lookups;
 
