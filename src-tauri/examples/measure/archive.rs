@@ -248,7 +248,8 @@ pub fn measure_salary(database: &Path, out: &Path) {
     insert("Netto weicht ab", &|m| m.difference().is_some());
     insert("zwei Abrechnungen", &|m| m.payslips.len() > 1);
     for (field, _) in salary::FIELDS {
-        insert(&format!("Feld {field}"), &|m| m.amounts.contains_key(field));
+        let code = field.code();
+        insert(&format!("Feld {code}"), &|m| m.amounts.contains_key(code));
     }
     counts.insert("Monate".into(), months.len());
     print_counts(&counts);

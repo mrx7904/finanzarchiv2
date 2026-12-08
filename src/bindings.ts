@@ -2309,6 +2309,12 @@ export type PaymentState = "paid" |
 /**  A credit note whose money came in. */
 "credited" | "open" | "overdue";
 
+/**
+ *  An amount of a payslip the window shows. Read from the field of the archive named by its code, and sent to the
+ *  window as that code: `serde` writes each case in lower case, which is the code.
+ */
+export type PayslipField = "brutto" | "netto" | "lohnsteuer" | "solidaritaetszuschlag" | "kirchensteuer" | "krankenversicherung" | "rentenversicherung" | "arbeitslosenversicherung" | "pflegeversicherung";
+
 export type PeriodRow = PeriodRow_Serialize | PeriodRow_Deserialize;
 
 export type PeriodRow_Deserialize = {
@@ -2577,7 +2583,7 @@ export type RunningRow_Serialize = {
 };
 
 export type SalaryAmount = {
-	field: string,
+	field: PayslipField,
 	label: string,
 	cents: number,
 	text: string,

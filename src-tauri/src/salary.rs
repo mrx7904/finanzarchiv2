@@ -10,17 +10,53 @@ use rusqlite::{Connection, params};
 
 use crate::checks;
 
+/// An amount of a payslip the window shows. Read from the field of the archive named by its code, and sent to the
+/// window as that code: `serde` writes each case in lower case, which is the code.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, specta::Type)]
+#[serde(rename_all = "lowercase")]
+pub enum PayslipField {
+    Brutto,
+    Netto,
+    Lohnsteuer,
+    Solidaritaetszuschlag,
+    Kirchensteuer,
+    Krankenversicherung,
+    Rentenversicherung,
+    Arbeitslosenversicherung,
+    Pflegeversicherung,
+}
+
+impl PayslipField {
+    /// The name of the field in the archive.
+    pub fn code(self) -> &'static str {
+        match self {
+            Self::Brutto => "brutto",
+            Self::Netto => "netto",
+            Self::Lohnsteuer => "lohnsteuer",
+            Self::Solidaritaetszuschlag => "solidaritaetszuschlag",
+            Self::Kirchensteuer => "kirchensteuer",
+            Self::Krankenversicherung => "krankenversicherung",
+            Self::Rentenversicherung => "rentenversicherung",
+            Self::Arbeitslosenversicherung => "arbeitslosenversicherung",
+            Self::Pflegeversicherung => "pflegeversicherung",
+        }
+    }
+}
+
 /// The amounts of a payslip, in the order the window shows them, with their German names.
-pub const FIELDS: [(&str, &str); 9] = [
-    ("brutto", "Brutto"),
-    ("netto", "Netto"),
-    ("lohnsteuer", "Lohnsteuer"),
-    ("solidaritaetszuschlag", "Solidaritätszuschlag"),
-    ("kirchensteuer", "Kirchensteuer"),
-    ("krankenversicherung", "Krankenversicherung"),
-    ("rentenversicherung", "Rentenversicherung"),
-    ("arbeitslosenversicherung", "Arbeitslosenversicherung"),
-    ("pflegeversicherung", "Pflegeversicherung"),
+pub const FIELDS: [(PayslipField, &str); 9] = [
+    (PayslipField::Brutto, "Brutto"),
+    (PayslipField::Netto, "Netto"),
+    (PayslipField::Lohnsteuer, "Lohnsteuer"),
+    (PayslipField::Solidaritaetszuschlag, "Solidaritätszuschlag"),
+    (PayslipField::Kirchensteuer, "Kirchensteuer"),
+    (PayslipField::Krankenversicherung, "Krankenversicherung"),
+    (PayslipField::Rentenversicherung, "Rentenversicherung"),
+    (
+        PayslipField::Arbeitslosenversicherung,
+        "Arbeitslosenversicherung",
+    ),
+    (PayslipField::Pflegeversicherung, "Pflegeversicherung"),
 ];
 
 /// What a payslip paid out, kept beside the amounts the window shows.
@@ -209,7 +245,11 @@ impl Month {
         if let Some(out) = cents_of(PAID_OUT).or_else(|| cents_of(NETTO)) {
             self.expected = Some(self.expected.unwrap_or(0) + out);
         }
-        for field in FIELDS.iter().map(|(field, _)| *field).chain([PAID_OUT]) {
+        for field in FIELDS
+            .iter()
+            .map(|(field, _)| field.code())
+            .chain([PAID_OUT])
+        {
             if let Some(cents) = cents_of(field) {
                 *self.amounts.entry(field).or_default() += cents;
             }

@@ -15,6 +15,7 @@ import type {
   PeriodRow_Serialize as PeriodRow,
   SalaryPeriodRow_Serialize as SalaryPeriodRow,
   StepsRow_Serialize as StepsRow,
+  PayslipField,
 } from "../bindings";
 import { formatIsoDay } from "../money/describe";
 import type { BookingJump } from "../navigation";
@@ -382,7 +383,7 @@ function salaryBlock({ salary, step, words, allMonths, on }: View) {
       <Fill>
         {(height) => {
           if (!salary) return <p className="text-small text-fg-muted">Keine Lohnabrechnung {words.within}</p>;
-          const amount = (month: (typeof salary.months)[number], field: string) => month.amounts.find((one) => one.field === field)?.cents ?? 0;
+          const amount = (month: (typeof salary.months)[number], field: PayslipField) => month.amounts.find((one) => one.field === field)?.cents ?? 0;
           if (atLeast(step, "L")) {
             const fields = salary.totals.filter((one) => one.field !== "brutto");
             return (

@@ -233,3 +233,22 @@ fn a_filed_payslip_whose_month_cannot_be_read_is_told_with_the_months() {
         .unwrap();
     assert_eq!(within.without_month, [unread]);
 }
+
+#[test]
+fn a_field_of_a_payslip_crosses_the_border_as_the_code_it_is_stored_under() {
+    let codes = [
+        "brutto",
+        "netto",
+        "lohnsteuer",
+        "solidaritaetszuschlag",
+        "kirchensteuer",
+        "krankenversicherung",
+        "rentenversicherung",
+        "arbeitslosenversicherung",
+        "pflegeversicherung",
+    ];
+    for ((field, _), code) in FIELDS.into_iter().zip(codes) {
+        assert_eq!(field.code(), code);
+        assert_eq!(serde_json::to_value(field).unwrap(), code);
+    }
+}
