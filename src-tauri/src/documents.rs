@@ -1,6 +1,7 @@
 //! Unchanged originals under their hash (knowledge/decision-data-model.md).
 
 pub mod deleting;
+pub mod detail;
 pub mod facts;
 mod listing;
 pub mod sender;
