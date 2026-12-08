@@ -56,29 +56,34 @@ impl From<hand::Removal> for AccountRemoval {
     }
 }
 
-/// "Konto anlegen …": an account without statements of the kind "cash", "depot" or "other", any other kind refused, with
-/// its opening balance on a day.
+/// An account "Konto anlegen …" makes, of the kind "cash", "depot" or "other", with its opening balance on a day.
+#[derive(Debug, Clone, Deserialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub struct HandAccount {
+    pub name: String,
+    pub kind: String,
+    pub opening_cents: i32,
+    pub opening_day: String,
+}
+
+/// "Konto anlegen …": an account without statements. Any other kind is refused.
 #[tauri::command(async)]
 #[specta::specta]
 pub fn create_hand_account(
     archive: State<'_, Arc<Mutex<Opened>>>,
-    name: String,
-    kind: String,
-    opening_cents: i32,
-    opening_day: String,
+    account: HandAccount,
 ) -> Result<u32, CommandError> {
-    let hand_kind = hand_kind(&kind)?;
+    let kind = hand_kind(&account.kind)?;
     with_ready(&archive, |conn| {
-        hand::create_account(
-            conn,
-            &name,
-            hand_kind,
-            Cents::new(i64::from(opening_cents)),
-            day_of(&opening_day)?,
-            jiff::Timestamp::now(),
-        )
-        .map_err(refused)
-        .and_then(|id| id32(id))
+        let made = hand::NewAccount {
+            name: &account.name,
+            kind,
+            opening: Cents::new(i64::from(account.opening_cents)),
+            day: day_of(&account.opening_day)?,
+        };
+        hand::create_account(conn, &made, jiff::Timestamp::now())
+            .map_err(refused)
+            .and_then(|id| id32(id))
     })
 }
 

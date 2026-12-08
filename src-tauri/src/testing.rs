@@ -32,6 +32,17 @@ pub fn ready_archive() -> (tempfile::TempDir, crate::archive::Archive) {
     (dir, ready)
 }
 
+/// An account by hand that starts with nothing on `day`.
+pub fn account_by_hand(
+    conn: &rusqlite::Connection,
+    name: &str,
+    kind: crate::hand::HandKind,
+    day: jiff::civil::Date,
+) -> i64 {
+    let account = crate::hand::account(name, kind, crate::money::Cents::ZERO, day);
+    crate::hand::create_account(conn, &account, t0()).unwrap()
+}
+
 /// PDFium as `node scripts/fetch-pdfium.mjs` unpacks it. The check fetches it before the tests.
 pub fn pdfium() -> &'static Pdfium {
     let root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("pdfium");

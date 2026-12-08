@@ -37,10 +37,12 @@ fn an_account_without_statements_never_takes_a_statement_and_one_with_them_never
     let conn = ready.connection();
     let cash = create_account(
         conn,
-        "Bargeld",
-        HandKind::Cash,
-        Cents::new(5_000),
-        date(2026, 1, 1),
+        &account(
+            "Bargeld",
+            HandKind::Cash,
+            Cents::new(5_000),
+            date(2026, 1, 1),
+        ),
         testing::t0(),
     )
     .unwrap();
@@ -70,11 +72,8 @@ fn an_account_without_statements_never_takes_a_statement_and_one_with_them_never
     assert!(matches!(
         create_account(
             conn,
-            "  ",
-            HandKind::Cash,
-            Cents::new(0),
-            date(2026, 1, 1),
-            testing::t0()
+            &account("  ", HandKind::Cash, Cents::new(0), date(2026, 1, 1)),
+            testing::t0(),
         ),
         Err(HandError::Name)
     ));
@@ -90,10 +89,12 @@ fn a_booking_by_hand_counts_and_its_change_and_removal_are_taken_back() {
     let conn = ready.connection();
     let cash = create_account(
         conn,
-        "Bargeld",
-        HandKind::Cash,
-        Cents::new(5_000),
-        date(2026, 1, 1),
+        &account(
+            "Bargeld",
+            HandKind::Cash,
+            Cents::new(5_000),
+            date(2026, 1, 1),
+        ),
         testing::t0(),
     )
     .unwrap();
@@ -197,10 +198,7 @@ fn a_booking_of_a_statement_is_never_changed_by_hand_and_a_move_into_cash_counts
 
     let cash = create_account(
         conn,
-        "Bargeld",
-        HandKind::Cash,
-        Cents::new(0),
-        date(2026, 3, 1),
+        &account("Bargeld", HandKind::Cash, Cents::new(0), date(2026, 3, 1)),
         testing::t0(),
     )
     .unwrap();
@@ -281,10 +279,7 @@ fn an_account_without_statements_is_removed_with_its_bookings_and_moves() {
 
     let cash = create_account(
         conn,
-        "Bargeld",
-        HandKind::Cash,
-        Cents::new(0),
-        date(2026, 3, 1),
+        &account("Bargeld", HandKind::Cash, Cents::new(0), date(2026, 3, 1)),
         testing::t0(),
     )
     .unwrap();
@@ -366,10 +361,12 @@ fn a_booking_by_hand_on_the_opening_day_counts_and_one_before_it_is_refused() {
     let conn = ready.connection();
     let cash = create_account(
         conn,
-        "Bargeld",
-        HandKind::Cash,
-        Cents::new(5_000),
-        date(2026, 3, 1),
+        &account(
+            "Bargeld",
+            HandKind::Cash,
+            Cents::new(5_000),
+            date(2026, 3, 1),
+        ),
         testing::t0(),
     )
     .unwrap();
@@ -425,10 +422,7 @@ fn the_cash_half_of_an_owner_move_stays_a_move_when_its_statement_goes() {
     let withdrawal = conn.last_insert_rowid();
     let cash = create_account(
         conn,
-        "Bargeld",
-        HandKind::Cash,
-        Cents::new(0),
-        date(2026, 3, 1),
+        &account("Bargeld", HandKind::Cash, Cents::new(0), date(2026, 3, 1)),
         testing::t0(),
     )
     .unwrap();
@@ -470,10 +464,12 @@ fn an_account_by_hand_keeps_its_expectation_whatever_kind_it_is_given() {
 fn cash_account(conn: &Connection) -> i64 {
     create_account(
         conn,
-        "Bargeld",
-        HandKind::Cash,
-        Cents::new(5_000),
-        date(2026, 1, 1),
+        &account(
+            "Bargeld",
+            HandKind::Cash,
+            Cents::new(5_000),
+            date(2026, 1, 1),
+        ),
         testing::t0(),
     )
     .unwrap()

@@ -93,11 +93,8 @@ export const commands = {
 	setStartWithComputer: (on: boolean, options?: InvokeOptions) => typedError<null, CommandError>(__TAURI_INVOKE("set_start_with_computer", { on }, options)),
 	/**  "Beim Schließen weiterlaufen": closing the window leaves the app with its icon in the tray. */
 	setKeepRunning: (on: boolean, options?: InvokeOptions) => typedError<null, CommandError>(__TAURI_INVOKE("set_keep_running", { on }, options)),
-	/**
-	 *  "Konto anlegen …": an account without statements of the kind "cash", "depot" or "other", any other kind refused, with
-	 *  its opening balance on a day.
-	 */
-	createHandAccount: (name: string, kind: string, openingCents: number, openingDay: string, options?: InvokeOptions) => typedError<number, CommandError>(__TAURI_INVOKE("create_hand_account", { name, kind, openingCents, openingDay }, options)),
+	/**  "Konto anlegen …": an account without statements. Any other kind is refused. */
+	createHandAccount: (account: HandAccount, options?: InvokeOptions) => typedError<number, CommandError>(__TAURI_INVOKE("create_hand_account", { account }, options)),
 	/**  "Startsaldo …": the balance an account started with. Refused where its statements give one. */
 	setOpeningBalance: (account: number, cents: number, on: string, options?: InvokeOptions) => typedError<null, CommandError>(__TAURI_INVOKE("set_opening_balance", { account, cents, on }, options)),
 	addHandBooking: (account: number, booking: HandBookingInput_Deserialize, options?: InvokeOptions) => typedError<number, CommandError>(__TAURI_INVOKE("add_hand_booking", { account, booking }, options)),
@@ -1643,6 +1640,14 @@ export type GroupRow_Serialize = {
 	id: number | null,
 	name: string,
 	rest: boolean,
+};
+
+/**  An account "Konto anlegen …" makes, of the kind "cash", "depot" or "other", with its opening balance on a day. */
+export type HandAccount = {
+	name: string,
+	kind: string,
+	openingCents: number,
+	openingDay: string,
 };
 
 /**  Money in positive, money out negative. */

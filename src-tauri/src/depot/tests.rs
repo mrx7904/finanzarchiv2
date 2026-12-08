@@ -56,10 +56,12 @@ fn paid(
 fn depot(conn: &Connection) -> i64 {
     hand::create_account(
         conn,
-        "Fondsdepot",
-        HandKind::Depot,
-        Cents::new(0),
-        date(2026, 1, 1),
+        &hand::account(
+            "Fondsdepot",
+            HandKind::Depot,
+            Cents::new(0),
+            date(2026, 1, 1),
+        ),
         testing::t0(),
     )
     .unwrap()
@@ -268,10 +270,7 @@ fn a_value_is_whole_cents_with_its_day_and_only_the_owner_is_its_source() {
     );
     let cash = hand::create_account(
         conn,
-        "Bargeld",
-        HandKind::Cash,
-        Cents::new(0),
-        date(2026, 1, 1),
+        &hand::account("Bargeld", HandKind::Cash, Cents::new(0), date(2026, 1, 1)),
         testing::t0(),
     )
     .unwrap();
