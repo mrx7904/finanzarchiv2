@@ -92,9 +92,9 @@ fn templates(conn: &rusqlite::Connection) -> Result<NameTemplates, CommandError>
         templates,
         placeholders: naming::PLACEHOLDERS
             .iter()
-            .map(|(name, meaning)| Placeholder {
-                name: (*name).to_owned(),
-                meaning: (*meaning).to_owned(),
+            .map(|known| Placeholder {
+                name: known.name.to_owned(),
+                meaning: known.meaning.to_owned(),
             })
             .collect(),
     })

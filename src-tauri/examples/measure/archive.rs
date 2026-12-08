@@ -247,7 +247,7 @@ pub fn measure_salary(database: &Path, out: &Path) {
     insert("Netto mit Buchung", &|m| m.paid.is_some());
     insert("Netto weicht ab", &|m| m.difference().is_some());
     insert("zwei Abrechnungen", &|m| m.payslips.len() > 1);
-    for (field, _) in salary::FIELDS {
+    for field in salary::PayslipField::ALL {
         let code = field.code();
         insert(&format!("Feld {code}"), &|m| m.amounts.contains_key(code));
     }

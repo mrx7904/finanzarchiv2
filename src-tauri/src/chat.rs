@@ -53,10 +53,33 @@ pub enum ChatError {
     Archive(#[from] rusqlite::Error),
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+/// Kept in a proof as its kind, "document" or "booking", and its id.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+#[serde(into = "(String, i64)", try_from = "(String, i64)")]
 pub enum Source {
     Document(i64),
     Booking(i64),
+}
+
+impl From<Source> for (String, i64) {
+    fn from(source: Source) -> Self {
+        match source {
+            Source::Document(id) => ("document".to_owned(), id),
+            Source::Booking(id) => ("booking".to_owned(), id),
+        }
+    }
+}
+
+impl TryFrom<(String, i64)> for Source {
+    type Error = &'static str;
+
+    fn try_from((kind, id): (String, i64)) -> Result<Self, Self::Error> {
+        match kind.as_str() {
+            "document" => Ok(Self::Document(id)),
+            "booking" => Ok(Self::Booking(id)),
+            _ => Err("no kind of a source"),
+        }
+    }
 }
 
 /// One lookup as it ran, for the line of steps above an answer.
@@ -92,8 +115,7 @@ pub struct Proof {
     pub amount: String,
     /// The index of the step in `Answer::steps`.
     pub step: usize,
-    /// Each source by its kind, "document" or "booking", and its id.
-    pub sources: Vec<(String, i64)>,
+    pub sources: Vec<Source>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -440,7 +462,7 @@ impl Talk {
                         .sources
                         .iter()
                         .filter(|source| self.sources.contains(source))
-                        .map(source_pair)
+                        .copied()
                         .collect(),
                 });
             }
@@ -491,13 +513,6 @@ fn asked_over_bookings(step: &Step, searched: Option<i32>) -> Asked {
         month: step.month,
         made_at: String::new(),
         sum_then: None,
-    }
-}
-
-fn source_pair(source: &Source) -> (String, i64) {
-    match source {
-        Source::Document(id) => ("document".to_owned(), *id),
-        Source::Booking(id) => ("booking".to_owned(), *id),
     }
 }
 

@@ -374,7 +374,7 @@ fn every_amount_of_an_answer_has_its_lookup_and_no_mark_stands_for_a_source_not_
             .collect::<Vec<_>>(),
         [("49,95€", 0), ("2.594,40€", 1)]
     );
-    let returned: Vec<(String, i64)> = answer.sources.iter().map(source_pair).collect();
+    let returned = &answer.sources;
     for proof in &answer.proofs {
         assert!(proof.step < answer.steps.len());
         assert!(
@@ -636,4 +636,25 @@ fn a_chat_that_cannot_be_deleted_keeps_its_messages() {
     .unwrap();
     assert!(delete(conn, chat).is_err());
     assert_eq!(messages(conn, chat).unwrap().len(), 1);
+}
+
+#[test]
+fn a_proof_is_kept_with_each_source_as_its_kind_and_its_id() {
+    let proof = Proof {
+        amount: "49,95€".into(),
+        step: 0,
+        sources: vec![Source::Document(5), Source::Booking(7)],
+    };
+    let kept = serde_json::to_value(&proof).unwrap();
+    assert_eq!(
+        kept,
+        json!({ "amount": "49,95€", "step": 0, "sources": [["document", 5], ["booking", 7]] })
+    );
+    assert_eq!(serde_json::from_value::<Proof>(kept).unwrap(), proof);
+}
+
+#[test]
+fn a_proof_kept_with_a_source_of_no_kind_is_not_read() {
+    let kept = json!({ "amount": "1,00€", "step": 0, "sources": [["order", 1]] });
+    assert!(serde_json::from_value::<Proof>(kept).is_err());
 }

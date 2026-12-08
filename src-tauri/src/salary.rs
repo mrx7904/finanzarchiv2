@@ -27,6 +27,34 @@ pub enum PayslipField {
 }
 
 impl PayslipField {
+    /// The amounts of a payslip, in the order the window shows them.
+    pub const ALL: [Self; 9] = [
+        Self::Brutto,
+        Self::Netto,
+        Self::Lohnsteuer,
+        Self::Solidaritaetszuschlag,
+        Self::Kirchensteuer,
+        Self::Krankenversicherung,
+        Self::Rentenversicherung,
+        Self::Arbeitslosenversicherung,
+        Self::Pflegeversicherung,
+    ];
+
+    /// The German name of the amount.
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::Brutto => "Brutto",
+            Self::Netto => "Netto",
+            Self::Lohnsteuer => "Lohnsteuer",
+            Self::Solidaritaetszuschlag => "Solidaritätszuschlag",
+            Self::Kirchensteuer => "Kirchensteuer",
+            Self::Krankenversicherung => "Krankenversicherung",
+            Self::Rentenversicherung => "Rentenversicherung",
+            Self::Arbeitslosenversicherung => "Arbeitslosenversicherung",
+            Self::Pflegeversicherung => "Pflegeversicherung",
+        }
+    }
+
     /// The name of the field in the archive.
     pub fn code(self) -> &'static str {
         match self {
@@ -42,22 +70,6 @@ impl PayslipField {
         }
     }
 }
-
-/// The amounts of a payslip, in the order the window shows them, with their German names.
-pub const FIELDS: [(PayslipField, &str); 9] = [
-    (PayslipField::Brutto, "Brutto"),
-    (PayslipField::Netto, "Netto"),
-    (PayslipField::Lohnsteuer, "Lohnsteuer"),
-    (PayslipField::Solidaritaetszuschlag, "Solidaritätszuschlag"),
-    (PayslipField::Kirchensteuer, "Kirchensteuer"),
-    (PayslipField::Krankenversicherung, "Krankenversicherung"),
-    (PayslipField::Rentenversicherung, "Rentenversicherung"),
-    (
-        PayslipField::Arbeitslosenversicherung,
-        "Arbeitslosenversicherung",
-    ),
-    (PayslipField::Pflegeversicherung, "Pflegeversicherung"),
-];
 
 /// What a payslip paid out, kept beside the amounts the window shows.
 const PAID_OUT: &str = "auszahlung";
@@ -245,9 +257,9 @@ impl Month {
         if let Some(out) = cents_of(PAID_OUT).or_else(|| cents_of(NETTO)) {
             self.expected = Some(self.expected.unwrap_or(0) + out);
         }
-        for field in FIELDS
+        for field in PayslipField::ALL
             .iter()
-            .map(|(field, _)| field.code())
+            .map(|field| field.code())
             .chain([PAID_OUT])
         {
             if let Some(cents) = cents_of(field) {

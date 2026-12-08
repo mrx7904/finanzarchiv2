@@ -373,12 +373,7 @@ fn message_row(
                 sources: proof
                     .sources
                     .iter()
-                    .filter_map(|(kind, id)| {
-                        message.sources.iter().position(|source| match source {
-                            Source::Document(own) => kind == "document" && own == id,
-                            Source::Booking(own) => kind == "booking" && own == id,
-                        })
-                    })
+                    .filter_map(|proved| message.sources.iter().position(|source| source == proved))
                     .filter_map(|at| u32::try_from(at).ok())
                     .collect(),
             })
