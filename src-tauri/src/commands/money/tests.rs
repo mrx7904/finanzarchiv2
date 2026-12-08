@@ -466,12 +466,14 @@ fn a_party_of_the_evaluations_opens_the_bookings_that_make_its_sum() {
             crate::evaluations::Side::Income => "in",
             crate::evaluations::Side::Spending => "out",
         };
-        let id = part.id.map_or(0, |id| u32::try_from(id).unwrap());
+        let party = part.id.map_or(BookingParty::Without, |id| {
+            BookingParty::Of(u32::try_from(id).unwrap())
+        });
         let (listed, count) = listed_sum(
             conn,
             &BookingFilter {
                 direction: Some(sent(direction)),
-                party: Some(id),
+                party: Some(party),
                 ..year_filter.clone()
             },
         );
@@ -876,4 +878,17 @@ fn a_day_whose_year_is_no_number_is_a_fault_and_not_the_year_0() {
 /// The direction of the filter as the window sends it.
 fn sent(direction: &str) -> BookingDirection {
     serde_json::from_value(direction.into()).unwrap()
+}
+
+#[test]
+fn the_party_of_the_filter_is_one_party_or_none_never_the_id_0() {
+    assert_eq!(
+        serde_json::from_value::<BookingParty>(serde_json::json!({ "of": 5 })).unwrap(),
+        BookingParty::Of(5)
+    );
+    assert_eq!(
+        serde_json::from_value::<BookingParty>("without".into()).unwrap(),
+        BookingParty::Without
+    );
+    assert_eq!(BookingParty::Without.id(), None);
 }

@@ -706,11 +706,8 @@ export type BookingFilter_Deserialize = {
 	direction?: BookingDirection | null,
 	/**  Only the bookings without a category, their own or their party's. */
 	withoutCategory?: boolean | null,
-	/**
-	 *  The bookings of one party, as a figure of "Auswertungen" sums them. 0 for those without a party, which no
-	 *  party id is.
-	 */
-	party?: number | null,
+	/**  The bookings of one party, or of none, as a figure of "Auswertungen" sums them. */
+	party?: BookingParty | null,
 	bookings?: number[] | null,
 	/**
 	 *  "with" a linked document, or "without" one: a spending that is no move and that the owner did not mark as
@@ -738,11 +735,8 @@ export type BookingFilter_Serialize = {
 	direction: BookingDirection | null,
 	/**  Only the bookings without a category, their own or their party's. */
 	withoutCategory: boolean | null,
-	/**
-	 *  The bookings of one party, as a figure of "Auswertungen" sums them. 0 for those without a party, which no
-	 *  party id is.
-	 */
-	party: number | null,
+	/**  The bookings of one party, or of none, as a figure of "Auswertungen" sums them. */
+	party: BookingParty | null,
 	bookings: number[] | null,
 	/**
 	 *  "with" a linked document, or "without" one: a spending that is no move and that the owner did not mark as
@@ -805,6 +799,11 @@ export type BookingPage_Serialize = {
 	income: string,
 	spending: string,
 };
+
+/**  The party whose bookings the filter leaves. */
+export type BookingParty = { of: number } | 
+/**  The bookings no party was found for. */
+"without";
 
 export type BookingRow = BookingRow_Serialize | BookingRow_Deserialize;
 

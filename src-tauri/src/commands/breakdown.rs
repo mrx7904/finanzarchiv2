@@ -10,7 +10,7 @@ use specta::Type;
 use super::CommandError;
 use super::money::months::{MonthColumn, booking_months, month_word};
 use super::money::page::MAX_PAGE_ROWS;
-use super::money::{BookingFilter, CATEGORY};
+use super::money::{BookingFilter, BookingParty, CATEGORY};
 use crate::chat::{Asked, contains_all, words};
 use crate::directions::{BookingDirection, Direction};
 use crate::money::Cents;
@@ -121,7 +121,7 @@ pub fn of(conn: &Connection, asked: &Asked) -> Result<Option<Breakdown>, Command
             from: range.from,
             to: range.to,
             category: filter.category,
-            party: filter.party,
+            party: filter.party.and_then(BookingParty::id),
             text: filter.text,
             direction,
         },
@@ -261,7 +261,7 @@ fn party_asked(
     Ok(found.map(|(id, name)| LookedUp {
         filter: BookingFilter {
             // An id of the archive fits the type.
-            party: u32::try_from(id).ok(),
+            party: u32::try_from(id).ok().map(BookingParty::Of),
             ..in_range
         },
         title: name,
