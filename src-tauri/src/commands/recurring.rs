@@ -20,8 +20,10 @@ pub struct RecurringRow {
     pub party: u32,
     pub name: String,
     pub incoming: bool,
+    /// The rhythm "Ist keine" hands back.
+    pub rhythm: Rhythm,
     /// "monatlich", "vierteljährlich" or "jährlich".
-    pub rhythm: String,
+    pub rhythm_name: String,
     pub since: String,
     pub last: String,
     pub next: Option<String>,
@@ -97,11 +99,9 @@ pub fn not_recurring(
     archive: State<'_, Arc<Mutex<Opened>>>,
     party: u32,
     incoming: bool,
-    rhythm: String,
+    rhythm: Rhythm,
     since: String,
 ) -> Result<(), CommandError> {
-    let rhythm = Rhythm::from_name(&rhythm)
-        .ok_or_else(|| CommandError::refused("Diesen Rhythmus gibt es nicht.".into()))?;
     let since = since
         .parse::<jiff::civil::Date>()
         .map_err(|_| CommandError::refused("Dieser Tag ist kein Tag.".into()))?;
@@ -146,7 +146,8 @@ pub fn row(
         party: id32(found.party)?,
         name: found.name.clone(),
         incoming: found.incoming,
-        rhythm: found.rhythm.name().to_owned(),
+        rhythm: found.rhythm,
+        rhythm_name: found.rhythm.name().to_owned(),
         since: found.since.to_string(),
         last: found.last.to_string(),
         next: found.next.map(|day| day.to_string()),

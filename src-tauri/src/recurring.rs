@@ -69,7 +69,20 @@ pub fn month_name(day: Date) -> &'static str {
     MONTHS[usize::from(day.month().unsigned_abs()) - 1]
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+/// Sent to the window as the code `recurring_none` stores: `serde` writes each case in lower case, which is the code.
+#[derive(
+    Debug,
+    Clone,
+    Copy,
+    PartialEq,
+    Eq,
+    PartialOrd,
+    Ord,
+    serde::Serialize,
+    serde::Deserialize,
+    specta::Type,
+)]
+#[serde(rename_all = "lowercase")]
 pub enum Rhythm {
     Monthly,
     Quarterly,
@@ -98,10 +111,6 @@ impl Rhythm {
             Rhythm::Quarterly => "vierteljährlich",
             Rhythm::Yearly => "jährlich",
         }
-    }
-
-    pub fn from_name(name: &str) -> Option<Rhythm> {
-        Rhythm::ALL.into_iter().find(|rhythm| rhythm.name() == name)
     }
 
     /// What `recurring_none` stores, apart from the word the window shows, so a changed word keeps what the owner

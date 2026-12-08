@@ -564,3 +564,20 @@ fn the_running_payments_out_are_summed_by_month_and_year() {
         }
     );
 }
+
+#[test]
+fn a_rhythm_crosses_the_border_as_the_code_it_is_stored_as_and_keeps_its_word() {
+    let cases = [
+        (Rhythm::Monthly, "monthly", "monatlich"),
+        (Rhythm::Quarterly, "quarterly", "vierteljährlich"),
+        (Rhythm::Yearly, "yearly", "jährlich"),
+    ];
+    for (rhythm, code, name) in cases {
+        assert_eq!(serde_json::to_value(rhythm).unwrap(), code);
+        assert_eq!(
+            serde_json::from_value::<Rhythm>(code.into()).unwrap(),
+            rhythm
+        );
+        assert_eq!(rhythm.name(), name);
+    }
+}

@@ -112,7 +112,7 @@ fn running_row(
         .collect::<Result<Vec<_>, CommandError>>()?;
     Ok(RunningRow {
         party: shown.party,
-        rhythm: shown.rhythm,
+        rhythm: shown.rhythm_name,
         since: shown.since,
         name: shown.name,
         text: shown.text,

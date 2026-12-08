@@ -105,7 +105,7 @@ function PaymentList({ list, failure, chosen, onChoose, onRetry }: ListProps) {
               <ListRow
                 key={paymentKey(row)}
                 title={row.name}
-                detail={`${row.rhythm}${row.next ? ` · nächste ${formatIsoDay(row.next)}` : ""}`}
+                detail={`${row.rhythmName}${row.next ? ` · nächste ${formatIsoDay(row.next)}` : ""}`}
                 figure={`${row.incoming ? "+" : ""}${row.text}`}
                 state={row.mark}
                 selected={paymentKey(row) === chosen}
@@ -127,7 +127,7 @@ function Payment({ payment, onBooking, onBookings, onNotRecurring }: PaymentProp
       <div className="flex flex-col gap-0.5">
         <span className="font-medium">{payment.name}</span>
         <span className="text-small text-fg-muted">
-          {payment.rhythm}
+          {payment.rhythmName}
           {payment.category ? ` · ${payment.category}` : ""}
         </span>
       </div>

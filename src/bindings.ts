@@ -136,7 +136,7 @@ export const commands = {
 	 *  "Ist keine": the owner says a found payment is none. Named by party, direction, rhythm and the
 	 *  day of its first payment, as `list_recurring` gave them.
 	 */
-	notRecurring: (party: number, incoming: boolean, rhythm: string, since: string, options?: InvokeOptions) => typedError<null, CommandError>(__TAURI_INVOKE("not_recurring", { party, incoming, rhythm, since }, options)),
+	notRecurring: (party: number, incoming: boolean, rhythm: Rhythm, since: string, options?: InvokeOptions) => typedError<null, CommandError>(__TAURI_INVOKE("not_recurring", { party, incoming, rhythm, since }, options)),
 	/**  The months of the payslips within the months `from` to `to` (`YYYY-MM`), null when none falls into them. */
 	salaryPeriod: (from: string, to: string, options?: InvokeOptions) => typedError<SalaryPeriodRow_Serialize | null, CommandError>(__TAURI_INVOKE("salary_period", { from, to }, options)),
 	balancesByMonth: (options?: InvokeOptions) => typedError<BalancesRow_Serialize, CommandError>(__TAURI_INVOKE("balances_by_month", undefined, options)),
@@ -2434,8 +2434,10 @@ export type RecurringRow_Deserialize = {
 	party: number,
 	name: string,
 	incoming: boolean,
+	/**  The rhythm "Ist keine" hands back. */
+	rhythm: Rhythm,
 	/**  "monatlich", "vierteljährlich" or "jährlich". */
-	rhythm: string,
+	rhythmName: string,
 	since: string,
 	last: string,
 	next?: string | null,
@@ -2462,8 +2464,10 @@ export type RecurringRow_Serialize = {
 	party: number,
 	name: string,
 	incoming: boolean,
+	/**  The rhythm "Ist keine" hands back. */
+	rhythm: Rhythm,
 	/**  "monatlich", "vierteljährlich" or "jährlich". */
-	rhythm: string,
+	rhythmName: string,
 	since: string,
 	last: string,
 	next: string | null,
@@ -2558,6 +2562,9 @@ export type ReviewReading_Serialize = {
 	/**  The line on the page as fractions of its width and height from the top left: left, top, width, height. */
 	mark: (number | null)[] | null,
 };
+
+/**  Sent to the window as the code `recurring_none` stores: `serde` writes each case in lower case, which is the code. */
+export type Rhythm = "monthly" | "quarterly" | "yearly";
 
 /**  A recurring payment out that did not end, with the state of each month of the period. */
 export type RunningRow = RunningRow_Serialize | RunningRow_Deserialize;
