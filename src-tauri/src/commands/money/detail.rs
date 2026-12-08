@@ -9,6 +9,7 @@ use specta::Type;
 use tauri::State;
 
 use super::page::MoveOf;
+use super::scope::Scope;
 use super::{MOVED, OTHER_HALF, database, id32, why_of};
 use crate::archive::Opened;
 use crate::commands::{CommandError, Reading, read, with_ready};
@@ -140,22 +141,21 @@ pub fn link_to_booking(
     })
 }
 
-/// "Braucht keinen Beleg", for the booking or with `party` for every booking of its party, and with `needs` false its
-/// undoing. Refused for a party where the booking has none.
+/// "Braucht keinen Beleg", for the booking or for every booking of its party, and with `needs` false its undoing.
+/// Refused for a party where the booking has none.
 #[tauri::command(async)]
 #[specta::specta]
 pub fn set_needs_no_document(
     archive: State<'_, Arc<Mutex<Opened>>>,
     booking: u32,
-    party: bool,
+    scope: Scope,
     needs: bool,
 ) -> Result<BookingDetail, CommandError> {
     with_ready(&archive, |conn| {
         let id = i64::from(booking);
-        if party {
-            mark_party_needs_no_document(conn, id, needs)?;
-        } else {
-            mark_needs_no_document(conn, id, needs)?;
+        match scope {
+            Scope::Booking => mark_needs_no_document(conn, id, needs)?,
+            Scope::Party => mark_party_needs_no_document(conn, id, needs)?,
         }
         detail_of(conn, id)
     })

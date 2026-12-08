@@ -7,6 +7,7 @@ pub mod detail;
 pub mod filter;
 pub mod months;
 pub mod page;
+pub mod scope;
 
 use std::sync::{Arc, Mutex};
 

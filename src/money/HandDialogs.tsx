@@ -80,7 +80,7 @@ export function MoveTo({ open, booking, accounts, onClose, onMoved }: { open: bo
   }, [open]);
   const move = async () => {
     if (!account) return;
-    const moved = await commands.moveToHandAccount(booking, Number(account), always);
+    const moved = await commands.moveToHandAccount(booking, Number(account), always ? "always" : "once");
     if (moved.status === "ok") {
       onClose();
       onMoved();

@@ -196,8 +196,16 @@ pub fn undo_hand_change(
     })
 }
 
+/// Whether a move holds for this booking alone or also for the later bookings to its payee.
+#[derive(Debug, Clone, Copy, serde::Deserialize, specta::Type, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub enum Moving {
+    Once,
+    Always,
+}
+
 /// "Umbuchung nach …": a booking of a statement moved money into an account without statements. Returns the pair,
-/// which `undo_move` takes back. With `always` ("Künftig immer") later bookings to the same payee are moved there by
+/// which `undo_move` takes back. `Always` ("Künftig immer") moves later bookings to the same payee there by
 /// themselves, those already in the archive at once; taking the pair back ends that rule.
 #[tauri::command(async)]
 #[specta::specta]
@@ -205,7 +213,7 @@ pub fn move_to_hand_account(
     archive: State<'_, Arc<Mutex<Opened>>>,
     booking: u32,
     account: u32,
-    always: bool,
+    moving: Moving,
 ) -> Result<u32, CommandError> {
     with_ready(&archive, |conn| {
         let (from, to, now) = (
@@ -213,12 +221,12 @@ pub fn move_to_hand_account(
             i64::from(account),
             jiff::Timestamp::now(),
         );
-        if always {
+        if moving == Moving::Always {
             // Asked first, so a booking without a payee is not moved without its rule.
             crate::depot::can_always(conn, from).map_err(depot_refused)?;
         }
         let pair = hand::move_to(conn, from, to, now).map_err(refused)?;
-        if always {
+        if moving == Moving::Always {
             crate::depot::always(conn, from, to, pair, now).map_err(depot_refused)?;
             crate::depot::apply_rules(conn, now).map_err(|_| CommandError::internal())?;
         }
@@ -301,5 +309,15 @@ mod tests {
         assert_eq!(hand_kind("other"), Ok(HandKind::Other));
         let error = hand_kind("bargeld").unwrap_err();
         assert_eq!(error.kind, crate::commands::ErrorKind::Refused);
+    }
+
+    #[test]
+    fn a_move_is_sent_as_once_or_always() {
+        for (moving, text) in [(Moving::Once, "once"), (Moving::Always, "always")] {
+            assert_eq!(
+                serde_json::from_value::<Moving>(text.into()).unwrap(),
+                moving
+            );
+        }
     }
 }

@@ -1,5 +1,5 @@
 import { type KeyboardEvent, useState } from "react";
-import { type BookingRow, type CategoryRow, commands } from "../bindings";
+import { type BookingRow, type CategoryRow, type Scope, commands } from "../bindings";
 import { useExport } from "../export/useExport";
 import { useIntakeChanged } from "../intake/useIntakeChanged";
 import type { BookingJump } from "../navigation";
@@ -122,8 +122,8 @@ function neighborMonths({ loaded }: LoadedMonths) {
 
 /** The category of one booking, of every booking of its party, or of the several chosen. */
 function categoryActions(choice: BookingChoice, reloadLoaded: () => void) {
-  const choose = async (row: BookingRow, value: string, forParty: boolean) => {
-    const result = await commands.chooseCategory(row.id, value === "" ? null : Number(value), forParty);
+  const choose = async (row: BookingRow, value: string, scope: Scope) => {
+    const result = await commands.chooseCategory(row.id, value === "" ? null : Number(value), scope);
     choice.setCategoryFailure(result.status === "error" ? result.error.message : null);
     if (result.status === "error") return;
     reloadLoaded();
@@ -133,7 +133,7 @@ function categoryActions(choice: BookingChoice, reloadLoaded: () => void) {
     if (value === "") return;
     let refused = 0;
     for (const id of choice.picked) {
-      const result = await commands.chooseCategory(id, value === "none" ? null : Number(value), false);
+      const result = await commands.chooseCategory(id, value === "none" ? null : Number(value), "booking");
       if (result.status === "error") refused += 1;
     }
     choice.setCategoryFailure(refused > 0 ? `${refused} von ${choice.picked.length} Buchungen blieben, wie sie waren` : null);
@@ -141,8 +141,8 @@ function categoryActions(choice: BookingChoice, reloadLoaded: () => void) {
     reloadLoaded();
   };
   return {
-    onCategory: (row: BookingRow, value: string) => void choose(row, value, false),
-    onCategoryForParty: (row: BookingRow, value: string) => void choose(row, value, true),
+    onCategory: (row: BookingRow, value: string) => void choose(row, value, "booking"),
+    onCategoryForParty: (row: BookingRow, value: string) => void choose(row, value, "party"),
     onSeveral: (value: string) => void chooseForSeveral(value),
   };
 }

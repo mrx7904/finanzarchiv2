@@ -6,6 +6,7 @@ use serde::Serialize;
 use specta::Type;
 use tauri::State;
 
+use super::scope::Scope;
 use super::{database, id32};
 use crate::archive::Opened;
 use crate::commands::{CommandError, with_ready};
@@ -66,21 +67,21 @@ pub fn remove_category(
     })
 }
 
-/// The owner's category for a booking, or with `for_party` for all of its party ("Für alle von …").
+/// The owner's category for a booking, or for all of its party.
 #[tauri::command(async)]
 #[specta::specta]
 pub fn choose_category(
     archive: State<'_, Arc<Mutex<Opened>>>,
     booking: u32,
     category: Option<u32>,
-    for_party: bool,
+    scope: Scope,
 ) -> Result<(), CommandError> {
     with_ready(&archive, |conn| {
         crate::parties::choose_category(
             conn,
             i64::from(booking),
             category.map(i64::from),
-            for_party,
+            scope == Scope::Party,
             jiff::Timestamp::now(),
         )
         .map_err(refused)

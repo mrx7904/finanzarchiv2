@@ -73,10 +73,10 @@ export const commands = {
 	listBookings: (filter: BookingFilter_Deserialize, options?: InvokeOptions) => typedError<BookingPage_Serialize, CommandError>(__TAURI_INVOKE("list_bookings", { filter }, options)),
 	listBookingMonths: (filter: BookingFilter_Deserialize, anchor: string | null, count: number, options?: InvokeOptions) => typedError<BookingMonths_Serialize, CommandError>(__TAURI_INVOKE("list_booking_months", { filter, anchor, count }, options)),
 	/**
-	 *  "Braucht keinen Beleg", for the booking or with `party` for every booking of its party, and with `needs` false its
-	 *  undoing. Refused for a party where the booking has none.
+	 *  "Braucht keinen Beleg", for the booking or for every booking of its party, and with `needs` false its undoing.
+	 *  Refused for a party where the booking has none.
 	 */
-	setNeedsNoDocument: (booking: number, party: boolean, needs: boolean, options?: InvokeOptions) => typedError<BookingDetail_Serialize, CommandError>(__TAURI_INVOKE("set_needs_no_document", { booking, party, needs }, options)),
+	setNeedsNoDocument: (booking: number, scope: Scope, needs: boolean, options?: InvokeOptions) => typedError<BookingDetail_Serialize, CommandError>(__TAURI_INVOKE("set_needs_no_document", { booking, scope, needs }, options)),
 	bookingDetail: (booking: number, options?: InvokeOptions) => typedError<BookingDetail_Serialize, CommandError>(__TAURI_INVOKE("booking_detail", { booking }, options)),
 	/**  The owner links a candidate document to the booking, as the answer of its question in "Prüfen". */
 	linkToBooking: (booking: number, document: number, options?: InvokeOptions) => typedError<BookingDetail_Serialize, CommandError>(__TAURI_INVOKE("link_to_booking", { booking, document }, options)),
@@ -108,10 +108,10 @@ export const commands = {
 	undoHandChange: (change: number, options?: InvokeOptions) => typedError<null, CommandError>(__TAURI_INVOKE("undo_hand_change", { change }, options)),
 	/**
 	 *  "Umbuchung nach …": a booking of a statement moved money into an account without statements. Returns the pair,
-	 *  which `undo_move` takes back. With `always` ("Künftig immer") later bookings to the same payee are moved there by
+	 *  which `undo_move` takes back. `Always` ("Künftig immer") moves later bookings to the same payee there by
 	 *  themselves, those already in the archive at once; taking the pair back ends that rule.
 	 */
-	moveToHandAccount: (booking: number, account: number, always: boolean, options?: InvokeOptions) => typedError<number, CommandError>(__TAURI_INVOKE("move_to_hand_account", { booking, account, always }, options)),
+	moveToHandAccount: (booking: number, account: number, moving: Moving, options?: InvokeOptions) => typedError<number, CommandError>(__TAURI_INVOKE("move_to_hand_account", { booking, account, moving }, options)),
 	/**  What "Konto entfernen …" would take with it, for its question. */
 	handAccountRemoval: (account: number, options?: InvokeOptions) => typedError<AccountRemoval, CommandError>(__TAURI_INVOKE("hand_account_removal", { account }, options)),
 	/**  "Konto entfernen …": an account without statements goes with its bookings by hand and its moves. */
@@ -251,8 +251,8 @@ export const commands = {
 	addCategory: (name: string, direction: Direction, options?: InvokeOptions) => typedError<CategoryRow[], CommandError>(__TAURI_INVOKE("add_category", { name, direction }, options)),
 	renameCategory: (category: number, name: string, options?: InvokeOptions) => typedError<CategoryRow[], CommandError>(__TAURI_INVOKE("rename_category", { category, name }, options)),
 	removeCategory: (category: number, options?: InvokeOptions) => typedError<CategoryRow[], CommandError>(__TAURI_INVOKE("remove_category", { category }, options)),
-	/**  The owner's category for a booking, or with `for_party` for all of its party ("Für alle von …"). */
-	chooseCategory: (booking: number, category: number | null, forParty: boolean, options?: InvokeOptions) => typedError<null, CommandError>(__TAURI_INVOKE("choose_category", { booking, category, forParty }, options)),
+	/**  The owner's category for a booking, or for all of its party. */
+	chooseCategory: (booking: number, category: number | null, scope: Scope, options?: InvokeOptions) => typedError<null, CommandError>(__TAURI_INVOKE("choose_category", { booking, category, scope }, options)),
 	/**  The parties that hold a spelling, a booking or a document, by name. */
 	listParties: (options?: InvokeOptions) => typedError<PartyRow_Serialize[], CommandError>(__TAURI_INVOKE("list_parties", undefined, options)),
 	partySpellings: (party: number, options?: InvokeOptions) => typedError<SpellingRow[], CommandError>(__TAURI_INVOKE("party_spellings", { party }, options)),
@@ -2069,6 +2069,9 @@ export type MoveOf_Serialize = {
 	made: boolean,
 };
 
+/**  Whether a move holds for this booking alone or also for the later bookings to its payee. */
+export type Moving = "once" | "always";
+
 export type NameTemplate = {
 	kind: DocumentKind,
 	template: string,
@@ -2644,6 +2647,9 @@ export type SalaryPeriodRow_Serialize = {
 	/**  The filed payslips whose month cannot be read, so they stand in no month. */
 	withoutMonth: number[],
 };
+
+/**  The booking alone, or every booking of its party ("Für alle von …"). */
+export type Scope = "booking" | "party";
 
 /**  A document found by the search of Dokumente, with the line of a page that matched. */
 export type SearchHit = SearchHit_Serialize | SearchHit_Deserialize;
