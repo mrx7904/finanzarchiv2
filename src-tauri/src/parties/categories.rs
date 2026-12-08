@@ -5,6 +5,7 @@ use jiff::Timestamp;
 use rusqlite::{Connection, OptionalExtension, params};
 
 use crate::categorize::{is_done, mark_done};
+use crate::directions::Direction;
 
 /// The categories a new archive starts with, money in first.
 pub const DEFAULT_CATEGORIES: &[(&str, &str)] = &[
@@ -127,6 +128,26 @@ fn has_tables(conn: &Connection, tables: &[&str]) -> rusqlite::Result<bool> {
         }
     }
     Ok(true)
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Category {
+    pub id: i64,
+    pub name: String,
+    pub direction: Direction,
+}
+
+/// Money in first, each direction in the owner's order.
+pub fn list_categories(conn: &Connection) -> rusqlite::Result<Vec<Category>> {
+    conn.prepare("SELECT id, name, direction FROM categories ORDER BY direction, position, id")?
+        .query_map([], |row| {
+            Ok(Category {
+                id: row.get(0)?,
+                name: row.get(1)?,
+                direction: Direction::from_code(&row.get::<_, String>(2)?),
+            })
+        })?
+        .collect()
 }
 
 /// Adds a category at the end of the list. Any direction but "in" is "out".
@@ -273,4 +294,37 @@ fn taken(conn: &Connection, name: &str, other_than: Option<i64>) -> rusqlite::Re
         params![name, other_than],
         |row| row.get(0),
     )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::testing;
+
+    #[test]
+    fn the_categories_are_listed_money_in_first_each_direction_in_the_owners_order() {
+        let (_dir, ready) = testing::ready_archive();
+        let conn = ready.connection();
+        let added = add_category(conn, "Haustiere", "out").unwrap();
+        let listed = list_categories(conn).unwrap();
+        assert_eq!(listed.len(), DEFAULT_CATEGORIES.len() + 1);
+        assert_eq!(
+            (listed[0].name.as_str(), listed[0].direction),
+            ("Gehalt und Lohn", Direction::In)
+        );
+        assert!(
+            listed
+                .iter()
+                .skip_while(|category| category.direction == Direction::In)
+                .all(|category| category.direction == Direction::Out)
+        );
+        assert_eq!(
+            listed.last(),
+            Some(&Category {
+                id: added,
+                name: "Haustiere".into(),
+                direction: Direction::Out
+            })
+        );
+    }
 }
