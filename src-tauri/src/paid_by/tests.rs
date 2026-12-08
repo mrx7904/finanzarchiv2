@@ -541,10 +541,7 @@ fn an_invoice_long_overdue_is_asked_about_with_the_right_transfers_first_and_nev
 
     let groups = crate::review::groups(conn).unwrap();
     assert!(
-        groups.contains(&crate::review::WaitingGroup {
-            key: crate::review::PAID_BY.to_owned(),
-            count: 1
-        }),
+        groups.contains(&waiting_in(crate::review::PAID_BY, 1)),
         "{groups:?}"
     );
     let question = &crate::review::questions(conn, crate::review::PAID_BY).unwrap()[0];
@@ -641,5 +638,12 @@ fn payer(share: i64) -> crate::invoices::Payer<'static> {
     crate::invoices::Payer {
         name: "Erika Beispiel",
         share,
+    }
+}
+
+fn waiting_in(key: &str, count: u32) -> crate::review::WaitingGroup {
+    crate::review::WaitingGroup {
+        key: key.to_owned(),
+        count,
     }
 }

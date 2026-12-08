@@ -422,7 +422,6 @@ pub struct DocumentPair {
 }
 
 impl DocumentPair {
-    /// The pair of a receipt.
     pub fn its_invoice(invoice: i64) -> Self {
         Self {
             other: invoice,
@@ -430,7 +429,6 @@ impl DocumentPair {
         }
     }
 
-    /// The pair of an invoice.
     pub fn its_receipt(receipt: i64) -> Self {
         Self {
             other: receipt,

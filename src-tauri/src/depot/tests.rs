@@ -234,13 +234,7 @@ fn the_balance_of_a_depot_is_its_last_value_and_the_deposits_after_it() {
 
     let shown = of(conn, depot, date(2026, 12, 31)).unwrap().unwrap();
     assert_eq!(shown.paid_in, Cents::new(30_000));
-    assert_eq!(
-        shown.value,
-        Some(super::Valued {
-            day: date(2026, 7, 1),
-            worth: Cents::new(33_000)
-        })
-    );
+    assert_eq!(shown.value, valued(date(2026, 7, 1), 33_000));
 
     let days = crate::balances::of_account(conn, depot).unwrap();
     assert_eq!(days.first().unwrap().day, date(2026, 1, 1));
@@ -506,4 +500,11 @@ fn without_an_iban_the_rule_knows_the_payee_by_its_party() {
     assert_eq!(pair_of(conn, shop), None);
     assert_eq!(balance(conn, depot, 12, 31), 12_500);
     assert_eq!(apply_rules(conn, testing::t0()).unwrap(), 0, "once each");
+}
+
+fn valued(day: Date, cents: i64) -> Option<super::Valued> {
+    Some(super::Valued {
+        day,
+        worth: Cents::new(cents),
+    })
 }
