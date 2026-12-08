@@ -135,40 +135,45 @@ pub struct Answer {
     pub asked: Vec<Asked>,
 }
 
+/// A turn of a chat: the owner's question and the archive's answer after it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Turn {
+    pub question: String,
+    pub answer: String,
+}
+
+/// A question as the owner asks it: on a day, after the turns of its chat so far, and within a year where `range`
+/// names one, so a lookup of another year is refused before it runs.
+#[derive(Debug, Clone, Copy)]
+pub struct Asking<'a> {
+    pub question: &'a str,
+    pub history: &'a [Turn],
+    pub today: Date,
+    pub range: Option<i32>,
+}
+
 /// Answers a question over the whole archive.
 pub fn answer(
     conn: &Connection,
     model: &dyn LocalModel,
-    question: &str,
-    history: &[(String, String)],
-    today: Date,
+    asking: &Asking<'_>,
 ) -> Result<Answer, ChatError> {
-    answer_in(conn, model, question, history, today, None)
+    answer_watched(conn, model, asking, &|_| {})
 }
 
-/// `history` is the chat so far, owner and archive in turn. With a `range` (a year) a lookup of
-/// another year is refused before it runs.
-pub fn answer_in(
-    conn: &Connection,
-    model: &dyn LocalModel,
-    question: &str,
-    history: &[(String, String)],
-    today: Date,
-    range: Option<i32>,
-) -> Result<Answer, ChatError> {
-    answer_watched(conn, model, question, history, today, range, &|_| {})
-}
-
-/// `answer_in`, telling each lookup as it finishes, so the window shows the steps while the model works.
+/// `answer`, telling each lookup as it finishes, so the window shows the steps while the model works.
 pub fn answer_watched(
     conn: &Connection,
     model: &dyn LocalModel,
-    question: &str,
-    history: &[(String, String)],
-    today: Date,
-    range: Option<i32>,
+    asking: &Asking<'_>,
     on_step: &dyn Fn(&StepRun),
 ) -> Result<Answer, ChatError> {
+    let Asking {
+        question,
+        history,
+        today,
+        range,
+    } = *asking;
     let instructions = instructions(today);
     let mut talk = Talk::begin(question, history);
     loop {
@@ -289,10 +294,13 @@ struct Talk {
 }
 
 impl Talk {
-    fn begin(question: &str, history: &[(String, String)]) -> Self {
+    fn begin(question: &str, history: &[Turn]) -> Self {
         let mut prompt = String::new();
-        for (owner, archive) in history.iter().rev().take(MAX_TURNS).rev() {
-            prompt.push_str(&format!("Frage: {owner}\nAntwort: {archive}\n"));
+        for turn in history.iter().rev().take(MAX_TURNS).rev() {
+            prompt.push_str(&format!(
+                "Frage: {}\nAntwort: {}\n",
+                turn.question, turn.answer
+            ));
         }
         prompt.push_str(&format!("Frage: {question}\n"));
         Self {

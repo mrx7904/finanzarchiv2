@@ -47,6 +47,16 @@ fn ready(dir: &std::path::Path) -> archive::Archive {
     }
 }
 
+/// A question without a chat before it and without a range.
+fn asked(question: &str) -> Asking<'_> {
+    Asking {
+        question,
+        history: &[],
+        today: today(),
+        range: None,
+    }
+}
+
 fn today() -> Date {
     jiff::civil::date(2026, 11, 25)
 }
@@ -150,9 +160,7 @@ fn an_answer_copies_the_amounts_of_its_lookup_and_names_its_sources() {
     let answer = answer(
         &conn,
         &model,
-        "Was haben die Gitarrensaiten gekostet?",
-        &[],
-        today(),
+        &asked("Was haben die Gitarrensaiten gekostet?"),
     )
     .unwrap();
     assert_eq!(answer.text, "Für die Gitarrensaiten gingen 49,95 € weg.");
@@ -170,7 +178,7 @@ fn a_miscopied_amount_gets_one_correction_then_the_answer_goes_without_numbers()
         json!({ "action": "answer", "text": "Im März kamen 2.594,00 € herein." }),
         json!({ "action": "answer", "text": "Im März kamen 2.594,40 € herein." }),
     ]);
-    let answer_one = answer(&conn, &corrected, "Was kam im März herein?", &[], today()).unwrap();
+    let answer_one = answer(&conn, &corrected, &asked("Was kam im März herein?")).unwrap();
     assert_eq!(answer_one.text, "Im März kamen 2.594,40 € herein.");
     assert!(corrected.prompts()[2].contains("2.594,00 €"));
     let stubborn = Scripted::new(&[
@@ -178,7 +186,7 @@ fn a_miscopied_amount_gets_one_correction_then_the_answer_goes_without_numbers()
         json!({ "action": "answer", "text": "Im März kamen 2.594,00 € herein." }),
         json!({ "action": "answer", "text": "Es waren 2.600,00 €." }),
     ]);
-    let answer_two = answer(&conn, &stubborn, "Was kam im März herein?", &[], today()).unwrap();
+    let answer_two = answer(&conn, &stubborn, &asked("Was kam im März herein?")).unwrap();
     assert_eq!(answer_two.text, NO_SURE_NUMBERS);
 }
 
@@ -191,7 +199,7 @@ fn when_every_lookup_finds_nothing_the_answer_is_the_fixed_sentence() {
         json!({ "action": "lookup", "tool": "dokumente", "query": "Segelboot" }),
         json!({ "action": "answer", "text": "Das Segelboot kostete sicher viel." }),
     ]);
-    let answer = answer(&conn, &model, "Was kostete das Segelboot?", &[], today()).unwrap();
+    let answer = answer(&conn, &model, &asked("Was kostete das Segelboot?")).unwrap();
     assert_eq!(answer.text, NOTHING_FOUND);
     assert!(answer.sources.is_empty());
 }
@@ -204,7 +212,7 @@ fn a_number_without_a_lookup_is_refused() {
         json!({ "action": "answer", "text": "Du hast 100,00 € ausgegeben." }),
         json!({ "action": "answer", "text": "Es waren 100,00 €." }),
     ]);
-    let answer = answer(&conn, &model, "Wie viel habe ich ausgegeben?", &[], today()).unwrap();
+    let answer = answer(&conn, &model, &asked("Wie viel habe ich ausgegeben?")).unwrap();
     assert_eq!(answer.text, NO_SURE_NUMBERS);
     assert!(model.prompts()[1].contains("Schlage zuerst nach"));
 }
@@ -222,7 +230,7 @@ fn at_most_four_lookups_then_the_model_must_answer() {
         lookup,
         json!({ "action": "answer", "text": "Die Miete ging an Wohnbau Musterstadt." }),
     ]);
-    let answer = answer(&conn, &model, "Wohin ging die Miete?", &[], today()).unwrap();
+    let answer = answer(&conn, &model, &asked("Wohin ging die Miete?")).unwrap();
     assert_eq!(answer.lookups.len(), MAX_LOOKUPS);
     assert_eq!(answer.text, "Die Miete ging an Wohnbau Musterstadt.");
 }
@@ -237,17 +245,9 @@ fn each_lookup_is_told_as_it_finishes_in_the_order_it_ran() {
         json!({ "action": "answer", "text": "Die Miete ging an Wohnbau Musterstadt." }),
     ]);
     let told = std::cell::RefCell::new(Vec::new());
-    let answer = answer_watched(
-        &conn,
-        &model,
-        "Wohin ging die Miete?",
-        &[],
-        today(),
-        None,
-        &|step| {
-            told.borrow_mut().push(step.clone());
-        },
-    )
+    let answer = answer_watched(&conn, &model, &asked("Wohin ging die Miete?"), &|step| {
+        told.borrow_mut().push(step.clone());
+    })
     .unwrap();
     let told = told.into_inner();
     assert_eq!(told.len(), 2);
@@ -268,11 +268,15 @@ fn an_answer_on_taxes_carries_the_notice_and_the_history_goes_with_the_question(
         json!({ "action": "lookup", "tool": "steuern", "year": 2026 }),
         json!({ "action": "answer", "text": "Für Arbeitsmittel sind 49,95 € gesammelt." }),
     ]);
-    let history = vec![(
-        "Was kam im März herein?".to_owned(),
-        "2.594,40 €.".to_owned(),
-    )];
-    let answer = answer(&conn, &model, "Und für die Steuer?", &history, today()).unwrap();
+    let history = vec![Turn {
+        question: "Was kam im März herein?".to_owned(),
+        answer: "2.594,40 €.".to_owned(),
+    }];
+    let asking = Asking {
+        history: &history,
+        ..asked("Und für die Steuer?")
+    };
+    let answer = answer(&conn, &model, &asking).unwrap();
     assert!(
         answer.text.ends_with(crate::taxes::CHECK_NOTICE),
         "{}",
@@ -352,14 +356,7 @@ fn every_amount_of_an_answer_has_its_lookup_and_no_mark_stands_for_a_source_not_
         json!({ "action": "lookup", "tool": "einnahmen_ausgaben", "year": 2026, "month": 3 }),
         json!({ "action": "answer", "text": "Die Gitarrensaiten kosteten 49,95 €. Im März kamen 2.594,40 € herein." }),
     ]);
-    let answer = answer(
-        &conn,
-        &model,
-        "Was kosteten die Gitarrensaiten?",
-        &[],
-        today(),
-    )
-    .unwrap();
+    let answer = answer(&conn, &model, &asked("Was kosteten die Gitarrensaiten?")).unwrap();
     assert_eq!(answer.steps.len(), 2);
     assert_eq!(
         (answer.steps[0].tool.as_str(), answer.steps[1].tool.as_str()),
@@ -405,15 +402,11 @@ fn a_lookup_outside_the_range_of_the_chat_is_refused_before_it_runs() {
         json!({ "action": "lookup", "tool": "einnahmen_ausgaben", "year": 2025 }),
         json!({ "action": "answer", "text": "Dazu habe ich nichts." }),
     ]);
-    let answer = answer_in(
-        &conn,
-        &model,
-        "Was kam 2025 herein?",
-        &[],
-        today(),
-        Some(2026),
-    )
-    .unwrap();
+    let asking = Asking {
+        range: Some(2026),
+        ..asked("Was kam 2025 herein?")
+    };
+    let answer = answer(&conn, &model, &asking).unwrap();
     assert_eq!(answer.steps[0].found, "außerhalb des Bereichs 2026");
     assert!(model.prompts()[1].contains("außerhalb des Bereichs 2026"));
     assert_eq!(answer.text, NOTHING_FOUND);
@@ -500,7 +493,7 @@ fn a_lookup_the_archive_cannot_run_is_told_as_a_fault_of_the_archive() {
     let no_tables = Connection::open_in_memory().unwrap();
     let model =
         Scripted::new(&[json!({ "action": "lookup", "tool": "buchungen", "query": "Miete" })]);
-    let failed = answer(&no_tables, &model, "Was kostete die Miete?", &[], today()).unwrap_err();
+    let failed = answer(&no_tables, &model, &asked("Was kostete die Miete?")).unwrap_err();
     assert_eq!(
         failed.to_string(),
         "Das Archiv ließ sich für die Antwort nicht lesen."
@@ -517,7 +510,7 @@ fn an_answer_without_sure_numbers_after_a_lookup_of_taxes_carries_the_notice() {
         json!({ "action": "answer", "text": "Gesammelt sind 50,00 €." }),
         json!({ "action": "answer", "text": "Gesammelt sind 51,00 €." }),
     ]);
-    let answer = answer(&conn, &model, "Was ist für die Steuer?", &[], today()).unwrap();
+    let answer = answer(&conn, &model, &asked("Was ist für die Steuer?")).unwrap();
     assert!(answer.text.starts_with(NO_SURE_NUMBERS), "{}", answer.text);
     assert!(
         answer.text.ends_with(crate::taxes::CHECK_NOTICE),
@@ -536,7 +529,7 @@ fn an_answer_without_a_text_after_a_lookup_of_taxes_carries_the_notice() {
         json!({ "action": "answer" }),
         json!({ "action": "answer", "text": "  " }),
     ]);
-    let answer = answer(&conn, &model, "Was ist für die Steuer?", &[], today()).unwrap();
+    let answer = answer(&conn, &model, &asked("Was ist für die Steuer?")).unwrap();
     assert!(
         answer.text.ends_with(crate::taxes::CHECK_NOTICE),
         "{}",
@@ -552,7 +545,7 @@ fn a_model_that_writes_no_text_is_not_answered_with_a_sentence_about_numbers() {
         json!({ "action": "answer" }),
         json!({ "action": "answer", "text": "" }),
     ]);
-    let answer = answer(&conn, &model, "Wie geht es dir?", &[], today()).unwrap();
+    let answer = answer(&conn, &model, &asked("Wie geht es dir?")).unwrap();
     assert!(!answer.text.contains("Zahlen"), "{}", answer.text);
     assert!(!answer.text.is_empty());
 }
@@ -565,14 +558,7 @@ fn bookings_of_a_month_without_a_year_are_kept_with_the_year_they_were_searched_
         json!({ "action": "lookup", "tool": "buchungen", "query": "Miete", "month": 3 }),
         json!({ "action": "answer", "text": "Die Miete im März war 780,00 €." }),
     ]);
-    let answer = answer(
-        &conn,
-        &model,
-        "Was kostete die Miete im März?",
-        &[],
-        today(),
-    )
-    .unwrap();
+    let answer = answer(&conn, &model, &asked("Was kostete die Miete im März?")).unwrap();
     assert_eq!(answer.asked.len(), 1);
     assert_eq!(answer.asked[0].year, Some(2026));
     assert_eq!(answer.asked[0].month, Some(3));
@@ -588,7 +574,7 @@ fn the_line_of_steps_names_no_year_for_a_lookup_that_has_none() {
         json!({ "action": "lookup", "tool": "buchungen", "query": "Miete", "month": 3 }),
         json!({ "action": "answer", "text": "Die Miete war 780,00 €." }),
     ]);
-    let answer = answer(&conn, &model, "Was kostete die Miete?", &[], today()).unwrap();
+    let answer = answer(&conn, &model, &asked("Was kostete die Miete?")).unwrap();
     let asked: Vec<&str> = answer
         .steps
         .iter()

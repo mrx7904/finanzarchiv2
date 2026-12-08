@@ -47,7 +47,7 @@ pub fn measure_chat(model_name: &str, database: &Path, out: &Path) {
             break;
         }
         let one = std::time::Instant::now();
-        let answer = chat::answer(&read_only, &model, question, &[], today);
+        let answer = ask(&read_only, &model, question, today);
         seconds.push(one.elapsed().as_secs_f64());
         asked += 1;
         let ok = answered_right(
@@ -81,6 +81,22 @@ pub fn measure_chat(model_name: &str, database: &Path, out: &Path) {
         &out.join("private").join("chat-answers.json"),
         &json!(answers),
     );
+}
+
+/// A question as the first of a chat, over every year.
+fn ask(
+    conn: &rusqlite::Connection,
+    model: &ollama::Ollama,
+    question: &str,
+    today: jiff::civil::Date,
+) -> Result<chat::Answer, chat::ChatError> {
+    let asking = chat::Asking {
+        question,
+        history: &[],
+        today,
+        range: None,
+    };
+    chat::answer(conn, model, &asking)
 }
 
 /// The questions the archive can answer, each with what it should bring.

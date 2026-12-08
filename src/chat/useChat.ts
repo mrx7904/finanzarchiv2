@@ -163,7 +163,7 @@ export function useAsk(of: AskOf) {
     of.setLiveSteps([]);
     setQuestion("");
     of.setError(null);
-    const result = await commands.askChat(askedIn, text, of.range ? Number(of.range) : null);
+    const result = await commands.askChat({ chat: askedIn, question: text, range: of.range ? Number(of.range) : null });
     setPending(null);
     // The owner chose another chat meanwhile: the answer stays in its own chat, nothing of it stands here.
     if (of.chosenNow.current !== askedIn) {

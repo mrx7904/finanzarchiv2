@@ -184,12 +184,15 @@ pub fn messages(conn: &Connection, chat: i64) -> rusqlite::Result<Vec<Message>> 
 }
 
 /// The turns of a chat as `answer` takes them: each question with the answer after it.
-pub fn history(conn: &Connection, chat: i64) -> rusqlite::Result<Vec<(String, String)>> {
+pub fn history(conn: &Connection, chat: i64) -> rusqlite::Result<Vec<super::Turn>> {
     let kept = messages(conn, chat)?;
     Ok(kept
         .windows(2)
         .filter(|pair| pair[0].role == OWNER && pair[1].role == ARCHIVE)
-        .map(|pair| (pair[0].text.clone(), pair[1].text.clone()))
+        .map(|pair| super::Turn {
+            question: pair[0].text.clone(),
+            answer: pair[1].text.clone(),
+        })
         .collect())
 }
 

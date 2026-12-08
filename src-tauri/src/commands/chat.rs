@@ -140,10 +140,13 @@ pub async fn ask_chat(
     app: tauri::AppHandle,
     archive: State<'_, Arc<Mutex<Opened>>>,
     intake: State<'_, Arc<Intake>>,
-    chat: Option<u32>,
-    question: String,
-    range: Option<i32>,
+    asked: ChatQuestion,
 ) -> Result<ChatAnswer, CommandError> {
+    let ChatQuestion {
+        chat,
+        question,
+        range,
+    } = asked;
     let question = question.trim().to_owned();
     if question.is_empty() {
         return Err(CommandError::refused("Die Frage ist leer.".into()));
@@ -159,7 +162,7 @@ pub async fn ask_chat(
         };
         Ok((ready.path().to_path_buf(), history))
     })?;
-    let asking = Asking {
+    let asking = ToAsk {
         path,
         question,
         history,
@@ -267,18 +270,27 @@ fn largest(parts: &[Part], side: Side) -> Option<String> {
         .and_then(|part| part.name.clone())
 }
 
+/// A question as the window asks it: in the chat `chat`, a new one where none, within the year `range` where one is
+/// named.
+#[derive(Debug, Clone, Deserialize, Type)]
+pub struct ChatQuestion {
+    pub chat: Option<u32>,
+    pub question: String,
+    pub range: Option<i32>,
+}
+
 /// What a question is asked with, away from the archive.
-struct Asking {
+struct ToAsk {
     path: std::path::PathBuf,
     question: String,
-    history: Vec<(String, String)>,
+    history: Vec<chat::Turn>,
     range: Option<i32>,
 }
 
 fn answer_of(
     app: &tauri::AppHandle,
     model: Arc<dyn LocalModel>,
-    asking: &Asking,
+    asking: &ToAsk,
 ) -> Result<Answer, CommandError> {
     let conn = chat::read_only(&asking.path).map_err(|_| CommandError::internal())?;
     let on_step = |step: &StepRun| {
@@ -288,16 +300,13 @@ fn answer_of(
         }
         .emit(app);
     };
-    chat::answer_watched(
-        &conn,
-        model.as_ref(),
-        &asking.question,
-        &asking.history,
-        crate::days::local_today(),
-        asking.range,
-        &on_step,
-    )
-    .map_err(|error| match error {
+    let asked = chat::Asking {
+        question: &asking.question,
+        history: &asking.history,
+        today: crate::days::local_today(),
+        range: asking.range,
+    };
+    chat::answer_watched(&conn, model.as_ref(), &asked, &on_step).map_err(|error| match error {
         chat::ChatError::Model(failed) => CommandError::refused(failed.to_string()),
         chat::ChatError::Archive(_) => CommandError::internal(),
     })
@@ -307,7 +316,7 @@ fn answer_of(
 fn keep(
     conn: &rusqlite::Connection,
     chat: Option<i64>,
-    asked: &Asking,
+    asked: &ToAsk,
     answer: Answer,
 ) -> Result<ChatAnswer, CommandError> {
     let tx = conn
@@ -321,7 +330,7 @@ fn keep(
 fn keep_in(
     conn: &rusqlite::Connection,
     chat: Option<i64>,
-    asked: &Asking,
+    asked: &ToAsk,
     mut answer: Answer,
 ) -> Result<ChatAnswer, CommandError> {
     let now = jiff::Timestamp::now();
@@ -423,7 +432,7 @@ mod tests {
              BEGIN SELECT RAISE(ABORT, 'voll'); END;",
         )
         .unwrap();
-        let asking = Asking {
+        let asking = ToAsk {
             path: std::path::PathBuf::new(),
             question: "Was kostet der Strom?".into(),
             history: Vec::new(),

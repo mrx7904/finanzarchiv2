@@ -171,7 +171,7 @@ export const commands = {
 	 *  Asks the archive, in a new chat or one that exists. The answer is checked before it is kept. Refused for an empty
 	 *  question and while the model is not ready.
 	 */
-	askChat: (chat: number | null, question: string, range: number | null, options?: InvokeOptions) => typedError<ChatAnswer_Serialize, CommandError>(__TAURI_INVOKE("ask_chat", { chat, question, range }, options)),
+	askChat: (asked: ChatQuestion_Deserialize, options?: InvokeOptions) => typedError<ChatAnswer_Serialize, CommandError>(__TAURI_INVOKE("ask_chat", { asked }, options)),
 	archiveInfo: (options?: InvokeOptions) => typedError<ArchiveInfo, CommandError>(__TAURI_INVOKE("archive_info", undefined, options)),
 	/**  Whether the local model answers: "Verbindung testen" calls it again. */
 	modelStatus: (options?: InvokeOptions) => typedError<ModelStatus_Serialize, CommandError>(__TAURI_INVOKE("model_status", undefined, options)),
@@ -1053,6 +1053,32 @@ export type ChatProof = {
 	amount: string,
 	step: number,
 	sources: number[],
+};
+
+/**
+ *  A question as the window asks it: in the chat `chat`, a new one where none, within the year `range` where one is
+ *  named.
+ */
+export type ChatQuestion = ChatQuestion_Serialize | ChatQuestion_Deserialize;
+
+/**
+ *  A question as the window asks it: in the chat `chat`, a new one where none, within the year `range` where one is
+ *  named.
+ */
+export type ChatQuestion_Deserialize = {
+	chat?: number | null,
+	question: string,
+	range?: number | null,
+};
+
+/**
+ *  A question as the window asks it: in the chat `chat`, a new one where none, within the year `range` where one is
+ *  named.
+ */
+export type ChatQuestion_Serialize = {
+	chat: number | null,
+	question: string,
+	range: number | null,
 };
 
 export type ChatRow = ChatRow_Serialize | ChatRow_Deserialize;

@@ -306,13 +306,9 @@ This list is the only way past the step "thresholds" of `node scripts/check.mjs`
 | `src-tauri/src/balances/tests.rs` | `statement` | arguments | 8 | K-test: a helper of the tests that builds a row takes its columns, and the tests hand them by place (#177) |
 | `src-tauri/src/categorize/rules.rs` | `rule_of` | arguments | 5 | K-reach and K-test: the commands or another section call it with these arguments, and so do its tests (#177) |
 | `src-tauri/src/categorize/tests.rs` | the file | lines | 1 017 | K-test: the tests of one module stand in one file, and the section changed no test (#177) |
-| `src-tauri/src/chat.rs` | `answer` | arguments | 5 | K-reach and K-test: the commands or another section call it with these arguments, and so do its tests (#178) |
-| `src-tauri/src/chat.rs` | `answer_in` | arguments | 6 | K-reach and K-test: the commands or another section call it with these arguments, and so do its tests (#178) |
-| `src-tauri/src/chat.rs` | `answer_watched` | arguments | 7 | K-reach and K-test: the commands or another section call it with these arguments, and so do its tests (#178) |
 | `src-tauri/src/chat/kept.rs` | `add` | arguments | 6 | K-reach and K-test: the commands or another section call it with these arguments, and so do its tests (#178) |
 | `src-tauri/src/checks/tests.rs` | `value` | arguments | 7 | K-test: a helper of the tests that builds a row takes its columns, and the tests hand them by place (#176) |
 | `src-tauri/src/commands/breakdown/tests.rs` | `an_aufstellung_sums_its_months_to_the_cent_and_its_bookings_to_their_month` | lines | 114 | K-test: a test that proves several things is cut only by an issue that may change tests (#179) |
-| `src-tauri/src/commands/chat.rs` | `ask_chat` | arguments | 6 | K-shape: the window calls it with these arguments, and `src/bindings.ts` keeps them (#179) |
 | `src-tauri/src/commands/mod.rs` | `builder` | lines | 164 | one list of the commands handed to one macro of `tauri-specta`, with no step that could carry a name (#179) |
 | `src-tauri/src/commands/money.rs` | `list_booking_months` | arguments | 5 | K-shape: the window calls it with these arguments, and `src/bindings.ts` keeps them (#179) |
 | `src-tauri/src/commands/money/tests.rs` | `a_figure_of_the_evaluations_opens_the_bookings_that_make_it_to_the_cent` | lines | 130 | K-test: a test that proves several things is cut only by an issue that may change tests (#179) |
