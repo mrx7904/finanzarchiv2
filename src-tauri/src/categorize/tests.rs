@@ -1,6 +1,5 @@
-use super::test_rows::{answer, opened, party_with_bookings, with_conn};
+use super::test_rows::{Choice, answer, choose_category, opened, party_with_bookings, with_conn};
 use super::*;
-use crate::parties::{Choice, choose_category};
 use crate::readers::model::tests::Scripted;
 use crate::testing;
 

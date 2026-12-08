@@ -7,6 +7,7 @@ use rusqlite::{Connection, params};
 
 use crate::archive::{self, Opened};
 use crate::ollama::ModelError;
+pub(super) use crate::parties::{Choice, choose_category};
 use crate::testing;
 
 pub(super) fn opened(dir: &std::path::Path) -> Mutex<Opened> {
