@@ -10,7 +10,7 @@ export { SelectField, TextField } from "./Field";
 export { ChooseField, ChoiceRows } from "./Choose";
 export { type ChoiceOption } from "./chooseLogic";
 export { Icon, type IconName } from "./icons";
-export { Capsule, DenseRow, FilterMark, GroupHead, List, ListRow, type Tone } from "./List";
+export { Capsule, DenseRow, FilterMark, GroupHead, List, ListRow, toneDot, type Tone } from "./List";
 export { Menu, type MenuEntry } from "./Menu";
 export { AnimatePresence, MotionRoot, cn, m, quick, spring } from "./motion";
 export { AppShell, BarActions } from "./AppShell";
