@@ -22,10 +22,10 @@ Named by the sections #177 to #183 for #185, the issue "that reads the window an
 
 ## Done when
 
-- [ ] Each item of "Required" is settled or kept with its reason in this issue.
-- [ ] `src/bindings.ts` after `npm run bindings` carries the types of 2 and 3, and the window reads them.
-- [ ] `npm run check:views` gives no finding the commit before it does not give.
-- [ ] The check passes: `node scripts/check.mjs`, with its counts in the commit message.
+- [x] Each item of "Required" is settled or kept with its reason in this issue: parts 1 to 4, and "Kept for this border" in part 4 gathers what stays.
+- [x] `src/bindings.ts` after `npm run bindings` carries the types of 2 and 3, and the window reads them (part 3; part 4 added the rows of point 6 the window sends).
+- [x] `npm run check:views` gives no finding the commit before it does not give: 0 findings at each part, as on `main`.
+- [x] The check passes: `node scripts/check.mjs`, with its counts in the commit message of each part.
 
 ## Part 1
 
@@ -184,6 +184,69 @@ Points 2 and 3 of "Required", and what part 2 handed over (the dot of an order).
 ### Left for part 4
 
 - Points 4, 5 and 6 and the close of the issue, as cut. The closed sets of "Kept" not named by point 2 wait for the steering session to place.
+
+## Part 4
+
+Points 4 to 6 of "Required", what #183 named of the chat, Einstellungen and `src/taxes/steuern.ts` that part 2 did not place, the dead code parts 1 and 3 found, and the close. The places stand in "Named for #185" and "Found" of #177 to #183 (K-shape, K-core, K-reach) and in the parts above. Each query that moved is the same query, each rule that moved has its test in the core, and the window shows what it showed: the dev window was compared to `main` by picture, below.
+
+### Settled
+
+**Point 4, the tuples the commands read by position (N3).** Each became a row of named fields in the core: the value of a depot (`depot::Valued`), the balance a bank printed (`accounts::Printed`), the invoice of an order (`orders::OrderInvoice`), the kind of an account (`kinds::AccountKind`), the balance check of a statement (`statements::BalanceCheck`), the rows of a CSV statement (`layout_b::TableRow`), the balances of all accounts (`balances::Balances`, `DayTotal`), the days of Auswertungen (`steps::Days`, `AccountDays`, `DayBalance`), the spending of the bridge (`steps::CategorySpent`), the weeks of a period (`Period`), the groups of Prüfen (`review::WaitingGroup`), the files a folder left out and its count (`folders::LeftOut`, `FileCount`), the counts of the downloads and of a mailbox (`downloads::Counts`, `mail::reader::Totals`), the checks shown (`checks::StoredOutcome`), the pair of a document (`payments::DocumentPair`), its payer (`invoices::Payer`), the fields of a payslip (`PayslipField::ALL` with `label`), the placeholders of a name (`naming::Placeholder`), the sources of a proof (`chat::Source`, kept in the archive as the pair it was kept as) and the history of the chat (`chat::Turn`). The sum of all accounts on a day, written in `days.rs` and in the figures of Auswertungen, is `balances::total_on` once. Test: `chat::tests::a_proof_is_kept_with_each_source_as_its_kind_and_its_id`, `a_proof_kept_with_a_source_of_no_kind_is_not_read`; the others are held by the tests that read them.
+
+**Point 4, the queries in `commands/` (F6).** None stands in `commands/` outside its tests. The queries of Umsätze, the detail of a booking, the months, the filter, the categories and the lines of a booking or a document moved to `bookings` (new: `bookings/page.rs`, `months.rs`, `detail.rs`, `filter.rs`, `lines.rs`) and `parties::list_categories`; those of the detail, the sender, the list and the twins of a document to `documents/detail.rs`, `sender.rs`, `facts.rs`, `twins.rs`; the table of a CSV statement to `statements/csv_table.rs`; the Aufstellung to `chat/breakdown.rs`; the payments of a recurring payment to `recurring/row.rs`; the documents a template names again to `naming::filed_by_template`; the counts of "Archiv" to `archive/counts.rs`. Each has its test in the core (`bookings::tests` sixteen, `documents::sender::tests` and `documents::detail::tests` four each, `documents::facts`, `twins`, `statements::csv_table`, `chat::breakdown`, `recurring::row`, `naming::tests`, `archive::counts`, `parties::categories::tests`). The SQL of the category that counts for a booking stood twice and is `evaluations::CATEGORY` once.
+
+**Point 4, "Art ändern …" of several.** → `corrections::change_kinds`, one transaction, and the command `change_kinds`; a document refused (a statement with bookings) keeps its kind and the others change, and `kinds_unchanged` writes the line the window wrote (nothing, the reason, or "N von M blieben, wie sie waren."). Tests: `corrections::tests::several_kinds_change_in_one_call_and_a_document_refused_keeps_its_own`, `the_window_is_told_nothing_the_one_reason_or_how_many_stayed_as_it_told_before`.
+
+**Point 5, nothing twice (S1).** A day in German is `days::german`, with `german_or_stored` for a stored text that may be no day and `german_with_time` for the date of a mail; the owner's day of a stored moment is `days::local_day`, which `dates.rs`, `paid_by::owners_day_of` and the detail of a document (`german_day_of`) take. No `strftime` of a German day stands outside `days.rs`. `id32`, `cents32` and a fault of a command (`OrInternal::or_internal`) stand once in `commands/error.rs`; each is `track_caller`, so the log names the line of the command that met it. Tests: the four of `days::tests` on the German day (a day, a day with a time, an empty or broken text, a moment and no moment).
+
+**Point 6, the arguments over the threshold (F3).** Brought under by a row that is a true shape, and their rows in "What stays over a threshold" went: `depot::set_value` (`Valued`), `depot::always` (`OwnersMove`), `export::tax_year` and `tax_year_into` (`export::Target`, which also ends the flag `into_non_empty`), `hand::create_account` and `create_hand_account` (`NewAccount`, `HandAccount`), `recurring::reject` and `not_recurring` (`RecurringKey`, `NotRecurring`), `paid_by::mark` (`WhoPaid`), `parties::choose_category` (`Choice` of a category and a `Scope`, which moved into the core and ends the flag `for_party`), `chat::answer`, `answer_in` and `answer_watched` (`chat::Asking`; `answer_in` went into `answer`) and `ask_chat` (`ChatQuestion`), `chat::kept::add` (only the owner's question was kept through it: `add_question`), `review::store_owner` (`OwnersValue`). The rows of two tests went with them, which the shorter calls brought under 100 lines. The window sends `createHandAccount`, `notRecurring` and `askChat` one object each.
+
+**What #183 named (item 4).** One rate or two, whether the year has one rate, the employer's support and the cap of the Homeoffice-Pauschale (`steuern.ts`) → `Commute.one_rate`, `rates_alike`, `Homeoffice.capped` of `taxes::parts`, and `TaxCommuteRow.employer` none when nothing was paid. Tests: `taxes::tests::a_way_is_reckoned_at_one_rate_within_the_first_kilometres_or_when_the_year_has_one`, `the_homeoffice_pauschale_is_capped_only_above_the_highest_of_the_year`. The counts of workers (`ModelPage.tsx`) → `ModelStatus.mostWorkers` from `MOST_WORKERS`. Test: `intake::jobs::tests::the_owner_sets_from_one_worker_up_to_the_most_and_no_more`. A missing direction read as money out and the groups and words of a direction were settled by the type `Direction` of part 3; the share in tenths is the core's figure written with its comma.
+
+**Dead code (S3).** `ordersLine`, `stateLabel` and `textStateLabel` of `src/documents/describe.ts` and the map `STATE_WORDS` only `stateLabel` read went with the tests that alone called them.
+
+### Kept
+
+- **Four argument lists**, their rows said anew: `categorize::rules::rule_of` (no command calls it any more; its tests hand the party, its name, its side and the categories #177 kept, K-test), `corrections::correct` and `review::answer` (the document with the field or the key names a value or a question of Prüfen, the text or the answer is the owner's; a row of the two alone would be a bag, and 12 and 28 calls of the tests hand them by place), `list_booking_months` (two of its five are the `State`s Tauri hands a command; the window sends the filter, the month to begin at and how many, no part of one another).
+- **The seconds of the lookups** (`Answer.tsx`): the sum of the times of the steps the line lists, as the window counts the rows it was handed (K-count). **The newest snapshot** (`lastSnapshot` of `src/settings/steps.ts`): the latest of the list the core handed, no rule of the archive (K-count). **The amounts matched to the proofs** (`panes.ts`): where a mark stands in the text of the answer is the layout of the text, the core hands each proof with its amount; part 2 kept the value of a proof for the same reason.
+- **The states of a row of Einstellungen** (`folderState`, `mailboxState`, `modelState`, `pdfState`): the core judges the problem and says it, the window gives the row the word of "a problem or none" (K-count). **The default of a model not listed** (`ModelPage.tsx`): the core says the chosen model is not installed and which is the default, the window places the missing one in its list.
+- **A minus refused** (`readProfile`, `assignmentAmounts` of `steuern.ts`): it is part of reading what the owner typed into an amount, as `typedCents` refuses letters; the core takes cents and no other caller hands a negative.
+- **Who chose a category** (`categoryMark` of `partyRows.ts`) reads `by` as the text "model": a closed set as text, of the kind part 3 left for an issue of its own (below).
+
+### Decided on the owner's behalf
+
+- A shared helper of the commands is `track_caller` and is called, never passed by its name: passed so, the log would name a line of the standard library. The log of a fault now names the line of the command, where it named the helper of its file.
+- `chat::kept::add` became `add_question`: the app kept nothing else through it, and the role is no text handed in.
+- The kind of an account by hand still crosses as text in `HandAccount`, as part 3 left it (below).
+
+### Changed on a failure only
+
+- "Art ändern …" of several: a fault of the archive now leaves every kind as it was, where the documents before it had changed.
+- A proof kept with a source of a kind this version does not know is not read, so its message shows no marks; only "document" and "booking" were ever kept.
+- The date of a mail that is no day of the calendar (a 31st of February) is written as none, where its numbers stood.
+
+### Found
+
+- The line of the Homeoffice-Pauschale in the profile of Steuern (`ProfileForm.tsx`) adds ", höchstens … im Jahr" after `homeofficeLine`, which already says "· höchstens … im Jahr" when the days are capped: the words stand twice then. Not fixed (outside the issue, point 7).
+- `pdfState` of `src/settings/steps.ts` compares the core's text with "bereit" to tell a problem: "none" as a word (D1), for an issue of its own.
+
+### Kept for this border
+
+What the four parts kept, each with its reason in its part:
+
+- **K-draw** (part 1): the chart pieces of `src/ui/` reckon only from the figures they draw. **K-count** (part 2): the window counts the rows of a list the core judged. The question that comes next in Prüfen (part 1), the bookings of a party "in diesen Monaten" (part 2, only the window knows what it loaded), "Beleg zuordnen …" below four entries and the daily balance cut at the end of a period (part 2), the value of a proof and the amounts matched to it (parts 2 and 4).
+- **A missing balance drawn as 0** (part 3, K-does: the core hands null, a gap would change the view). `needs` of the commands of "Braucht keinen Beleg" and of an order (part 3, a value, no flag).
+- **Open sets** that stay text (part 3): the kind of a booking, the source and reader of a value, a category and a party, the key of a hint, the tool of a lookup, the group, kind and key of Steuern.
+- **Closed sets not named by point 2**, which stay text and are named for a later issue: the state of a month of an account, the kind and the expectation of an account by hand, the kind of a hint, of a step of the bridge and of a card of "Zusammen", the check of a row of "Warum?" (part 3), the role of a message of the chat, who chose a category, and "bereit" of PDFium (part 4).
+- **Four argument lists** with their reasons (part 4, above), and the arguments the tests hand by place (K-test, #185).
+- The seconds of the lookups, the newest snapshot, the states of a row of Einstellungen, the default of a model not listed and a minus refused (part 4, above).
+
+### What ran
+
+- The one run of the tests was `node scripts/check.mjs` on `85119a5`, as uid 65534 (`setpriv --reuid=65534 --regid=65534 --clear-groups`) on a clone of the tree owned by that uid, with copies of `CARGO_HOME` and `RUSTUP_HOME` and a `HOME` and `TMPDIR` it can write, as parts 1 to 3 did. Every step passed, 1 012 files checked, 0 errors: the core 805 tests passed, 0 failed, 5 ignored (790 in the library, 7 and 8 in the examples), the window and the scripts 401 tests in 56 files. Part 3 counted 741 in the library and 404 in the window: 49 tests of the core are new, and the window lost the three tests that alone called the dead functions. The clone was clean afterwards. The commit after it changes only this file. A first start stopped while it compiled, before any test ran: the uid could not read the CA bundle of the proxy, so PDFium could not be fetched; with a copy it can read, the run above began anew.
+- `npm run check:views` on `add88ef`, whose code `85119a5` keeps: 0 findings, 676 s, as on `main`.
+- Before the one run, after each item: `cargo fmt`, `cargo clippy --all-targets -- -D warnings`, `npm run bindings` where a command changed, `npm run typecheck`, `npm run lint`, `node scripts/check-errors.mjs` and `node scripts/check-thresholds.mjs` (0 errors).
+- Playwright screenshots of the dev window at `main` and at this part, light, reduced motion, 1440 × 900 and 960 × 600: every view of `VIEWS` of the check of the views, 62 pairs, and at 1440 × 900 the profile of Steuern 2026 and 2025, "Art ändern …" of three documents opened and done, and a recurring payment chosen, 5 pairs. All 67 are the same byte for byte. UNVERIFIED: the dark theme and the other sizes by picture, the refusal line of "Art ändern …" of several, "Konto anlegen …", "Ist keine" and asking the chat clicked through, the log line of a fault in a running app, the Tauri window itself, Windows and macOS.
 
 ## Out of scope
 

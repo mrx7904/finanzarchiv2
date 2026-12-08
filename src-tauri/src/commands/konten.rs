@@ -10,6 +10,7 @@ use tauri::State;
 use super::CommandError;
 use crate::account_months::{self, MonthState};
 use crate::archive::Opened;
+use crate::commands::{cents32, id32};
 use crate::money::Cents;
 
 #[derive(Debug, Clone, Serialize, Type, PartialEq, Eq)]
@@ -137,13 +138,13 @@ pub fn account_pairs(
                     from: pair.from,
                     to: pair.to,
                     count: pair.count,
-                    cents: cents(pair.cents)?,
+                    cents: cents32(pair.cents)?,
                     text: Cents::new(pair.cents).to_string(),
                     unsure: pair.unsure,
                     bookings: pair
                         .bookings
                         .into_iter()
-                        .map(id32)
+                        .map(|id| id32(id))
                         .collect::<Result<_, CommandError>>()?,
                 })
             })
@@ -182,9 +183,9 @@ pub fn months_row(
                                 .collect(),
                             state: state_word(month.state).to_owned(),
                             lacks: month.state.lacks(),
-                            closing: month.closing.map(cents).transpose()?,
-                            statement: month.statement.map(id32).transpose()?,
-                            document: month.document.map(id32).transpose()?,
+                            closing: month.closing.map(|value| cents32(value)).transpose()?,
+                            statement: month.statement.map(|id| id32(id)).transpose()?,
+                            document: month.document.map(|id| id32(id)).transpose()?,
                         })
                     })
                     .collect::<Result<_, CommandError>>()?,
@@ -210,12 +211,4 @@ fn rhythm_word(months: u8) -> &'static str {
         3.. => "vierteljährlich",
         _ => "monatlich",
     }
-}
-
-fn id32(id: i64) -> Result<u32, CommandError> {
-    u32::try_from(id).map_err(|_| CommandError::internal())
-}
-
-fn cents(value: i64) -> Result<i32, CommandError> {
-    i32::try_from(value).map_err(|_| CommandError::internal())
 }

@@ -2,6 +2,7 @@
 //! booking, proved by the balance (old balance plus the bookings is the new one to the cent). The
 //! layouts are named by their form, never by a bank (knowledge/decision-statements.md).
 
+pub mod csv_table;
 pub mod layout_a;
 
 pub mod layout_b;
@@ -181,23 +182,30 @@ pub fn forget(conn: &Connection, document: i64) -> rusqlite::Result<()> {
     Ok(())
 }
 
-/// The balance check of a statement as stored: the old balance, the sum of the bookings, the new
-/// balance and how many bookings there are. `None` when no statement was read of the document.
-pub fn difference_of(
-    conn: &Connection,
-    document: i64,
-) -> rusqlite::Result<Option<(Cents, Cents, Cents, i64)>> {
+/// The balance check of a statement as stored.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct BalanceCheck {
+    pub opening: Cents,
+    /// The sum of the bookings.
+    pub bookings: Cents,
+    pub closing: Cents,
+    /// How many bookings there are.
+    pub count: i64,
+}
+
+/// `None` when no statement was read of the document.
+pub fn difference_of(conn: &Connection, document: i64) -> rusqlite::Result<Option<BalanceCheck>> {
     conn.query_row(
         "SELECT opening_cents, bookings_cents, closing_cents, (SELECT count(*) FROM bookings b WHERE b.statement_id = s.id)
          FROM statements s WHERE document_id = ?1",
         [document],
         |row| {
-            Ok((
-                Cents::new(row.get(0)?),
-                Cents::new(row.get(1)?),
-                Cents::new(row.get(2)?),
-                row.get(3)?,
-            ))
+            Ok(BalanceCheck {
+                opening: Cents::new(row.get(0)?),
+                bookings: Cents::new(row.get(1)?),
+                closing: Cents::new(row.get(2)?),
+                count: row.get(3)?,
+            })
         },
     )
     .optional()

@@ -81,10 +81,10 @@ pub fn review_groups(
             waiting: review::questions_waiting(&groups),
             groups: groups
                 .into_iter()
-                .map(|(key, count)| ReviewGroup {
-                    label: review::group_label(&key),
-                    key,
-                    count,
+                .map(|group| ReviewGroup {
+                    label: review::group_label(&group.key),
+                    key: group.key,
+                    count: group.count,
                 })
                 .collect(),
         })
@@ -216,7 +216,7 @@ fn shown(field: Option<&str>, value: &str) -> String {
     if matches!(field, Some("invoice_date" | "date"))
         && let Ok(day) = value.parse::<jiff::civil::Date>()
     {
-        return day.strftime("%d.%m.%Y").to_string();
+        return crate::days::german(day);
     }
     let amount = !matches!(
         field,

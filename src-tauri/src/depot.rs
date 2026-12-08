@@ -45,19 +45,17 @@ fn is_depot(conn: &Connection, account: i64) -> rusqlite::Result<bool> {
 pub fn set_value(
     conn: &Connection,
     account: i64,
-    day: Date,
-    value: Cents,
+    value: Valued,
     now: Timestamp,
 ) -> Result<(), DepotError> {
+    let Valued { day, worth: value } = value;
     if !is_depot(conn, account)? {
         return Err(DepotError::NotADepot);
     }
     if let Some(opening) = crate::accounts::opening(conn, account)?
         && day < opening.day
     {
-        return Err(DepotError::BeforeOpening(
-            opening.day.strftime("%d.%m.%Y").to_string(),
-        ));
+        return Err(DepotError::BeforeOpening(crate::days::german(opening.day)));
     }
     conn.execute(
         "INSERT INTO depot_values (account_id, day, cents, source, entered_at) VALUES (?1, ?2, ?3, 'owner', ?4)
@@ -78,12 +76,15 @@ pub fn remove_value(conn: &Connection, account: i64, day: Date) -> Result<(), De
     Ok(())
 }
 
-/// The last value entered up to a day, with its day. A stored day that is none is no value.
-pub fn value_on(
-    conn: &Connection,
-    account: i64,
-    day: Date,
-) -> rusqlite::Result<Option<(Date, Cents)>> {
+/// What the owner said a depot was worth at the end of a day.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Valued {
+    pub day: Date,
+    pub worth: Cents,
+}
+
+/// The last value entered up to a day. A stored day that is none is no value.
+pub fn value_on(conn: &Connection, account: i64, day: Date) -> rusqlite::Result<Option<Valued>> {
     let found: Option<(String, i64)> = conn
         .query_row(
             "SELECT day, cents FROM depot_values WHERE account_id = ?1 AND day <= ?2 ORDER BY day DESC LIMIT 1",
@@ -91,19 +92,26 @@ pub fn value_on(
             |row| Ok((row.get(0)?, row.get(1)?)),
         )
         .optional()?;
-    Ok(found.and_then(|(day, cents)| Some((day.parse().ok()?, Cents::new(cents)))))
+    Ok(found.and_then(|(day, cents)| valued(&day, cents)))
 }
 
 /// Every value of an account, oldest first. A stored day that is none is left out.
-pub fn values(conn: &Connection, account: i64) -> rusqlite::Result<Vec<(Date, Cents)>> {
+pub fn values(conn: &Connection, account: i64) -> rusqlite::Result<Vec<Valued>> {
     let rows: Vec<(String, i64)> = conn
         .prepare("SELECT day, cents FROM depot_values WHERE account_id = ?1 ORDER BY day")?
         .query_map([account], |row| Ok((row.get(0)?, row.get(1)?)))?
         .collect::<rusqlite::Result<_>>()?;
     Ok(rows
         .into_iter()
-        .filter_map(|(day, cents)| Some((day.parse().ok()?, Cents::new(cents))))
+        .filter_map(|(day, cents)| valued(&day, cents))
         .collect())
+}
+
+fn valued(day: &str, cents: i64) -> Option<Valued> {
+    Some(Valued {
+        day: day.parse().ok()?,
+        worth: Cents::new(cents),
+    })
 }
 
 /// What was paid into a depot and what it is worth, kept apart.
@@ -111,8 +119,8 @@ pub fn values(conn: &Connection, account: i64) -> rusqlite::Result<Vec<(Date, Ce
 pub struct Depot {
     /// The opening and every deposit and withdrawal, whatever the depot is worth.
     pub paid_in: Cents,
-    /// The last value the owner entered, with its day.
-    pub value: Option<(Date, Cents)>,
+    /// The last value the owner entered.
+    pub value: Option<Valued>,
 }
 
 /// What stands in a depot as of a day. None for an account that is no depot.
@@ -132,15 +140,22 @@ pub fn can_always(conn: &Connection, booking: i64) -> Result<(), DepotError> {
     Payee::of(conn, booking).map(|_| ())
 }
 
-/// "Künftig immer": from the owner's move `pair` of `booking` into `account`, later bookings to the same payee are
-/// moved there by themselves. Returns the rule.
-pub fn always(
-    conn: &Connection,
-    booking: i64,
-    account: i64,
-    pair: i64,
-    now: Timestamp,
-) -> Result<i64, DepotError> {
+/// The owner's move of a booking into an account by hand, as `hand::move_to` made it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct OwnersMove {
+    pub booking: i64,
+    pub account: i64,
+    pub pair: i64,
+}
+
+/// "Künftig immer": from the owner's move, later bookings to the same payee are moved into its account by
+/// themselves. Returns the rule.
+pub fn always(conn: &Connection, made: OwnersMove, now: Timestamp) -> Result<i64, DepotError> {
+    let OwnersMove {
+        booking,
+        account,
+        pair,
+    } = made;
     let payee = Payee::of(conn, booking)?;
     conn.execute(
         "INSERT INTO move_rules (account_id, iban, party_id, since_day, pair_id, created_at) VALUES (?1, ?2, ?3, ?4, ?5, ?6)",

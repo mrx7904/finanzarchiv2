@@ -1,4 +1,4 @@
-import type { DocumentKind, DocumentState, Mark, PaymentState, TextState } from "../bindings";
+import type { DocumentKind, DocumentState, Mark, PaymentState } from "../bindings";
 import { localDay } from "../ui/day";
 
 /** The word of each kind in a row, a filter and a dialog. The core reads a kind it does not know as "unknown". */
@@ -34,26 +34,6 @@ export function formatDay(iso: string): string {
   return new Intl.DateTimeFormat("de-DE", { day: "2-digit", month: "2-digit", year: "numeric" }).format(new Date(iso));
 }
 
-/** What the intake found in the file, null while it has not read it; a scan and a text with their pages. */
-export function textStateLabel(state: TextState | null, pages: number | null): string {
-  const pageCount = pages === null ? "" : pages === 1 ? "1 Seite, " : `${pages} Seiten, `;
-  if (state === null) return `${pageCount}noch nicht gelesen`;
-  const words: Record<TextState, string> = {
-    text: `${pageCount}Text erkannt`,
-    scan: `${pageCount}Scan ohne Text, wird als Bild gelesen`,
-    image: "Bild, wird als Bild gelesen",
-    table: "Tabelle (CSV-Export der Bank)",
-    mail: "Text einer Mail",
-  };
-  return words[state];
-}
-
-const STATE_WORDS: Record<DocumentState, string> = { filed: "abgelegt", waiting: "wartet auf dich", held: "zurückgehalten", open: "noch nicht geprüft" };
-
-export function stateLabel(state: DocumentState): string {
-  return STATE_WORDS[state];
-}
-
 /** The line above "Warum?": who filed it and when, or why it waits. */
 export function filingLine(state: DocumentState, rule: string | null, decidedAt: string | null): string {
   if (state === "filed" && rule !== null && decidedAt !== null) {
@@ -75,14 +55,6 @@ export function mailParts(text: string): { head: [string, string][]; body: strin
     return at < 0 ? ["", line] : [line.slice(0, at), line.slice(at + 2)];
   });
   return { head, body: (empty < 0 ? lines : lines.slice(empty + 1)).join("\n").trim() };
-}
-
-export function ordersLine(orders: { invoice?: number | null }[]): string {
-  const missing = orders.filter((order) => typeof order.invoice !== "number").length;
-  if (orders.length === 0) return "Bestellungen, die die Mails von Amazon nennen, mit ihrer Rechnung.";
-  if (missing === 0) return `Jede der ${orders.length} Bestellungen hat ihre Rechnung.`;
-  const which = missing === 1 ? "1 Bestellung wartet" : `${missing} Bestellungen warten`;
-  return `${which} auf die Rechnung. Lade sie bei Amazon unter „Meine Bestellungen“ herunter und lege sie in den Eingangsordner oder die Downloads, das Archiv ordnet sie über die Bestellnummer zu.`;
 }
 
 /** Of a filed invoice: paid, credited, open or overdue, as the core decided. */

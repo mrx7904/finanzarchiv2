@@ -417,7 +417,7 @@ fn still_runs(conn: &Connection, running: &[&Recurring]) -> rusqlite::Result<Vec
             subject: payment.name.clone(),
             line: format!(
                 "nach der Kündigung vom {} noch {}× gezahlt",
-                day.strftime("%d.%m.%Y"),
+                crate::days::german(day),
                 after.len()
             ),
             // A count too large for its type cannot be, and would count as none.

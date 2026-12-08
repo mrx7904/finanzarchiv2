@@ -21,7 +21,7 @@ export function RecurringPage({ onBookings, onBooking }: { onBookings: (text: st
     );
   }
   const notRecurring = (payment: RecurringRow) => {
-    void commands.notRecurring(payment.party, payment.incoming, payment.rhythm, payment.since).then((result) => {
+    void commands.notRecurring({ party: payment.party, incoming: payment.incoming, rhythm: payment.rhythm, since: payment.since }).then((result) => {
       if (result.status === "error") {
         setFailure(result.error.message);
         return;

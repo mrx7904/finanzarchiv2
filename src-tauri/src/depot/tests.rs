@@ -56,10 +56,12 @@ fn paid(
 fn depot(conn: &Connection) -> i64 {
     hand::create_account(
         conn,
-        "Fondsdepot",
-        HandKind::Depot,
-        Cents::new(0),
-        date(2026, 1, 1),
+        &hand::account(
+            "Fondsdepot",
+            HandKind::Depot,
+            Cents::new(0),
+            date(2026, 1, 1),
+        ),
         testing::t0(),
     )
     .unwrap()
@@ -133,10 +135,10 @@ fn a_deposit_moved_into_a_depot_is_in_no_sum_of_spending() {
     let depot = depot(conn);
     assert_eq!(
         crate::accounts::kinds::of(conn, depot).unwrap(),
-        (
-            crate::accounts::kinds::Kind::Depot,
-            crate::accounts::kinds::Expects::None
-        ),
+        crate::accounts::kinds::AccountKind {
+            kind: crate::accounts::kinds::Kind::Depot,
+            expects: crate::accounts::kinds::Expects::None
+        },
         "a depot has no IBAN and expects no statement"
     );
     hand::move_to(conn, deposit, depot, testing::t0()).unwrap();
@@ -147,14 +149,7 @@ fn a_deposit_moved_into_a_depot_is_in_no_sum_of_spending() {
     );
     assert_eq!(balance(conn, depot, 3, 5), 10_000);
 
-    set_value(
-        conn,
-        depot,
-        date(2026, 6, 30),
-        Cents::new(11_250),
-        testing::t0(),
-    )
-    .unwrap();
+    set_value(conn, depot, worth(date(2026, 6, 30), 11_250), testing::t0()).unwrap();
     assert_eq!(spending(conn), (0, 0, 0));
     assert_eq!(balance(conn, depot, 6, 30), 11_250);
 }
@@ -181,39 +176,18 @@ fn the_balance_of_a_depot_is_its_last_value_and_the_deposits_after_it() {
     assert_eq!(balance(conn, depot, 3, 15), 10_000);
     assert_eq!(balance(conn, depot, 12, 31), 30_000);
 
-    set_value(
-        conn,
-        depot,
-        date(2026, 3, 1),
-        Cents::new(10_500),
-        testing::t0(),
-    )
-    .unwrap();
+    set_value(conn, depot, worth(date(2026, 3, 1), 10_500), testing::t0()).unwrap();
     assert_eq!(balance(conn, depot, 2, 15), 10_000, "before the value");
     assert_eq!(balance(conn, depot, 3, 1), 10_500);
     assert_eq!(balance(conn, depot, 3, 15), 10_500);
     assert_eq!(balance(conn, depot, 4, 1), 20_500);
     assert_eq!(balance(conn, depot, 6, 1), 30_500);
 
-    set_value(
-        conn,
-        depot,
-        date(2026, 4, 1),
-        Cents::new(21_300),
-        testing::t0(),
-    )
-    .unwrap();
+    set_value(conn, depot, worth(date(2026, 4, 1), 21_300), testing::t0()).unwrap();
     assert_eq!(balance(conn, depot, 4, 1), 21_300);
     assert_eq!(balance(conn, depot, 6, 1), 31_300);
 
-    set_value(
-        conn,
-        depot,
-        date(2026, 1, 15),
-        Cents::new(50),
-        testing::t0(),
-    )
-    .unwrap();
+    set_value(conn, depot, worth(date(2026, 1, 15), 50), testing::t0()).unwrap();
     assert_eq!(balance(conn, depot, 1, 10), 0);
     assert_eq!(balance(conn, depot, 1, 20), 50);
     assert_eq!(balance(conn, depot, 2, 15), 10_050);
@@ -222,19 +196,12 @@ fn the_balance_of_a_depot_is_its_last_value_and_the_deposits_after_it() {
         10_500,
         "the later value counts"
     );
-    set_value(
-        conn,
-        depot,
-        date(2026, 7, 1),
-        Cents::new(33_000),
-        testing::t0(),
-    )
-    .unwrap();
+    set_value(conn, depot, worth(date(2026, 7, 1), 33_000), testing::t0()).unwrap();
     assert_eq!(balance(conn, depot, 12, 31), 33_000);
 
     let shown = of(conn, depot, date(2026, 12, 31)).unwrap().unwrap();
     assert_eq!(shown.paid_in, Cents::new(30_000));
-    assert_eq!(shown.value, Some((date(2026, 7, 1), Cents::new(33_000))));
+    assert_eq!(shown.value, valued(date(2026, 7, 1), 33_000));
 
     let days = crate::balances::of_account(conn, depot).unwrap();
     assert_eq!(days.first().unwrap().day, date(2026, 1, 1));
@@ -247,7 +214,7 @@ fn the_balance_of_a_depot_is_its_last_value_and_the_deposits_after_it() {
             day.day
         );
     }
-    let (_, total) = crate::balances::all(conn).unwrap();
+    let total = crate::balances::all(conn).unwrap().total;
     let giro_last = crate::accounts::balance_on(conn, giro.0, date(2026, 12, 31))
         .unwrap()
         .unwrap();
@@ -255,19 +222,12 @@ fn the_balance_of_a_depot_is_its_last_value_and_the_deposits_after_it() {
     // On a day the bank printed no balance of the current account: what it counts and what the depot is worth.
     let on_the_day = total
         .iter()
-        .find(|(day, _)| *day == date(2026, 7, 1))
+        .find(|known| known.day == date(2026, 7, 1))
         .unwrap()
-        .1;
+        .sum;
     assert_eq!(on_the_day, Cents::new(470_000 + 33_000));
 
-    set_value(
-        conn,
-        depot,
-        date(2026, 7, 1),
-        Cents::new(32_000),
-        testing::t0(),
-    )
-    .unwrap();
+    set_value(conn, depot, worth(date(2026, 7, 1), 32_000), testing::t0()).unwrap();
     assert_eq!(balance(conn, depot, 12, 31), 32_000);
     remove_value(conn, depot, date(2026, 7, 1)).unwrap();
     assert_eq!(balance(conn, depot, 12, 31), 31_300);
@@ -286,8 +246,7 @@ fn a_value_is_whole_cents_with_its_day_and_only_the_owner_is_its_source() {
     set_value(
         conn,
         depot,
-        date(2026, 5, 31),
-        Cents::new(123_456),
+        worth(date(2026, 5, 31), 123_456),
         testing::t0(),
     )
     .unwrap();
@@ -311,25 +270,16 @@ fn a_value_is_whole_cents_with_its_day_and_only_the_owner_is_its_source() {
     );
     let cash = hand::create_account(
         conn,
-        "Bargeld",
-        HandKind::Cash,
-        Cents::new(0),
-        date(2026, 1, 1),
+        &hand::account("Bargeld", HandKind::Cash, Cents::new(0), date(2026, 1, 1)),
         testing::t0(),
     )
     .unwrap();
     assert!(matches!(
-        set_value(conn, cash, date(2026, 5, 31), Cents::new(1), testing::t0()),
+        set_value(conn, cash, worth(date(2026, 5, 31), 1), testing::t0()),
         Err(DepotError::NotADepot)
     ));
     assert!(matches!(
-        set_value(
-            conn,
-            depot,
-            date(2025, 12, 31),
-            Cents::new(1),
-            testing::t0()
-        ),
+        set_value(conn, depot, worth(date(2025, 12, 31), 1), testing::t0()),
         Err(DepotError::BeforeOpening(_))
     ));
     assert_eq!(of(conn, cash, date(2026, 12, 31)).unwrap(), None);
@@ -361,7 +311,7 @@ fn kuenftig_immer_moves_the_next_booking_of_the_payee_and_rueckgaengig_gives_it_
     );
     let pair = hand::move_to(conn, first, depot, testing::t0()).unwrap();
     can_always(conn, first).unwrap();
-    always(conn, first, depot, pair, testing::t0()).unwrap();
+    always(conn, made(first, depot, pair), testing::t0()).unwrap();
 
     let next = paid(
         conn,
@@ -436,14 +386,7 @@ fn kuenftig_immer_moves_the_next_booking_of_the_payee_and_rueckgaengig_gives_it_
     crate::moves::find(conn, testing::t0()).unwrap();
     assert_eq!(pair_of(conn, fourth), None);
 
-    set_value(
-        conn,
-        depot,
-        date(2026, 6, 30),
-        Cents::new(5_100),
-        testing::t0(),
-    )
-    .unwrap();
+    set_value(conn, depot, worth(date(2026, 6, 30), 5_100), testing::t0()).unwrap();
     hand::remove_account(conn, depot).unwrap();
     let left: i64 = conn
         .query_row(
@@ -491,7 +434,7 @@ fn without_an_iban_the_rule_knows_the_payee_by_its_party() {
 
     assert!(matches!(can_always(conn, nobody), Err(DepotError::NoPayee)));
     let pair = hand::move_to(conn, first, depot, testing::t0()).unwrap();
-    always(conn, first, depot, pair, testing::t0()).unwrap();
+    always(conn, made(first, depot, pair), testing::t0()).unwrap();
     assert_eq!(apply_rules(conn, testing::t0()).unwrap(), 1);
     assert_eq!(
         pair_of(conn, next).map(|(_, rule)| rule).as_deref(),
@@ -500,4 +443,26 @@ fn without_an_iban_the_rule_knows_the_payee_by_its_party() {
     assert_eq!(pair_of(conn, shop), None);
     assert_eq!(balance(conn, depot, 12, 31), 12_500);
     assert_eq!(apply_rules(conn, testing::t0()).unwrap(), 0, "once each");
+}
+
+fn valued(day: Date, cents: i64) -> Option<super::Valued> {
+    Some(super::Valued {
+        day,
+        worth: Cents::new(cents),
+    })
+}
+
+fn worth(day: Date, cents: i64) -> Valued {
+    Valued {
+        day,
+        worth: Cents::new(cents),
+    }
+}
+
+fn made(booking: i64, account: i64, pair: i64) -> OwnersMove {
+    OwnersMove {
+        booking,
+        account,
+        pair,
+    }
 }

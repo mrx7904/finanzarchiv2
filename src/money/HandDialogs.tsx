@@ -37,7 +37,7 @@ export function CreateAccount({ open, onClose, onCreated }: { open: boolean; onC
       setError("Bitte den Startsaldo als Betrag eingeben, etwa 120,00.");
       return;
     }
-    const result = await commands.createHandAccount(name, kind, cents, day);
+    const result = await commands.createHandAccount({ name, kind, openingCents: cents, openingDay: day });
     if (result.status === "ok") {
       onClose();
       onCreated(result.data);

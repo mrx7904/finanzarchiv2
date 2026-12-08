@@ -262,8 +262,12 @@ impl Judged<'_> {
     /// A statement is filed when its bookings lead from the old to the new balance.
     fn statement(&mut self) -> rusqlite::Result<()> {
         self.pass(KIND, "Das Dokument ist ein Kontoauszug.".into());
-        let Some((opening, sum, closing, count)) =
-            crate::statements::difference_of(self.conn, self.document)?
+        let Some(crate::statements::BalanceCheck {
+            opening,
+            bookings: sum,
+            closing,
+            count,
+        }) = crate::statements::difference_of(self.conn, self.document)?
         else {
             self.fail(
                 BALANCE,
@@ -467,13 +471,21 @@ pub fn undo(conn: &Connection, document: i64, now: Timestamp) -> rusqlite::Resul
     Ok(changed > 0)
 }
 
-/// What the window shows of a document's checks: its state, the decision that filed it, and every check as
-/// `(check, field, passed, detail)`.
+/// What the window shows of a document's checks: its state, the decision that filed it, and every check.
 pub struct Shown {
     pub state: String,
     pub rule: Option<String>,
     pub decided_at: Option<String>,
-    pub outcomes: Vec<(String, Option<String>, bool, Option<String>)>,
+    pub outcomes: Vec<StoredOutcome>,
+}
+
+/// An `Outcome` as it was stored.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct StoredOutcome {
+    pub check: String,
+    pub field: Option<String>,
+    pub passed: bool,
+    pub detail: Option<String>,
 }
 
 pub fn shown(conn: &Connection, document: i64) -> rusqlite::Result<Shown> {
@@ -491,7 +503,14 @@ pub fn shown(conn: &Connection, document: i64) -> rusqlite::Result<Shown> {
         .optional()?;
     let outcomes = conn
         .prepare("SELECT check_id, field, passed, detail FROM field_checks WHERE document_id = ?1 ORDER BY passed, id")?
-        .query_map([document], |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?, row.get(3)?)))?
+        .query_map([document], |row| {
+            Ok(StoredOutcome {
+                check: row.get(0)?,
+                field: row.get(1)?,
+                passed: row.get(2)?,
+                detail: row.get(3)?,
+            })
+        })?
         .collect::<rusqlite::Result<_>>()?;
     Ok(Shown {
         state,

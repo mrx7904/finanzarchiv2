@@ -219,7 +219,7 @@ fn an_order_needs_no_invoice_until_the_owner_says_otherwise_or_one_is_assigned()
     crate::orders::set_needs_invoice(conn, order, false, testing::t0()).unwrap();
     assert!(crate::orders::assign(conn, order, same).unwrap());
     let assigned = order_of(conn);
-    assert_eq!(assigned.invoice.map(|(id, _)| id), Some(same));
+    assert_eq!(assigned.invoice.map(|invoice| invoice.document), Some(same));
     assert!(!assigned.no_invoice);
     assert!(
         !crate::orders::candidates(conn, order)

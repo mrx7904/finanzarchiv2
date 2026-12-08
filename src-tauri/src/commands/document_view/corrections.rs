@@ -7,8 +7,8 @@ use specta::Type;
 use tauri::State;
 
 use super::detail::{DocumentDetail, FIELDS, detail};
-use super::internal;
 use crate::archive::Opened;
+use crate::commands::OrInternal;
 use crate::commands::{CommandError, with_ready};
 
 #[derive(Debug, Clone, Serialize, Type, PartialEq, Eq)]
@@ -71,6 +71,23 @@ pub fn change_kind(
     })
 }
 
+/// "Art ändern …" of several documents in one transaction. A document refused keeps its kind and the others change;
+/// the answer is what the window says then, `None` when all changed.
+#[tauri::command(async)]
+#[specta::specta]
+pub fn change_kinds(
+    archive: State<'_, Arc<Mutex<Opened>>>,
+    documents: Vec<u32>,
+    kind: crate::kinds::Kind,
+) -> Result<Option<String>, CommandError> {
+    let ids: Vec<i64> = documents.iter().copied().map(i64::from).collect();
+    with_ready(&archive, |conn| {
+        let refused = crate::corrections::change_kinds(conn, &ids, kind, jiff::Timestamp::now())
+            .map_err(refused_or_internal)?;
+        Ok(crate::corrections::kinds_unchanged(&refused, ids.len()))
+    })
+}
+
 /// The fields of the document's kind that the window can show, for "Wert hinzufügen".
 #[tauri::command(async)]
 #[specta::specta]
@@ -79,7 +96,7 @@ pub fn document_fields(
     document: u32,
 ) -> Result<Vec<FieldChoice>, CommandError> {
     with_ready(&archive, |conn| {
-        let fields = crate::corrections::fields(conn, i64::from(document)).map_err(internal)?;
+        let fields = crate::corrections::fields(conn, i64::from(document)).or_internal()?;
         Ok(fields
             .into_iter()
             .filter_map(|(field, _)| {
@@ -103,7 +120,7 @@ pub fn document_question(
     document: u32,
 ) -> Result<Option<String>, CommandError> {
     with_ready(&archive, |conn| {
-        crate::corrections::first_question(conn, i64::from(document)).map_err(internal)
+        crate::corrections::first_question(conn, i64::from(document)).or_internal()
     })
 }
 

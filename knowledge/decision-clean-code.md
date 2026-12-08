@@ -304,40 +304,27 @@ This list is the only way past the step "thresholds" of `node scripts/check.mjs`
 | `src-tauri/src/accounts/tests.rs` | `statement` | arguments | 7 | K-test: a helper of the tests that builds a row takes its columns, and the tests hand them by place (#177) |
 | `src-tauri/src/archive/migrations.rs` | `the_kinds_of_accounts_keep_every_account_and_booking` | lines | 109 | K-test: a test that proves several things is cut only by an issue that may change tests (#175) |
 | `src-tauri/src/balances/tests.rs` | `statement` | arguments | 8 | K-test: a helper of the tests that builds a row takes its columns, and the tests hand them by place (#177) |
-| `src-tauri/src/categorize/rules.rs` | `rule_of` | arguments | 5 | K-reach and K-test: the commands or another section call it with these arguments, and so do its tests (#177) |
+| `src-tauri/src/categorize/rules.rs` | `rule_of` | arguments | 5 | K-test: no command calls it any more (#196); its tests hand the party, its name and its side by place, and the categories as the list #177 kept for its tests |
 | `src-tauri/src/categorize/tests.rs` | the file | lines | 1 017 | K-test: the tests of one module stand in one file, and the section changed no test (#177) |
-| `src-tauri/src/chat.rs` | `answer` | arguments | 5 | K-reach and K-test: the commands or another section call it with these arguments, and so do its tests (#178) |
-| `src-tauri/src/chat.rs` | `answer_in` | arguments | 6 | K-reach and K-test: the commands or another section call it with these arguments, and so do its tests (#178) |
-| `src-tauri/src/chat.rs` | `answer_watched` | arguments | 7 | K-reach and K-test: the commands or another section call it with these arguments, and so do its tests (#178) |
-| `src-tauri/src/chat/kept.rs` | `add` | arguments | 6 | K-reach and K-test: the commands or another section call it with these arguments, and so do its tests (#178) |
 | `src-tauri/src/checks/tests.rs` | `value` | arguments | 7 | K-test: a helper of the tests that builds a row takes its columns, and the tests hand them by place (#176) |
 | `src-tauri/src/commands/breakdown/tests.rs` | `an_aufstellung_sums_its_months_to_the_cent_and_its_bookings_to_their_month` | lines | 114 | K-test: a test that proves several things is cut only by an issue that may change tests (#179) |
-| `src-tauri/src/commands/chat.rs` | `ask_chat` | arguments | 6 | K-shape: the window calls it with these arguments, and `src/bindings.ts` keeps them (#179) |
-| `src-tauri/src/commands/export.rs` | `tax_year_into` | arguments | 5 | K-reach: it hands on the arguments of `export::tax_year`, which the core keeps (#179) |
-| `src-tauri/src/commands/hand.rs` | `create_hand_account` | arguments | 5 | K-shape: the window calls it with these arguments, and `src/bindings.ts` keeps them (#179) |
-| `src-tauri/src/commands/mod.rs` | `builder` | lines | 163 | one list of the commands handed to one macro of `tauri-specta`, with no step that could carry a name (#179) |
-| `src-tauri/src/commands/money.rs` | `list_booking_months` | arguments | 5 | K-shape: the window calls it with these arguments, and `src/bindings.ts` keeps them (#179) |
+| `src-tauri/src/commands/mod.rs` | `builder` | lines | 164 | one list of the commands handed to one macro of `tauri-specta`, with no step that could carry a name (#179) |
+| `src-tauri/src/commands/money.rs` | `list_booking_months` | arguments | 5 | two are the `State`s Tauri hands a command, a reason the thresholds name; the window sends three that are no part of one another, the filter, the month to begin at and how many (#196) |
 | `src-tauri/src/commands/money/tests.rs` | `a_figure_of_the_evaluations_opens_the_bookings_that_make_it_to_the_cent` | lines | 130 | K-test: a test that proves several things is cut only by an issue that may change tests (#179) |
 | `src-tauri/src/commands/money/tests.rs` | `a_cell_of_category_by_month_and_a_part_of_a_week_open_the_bookings_that_make_them_to_the_cent` | lines | 105 | K-test: a test that proves several things is cut only by an issue that may change tests (#179) |
 | `src-tauri/src/commands/money/tests.rs` | `the_head_of_a_month_is_the_sum_of_its_rows_and_the_days_sum_to_the_months_under_any_filter` | lines | 163 | K-test: a test that proves several things is cut only by an issue that may change tests (#179) |
-| `src-tauri/src/commands/recurring.rs` | `not_recurring` | arguments | 5 | K-shape: the window calls it with these arguments, and `src/bindings.ts` keeps them (#179) |
-| `src-tauri/src/corrections.rs` | `correct` | arguments | 5 | K-reach and K-test: the commands or another section call it with these arguments, and so do its tests (#176) |
+| `src-tauri/src/corrections.rs` | `correct` | arguments | 5 | the document and the field name a value of a document in every function of the corrections and of Prüfen, and the text is the owner's: a row for this function alone would be a bag, and 12 calls of the tests hand them by place (#196) |
 | `src-tauri/src/corrections/tests.rs` | `value` | arguments | 6 | K-test: a helper of the tests that builds a row takes its columns, and the tests hand them by place (#176) |
 | `src-tauri/src/dates/tests.rs` | `value` | arguments | 6 | K-test: a helper of the tests that builds a row takes its columns, and the tests hand them by place (#174) |
 | `src-tauri/src/days/tests.rs` | `document` | arguments | 6 | K-test: a helper of the tests that builds a row takes its columns, and the tests hand them by place (#177) |
-| `src-tauri/src/depot.rs` | `set_value` | arguments | 5 | K-reach and K-test: the commands or another section call it with these arguments, and so do its tests (#177) |
-| `src-tauri/src/depot.rs` | `always` | arguments | 5 | K-reach and K-test: the commands or another section call it with these arguments, and so do its tests (#177) |
 | `src-tauri/src/depot/tests.rs` | `paid` | arguments | 6 | K-test: a helper of the tests that builds a row takes its columns, and the tests hand them by place (#177) |
-| `src-tauri/src/depot/tests.rs` | `the_balance_of_a_depot_is_its_last_value_and_the_deposits_after_it` | lines | 109 | K-test: a test that proves several things is cut only by an issue that may change tests (#177) |
 | `src-tauri/src/depot/tests.rs` | `kuenftig_immer_moves_the_next_booking_of_the_payee_and_rueckgaengig_gives_it_back` | lines | 112 | K-test: a test that proves several things is cut only by an issue that may change tests (#177) |
 | `src-tauri/src/documents.rs` | `import_bytes` | arguments | 7 | K-test: the tests call it with these arguments (#175) |
 | `src-tauri/src/documents.rs` | `import_paths` | arguments | 6 | K-test: the tests call it with these arguments (#175) |
 | `src-tauri/src/evaluations/tests.rs` | `booking` | arguments | 6 | K-test: a helper of the tests that builds a row takes its columns, and the tests hand them by place (#178) |
 | `src-tauri/src/evaluations/tests.rs` | `a_transfer_for_an_invoice_someone_else_paid_counts_in_the_category_of_the_invoices_party` | lines | 105 | K-test: a test that proves several things is cut only by an issue that may change tests (#178) |
-| `src-tauri/src/export.rs` | `tax_year` | arguments | 5 | K-reach and K-test: the commands or another section call it with these arguments, and so do its tests (#178) |
 | `src-tauri/src/export/tests.rs` | `invoice` | arguments | 6 | K-test: a helper of the tests that builds a row takes its columns, and the tests hand them by place (#178) |
 | `src-tauri/src/export/tests.rs` | `a_tax_year_goes_out_as_a_table_with_the_sums_of_the_view_and_every_file` | lines | 110 | K-test: a test that proves several things is cut only by an issue that may change tests (#178) |
-| `src-tauri/src/hand.rs` | `create_account` | arguments | 6 | K-reach and K-test: the commands or another section call it with these arguments, and so do its tests (#177) |
 | `src-tauri/src/hand/tests.rs` | `an_account_without_statements_is_removed_with_its_bookings_and_moves` | lines | 111 | K-test: a test that proves several things is cut only by an issue that may change tests (#177) |
 | `src-tauri/src/hints/tests.rs` | `monthly` | arguments | 6 | K-test: a helper of the tests that builds a row takes its columns, and the tests hand them by place (#178) |
 | `src-tauri/src/intake/stages.rs` | `process` | arguments | 6 | K-test: the tests call it with these arguments (#175) |
@@ -359,18 +346,14 @@ This list is the only way past the step "thresholds" of `node scripts/check.mjs`
 | `src-tauri/src/moves/tests.rs` | the file | lines | 1 071 | K-test: the tests of one module stand in one file, and the section changed no test (#177) |
 | `src-tauri/src/moves/tests.rs` | `booking` | arguments | 7 | K-test: a helper of the tests that builds a row takes its columns, and the tests hand them by place (#177) |
 | `src-tauri/src/moves/tests.rs` | `money_from_the_owners_full_name_is_a_move_and_a_relatives_is_not` | lines | 101 | K-test: a test that proves several things is cut only by an issue that may change tests (#177) |
-| `src-tauri/src/paid_by.rs` | `mark` | arguments | 5 | K-reach and K-test: the commands or another section call it with these arguments, and so do its tests (#176) |
 | `src-tauri/src/paid_by/tests.rs` | `invoice` | arguments | 6 | K-test: a helper of the tests that builds a row takes its columns, and the tests hand them by place (#176) |
 | `src-tauri/src/paid_by/tests.rs` | `transfer` | arguments | 6 | K-test: a helper of the tests that builds a row takes its columns, and the tests hand them by place (#176) |
 | `src-tauri/src/paid_by/tests.rs` | `an_invoice_long_overdue_is_asked_about_with_the_right_transfers_first_and_never_decided_by_itself` | lines | 106 | K-test: a test that proves several things is cut only by an issue that may change tests (#176) |
 | `src-tauri/src/paid_outside/tests.rs` | `an_invoice_paid_from_an_account_without_statements_is_paid_and_counts_as_spending` | lines | 108 | K-test: a test that proves several things is cut only by an issue that may change tests (#176) |
-| `src-tauri/src/parties/categories.rs` | `choose_category` | arguments | 5 | K-reach and K-test: the commands or another section call it with these arguments, and so do its tests (#177) |
 | `src-tauri/src/parties/tests.rs` | `parties_of_one_shop_read_before_are_merged_once_unless_the_owner_parted_them` | lines | 105 | K-test: a test that proves several things is cut only by an issue that may change tests (#177) |
 | `src-tauri/src/payments/tests.rs` | `paypal` | arguments | 6 | K-test: a helper of the tests that builds a row takes its columns, and the tests hand them by place (#176) |
 | `src-tauri/src/payments/tests.rs` | `a_receipt_of_another_gross_is_asked_about_and_once_paired_shares_one_booking` | lines | 106 | K-test: a test that proves several things is cut only by an issue that may change tests (#176) |
-| `src-tauri/src/recurring.rs` | `reject` | arguments | 6 | K-reach and K-test: the commands or another section call it with these arguments, and so do its tests (#178) |
-| `src-tauri/src/review/answers.rs` | `answer` | arguments | 5 | K-reach and K-test: the commands or another section call it with these arguments, and so do its tests (#176) |
-| `src-tauri/src/review/answers.rs` | `store_owner` | arguments | 7 | K-reach and K-test: the commands or another section call it with these arguments, and so do its tests (#176) |
+| `src-tauri/src/review/answers.rs` | `answer` | arguments | 5 | the document and the key name a question of Prüfen and the answer is the owner's: `Question` carries its text and the values offered too, a row of the two alone would be a bag, and 28 calls of the tests hand them by place (#196) |
 | `src-tauri/src/review/tests.rs` | `value` | arguments | 6 | K-test: a helper of the tests that builds a row takes its columns, and the tests hand them by place (#176) |
 | `src-tauri/src/search/quick/tests.rs` | `booking` | arguments | 6 | K-test: a helper of the tests that builds a row takes its columns, and the tests hand them by place (#178) |
 | `src-tauri/src/statements/tests.rs` | `two_pdf_statements_that_overlap_count_each_booking_once_the_newer_first` | lines | 104 | K-test: a test that proves several things is cut only by an issue that may change tests (#177) |

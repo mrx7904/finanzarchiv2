@@ -93,11 +93,8 @@ export const commands = {
 	setStartWithComputer: (on: boolean, options?: InvokeOptions) => typedError<null, CommandError>(__TAURI_INVOKE("set_start_with_computer", { on }, options)),
 	/**  "Beim Schließen weiterlaufen": closing the window leaves the app with its icon in the tray. */
 	setKeepRunning: (on: boolean, options?: InvokeOptions) => typedError<null, CommandError>(__TAURI_INVOKE("set_keep_running", { on }, options)),
-	/**
-	 *  "Konto anlegen …": an account without statements of the kind "cash", "depot" or "other", any other kind refused, with
-	 *  its opening balance on a day.
-	 */
-	createHandAccount: (name: string, kind: string, openingCents: number, openingDay: string, options?: InvokeOptions) => typedError<number, CommandError>(__TAURI_INVOKE("create_hand_account", { name, kind, openingCents, openingDay }, options)),
+	/**  "Konto anlegen …": an account without statements. Any other kind is refused. */
+	createHandAccount: (account: HandAccount, options?: InvokeOptions) => typedError<number, CommandError>(__TAURI_INVOKE("create_hand_account", { account }, options)),
 	/**  "Startsaldo …": the balance an account started with. Refused where its statements give one. */
 	setOpeningBalance: (account: number, cents: number, on: string, options?: InvokeOptions) => typedError<null, CommandError>(__TAURI_INVOKE("set_opening_balance", { account, cents, on }, options)),
 	addHandBooking: (account: number, booking: HandBookingInput_Deserialize, options?: InvokeOptions) => typedError<number, CommandError>(__TAURI_INVOKE("add_hand_booking", { account, booking }, options)),
@@ -136,7 +133,7 @@ export const commands = {
 	 *  "Ist keine": the owner says a found payment is none. Named by party, direction, rhythm and the
 	 *  day of its first payment, as `list_recurring` gave them.
 	 */
-	notRecurring: (party: number, incoming: boolean, rhythm: Rhythm, since: string, options?: InvokeOptions) => typedError<null, CommandError>(__TAURI_INVOKE("not_recurring", { party, incoming, rhythm, since }, options)),
+	notRecurring: (payment: NotRecurring, options?: InvokeOptions) => typedError<null, CommandError>(__TAURI_INVOKE("not_recurring", { payment }, options)),
 	/**  The months of the payslips within the months `from` to `to` (`YYYY-MM`), null when none falls into them. */
 	salaryPeriod: (from: string, to: string, options?: InvokeOptions) => typedError<SalaryPeriodRow_Serialize | null, CommandError>(__TAURI_INVOKE("salary_period", { from, to }, options)),
 	balancesByMonth: (options?: InvokeOptions) => typedError<BalancesRow_Serialize, CommandError>(__TAURI_INVOKE("balances_by_month", undefined, options)),
@@ -174,7 +171,7 @@ export const commands = {
 	 *  Asks the archive, in a new chat or one that exists. The answer is checked before it is kept. Refused for an empty
 	 *  question and while the model is not ready.
 	 */
-	askChat: (chat: number | null, question: string, range: number | null, options?: InvokeOptions) => typedError<ChatAnswer_Serialize, CommandError>(__TAURI_INVOKE("ask_chat", { chat, question, range }, options)),
+	askChat: (asked: ChatQuestion_Deserialize, options?: InvokeOptions) => typedError<ChatAnswer_Serialize, CommandError>(__TAURI_INVOKE("ask_chat", { asked }, options)),
 	archiveInfo: (options?: InvokeOptions) => typedError<ArchiveInfo, CommandError>(__TAURI_INVOKE("archive_info", undefined, options)),
 	/**  Whether the local model answers: "Verbindung testen" calls it again. */
 	modelStatus: (options?: InvokeOptions) => typedError<ModelStatus_Serialize, CommandError>(__TAURI_INVOKE("model_status", undefined, options)),
@@ -238,6 +235,11 @@ export const commands = {
 	undoCorrection: (document: number, field: string, options?: InvokeOptions) => typedError<DocumentDetail_Serialize, CommandError>(__TAURI_INVOKE("undo_correction", { document, field }, options)),
 	/**  "Art ändern …": the document becomes the kind and is read and checked again. */
 	changeKind: (document: number, kind: DocumentKind, options?: InvokeOptions) => typedError<null, CommandError>(__TAURI_INVOKE("change_kind", { document, kind }, options)),
+	/**
+	 *  "Art ändern …" of several documents in one transaction. A document refused keeps its kind and the others change;
+	 *  the answer is what the window says then, `None` when all changed.
+	 */
+	changeKinds: (documents: number[], kind: DocumentKind, options?: InvokeOptions) => typedError<string | null, CommandError>(__TAURI_INVOKE("change_kinds", { documents, kind }, options)),
 	/**  The fields of the document's kind that the window can show, for "Wert hinzufügen". */
 	documentFields: (document: number, options?: InvokeOptions) => typedError<FieldChoice[], CommandError>(__TAURI_INVOKE("document_fields", { document }, options)),
 	/**  "Zur Frage": the reason a waiting document is asked about first in "Prüfen", none for any other. */
@@ -1053,6 +1055,32 @@ export type ChatProof = {
 	sources: number[],
 };
 
+/**
+ *  A question as the window asks it: in the chat `chat`, a new one where none, within the year `range` where one is
+ *  named.
+ */
+export type ChatQuestion = ChatQuestion_Serialize | ChatQuestion_Deserialize;
+
+/**
+ *  A question as the window asks it: in the chat `chat`, a new one where none, within the year `range` where one is
+ *  named.
+ */
+export type ChatQuestion_Deserialize = {
+	chat?: number | null,
+	question: string,
+	range?: number | null,
+};
+
+/**
+ *  A question as the window asks it: in the chat `chat`, a new one where none, within the year `range` where one is
+ *  named.
+ */
+export type ChatQuestion_Serialize = {
+	chat: number | null,
+	question: string,
+	range: number | null,
+};
+
 export type ChatRow = ChatRow_Serialize | ChatRow_Deserialize;
 
 export type ChatRow_Deserialize = {
@@ -1640,6 +1668,14 @@ export type GroupRow_Serialize = {
 	rest: boolean,
 };
 
+/**  An account "Konto anlegen …" makes, of the kind "cash", "depot" or "other", with its opening balance on a day. */
+export type HandAccount = {
+	name: string,
+	kind: string,
+	openingCents: number,
+	openingDay: string,
+};
+
 /**  Money in positive, money out negative. */
 export type HandBookingInput = HandBookingInput_Serialize | HandBookingInput_Deserialize;
 
@@ -1958,6 +1994,8 @@ export type ModelStatus_Deserialize = {
 	 */
 	workers: number,
 	defaultWorkers: number,
+	/**  The owner may set from one worker up to these. */
+	mostWorkers: number,
 	withoutModel: boolean,
 };
 
@@ -1978,6 +2016,8 @@ export type ModelStatus_Serialize = {
 	 */
 	workers: number,
 	defaultWorkers: number,
+	/**  The owner may set from one worker up to these. */
+	mostWorkers: number,
 	withoutModel: boolean,
 };
 
@@ -2081,6 +2121,14 @@ export type NameTemplate = {
 export type NameTemplates = {
 	templates: NameTemplate[],
 	placeholders: Placeholder[],
+};
+
+/**  A found payment as `list_recurring` named it. */
+export type NotRecurring = {
+	party: number,
+	incoming: boolean,
+	rhythm: Rhythm,
+	since: string,
 };
 
 export type OrderRow = OrderRow_Serialize | OrderRow_Deserialize;
@@ -3111,8 +3159,11 @@ export type TaxCommuteRow_Deserialize = {
 	restRate: TaxAmount,
 	full: TaxAmount,
 	cap?: TaxAmount | null,
-	employer: TaxAmount,
+	/**  What the employer paid towards the way, none when nothing. */
+	employer?: TaxAmount | null,
 	result: TaxAmount,
+	oneRate: boolean,
+	ratesAlike: boolean,
 };
 
 export type TaxCommuteRow_Serialize = {
@@ -3124,8 +3175,11 @@ export type TaxCommuteRow_Serialize = {
 	restRate: TaxAmount,
 	full: TaxAmount,
 	cap: TaxAmount | null,
-	employer: TaxAmount,
+	/**  What the employer paid towards the way, none when nothing. */
+	employer: TaxAmount | null,
 	result: TaxAmount,
+	oneRate: boolean,
+	ratesAlike: boolean,
 };
 
 export type TaxEntryRow = TaxEntryRow_Serialize | TaxEntryRow_Deserialize;
@@ -3202,6 +3256,7 @@ export type TaxHomeofficeRow = {
 	full: TaxAmount,
 	max: TaxAmount,
 	result: TaxAmount,
+	capped: boolean,
 };
 
 export type TaxLumpRow = {

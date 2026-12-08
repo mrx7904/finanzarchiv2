@@ -470,10 +470,10 @@ fn salary(conn: &Connection, year: i32) -> rusqlite::Result<LookedUp> {
         found.empty = true;
         return Ok(found);
     };
-    for (field, label) in crate::salary::FIELDS {
+    for field in crate::salary::PayslipField::ALL {
         if let Some(cents) = this.totals.get(field.code()) {
             let amount = found.noted(*cents);
-            found.line(format!("{year} {label} zusammen: {amount}"));
+            found.line(format!("{year} {} zusammen: {amount}", field.label()));
         }
     }
     found.line(format!(
@@ -543,7 +543,7 @@ fn taxes(conn: &Connection, year: i32) -> rusqlite::Result<LookedUp> {
 }
 
 fn balances(conn: &Connection) -> rusqlite::Result<LookedUp> {
-    let (accounts, total) = crate::balances::all(conn)?;
+    let crate::balances::Balances { accounts, total } = crate::balances::all(conn)?;
     let mut found = LookedUp {
         empty: accounts.is_empty(),
         ..LookedUp::default()
@@ -554,9 +554,9 @@ fn balances(conn: &Connection) -> rusqlite::Result<LookedUp> {
             found.line(format!("{} am {}: {amount}", account.name, last.day));
         }
     }
-    if let Some((day, cents)) = total.last() {
-        let amount = found.noted(cents.value());
-        found.line(format!("Alle Konten am {day}: {amount}"));
+    if let Some(last) = total.last() {
+        let amount = found.noted(last.sum.value());
+        found.line(format!("Alle Konten am {}: {amount}", last.day));
     }
     Ok(found)
 }
@@ -579,10 +579,7 @@ fn open_invoices(conn: &Connection, today: Date) -> rusqlite::Result<LookedUp> {
             |row| row.get(0),
         )?;
         let gross = gross_of(&checks::chosen_of(conn, document)?).map(|cents| found.noted(cents));
-        let due = payment
-            .day()
-            .map(|day| day.strftime("%d.%m.%Y").to_string())
-            .unwrap_or_default();
+        let due = payment.day().map(crate::days::german).unwrap_or_default();
         let word = payment.word().unwrap_or_default();
         found.line(match gross {
             Some(gross) => format!("{name}: {gross}, {word}, fällig am {due}"),

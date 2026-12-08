@@ -5,8 +5,6 @@ import { LoadFailure, Page, Panel, Pending, ProblemLine, Row, Section, StateWord
 import { type SetupStep, modelLabel, setupSteps } from "./model";
 import { type RowState, modelState } from "./steps";
 
-const WORKER_COUNTS = [1, 2, 3, 4];
-
 type Answer = { status: "ok" } | { status: "error"; error: { message: string } };
 
 export function ModelPage({ onMissing }: { onMissing: (missing: boolean) => void }) {
@@ -122,7 +120,7 @@ function readingSection({ status, told, failure, withoutModel, workers }: { stat
           <Switch label="Ohne Modell lesen" hideLabel checked={status.withoutModel} onChange={(on) => void withoutModel(on)} />
         </Row>
         <Row name="Arbeiter" info={`So viele Dokumente liest das Archiv zugleich, ab dem nächsten Start. Standard ${status.defaultWorkers}`}>
-          <Segmented label="Arbeiter" value={String(status.workers)} onChange={(value) => void workers(Number(value))} options={WORKER_COUNTS.map((count) => ({ value: String(count), label: String(count) }))} />
+          <Segmented label="Arbeiter" value={String(status.workers)} onChange={(value) => void workers(Number(value))} options={Array.from({ length: status.mostWorkers }, (_, at) => ({ value: String(at + 1), label: String(at + 1) }))} />
         </Row>
       </Panel>
       {told && <p className="px-4 text-small text-fg-muted">{told}</p>}

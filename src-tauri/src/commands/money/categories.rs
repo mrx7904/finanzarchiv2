@@ -6,12 +6,12 @@ use serde::Serialize;
 use specta::Type;
 use tauri::State;
 
-use super::scope::Scope;
-use super::{database, id32};
 use crate::archive::Opened;
 use crate::commands::{CommandError, with_ready};
+use crate::commands::{OrInternal, id32};
 use crate::directions::Direction;
 use crate::parties::CategoryError;
+use crate::parties::Scope;
 
 #[derive(Debug, Clone, Serialize, Type, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
@@ -77,30 +77,24 @@ pub fn choose_category(
     scope: Scope,
 ) -> Result<(), CommandError> {
     with_ready(&archive, |conn| {
-        crate::parties::choose_category(
-            conn,
-            i64::from(booking),
-            category.map(i64::from),
-            scope == Scope::Party,
-            jiff::Timestamp::now(),
-        )
-        .map_err(refused)
+        let choice = crate::parties::Choice {
+            category: category.map(i64::from),
+            scope,
+        };
+        crate::parties::choose_category(conn, i64::from(booking), choice, jiff::Timestamp::now())
+            .map_err(refused)
     })
 }
 
 fn categories_of(conn: &rusqlite::Connection) -> Result<Vec<CategoryRow>, CommandError> {
-    conn.prepare("SELECT id, name, direction FROM categories ORDER BY direction, position, id")
-        .map_err(database)?
-        .query_map([], |row| {
-            Ok((row.get::<_, i64>(0)?, row.get(1)?, row.get(2)?))
-        })
-        .map_err(database)?
-        .map(|row| {
-            let (id, name, direction): (i64, String, String) = row.map_err(database)?;
+    crate::parties::list_categories(conn)
+        .or_internal()?
+        .into_iter()
+        .map(|category| {
             Ok(CategoryRow {
-                id: id32(id)?,
-                name,
-                direction: Direction::from_code(&direction),
+                id: id32(category.id)?,
+                name: category.name,
+                direction: category.direction,
             })
         })
         .collect()

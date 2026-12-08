@@ -72,15 +72,38 @@ impl HandKind {
     }
 }
 
-/// "Konto anlegen …": an account without statements with its name and the balance it starts with on a day.
+/// An account "Konto anlegen …" makes: its name, its kind and the balance it starts with on a day.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct NewAccount<'a> {
+    pub name: &'a str,
+    pub kind: HandKind,
+    pub opening: Cents,
+    pub day: Date,
+}
+
+/// A seam of the tests: the account of `create_account` by its four parts.
+#[cfg(test)]
+pub fn account(name: &str, kind: HandKind, opening: Cents, day: Date) -> NewAccount<'_> {
+    NewAccount {
+        name,
+        kind,
+        opening,
+        day,
+    }
+}
+
+/// "Konto anlegen …": an account without statements.
 pub fn create_account(
     conn: &Connection,
-    name: &str,
-    kind: HandKind,
-    opening: Cents,
-    day: Date,
+    account: &NewAccount<'_>,
     now: Timestamp,
 ) -> Result<i64, HandError> {
+    let NewAccount {
+        name,
+        kind,
+        opening,
+        day,
+    } = *account;
     let name = name.trim();
     if name.is_empty() {
         return Err(HandError::Name);
@@ -110,9 +133,9 @@ pub fn is_by_hand(conn: &Connection, account: i64) -> rusqlite::Result<bool> {
 /// hold the booking, while income and spending would.
 fn after_opening(conn: &Connection, account: i64, day: Date) -> Result<(), HandError> {
     match crate::accounts::opening(conn, account)? {
-        Some(opening) if day < opening.day => Err(HandError::BeforeOpening(
-            opening.day.strftime("%d.%m.%Y").to_string(),
-        )),
+        Some(opening) if day < opening.day => {
+            Err(HandError::BeforeOpening(crate::days::german(opening.day)))
+        }
         _ => Ok(()),
     }
 }

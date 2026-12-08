@@ -4,6 +4,7 @@ use serde::{Deserialize, Serialize};
 use specta::Type;
 
 use crate::commands::CommandError;
+use crate::commands::id32;
 use crate::commands::money::{booking_line, document_line};
 use crate::money::Cents;
 use crate::taxes::parts::{self, Reckoning};
@@ -154,8 +155,11 @@ pub struct TaxCommuteRow {
     pub rest_rate: TaxAmount,
     pub full: TaxAmount,
     pub cap: Option<TaxAmount>,
-    pub employer: TaxAmount,
+    /// What the employer paid towards the way, none when nothing.
+    pub employer: Option<TaxAmount>,
     pub result: TaxAmount,
+    pub one_rate: bool,
+    pub rates_alike: bool,
 }
 
 #[derive(Debug, Clone, Serialize, Type, PartialEq, Eq)]
@@ -166,6 +170,7 @@ pub struct TaxHomeofficeRow {
     pub full: TaxAmount,
     pub max: TaxAmount,
     pub result: TaxAmount,
+    pub capped: bool,
 }
 
 /// By the day paid.
@@ -531,8 +536,12 @@ fn commute_row(profile: &Profile, values: &YearValues) -> Result<TaxCommuteRow, 
         rest_rate: amount(way.rest_rate)?,
         full: amount(way.full)?,
         cap: way.cap.map(amount).transpose()?,
-        employer: amount(way.employer)?,
+        employer: (way.employer > 0)
+            .then(|| amount(way.employer))
+            .transpose()?,
         result: amount(way.result)?,
+        one_rate: way.one_rate,
+        rates_alike: way.rates_alike,
     })
 }
 
@@ -547,6 +556,7 @@ fn homeoffice_row(
         full: amount(home.full)?,
         max: amount(home.max)?,
         result: amount(home.result)?,
+        capped: home.capped,
     })
 }
 
@@ -567,10 +577,6 @@ fn signed_amount(cents: i64) -> Result<TaxAmount, CommandError> {
             Cents::new(cents).to_string()
         },
     })
-}
-
-fn id32(id: i64) -> Result<u32, CommandError> {
-    u32::try_from(id).map_err(|_| CommandError::internal())
 }
 
 /// A count, a distance or a percent of the core is never below zero. One that is shows as 0.

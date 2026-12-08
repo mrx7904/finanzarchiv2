@@ -118,8 +118,8 @@ fn the_balance_expected_on_the_next_salary_is_todays_plus_the_recurring_payments
         HashSet::from([parties.employer, parties.landlord, parties.music])
     );
     assert!(!expected.contains(&parties.shop));
-    let (_, series) = balances::all(conn).unwrap();
-    assert_eq!(shown.balance, series.last().map(|(_, cents)| cents.value()));
+    let series = balances::all(conn).unwrap().total;
+    assert_eq!(shown.balance, series.last().map(|known| known.sum.value()));
 }
 
 #[test]
@@ -569,4 +569,39 @@ fn the_lowest_day_ahead_is_the_first_of_the_lowest_balances_after_today() {
         ..shown
     };
     assert_eq!(nothing_ahead.lowest_ahead(), None);
+}
+
+#[test]
+fn a_day_is_written_in_german_with_two_digits_for_day_and_month() {
+    assert_eq!(german(date(2026, 3, 2)), "02.03.2026");
+    assert_eq!(german(date(2026, 12, 31)), "31.12.2026");
+}
+
+#[test]
+fn a_day_and_its_time_are_written_in_german_without_seconds() {
+    assert_eq!(
+        german_with_time(date(2026, 3, 2).at(9, 5, 59, 0)),
+        "02.03.2026 09:05"
+    );
+}
+
+#[test]
+fn a_stored_day_is_written_in_german_and_a_text_that_is_no_day_stays_as_it_was() {
+    assert_eq!(german_or_stored("2026-03-02"), "02.03.2026");
+    assert_eq!(german_or_stored(""), "");
+    assert_eq!(german_or_stored("2026-02-30"), "2026-02-30");
+    assert_eq!(german_or_stored("bald"), "bald");
+}
+
+#[test]
+fn a_stored_moment_has_the_owners_day_and_a_text_that_is_no_moment_has_none() {
+    let moment = "2026-03-02T12:00:00Z";
+    let owners = moment
+        .parse::<jiff::Timestamp>()
+        .unwrap()
+        .to_zoned_datetime(jiff::tz::TimeZone::system())
+        .date();
+    assert_eq!(local_day(moment), Some(owners));
+    assert_eq!(local_day("2026-03-02"), None);
+    assert_eq!(local_day(""), None);
 }

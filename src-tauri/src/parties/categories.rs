@@ -5,6 +5,7 @@ use jiff::Timestamp;
 use rusqlite::{Connection, OptionalExtension, params};
 
 use crate::categorize::{is_done, mark_done};
+use crate::directions::Direction;
 
 /// The categories a new archive starts with, money in first.
 pub const DEFAULT_CATEGORIES: &[(&str, &str)] = &[
@@ -129,6 +130,26 @@ fn has_tables(conn: &Connection, tables: &[&str]) -> rusqlite::Result<bool> {
     Ok(true)
 }
 
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Category {
+    pub id: i64,
+    pub name: String,
+    pub direction: Direction,
+}
+
+/// Money in first, each direction in the owner's order.
+pub fn list_categories(conn: &Connection) -> rusqlite::Result<Vec<Category>> {
+    conn.prepare("SELECT id, name, direction FROM categories ORDER BY direction, position, id")?
+        .query_map([], |row| {
+            Ok(Category {
+                id: row.get(0)?,
+                name: row.get(1)?,
+                direction: Direction::from_code(&row.get::<_, String>(2)?),
+            })
+        })?
+        .collect()
+}
+
 /// Adds a category at the end of the list. Any direction but "in" is "out".
 pub fn add_category(conn: &Connection, name: &str, direction: &str) -> Result<i64, CategoryError> {
     let name = clean_name(name)?;
@@ -185,15 +206,48 @@ pub fn category_of(conn: &Connection, booking: i64) -> rusqlite::Result<Option<i
     )
 }
 
-/// The owner's category for one booking, or with `for_party` for all of its party ("Für alle von …").
+/// The booking alone, or every booking of its party ("Für alle von …").
+#[derive(Debug, Clone, Copy, serde::Deserialize, specta::Type, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub enum Scope {
+    Booking,
+    Party,
+}
+
+/// The owner's choice of a category, or of none.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Choice {
+    pub category: Option<i64>,
+    pub scope: Scope,
+}
+
+/// Seams of the tests: a choice by its category.
+#[cfg(test)]
+impl Choice {
+    pub fn for_booking(category: Option<i64>) -> Self {
+        Self {
+            category,
+            scope: Scope::Booking,
+        }
+    }
+
+    pub fn for_party(category: Option<i64>) -> Self {
+        Self {
+            category,
+            scope: Scope::Party,
+        }
+    }
+}
+
 /// A booking without a party is refused for all of its party and keeps what it had.
 pub fn choose_category(
     conn: &Connection,
     booking: i64,
-    category: Option<i64>,
-    for_party: bool,
+    choice: Choice,
     now: Timestamp,
 ) -> Result<(), CategoryError> {
+    let Choice { category, scope } = choice;
+    let for_party = scope == Scope::Party;
     let tx = conn.unchecked_transaction()?;
     let party: Option<i64> = tx.query_row(
         "SELECT party_id FROM bookings WHERE id = ?1",
@@ -273,4 +327,44 @@ fn taken(conn: &Connection, name: &str, other_than: Option<i64>) -> rusqlite::Re
         params![name, other_than],
         |row| row.get(0),
     )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::testing;
+
+    #[test]
+    fn a_scope_is_sent_as_booking_or_party() {
+        for (scope, text) in [(Scope::Booking, "booking"), (Scope::Party, "party")] {
+            assert_eq!(serde_json::from_value::<Scope>(text.into()).unwrap(), scope);
+        }
+    }
+
+    #[test]
+    fn the_categories_are_listed_money_in_first_each_direction_in_the_owners_order() {
+        let (_dir, ready) = testing::ready_archive();
+        let conn = ready.connection();
+        let added = add_category(conn, "Haustiere", "out").unwrap();
+        let listed = list_categories(conn).unwrap();
+        assert_eq!(listed.len(), DEFAULT_CATEGORIES.len() + 1);
+        assert_eq!(
+            (listed[0].name.as_str(), listed[0].direction),
+            ("Gehalt und Lohn", Direction::In)
+        );
+        assert!(
+            listed
+                .iter()
+                .skip_while(|category| category.direction == Direction::In)
+                .all(|category| category.direction == Direction::Out)
+        );
+        assert_eq!(
+            listed.last(),
+            Some(&Category {
+                id: added,
+                name: "Haustiere".into(),
+                direction: Direction::Out
+            })
+        );
+    }
 }

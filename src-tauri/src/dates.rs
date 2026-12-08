@@ -26,8 +26,6 @@ pub const DAYS_AFTER: i64 = 3;
 
 /// The most dates a question offers, and the most that are read from one line.
 const OFFERED: usize = 6;
-/// A date as it is printed.
-const PRINTED: &str = "%d.%m.%Y";
 
 pub fn plausible(date: Date, arrived: Date) -> bool {
     match (
@@ -65,20 +63,15 @@ pub fn mail_day(conn: &Connection, document: i64) -> rusqlite::Result<Option<Dat
                 |row| row.get(0),
             )
             .optional()?;
-        if let Some(day) = received.flatten().and_then(|at| local_day(&at)) {
+        // A stored moment that cannot be read gives no day, as a document without a mail has none.
+        if let Some(day) = received
+            .flatten()
+            .and_then(|at| crate::days::local_day(&at))
+        {
             return Ok(Some(day));
         }
     }
     Ok(None)
-}
-
-/// The owner's day of a stored moment, not the day of UTC.
-fn local_day(moment: &str) -> Option<Date> {
-    // A stored moment that cannot be read gives no day, as a document without a mail has none.
-    moment
-        .parse::<Timestamp>()
-        .ok()
-        .map(|at| at.to_zoned_datetime(jiff::tz::TimeZone::system()).date())
 }
 
 /// The field that carries the date of a document. `None` for a kind that is never asked for its date.
@@ -105,7 +98,7 @@ pub fn mend_split(text: &str, arrived: Date) -> String {
         .replace_all(text, |found: &regex::Captures<'_>| {
             let stands_alone = found.get(0).is_some_and(|whole| alone(text, &whole));
             match split_readings(found, arrived).as_slice() {
-                [only] if stands_alone => only.strftime(PRINTED).to_string(),
+                [only] if stands_alone => crate::days::german(*only),
                 _ => found[0].to_owned(),
             }
         })
@@ -189,7 +182,7 @@ pub struct Candidate {
 
 impl Candidate {
     pub fn printed(&self) -> String {
-        self.day.strftime(PRINTED).to_string()
+        crate::days::german(self.day)
     }
 }
 
@@ -314,7 +307,8 @@ pub fn set(
     }
     let (printed, value) = crate::review::typed(Form::Date, text)?;
     let tx = conn.unchecked_transaction()?;
-    crate::review::store_owner(&tx, document, field, &printed, &value, None, now)?;
+    let owners = crate::review::OwnersValue::said(field, &printed, &value);
+    crate::review::store_owner(&tx, document, &owners, now)?;
     let verdict = checks::decide(&tx, document, now)?;
     tx.commit()?;
     Ok(if verdict.filed() {

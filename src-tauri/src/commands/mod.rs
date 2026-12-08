@@ -37,7 +37,7 @@ use tauri::State;
 use crate::archive::{Archive, Opened, Snapshot};
 
 pub use error::{CommandError, ErrorKind};
-pub(crate) use error::{NO_DOCUMENT, ONE_OF_THE_TWO};
+pub(crate) use error::{NO_DOCUMENT, ONE_OF_THE_TWO, OrInternal, cents32, id32};
 
 /// The reading connection of the window, `None` while the archive is not ready. Its own lock is held only by
 /// readers, so a list does not wait for a writer that holds the archive.
@@ -278,6 +278,7 @@ pub fn builder() -> tauri_specta::Builder<tauri::Wry> {
             document_view::corrections::correct_value,
             document_view::corrections::undo_correction,
             document_view::corrections::change_kind,
+            document_view::corrections::change_kinds,
             document_view::corrections::document_fields,
             document_view::corrections::document_question,
             document_view::orders::set_order_needs_invoice,
@@ -435,7 +436,7 @@ mod tests {
         balances::balances_row(&reader).unwrap();
         evaluations::period_row(&reader, crate::evaluations::Period::year(2026).unwrap()).unwrap();
         taxes::year_row(&reader, 2026).unwrap();
-        for (key, _) in crate::review::groups(&reader).unwrap() {
+        for crate::review::WaitingGroup { key, .. } in crate::review::groups(&reader).unwrap() {
             crate::review::questions(&reader, &key).unwrap();
         }
         crate::accounts::list(&reader, jiff::civil::date(9999, 12, 31)).unwrap();

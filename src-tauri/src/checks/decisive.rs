@@ -132,7 +132,7 @@ pub(super) fn date_check(
     ) else {
         return Ok(None);
     };
-    let print = |day: Date| day.strftime("%d.%m.%Y").to_string();
+    let print = crate::days::german;
     let passed = crate::dates::plausible(date, arrived);
     let fits = if passed { "passt" } else { "passt nicht" };
     Ok(Some(Outcome::of(

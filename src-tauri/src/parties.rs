@@ -14,8 +14,9 @@ use rusqlite::{Connection, OptionalExtension, params};
 #[cfg(test)]
 use categories::SHOPPING_ADDED;
 pub use categories::{
-    CategoryError, DEFAULT_CATEGORIES, DatabaseError, SHOPPING, add_category, add_shopping_once,
-    category_of, choose_category, remove_category, rename_category, seed_categories,
+    Category, CategoryError, Choice, DEFAULT_CATEGORIES, DatabaseError, SHOPPING, Scope,
+    add_category, add_shopping_once, category_of, choose_category, list_categories,
+    remove_category, rename_category, seed_categories,
 };
 pub(crate) use joins::of_spelling;
 pub use joins::{UndoError, merge, refold, split, undo};

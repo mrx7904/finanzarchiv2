@@ -54,17 +54,16 @@ pub fn new_chat(conn: &Connection, question: &str, now: Timestamp) -> rusqlite::
     Ok(conn.last_insert_rowid())
 }
 
-pub fn add(
+/// Keeps the owner's question.
+pub fn add_question(
     conn: &Connection,
     chat: i64,
-    role: &str,
-    text: &str,
-    sources: &[Source],
+    question: &str,
     now: Timestamp,
 ) -> rusqlite::Result<i64> {
     conn.execute(
         "INSERT INTO chat_messages (chat_id, role, text, sources, asked_at) VALUES (?1, ?2, ?3, ?4, ?5)",
-        params![chat, role, text, sources_json(sources), now.to_string()],
+        params![chat, OWNER, question, sources_json(&[]), now.to_string()],
     )?;
     Ok(conn.last_insert_rowid())
 }
@@ -184,12 +183,15 @@ pub fn messages(conn: &Connection, chat: i64) -> rusqlite::Result<Vec<Message>> 
 }
 
 /// The turns of a chat as `answer` takes them: each question with the answer after it.
-pub fn history(conn: &Connection, chat: i64) -> rusqlite::Result<Vec<(String, String)>> {
+pub fn history(conn: &Connection, chat: i64) -> rusqlite::Result<Vec<super::Turn>> {
     let kept = messages(conn, chat)?;
     Ok(kept
         .windows(2)
         .filter(|pair| pair[0].role == OWNER && pair[1].role == ARCHIVE)
-        .map(|pair| (pair[0].text.clone(), pair[1].text.clone()))
+        .map(|pair| super::Turn {
+            question: pair[0].text.clone(),
+            answer: pair[1].text.clone(),
+        })
         .collect())
 }
 

@@ -4,7 +4,8 @@
 //! day on what is expected, in types of their own: the recurring payments, each in the window of days
 //! its run kept, the everyday spending of a usual week, and the balance that follows as a span from low to high. A
 //! payslip that is due is awaited in its window. Nothing expected is stored or enters an evaluation, a sum of
-//! "Umsätze" or the chat.
+//! "Umsätze" or the chat. Beside them the owner's day itself: today, the day of a stored moment, and a day as it
+//! is written in German.
 
 mod awaited;
 mod booked;
@@ -154,11 +155,8 @@ impl StartDays {
 pub fn days(conn: &Connection, today: Date, back: u32, ahead: u32) -> rusqlite::Result<StartDays> {
     let first = plus_days(today, -i64::from(back));
     let last = plus_days(today, i64::from(ahead));
-    let (_, total) = balances::all(conn)?;
-    let balance_on = |day: Date| -> Option<i64> {
-        let at = total.partition_point(|(known, _)| *known <= day);
-        at.checked_sub(1).map(|at| total[at].1.value())
-    };
+    let total = balances::all(conn)?.total;
+    let balance_on = |day: Date| balances::total_on(&total, day).map(crate::money::Cents::value);
     let runs = recurring::found(conn, today)?;
     let recurring_bookings: HashSet<i64> = runs
         .iter()
@@ -218,6 +216,33 @@ pub fn days(conn: &Connection, today: Date, back: u32, ahead: u32) -> rusqlite::
 pub fn local_today() -> jiff::civil::Date {
     jiff::ZonedDateTime::now().date()
 }
+
+/// The owner's day of a stored moment, not the day of UTC. `None` for a text that is no moment.
+pub fn local_day(moment: &str) -> Option<Date> {
+    moment
+        .parse::<jiff::Timestamp>()
+        .ok()
+        .map(|at| at.to_zoned_datetime(jiff::tz::TimeZone::system()).date())
+}
+
+/// A day as it is written in German: "02.12.2026".
+pub fn german(day: Date) -> String {
+    day.strftime(GERMAN_DAY).to_string()
+}
+
+/// A stored day ("2026-12-02") as it is written in German. A text that is no day stays as it was stored.
+pub fn german_or_stored(stored: &str) -> String {
+    stored
+        .parse::<Date>()
+        .map_or_else(|_| stored.to_owned(), german)
+}
+
+/// A day and its time as they are written in German: "02.12.2026 14:05".
+pub fn german_with_time(at: jiff::civil::DateTime) -> String {
+    at.strftime(&format!("{GERMAN_DAY} %H:%M")).to_string()
+}
+
+const GERMAN_DAY: &str = "%d.%m.%Y";
 
 /// `days` may be negative. Past the ends of the calendar the day stays.
 fn plus_days(day: Date, days: i64) -> Date {

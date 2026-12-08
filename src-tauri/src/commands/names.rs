@@ -53,7 +53,8 @@ pub fn set_name_template(
     with_ready(&archive, |conn| {
         naming::set_template(conn, kind, &template)
             .map_err(|error| CommandError::refused(error.to_string()))?;
-        for document in filed_by_template(conn, kind)? {
+        let named = naming::filed_by_template(conn, kind).map_err(|_| CommandError::internal())?;
+        for document in named {
             naming::name_document(conn, document).map_err(|_| CommandError::internal())?;
         }
         templates(conn)
@@ -92,23 +93,10 @@ fn templates(conn: &rusqlite::Connection) -> Result<NameTemplates, CommandError>
         templates,
         placeholders: naming::PLACEHOLDERS
             .iter()
-            .map(|(name, meaning)| Placeholder {
-                name: (*name).to_owned(),
-                meaning: (*meaning).to_owned(),
+            .map(|known| Placeholder {
+                name: known.name.to_owned(),
+                meaning: known.meaning.to_owned(),
             })
             .collect(),
     })
-}
-
-/// The filed documents of a kind the owner did not name himself.
-fn filed_by_template(conn: &rusqlite::Connection, kind: Kind) -> Result<Vec<i64>, CommandError> {
-    conn.prepare(
-        "SELECT id FROM documents WHERE kind = ?1 AND state = 'filed' AND name_by_owner = 0",
-    )
-    .and_then(|mut statement| {
-        statement
-            .query_map([kind.code()], |row| row.get(0))?
-            .collect()
-    })
-    .map_err(|_| CommandError::internal())
 }

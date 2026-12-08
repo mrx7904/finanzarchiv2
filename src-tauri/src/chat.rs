@@ -17,13 +17,14 @@ use serde_json::{Value, json};
 use crate::ollama::{LocalModel, ModelError, Question};
 
 mod amounts;
+pub mod breakdown;
 mod kept;
 mod lookups;
 
 pub use amounts::unchecked;
 pub use kept::{
-    ARCHIVE, Chat, Message, OWNER, add, add_answer, asked_of, chats, delete, history, messages,
-    new_chat, rename, search, set_pinned, set_range,
+    ARCHIVE, Chat, Message, OWNER, add_answer, add_question, asked_of, chats, delete, history,
+    messages, new_chat, rename, search, set_pinned, set_range,
 };
 use lookups::Tool;
 pub use lookups::{BookingHit, LookedUp, Step, booking_hits, contains_all, lookup, words};
@@ -53,10 +54,33 @@ pub enum ChatError {
     Archive(#[from] rusqlite::Error),
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+/// Kept in a proof as its kind, "document" or "booking", and its id.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+#[serde(into = "(String, i64)", try_from = "(String, i64)")]
 pub enum Source {
     Document(i64),
     Booking(i64),
+}
+
+impl From<Source> for (String, i64) {
+    fn from(source: Source) -> Self {
+        match source {
+            Source::Document(id) => ("document".to_owned(), id),
+            Source::Booking(id) => ("booking".to_owned(), id),
+        }
+    }
+}
+
+impl TryFrom<(String, i64)> for Source {
+    type Error = &'static str;
+
+    fn try_from((kind, id): (String, i64)) -> Result<Self, Self::Error> {
+        match kind.as_str() {
+            "document" => Ok(Self::Document(id)),
+            "booking" => Ok(Self::Booking(id)),
+            _ => Err("no kind of a source"),
+        }
+    }
 }
 
 /// One lookup as it ran, for the line of steps above an answer.
@@ -92,8 +116,7 @@ pub struct Proof {
     pub amount: String,
     /// The index of the step in `Answer::steps`.
     pub step: usize,
-    /// Each source by its kind, "document" or "booking", and its id.
-    pub sources: Vec<(String, i64)>,
+    pub sources: Vec<Source>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -112,40 +135,45 @@ pub struct Answer {
     pub asked: Vec<Asked>,
 }
 
+/// A turn of a chat: the owner's question and the archive's answer after it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Turn {
+    pub question: String,
+    pub answer: String,
+}
+
+/// A question as the owner asks it: on a day, after the turns of its chat so far, and within a year where `range`
+/// names one, so a lookup of another year is refused before it runs.
+#[derive(Debug, Clone, Copy)]
+pub struct Asking<'a> {
+    pub question: &'a str,
+    pub history: &'a [Turn],
+    pub today: Date,
+    pub range: Option<i32>,
+}
+
 /// Answers a question over the whole archive.
 pub fn answer(
     conn: &Connection,
     model: &dyn LocalModel,
-    question: &str,
-    history: &[(String, String)],
-    today: Date,
+    asking: &Asking<'_>,
 ) -> Result<Answer, ChatError> {
-    answer_in(conn, model, question, history, today, None)
+    answer_watched(conn, model, asking, &|_| {})
 }
 
-/// `history` is the chat so far, owner and archive in turn. With a `range` (a year) a lookup of
-/// another year is refused before it runs.
-pub fn answer_in(
-    conn: &Connection,
-    model: &dyn LocalModel,
-    question: &str,
-    history: &[(String, String)],
-    today: Date,
-    range: Option<i32>,
-) -> Result<Answer, ChatError> {
-    answer_watched(conn, model, question, history, today, range, &|_| {})
-}
-
-/// `answer_in`, telling each lookup as it finishes, so the window shows the steps while the model works.
+/// `answer`, telling each lookup as it finishes, so the window shows the steps while the model works.
 pub fn answer_watched(
     conn: &Connection,
     model: &dyn LocalModel,
-    question: &str,
-    history: &[(String, String)],
-    today: Date,
-    range: Option<i32>,
+    asking: &Asking<'_>,
     on_step: &dyn Fn(&StepRun),
 ) -> Result<Answer, ChatError> {
+    let Asking {
+        question,
+        history,
+        today,
+        range,
+    } = *asking;
     let instructions = instructions(today);
     let mut talk = Talk::begin(question, history);
     loop {
@@ -213,7 +241,7 @@ Heute ist der {}. Ohne Jahr ist das laufende Jahr {} gemeint. \
 Schlage zuerst nach (action lookup mit tool und seinen Angaben), dann antworte (action answer mit text). \
 Nenne nur Beträge, die genau so in den Ergebnissen stehen, rechne nicht selbst. \
 Gib keine Steuer-, Anlage- oder Finanzberatung.\nAbfragen:\n{}",
-        today.strftime("%d.%m.%Y"),
+        crate::days::german(today),
         today.year(),
         tools.join("\n")
     )
@@ -266,10 +294,13 @@ struct Talk {
 }
 
 impl Talk {
-    fn begin(question: &str, history: &[(String, String)]) -> Self {
+    fn begin(question: &str, history: &[Turn]) -> Self {
         let mut prompt = String::new();
-        for (owner, archive) in history.iter().rev().take(MAX_TURNS).rev() {
-            prompt.push_str(&format!("Frage: {owner}\nAntwort: {archive}\n"));
+        for turn in history.iter().rev().take(MAX_TURNS).rev() {
+            prompt.push_str(&format!(
+                "Frage: {}\nAntwort: {}\n",
+                turn.question, turn.answer
+            ));
         }
         prompt.push_str(&format!("Frage: {question}\n"));
         Self {
@@ -440,7 +471,7 @@ impl Talk {
                         .sources
                         .iter()
                         .filter(|source| self.sources.contains(source))
-                        .map(source_pair)
+                        .copied()
                         .collect(),
                 });
             }
@@ -491,13 +522,6 @@ fn asked_over_bookings(step: &Step, searched: Option<i32>) -> Asked {
         month: step.month,
         made_at: String::new(),
         sum_then: None,
-    }
-}
-
-fn source_pair(source: &Source) -> (String, i64) {
-    match source {
-        Source::Document(id) => ("document".to_owned(), *id),
-        Source::Booking(id) => ("booking".to_owned(), *id),
     }
 }
 

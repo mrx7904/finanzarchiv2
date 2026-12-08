@@ -63,6 +63,36 @@ impl CommandError {
     }
 }
 
+/// An id of the archive as the window's number. One out of its range is a fault of the app.
+#[track_caller]
+pub(crate) fn id32(id: i64) -> Result<u32, CommandError> {
+    u32::try_from(id).or_internal()
+}
+
+/// Whole cents as the window's number, refused above the limit of `i32` rather than cut.
+#[track_caller]
+pub(crate) fn cents32(cents: i64) -> Result<i32, CommandError> {
+    i32::try_from(cents).or_internal()
+}
+
+/// A failure the window can do nothing about, a failed query of the archive first of all: a fault of the app. Each
+/// helper here is `track_caller`, so the log names the line of the command that met it. Passed by its name, as in
+/// `.map(id32)`, it would name a line of the standard library instead, so it is called.
+pub(crate) trait OrInternal<T> {
+    #[track_caller]
+    fn or_internal(self) -> Result<T, CommandError>;
+}
+
+impl<T, E> OrInternal<T> for Result<T, E> {
+    #[track_caller]
+    fn or_internal(self) -> Result<T, CommandError> {
+        match self {
+            Ok(value) => Ok(value),
+            Err(_) => Err(CommandError::internal()),
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

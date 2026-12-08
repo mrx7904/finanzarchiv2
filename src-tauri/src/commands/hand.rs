@@ -10,6 +10,7 @@ use tauri::State;
 
 use super::{CommandError, with_ready};
 use crate::archive::Opened;
+use crate::commands::id32;
 use crate::hand::{self, HandError, HandKind};
 use crate::money::Cents;
 
@@ -55,29 +56,34 @@ impl From<hand::Removal> for AccountRemoval {
     }
 }
 
-/// "Konto anlegen …": an account without statements of the kind "cash", "depot" or "other", any other kind refused, with
-/// its opening balance on a day.
+/// An account "Konto anlegen …" makes, of the kind "cash", "depot" or "other", with its opening balance on a day.
+#[derive(Debug, Clone, Deserialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub struct HandAccount {
+    pub name: String,
+    pub kind: String,
+    pub opening_cents: i32,
+    pub opening_day: String,
+}
+
+/// "Konto anlegen …": an account without statements. Any other kind is refused.
 #[tauri::command(async)]
 #[specta::specta]
 pub fn create_hand_account(
     archive: State<'_, Arc<Mutex<Opened>>>,
-    name: String,
-    kind: String,
-    opening_cents: i32,
-    opening_day: String,
+    account: HandAccount,
 ) -> Result<u32, CommandError> {
-    let hand_kind = hand_kind(&kind)?;
+    let kind = hand_kind(&account.kind)?;
     with_ready(&archive, |conn| {
-        hand::create_account(
-            conn,
-            &name,
-            hand_kind,
-            Cents::new(i64::from(opening_cents)),
-            day_of(&opening_day)?,
-            jiff::Timestamp::now(),
-        )
-        .map_err(refused)
-        .and_then(id32)
+        let made = hand::NewAccount {
+            name: &account.name,
+            kind,
+            opening: Cents::new(i64::from(account.opening_cents)),
+            day: day_of(&account.opening_day)?,
+        };
+        hand::create_account(conn, &made, jiff::Timestamp::now())
+            .map_err(refused)
+            .and_then(|id| id32(id))
     })
 }
 
@@ -118,7 +124,7 @@ pub fn add_hand_booking(
             jiff::Timestamp::now(),
         )
         .map_err(refused)
-        .and_then(id32)
+        .and_then(|id| id32(id))
     })
 }
 
@@ -138,7 +144,7 @@ pub fn change_hand_booking(
             jiff::Timestamp::now(),
         )
         .map_err(refused)
-        .and_then(id32)
+        .and_then(|id| id32(id))
     })
 }
 
@@ -181,7 +187,7 @@ pub fn remove_hand_booking(
     with_ready(&archive, |conn| {
         hand::remove(conn, i64::from(id), jiff::Timestamp::now())
             .map_err(refused)
-            .and_then(id32)
+            .and_then(|id| id32(id))
     })
 }
 
@@ -227,7 +233,12 @@ pub fn move_to_hand_account(
         }
         let pair = hand::move_to(conn, from, to, now).map_err(refused)?;
         if moving == Moving::Always {
-            crate::depot::always(conn, from, to, pair, now).map_err(depot_refused)?;
+            let made = crate::depot::OwnersMove {
+                booking: from,
+                account: to,
+                pair,
+            };
+            crate::depot::always(conn, made, now).map_err(depot_refused)?;
             crate::depot::apply_rules(conn, now).map_err(|_| CommandError::internal())?;
         }
         id32(pair)
@@ -244,14 +255,12 @@ pub fn set_depot_value(
     on: String,
 ) -> Result<(), CommandError> {
     with_ready(&archive, |conn| {
-        crate::depot::set_value(
-            conn,
-            i64::from(account),
-            day_of(&on)?,
-            Cents::new(i64::from(cents)),
-            jiff::Timestamp::now(),
-        )
-        .map_err(depot_refused)
+        let value = crate::depot::Valued {
+            day: day_of(&on)?,
+            worth: Cents::new(i64::from(cents)),
+        };
+        crate::depot::set_value(conn, i64::from(account), value, jiff::Timestamp::now())
+            .map_err(depot_refused)
     })
 }
 
@@ -265,10 +274,6 @@ pub fn remove_depot_value(
     with_ready(&archive, |conn| {
         crate::depot::remove_value(conn, i64::from(account), day_of(&on)?).map_err(depot_refused)
     })
-}
-
-fn id32(id: i64) -> Result<u32, CommandError> {
-    u32::try_from(id).map_err(|_| CommandError::internal())
 }
 
 fn hand_kind(kind: &str) -> Result<HandKind, CommandError> {

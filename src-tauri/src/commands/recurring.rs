@@ -4,13 +4,13 @@
 use std::collections::BTreeSet;
 use std::sync::{Arc, Mutex};
 
-use rusqlite::OptionalExtension;
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use specta::Type;
 use tauri::State;
 
 use super::{CommandError, with_ready};
 use crate::archive::Opened;
+use crate::commands::{cents32, id32};
 use crate::money::Cents;
 use crate::recurring::{self, Recurring, Rhythm};
 
@@ -97,25 +97,29 @@ pub fn list_recurring(
 #[specta::specta]
 pub fn not_recurring(
     archive: State<'_, Arc<Mutex<Opened>>>,
-    party: u32,
-    incoming: bool,
-    rhythm: Rhythm,
-    since: String,
+    payment: NotRecurring,
 ) -> Result<(), CommandError> {
-    let since = since
-        .parse::<jiff::civil::Date>()
-        .map_err(|_| CommandError::refused("Dieser Tag ist kein Tag.".into()))?;
+    let key = recurring::RecurringKey {
+        party: i64::from(payment.party),
+        incoming: payment.incoming,
+        rhythm: payment.rhythm,
+        since: payment
+            .since
+            .parse::<jiff::civil::Date>()
+            .map_err(|_| CommandError::refused("Dieser Tag ist kein Tag.".into()))?,
+    };
     with_ready(&archive, |conn| {
-        recurring::reject(
-            conn,
-            i64::from(party),
-            incoming,
-            rhythm,
-            since,
-            jiff::Timestamp::now(),
-        )
-        .map_err(|_| CommandError::internal())
+        recurring::reject(conn, &key, jiff::Timestamp::now()).map_err(|_| CommandError::internal())
     })
+}
+
+/// A found payment as `list_recurring` named it.
+#[derive(Debug, Clone, Deserialize, Type)]
+pub struct NotRecurring {
+    pub party: u32,
+    pub incoming: bool,
+    pub rhythm: Rhythm,
+    pub since: String,
 }
 
 const HISTORY_PAYMENTS: usize = 12;
@@ -125,7 +129,8 @@ pub fn row(
     found: &Recurring,
     doubled: &BTreeSet<i64>,
 ) -> Result<RecurringRow, CommandError> {
-    let category = category_of_party(conn, found.party)?;
+    let category = recurring::row::category_of_party(conn, found.party)
+        .map_err(|_| CommandError::internal())?;
     let history = found
         .bookings
         .iter()
@@ -161,41 +166,14 @@ pub fn row(
     })
 }
 
-fn category_of_party(
-    conn: &rusqlite::Connection,
-    party: i64,
-) -> Result<Option<String>, CommandError> {
-    conn.query_row(
-        "SELECT c.name FROM parties p JOIN categories c ON c.id = p.category_id WHERE p.id = ?1",
-        [party],
-        |row| row.get(0),
-    )
-    .optional()
-    .map_err(|_| CommandError::internal())
-}
-
 fn point(conn: &rusqlite::Connection, booking: i64) -> Result<RecurringPoint, CommandError> {
-    let (day, cents): (String, i64) = conn
-        .query_row(
-            "SELECT day, amount_cents FROM bookings WHERE id = ?1",
-            [booking],
-            |row| Ok((row.get(0)?, row.get(1)?)),
-        )
-        .map_err(|_| CommandError::internal())?;
+    let paid = recurring::row::paid(conn, booking).map_err(|_| CommandError::internal())?;
     Ok(RecurringPoint {
         booking: id32(booking)?,
-        day,
-        cents: cents32(cents)?,
-        text: Cents::new(cents.abs()).to_string(),
+        day: paid.day,
+        cents: cents32(paid.cents)?,
+        text: Cents::new(paid.cents.abs()).to_string(),
     })
-}
-
-fn cents32(cents: i64) -> Result<i32, CommandError> {
-    i32::try_from(cents).map_err(|_| CommandError::internal())
-}
-
-fn id32(id: i64) -> Result<u32, CommandError> {
-    u32::try_from(id).map_err(|_| CommandError::internal())
 }
 
 #[cfg(test)]

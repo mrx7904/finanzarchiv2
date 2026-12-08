@@ -184,16 +184,35 @@ pub enum MarkError {
     Database(#[from] rusqlite::Error),
 }
 
+/// Who paid an invoice for the owner, and the transfers the owner ticked as money given back for it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct WhoPaid<'a> {
+    pub party: i64,
+    pub transfers_back: &'a [i64],
+}
+
+/// A seam of the tests: who paid, by its two parts.
+#[cfg(test)]
+pub fn by(party: i64, transfers_back: &[i64]) -> WhoPaid<'_> {
+    WhoPaid {
+        party,
+        transfers_back,
+    }
+}
+
 /// The owner's decision: `party` paid the invoice, and the ticked transfers gave money back for it. Each transfer
 /// gives what it still has, the oldest first, until the gross is reached, so the parts never exceed a transfer nor
 /// the gross. None ticked: the owner paid nothing back. Returns the owner's share in cents.
 pub fn mark(
     conn: &Connection,
     document: i64,
-    party: i64,
-    bookings: &[i64],
+    who: WhoPaid<'_>,
     now: Timestamp,
 ) -> Result<i64, MarkError> {
+    let WhoPaid {
+        party,
+        transfers_back: bookings,
+    } = who;
     let tx = conn.unchecked_transaction()?;
     let Some(invoice) = invoice_of(&tx, document)? else {
         return Err(Refused::Invoice.into());
@@ -346,13 +365,9 @@ pub fn payers(conn: &Connection) -> rusqlite::Result<HashMap<i64, Paid>> {
     .collect()
 }
 
-/// The owner's local day of a stored moment, never the day of UTC.
+/// The owner's local day of a stored moment, or the day a stored day names.
 fn owners_day_of(moment: &str) -> Option<Date> {
-    moment
-        .parse::<Timestamp>()
-        .ok()
-        .map(|at| at.to_zoned_datetime(jiff::tz::TimeZone::system()).date())
-        .or_else(|| date_of(moment))
+    crate::days::local_day(moment).or_else(|| date_of(moment))
 }
 
 #[derive(Debug, Clone)]

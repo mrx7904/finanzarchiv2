@@ -2,7 +2,6 @@
 
 use std::collections::BTreeMap;
 
-use jiff::civil::Date;
 use rusqlite::{Connection, OptionalExtension, params};
 
 use super::{
@@ -145,7 +144,12 @@ pub(super) fn field_of(key: &str, kind: Kind) -> Option<String> {
 
 fn balance_text(conn: &Connection, statement: i64) -> rusqlite::Result<String> {
     Ok(match crate::statements::difference_of(conn, statement)? {
-        Some((opening, sum, closing, count)) => {
+        Some(crate::statements::BalanceCheck {
+            opening,
+            bookings: sum,
+            closing,
+            count,
+        }) => {
             let reached = opening
                 .checked_add(sum)
                 .map_or_else(|| "zu viel".to_owned(), |reached| reached.to_string());
@@ -317,10 +321,7 @@ fn from_whom(chosen: &BTreeMap<String, Seen>, fields: &[&str]) -> String {
 
 /// A booking, an invoice or a transfer as one line to choose: its day, its amount and what names it.
 fn offered_line(iso_day: &str, cents: i64, named: &str) -> String {
-    let day = iso_day.parse::<Date>().map_or_else(
-        |_| iso_day.to_owned(),
-        |day| day.strftime("%d.%m.%Y").to_string(),
-    );
+    let day = crate::days::german_or_stored(iso_day);
     format!("{day} · {} · {named}", Cents::new(cents))
 }
 

@@ -100,8 +100,15 @@ pub struct Table {
     pub to: Date,
     /// "Saldo" of the head.
     pub closing: Cents,
-    /// Newest first as the file lists them, each with the balance after it.
-    pub rows: Vec<(Booking, Cents)>,
+    /// Newest first as the file lists them.
+    pub rows: Vec<TableRow>,
+}
+
+/// A booking of the table with the balance the file prints after it.
+#[derive(Debug, Clone, PartialEq)]
+pub struct TableRow {
+    pub booking: Booking,
+    pub balance_after: Cents,
 }
 
 /// Reads the head and the table of layout B from its lines, one CSV line each. `None` when it is none.
@@ -161,12 +168,12 @@ impl Columns {
 
 /// The rows under the head of the table. A line with too few cells or without a day is none.
 /// `None` when the amount or the balance of a row cannot be read.
-fn rows(lines: &[Line]) -> Option<Vec<(Booking, Cents)>> {
+fn rows(lines: &[Line]) -> Option<Vec<TableRow>> {
     let head_at = lines
         .iter()
         .position(|line| is_table_head(&cells(&line.text)))?;
     let columns = Columns::of(&cells(&lines[head_at].text))?;
-    let mut rows: Vec<(Booking, Cents)> = Vec::new();
+    let mut rows: Vec<TableRow> = Vec::new();
     for line in &lines[head_at + 1..] {
         let row = cells(&line.text);
         if row.len() < columns.count {
@@ -180,8 +187,8 @@ fn rows(lines: &[Line]) -> Option<Vec<(Booking, Cents)>> {
                 .cloned()
                 .unwrap_or_default()
         };
-        rows.push((
-            Booking {
+        rows.push(TableRow {
+            booking: Booking {
                 day,
                 value_day: row.get(1).and_then(|cell| date(cell)),
                 amount: amount(&row[columns.amount])?,
@@ -192,8 +199,8 @@ fn rows(lines: &[Line]) -> Option<Vec<(Booking, Cents)>> {
                     .unwrap_or_default(),
                 line: line.clone(),
             },
-            amount(&row[columns.balance])?,
-        ));
+            balance_after: amount(&row[columns.balance])?,
+        });
     }
     Some(rows)
 }
@@ -211,13 +218,13 @@ pub fn read(lines: &[Line]) -> Option<Statement> {
     } = table(lines)?;
     let oldest = newest_first.last();
     let before_the_oldest = match oldest {
-        Some((booking, after)) => after.checked_sub(booking.amount)?,
+        Some(row) => row.balance_after.checked_sub(row.booking.amount)?,
         None => closing,
     };
     let bookings: Vec<Booking> = newest_first
         .into_iter()
         .rev()
-        .map(|(booking, _)| booking)
+        .map(|row| row.booking)
         .collect();
     Some(Statement {
         layout: NAME,

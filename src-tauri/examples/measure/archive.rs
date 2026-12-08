@@ -47,7 +47,7 @@ pub fn measure_chat(model_name: &str, database: &Path, out: &Path) {
             break;
         }
         let one = std::time::Instant::now();
-        let answer = chat::answer(&read_only, &model, question, &[], today);
+        let answer = ask(&read_only, &model, question, today);
         seconds.push(one.elapsed().as_secs_f64());
         asked += 1;
         let ok = answered_right(
@@ -83,6 +83,22 @@ pub fn measure_chat(model_name: &str, database: &Path, out: &Path) {
     );
 }
 
+/// A question as the first of a chat, over every year.
+fn ask(
+    conn: &rusqlite::Connection,
+    model: &ollama::Ollama,
+    question: &str,
+    today: jiff::civil::Date,
+) -> Result<chat::Answer, chat::ChatError> {
+    let asking = chat::Asking {
+        question,
+        history: &[],
+        today,
+        range: None,
+    };
+    chat::answer(conn, model, &asking)
+}
+
 /// The questions the archive can answer, each with what it should bring.
 fn chat_questions(conn: &rusqlite::Connection) -> Vec<(&'static str, Expected)> {
     const MARCH: usize = 2;
@@ -91,7 +107,7 @@ fn chat_questions(conn: &rusqlite::Connection) -> Vec<(&'static str, Expected)> 
     let category = |y: i32, name: &str| category_sum(conn, y, name);
     let total = balances::all(conn)
         .ok()
-        .and_then(|(_, total)| total.last().map(|(_, c)| c.value()));
+        .and_then(|balances| balances.total.last().map(|known| known.sum.value()));
     let questions: Vec<(&str, Option<Expected>)> = vec![
         (
             "Wie viel habe ich 2025 insgesamt ausgegeben?",
@@ -197,7 +213,7 @@ fn print_counts<T: std::fmt::Display>(counts: &BTreeMap<String, T>) {
 pub fn measure_balances(database: &Path, out: &Path) {
     let ready = open_copy(database);
     let started = std::time::Instant::now();
-    let Ok((accounts, total)) = balances::all(ready.connection()) else {
+    let Ok(balances::Balances { accounts, total }) = balances::all(ready.connection()) else {
         eprintln!("Die Kontostände ließen sich nicht zählen");
         std::process::exit(1);
     };
@@ -247,7 +263,7 @@ pub fn measure_salary(database: &Path, out: &Path) {
     insert("Netto mit Buchung", &|m| m.paid.is_some());
     insert("Netto weicht ab", &|m| m.difference().is_some());
     insert("zwei Abrechnungen", &|m| m.payslips.len() > 1);
-    for (field, _) in salary::FIELDS {
+    for field in salary::PayslipField::ALL {
         let code = field.code();
         insert(&format!("Feld {code}"), &|m| m.amounts.contains_key(code));
     }
@@ -365,7 +381,7 @@ fn account_findings(conn: &rusqlite::Connection) -> Tallies {
             &mut tallies,
             "account.balance equals the bank's last",
             account.balance.is_some()
-                && account.bank_balance.map(|(_, cents)| cents) == account.balance,
+                && account.bank_balance.map(|printed| printed.balance) == account.balance,
         );
         for finding in &account.findings {
             let kind = match finding {

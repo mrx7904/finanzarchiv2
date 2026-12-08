@@ -10,8 +10,10 @@ use specta::Type;
 use super::CommandError;
 use super::money::months::{MonthColumn, booking_months, month_word};
 use super::money::page::MAX_PAGE_ROWS;
-use super::money::{BookingFilter, BookingParty, CATEGORY};
-use crate::chat::{Asked, contains_all, words};
+use super::money::{BookingFilter, BookingParty};
+use crate::chat::Asked;
+use crate::chat::breakdown::{self, Range};
+use crate::commands::OrInternal;
 use crate::directions::{BookingDirection, Direction};
 use crate::money::Cents;
 
@@ -129,36 +131,6 @@ pub fn of(conn: &Connection, asked: &Asked) -> Result<Option<Breakdown>, Command
     }))
 }
 
-/// The first and the last day a lookup reaches, as ISO days.
-struct Range {
-    from: String,
-    to: String,
-}
-
-impl Range {
-    fn of(asked: &Asked) -> Self {
-        match (
-            asked.year,
-            asked.month.filter(|month| (1..=12).contains(month)),
-        ) {
-            // No month has a later day than the 31st, and days are compared as text.
-            (Some(year), Some(month)) => Self {
-                from: format!("{year}-{month:02}-01"),
-                to: format!("{year}-{month:02}-31"),
-            },
-            (Some(year), None) => Self {
-                from: format!("{year}-01-01"),
-                to: format!("{year}-12-31"),
-            },
-            // A search in every year reaches from the first day the archive could hold to the last.
-            (None, _) => Self {
-                from: "0001-01-01".to_owned(),
-                to: "9999-12-31".to_owned(),
-            },
-        }
-    }
-}
-
 /// The filter of "Umsätze" that finds what a lookup named, and what it is called.
 struct LookedUp {
     filter: BookingFilter,
@@ -200,31 +172,7 @@ fn category_asked(
     range: &Range,
     in_range: BookingFilter,
 ) -> Result<Option<LookedUp>, CommandError> {
-    struct Category {
-        id: i64,
-        name: String,
-        direction: Direction,
-    }
-    let wanted = words(Some(&asked.query));
-    let categories = conn
-        .prepare("SELECT id, name, direction FROM categories ORDER BY position, id")
-        .map_err(database)?
-        .query_map([], |row| {
-            Ok(Category {
-                id: row.get(0)?,
-                name: row.get(1)?,
-                direction: Direction::from_code(&row.get::<_, String>(2)?),
-            })
-        })
-        .map_err(database)?
-        .collect::<rusqlite::Result<Vec<_>>>()
-        .map_err(database)?;
-    let found = most_booked(
-        categories
-            .into_iter()
-            .filter(|category| !wanted.is_empty() && contains_all(&category.name, &wanted)),
-        |category| booked(conn, CATEGORY, category.id, range),
-    )?;
+    let found = breakdown::category_named(conn, asked, range).or_internal()?;
     Ok(found.map(|category| LookedUp {
         filter: BookingFilter {
             // An id of the archive fits the type.
@@ -242,29 +190,14 @@ fn party_asked(
     range: &Range,
     in_range: BookingFilter,
 ) -> Result<Option<LookedUp>, CommandError> {
-    let wanted = words(Some(&asked.query));
-    let parties = conn
-        .prepare("SELECT id, name FROM parties ORDER BY id")
-        .map_err(database)?
-        .query_map([], |row| {
-            Ok((row.get::<_, i64>(0)?, row.get::<_, String>(1)?))
-        })
-        .map_err(database)?
-        .collect::<rusqlite::Result<Vec<_>>>()
-        .map_err(database)?;
-    let found = most_booked(
-        parties
-            .into_iter()
-            .filter(|(_, name)| !wanted.is_empty() && contains_all(name, &wanted)),
-        |(id, _)| booked(conn, "b.party_id", *id, range),
-    )?;
-    Ok(found.map(|(id, name)| LookedUp {
+    let found = breakdown::party_named(conn, asked, range).or_internal()?;
+    Ok(found.map(|party| LookedUp {
         filter: BookingFilter {
             // An id of the archive fits the type.
-            party: u32::try_from(id).ok().map(BookingParty::Of),
+            party: u32::try_from(party.id).ok().map(BookingParty::Of),
             ..in_range
         },
-        title: name,
+        title: party.name,
     }))
 }
 
@@ -275,7 +208,7 @@ fn bookings_asked(
     in_range: BookingFilter,
 ) -> Result<Option<LookedUp>, CommandError> {
     let hits = crate::chat::booking_hits(conn, Some(&asked.query), asked.year, asked.month)
-        .map_err(database)?;
+        .or_internal()?;
     if hits.is_empty() {
         return Ok(None);
     }
@@ -290,32 +223,6 @@ fn bookings_asked(
         },
         title: format!("„{}“", asked.query.trim()),
     }))
-}
-
-/// How many bookings of the range a category or a party has, so of several that match the words the one with
-/// bookings is taken. `column` is one of two fixed expressions of this file.
-/// Of the matches, the one with the most bookings, the last of equals.
-fn most_booked<T>(
-    matches: impl Iterator<Item = T>,
-    booked: impl Fn(&T) -> Result<i64, CommandError>,
-) -> Result<Option<T>, CommandError> {
-    let mut most: Option<(i64, T)> = None;
-    for one in matches {
-        let count = booked(&one)?;
-        if most.as_ref().is_none_or(|(highest, _)| count >= *highest) {
-            most = Some((count, one));
-        }
-    }
-    Ok(most.map(|(_, one)| one))
-}
-
-fn booked(conn: &Connection, column: &str, id: i64, range: &Range) -> Result<i64, CommandError> {
-    conn.query_row(
-        &format!("SELECT count(*) FROM bookings b LEFT JOIN parties p ON p.id = b.party_id WHERE {column} = ?1 AND b.day >= ?2 AND b.day <= ?3 AND b.replaced_by IS NULL"),
-        rusqlite::params![id, range.from, range.to],
-        |row| row.get(0),
-    )
-    .map_err(database)
 }
 
 /// The months with bookings, the newest first. A search over every year holds more than the months a call gives: the
@@ -424,10 +331,6 @@ fn changed_since(asked: &Asked, sum: i64) -> Option<String> {
                 .unwrap_or_default()
         )
     })
-}
-
-fn database(_: rusqlite::Error) -> CommandError {
-    CommandError::internal()
 }
 
 #[cfg(test)]

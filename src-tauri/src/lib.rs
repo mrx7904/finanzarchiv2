@@ -5,6 +5,7 @@ pub mod accounts;
 pub mod archive;
 pub mod background;
 pub mod balances;
+pub mod bookings;
 mod catch_up;
 pub mod categorize;
 pub mod chat;

@@ -10,7 +10,7 @@ use tauri::State;
 use super::CommandError;
 use crate::archive::Opened;
 use crate::money::Cents;
-use crate::salary::{self, FIELDS, Month, PayslipField};
+use crate::salary::{self, Month, PayslipField};
 
 #[derive(Debug, Clone, Serialize, Type, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
@@ -84,17 +84,13 @@ pub fn period_row(
 fn amounts(
     by_field: &std::collections::BTreeMap<&'static str, i64>,
 ) -> Result<Vec<SalaryAmount>, CommandError> {
-    FIELDS
-        .iter()
-        .filter_map(|(field, label)| {
-            by_field
-                .get(field.code())
-                .map(|cents| (*field, *label, *cents))
-        })
-        .map(|(field, label, cents)| {
+    PayslipField::ALL
+        .into_iter()
+        .filter_map(|field| by_field.get(field.code()).map(|cents| (field, *cents)))
+        .map(|(field, cents)| {
             Ok(SalaryAmount {
                 field,
-                label: label.to_owned(),
+                label: field.label().to_owned(),
                 cents: i32::try_from(cents).map_err(|_| CommandError::internal())?,
                 text: Cents::new(cents).to_string(),
             })

@@ -744,3 +744,40 @@ fn a_lump_sum_of_a_year_without_values_stands_as_none_beside_one_with() {
         .unwrap();
     assert_eq!((group.earlier, group.later), (Some(30_000), None));
 }
+
+#[test]
+fn a_way_is_reckoned_at_one_rate_within_the_first_kilometres_or_when_the_year_has_one() {
+    let near = Profile {
+        commute_km: 18,
+        commute_days: 150,
+        own_car: true,
+        employer_commute_cents: 0,
+        homeoffice_days: 0,
+    };
+    let far = Profile {
+        commute_km: 30,
+        ..near
+    };
+    let two_rates = year_values(2025).unwrap();
+    let one_rate = year_values(2026).unwrap();
+    assert!(parts::commute(&near, &two_rates).one_rate);
+    assert!(!parts::commute(&near, &two_rates).rates_alike);
+    assert!(!parts::commute(&far, &two_rates).one_rate);
+    assert!(parts::commute(&far, &one_rate).one_rate);
+    assert!(parts::commute(&far, &one_rate).rates_alike);
+}
+
+#[test]
+fn the_homeoffice_pauschale_is_capped_only_above_the_highest_of_the_year() {
+    let values = year_values(2026).unwrap();
+    let days = |homeoffice_days| Profile {
+        commute_km: 0,
+        commute_days: 0,
+        own_car: true,
+        employer_commute_cents: 0,
+        homeoffice_days,
+    };
+    assert!(!parts::homeoffice(&days(60), &values).capped);
+    assert!(!parts::homeoffice(&days(210), &values).capped);
+    assert!(parts::homeoffice(&days(211), &values).capped);
+}

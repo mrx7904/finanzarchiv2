@@ -93,13 +93,13 @@ pub fn balance_on(conn: &Connection, account: i64, day: Date) -> rusqlite::Resul
     if opening_on(conn, account, day)?.is_none() {
         return Ok(None);
     }
-    if let Some((valued, value)) = crate::depot::value_on(conn, account, day)? {
+    if let Some(valued) = crate::depot::value_on(conn, account, day)? {
         let after: i64 = conn.query_row(
             "SELECT coalesce(sum(amount_cents), 0) FROM bookings WHERE account_id = ?1 AND replaced_by IS NULL AND day > ?2 AND day <= ?3",
-            params![account, valued.to_string(), day.to_string()],
+            params![account, valued.day.to_string(), day.to_string()],
             |row| row.get(0),
         )?;
-        return Ok(value.checked_add(Cents::new(after)));
+        return Ok(valued.worth.checked_add(Cents::new(after)));
     }
     counted_on(conn, account, day)
 }
@@ -154,7 +154,7 @@ impl Finding {
         match self {
             Self::Differs { day, bank, counted } => format!(
                 "Am {} zeigt die Bank {bank}, das Archiv zählt {counted}.",
-                day.strftime("%d.%m.%Y")
+                crate::days::german(*day)
             ),
             Self::Gap {
                 after,
@@ -163,8 +163,8 @@ impl Finding {
                 opening,
             } if closing == opening => format!(
                 "Zwischen dem {} und dem {} fehlt ein Kontoauszug.",
-                after.strftime("%d.%m.%Y"),
-                until.strftime("%d.%m.%Y")
+                crate::days::german(*after),
+                crate::days::german(*until)
             ),
             Self::Gap {
                 after,
@@ -173,8 +173,8 @@ impl Finding {
                 opening,
             } => format!(
                 "Der Auszug bis {} endet mit {closing}, der nächste ab {} beginnt mit {opening}: dazwischen fehlt etwas.",
-                after.strftime("%d.%m.%Y"),
-                until.strftime("%d.%m.%Y")
+                crate::days::german(*after),
+                crate::days::german(*until)
             ),
             Self::NoOpening => "Für dieses Konto gibt es keinen Startsaldo.".into(),
         }
@@ -189,7 +189,7 @@ pub fn findings(conn: &Connection, account: i64) -> rusqlite::Result<Vec<Finding
         return Ok(vec![Finding::NoOpening]);
     };
     let statements = crate::statements::overlap::load(conn, account)?;
-    let (_, expects) = kinds::of(conn, account)?;
+    let expects = kinds::of(conn, account)?.expects;
     let mut found = Vec::new();
     let mut before: Option<(Date, Cents)> = None;
     for (at, statement) in statements.iter().enumerate() {
@@ -238,15 +238,22 @@ pub fn findings(conn: &Connection, account: i64) -> rusqlite::Result<Vec<Finding
     Ok(found)
 }
 
-/// An account with its balance on a day and the last one the bank printed, with its day.
+/// An account with its balance on a day and the last one the bank printed.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ListedAccount {
     pub id: i64,
     pub name: String,
     pub iban: Option<String>,
     pub balance: Option<Cents>,
-    pub bank_balance: Option<(Date, Cents)>,
+    pub bank_balance: Option<Printed>,
     pub findings: Vec<Finding>,
+}
+
+/// A balance the bank printed at the close of a statement.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Printed {
+    pub day: Date,
+    pub balance: Cents,
 }
 
 pub fn list(conn: &Connection, today: Date) -> rusqlite::Result<Vec<ListedAccount>> {
@@ -269,7 +276,12 @@ pub fn list(conn: &Connection, today: Date) -> rusqlite::Result<Vec<ListedAccoun
                 name,
                 iban,
                 balance: balance_on(conn, id, today)?,
-                bank_balance: bank.and_then(|(day, cents)| Some((parse_day(&day)?, Cents::new(cents)))),
+                bank_balance: bank.and_then(|(day, cents)| {
+                    Some(Printed {
+                        day: parse_day(&day)?,
+                        balance: Cents::new(cents),
+                    })
+                }),
                 findings: findings(conn, id)?,
             })
         })

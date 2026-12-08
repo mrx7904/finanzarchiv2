@@ -115,7 +115,7 @@ fn rows(archive: &Mutex<Opened>) -> Result<Vec<MailboxRow>, CommandError> {
             .map_err(|_| CommandError::internal())?
             .into_iter()
             .map(|mailbox| {
-                let (looked, taken) =
+                let mail::reader::Totals { looked, taken } =
                     mail::reader::totals(conn, mailbox.id).map_err(|_| CommandError::internal())?;
                 Ok(MailboxRow {
                     id: u32::try_from(mailbox.id).map_err(|_| CommandError::internal())?,

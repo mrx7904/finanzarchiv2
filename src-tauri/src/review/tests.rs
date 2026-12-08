@@ -75,8 +75,14 @@ fn what_waits_is_grouped_by_its_first_reason_with_a_question_and_the_line() {
     assert_eq!(
         groups(conn).unwrap(),
         [
-            ("check:kind".to_owned(), 1),
-            ("check:agree gross".to_owned(), 2)
+            WaitingGroup {
+                key: "check:kind".to_owned(),
+                count: 1
+            },
+            WaitingGroup {
+                key: "check:agree gross".to_owned(),
+                count: 2
+            }
         ]
     );
     assert_eq!(
@@ -406,7 +412,10 @@ fn a_link_question_is_a_group_of_its_own_and_its_answer_links() {
         params![id, serde_json::json!(bookings).to_string()],
     )
     .unwrap();
-    assert!(groups(conn).unwrap().contains(&(LINK.to_owned(), 1)));
+    assert!(groups(conn).unwrap().contains(&WaitingGroup {
+        key: LINK.to_owned(),
+        count: 1
+    }));
     assert_eq!(group_label(LINK), "Zahlung zuordnen");
     let asked = questions(conn, LINK).unwrap();
     assert_eq!(asked[0].readings.len(), 2);
@@ -439,7 +448,10 @@ fn a_statement_that_does_not_add_up_is_asked_and_can_be_filed() {
     checks::decide(conn, id, testing::t0()).unwrap();
     assert_eq!(
         groups(conn).unwrap(),
-        [("check:balance".to_owned(), 1)],
+        [WaitingGroup {
+            key: "check:balance".to_owned(),
+            count: 1
+        }],
         "it waits in a group of its own"
     );
     assert_eq!(group_label("check:balance"), "Kontostand geht nicht auf");
@@ -499,7 +511,13 @@ fn a_filed_document_without_a_date_is_asked_for_it() {
         "filed"
     );
     let paid = booking(conn, "2026-03-05", -4999, "Beispiel Stadtwerke");
-    assert_eq!(groups(conn).unwrap(), [(DATE.to_owned(), 1)]);
+    assert_eq!(
+        groups(conn).unwrap(),
+        [WaitingGroup {
+            key: DATE.to_owned(),
+            count: 1
+        }]
+    );
     assert_eq!(group_label(DATE), "Datum fehlt");
     let asked = questions(conn, DATE).unwrap();
     assert_eq!(asked.len(), 1);
@@ -548,7 +566,13 @@ fn a_filed_document_without_a_date_is_asked_for_it() {
         testing::t0(),
     )
     .unwrap();
-    assert_eq!(groups(conn).unwrap(), [(DATE.to_owned(), 1)]);
+    assert_eq!(
+        groups(conn).unwrap(),
+        [WaitingGroup {
+            key: DATE.to_owned(),
+            count: 1
+        }]
+    );
     assert_eq!(
         answer(conn, other, DATE, &Answer::No, testing::t0()).unwrap(),
         "filed"
@@ -598,7 +622,10 @@ fn a_near_booking_and_a_receipt_of_another_gross_are_questions_of_their_own() {
         )
     );
 
-    assert!(groups(conn).unwrap().contains(&(PAIR.to_owned(), 1)));
+    assert!(groups(conn).unwrap().contains(&WaitingGroup {
+        key: PAIR.to_owned(),
+        count: 1
+    }));
     assert_eq!(group_label(PAIR), "Beleg und Rechnung");
     let pairs = questions(conn, PAIR).unwrap();
     assert_eq!(pairs.len(), 1);
@@ -627,7 +654,7 @@ fn a_near_booking_and_a_receipt_of_another_gross_are_questions_of_their_own() {
     );
     assert_eq!(
         crate::payments::pair_of(conn, receipt).unwrap(),
-        Some((invoice, true))
+        Some(crate::payments::DocumentPair::its_invoice(invoice))
     );
     assert!(questions(conn, PAIR).unwrap().is_empty());
 }

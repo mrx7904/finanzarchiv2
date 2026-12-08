@@ -9,6 +9,7 @@ use tauri::State;
 
 use super::{CommandError, with_ready};
 use crate::archive::Opened;
+use crate::commands::id32;
 use crate::money::Cents;
 use crate::paid_by::{self, MarkError};
 
@@ -69,18 +70,16 @@ pub fn mark_paid_by(
 ) -> Result<(), CommandError> {
     let bookings: Vec<i64> = bookings.into_iter().map(i64::from).collect();
     with_ready(&archive, |conn| {
-        paid_by::mark(
-            conn,
-            i64::from(document),
-            i64::from(party),
-            &bookings,
-            jiff::Timestamp::now(),
-        )
-        .map(|_| ())
-        .map_err(|error| match error {
-            MarkError::Refused(refused) => CommandError::refused(refused.to_string()),
-            MarkError::Database(_) => CommandError::internal(),
-        })
+        let who = paid_by::WhoPaid {
+            party: i64::from(party),
+            transfers_back: &bookings,
+        };
+        paid_by::mark(conn, i64::from(document), who, jiff::Timestamp::now())
+            .map(|_| ())
+            .map_err(|error| match error {
+                MarkError::Refused(refused) => CommandError::refused(refused.to_string()),
+                MarkError::Database(_) => CommandError::internal(),
+            })
     })
 }
 
@@ -161,10 +160,6 @@ pub fn offer_row(conn: &rusqlite::Connection, document: i64) -> Result<PaidByOff
                 })
             })
             .collect::<Result<_, CommandError>>()?,
-        suggested: offer.suggested.map(id32).transpose()?,
+        suggested: offer.suggested.map(|id| id32(id)).transpose()?,
     })
-}
-
-fn id32(id: i64) -> Result<u32, CommandError> {
-    u32::try_from(id).map_err(|_| CommandError::internal())
 }

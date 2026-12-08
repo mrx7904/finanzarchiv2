@@ -2,16 +2,16 @@
 
 use std::sync::{Arc, Mutex};
 
-use rusqlite::OptionalExtension;
 use serde::Serialize;
 use specta::Type;
 use tauri::State;
 
-use super::{id32, internal};
 use crate::archive::Opened;
 use crate::checks;
 use crate::commands::{CommandError, mark_on_page, with_ready};
+use crate::commands::{OrInternal, id32};
 use crate::documents::FileType;
+use crate::documents::detail as stored;
 use crate::money::Cents;
 
 #[derive(Debug, Clone, Serialize, Type, PartialEq)]
@@ -100,24 +100,18 @@ pub fn detail(conn: &rusqlite::Connection, document: i64) -> Result<DocumentDeta
     let paid_by = paid_by_of(conn, document)?;
     let payer = payer_of(conn, document)?;
     let outside = crate::paid_outside::marked(conn)
-        .map_err(internal)?
+        .or_internal()?
         .remove(&document)
         .map(|marked| PaidOutside {
             amount: Cents::new(marked.cents).to_string(),
             why: format!(
                 "Du hast es am {} so entschieden.",
-                local_day(&marked.decided_at)
+                german_day_of(&marked.decided_at)
             ),
         });
-    let (file_type, kind): (String, String) = conn
-        .query_row(
-            "SELECT file_type, kind FROM documents WHERE id = ?1",
-            [document],
-            |row| Ok((row.get(0)?, row.get(1)?)),
-        )
-        .optional()
-        .map_err(internal)?
-        .unwrap_or_default();
+    let (file_type, kind) = stored::type_and_kind(conn, document)
+        .or_internal()?
+        .map_or_else(Default::default, |found| (found.file_type, found.kind));
     Ok(DocumentDetail {
         file_type: FileType::from_code(&file_type),
         deleting: crate::documents::deleting::of_one(&kind, paid_by.len()),
@@ -177,14 +171,8 @@ fn values_of(
     conn: &rusqlite::Connection,
     document: i64,
 ) -> Result<Vec<DocumentValue>, CommandError> {
-    let chosen = checks::chosen(&checks::values(conn, document).map_err(internal)?);
-    let passed: Vec<String> = conn
-        .prepare("SELECT field FROM field_checks WHERE document_id = ?1 AND passed = 1 AND field IS NOT NULL AND check_id IN (?2, ?3)")
-        .map_err(internal)?
-        .query_map(rusqlite::params![document, checks::AGREE, checks::SUM], |row| row.get(0))
-        .map_err(internal)?
-        .collect::<rusqlite::Result<_>>()
-        .map_err(internal)?;
+    let chosen = checks::chosen(&checks::values(conn, document).or_internal()?);
+    let passed = stored::checked_fields(conn, document).or_internal()?;
     FIELDS
         .iter()
         .filter_map(|field| Some((field, chosen.get(field.key)?)))
@@ -245,17 +233,6 @@ struct Place {
     mark: Option<Vec<f64>>,
 }
 
-/// A stored place: the box of the value in PDF points and the size of its page.
-struct StoredPlace {
-    page: Option<i64>,
-    left: Option<f64>,
-    bottom: Option<f64>,
-    right: Option<f64>,
-    top: Option<f64>,
-    width: Option<f64>,
-    height: Option<f64>,
-}
-
 /// The page and the place of the value that counts, the first the archive stored for it.
 fn place_of(
     conn: &rusqlite::Connection,
@@ -263,100 +240,41 @@ fn place_of(
     field: &str,
     value: &str,
 ) -> Result<Place, CommandError> {
-    let found: Option<StoredPlace> = conn
-        .query_row(
-            "SELECT fv.page, fv.left, fv.bottom, fv.right, fv.top, p.width, p.height FROM field_values fv
-             LEFT JOIN pages p ON p.document_id = fv.document_id AND p.number = fv.page
-             WHERE fv.document_id = ?1 AND fv.field = ?2 AND fv.value = ?3 AND fv.page IS NOT NULL
-             ORDER BY fv.top IS NULL, fv.id LIMIT 1",
-            rusqlite::params![document, field, value],
-            |row| {
-                Ok(StoredPlace {
-                    page: row.get(0)?,
-                    left: row.get(1)?,
-                    bottom: row.get(2)?,
-                    right: row.get(3)?,
-                    top: row.get(4)?,
-                    width: row.get(5)?,
-                    height: row.get(6)?,
-                })
-            },
-        )
-        .optional()
-        .map_err(internal)?;
-    let Some(stored) = found else {
+    let Some(placed) = stored::place_of(conn, document, field, value).or_internal()? else {
         return Ok(Place {
             page: None,
             mark: None,
         });
     };
-    let mark = match stored {
-        StoredPlace {
-            left: Some(left),
-            bottom: Some(bottom),
-            right: Some(right),
-            top: Some(top),
-            width: Some(width),
-            height: Some(height),
-            ..
-        } if width > 0.0 && height > 0.0 => {
-            Some(mark_on_page([left, bottom, right, top], (width, height)))
-        }
-        _ => None,
-    };
     Ok(Place {
         // A page is a small number above zero.
-        page: stored.page.and_then(|page| u32::try_from(page).ok()),
-        mark,
+        page: placed.page.and_then(|page| u32::try_from(page).ok()),
+        mark: placed
+            .on_page
+            .map(|on| mark_on_page(on.rect, (on.width, on.height))),
     })
 }
 
 fn paid_by_of(conn: &rusqlite::Connection, document: i64) -> Result<Vec<PaidBy>, CommandError> {
-    struct Paid {
-        booking: i64,
-        account: i64,
-        account_name: String,
-        day: String,
-        cents: i64,
-    }
-    conn.prepare(
-        // A transfer to the person who paid the invoice shows the part it gives this invoice.
-        // So does a settlement of a credit card the owner chose for an invoice: the invoice's own amount.
-        "SELECT b.id, b.account_id, a.name, b.day,
-                    iif(l.rule = 'reimbursement' OR (l.rule = 'link.owner:1' AND abs(l.cents) < abs(b.amount_cents)), l.cents, b.amount_cents) FROM links l
-             JOIN bookings b ON b.id = l.booking_id JOIN accounts a ON a.id = b.account_id
-             WHERE l.document_id = ?1 AND l.undone_at IS NULL ORDER BY b.day",
-    )
-    .map_err(internal)?
-    .query_map([document], |row| {
-        Ok(Paid {
-            booking: row.get(0)?,
-            account: row.get(1)?,
-            account_name: row.get(2)?,
-            day: row.get(3)?,
-            cents: row.get(4)?,
+    stored::paid_with(conn, document)
+        .or_internal()?
+        .into_iter()
+        .map(|paid| {
+            Ok(PaidBy {
+                booking: id32(paid.booking)?,
+                account: id32(paid.account)?,
+                account_name: paid.account_name,
+                day: paid.day,
+                amount: Cents::new(paid.cents.abs()).to_string(),
+                incoming: paid.cents > 0,
+            })
         })
-    })
-    .map_err(internal)?
-    .collect::<rusqlite::Result<Vec<_>>>()
-    .map_err(internal)?
-    .into_iter()
-    .map(|paid| {
-        Ok(PaidBy {
-            booking: id32(paid.booking)?,
-            account: id32(paid.account)?,
-            account_name: paid.account_name,
-            day: paid.day,
-            amount: Cents::new(paid.cents.abs()).to_string(),
-            incoming: paid.cents > 0,
-        })
-    })
-    .collect()
+        .collect()
 }
 
 fn payer_of(conn: &rusqlite::Connection, document: i64) -> Result<Option<Payer>, CommandError> {
     crate::paid_by::payers(conn)
-        .map_err(internal)?
+        .or_internal()?
         .remove(&document)
         .map(|paid| {
             Ok(Payer {
@@ -365,7 +283,7 @@ fn payer_of(conn: &rusqlite::Connection, document: i64) -> Result<Option<Payer>,
                 share: Cents::new(paid.share).to_string(),
                 why: format!(
                     "Du hast es am {} so entschieden.",
-                    local_day(&paid.decided_at)
+                    german_day_of(&paid.decided_at)
                 ),
             })
         })
@@ -373,16 +291,9 @@ fn payer_of(conn: &rusqlite::Connection, document: i64) -> Result<Option<Payer>,
 }
 
 /// The owner's day of a stored moment as "02.12.2026", empty when it is no moment.
-fn local_day(moment: &str) -> String {
-    moment
-        .parse::<jiff::Timestamp>()
-        .ok()
-        .map(|at| {
-            at.to_zoned_datetime(jiff::tz::TimeZone::system())
-                .date()
-                .strftime("%d.%m.%Y")
-                .to_string()
-        })
+fn german_day_of(moment: &str) -> String {
+    crate::days::local_day(moment)
+        .map(crate::days::german)
         .unwrap_or_default()
 }
 

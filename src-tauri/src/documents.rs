@@ -1,9 +1,13 @@
 //! Unchanged originals under their hash (knowledge/decision-data-model.md).
 
 pub mod deleting;
+pub mod detail;
+pub mod facts;
 mod listing;
+pub mod sender;
 mod state;
 mod trash;
+pub mod twins;
 
 use std::fs;
 use std::path::{Path, PathBuf};

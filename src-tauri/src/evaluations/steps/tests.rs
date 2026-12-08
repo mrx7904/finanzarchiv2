@@ -199,7 +199,7 @@ fn the_bridge_starts_at_the_balance_before_the_year_and_ends_at_its_last_day() {
         bridge.moves, -50_000,
         "the half on the account without an opening counts in no balance"
     );
-    let spent: i64 = bridge.spending.iter().map(|(_, _, cents)| cents).sum();
+    let spent: i64 = bridge.spending.iter().map(|spent| spent.cents).sum();
     assert_eq!(
         bridge.start + bridge.income - spent + bridge.moves + bridge.difference,
         bridge.end
@@ -273,7 +273,10 @@ fn the_days_of_a_period_end_at_its_last_day() {
     assert_eq!(weeks_of(year(2026)).len(), 53);
     assert_eq!(
         weeks_of(year(2026))[0],
-        (date(2026, 1, 1), date(2026, 1, 4))
+        Period {
+            first: date(2026, 1, 1),
+            last: date(2026, 1, 4)
+        }
     );
 }
 
@@ -474,7 +477,7 @@ fn the_bridge_counts_only_what_the_balances_count() {
     .unwrap();
     let bridge = of_year(conn, 2026, date(2027, 1, 10)).unwrap().bridge;
     assert_eq!(bridge.difference, 0, "no made-up difference to the bank");
-    let spent: i64 = bridge.spending.iter().map(|(_, _, cents)| cents).sum();
+    let spent: i64 = bridge.spending.iter().map(|spent| spent.cents).sum();
     assert_eq!(
         bridge.start + bridge.income - spent + bridge.moves,
         bridge.end

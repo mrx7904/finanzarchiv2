@@ -1,14 +1,13 @@
-//! A statement exported as CSV shown as a table where a PDF shows its page. The stored lines of the file are read
-//! again by `statements::layout_b::table`, the one parser of the export, so the window parses nothing.
+//! A statement exported as CSV shown as a table where a PDF shows its page, as `statements::csv_table` reads it, so
+//! the window parses nothing.
 
-use std::collections::HashMap;
-
-use rusqlite::{Connection, OptionalExtension};
+use rusqlite::Connection;
 use serde::Serialize;
 use specta::Type;
 
 use crate::commands::CommandError;
-use crate::statements::layout_b;
+use crate::commands::{OrInternal, cents32};
+use crate::statements::csv_table::{self, CsvTable};
 
 const NO_TABLE: &str = "Dieses Dokument ist kein Kontoauszug als Tabelle.";
 
@@ -51,67 +50,40 @@ pub struct TableRow {
 
 /// The table of a CSV statement. `not_found` for a document that is no CSV of layout B.
 pub fn of_document(conn: &Connection, document: i64) -> Result<StatementTable, CommandError> {
-    let file_type: Option<String> = conn
-        .query_row(
-            "SELECT file_type FROM documents WHERE id = ?1",
-            [document],
-            |row| row.get(0),
-        )
-        .optional()
-        .map_err(database)?;
-    if file_type.as_deref() != Some("csv") {
-        return Err(CommandError::not_found(NO_TABLE));
-    }
-    let lines = crate::readers::lines_of(conn, document).map_err(database)?;
-    let table = layout_b::table(&lines).ok_or_else(|| CommandError::not_found(NO_TABLE))?;
-    let bookings: HashMap<i64, i64> = conn
-        .prepare(
-            "SELECT b.top, coalesce(b.replaced_by, b.id) FROM bookings b JOIN statements s ON s.id = b.statement_id
-             WHERE s.document_id = ?1 AND b.top IS NOT NULL",
-        )
-        .map_err(database)?
-        .query_map([document], |row| {
-            Ok((row.get::<_, f64>(0)?, row.get::<_, i64>(1)?))
-        })
-        .map_err(database)?
-        .map(|row| row.map(|(top, booking)| (line_index(top), booking)))
-        .collect::<rusqlite::Result<_>>()
-        .map_err(database)?;
-    let rows = table
+    let csv = csv_table::of_document(conn, document)
+        .or_internal()?
+        .ok_or_else(|| CommandError::not_found(NO_TABLE))?;
+    let rows = csv
+        .table
         .rows
         .iter()
-        .map(|(booking, balance)| {
-            let index = line_index(booking.line.top);
+        .map(|row| {
+            let booking = &row.booking;
             Ok(TableRow {
-                line: u32::try_from(index + 1).map_err(|_| CommandError::internal())?,
+                line: u32::try_from(CsvTable::line(row)).map_err(|_| CommandError::internal())?,
                 day: booking.day.to_string(),
                 other_side: booking.other_side.clone(),
                 kind: booking.kind.clone(),
                 purpose: booking.purpose.clone(),
-                cents: cents32(booking.amount)?,
-                balance: cents32(*balance)?,
-                booking: bookings
-                    .get(&index)
-                    .map(|id| u32::try_from(*id).map_err(|_| CommandError::internal()))
+                cents: cents32(booking.amount.value())?,
+                balance: cents32(row.balance_after.value())?,
+                booking: csv
+                    .booking(row)
+                    .map(|id| u32::try_from(id).map_err(|_| CommandError::internal()))
                     .transpose()?,
             })
         })
         .collect::<Result<_, CommandError>>()?;
+    let table = csv.table;
     Ok(StatementTable {
         name: table.account_name,
         iban: grouped(&table.iban),
         bank: table.bank,
         from: table.from.to_string(),
         to: table.to.to_string(),
-        closing: cents32(table.closing)?,
+        closing: cents32(table.closing.value())?,
         rows,
     })
-}
-
-/// A booking is stored with the place of its line, which for a CSV is its index below the first line, as a negative
-/// number (`readers::lines_of`).
-fn line_index(top: f64) -> i64 {
-    (-top).round() as i64
 }
 
 /// The IBAN in groups of four, the last group shorter.
@@ -122,12 +94,4 @@ fn grouped(iban: &str) -> String {
         .map(|group| group.iter().collect::<String>())
         .collect::<Vec<_>>()
         .join(" ")
-}
-
-fn database(_: rusqlite::Error) -> CommandError {
-    CommandError::internal()
-}
-
-fn cents32(cents: crate::money::Cents) -> Result<i32, CommandError> {
-    i32::try_from(cents.value()).map_err(|_| CommandError::internal())
 }

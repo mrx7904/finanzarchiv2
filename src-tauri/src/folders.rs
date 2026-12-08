@@ -238,20 +238,41 @@ pub fn forget_refused_without_pdf(conn: &Connection) -> rusqlite::Result<usize> 
     Ok(forgotten)
 }
 
-/// The files of a folder left out, each as its path and its reason, by path. The reason is empty where none was kept.
-pub fn left_out(conn: &Connection, folder: i64) -> rusqlite::Result<Vec<(String, String)>> {
+/// A file of a folder the archive left out.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct LeftOut {
+    pub path: String,
+    /// Empty where none was kept.
+    pub reason: String,
+}
+
+/// The files of a folder left out, by path.
+pub fn left_out(conn: &Connection, folder: i64) -> rusqlite::Result<Vec<LeftOut>> {
     conn.prepare(
         "SELECT path, coalesce(verdict, '') FROM seen_files WHERE folder_id = ?1 AND taken = 0 ORDER BY path",
     )?
-    .query_map([folder], |row| Ok((row.get(0)?, row.get(1)?)))?
+    .query_map([folder], |row| {
+        Ok(LeftOut {
+            path: row.get(0)?,
+            reason: row.get(1)?,
+        })
+    })?
     .collect()
 }
 
 /// How many files a folder holds and how many of them the archive reads, for the question before adding it.
-pub fn count(path: &Path, recursive: bool) -> (usize, usize) {
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct FileCount {
+    pub files: usize,
+    pub readable: usize,
+}
+
+pub fn count(path: &Path, recursive: bool) -> FileCount {
     let files = files_in(&Folder::unlisted(path, recursive));
-    let read = files.iter().filter(|file| readable(file)).count();
-    (files.len(), read)
+    FileCount {
+        readable: files.iter().filter(|file| readable(file)).count(),
+        files: files.len(),
+    }
 }
 
 /// Whether the archive reads the file, by its first bytes as the intake tells a type, never by its name alone:

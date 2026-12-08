@@ -254,11 +254,7 @@ fn bookings(conn: &Connection, text: &str, pattern: &str) -> rusqlite::Result<Ve
             let stored_day: String = row.get(2)?;
             let cents: i64 = row.get(3)?;
             // A stored day that is none is shown as it stands.
-            let shown_day = stored_day
-                .parse::<jiff::civil::Date>()
-                .map_or(stored_day.clone(), |day| {
-                    day.strftime("%d.%m.%Y").to_string()
-                });
+            let shown_day = crate::days::german_or_stored(&stored_day);
             let sign = if cents > 0 { "+" } else { "" };
             Ok(Named {
                 id: row.get(0)?,

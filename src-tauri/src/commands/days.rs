@@ -9,6 +9,7 @@ use tauri::State;
 
 use super::CommandError;
 use crate::archive::Opened;
+use crate::commands::{cents32, id32};
 use crate::days;
 use crate::documents::DocumentState;
 use crate::money::Cents;
@@ -138,7 +139,7 @@ pub fn start_days_row(
     let until_salary = shown.until_salary.as_ref();
     Ok(StartDaysRow {
         today: shown.today.to_string(),
-        balance: shown.balance.map(cents).transpose()?,
+        balance: shown.balance.map(|value| cents32(value)).transpose()?,
         balance_text: shown.balance.map(|balance| Cents::new(balance).to_string()),
         groups: shown
             .groups
@@ -175,7 +176,7 @@ pub fn start_days_row(
 
 fn spending_group(group: &days::Group) -> Result<SpendingGroup, CommandError> {
     Ok(SpendingGroup {
-        id: group.id.map(id32).transpose()?,
+        id: group.id.map(|id| id32(id)).transpose()?,
         name: group.name.clone(),
         rest: group.rest,
     })
@@ -184,7 +185,7 @@ fn spending_group(group: &days::Group) -> Result<SpendingGroup, CommandError> {
 fn booked_day_row(day: &days::BookedDay) -> Result<BookedDayRow, CommandError> {
     Ok(BookedDayRow {
         day: day.day.to_string(),
-        balance: day.balance.map(cents).transpose()?,
+        balance: day.balance.map(|value| cents32(value)).transpose()?,
         booked: day
             .booked
             .iter()
@@ -192,7 +193,7 @@ fn booked_day_row(day: &days::BookedDay) -> Result<BookedDayRow, CommandError> {
                 Ok(BookedRow {
                     booking: id32(one.booking)?,
                     name: one.name.clone(),
-                    cents: cents(one.cents)?,
+                    cents: cents32(one.cents)?,
                     text: Cents::new(one.cents).to_string(),
                     recurring: one.recurring,
                 })
@@ -213,7 +214,7 @@ fn booked_day_row(day: &days::BookedDay) -> Result<BookedDayRow, CommandError> {
         spending: day
             .spending
             .iter()
-            .map(|value| cents(*value))
+            .map(|value| cents32(*value))
             .collect::<Result<_, CommandError>>()?,
     })
 }
@@ -226,9 +227,9 @@ fn expected_day_row(day: &days::ExpectedDay) -> Result<ExpectedDayRow, CommandEr
             .iter()
             .map(expected_payment_row)
             .collect::<Result<_, CommandError>>()?,
-        expected_balance: cents(day.balance)?,
-        low: cents(day.low)?,
-        high: cents(day.high)?,
+        expected_balance: cents32(day.balance)?,
+        low: cents32(day.low)?,
+        high: cents32(day.high)?,
     })
 }
 
@@ -236,7 +237,7 @@ fn expected_payment_row(one: &days::ExpectedPayment) -> Result<ExpectedPaymentRo
     Ok(ExpectedPaymentRow {
         party: id32(one.party)?,
         name: one.name.clone(),
-        cents: cents(one.cents)?,
+        cents: cents32(one.cents)?,
         text: Cents::new(one.cents).to_string(),
         incoming: one.incoming,
         earliest: one.earliest.to_string(),
@@ -244,12 +245,4 @@ fn expected_payment_row(one: &days::ExpectedPayment) -> Result<ExpectedPaymentRo
         exact: one.exact,
         about: one.least != one.most,
     })
-}
-
-fn cents(value: i64) -> Result<i32, CommandError> {
-    i32::try_from(value).map_err(|_| CommandError::internal())
-}
-
-fn id32(value: i64) -> Result<u32, CommandError> {
-    u32::try_from(value).map_err(|_| CommandError::internal())
 }

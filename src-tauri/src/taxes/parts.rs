@@ -86,6 +86,10 @@ pub struct Commute {
     pub cap: Option<i64>,
     pub employer: i64,
     pub result: i64,
+    /// The way is reckoned at one rate: it ends within the first kilometres, or the year has one rate for all.
+    pub one_rate: bool,
+    /// The year has one rate for every kilometre.
+    pub rates_alike: bool,
 }
 
 pub fn commute(profile: &Profile, values: &YearValues) -> Commute {
@@ -106,6 +110,8 @@ pub fn commute(profile: &Profile, values: &YearValues) -> Commute {
         cap,
         employer: profile.employer_commute_cents,
         result: (cap.unwrap_or(full) - profile.employer_commute_cents).max(0),
+        one_rate: rest_km == 0 || values.entfernung_first_20 == values.entfernung_from_21,
+        rates_alike: values.entfernung_first_20 == values.entfernung_from_21,
     }
 }
 
@@ -117,6 +123,8 @@ pub struct Homeoffice {
     pub full: i64,
     pub max: i64,
     pub result: i64,
+    /// The days times the rate are more than the highest of the year, so the highest counts.
+    pub capped: bool,
 }
 
 pub fn homeoffice(profile: &Profile, values: &YearValues) -> Homeoffice {
@@ -127,6 +135,7 @@ pub fn homeoffice(profile: &Profile, values: &YearValues) -> Homeoffice {
         full,
         max: values.homeoffice_max,
         result: full.min(values.homeoffice_max),
+        capped: full > values.homeoffice_max,
     }
 }
 

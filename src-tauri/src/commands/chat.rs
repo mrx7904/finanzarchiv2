@@ -11,6 +11,7 @@ use tauri_specta::Event as _;
 use super::{CommandError, with_archive, with_ready};
 use crate::archive::Opened;
 use crate::chat::{self, Answer, Message, Source, StepRun};
+use crate::commands::id32;
 use crate::evaluations::{Part, Side};
 use crate::intake::Intake;
 use crate::ollama::LocalModel;
@@ -139,10 +140,13 @@ pub async fn ask_chat(
     app: tauri::AppHandle,
     archive: State<'_, Arc<Mutex<Opened>>>,
     intake: State<'_, Arc<Intake>>,
-    chat: Option<u32>,
-    question: String,
-    range: Option<i32>,
+    asked: ChatQuestion,
 ) -> Result<ChatAnswer, CommandError> {
+    let ChatQuestion {
+        chat,
+        question,
+        range,
+    } = asked;
     let question = question.trim().to_owned();
     if question.is_empty() {
         return Err(CommandError::refused("Die Frage ist leer.".into()));
@@ -158,7 +162,7 @@ pub async fn ask_chat(
         };
         Ok((ready.path().to_path_buf(), history))
     })?;
-    let asking = Asking {
+    let asking = ToAsk {
         path,
         question,
         history,
@@ -185,7 +189,7 @@ pub fn search_chats(
         chat::search(conn, &text)
             .map_err(|_| CommandError::internal())?
             .into_iter()
-            .map(id32)
+            .map(|id| id32(id))
             .collect()
     })
 }
@@ -266,18 +270,27 @@ fn largest(parts: &[Part], side: Side) -> Option<String> {
         .and_then(|part| part.name.clone())
 }
 
+/// A question as the window asks it: in the chat `chat`, a new one where none, within the year `range` where one is
+/// named.
+#[derive(Debug, Clone, Deserialize, Type)]
+pub struct ChatQuestion {
+    pub chat: Option<u32>,
+    pub question: String,
+    pub range: Option<i32>,
+}
+
 /// What a question is asked with, away from the archive.
-struct Asking {
+struct ToAsk {
     path: std::path::PathBuf,
     question: String,
-    history: Vec<(String, String)>,
+    history: Vec<chat::Turn>,
     range: Option<i32>,
 }
 
 fn answer_of(
     app: &tauri::AppHandle,
     model: Arc<dyn LocalModel>,
-    asking: &Asking,
+    asking: &ToAsk,
 ) -> Result<Answer, CommandError> {
     let conn = chat::read_only(&asking.path).map_err(|_| CommandError::internal())?;
     let on_step = |step: &StepRun| {
@@ -287,16 +300,13 @@ fn answer_of(
         }
         .emit(app);
     };
-    chat::answer_watched(
-        &conn,
-        model.as_ref(),
-        &asking.question,
-        &asking.history,
-        crate::days::local_today(),
-        asking.range,
-        &on_step,
-    )
-    .map_err(|error| match error {
+    let asked = chat::Asking {
+        question: &asking.question,
+        history: &asking.history,
+        today: crate::days::local_today(),
+        range: asking.range,
+    };
+    chat::answer_watched(&conn, model.as_ref(), &asked, &on_step).map_err(|error| match error {
         chat::ChatError::Model(failed) => CommandError::refused(failed.to_string()),
         chat::ChatError::Archive(_) => CommandError::internal(),
     })
@@ -306,7 +316,7 @@ fn answer_of(
 fn keep(
     conn: &rusqlite::Connection,
     chat: Option<i64>,
-    asked: &Asking,
+    asked: &ToAsk,
     answer: Answer,
 ) -> Result<ChatAnswer, CommandError> {
     let tx = conn
@@ -320,7 +330,7 @@ fn keep(
 fn keep_in(
     conn: &rusqlite::Connection,
     chat: Option<i64>,
-    asked: &Asking,
+    asked: &ToAsk,
     mut answer: Answer,
 ) -> Result<ChatAnswer, CommandError> {
     let now = jiff::Timestamp::now();
@@ -330,7 +340,7 @@ fn keep_in(
         None => chat::new_chat(conn, question, now).map_err(|_| CommandError::internal())?,
     };
     chat::set_range(conn, kept_in, asked.range).map_err(|_| CommandError::internal())?;
-    chat::add(conn, kept_in, "owner", question, &[], now).map_err(|_| CommandError::internal())?;
+    chat::add_question(conn, kept_in, question, now).map_err(|_| CommandError::internal())?;
     // Each "Aufstellung" keeps the day it was made and its sum then, so a changed archive is told later.
     for lookup in &mut answer.asked {
         lookup.made_at = now.to_string();
@@ -373,12 +383,7 @@ fn message_row(
                 sources: proof
                     .sources
                     .iter()
-                    .filter_map(|(kind, id)| {
-                        message.sources.iter().position(|source| match source {
-                            Source::Document(own) => kind == "document" && own == id,
-                            Source::Booking(own) => kind == "booking" && own == id,
-                        })
-                    })
+                    .filter_map(|proved| message.sources.iter().position(|source| source == proved))
                     .filter_map(|at| u32::try_from(at).ok())
                     .collect(),
             })
@@ -414,10 +419,6 @@ fn step_row(step: &StepRun) -> ChatStep {
     }
 }
 
-fn id32(id: i64) -> Result<u32, CommandError> {
-    u32::try_from(id).map_err(|_| CommandError::internal())
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -431,7 +432,7 @@ mod tests {
              BEGIN SELECT RAISE(ABORT, 'voll'); END;",
         )
         .unwrap();
-        let asking = Asking {
+        let asking = ToAsk {
             path: std::path::PathBuf::new(),
             question: "Was kostet der Strom?".into(),
             history: Vec::new(),

@@ -1054,15 +1054,12 @@ fn the_owners_move_into_an_account_by_hand_takes_the_place_of_a_half_alone() {
         pair_of(conn, deposit),
         Some((None, RULE_OWN_NAME_ALONE.to_owned()))
     );
-    let depot = crate::hand::create_account(
+    let depot = testing::account_by_hand(
         conn,
         "Depot",
         crate::hand::HandKind::Cash,
-        crate::money::Cents::new(0),
         jiff::civil::date(2026, 3, 1),
-        testing::t0(),
-    )
-    .unwrap();
+    );
     crate::hand::move_to(conn, deposit, depot, testing::t0()).unwrap();
     find(conn, testing::t0()).unwrap();
     let (half, rule) = pair_of(conn, deposit).unwrap();

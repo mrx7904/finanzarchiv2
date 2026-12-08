@@ -7,11 +7,9 @@ pub mod detail;
 pub mod filter;
 pub mod months;
 pub mod page;
-pub mod scope;
 
 use std::sync::{Arc, Mutex};
 
-use rusqlite::OptionalExtension;
 use serde::Serialize;
 use specta::Type;
 use tauri::State;
@@ -19,6 +17,7 @@ use tauri::State;
 use super::{CommandError, with_ready};
 use crate::archive::Opened;
 
+use crate::commands::{OrInternal, id32};
 pub use detail::detail_of;
 pub use filter::{BookingFilter, BookingParty};
 pub use page::bookings_page;
@@ -49,7 +48,7 @@ pub struct OrderRow {
 pub fn list_orders(archive: State<'_, Arc<Mutex<Opened>>>) -> Result<Vec<OrderRow>, CommandError> {
     with_ready(&archive, |conn| {
         crate::orders::list(conn)
-            .map_err(database)?
+            .or_internal()?
             .into_iter()
             .map(|order| {
                 let mark = crate::marks::of_order(&order);
@@ -63,9 +62,9 @@ pub fn list_orders(archive: State<'_, Arc<Mutex<Opened>>>) -> Result<Vec<OrderRo
                     invoice: order
                         .invoice
                         .as_ref()
-                        .map(|(id, _)| id32(*id))
+                        .map(|invoice| id32(invoice.document))
                         .transpose()?,
-                    invoice_name: order.invoice.map(|(_, name)| name),
+                    invoice_name: order.invoice.map(|invoice| invoice.name),
                     no_invoice: order.no_invoice,
                     lacks_invoice,
                     mark,
@@ -81,7 +80,7 @@ pub fn undo_link(archive: State<'_, Arc<Mutex<Opened>>>, link: u32) -> Result<()
     with_ready(&archive, |conn| {
         crate::links::undo(conn, i64::from(link), jiff::Timestamp::now())
             .map(|_| ())
-            .map_err(database)
+            .or_internal()
     })
 }
 
@@ -91,7 +90,7 @@ pub fn undo_move(archive: State<'_, Arc<Mutex<Opened>>>, pair: u32) -> Result<()
     with_ready(&archive, |conn| {
         crate::moves::undo(conn, i64::from(pair), jiff::Timestamp::now())
             .map(|_| ())
-            .map_err(database)
+            .or_internal()
     })
 }
 
@@ -112,61 +111,16 @@ pub fn list_booking_months(
 /// A booking as a source or an entry names it: its party, or the other side, and its day, "Beispiel Markt · 03.11.2026".
 /// A booking that no longer exists reads "Buchung".
 pub fn booking_line(conn: &rusqlite::Connection, booking: i64) -> Result<String, CommandError> {
-    let found: Option<(Option<String>, Option<String>, String)> = conn
-        .query_row(
-            "SELECT p.name, b.other_side, b.day FROM bookings b LEFT JOIN parties p ON p.id = b.party_id WHERE b.id = ?1",
-            [booking],
-            |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)),
-        )
-        .optional()
-        .map_err(database)?;
-    Ok(match found {
-        None => "Buchung".to_owned(),
-        Some((party, other, day)) => {
-            let day = day
-                .parse::<jiff::civil::Date>()
-                .map_or(day.clone(), |day| day.strftime("%d.%m.%Y").to_string());
-            match party.or(other) {
-                Some(who) => format!("{who} · {day}"),
-                None => day,
-            }
-        }
-    })
+    crate::bookings::lines::booking_line(conn, booking).or_internal()
 }
 
 /// The name of a document as a source or an entry names it, "Dokument" when it no longer exists.
 pub fn document_line(conn: &rusqlite::Connection, document: i64) -> Result<String, CommandError> {
-    Ok(conn
-        .query_row(
-            "SELECT coalesce(name, original_name) FROM documents WHERE id = ?1",
-            [document],
-            |row| row.get(0),
-        )
-        .optional()
-        .map_err(database)?
-        .unwrap_or_else(|| "Dokument".to_owned()))
+    crate::bookings::lines::document_line(conn, document).or_internal()
 }
-
-/// Half of a move between own accounts that was not undone.
-pub(crate) const MOVED: &str = "EXISTS (SELECT 1 FROM booking_pairs m WHERE (m.out_booking = b.id OR m.in_booking = b.id) AND m.undone_at IS NULL)";
-
-/// The category that counts for a booking: its own, else that of its party, none where the owner said none.
-pub(crate) const CATEGORY: &str =
-    "iif(b.no_category, NULL, coalesce(b.category_id, p.category_id))";
-
-/// The other booking of the pair `m` that the booking `?1` is half of.
-const OTHER_HALF: &str = "CASE WHEN m.out_booking = ?1 THEN m.in_booking ELSE m.out_booking END";
 
 fn why_of(rule: &str) -> String {
     crate::joined::why(rule).to_owned()
-}
-
-fn database(_: rusqlite::Error) -> CommandError {
-    CommandError::internal()
-}
-
-fn id32(id: i64) -> Result<u32, CommandError> {
-    u32::try_from(id).map_err(|_| CommandError::internal())
 }
 
 #[cfg(test)]

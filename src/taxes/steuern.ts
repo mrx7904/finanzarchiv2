@@ -30,21 +30,20 @@ export function reckoningSentence(label: string, parts: TaxReckoningRow, counted
 
 /** The Entfernungspauschale written out: "18 km × 150 Tage × 0,30 € = 810,00 €", with two rates the kilometres apart. */
 export function commuteLine(way: TaxCommuteRow): string {
-  const oneRate = way.restKm === 0 || way.firstRate.cents === way.restRate.cents;
-  const parts = [oneRate ? `${way.km} km × ${way.days} Tage × ${way.firstRate.text} = ${way.full.text}` : `(${way.firstKm} km × ${way.firstRate.text} + ${way.restKm} km × ${way.restRate.text}) × ${way.days} Tage = ${way.full.text}`];
+  const parts = [way.oneRate ? `${way.km} km × ${way.days} Tage × ${way.firstRate.text} = ${way.full.text}` : `(${way.firstKm} km × ${way.firstRate.text} + ${way.restKm} km × ${way.restRate.text}) × ${way.days} Tage = ${way.full.text}`];
   if (way.cap) parts.push(`höchstens ${way.cap.text} ohne eigenes Auto`);
-  if (way.employer.cents > 0) parts.push(`weniger ${way.employer.text} Zuschuss des Arbeitgebers`);
+  if (way.employer) parts.push(`weniger ${way.employer.text} Zuschuss des Arbeitgebers`);
   return parts.join(" · ");
 }
 
 export function ratesLine(way: TaxCommuteRow, year: number): string {
-  return way.firstRate.cents === way.restRate.cents ? `Satz ${year}: ${way.firstRate.text} ab dem ersten Kilometer` : `Satz ${year}: ${way.firstRate.text} bis km 20, ${way.restRate.text} ab km 21`;
+  return way.ratesAlike ? `Satz ${year}: ${way.firstRate.text} ab dem ersten Kilometer` : `Satz ${year}: ${way.firstRate.text} bis km 20, ${way.restRate.text} ab km 21`;
 }
 
 /** The Homeoffice-Pauschale written out: "60 Tage zu Hause × 6,00 €", at most the highest of the year. */
 export function homeofficeLine(home: TaxHomeofficeRow): string {
   const line = `${home.days} Tage zu Hause × ${home.perDay.text} = ${home.full.text}`;
-  return home.full.cents > home.max.cents ? `${line} · höchstens ${home.max.text} im Jahr` : line;
+  return home.capped ? `${line} · höchstens ${home.max.text} im Jahr` : line;
 }
 
 /** How many times the next greatest a month may be before it is cut at the axis. */

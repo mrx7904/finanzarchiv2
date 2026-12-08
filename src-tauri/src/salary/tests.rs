@@ -247,7 +247,7 @@ fn a_field_of_a_payslip_crosses_the_border_as_the_code_it_is_stored_under() {
         "arbeitslosenversicherung",
         "pflegeversicherung",
     ];
-    for ((field, _), code) in FIELDS.into_iter().zip(codes) {
+    for (field, code) in PayslipField::ALL.into_iter().zip(codes) {
         assert_eq!(field.code(), code);
         assert_eq!(serde_json::to_value(field).unwrap(), code);
     }

@@ -71,13 +71,5 @@ pub fn statement_table(
     })
 }
 
-fn internal<E>(_: E) -> CommandError {
-    CommandError::internal()
-}
-
-fn id32(id: i64) -> Result<u32, CommandError> {
-    u32::try_from(id).map_err(internal)
-}
-
 #[cfg(test)]
 mod tests;

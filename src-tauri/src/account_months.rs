@@ -244,7 +244,7 @@ impl Covering {
     fn of(conn: &Connection, account: i64, running: Date) -> rusqlite::Result<Self> {
         let statements = statements(conn, account)?;
         let spans = covered(&statements);
-        let (_, expects) = kinds::of(conn, account)?;
+        let expects = kinds::of(conn, account)?.expects;
         let (opening_day, opening_source): (Option<String>, Option<String>) = conn
             .query_row(
                 "SELECT opening_day, opening_source FROM accounts WHERE id = ?1",

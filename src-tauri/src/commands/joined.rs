@@ -8,6 +8,7 @@ use tauri::State;
 
 use super::CommandError;
 use crate::archive::Opened;
+use crate::commands::id32;
 use crate::joined::{self, Thing, Undo};
 use crate::money::Cents;
 
@@ -117,10 +118,6 @@ pub fn joined_row(conn: &rusqlite::Connection, start: Thing) -> Result<JoinedRow
         })
         .collect::<Result<_, CommandError>>()?;
     Ok(JoinedRow { cards, lines })
-}
-
-fn id32(id: i64) -> Result<u32, CommandError> {
-    u32::try_from(id).map_err(|_| CommandError::internal())
 }
 
 #[cfg(test)]

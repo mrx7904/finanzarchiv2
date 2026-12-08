@@ -414,21 +414,48 @@ fn share_parts(conn: &Connection, now: Timestamp) -> rusqlite::Result<usize> {
     Ok(parts.len())
 }
 
+/// What a document is paired with: the other document, and whether the document is the receipt.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct DocumentPair {
+    pub other: i64,
+    pub is_receipt: bool,
+}
+
+impl DocumentPair {
+    pub fn its_invoice(invoice: i64) -> Self {
+        Self {
+            other: invoice,
+            is_receipt: true,
+        }
+    }
+
+    pub fn its_receipt(receipt: i64) -> Self {
+        Self {
+            other: receipt,
+            is_receipt: false,
+        }
+    }
+}
+
 /// A seam of the tests: the pair of one document as `pairs` gives it for all.
 #[cfg(test)]
-pub fn pair_of(conn: &Connection, document: i64) -> rusqlite::Result<Option<(i64, bool)>> {
+pub fn pair_of(conn: &Connection, document: i64) -> rusqlite::Result<Option<DocumentPair>> {
     conn.query_row(
         "SELECT CASE WHEN receipt_id = ?1 THEN invoice_id ELSE receipt_id END, receipt_id = ?1
          FROM receipts_of WHERE (receipt_id = ?1 OR invoice_id = ?1) AND undone_at IS NULL LIMIT 1",
         [document],
-        |row| Ok((row.get(0)?, row.get(1)?)),
+        |row| {
+            Ok(DocumentPair {
+                other: row.get(0)?,
+                is_receipt: row.get(1)?,
+            })
+        },
     )
     .optional()
 }
 
-/// The pair of every document: the other document and whether the document is the receipt. One query for the
-/// whole list of Dokumente instead of one per row.
-pub fn pairs(conn: &Connection) -> rusqlite::Result<std::collections::HashMap<i64, (i64, bool)>> {
+/// The pair of every document. One query for the whole list of Dokumente instead of one per row.
+pub fn pairs(conn: &Connection) -> rusqlite::Result<std::collections::HashMap<i64, DocumentPair>> {
     let mut found = std::collections::HashMap::new();
     let rows: Vec<(i64, i64)> = conn
         .prepare(
@@ -437,8 +464,12 @@ pub fn pairs(conn: &Connection) -> rusqlite::Result<std::collections::HashMap<i6
         .query_map([], |row| Ok((row.get(0)?, row.get(1)?)))?
         .collect::<rusqlite::Result<_>>()?;
     for (receipt, invoice) in rows {
-        found.entry(receipt).or_insert((invoice, true));
-        found.entry(invoice).or_insert((receipt, false));
+        found
+            .entry(receipt)
+            .or_insert(DocumentPair::its_invoice(invoice));
+        found
+            .entry(invoice)
+            .or_insert(DocumentPair::its_receipt(receipt));
     }
     Ok(found)
 }

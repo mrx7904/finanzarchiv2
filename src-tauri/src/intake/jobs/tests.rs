@@ -51,3 +51,15 @@ fn a_stage_crosses_the_border_as_the_code_it_is_stored_as() {
 fn a_stage_this_version_does_not_know_is_none() {
     assert_eq!(Stage::from_code("something new"), None);
 }
+
+#[test]
+fn the_owner_sets_from_one_worker_up_to_the_most_and_no_more() {
+    let (_dir, archive) = testing::ready_archive();
+    let conn = archive.connection();
+    assert!(!set_workers(conn, 0).unwrap());
+    assert!(!set_workers(conn, MOST_WORKERS + 1).unwrap());
+    assert!(set_workers(conn, MOST_WORKERS).unwrap());
+    assert_eq!(workers(conn).unwrap(), MOST_WORKERS);
+    assert!(set_workers(conn, 1).unwrap());
+    assert_eq!(workers(conn).unwrap(), 1);
+}

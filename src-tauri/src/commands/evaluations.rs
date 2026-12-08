@@ -15,6 +15,7 @@ use crate::shares::{BetterWhen, Change};
 
 mod overview;
 
+use crate::commands::cents32;
 pub use overview::{AccountEndRow, BalanceEndsRow, CategoryShareRow, PaymentMonthRow, RunningRow};
 
 #[derive(Debug, Clone, Serialize, Type, PartialEq, Eq)]
@@ -244,16 +245,16 @@ pub fn balance_days(
 ) -> Result<BalanceDaysRow, CommandError> {
     let (first, last) = days_of(&from, &to)?;
     super::read(&reading, &archive, |conn| {
-        let (accounts, total) =
+        let steps::Days { accounts, total } =
             steps::days(conn, first, last).map_err(|_| CommandError::internal())?;
         Ok(BalanceDaysRow {
             accounts: accounts
                 .iter()
-                .map(|(id, name, balances)| {
+                .map(|account| {
                     Ok(AccountDays {
-                        id: u32::try_from(*id).map_err(|_| CommandError::internal())?,
-                        name: name.clone(),
-                        days: day_cents(balances)?,
+                        id: u32::try_from(account.id).map_err(|_| CommandError::internal())?,
+                        name: account.name.clone(),
+                        days: day_cents(&account.days)?,
                     })
                 })
                 .collect::<Result<_, CommandError>>()?,
@@ -360,7 +361,7 @@ pub fn steps_row(
                     from: week.from.to_string(),
                     to: week.to.to_string(),
                     parts: cents_of(&week.parts)?,
-                    income: cents(week.income)?,
+                    income: cents32(week.income)?,
                 })
             })
             .collect::<Result<_, CommandError>>()?,
@@ -383,17 +384,17 @@ fn grid_row(row: &steps::GridRow) -> Result<GridRowOut, CommandError> {
         id: id_of(row.id)?,
         name: row.name.clone(),
         months: cents_of(&row.months)?,
-        before: cents(row.before)?,
+        before: cents32(row.before)?,
     })
 }
 
 fn bridge_row(bridge: &steps::Bridge) -> Result<BridgeRow, CommandError> {
     Ok(BridgeRow {
         start_day: bridge.start_day.to_string(),
-        start: cents(bridge.start)?,
+        start: cents32(bridge.start)?,
         steps: bridge_steps(bridge)?,
         end_day: bridge.end_day.to_string(),
-        end: cents(bridge.end)?,
+        end: cents32(bridge.end)?,
     })
 }
 
@@ -402,18 +403,21 @@ fn bridge_steps(bridge: &steps::Bridge) -> Result<Vec<BridgeStep>, CommandError>
     let step = |name: &str, kind: &str, amount: i64| {
         Ok::<_, CommandError>(BridgeStep {
             name: name.to_owned(),
-            cents: cents(amount)?,
+            cents: cents32(amount)?,
             kind: kind.to_owned(),
             category: None,
         })
     };
     let mut steps = vec![step("Einnahmen", "income", bridge.income)?];
-    for (category, name, spent) in &bridge.spending {
+    for spent in &bridge.spending {
         steps.push(BridgeStep {
-            name: name.clone().unwrap_or_else(|| "Ohne Kategorie".into()),
-            cents: cents(-spent)?,
+            name: spent
+                .name
+                .clone()
+                .unwrap_or_else(|| "Ohne Kategorie".into()),
+            cents: cents32(-spent.cents)?,
             kind: "spending".into(),
-            category: id_of(*category)?,
+            category: id_of(spent.category)?,
         });
     }
     if bridge.moves != 0 {
@@ -445,8 +449,8 @@ fn figures_row(figures: &steps::Figures) -> Result<FiguresRow, CommandError> {
 
 fn figure_row(figure: steps::Figure, better: BetterWhen) -> Result<FigureRow, CommandError> {
     Ok(FigureRow {
-        now: cents(figure.now)?,
-        before: cents(figure.before)?,
+        now: cents32(figure.now)?,
+        before: cents32(figure.before)?,
         text: evaluations::text(figure.now),
         change: crate::shares::change(figure.now, figure.before, better),
     })
@@ -455,8 +459,8 @@ fn figure_row(figure: steps::Figure, better: BetterWhen) -> Result<FigureRow, Co
 fn past_row(year: &steps::Past) -> Result<PastRow, CommandError> {
     Ok(PastRow {
         year: i32::from(year.year),
-        income: cents(year.income)?,
-        spending: cents(year.spending)?,
+        income: cents32(year.income)?,
+        spending: cents32(year.spending)?,
         months: year
             .months
             .iter()
@@ -466,13 +470,13 @@ fn past_row(year: &steps::Past) -> Result<PastRow, CommandError> {
     })
 }
 
-fn day_cents(balances: &[(jiff::civil::Date, i64)]) -> Result<Vec<DayCents>, CommandError> {
+fn day_cents(balances: &[steps::DayBalance]) -> Result<Vec<DayCents>, CommandError> {
     balances
         .iter()
-        .map(|(day, balance)| {
+        .map(|known| {
             Ok(DayCents {
-                day: day.to_string(),
-                cents: cents(*balance)?,
+                day: known.day.to_string(),
+                cents: cents32(known.cents)?,
             })
         })
         .collect()
@@ -499,12 +503,7 @@ fn part_row(part: Part) -> Result<PartRow, CommandError> {
 }
 
 fn cents_of(amounts: &[i64]) -> Result<Vec<i32>, CommandError> {
-    amounts.iter().map(|amount| cents(*amount)).collect()
-}
-
-/// Whole cents for a chart, refused above the limit of `i32` rather than cut.
-fn cents(value: i64) -> Result<i32, CommandError> {
-    i32::try_from(value).map_err(|_| CommandError::internal())
+    amounts.iter().map(|amount| cents32(*amount)).collect()
 }
 
 fn id_of(stored: Option<i64>) -> Result<Option<u32>, CommandError> {

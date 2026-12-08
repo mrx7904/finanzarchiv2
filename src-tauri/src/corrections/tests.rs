@@ -180,26 +180,7 @@ fn the_kind_changes_and_the_document_is_read_again_but_a_statement_with_bookings
         .unwrap();
     assert!(signals.contains("owner"));
 
-    let statement = document(conn, 2, Kind::Statement);
-    let account = crate::statements::account_of(
-        conn,
-        "DE89370400440532013000",
-        Some("Beispielbank eG"),
-        testing::t0(),
-    )
-    .unwrap();
-    conn.execute(
-        "INSERT INTO statements (document_id, account_id, layout, opening_day, closing_day, opening_cents, closing_cents, bookings_cents, read_at)
-         VALUES (?1, ?2, 'test', '2026-03-01', '2026-03-31', 0, -1250, -1250, 'x')",
-        params![statement, account],
-    )
-    .unwrap();
-    let statement_row = conn.last_insert_rowid();
-    conn.execute(
-        "INSERT INTO bookings (account_id, statement_id, position, day, amount_cents, kind, other_side, purpose) VALUES (?1, ?2, 0, '2026-03-02', -1250, 'Lastschrift', 'Beispiel Markt', 'Einkauf')",
-        params![account, statement_row],
-    )
-    .unwrap();
+    let statement = statement_with_a_booking(conn, 2);
     let Err(AnswerError::Refused(Refused::Value(reason))) =
         change_kind(conn, statement, Kind::Invoice, testing::t0())
     else {
@@ -303,4 +284,64 @@ fn a_link_holds_against_its_own_part_and_a_payslip_against_its_payout() {
     assert_eq!(open(conn, slip), 1, "held against the payout");
     correct(conn, slip, "auszahlung", "2.900,00", testing::t0()).unwrap();
     assert_eq!(open(conn, slip), 0, "a changed payout releases it");
+}
+
+fn statement_with_a_booking(conn: &Connection, number: u8) -> i64 {
+    let statement = document(conn, number, Kind::Statement);
+    let account = crate::statements::account_of(
+        conn,
+        "DE89370400440532013000",
+        Some("Beispielbank eG"),
+        testing::t0(),
+    )
+    .unwrap();
+    conn.execute(
+        "INSERT INTO statements (document_id, account_id, layout, opening_day, closing_day, opening_cents, closing_cents, bookings_cents, read_at)
+         VALUES (?1, ?2, 'test', '2026-03-01', '2026-03-31', 0, -1250, -1250, 'x')",
+        params![statement, account],
+    )
+    .unwrap();
+    let statement_row = conn.last_insert_rowid();
+    conn.execute(
+        "INSERT INTO bookings (account_id, statement_id, position, day, amount_cents, kind, other_side, purpose) VALUES (?1, ?2, 0, '2026-03-02', -1250, 'Lastschrift', 'Beispiel Markt', 'Einkauf')",
+        params![account, statement_row],
+    )
+    .unwrap();
+    statement
+}
+
+#[test]
+fn several_kinds_change_in_one_call_and_a_document_refused_keeps_its_own() {
+    let dir = tempfile::tempdir().unwrap();
+    let ready = ready(dir.path());
+    let conn = ready.connection();
+    let invoice = disputed(conn, 1);
+    let statement = statement_with_a_booking(conn, 2);
+    let other = document(conn, 3, Kind::Other);
+    let refused = change_kinds(
+        conn,
+        &[invoice, statement, other],
+        Kind::Receipt,
+        testing::t0(),
+    )
+    .unwrap();
+    assert_eq!(refused.len(), 1);
+    assert!(refused[0].contains("Löschen"));
+    assert_eq!(kind_of(conn, invoice).unwrap(), Kind::Receipt);
+    assert_eq!(kind_of(conn, statement).unwrap(), Kind::Statement);
+    assert_eq!(kind_of(conn, other).unwrap(), Kind::Receipt);
+}
+
+#[test]
+fn the_window_is_told_nothing_the_one_reason_or_how_many_stayed_as_it_told_before() {
+    let reason = "Ein Kontoauszug mit Buchungen behält seine Art.".to_owned();
+    assert_eq!(kinds_unchanged(&[], 3), None);
+    assert_eq!(
+        kinds_unchanged(std::slice::from_ref(&reason), 3),
+        Some(reason.clone())
+    );
+    assert_eq!(
+        kinds_unchanged(&["anders".into(), reason.clone()], 3),
+        Some(format!("2 von 3 blieben, wie sie waren. {reason}"))
+    );
 }

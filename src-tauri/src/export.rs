@@ -61,16 +61,47 @@ pub struct Written {
     pub rows: u32,
 }
 
-/// The tax year into `folder`: one table with every entry and the sums per section, and a copy of every document of
-/// the year in a folder per section. A folder that is not empty is refused unless `into_non_empty`.
+/// The folder a tax year goes into, and whether one that is not empty is refused.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Target {
+    pub folder: PathBuf,
+    not_empty: NotEmpty,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum NotEmpty {
+    Refused,
+    Taken,
+}
+
+impl Target {
+    /// The owner picked the folder: one that holds files is refused, so the owner can be asked.
+    pub fn empty_only(folder: PathBuf) -> Self {
+        Self {
+            folder,
+            not_empty: NotEmpty::Refused,
+        }
+    }
+
+    /// The owner said yes to the folder that holds files.
+    pub fn even_if_not_empty(folder: PathBuf) -> Self {
+        Self {
+            folder,
+            not_empty: NotEmpty::Taken,
+        }
+    }
+}
+
+/// The tax year into the folder of `target`: one table with every entry and the sums per section, and a copy of every
+/// document of the year in a folder per section.
 pub fn tax_year(
     conn: &Connection,
     root: &Path,
     year: i32,
-    folder: &Path,
-    into_non_empty: bool,
+    target: &Target,
 ) -> Result<Written, ExportError> {
-    if !into_non_empty && !is_empty(folder)? {
+    let folder = target.folder.as_path();
+    if target.not_empty == NotEmpty::Refused && !is_empty(folder)? {
         return Err(ExportError::NotEmpty);
     }
     let found = taxes::year(conn, year)?;
@@ -203,7 +234,7 @@ pub fn day(iso: &str) -> String {
         .get(..10)
         .and_then(|text| text.parse::<jiff::civil::Date>().ok())
     {
-        Some(date) => date.strftime("%d.%m.%Y").to_string(),
+        Some(date) => crate::days::german(date),
         None => iso.to_owned(),
     }
 }

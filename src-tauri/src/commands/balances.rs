@@ -10,7 +10,7 @@ use tauri::State;
 use super::CommandError;
 use crate::archive::Opened;
 use crate::balances::{self, Day};
-use crate::money::Cents;
+use crate::commands::cents32;
 
 /// The balance at the end of a month, or of the last day known.
 #[derive(Debug, Clone, Serialize, Type, PartialEq, Eq)]
@@ -50,7 +50,8 @@ pub fn balances_by_month(
 }
 
 pub fn balances_row(conn: &rusqlite::Connection) -> Result<BalancesRow, CommandError> {
-    let (accounts, total) = balances::all(conn).map_err(|_| CommandError::internal())?;
+    let balances::Balances { accounts, total } =
+        balances::all(conn).map_err(|_| CommandError::internal())?;
     Ok(BalancesRow {
         accounts: accounts
             .into_iter()
@@ -80,18 +81,18 @@ fn account_balances(account: balances::Account) -> Result<Option<AccountBalances
     }))
 }
 
-fn total_points(total: &[(jiff::civil::Date, Cents)]) -> Result<Vec<BalancePoint>, CommandError> {
-    let (Some((first, _)), Some((last, _))) = (total.first(), total.last()) else {
+fn total_points(total: &[balances::DayTotal]) -> Result<Vec<BalancePoint>, CommandError> {
+    let (Some(first), Some(last)) = (total.first(), total.last()) else {
         return Ok(Vec::new());
     };
-    balances::month_ends(*first, *last)
+    balances::month_ends(first.day, last.day)
         .into_iter()
-        .filter_map(|end| total.iter().rev().find(|(day, _)| *day <= end).copied())
-        .map(|(day, cents)| {
+        .filter_map(|end| total.iter().rev().find(|known| known.day <= end).copied())
+        .map(|known| {
             Ok(BalancePoint {
-                day: day.to_string(),
-                cents: cents32(cents)?,
-                text: cents.to_string(),
+                day: known.day.to_string(),
+                cents: cents32(known.sum.value())?,
+                text: known.sum.to_string(),
                 by_bank: false,
                 difference_text: None,
             })
@@ -102,13 +103,9 @@ fn total_points(total: &[(jiff::civil::Date, Cents)]) -> Result<Vec<BalancePoint
 fn point(day: Day) -> Result<BalancePoint, CommandError> {
     Ok(BalancePoint {
         day: day.day.to_string(),
-        cents: cents32(day.shown())?,
+        cents: cents32(day.shown().value())?,
         text: day.shown().to_string(),
         by_bank: day.bank.is_some(),
         difference_text: day.difference().map(|cents| cents.to_string()),
     })
-}
-
-fn cents32(cents: Cents) -> Result<i32, CommandError> {
-    i32::try_from(cents.value()).map_err(|_| CommandError::internal())
 }
