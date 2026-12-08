@@ -63,9 +63,9 @@ pub fn list_orders(archive: State<'_, Arc<Mutex<Opened>>>) -> Result<Vec<OrderRo
                     invoice: order
                         .invoice
                         .as_ref()
-                        .map(|(id, _)| id32(*id))
+                        .map(|invoice| id32(invoice.document))
                         .transpose()?,
-                    invoice_name: order.invoice.map(|(_, name)| name),
+                    invoice_name: order.invoice.map(|invoice| invoice.name),
                     no_invoice: order.no_invoice,
                     lacks_invoice,
                     mark,

@@ -365,7 +365,7 @@ fn account_findings(conn: &rusqlite::Connection) -> Tallies {
             &mut tallies,
             "account.balance equals the bank's last",
             account.balance.is_some()
-                && account.bank_balance.map(|(_, cents)| cents) == account.balance,
+                && account.bank_balance.map(|printed| printed.balance) == account.balance,
         );
         for finding in &account.findings {
             let kind = match finding {

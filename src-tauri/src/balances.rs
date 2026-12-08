@@ -96,7 +96,8 @@ pub fn of_account(conn: &Connection, account: i64) -> rusqlite::Result<Vec<Day>>
     // it, and the bookings after it count on, as in `accounts::balance_on`.
     let values: BTreeMap<Date, Cents> = crate::depot::values(conn, account)?
         .into_iter()
-        .filter(|(day, _)| *day >= opening.day)
+        .filter(|valued| valued.day >= opening.day)
+        .map(|valued| (valued.day, valued.worth))
         .collect();
     let last = bookings
         .last()

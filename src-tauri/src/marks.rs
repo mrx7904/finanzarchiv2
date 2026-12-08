@@ -205,7 +205,10 @@ mod tests {
     fn an_account_agrees_with_its_bank_without_findings_and_with_a_balance_the_bank_printed() {
         use crate::accounts::Finding;
         use crate::money::Cents;
-        let printed = Some((date(2026, 3, 31), Cents::new(100)));
+        let printed = Some(crate::accounts::Printed {
+            day: date(2026, 3, 31),
+            balance: Cents::new(100),
+        });
         let account = |bank_balance, findings| ListedAccount {
             id: 1,
             name: "Girokonto".into(),
@@ -286,14 +289,17 @@ mod tests {
         assert_eq!(of_recurring(&payment, &none), mark(Tone::Neutral, "läuft"));
     }
 
-    fn order(invoice: Option<(i64, String)>, no_invoice: bool) -> ListedOrder {
+    fn order(invoice: Option<(i64, &str)>, no_invoice: bool) -> ListedOrder {
         ListedOrder {
             id: 1,
             shop: "Amazon".into(),
             number: "028-0000000-0000000".into(),
             day: None,
             total: None,
-            invoice,
+            invoice: invoice.map(|(document, name)| crate::orders::OrderInvoice {
+                document,
+                name: name.into(),
+            }),
             no_invoice,
         }
     }
@@ -301,17 +307,14 @@ mod tests {
     #[test]
     fn an_order_lacks_its_invoice_until_one_is_linked_or_the_owner_needs_none() {
         assert!(order(None, false).lacks_invoice());
-        assert!(!order(Some((4, "Rechnung".into())), false).lacks_invoice());
+        assert!(!order(Some((4, "Rechnung")), false).lacks_invoice());
         assert!(!order(None, true).lacks_invoice());
     }
 
     #[test]
     fn an_order_is_complete_with_an_invoice_or_when_it_needs_none() {
         let complete = mark(Tone::Ok, "vollständig");
-        assert_eq!(
-            of_order(&order(Some((4, "Rechnung".into())), false)),
-            complete
-        );
+        assert_eq!(of_order(&order(Some((4, "Rechnung")), false)), complete);
         assert_eq!(of_order(&order(None, true)), complete);
         assert_eq!(of_order(&order(None, false)), mark(Tone::Danger, "fehlt"));
     }

@@ -133,9 +133,15 @@ impl Expects {
     }
 }
 
-/// The kind of an account and the statements it expects. An account the archive does not know, or a code a later
-/// version wrote, reads as the default of a new account.
-pub fn of(conn: &Connection, account: i64) -> rusqlite::Result<(Kind, Expects)> {
+/// The kind of an account and the statements it expects.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct AccountKind {
+    pub kind: Kind,
+    pub expects: Expects,
+}
+
+/// An account the archive does not know, or a code a later version wrote, reads as the default of a new account.
+pub fn of(conn: &Connection, account: i64) -> rusqlite::Result<AccountKind> {
     let found: Option<(String, String)> = conn
         .query_row(
             "SELECT kind, expects FROM accounts WHERE id = ?1",
@@ -143,15 +149,19 @@ pub fn of(conn: &Connection, account: i64) -> rusqlite::Result<(Kind, Expects)> 
             |row| Ok((row.get(0)?, row.get(1)?)),
         )
         .optional()?;
-    Ok(
-        found.map_or((Kind::Giro, Expects::AsStatements), |(kind, expects)| {
+    Ok(found.map_or(
+        AccountKind {
+            kind: Kind::Giro,
+            expects: Expects::AsStatements,
+        },
+        |(kind, expects)| {
             let kind = Kind::parse(&kind).unwrap_or(Kind::Giro);
-            (
+            AccountKind {
                 kind,
-                Expects::parse(&expects).unwrap_or(kind.default_expects()),
-            )
-        }),
-    )
+                expects: Expects::parse(&expects).unwrap_or(kind.default_expects()),
+            }
+        },
+    ))
 }
 
 /// Returns whether the account exists. An account by hand never expects a statement, whatever its kind: it keeps

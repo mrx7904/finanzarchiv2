@@ -78,12 +78,15 @@ pub fn remove_value(conn: &Connection, account: i64, day: Date) -> Result<(), De
     Ok(())
 }
 
-/// The last value entered up to a day, with its day. A stored day that is none is no value.
-pub fn value_on(
-    conn: &Connection,
-    account: i64,
-    day: Date,
-) -> rusqlite::Result<Option<(Date, Cents)>> {
+/// What the owner said a depot was worth at the end of a day.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Valued {
+    pub day: Date,
+    pub worth: Cents,
+}
+
+/// The last value entered up to a day. A stored day that is none is no value.
+pub fn value_on(conn: &Connection, account: i64, day: Date) -> rusqlite::Result<Option<Valued>> {
     let found: Option<(String, i64)> = conn
         .query_row(
             "SELECT day, cents FROM depot_values WHERE account_id = ?1 AND day <= ?2 ORDER BY day DESC LIMIT 1",
@@ -91,19 +94,26 @@ pub fn value_on(
             |row| Ok((row.get(0)?, row.get(1)?)),
         )
         .optional()?;
-    Ok(found.and_then(|(day, cents)| Some((day.parse().ok()?, Cents::new(cents)))))
+    Ok(found.and_then(|(day, cents)| valued(&day, cents)))
 }
 
 /// Every value of an account, oldest first. A stored day that is none is left out.
-pub fn values(conn: &Connection, account: i64) -> rusqlite::Result<Vec<(Date, Cents)>> {
+pub fn values(conn: &Connection, account: i64) -> rusqlite::Result<Vec<Valued>> {
     let rows: Vec<(String, i64)> = conn
         .prepare("SELECT day, cents FROM depot_values WHERE account_id = ?1 ORDER BY day")?
         .query_map([account], |row| Ok((row.get(0)?, row.get(1)?)))?
         .collect::<rusqlite::Result<_>>()?;
     Ok(rows
         .into_iter()
-        .filter_map(|(day, cents)| Some((day.parse().ok()?, Cents::new(cents))))
+        .filter_map(|(day, cents)| valued(&day, cents))
         .collect())
+}
+
+fn valued(day: &str, cents: i64) -> Option<Valued> {
+    Some(Valued {
+        day: day.parse().ok()?,
+        worth: Cents::new(cents),
+    })
 }
 
 /// What was paid into a depot and what it is worth, kept apart.
@@ -111,8 +121,8 @@ pub fn values(conn: &Connection, account: i64) -> rusqlite::Result<Vec<(Date, Ce
 pub struct Depot {
     /// The opening and every deposit and withdrawal, whatever the depot is worth.
     pub paid_in: Cents,
-    /// The last value the owner entered, with its day.
-    pub value: Option<(Date, Cents)>,
+    /// The last value the owner entered.
+    pub value: Option<Valued>,
 }
 
 /// What stands in a depot as of a day. None for an account that is no depot.

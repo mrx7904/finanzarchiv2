@@ -133,10 +133,10 @@ fn a_deposit_moved_into_a_depot_is_in_no_sum_of_spending() {
     let depot = depot(conn);
     assert_eq!(
         crate::accounts::kinds::of(conn, depot).unwrap(),
-        (
-            crate::accounts::kinds::Kind::Depot,
-            crate::accounts::kinds::Expects::None
-        ),
+        crate::accounts::kinds::AccountKind {
+            kind: crate::accounts::kinds::Kind::Depot,
+            expects: crate::accounts::kinds::Expects::None
+        },
         "a depot has no IBAN and expects no statement"
     );
     hand::move_to(conn, deposit, depot, testing::t0()).unwrap();
@@ -234,7 +234,13 @@ fn the_balance_of_a_depot_is_its_last_value_and_the_deposits_after_it() {
 
     let shown = of(conn, depot, date(2026, 12, 31)).unwrap().unwrap();
     assert_eq!(shown.paid_in, Cents::new(30_000));
-    assert_eq!(shown.value, Some((date(2026, 7, 1), Cents::new(33_000))));
+    assert_eq!(
+        shown.value,
+        Some(super::Valued {
+            day: date(2026, 7, 1),
+            worth: Cents::new(33_000)
+        })
+    );
 
     let days = crate::balances::of_account(conn, depot).unwrap();
     assert_eq!(days.first().unwrap().day, date(2026, 1, 1));

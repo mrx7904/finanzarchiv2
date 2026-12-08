@@ -104,7 +104,10 @@ fn the_balance_counts_from_the_earliest_statement_and_matches_the_bank() {
     assert_eq!(listed[0].balance, Some(Cents::new(48_000)));
     assert_eq!(
         listed[0].bank_balance,
-        Some((date(2026, 2, 28), Cents::new(48_000)))
+        Some(super::Printed {
+            day: date(2026, 2, 28),
+            balance: Cents::new(48_000)
+        })
     );
 }
 
@@ -338,7 +341,10 @@ fn an_account_that_expects_no_statements_has_no_gap() {
     assert_eq!(gaps(conn), 1, "a Girokonto misses the statements between");
     assert_eq!(
         kinds::of(conn, id).unwrap(),
-        (kinds::Kind::Giro, kinds::Expects::AsStatements)
+        kinds::AccountKind {
+            kind: kinds::Kind::Giro,
+            expects: kinds::Expects::AsStatements
+        }
     );
 
     assert!(kinds::set(conn, id, kinds::Kind::Shares, kinds::Expects::None).unwrap());

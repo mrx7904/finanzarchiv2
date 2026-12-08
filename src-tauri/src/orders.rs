@@ -128,10 +128,17 @@ pub struct ListedOrder {
     pub number: String,
     pub day: Option<String>,
     pub total: Option<Cents>,
-    /// The invoice and its name, once there is one.
-    pub invoice: Option<(i64, String)>,
+    /// Once there is one.
+    pub invoice: Option<OrderInvoice>,
     /// The owner said it needs no invoice.
     pub no_invoice: bool,
+}
+
+/// The invoice linked to an order.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct OrderInvoice {
+    pub document: i64,
+    pub name: String,
 }
 
 impl ListedOrder {
@@ -156,7 +163,9 @@ pub fn list(conn: &Connection) -> rusqlite::Result<Vec<ListedOrder>> {
             number: row.get(2)?,
             day: row.get(3)?,
             total: row.get::<_, Option<i64>>(4)?.map(Cents::new),
-            invoice: document.zip(name),
+            invoice: document
+                .zip(name)
+                .map(|(document, name)| OrderInvoice { document, name }),
             no_invoice: row.get(7)?,
         })
     })?

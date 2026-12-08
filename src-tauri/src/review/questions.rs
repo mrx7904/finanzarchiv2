@@ -145,7 +145,12 @@ pub(super) fn field_of(key: &str, kind: Kind) -> Option<String> {
 
 fn balance_text(conn: &Connection, statement: i64) -> rusqlite::Result<String> {
     Ok(match crate::statements::difference_of(conn, statement)? {
-        Some((opening, sum, closing, count)) => {
+        Some(crate::statements::BalanceCheck {
+            opening,
+            bookings: sum,
+            closing,
+            count,
+        }) => {
             let reached = opening
                 .checked_add(sum)
                 .map_or_else(|| "zu viel".to_owned(), |reached| reached.to_string());

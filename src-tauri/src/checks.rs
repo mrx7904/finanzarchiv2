@@ -262,8 +262,12 @@ impl Judged<'_> {
     /// A statement is filed when its bookings lead from the old to the new balance.
     fn statement(&mut self) -> rusqlite::Result<()> {
         self.pass(KIND, "Das Dokument ist ein Kontoauszug.".into());
-        let Some((opening, sum, closing, count)) =
-            crate::statements::difference_of(self.conn, self.document)?
+        let Some(crate::statements::BalanceCheck {
+            opening,
+            bookings: sum,
+            closing,
+            count,
+        }) = crate::statements::difference_of(self.conn, self.document)?
         else {
             self.fail(
                 BALANCE,

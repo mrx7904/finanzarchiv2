@@ -182,7 +182,7 @@ fn storing_makes_the_account_once_and_replaces_an_earlier_reading() {
     assert_eq!(
         difference_of(conn, document)
             .unwrap()
-            .map(|(_, _, _, count)| count),
+            .map(|check| check.count),
         Some(3)
     );
     forget(conn, document).unwrap();

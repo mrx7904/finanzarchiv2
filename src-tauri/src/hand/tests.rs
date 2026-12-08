@@ -454,11 +454,17 @@ fn an_account_by_hand_keeps_its_expectation_whatever_kind_it_is_given() {
     let ready = ready(dir.path());
     let conn = ready.connection();
     let cash = cash_account(conn);
-    let (_, before) = kinds::of(conn, cash).unwrap();
+    let before = kinds::of(conn, cash).unwrap().expects;
 
     assert!(kinds::set(conn, cash, Kind::Giro, Expects::AsStatements).unwrap());
 
-    assert_eq!(kinds::of(conn, cash).unwrap(), (Kind::Giro, before));
+    assert_eq!(
+        kinds::of(conn, cash).unwrap(),
+        kinds::AccountKind {
+            kind: Kind::Giro,
+            expects: before
+        }
+    );
 }
 
 fn cash_account(conn: &Connection) -> i64 {

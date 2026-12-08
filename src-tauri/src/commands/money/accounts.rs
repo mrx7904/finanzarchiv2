@@ -164,7 +164,7 @@ fn account_row(
 ) -> Result<AccountRow, CommandError> {
     let opening = crate::accounts::opening(conn, account.id).map_err(database)?;
     let by_owner = opening.filter(|opening| opening.by_owner);
-    let (kind, expects) = kinds::of(conn, account.id).map_err(database)?;
+    let kinds::AccountKind { kind, expects } = kinds::of(conn, account.id).map_err(database)?;
     let depot = crate::depot::of(conn, account.id, AFTER_EVERY_BOOKING)
         .map_err(database)?
         .map(depot_row)
@@ -179,8 +179,10 @@ fn account_row(
         name: account.name,
         iban: account.iban,
         balance: account.balance.map(|cents| cents.to_string()),
-        bank_balance: account.bank_balance.map(|(_, cents)| cents.to_string()),
-        bank_day: account.bank_balance.map(|(day, _)| day.to_string()),
+        bank_balance: account
+            .bank_balance
+            .map(|printed| printed.balance.to_string()),
+        bank_day: account.bank_balance.map(|printed| printed.day.to_string()),
         missing_statement: account
             .findings
             .iter()
@@ -203,11 +205,11 @@ fn account_row(
 fn depot_row(depot: Depot) -> Result<DepotRow, CommandError> {
     Ok(DepotRow {
         paid_in: depot.paid_in.to_string(),
-        value: depot.value.map(|(_, cents)| cents.to_string()),
-        value_day: depot.value.map(|(day, _)| day.to_string()),
+        value: depot.value.map(|valued| valued.worth.to_string()),
+        value_day: depot.value.map(|valued| valued.day.to_string()),
         value_cents: depot
             .value
-            .map(|(_, cents)| i32::try_from(cents.value()))
+            .map(|valued| i32::try_from(valued.worth.value()))
             .transpose()
             .map_err(|_| CommandError::internal())?,
     })
