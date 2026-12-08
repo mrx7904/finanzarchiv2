@@ -6,10 +6,10 @@ use serde::Serialize;
 use specta::Type;
 use tauri::State;
 
-use super::{id32, internal};
 use crate::archive::Opened;
 use crate::checks;
 use crate::commands::{CommandError, mark_on_page, with_ready};
+use crate::commands::{OrInternal, id32};
 use crate::documents::FileType;
 use crate::documents::detail as stored;
 use crate::money::Cents;
@@ -100,17 +100,17 @@ pub fn detail(conn: &rusqlite::Connection, document: i64) -> Result<DocumentDeta
     let paid_by = paid_by_of(conn, document)?;
     let payer = payer_of(conn, document)?;
     let outside = crate::paid_outside::marked(conn)
-        .map_err(internal)?
+        .or_internal()?
         .remove(&document)
         .map(|marked| PaidOutside {
             amount: Cents::new(marked.cents).to_string(),
             why: format!(
                 "Du hast es am {} so entschieden.",
-                local_day(&marked.decided_at)
+                german_day_of(&marked.decided_at)
             ),
         });
     let (file_type, kind) = stored::type_and_kind(conn, document)
-        .map_err(internal)?
+        .or_internal()?
         .map_or_else(Default::default, |found| (found.file_type, found.kind));
     Ok(DocumentDetail {
         file_type: FileType::from_code(&file_type),
@@ -171,8 +171,8 @@ fn values_of(
     conn: &rusqlite::Connection,
     document: i64,
 ) -> Result<Vec<DocumentValue>, CommandError> {
-    let chosen = checks::chosen(&checks::values(conn, document).map_err(internal)?);
-    let passed = stored::checked_fields(conn, document).map_err(internal)?;
+    let chosen = checks::chosen(&checks::values(conn, document).or_internal()?);
+    let passed = stored::checked_fields(conn, document).or_internal()?;
     FIELDS
         .iter()
         .filter_map(|field| Some((field, chosen.get(field.key)?)))
@@ -240,7 +240,7 @@ fn place_of(
     field: &str,
     value: &str,
 ) -> Result<Place, CommandError> {
-    let Some(placed) = stored::place_of(conn, document, field, value).map_err(internal)? else {
+    let Some(placed) = stored::place_of(conn, document, field, value).or_internal()? else {
         return Ok(Place {
             page: None,
             mark: None,
@@ -257,7 +257,7 @@ fn place_of(
 
 fn paid_by_of(conn: &rusqlite::Connection, document: i64) -> Result<Vec<PaidBy>, CommandError> {
     stored::paid_with(conn, document)
-        .map_err(internal)?
+        .or_internal()?
         .into_iter()
         .map(|paid| {
             Ok(PaidBy {
@@ -274,7 +274,7 @@ fn paid_by_of(conn: &rusqlite::Connection, document: i64) -> Result<Vec<PaidBy>,
 
 fn payer_of(conn: &rusqlite::Connection, document: i64) -> Result<Option<Payer>, CommandError> {
     crate::paid_by::payers(conn)
-        .map_err(internal)?
+        .or_internal()?
         .remove(&document)
         .map(|paid| {
             Ok(Payer {
@@ -283,7 +283,7 @@ fn payer_of(conn: &rusqlite::Connection, document: i64) -> Result<Option<Payer>,
                 share: Cents::new(paid.share).to_string(),
                 why: format!(
                     "Du hast es am {} so entschieden.",
-                    local_day(&paid.decided_at)
+                    german_day_of(&paid.decided_at)
                 ),
             })
         })
@@ -291,16 +291,9 @@ fn payer_of(conn: &rusqlite::Connection, document: i64) -> Result<Option<Payer>,
 }
 
 /// The owner's day of a stored moment as "02.12.2026", empty when it is no moment.
-fn local_day(moment: &str) -> String {
-    moment
-        .parse::<jiff::Timestamp>()
-        .ok()
-        .map(|at| {
-            at.to_zoned_datetime(jiff::tz::TimeZone::system())
-                .date()
-                .strftime("%d.%m.%Y")
-                .to_string()
-        })
+fn german_day_of(moment: &str) -> String {
+    crate::days::local_day(moment)
+        .map(crate::days::german)
         .unwrap_or_default()
 }
 

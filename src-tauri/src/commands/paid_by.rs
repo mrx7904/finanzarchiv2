@@ -9,6 +9,7 @@ use tauri::State;
 
 use super::{CommandError, with_ready};
 use crate::archive::Opened;
+use crate::commands::id32;
 use crate::money::Cents;
 use crate::paid_by::{self, MarkError};
 
@@ -161,10 +162,6 @@ pub fn offer_row(conn: &rusqlite::Connection, document: i64) -> Result<PaidByOff
                 })
             })
             .collect::<Result<_, CommandError>>()?,
-        suggested: offer.suggested.map(id32).transpose()?,
+        suggested: offer.suggested.map(|id| id32(id)).transpose()?,
     })
-}
-
-fn id32(id: i64) -> Result<u32, CommandError> {
-    u32::try_from(id).map_err(|_| CommandError::internal())
 }

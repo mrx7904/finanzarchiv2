@@ -6,11 +6,11 @@ use serde::Serialize;
 use specta::Type;
 use tauri::State;
 
-use super::{database, id32};
 use crate::accounts::kinds::{self, Expects, Kind};
 use crate::accounts::{ListedAccount, RenameError};
 use crate::archive::Opened;
 use crate::commands::{CommandError, Reading, read, with_ready};
+use crate::commands::{OrInternal, id32};
 use crate::depot::Depot;
 
 /// `balance` of the account of a depot is its value plus what was paid in or taken out after the day of the value.
@@ -85,7 +85,7 @@ pub fn list_accounts(
 ) -> Result<Vec<AccountRow>, CommandError> {
     read(&reading, &archive, |conn| {
         crate::accounts::list(conn, AFTER_EVERY_BOOKING)
-            .map_err(database)?
+            .or_internal()?
             .into_iter()
             .map(|account| account_row(conn, account))
             .collect()
@@ -162,11 +162,11 @@ fn account_row(
     conn: &rusqlite::Connection,
     account: ListedAccount,
 ) -> Result<AccountRow, CommandError> {
-    let opening = crate::accounts::opening(conn, account.id).map_err(database)?;
+    let opening = crate::accounts::opening(conn, account.id).or_internal()?;
     let by_owner = opening.filter(|opening| opening.by_owner);
-    let kinds::AccountKind { kind, expects } = kinds::of(conn, account.id).map_err(database)?;
+    let kinds::AccountKind { kind, expects } = kinds::of(conn, account.id).or_internal()?;
     let depot = crate::depot::of(conn, account.id, AFTER_EVERY_BOOKING)
-        .map_err(database)?
+        .or_internal()?
         .map(depot_row)
         .transpose()?;
     let mark = crate::marks::of_account(&account);
@@ -192,7 +192,7 @@ fn account_row(
             .iter()
             .map(crate::accounts::Finding::sentence)
             .collect(),
-        by_hand: crate::hand::is_by_hand(conn, account.id).map_err(database)?,
+        by_hand: crate::hand::is_by_hand(conn, account.id).or_internal()?,
         opening_free: opening.is_none_or(|opening| opening.by_owner),
         opening_day: by_owner.map(|opening| opening.day.to_string()),
         opening_cents: by_owner

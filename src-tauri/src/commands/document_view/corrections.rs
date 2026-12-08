@@ -7,8 +7,8 @@ use specta::Type;
 use tauri::State;
 
 use super::detail::{DocumentDetail, FIELDS, detail};
-use super::internal;
 use crate::archive::Opened;
+use crate::commands::OrInternal;
 use crate::commands::{CommandError, with_ready};
 
 #[derive(Debug, Clone, Serialize, Type, PartialEq, Eq)]
@@ -96,7 +96,7 @@ pub fn document_fields(
     document: u32,
 ) -> Result<Vec<FieldChoice>, CommandError> {
     with_ready(&archive, |conn| {
-        let fields = crate::corrections::fields(conn, i64::from(document)).map_err(internal)?;
+        let fields = crate::corrections::fields(conn, i64::from(document)).or_internal()?;
         Ok(fields
             .into_iter()
             .filter_map(|(field, _)| {
@@ -120,7 +120,7 @@ pub fn document_question(
     document: u32,
 ) -> Result<Option<String>, CommandError> {
     with_ready(&archive, |conn| {
-        crate::corrections::first_question(conn, i64::from(document)).map_err(internal)
+        crate::corrections::first_question(conn, i64::from(document)).or_internal()
     })
 }
 

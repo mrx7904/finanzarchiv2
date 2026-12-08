@@ -11,6 +11,7 @@ use tauri_specta::Event as _;
 use super::{CommandError, with_archive, with_ready};
 use crate::archive::Opened;
 use crate::chat::{self, Answer, Message, Source, StepRun};
+use crate::commands::id32;
 use crate::evaluations::{Part, Side};
 use crate::intake::Intake;
 use crate::ollama::LocalModel;
@@ -185,7 +186,7 @@ pub fn search_chats(
         chat::search(conn, &text)
             .map_err(|_| CommandError::internal())?
             .into_iter()
-            .map(id32)
+            .map(|id| id32(id))
             .collect()
     })
 }
@@ -407,10 +408,6 @@ fn step_row(step: &StepRun) -> ChatStep {
         // A lookup that took longer than the type holds shows as the longest.
         ms: u32::try_from(step.ms).unwrap_or(u32::MAX),
     }
-}
-
-fn id32(id: i64) -> Result<u32, CommandError> {
-    u32::try_from(id).map_err(|_| CommandError::internal())
 }
 
 #[cfg(test)]

@@ -9,8 +9,9 @@ use jiff::civil::Date;
 use serde::Serialize;
 use specta::Type;
 
-use super::{DayCents, cents, day_cents, id_of};
+use super::{DayCents, day_cents, id_of};
 use crate::commands::CommandError;
+use crate::commands::cents32;
 use crate::evaluations::ends::{self, Ends};
 use crate::evaluations::wofuer::{self, CategoryShare};
 use crate::evaluations::{self as evaluated, Period, steps};
@@ -65,7 +66,7 @@ pub fn beside(
             .map(category_share_row)
             .collect::<Result<_, _>>()?,
         fixed_percent: shares::percent(shown.figures.fixed.now, spending)
-            .map(cents)
+            .map(|value| cents32(value))
             .transpose()?,
         ends: balance_ends_row(&ends::of(&days, period, shown.figures.to))?,
         running: running(conn, today, period, shown.figures.to)?,
@@ -127,7 +128,7 @@ fn payment_month_row(month: &months::Month) -> Result<PaymentMonthRow, CommandEr
     Ok(PaymentMonthRow {
         month: month.first.strftime("%Y-%m").to_string(),
         state: month.state,
-        cents: month.paid.map(|paid| cents(paid.cents)).transpose()?,
+        cents: month.paid.map(|paid| cents32(paid.cents)).transpose()?,
         booking: month
             .paid
             .map(|paid| u32::try_from(paid.booking).map_err(|_| CommandError::internal()))
@@ -187,15 +188,15 @@ fn category_share_row(share: CategoryShare) -> Result<CategoryShareRow, CommandE
     Ok(CategoryShareRow {
         id: id_of(share.id)?,
         name: share.name,
-        cents: cents(share.cents)?,
+        cents: cents32(share.cents)?,
         count: share.count,
-        before: cents(share.before)?,
+        before: cents32(share.before)?,
         months: share
             .months
             .into_iter()
-            .map(cents)
+            .map(|value| cents32(value))
             .collect::<Result<_, _>>()?,
-        percent: share.percent.map(cents).transpose()?,
+        percent: share.percent.map(|value| cents32(value)).transpose()?,
         change: share.change,
     })
 }
@@ -205,7 +206,7 @@ fn balance_ends_row(ends: &Ends) -> Result<BalanceEndsRow, CommandError> {
         months: ends
             .months
             .iter()
-            .map(|month| month.map(cents).transpose())
+            .map(|month| month.map(|value| cents32(value)).transpose())
             .collect::<Result<_, _>>()?,
         weeks: day_cents(&ends.weeks)?,
         accounts: ends
@@ -215,7 +216,7 @@ fn balance_ends_row(ends: &Ends) -> Result<BalanceEndsRow, CommandError> {
                 Ok(AccountEndRow {
                     id: u32::try_from(account.id).map_err(|_| CommandError::internal())?,
                     name: account.name.clone(),
-                    cents: account.balance.map(cents).transpose()?,
+                    cents: account.balance.map(|value| cents32(value)).transpose()?,
                 })
             })
             .collect::<Result<_, CommandError>>()?,

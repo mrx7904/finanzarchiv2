@@ -37,7 +37,7 @@ use tauri::State;
 use crate::archive::{Archive, Opened, Snapshot};
 
 pub use error::{CommandError, ErrorKind};
-pub(crate) use error::{NO_DOCUMENT, ONE_OF_THE_TWO};
+pub(crate) use error::{NO_DOCUMENT, ONE_OF_THE_TWO, OrInternal, cents32, id32};
 
 /// The reading connection of the window, `None` while the archive is not ready. Its own lock is held only by
 /// readers, so a list does not wait for a writer that holds the archive.

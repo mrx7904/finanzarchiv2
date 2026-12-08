@@ -18,6 +18,7 @@ use tauri::State;
 use super::{CommandError, with_ready};
 use crate::archive::Opened;
 
+use crate::commands::{OrInternal, id32};
 pub use detail::detail_of;
 pub use filter::{BookingFilter, BookingParty};
 pub use page::bookings_page;
@@ -48,7 +49,7 @@ pub struct OrderRow {
 pub fn list_orders(archive: State<'_, Arc<Mutex<Opened>>>) -> Result<Vec<OrderRow>, CommandError> {
     with_ready(&archive, |conn| {
         crate::orders::list(conn)
-            .map_err(database)?
+            .or_internal()?
             .into_iter()
             .map(|order| {
                 let mark = crate::marks::of_order(&order);
@@ -80,7 +81,7 @@ pub fn undo_link(archive: State<'_, Arc<Mutex<Opened>>>, link: u32) -> Result<()
     with_ready(&archive, |conn| {
         crate::links::undo(conn, i64::from(link), jiff::Timestamp::now())
             .map(|_| ())
-            .map_err(database)
+            .or_internal()
     })
 }
 
@@ -90,7 +91,7 @@ pub fn undo_move(archive: State<'_, Arc<Mutex<Opened>>>, pair: u32) -> Result<()
     with_ready(&archive, |conn| {
         crate::moves::undo(conn, i64::from(pair), jiff::Timestamp::now())
             .map(|_| ())
-            .map_err(database)
+            .or_internal()
     })
 }
 
@@ -111,24 +112,16 @@ pub fn list_booking_months(
 /// A booking as a source or an entry names it: its party, or the other side, and its day, "Beispiel Markt · 03.11.2026".
 /// A booking that no longer exists reads "Buchung".
 pub fn booking_line(conn: &rusqlite::Connection, booking: i64) -> Result<String, CommandError> {
-    crate::bookings::lines::booking_line(conn, booking).map_err(database)
+    crate::bookings::lines::booking_line(conn, booking).or_internal()
 }
 
 /// The name of a document as a source or an entry names it, "Dokument" when it no longer exists.
 pub fn document_line(conn: &rusqlite::Connection, document: i64) -> Result<String, CommandError> {
-    crate::bookings::lines::document_line(conn, document).map_err(database)
+    crate::bookings::lines::document_line(conn, document).or_internal()
 }
 
 fn why_of(rule: &str) -> String {
     crate::joined::why(rule).to_owned()
-}
-
-fn database(_: rusqlite::Error) -> CommandError {
-    CommandError::internal()
-}
-
-fn id32(id: i64) -> Result<u32, CommandError> {
-    u32::try_from(id).map_err(|_| CommandError::internal())
 }
 
 #[cfg(test)]

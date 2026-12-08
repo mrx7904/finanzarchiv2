@@ -10,6 +10,7 @@ use tauri::State;
 
 use super::{CommandError, with_ready};
 use crate::archive::Opened;
+use crate::commands::id32;
 use crate::hand::{self, HandError, HandKind};
 use crate::money::Cents;
 
@@ -77,7 +78,7 @@ pub fn create_hand_account(
             jiff::Timestamp::now(),
         )
         .map_err(refused)
-        .and_then(id32)
+        .and_then(|id| id32(id))
     })
 }
 
@@ -118,7 +119,7 @@ pub fn add_hand_booking(
             jiff::Timestamp::now(),
         )
         .map_err(refused)
-        .and_then(id32)
+        .and_then(|id| id32(id))
     })
 }
 
@@ -138,7 +139,7 @@ pub fn change_hand_booking(
             jiff::Timestamp::now(),
         )
         .map_err(refused)
-        .and_then(id32)
+        .and_then(|id| id32(id))
     })
 }
 
@@ -181,7 +182,7 @@ pub fn remove_hand_booking(
     with_ready(&archive, |conn| {
         hand::remove(conn, i64::from(id), jiff::Timestamp::now())
             .map_err(refused)
-            .and_then(id32)
+            .and_then(|id| id32(id))
     })
 }
 
@@ -265,10 +266,6 @@ pub fn remove_depot_value(
     with_ready(&archive, |conn| {
         crate::depot::remove_value(conn, i64::from(account), day_of(&on)?).map_err(depot_refused)
     })
-}
-
-fn id32(id: i64) -> Result<u32, CommandError> {
-    u32::try_from(id).map_err(|_| CommandError::internal())
 }
 
 fn hand_kind(kind: &str) -> Result<HandKind, CommandError> {

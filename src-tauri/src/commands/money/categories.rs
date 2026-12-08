@@ -7,9 +7,9 @@ use specta::Type;
 use tauri::State;
 
 use super::scope::Scope;
-use super::{database, id32};
 use crate::archive::Opened;
 use crate::commands::{CommandError, with_ready};
+use crate::commands::{OrInternal, id32};
 use crate::directions::Direction;
 use crate::parties::CategoryError;
 
@@ -90,7 +90,7 @@ pub fn choose_category(
 
 fn categories_of(conn: &rusqlite::Connection) -> Result<Vec<CategoryRow>, CommandError> {
     crate::parties::list_categories(conn)
-        .map_err(database)?
+        .or_internal()?
         .into_iter()
         .map(|category| {
             Ok(CategoryRow {

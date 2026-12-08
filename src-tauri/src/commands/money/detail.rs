@@ -9,10 +9,11 @@ use tauri::State;
 
 use super::page::MoveOf;
 use super::scope::Scope;
-use super::{database, id32, why_of};
+use super::why_of;
 use crate::archive::Opened;
 use crate::bookings::detail;
 use crate::commands::{CommandError, Reading, read, with_ready};
+use crate::commands::{OrInternal, id32};
 use crate::documents::FileType;
 use crate::kinds::Kind;
 use crate::money::Cents;
@@ -134,7 +135,7 @@ pub fn link_to_booking(
             Some(i64::from(booking)),
             jiff::Timestamp::now(),
         )
-        .map_err(database)?;
+        .or_internal()?;
         detail_of(conn, i64::from(booking))
     })
 }
@@ -164,7 +165,7 @@ pub fn detail_of(conn: &rusqlite::Connection, booking: i64) -> Result<BookingDet
         rusqlite::Error::QueryReturnedNoRows => {
             CommandError::not_found("Die Buchung gibt es nicht.")
         }
-        other => database(other),
+        _ => CommandError::internal(),
     })?;
     let statement = statement_ref(&head)?;
     let documents = linked_cards(conn, booking)?;
@@ -181,7 +182,7 @@ pub fn detail_of(conn: &rusqlite::Connection, booking: i64) -> Result<BookingDet
         )?),
         _ => None,
     };
-    let pair = detail::pair(conn, booking).map_err(database)?;
+    let pair = detail::pair(conn, booking).or_internal()?;
     let counterpart = match pair.as_ref().and_then(|pair| pair.other) {
         Some(other) => brief_of(conn, other)?,
         None => None,
@@ -189,7 +190,7 @@ pub fn detail_of(conn: &rusqlite::Connection, booking: i64) -> Result<BookingDet
     let movement = pair
         .map(|pair| move_of(pair, counterpart.as_ref()))
         .transpose()?;
-    let marked = detail::marked(conn, booking).map_err(database)?;
+    let marked = detail::marked(conn, booking).or_internal()?;
     Ok(BookingDetail {
         spending: is_spending(head.cents, movement.as_ref()),
         offers_move: offers_move(statement.as_ref(), movement.as_ref()),
@@ -197,7 +198,7 @@ pub fn detail_of(conn: &rusqlite::Connection, booking: i64) -> Result<BookingDet
         party_needs_no_document: marked.party_needs_no_document,
         by_hand: marked.by_hand,
         cents: i32::try_from(head.cents).map_err(|_| CommandError::internal())?,
-        category: marked.own_category.map(id32).transpose()?,
+        category: marked.own_category.map(|id| id32(id)).transpose()?,
         id: id32(booking)?,
         account: head.account,
         day: head.day,
@@ -230,7 +231,7 @@ fn linked_cards(
     booking: i64,
 ) -> Result<Vec<DocumentCard>, CommandError> {
     detail::links(conn, booking)
-        .map_err(database)?
+        .or_internal()?
         .into_iter()
         .map(|link| document_card(conn, Some(link.id), link.document, why_of(&link.rule)))
         .collect()
@@ -241,7 +242,7 @@ fn candidate_cards(
     booking: i64,
 ) -> Result<Vec<DocumentCard>, CommandError> {
     detail::asking_documents(conn, booking)
-        .map_err(database)?
+        .or_internal()?
         .into_iter()
         .map(|document| document_card(conn, None, document, String::new()))
         .collect()
@@ -253,9 +254,9 @@ fn document_card(
     document: i64,
     why: String,
 ) -> Result<DocumentCard, CommandError> {
-    let card = detail::card(conn, document).map_err(database)?;
+    let card = detail::card(conn, document).or_internal()?;
     Ok(DocumentCard {
-        link: link.map(id32).transpose()?,
+        link: link.map(|id| id32(id)).transpose()?,
         document: id32(document)?,
         name: card.name,
         kind: card.kind,
@@ -283,9 +284,9 @@ fn party_year(
         .get(..4)
         .and_then(|year| year.parse().ok())
         .ok_or_else(CommandError::internal)?;
-    let booked = detail::party_year(conn, party.id, year).map_err(database)?;
+    let booked = detail::party_year(conn, party.id, year).or_internal()?;
     let latest = detail::latest_of_party(conn, party.id, booking, LATEST_OF_A_PARTY)
-        .map_err(database)?
+        .or_internal()?
         .into_iter()
         .map(brief_row)
         .collect::<Result<Vec<_>, _>>()?;
@@ -314,7 +315,7 @@ pub(super) fn brief_of(
     booking: i64,
 ) -> Result<Option<BookingBrief>, CommandError> {
     detail::brief(conn, booking)
-        .map_err(database)?
+        .or_internal()?
         .map(brief_row)
         .transpose()
 }
@@ -346,7 +347,7 @@ fn mark_needs_no_document(
     booking: i64,
     needs: bool,
 ) -> Result<(), CommandError> {
-    detail::set_needs_no_document(conn, booking, needs).map_err(database)
+    detail::set_needs_no_document(conn, booking, needs).or_internal()
 }
 
 fn mark_party_needs_no_document(
@@ -354,7 +355,7 @@ fn mark_party_needs_no_document(
     booking: i64,
     needs: bool,
 ) -> Result<(), CommandError> {
-    if !detail::set_party_needs_no_document(conn, booking, needs).map_err(database)? {
+    if !detail::set_party_needs_no_document(conn, booking, needs).or_internal()? {
         return Err(CommandError::refused(
             "Die Buchung hat keinen Partner.".into(),
         ));

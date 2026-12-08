@@ -10,7 +10,7 @@ use tauri::State;
 use super::CommandError;
 use crate::archive::Opened;
 use crate::balances::{self, Day};
-use crate::money::Cents;
+use crate::commands::cents32;
 
 /// The balance at the end of a month, or of the last day known.
 #[derive(Debug, Clone, Serialize, Type, PartialEq, Eq)]
@@ -91,7 +91,7 @@ fn total_points(total: &[balances::DayTotal]) -> Result<Vec<BalancePoint>, Comma
         .map(|known| {
             Ok(BalancePoint {
                 day: known.day.to_string(),
-                cents: cents32(known.sum)?,
+                cents: cents32(known.sum.value())?,
                 text: known.sum.to_string(),
                 by_bank: false,
                 difference_text: None,
@@ -103,13 +103,9 @@ fn total_points(total: &[balances::DayTotal]) -> Result<Vec<BalancePoint>, Comma
 fn point(day: Day) -> Result<BalancePoint, CommandError> {
     Ok(BalancePoint {
         day: day.day.to_string(),
-        cents: cents32(day.shown())?,
+        cents: cents32(day.shown().value())?,
         text: day.shown().to_string(),
         by_bank: day.bank.is_some(),
         difference_text: day.difference().map(|cents| cents.to_string()),
     })
-}
-
-fn cents32(cents: Cents) -> Result<i32, CommandError> {
-    i32::try_from(cents.value()).map_err(|_| CommandError::internal())
 }

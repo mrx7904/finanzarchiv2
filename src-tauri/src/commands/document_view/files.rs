@@ -4,8 +4,8 @@ use std::sync::{Arc, Mutex};
 
 use tauri::State;
 
-use super::internal;
 use crate::archive::Opened;
+use crate::commands::OrInternal;
 use crate::commands::{CommandError, NO_DOCUMENT, with_archive, with_ready};
 
 /// "Löschen …": the document and every row about it go, a statement with its bookings. The file
@@ -38,7 +38,7 @@ pub fn delete_consequences(
 ) -> Result<crate::documents::deleting::Consequences, CommandError> {
     let chosen: Vec<i64> = documents.into_iter().map(i64::from).collect();
     with_ready(&archive, |conn| {
-        crate::documents::deleting::of_chosen(conn, &chosen).map_err(internal)
+        crate::documents::deleting::of_chosen(conn, &chosen).or_internal()
     })
 }
 
@@ -52,7 +52,7 @@ pub fn reveal_document(
     let path = with_archive(&archive, |ready| {
         let root = crate::documents::archive_root(ready.path());
         crate::documents::stored_of(ready.connection(), &root, i64::from(document))
-            .map_err(internal)?
+            .or_internal()?
             .map(|(path, _)| path)
             .ok_or_else(|| CommandError::not_found(NO_DOCUMENT))
     })?;
@@ -84,12 +84,12 @@ pub fn open_document(
     let path = with_archive(&archive, |ready| {
         let root = crate::documents::archive_root(ready.path());
         crate::documents::stored_of(ready.connection(), &root, i64::from(document))
-            .map_err(internal)?
+            .or_internal()?
             .map(|(path, _)| path)
             .filter(|path| path.starts_with(&root) && path.exists())
             .ok_or_else(|| CommandError::not_found(NO_DOCUMENT))
     })?;
-    open_in_system(&path).map_err(internal)
+    open_in_system(&path).or_internal()
 }
 
 /// The file manager of the system with `path` chosen.
@@ -111,7 +111,7 @@ pub(crate) fn show_in_folder(path: &std::path::Path) -> Result<(), CommandError>
             command
         }
     };
-    command.spawn().map(|_| ()).map_err(internal)
+    command.spawn().map(|_| ()).or_internal()
 }
 
 /// A file in the program the system opens it with, a folder in its file manager.
@@ -141,13 +141,13 @@ pub(super) fn delete_all(archive: &Mutex<Opened>, documents: &[u32]) -> Result<(
             }
             Ok(gone)
         })
-        .map_err(internal)?;
+        .or_internal()?;
         for one in gone {
             one.to_trash(&root);
         }
         // What the deleted bookings were half of or paid is looked for again.
-        crate::moves::find(conn, jiff::Timestamp::now()).map_err(internal)?;
-        crate::links::find(conn, jiff::Timestamp::now()).map_err(internal)?;
-        crate::documents::twins::judge_again(conn, jiff::Timestamp::now()).map_err(internal)
+        crate::moves::find(conn, jiff::Timestamp::now()).or_internal()?;
+        crate::links::find(conn, jiff::Timestamp::now()).or_internal()?;
+        crate::documents::twins::judge_again(conn, jiff::Timestamp::now()).or_internal()
     })
 }

@@ -9,6 +9,7 @@ use tauri::State;
 
 use super::{CommandError, with_ready};
 use crate::archive::Opened;
+use crate::commands::{OrInternal, id32};
 use crate::parties::{self, overview};
 
 #[derive(Debug, Clone, Serialize, Type, PartialEq, Eq)]
@@ -52,7 +53,7 @@ pub fn party_spellings(
 ) -> Result<Vec<SpellingRow>, CommandError> {
     super::read(&reading, &archive, |conn| {
         overview::spellings(conn, i64::from(party))
-            .map_err(database)?
+            .or_internal()?
             .into_iter()
             .map(|one| {
                 Ok(SpellingRow {
@@ -95,7 +96,7 @@ pub fn set_party_category(
             category.map(i64::from),
             jiff::Timestamp::now(),
         )
-        .map_err(database)
+        .or_internal()
     })
 }
 
@@ -120,7 +121,7 @@ pub fn merge_parties(
                 i64::from(into),
                 jiff::Timestamp::now(),
             )
-            .map_err(database)?,
+            .or_internal()?,
         )
     })
 }
@@ -133,7 +134,7 @@ pub fn split_spelling(
     spelling: u32,
 ) -> Result<u32, CommandError> {
     with_ready(&archive, |conn| {
-        id32(parties::split(conn, i64::from(spelling), jiff::Timestamp::now()).map_err(database)?)
+        id32(parties::split(conn, i64::from(spelling), jiff::Timestamp::now()).or_internal()?)
     })
 }
 
@@ -158,13 +159,13 @@ fn undo_change(conn: &rusqlite::Connection, change: i64) -> Result<(), CommandEr
 
 pub fn rows(conn: &rusqlite::Connection) -> Result<Vec<PartyRow>, CommandError> {
     overview::list(conn)
-        .map_err(database)?
+        .or_internal()?
         .into_iter()
         .map(|line| {
             Ok(PartyRow {
                 id: id32(line.id)?,
                 name: line.name,
-                category: line.category.map(id32).transpose()?,
+                category: line.category.map(|id| id32(id)).transpose()?,
                 category_by: line.category_by,
                 bookings: line.bookings,
                 documents: line.documents,
@@ -174,10 +175,6 @@ pub fn rows(conn: &rusqlite::Connection) -> Result<Vec<PartyRow>, CommandError> 
         .collect()
 }
 
-fn id32(id: i64) -> Result<u32, CommandError> {
-    u32::try_from(id).map_err(|_| CommandError::internal())
-}
-
 fn undo_refused(error: parties::UndoError) -> CommandError {
     match error {
         parties::UndoError::Database(_) => CommandError::internal(),
@@ -185,10 +182,6 @@ fn undo_refused(error: parties::UndoError) -> CommandError {
             CommandError::refused(unreadable.to_string())
         }
     }
-}
-
-fn database(_: rusqlite::Error) -> CommandError {
-    CommandError::internal()
 }
 
 #[cfg(test)]

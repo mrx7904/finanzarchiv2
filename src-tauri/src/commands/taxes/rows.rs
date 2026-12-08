@@ -4,6 +4,7 @@ use serde::{Deserialize, Serialize};
 use specta::Type;
 
 use crate::commands::CommandError;
+use crate::commands::id32;
 use crate::commands::money::{booking_line, document_line};
 use crate::money::Cents;
 use crate::taxes::parts::{self, Reckoning};
@@ -576,10 +577,6 @@ fn signed_amount(cents: i64) -> Result<TaxAmount, CommandError> {
             Cents::new(cents).to_string()
         },
     })
-}
-
-fn id32(id: i64) -> Result<u32, CommandError> {
-    u32::try_from(id).map_err(|_| CommandError::internal())
 }
 
 /// A count, a distance or a percent of the core is never below zero. One that is shows as 0.

@@ -9,6 +9,7 @@ use tauri::{AppHandle, State};
 use tauri_plugin_dialog::DialogExt;
 use tauri_specta::Event;
 
+use crate::commands::OrInternal;
 use crate::commands::{CommandError, with_ready};
 use crate::documents::Source;
 use crate::intake::Intake;
@@ -113,27 +114,26 @@ pub async fn import_folder(
 #[specta::specta]
 pub fn intake_overview(intake: State<'_, Arc<Intake>>) -> Result<IntakeOverview, CommandError> {
     with_ready(intake.archive(), |conn| {
-        let database = |_| CommandError::internal();
         let day_ago = jiff::Timestamp::now() - jiff::SignedDuration::from_hours(24);
         Ok(IntakeOverview {
             paused: intake.is_paused(),
-            open: jobs::count_open(conn).map_err(database)?,
+            open: jobs::count_open(conn).or_internal()?,
             running: jobs::listed_open(conn, MAX_RUNNING_SHOWN)
-                .map_err(database)?
+                .or_internal()?
                 .into_iter()
                 .map(job_row)
                 .collect::<Result<_, _>>()?,
             failed: jobs::listed_failed(conn, MAX_FAILED_SHOWN)
-                .map_err(database)?
+                .or_internal()?
                 .into_iter()
                 .map(job_row)
                 .collect::<Result<_, _>>()?,
-            added_today: jobs::count_added_since(conn, day_ago).map_err(database)?,
+            added_today: jobs::count_added_since(conn, day_ago).or_internal()?,
             pdf_missing: crate::pdf::engine()
                 .is_err()
                 .then(|| crate::pdf::MISSING_LINE.to_owned()),
-            waiting_for_model: jobs::count_waiting_for_model(conn).map_err(database)?,
-            reading: jobs::count_busy(conn).map_err(database)?,
+            waiting_for_model: jobs::count_waiting_for_model(conn).or_internal()?,
+            reading: jobs::count_busy(conn).or_internal()?,
         })
     })
 }

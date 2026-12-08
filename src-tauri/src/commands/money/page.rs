@@ -7,10 +7,11 @@ use specta::Type;
 use tauri::State;
 
 use super::filter::BookingFilter;
-use super::{database, id32, why_of};
+use super::why_of;
 use crate::archive::Opened;
 use crate::bookings::{self, page};
 use crate::commands::{CommandError, Reading, read};
+use crate::commands::{OrInternal, id32};
 use crate::documents::FileType;
 use crate::money::Cents;
 
@@ -92,7 +93,7 @@ pub fn bookings_page(
     filter: &BookingFilter,
 ) -> Result<BookingPage, CommandError> {
     let found = filter.core();
-    let totals = page::totals(conn, &found).map_err(database)?;
+    let totals = page::totals(conn, &found).or_internal()?;
     let start = match filter.around {
         None => Start {
             offset: filter.offset,
@@ -102,7 +103,7 @@ pub fn bookings_page(
     };
     let limit = filter.limit.clamp(1, MAX_PAGE_ROWS);
     let rows = page::listed(conn, &found, limit, start.offset)
-        .map_err(database)?
+        .or_internal()?
         .into_iter()
         .map(|listed| booking_row(conn, listed))
         .collect::<Result<_, CommandError>>()?;
@@ -153,7 +154,7 @@ fn start_around(
     booking: u32,
 ) -> Result<Start, CommandError> {
     Ok(
-        match page::newer_than(conn, filter, i64::from(booking)).map_err(database)? {
+        match page::newer_than(conn, filter, i64::from(booking)).or_internal()? {
             None => Start {
                 offset: 0,
                 missing: true,
@@ -185,12 +186,12 @@ fn booking_row(
         category: listed
             .own_category
             .or(listed.party_category)
-            .map(id32)
+            .map(|id| id32(id))
             .transpose()?,
         category_by_party: listed.own_category.is_none() && listed.party_category.is_some(),
         documents,
         movement,
-        statement: listed.statement.map(id32).transpose()?,
+        statement: listed.statement.map(|id| id32(id)).transpose()?,
         // A page is a small number above zero.
         page: listed.page.and_then(|page| u32::try_from(page).ok()),
     })
@@ -201,7 +202,7 @@ fn linked_documents(
     booking: i64,
 ) -> Result<Vec<LinkedDocument>, CommandError> {
     page::linked(conn, booking)
-        .map_err(database)?
+        .or_internal()?
         .into_iter()
         .map(|linked| {
             Ok(LinkedDocument {
@@ -220,7 +221,7 @@ pub(super) fn move_of(
     booking: i64,
 ) -> Result<Option<MoveOf>, CommandError> {
     page::moved(conn, booking)
-        .map_err(database)?
+        .or_internal()?
         .map(|moved| {
             Ok(MoveOf {
                 pair: id32(moved.pair)?,

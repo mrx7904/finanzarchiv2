@@ -6,6 +6,7 @@ use serde::Serialize;
 use specta::Type;
 
 use crate::commands::CommandError;
+use crate::commands::{OrInternal, cents32};
 use crate::statements::csv_table::{self, CsvTable};
 
 const NO_TABLE: &str = "Dieses Dokument ist kein Kontoauszug als Tabelle.";
@@ -50,7 +51,7 @@ pub struct TableRow {
 /// The table of a CSV statement. `not_found` for a document that is no CSV of layout B.
 pub fn of_document(conn: &Connection, document: i64) -> Result<StatementTable, CommandError> {
     let csv = csv_table::of_document(conn, document)
-        .map_err(database)?
+        .or_internal()?
         .ok_or_else(|| CommandError::not_found(NO_TABLE))?;
     let rows = csv
         .table
@@ -64,8 +65,8 @@ pub fn of_document(conn: &Connection, document: i64) -> Result<StatementTable, C
                 other_side: booking.other_side.clone(),
                 kind: booking.kind.clone(),
                 purpose: booking.purpose.clone(),
-                cents: cents32(booking.amount)?,
-                balance: cents32(row.balance_after)?,
+                cents: cents32(booking.amount.value())?,
+                balance: cents32(row.balance_after.value())?,
                 booking: csv
                     .booking(row)
                     .map(|id| u32::try_from(id).map_err(|_| CommandError::internal()))
@@ -80,7 +81,7 @@ pub fn of_document(conn: &Connection, document: i64) -> Result<StatementTable, C
         bank: table.bank,
         from: table.from.to_string(),
         to: table.to.to_string(),
-        closing: cents32(table.closing)?,
+        closing: cents32(table.closing.value())?,
         rows,
     })
 }
@@ -93,12 +94,4 @@ fn grouped(iban: &str) -> String {
         .map(|group| group.iter().collect::<String>())
         .collect::<Vec<_>>()
         .join(" ")
-}
-
-fn database(_: rusqlite::Error) -> CommandError {
-    CommandError::internal()
-}
-
-fn cents32(cents: crate::money::Cents) -> Result<i32, CommandError> {
-    i32::try_from(cents.value()).map_err(|_| CommandError::internal())
 }

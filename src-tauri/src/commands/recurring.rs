@@ -10,6 +10,7 @@ use tauri::State;
 
 use super::{CommandError, with_ready};
 use crate::archive::Opened;
+use crate::commands::{cents32, id32};
 use crate::money::Cents;
 use crate::recurring::{self, Recurring, Rhythm};
 
@@ -169,14 +170,6 @@ fn point(conn: &rusqlite::Connection, booking: i64) -> Result<RecurringPoint, Co
         cents: cents32(paid.cents)?,
         text: Cents::new(paid.cents.abs()).to_string(),
     })
-}
-
-fn cents32(cents: i64) -> Result<i32, CommandError> {
-    i32::try_from(cents).map_err(|_| CommandError::internal())
-}
-
-fn id32(id: i64) -> Result<u32, CommandError> {
-    u32::try_from(id).map_err(|_| CommandError::internal())
 }
 
 #[cfg(test)]

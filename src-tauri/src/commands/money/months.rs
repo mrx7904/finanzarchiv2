@@ -9,6 +9,7 @@ use super::filter::BookingFilter;
 use super::page::{BookingRow, every_row};
 use crate::bookings::{Filter, months};
 use crate::commands::CommandError;
+use crate::commands::{OrInternal, cents32};
 use crate::money::Cents;
 
 /// The spending of one category in a month, the one without a category with `id` null.
@@ -75,19 +76,18 @@ pub fn booking_months(
     let found = filter.core();
     let up_to = match filter.around {
         Some(booking) => months::month_of(conn, i64::from(booking))
-            .map_err(database)?
+            .or_internal()?
             .or(anchor),
         None => anchor,
     };
-    let shown =
-        months::newest(conn, &found, up_to, count.clamp(1, MAX_MONTHS)).map_err(database)?;
-    let in_all = months::found(conn, &found).map_err(database)?;
+    let shown = months::newest(conn, &found, up_to, count.clamp(1, MAX_MONTHS)).or_internal()?;
+    let in_all = months::found(conn, &found).or_internal()?;
     let newer = match shown.first() {
-        Some(newest) => months::next_newer(conn, &found, newest).map_err(database)?,
+        Some(newest) => months::next_newer(conn, &found, newest).or_internal()?,
         None => None,
     };
     let older = match shown.last() {
-        Some(oldest) => months::next_older(conn, &found, oldest).map_err(database)?,
+        Some(oldest) => months::next_older(conn, &found, oldest).or_internal()?,
         None => None,
     };
     let columns = shown
@@ -124,7 +124,7 @@ fn month_column(
     month: &str,
 ) -> Result<MonthColumn, CommandError> {
     let found = filter.core();
-    let head = months::head(conn, &found, month).map_err(database)?;
+    let head = months::head(conn, &found, month).or_internal()?;
     let shares = shares_of(conn, &found, month, head.spending)?;
     let rows = rows_of(conn, filter, month)?;
     let left = head.income - head.spending;
@@ -137,8 +137,8 @@ fn month_column(
         month: month.to_owned(),
         title: format!("{} {year}", month_word(month)),
         count: head.count,
-        income: cents(head.income)?,
-        spending: cents(head.spending)?,
+        income: cents32(head.income)?,
+        spending: cents32(head.spending)?,
         income_text: format!("+{}", Cents::new(head.income)),
         spending_text: Cents::new(head.spending).to_string(),
         left_text: if left >= 0 {
@@ -158,7 +158,7 @@ fn shares_of(
     spending: i64,
 ) -> Result<Vec<MonthShare>, CommandError> {
     months::spent_by_category(conn, filter, month)
-        .map_err(database)?
+        .or_internal()?
         .into_iter()
         .map(|spent| {
             Ok(MonthShare {
@@ -167,9 +167,9 @@ fn shares_of(
                     .map(|id| u32::try_from(id).map_err(|_| CommandError::internal()))
                     .transpose()?,
                 name: spent.name.unwrap_or_else(|| "Ohne Kategorie".to_owned()),
-                cents: cents(spent.cents)?,
+                cents: cents32(spent.cents)?,
                 percent: crate::shares::percent(spent.cents, spending)
-                    .map(cents)
+                    .map(|value| cents32(value))
                     .transpose()?,
             })
         })
@@ -207,22 +207,14 @@ fn days_between(
     newest: &str,
 ) -> Result<Vec<DayMoney>, CommandError> {
     months::days(conn, filter, oldest, newest)
-        .map_err(database)?
+        .or_internal()?
         .into_iter()
         .map(|day| {
             Ok(DayMoney {
                 day: day.day,
-                income: cents(day.income)?,
-                spending: cents(day.spending)?,
+                income: cents32(day.income)?,
+                spending: cents32(day.spending)?,
             })
         })
         .collect()
-}
-
-fn database(_: rusqlite::Error) -> CommandError {
-    CommandError::internal()
-}
-
-fn cents(value: i64) -> Result<i32, CommandError> {
-    i32::try_from(value).map_err(|_| CommandError::internal())
 }

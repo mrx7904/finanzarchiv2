@@ -13,6 +13,7 @@ use super::money::page::MAX_PAGE_ROWS;
 use super::money::{BookingFilter, BookingParty};
 use crate::chat::Asked;
 use crate::chat::breakdown::{self, Range};
+use crate::commands::OrInternal;
 use crate::directions::{BookingDirection, Direction};
 use crate::money::Cents;
 
@@ -171,7 +172,7 @@ fn category_asked(
     range: &Range,
     in_range: BookingFilter,
 ) -> Result<Option<LookedUp>, CommandError> {
-    let found = breakdown::category_named(conn, asked, range).map_err(database)?;
+    let found = breakdown::category_named(conn, asked, range).or_internal()?;
     Ok(found.map(|category| LookedUp {
         filter: BookingFilter {
             // An id of the archive fits the type.
@@ -189,7 +190,7 @@ fn party_asked(
     range: &Range,
     in_range: BookingFilter,
 ) -> Result<Option<LookedUp>, CommandError> {
-    let found = breakdown::party_named(conn, asked, range).map_err(database)?;
+    let found = breakdown::party_named(conn, asked, range).or_internal()?;
     Ok(found.map(|party| LookedUp {
         filter: BookingFilter {
             // An id of the archive fits the type.
@@ -207,7 +208,7 @@ fn bookings_asked(
     in_range: BookingFilter,
 ) -> Result<Option<LookedUp>, CommandError> {
     let hits = crate::chat::booking_hits(conn, Some(&asked.query), asked.year, asked.month)
-        .map_err(database)?;
+        .or_internal()?;
     if hits.is_empty() {
         return Ok(None);
     }
@@ -330,10 +331,6 @@ fn changed_since(asked: &Asked, sum: i64) -> Option<String> {
                 .unwrap_or_default()
         )
     })
-}
-
-fn database(_: rusqlite::Error) -> CommandError {
-    CommandError::internal()
 }
 
 #[cfg(test)]

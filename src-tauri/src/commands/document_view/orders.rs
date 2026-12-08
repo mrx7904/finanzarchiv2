@@ -6,9 +6,9 @@ use serde::Serialize;
 use specta::Type;
 use tauri::State;
 
-use super::{id32, internal};
 use crate::archive::Opened;
 use crate::commands::{CommandError, with_ready};
+use crate::commands::{OrInternal, id32};
 
 #[derive(Debug, Clone, Serialize, Type, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
@@ -30,7 +30,7 @@ pub fn set_order_needs_invoice(
 ) -> Result<(), CommandError> {
     with_ready(&archive, |conn| {
         crate::orders::set_needs_invoice(conn, i64::from(order), needs, jiff::Timestamp::now())
-            .map_err(internal)?
+            .or_internal()?
             .then_some(())
             .ok_or_else(|| CommandError::not_found("Die Bestellung gibt es nicht."))
     })
@@ -45,7 +45,7 @@ pub fn order_invoice_candidates(
 ) -> Result<Vec<InvoiceCandidate>, CommandError> {
     with_ready(&archive, |conn| {
         crate::orders::candidates(conn, i64::from(order))
-            .map_err(internal)?
+            .or_internal()?
             .into_iter()
             .map(|candidate| {
                 Ok(InvoiceCandidate {
@@ -68,7 +68,7 @@ pub fn assign_order_invoice(
 ) -> Result<(), CommandError> {
     with_ready(&archive, |conn| {
         crate::orders::assign(conn, i64::from(order), i64::from(document))
-            .map_err(internal)?
+            .or_internal()?
             .then_some(())
             .ok_or_else(|| {
                 CommandError::not_found("Die Bestellung oder die Rechnung gibt es nicht.")

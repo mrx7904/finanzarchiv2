@@ -9,6 +9,7 @@ use serde::Serialize;
 use specta::Type;
 
 use crate::commands::CommandError;
+use crate::commands::{OrInternal, id32};
 use crate::documents::sender;
 use crate::kinds::Kind;
 
@@ -122,7 +123,7 @@ pub fn months_in(conn: &Connection) -> Result<Vec<MonthIn>, CommandError> {
 
 /// The documents of the sender of `document`: its party, the same party on every other document.
 pub fn of_document(conn: &Connection, document: i64) -> Result<SenderRow, CommandError> {
-    if let Some(statement) = sender::statement_of(conn, document).map_err(database)? {
+    if let Some(statement) = sender::statement_of(conn, document).or_internal()? {
         return Ok(SenderRow {
             party: None,
             name: None,
@@ -130,7 +131,7 @@ pub fn of_document(conn: &Connection, document: i64) -> Result<SenderRow, Comman
             statement: Some(statement_row(statement)?),
         });
     }
-    let Some(found) = sender::of_document(conn, document).map_err(database)? else {
+    let Some(found) = sender::of_document(conn, document).or_internal()? else {
         return Ok(SenderRow {
             party: None,
             name: None,
@@ -142,7 +143,7 @@ pub fn of_document(conn: &Connection, document: i64) -> Result<SenderRow, Comman
         party: Some(id32(found.party)?),
         name: Some(found.name),
         documents: sender::documents_of(conn, found.party)
-            .map_err(database)?
+            .or_internal()?
             .into_iter()
             .map(document_row)
             .collect::<Result<_, _>>()?,
@@ -157,7 +158,7 @@ pub fn page_text(
     page: i64,
 ) -> Result<Vec<TextLine>, CommandError> {
     sender::page_text(conn, document, page)
-        .map_err(database)?
+        .or_internal()?
         .into_iter()
         .map(|line| {
             Ok(TextLine {
@@ -199,14 +200,6 @@ fn document_row(one: sender::SenderDocument) -> Result<SenderDocument, CommandEr
         amount: one.cents.map(|cents| cents.to_string()),
         paid: one.paid,
     })
-}
-
-fn database(_: rusqlite::Error) -> CommandError {
-    CommandError::internal()
-}
-
-fn id32(id: i64) -> Result<u32, CommandError> {
-    u32::try_from(id).map_err(|_| CommandError::internal())
 }
 
 #[cfg(test)]
