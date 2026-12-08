@@ -56,7 +56,7 @@ Issue: #04
 
 Every way in creates one job in a queue kept in the database. A job moves through fixed stages, the queue resumes after a restart at the stage each job reached, can be paused, and works on several jobs at once.
 
-Issue: #05, #187
+Issue: #05, #187, #197
 
 ### FA-10 Text and pages of a PDF
 
@@ -80,7 +80,7 @@ Issue: #08
 
 Code generates invoices, payslips and bank statements with known values into the repository. One command measures a reader on this corpus and, when it is set, on the owner's private corpus outside the repository.
 
-Issue: #09
+Issue: #09, #197
 
 ## Stage 2 Reading and review
 
@@ -218,7 +218,7 @@ Issue: #29, #30
 
 A mail that is an invoice, a receipt or a payslip is found and its PDF attachment, or the mail itself as a PDF without anything it would load from outside, goes through the intake. Every mail is looked at once. A round that runs out of time goes on where it stopped.
 
-Issue: #31, #187
+Issue: #31, #187, #197
 
 ### FA-36 PayPal and Amazon
 
@@ -274,7 +274,7 @@ Issue: #40
 
 What is relevant for the owner's own tax return is assigned to invoices and bookings, never copied, and summed per tax year by the day it was paid, with the values the law fixes per year from checked sources. It names form and section, never computes a refund and never presents a matter as settled. Taken over from 1.0 (`decision-tax.md` there, 2026-10-31), the owner's situation unchanged (2026-11-26).
 
-Issue: #41, #190
+Issue: #41, #190, #197
 
 ### FA-45 The chat over the archive
 
@@ -372,7 +372,7 @@ Issue: #58
 
 A command that fails or refuses says so at the place of the action. A view never shows the answer to a question it no longer asks, and no rule of the archive is derived from a sentence in the window.
 
-Issue: #59, #191
+Issue: #59, #191, #197
 
 ### FA-60 A fluid window
 
@@ -624,7 +624,7 @@ Asked by the owner on 2026-12-05. It changes nothing the app does.
 
 The whole code of the app, core, window, tests, examples and scripts, keeps the rules of "Clean Code" by Robert C. Martin as `knowledge/decision-clean-code.md` states them for Rust and TypeScript: names that say what they mean, small functions that do one thing, few arguments, nothing twice, no dead code, errors handled apart from the work, tests as readable as the code they prove. The code is read in sections, every finding is fixed or kept with its reason, and nothing the app does changes by it.
 
-Issue: #173, #174, #175, #176, #177, #178, #179, #180, #181, #182, #183, #184, #185, #196
+Issue: #173, #174, #175, #176, #177, #178, #179, #180, #181, #182, #183, #184, #185, #196, #197
 
 ### FA-100 Only the comments the code needs
 
