@@ -229,9 +229,17 @@ pub fn recheck(conn: &Connection) -> rusqlite::Result<usize> {
     )
 }
 
-/// What the downloads gave: how many files were taken, how many left out after a look, and how many lay there
-/// before.
-pub fn counts(conn: &Connection) -> rusqlite::Result<(u32, u32, u32)> {
+/// What the downloads gave.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Counts {
+    pub taken: u32,
+    /// Left out after a look.
+    pub left_out: u32,
+    /// Lay there before the downloads were watched.
+    pub lying: u32,
+}
+
+pub fn counts(conn: &Connection) -> rusqlite::Result<Counts> {
     conn.query_row(
         &format!(
             "SELECT count(*) FILTER (WHERE verdict LIKE '{TAKEN}%'),
@@ -240,7 +248,13 @@ pub fn counts(conn: &Connection) -> rusqlite::Result<(u32, u32, u32)> {
          FROM seen_files WHERE folder_id IN (SELECT id FROM watched_folders WHERE is_downloads = 1)"
         ),
         [],
-        |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)),
+        |row| {
+            Ok(Counts {
+                taken: row.get(0)?,
+                left_out: row.get(1)?,
+                lying: row.get(2)?,
+            })
+        },
     )
 }
 

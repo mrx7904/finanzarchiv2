@@ -183,7 +183,7 @@ impl Reader {
     /// How many mails of a mailbox were looked at so far, `None` where the archive does not say.
     fn looked_at(&self, mailbox: i64) -> Option<u32> {
         self.with_archive(|conn, _| totals(conn, mailbox))
-            .map(|(looked, _)| looked)
+            .map(|totals| totals.looked)
     }
 
     /// Runs `run` on the archive with the staging folder beside it. `None` while the archive is not open, and for a
@@ -471,11 +471,22 @@ pub fn orders_read(conn: &Connection, hash: &str) -> rusqlite::Result<bool> {
 }
 
 /// What a mailbox gave so far: how many mails were looked at and how many of them taken.
-pub fn totals(conn: &Connection, mailbox: i64) -> rusqlite::Result<(u32, u32)> {
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Totals {
+    pub looked: u32,
+    pub taken: u32,
+}
+
+pub fn totals(conn: &Connection, mailbox: i64) -> rusqlite::Result<Totals> {
     conn.query_row(
         "SELECT count(*), count(*) FILTER (WHERE taken > 0) FROM mail_messages WHERE mailbox_id = ?1",
         [mailbox],
-        |row| Ok((row.get(0)?, row.get(1)?)),
+        |row| {
+            Ok(Totals {
+                looked: row.get(0)?,
+                taken: row.get(1)?,
+            })
+        },
     )
 }
 

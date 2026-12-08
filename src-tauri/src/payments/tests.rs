@@ -115,15 +115,21 @@ fn the_seller_invoice_makes_the_paypal_mail_its_receipt_and_takes_its_booking() 
     .unwrap();
 
     assert_eq!(pair(conn, testing::t0()).unwrap(), 1);
-    assert_eq!(pair_of(conn, receipt).unwrap(), Some((invoice, true)));
-    assert_eq!(pair_of(conn, invoice).unwrap(), Some((receipt, false)));
+    assert_eq!(
+        pair_of(conn, receipt).unwrap(),
+        Some(DocumentPair::its_invoice(invoice))
+    );
+    assert_eq!(
+        pair_of(conn, invoice).unwrap(),
+        Some(DocumentPair::its_receipt(receipt))
+    );
     let all = pairs(conn).unwrap();
     assert_eq!(
         all.get(&receipt),
-        Some(&(invoice, true)),
+        Some(&DocumentPair::its_invoice(invoice)),
         "one query gives what pair_of gives"
     );
-    assert_eq!(all.get(&invoice), Some(&(receipt, false)));
+    assert_eq!(all.get(&invoice), Some(&DocumentPair::its_receipt(receipt)));
     let linked: (i64, String) = conn
         .query_row(
             "SELECT booking_id, rule FROM links WHERE document_id = ?1",
@@ -166,7 +172,10 @@ fn the_order_number_pairs_when_the_names_differ_and_two_fitting_invoices_pair_no
         ],
     );
     assert_eq!(pair(conn, testing::t0()).unwrap(), 1);
-    assert_eq!(pair_of(conn, receipt).unwrap(), Some((invoice, true)));
+    assert_eq!(
+        pair_of(conn, receipt).unwrap(),
+        Some(DocumentPair::its_invoice(invoice))
+    );
 
     let lone = paypal(
         conn,
@@ -439,7 +448,10 @@ fn a_receipt_of_another_gross_is_asked_about_and_once_paired_shares_one_booking(
         bookings.push(conn.last_insert_rowid());
     }
     assert!(answer_pair(conn, receipt, true, testing::t0()).unwrap());
-    assert_eq!(pair_of(conn, receipt).unwrap(), Some((invoice, true)));
+    assert_eq!(
+        pair_of(conn, receipt).unwrap(),
+        Some(DocumentPair::its_invoice(invoice))
+    );
     assert!(pair_questions(conn).unwrap().is_empty(), "answered");
     let booking_of = |document: i64| -> Vec<i64> {
         conn.prepare("SELECT booking_id FROM links WHERE document_id = ?1 AND undone_at IS NULL")

@@ -98,10 +98,12 @@ impl Payment {
         matches!(self, Self::Open { .. } | Self::Overdue { .. })
     }
 
-    /// The person who paid it for the owner, and the owner's share in cents.
-    pub fn payer(&self) -> Option<(&str, i64)> {
+    pub fn payer(&self) -> Option<Payer<'_>> {
         match self {
-            Self::PaidBy { name, share, .. } => Some((name.as_str(), *share)),
+            Self::PaidBy { name, share, .. } => Some(Payer {
+                name: name.as_str(),
+                share: *share,
+            }),
             _ => None,
         }
     }
@@ -109,6 +111,14 @@ impl Payment {
     pub fn outside(&self) -> bool {
         matches!(self, Self::Outside { .. })
     }
+}
+
+/// The person who paid an invoice for the owner.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Payer<'a> {
+    pub name: &'a str,
+    /// The owner's share, in cents.
+    pub share: i64,
 }
 
 const ISO_DAY_LETTERS: usize = 10;

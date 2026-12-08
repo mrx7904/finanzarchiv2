@@ -294,7 +294,7 @@ fn a_file_the_archive_does_not_read_makes_no_job_and_is_counted() {
     assert_eq!((row.taken, row.left_out), (1, 3));
     let out = with(&archive, |conn| left_out(conn, row.id).unwrap());
     assert_eq!(out.len(), 3);
-    assert!(out.iter().all(|(_, reason)| reason == OTHER_KIND));
+    assert!(out.iter().all(|file| file.reason == OTHER_KIND));
     let again = Watcher::without_reports(Arc::clone(&archive), Arc::clone(&intake), None, None);
     again.refresh();
     std::thread::sleep(SETTLE + Duration::from_millis(300));
@@ -315,8 +315,20 @@ fn a_folder_is_counted_before_it_is_added() {
     )
     .unwrap();
     std::fs::write(folder.join("c.txt"), b"Text").unwrap();
-    assert_eq!(count(&folder, true), (3, 2));
-    assert_eq!(count(&folder, false), (2, 1));
+    assert_eq!(
+        count(&folder, true),
+        FileCount {
+            files: 3,
+            readable: 2
+        }
+    );
+    assert_eq!(
+        count(&folder, false),
+        FileCount {
+            files: 2,
+            readable: 1
+        }
+    );
     assert_eq!(ASK_ABOVE, 1_000);
 }
 

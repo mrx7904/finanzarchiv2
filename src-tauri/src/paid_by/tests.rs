@@ -306,10 +306,8 @@ fn three_transfers_that_make_about_half_are_the_owners_share() {
         .unwrap();
     assert!(crate::links::undo(conn, link, testing::t0()).unwrap());
     assert_eq!(
-        payments(conn, date("2026-08-01")).unwrap()[&bill]
-            .payer()
-            .unwrap(),
-        ("Erika Beispiel", 40_000)
+        payments(conn, date("2026-08-01")).unwrap()[&bill].payer(),
+        Some(payer(40_000))
     );
     let questions: i64 = conn
         .query_row("SELECT count(*) FROM link_questions", [], |row| row.get(0))
@@ -418,15 +416,15 @@ fn a_transfer_split_over_two_invoices_gives_each_its_part_and_never_more_than_it
 
     let today = date("2026-06-01");
     let found = payments(conn, today).unwrap();
-    assert_eq!(found[&flight].payer(), Some(("Erika Beispiel", 30_000)));
-    assert_eq!(found[&rooms].payer(), Some(("Erika Beispiel", 15_000)));
+    assert_eq!(found[&flight].payer(), Some(payer(30_000)));
+    assert_eq!(found[&rooms].payer(), Some(payer(15_000)));
     let third = invoice(conn, 3, seller, "Beispiel Reisen GmbH", "2026-03-06", 9_000);
     assert!(offered(conn, third, erika).is_empty());
 
     assert!(undo(conn, flight, testing::t0()).unwrap());
     let found = payments(conn, today).unwrap();
     assert!(matches!(found[&flight], Payment::Overdue { .. }));
-    assert_eq!(found[&rooms].payer(), Some(("Erika Beispiel", 15_000)));
+    assert_eq!(found[&rooms].payer(), Some(payer(15_000)));
     assert_eq!(offered(conn, third, erika)[0].free, 30_000);
 }
 
@@ -543,7 +541,10 @@ fn an_invoice_long_overdue_is_asked_about_with_the_right_transfers_first_and_nev
 
     let groups = crate::review::groups(conn).unwrap();
     assert!(
-        groups.contains(&(crate::review::PAID_BY.to_owned(), 1)),
+        groups.contains(&crate::review::WaitingGroup {
+            key: crate::review::PAID_BY.to_owned(),
+            count: 1
+        }),
         "{groups:?}"
     );
     let question = &crate::review::questions(conn, crate::review::PAID_BY).unwrap()[0];
@@ -585,7 +586,7 @@ fn an_invoice_long_overdue_is_asked_about_with_the_right_transfers_first_and_nev
     .unwrap();
     let found = payments(conn, today).unwrap();
     // Only the transfer that names "Reisen" and is half the gross was ticked, so it alone is the share.
-    assert_eq!(found[&next].payer(), Some(("Erika Beispiel", 20_000)));
+    assert_eq!(found[&next].payer(), Some(payer(20_000)));
     assert_eq!(
         links_of(conn, next),
         [(named, -20_000, RULE_LINK.to_owned())]
@@ -634,4 +635,11 @@ fn an_invoice_with_a_booking_of_its_amount_or_transfers_to_two_persons_is_not_as
     )
     .unwrap();
     assert!(questions(conn, today).unwrap().is_empty());
+}
+
+fn payer(share: i64) -> crate::invoices::Payer<'static> {
+    crate::invoices::Payer {
+        name: "Erika Beispiel",
+        share,
+    }
 }

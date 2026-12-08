@@ -76,7 +76,7 @@ pub async fn add_folder(
             ask: None,
         });
     };
-    let (files, readable) = folders::count(&path, true);
+    let folders::FileCount { files, readable } = folders::count(&path, true);
     if files > folders::ASK_ABOVE {
         // A lock a broken command poisoned keeps no folder, and "Beobachten" then finds none.
         if let Ok(mut waiting) = pending.0.lock() {
@@ -119,11 +119,13 @@ pub fn folder_left_out(
         Ok(folders::left_out(conn, i64::from(folder))
             .map_err(|_| CommandError::internal())?
             .into_iter()
-            .map(|(path, reason)| LeftOutRow {
-                name: std::path::Path::new(&path)
+            .map(|file| LeftOutRow {
+                name: std::path::Path::new(&file.path)
                     .file_name()
-                    .map_or(path.clone(), |name| name.to_string_lossy().into_owned()),
-                reason,
+                    .map_or(file.path.clone(), |name| {
+                        name.to_string_lossy().into_owned()
+                    }),
+                reason: file.reason,
             })
             .collect())
     })
@@ -307,8 +309,11 @@ fn waiting_folder(pending: &PendingFolder) -> Result<PathBuf, CommandError> {
 fn downloads_state_of(archive: &Mutex<Opened>) -> Result<DownloadsState, CommandError> {
     with_ready(archive, |conn| {
         let on = crate::downloads::is_on(conn).map_err(|_| CommandError::internal())?;
-        let (taken, left_out, lying) =
-            crate::downloads::counts(conn).map_err(|_| CommandError::internal())?;
+        let crate::downloads::Counts {
+            taken,
+            left_out,
+            lying,
+        } = crate::downloads::counts(conn).map_err(|_| CommandError::internal())?;
         Ok(DownloadsState {
             on,
             taken,

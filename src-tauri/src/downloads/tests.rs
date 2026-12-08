@@ -99,7 +99,14 @@ fn switching_on_leaves_what_lay_there_until_the_owner_asks() {
         crate::folders::new_files(conn, &folder).unwrap().is_empty(),
         "what lay there is left"
     );
-    assert_eq!(counts(conn).unwrap(), (0, 0, 2));
+    assert_eq!(
+        counts(conn).unwrap(),
+        Counts {
+            taken: 0,
+            left_out: 0,
+            lying: 2
+        }
+    );
     assert_eq!(recheck(conn).unwrap(), 2);
     assert_eq!(
         crate::folders::new_files(conn, &folder).unwrap().len(),
@@ -145,7 +152,14 @@ fn a_taken_download_shows_why_with_its_document() {
     std::thread::sleep(crate::folders::SETTLE + std::time::Duration::from_millis(300));
     assert_eq!(watcher.tick(), 1, "the invoice, not the photo");
     with(&|conn| {
-        assert_eq!(counts(conn).unwrap(), (1, 1, 0));
+        assert_eq!(
+            counts(conn).unwrap(),
+            Counts {
+                taken: 1,
+                left_out: 1,
+                lying: 0
+            }
+        );
         let crate::documents::Outcome::Added { id } = crate::documents::import_bytes(
             conn,
             &archive_dir.join("Archiv"),
@@ -211,7 +225,11 @@ fn downloads_that_cannot_be_switched_off_keep_what_was_seen() {
     assert!(switch_off(conn).is_err());
     assert_eq!(
         counts(conn).unwrap(),
-        (0, 0, 1),
+        Counts {
+            taken: 0,
+            left_out: 0,
+            lying: 1
+        },
         "nothing half switched off"
     );
 }

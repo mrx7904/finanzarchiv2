@@ -167,7 +167,13 @@ fn a_date_twenty_years_before_the_mail_is_asked_with_the_date_of_the_text_first(
         )]
     );
     let key = format!("{} invoice_date", checks::PLAUSIBLE);
-    assert_eq!(review::groups(conn).unwrap(), [(key.clone(), 1)]);
+    assert_eq!(
+        review::groups(conn).unwrap(),
+        [review::WaitingGroup {
+            key: key.clone(),
+            count: 1
+        }]
+    );
     assert_eq!(review::group_label(&key), "Datum unplausibel");
     let asked = review::questions(conn, &key).unwrap();
     assert_eq!(asked.len(), 1);
@@ -363,7 +369,10 @@ fn a_contract_and_a_delivery_note_without_a_date_are_asked_with_the_day_of_the_m
     assert_eq!(undated(conn).unwrap(), [contract, note]);
     assert_eq!(
         review::groups(conn).unwrap(),
-        [(review::DATE.to_owned(), 2)]
+        [review::WaitingGroup {
+            key: review::DATE.to_owned(),
+            count: 2
+        }]
     );
     let asked = review::questions(conn, review::DATE).unwrap();
     assert_eq!(asked[0].document, contract);

@@ -163,11 +163,11 @@ fn checks_of(conn: &rusqlite::Connection, document: i64) -> Result<DocumentCheck
         checks: shown
             .outcomes
             .into_iter()
-            .map(|(check, field, passed, detail)| CheckRow {
-                check,
-                field,
-                passed,
-                detail,
+            .map(|outcome| CheckRow {
+                check: outcome.check,
+                field: outcome.field,
+                passed: outcome.passed,
+                detail: outcome.detail,
             })
             .collect(),
     })

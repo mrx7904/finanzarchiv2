@@ -213,7 +213,7 @@ pub fn first_question(conn: &Connection, document: i64) -> rusqlite::Result<Opti
     if state.as_deref() != Some("waiting") {
         return Ok(None);
     }
-    for (key, _) in crate::review::groups(conn)? {
+    for crate::review::WaitingGroup { key, .. } in crate::review::groups(conn)? {
         if crate::review::questions(conn, &key)?
             .iter()
             .any(|question| question.document == document)

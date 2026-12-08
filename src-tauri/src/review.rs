@@ -134,23 +134,37 @@ pub fn group_label(key: &str) -> String {
     }
 }
 
+/// A group of Prüfen by its key, with how many questions wait in it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct WaitingGroup {
+    pub key: String,
+    pub count: u32,
+}
+
 /// The groups with how many documents wait in each, in the order of `ORDER`, then the questions about links.
-pub fn groups(conn: &Connection) -> rusqlite::Result<Vec<(String, u32)>> {
-    let mut counts: Vec<(String, u32)> = Vec::new();
+pub fn groups(conn: &Connection) -> rusqlite::Result<Vec<WaitingGroup>> {
+    let mut counts: Vec<WaitingGroup> = Vec::new();
     for document in waiting(conn)? {
         let Some(key) = first_reason(conn, document)? else {
             continue;
         };
-        match counts.iter_mut().find(|(have, _)| *have == key) {
-            Some((_, count)) => *count += 1,
-            None => counts.push((key, 1)),
+        match counts.iter_mut().find(|group| group.key == key) {
+            Some(group) => group.count += 1,
+            None => counts.push(WaitingGroup { key, count: 1 }),
         }
     }
-    counts.sort_by_key(|(key, _)| ORDER.iter().position(|check| check_of(key) == *check));
+    counts.sort_by_key(|group| {
+        ORDER
+            .iter()
+            .position(|check| check_of(&group.key) == *check)
+    });
     let mut add = |key: &str, asked: usize| {
         if asked > 0 {
-            // More questions than the type holds are counted as its most.
-            counts.push((key.to_owned(), u32::try_from(asked).unwrap_or(u32::MAX)));
+            counts.push(WaitingGroup {
+                key: key.to_owned(),
+                // More questions than the type holds are counted as its most.
+                count: u32::try_from(asked).unwrap_or(u32::MAX),
+            });
         }
     };
     add(LINK, crate::links::asked(conn)?.len());
@@ -164,10 +178,10 @@ pub fn groups(conn: &Connection) -> rusqlite::Result<Vec<(String, u32)>> {
 }
 
 /// How many questions wait in all the groups: a document asked for two reasons counts in each.
-pub fn questions_waiting(groups: &[(String, u32)]) -> u32 {
+pub fn questions_waiting(groups: &[WaitingGroup]) -> u32 {
     groups
         .iter()
-        .fold(0, |sum, (_, count)| sum.saturating_add(*count))
+        .fold(0, |sum, group| sum.saturating_add(group.count))
 }
 
 /// The questions in the order "Der Reihe nach prüfen" goes: the groups in their order, inside a group its documents in
@@ -175,8 +189,8 @@ pub fn questions_waiting(groups: &[(String, u32)]) -> u32 {
 pub fn sequence(conn: &Connection) -> rusqlite::Result<Vec<Question>> {
     let mut asked = std::collections::HashSet::new();
     let mut order = Vec::new();
-    for (key, _) in groups(conn)? {
-        for question in questions(conn, &key)? {
+    for group in groups(conn)? {
+        for question in questions(conn, &group.key)? {
             if asked.insert(question.document) {
                 order.push(question);
             }

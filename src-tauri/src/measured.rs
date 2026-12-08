@@ -552,7 +552,7 @@ mod tests {
         let shown: u32 = crate::review::groups(conn)
             .unwrap()
             .iter()
-            .map(|(_, count)| count)
+            .map(|group| group.count)
             .sum();
         assert_eq!(shown, counts.values().sum::<u32>());
         let json = waiting_json(&counts);

@@ -774,7 +774,7 @@ fn a_receipt_paid_from_the_balance_takes_no_bank_booking_and_pays_its_invoice() 
     );
     assert_eq!(
         crate::payments::pair_of(conn, april).unwrap(),
-        Some((receipt, false))
+        Some(crate::payments::DocumentPair::its_receipt(receipt))
     );
     let today: Date = "2026-12-01".parse().unwrap();
     let payments = crate::invoices::payments(conn, today).unwrap();
@@ -1190,7 +1190,7 @@ fn the_nearer_of_two_invoices_takes_the_booking_and_a_balance_receipt_pairs_with
     assert_eq!(crate::payments::pair(conn, testing::t0()).unwrap(), 1);
     assert_eq!(
         crate::payments::pair_of(conn, january).unwrap(),
-        Some((receipt, false)),
+        Some(crate::payments::DocumentPair::its_receipt(receipt)),
         "within 3 days, never February's invoice"
     );
     let today: Date = "2026-12-01".parse().unwrap();
@@ -1264,7 +1264,7 @@ fn the_nearer_of_two_invoices_takes_the_booking_and_a_balance_receipt_pairs_with
     assert_eq!(crate::payments::pair(conn, testing::t0()).unwrap(), 1);
     assert_eq!(
         crate::payments::pair_of(conn, ticket).unwrap(),
-        Some((from_balance, false))
+        Some(crate::payments::DocumentPair::its_receipt(from_balance))
     );
     assert_eq!(crate::payments::pair_of(conn, snack).unwrap(), None);
 }
@@ -1298,7 +1298,7 @@ fn a_receipt_and_an_invoice_of_one_order_pair_when_their_gross_differs_by_a_cent
     find(conn, testing::t0()).unwrap();
     assert_eq!(
         crate::payments::pair_of(conn, invoice).unwrap(),
-        Some((receipt, false))
+        Some(crate::payments::DocumentPair::its_receipt(receipt))
     );
     assert_eq!(links_of(conn, receipt), [(paid, RULE_NUMBER.to_owned())]);
     let of_invoice = parts_linked(conn, invoice);
@@ -1385,7 +1385,7 @@ fn a_receipt_whose_order_number_stands_in_the_text_of_an_invoice_is_asked_about(
     assert!(crate::payments::answer_pair(conn, receipt, true, testing::t0()).unwrap());
     assert_eq!(
         crate::payments::pair_of(conn, receipt).unwrap(),
-        Some((invoice, true))
+        Some(crate::payments::DocumentPair::its_invoice(invoice))
     );
     assert!(crate::payments::pair_questions(conn).unwrap().is_empty());
 }

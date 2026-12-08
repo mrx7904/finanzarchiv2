@@ -435,7 +435,7 @@ mod tests {
         balances::balances_row(&reader).unwrap();
         evaluations::period_row(&reader, crate::evaluations::Period::year(2026).unwrap()).unwrap();
         taxes::year_row(&reader, 2026).unwrap();
-        for (key, _) in crate::review::groups(&reader).unwrap() {
+        for crate::review::WaitingGroup { key, .. } in crate::review::groups(&reader).unwrap() {
             crate::review::questions(&reader, &key).unwrap();
         }
         crate::accounts::list(&reader, jiff::civil::date(9999, 12, 31)).unwrap();

@@ -99,12 +99,12 @@ fn an_invoice_that_passes_every_check_is_filed_with_its_decision() {
     assert_eq!((state.as_str(), rule.as_str()), ("filed", RULE_CHECKED));
     assert!(inputs.contains("\"gross\""), "the values it saw");
     let shown = shown(conn, id).unwrap();
-    assert!(shown.outcomes.iter().all(|(_, _, passed, _)| *passed));
+    assert!(shown.outcomes.iter().all(|outcome| outcome.passed));
     assert!(
         shown
             .outcomes
             .iter()
-            .any(|(_, _, _, detail)| detail.as_deref()
+            .any(|outcome| outcome.detail.as_deref()
                 == Some("Den Bruttobetrag lesen der Code und das Modell gleich."))
     );
 }

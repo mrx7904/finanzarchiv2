@@ -138,11 +138,11 @@ pub fn document_rows(conn: &rusqlite::Connection) -> Result<Vec<DocumentRow>, Co
         .map(|row| {
             let payment = payments.get(&row.id);
             let state = DocumentState::from_code(&row.state);
-            let paired = pairs.get(&row.id).copied().and_then(|(other, is_receipt)| {
+            let paired = pairs.get(&row.id).and_then(|pair| {
                 Some(PairedDocument {
-                    document: u32::try_from(other).ok()?,
-                    name: names.get(&other)?.clone(),
-                    invoice: is_receipt,
+                    document: u32::try_from(pair.other).ok()?,
+                    name: names.get(&pair.other)?.clone(),
+                    invoice: pair.is_receipt,
                 })
             });
             Ok(DocumentRow {
@@ -168,10 +168,10 @@ pub fn document_rows(conn: &rusqlite::Connection) -> Result<Vec<DocumentRow>, Co
                 payment_day: payment.and_then(Payment::day).map(|day| day.to_string()),
                 paid_by: payment
                     .and_then(Payment::payer)
-                    .map(|(name, _)| name.to_owned()),
+                    .map(|payer| payer.name.to_owned()),
                 own_share: payment
                     .and_then(Payment::payer)
-                    .map(|(_, share)| crate::money::Cents::new(share).to_string()),
+                    .map(|payer| crate::money::Cents::new(payer.share).to_string()),
                 paid_outside: payment.is_some_and(Payment::outside),
                 mark: marks::of_document(state, payment),
                 state_mark: marks::of_state(state),
