@@ -275,6 +275,15 @@ pub fn render(template: &str, filled: &BTreeMap<&str, String>) -> Option<String>
     (any_value && !parts.is_empty()).then(|| parts.join("_"))
 }
 
+/// The filed documents of a kind the owner did not name, which a new template of the kind names again.
+pub fn filed_by_template(conn: &Connection, kind: Kind) -> rusqlite::Result<Vec<i64>> {
+    conn.prepare(
+        "SELECT id FROM documents WHERE kind = ?1 AND state = 'filed' AND name_by_owner = 0",
+    )?
+    .query_map([kind.code()], |row| row.get(0))?
+    .collect()
+}
+
 /// Names a document by the template of its kind, unless the owner named it. Returns the name.
 pub fn name_document(conn: &Connection, document: i64) -> rusqlite::Result<Option<String>> {
     let (kind, by_owner): (String, bool) = conn.query_row(

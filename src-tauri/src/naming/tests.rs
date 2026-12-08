@@ -244,3 +244,24 @@ fn a_trademarks_sign_is_no_part_of_a_name() {
         Some("2026-10-30_BEISPIEL KING_Rechnung")
     );
 }
+
+#[test]
+fn a_template_names_again_only_the_filed_documents_of_its_kind_the_owner_did_not_name() {
+    let (_dir, ready) = crate::testing::ready_archive();
+    let conn = ready.connection();
+    for (number, kind, state, by_owner) in [
+        (1, "invoice", "filed", 0),
+        (2, "invoice", "filed", 1),
+        (3, "invoice", "waiting", 0),
+        (4, "receipt", "filed", 0),
+        (5, "invoice", "filed", 0),
+    ] {
+        conn.execute(
+            "INSERT INTO documents (sha256, file_type, kind, original_name, size_bytes, source, imported_at, state, name_by_owner)
+             VALUES (?1, 'pdf', ?2, ?3, 1, 'dialog', '2026-12-01T08:00:00Z', ?4, ?5)",
+            params![format!("{number:064x}"), kind, format!("d{number}.pdf"), state, by_owner],
+        )
+        .unwrap();
+    }
+    assert_eq!(filed_by_template(conn, Kind::Invoice).unwrap(), [1, 5]);
+}
