@@ -10,6 +10,7 @@ use tauri::State;
 
 use crate::archive::Opened;
 use crate::commands::{CommandError, ErrorKind, Reading, read};
+use crate::documents::facts::{self, Facts};
 use crate::documents::{self, DocumentState, FileType, TextState};
 use crate::invoices::{Payment, PaymentState};
 use crate::kinds::Kind;
@@ -89,8 +90,6 @@ pub struct FiledSummary {
     pub recent: Vec<FiledDocument>,
 }
 
-const MAX_RECENT: u32 = 20;
-
 /// The documents of the archive, newest first. None while the archive is not ready.
 #[tauri::command(async)]
 #[specta::specta]
@@ -131,7 +130,7 @@ pub fn document_rows(conn: &rusqlite::Connection) -> Result<Vec<DocumentRow>, Co
     let rows = documents::list(conn).map_err(|_| CommandError::internal())?;
     let names: HashMap<i64, String> = rows.iter().map(|row| (row.id, row.name.clone())).collect();
     let pairs = crate::payments::pairs(conn).map_err(|_| CommandError::internal())?;
-    let facts = Facts::read(conn)?;
+    let facts = Facts::read(conn).map_err(|_| CommandError::internal())?;
     let payments = crate::invoices::payments(conn, crate::days::local_today())
         .map_err(|_| CommandError::internal())?;
     rows.into_iter()
@@ -159,10 +158,11 @@ pub fn document_rows(conn: &rusqlite::Connection) -> Result<Vec<DocumentRow>, Co
                 arrival: row.arrival,
                 paired,
                 day: facts.day(row.id),
-                cents: facts.cents(row.id),
-                sender: facts
-                    .of(row.id, "sender")
-                    .or_else(|| facts.of(row.id, "employer")),
+                // An amount that fits no `i32` is none, which the list sorts last.
+                cents: facts
+                    .cents(row.id)
+                    .and_then(|cents| i32::try_from(cents).ok()),
+                sender: facts.sender(row.id),
                 number: facts.of(row.id, "invoice_number"),
                 payment: payment.and_then(Payment::state),
                 payment_day: payment.and_then(Payment::day).map(|day| day.to_string()),
@@ -183,80 +183,18 @@ pub fn document_rows(conn: &rusqlite::Connection) -> Result<Vec<DocumentRow>, Co
 }
 
 pub fn filed_of(conn: &rusqlite::Connection, since: &str) -> Result<FiledSummary, CommandError> {
-    let filed: u32 = conn
-        .query_row(
-            "SELECT count(*) FROM documents WHERE state = 'filed'",
-            [],
-            |row| row.get(0),
-        )
-        .map_err(|_| CommandError::internal())?;
-    let recent = conn
-        .prepare(&format!(
-            "SELECT id, coalesce(name, original_name) FROM documents WHERE state = 'filed' AND imported_at >= ?1
-             ORDER BY imported_at DESC, id DESC LIMIT {MAX_RECENT}"
-        ))
-        .and_then(|mut statement| {
-            statement
-                .query_map([since], |row| Ok((row.get::<_, i64>(0)?, row.get::<_, String>(1)?)))?
-                .collect::<rusqlite::Result<Vec<_>>>()
-        })
-        .map_err(|_| CommandError::internal())?
-        .into_iter()
-        .map(|(id, name)| {
-            Ok(FiledDocument {
-                id: u32::try_from(id).map_err(|_| CommandError::internal())?,
-                name,
+    let filed = facts::filed(conn, since).map_err(|_| CommandError::internal())?;
+    Ok(FiledSummary {
+        filed: filed.count,
+        recent: filed
+            .recent
+            .into_iter()
+            .map(|one| {
+                Ok(FiledDocument {
+                    id: u32::try_from(one.id).map_err(|_| CommandError::internal())?,
+                    name: one.name,
+                })
             })
-        })
-        .collect::<Result<_, CommandError>>()?;
-    Ok(FiledSummary { filed, recent })
-}
-
-/// The day, amount, sender and number of every document, read in one query: the owner's value first, else the first
-/// read.
-struct Facts(HashMap<(i64, String), String>);
-
-impl Facts {
-    fn read(conn: &rusqlite::Connection) -> Result<Self, CommandError> {
-        let mut facts = HashMap::new();
-        let rows: Vec<(i64, String, String)> = conn
-            .prepare(
-                "SELECT document_id, field, value FROM field_values
-             WHERE field IN ('sender', 'employer', 'invoice_number', 'invoice_date', 'date', 'period_to', 'period', 'gross', 'netto')
-             ORDER BY reader = 'owner' DESC, id",
-            )
-            .and_then(|mut statement| {
-                statement
-                    .query_map([], |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)))?
-                    .collect::<rusqlite::Result<_>>()
-            })
-            .map_err(|_| CommandError::internal())?;
-        for (document, field, value) in rows {
-            facts.entry((document, field)).or_insert(value);
-        }
-        Ok(Self(facts))
-    }
-
-    fn of(&self, document: i64, field: &str) -> Option<String> {
-        self.0.get(&(document, field.to_owned())).cloned()
-    }
-
-    /// The date the name carries (`naming::filling`), so the row and its name agree.
-    fn day(&self, document: i64) -> Option<String> {
-        self.of(document, "invoice_date")
-            .or_else(|| self.of(document, "date"))
-            .or_else(|| self.of(document, "period_to"))
-            .or_else(|| {
-                self.of(document, "period")
-                    .map(|month| format!("{month}-01"))
-            })
-    }
-
-    /// The gross, else the Netto. None for an amount that fits no `i32`, which the list then sorts last.
-    fn cents(&self, document: i64) -> Option<i32> {
-        self.of(document, "gross")
-            .or_else(|| self.of(document, "netto"))
-            .and_then(|cents| cents.parse::<i64>().ok())
-            .and_then(|cents| i32::try_from(cents).ok())
-    }
+            .collect::<Result<_, CommandError>>()?,
+    })
 }
