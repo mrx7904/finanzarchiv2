@@ -77,7 +77,8 @@ pub struct TrashInfo {
 #[specta::specta]
 pub fn archive_info(archive: State<'_, Arc<Mutex<Opened>>>) -> Result<ArchiveInfo, CommandError> {
     with_archive(&archive, |ready| {
-        let conn = ready.connection();
+        let counts =
+            crate::archive::counts::of(ready.connection()).map_err(|_| CommandError::internal())?;
         let snapshots = snapshot_rows(ready.path())?;
         Ok(ArchiveInfo {
             folder: ready
@@ -92,12 +93,9 @@ pub fn archive_info(archive: State<'_, Arc<Mutex<Opened>>>) -> Result<ArchiveInf
                 crate::documents::ARCHIVE_FOLDER,
                 crate::archive::snapshots::FOLDER
             ),
-            documents: counted(conn, "SELECT count(*) FROM documents")?,
-            bookings: counted(
-                conn,
-                "SELECT count(*) FROM bookings WHERE replaced_by IS NULL",
-            )?,
-            accounts: counted(conn, "SELECT count(*) FROM accounts")?,
+            documents: counts.documents,
+            bookings: counts.bookings,
+            accounts: counts.accounts,
             snapshots,
             pdf: if crate::pdf::engine().is_ok() {
                 "bereit".to_owned()
@@ -293,11 +291,6 @@ fn held_to_this_machine(
             "{error} Ohne Antwort lässt sich nicht prüfen, ob das Modell auf diesem Rechner liegt."
         ))),
     }
-}
-
-fn counted(conn: &rusqlite::Connection, sql: &str) -> Result<u32, CommandError> {
-    conn.query_row(sql, [], |row| row.get::<_, u32>(0))
-        .map_err(|_| CommandError::internal())
 }
 
 fn snapshot_rows(archive: &std::path::Path) -> Result<Vec<SnapshotRow>, CommandError> {

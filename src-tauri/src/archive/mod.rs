@@ -1,5 +1,6 @@
 //! The archive database: one SQLite file with strict tables, checked before the app works on it.
 
+pub mod counts;
 pub mod migrations;
 pub mod snapshots;
 
