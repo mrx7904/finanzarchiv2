@@ -15,9 +15,7 @@ pub fn booking_line(conn: &Connection, booking: i64) -> rusqlite::Result<String>
     Ok(match found {
         None => "Buchung".to_owned(),
         Some((party, other, day)) => {
-            let day = day
-                .parse::<jiff::civil::Date>()
-                .map_or(day.clone(), |day| day.strftime("%d.%m.%Y").to_string());
+            let day = crate::days::german_or_stored(&day);
             match party.or(other) {
                 Some(who) => format!("{who} · {day}"),
                 None => day,
