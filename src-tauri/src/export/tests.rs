@@ -162,7 +162,7 @@ fn a_tax_year_goes_out_as_a_table_with_the_sums_of_the_view_and_every_file() {
     let before = content(conn);
 
     let target = dir.path().join("Export");
-    let written = tax_year(conn, &root, 2026, &target, false).unwrap();
+    let written = tax_year(conn, &root, 2026, &empty_only(&target)).unwrap();
     assert_eq!(content(conn), before, "the archive is unchanged");
     assert_eq!((written.rows, written.files), (3, 3));
     for id in [laptop, course, books] {
@@ -229,10 +229,10 @@ fn a_tax_year_goes_out_as_a_table_with_the_sums_of_the_view_and_every_file() {
     }
 
     assert!(matches!(
-        tax_year(conn, &root, 2026, &target, false),
+        tax_year(conn, &root, 2026, &empty_only(&target)),
         Err(ExportError::NotEmpty)
     ));
-    let again = tax_year(conn, &root, 2026, &target, true).unwrap();
+    let again = tax_year(conn, &root, 2026, &anyway(&target)).unwrap();
     assert_eq!(again.files, 3);
     assert_eq!(content(conn), before);
 }
@@ -301,7 +301,7 @@ fn a_document_with_its_sender_is_written_without_asking_its_name() {
     ))
     .unwrap();
     let target = dir.path().join("Steuern");
-    let written = tax_year(conn, &root, 2026, &target, false).unwrap();
+    let written = tax_year(conn, &root, 2026, &empty_only(&target)).unwrap();
     assert_eq!(written.rows, 1);
 }
 
@@ -320,8 +320,8 @@ fn a_second_export_into_its_folder_numbers_the_new_copies_and_keeps_the_first_as
     )
     .unwrap();
     let target = dir.path().join("Steuern");
-    tax_year(conn, &root, 2026, &target, false).unwrap();
-    let again = tax_year(conn, &root, 2026, &target, true).unwrap();
+    tax_year(conn, &root, 2026, &empty_only(&target)).unwrap();
+    let again = tax_year(conn, &root, 2026, &anyway(&target)).unwrap();
     let section = target.join("Fachliteratur");
     let mut copies: Vec<String> = fs::read_dir(&section)
         .unwrap()
@@ -355,4 +355,12 @@ fn a_name_windows_keeps_for_a_device_is_no_name_of_a_file() {
     }
     assert_eq!(safe("Rechnung CON"), "Rechnung CON");
     assert_eq!(safe("Console"), "Console");
+}
+
+fn empty_only(folder: &std::path::Path) -> Target {
+    Target::empty_only(folder.to_owned())
+}
+
+fn anyway(folder: &std::path::Path) -> Target {
+    Target::even_if_not_empty(folder.to_owned())
 }

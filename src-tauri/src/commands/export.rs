@@ -50,7 +50,7 @@ pub async fn export_tax_year(
     let Some(folder) = super::dialog::picked_path(picked)? else {
         return Ok(ExportOutcome::Cancelled);
     };
-    tax_year_into(&archive, &exports, year, folder, false)
+    tax_year_into(&archive, &exports, year, export::Target::empty_only(folder))
 }
 
 /// The owner's yes to a folder that was not empty.
@@ -62,7 +62,12 @@ pub fn export_tax_year_anyway(
     year: i32,
 ) -> Result<ExportOutcome, CommandError> {
     let folder = waiting_folder(&exports)?;
-    tax_year_into(&archive, &exports, year, folder, true)
+    tax_year_into(
+        &archive,
+        &exports,
+        year,
+        export::Target::even_if_not_empty(folder),
+    )
 }
 
 /// "Als Tabelle exportieren …" of Dokumente: the documents the list shows, in its order.
@@ -134,18 +139,17 @@ fn tax_year_into(
     archive: &Mutex<Opened>,
     exports: &Exports,
     year: i32,
-    folder: PathBuf,
-    into_non_empty: bool,
+    target: export::Target,
 ) -> Result<ExportOutcome, CommandError> {
     let result = with_ready(archive, |conn, root| {
-        Ok(export::tax_year(conn, root, year, &folder, into_non_empty))
+        Ok(export::tax_year(conn, root, year, &target))
     })?;
     match result {
         Ok(written) => Ok(written_outcome(exports, &written)),
         Err(ExportError::NotEmpty) => {
             // A lock a broken command poisoned keeps no folder, and the owner's yes then finds none.
             if let Ok(mut waiting) = exports.waiting.lock() {
-                *waiting = Some(folder);
+                *waiting = Some(target.folder);
             }
             Ok(ExportOutcome::NotEmpty)
         }

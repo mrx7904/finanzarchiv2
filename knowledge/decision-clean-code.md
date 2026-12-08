@@ -313,7 +313,6 @@ This list is the only way past the step "thresholds" of `node scripts/check.mjs`
 | `src-tauri/src/checks/tests.rs` | `value` | arguments | 7 | K-test: a helper of the tests that builds a row takes its columns, and the tests hand them by place (#176) |
 | `src-tauri/src/commands/breakdown/tests.rs` | `an_aufstellung_sums_its_months_to_the_cent_and_its_bookings_to_their_month` | lines | 114 | K-test: a test that proves several things is cut only by an issue that may change tests (#179) |
 | `src-tauri/src/commands/chat.rs` | `ask_chat` | arguments | 6 | K-shape: the window calls it with these arguments, and `src/bindings.ts` keeps them (#179) |
-| `src-tauri/src/commands/export.rs` | `tax_year_into` | arguments | 5 | K-reach: it hands on the arguments of `export::tax_year`, which the core keeps (#179) |
 | `src-tauri/src/commands/hand.rs` | `create_hand_account` | arguments | 5 | K-shape: the window calls it with these arguments, and `src/bindings.ts` keeps them (#179) |
 | `src-tauri/src/commands/mod.rs` | `builder` | lines | 164 | one list of the commands handed to one macro of `tauri-specta`, with no step that could carry a name (#179) |
 | `src-tauri/src/commands/money.rs` | `list_booking_months` | arguments | 5 | K-shape: the window calls it with these arguments, and `src/bindings.ts` keeps them (#179) |
@@ -331,7 +330,6 @@ This list is the only way past the step "thresholds" of `node scripts/check.mjs`
 | `src-tauri/src/documents.rs` | `import_paths` | arguments | 6 | K-test: the tests call it with these arguments (#175) |
 | `src-tauri/src/evaluations/tests.rs` | `booking` | arguments | 6 | K-test: a helper of the tests that builds a row takes its columns, and the tests hand them by place (#178) |
 | `src-tauri/src/evaluations/tests.rs` | `a_transfer_for_an_invoice_someone_else_paid_counts_in_the_category_of_the_invoices_party` | lines | 105 | K-test: a test that proves several things is cut only by an issue that may change tests (#178) |
-| `src-tauri/src/export.rs` | `tax_year` | arguments | 5 | K-reach and K-test: the commands or another section call it with these arguments, and so do its tests (#178) |
 | `src-tauri/src/export/tests.rs` | `invoice` | arguments | 6 | K-test: a helper of the tests that builds a row takes its columns, and the tests hand them by place (#178) |
 | `src-tauri/src/export/tests.rs` | `a_tax_year_goes_out_as_a_table_with_the_sums_of_the_view_and_every_file` | lines | 110 | K-test: a test that proves several things is cut only by an issue that may change tests (#178) |
 | `src-tauri/src/hand.rs` | `create_account` | arguments | 6 | K-reach and K-test: the commands or another section call it with these arguments, and so do its tests (#177) |
