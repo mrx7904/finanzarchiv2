@@ -6,7 +6,7 @@ use jiff::ToSpan;
 use jiff::civil::Date;
 use rusqlite::{Connection, params};
 
-use super::{Bridge, Compared, Counted, Figure, Figures, IN_BALANCE, counted};
+use super::{Bridge, CategorySpent, Compared, Counted, Figure, Figures, IN_BALANCE, counted};
 use crate::balances;
 use crate::evaluations::Side;
 
@@ -35,7 +35,7 @@ pub(super) fn bridge(
         .sum();
     let spending = spending_by_category(&in_balance);
     let moved = moves(conn, compared.from, end_day)?;
-    let spent: i64 = spending.iter().map(|(_, _, cents)| cents).sum();
+    let spent: i64 = spending.iter().map(|spent| spent.cents).sum();
     Ok(Bridge {
         start_day,
         start,
@@ -50,34 +50,34 @@ pub(super) fn bridge(
     })
 }
 
-fn spending_by_category(booked: &[&Counted]) -> Vec<(Option<i64>, Option<String>, i64)> {
-    struct Spent {
-        name: Option<String>,
-        cents: i64,
-    }
-    let mut by_category: BTreeMap<Option<i64>, Spent> = BTreeMap::new();
+fn spending_by_category(booked: &[&Counted]) -> Vec<CategorySpent> {
+    let mut by_category: BTreeMap<Option<i64>, CategorySpent> = BTreeMap::new();
     for one in booked.iter().filter(|one| one.side == Side::Spending) {
         by_category
             .entry(one.category)
-            .or_insert_with(|| Spent {
+            .or_insert_with(|| CategorySpent {
+                category: one.category,
                 name: one.category_name.clone(),
                 cents: 0,
             })
             .cents += one.amount;
     }
-    let mut spending: Vec<(Option<i64>, Option<String>, i64)> = by_category
-        .into_iter()
-        .map(|(id, spent)| (id, spent.name, spent.cents))
-        .filter(|(_, _, cents)| *cents != 0)
+    let mut spending: Vec<CategorySpent> = by_category
+        .into_values()
+        .filter(|spent| spent.cents != 0)
         .collect();
-    spending.sort_by(|a, b| a.0.is_none().cmp(&b.0.is_none()).then(b.2.cmp(&a.2)));
+    spending.sort_by(|a, b| {
+        a.category
+            .is_none()
+            .cmp(&b.category.is_none())
+            .then(b.cents.cmp(&a.cents))
+    });
     spending
 }
 
 /// The sum of all accounts at the end of a day, from the series of `balances::all`. Zero before the first opening.
 fn total_on(total: &balances::Total, day: Date) -> i64 {
-    let at = total.partition_point(|(known, _)| *known <= day);
-    at.checked_sub(1).map_or(0, |at| total[at].1.value())
+    balances::total_on(total, day).map_or(0, crate::money::Cents::value)
 }
 
 /// The sum of the moves between own accounts between two days, on the accounts that count in the balance (those with an

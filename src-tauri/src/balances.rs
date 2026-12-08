@@ -35,8 +35,28 @@ impl Day {
     }
 }
 
-/// The sum of all accounts at the end of each day.
-pub type Total = Vec<(Date, Cents)>;
+/// The sum of all accounts at the end of a day.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct DayTotal {
+    pub day: Date,
+    pub sum: Cents,
+}
+
+/// The sum of all accounts at the end of each day, oldest first.
+pub type Total = Vec<DayTotal>;
+
+/// Every account with an opening and its days, and the sum of all.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Balances {
+    pub accounts: Vec<Account>,
+    pub total: Total,
+}
+
+/// The sum of all accounts at the end of a day: the last one known up to it. `None` before the first opening.
+pub fn total_on(total: &[DayTotal], day: Date) -> Option<Cents> {
+    let at = total.partition_point(|known| known.day <= day);
+    at.checked_sub(1).map(|at| total[at].sum)
+}
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Account {
@@ -48,7 +68,7 @@ pub struct Account {
 /// Every account with an opening and its days, and the sum of all for every day from the first
 /// opening to the last day any account knows. An account counts in the sum from its opening, with
 /// its last balance after its last day.
-pub fn all(conn: &Connection) -> rusqlite::Result<(Vec<Account>, Total)> {
+pub fn all(conn: &Connection) -> rusqlite::Result<Balances> {
     let named: Vec<(i64, String)> = conn
         .prepare("SELECT id, name FROM accounts ORDER BY name, id")?
         .query_map([], |row| Ok((row.get(0)?, row.get(1)?)))?
@@ -78,10 +98,16 @@ pub fn all(conn: &Connection) -> rusqlite::Result<(Vec<Account>, Total)> {
                 .filter_map(|account| on(&account.days, day))
                 .map(|known| known.shown().value())
                 .sum();
-            total.push((day, Cents::new(sum)));
+            total.push(DayTotal {
+                day,
+                sum: Cents::new(sum),
+            });
         }
     }
-    Ok((opened, total))
+    Ok(Balances {
+        accounts: opened,
+        total,
+    })
 }
 
 /// Every day of an account from its opening to the last day it knows (its last booking or the end

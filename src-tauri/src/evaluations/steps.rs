@@ -78,13 +78,21 @@ pub struct Bridge {
     pub start_day: Date,
     pub start: i64,
     pub income: i64,
-    /// Spending per category by id and name, the largest first, as positive amounts.
-    pub spending: Vec<(Option<i64>, Option<String>, i64)>,
+    /// Spending per category, the largest first.
+    pub spending: Vec<CategorySpent>,
     pub moves: i64,
     /// What the bank printed beside what the bookings sum, so the bridge ends where the balance stands.
     pub difference: i64,
     pub end_day: Date,
     pub end: i64,
+}
+
+/// What was spent in a category, as a positive amount. No category is the last.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CategorySpent {
+    pub category: Option<i64>,
+    pub name: Option<String>,
+    pub cents: i64,
 }
 
 /// A key figure now and in the period before, to the same day.
@@ -136,11 +144,27 @@ pub struct Past {
     pub categories: Vec<i64>,
 }
 
-/// An account by id and name with its balance at the end of each day.
-pub type AccountDays = (i64, String, Vec<(Date, i64)>);
+/// A balance at the end of a day, in cents.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct DayBalance {
+    pub day: Date,
+    pub cents: i64,
+}
+
+/// An account with its balance at the end of each day.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct AccountDays {
+    pub id: i64,
+    pub name: String,
+    pub days: Vec<DayBalance>,
+}
 
 /// Every account with its days, and the sum of all by day.
-pub type Days = (Vec<AccountDays>, Vec<(Date, i64)>);
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Days {
+    pub accounts: Vec<AccountDays>,
+    pub total: Vec<DayBalance>,
+}
 
 /// `today` ends a running year.
 pub fn of_year(conn: &Connection, year: i16, today: Date) -> rusqlite::Result<Steps> {
@@ -161,7 +185,7 @@ pub fn of_period(conn: &Connection, period: Period, today: Date) -> rusqlite::Re
     let booked_before = counted(conn, compared.before_from, compared.before_to)?;
     let grid = grid(period, &booked, &booked_before);
     let groups = groups(&grid, &booked);
-    let (_, series) = balances::all(conn)?;
+    let series = balances::all(conn)?.total;
     Ok(Steps {
         period,
         months: months_by_group(period, &groups, &booked),
@@ -175,7 +199,7 @@ pub fn of_period(conn: &Connection, period: Period, today: Date) -> rusqlite::Re
 }
 
 /// The weeks of a period by their first and last day, Monday to Sunday, cut at its ends.
-pub fn weeks_of(period: Period) -> Vec<(Date, Date)> {
+pub fn weeks_of(period: Period) -> Vec<Period> {
     let (first, last) = (period.first, period.last);
     let mut weeks = Vec::new();
     let mut from = first;
@@ -184,7 +208,10 @@ pub fn weeks_of(period: Period) -> Vec<(Date, Date)> {
             - i64::from(from.weekday().to_monday_one_offset());
         // A Sunday past the end of the calendar ends the week at the end of the period.
         let to = from.checked_add(to_sunday.days()).unwrap_or(last).min(last);
-        weeks.push((from, to));
+        weeks.push(Period {
+            first: from,
+            last: to,
+        });
         let Ok(next) = to.checked_add(1.day()) else {
             break;
         };
@@ -195,7 +222,7 @@ pub fn weeks_of(period: Period) -> Vec<(Date, Date)> {
 
 /// The balance of every account and of all at the end of each day between two days, the bank's where it printed one.
 pub fn days(conn: &Connection, from: Date, to: Date) -> rusqlite::Result<Days> {
-    let (accounts, total) = balances::all(conn)?;
+    let balances::Balances { accounts, total } = balances::all(conn)?;
     let within = |day: &Date| *day >= from && *day <= to;
     let accounts = accounts
         .into_iter()
@@ -204,17 +231,27 @@ pub fn days(conn: &Connection, from: Date, to: Date) -> rusqlite::Result<Days> {
                 .days
                 .iter()
                 .filter(|known| within(&known.day))
-                .map(|known| (known.day, known.shown().value()))
+                .map(|known| DayBalance {
+                    day: known.day,
+                    cents: known.shown().value(),
+                })
                 .collect();
-            (account.id, account.name, days)
+            AccountDays {
+                id: account.id,
+                name: account.name,
+                days,
+            }
         })
         .collect();
     let total = total
         .into_iter()
-        .filter(|(day, _)| within(day))
-        .map(|(day, cents)| (day, cents.value()))
+        .filter(|known| within(&known.day))
+        .map(|known| DayBalance {
+            day: known.day,
+            cents: known.sum.value(),
+        })
         .collect();
-    Ok((accounts, total))
+    Ok(Days { accounts, total })
 }
 
 /// The last `count` years with bookings up to the year the chosen period ends in, newest first, each grouped as the
@@ -417,16 +454,16 @@ fn weeks(period: Period, groups: &[Group], booked: &[Counted]) -> Vec<Week> {
     let spans = weeks_of(period);
     let mut weeks: Vec<Week> = spans
         .iter()
-        .map(|(from, to)| Week {
-            from: *from,
-            to: *to,
+        .map(|span| Week {
+            from: span.first,
+            to: span.last,
             parts: vec![0; groups.len()],
             income: 0,
         })
         .collect();
     for one in booked {
         let at = spans
-            .partition_point(|(_, to)| *to < one.day)
+            .partition_point(|span| span.last < one.day)
             .min(weeks.len().saturating_sub(1));
         let Some(week) = weeks.get_mut(at) else {
             continue;

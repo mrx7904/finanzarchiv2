@@ -543,7 +543,7 @@ fn taxes(conn: &Connection, year: i32) -> rusqlite::Result<LookedUp> {
 }
 
 fn balances(conn: &Connection) -> rusqlite::Result<LookedUp> {
-    let (accounts, total) = crate::balances::all(conn)?;
+    let crate::balances::Balances { accounts, total } = crate::balances::all(conn)?;
     let mut found = LookedUp {
         empty: accounts.is_empty(),
         ..LookedUp::default()
@@ -554,9 +554,9 @@ fn balances(conn: &Connection) -> rusqlite::Result<LookedUp> {
             found.line(format!("{} am {}: {amount}", account.name, last.day));
         }
     }
-    if let Some((day, cents)) = total.last() {
-        let amount = found.noted(cents.value());
-        found.line(format!("Alle Konten am {day}: {amount}"));
+    if let Some(last) = total.last() {
+        let amount = found.noted(last.sum.value());
+        found.line(format!("Alle Konten am {}: {amount}", last.day));
     }
     Ok(found)
 }

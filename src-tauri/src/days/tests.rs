@@ -118,8 +118,8 @@ fn the_balance_expected_on_the_next_salary_is_todays_plus_the_recurring_payments
         HashSet::from([parties.employer, parties.landlord, parties.music])
     );
     assert!(!expected.contains(&parties.shop));
-    let (_, series) = balances::all(conn).unwrap();
-    assert_eq!(shown.balance, series.last().map(|(_, cents)| cents.value()));
+    let series = balances::all(conn).unwrap().total;
+    assert_eq!(shown.balance, series.last().map(|known| known.sum.value()));
 }
 
 #[test]

@@ -80,7 +80,8 @@ pub fn of_document(conn: &Connection, document: i64) -> Result<StatementTable, C
     let rows = table
         .rows
         .iter()
-        .map(|(booking, balance)| {
+        .map(|row| {
+            let booking = &row.booking;
             let index = line_index(booking.line.top);
             Ok(TableRow {
                 line: u32::try_from(index + 1).map_err(|_| CommandError::internal())?,
@@ -89,7 +90,7 @@ pub fn of_document(conn: &Connection, document: i64) -> Result<StatementTable, C
                 kind: booking.kind.clone(),
                 purpose: booking.purpose.clone(),
                 cents: cents32(booking.amount)?,
-                balance: cents32(*balance)?,
+                balance: cents32(row.balance_after)?,
                 booking: bookings
                     .get(&index)
                     .map(|id| u32::try_from(*id).map_err(|_| CommandError::internal()))

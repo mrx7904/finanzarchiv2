@@ -253,7 +253,7 @@ fn the_balance_of_a_depot_is_its_last_value_and_the_deposits_after_it() {
             day.day
         );
     }
-    let (_, total) = crate::balances::all(conn).unwrap();
+    let total = crate::balances::all(conn).unwrap().total;
     let giro_last = crate::accounts::balance_on(conn, giro.0, date(2026, 12, 31))
         .unwrap()
         .unwrap();
@@ -261,9 +261,9 @@ fn the_balance_of_a_depot_is_its_last_value_and_the_deposits_after_it() {
     // On a day the bank printed no balance of the current account: what it counts and what the depot is worth.
     let on_the_day = total
         .iter()
-        .find(|(day, _)| *day == date(2026, 7, 1))
+        .find(|known| known.day == date(2026, 7, 1))
         .unwrap()
-        .1;
+        .sum;
     assert_eq!(on_the_day, Cents::new(470_000 + 33_000));
 
     set_value(

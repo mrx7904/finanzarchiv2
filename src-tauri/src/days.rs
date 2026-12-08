@@ -154,11 +154,8 @@ impl StartDays {
 pub fn days(conn: &Connection, today: Date, back: u32, ahead: u32) -> rusqlite::Result<StartDays> {
     let first = plus_days(today, -i64::from(back));
     let last = plus_days(today, i64::from(ahead));
-    let (_, total) = balances::all(conn)?;
-    let balance_on = |day: Date| -> Option<i64> {
-        let at = total.partition_point(|(known, _)| *known <= day);
-        at.checked_sub(1).map(|at| total[at].1.value())
-    };
+    let total = balances::all(conn)?.total;
+    let balance_on = |day: Date| balances::total_on(&total, day).map(crate::money::Cents::value);
     let runs = recurring::found(conn, today)?;
     let recurring_bookings: HashSet<i64> = runs
         .iter()

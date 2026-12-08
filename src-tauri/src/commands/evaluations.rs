@@ -244,16 +244,16 @@ pub fn balance_days(
 ) -> Result<BalanceDaysRow, CommandError> {
     let (first, last) = days_of(&from, &to)?;
     super::read(&reading, &archive, |conn| {
-        let (accounts, total) =
+        let steps::Days { accounts, total } =
             steps::days(conn, first, last).map_err(|_| CommandError::internal())?;
         Ok(BalanceDaysRow {
             accounts: accounts
                 .iter()
-                .map(|(id, name, balances)| {
+                .map(|account| {
                     Ok(AccountDays {
-                        id: u32::try_from(*id).map_err(|_| CommandError::internal())?,
-                        name: name.clone(),
-                        days: day_cents(balances)?,
+                        id: u32::try_from(account.id).map_err(|_| CommandError::internal())?,
+                        name: account.name.clone(),
+                        days: day_cents(&account.days)?,
                     })
                 })
                 .collect::<Result<_, CommandError>>()?,
@@ -408,12 +408,15 @@ fn bridge_steps(bridge: &steps::Bridge) -> Result<Vec<BridgeStep>, CommandError>
         })
     };
     let mut steps = vec![step("Einnahmen", "income", bridge.income)?];
-    for (category, name, spent) in &bridge.spending {
+    for spent in &bridge.spending {
         steps.push(BridgeStep {
-            name: name.clone().unwrap_or_else(|| "Ohne Kategorie".into()),
-            cents: cents(-spent)?,
+            name: spent
+                .name
+                .clone()
+                .unwrap_or_else(|| "Ohne Kategorie".into()),
+            cents: cents(-spent.cents)?,
             kind: "spending".into(),
-            category: id_of(*category)?,
+            category: id_of(spent.category)?,
         });
     }
     if bridge.moves != 0 {
@@ -466,13 +469,13 @@ fn past_row(year: &steps::Past) -> Result<PastRow, CommandError> {
     })
 }
 
-fn day_cents(balances: &[(jiff::civil::Date, i64)]) -> Result<Vec<DayCents>, CommandError> {
+fn day_cents(balances: &[steps::DayBalance]) -> Result<Vec<DayCents>, CommandError> {
     balances
         .iter()
-        .map(|(day, balance)| {
+        .map(|known| {
             Ok(DayCents {
-                day: day.to_string(),
-                cents: cents(*balance)?,
+                day: known.day.to_string(),
+                cents: cents(known.cents)?,
             })
         })
         .collect()

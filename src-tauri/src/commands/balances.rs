@@ -50,7 +50,8 @@ pub fn balances_by_month(
 }
 
 pub fn balances_row(conn: &rusqlite::Connection) -> Result<BalancesRow, CommandError> {
-    let (accounts, total) = balances::all(conn).map_err(|_| CommandError::internal())?;
+    let balances::Balances { accounts, total } =
+        balances::all(conn).map_err(|_| CommandError::internal())?;
     Ok(BalancesRow {
         accounts: accounts
             .into_iter()
@@ -80,18 +81,18 @@ fn account_balances(account: balances::Account) -> Result<Option<AccountBalances
     }))
 }
 
-fn total_points(total: &[(jiff::civil::Date, Cents)]) -> Result<Vec<BalancePoint>, CommandError> {
-    let (Some((first, _)), Some((last, _))) = (total.first(), total.last()) else {
+fn total_points(total: &[balances::DayTotal]) -> Result<Vec<BalancePoint>, CommandError> {
+    let (Some(first), Some(last)) = (total.first(), total.last()) else {
         return Ok(Vec::new());
     };
-    balances::month_ends(*first, *last)
+    balances::month_ends(first.day, last.day)
         .into_iter()
-        .filter_map(|end| total.iter().rev().find(|(day, _)| *day <= end).copied())
-        .map(|(day, cents)| {
+        .filter_map(|end| total.iter().rev().find(|known| known.day <= end).copied())
+        .map(|known| {
             Ok(BalancePoint {
-                day: day.to_string(),
-                cents: cents32(cents)?,
-                text: cents.to_string(),
+                day: known.day.to_string(),
+                cents: cents32(known.sum)?,
+                text: known.sum.to_string(),
                 by_bank: false,
                 difference_text: None,
             })

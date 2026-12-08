@@ -91,7 +91,7 @@ fn chat_questions(conn: &rusqlite::Connection) -> Vec<(&'static str, Expected)> 
     let category = |y: i32, name: &str| category_sum(conn, y, name);
     let total = balances::all(conn)
         .ok()
-        .and_then(|(_, total)| total.last().map(|(_, c)| c.value()));
+        .and_then(|balances| balances.total.last().map(|known| known.sum.value()));
     let questions: Vec<(&str, Option<Expected>)> = vec![
         (
             "Wie viel habe ich 2025 insgesamt ausgegeben?",
@@ -197,7 +197,7 @@ fn print_counts<T: std::fmt::Display>(counts: &BTreeMap<String, T>) {
 pub fn measure_balances(database: &Path, out: &Path) {
     let ready = open_copy(database);
     let started = std::time::Instant::now();
-    let Ok((accounts, total)) = balances::all(ready.connection()) else {
+    let Ok(balances::Balances { accounts, total }) = balances::all(ready.connection()) else {
         eprintln!("Die Kontostände ließen sich nicht zählen");
         std::process::exit(1);
     };

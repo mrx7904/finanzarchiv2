@@ -156,13 +156,18 @@ fn the_sum_of_all_counts_each_account_from_its_opening_and_keeps_its_last_balanc
         &[(date(2026, 2, 1), 1_000)],
         None,
     );
-    let (accounts, total) = all(conn).unwrap();
+    let super::Balances { accounts, total } = all(conn).unwrap();
     assert_eq!(accounts.len(), 2);
-    let at = |day: Date| total.iter().find(|(d, _)| *d == day).map(|(_, c)| *c);
+    let at = |day: Date| {
+        total
+            .iter()
+            .find(|known| known.day == day)
+            .map(|known| known.sum)
+    };
     assert_eq!(at(date(2026, 1, 1)), Some(Cents::new(100_000)));
     assert_eq!(at(date(2026, 1, 15)), Some(Cents::new(598_000)));
     assert_eq!(at(date(2026, 2, 15)), Some(Cents::new(599_000)));
-    assert_eq!(total.last().map(|(d, _)| *d), Some(date(2026, 2, 15)));
+    assert_eq!(total.last().map(|known| known.day), Some(date(2026, 2, 15)));
 }
 
 #[test]
