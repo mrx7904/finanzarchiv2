@@ -71,6 +71,12 @@ export const documentsAnswers: Record<string, (args: Args) => unknown> = {
     if (args?.document === 3) throw { kind: "refused", message: "Ein Kontoauszug mit Buchungen behält seine Art. Lösche ihn mit „Löschen …“." };
     return null;
   },
+  change_kinds: (args) => {
+    const chosen = (args?.documents as number[] | undefined) ?? [];
+    const refused = chosen.filter((document) => document === 3).length;
+    const reason = "Ein Kontoauszug mit Buchungen behält seine Art. Lösche ihn mit „Löschen …“.";
+    return refused === 0 ? null : refused === 1 ? reason : `${refused} von ${chosen.length} blieben, wie sie waren. ${reason}`;
+  },
   document_question: (args) => (args?.document === 2 ? "check:agree" : null),
   filed_summary: () => ({ filed: documents.filter((row) => row.state === "filed").length, recent: documents.filter((row) => row.state === "filed").slice(0, 2).map((row) => ({ id: row.id, name: row.name })) }),
   page_image: (args) => {

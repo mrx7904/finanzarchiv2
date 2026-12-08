@@ -54,16 +54,9 @@ function KindsDialog({ open, documents, onClose, onChanged }: { open: boolean; d
   const [kind, setKind] = useState<DocumentKind>("invoice");
   const count = documents.length;
   const changeKinds = async () => {
-    let refused = 0;
-    let message: string | null = null;
-    for (const document of documents) {
-      const result = await commands.changeKind(document, kind);
-      if (result.status === "error") {
-        refused += 1;
-        message = result.error.message;
-      }
-    }
-    onChanged(refused === 0 ? null : refused === 1 ? message : `${refused} von ${count} blieben, wie sie waren. ${message ?? ""}`.trim());
+    // failure: no kind changed, the failure stands under the buttons.
+    const result = await commands.changeKinds(documents, kind);
+    onChanged(result.status === "ok" ? result.data : result.error.message);
   };
   return (
     <Dialog

@@ -166,6 +166,53 @@ pub fn change_kind(
     kind: Kind,
     now: Timestamp,
 ) -> Result<String, AnswerError> {
+    let tx = conn.unchecked_transaction()?;
+    let state = change_kind_within(&tx, document, kind, now)?;
+    tx.commit()?;
+    Ok(state)
+}
+
+/// "Art ändern …" of several documents, in one transaction. A document refused keeps its kind and the others change.
+/// Answers the reason of each refused one, in the order given.
+pub fn change_kinds(
+    conn: &Connection,
+    documents: &[i64],
+    kind: Kind,
+    now: Timestamp,
+) -> Result<Vec<String>, AnswerError> {
+    let tx = conn.unchecked_transaction()?;
+    let mut refused = Vec::new();
+    for &document in documents {
+        match change_kind_within(&tx, document, kind, now) {
+            Ok(_) => {}
+            Err(AnswerError::Refused(reason)) => refused.push(reason.to_string()),
+            Err(fault) => return Err(fault),
+        }
+    }
+    tx.commit()?;
+    Ok(refused)
+}
+
+/// What the window says after "Art ändern …" of `count` documents: nothing when all changed, the reason when one was
+/// refused, else how many stayed and the reason of the last.
+pub fn kinds_unchanged(refused: &[String], count: usize) -> Option<String> {
+    match refused {
+        [] => None,
+        [one] => Some(one.clone()),
+        [.., last] => Some(format!(
+            "{} von {count} blieben, wie sie waren. {last}",
+            refused.len()
+        )),
+    }
+}
+
+/// A refusal comes before anything is written, so `change_kinds` can go on with the next document.
+fn change_kind_within(
+    conn: &Connection,
+    document: i64,
+    kind: Kind,
+    now: Timestamp,
+) -> Result<String, AnswerError> {
     let before = kind_of(conn, document)?;
     if before == kind {
         return state_after_checks(conn, document, now).map_err(Into::into);
@@ -176,12 +223,9 @@ pub fn change_kind(
         )
         .into());
     }
-    let tx = conn.unchecked_transaction()?;
-    crate::documents::set_kind(&tx, document, kind, &["owner"])?;
-    crate::readers::read_document(&tx, document, kind, now)?;
-    let state = state_after_checks(&tx, document, now)?;
-    tx.commit()?;
-    Ok(state)
+    crate::documents::set_kind(conn, document, kind, &["owner"])?;
+    crate::readers::read_document(conn, document, kind, now)?;
+    Ok(state_after_checks(conn, document, now)?)
 }
 
 fn has_bookings(conn: &Connection, statement_document: i64) -> rusqlite::Result<bool> {

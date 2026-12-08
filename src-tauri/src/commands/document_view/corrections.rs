@@ -71,6 +71,23 @@ pub fn change_kind(
     })
 }
 
+/// "Art ändern …" of several documents in one transaction. A document refused keeps its kind and the others change;
+/// the answer is what the window says then, `None` when all changed.
+#[tauri::command(async)]
+#[specta::specta]
+pub fn change_kinds(
+    archive: State<'_, Arc<Mutex<Opened>>>,
+    documents: Vec<u32>,
+    kind: crate::kinds::Kind,
+) -> Result<Option<String>, CommandError> {
+    let ids: Vec<i64> = documents.iter().copied().map(i64::from).collect();
+    with_ready(&archive, |conn| {
+        let refused = crate::corrections::change_kinds(conn, &ids, kind, jiff::Timestamp::now())
+            .map_err(refused_or_internal)?;
+        Ok(crate::corrections::kinds_unchanged(&refused, ids.len()))
+    })
+}
+
 /// The fields of the document's kind that the window can show, for "Wert hinzufügen".
 #[tauri::command(async)]
 #[specta::specta]

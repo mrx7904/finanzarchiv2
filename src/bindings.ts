@@ -238,6 +238,11 @@ export const commands = {
 	undoCorrection: (document: number, field: string, options?: InvokeOptions) => typedError<DocumentDetail_Serialize, CommandError>(__TAURI_INVOKE("undo_correction", { document, field }, options)),
 	/**  "Art ändern …": the document becomes the kind and is read and checked again. */
 	changeKind: (document: number, kind: DocumentKind, options?: InvokeOptions) => typedError<null, CommandError>(__TAURI_INVOKE("change_kind", { document, kind }, options)),
+	/**
+	 *  "Art ändern …" of several documents in one transaction. A document refused keeps its kind and the others change;
+	 *  the answer is what the window says then, `None` when all changed.
+	 */
+	changeKinds: (documents: number[], kind: DocumentKind, options?: InvokeOptions) => typedError<string | null, CommandError>(__TAURI_INVOKE("change_kinds", { documents, kind }, options)),
 	/**  The fields of the document's kind that the window can show, for "Wert hinzufügen". */
 	documentFields: (document: number, options?: InvokeOptions) => typedError<FieldChoice[], CommandError>(__TAURI_INVOKE("document_fields", { document }, options)),
 	/**  "Zur Frage": the reason a waiting document is asked about first in "Prüfen", none for any other. */

@@ -278,6 +278,7 @@ pub fn builder() -> tauri_specta::Builder<tauri::Wry> {
             document_view::corrections::correct_value,
             document_view::corrections::undo_correction,
             document_view::corrections::change_kind,
+            document_view::corrections::change_kinds,
             document_view::corrections::document_fields,
             document_view::corrections::document_question,
             document_view::orders::set_order_needs_invoice,
