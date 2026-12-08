@@ -18,7 +18,6 @@ use tauri::State;
 use super::{CommandError, with_ready};
 use crate::archive::Opened;
 
-pub(crate) use crate::bookings::CATEGORY;
 pub use detail::detail_of;
 pub use filter::{BookingFilter, BookingParty};
 pub use page::bookings_page;
