@@ -325,10 +325,7 @@ This list is the only way past the step "thresholds" of `node scripts/check.mjs`
 | `src-tauri/src/corrections/tests.rs` | `value` | arguments | 6 | K-test: a helper of the tests that builds a row takes its columns, and the tests hand them by place (#176) |
 | `src-tauri/src/dates/tests.rs` | `value` | arguments | 6 | K-test: a helper of the tests that builds a row takes its columns, and the tests hand them by place (#174) |
 | `src-tauri/src/days/tests.rs` | `document` | arguments | 6 | K-test: a helper of the tests that builds a row takes its columns, and the tests hand them by place (#177) |
-| `src-tauri/src/depot.rs` | `set_value` | arguments | 5 | K-reach and K-test: the commands or another section call it with these arguments, and so do its tests (#177) |
-| `src-tauri/src/depot.rs` | `always` | arguments | 5 | K-reach and K-test: the commands or another section call it with these arguments, and so do its tests (#177) |
 | `src-tauri/src/depot/tests.rs` | `paid` | arguments | 6 | K-test: a helper of the tests that builds a row takes its columns, and the tests hand them by place (#177) |
-| `src-tauri/src/depot/tests.rs` | `the_balance_of_a_depot_is_its_last_value_and_the_deposits_after_it` | lines | 109 | K-test: a test that proves several things is cut only by an issue that may change tests (#177) |
 | `src-tauri/src/depot/tests.rs` | `kuenftig_immer_moves_the_next_booking_of_the_payee_and_rueckgaengig_gives_it_back` | lines | 112 | K-test: a test that proves several things is cut only by an issue that may change tests (#177) |
 | `src-tauri/src/documents.rs` | `import_bytes` | arguments | 7 | K-test: the tests call it with these arguments (#175) |
 | `src-tauri/src/documents.rs` | `import_paths` | arguments | 6 | K-test: the tests call it with these arguments (#175) |

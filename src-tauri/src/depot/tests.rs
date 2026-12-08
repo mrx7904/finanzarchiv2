@@ -147,14 +147,7 @@ fn a_deposit_moved_into_a_depot_is_in_no_sum_of_spending() {
     );
     assert_eq!(balance(conn, depot, 3, 5), 10_000);
 
-    set_value(
-        conn,
-        depot,
-        date(2026, 6, 30),
-        Cents::new(11_250),
-        testing::t0(),
-    )
-    .unwrap();
+    set_value(conn, depot, worth(date(2026, 6, 30), 11_250), testing::t0()).unwrap();
     assert_eq!(spending(conn), (0, 0, 0));
     assert_eq!(balance(conn, depot, 6, 30), 11_250);
 }
@@ -181,39 +174,18 @@ fn the_balance_of_a_depot_is_its_last_value_and_the_deposits_after_it() {
     assert_eq!(balance(conn, depot, 3, 15), 10_000);
     assert_eq!(balance(conn, depot, 12, 31), 30_000);
 
-    set_value(
-        conn,
-        depot,
-        date(2026, 3, 1),
-        Cents::new(10_500),
-        testing::t0(),
-    )
-    .unwrap();
+    set_value(conn, depot, worth(date(2026, 3, 1), 10_500), testing::t0()).unwrap();
     assert_eq!(balance(conn, depot, 2, 15), 10_000, "before the value");
     assert_eq!(balance(conn, depot, 3, 1), 10_500);
     assert_eq!(balance(conn, depot, 3, 15), 10_500);
     assert_eq!(balance(conn, depot, 4, 1), 20_500);
     assert_eq!(balance(conn, depot, 6, 1), 30_500);
 
-    set_value(
-        conn,
-        depot,
-        date(2026, 4, 1),
-        Cents::new(21_300),
-        testing::t0(),
-    )
-    .unwrap();
+    set_value(conn, depot, worth(date(2026, 4, 1), 21_300), testing::t0()).unwrap();
     assert_eq!(balance(conn, depot, 4, 1), 21_300);
     assert_eq!(balance(conn, depot, 6, 1), 31_300);
 
-    set_value(
-        conn,
-        depot,
-        date(2026, 1, 15),
-        Cents::new(50),
-        testing::t0(),
-    )
-    .unwrap();
+    set_value(conn, depot, worth(date(2026, 1, 15), 50), testing::t0()).unwrap();
     assert_eq!(balance(conn, depot, 1, 10), 0);
     assert_eq!(balance(conn, depot, 1, 20), 50);
     assert_eq!(balance(conn, depot, 2, 15), 10_050);
@@ -222,14 +194,7 @@ fn the_balance_of_a_depot_is_its_last_value_and_the_deposits_after_it() {
         10_500,
         "the later value counts"
     );
-    set_value(
-        conn,
-        depot,
-        date(2026, 7, 1),
-        Cents::new(33_000),
-        testing::t0(),
-    )
-    .unwrap();
+    set_value(conn, depot, worth(date(2026, 7, 1), 33_000), testing::t0()).unwrap();
     assert_eq!(balance(conn, depot, 12, 31), 33_000);
 
     let shown = of(conn, depot, date(2026, 12, 31)).unwrap().unwrap();
@@ -260,14 +225,7 @@ fn the_balance_of_a_depot_is_its_last_value_and_the_deposits_after_it() {
         .sum;
     assert_eq!(on_the_day, Cents::new(470_000 + 33_000));
 
-    set_value(
-        conn,
-        depot,
-        date(2026, 7, 1),
-        Cents::new(32_000),
-        testing::t0(),
-    )
-    .unwrap();
+    set_value(conn, depot, worth(date(2026, 7, 1), 32_000), testing::t0()).unwrap();
     assert_eq!(balance(conn, depot, 12, 31), 32_000);
     remove_value(conn, depot, date(2026, 7, 1)).unwrap();
     assert_eq!(balance(conn, depot, 12, 31), 31_300);
@@ -286,8 +244,7 @@ fn a_value_is_whole_cents_with_its_day_and_only_the_owner_is_its_source() {
     set_value(
         conn,
         depot,
-        date(2026, 5, 31),
-        Cents::new(123_456),
+        worth(date(2026, 5, 31), 123_456),
         testing::t0(),
     )
     .unwrap();
@@ -319,17 +276,11 @@ fn a_value_is_whole_cents_with_its_day_and_only_the_owner_is_its_source() {
     )
     .unwrap();
     assert!(matches!(
-        set_value(conn, cash, date(2026, 5, 31), Cents::new(1), testing::t0()),
+        set_value(conn, cash, worth(date(2026, 5, 31), 1), testing::t0()),
         Err(DepotError::NotADepot)
     ));
     assert!(matches!(
-        set_value(
-            conn,
-            depot,
-            date(2025, 12, 31),
-            Cents::new(1),
-            testing::t0()
-        ),
+        set_value(conn, depot, worth(date(2025, 12, 31), 1), testing::t0()),
         Err(DepotError::BeforeOpening(_))
     ));
     assert_eq!(of(conn, cash, date(2026, 12, 31)).unwrap(), None);
@@ -361,7 +312,7 @@ fn kuenftig_immer_moves_the_next_booking_of_the_payee_and_rueckgaengig_gives_it_
     );
     let pair = hand::move_to(conn, first, depot, testing::t0()).unwrap();
     can_always(conn, first).unwrap();
-    always(conn, first, depot, pair, testing::t0()).unwrap();
+    always(conn, made(first, depot, pair), testing::t0()).unwrap();
 
     let next = paid(
         conn,
@@ -436,14 +387,7 @@ fn kuenftig_immer_moves_the_next_booking_of_the_payee_and_rueckgaengig_gives_it_
     crate::moves::find(conn, testing::t0()).unwrap();
     assert_eq!(pair_of(conn, fourth), None);
 
-    set_value(
-        conn,
-        depot,
-        date(2026, 6, 30),
-        Cents::new(5_100),
-        testing::t0(),
-    )
-    .unwrap();
+    set_value(conn, depot, worth(date(2026, 6, 30), 5_100), testing::t0()).unwrap();
     hand::remove_account(conn, depot).unwrap();
     let left: i64 = conn
         .query_row(
@@ -491,7 +435,7 @@ fn without_an_iban_the_rule_knows_the_payee_by_its_party() {
 
     assert!(matches!(can_always(conn, nobody), Err(DepotError::NoPayee)));
     let pair = hand::move_to(conn, first, depot, testing::t0()).unwrap();
-    always(conn, first, depot, pair, testing::t0()).unwrap();
+    always(conn, made(first, depot, pair), testing::t0()).unwrap();
     assert_eq!(apply_rules(conn, testing::t0()).unwrap(), 1);
     assert_eq!(
         pair_of(conn, next).map(|(_, rule)| rule).as_deref(),
@@ -507,4 +451,19 @@ fn valued(day: Date, cents: i64) -> Option<super::Valued> {
         day,
         worth: Cents::new(cents),
     })
+}
+
+fn worth(day: Date, cents: i64) -> Valued {
+    Valued {
+        day,
+        worth: Cents::new(cents),
+    }
+}
+
+fn made(booking: i64, account: i64, pair: i64) -> OwnersMove {
+    OwnersMove {
+        booking,
+        account,
+        pair,
+    }
 }

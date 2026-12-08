@@ -228,7 +228,12 @@ pub fn move_to_hand_account(
         }
         let pair = hand::move_to(conn, from, to, now).map_err(refused)?;
         if moving == Moving::Always {
-            crate::depot::always(conn, from, to, pair, now).map_err(depot_refused)?;
+            let made = crate::depot::OwnersMove {
+                booking: from,
+                account: to,
+                pair,
+            };
+            crate::depot::always(conn, made, now).map_err(depot_refused)?;
             crate::depot::apply_rules(conn, now).map_err(|_| CommandError::internal())?;
         }
         id32(pair)
@@ -245,14 +250,12 @@ pub fn set_depot_value(
     on: String,
 ) -> Result<(), CommandError> {
     with_ready(&archive, |conn| {
-        crate::depot::set_value(
-            conn,
-            i64::from(account),
-            day_of(&on)?,
-            Cents::new(i64::from(cents)),
-            jiff::Timestamp::now(),
-        )
-        .map_err(depot_refused)
+        let value = crate::depot::Valued {
+            day: day_of(&on)?,
+            worth: Cents::new(i64::from(cents)),
+        };
+        crate::depot::set_value(conn, i64::from(account), value, jiff::Timestamp::now())
+            .map_err(depot_refused)
     })
 }
 

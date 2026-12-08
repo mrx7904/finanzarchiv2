@@ -45,10 +45,10 @@ fn is_depot(conn: &Connection, account: i64) -> rusqlite::Result<bool> {
 pub fn set_value(
     conn: &Connection,
     account: i64,
-    day: Date,
-    value: Cents,
+    value: Valued,
     now: Timestamp,
 ) -> Result<(), DepotError> {
+    let Valued { day, worth: value } = value;
     if !is_depot(conn, account)? {
         return Err(DepotError::NotADepot);
     }
@@ -140,15 +140,22 @@ pub fn can_always(conn: &Connection, booking: i64) -> Result<(), DepotError> {
     Payee::of(conn, booking).map(|_| ())
 }
 
-/// "Künftig immer": from the owner's move `pair` of `booking` into `account`, later bookings to the same payee are
-/// moved there by themselves. Returns the rule.
-pub fn always(
-    conn: &Connection,
-    booking: i64,
-    account: i64,
-    pair: i64,
-    now: Timestamp,
-) -> Result<i64, DepotError> {
+/// The owner's move of a booking into an account by hand, as `hand::move_to` made it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct OwnersMove {
+    pub booking: i64,
+    pub account: i64,
+    pub pair: i64,
+}
+
+/// "Künftig immer": from the owner's move, later bookings to the same payee are moved into its account by
+/// themselves. Returns the rule.
+pub fn always(conn: &Connection, made: OwnersMove, now: Timestamp) -> Result<i64, DepotError> {
+    let OwnersMove {
+        booking,
+        account,
+        pair,
+    } = made;
     let payee = Payee::of(conn, booking)?;
     conn.execute(
         "INSERT INTO move_rules (account_id, iban, party_id, since_day, pair_id, created_at) VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
