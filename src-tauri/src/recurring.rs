@@ -13,6 +13,7 @@ use rusqlite::{Connection, params};
 use crate::money::Cents;
 
 pub mod months;
+pub mod row;
 
 /// The bookings of a party that count: not replaced by a CSV twin, no move between own accounts.
 const BOOKINGS: &str = "

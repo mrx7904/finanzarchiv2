@@ -4,7 +4,6 @@
 use std::collections::BTreeSet;
 use std::sync::{Arc, Mutex};
 
-use rusqlite::OptionalExtension;
 use serde::Serialize;
 use specta::Type;
 use tauri::State;
@@ -125,7 +124,8 @@ pub fn row(
     found: &Recurring,
     doubled: &BTreeSet<i64>,
 ) -> Result<RecurringRow, CommandError> {
-    let category = category_of_party(conn, found.party)?;
+    let category = recurring::row::category_of_party(conn, found.party)
+        .map_err(|_| CommandError::internal())?;
     let history = found
         .bookings
         .iter()
@@ -161,32 +161,13 @@ pub fn row(
     })
 }
 
-fn category_of_party(
-    conn: &rusqlite::Connection,
-    party: i64,
-) -> Result<Option<String>, CommandError> {
-    conn.query_row(
-        "SELECT c.name FROM parties p JOIN categories c ON c.id = p.category_id WHERE p.id = ?1",
-        [party],
-        |row| row.get(0),
-    )
-    .optional()
-    .map_err(|_| CommandError::internal())
-}
-
 fn point(conn: &rusqlite::Connection, booking: i64) -> Result<RecurringPoint, CommandError> {
-    let (day, cents): (String, i64) = conn
-        .query_row(
-            "SELECT day, amount_cents FROM bookings WHERE id = ?1",
-            [booking],
-            |row| Ok((row.get(0)?, row.get(1)?)),
-        )
-        .map_err(|_| CommandError::internal())?;
+    let paid = recurring::row::paid(conn, booking).map_err(|_| CommandError::internal())?;
     Ok(RecurringPoint {
         booking: id32(booking)?,
-        day,
-        cents: cents32(cents)?,
-        text: Cents::new(cents.abs()).to_string(),
+        day: paid.day,
+        cents: cents32(paid.cents)?,
+        text: Cents::new(paid.cents.abs()).to_string(),
     })
 }
 
