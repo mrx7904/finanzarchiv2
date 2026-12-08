@@ -340,7 +340,7 @@ fn keep_in(
         None => chat::new_chat(conn, question, now).map_err(|_| CommandError::internal())?,
     };
     chat::set_range(conn, kept_in, asked.range).map_err(|_| CommandError::internal())?;
-    chat::add(conn, kept_in, "owner", question, &[], now).map_err(|_| CommandError::internal())?;
+    chat::add_question(conn, kept_in, question, now).map_err(|_| CommandError::internal())?;
     // Each "Aufstellung" keeps the day it was made and its sum then, so a changed archive is told later.
     for lookup in &mut answer.asked {
         lookup.made_at = now.to_string();

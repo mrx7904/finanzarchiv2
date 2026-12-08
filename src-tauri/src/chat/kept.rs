@@ -54,17 +54,16 @@ pub fn new_chat(conn: &Connection, question: &str, now: Timestamp) -> rusqlite::
     Ok(conn.last_insert_rowid())
 }
 
-pub fn add(
+/// Keeps the owner's question.
+pub fn add_question(
     conn: &Connection,
     chat: i64,
-    role: &str,
-    text: &str,
-    sources: &[Source],
+    question: &str,
     now: Timestamp,
 ) -> rusqlite::Result<i64> {
     conn.execute(
         "INSERT INTO chat_messages (chat_id, role, text, sources, asked_at) VALUES (?1, ?2, ?3, ?4, ?5)",
-        params![chat, role, text, sources_json(sources), now.to_string()],
+        params![chat, OWNER, question, sources_json(&[]), now.to_string()],
     )?;
     Ok(conn.last_insert_rowid())
 }

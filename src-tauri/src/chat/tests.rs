@@ -124,6 +124,19 @@ fn assign_to_arbeitsmittel(ready: &archive::Archive, booking: i64) {
 }
 
 /// An answer with one step, as `add_answer` keeps it.
+/// An answer of the archive with its text and its sources alone.
+fn answered(text: &str, sources: &[Source]) -> Answer {
+    Answer {
+        text: text.into(),
+        sources: sources.to_vec(),
+        lookups: Vec::new(),
+        steps: Vec::new(),
+        proofs: Vec::new(),
+        checked: 0,
+        asked: Vec::new(),
+    }
+}
+
 fn proved_answer() -> Answer {
     Answer {
         text: "Für die Gitarrensaiten gingen 49,95 € weg.".into(),
@@ -307,21 +320,11 @@ fn chats_keep_their_history_and_are_deleted_whole() {
     let ready = ready(dir.path());
     let conn = ready.connection();
     let chat = new_chat(conn, "Was kam im März herein?", testing::t0()).unwrap();
-    add(
+    add_question(conn, chat, "Was kam im März herein?", testing::t0()).unwrap();
+    add_answer(
         conn,
         chat,
-        "owner",
-        "Was kam im März herein?",
-        &[],
-        testing::t0(),
-    )
-    .unwrap();
-    add(
-        conn,
-        chat,
-        "archive",
-        "2.594,40 €.",
-        &[Source::Booking(7), Source::Document(3)],
+        &answered("2.594,40 €.", &[Source::Booking(7), Source::Document(3)]),
         testing::t0(),
     )
     .unwrap();
@@ -418,21 +421,11 @@ fn a_chat_is_found_by_its_words_pinned_renamed_and_held_to_a_year() {
     let ready = ready(dir.path());
     let conn = ready.connection();
     let first = new_chat(conn, "Was kostete die Miete?", testing::t0()).unwrap();
-    add(
+    add_question(conn, first, "Was kostete die Miete?", testing::t0()).unwrap();
+    add_answer(
         conn,
         first,
-        "owner",
-        "Was kostete die Miete?",
-        &[],
-        testing::t0(),
-    )
-    .unwrap();
-    add(
-        conn,
-        first,
-        "archive",
-        "Die Miete kostete 780,00 € im Monat.",
-        &[],
+        &answered("Die Miete kostete 780,00 € im Monat.", &[]),
         testing::t0(),
     )
     .unwrap();
@@ -607,15 +600,7 @@ fn a_chat_that_cannot_be_deleted_keeps_its_messages() {
     let ready = ready(dir.path());
     let conn = ready.connection();
     let chat = new_chat(conn, "Was kosteten die Saiten?", testing::t0()).unwrap();
-    add(
-        conn,
-        chat,
-        OWNER,
-        "Was kosteten die Saiten?",
-        &[],
-        testing::t0(),
-    )
-    .unwrap();
+    add_question(conn, chat, "Was kosteten die Saiten?", testing::t0()).unwrap();
     conn.execute_batch(
         "CREATE TEMP TRIGGER no_delete BEFORE DELETE ON chats BEGIN SELECT RAISE(ABORT, 'refused'); END;",
     )

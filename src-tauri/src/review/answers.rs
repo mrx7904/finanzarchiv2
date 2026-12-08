@@ -249,41 +249,26 @@ impl Answered<'_> {
             }
             _ => return Err(Refused::Mismatch.into()),
         };
-        store_owner(
-            self.conn,
-            self.document,
-            &field,
-            &printed,
-            &value,
+        let owners = OwnersValue {
+            field: &field,
+            printed: &printed,
+            value: &value,
             from,
-            self.now,
-        )?;
+        };
+        store_owner(self.conn, self.document, &owners, self.now)?;
         Ok(())
     }
 
     fn accept(&self, check: &str) -> rusqlite::Result<()> {
-        store_owner(
-            self.conn,
-            self.document,
-            &format!("{ACCEPT}{check}"),
-            "ja",
-            "1",
-            None,
-            self.now,
-        )
+        let field = format!("{ACCEPT}{check}");
+        let owners = OwnersValue::said(&field, "ja", "1");
+        store_owner(self.conn, self.document, &owners, self.now)
     }
 
     /// A yes of the owner under a field of its own, with the German word the document shows for it.
     fn store(&self, field: &str, printed: &str) -> rusqlite::Result<()> {
-        store_owner(
-            self.conn,
-            self.document,
-            field,
-            printed,
-            "1",
-            None,
-            self.now,
-        )
+        let owners = OwnersValue::said(field, printed, "1");
+        store_owner(self.conn, self.document, &owners, self.now)
     }
 }
 
@@ -306,17 +291,42 @@ pub(crate) fn typed(form: Form, text: &str) -> Result<(String, String), Refused>
     }
 }
 
+/// A value of the owner for a field: as it is shown and as it is stored, and the reading it was taken from where
+/// the owner took one, whose place on the page it keeps.
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct OwnersValue<'a> {
+    pub field: &'a str,
+    pub printed: &'a str,
+    pub value: &'a str,
+    pub from: Option<&'a Reading>,
+}
+
+impl<'a> OwnersValue<'a> {
+    /// A value the owner typed or said, taken from no reading.
+    pub fn said(field: &'a str, printed: &'a str, value: &'a str) -> Self {
+        Self {
+            field,
+            printed,
+            value,
+            from: None,
+        }
+    }
+}
+
 /// The owner's value of a field replaces an earlier one. `from` is the reading it was taken from, whose place on
 /// the page it keeps.
 pub(crate) fn store_owner(
     conn: &Connection,
     document: i64,
-    field: &str,
-    printed: &str,
-    value: &str,
-    from: Option<&Reading>,
+    owners: &OwnersValue<'_>,
     now: Timestamp,
 ) -> rusqlite::Result<()> {
+    let OwnersValue {
+        field,
+        printed,
+        value,
+        from,
+    } = *owners;
     conn.execute(
         "DELETE FROM field_values WHERE document_id = ?1 AND field = ?2 AND reader = 'owner'",
         params![document, field],

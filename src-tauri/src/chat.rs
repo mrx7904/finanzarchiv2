@@ -23,8 +23,8 @@ mod lookups;
 
 pub use amounts::unchecked;
 pub use kept::{
-    ARCHIVE, Chat, Message, OWNER, add, add_answer, asked_of, chats, delete, history, messages,
-    new_chat, rename, search, set_pinned, set_range,
+    ARCHIVE, Chat, Message, OWNER, add_answer, add_question, asked_of, chats, delete, history,
+    messages, new_chat, rename, search, set_pinned, set_range,
 };
 use lookups::Tool;
 pub use lookups::{BookingHit, LookedUp, Step, booking_hits, contains_all, lookup, words};

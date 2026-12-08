@@ -307,7 +307,8 @@ pub fn set(
     }
     let (printed, value) = crate::review::typed(Form::Date, text)?;
     let tx = conn.unchecked_transaction()?;
-    crate::review::store_owner(&tx, document, field, &printed, &value, None, now)?;
+    let owners = crate::review::OwnersValue::said(field, &printed, &value);
+    crate::review::store_owner(&tx, document, &owners, now)?;
     let verdict = checks::decide(&tx, document, now)?;
     tx.commit()?;
     Ok(if verdict.filed() {

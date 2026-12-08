@@ -11,7 +11,7 @@ mod answers;
 mod questions;
 
 pub use answers::{Answer, AnswerError, Refused, answer, delete_duplicate};
-pub(crate) use answers::{state_of, store_owner, typed};
+pub(crate) use answers::{OwnersValue, state_of, store_owner, typed};
 pub use questions::questions;
 
 /// The reasons in the order a document is grouped by: its first failed check in this list.

@@ -36,7 +36,8 @@ pub fn correct(
         .ok_or_else(|| Refused::Value("Diesen Wert hat ein Dokument dieser Art nicht.".into()))?;
     let (printed, value) = crate::review::typed(form, text)?;
     let tx = conn.unchecked_transaction()?;
-    crate::review::store_owner(&tx, document, field, &printed, &value, None, now)?;
+    let owners = crate::review::OwnersValue::said(field, &printed, &value);
+    crate::review::store_owner(&tx, document, &owners, now)?;
     let state = Changed {
         document,
         kind,
