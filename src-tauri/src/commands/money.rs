@@ -11,7 +11,6 @@ pub mod scope;
 
 use std::sync::{Arc, Mutex};
 
-use rusqlite::OptionalExtension;
 use serde::Serialize;
 use specta::Type;
 use tauri::State;
@@ -19,6 +18,7 @@ use tauri::State;
 use super::{CommandError, with_ready};
 use crate::archive::Opened;
 
+pub(crate) use crate::bookings::CATEGORY;
 pub use detail::detail_of;
 pub use filter::{BookingFilter, BookingParty};
 pub use page::bookings_page;
@@ -112,50 +112,13 @@ pub fn list_booking_months(
 /// A booking as a source or an entry names it: its party, or the other side, and its day, "Beispiel Markt · 03.11.2026".
 /// A booking that no longer exists reads "Buchung".
 pub fn booking_line(conn: &rusqlite::Connection, booking: i64) -> Result<String, CommandError> {
-    let found: Option<(Option<String>, Option<String>, String)> = conn
-        .query_row(
-            "SELECT p.name, b.other_side, b.day FROM bookings b LEFT JOIN parties p ON p.id = b.party_id WHERE b.id = ?1",
-            [booking],
-            |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)),
-        )
-        .optional()
-        .map_err(database)?;
-    Ok(match found {
-        None => "Buchung".to_owned(),
-        Some((party, other, day)) => {
-            let day = day
-                .parse::<jiff::civil::Date>()
-                .map_or(day.clone(), |day| day.strftime("%d.%m.%Y").to_string());
-            match party.or(other) {
-                Some(who) => format!("{who} · {day}"),
-                None => day,
-            }
-        }
-    })
+    crate::bookings::lines::booking_line(conn, booking).map_err(database)
 }
 
 /// The name of a document as a source or an entry names it, "Dokument" when it no longer exists.
 pub fn document_line(conn: &rusqlite::Connection, document: i64) -> Result<String, CommandError> {
-    Ok(conn
-        .query_row(
-            "SELECT coalesce(name, original_name) FROM documents WHERE id = ?1",
-            [document],
-            |row| row.get(0),
-        )
-        .optional()
-        .map_err(database)?
-        .unwrap_or_else(|| "Dokument".to_owned()))
+    crate::bookings::lines::document_line(conn, document).map_err(database)
 }
-
-/// Half of a move between own accounts that was not undone.
-pub(crate) const MOVED: &str = "EXISTS (SELECT 1 FROM booking_pairs m WHERE (m.out_booking = b.id OR m.in_booking = b.id) AND m.undone_at IS NULL)";
-
-/// The category that counts for a booking: its own, else that of its party, none where the owner said none.
-pub(crate) const CATEGORY: &str =
-    "iif(b.no_category, NULL, coalesce(b.category_id, p.category_id))";
-
-/// The other booking of the pair `m` that the booking `?1` is half of.
-const OTHER_HALF: &str = "CASE WHEN m.out_booking = ?1 THEN m.in_booking ELSE m.out_booking END";
 
 fn why_of(rule: &str) -> String {
     crate::joined::why(rule).to_owned()

@@ -2,14 +2,12 @@
 //! what is left and the spending by category) and the money of each day, every figure under the filter of the page.
 //! The window sums nothing: a head is the sum of its rows here, and the days sum to the months.
 
-use rusqlite::OptionalExtension;
-use rusqlite::types::Value;
 use serde::Serialize;
 use specta::Type;
 
-use super::filter::{BookingFilter, FILTER_CONDITION, FILTER_JOINED, filter_values};
+use super::filter::BookingFilter;
 use super::page::{BookingRow, every_row};
-use super::{CATEGORY, MOVED};
+use crate::bookings::{Filter, months};
 use crate::commands::CommandError;
 use crate::money::Cents;
 
@@ -74,27 +72,30 @@ pub fn booking_months(
     anchor: Option<String>,
     count: u32,
 ) -> Result<BookingMonths, CommandError> {
-    let values = filter_values(filter);
+    let found = filter.core();
     let up_to = match filter.around {
-        Some(booking) => month_of(conn, booking)?.or(anchor),
+        Some(booking) => months::month_of(conn, i64::from(booking))
+            .map_err(database)?
+            .or(anchor),
         None => anchor,
     };
-    let months = newest_months(conn, &values, up_to, count)?;
-    let (total, months_with_hits) = found_in_all(conn, &values)?;
-    let newer = match months.first() {
-        Some(newest) => next_newer(conn, &values, newest)?,
+    let shown =
+        months::newest(conn, &found, up_to, count.clamp(1, MAX_MONTHS)).map_err(database)?;
+    let in_all = months::found(conn, &found).map_err(database)?;
+    let newer = match shown.first() {
+        Some(newest) => months::next_newer(conn, &found, newest).map_err(database)?,
         None => None,
     };
-    let older = match months.last() {
-        Some(oldest) => next_older(conn, &values, oldest)?,
+    let older = match shown.last() {
+        Some(oldest) => months::next_older(conn, &found, oldest).map_err(database)?,
         None => None,
     };
-    let columns = months
+    let columns = shown
         .iter()
-        .map(|month| month_column(conn, filter, &values, month))
+        .map(|month| month_column(conn, filter, month))
         .collect::<Result<_, CommandError>>()?;
-    let days = match (months.last(), months.first()) {
-        (Some(oldest), Some(newest)) => days_between(conn, &values, oldest, newest)?,
+    let days = match (shown.last(), shown.first()) {
+        (Some(oldest), Some(newest)) => days_between(conn, &found, oldest, newest)?,
         _ => Vec::new(),
     };
     Ok(BookingMonths {
@@ -102,8 +103,8 @@ pub fn booking_months(
         days,
         newer,
         older,
-        total,
-        months_with_hits,
+        total: in_all.bookings,
+        months_with_hits: in_all.months,
     })
 }
 
@@ -117,84 +118,14 @@ pub(crate) fn month_word(month: &str) -> &'static str {
         .unwrap_or("")
 }
 
-fn month_of(conn: &rusqlite::Connection, booking: u32) -> Result<Option<String>, CommandError> {
-    conn.query_row(
-        "SELECT substr(day, 1, 7) FROM bookings WHERE id = ?1",
-        [booking],
-        |row| row.get::<_, String>(0),
-    )
-    .optional()
-    .map_err(database)
-}
-
-fn newest_months(
-    conn: &rusqlite::Connection,
-    values: &[Value],
-    up_to: Option<String>,
-    count: u32,
-) -> Result<Vec<String>, CommandError> {
-    conn.prepare(&format!(
-        "SELECT DISTINCT substr(b.day, 1, 7) AS m {FILTER_JOINED} WHERE {FILTER_CONDITION} AND (?13 IS NULL OR substr(b.day, 1, 7) <= ?13) ORDER BY m DESC LIMIT ?14"
-    ))
-    .map_err(database)?
-    .query_map(
-        rusqlite::params_from_iter(with_more(
-            values,
-            [
-                up_to.map_or(Value::Null, Value::Text),
-                Value::Integer(i64::from(count.clamp(1, MAX_MONTHS))),
-            ],
-        )),
-        |row| row.get(0),
-    )
-    .map_err(database)?
-    .collect::<rusqlite::Result<_>>()
-    .map_err(database)
-}
-
-fn found_in_all(conn: &rusqlite::Connection, values: &[Value]) -> Result<(u32, u32), CommandError> {
-    conn.query_row(
-        &format!("SELECT count(*), count(DISTINCT substr(b.day, 1, 7)) {FILTER_JOINED} WHERE {FILTER_CONDITION}"),
-        rusqlite::params_from_iter(values.iter()),
-        |row| Ok((row.get(0)?, row.get(1)?)),
-    )
-    .map_err(database)
-}
-
-fn next_newer(
-    conn: &rusqlite::Connection,
-    values: &[Value],
-    month: &str,
-) -> Result<Option<String>, CommandError> {
-    conn.query_row(
-        &format!("SELECT min(substr(b.day, 1, 7)) {FILTER_JOINED} WHERE {FILTER_CONDITION} AND substr(b.day, 1, 7) > ?13"),
-        rusqlite::params_from_iter(with_more(values, [Value::Text(month.to_owned())])),
-        |row| row.get(0),
-    )
-    .map_err(database)
-}
-
-fn next_older(
-    conn: &rusqlite::Connection,
-    values: &[Value],
-    month: &str,
-) -> Result<Option<String>, CommandError> {
-    conn.query_row(
-        &format!("SELECT max(substr(b.day, 1, 7)) {FILTER_JOINED} WHERE {FILTER_CONDITION} AND substr(b.day, 1, 7) < ?13"),
-        rusqlite::params_from_iter(with_more(values, [Value::Text(month.to_owned())])),
-        |row| row.get(0),
-    )
-    .map_err(database)
-}
-
 fn month_column(
     conn: &rusqlite::Connection,
     filter: &BookingFilter,
-    values: &[Value],
     month: &str,
 ) -> Result<MonthColumn, CommandError> {
-    let head = head_of(conn, values, month)?;
-    let shares = shares_of(conn, values, month, head.spending)?;
+    let found = filter.core();
+    let head = months::head(conn, &found, month).map_err(database)?;
+    let shares = shares_of(conn, &found, month, head.spending)?;
     let rows = rows_of(conn, filter, month)?;
     let left = head.income - head.spending;
     // A month comes from a stored day, so its year is a number.
@@ -220,81 +151,29 @@ fn month_column(
     })
 }
 
-struct Head {
-    count: u32,
-    income: i64,
-    spending: i64,
-}
-
-fn head_of(
-    conn: &rusqlite::Connection,
-    values: &[Value],
-    month: &str,
-) -> Result<Head, CommandError> {
-    conn.query_row(
-        &format!(
-            "SELECT count(*),
-                        coalesce(sum(CASE WHEN b.amount_cents > 0 AND NOT {MOVED} THEN b.amount_cents END), 0),
-                        coalesce(-sum(CASE WHEN b.amount_cents < 0 AND NOT {MOVED} THEN b.amount_cents END), 0)
-                     {FILTER_JOINED} WHERE {FILTER_CONDITION} AND substr(b.day, 1, 7) = ?13"
-        ),
-        rusqlite::params_from_iter(with_more(values, [Value::Text(month.to_owned())])),
-        |row| {
-            Ok(Head {
-                count: row.get(0)?,
-                income: row.get(1)?,
-                spending: row.get(2)?,
-            })
-        },
-    )
-    .map_err(database)
-}
-
 fn shares_of(
     conn: &rusqlite::Connection,
-    values: &[Value],
+    filter: &Filter,
     month: &str,
     spending: i64,
 ) -> Result<Vec<MonthShare>, CommandError> {
-    struct Spent {
-        category: Option<i64>,
-        name: Option<String>,
-        cents: i64,
-    }
-    conn.prepare(&format!(
-        "SELECT {CATEGORY}, c.name, -sum(b.amount_cents) {FILTER_JOINED}
-                 WHERE {FILTER_CONDITION} AND substr(b.day, 1, 7) = ?13 AND b.amount_cents < 0 AND NOT {MOVED}
-                 GROUP BY 1 ORDER BY 3 DESC, 2"
-    ))
-    .map_err(database)?
-    .query_map(
-        rusqlite::params_from_iter(with_more(values, [Value::Text(month.to_owned())])),
-        |row| {
-            Ok(Spent {
-                category: row.get(0)?,
-                name: row.get(1)?,
-                cents: row.get(2)?,
+    months::spent_by_category(conn, filter, month)
+        .map_err(database)?
+        .into_iter()
+        .map(|spent| {
+            Ok(MonthShare {
+                id: spent
+                    .category
+                    .map(|id| u32::try_from(id).map_err(|_| CommandError::internal()))
+                    .transpose()?,
+                name: spent.name.unwrap_or_else(|| "Ohne Kategorie".to_owned()),
+                cents: cents(spent.cents)?,
+                percent: crate::shares::percent(spent.cents, spending)
+                    .map(cents)
+                    .transpose()?,
             })
-        },
-    )
-    .map_err(database)?
-    .collect::<rusqlite::Result<Vec<_>>>()
-    .map_err(database)?
-    .into_iter()
-    .map(|spent| {
-        Ok(MonthShare {
-            id: spent
-                .category
-                .map(|id| u32::try_from(id).map_err(|_| CommandError::internal()))
-                .transpose()?,
-            name: spent.name.unwrap_or_else(|| "Ohne Kategorie".to_owned()),
-            cents: cents(spent.cents)?,
-            percent: crate::shares::percent(spent.cents, spending)
-                .map(cents)
-                .transpose()?,
         })
-    })
-    .collect()
+        .collect()
 }
 
 /// The filter's own range narrowed to the month.
@@ -323,47 +202,21 @@ fn rows_of(
 
 fn days_between(
     conn: &rusqlite::Connection,
-    values: &[Value],
+    filter: &Filter,
     oldest: &str,
     newest: &str,
 ) -> Result<Vec<DayMoney>, CommandError> {
-    conn.prepare(&format!(
-        "SELECT b.day,
-                    coalesce(sum(CASE WHEN b.amount_cents > 0 AND NOT {MOVED} THEN b.amount_cents END), 0),
-                    coalesce(-sum(CASE WHEN b.amount_cents < 0 AND NOT {MOVED} THEN b.amount_cents END), 0)
-                 {FILTER_JOINED} WHERE {FILTER_CONDITION} AND substr(b.day, 1, 7) >= ?13 AND substr(b.day, 1, 7) <= ?14
-                 GROUP BY b.day ORDER BY b.day"
-    ))
-    .map_err(database)?
-    .query_map(
-        rusqlite::params_from_iter(with_more(
-            values,
-            [Value::Text(oldest.to_owned()), Value::Text(newest.to_owned())],
-        )),
-        |row| {
-            Ok((
-                row.get::<_, String>(0)?,
-                row.get::<_, i64>(1)?,
-                row.get::<_, i64>(2)?,
-            ))
-        },
-    )
-    .map_err(database)?
-    .collect::<rusqlite::Result<Vec<_>>>()
-    .map_err(database)?
-    .into_iter()
-    .map(|(day, income, spending)| {
-        Ok(DayMoney {
-            day,
-            income: cents(income)?,
-            spending: cents(spending)?,
+    months::days(conn, filter, oldest, newest)
+        .map_err(database)?
+        .into_iter()
+        .map(|day| {
+            Ok(DayMoney {
+                day: day.day,
+                income: cents(day.income)?,
+                spending: cents(day.spending)?,
+            })
         })
-    })
-    .collect()
-}
-
-fn with_more(values: &[Value], more: impl IntoIterator<Item = Value>) -> Vec<Value> {
-    values.iter().cloned().chain(more).collect()
+        .collect()
 }
 
 fn database(_: rusqlite::Error) -> CommandError {
