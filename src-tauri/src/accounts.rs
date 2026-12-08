@@ -154,7 +154,7 @@ impl Finding {
         match self {
             Self::Differs { day, bank, counted } => format!(
                 "Am {} zeigt die Bank {bank}, das Archiv zählt {counted}.",
-                day.strftime("%d.%m.%Y")
+                crate::days::german(*day)
             ),
             Self::Gap {
                 after,
@@ -163,8 +163,8 @@ impl Finding {
                 opening,
             } if closing == opening => format!(
                 "Zwischen dem {} und dem {} fehlt ein Kontoauszug.",
-                after.strftime("%d.%m.%Y"),
-                until.strftime("%d.%m.%Y")
+                crate::days::german(*after),
+                crate::days::german(*until)
             ),
             Self::Gap {
                 after,
@@ -173,8 +173,8 @@ impl Finding {
                 opening,
             } => format!(
                 "Der Auszug bis {} endet mit {closing}, der nächste ab {} beginnt mit {opening}: dazwischen fehlt etwas.",
-                after.strftime("%d.%m.%Y"),
-                until.strftime("%d.%m.%Y")
+                crate::days::german(*after),
+                crate::days::german(*until)
             ),
             Self::NoOpening => "Für dieses Konto gibt es keinen Startsaldo.".into(),
         }

@@ -55,9 +55,7 @@ pub fn set_value(
     if let Some(opening) = crate::accounts::opening(conn, account)?
         && day < opening.day
     {
-        return Err(DepotError::BeforeOpening(
-            opening.day.strftime("%d.%m.%Y").to_string(),
-        ));
+        return Err(DepotError::BeforeOpening(crate::days::german(opening.day)));
     }
     conn.execute(
         "INSERT INTO depot_values (account_id, day, cents, source, entered_at) VALUES (?1, ?2, ?3, 'owner', ?4)

@@ -235,7 +235,7 @@ Heute ist der {}. Ohne Jahr ist das laufende Jahr {} gemeint. \
 Schlage zuerst nach (action lookup mit tool und seinen Angaben), dann antworte (action answer mit text). \
 Nenne nur Beträge, die genau so in den Ergebnissen stehen, rechne nicht selbst. \
 Gib keine Steuer-, Anlage- oder Finanzberatung.\nAbfragen:\n{}",
-        today.strftime("%d.%m.%Y"),
+        crate::days::german(today),
         today.year(),
         tools.join("\n")
     )

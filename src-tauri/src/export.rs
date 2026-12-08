@@ -203,7 +203,7 @@ pub fn day(iso: &str) -> String {
         .get(..10)
         .and_then(|text| text.parse::<jiff::civil::Date>().ok())
     {
-        Some(date) => date.strftime("%d.%m.%Y").to_string(),
+        Some(date) => crate::days::german(date),
         None => iso.to_owned(),
     }
 }

@@ -292,15 +292,23 @@ fn file_name(name: Option<&str>, fallback: &str, extension: &str) -> String {
     format!("{safe}.{extension}")
 }
 
+/// Empty for a mail without a date, or with one that is no day of the calendar.
 fn day_and_time(message: &Message<'_>) -> String {
     message
         .date()
-        .map(|d| {
-            format!(
-                "{:02}.{:02}.{} {:02}:{:02}",
-                d.day, d.month, d.year, d.hour, d.minute
+        .and_then(|d| {
+            jiff::civil::DateTime::new(
+                i16::try_from(d.year).ok()?,
+                i8::try_from(d.month).ok()?,
+                i8::try_from(d.day).ok()?,
+                i8::try_from(d.hour).ok()?,
+                i8::try_from(d.minute).ok()?,
+                0,
+                0,
             )
+            .ok()
         })
+        .map(crate::days::german_with_time)
         .unwrap_or_default()
 }
 

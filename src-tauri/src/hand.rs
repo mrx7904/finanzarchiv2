@@ -110,9 +110,9 @@ pub fn is_by_hand(conn: &Connection, account: i64) -> rusqlite::Result<bool> {
 /// hold the booking, while income and spending would.
 fn after_opening(conn: &Connection, account: i64, day: Date) -> Result<(), HandError> {
     match crate::accounts::opening(conn, account)? {
-        Some(opening) if day < opening.day => Err(HandError::BeforeOpening(
-            opening.day.strftime("%d.%m.%Y").to_string(),
-        )),
+        Some(opening) if day < opening.day => {
+            Err(HandError::BeforeOpening(crate::days::german(opening.day)))
+        }
         _ => Ok(()),
     }
 }

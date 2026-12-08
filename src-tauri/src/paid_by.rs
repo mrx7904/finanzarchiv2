@@ -346,13 +346,9 @@ pub fn payers(conn: &Connection) -> rusqlite::Result<HashMap<i64, Paid>> {
     .collect()
 }
 
-/// The owner's local day of a stored moment, never the day of UTC.
+/// The owner's local day of a stored moment, or the day a stored day names.
 fn owners_day_of(moment: &str) -> Option<Date> {
-    moment
-        .parse::<Timestamp>()
-        .ok()
-        .map(|at| at.to_zoned_datetime(jiff::tz::TimeZone::system()).date())
-        .or_else(|| date_of(moment))
+    crate::days::local_day(moment).or_else(|| date_of(moment))
 }
 
 #[derive(Debug, Clone)]

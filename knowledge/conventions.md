@@ -109,4 +109,4 @@ Every change keeps its documentation current in the same change: `README.md` (Ge
 
 ## The owner's day
 
-**Decided:** 2026-12-02 (#140). "Today" and the day of a moment are the owner's local day, never the day of UTC, which between midnight and one or two in the night is yesterday and on New Year's night took the new year as over. The core takes today from `days::local_today()`, the window from `localDay` in `src/ui/day.ts`; a civil day ("YYYY-MM-DD") is written as it is (`formatDay`), never parsed as a moment.
+**Decided:** 2026-12-02 (#140). "Today" and the day of a moment are the owner's local day, never the day of UTC, which between midnight and one or two in the night is yesterday and on New Year's night took the new year as over. The core takes today from `days::local_today()`, the window from `localDay` in `src/ui/day.ts`; a civil day ("YYYY-MM-DD") is written as it is (`formatDay`), never parsed as a moment. The owner's day of a stored moment is `days::local_day`, and a day the core writes in German ("02.12.2026") is `days::german`, with `german_or_stored` for a stored text and `german_with_time` for a day with its time: each written once (#196).

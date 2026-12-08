@@ -579,10 +579,7 @@ fn open_invoices(conn: &Connection, today: Date) -> rusqlite::Result<LookedUp> {
             |row| row.get(0),
         )?;
         let gross = gross_of(&checks::chosen_of(conn, document)?).map(|cents| found.noted(cents));
-        let due = payment
-            .day()
-            .map(|day| day.strftime("%d.%m.%Y").to_string())
-            .unwrap_or_default();
+        let due = payment.day().map(crate::days::german).unwrap_or_default();
         let word = payment.word().unwrap_or_default();
         found.line(match gross {
             Some(gross) => format!("{name}: {gross}, {word}, fällig am {due}"),

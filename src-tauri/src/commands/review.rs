@@ -216,7 +216,7 @@ fn shown(field: Option<&str>, value: &str) -> String {
     if matches!(field, Some("invoice_date" | "date"))
         && let Ok(day) = value.parse::<jiff::civil::Date>()
     {
-        return day.strftime("%d.%m.%Y").to_string();
+        return crate::days::german(day);
     }
     let amount = !matches!(
         field,
