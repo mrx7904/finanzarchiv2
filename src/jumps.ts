@@ -17,7 +17,7 @@ export function jumpsOf(dispatch: Dispatch<NavAction>, nav: Nav) {
   const openBooking = (booking: number) => dispatch({ type: "jump", to: bookingSpot(booking) });
   const openFiltered = (filter: BookingJump) => dispatch({ type: "jump", to: { view: "accounts", place: { bookingsOf: null, text: "", filter } } });
   /** The bookings of a party, all of them. */
-  const openParty = (party: number, name: string) => openFiltered({ party, label: name });
+  const openParty = (party: number, name: string) => openFiltered({ party: { of: party }, label: name });
   const openSettings = (page: SettingsPageId) => {
     dispatch({ type: "set", spot: { view: "settings", place: { page } } });
     dispatch({ type: "go", view: "settings" });

@@ -66,17 +66,17 @@ export const commands = {
 	 *  Stores the owner's template of a kind (empty restores the default) and names the filed
 	 *  documents of that kind again, those the owner named excepted.
 	 */
-	setNameTemplate: (kind: string, template: string, options?: InvokeOptions) => typedError<NameTemplates, CommandError>(__TAURI_INVOKE("set_name_template", { kind, template }, options)),
+	setNameTemplate: (kind: DocumentKind, template: string, options?: InvokeOptions) => typedError<NameTemplates, CommandError>(__TAURI_INVOKE("set_name_template", { kind, template }, options)),
 	/**  The owner's name of a document, kept from now on. Empty gives it back to its template. */
 	renameDocument: (document: number, name: string, options?: InvokeOptions) => typedError<string | null, CommandError>(__TAURI_INVOKE("rename_document", { document, name }, options)),
 	listAccounts: (options?: InvokeOptions) => typedError<AccountRow_Serialize[], CommandError>(__TAURI_INVOKE("list_accounts", undefined, options)),
 	listBookings: (filter: BookingFilter_Deserialize, options?: InvokeOptions) => typedError<BookingPage_Serialize, CommandError>(__TAURI_INVOKE("list_bookings", { filter }, options)),
 	listBookingMonths: (filter: BookingFilter_Deserialize, anchor: string | null, count: number, options?: InvokeOptions) => typedError<BookingMonths_Serialize, CommandError>(__TAURI_INVOKE("list_booking_months", { filter, anchor, count }, options)),
 	/**
-	 *  "Braucht keinen Beleg", for the booking or with `party` for every booking of its party, and with `needs` false its
-	 *  undoing. Refused for a party where the booking has none.
+	 *  "Braucht keinen Beleg", for the booking or for every booking of its party, and with `needs` false its undoing.
+	 *  Refused for a party where the booking has none.
 	 */
-	setNeedsNoDocument: (booking: number, party: boolean, needs: boolean, options?: InvokeOptions) => typedError<BookingDetail_Serialize, CommandError>(__TAURI_INVOKE("set_needs_no_document", { booking, party, needs }, options)),
+	setNeedsNoDocument: (booking: number, scope: Scope, needs: boolean, options?: InvokeOptions) => typedError<BookingDetail_Serialize, CommandError>(__TAURI_INVOKE("set_needs_no_document", { booking, scope, needs }, options)),
 	bookingDetail: (booking: number, options?: InvokeOptions) => typedError<BookingDetail_Serialize, CommandError>(__TAURI_INVOKE("booking_detail", { booking }, options)),
 	/**  The owner links a candidate document to the booking, as the answer of its question in "Prüfen". */
 	linkToBooking: (booking: number, document: number, options?: InvokeOptions) => typedError<BookingDetail_Serialize, CommandError>(__TAURI_INVOKE("link_to_booking", { booking, document }, options)),
@@ -108,10 +108,10 @@ export const commands = {
 	undoHandChange: (change: number, options?: InvokeOptions) => typedError<null, CommandError>(__TAURI_INVOKE("undo_hand_change", { change }, options)),
 	/**
 	 *  "Umbuchung nach …": a booking of a statement moved money into an account without statements. Returns the pair,
-	 *  which `undo_move` takes back. With `always` ("Künftig immer") later bookings to the same payee are moved there by
+	 *  which `undo_move` takes back. `Always` ("Künftig immer") moves later bookings to the same payee there by
 	 *  themselves, those already in the archive at once; taking the pair back ends that rule.
 	 */
-	moveToHandAccount: (booking: number, account: number, always: boolean, options?: InvokeOptions) => typedError<number, CommandError>(__TAURI_INVOKE("move_to_hand_account", { booking, account, always }, options)),
+	moveToHandAccount: (booking: number, account: number, moving: Moving, options?: InvokeOptions) => typedError<number, CommandError>(__TAURI_INVOKE("move_to_hand_account", { booking, account, moving }, options)),
 	/**  What "Konto entfernen …" would take with it, for its question. */
 	handAccountRemoval: (account: number, options?: InvokeOptions) => typedError<AccountRemoval, CommandError>(__TAURI_INVOKE("hand_account_removal", { account }, options)),
 	/**  "Konto entfernen …": an account without statements goes with its bookings by hand and its moves. */
@@ -136,7 +136,7 @@ export const commands = {
 	 *  "Ist keine": the owner says a found payment is none. Named by party, direction, rhythm and the
 	 *  day of its first payment, as `list_recurring` gave them.
 	 */
-	notRecurring: (party: number, incoming: boolean, rhythm: string, since: string, options?: InvokeOptions) => typedError<null, CommandError>(__TAURI_INVOKE("not_recurring", { party, incoming, rhythm, since }, options)),
+	notRecurring: (party: number, incoming: boolean, rhythm: Rhythm, since: string, options?: InvokeOptions) => typedError<null, CommandError>(__TAURI_INVOKE("not_recurring", { party, incoming, rhythm, since }, options)),
 	/**  The months of the payslips within the months `from` to `to` (`YYYY-MM`), null when none falls into them. */
 	salaryPeriod: (from: string, to: string, options?: InvokeOptions) => typedError<SalaryPeriodRow_Serialize | null, CommandError>(__TAURI_INVOKE("salary_period", { from, to }, options)),
 	balancesByMonth: (options?: InvokeOptions) => typedError<BalancesRow_Serialize, CommandError>(__TAURI_INVOKE("balances_by_month", undefined, options)),
@@ -193,13 +193,13 @@ export const commands = {
 	/**  "Papierkorb leeren …": the files in it are deleted for good. Returns how many. */
 	emptyTrash: (options?: InvokeOptions) => typedError<number, CommandError>(__TAURI_INVOKE("empty_trash", undefined, options)),
 	/**  "Exportieren …" of Steuern: the owner picks a folder, it receives the table and the documents of the year. */
-	exportTaxYear: (year: number, options?: InvokeOptions) => typedError<ExportOutcome_Serialize, CommandError>(__TAURI_INVOKE("export_tax_year", { year }, options)),
+	exportTaxYear: (year: number, options?: InvokeOptions) => typedError<ExportOutcome, CommandError>(__TAURI_INVOKE("export_tax_year", { year }, options)),
 	/**  The owner's yes to a folder that was not empty. */
-	exportTaxYearAnyway: (year: number, options?: InvokeOptions) => typedError<ExportOutcome_Serialize, CommandError>(__TAURI_INVOKE("export_tax_year_anyway", { year }, options)),
+	exportTaxYearAnyway: (year: number, options?: InvokeOptions) => typedError<ExportOutcome, CommandError>(__TAURI_INVOKE("export_tax_year_anyway", { year }, options)),
 	/**  "Als Tabelle exportieren …" of Dokumente: the documents the list shows, in its order. */
-	exportDocuments: (documents: number[], options?: InvokeOptions) => typedError<ExportOutcome_Serialize, CommandError>(__TAURI_INVOKE("export_documents", { documents }, options)),
+	exportDocuments: (documents: number[], options?: InvokeOptions) => typedError<ExportOutcome, CommandError>(__TAURI_INVOKE("export_documents", { documents }, options)),
 	/**  "Als Tabelle exportieren …" of Umsätze: every booking the filter leaves, not only the rows loaded. */
-	exportBookings: (filter: BookingFilter_Deserialize, options?: InvokeOptions) => typedError<ExportOutcome_Serialize, CommandError>(__TAURI_INVOKE("export_bookings", { filter }, options)),
+	exportBookings: (filter: BookingFilter_Deserialize, options?: InvokeOptions) => typedError<ExportOutcome, CommandError>(__TAURI_INVOKE("export_bookings", { filter }, options)),
 	revealExport: (options?: InvokeOptions) => typedError<null, CommandError>(__TAURI_INVOKE("reveal_export", undefined, options)),
 	documentDetail: (document: number, options?: InvokeOptions) => typedError<DocumentDetail_Serialize, CommandError>(__TAURI_INVOKE("document_detail", { document }, options)),
 	/**  The documents that came in per month by kind, for the strip of Dokumente. */
@@ -237,7 +237,7 @@ export const commands = {
 	/**  "Rückgängig" of a correction: the read value counts again. */
 	undoCorrection: (document: number, field: string, options?: InvokeOptions) => typedError<DocumentDetail_Serialize, CommandError>(__TAURI_INVOKE("undo_correction", { document, field }, options)),
 	/**  "Art ändern …": the document becomes the kind and is read and checked again. */
-	changeKind: (document: number, kind: string, options?: InvokeOptions) => typedError<null, CommandError>(__TAURI_INVOKE("change_kind", { document, kind }, options)),
+	changeKind: (document: number, kind: DocumentKind, options?: InvokeOptions) => typedError<null, CommandError>(__TAURI_INVOKE("change_kind", { document, kind }, options)),
 	/**  The fields of the document's kind that the window can show, for "Wert hinzufügen". */
 	documentFields: (document: number, options?: InvokeOptions) => typedError<FieldChoice[], CommandError>(__TAURI_INVOKE("document_fields", { document }, options)),
 	/**  "Zur Frage": the reason a waiting document is asked about first in "Prüfen", none for any other. */
@@ -248,11 +248,11 @@ export const commands = {
 	orderInvoiceCandidates: (order: number, options?: InvokeOptions) => typedError<InvoiceCandidate_Serialize[], CommandError>(__TAURI_INVOKE("order_invoice_candidates", { order }, options)),
 	assignOrderInvoice: (order: number, document: number, options?: InvokeOptions) => typedError<null, CommandError>(__TAURI_INVOKE("assign_order_invoice", { order, document }, options)),
 	listCategories: (options?: InvokeOptions) => typedError<CategoryRow[], CommandError>(__TAURI_INVOKE("list_categories", undefined, options)),
-	addCategory: (name: string, direction: string, options?: InvokeOptions) => typedError<CategoryRow[], CommandError>(__TAURI_INVOKE("add_category", { name, direction }, options)),
+	addCategory: (name: string, direction: Direction, options?: InvokeOptions) => typedError<CategoryRow[], CommandError>(__TAURI_INVOKE("add_category", { name, direction }, options)),
 	renameCategory: (category: number, name: string, options?: InvokeOptions) => typedError<CategoryRow[], CommandError>(__TAURI_INVOKE("rename_category", { category, name }, options)),
 	removeCategory: (category: number, options?: InvokeOptions) => typedError<CategoryRow[], CommandError>(__TAURI_INVOKE("remove_category", { category }, options)),
-	/**  The owner's category for a booking, or with `for_party` for all of its party ("Für alle von …"). */
-	chooseCategory: (booking: number, category: number | null, forParty: boolean, options?: InvokeOptions) => typedError<null, CommandError>(__TAURI_INVOKE("choose_category", { booking, category, forParty }, options)),
+	/**  The owner's category for a booking, or for all of its party. */
+	chooseCategory: (booking: number, category: number | null, scope: Scope, options?: InvokeOptions) => typedError<null, CommandError>(__TAURI_INVOKE("choose_category", { booking, category, scope }, options)),
 	/**  The parties that hold a spelling, a booking or a document, by name. */
 	listParties: (options?: InvokeOptions) => typedError<PartyRow_Serialize[], CommandError>(__TAURI_INVOKE("list_parties", undefined, options)),
 	partySpellings: (party: number, options?: InvokeOptions) => typedError<SpellingRow[], CommandError>(__TAURI_INVOKE("party_spellings", { party }, options)),
@@ -477,6 +477,14 @@ export type AddedFolder_Serialize = {
 	ask: FolderCount | null,
 };
 
+/**
+ *  How the owner answers a question, read from its key: a button per kind, the bookings of a payment picked by their
+ *  number or none, a receipt and an invoice of another gross, a person who may have paid, a date asked for, a date
+ *  that cannot be the document's own, a double, a filing undone or a statement that does not add up, else yes, or no
+ *  and the value that is right.
+ */
+export type AnswerKind = "kind" | "link" | "pair" | "paidBy" | "missingDate" | "date" | "duplicate" | "undone" | "check";
+
 export type AppStatus = {
 	version: string,
 	archive: ArchiveStatus,
@@ -676,6 +684,12 @@ export type BookingDetail_Serialize = {
 	category: number | null,
 };
 
+/**
+ *  The bookings the filter of Umsätze leaves by their direction: money in and out as Auswertungen counts them (a
+ *  refund lowers the spending), or the moves between own accounts.
+ */
+export type BookingDirection = "in" | "out" | "moves";
+
 export type BookingFilter = BookingFilter_Serialize | BookingFilter_Deserialize;
 
 export type BookingFilter_Deserialize = {
@@ -689,18 +703,11 @@ export type BookingFilter_Deserialize = {
 	limit: number,
 	/**  A booking a jump leads to: the page starts a little before it, wherever it stands, and `offset` is ignored. */
 	around?: number | null,
-	/**
-	 *  "in" and "out" as "Auswertungen" counts them (a refund lowers the spending), "moves" for the moves between own
-	 *  accounts.
-	 */
-	direction?: string | null,
+	direction?: BookingDirection | null,
 	/**  Only the bookings without a category, their own or their party's. */
 	withoutCategory?: boolean | null,
-	/**
-	 *  The bookings of one party, as a figure of "Auswertungen" sums them. 0 for those without a party, which no
-	 *  party id is.
-	 */
-	party?: number | null,
+	/**  The bookings of one party, or of none, as a figure of "Auswertungen" sums them. */
+	party?: BookingParty | null,
 	bookings?: number[] | null,
 	/**
 	 *  "with" a linked document, or "without" one: a spending that is no move and that the owner did not mark as
@@ -725,18 +732,11 @@ export type BookingFilter_Serialize = {
 	limit: number,
 	/**  A booking a jump leads to: the page starts a little before it, wherever it stands, and `offset` is ignored. */
 	around: number | null,
-	/**
-	 *  "in" and "out" as "Auswertungen" counts them (a refund lowers the spending), "moves" for the moves between own
-	 *  accounts.
-	 */
-	direction: string | null,
+	direction: BookingDirection | null,
 	/**  Only the bookings without a category, their own or their party's. */
 	withoutCategory: boolean | null,
-	/**
-	 *  The bookings of one party, as a figure of "Auswertungen" sums them. 0 for those without a party, which no
-	 *  party id is.
-	 */
-	party: number | null,
+	/**  The bookings of one party, or of none, as a figure of "Auswertungen" sums them. */
+	party: BookingParty | null,
 	bookings: number[] | null,
 	/**
 	 *  "with" a linked document, or "without" one: a spending that is no move and that the owner did not mark as
@@ -800,6 +800,11 @@ export type BookingPage_Serialize = {
 	spending: string,
 };
 
+/**  The party whose bookings the filter leaves. */
+export type BookingParty = { of: number } | 
+/**  The bookings no party was found for. */
+"without";
+
 export type BookingRow = BookingRow_Serialize | BookingRow_Deserialize;
 
 export type BookingRow_Deserialize = {
@@ -815,7 +820,7 @@ export type BookingRow_Deserialize = {
 	amount: string,
 	category?: number | null,
 	categoryByParty: boolean,
-	documents: LinkedDocument[],
+	documents: LinkedDocument_Deserialize[],
 	movement?: MoveOf_Deserialize | null,
 	/**  The document of the statement it was read from. */
 	statement?: number | null,
@@ -835,7 +840,7 @@ export type BookingRow_Serialize = {
 	amount: string,
 	category: number | null,
 	categoryByParty: boolean,
-	documents: LinkedDocument[],
+	documents: LinkedDocument_Serialize[],
 	movement: MoveOf_Serialize | null,
 	/**  The document of the statement it was read from. */
 	statement: number | null,
@@ -854,7 +859,7 @@ export type BreakdownJump_Deserialize = {
 	category?: number | null,
 	party?: number | null,
 	text?: string | null,
-	direction: string,
+	direction: Direction,
 };
 
 /**  The filter of "Umsätze" that opens the bookings of an "Aufstellung". */
@@ -864,7 +869,7 @@ export type BreakdownJump_Serialize = {
 	category: number | null,
 	party: number | null,
 	text: string | null,
-	direction: string,
+	direction: Direction,
 };
 
 export type BreakdownMonth = {
@@ -881,8 +886,7 @@ export type BreakdownMonth = {
 export type Breakdown_Deserialize = {
 	title: string,
 	period: string,
-	/**  "out" for money out, "in" for money in. */
-	direction: string,
+	direction: Direction,
 	count: number,
 	sum: number,
 	sumText: string,
@@ -898,8 +902,7 @@ export type Breakdown_Deserialize = {
 export type Breakdown_Serialize = {
 	title: string,
 	period: string,
-	/**  "out" for money out, "in" for money in. */
-	direction: string,
+	direction: Direction,
 	count: number,
 	sum: number,
 	sumText: string,
@@ -954,15 +957,14 @@ export type BridgeStep_Serialize = {
 export type CameInRow = {
 	document: number,
 	name: string,
-	state: string,
+	state: DocumentState,
 	line: string,
 };
 
 export type CategoryRow = {
 	id: number,
 	name: string,
-	/**  "in" or "out". */
-	direction: string,
+	direction: Direction,
 };
 
 /**  A category of "Wofür" in the period and in the one before, with its spending by month. */
@@ -1170,15 +1172,19 @@ export type DepotRow_Serialize = {
 	valueCents: number | null,
 };
 
+/**  The direction of a category, stored as "in" or "out". */
+export type Direction = "in" | "out";
+
 export type DocumentCard = DocumentCard_Serialize | DocumentCard_Deserialize;
 
 export type DocumentCard_Deserialize = {
-	/**  0 for a candidate not linked yet. */
-	link: number,
+	/**  The link to undo, none for a candidate not linked yet. */
+	link?: number | null,
 	document: number,
 	name: string,
-	kind: string,
-	fileType: string,
+	kind: DocumentKind,
+	/**  Null for a type this version does not know. */
+	fileType?: FileType | null,
 	sender?: string | null,
 	/**  The invoice number, or the period of a payslip. */
 	number?: string | null,
@@ -1191,12 +1197,13 @@ export type DocumentCard_Deserialize = {
 };
 
 export type DocumentCard_Serialize = {
-	/**  0 for a candidate not linked yet. */
-	link: number,
+	/**  The link to undo, none for a candidate not linked yet. */
+	link: number | null,
 	document: number,
 	name: string,
-	kind: string,
-	fileType: string,
+	kind: DocumentKind,
+	/**  Null for a type this version does not know. */
+	fileType: FileType | null,
 	sender: string | null,
 	/**  The invoice number, or the period of a payslip. */
 	number: string | null,
@@ -1211,7 +1218,7 @@ export type DocumentCard_Serialize = {
 export type DocumentChecks = DocumentChecks_Serialize | DocumentChecks_Deserialize;
 
 export type DocumentChecks_Deserialize = {
-	state: string,
+	state: DocumentState,
 	/**  The rule that filed it, null when it waits or was never checked. */
 	rule?: string | null,
 	/**  UTC, ISO 8601. */
@@ -1221,7 +1228,7 @@ export type DocumentChecks_Deserialize = {
 };
 
 export type DocumentChecks_Serialize = {
-	state: string,
+	state: DocumentState,
 	/**  The rule that filed it, null when it waits or was never checked. */
 	rule: string | null,
 	/**  UTC, ISO 8601. */
@@ -1233,8 +1240,11 @@ export type DocumentChecks_Serialize = {
 export type DocumentDetail = DocumentDetail_Serialize | DocumentDetail_Deserialize;
 
 export type DocumentDetail_Deserialize = {
-	/**  A mail has no page to show, its text stands in its place. */
-	fileType: string,
+	/**
+	 *  A mail has no page to show, its text stands in its place. Null for a type this version does not know and
+	 *  for a document that is gone.
+	 */
+	fileType?: FileType | null,
 	values: DocumentValue_Deserialize[],
 	paidBy: PaidBy[],
 	/**  The person who paid the invoice for the owner. */
@@ -1246,8 +1256,11 @@ export type DocumentDetail_Deserialize = {
 };
 
 export type DocumentDetail_Serialize = {
-	/**  A mail has no page to show, its text stands in its place. */
-	fileType: string,
+	/**
+	 *  A mail has no page to show, its text stands in its place. Null for a type this version does not know and
+	 *  for a document that is gone.
+	 */
+	fileType: FileType | null,
 	values: DocumentValue_Serialize[],
 	paidBy: PaidBy[],
 	/**  The person who paid the invoice for the owner. */
@@ -1258,20 +1271,39 @@ export type DocumentDetail_Serialize = {
 	deleting: Consequences,
 };
 
+/**
+ *  The kinds of documents. Stored as their code, and sent to the window as that code: `serde` writes each case in
+ *  lower case, which is the code (`the_kind_crosses_the_border_as_the_code_it_is_stored_as`).
+ */
+export type DocumentKind = "invoice" | "payslip" | "receipt" | "statement" | 
+/**
+ *  Papers of the payroll that are no payslip: the yearly certificate of the wage tax, a notice to
+ *  the social insurance.
+ */
+"payroll" | 
+/**  A delivery note, a confirmation of an order or of its shipping: nothing to pay. */
+"delivery" | 
+/**  A notice of an office, a tax office or a fund. */
+"notice" | 
+/**  A contract, a policy or a letter of an insurance or a health fund. */
+"contract" | "other" | 
+/**  No text to read (a scan or an image), or the signals of two kinds are equally strong. */
+"unknown";
+
 export type DocumentRow = DocumentRow_Serialize | DocumentRow_Deserialize;
 
 export type DocumentRow_Deserialize = {
 	id: number,
 	name: string,
-	kind: string,
-	fileType: string,
+	kind: DocumentKind,
+	/**  Null for a type this version does not know, whose page the window asks for as of a PDF. */
+	fileType?: FileType | null,
 	pages?: number | null,
 	/**  UTC, ISO 8601. */
 	importedAt: string,
-	/**  text, scan or image, null while the intake has not read it. */
-	textState?: string | null,
-	/**  open (not checked yet), filed or waiting. */
-	state: string,
+	/**  Null while the intake has not read it. */
+	textState?: TextState | null,
+	state: DocumentState,
 	/**  The name of the file as it came in, which the preview keeps beside the name. */
 	originalName: string,
 	nameByOwner: boolean,
@@ -1289,11 +1321,8 @@ export type DocumentRow_Deserialize = {
 	/**  Who sent it and its number, for the quick search. */
 	sender?: string | null,
 	number?: string | null,
-	/**
-	 *  Of a filed invoice: "paid", "open" or "overdue", "credited" for a credit note whose money came in, null when
-	 *  no booking is to be expected.
-	 */
-	payment?: string | null,
+	/**  Of a filed invoice, null when no booking is to be expected. */
+	payment?: PaymentState | null,
 	/**  The day paid, or the day due, ISO. */
 	paymentDay?: string | null,
 	/**  The person who paid the invoice for the owner, with `payment` "paid". */
@@ -1313,15 +1342,15 @@ export type DocumentRow_Deserialize = {
 export type DocumentRow_Serialize = {
 	id: number,
 	name: string,
-	kind: string,
-	fileType: string,
+	kind: DocumentKind,
+	/**  Null for a type this version does not know, whose page the window asks for as of a PDF. */
+	fileType: FileType | null,
 	pages: number | null,
 	/**  UTC, ISO 8601. */
 	importedAt: string,
-	/**  text, scan or image, null while the intake has not read it. */
-	textState: string | null,
-	/**  open (not checked yet), filed or waiting. */
-	state: string,
+	/**  Null while the intake has not read it. */
+	textState: TextState | null,
+	state: DocumentState,
 	/**  The name of the file as it came in, which the preview keeps beside the name. */
 	originalName: string,
 	nameByOwner: boolean,
@@ -1339,11 +1368,8 @@ export type DocumentRow_Serialize = {
 	/**  Who sent it and its number, for the quick search. */
 	sender: string | null,
 	number: string | null,
-	/**
-	 *  Of a filed invoice: "paid", "open" or "overdue", "credited" for a credit note whose money came in, null when
-	 *  no booking is to be expected.
-	 */
-	payment: string | null,
+	/**  Of a filed invoice, null when no booking is to be expected. */
+	payment: PaymentState | null,
 	/**  The day paid, or the day due, ISO. */
 	paymentDay: string | null,
 	/**  The person who paid the invoice for the owner, with `payment` "paid". */
@@ -1359,6 +1385,14 @@ export type DocumentRow_Serialize = {
 	/**  Whether the menu offers to say who or what paid it: a filed invoice not paid yet. */
 	asksHowPaid: boolean,
 };
+
+/**
+ *  Where a document stands in the intake. The archive stores open, filed and waiting; held is a waiting document the
+ *  owner set aside, which the list reads from the owner's value "hold".
+ */
+export type DocumentState = 
+/**  Not checked yet. */
+"open" | "filed" | "waiting" | "held";
 
 export type DocumentValue = DocumentValue_Serialize | DocumentValue_Deserialize;
 
@@ -1454,21 +1488,11 @@ export type ExpectedPaymentRow = {
 	about: boolean,
 };
 
-export type ExportOutcome = ExportOutcome_Serialize | ExportOutcome_Deserialize;
-
-export type ExportOutcome_Deserialize = {
-	/**  "written", "notEmpty" (the folder holds files, the owner is asked) or "cancelled". */
-	status: string,
-	/**  What was written, in one line. None unless `status` is "written". */
-	line?: string | null,
-};
-
-export type ExportOutcome_Serialize = {
-	/**  "written", "notEmpty" (the folder holds files, the owner is asked) or "cancelled". */
-	status: string,
-	/**  What was written, in one line. None unless `status` is "written". */
-	line: string | null,
-};
+export type ExportOutcome = 
+/**  What was written, in one line. */
+{ status: "written"; line: string } | 
+/**  The folder holds files, the owner is asked. */
+{ status: "notEmpty" } | { status: "cancelled" };
 
 export type FieldChoice = {
 	field: string,
@@ -1523,6 +1547,16 @@ export type FiguresRow_Serialize = {
 	fixed: FigureRow_Serialize,
 	withoutDocument: FigureRow_Serialize,
 };
+
+/**
+ *  Stored as its code, and sent to the window as that code: `serde` writes each case in lower case, which is the
+ *  code.
+ */
+export type FileType = "pdf" | "png" | "jpeg" | "webp" | 
+/**  A CSV export of a bank, taken only when it reads as a statement of a known layout. */
+"csv" | 
+/**  A mail that is the document itself, as its prepared text, starting with [`MAIL_MARK`]. */
+"mail";
 
 export type FiledDocument = {
 	id: number,
@@ -1703,8 +1737,7 @@ export type JobRow = JobRow_Serialize | JobRow_Deserialize;
 export type JobRow_Deserialize = {
 	id: number,
 	name: string,
-	/**  The stage as its code: queued, stored, text, classified, read, model, checked, failed. */
-	stage: string,
+	stage: JobStage,
 	/**  Why a failed file was not taken, or why a job waits for the model, as a German sentence. */
 	error?: string | null,
 };
@@ -1712,11 +1745,17 @@ export type JobRow_Deserialize = {
 export type JobRow_Serialize = {
 	id: number,
 	name: string,
-	/**  The stage as its code: queued, stored, text, classified, read, model, checked, failed. */
-	stage: string,
+	stage: JobStage,
 	/**  Why a failed file was not taken, or why a job waits for the model, as a German sentence. */
 	error: string | null,
 };
+
+/**
+ *  The fixed stages of a job, in order. `Queued` waits for the store, `Filed`, `Waiting` and
+ *  `Failed` end a job. `Model` holds a job while the local model does not answer. Stored as its code, and sent to
+ *  the window as that code: `serde` writes each case in lower case, which is the code.
+ */
+export type JobStage = "queued" | "stored" | "text" | "classified" | "read" | "model" | "checked" | "filed" | "waiting" | "failed";
 
 export type JoinedCard = JoinedCard_Serialize | JoinedCard_Deserialize;
 
@@ -1800,7 +1839,7 @@ export type KindChoice_Serialize = {
 };
 
 export type KindCount = {
-	kind: string,
+	kind: DocumentKind,
 	count: number,
 };
 
@@ -1822,12 +1861,23 @@ export type LeftOutRow = {
 	reason: string,
 };
 
-export type LinkedDocument = {
+export type LinkedDocument = LinkedDocument_Serialize | LinkedDocument_Deserialize;
+
+export type LinkedDocument_Deserialize = {
 	link: number,
 	document: number,
 	name: string,
-	/**  A mail has no page to show, its text stands in its place. */
-	fileType: string,
+	/**  A mail has no page to show, its text stands in its place. Null for a type this version does not know. */
+	fileType?: FileType | null,
+	why: string,
+};
+
+export type LinkedDocument_Serialize = {
+	link: number,
+	document: number,
+	name: string,
+	/**  A mail has no page to show, its text stands in its place. Null for a type this version does not know. */
+	fileType: FileType | null,
 	why: string,
 };
 
@@ -2019,8 +2069,11 @@ export type MoveOf_Serialize = {
 	made: boolean,
 };
 
+/**  Whether a move holds for this booking alone or also for the later bookings to its payee. */
+export type Moving = "once" | "always";
+
 export type NameTemplate = {
-	kind: string,
+	kind: DocumentKind,
 	template: string,
 	defaultTemplate: string,
 };
@@ -2250,6 +2303,20 @@ export type PaymentMonthRow_Serialize = {
 	booking: number | null,
 };
 
+/**
+ *  The payment of a filed invoice as the window knows it: who paid and from where stand beside it in the row. The
+ *  core reckons it each time, so no spelling of it is stored.
+ */
+export type PaymentState = "paid" | 
+/**  A credit note whose money came in. */
+"credited" | "open" | "overdue";
+
+/**
+ *  An amount of a payslip the window shows. Read from the field of the archive named by its code, and sent to the
+ *  window as that code: `serde` writes each case in lower case, which is the code.
+ */
+export type PayslipField = "brutto" | "netto" | "lohnsteuer" | "solidaritaetszuschlag" | "kirchensteuer" | "krankenversicherung" | "rentenversicherung" | "arbeitslosenversicherung" | "pflegeversicherung";
+
 export type PeriodRow = PeriodRow_Serialize | PeriodRow_Deserialize;
 
 export type PeriodRow_Deserialize = {
@@ -2369,8 +2436,10 @@ export type RecurringRow_Deserialize = {
 	party: number,
 	name: string,
 	incoming: boolean,
+	/**  The rhythm "Ist keine" hands back. */
+	rhythm: Rhythm,
 	/**  "monatlich", "vierteljährlich" or "jährlich". */
-	rhythm: string,
+	rhythmName: string,
 	since: string,
 	last: string,
 	next?: string | null,
@@ -2397,8 +2466,10 @@ export type RecurringRow_Serialize = {
 	party: number,
 	name: string,
 	incoming: boolean,
+	/**  The rhythm "Ist keine" hands back. */
+	rhythm: Rhythm,
 	/**  "monatlich", "vierteljährlich" or "jährlich". */
-	rhythm: string,
+	rhythmName: string,
 	since: string,
 	last: string,
 	next: string | null,
@@ -2421,7 +2492,7 @@ export type RecurringRow_Serialize = {
 	mark: Mark,
 };
 
-export type ReviewAnswer = { answer: "yes" } | { answer: "no" } | { answer: "reading"; index: number } | { answer: "typed"; text: string } | { answer: "kind"; kind: string };
+export type ReviewAnswer = { answer: "yes" } | { answer: "no" } | { answer: "reading"; index: number } | { answer: "typed"; text: string } | { answer: "kind"; kind: DocumentKind };
 
 export type ReviewGroup = {
 	/**  The reason, for example `check:agree gross`. */
@@ -2441,7 +2512,9 @@ export type ReviewQuestion = ReviewQuestion_Serialize | ReviewQuestion_Deseriali
 export type ReviewQuestion_Deserialize = {
 	document: number,
 	name: string,
+	/**  The group the question stands in, which the window hands back as it came and never reads. */
 	key: string,
+	answer: AnswerKind,
 	field?: string | null,
 	text: string,
 	readings: ReviewReading_Deserialize[],
@@ -2455,7 +2528,9 @@ export type ReviewQuestion_Deserialize = {
 export type ReviewQuestion_Serialize = {
 	document: number,
 	name: string,
+	/**  The group the question stands in, which the window hands back as it came and never reads. */
 	key: string,
+	answer: AnswerKind,
 	field: string | null,
 	text: string,
 	readings: ReviewReading_Serialize[],
@@ -2490,6 +2565,9 @@ export type ReviewReading_Serialize = {
 	mark: (number | null)[] | null,
 };
 
+/**  Sent to the window as the code `recurring_none` stores: `serde` writes each case in lower case, which is the code. */
+export type Rhythm = "monthly" | "quarterly" | "yearly";
+
 /**  A recurring payment out that did not end, with the state of each month of the period. */
 export type RunningRow = RunningRow_Serialize | RunningRow_Deserialize;
 
@@ -2514,7 +2592,7 @@ export type RunningRow_Serialize = {
 };
 
 export type SalaryAmount = {
-	field: string,
+	field: PayslipField,
 	label: string,
 	cents: number,
 	text: string,
@@ -2570,6 +2648,9 @@ export type SalaryPeriodRow_Serialize = {
 	withoutMonth: number[],
 };
 
+/**  The booking alone, or every booking of its party ("Für alle von …"). */
+export type Scope = "booking" | "party";
+
 /**  A document found by the search of Dokumente, with the line of a page that matched. */
 export type SearchHit = SearchHit_Serialize | SearchHit_Deserialize;
 
@@ -2592,7 +2673,7 @@ export type SenderDocument = SenderDocument_Serialize | SenderDocument_Deseriali
 export type SenderDocument_Deserialize = {
 	id: number,
 	name: string,
-	kind: string,
+	kind: DocumentKind,
 	/**  ISO day of the document, else the day it came in. */
 	day: string,
 	number?: string | null,
@@ -2606,7 +2687,7 @@ export type SenderDocument_Deserialize = {
 export type SenderDocument_Serialize = {
 	id: number,
 	name: string,
-	kind: string,
+	kind: DocumentKind,
 	/**  ISO day of the document, else the day it came in. */
 	day: string,
 	number: string | null,
@@ -2739,16 +2820,16 @@ export type StatementRef_Deserialize = {
 	document: number,
 	name: string,
 	page?: number | null,
-	/**  "pdf", or "csv" for an export the window shows as a table. */
-	fileType: string,
+	/**  A CSV export the window shows as a table, else a page. Null for a type this version does not know. */
+	fileType?: FileType | null,
 };
 
 export type StatementRef_Serialize = {
 	document: number,
 	name: string,
 	page: number | null,
-	/**  "pdf", or "csv" for an export the window shows as a table. */
-	fileType: string,
+	/**  A CSV export the window shows as a table, else a page. Null for a type this version does not know. */
+	fileType: FileType | null,
 };
 
 export type StatementRow = StatementRow_Serialize | StatementRow_Deserialize;
@@ -3265,6 +3346,13 @@ export type TextLine_Serialize = {
 	value: string | null,
 	field: string | null,
 };
+
+/**  What the intake found in the file. */
+export type TextState = "text" | 
+/**  A PDF without text, read as an image. */
+"scan" | "image" | 
+/**  A CSV export of a bank. */
+"table" | "mail";
 
 /**  How a mark is coloured: green, amber, red or gray. */
 export type Tone = "ok" | "warn" | "danger" | "neutral";

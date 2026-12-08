@@ -138,10 +138,10 @@ function reviewQuestions(key: unknown): MockQuestion[] {
     key === "link:paid-by"
       ? paid.by[4]
         ? []
-        : [{ document: 4, key: "link:paid-by", name: "Rechnung Stadtwerke Musterstadt 2026-02", field: "transfer", text: "Hat Erika Beispiel diese Rechnung bezahlt?", page: 1, pages: 1, mail: false, readings: mockPayers[0]?.transfers.map((one) => ({ reader: "Erika Beispiel", printed: one.purpose, shown: `${one.day.split("-").reverse().join(".")} · ${one.amount} · ${one.purpose}`, page: null, mark: null })) ?? [] }]
+        : [{ document: 4, key: "link:paid-by", answer: "paidBy", name: "Rechnung Stadtwerke Musterstadt 2026-02", field: "transfer", text: "Hat Erika Beispiel diese Rechnung bezahlt?", page: 1, pages: 1, mail: false, readings: mockPayers[0]?.transfers.map((one) => ({ reader: "Erika Beispiel", printed: one.purpose, shown: `${one.day.split("-").reverse().join(".")} · ${one.amount} · ${one.purpose}`, page: null, mark: null })) ?? [] }]
       : key === "check:kind"
-      ? [{ document: 5, key: "check:kind", name: "Gehaltsabrechnung 2026-02", text: "Was ist das für ein Dokument?", page: 1, pages: 1, readings: [] }]
-      : [{ document: 2, key: "check:agree", name: "Quittung Beispiel Markt 2026-03-11", text: "Ist das Brutto 34,12 €?", page: 1, pages: 2, readings: [{ reader: "Code", printed: "34,12", shown: "34,12 €", page: 1, mark: [0.08, 0.46, 0.5, 0.03] }, { reader: "Modell", printed: "34,21", shown: "34,21 €", page: 2, mark: [0.08, 0.2, 0.5, 0.03] }] }];
+      ? [{ document: 5, key: "check:kind", answer: "kind", name: "Gehaltsabrechnung 2026-02", text: "Was ist das für ein Dokument?", page: 1, pages: 1, readings: [] }]
+      : [{ document: 2, key: "check:agree", answer: "check", name: "Quittung Beispiel Markt 2026-03-11", text: "Ist das Brutto 34,12 €?", page: 1, pages: 2, readings: [{ reader: "Code", printed: "34,12", shown: "34,12 €", page: 1, mark: [0.08, 0.46, 0.5, 0.03] }, { reader: "Modell", printed: "34,21", shown: "34,21 €", page: 2, mark: [0.08, 0.2, 0.5, 0.03] }] }];
   return asked;
 }
 

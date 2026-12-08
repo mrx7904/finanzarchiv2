@@ -20,7 +20,7 @@ export function useExport() {
       return;
     }
     setFailure(null);
-    if (result.data.status === "written") setLine(result.data.line ?? null);
+    if (result.data.status === "written") setLine(result.data.line);
     if (result.data.status === "notEmpty" && anyway) setAsking(() => anyway);
   };
   /** `anyway` writes into the folder the owner picked although it was not empty. */

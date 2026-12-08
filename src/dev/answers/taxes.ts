@@ -42,7 +42,7 @@ export const taxesAnswers: Record<string, (args: Args) => unknown> = {
   set_tax_profile: () => null,
   assign_tax: () => null,
   unassign_tax: () => null,
-  export_tax_year: () => ({ status: "notEmpty", line: null }),
+  export_tax_year: () => ({ status: "notEmpty" }),
   export_tax_year_anyway: () => ({ status: "written", line: "Steuern 2026.csv und 2 Dokumente geschrieben" }),
 };
 

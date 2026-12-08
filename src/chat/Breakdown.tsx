@@ -98,7 +98,7 @@ export function BreakdownWindow({ made, failure, shape, pinned, onPin, onClose, 
         <Button size="small" onClick={() => copy(asText(made))}>
           {copied ? "Kopiert" : "Kopieren"}
         </Button>
-        <Button size="small" onClick={() => void exporting.run(() => commands.exportBookings(bookingFilter({ from: made.jump.from, to: made.jump.to, category: made.jump.category ?? null, text: made.jump.text ?? null, direction: made.jump.direction, party: made.jump.party ?? null })))}>
+        <Button size="small" onClick={() => void exporting.run(() => commands.exportBookings(bookingFilter({ from: made.jump.from, to: made.jump.to, category: made.jump.category ?? null, text: made.jump.text ?? null, direction: made.jump.direction, party: made.jump.party != null ? { of: made.jump.party } : null })))}>
           Als Tabelle sichern …
         </Button>
         <Button size="small" onClick={() => onBookings(jumpOf(made))}>
@@ -134,7 +134,7 @@ function bookingFilter(given: Partial<BookingFilter>): BookingFilter {
 }
 
 function jumpOf(made: Breakdown): BookingJump {
-  return { from: made.jump.from, to: made.jump.to, direction: made.jump.direction === "in" ? "in" : "out", label: made.title, ...(made.jump.category != null ? { category: made.jump.category } : {}), ...(made.jump.party != null ? { party: made.jump.party } : {}) };
+  return { from: made.jump.from, to: made.jump.to, direction: made.jump.direction === "in" ? "in" : "out", label: made.title, ...(made.jump.category != null ? { category: made.jump.category } : {}), ...(made.jump.party != null ? { party: { of: made.jump.party } } : {}) };
 }
 
 const monthLabel = (month: Breakdown["months"][number]) => `${shortMonth(month.month)} ${month.month.slice(0, 4)}`;

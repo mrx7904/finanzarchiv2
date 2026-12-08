@@ -471,7 +471,7 @@ fn salary(conn: &Connection, year: i32) -> rusqlite::Result<LookedUp> {
         return Ok(found);
     };
     for (field, label) in crate::salary::FIELDS {
-        if let Some(cents) = this.totals.get(field) {
+        if let Some(cents) = this.totals.get(field.code()) {
             let amount = found.noted(*cents);
             found.line(format!("{year} {label} zusammen: {amount}"));
         }

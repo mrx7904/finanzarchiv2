@@ -62,17 +62,12 @@ pub fn undo_correction(
 pub fn change_kind(
     archive: State<'_, Arc<Mutex<Opened>>>,
     document: u32,
-    kind: String,
+    kind: crate::kinds::Kind,
 ) -> Result<(), CommandError> {
     with_ready(&archive, |conn| {
-        crate::corrections::change_kind(
-            conn,
-            i64::from(document),
-            crate::kinds::Kind::from_code(&kind),
-            jiff::Timestamp::now(),
-        )
-        .map(|_| ())
-        .map_err(refused_or_internal)
+        crate::corrections::change_kind(conn, i64::from(document), kind, jiff::Timestamp::now())
+            .map(|_| ())
+            .map_err(refused_or_internal)
     })
 }
 

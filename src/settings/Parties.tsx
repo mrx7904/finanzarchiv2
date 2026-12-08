@@ -56,7 +56,7 @@ export function PartiesPage({ onBookings }: { onBookings?: (filter: BookingJump)
       }}
       onMerge={others.length > 0 ? () => setMerging(true) : undefined}
       onSplit={split}
-      onBookings={onBookings && selected ? () => onBookings({ party: selected.id, label: selected.name }) : undefined}
+      onBookings={onBookings && selected ? () => onBookings({ party: { of: selected.id }, label: selected.name }) : undefined}
     >
       {selected && partyDialogs({ selected, others, renaming, merging, act, setRenaming, setMerging, setChange })}
     </PartiesView>

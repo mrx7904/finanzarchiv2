@@ -25,3 +25,29 @@ fn the_jobs_being_read_are_the_open_ones_but_those_waiting_for_the_model() {
     assert_eq!((open, waiting_for_model), (4, 2));
     assert_eq!(count_busy(conn).unwrap(), open - waiting_for_model);
 }
+
+#[test]
+fn a_stage_crosses_the_border_as_the_code_it_is_stored_as() {
+    let codes = [
+        "queued",
+        "stored",
+        "text",
+        "classified",
+        "read",
+        "model",
+        "checked",
+        "filed",
+        "waiting",
+        "failed",
+    ];
+    for (stage, code) in Stage::ALL.into_iter().zip(codes) {
+        assert_eq!(stage.code(), code);
+        assert_eq!(serde_json::to_value(stage).unwrap(), code);
+        assert_eq!(Stage::from_code(code), Some(stage));
+    }
+}
+
+#[test]
+fn a_stage_this_version_does_not_know_is_none() {
+    assert_eq!(Stage::from_code("something new"), None);
+}

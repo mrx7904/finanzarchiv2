@@ -6,9 +6,11 @@ use serde::Serialize;
 use specta::Type;
 use tauri::State;
 
+use super::scope::Scope;
 use super::{database, id32};
 use crate::archive::Opened;
 use crate::commands::{CommandError, with_ready};
+use crate::directions::Direction;
 use crate::parties::CategoryError;
 
 #[derive(Debug, Clone, Serialize, Type, PartialEq, Eq)]
@@ -16,8 +18,7 @@ use crate::parties::CategoryError;
 pub struct CategoryRow {
     pub id: u32,
     pub name: String,
-    /// "in" or "out".
-    pub direction: String,
+    pub direction: Direction,
 }
 
 #[tauri::command(async)]
@@ -33,10 +34,10 @@ pub fn list_categories(
 pub fn add_category(
     archive: State<'_, Arc<Mutex<Opened>>>,
     name: String,
-    direction: String,
+    direction: Direction,
 ) -> Result<Vec<CategoryRow>, CommandError> {
     with_ready(&archive, |conn| {
-        crate::parties::add_category(conn, &name, &direction).map_err(refused)?;
+        crate::parties::add_category(conn, &name, direction.code()).map_err(refused)?;
         categories_of(conn)
     })
 }
@@ -66,21 +67,21 @@ pub fn remove_category(
     })
 }
 
-/// The owner's category for a booking, or with `for_party` for all of its party ("Für alle von …").
+/// The owner's category for a booking, or for all of its party.
 #[tauri::command(async)]
 #[specta::specta]
 pub fn choose_category(
     archive: State<'_, Arc<Mutex<Opened>>>,
     booking: u32,
     category: Option<u32>,
-    for_party: bool,
+    scope: Scope,
 ) -> Result<(), CommandError> {
     with_ready(&archive, |conn| {
         crate::parties::choose_category(
             conn,
             i64::from(booking),
             category.map(i64::from),
-            for_party,
+            scope == Scope::Party,
             jiff::Timestamp::now(),
         )
         .map_err(refused)
@@ -95,11 +96,11 @@ fn categories_of(conn: &rusqlite::Connection) -> Result<Vec<CategoryRow>, Comman
         })
         .map_err(database)?
         .map(|row| {
-            let (id, name, direction) = row.map_err(database)?;
+            let (id, name, direction): (i64, String, String) = row.map_err(database)?;
             Ok(CategoryRow {
                 id: id32(id)?,
                 name,
-                direction,
+                direction: Direction::from_code(&direction),
             })
         })
         .collect()

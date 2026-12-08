@@ -4,7 +4,27 @@
 use serde::Deserialize;
 use specta::Type;
 
+use crate::directions::BookingDirection;
 use crate::money::Cents;
+
+/// The party whose bookings the filter leaves.
+#[derive(Debug, Clone, Copy, Deserialize, Type, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub enum BookingParty {
+    Of(u32),
+    /// The bookings no party was found for.
+    Without,
+}
+
+impl BookingParty {
+    /// The id of the party, none for the bookings without one.
+    pub fn id(self) -> Option<u32> {
+        match self {
+            Self::Of(id) => Some(id),
+            Self::Without => None,
+        }
+    }
+}
 
 #[derive(Debug, Clone, Deserialize, Type, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
@@ -19,14 +39,11 @@ pub struct BookingFilter {
     pub limit: u32,
     /// A booking a jump leads to: the page starts a little before it, wherever it stands, and `offset` is ignored.
     pub around: Option<u32>,
-    /// "in" and "out" as "Auswertungen" counts them (a refund lowers the spending), "moves" for the moves between own
-    /// accounts.
-    pub direction: Option<String>,
+    pub direction: Option<BookingDirection>,
     /// Only the bookings without a category, their own or their party's.
     pub without_category: Option<bool>,
-    /// The bookings of one party, as a figure of "Auswertungen" sums them. 0 for those without a party, which no
-    /// party id is.
-    pub party: Option<u32>,
+    /// The bookings of one party, or of none, as a figure of "Auswertungen" sums them.
+    pub party: Option<BookingParty>,
     pub bookings: Option<Vec<u32>>,
     /// "with" a linked document, or "without" one: a spending that is no move and that the owner did not mark as
     /// needing none, itself or by its party.
@@ -54,7 +71,7 @@ pub(crate) const FILTER_CONDITION: &str = "b.replaced_by IS NULL
                       AND NOT EXISTS (SELECT 1 FROM links l WHERE l.booking_id = b.id AND l.undone_at IS NULL)
                       AND NOT EXISTS (SELECT 1 FROM booking_pairs m WHERE (m.out_booking = b.id OR m.in_booking = b.id) AND m.undone_at IS NULL)
                       AND b.needs_no_document = 0 AND coalesce(p.needs_no_document, 0) = 0))
-             AND (?10 IS NULL OR (?10 = 0 AND b.party_id IS NULL) OR b.party_id = ?10)
+             AND (?10 IS NULL OR (?10 = 'without' AND b.party_id IS NULL) OR b.party_id = ?10)
              AND (?11 IS NULL OR b.id IN (SELECT value FROM json_each(?11)))
              AND (?12 IS NULL OR iif(b.no_category, NULL, coalesce(b.category_id, p.category_id)) IS NULL
                   OR iif(b.no_category, NULL, coalesce(b.category_id, p.category_id)) NOT IN (SELECT value FROM json_each(?12)))";
@@ -86,14 +103,28 @@ pub(crate) fn filter_values(filter: &BookingFilter) -> Vec<rusqlite::types::Valu
         text_value(filter.to.clone()),
         int(filter.category.map(i64::from)),
         text_value(text),
-        text_value(filter.direction.clone()),
+        text_value(
+            filter
+                .direction
+                .map(|direction| direction.code().to_owned()),
+        ),
         int(filter.without_category.map(i64::from)),
         int(amount),
         text_value(filter.document.clone()),
-        int(filter.party.map(i64::from)),
+        party_value(filter.party),
         text_value(only),
         text_value(except),
     ]
+}
+
+/// The id of a party, or the word the condition reads for the bookings without one.
+fn party_value(party: Option<BookingParty>) -> rusqlite::types::Value {
+    use rusqlite::types::Value;
+    match party {
+        Some(BookingParty::Of(id)) => Value::Integer(i64::from(id)),
+        Some(BookingParty::Without) => Value::Text("without".to_owned()),
+        None => Value::Null,
+    }
 }
 
 fn in_json(ids: &[u32]) -> String {

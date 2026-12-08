@@ -10,8 +10,9 @@ use tauri::State;
 
 use crate::archive::Opened;
 use crate::commands::{CommandError, ErrorKind, Reading, read};
-use crate::documents;
-use crate::invoices::Payment;
+use crate::documents::{self, DocumentState, FileType, TextState};
+use crate::invoices::{Payment, PaymentState};
+use crate::kinds::Kind;
 use crate::marks::{self, Mark};
 
 #[derive(Debug, Clone, Serialize, Type, PartialEq, Eq)]
@@ -19,15 +20,15 @@ use crate::marks::{self, Mark};
 pub struct DocumentRow {
     pub id: u32,
     pub name: String,
-    pub kind: String,
-    pub file_type: String,
+    pub kind: Kind,
+    /// Null for a type this version does not know, whose page the window asks for as of a PDF.
+    pub file_type: Option<FileType>,
     pub pages: Option<u32>,
     /// UTC, ISO 8601.
     pub imported_at: String,
-    /// text, scan or image, null while the intake has not read it.
-    pub text_state: Option<String>,
-    /// open (not checked yet), filed or waiting.
-    pub state: String,
+    /// Null while the intake has not read it.
+    pub text_state: Option<TextState>,
+    pub state: DocumentState,
     /// The name of the file as it came in, which the preview keeps beside the name.
     pub original_name: String,
     pub name_by_owner: bool,
@@ -43,9 +44,8 @@ pub struct DocumentRow {
     /// Who sent it and its number, for the quick search.
     pub sender: Option<String>,
     pub number: Option<String>,
-    /// Of a filed invoice: "paid", "open" or "overdue", "credited" for a credit note whose money came in, null when
-    /// no booking is to be expected.
-    pub payment: Option<String>,
+    /// Of a filed invoice, null when no booking is to be expected.
+    pub payment: Option<PaymentState>,
     /// The day paid, or the day due, ISO.
     pub payment_day: Option<String>,
     /// The person who paid the invoice for the owner, with `payment` "paid".
@@ -137,6 +137,7 @@ pub fn document_rows(conn: &rusqlite::Connection) -> Result<Vec<DocumentRow>, Co
     rows.into_iter()
         .map(|row| {
             let payment = payments.get(&row.id);
+            let state = DocumentState::from_code(&row.state);
             let paired = pairs.get(&row.id).copied().and_then(|(other, is_receipt)| {
                 Some(PairedDocument {
                     document: u32::try_from(other).ok()?,
@@ -147,12 +148,12 @@ pub fn document_rows(conn: &rusqlite::Connection) -> Result<Vec<DocumentRow>, Co
             Ok(DocumentRow {
                 id: u32::try_from(row.id).map_err(|_| CommandError::internal())?,
                 name: row.name,
-                kind: row.kind,
-                file_type: row.file_type,
+                kind: Kind::from_code(&row.kind),
+                file_type: FileType::from_code(&row.file_type),
                 // A count of pages is a small number above zero.
                 pages: row.pages.and_then(|pages| u32::try_from(pages).ok()),
                 imported_at: row.imported_at,
-                text_state: row.text_state,
+                text_state: row.text_state.as_deref().and_then(TextState::from_code),
                 original_name: row.original_name,
                 name_by_owner: row.name_by_owner,
                 arrival: row.arrival,
@@ -163,9 +164,7 @@ pub fn document_rows(conn: &rusqlite::Connection) -> Result<Vec<DocumentRow>, Co
                     .of(row.id, "sender")
                     .or_else(|| facts.of(row.id, "employer")),
                 number: facts.of(row.id, "invoice_number"),
-                payment: payment
-                    .and_then(|payment| payment.code())
-                    .map(str::to_owned),
+                payment: payment.and_then(Payment::state),
                 payment_day: payment.and_then(Payment::day).map(|day| day.to_string()),
                 paid_by: payment
                     .and_then(Payment::payer)
@@ -174,10 +173,10 @@ pub fn document_rows(conn: &rusqlite::Connection) -> Result<Vec<DocumentRow>, Co
                     .and_then(Payment::payer)
                     .map(|(_, share)| crate::money::Cents::new(share).to_string()),
                 paid_outside: payment.is_some_and(Payment::outside),
-                mark: marks::of_document(&row.state, payment),
-                state_mark: marks::of_state(&row.state),
-                asks_how_paid: marks::asks_how_paid(&row.state, payment),
-                state: row.state,
+                mark: marks::of_document(state, payment),
+                state_mark: marks::of_state(state),
+                asks_how_paid: marks::asks_how_paid(state, payment),
+                state,
             })
         })
         .collect()

@@ -46,7 +46,9 @@ pub struct ReviewReading {
 pub struct ReviewQuestion {
     pub document: u32,
     pub name: String,
+    /// The group the question stands in, which the window hands back as it came and never reads.
     pub key: String,
+    pub answer: review::AnswerKind,
     pub field: Option<String>,
     pub text: String,
     pub readings: Vec<ReviewReading>,
@@ -64,7 +66,7 @@ pub enum ReviewAnswer {
     No,
     Reading { index: u32 },
     Typed { text: String },
-    Kind { kind: String },
+    Kind { kind: Kind },
 }
 
 #[tauri::command(async)]
@@ -137,7 +139,7 @@ pub fn answer_question(
             Answer::Reading(usize::try_from(index).unwrap_or(usize::MAX))
         }
         ReviewAnswer::Typed { text } => Answer::Typed(text),
-        ReviewAnswer::Kind { kind } => Answer::Kind(Kind::from_code(&kind)),
+        ReviewAnswer::Kind { kind } => Answer::Kind(kind),
     };
     with_ready(&archive, |conn| {
         review::answer(
@@ -199,6 +201,7 @@ fn question_row(question: review::Question) -> Result<ReviewQuestion, CommandErr
             })
             .collect(),
         name: question.name,
+        answer: review::answer_kind(&question.key),
         key: question.key,
         field: question.field,
         text: question.text,

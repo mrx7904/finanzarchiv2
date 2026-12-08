@@ -9,20 +9,24 @@ use specta::Type;
 use tauri::State;
 
 use super::page::MoveOf;
+use super::scope::Scope;
 use super::{MOVED, OTHER_HALF, database, id32, why_of};
 use crate::archive::Opened;
 use crate::commands::{CommandError, Reading, read, with_ready};
+use crate::documents::FileType;
+use crate::kinds::Kind;
 use crate::money::Cents;
 
 #[derive(Debug, Clone, Serialize, Type, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
 pub struct DocumentCard {
-    /// 0 for a candidate not linked yet.
-    pub link: u32,
+    /// The link to undo, none for a candidate not linked yet.
+    pub link: Option<u32>,
     pub document: u32,
     pub name: String,
-    pub kind: String,
-    pub file_type: String,
+    pub kind: Kind,
+    /// Null for a type this version does not know.
+    pub file_type: Option<FileType>,
     pub sender: Option<String>,
     /// The invoice number, or the period of a payslip.
     pub number: Option<String>,
@@ -64,8 +68,8 @@ pub struct StatementRef {
     pub document: u32,
     pub name: String,
     pub page: Option<u32>,
-    /// "pdf", or "csv" for an export the window shows as a table.
-    pub file_type: String,
+    /// A CSV export the window shows as a table, else a page. Null for a type this version does not know.
+    pub file_type: Option<FileType>,
 }
 
 #[derive(Debug, Clone, Serialize, Type, PartialEq, Eq)]
@@ -137,22 +141,21 @@ pub fn link_to_booking(
     })
 }
 
-/// "Braucht keinen Beleg", for the booking or with `party` for every booking of its party, and with `needs` false its
-/// undoing. Refused for a party where the booking has none.
+/// "Braucht keinen Beleg", for the booking or for every booking of its party, and with `needs` false its undoing.
+/// Refused for a party where the booking has none.
 #[tauri::command(async)]
 #[specta::specta]
 pub fn set_needs_no_document(
     archive: State<'_, Arc<Mutex<Opened>>>,
     booking: u32,
-    party: bool,
+    scope: Scope,
     needs: bool,
 ) -> Result<BookingDetail, CommandError> {
     with_ready(&archive, |conn| {
         let id = i64::from(booking);
-        if party {
-            mark_party_needs_no_document(conn, id, needs)?;
-        } else {
-            mark_needs_no_document(conn, id, needs)?;
+        match scope {
+            Scope::Booking => mark_needs_no_document(conn, id, needs)?,
+            Scope::Party => mark_party_needs_no_document(conn, id, needs)?,
         }
         detail_of(conn, id)
     })
@@ -280,7 +283,7 @@ fn linked_cards(
         .map_err(database)?;
     linked
         .into_iter()
-        .map(|(link, document, rule)| document_card(conn, link, document, why_of(&rule)))
+        .map(|(link, document, rule)| document_card(conn, Some(link), document, why_of(&rule)))
         .collect()
 }
 
@@ -300,7 +303,7 @@ fn candidate_cards(
         let candidates: Vec<i64> =
             serde_json::from_str(&candidates).map_err(|_| CommandError::internal())?;
         if candidates.contains(&booking) {
-            cards.push(document_card(conn, 0, document, String::new())?);
+            cards.push(document_card(conn, None, document, String::new())?);
         }
     }
     Ok(cards)
@@ -308,7 +311,7 @@ fn candidate_cards(
 
 fn document_card(
     conn: &rusqlite::Connection,
-    link: i64,
+    link: Option<i64>,
     document: i64,
     why: String,
 ) -> Result<DocumentCard, CommandError> {
@@ -319,9 +322,10 @@ fn document_card(
             |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)),
         )
         .map_err(database)?;
+    let kind = Kind::from_code(&kind);
     let chosen = crate::checks::chosen(&crate::checks::values(conn, document).map_err(database)?);
     let text = |field: &str| chosen.get(field).map(|seen| seen.printed.clone());
-    let payslip = kind == "payslip";
+    let payslip = kind == Kind::Payslip;
     let amount = (if payslip {
         chosen.get("auszahlung").or_else(|| chosen.get("netto"))
     } else {
@@ -330,11 +334,11 @@ fn document_card(
     .and_then(|seen| seen.value.parse::<i64>().ok())
     .map(|cents| Cents::new(cents).to_string());
     Ok(DocumentCard {
-        link: id32(link)?,
+        link: link.map(id32).transpose()?,
         document: id32(document)?,
         name,
         kind,
-        file_type,
+        file_type: FileType::from_code(&file_type),
         sender: text(if payslip { "employer" } else { "sender" }),
         number: text(if payslip { "period" } else { "invoice_number" }),
         amount,
@@ -488,7 +492,7 @@ fn statement_ref(head: &Head) -> Result<Option<StatementRef>, CommandError> {
         name,
         // A page is a small number above zero.
         page: head.page.and_then(|page| u32::try_from(page).ok()),
-        file_type: head.statement_type.clone().unwrap_or_default(),
+        file_type: head.statement_type.as_deref().and_then(FileType::from_code),
     }))
 }
 
@@ -560,7 +564,7 @@ mod tests {
             document: 3,
             name: "Kontoauszug".into(),
             page: None,
-            file_type: "pdf".into(),
+            file_type: Some(FileType::Pdf),
         };
         assert!(offers_move(Some(&statement), None));
         assert!(offers_move(Some(&statement), Some(&moved(None))));

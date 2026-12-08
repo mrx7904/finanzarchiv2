@@ -11,7 +11,8 @@ use tauri_specta::Event;
 
 use crate::commands::{CommandError, with_ready};
 use crate::documents::Source;
-use crate::intake::{Intake, jobs};
+use crate::intake::Intake;
+use crate::intake::jobs::{self, Stage};
 
 /// What the dialog offers. A CSV is taken only when it reads as a statement.
 const EXTENSIONS: &[&str] = &["pdf", "png", "jpg", "jpeg", "webp", "csv"];
@@ -46,8 +47,7 @@ pub struct Queued {
 pub struct JobRow {
     pub id: u32,
     pub name: String,
-    /// The stage as its code: queued, stored, text, classified, read, model, checked, failed.
-    pub stage: String,
+    pub stage: Stage,
     /// Why a failed file was not taken, or why a job waits for the model, as a German sentence.
     pub error: Option<String>,
 }
@@ -185,7 +185,7 @@ fn job_row(job: jobs::ListedJob) -> Result<JobRow, CommandError> {
     Ok(JobRow {
         id: u32::try_from(job.id).map_err(|_| CommandError::internal())?,
         name: job.name,
-        stage: job.stage.code().to_owned(),
+        stage: job.stage,
         error: job.error,
     })
 }

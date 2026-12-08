@@ -6,6 +6,7 @@ use jiff::civil::Date;
 use rusqlite::{Connection, params};
 
 use super::{Booked, BookedDay, CameIn, Group};
+use crate::documents::DocumentState;
 use crate::evaluations::{Side, side_of};
 
 /// A chart has six grays: the five categories spent on most in the days shown and the rest.
@@ -58,7 +59,7 @@ pub(super) fn bookings_between(
 struct Came {
     document: i64,
     name: String,
-    state: String,
+    state: DocumentState,
     on: String,
     /// The day of the first booking linked to it.
     paid: Option<String>,
@@ -123,8 +124,8 @@ impl Past {
             .map(|came| CameIn {
                 document: came.document,
                 name: came.name.clone(),
-                state: came.state.clone(),
-                line: what_was_done(&came.state, came.paid.as_deref()),
+                state: came.state,
+                line: what_was_done(came.state, came.paid.as_deref()),
             })
             .collect();
         BookedDay {
@@ -218,7 +219,7 @@ fn documents_of_these_days(
                 Came {
                     document: row.get(0)?,
                     name: row.get(1)?,
-                    state: row.get(2)?,
+                    state: DocumentState::from_code(&row.get::<_, String>(2)?),
                     on: row.get(3)?,
                     paid: row.get(4)?,
                 },
@@ -241,15 +242,14 @@ fn documents_of_these_days(
         .collect())
 }
 
-fn what_was_done(state: &str, paid: Option<&str>) -> String {
+fn what_was_done(state: DocumentState, paid: Option<&str>) -> String {
     match (state, paid) {
-        ("filed", Some(day)) => format!(
+        (DocumentState::Filed, Some(day)) => format!(
             "abgelegt, bezahlt am {}",
             day.split('-').rev().collect::<Vec<_>>().join(".")
         ),
-        ("filed", None) => "abgelegt".to_owned(),
-        ("waiting", _) => "wartet auf Prüfung".to_owned(),
-        ("failed", _) => "konnte nicht gelesen werden".to_owned(),
-        _ => "wird gelesen".to_owned(),
+        (DocumentState::Filed, None) => "abgelegt".to_owned(),
+        (DocumentState::Waiting | DocumentState::Held, _) => "wartet auf Prüfung".to_owned(),
+        (DocumentState::Open, _) => "wird gelesen".to_owned(),
     }
 }

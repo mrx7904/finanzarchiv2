@@ -12,6 +12,7 @@ use super::filter::{BookingFilter, FILTER_CONDITION, FILTER_JOINED, filter_value
 use super::{CATEGORY, MOVED, OTHER_HALF, database, id32, why_of};
 use crate::archive::Opened;
 use crate::commands::{CommandError, Reading, read};
+use crate::documents::FileType;
 use crate::money::Cents;
 
 #[derive(Debug, Clone, Serialize, Type, PartialEq, Eq)]
@@ -20,8 +21,8 @@ pub struct LinkedDocument {
     pub link: u32,
     pub document: u32,
     pub name: String,
-    /// A mail has no page to show, its text stands in its place.
-    pub file_type: String,
+    /// A mail has no page to show, its text stands in its place. Null for a type this version does not know.
+    pub file_type: Option<FileType>,
     pub why: String,
 }
 
@@ -323,7 +324,7 @@ fn linked_documents(
             link: id32(linked.link)?,
             document: id32(linked.document)?,
             name: linked.name,
-            file_type: linked.file_type,
+            file_type: FileType::from_code(&linked.file_type),
             why: why_of(&linked.rule),
         })
     })

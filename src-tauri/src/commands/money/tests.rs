@@ -2,6 +2,7 @@ use rusqlite::{Connection, params};
 
 use super::*;
 use crate::archive;
+use crate::directions::BookingDirection;
 use crate::kinds::Kind;
 use crate::testing;
 
@@ -132,7 +133,7 @@ fn a_booking_shows_its_document_its_party_over_the_year_and_what_might_be_its_do
     let asked = detail_of(conn, first).unwrap();
     assert_eq!(asked.candidates.len(), 1, "a question in Prüfen names it");
     assert_eq!(asked.candidates[0].document, u32::try_from(twice).unwrap());
-    assert_eq!(asked.candidates[0].link, 0);
+    assert_eq!(asked.candidates[0].link, None);
     crate::links::answer(conn, twice, Some(first), testing::t0()).unwrap();
     let answered = detail_of(conn, first).unwrap();
     assert!(answered.candidates.is_empty());
@@ -312,7 +313,7 @@ fn a_figure_of_the_evaluations_opens_the_bookings_that_make_it_to_the_cent() {
     let (listed, count) = listed_sum(
         conn,
         &BookingFilter {
-            direction: Some("in".into()),
+            direction: Some(BookingDirection::In),
             ..year_filter.clone()
         },
     );
@@ -320,7 +321,7 @@ fn a_figure_of_the_evaluations_opens_the_bookings_that_make_it_to_the_cent() {
     let (listed, count) = listed_sum(
         conn,
         &BookingFilter {
-            direction: Some("out".into()),
+            direction: Some(BookingDirection::Out),
             ..year_filter.clone()
         },
     );
@@ -332,7 +333,7 @@ fn a_figure_of_the_evaluations_opens_the_bookings_that_make_it_to_the_cent() {
     let (_, moves) = listed_sum(
         conn,
         &BookingFilter {
-            direction: Some("moves".into()),
+            direction: Some(BookingDirection::Moves),
             ..year_filter.clone()
         },
     );
@@ -349,7 +350,7 @@ fn a_figure_of_the_evaluations_opens_the_bookings_that_make_it_to_the_cent() {
         let (listed, count) = listed_sum(
             conn,
             &BookingFilter {
-                direction: Some(direction.into()),
+                direction: Some(sent(direction)),
                 without_category: Some(true),
                 ..year_filter.clone()
             },
@@ -465,12 +466,14 @@ fn a_party_of_the_evaluations_opens_the_bookings_that_make_its_sum() {
             crate::evaluations::Side::Income => "in",
             crate::evaluations::Side::Spending => "out",
         };
-        let id = part.id.map_or(0, |id| u32::try_from(id).unwrap());
+        let party = part.id.map_or(BookingParty::Without, |id| {
+            BookingParty::Of(u32::try_from(id).unwrap())
+        });
         let (listed, count) = listed_sum(
             conn,
             &BookingFilter {
-                direction: Some(direction.into()),
-                party: Some(id),
+                direction: Some(sent(direction)),
+                party: Some(party),
                 ..year_filter.clone()
             },
         );
@@ -555,7 +558,7 @@ fn a_cell_of_category_by_month_and_a_part_of_a_week_open_the_bookings_that_make_
     let out = |from: &str, to: &str| BookingFilter {
         from: Some(from.into()),
         to: Some(to.into()),
-        direction: Some("out".into()),
+        direction: Some(BookingDirection::Out),
         ..filter(None)
     };
     for row in shown.grid.iter().filter(|row| row.id.is_some()) {
@@ -870,4 +873,22 @@ fn a_day_whose_year_is_no_number_is_a_fault_and_not_the_year_0() {
         detail_of(conn, id).unwrap_err().kind,
         crate::commands::ErrorKind::Internal
     );
+}
+
+/// The direction of the filter as the window sends it.
+fn sent(direction: &str) -> BookingDirection {
+    serde_json::from_value(direction.into()).unwrap()
+}
+
+#[test]
+fn the_party_of_the_filter_is_one_party_or_none_never_the_id_0() {
+    assert_eq!(
+        serde_json::from_value::<BookingParty>(serde_json::json!({ "of": 5 })).unwrap(),
+        BookingParty::Of(5)
+    );
+    assert_eq!(
+        serde_json::from_value::<BookingParty>("without".into()).unwrap(),
+        BookingParty::Without
+    );
+    assert_eq!(BookingParty::Without.id(), None);
 }

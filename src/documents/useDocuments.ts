@@ -40,7 +40,7 @@ export type FilterState = ReturnType<typeof useDocumentFilters>;
 export function useClearedFilters(rows: DocumentRow[] | null, { kind, setKind, period, setPeriod }: FilterState) {
   useEffect(() => {
     if (!rows) return;
-    if (kind && !kindsOf(rows).includes(kind)) setKind("");
+    if (kind && !kindsOf(rows).some((held) => held === kind)) setKind("");
     if (period && period !== RANGE && !periodOptions(rows).some((option) => "value" in option && option.value === period)) setPeriod("");
   }, [rows, kind, period]);
 }

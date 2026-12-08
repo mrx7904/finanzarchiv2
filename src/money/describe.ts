@@ -1,4 +1,4 @@
-import type { BookingFilter, CategoryRow } from "../bindings";
+import type { BookingDirection, BookingFilter, CategoryRow } from "../bindings";
 
 /** "25.11.2026" from an ISO day, without the time zone moving it. */
 export function formatIsoDay(iso: string): string {
@@ -16,7 +16,7 @@ export function bookingWho(party: string | null | undefined, otherSide: string |
 }
 
 /** An empty field is left out of the filter. `category` "none" is "Ohne Kategorie"; `direction` "in", "out" or "moves". */
-export function bookingFilter(account: number | null, from: string, to: string, category: string, text: string, offset: number, limit = 200, direction = "", document = ""): BookingFilter {
+export function bookingFilter(account: number | null, from: string, to: string, category: string, text: string, offset: number, limit = 200, direction: BookingDirection | "" = "", document = ""): BookingFilter {
   return {
     account,
     from: from === "" ? null : from,
@@ -115,12 +115,17 @@ export const DOCUMENT_CHOICES: { value: string; label: string }[] = [
   { value: "without", label: "Ohne Beleg" },
 ];
 
-export const DIRECTIONS: { value: string; label: string }[] = [
+export const DIRECTIONS: { value: BookingDirection | ""; label: string }[] = [
   { value: "", label: "Jede Richtung" },
   { value: "in", label: "Eingänge" },
   { value: "out", label: "Ausgänge" },
   { value: "moves", label: "Umbuchungen" },
 ];
+
+/** The direction a field of the filter chose, "" for every direction. */
+export function chosenDirection(value: string): BookingDirection | "" {
+  return DIRECTIONS.find((one) => one.value === value)?.value ?? "";
+}
 
 const MONTH_COLUMN = { least: 520, gap: 16, max: 6 } as const;
 

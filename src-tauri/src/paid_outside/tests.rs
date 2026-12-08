@@ -3,7 +3,7 @@ use rusqlite::params;
 use super::*;
 use crate::archive::{self, Opened};
 use crate::evaluations::{Side, year};
-use crate::invoices::{Payment, payments};
+use crate::invoices::{Payment, PaymentState, payments};
 use crate::testing;
 
 fn ready(dir: &std::path::Path) -> archive::Archive {
@@ -114,7 +114,7 @@ fn an_invoice_paid_from_an_account_without_statements_is_paid_and_counts_as_spen
             day: Some(date("2026-03-02"))
         }
     );
-    assert_eq!(paid[&bill].code(), Some("paid"));
+    assert_eq!(paid[&bill].state(), Some(PaymentState::Paid));
     assert!(paid[&bill].outside());
     assert_eq!(crate::invoices::overdue(conn, today).unwrap(), 0);
     // The amount is spending of the owner, in March, under the seller and its category, although no booking has it.
@@ -245,6 +245,6 @@ fn only_an_unpaid_filed_invoice_with_a_gross_can_be_marked() {
             day: Some(date("2026-03-09"))
         }
     );
-    assert_eq!(credited[&credit].code(), Some("credited"));
+    assert_eq!(credited[&credit].state(), Some(PaymentState::Credited));
     assert_eq!(credited[&credit].word(), Some("erstattet"));
 }

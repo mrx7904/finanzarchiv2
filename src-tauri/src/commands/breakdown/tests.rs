@@ -54,7 +54,7 @@ fn an_aufstellung_sums_its_months_to_the_cent_and_its_bookings_to_their_month() 
         sum_then: None,
     };
     let made = of(conn, &asked).unwrap().expect("an Aufstellung");
-    assert_eq!(made.direction, "out");
+    assert_eq!(made.direction, Direction::Out);
     assert_eq!(
         made.months
             .iter()

@@ -1,5 +1,5 @@
 import { type ReactNode, useEffect, useState } from "react";
-import { type DocumentDetail, type DocumentRow_Serialize as DocumentRow, type FieldChoice, commands } from "../bindings";
+import { type DocumentDetail, type DocumentKind, type DocumentRow_Serialize as DocumentRow, type FieldChoice, commands } from "../bindings";
 import type { ReviewAt } from "../review/Review";
 import { Together } from "../joined/Together";
 import { AssignTax } from "../taxes/AssignTax";
@@ -182,7 +182,7 @@ function usePaymentNotes(document: number, changed: () => void, setFailure: (fai
 function useKindChange(document: number, changed: () => void) {
   const [kinding, setKinding] = useState(false);
   const [kindError, setKindError] = useState<string | null>(null);
-  const changeKind = async (kind: string) => {
+  const changeKind = async (kind: DocumentKind) => {
     const result = await commands.changeKind(document, kind);
     if (result.status === "error") {
       setKindError(result.error.message);

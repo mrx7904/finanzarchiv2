@@ -7,6 +7,7 @@ pub mod detail;
 pub mod filter;
 pub mod months;
 pub mod page;
+pub mod scope;
 
 use std::sync::{Arc, Mutex};
 
@@ -19,7 +20,7 @@ use super::{CommandError, with_ready};
 use crate::archive::Opened;
 
 pub use detail::detail_of;
-pub use filter::BookingFilter;
+pub use filter::{BookingFilter, BookingParty};
 pub use page::bookings_page;
 
 #[cfg(test)]

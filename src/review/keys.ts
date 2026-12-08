@@ -1,3 +1,4 @@
+import type { AnswerKind } from "../bindings";
 import { KEYS } from "../keys";
 
 /**
@@ -44,32 +45,6 @@ export const SEQUENCE = "*";
 
 export function questionLine(index: number, count: number): string {
   return `Frage ${index + 1} von ${count}`;
-}
-
-/**
- * How a question is answered, read from its key once:
- * - "kind": a button per kind;
- * - "link": the bookings of a payment, picked by their number, or "Keine davon";
- * - "pair": a receipt and an invoice of another gross, the invoice the one reading, the answer yes or no;
- * - "paidBy": an overdue invoice another person may have paid, the person the reader of each transfer;
- * - "missingDate": a filed document without a date, asked for it or left without one;
- * - "date": a date that cannot be the document's own, asked the same way with the dates the core offers;
- * - "duplicate": yes, or the double deleted;
- * - "undone": a filing undone or a statement that does not add up, filed or held back;
- * - "check": yes, or no and the value that is right.
- */
-export type AnswerKind = "kind" | "link" | "pair" | "paidBy" | "missingDate" | "date" | "duplicate" | "undone" | "check";
-
-export function answerKind(key: string): AnswerKind {
-  if (key === "check:kind") return "kind";
-  if (key === "link:choose") return "link";
-  if (key === "link:pair") return "pair";
-  if (key === "link:paid-by") return "paidBy";
-  if (key === "link:date") return "missingDate";
-  if (key.startsWith("check:date")) return "date";
-  if (key === "check:duplicate") return "duplicate";
-  if (key === "check:undone" || key === "check:balance") return "undone";
-  return "check";
 }
 
 /** Whether the number keys pick a reading: the bookings of a payment and the dates offered for a document, at once. */

@@ -75,6 +75,39 @@ fn field_in(key: &str) -> Option<&str> {
     key.split_once(' ').map(|(_, field)| field)
 }
 
+/// How the owner answers a question, read from its key: a button per kind, the bookings of a payment picked by their
+/// number or none, a receipt and an invoice of another gross, a person who may have paid, a date asked for, a date
+/// that cannot be the document's own, a double, a filing undone or a statement that does not add up, else yes, or no
+/// and the value that is right.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, specta::Type)]
+#[serde(rename_all = "camelCase")]
+pub enum AnswerKind {
+    Kind,
+    Link,
+    Pair,
+    PaidBy,
+    MissingDate,
+    Date,
+    Duplicate,
+    Undone,
+    Check,
+}
+
+/// A key this version does not know is answered yes, or no and the value that is right.
+pub fn answer_kind(key: &str) -> AnswerKind {
+    match key {
+        KIND => AnswerKind::Kind,
+        LINK => AnswerKind::Link,
+        PAIR => AnswerKind::Pair,
+        PAID_BY => AnswerKind::PaidBy,
+        DATE => AnswerKind::MissingDate,
+        DUPLICATE => AnswerKind::Duplicate,
+        UNDONE | BALANCE => AnswerKind::Undone,
+        _ if key.starts_with(PLAUSIBLE) => AnswerKind::Date,
+        _ => AnswerKind::Check,
+    }
+}
+
 /// Whether a key is the group of the documents whose date cannot be their own.
 fn is_implausible(key: &str) -> bool {
     check_of(key) == PLAUSIBLE

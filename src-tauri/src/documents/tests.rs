@@ -244,3 +244,20 @@ fn a_document_of_a_type_this_version_does_not_know_is_an_error_and_not_missing()
     assert!(stored_of(conn, &fixture.root, id).is_err());
     assert_eq!(stored_of(conn, &fixture.root, id + 1).unwrap(), None);
 }
+
+#[test]
+fn the_type_of_a_file_crosses_the_border_as_the_code_it_is_stored_as() {
+    for (file_type, code) in FileType::ALL
+        .into_iter()
+        .zip(["pdf", "png", "jpeg", "webp", "csv", "mail"])
+    {
+        assert_eq!(file_type.code(), code);
+        assert_eq!(serde_json::to_value(file_type).unwrap(), code);
+        assert_eq!(FileType::from_code(code), Some(file_type));
+    }
+}
+
+#[test]
+fn a_type_of_a_file_this_version_does_not_know_is_none() {
+    assert_eq!(FileType::from_code("tiff"), None);
+}

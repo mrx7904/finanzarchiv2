@@ -15,6 +15,7 @@ import type {
   PeriodRow_Serialize as PeriodRow,
   SalaryPeriodRow_Serialize as SalaryPeriodRow,
   StepsRow_Serialize as StepsRow,
+  PayslipField,
 } from "../bindings";
 import { formatIsoDay } from "../money/describe";
 import type { BookingJump } from "../navigation";
@@ -335,7 +336,7 @@ function payeesBlock({ row, step, words, yearRange, on }: View) {
           <div key={side.direction} className="flex flex-col">
             {side.title && side.parts.length > 0 && <h3 className="pt-3 pb-1 text-small font-medium text-fg-muted">{side.title}</h3>}
             {side.parts.map((part) => (
-              <button key={part.id} type="button" onClick={() => on.onBookings({ ...yearRange, party: part.id ?? 0, direction: side.direction, label: `${part.name} ${words.title}` })} className={ROW_BUTTON}>
+              <button key={part.id} type="button" onClick={() => on.onBookings({ ...yearRange, party: part.id === null ? "without" : { of: part.id }, direction: side.direction, label: `${part.name} ${words.title}` })} className={ROW_BUTTON}>
                 <span className="min-w-0 flex-1 truncate">{part.name}</span>
                 <span className="w-16 text-right text-fg-muted tabular-nums">{part.sum.count} ×</span>
                 <span className="w-24 text-right font-medium tabular-nums">{side.direction === "in" ? euros(part.sum.cents, true) : euros(part.sum.cents)}</span>
@@ -382,7 +383,7 @@ function salaryBlock({ salary, step, words, allMonths, on }: View) {
       <Fill>
         {(height) => {
           if (!salary) return <p className="text-small text-fg-muted">Keine Lohnabrechnung {words.within}</p>;
-          const amount = (month: (typeof salary.months)[number], field: string) => month.amounts.find((one) => one.field === field)?.cents ?? 0;
+          const amount = (month: (typeof salary.months)[number], field: PayslipField) => month.amounts.find((one) => one.field === field)?.cents ?? 0;
           if (atLeast(step, "L")) {
             const fields = salary.totals.filter((one) => one.field !== "brutto");
             return (

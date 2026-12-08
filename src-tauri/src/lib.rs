@@ -14,6 +14,7 @@ pub mod corrections;
 pub mod dates;
 pub mod days;
 pub mod depot;
+pub mod directions;
 pub mod documents;
 pub mod downloads;
 pub mod evaluations;

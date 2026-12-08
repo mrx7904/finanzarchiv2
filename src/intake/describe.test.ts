@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { footLine, intakeLine, queuedLine, stageLabel } from "./describe";
 
 const overview = { paused: false, open: 0, running: [], failed: [], addedToday: 0, pdfMissing: null, waitingForModel: 0, reading: 0 };
-const failed = { id: 1, name: "notiz.txt", stage: "failed", error: "Dateien dieser Art nimmt das Archiv nicht an." };
+const failed = { id: 1, name: "notiz.txt", stage: "failed" as const, error: "Dateien dieser Art nimmt das Archiv nicht an." };
 
 describe("the intake", () => {
   it("names the stages in German", () => {

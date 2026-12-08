@@ -10,12 +10,12 @@ use tauri::State;
 use super::CommandError;
 use crate::archive::Opened;
 use crate::money::Cents;
-use crate::salary::{self, FIELDS, Month};
+use crate::salary::{self, FIELDS, Month, PayslipField};
 
 #[derive(Debug, Clone, Serialize, Type, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
 pub struct SalaryAmount {
-    pub field: String,
+    pub field: PayslipField,
     pub label: String,
     pub cents: i32,
     pub text: String,
@@ -86,10 +86,14 @@ fn amounts(
 ) -> Result<Vec<SalaryAmount>, CommandError> {
     FIELDS
         .iter()
-        .filter_map(|(field, label)| by_field.get(field).map(|cents| (*field, *label, *cents)))
+        .filter_map(|(field, label)| {
+            by_field
+                .get(field.code())
+                .map(|cents| (*field, *label, *cents))
+        })
         .map(|(field, label, cents)| {
             Ok(SalaryAmount {
-                field: field.to_owned(),
+                field,
                 label: label.to_owned(),
                 cents: i32::try_from(cents).map_err(|_| CommandError::internal())?,
                 text: Cents::new(cents).to_string(),

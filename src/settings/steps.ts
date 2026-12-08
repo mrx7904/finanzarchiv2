@@ -1,6 +1,7 @@
 // Einstellungen in four steps (knowledge/decision-views.md "Einstellungen in four steps"): the pages and their groups,
 // the measures of each step, the sections of a page, and the one word of state a row carries. A larger step shows no
 // more data, and every page is one column of its sections in the middle of the room.
+import type { Direction } from "../bindings";
 import type { IconName, Step } from "../ui";
 
 export type SettingsPageId = "ordner" | "postfaecher" | "modell" | "namen" | "kategorien" | "partner" | "archiv" | "hintergrund" | "darstellung" | "ueber";
@@ -142,16 +143,17 @@ export function lastSnapshot(snapshots: { takenAt: string }[]): string | null {
 }
 
 /** The categories as the list shows them: money out first, then money in, each under its head. */
-export function categoryGroups<T extends { direction: string }>(categories: T[]): { title: string; rows: T[] }[] {
+export function categoryGroups<T extends { direction: Direction }>(categories: T[]): { title: string; rows: T[] }[] {
   return [
     { title: "Ausgaben", rows: categories.filter((category) => category.direction !== "in") },
     { title: "Einnahmen", rows: categories.filter((category) => category.direction === "in") },
   ].filter((group) => group.rows.length > 0);
 }
 
-/** "Ausgabe" or "Einnahme". */
-export function directionLabel(direction: string): string {
-  return direction === "in" ? "Einnahme" : "Ausgabe";
+const DIRECTION_WORDS: Record<Direction, string> = { out: "Ausgabe", in: "Einnahme" };
+
+export function directionLabel(direction: Direction): string {
+  return DIRECTION_WORDS[direction];
 }
 
 /** The entry the editor shows: the chosen one, else the first of the list, so no panel stands empty beside a list. */

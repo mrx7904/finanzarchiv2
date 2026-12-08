@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import { type InvoiceCandidate, type OrderRow_Serialize as OrderRow, commands } from "../bindings";
 import { formatIsoDay } from "../money/describe";
 import { useIntakeChanged } from "../intake/useIntakeChanged";
-import { Button, Dialog, EmptyState, Failure, List, ListRow, LoadingRows, cn, columnStyle, useColumn } from "../ui";
+import { Button, Dialog, EmptyState, Failure, List, ListRow, LoadingRows, cn, columnStyle, toneDot, useColumn } from "../ui";
 import { orderCountsLine } from "./describe";
 
 // "Bestellungen", a page below Dokumente: every order the mails of Amazon told, "fehlt" or "vollständig", beside it
@@ -86,7 +86,7 @@ function OrderDetail({ order, failure, onOpenDocument, onNeedsInvoice, onAssigne
       </span>
       <span className="text-small text-fg-muted tabular-nums">{dayAndTotal(order)}</span>
       <div className="flex items-center gap-2.5 rounded-row border border-line px-3 py-2">
-        <span className={cn("size-2 shrink-0 rounded-full", invoice !== null ? "bg-ok" : order.noInvoice ? "bg-fg-muted" : "bg-danger")} />
+        <span className={cn("size-2 shrink-0 rounded-full", toneDot(order.mark.tone))} />
         {invoice !== null ? (
           <button type="button" className="min-w-0 flex-1 truncate text-left hover:underline" onClick={() => onOpenDocument(invoice)}>
             {order.invoiceName ?? "Rechnung"}

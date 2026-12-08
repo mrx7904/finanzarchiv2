@@ -11,6 +11,7 @@ use super::{id32, internal};
 use crate::archive::Opened;
 use crate::checks;
 use crate::commands::{CommandError, mark_on_page, with_ready};
+use crate::documents::FileType;
 use crate::money::Cents;
 
 #[derive(Debug, Clone, Serialize, Type, PartialEq)]
@@ -48,8 +49,9 @@ pub struct PaidBy {
 #[derive(Debug, Clone, Serialize, Type, PartialEq)]
 #[serde(rename_all = "camelCase")]
 pub struct DocumentDetail {
-    /// A mail has no page to show, its text stands in its place.
-    pub file_type: String,
+    /// A mail has no page to show, its text stands in its place. Null for a type this version does not know and
+    /// for a document that is gone.
+    pub file_type: Option<FileType>,
     pub values: Vec<DocumentValue>,
     pub paid_by: Vec<PaidBy>,
     /// The person who paid the invoice for the owner.
@@ -117,7 +119,7 @@ pub fn detail(conn: &rusqlite::Connection, document: i64) -> Result<DocumentDeta
         .map_err(internal)?
         .unwrap_or_default();
     Ok(DocumentDetail {
-        file_type,
+        file_type: FileType::from_code(&file_type),
         deleting: crate::documents::deleting::of_one(&kind, paid_by.len()),
         values,
         paid_by,

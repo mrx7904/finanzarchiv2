@@ -2,6 +2,7 @@
 
 pub mod deleting;
 mod listing;
+mod state;
 mod trash;
 
 use std::fs;
@@ -14,6 +15,7 @@ use sha2::{Digest, Sha256};
 use crate::pdf::{self, PdfCheck, Pdfium};
 
 pub use listing::{ListedDocument, list};
+pub use state::{DocumentState, TextState};
 pub use trash::{
     Gone, TRASH_FOLDER, delete, delete_rows, empty_trash, trash_contents, trash_folder, was_deleted,
 };
@@ -26,7 +28,10 @@ const PDF_MARK_WITHIN_BYTES: usize = 1024;
 const PDF_MARK: &[u8] = b"%PDF-";
 const FOLDER_HASH_LETTERS: usize = 2;
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+/// Stored as its code, and sent to the window as that code: `serde` writes each case in lower case, which is the
+/// code.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, specta::Type)]
+#[serde(rename_all = "lowercase")]
 pub enum FileType {
     Pdf,
     Png,
@@ -84,7 +89,8 @@ impl FileType {
         }
     }
 
-    fn from_code(code: &str) -> Option<Self> {
+    /// None for a type this version does not know.
+    pub fn from_code(code: &str) -> Option<Self> {
         Self::ALL.into_iter().find(|known| known.code() == code)
     }
 

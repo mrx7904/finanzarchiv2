@@ -12,6 +12,18 @@ use crate::checks::Seen;
 /// An invoice that names no due date is due this many days after its date.
 pub const DUE_AFTER_DAYS: i64 = 30;
 
+/// The payment of a filed invoice as the window knows it: who paid and from where stand beside it in the row. The
+/// core reckons it each time, so no spelling of it is stored.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, specta::Type)]
+#[serde(rename_all = "lowercase")]
+pub enum PaymentState {
+    Paid,
+    /// A credit note whose money came in.
+    Credited,
+    Open,
+    Overdue,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Payment {
     /// A booking paid it, or a PayPal receipt paired with it, on that day.
@@ -56,13 +68,15 @@ impl Payment {
         }
     }
 
-    /// The spelling the window knows the state by.
-    pub fn code(&self) -> Option<&'static str> {
+    /// What the window shows of it, None where no booking is to be expected.
+    pub fn state(&self) -> Option<PaymentState> {
         match self {
-            Self::Paid { .. } | Self::PaidBy { .. } | Self::Outside { .. } => Some("paid"),
-            Self::Credited { .. } => Some("credited"),
-            Self::Open { .. } => Some("open"),
-            Self::Overdue { .. } => Some("overdue"),
+            Self::Paid { .. } | Self::PaidBy { .. } | Self::Outside { .. } => {
+                Some(PaymentState::Paid)
+            }
+            Self::Credited { .. } => Some(PaymentState::Credited),
+            Self::Open { .. } => Some(PaymentState::Open),
+            Self::Overdue { .. } => Some(PaymentState::Overdue),
             Self::NotExpected => None,
         }
     }
