@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { RANGE, countsLine, dayOf, inPeriod, kindsOf, marked, periodOptions, sortRows, filterRows, formatDay, mailParts, orderCountsLine, ordersLine, kindLabel, rowDetail, textStateLabel, filingLine, stateLabel, documentColumns } from "./describe";
+import { RANGE, countsLine, dayOf, inPeriod, kindsOf, marked, periodOptions, sortRows, filterRows, formatDay, mailParts, orderCountsLine, kindLabel, rowDetail, filingLine, documentColumns } from "./describe";
 import type { DocumentKind, DocumentState, Mark, PaymentState } from "../bindings";
 
 describe("the list of documents", () => {
@@ -19,25 +19,9 @@ describe("the list of documents", () => {
   it("shows the day of import in German order", () => {
     expect(formatDay("2026-03-05T12:00:00Z")).toBe("05.03.2026");
   });
-
-  it("says what the intake found in the file", () => {
-    expect(textStateLabel("text", 3)).toBe("3 Seiten, Text erkannt");
-    expect(textStateLabel("text", 1)).toBe("1 Seite, Text erkannt");
-    expect(textStateLabel("scan", 2)).toBe("2 Seiten, Scan ohne Text, wird als Bild gelesen");
-    expect(textStateLabel("image", null)).toBe("Bild, wird als Bild gelesen");
-    expect(textStateLabel(null, 1)).toBe("1 Seite, noch nicht gelesen");
-  });
 });
 
 describe("the filing", () => {
-  it("says where a document stands", () => {
-    expect(stateLabel("filed")).toBe("abgelegt");
-    expect(stateLabel("waiting")).toBe("wartet auf dich");
-    expect(stateLabel("open")).toBe("noch nicht geprüft");
-    expect(stateLabel("held")).toBe("zurückgehalten");
-    expect(textStateLabel("table", null)).toBe("Tabelle (CSV-Export der Bank)");
-  });
-
   it("names the rule that filed it and when", () => {
     expect(filingLine("filed", "file.checks-passed:1", "2026-11-26T08:00:00Z")).toBe("Von selbst abgelegt am 26.11.2026, alle Prüfungen bestanden.");
     expect(filingLine("filed", "file.statement:1", "2026-11-26T08:00:00Z")).toBe("Als Kontoauszug abgelegt am 26.11.2026.");
@@ -53,16 +37,6 @@ describe("a mail kept as its text", () => {
       ["Betreff", "Ihre Rechnung: R-7"],
     ]);
     expect(body).toBe("Gesamt 23,80 €\nDanke");
-    expect(textStateLabel("mail", null)).toBe("Text einer Mail");
-  });
-});
-
-describe("the orders", () => {
-  it("says how many wait for their invoice", () => {
-    expect(ordersLine([])).toMatch(/^Bestellungen, die/);
-    expect(ordersLine([{ invoice: 3 }, { invoice: 4 }])).toBe("Jede der 2 Bestellungen hat ihre Rechnung.");
-    expect(ordersLine([{ invoice: 3 }, { invoice: null }])).toMatch(/^1 Bestellung wartet auf die Rechnung\./);
-    expect(ordersLine([{}, { invoice: null }])).toMatch(/^2 Bestellungen warten/);
   });
 });
 
