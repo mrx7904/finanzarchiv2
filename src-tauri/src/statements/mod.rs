@@ -2,6 +2,7 @@
 //! booking, proved by the balance (old balance plus the bookings is the new one to the cent). The
 //! layouts are named by their form, never by a bank (knowledge/decision-statements.md).
 
+pub mod csv_table;
 pub mod layout_a;
 
 pub mod layout_b;
