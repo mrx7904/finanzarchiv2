@@ -389,6 +389,14 @@ Order of work: #198 first, since better can only be said against its baseline. T
 
 **Open for the owner:** the choice between the drafts of #203, a download of a larger model if #202 names one worth it, and the Mac, where `gemma4:e2b-it-qat` answers the chat and was not asked.
 
+## Asked by the owner on 2026-12-08
+
+| # | Title | Requirements | Depends on | Status |
+|---|---|---|---|---|
+| [#206](206-depot-deposits-and-values.md) | A depot finds its deposits and keeps its values by day | FA-94, FA-28 | #160 | open |
+
+**Status:** Cut on 2026-12-08 at the owner's word ("Ich habe Geld auf ein Depot abgebucht bekommen, und dieses per Hand angelegt. Ich kann die Kontostände des Depots nicht mit Zeitstempel aktualisieren und der Wert wird als Ausgabe angezeigt."). Nothing is built. The code of #160 was read, and the owner's archive as counts only: the depot exists with an opening balance and has no value, no booking and no move into it, so the debit still counts as spending and the two steps #160 built were not found. It is no part of the block "A better chat" and can be worked beside it, since it touches no file of the chat.
+
 ## Later stages
 
 Stage 6 of `spec/concept.md` is cut into issues when its turn comes.

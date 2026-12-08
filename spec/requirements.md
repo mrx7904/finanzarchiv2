@@ -174,7 +174,7 @@ Issue: #22
 
 A booking whose other side is an own account is a move: it changes both balances and counts as neither income nor spending. The bank itself is no own account.
 
-Issue: #23, #171
+Issue: #23, #171, #206
 
 ### FA-29 Documents linked to their bookings
 
@@ -590,7 +590,7 @@ Issue: #159
 
 A fund depot is an account by hand. Money from an own account into it is a move, never spending, and can be made a rule for the payee of a savings plan. The owner enters the value of the depot on a day; its balance is the last value plus the moves after it, and it counts in the sum of all accounts. No price or holding is fetched from outside.
 
-Issue: #160
+Issue: #160, #206
 
 ### FA-95 A mail round that is measured and keeps going
 
