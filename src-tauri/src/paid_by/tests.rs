@@ -169,7 +169,7 @@ fn one_transfer_of_the_whole_gross_pays_the_invoice_by_the_person_and_undo_opens
     assert!(found.persons[0].transfers[0].ticked, "it is the gross");
 
     assert_eq!(
-        mark(conn, bill, erika, &[back], testing::t0()).unwrap(),
+        mark(conn, bill, by(erika, &[back]), testing::t0()).unwrap(),
         48_000
     );
     assert_eq!(
@@ -191,7 +191,7 @@ fn one_transfer_of_the_whole_gross_pays_the_invoice_by_the_person_and_undo_opens
         [(back, -48_000, RULE_LINK.to_owned())]
     );
     assert!(matches!(
-        mark(conn, bill, erika, &[], testing::t0()),
+        mark(conn, bill, by(erika, &[]), testing::t0()),
         Err(MarkError::Refused(Refused::Invoice))
     ));
 
@@ -210,7 +210,7 @@ fn one_transfer_of_the_whole_gross_pays_the_invoice_by_the_person_and_undo_opens
     );
     assert!(!undo(conn, bill, testing::t0()).unwrap());
     assert!(matches!(
-        mark(conn, bill, seller, &[], testing::t0()),
+        mark(conn, bill, by(seller, &[]), testing::t0()),
         Err(MarkError::Refused(Refused::Person))
     ));
 }
@@ -276,7 +276,13 @@ fn three_transfers_that_make_about_half_are_the_owners_share() {
     );
 
     assert_eq!(
-        mark(conn, bill, erika, &[third, first, second], testing::t0()).unwrap(),
+        mark(
+            conn,
+            bill,
+            by(erika, &[third, first, second]),
+            testing::t0()
+        )
+        .unwrap(),
         59_950
     );
     assert_eq!(
@@ -333,12 +339,12 @@ fn without_a_transfer_the_owner_paid_nothing_back_and_the_day_is_the_day_of_the_
     let old = transfer(conn, "2026-11-20", 1_000, erika, "Erika Beispiel", "Kaffee");
     assert!(offered(conn, bill, erika).is_empty());
     assert!(matches!(
-        mark(conn, bill, erika, &[old], testing::t0()),
+        mark(conn, bill, by(erika, &[old]), testing::t0()),
         Err(MarkError::Refused(Refused::Transfer))
     ));
 
     let decided: Timestamp = "2026-11-25T12:00:00Z".parse().unwrap();
-    assert_eq!(mark(conn, bill, erika, &[], decided).unwrap(), 0);
+    assert_eq!(mark(conn, bill, by(erika, &[]), decided).unwrap(), 0);
     let found = payments(conn, date("2026-11-27")).unwrap();
     let Payment::PaidBy {
         name, day, share, ..
@@ -389,12 +395,12 @@ fn a_transfer_split_over_two_invoices_gives_each_its_part_and_never_more_than_it
     let back = transfer(conn, "2026-03-25", 45_000, erika, "Erika Beispiel", "Reise");
 
     assert_eq!(
-        mark(conn, flight, erika, &[back], testing::t0()).unwrap(),
+        mark(conn, flight, by(erika, &[back]), testing::t0()).unwrap(),
         30_000
     );
     assert_eq!(offered(conn, rooms, erika)[0].free, 15_000);
     assert_eq!(
-        mark(conn, rooms, erika, &[back], testing::t0()).unwrap(),
+        mark(conn, rooms, by(erika, &[back]), testing::t0()).unwrap(),
         15_000
     );
     assert_eq!(

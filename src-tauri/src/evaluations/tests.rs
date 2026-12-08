@@ -1,5 +1,6 @@
 use super::*;
 use crate::archive::{self, Opened};
+use crate::paid_by;
 use crate::testing;
 
 fn ready(dir: &std::path::Path) -> archive::Archive {
@@ -220,15 +221,12 @@ fn a_transfer_for_an_invoice_someone_else_paid_counts_in_the_category_of_the_inv
         )
         .unwrap();
     }
-    assert_eq!(
-        crate::paid_by::mark(conn, small, erika, &[back], testing::t0()).unwrap(),
-        40_000
-    );
+    let mark = |document, back: &[i64]| {
+        paid_by::mark(conn, document, paid_by::by(erika, back), testing::t0()).unwrap()
+    };
+    assert_eq!(mark(small, &[back]), 40_000);
     // The large invoice was paid by her as well, and the owner gave nothing back for it.
-    assert_eq!(
-        crate::paid_by::mark(conn, bill, erika, &[], testing::t0()).unwrap(),
-        0
-    );
+    assert_eq!(mark(bill, &[]), 0);
 
     let after = year(conn, 2026).unwrap();
     // What left the owner is what it was: the 1.000,00 € the person paid count nowhere.

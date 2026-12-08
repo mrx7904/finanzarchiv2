@@ -146,7 +146,11 @@ impl Answered<'_> {
                     .filter(|transfer| transfer.ticked)
                     .map(|transfer| transfer.booking)
                     .collect();
-                crate::paid_by::mark(self.conn, self.document, asked.party, &ticked, self.now)?;
+                let who = crate::paid_by::WhoPaid {
+                    party: asked.party,
+                    transfers_back: &ticked,
+                };
+                crate::paid_by::mark(self.conn, self.document, who, self.now)?;
                 Ok(FILED.into())
             }
             // "Nein": it stays overdue and is not asked again.

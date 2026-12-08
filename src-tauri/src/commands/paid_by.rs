@@ -70,18 +70,16 @@ pub fn mark_paid_by(
 ) -> Result<(), CommandError> {
     let bookings: Vec<i64> = bookings.into_iter().map(i64::from).collect();
     with_ready(&archive, |conn| {
-        paid_by::mark(
-            conn,
-            i64::from(document),
-            i64::from(party),
-            &bookings,
-            jiff::Timestamp::now(),
-        )
-        .map(|_| ())
-        .map_err(|error| match error {
-            MarkError::Refused(refused) => CommandError::refused(refused.to_string()),
-            MarkError::Database(_) => CommandError::internal(),
-        })
+        let who = paid_by::WhoPaid {
+            party: i64::from(party),
+            transfers_back: &bookings,
+        };
+        paid_by::mark(conn, i64::from(document), who, jiff::Timestamp::now())
+            .map(|_| ())
+            .map_err(|error| match error {
+                MarkError::Refused(refused) => CommandError::refused(refused.to_string()),
+                MarkError::Database(_) => CommandError::internal(),
+            })
     })
 }
 

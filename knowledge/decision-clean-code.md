@@ -351,7 +351,6 @@ This list is the only way past the step "thresholds" of `node scripts/check.mjs`
 | `src-tauri/src/moves/tests.rs` | the file | lines | 1 071 | K-test: the tests of one module stand in one file, and the section changed no test (#177) |
 | `src-tauri/src/moves/tests.rs` | `booking` | arguments | 7 | K-test: a helper of the tests that builds a row takes its columns, and the tests hand them by place (#177) |
 | `src-tauri/src/moves/tests.rs` | `money_from_the_owners_full_name_is_a_move_and_a_relatives_is_not` | lines | 101 | K-test: a test that proves several things is cut only by an issue that may change tests (#177) |
-| `src-tauri/src/paid_by.rs` | `mark` | arguments | 5 | K-reach and K-test: the commands or another section call it with these arguments, and so do its tests (#176) |
 | `src-tauri/src/paid_by/tests.rs` | `invoice` | arguments | 6 | K-test: a helper of the tests that builds a row takes its columns, and the tests hand them by place (#176) |
 | `src-tauri/src/paid_by/tests.rs` | `transfer` | arguments | 6 | K-test: a helper of the tests that builds a row takes its columns, and the tests hand them by place (#176) |
 | `src-tauri/src/paid_by/tests.rs` | `an_invoice_long_overdue_is_asked_about_with_the_right_transfers_first_and_never_decided_by_itself` | lines | 106 | K-test: a test that proves several things is cut only by an issue that may change tests (#176) |
