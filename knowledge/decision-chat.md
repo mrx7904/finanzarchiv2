@@ -105,7 +105,7 @@ What the lookups the model wrote show (on the corpus, where they are kept):
 
 # The chat talks with the model and its tools (#199)
 
-**Decided:** 2026-12-09 · applies to `src-tauri/src/ollama/talk.rs`, `src-tauri/src/chat.rs`, `src-tauri/src/chat/calls.rs`, `src-tauri/src/chat/room.rs`, `src-tauri/src/chat/underway.rs`, `src-tauri/src/commands/chat.rs`, `migrations/0044_chat_thinking.sql`. Every rule above holds unchanged: the lookups are fixed, the connection cannot write, code writes and checks every amount, the sources are what the lookups returned, a chat held to a year refuses another, taxes carry their notice, nothing found is the fixed sentence. `chat::tests` prove each of them on the new way.
+**Decided:** 2026-12-09 · applies to `src-tauri/src/ollama/talk.rs`, `src-tauri/src/chat.rs`, `src-tauri/src/chat/calls.rs`, `src-tauri/src/chat/room.rs`, `src-tauri/src/chat/underway.rs`, `src-tauri/src/commands/chat.rs`, `migrations/0045_chat_thinking.sql`. Every rule above holds unchanged: the lookups are fixed, the connection cannot write, code writes and checks every amount, the sources are what the lookups returned, a chat held to a year refuses another, taxes carry their notice, nothing found is the fixed sentence. `chat::tests` prove each of them on the new way.
 
 ## How the chat asks the model
 
@@ -118,7 +118,7 @@ What the lookups the model wrote show (on the corpus, where they are kept):
 - **What the core tells** (`chat::Told`, events of `tauri-specta`): `ChatThinking` (a piece of the thinking as it is written), `ChatCallBegun` (a lookup as it begins, in words with what it asks), `ChatStepDone` (as before), `ChatWriting` (a piece of the text as it is written, before code judges it) and `ChatEnded` (answered, failed or stopped). The window does not use the new ones yet: #204 builds what shows them.
 - **A question can be stopped.** `stop_chat` sets a flag the talk reads at each chunk and the chat before each turn and each call. A stopped stream is dropped, which closes the connection, and Ollama cancels the generation. The question ends with `ModelError::Stopped`, nothing of it is kept, and the model is given its short time again (`LocalModel::settle`). The window has no button for it yet.
 - **The time of a step** keeps the model's time apart from the lookup's: `StepRun::model_ms` is how long the model took to write the call before it (none for a later call of the same message), `ms` the lookup. The line above an answer shows their sum, so it no longer shows the time of SQLite as the time of the answer.
-- **The thinking is kept** with its answer in `chat_messages.thinking` (migration 0044) and handed to the window as `ChatMessageRow::thinking`. It never goes to the log: the timing line `model.talk` names only the times, the context and whether an answer came.
+- **The thinking is kept** with its answer in `chat_messages.thinking` (migration 0045) and handed to the window as `ChatMessageRow::thinking`. It never goes to the log: the timing line `model.talk` names only the times, the context and whether an answer came.
 - **Thinking off by default** (`chat::THINKING`), measured below. `npm run measure -- --reader chat --think on` measures it on, and a run with thinking writes its result beside the other (`synthetic-chat-<model>-think.json`).
 
 ## To be verified, settled

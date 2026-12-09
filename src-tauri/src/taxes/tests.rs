@@ -145,7 +145,7 @@ fn a_payment_is_assigned_once_on_its_document_or_its_booking() {
     let this = year(conn, 2026).unwrap();
     assert_eq!(this.sections[0].entries.len(), 1);
     assert_eq!(this.sections[0].counted, 4_450);
-    unassign(conn, On::Document(document)).unwrap();
+    unassign(conn, On::Document(document), testing::t0()).unwrap();
     assign(
         conn,
         On::Booking(payment),

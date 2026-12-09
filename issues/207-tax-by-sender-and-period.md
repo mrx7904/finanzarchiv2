@@ -29,19 +29,30 @@ The owner on 2026-12-08: "Ich möchte alle Belege eines Absenders zur Steuer hin
 ## To be verified
 
 - How a document is tied to its party today, by the value of its sender or by a link of its own, is read in `src-tauri/src/parties` and `checks` before requirement 7 is built. Where a document has only the text of its sender, the issue says how that text finds the party.
+  **Settled on 2026-12-09:** by a link of its own, `documents.party_id`. `parties::assign` sets it in the transaction that files the document, from the sender as read, folded as every spelling, else by the IBAN beside it; a join moves the documents, `follow_senders` moves one whose sender was read anew at each start. So the rule holds the party and takes every spelling. On a copy of the owner's archive (counts only) 288 of 288 filed invoices and receipts have a party and a date.
 - Whether the date of a document or the day it was paid should bound the period was decided here for the date of the document, from the owner's example. Where a fee of the bachelor was paid in the time of the master, the owner's word decides.
+  **Kept:** the code holds it, the date of the document bounds the period and the tax year stays the year paid.
 
 ## Done when
 
-- [ ] Tests of the core with invented documents, failing on the code before: eight fees of one sender, four before the first day of the period and four inside it, and only the four inside are assigned. A fee filed later inside the period is assigned by itself, one after "bis" is not.
-- [ ] A test of requirement 3: a refund of two thirds of three fees of different amounts counts the own third of each to the cent.
-- [ ] Tests of requirements 5, 7, 8 and 9, each named after what it proves: an assignment of the owner kept, a second spelling taken, a booking without a document counted once, a rule removed with one changed entry kept.
-- [ ] "Warum?" at an entry a rule made names the rule with its sender and period, and "Rückgängig" takes that one entry back without ending the rule.
-- [ ] A test of the window: the dialog shows the count and the sums of requirement 4 and refuses a "bis" before its "von".
-- [ ] `npm run check:views` passes for Steuern and the dialog at the four reference sizes and at 960 × 600.
-- [ ] `knowledge/decision-taxes.md` says how a rule by sender and period works and how a refund as a share is reckoned. `README.md` says it under "Steuern".
-- [ ] Shown to the owner on the owner's archive with the fees of the master. The owner's words stand in `issues/README.md`, or the row says the look is open.
-- [ ] The check passes: `node scripts/check.mjs`, with its counts in the commit message.
+- [x] Tests of the core with invented documents, failing on the code before: eight fees of one sender, four before the first day of the period and four inside it, and only the four inside are assigned. A fee filed later inside the period is assigned by itself, one after "bis" is not.
+- [x] A test of requirement 3: a refund of two thirds of three fees of different amounts counts the own third of each to the cent.
+- [x] Tests of requirements 5, 7, 8 and 9, each named after what it proves: an assignment of the owner kept, a second spelling taken, a booking without a document counted once, a rule removed with one changed entry kept.
+- [x] "Warum?" at an entry a rule made names the rule with its sender and period, and "Rückgängig" takes that one entry back without ending the rule.
+- [x] A test of the window: the dialog shows the count and the sums of requirement 4 and refuses a "bis" before its "von".
+- [x] `npm run check:views` passes for Steuern and the dialog at the four reference sizes and at 960 × 600. Passed on 2026-12-09 with `view=taxes&rules` and `view=taxes&rules=new` added: 0 findings, 661 s.
+- [x] `knowledge/decision-taxes.md` says how a rule by sender and period works and how a refund as a share is reckoned. `README.md` says it under "Steuern".
+- [ ] Shown to the owner on the owner's archive with the fees of the master. The owner's words stand in `issues/README.md`, or the row says the look is open. **Open:** the owner was away, the row says the look is open.
+- [x] The check passes: `node scripts/check.mjs`, with its counts in the commit message.
+
+## Decided on the owner's behalf (2026-12-09)
+
+- Only filed invoices and receipts are taken. A receipt paired with its invoice is that invoice's payment and is no document of its own, a payslip never.
+- "Auch Zahlungen ohne Beleg" takes the bookings out to the party, none in.
+- An entry of a rule is no row of `decisions`: "Rückgängig" there lets a document wait for "Prüfen". The entry carries its rule, "Warum?" and "Rückgängig" stand at it in Steuern ("So zählt …"). "Rückgängig" and "Keine Steuer" keep it back from the rule.
+- The rules stand in a dialog "Regeln …" of the top bar of Steuern, so the four steps of the view keep their blocks.
+- The refund as a share is typed as "2/3", "66,67 %" or in words ("zwei Drittel") and kept on each entry as cents. A gross corrected later keeps those cents until the rule is changed.
+- At each start every rule is applied again, after the parties are merged: what came since is taken, an entry whose document left the party or the period goes.
 
 ## Out of scope
 

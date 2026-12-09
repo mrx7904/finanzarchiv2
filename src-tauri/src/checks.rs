@@ -404,6 +404,7 @@ pub fn decide(conn: &Connection, document: i64, now: Timestamp) -> rusqlite::Res
         let since = std::time::Instant::now();
         crate::links::find(conn, now)?;
         crate::log::timing("check.links", since.elapsed());
+        crate::taxes::rules::on_filed(conn, document, now)?;
     }
     Ok(verdict)
 }

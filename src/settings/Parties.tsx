@@ -5,6 +5,7 @@ import { useCallback, useEffect, useState, type ReactNode } from "react";
 import { type CategoryRow, type PartyRow, type SpellingRow, commands } from "../bindings";
 import type { BookingJump } from "../navigation";
 import { Button, ChooseField, Consequences, Dialog, EmptyState, Failure, Icon, List, ListRow, LoadingRows, TextField, type Step } from "../ui";
+import { TaxRuleDialog } from "../taxes/TaxRule";
 import { ListPage, ListPanel, Panel, Row, Section } from "./Page";
 import { categoryMark, findParties, partyListOf, undoEnds } from "./partyRows";
 import { chosenOf } from "./steps";
@@ -18,6 +19,7 @@ export function PartiesPage({ onBookings }: { onBookings?: (filter: BookingJump)
   const [change, setChange] = useState<{ id: number; what: string } | null>(null);
   const [renaming, setRenaming] = useState(false);
   const [merging, setMerging] = useState(false);
+  const [taxing, setTaxing] = useState(false);
   const shown = parties ? findParties(parties, search) : [];
   const selected = chosenOf(shown, chosen);
   const spellings = useSpellings(selected?.id ?? null, parties);
@@ -55,10 +57,12 @@ export function PartiesPage({ onBookings }: { onBookings?: (filter: BookingJump)
         if (selected) void act(commands.setPartyCategory(selected.id, category));
       }}
       onMerge={others.length > 0 ? () => setMerging(true) : undefined}
+      onTax={() => setTaxing(true)}
       onSplit={split}
       onBookings={onBookings && selected ? () => onBookings({ party: { of: selected.id }, label: selected.name }) : undefined}
     >
       {selected && partyDialogs({ selected, others, renaming, merging, act, setRenaming, setMerging, setChange })}
+      {selected && <TaxRuleDialog open={taxing} sender={{ party: selected.id, name: selected.name }} onClose={() => setTaxing(false)} />}
     </PartiesView>
   );
 }
@@ -184,6 +188,8 @@ type ViewProps = {
   /** Missing while there is no other party to join. */
   onMerge?: (() => void) | undefined;
   onSplit: (spelling: SpellingRow) => void;
+  /** "Für die Steuer …": every document of the party within a period. */
+  onTax?: (() => void) | undefined;
   onBookings?: (() => void) | undefined;
   children?: ReactNode;
   step?: Step;
@@ -247,7 +253,7 @@ function PartyList({ parties, shown, selected, categories, onSearch, onChoose, u
 }
 
 /** The editor of one partner: rows of a name and its control, the answer of the last change above them (rule 19 of knowledge/decision-views.md). */
-function PartyEditor({ party, categories, failure, change, onUndo, onRename, onCategory, onMerge, onBookings }: ViewProps & { party: PartyRow }) {
+function PartyEditor({ party, categories, failure, change, onUndo, onRename, onCategory, onMerge, onTax, onBookings }: ViewProps & { party: PartyRow }) {
   return (
     <>
       {change && (
@@ -278,6 +284,13 @@ function PartyEditor({ party, categories, failure, change, onUndo, onRename, onC
               Partner wählen …
             </Button>
           </Row>
+          {onTax && (
+            <Row name="Steuer">
+              <Button size="small" onClick={onTax}>
+                Für die Steuer …
+              </Button>
+            </Row>
+          )}
           {onBookings && (
             <Row name="Buchungen">
               <Button size="small" kind="plain" className="-mr-2" onClick={onBookings}>
