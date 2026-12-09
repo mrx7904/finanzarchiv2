@@ -3,12 +3,15 @@
 
 use serde_json::{Map, Value, json};
 
-use super::lookups::{Step, Tool};
+use super::lookups::{Param, Step, Tool};
+use crate::money::Cents;
 use crate::ollama::{Call, ToolSpec};
 
 /// The years a lookup can be asked for: a month written into the year, such as 202605, is none of them.
 const YEARS: std::ops::RangeInclusive<i64> = 1900..=2999;
 const MONTHS: std::ops::RangeInclusive<i64> = 1..=12;
+/// How many of the largest a lookup gives at most.
+const MAX_COUNT: i64 = 20;
 
 /// Every lookup as a tool of the model, in the order the model is told them.
 pub(super) fn specs() -> Vec<ToolSpec> {
@@ -18,29 +21,62 @@ pub(super) fn specs() -> Vec<ToolSpec> {
 fn spec(tool: Tool) -> ToolSpec {
     let mut properties = Map::new();
     let mut required = Vec::new();
-    if tool.needs_query() {
-        properties.insert(
-            "query".into(),
-            json!({ "type": "string", "description": "Die Wörter, nach denen gesucht wird" }),
-        );
-        required.push("query");
-    }
-    if !tool.has_no_year() {
-        properties.insert(
-            "year".into(),
-            json!({ "type": "integer", "description": "Das Jahr, vierstellig, etwa 2026. Ohne Jahr das laufende" }),
-        );
-    }
-    if tool.takes_month() {
-        properties.insert(
-            "month".into(),
-            json!({ "type": "integer", "description": "Der Monat als Zahl von 1 bis 12, getrennt vom Jahr" }),
-        );
+    for param in tool.params() {
+        let (name, schema) = described(*param);
+        properties.insert(name.into(), schema);
+        if is_required(*param) {
+            required.push(name);
+        }
     }
     ToolSpec {
         name: tool.code(),
         description: tool.takes(),
         parameters: json!({ "type": "object", "properties": properties, "required": required }),
+    }
+}
+
+fn is_required(param: Param) -> bool {
+    matches!(
+        param,
+        Param::Query { required: true } | Param::What(_) | Param::Amounts
+    )
+}
+
+/// The name of a parameter and its schema, described in German.
+fn described(param: Param) -> (&'static str, Value) {
+    match param {
+        Param::Query { .. } => (
+            "query",
+            json!({ "type": "string", "description": "Die Wörter, nach denen gesucht wird" }),
+        ),
+        Param::Year => (
+            "year",
+            json!({ "type": "integer", "description": "Das Jahr, vierstellig, etwa 2026. Ohne Jahr das laufende" }),
+        ),
+        Param::Month => (
+            "month",
+            json!({ "type": "integer", "description": "Der Monat als Zahl von 1 bis 12, getrennt vom Jahr" }),
+        ),
+        Param::OtherYear => (
+            "other_year",
+            json!({ "type": "integer", "description": "Das Jahr des zweiten Zeitraums, vierstellig. Ohne: dasselbe Jahr bei einem anderen Monat, sonst das Vorjahr" }),
+        ),
+        Param::OtherMonth => (
+            "other_month",
+            json!({ "type": "integer", "description": "Der Monat des zweiten Zeitraums als Zahl von 1 bis 12" }),
+        ),
+        Param::What(words) => (
+            "what",
+            json!({ "type": "string", "enum": words, "description": format!("Eines von: {}", words.join(", ")) }),
+        ),
+        Param::Count => (
+            "count",
+            json!({ "type": "integer", "description": format!("Wie viele, von 1 bis {MAX_COUNT}") }),
+        ),
+        Param::Amounts => (
+            "amounts",
+            json!({ "type": "array", "items": { "type": "string" }, "description": "Die Beträge genau so, wie eine Abfrage sie geliefert hat, etwa \"1.234,56 €\"" }),
+        ),
     }
 }
 
@@ -55,40 +91,113 @@ pub(super) fn read(call: &Call) -> Result<Step, String> {
         ));
     };
     let arguments = arguments_of(&call.arguments)?;
-    let query = arguments
-        .get("query")
+    let mut step = Step {
+        tool: Some(tool.code().to_owned()),
+        ..Step::default()
+    };
+    for param in tool.params() {
+        read_param(&mut step, tool, *param, &arguments)?;
+    }
+    Ok(step)
+}
+
+/// Reads one parameter of the call into the step, or says why it cannot be read.
+fn read_param(
+    step: &mut Step,
+    tool: Tool,
+    param: Param,
+    arguments: &Map<String, Value>,
+) -> Result<(), String> {
+    match param {
+        Param::Query { required } => {
+            step.query = text(arguments, "query");
+            if required && step.query.is_none() {
+                return Err(format!(
+                    "{} braucht query: die Wörter, nach denen gesucht wird.",
+                    tool.code()
+                ));
+            }
+        }
+        Param::Year => step.year = year(arguments, "year")?,
+        Param::OtherYear => step.other_year = year(arguments, "other_year")?,
+        Param::Month => step.month = month(arguments, "month")?,
+        Param::OtherMonth => step.other_month = month(arguments, "other_month")?,
+        Param::What(words) => step.what = Some(one_of(tool, arguments, words)?),
+        Param::Count => {
+            step.count = number(arguments, "count")?
+                .map(|count| count.clamp(1, MAX_COUNT))
+                .and_then(|count| u8::try_from(count).ok());
+        }
+        Param::Amounts => step.amounts = amounts(tool, arguments)?,
+    }
+    Ok(())
+}
+
+fn text(arguments: &Map<String, Value>, name: &str) -> Option<String> {
+    arguments
+        .get(name)
         .and_then(Value::as_str)
         .map(str::trim)
-        .filter(|query| !query.is_empty())
-        .map(str::to_owned);
-    if tool.needs_query() && query.is_none() {
-        return Err(format!(
-            "{} braucht query: die Wörter, nach denen gesucht wird.",
-            tool.code()
-        ));
-    }
-    let year = number(&arguments, "year")?;
+        .filter(|text| !text.is_empty())
+        .map(str::to_owned)
+}
+
+fn year(arguments: &Map<String, Value>, name: &str) -> Result<Option<i32>, String> {
+    let year = number(arguments, name)?;
     if let Some(year) = year.filter(|year| !YEARS.contains(year)) {
         return Err(format!(
-            "{year} ist kein Jahr. Gib year vierstellig an und den Monat getrennt als month."
+            "{year} ist kein Jahr. Gib {name} vierstellig an und den Monat getrennt als {}.",
+            name.replace("year", "month")
         ));
     }
-    let month = number(&arguments, "month")?;
+    Ok(year.and_then(|year| i32::try_from(year).ok()))
+}
+
+fn month(arguments: &Map<String, Value>, name: &str) -> Result<Option<i8>, String> {
+    let month = number(arguments, name)?;
     if let Some(month) = month.filter(|month| !MONTHS.contains(month)) {
         return Err(format!(
-            "{month} ist kein Monat. Gib month als Zahl von 1 bis 12 an."
+            "{month} ist kein Monat. Gib {name} als Zahl von 1 bis 12 an."
         ));
     }
-    Ok(Step {
-        tool: Some(tool.code().to_owned()),
-        query: query.filter(|_| tool.needs_query()),
-        year: year
-            .filter(|_| !tool.has_no_year())
-            .and_then(|year| i32::try_from(year).ok()),
-        month: month
-            .filter(|_| tool.takes_month())
-            .and_then(|month| i8::try_from(month).ok()),
-    })
+    Ok(month.and_then(|month| i8::try_from(month).ok()))
+}
+
+/// One of the fixed words, in small letters.
+fn one_of(tool: Tool, arguments: &Map<String, Value>, words: &[&str]) -> Result<String, String> {
+    text(arguments, "what")
+        .map(|word| word.to_lowercase())
+        .filter(|word| words.contains(&word.as_str()))
+        .ok_or_else(|| {
+            format!(
+                "{} braucht what, eines von: {}.",
+                tool.code(),
+                words.join(", ")
+            )
+        })
+}
+
+/// The amounts as texts: a list of texts or numbers, or one text. A number is written as code writes an amount.
+fn amounts(tool: Tool, arguments: &Map<String, Value>) -> Result<Vec<String>, String> {
+    let as_text = |value: &Value| match value {
+        Value::String(text) => Some(text.trim().to_owned()),
+        Value::Number(number) => {
+            Cents::parse_decimal(&number.to_string()).map(|cents| cents.to_string())
+        }
+        _ => None,
+    };
+    let read: Option<Vec<String>> = match arguments.get("amounts") {
+        Some(Value::Array(values)) => values.iter().map(as_text).collect(),
+        Some(value @ (Value::String(_) | Value::Number(_))) => as_text(value).map(|one| vec![one]),
+        _ => None,
+    };
+    read.filter(|all| all.iter().any(|one| !one.is_empty()))
+        .ok_or_else(|| {
+            format!(
+                "{} braucht amounts: eine Liste der Beträge, genau wie eine Abfrage sie geliefert hat.",
+                tool.code()
+            )
+        })
 }
 
 /// The arguments as an object: none is an empty one, and a text that holds an object is read as it.

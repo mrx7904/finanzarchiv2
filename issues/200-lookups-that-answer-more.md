@@ -29,12 +29,14 @@ Points 4 to 6 of "What stands today" in [#198](198-chat-measured.md). In `src-ta
 
 ## Done when
 
-- [ ] Every new or changed lookup has its test in `chat::tests` with an invented archive: what it returns, that its amounts equal the read of the core to the cent, its sources, and the refusal of a year outside the chat's.
-- [ ] A test proves that a difference and a share the reckoning lookup returned pass the check of the amounts, and that the same number written by the model without it is refused.
-- [ ] A test proves that the course over months and the "Aufstellung" of the same question agree to the cent.
-- [ ] The set of #198 gains the questions each new lookup is for, with their truth from the core, and is run again: the table stands in `knowledge/decision-chat.md` beside the earlier ones, and each kind of question named in requirement 1 is answered right more often than before, or the issue says why not.
-- [ ] `knowledge/decision-chat.md` lists the lookups as they are now, with what each takes and returns.
-- [ ] The check passes: `node scripts/check.mjs`.
+- [x] Every new or changed lookup has its test in `chat::tests` with an invented archive: what it returns, that its amounts equal the read of the core to the cent, its sources, and the refusal of a year outside the chat's.
+- [x] A test proves that a difference and a share the reckoning lookup returned pass the check of the amounts, and that the same number written by the model without it is refused.
+- [x] A test proves that the course over months and the "Aufstellung" of the same question agree to the cent.
+- [x] The set of #198 gains the questions each new lookup is for, with their truth from the core, and is run again: the table stands in `knowledge/decision-chat.md` beside the earlier ones, and each kind of question named in requirement 1 is answered right more often than before, or the issue says why not.
+- [x] `knowledge/decision-chat.md` lists the lookups as they are now, with what each takes and returns.
+- [x] The check passes: `node scripts/check.mjs`.
+
+**Status:** Done on 2026-12-09. Sixteen lookups, their tests in `chat::lookups::tests` (the tests of `chat`, one file of their own): a value of the core to the cent, sources, a comparison with a year outside the chat's refused, a difference and a share of `rechnen` passing the check and the same difference without it refused, `verlauf` and the "Aufstellung" agreeing to the cent. Measured: 42 of the 44 questions of #199 right on the corpus (34 before) and on the owner's archive (36 before), the new questions 5 of 5 and 8 of 9. Every kind requirement 1 named is right more often, but for `beratung` (advice, no lookup missing, #201) and `nachfrage.davon_kategorie` on the owner's archive, as `knowledge/decision-chat.md` "The lookups answer more" says.
 
 ## Out of scope
 

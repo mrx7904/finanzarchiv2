@@ -6,7 +6,7 @@ use crate::ollama::{Role, Said, ToolSpec};
 
 /// The context length of the chat in tokens, one value for every model of the chat. Chosen from the measurement
 /// (knowledge/decision-chat.md, "The room of a talk").
-pub const CONTEXT: u32 = 16_384;
+pub const CONTEXT: u32 = 20_480;
 /// What is kept free for the thinking and the answer of the model.
 const ANSWER_ROOM: usize = 4_096;
 /// German text takes about four letters a token in the models measured, three is the estimate on the safe side.

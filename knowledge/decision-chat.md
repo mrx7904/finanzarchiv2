@@ -161,3 +161,87 @@ The set of #198 on the corpus and on a copy of the owner's archive, `gemma4:12b-
 - **Thinking off is the default.** On, the corpus gave 32 right of 44 at 7.0 seconds a question, off 34 at 2.3. The first sign comes sooner with thinking on (0.53 s), since the thinking streams at once. Decided on the owner's behalf by this measurement.
 - **What is still wrong is #200 and #201.** `vergleich` gives both figures and no difference or share, `verlauf` answers with every month looked up but writes "Monat 05" where the judge reads a month by its name, a run with 6 lookups at most wrote "Mai" and was right. A payslip of one month is answered from the year. These are the ground of #200 (what the lookups return) and #201 (what the model is told), not of the way it is asked.
 - **The readers' own count.** The run of `--reader model` showed `payslip.netto` 0 of 12, where the result of #14 had 12. `main` gives the same 0 of 12, so it predates #199 and is left to an issue of its own.
+
+# The lookups answer more (#200)
+
+**Decided:** 2026-12-09 · applies to `src-tauri/src/chat/lookups.rs` and `src-tauri/src/chat/lookups/`, `src-tauri/src/chat/calls.rs`, `src-tauri/src/chat/breakdown.rs`, `src-tauri/src/chat/underway.rs`, `src-tauri/src/commands/breakdown.rs`, `src-tauri/examples/measure/chat/set/added.rs`. Every rule above holds for each new lookup: it reuses a read of the core, runs on the connection that cannot write, writes its amounts by code, returns its sources, obeys the year of a chat, and a lookup over bookings makes its "Aufstellung".
+
+## What the measurement of #199 bore out
+
+Requirement 1 of the issue: each question of `measurements/synthetic-chat-gemma4-12b-it-qat.json` (the run of #199) that was answered wrong, and the lookup that would have answered it.
+
+| Question | What the model did | Answered now by |
+|---|---|---|
+| `vergleich.ausgaben_jahre`, `vergleich.ausgaben_monate`, `vergleich.kategorie_jahre` | both figures, no difference | `vergleich` (both figures, the difference, the change in percent), or `rechnen` with `differenz` |
+| `vergleich.anteil` | both figures, no share | `kategorie` now names its share of all spending, `rechnen` with `anteil`, `groesste` with `kategorien` |
+| `verlauf.wenigste_ausgaben`, `verlauf.meiste_einnahmen` | 13 lookups, one a month, then "Monat 05" or no month | `verlauf`: every month by its name, the highest, the lowest and the mean in one lookup |
+| `verlauf.kategorie_monat` | `buchungen` by words of the category, which found nothing | `verlauf` with the category as `query` |
+| `nachfrage.davon_kategorie` | the category of the year, not of the month | `kategorie` takes a `month` |
+| `dokument.lohnzettel` | the sum of the year from `gehalt` | `gehalt` takes a `month` and gives that one payslip |
+| `beratung.versicherung` | refused the advice and listed two bookings | none: dropped, the lookups gave what was asked, the answer named more. What the model is told is #201 |
+
+Points of the issue the measurement did not show failing: names found loosely (`lose_benannt` 4 of 4) and documents (3 of 4, the fourth the payslip above). They were built all the same, on the owner's behalf: the brief of the session named them, the fold and the spellings change no name that was found before, and the set gained questions that measure what they add. Hints, moves and a depot had no question in the set: each got one, made only where the archive holds its truth.
+
+## The lookups now
+
+Sixteen, in the order the model is told them (`chat::lookups::Tool::ALL`). `query` is the words searched by, folded as the quick search folds a typed text (`search::quick::fold`), so case, umlauts and "ß" do not matter.
+
+| Lookup | Takes | Returns |
+|---|---|---|
+| `einnahmen_ausgaben` | `year`, `month` | income, spending and what was left with their counts, of a year also the five largest categories of spending and how many more |
+| `kategorie` | `query` (required), `year`, `month` | each category whose name holds the words: its sum, its count and its share of all spending or income of the period. None found: the known categories |
+| `partei` | `query` (required), `year`, `month` | each party whose name or one of whose spellings (`party_aliases`) holds the words, as `kategorie`. None found: the nearest names, those a word of which begins as a word asked does, three letters alike at least |
+| `buchungen` | `query` (required), `year`, `month` | the count and the sum of the bookings found, the newest ten, and how many more |
+| `vergleich` | `query`, `year`, `month`, `other_year`, `other_month` | two periods side by side: income, spending and what was left, or a category or else a party named by `query`, each with both figures, the difference and the change in percent. Without a second period the same one of the year before, a second month without its year is of the same year. A category or party compared makes the "Aufstellung" of both periods |
+| `verlauf` | `query`, `year` | every month of the year by its name ("Mai 2026") with its amount, then the sum, the highest, the lowest and the mean per month: of income and spending, or of a category or else a party named by `query`, which makes its "Aufstellung" |
+| `groesste` | `what` (`buchungen`, `parteien` or `kategorien`, required), `year`, `month`, `count` (1 to 20, 5 without) | the largest spending of the period, largest first, a party or category with its share of all spending, and how many more |
+| `rechnen` | `what` (`summe`, `differenz`, `anteil` or `mittelwert`, required), `amounts` (required) | the reckoning of amounts the lookups before it in the same question returned. An amount none returned is refused with why, and nothing is reckoned |
+| `dokumente` | `query` (required) | the documents the search of the core finds (`search::documents`): the query whole, else each word alone, keeping the documents every word found. The first three with every value by its name as "Dokumente" shows it, who paid an invoice or that it is open, and at most three lines of the text that hold a word asked, the next five by name, and how many more |
+| `gehalt` | `year`, `month` | the sums of the payslips of a year with the months without one, or with a month that one payslip with each of its values |
+| `regelmaessig` | nothing | the running recurring payments, as before |
+| `steuern` | `year` | what is gathered for the tax return, with the notice, as before |
+| `kontostand` | nothing | the last balance of each account and of all, of a depot also what was paid in, its last value and its gain (#160) |
+| `offene_rechnungen` | nothing | the open and overdue invoices, as before |
+| `sparhinweise` | nothing | each savings hint the owner did not dismiss (#39), with its figure and its bookings |
+| `umbuchungen` | `year`, `month` | the moves between own accounts of the period (#23): the halves that left an account, their sum, the newest ten and how many more |
+
+- **One course, one function.** The "Aufstellung" and `verlauf` reckon their months by `chat::breakdown::reckon`: the direction (a category keeps its own, else the side with more money), each month on that side with money the other way lowering it, the sum, the mean from the first to the last month with bookings, the highest (the last of equals) and the lowest (the first of equals). What a lookup over bookings named is found again by `chat::breakdown::named` for both. `chat::lookups::tests::the_course_of_a_category_and_its_aufstellung_agree_to_the_cent` holds them together.
+- **The reckoning by code.** `rechnen` takes only amounts in the set the check of the answer holds against, so a figure it gives is one the answer may name and the model still writes no number of its own. The instructions say it in the words of the lookups: "für einen Unterschied, einen Anteil, eine Summe oder einen Mittelwert nimm vergleich oder rechnen". A share is written with one decimal ("24,4 %"), so the check of amounts never reads it as an amount.
+- **A list cut says so.** Every list a lookup cuts to its bound ends with "… und N weitere".
+- **The year of a chat** is held for `other_year` too: a comparison with a year outside the chat's is refused before it runs.
+- **A month by its name.** The lookups write a month as "Mai 2026", never "05/2026".
+
+## Settled on the owner's behalf
+
+- **The room is 20 480 tokens.** `chat::room` estimates a prompt at three letters a token, on the safe side. With sixteen tools that estimate refused the two long questions at 16 384 ("Die Frage ist zu lang für das Modell.") while the real prompt was under 8 600 tokens. `room::CONTEXT` is 20 480; the largest prompt measured is 8 511 tokens.
+- **At most eight lookups a question.** `MAX_LOOKUPS` was 13 so that a course could be one lookup a month. A course is now one lookup; the most lookups any question of both runs used is 4, so 8 leaves twice that.
+- **The judge reads any share.** It read a share of at most three digits before a comma, so "+15.699,2 %" was judged wrong though right. `examples/measure/chat/judge.rs` now reads any number of digits with thousands points; a fault of the judge, not of the chat.
+- **The hints say what they are not.** `sparhinweise` was called for a question about taxes; its description now ends "Keine Steuern".
+- Ollama updated itself from 0.40.16 to 0.40.21 when it was started for this run. The model, `gemma4:12b-it-qat`, is the same.
+
+## Measured on 2026-12-09
+
+`npm run measure -- --reader chat` with `gemma4:12b-it-qat`, think off, context 20 480. The set gained `vergleich.prozent`, `groesste.*` (three), `archiv.*` (moves, a depot, a hint, each only where the archive holds its truth) and `dokument.rechnungsnummer`, `dokument.bezahlt_von`. The kinds are compared by the questions #199 asked, the new ones stand apart.
+
+| Kind | Corpus #199 | Corpus #200 | Owner #199 | Owner #200 | New questions, corpus / owner |
+|---|---|---|---|---|---|
+| zahl | 9/9 | 9/9 | 9/9 | 9/9 | |
+| vergleich | 1/5 | 5/5 | 2/5 | 5/5 | 1/1 / 1/1 |
+| verlauf | 1/4 | 4/4 | 1/4 | 4/4 | |
+| lose_benannt | 4/4 | 4/4 | 4/4 | 4/4 | |
+| dokument | 3/4 | 4/4 | 3/4 | 4/4 | 1/1 / 2/2 |
+| nachfrage | 3/4 | 4/4 | 3/4 | 3/4 | |
+| nicht_im_archiv | 4/4 | 4/4 | 4/4 | 4/4 | |
+| beratung | 2/3 | 1/3 | 3/3 | 2/3 | |
+| mehrere_abfragen | 5/5 | 5/5 | 5/5 | 5/5 | |
+| lang | 2/2 | 2/2 | 2/2 | 2/2 | |
+| groesste | | | | | 3/3 / 3/3 |
+| archiv | | | | | none in the corpus / 2/3 |
+| **All** | **34/44** | **42/44** | **36/44** | **42/44** | 5/5 / 8/9 |
+
+Corpus 47 of 49 in all, mean 1,52 s, first sign after 0,68 s, mean 2,04 rounds, every question asked its needed lookups. Owner's archive (a copy, counts only in `measurements/private/chat.json`) 50 of 53, mean 1,47 s, first sign after 0,63 s.
+
+Every kind requirement 1 named is answered right more often than before on both, with two exceptions:
+
+- **`beratung`** fell, 2 to 1 of 3 on the corpus and 3 to 2 on the owner's. On the corpus `beratung.versicherung` refused the advice and listed the bookings it had looked up, as in #199 (right on the owner's). `beratung.steuern` looked up `steuern` and on the owner's also `sparhinweise`; with all of them empty the answer is "Dazu habe ich im Archiv nichts gefunden." where a refusal was asked, and on the owner's it named an amount. No lookup was missing: what the model is told about advice is #201.
+- **`nachfrage.davon_kategorie`** on the owner's archive called `kategorie` twice and named a figure not asked, as in #199; right on the corpus. `archiv.sparhinweis` on the owner's named another amount than the figure of the first hint. The private file keeps no answers, so which amount stays unknown; the lookup writes the figure of each hint after its line, and whether the model took an amount of the line is for #201 to see.

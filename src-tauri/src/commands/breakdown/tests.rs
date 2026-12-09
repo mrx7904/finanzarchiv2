@@ -140,7 +140,7 @@ fn a_count_of_bookings_that_fails_is_a_fault_and_not_0() {
     conn.execute_batch("ALTER TABLE bookings RENAME TO bookings_away")
         .unwrap();
     let asked = asked("kategorie", "Lebensmittel");
-    assert!(looked_up(conn, &asked, &Range::of(&asked)).is_err());
+    assert!(breakdown::named(conn, &asked, &Range::of(&asked)).is_err());
 }
 
 #[test]
@@ -154,7 +154,7 @@ fn a_category_that_cannot_be_read_is_a_fault_and_not_left_out() {
     )
     .unwrap();
     let asked = asked("kategorie", "Lebensmittel");
-    assert!(looked_up(conn, &asked, &Range::of(&asked)).is_err());
+    assert!(breakdown::named(conn, &asked, &Range::of(&asked)).is_err());
 }
 
 #[test]
@@ -168,5 +168,5 @@ fn a_party_that_cannot_be_read_is_a_fault_and_not_left_out() {
     )
     .unwrap();
     let asked = asked("partei", "Testhaus");
-    assert!(looked_up(conn, &asked, &Range::of(&asked)).is_err());
+    assert!(breakdown::named(conn, &asked, &Range::of(&asked)).is_err());
 }

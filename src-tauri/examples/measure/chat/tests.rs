@@ -346,7 +346,7 @@ fn the_report_counts_per_kind_and_per_reason() {
 }
 
 #[test]
-fn the_set_on_an_archive_of_two_years_asks_every_kind_but_documents() {
+fn the_set_on_an_archive_of_bookings_asks_every_kind_but_documents_and_what_it_keeps_beside_them() {
     let (_dir, path) = archive_of_bookings();
     let conn = chat::read_only(&path).unwrap();
     let chains = set::questions(&conn, date(2026, 12, 9)).unwrap();
@@ -357,7 +357,7 @@ fn the_set_on_an_archive_of_two_years_asks_every_kind_but_documents() {
         .collect();
     let all_but_documents: std::collections::BTreeSet<Kind> = Kind::ALL
         .into_iter()
-        .filter(|kind| *kind != Kind::Document)
+        .filter(|kind| ![Kind::Document, Kind::Held].contains(kind))
         .collect();
     assert_eq!(kinds, all_but_documents);
 }
@@ -388,6 +388,15 @@ fn every_amount_of_the_set_is_one_the_core_computed() {
         Some(Expected::Amounts(vec![3_150]))
     );
     assert_eq!(asked("verlauf.meiste_ausgaben"), Some(set::month_named(2)));
+    assert_eq!(
+        asked("groesste.partei"),
+        Some(Expected::Amounts(vec![240_000]))
+    );
+    assert_eq!(
+        asked("groesste.buchung"),
+        None,
+        "three bookings share the largest"
+    );
 }
 
 #[test]
@@ -420,6 +429,15 @@ fn a_share_is_right_as_it_rounds_to_whole_per_cent() {
     let share = Expected::Share(23);
     assert_eq!(
         judged(Some("Das waren 23,4 % deiner Ausgaben."), &share),
+        None
+    );
+    assert_eq!(
+        judged(Some("Gestiegen um +15.699,2 %."), &Expected::Share(15_699)),
+        None,
+        "a share over 999 % is read whole, with its thousands point or without"
+    );
+    assert_eq!(
+        judged(Some("Gestiegen um 15699,2 %."), &Expected::Share(15_699)),
         None
     );
     assert_eq!(

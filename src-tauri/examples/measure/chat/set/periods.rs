@@ -5,8 +5,9 @@ use finanzarchiv2_lib::evaluations::{self, Period, Side};
 use rusqlite::Connection;
 
 use super::{
-    BOOKINGS, CATEGORY, Chain, Facts, Kind, MONTHS, OF_BALANCE, OF_CATEGORY, OF_PARTY, OF_PAYSLIP,
-    OF_YEAR, Question, balance_of_all, month_named, name_of, netto_of_a_year, question, spent_on,
+    BOOKINGS, CATEGORY, Chain, Facts, Kind, MONTHS, OF_BALANCE, OF_CATEGORY, OF_COMPARISON,
+    OF_COURSE, OF_PARTY, OF_PAYSLIP, OF_SHARE, OF_YEAR, Question, balance_of_all, month_named,
+    name_of, netto_of_a_year, question, spent_on,
 };
 use crate::chat::judge::Expected;
 
@@ -93,7 +94,7 @@ pub(super) fn comparisons(facts: &Facts) -> Vec<Question> {
                 ),
                 Expected::Amounts(vec![facts.spent() - before.total(Side::Spending).cents]),
             )
-            .needing(&[OF_YEAR, OF_YEAR]),
+            .needing(&[OF_COMPARISON]),
         );
     }
     if let Some(earlier) = facts.earlier {
@@ -111,7 +112,7 @@ pub(super) fn comparisons(facts: &Facts) -> Vec<Question> {
                     facts.this.spending[latest].cents - facts.this.spending[earlier].cents,
                 ]),
             )
-            .needing(&[OF_YEAR, OF_YEAR]),
+            .needing(&[OF_COMPARISON]),
         );
     }
     made.extend(comparisons_of_the_largest_category(facts));
@@ -134,7 +135,7 @@ fn comparisons_of_the_largest_category(facts: &Facts) -> Vec<Question> {
                 format!("Welchen Anteil an meinen Ausgaben {year} hatte {name}?"),
                 Expected::Share((first.sum.cents * 100 + spent / 2) / spent),
             )
-            .needing(&[OF_YEAR]),
+            .needing(&[OF_SHARE]),
         );
     }
     if let Some(before) = &facts.before {
@@ -148,7 +149,7 @@ fn comparisons_of_the_largest_category(facts: &Facts) -> Vec<Question> {
                 ),
                 Expected::Amounts(vec![first.sum.cents - spent_on(before, &name)]),
             )
-            .needing(&[OF_CATEGORY, OF_CATEGORY]),
+            .needing(&[OF_COMPARISON]),
         );
     }
     made
@@ -213,7 +214,7 @@ pub(super) fn courses(conn: &Connection, facts: &Facts) -> rusqlite::Result<Vec<
     Ok(asked
         .into_iter()
         .filter_map(|(id, text, month)| {
-            Some(question(id, Kind::Course, text, month_named(month?)).needing(&[OF_YEAR]))
+            Some(question(id, Kind::Course, text, month_named(month?)).needing(&[OF_COURSE]))
         })
         .collect())
 }

@@ -1,152 +1,28 @@
-//! The fixed lookups the model reaches the archive through. Each reuses a read of the core, and
-//! code writes every amount of its lines.
+//! The fixed lookups the model reaches the archive through. Each reuses a read of the core, and code writes every
+//! amount of its lines (knowledge/decision-chat.md, "The lookups").
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeSet;
 
 use jiff::civil::Date;
 use rusqlite::Connection;
 
-use super::Source;
 use super::amounts::{without_sign, written_in};
-use crate::checks::{self, Seen};
-use crate::evaluations::{self, Part, Side, Sum};
+use super::{Asked, Source};
 use crate::money::Cents;
+use crate::search::quick::fold;
+
+mod held;
+mod money;
+pub(super) mod names;
+mod papers;
+mod periods;
+mod reckon;
+mod tool;
+
+pub(super) use tool::{Param, Tool};
 
 const MIN_LETTERS_OF_A_WORD: usize = 2;
 const MAX_WORDS_OF_A_QUERY: usize = 3;
-const MAX_CATEGORIES_OF_A_YEAR: usize = 5;
-const MAX_BOOKINGS_SHOWN: usize = 10;
-const MAX_DOCUMENTS_SHOWN: usize = 8;
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(super) enum Tool {
-    IncomeAndSpending,
-    Category,
-    Party,
-    Bookings,
-    Documents,
-    Salary,
-    Recurring,
-    Taxes,
-    Balances,
-    OpenInvoices,
-}
-
-impl Tool {
-    /// In the order the model is told them.
-    pub(super) const ALL: [Tool; 10] = [
-        Tool::IncomeAndSpending,
-        Tool::Category,
-        Tool::Party,
-        Tool::Bookings,
-        Tool::Documents,
-        Tool::Salary,
-        Tool::Recurring,
-        Tool::Taxes,
-        Tool::Balances,
-        Tool::OpenInvoices,
-    ];
-
-    /// The name the model calls it by, which a kept answer stores.
-    pub(super) fn code(self) -> &'static str {
-        match self {
-            Tool::IncomeAndSpending => "einnahmen_ausgaben",
-            Tool::Category => "kategorie",
-            Tool::Party => "partei",
-            Tool::Bookings => "buchungen",
-            Tool::Documents => "dokumente",
-            Tool::Salary => "gehalt",
-            Tool::Recurring => "regelmaessig",
-            Tool::Taxes => "steuern",
-            Tool::Balances => "kontostand",
-            Tool::OpenInvoices => "offene_rechnungen",
-        }
-    }
-
-    pub(super) fn of(code: &str) -> Option<Tool> {
-        Tool::ALL.into_iter().find(|tool| tool.code() == code)
-    }
-
-    /// What the model is told it answers and takes.
-    pub(super) fn takes(self) -> &'static str {
-        match self {
-            Tool::IncomeAndSpending => {
-                "Einnahmen, Ausgaben und Saldo eines Jahres (year) oder Monats (year, month), mit den größten Kategorien"
-            }
-            Tool::Category => {
-                "Ausgaben oder Einnahmen einer Kategorie (query) in einem Jahr (year)"
-            }
-            Tool::Party => {
-                "Was an einen Zahlungspartner ging oder von ihm kam (query), in einem Jahr (year)"
-            }
-            Tool::Bookings => {
-                "Buchungen mit Wörtern (query) in Partner oder Verwendungszweck, optional year und month"
-            }
-            Tool::Documents => "Dokumente mit Wörtern (query) im Namen oder im Text",
-            Tool::Salary => "Brutto, Netto und Abzüge der Lohnabrechnungen eines Jahres (year)",
-            Tool::Recurring => "Laufende regelmäßige Zahlungen wie Abos, Verträge, Miete",
-            Tool::Taxes => "Was für die Steuererklärung eines Jahres (year) gesammelt ist",
-            Tool::Balances => "Der letzte bekannte Kontostand jedes Kontos und aller zusammen",
-            Tool::OpenInvoices => {
-                "Rechnungen, die noch nicht bezahlt sind, offen oder überfällig, mit Betrag und Fälligkeit"
-            }
-        }
-    }
-
-    /// The lookup as the line of steps names it.
-    pub(super) fn word(self) -> &'static str {
-        match self {
-            Tool::IncomeAndSpending => "Einnahmen und Ausgaben",
-            Tool::Category => "Kategorie",
-            Tool::Party => "Partner",
-            Tool::Bookings => "Buchungen",
-            Tool::Documents => "Dokumente",
-            Tool::Salary => "Gehalt",
-            Tool::Recurring => "Wiederkehrend",
-            Tool::Taxes => "Steuern",
-            Tool::Balances => "Kontostand",
-            Tool::OpenInvoices => "Offene Rechnungen",
-        }
-    }
-
-    /// A lookup without a year is never outside the year a chat is held to.
-    pub(super) fn has_no_year(self) -> bool {
-        matches!(
-            self,
-            Tool::Recurring | Tool::Balances | Tool::Documents | Tool::OpenInvoices
-        )
-    }
-
-    /// The year a lookup searches in: none for one without a year and for bookings searched in every year, else
-    /// the year the step names or the running one, which a month without a year is of.
-    pub(super) fn year_searched(self, step: &Step, today: Date) -> Option<i32> {
-        let running = i32::from(today.year());
-        match self {
-            tool if tool.has_no_year() => None,
-            Tool::Bookings => step
-                .year
-                .or_else(|| month_of_a_year(step.month).map(|_| running)),
-            _ => Some(step.year.unwrap_or(running)),
-        }
-    }
-
-    /// A lookup that searches by words cannot run without them.
-    pub(super) fn needs_query(self) -> bool {
-        matches!(
-            self,
-            Tool::Category | Tool::Party | Tool::Bookings | Tool::Documents
-        )
-    }
-
-    pub(super) fn takes_month(self) -> bool {
-        matches!(self, Tool::IncomeAndSpending | Tool::Bookings)
-    }
-
-    /// Whether an "Aufstellung" of bookings can be made from what it was asked.
-    pub(super) fn is_over_bookings(self) -> bool {
-        matches!(self, Tool::Category | Tool::Party | Tool::Bookings)
-    }
-}
 
 /// A lookup the model asked for, as its call was read.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
@@ -155,6 +31,15 @@ pub struct Step {
     pub year: Option<i32>,
     pub month: Option<i8>,
     pub query: Option<String>,
+    /// The second period of a comparison.
+    pub other_year: Option<i32>,
+    pub other_month: Option<i8>,
+    /// What a lookup of the largest ranks, or the reckoning asked for.
+    pub what: Option<String>,
+    /// How many of the largest are wanted.
+    pub count: Option<u8>,
+    /// The amounts a reckoning is given, as the lookups wrote them.
+    pub amounts: Vec<String>,
 }
 
 /// A month the model named that the calendar holds.
@@ -171,9 +56,18 @@ pub struct LookedUp {
     pub empty: bool,
     /// The lookup touched taxes: the answer gets the notice.
     pub taxes: bool,
+    /// What it looked up over bookings beyond its own step, each an "Aufstellung" of its own.
+    pub over_bookings: Vec<Asked>,
 }
 
 impl LookedUp {
+    fn nothing() -> Self {
+        Self {
+            empty: true,
+            ..Self::default()
+        }
+    }
+
     /// The amount as a line writes it, noted as one the answer may name.
     fn noted(&mut self, cents: i64) -> String {
         let text = Cents::new(cents).to_string();
@@ -184,6 +78,31 @@ impl LookedUp {
     fn line(&mut self, line: String) {
         self.lines.push(line);
     }
+
+    /// The last line of a list cut to `shown` of `all`, so the model never takes the part for the whole.
+    fn cut(&mut self, all: usize, shown: usize) {
+        if all > shown {
+            self.line(format!("… und {} weitere", all - shown));
+        }
+    }
+}
+
+/// A share in tenths of a percent as a line writes it, "24,4 %": one decimal, so the check of amounts never reads it
+/// as an amount.
+fn percent(part: i64, whole: i64) -> Option<String> {
+    let tenths = (part * 1000 + whole / 2).checked_div(whole)?;
+    let sign = if tenths < 0 { "-" } else { "" };
+    let tenths = tenths.abs();
+    Some(format!("{sign}{},{} %", tenths / 10, tenths % 10))
+}
+
+/// "Mai 2026" of a month of a year.
+fn month_name(year: i32, month: i8) -> String {
+    let at = usize::from(month.unsigned_abs()).saturating_sub(1);
+    format!(
+        "{} {year}",
+        crate::recurring::MONTHS.get(at).copied().unwrap_or("")
+    )
 }
 
 pub struct BookingHit {
@@ -195,22 +114,21 @@ pub struct BookingHit {
     pub moved: bool,
 }
 
-/// The words a query is searched by: lower case, without the signs around them, the first three of two letters or more.
+/// The words a query is searched by: folded as the quick search folds a typed text, without the signs around them,
+/// the first three of two letters or more.
 pub fn words(query: Option<&str>) -> Vec<String> {
     query
         .unwrap_or("")
         .split_whitespace()
-        .map(|word| {
-            word.trim_matches(|c: char| !c.is_alphanumeric())
-                .to_lowercase()
-        })
+        .map(|word| fold(word.trim_matches(|c: char| !c.is_alphanumeric())))
         .filter(|word| word.chars().count() >= MIN_LETTERS_OF_A_WORD)
         .take(MAX_WORDS_OF_A_QUERY)
         .collect()
 }
 
+/// Whether the text holds every word, both folded: "muller" is found in "Müller".
 pub fn contains_all(text: &str, words: &[String]) -> bool {
-    let text = text.to_lowercase();
+    let text = fold(text);
     words.iter().all(|word| text.contains(word.as_str()))
 }
 
@@ -257,339 +175,48 @@ pub fn booking_hits(
     Ok(hits)
 }
 
-/// Runs one lookup on the read-only connection. A year the step does not name is the running one.
+/// Runs one lookup on the read-only connection, knowing no amount before it. A year the step does not name is the
+/// running one.
 pub fn lookup(conn: &Connection, step: &Step, today: Date) -> rusqlite::Result<LookedUp> {
+    lookup_knowing(conn, step, today, &BTreeSet::new())
+}
+
+/// `lookup`, where `known` are the amounts the lookups before it in the same question returned, the only ones a
+/// reckoning takes.
+pub fn lookup_knowing(
+    conn: &Connection,
+    step: &Step,
+    today: Date,
+    known: &BTreeSet<String>,
+) -> rusqlite::Result<LookedUp> {
     let year = step.year.unwrap_or_else(|| i32::from(today.year()));
     let asked = step.tool.as_deref().unwrap_or("");
     let Some(tool) = Tool::of(asked) else {
         return Ok(LookedUp {
             lines: vec![format!("Die Abfrage {asked} gibt es nicht.")],
-            empty: true,
-            ..LookedUp::default()
+            ..LookedUp::nothing()
         });
     };
+    let month = month_of_a_year(step.month);
     match tool {
-        Tool::IncomeAndSpending => match month_of_a_year(step.month) {
-            Some(month) => income_and_spending_of_month(conn, year, month),
-            None => income_and_spending_of_year(conn, year),
-        },
-        Tool::Category => category(conn, step, year),
-        Tool::Party => party(conn, step, year),
-        Tool::Bookings => bookings(conn, step),
-        Tool::Documents => documents(conn, step),
-        Tool::Salary => salary(conn, year),
-        Tool::Recurring => recurring(conn, today),
-        Tool::Taxes => taxes(conn, year),
-        Tool::Balances => balances(conn),
-        Tool::OpenInvoices => open_invoices(conn, today),
+        Tool::IncomeAndSpending => money::income_and_spending(conn, year, month),
+        Tool::Category => money::category(conn, step, year),
+        Tool::Party => money::party(conn, step, year),
+        Tool::Bookings => money::bookings(conn, step),
+        Tool::Largest => money::largest(conn, step, year),
+        Tool::Comparison => periods::comparison(conn, step, year),
+        Tool::Course => periods::course(conn, step, year),
+        Tool::Reckoning => Ok(reckon::reckoning(step, known)),
+        Tool::Documents => papers::documents(conn, step, today),
+        Tool::Salary => papers::salary(conn, year, month),
+        Tool::Taxes => papers::taxes(conn, year),
+        Tool::OpenInvoices => papers::open_invoices(conn, today),
+        Tool::Recurring => held::recurring(conn, today),
+        Tool::Balances => held::balances(conn, today),
+        Tool::Hints => held::hints(conn, today),
+        Tool::Moves => held::moves(conn, year, month),
     }
 }
 
-struct InAndOut {
-    income: String,
-    spending: String,
-    left: String,
-}
-
-/// A lookup of income and spending with their three amounts noted, empty where neither has a booking.
-fn in_and_out(income: Sum, spending: Sum) -> (LookedUp, InAndOut) {
-    let mut found = LookedUp {
-        empty: income.count + spending.count == 0,
-        ..LookedUp::default()
-    };
-    let written = InAndOut {
-        income: found.noted(income.cents),
-        spending: found.noted(spending.cents),
-        left: found.noted(income.cents - spending.cents),
-    };
-    (found, written)
-}
-
-fn income_and_spending_of_month(
-    conn: &Connection,
-    year: i32,
-    month: i8,
-) -> rusqlite::Result<LookedUp> {
-    let evaluated = evaluations::year(conn, year)?;
-    let at = usize::from(month.unsigned_abs()) - 1;
-    let (mut found, written) = in_and_out(evaluated.income[at], evaluated.spending[at]);
-    found.line(format!(
-        "{month:02}/{year}: Einnahmen {}, Ausgaben {}, Saldo {}",
-        written.income, written.spending, written.left
-    ));
-    Ok(found)
-}
-
-fn income_and_spending_of_year(conn: &Connection, year: i32) -> rusqlite::Result<LookedUp> {
-    let evaluated = evaluations::year(conn, year)?;
-    let income = evaluated.total(Side::Income);
-    let spending = evaluated.total(Side::Spending);
-    let (mut found, written) = in_and_out(income, spending);
-    found.line(format!(
-        "{year}: Einnahmen {} ({} Buchungen), Ausgaben {} ({} Buchungen), Saldo {}",
-        written.income, income.count, written.spending, spending.count, written.left
-    ));
-    for part in evaluated
-        .categories
-        .iter()
-        .filter(|part| part.side == Side::Spending)
-        .take(MAX_CATEGORIES_OF_A_YEAR)
-    {
-        let cents = found.noted(part.sum.cents);
-        let name = part.name.clone().unwrap_or_else(|| "Ohne Kategorie".into());
-        found.line(format!("Ausgaben {name}: {cents}"));
-    }
-    Ok(found)
-}
-
-fn category(conn: &Connection, step: &Step, year: i32) -> rusqlite::Result<LookedUp> {
-    let evaluated = evaluations::year(conn, year)?;
-    let mut found = parts_named(&evaluated.categories, step, year);
-    if found.empty {
-        // The names the owner sees and the lookup matches, not the keys of the rules.
-        let names: Vec<String> = conn
-            .prepare("SELECT name FROM categories ORDER BY direction, position, id")?
-            .query_map([], |row| row.get(0))?
-            .collect::<rusqlite::Result<_>>()?;
-        found.line(format!(
-            "Keine passende Kategorie. Bekannte Kategorien: {}",
-            names.join(", ")
-        ));
-    }
-    Ok(found)
-}
-
-fn party(conn: &Connection, step: &Step, year: i32) -> rusqlite::Result<LookedUp> {
-    let evaluated = evaluations::year(conn, year)?;
-    Ok(parts_named(&evaluated.parties, step, year))
-}
-
-/// The categories or the parties of a year whose name holds every word of the query.
-fn parts_named(parts: &[Part], step: &Step, year: i32) -> LookedUp {
-    let wanted = words(step.query.as_deref());
-    let matching: Vec<&Part> = parts
-        .iter()
-        .filter(|part| {
-            part.name
-                .as_deref()
-                .is_some_and(|name| !wanted.is_empty() && contains_all(name, &wanted))
-        })
-        .collect();
-    let mut found = LookedUp {
-        empty: matching.is_empty(),
-        ..LookedUp::default()
-    };
-    for part in matching {
-        let side = if part.side == Side::Income {
-            "Einnahmen"
-        } else {
-            "Ausgaben"
-        };
-        let cents = found.noted(part.sum.cents);
-        found.line(format!(
-            "{year} {side} {}: {cents} in {} Buchungen",
-            part.name.clone().unwrap_or_default(),
-            part.sum.count
-        ));
-    }
-    found
-}
-
-fn bookings(conn: &Connection, step: &Step) -> rusqlite::Result<LookedUp> {
-    let hits = booking_hits(conn, step.query.as_deref(), step.year, step.month)?;
-    let mut found = LookedUp {
-        empty: hits.is_empty(),
-        ..LookedUp::default()
-    };
-    // Moves between own accounts are no money in or out, as in the "Aufstellung".
-    let sum: i64 = hits
-        .iter()
-        .filter(|hit| !hit.moved)
-        .map(|hit| hit.cents)
-        .sum();
-    if !hits.is_empty() {
-        let total = found.noted(sum);
-        found.line(format!("{} Buchungen, zusammen {total}", hits.len()));
-    }
-    for hit in hits.iter().take(MAX_BOOKINGS_SHOWN) {
-        let amount = found.noted(hit.cents);
-        found.line(format!("{} {}: {amount}", hit.day, hit.party));
-        found.sources.push(Source::Booking(hit.id));
-    }
-    Ok(found)
-}
-
-/// The gross of a document in cents. One that is no number is a gross the document does not have.
-fn gross_of(chosen: &BTreeMap<String, Seen>) -> Option<i64> {
-    chosen
-        .get("gross")
-        .and_then(|seen| seen.value.parse::<i64>().ok())
-}
-
-fn documents(conn: &Connection, step: &Step) -> rusqlite::Result<LookedUp> {
-    let wanted = words(step.query.as_deref());
-    let all: Vec<(i64, String, String, String)> = conn
-        .prepare(
-            "SELECT id, coalesce(name, original_name), kind, state FROM documents ORDER BY id DESC",
-        )?
-        .query_map([], |row| {
-            Ok((row.get(0)?, row.get(1)?, row.get(2)?, row.get(3)?))
-        })?
-        .collect::<rusqlite::Result<_>>()?;
-    let mut found = LookedUp::default();
-    for (id, name, kind, state) in all {
-        if wanted.is_empty() || found.sources.len() >= MAX_DOCUMENTS_SHOWN {
-            break;
-        }
-        let text: String = conn
-            .prepare("SELECT group_concat(text, ' ') FROM page_lines WHERE document_id = ?1")?
-            .query_row([id], |row| row.get::<_, Option<String>>(0))?
-            .unwrap_or_default();
-        if !contains_all(&format!("{name} {text}"), &wanted) {
-            continue;
-        }
-        let chosen = checks::chosen_of(conn, id)?;
-        let mut line = format!("{name} ({kind})");
-        if let Some(gross) = gross_of(&chosen) {
-            let amount = found.noted(gross);
-            line.push_str(&format!(", {amount}"));
-        }
-        if let Some(date) = chosen.get("invoice_date") {
-            line.push_str(&format!(", vom {}", date.value));
-        }
-        if state != "filed" {
-            line.push_str(", wartet auf Prüfung");
-        }
-        found.line(line);
-        found.sources.push(Source::Document(id));
-    }
-    found.empty = found.sources.is_empty();
-    Ok(found)
-}
-
-fn salary(conn: &Connection, year: i32) -> rusqlite::Result<LookedUp> {
-    let years = crate::salary::years(conn)?;
-    let mut found = LookedUp::default();
-    let Some(this) = years.iter().find(|one| one.year == year) else {
-        found.empty = true;
-        return Ok(found);
-    };
-    for field in crate::salary::PayslipField::ALL {
-        if let Some(cents) = this.totals.get(field.code()) {
-            let amount = found.noted(*cents);
-            found.line(format!("{year} {} zusammen: {amount}", field.label()));
-        }
-    }
-    found.line(format!(
-        "{} Monate, davon {} ohne Abrechnung",
-        this.months.len(),
-        this.missing()
-    ));
-    for month in &this.months {
-        found
-            .sources
-            .extend(month.payslips.iter().map(|id| Source::Document(*id)));
-    }
-    Ok(found)
-}
-
-fn recurring(conn: &Connection, today: Date) -> rusqlite::Result<LookedUp> {
-    let all = crate::recurring::found(conn, today)?;
-    let running: Vec<_> = all.iter().filter(|payment| !payment.ended).collect();
-    let mut found = LookedUp {
-        empty: running.is_empty(),
-        ..LookedUp::default()
-    };
-    for payment in running {
-        let (amount, year_amount) = (found.noted(payment.cents), found.noted(payment.per_year));
-        let mut line = format!(
-            "{}: {} {amount}, im Jahr {year_amount}",
-            payment.name,
-            payment.rhythm.name()
-        );
-        if let Some(change) = payment.change_text() {
-            found.amounts.extend(written_in(&change));
-            line.push_str(&format!(", {change}"));
-        }
-        found.line(line);
-        found
-            .sources
-            .extend(payment.bookings.last().map(|id| Source::Booking(*id)));
-    }
-    Ok(found)
-}
-
-fn taxes(conn: &Connection, year: i32) -> rusqlite::Result<LookedUp> {
-    let collected = crate::taxes::year(conn, year)?;
-    let mut found = LookedUp {
-        taxes: true,
-        empty: collected.sections.is_empty(),
-        ..LookedUp::default()
-    };
-    for section in &collected.sections {
-        let amount = found.noted(section.counted);
-        found.line(format!(
-            "{} ({}): {amount}",
-            section.category.label, section.category.elster
-        ));
-        for entry in &section.entries {
-            found.sources.push(match entry.on {
-                crate::taxes::On::Document(id) => Source::Document(id),
-                crate::taxes::On::Booking(id) => Source::Booking(id),
-            });
-        }
-    }
-    if !found.empty {
-        let total = found.noted(collected.werbungskosten);
-        found.line(format!("Werbungskosten zusammen voraussichtlich {total}"));
-    }
-    Ok(found)
-}
-
-fn balances(conn: &Connection) -> rusqlite::Result<LookedUp> {
-    let crate::balances::Balances { accounts, total } = crate::balances::all(conn)?;
-    let mut found = LookedUp {
-        empty: accounts.is_empty(),
-        ..LookedUp::default()
-    };
-    for account in &accounts {
-        if let Some(last) = account.days.last() {
-            let amount = found.noted(last.shown().value());
-            found.line(format!("{} am {}: {amount}", account.name, last.day));
-        }
-    }
-    if let Some(last) = total.last() {
-        let amount = found.noted(last.sum.value());
-        found.line(format!("Alle Konten am {}: {amount}", last.day));
-    }
-    Ok(found)
-}
-
-fn open_invoices(conn: &Connection, today: Date) -> rusqlite::Result<LookedUp> {
-    use crate::invoices::Payment;
-    let mut open: Vec<(i64, Payment)> = crate::invoices::payments(conn, today)?
-        .into_iter()
-        .filter(|(_, payment)| matches!(payment, Payment::Open { .. } | Payment::Overdue { .. }))
-        .collect();
-    open.sort_by_key(|(document, payment)| (payment.day(), *document));
-    let mut found = LookedUp {
-        empty: open.is_empty(),
-        ..LookedUp::default()
-    };
-    for (document, payment) in open {
-        let name: String = conn.query_row(
-            "SELECT coalesce(name, original_name) FROM documents WHERE id = ?1",
-            [document],
-            |row| row.get(0),
-        )?;
-        let gross = gross_of(&checks::chosen_of(conn, document)?).map(|cents| found.noted(cents));
-        let due = payment.day().map(crate::days::german).unwrap_or_default();
-        let word = payment.word().unwrap_or_default();
-        found.line(match gross {
-            Some(gross) => format!("{name}: {gross}, {word}, fällig am {due}"),
-            None => format!("{name}: {word}, fällig am {due}"),
-        });
-        found.sources.push(Source::Document(document));
-    }
-    Ok(found)
-}
+#[cfg(test)]
+mod tests;
