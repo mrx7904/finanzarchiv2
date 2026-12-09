@@ -53,9 +53,18 @@ Die zweite Runde zeigt deshalb schlichte Einstellungen in der Art der Systemeins
 
 Seiten mit weniger Abschnitten als Spalten (Ordner, Modell, Namen, Postfächer) lassen den Rest rechts frei, wie es `decision-views.md` für die Stufen vorsieht.
 
+Zuletzt kam der Weg zur Antwort im Chat (#203). Der Besitzer am 2026-12-08: „dass der Denk- und Toolaufrufsprozess klarer und besser dargestellt wird“. Die vier Dateien `ChatWeg13` bis `ChatWeg5K` zeigen zwei Varianten, jede durch zwölf Zustände einer Frage, jeden mit Denken aus und an. Gewählt wird im gestrichelten Kästchen links unten über der Chatliste, einer Zeichenhilfe und nicht Teil der App: „A“ oder „B“, „Denken aus“ oder „an“, dazu der Zustand als Nummer, sein Wort steht darunter. Was die Varianten vorschlagen und welche empfohlen wird, steht in [`issues/203-chat-process-drafted.md`](../../issues/203-chat-process-drafted.md).
+
+| Stufe | A „Im Gespräch“ | B „Daneben“ |
+|---|---|---|
+| S | der Weg als Zeilen über der Antwort, eine Zeit je Schritt, der letzte Satz des Denkens, die Antwort wächst mit ungeprüften Beträgen | eine Zeile mit dem, was gerade geschieht, die Antwort erst geprüft |
+| M | dazu „Modell geladen“, die Fragen als Chips, Modell und Archiv getrennt, der letzte Schritt mit 5 Zeilen | daneben das Fenster „Weg“ mit Denken, Schritten, 8 Zeilen, Monaten, Entwurf und Prüfung |
+| L | jeder Schritt offen mit 10 Zeilen, das ganze Denken, die geprüften Beträge offen | das Fenster in zwei Spalten, die Zeilen füllen ihre Spalte, der Streifen der Zeit |
+| XL | dazu Kategorie und Konto je Zeile und der Streifen der Zeit | drei Spalten, Entwurf und Prüfung in eigener Spalte |
+
 ## Die Bilder ansehen
 
-Die 32 Dateien `*.dc.html` sind die Entwürfe, mit erfundenen Daten und ohne den Kern. `ansehen.html` zeigt eine davon:
+Die 36 Dateien `*.dc.html` sind die Entwürfe, mit erfundenen Daten und ohne den Kern. `ansehen.html` zeigt eine davon:
 
 1. `npx vite docs/entwurf-layout --port 1421` starten.
 2. `http://localhost:1421/ansehen.html?f=Ausw4K.dc.html` öffnen.
@@ -63,10 +72,10 @@ Die 32 Dateien `*.dc.html` sind die Entwürfe, mit erfundenen Daten und ohne den
 
 | Datei | Größe |
 |---|---|
-| `Ausw13`, `Ums13`, `Dok13`, `Start13`, `Chat13`, `Konten13`, `Steuern13`, `Einst13` | 1280 × 832 |
-| `Ausw1440`, `Ums1440`, `Dok1440`, `Start1440`, `Chat1440`, `Konten1440`, `Steuern1440`, `Einst1440` | 2560 × 1440 |
-| `Ausw4K`, `Ums4K`, `Dok4K`, `Start4K`, `Chat4K`, `Konten4K`, `Steuern4K`, `Einst4K` | 3840 × 2160 |
-| `Ausw5K`, `Ums5K`, `Dok5K`, `Start5K`, `Chat5K`, `Konten5K`, `Steuern5K`, `Einst5K` | 5120 × 1440 |
+| `Ausw13`, `Ums13`, `Dok13`, `Start13`, `Chat13`, `ChatWeg13`, `Konten13`, `Steuern13`, `Einst13` | 1280 × 832 |
+| `Ausw1440`, `Ums1440`, `Dok1440`, `Start1440`, `Chat1440`, `ChatWeg1440`, `Konten1440`, `Steuern1440`, `Einst1440` | 2560 × 1440 |
+| `Ausw4K`, `Ums4K`, `Dok4K`, `Start4K`, `Chat4K`, `ChatWeg4K`, `Konten4K`, `Steuern4K`, `Einst4K` | 3840 × 2160 |
+| `Ausw5K`, `Ums5K`, `Dok5K`, `Start5K`, `Chat5K`, `ChatWeg5K`, `Konten5K`, `Steuern5K`, `Einst5K` | 5120 × 1440 |
 
 ## Was die Bilder sind und was nicht
 
