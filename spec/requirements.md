@@ -670,6 +670,8 @@ Issue: #202
 
 While the model works the chat shows what it does: that it is loaded, what it thinks, which lookup it calls with what, what that found, and the answer as it is written, with the time each took. The same way stands at the answer when the chat is opened again. No amount looks checked before it is, and the owner can stop a question. The look is chosen by the owner from drafts at the four reference sizes.
 
+Chosen on 2026-12-09 (#203, variant A, `decision-views.md` "The way to an answer (#203)"): the way stands as lines in the talk above the answer, every phase with its word, its mark and its running time from the first moment. The answer is written into the talk as the model writes it, its amounts muted in a dashed frame with "Ungeprüft" until the check turns them bold with their marks, and a replaced answer says "Ersetzt" and why. The send button stops a running question. Each larger step shows more of the way: from M on the times of the model and of the lookups apart and what was asked, from L on every step with its rows and all of the thinking, at XL a strip of the time.
+
 Issue: #203, #204
 
 ## Asked by the owner on 2026-12-08

@@ -238,6 +238,31 @@ No chart of the year, no table of categories, no page of a document and no list 
 - **The tiles of Darstellung** draw their small window from the tokens of the scheme they stand for (`data-theme` on the picture), no colour of their own. The tokens are declared on every element with `data-theme` as well as on the root, because the build lowers `light-dark()` into custom properties that resolve where a token is declared: declared on the root alone, "Hell" showed dark in the installed app (seen by the owner on 2026-12-02, fixed the same day).
 - **Not marked `data-steps`.** The check fails a view with that mark that leaves more than a third of its width empty, and here the right stays empty on purpose. The columns carry `data-settings-column`, the frame `data-settings` with its step.
 
+## The way to an answer (#203)
+
+**Decided:** 2026-12-09 by the owner from the drafts `ChatWeg13` to `ChatWeg5K` (`docs/entwurf-layout/`), variant A "Im Gespräch" of two: "Ich nehme Variante A". The owner's wish behind it, 2026-12-08: "dass der Denk- und Toolaufrufsprozess klarer und besser dargestellt wird". Variant B, the way in a window beside the talk and the answer held back until checked, was turned down and stays in the drafts and in `issues/203-chat-process-drafted.md`. Built by #204.
+
+**The way stands in the talk**, in the one centered column of #90, as lines above the answer: each line a mark, a word, what it asked, what it found and its time; unfolded, its content stands behind a thin line at its left. The answer is written into the talk as the model writes it. At every step the same place, after Claude Desktop.
+
+- **The states, each a word and a mark:** "Gefragt" (a ring), "Modell lädt" and then "Modell geladen", "Denkt" with its text and then "Gedacht", "Überlegt" with its time and no text while thinking is off, the lookup in words with what it asks as chips and "läuft", the lookup with what it found and its time, "Schreibt". The spinner of `Button.tsx` marks what runs, a check what is done.
+- **No amount looks checked before it is.** While the answer grows, every amount stands muted in a dashed frame, never bold, and "Ungeprüft" with a ring stands under the text. The check turns them bold with their marks. When the check replaces the answer, the text gives way to the fixed sentence of the core and "Ersetzt · 1 Betrag ohne Abfrage ›" says why, with the amount that was in no lookup when unfolded.
+- **Stopping:** the send button of the field is the stop square while a question runs. A stopped question keeps its lines with "Gestoppt", its time and "Erneut fragen" until the chat is left: the core keeps nothing of it.
+- **A failure** stands under the steps done before it, with the danger dot, its sentence and "Erneut versuchen" (rule 16).
+- **Checked:** "n Beträge geprüft ›" unfolds which amount was checked against which step ("498,30 € · Einnahmen und Ausgaben · Juli"), from `proofs`.
+- **Later** the way is one line above its answer, "2 Schritte · 6,4 s ›", which unfolds it.
+- **Thinking off** (the default of `chat::THINKING`) shows no line "Gedacht" and misses nothing; thinking is never checked and its amounts never carry a mark.
+
+| Step | What the way shows |
+|---|---|
+| S (1280 × 832, column 640 px) | the lines, one time per step, the last sentence of the thinking while it runs, "Gedacht" folded. Only the step that just ended unfolds by itself, with 3 rows. Once checked the way folds to its one line |
+| M (2560 × 1440, column 720 px) | adds "Modell geladen", what was asked as chips, the model's time and the lookup's apart ("Modell 0,8 s · Archiv 0,1 s"), the latest finished step unfolded with 5 rows, the last two lines of the thinking. Once checked the way folds |
+| L (3840 × 2160, column 780 px) | every step unfolded with 10 rows and the months as bars, all of the thinking as written and kept open, the checked amounts unfolded, the folded line with the model's and the lookups' time apart. The way stays open after the check |
+| XL (5120 × 1440, column 780 px) | adds day, party, category and account to each row and a strip of the time above the way: loading framed, thinking and the model in two grays, the lookups in the ink |
+
+**What #204 needs from the core** (found while drawing): an event when the model is loaded (it is not in memory, as `/api/ps` of Ollama says), the rows a lookup found with `ChatStepDone` (today one line of what it found), and a sign that a correction round starts with the amounts that failed the check.
+
+**Pieces and motion:** the lines and their fold after Beautiful UI "Thinking State" and "Tool Chips", the caret after Beautiful UI "Streaming Text" (MIT, code adapted, rows in `decision-ui-libraries.md` with #204). The fold is the height of Motion, the swap of a replaced answer its opacity, both at their end under reduced motion; the spinner and the caret stand still. No new color: green for "geprüft", red for a failure and an amount in no lookup.
+
 ## The check of the views
 
 `npm run check:views` (#51) opens every built view and sub page with the stand-in of the core in light and dark at 960 × 600, 1440 × 900 and 2560 × 1440, and every list empty, failing and loading, and fails on: running out sideways, a covered control, the content below a quarter of the height at 1440 × 900 (an empty state excepted), more than one primary button in the top bar, a state word outside rule 11. Since #55 it also counts the calls of `page_image` over 3 seconds for a question of "Prüfen" and a document in Dokumente at 150 % at 1600 × 900, at most 2 per page and one per thumbnail of the list, and the browser shows its scroll bars, because a hidden scroll bar hid the loop of #55 (`--still` runs this probe alone). Since #56 it opens an invented document of 32 pages at 100 % and fails when more than 4 of its pages are asked, a page is asked twice at one width while scrolling to the last, or the count does not end at "32 von 32". Since #60 it opens Dokumente with 5,000 invented rows and fails when the list takes more than 300 ms to show, a frame while scrolling takes more than 50 ms, or End does not choose the last row: a long list draws only the rows in view (`ui/virtual.ts`). Since #64 it scrolls "Umsätze" to its end and fails unless all 306 invented bookings show.
