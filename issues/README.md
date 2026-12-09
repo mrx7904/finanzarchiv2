@@ -368,7 +368,7 @@ Order of work: #173 first, since a section can only be read against rules that a
 | [#200](200-lookups-that-answer-more.md) | The lookups answer what an owner asks | FA-103, FA-45 | #199 | open |
 | [#201](201-answers-whole.md) | An answer is whole, has a form and holds in a talk | FA-104, FA-45 | #200 | open |
 | [#202](202-chat-model-chosen.md) | The chat has a model of its own, chosen by measurement | FA-105 | #198, #199, #200, #201 | open |
-| [#203](203-chat-process-drafted.md) | The way to an answer drafted, chosen by the owner | FA-106, FA-90 | #199 | open |
+| [#203](203-chat-process-drafted.md) | The way to an answer drafted, chosen by the owner | FA-106, FA-90 | #199 | drafted, the owner chooses |
 | [#204](204-chat-process-in-the-window.md) | The way to an answer in the window | FA-106, FA-90 | #201, #203 | open |
 | [#205](205-chat-measured-again.md) | The chat measured against its baseline, and kept | FA-101 | #198, #199, #200, #201, #202, #203, #204 | open |
 
