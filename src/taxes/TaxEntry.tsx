@@ -1,9 +1,9 @@
-import type { ReactNode } from "react";
-import type { DocumentDetail_Serialize as DocumentDetail, TaxEntryRow_Serialize as TaxEntryRow, TaxSectionRow_Serialize as TaxSectionRow } from "../bindings";
+import { type ReactNode, useState } from "react";
+import { type DocumentDetail_Serialize as DocumentDetail, type TaxEntryRow_Serialize as TaxEntryRow, type TaxSectionRow_Serialize as TaxSectionRow, commands } from "../bindings";
 import { PageImage } from "../documents/PageImage";
 import { PageOrMail } from "../documents/MailText";
 import { formatIsoDay } from "../money/describe";
-import { Button, cn } from "../ui";
+import { Button, Failure, cn } from "../ui";
 import { reckoningSentence } from "./steuern";
 import { Block, Heading, type TaxView, openEntry } from "./TaxBlock";
 import { isWorkSection } from "./useTaxes";
@@ -34,16 +34,22 @@ export function documentBlock(view: TaxView) {
 /** "So zählt …" of the chosen entry, nothing while none is chosen. The booking that paid it shows from L on. */
 export function countsOf(view: TaxView) {
   const { entry, entrySection, year, large, detail, wide } = view;
-  return entry && entrySection && <Counts entry={entry} section={entrySection} year={year} detail={large ? (detail ?? null) : null} onOpenBooking={view.onOpenBooking} onOpenEntry={() => openEntry(view, entry)} onChange={() => view.change(entry)} wide={wide} />;
+  return entry && entrySection && <Counts entry={entry} section={entrySection} year={year} detail={large ? (detail ?? null) : null} onOpenBooking={view.onOpenBooking} onOpenEntry={() => openEntry(view, entry)} onChange={() => view.change(entry)} onUndoRule={view.reload} wide={wide} />;
 }
 
 type CountsLine = { label: string; value: ReactNode; counts?: boolean };
 
-type CountsProps = { entry: TaxEntryRow; section: TaxSectionRow; year: number; detail: DocumentDetail | null; onOpenBooking: (booking: number) => void; onOpenEntry: () => void; onChange: () => void; wide: boolean };
+type CountsProps = { entry: TaxEntryRow; section: TaxSectionRow; year: number; detail: DocumentDetail | null; onOpenBooking: (booking: number) => void; onOpenEntry: () => void; onChange: () => void; onUndoRule: () => void; wide: boolean };
 
 function Counts(props: CountsProps) {
-  const { entry, section, onOpenEntry, onChange, wide } = props;
+  const { entry, section, onOpenEntry, onChange, onUndoRule, wide } = props;
   const lines = countsLines(props);
+  const [failure, setFailure] = useState<string | null>(null);
+  const undoRule = async () => {
+    const result = await commands.unassignTax(entry.document, entry.booking);
+    setFailure(result.status === "error" ? result.error.message : null);
+    if (result.status === "ok") onUndoRule();
+  };
   return (
     <div className="flex min-h-0 flex-col gap-1" aria-label={reckoningSentence(entry.label, entry.reckoning, entry.counted.text, isWorkSection(section))}>
       <span className="font-medium">So zählt {entry.label}</span>
@@ -59,12 +65,18 @@ function Counts(props: CountsProps) {
         <Button size="small" onClick={onChange}>
           Zuordnung ändern …
         </Button>
+        {entry.rule && (
+          <Button size="small" kind="plain" onClick={() => void undoRule()}>
+            Rückgängig
+          </Button>
+        )}
         {!wide && (
           <Button size="small" kind="plain" onClick={onOpenEntry}>
             Beleg öffnen ›
           </Button>
         )}
       </div>
+      <Failure text={failure} />
     </div>
   );
 }
@@ -92,6 +104,7 @@ function countsLines({ entry, section, year, detail, onOpenBooking }: CountsProp
           },
         ]
       : []),
+    ...(entry.rule ? [{ label: "Warum?", value: <span title={entry.rule.why}>{entry.rule.why}</span> }] : []),
     ...(detail ? [{ label: "Zugeordnet oder zuletzt geändert", value: formatIsoDay(entry.madeAt) }] : []),
     ...entry.notes.map((note) => ({ label: "Hinweis", value: note })),
   ];

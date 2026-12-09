@@ -160,6 +160,15 @@ export const commands = {
 	taxAssignment: (document: number | null, booking: number | null, options?: InvokeOptions) => typedError<TaxAssignmentRow_Serialize | null, CommandError>(__TAURI_INVOKE("tax_assignment", { document, booking }, options)),
 	unassignTax: (document: number | null, booking: number | null, options?: InvokeOptions) => typedError<null, CommandError>(__TAURI_INVOKE("unassign_tax", { document, booking }, options)),
 	setTaxProfile: (year: number, profile: TaxProfileRow, options?: InvokeOptions) => typedError<null, CommandError>(__TAURI_INVOKE("set_tax_profile", { year, profile }, options)),
+	taxRules: (options?: InvokeOptions) => typedError<TaxRuleRow_Serialize[], CommandError>(__TAURI_INVOKE("tax_rules", undefined, options)),
+	/**  What the rule would take as typed, nothing kept. Refused as saving would be refused. */
+	taxRulePreview: (input: TaxRuleInput_Deserialize, options?: InvokeOptions) => typedError<TaxRuleTally, CommandError>(__TAURI_INVOKE("tax_rule_preview", { input }, options)),
+	/**  Keeps a new rule, or changes one, and assigns what it takes. */
+	saveTaxRule: (input: TaxRuleInput_Deserialize, options?: InvokeOptions) => typedError<TaxRuleTally, CommandError>(__TAURI_INVOKE("save_tax_rule", { input }, options)),
+	/**  Ends a rule: what it assigned goes, what the owner changed by hand since stays. */
+	removeTaxRule: (rule: number, options?: InvokeOptions) => typedError<null, CommandError>(__TAURI_INVOKE("remove_tax_rule", { rule }, options)),
+	/**  The party of a document, none while it has none. */
+	taxSenderOf: (document: number, options?: InvokeOptions) => typedError<TaxSenderRow | null, CommandError>(__TAURI_INVOKE("tax_sender_of", { document }, options)),
 	listChats: (options?: InvokeOptions) => typedError<ChatRow_Serialize[], CommandError>(__TAURI_INVOKE("list_chats", undefined, options)),
 	chatMessages: (chat: number, options?: InvokeOptions) => typedError<ChatMessageRow_Serialize[], CommandError>(__TAURI_INVOKE("chat_messages", { chat }, options)),
 	deleteChat: (chat: number, options?: InvokeOptions) => typedError<null, CommandError>(__TAURI_INVOKE("delete_chat", { chat }, options)),
@@ -3246,6 +3255,8 @@ export type TaxEntryRow_Deserialize = {
 	reckoning: TaxReckoningRow_Deserialize,
 	/**  ISO day the assignment was made or last changed. */
 	madeAt: string,
+	/**  The rule by sender that made it, none for the owner's own. */
+	rule?: TaxEntryRule | null,
 };
 
 export type TaxEntryRow_Serialize = {
@@ -3261,6 +3272,15 @@ export type TaxEntryRow_Serialize = {
 	reckoning: TaxReckoningRow_Serialize,
 	/**  ISO day the assignment was made or last changed. */
 	madeAt: string,
+	/**  The rule by sender that made it, none for the owner's own. */
+	rule: TaxEntryRule | null,
+};
+
+/**  The rule that made an entry of a tax year. */
+export type TaxEntryRule = {
+	id: number,
+	/**  "Alle von Beispiel Hochschule, ab 01.10.2023": why the rule made the entry. */
+	why: string,
 };
 
 /**
@@ -3357,6 +3377,86 @@ export type TaxReckoningRow_Serialize = {
 	sharePercent: number,
 };
 
+export type TaxRuleInput = TaxRuleInput_Serialize | TaxRuleInput_Deserialize;
+
+export type TaxRuleInput_Deserialize = {
+	/**  The rule changed, none for a new one. */
+	id?: number | null,
+	party: number,
+	category: string,
+	sharePercent: number,
+	/**  As typed: "2/3", "50 %", "zwei Drittel", empty for none. The core reads it. */
+	refunded: string,
+	/**  ISO days as the date fields give them, empty for an open end. */
+	from: string,
+	until: string,
+	withBookings: boolean,
+};
+
+export type TaxRuleInput_Serialize = {
+	/**  The rule changed, none for a new one. */
+	id: number | null,
+	party: number,
+	category: string,
+	sharePercent: number,
+	/**  As typed: "2/3", "50 %", "zwei Drittel", empty for none. The core reads it. */
+	refunded: string,
+	/**  ISO days as the date fields give them, empty for an open end. */
+	from: string,
+	until: string,
+	withBookings: boolean,
+};
+
+export type TaxRuleRow = TaxRuleRow_Serialize | TaxRuleRow_Deserialize;
+
+export type TaxRuleRow_Deserialize = {
+	id: number,
+	party: number,
+	partyName: string,
+	category: string,
+	sharePercent: number,
+	/**  "2/3", "50 %", empty for none. */
+	refunded: string,
+	/**  ISO days, each end optional. */
+	from?: string | null,
+	until?: string | null,
+	/**  "ab 01.10.2023", "immer" and the like. */
+	period: string,
+	withBookings: boolean,
+	/**  The assignments the rule made that stand. */
+	entries: number,
+};
+
+export type TaxRuleRow_Serialize = {
+	id: number,
+	party: number,
+	partyName: string,
+	category: string,
+	sharePercent: number,
+	/**  "2/3", "50 %", empty for none. */
+	refunded: string,
+	/**  ISO days, each end optional. */
+	from: string | null,
+	until: string | null,
+	/**  "ab 01.10.2023", "immer" and the like. */
+	period: string,
+	withBookings: boolean,
+	/**  The assignments the rule made that stand. */
+	entries: number,
+};
+
+/**
+ *  What a rule takes, requirement 4 of #207: the documents and bookings in the period with their sum, those taken
+ *  with what counts of them, and those left out because they are assigned already.
+ */
+export type TaxRuleTally = {
+	found: number,
+	gross: TaxAmount,
+	taken: number,
+	counted: TaxAmount,
+	leftOut: number,
+};
+
 export type TaxSectionRow = TaxSectionRow_Serialize | TaxSectionRow_Deserialize;
 
 export type TaxSectionRow_Deserialize = {
@@ -3369,6 +3469,11 @@ export type TaxSectionRow_Serialize = {
 	category: TaxCategoryRow,
 	entries: TaxEntryRow_Serialize[],
 	counted: TaxAmount,
+};
+
+export type TaxSenderRow = {
+	party: number,
+	name: string,
 };
 
 export type TaxYearRow = TaxYearRow_Serialize | TaxYearRow_Deserialize;

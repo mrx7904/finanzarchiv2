@@ -124,7 +124,7 @@ pub fn assignment_of(conn: &Connection, on: On) -> rusqlite::Result<Option<Assig
     .optional()
 }
 
-/// Assigns, or changes the assignment. A payment is assigned once: on its document when it has one
+/// Assigns, or changes the assignment, which is the owner's from then on, also one a rule made. A payment is assigned once: on its document when it has one
 /// assigned, never on both.
 pub fn assign(
     conn: &Connection,
@@ -149,7 +149,8 @@ pub fn assign(
             "INSERT INTO tax_assignments ({column}, category, share_percent, refunded_cents, labour_cents, made_at)
              VALUES (?1, ?2, ?3, ?4, ?5, ?6)
              ON CONFLICT ({column}) DO UPDATE SET category = excluded.category, share_percent = excluded.share_percent,
-               refunded_cents = excluded.refunded_cents, labour_cents = excluded.labour_cents, made_at = excluded.made_at"
+               refunded_cents = excluded.refunded_cents, labour_cents = excluded.labour_cents, made_at = excluded.made_at,
+               rule_id = NULL"
         ),
         params![
             on.id(),
@@ -163,7 +164,9 @@ pub fn assign(
     Ok(())
 }
 
-pub fn unassign(conn: &Connection, on: On) -> rusqlite::Result<()> {
+/// Takes an assignment back. One a rule made stays back: the rule never assigns it again.
+pub fn unassign(conn: &Connection, on: On, now: Timestamp) -> rusqlite::Result<()> {
+    super::rules::decline(conn, on, now)?;
     conn.execute(
         &format!("DELETE FROM tax_assignments WHERE {} = ?1", on.column()),
         [on.id()],

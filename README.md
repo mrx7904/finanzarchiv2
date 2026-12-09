@@ -15,7 +15,7 @@ Version 0.9.1. Auf dem Mac gebaut und getestet, unter Windows steht der Test die
 | **Dokumente** | Alle Dokumente mit Suche und Filtern, die Seiten wie in einem PDF-Leser, die gelesenen Werte zum Ändern, und was zusammengehört: Beleg, Rechnung, Buchung, Bestellung |
 | **Konten** | Jedes Konto gegen den Stand der Bank, Monat für Monat, dazu die Umsätze, die wiederkehrenden Zahlungen und die Umbuchungen zwischen eigenen Konten. Ein Depot ohne Auszüge schlägt die Buchungen vor, die hineingingen („Einzahlung?“), und führt seine Werte mit ihrem Tag, jeder änderbar, dazu die Wertänderung seit dem ersten Wert |
 | **Auswertungen** | Einnahmen und Ausgaben eines Jahres oder Zeitraums nach Kategorie und Empfänger, mit Vorjahr, Gehalt, Salden und Spartipps. Jede Zahl führt zu ihren Buchungen |
-| **Steuern** | Was im Steuerjahr zählt, nach Formular und Abschnitt, mit dem Rechenweg je Beleg und dem Export als Tabelle |
+| **Steuern** | Was im Steuerjahr zählt, nach Formular und Abschnitt, mit dem Rechenweg je Beleg und dem Export als Tabelle. Alle Belege eines Absenders in einem Zeitraum auf einmal, als Regel, die spätere Belege selbst zuordnet, mit „Warum?“ und „Rückgängig“ |
 | **Chat** | Fragen an das Archiv, beantwortet von einem lokalen Modell, mit Quellen und einer nachgerechneten Aufstellung |
 | **Einstellungen** | Ordner, Postfächer, Modell, Namen, Kategorien, Partner, Archiv und Sicherungen, Hintergrund, Darstellung |
 

@@ -90,6 +90,7 @@ pub const MIGRATIONS: &[(u32, &str)] = &[
         include_str!("../../migrations/0042_recurring_none_codes.sql"),
     ),
     (43, include_str!("../../migrations/0043_depot_deposits.sql")),
+    (44, include_str!("../../migrations/0044_tax_rules.sql")),
 ];
 
 #[derive(Debug, thiserror::Error)]

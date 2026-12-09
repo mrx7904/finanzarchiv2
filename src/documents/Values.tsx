@@ -3,6 +3,7 @@ import { type DocumentDetail, type DocumentKind, type DocumentRow_Serialize as D
 import type { ReviewAt } from "../review/Review";
 import { Together } from "../joined/Together";
 import { AssignTax } from "../taxes/AssignTax";
+import { TaxRuleDialog } from "../taxes/TaxRule";
 import { Button, Failure, Icon, Menu, SelectField, TextField, ValueRow, atLeast, type MenuEntry, type Step, type ValueSource } from "../ui";
 import { civilDay, formatDay } from "./describe";
 import { Filing } from "./Filing";
@@ -26,7 +27,7 @@ type ValuesProps = {
 
 type Edited = { field: string; name: string; amount: boolean };
 
-type Opened = "rename" | "kind" | "tax" | "paidBy" | "delete" | null;
+type Opened = "rename" | "kind" | "tax" | "taxRule" | "paidBy" | "delete" | null;
 
 export function Values({ row, step, onMark, onPlaces, onChanged, onDeleted, onJump, onOpenBooking, onQuestion }: ValuesProps) {
   const [detail, setDetail] = useState<DocumentDetail | null>(null);
@@ -65,6 +66,7 @@ export function Values({ row, step, onMark, onPlaces, onChanged, onDeleted, onJu
       <Filing document={row.id} revision={revision} onChanged={onChanged} onQuestion={onQuestion ? () => void toQuestion(row.id, setFailure, onQuestion) : undefined} />
       <KindDialog open={kind.kinding} current={row.kind} failure={kind.kindError} onClose={kind.close} onKind={(next) => void kind.changeKind(next)} />
       <AssignTax open={opened === "tax"} document={row.id} onClose={close} />
+      <TaxRuleDialog open={opened === "taxRule"} document={row.id} onClose={close} onSaved={changed} />
       <PaidByDialog open={opened === "paidBy"} document={row.id} onClose={close} onDone={changed} />
       <RenameDialog open={opened === "rename"} document={row.id} name={row.name} onClose={close} onRenamed={onChanged} />
       <DeleteDocumentDialog open={opened === "delete"} document={row.id} consequences={detail?.deleting ?? null} onClose={close} onDeleted={onDeleted} />
@@ -223,6 +225,7 @@ function menuOf(row: DocumentRow, actions: MenuActions): MenuEntry[] {
     { label: "Umbenennen …", onSelect: () => actions.open("rename") },
     { label: "Art ändern …", onSelect: actions.kind },
     { label: "Für die Steuer …", icon: "scale", onSelect: () => actions.open("tax") },
+    ...(row.sender ? [{ label: `Alle von ${row.sender} für die Steuer …`, onSelect: () => actions.open("taxRule") }] : []),
     ...(row.asksHowPaid
       ? [
           { label: "Von jemand anderem bezahlt …", onSelect: () => actions.open("paidBy") },

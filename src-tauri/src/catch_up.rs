@@ -105,6 +105,10 @@ fn catch_up_parties(conn: &Connection) {
     if categorize::ask_other_again_once(conn).is_err() {
         log::problem("Partner unter Sonstige Ausgaben ließen sich nicht erneut vormerken");
     }
+    // After the documents followed their senders and the parties were merged, so each rule sees its party as it is.
+    if crate::taxes::rules::apply_all(conn, Timestamp::now()).is_err() {
+        log::problem("Die Steuerregeln nach Absender ließen sich nicht anwenden");
+    }
 }
 
 fn catch_up_payments(conn: &Connection, root: &Path) {

@@ -120,7 +120,7 @@ async function saveAssignment(form: ReturnType<typeof useAssignment>, chosen: Ta
 const SHARE_LEAST = 1;
 const SHARE_MOST = 100;
 
-function typedShare(text: string): number | null {
+export function typedShare(text: string): number | null {
   const percent = /^\d+$/.test(text.trim()) ? Number(text.trim()) : NaN;
   return percent >= SHARE_LEAST && percent <= SHARE_MOST ? percent : null;
 }

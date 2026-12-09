@@ -14,6 +14,7 @@ mod assignments;
 mod categories;
 pub mod parts;
 mod profile;
+pub mod rules;
 pub mod shown;
 mod values;
 
@@ -63,6 +64,8 @@ pub struct Entry {
     pub assignment: Assignment,
     /// When the assignment was made or last changed; the archive keeps no earlier state.
     pub made_at: String,
+    /// The rule by sender that made it, none for the owner's own.
+    pub rule: Option<i64>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -213,10 +216,11 @@ struct Stored {
     booking: Option<i64>,
     assignment: Assignment,
     made_at: String,
+    rule: Option<i64>,
 }
 
 fn stored_assignments(conn: &Connection) -> rusqlite::Result<Vec<Stored>> {
-    conn.prepare("SELECT document_id, booking_id, category, share_percent, refunded_cents, labour_cents, made_at FROM tax_assignments")?
+    conn.prepare("SELECT document_id, booking_id, category, share_percent, refunded_cents, labour_cents, made_at, rule_id FROM tax_assignments")?
         .query_map([], |row| {
             Ok(Stored {
                 document: row.get(0)?,
@@ -228,6 +232,7 @@ fn stored_assignments(conn: &Connection) -> rusqlite::Result<Vec<Stored>> {
                     labour_cents: row.get(5)?,
                 },
                 made_at: row.get(6)?,
+                rule: row.get(7)?,
             })
         })?
         .collect()
@@ -282,6 +287,7 @@ impl Stored {
             notes,
             assignment: self.assignment,
             made_at: self.made_at,
+            rule: self.rule,
         }))
     }
 }
