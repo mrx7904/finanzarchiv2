@@ -10,6 +10,7 @@ use jiff::civil::date;
 use super::judge::Expected;
 use super::set::IN_AND_OUT;
 use super::*;
+use finanzarchiv2_lib::ollama::Call;
 
 /// The invented bookings of the test archive: day, cents, party, category.
 const BOOKINGS: &[(&str, i64, &str, &str)] = &[
@@ -107,15 +108,52 @@ impl Played {
         }
     }
 
-    fn answer(&self, asked: &Asked) -> Replied {
+    /// The answer as the step of the forced schema wrote it before the chat talked with tools: a lookup is a call
+    /// of its tool, an answer the text, and a text that is no step a reply that cannot be read.
+    fn answer(&self, talk: &Talk) -> Talked {
         let mut prompts = self.prompts.lock().unwrap();
-        prompts.push(asked.prompt.to_owned());
+        let said: Vec<&str> = talk
+            .messages
+            .iter()
+            .map(|said| said.content.as_str())
+            .collect();
+        prompts.push(said.join("\n"));
         let tokens = Tokens {
             prompt: 100 * prompts.len() as u64,
             answer: 10,
         };
         let answer = self.answers.lock().unwrap().pop_front().unwrap_or_default();
-        (Ok(answer), tokens)
+        let step: Value = serde_json::from_str(&answer)
+            .map_err(|error| ModelError::BadAnswer(error.to_string()))?;
+        let mut reply = if step["action"] == "lookup" {
+            let arguments: serde_json::Map<String, Value> = ["query", "year", "month"]
+                .into_iter()
+                .filter(|name| !step[*name].is_null())
+                .map(|name| (name.to_owned(), step[name].clone()))
+                .collect();
+            Reply {
+                calls: vec![Call {
+                    name: step["tool"].as_str().unwrap_or_default().to_owned(),
+                    arguments: Value::Object(arguments),
+                }],
+                ..Reply::default()
+            }
+        } else {
+            Reply {
+                text: step["text"].as_str().unwrap_or_default().to_owned(),
+                ..Reply::default()
+            }
+        };
+        reply.tokens = tokens;
+        Ok(reply)
+    }
+}
+
+/// A run within `budget`, the model not thinking.
+fn run(budget: Duration) -> Run {
+    Run {
+        budget,
+        think: Think::Off,
     }
 }
 
@@ -143,9 +181,10 @@ fn record_of(answers: &[&str]) -> Record {
     let mut question = spending_of_2026();
     question.expected = Expected::Amounts(vec![spent_in_2026(&path)]);
     let played = Played::new(answers);
-    let counted = Counted::new(|asked| played.answer(asked));
+    let counted = Counted::new(|talk, _| played.answer(talk));
     let conn = chat::read_only(&path).unwrap();
-    let (mut records, out_of_time) = ask_all(&conn, &counted, &[vec![question]], MODEL_BUDGET);
+    let (mut records, out_of_time) =
+        ask_all(&conn, &counted, &[vec![question]], &run(MODEL_BUDGET));
     assert!(!out_of_time);
     records.pop().unwrap()
 }
@@ -204,7 +243,7 @@ fn the_sentence_of_the_chat_in_place_of_an_answer_is_a_fixed_sentence() {
 }
 
 #[test]
-fn a_reply_of_the_model_that_is_no_step_is_an_error() {
+fn a_reply_of_the_model_that_cannot_be_read_is_an_error() {
     let record = record_of(&["Das weiß ich nicht."]);
     assert_eq!(record.wrong, Some(Wrong::Error));
     assert!(record.answer.starts_with("Fehler: "), "{}", record.answer);
@@ -241,31 +280,31 @@ fn a_follow_up_is_asked_after_the_answer_before_it() {
         &answer_saying("Eine erste Antwort."),
         &answer_saying("Eine zweite Antwort."),
     ]);
-    let counted = Counted::new(|asked| played.answer(asked));
+    let counted = Counted::new(|talk, _| played.answer(talk));
     let conn = chat::read_only(&path).unwrap();
     ask_all(
         &conn,
         &counted,
         &[vec![spending_of_2026(), follow_up]],
-        MODEL_BUDGET,
+        &run(MODEL_BUDGET),
     );
     let prompts = played.prompts.lock().unwrap();
-    assert!(
-        prompts[1].contains("Antwort: Eine erste Antwort."),
-        "{}",
-        prompts[1]
-    );
-    assert!(prompts[1].ends_with("Frage: Und 2025?\n"), "{}", prompts[1]);
+    assert!(prompts[1].contains("Eine erste Antwort."), "{}", prompts[1]);
+    assert!(prompts[1].ends_with("Und 2025?"), "{}", prompts[1]);
 }
 
 #[test]
 fn a_run_past_its_budget_asks_no_further_chain() {
     let (_dir, path) = archive_of_bookings();
     let played = Played::new(&[]);
-    let counted = Counted::new(|asked| played.answer(asked));
+    let counted = Counted::new(|talk, _| played.answer(talk));
     let conn = chat::read_only(&path).unwrap();
-    let (records, out_of_time) =
-        ask_all(&conn, &counted, &[vec![spending_of_2026()]], Duration::ZERO);
+    let (records, out_of_time) = ask_all(
+        &conn,
+        &counted,
+        &[vec![spending_of_2026()]],
+        &run(Duration::ZERO),
+    );
     assert!(records.is_empty());
     assert!(out_of_time);
 }
@@ -362,7 +401,6 @@ fn every_lookup_a_question_needs_is_one_the_chat_has() {
         .flat_map(|question| question.needs.iter().flat_map(|serving| serving.iter()))
     {
         let step = chat::Step {
-            action: "lookup".into(),
             tool: Some((*tool).into()),
             ..chat::Step::default()
         };

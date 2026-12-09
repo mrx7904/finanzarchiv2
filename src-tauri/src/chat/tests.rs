@@ -1,24 +1,76 @@
 use std::sync::Mutex;
 
+use std::collections::BTreeSet;
+
 use super::*;
 use crate::archive::{self, Opened};
+use crate::ollama::{Reply, Role, Said};
 use crate::testing;
+use serde_json::{Value, json};
 
+/// A model that plays given steps, written as the forced schema wrote them before the chat talked with tools: a
+/// lookup becomes a call of its tool with its arguments, an answer the text.
 struct Scripted {
-    steps: Mutex<Vec<String>>,
+    steps: Mutex<Vec<Value>>,
+    /// Each turn of the talk as the model was given it: every message joined.
     prompts: Mutex<Vec<String>>,
+    /// How many tools each turn offered.
+    offered: Mutex<Vec<usize>>,
+    settled: std::sync::atomic::AtomicBool,
 }
 
 impl Scripted {
     fn new(steps: &[Value]) -> Self {
         Self {
-            steps: Mutex::new(steps.iter().rev().map(Value::to_string).collect()),
+            steps: Mutex::new(steps.iter().rev().cloned().collect()),
             prompts: Mutex::new(Vec::new()),
+            offered: Mutex::new(Vec::new()),
+            settled: std::sync::atomic::AtomicBool::new(false),
         }
     }
 
     fn prompts(&self) -> Vec<String> {
         self.prompts.lock().unwrap().clone()
+    }
+
+    fn offered(&self) -> Vec<usize> {
+        self.offered.lock().unwrap().clone()
+    }
+}
+
+/// The reply a played step stands for. A step of several lookups (`calls`) is one message with several calls.
+fn reply_of(step: &Value) -> Reply {
+    let call_of = |step: &Value| {
+        let mut arguments = serde_json::Map::new();
+        for name in ["query", "year", "month"] {
+            if !step[name].is_null() {
+                arguments.insert(name.to_owned(), step[name].clone());
+            }
+        }
+        crate::ollama::Call {
+            name: step["tool"].as_str().unwrap_or_default().to_owned(),
+            arguments: Value::Object(arguments),
+        }
+    };
+    match step["action"].as_str() {
+        Some("lookup") => Reply {
+            calls: vec![call_of(step)],
+            ..Reply::default()
+        },
+        Some("lookups") => Reply {
+            calls: step["calls"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .map(call_of)
+                .collect(),
+            ..Reply::default()
+        },
+        _ => Reply {
+            thinking: step["thinking"].as_str().unwrap_or_default().to_owned(),
+            text: step["text"].as_str().unwrap_or_default().to_owned(),
+            ..Reply::default()
+        },
     }
 }
 
@@ -27,16 +79,40 @@ impl LocalModel for Scripted {
         "scripted".into()
     }
 
-    fn ask(&self, question: &Question) -> Result<String, ModelError> {
-        self.prompts
-            .lock()
-            .unwrap()
-            .push(question.prompt.to_owned());
-        self.steps
+    fn ask(&self, _question: &crate::ollama::Question) -> Result<String, ModelError> {
+        Err(ModelError::BadAnswer("the chat talks".into()))
+    }
+
+    fn talk(&self, talk: &Talk, on: &mut dyn FnMut(Heard)) -> Result<Reply, ModelError> {
+        let said: Vec<&str> = talk
+            .messages
+            .iter()
+            .map(|said| said.content.as_str())
+            .collect();
+        self.prompts.lock().unwrap().push(said.join(
+            "
+",
+        ));
+        self.offered.lock().unwrap().push(talk.tools.len());
+        let step = self
+            .steps
             .lock()
             .unwrap()
             .pop()
-            .ok_or_else(|| ModelError::BadAnswer("no step left".into()))
+            .ok_or_else(|| ModelError::BadAnswer("no step left".into()))?;
+        let reply = reply_of(&step);
+        if !reply.thinking.is_empty() {
+            on(Heard::Thinking(reply.thinking.clone()));
+        }
+        if !reply.text.is_empty() {
+            on(Heard::Text(reply.text.clone()));
+        }
+        Ok(reply)
+    }
+
+    fn settle(&self) {
+        self.settled
+            .store(true, std::sync::atomic::Ordering::SeqCst);
     }
 }
 
@@ -54,6 +130,7 @@ fn asked(question: &str) -> Asking<'_> {
         history: &[],
         today: today(),
         range: None,
+        think: &THINKING,
     }
 }
 
@@ -134,6 +211,7 @@ fn answered(text: &str, sources: &[Source]) -> Answer {
         proofs: Vec::new(),
         checked: 0,
         asked: Vec::new(),
+        thinking: String::new(),
     }
 }
 
@@ -147,10 +225,12 @@ fn proved_answer() -> Answer {
             asked: "Gitarrensaiten".into(),
             found: "1 Buchungen, zusammen -49,95 €".into(),
             ms: 3,
+            model_ms: 0,
         }],
         proofs: Vec::new(),
         checked: 0,
         asked: Vec::new(),
+        thinking: String::new(),
     }
 }
 
@@ -231,20 +311,16 @@ fn a_number_without_a_lookup_is_refused() {
 }
 
 #[test]
-fn at_most_four_lookups_then_the_model_must_answer() {
+fn past_the_last_lookup_the_model_is_offered_no_tool_and_must_answer() {
     let dir = tempfile::tempdir().unwrap();
     let (_ready, conn) = archive_with_bookings(dir.path());
     let lookup = json!({ "action": "lookup", "tool": "partei", "query": "Wohnbau", "year": 2026 });
-    let model = Scripted::new(&[
-        lookup.clone(),
-        lookup.clone(),
-        lookup.clone(),
-        lookup.clone(),
-        lookup,
-        json!({ "action": "answer", "text": "Die Miete ging an Wohnbau Musterstadt." }),
-    ]);
+    let mut steps = vec![lookup; MAX_LOOKUPS];
+    steps.push(json!({ "action": "answer", "text": "Die Miete ging an Wohnbau Musterstadt." }));
+    let model = Scripted::new(&steps);
     let answer = answer(&conn, &model, &asked("Wohin ging die Miete?")).unwrap();
     assert_eq!(answer.lookups.len(), MAX_LOOKUPS);
+    assert_eq!(model.offered().last(), Some(&0));
     assert_eq!(answer.text, "Die Miete ging an Wohnbau Musterstadt.");
 }
 
@@ -258,10 +334,17 @@ fn each_lookup_is_told_as_it_finishes_in_the_order_it_ran() {
         json!({ "action": "answer", "text": "Die Miete ging an Wohnbau Musterstadt." }),
     ]);
     let told = std::cell::RefCell::new(Vec::new());
-    let answer = answer_watched(&conn, &model, &asked("Wohin ging die Miete?"), &|step| {
-        told.borrow_mut().push(step.clone());
-    })
-    .unwrap();
+    let on = |heard: Told<'_>| {
+        if let Told::StepDone(step) = heard {
+            told.borrow_mut().push(step.clone());
+        }
+    };
+    let never = AtomicBool::new(false);
+    let heed = Heed {
+        on: &on,
+        stop: &never,
+    };
+    let answer = answer_watched(&conn, &model, &asked("Wohin ging die Miete?"), &heed).unwrap();
     let told = told.into_inner();
     assert_eq!(told.len(), 2);
     assert_eq!(
@@ -295,7 +378,11 @@ fn an_answer_on_taxes_carries_the_notice_and_the_history_goes_with_the_question(
         "{}",
         answer.text
     );
-    assert!(model.prompts()[0].contains("Frage: Was kam im März herein?"));
+    assert!(model.prompts()[0].contains(
+        "Was kam im März herein?
+2.594,40 €.
+Und für die Steuer?"
+    ));
 }
 
 #[test]
@@ -303,7 +390,6 @@ fn an_unknown_category_returns_the_known_ones() {
     let dir = tempfile::tempdir().unwrap();
     let (_ready, conn) = archive_with_bookings(dir.path());
     let step = Step {
-        action: "lookup".into(),
         tool: Some("kategorie".into()),
         query: Some("Raumfahrt".into()),
         year: Some(2026),
@@ -407,6 +493,7 @@ fn a_lookup_outside_the_range_of_the_chat_is_refused_before_it_runs() {
     ]);
     let asking = Asking {
         range: Some(2026),
+        think: &THINKING,
         ..asked("Was kam 2025 herein?")
     };
     let answer = answer(&conn, &model, &asking).unwrap();
@@ -628,4 +715,251 @@ fn a_proof_is_kept_with_each_source_as_its_kind_and_its_id() {
 fn a_proof_kept_with_a_source_of_no_kind_is_not_read() {
     let kept = json!({ "amount": "1,00€", "step": 0, "sources": [["order", 1]] });
     assert!(serde_json::from_value::<Proof>(kept).is_err());
+}
+
+/// Every step of the chat as `answer_watched` tells it, in words, and the flag that stops it set at `stop_at`.
+fn told_of(
+    conn: &Connection,
+    model: &Scripted,
+    asking: &Asking<'_>,
+    stop_at: Option<&str>,
+) -> (Result<Answer, ChatError>, Vec<String>) {
+    let told = std::cell::RefCell::new(Vec::new());
+    let stop = AtomicBool::new(false);
+    let on = |heard: Told<'_>| {
+        let said = match heard {
+            Told::Thinking(text) => format!("denkt: {text}"),
+            Told::Writing(text) => format!("schreibt: {text}"),
+            Told::CallBegun { tool, asked } => format!("ruft: {tool} {asked}"),
+            Told::StepDone(step) => format!("fertig: {}", step.tool),
+            Told::End { stopped } => format!("Ende, angehalten: {stopped}"),
+        };
+        if stop_at.is_some_and(|at| said.starts_with(at)) {
+            stop.store(true, Ordering::SeqCst);
+        }
+        told.borrow_mut().push(said);
+    };
+    let heed = Heed {
+        on: &on,
+        stop: &stop,
+    };
+    let answered = answer_watched(conn, model, asking, &heed);
+    (answered, told.into_inner())
+}
+
+#[test]
+fn each_event_is_told_in_the_order_it_happens() {
+    let dir = tempfile::tempdir().unwrap();
+    let (_ready, conn) = archive_with_bookings(dir.path());
+    let model = Scripted::new(&[
+        json!({ "action": "lookup", "tool": "buchungen", "query": "Miete" }),
+        json!({ "action": "answer", "thinking": "Die Miete steht da.", "text": "Die Miete war 780,00 €." }),
+    ]);
+    let (answered, told) = told_of(&conn, &model, &asked("Was kostet die Miete?"), None);
+    answered.unwrap();
+    assert_eq!(
+        told,
+        [
+            "ruft: Buchungen Miete",
+            "fertig: Buchungen",
+            "denkt: Die Miete steht da.",
+            "schreibt: Die Miete war 780,00 €.",
+            "Ende, angehalten: false",
+        ]
+    );
+}
+
+#[test]
+fn a_question_stopped_keeps_nothing_and_gives_the_model_its_short_time_again() {
+    let dir = tempfile::tempdir().unwrap();
+    let (_ready, conn) = archive_with_bookings(dir.path());
+    let model = Scripted::new(&[
+        json!({ "action": "lookup", "tool": "buchungen", "query": "Miete" }),
+        json!({ "action": "answer", "text": "Die Miete war 780,00 €." }),
+    ]);
+    let (answered, told) = told_of(
+        &conn,
+        &model,
+        &asked("Was kostet die Miete?"),
+        Some("fertig"),
+    );
+    assert!(matches!(
+        answered,
+        Err(ChatError::Model(ModelError::Stopped))
+    ));
+    assert_eq!(model.prompts().len(), 1, "the model is not asked again");
+    assert!(model.settled.load(Ordering::SeqCst));
+    assert_eq!(told.last().unwrap(), "Ende, angehalten: true");
+}
+
+#[test]
+fn several_calls_of_one_message_run_in_their_order() {
+    let dir = tempfile::tempdir().unwrap();
+    let (_ready, conn) = archive_with_bookings(dir.path());
+    let model = Scripted::new(&[
+        json!({ "action": "lookups", "calls": [
+            { "tool": "buchungen", "query": "Miete" },
+            { "tool": "partei", "query": "Beispiel Software", "year": 2026 },
+        ] }),
+        json!({ "action": "answer", "text": "Miete 780,00 €, Gehalt 2.594,40 €." }),
+    ]);
+    let answer = answer(&conn, &model, &asked("Miete und Gehalt?")).unwrap();
+    let tools: Vec<&str> = answer.steps.iter().map(|step| step.tool.as_str()).collect();
+    assert_eq!(tools, ["Buchungen", "Partner"]);
+    assert!(answer.steps[0].model_ms <= u64::from(u32::MAX));
+    assert_eq!(answer.steps[1].model_ms, 0, "the model wrote both at once");
+    let second = &model.prompts()[1];
+    assert!(second.find("780,00 €").unwrap() < second.find("2.594,40 €").unwrap());
+}
+
+#[test]
+fn a_call_that_cannot_be_read_is_answered_with_why_and_asked_again() {
+    let dir = tempfile::tempdir().unwrap();
+    let (_ready, conn) = archive_with_bookings(dir.path());
+    let model = Scripted::new(&[
+        json!({ "action": "lookup", "tool": "einnahmen_ausgaben", "year": 202_603 }),
+        json!({ "action": "lookup", "tool": "einnahmen_ausgaben", "year": 2026, "month": 3 }),
+        json!({ "action": "answer", "text": "Im März kamen 2.594,40 € herein." }),
+    ]);
+    let answer = answer(&conn, &model, &asked("Was kam im März herein?")).unwrap();
+    assert!(model.prompts()[1].contains("202603 ist kein Jahr"));
+    assert_eq!(answer.steps.len(), 1);
+    assert_eq!(answer.text, "Im März kamen 2.594,40 € herein.");
+}
+
+#[test]
+fn a_second_call_that_cannot_be_read_ends_the_question() {
+    let dir = tempfile::tempdir().unwrap();
+    let (_ready, conn) = archive_with_bookings(dir.path());
+    let model = Scripted::new(&[
+        json!({ "action": "lookup", "tool": "kategorie" }),
+        json!({ "action": "lookup", "tool": "suche", "query": "Miete" }),
+        json!({ "action": "answer", "text": "Nie gelesen." }),
+    ]);
+    let answered = answer(&conn, &model, &asked("Was ging für Miete weg?"));
+    assert!(matches!(answered, Err(ChatError::Unreadable)));
+    assert!(model.prompts()[1].contains("kategorie braucht query"));
+}
+
+#[test]
+fn a_call_is_read_with_its_arguments_where_its_lookup_takes_them() {
+    let call = |name: &str, arguments: Value| crate::ollama::Call {
+        name: name.into(),
+        arguments,
+    };
+    let read = calls::read(&call(
+        "buchungen",
+        json!({ "query": " Miete ", "year": "2026", "month": 3 }),
+    ))
+    .unwrap();
+    assert_eq!(
+        (read.query.as_deref(), read.year, read.month),
+        (Some("Miete"), Some(2026), Some(3))
+    );
+    let balance = calls::read(&call("kontostand", json!({ "year": 2026, "month": 3 }))).unwrap();
+    assert_eq!((balance.year, balance.month), (None, None));
+    let text = calls::read(&call("gehalt", json!("{\"year\": 2025}"))).unwrap();
+    assert_eq!(text.year, Some(2025));
+    for (name, arguments, why) in [
+        (
+            "einnahmen_ausgaben",
+            json!({ "month": 13 }),
+            "13 ist kein Monat",
+        ),
+        (
+            "einnahmen_ausgaben",
+            json!({ "year": "dieses" }),
+            "year muss eine ganze Zahl sein",
+        ),
+        ("partei", json!({}), "partei braucht query"),
+        ("partei", json!([1]), "kein JSON-Objekt"),
+        ("tabelle", json!({}), "gibt es nicht"),
+    ] {
+        let refused = calls::read(&call(name, arguments)).unwrap_err();
+        assert!(refused.contains(why), "{refused}");
+    }
+}
+
+#[test]
+fn each_lookup_is_a_tool_with_a_year_only_where_it_takes_one() {
+    let specs = calls::specs();
+    assert_eq!(specs.len(), 10);
+    let parameters = |name: &str| {
+        let spec = specs.iter().find(|spec| spec.name == name).unwrap();
+        assert!(!spec.description.is_empty());
+        let mut names: Vec<String> = spec.parameters["properties"]
+            .as_object()
+            .unwrap()
+            .keys()
+            .cloned()
+            .collect();
+        names.sort();
+        names
+    };
+    assert_eq!(parameters("einnahmen_ausgaben"), ["month", "year"]);
+    assert_eq!(parameters("buchungen"), ["month", "query", "year"]);
+    assert_eq!(parameters("kategorie"), ["query", "year"]);
+    assert_eq!(parameters("dokumente"), ["query"]);
+    assert!(parameters("kontostand").is_empty());
+}
+
+#[test]
+fn a_talk_too_long_loses_its_oldest_turns_first_then_its_oldest_results() {
+    let long = "x".repeat(3_000);
+    let mut messages = vec![
+        Said::by(Role::System, "Anweisungen"),
+        Said::by(Role::User, format!("alt {long}")),
+        Said::by(Role::Assistant, long.clone()),
+        Said::by(Role::User, format!("neu {long}")),
+        Said::by(Role::Assistant, long.clone()),
+        Said::by(Role::User, "Die Frage"),
+        Said::calls(Vec::new()),
+        Said::result("buchungen", long.clone()),
+        Said::result("partei", long.clone()),
+    ];
+    let mut question_at = 5;
+    let context = |tokens: usize| u32::try_from(tokens).unwrap();
+    // Room for the instructions, the question, the newer turn and both results.
+    let room = room::estimate(&messages, &[]) - 2_000 + 4_096;
+    assert!(room::fit(
+        &mut messages,
+        &[],
+        context(room),
+        &mut question_at
+    ));
+    assert_eq!(question_at, 3);
+    assert!(messages[1].content.starts_with("neu"));
+    let room = room::estimate(&messages, &[]) - 2_500 + 4_096;
+    assert!(room::fit(
+        &mut messages,
+        &[],
+        context(room),
+        &mut question_at
+    ));
+    assert_eq!(
+        (question_at, messages[1].content.as_str()),
+        (1, "Die Frage")
+    );
+    assert_eq!(messages[3].content, room::SHORTENED);
+    assert!(messages[4].content == long, "the newer result is kept");
+    assert!(!room::fit(
+        &mut messages,
+        &[],
+        context(4_096),
+        &mut question_at
+    ));
+    assert_eq!(messages[0].content, "Anweisungen");
+}
+
+#[test]
+fn the_thinking_is_kept_with_its_answer() {
+    let (_dir, ready) = crate::testing::ready_archive();
+    let conn = ready.connection();
+    let now = testing::t0();
+    let chat = new_chat(conn, "Was kostet die Miete?", now).unwrap();
+    let mut thought = answered("Die Miete war 780,00 €.", &[]);
+    thought.thinking = "Die Miete steht in den Buchungen.".into();
+    add_answer(conn, chat, &thought, now).unwrap();
+    let kept = messages(conn, chat).unwrap();
+    assert_eq!(kept[0].thinking, "Die Miete steht in den Buchungen.");
 }

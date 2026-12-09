@@ -179,3 +179,156 @@ fn a_missing_ollama_a_missing_model_and_a_slow_answer_say_why() {
     assert_eq!(model.ask(&question(&schema)), Err(ModelError::Timeout));
     held.join().unwrap();
 }
+
+/// A streamed answer of `/api/chat`: one chunk of each kind, then the end with its counts.
+const STREAMED: &str = concat!(
+    r#"{"message":{"role":"assistant","thinking":"Erst nachsehen."},"done":false}"#,
+    "\n",
+    r#"{"message":{"role":"assistant","content":"Ich sehe nach."},"done":false}"#,
+    "\n",
+    r#"{"message":{"role":"assistant","content":"","tool_calls":[{"function":{"name":"kontostand","arguments":{}}}]},"done":false}"#,
+    "\n",
+    r#"{"message":{"role":"assistant","content":""},"done":true,"prompt_eval_count":120,"eval_count":9}"#,
+    "\n",
+);
+
+fn spec() -> ToolSpec {
+    ToolSpec {
+        name: "kontostand",
+        description: "Der letzte Kontostand",
+        parameters: json!({ "type": "object", "properties": {}, "required": [] }),
+    }
+}
+
+#[test]
+fn a_talk_carries_its_tools_its_thinking_and_its_context_and_each_chunk_is_heard() {
+    let (address, requests) =
+        crate::testing::fake_server(crate::testing::http_response("200 OK", "", STREAMED));
+    let model = Ollama::new(&address, "beispiel:1b", Duration::from_secs(5)).unwrap();
+    let messages = [
+        Said::by(Role::System, "Antworte kurz."),
+        Said::by(Role::User, "Wie viel ist auf dem Konto?"),
+    ];
+    let never = AtomicBool::new(false);
+    let mut heard = Vec::new();
+    let reply = model
+        .talk(
+            &Talk {
+                messages: &messages,
+                tools: &[spec()],
+                think: &Think::On,
+                context: 16_384,
+                stop: &never,
+            },
+            &mut |piece| heard.push(piece),
+        )
+        .unwrap();
+    assert_eq!(reply.thinking, "Erst nachsehen.");
+    assert_eq!(reply.text, "Ich sehe nach.");
+    assert_eq!(reply.calls[0].name, "kontostand");
+    assert_eq!(
+        reply.tokens,
+        Tokens {
+            prompt: 120,
+            answer: 9
+        }
+    );
+    assert!(matches!(heard[0], Heard::Thinking(_)));
+    assert!(matches!(heard[1], Heard::Text(_)));
+    assert!(matches!(heard[2], Heard::Call(_)));
+    let request = requests.recv().unwrap();
+    assert!(request.starts_with("POST /api/chat "), "{request}");
+    let body: Value = serde_json::from_str(request.split("\r\n\r\n").nth(1).unwrap()).unwrap();
+    assert_eq!(body["stream"], true);
+    assert_eq!(body["think"], true);
+    assert_eq!(body["options"]["num_ctx"], 16_384);
+    assert_eq!(body["tools"][0]["function"]["name"], "kontostand");
+    assert_eq!(body["messages"][0]["role"], "system");
+    assert!(body.get("format").is_none(), "a talk has no schema");
+}
+
+#[test]
+fn a_call_and_its_result_go_back_to_the_model_by_role() {
+    let call = Call {
+        name: "kontostand".into(),
+        arguments: json!({}),
+    };
+    let messages = [
+        Said::calls(vec![call]),
+        Said::result("kontostand", "Girokonto: 1,00 €"),
+    ];
+    let never = AtomicBool::new(false);
+    let body = talk::body(
+        "beispiel:1b",
+        &Talk {
+            messages: &messages,
+            tools: &[],
+            think: &Think::Level("high".into()),
+            context: 8_192,
+            stop: &never,
+        },
+        KEEP_ALIVE,
+    );
+    assert_eq!(
+        body["messages"][0]["tool_calls"][0]["function"]["name"],
+        "kontostand"
+    );
+    assert_eq!(body["messages"][1]["role"], "tool");
+    assert_eq!(body["messages"][1]["tool_name"], "kontostand");
+    assert_eq!(body["think"], "high");
+    assert!(body.get("tools").is_none());
+}
+
+#[test]
+fn a_talk_stopped_is_cut_at_the_next_chunk() {
+    let (address, _requests) =
+        crate::testing::fake_server(crate::testing::http_response("200 OK", "", STREAMED));
+    let model = Ollama::new(&address, "beispiel:1b", Duration::from_secs(5)).unwrap();
+    let messages = [Said::by(Role::User, "Wie viel?")];
+    let stop = AtomicBool::new(false);
+    let mut heard = 0;
+    let stopped = model.talk(
+        &Talk {
+            messages: &messages,
+            tools: &[],
+            think: &Think::Off,
+            context: 4_096,
+            stop: &stop,
+        },
+        &mut |_| {
+            heard += 1;
+            stop.store(true, Ordering::SeqCst);
+        },
+    );
+    assert_eq!(stopped, Err(ModelError::Stopped));
+    assert_eq!(heard, 1);
+}
+
+#[test]
+fn a_talk_never_follows_a_redirect_to_another_host() {
+    let (elsewhere, visits) =
+        crate::testing::fake_server(crate::testing::http_response("200 OK", "", STREAMED));
+    let (address, _) = crate::testing::fake_server(crate::testing::http_response(
+        "307 Temporary Redirect",
+        &format!("Location: http://{elsewhere}/api/chat\r\n"),
+        "{}",
+    ));
+    let model = Ollama::new(&address, "beispiel:1b", Duration::from_secs(5)).unwrap();
+    let messages = [Said::by(Role::User, "Wie viel?")];
+    let never = AtomicBool::new(false);
+    let refused = model.talk(
+        &Talk {
+            messages: &messages,
+            tools: &[spec()],
+            think: &Think::Off,
+            context: 4_096,
+            stop: &never,
+        },
+        &mut |_| {},
+    );
+    assert!(matches!(refused, Err(ModelError::BadAnswer(_))));
+    assert!(
+        visits.recv_timeout(Duration::from_millis(300)).is_err(),
+        "the other host was called"
+    );
+}

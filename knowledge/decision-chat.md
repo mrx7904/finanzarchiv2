@@ -6,7 +6,7 @@
 
 - **Ten fixed lookups** that reuse the core's own reads, never SQL from the model: `einnahmen_ausgaben` (#33), `kategorie` and `partei` (#33, #43), `buchungen`, `dokumente` (name and the text of the pages), `gehalt` (#35), `regelmaessig` (#34), `steuern` (#41), `kontostand` (#36), `offene_rechnungen` (#63, the invoices open and overdue as `invoices::payments` decides). An unknown category returns the known ones, so the model can ask again.
 - **A read-only connection.** The lookups run on the archive file opened with `SQLITE_OPEN_READ_ONLY` (`chat::read_only`): SQLite refuses every write, whatever a lookup does. The archive is locked only to read the history and to keep the question and the answer, never while the model works.
-- **The model picks, code decides.** Each round the model answers in a JSON schema: a lookup with its tool, year, month and words, or the answer. At most four lookups, then the schema allows only the answer. This uses the one `LocalModel::ask` of the readers, so the chat goes through the same client and its limits.
+- **The model picks, code decides.** Until #199 each round the model answered in a JSON schema, since then it calls the lookups as its tools ("The chat talks with the model and its tools" below). Then a step was a lookup with its tool, year, month and words, or the answer. At most four lookups, then the schema allows only the answer. This uses the one `LocalModel::ask` of the readers, so the chat goes through the same client and its limits.
 - **Code writes and checks the numbers.** Every amount of a lookup is formatted by code ("1.234,56 €"). Every amount of the answer must be one of them, compared without sign. A miscopied amount gets one round of correction, a second one replaces the answer by "Die Zahlen dazu kann ich nicht sicher wiedergeben. Die Quellen stehen unten." An amount without any lookup gets one reminder to look up, then the same sentence.
 - **Nothing found is a fixed sentence.** When every lookup found nothing, the answer is "Dazu habe ich im Archiv nichts gefunden.", whatever the model wrote.
 - **The sources are what the lookups returned**, the documents and bookings, never what the model names.
@@ -102,3 +102,62 @@ What the lookups the model wrote show (on the corpus, where they are kept):
 - **Fast.** With the context of the app the model answers within two seconds on average, the minute the issue feared is not there on this machine.
 
 **Point 3 of the issue, the context.** The largest prompt, the long question on purpose, had 6 931 tokens, far below the 65 536 the app's Ollama runs with, and both long questions were answered right. The other prompts stayed below 920 tokens. Checked beside the run with `num_ctx` 4 096, as Ollama runs without the app's setting: the same long prompt was cut to 2 051 tokens without an error, only a warning in Ollama's log ("truncating input prompt", keep 5). It keeps the first 5 tokens and the end, so the system instructions and the start of the text are lost, and the model no longer followed its instructions. A chat that relies on the default context loses its instructions first.
+
+# The chat talks with the model and its tools (#199)
+
+**Decided:** 2026-12-09 · applies to `src-tauri/src/ollama/talk.rs`, `src-tauri/src/chat.rs`, `src-tauri/src/chat/calls.rs`, `src-tauri/src/chat/room.rs`, `src-tauri/src/chat/underway.rs`, `src-tauri/src/commands/chat.rs`, `migrations/0044_chat_thinking.sql`. Every rule above holds unchanged: the lookups are fixed, the connection cannot write, code writes and checks every amount, the sources are what the lookups returned, a chat held to a year refuses another, taxes carry their notice, nothing found is the fixed sentence. `chat::tests` prove each of them on the new way.
+
+## How the chat asks the model
+
+- **A second way beside `ask`.** `LocalModel::talk` takes a talk (messages by role: system, user, assistant, tool), the tools, the thinking (`Think`: off, on, or a level the model names), the context length and a flag that stops it, and tells what comes as it comes (`Heard`: thinking, text, a call). It answers the whole turn (`Reply`) with its tokens. It goes through the one client of `Ollama` with its limits: no TLS, no redirect, no proxy, `OLLAMA_HOST` only (`ollama::tests::a_talk_never_follows_a_redirect_to_another_host`). The readers keep `ask` unchanged: `npm run measure -- --reader model` on the corpus gave the same counts on this branch and on `main` (37 documents, every field equal).
+- **No schema.** `format` and `tools` cannot work together (below), so a talk sends no `format` and the answer of the model is text. The forced schema of the steps is gone.
+- **The lookups are the tools** (`chat::calls`). Each lookup is a function named by its code, described by what it answers in German, with its own parameters: `query` only for the four that search by words (required there), `year` only where it takes one, `month` only for `einnahmen_ausgaben` and `buchungen`. A call is read by code into a step. Several calls of one message run in their order, each answered by a message of the role `tool` with the lines of its lookup.
+- **A call that cannot be read is answered once.** A lookup the app does not have, arguments that are no object, a year outside 1900 to 2999 (a month written into the year, such as 202605), a month outside 1 to 12, a number that is none, or a lookup by words without `query` gets one answer that says why, in German, as the tool's result. A second such call ends the question with `ChatError::Unreadable`. A year written as text ("2026") is read.
+- **How many lookups.** `MAX_LOOKUPS` is 13, set from the measurement: asked for a course over the months, the model calls one lookup per month and one for the year, 13 in one message. With 6 the months after June were never looked up. Past the 13th the model is offered no tool and must answer, and a call past it is answered "Nicht ausgeführt". With at most 13 lookups, one unreadable call and the three hints of the judgement, every question ends. On the corpus the most rounds a question took were 7, the longest 7.7 seconds.
+- **The room of a talk** (`chat::room`). The chat runs with a context of 16 384 tokens, `room::CONTEXT`, one value for the chat in one place. The largest prompt of the set has 7 464 tokens with the tools, so 16 384 leaves it 4 096 for the thinking and the answer and twice its size. It is a quarter of the 65 536 the app's Ollama runs with, so it bears in memory what the larger did. Before each turn the core estimates the tokens on the safe side (three letters a token, eight a message) and shortens a talk that would not fit with room for the answer: the turns of the chat before the question first, the oldest first, then the results of the lookups of this question, the oldest first, each replaced by `room::SHORTENED`. The instructions and the question are never shortened, and a talk that does not fit even so is refused as too long (`ChatError::TooLong`) rather than cut by Ollama. Not measured: whether Ollama loads the model anew when the chat asks with 16 384 and a reader without `num_ctx` right after it.
+- **What the core tells** (`chat::Told`, events of `tauri-specta`): `ChatThinking` (a piece of the thinking as it is written), `ChatCallBegun` (a lookup as it begins, in words with what it asks), `ChatStepDone` (as before), `ChatWriting` (a piece of the text as it is written, before code judges it) and `ChatEnded` (answered, failed or stopped). The window does not use the new ones yet: #204 builds what shows them.
+- **A question can be stopped.** `stop_chat` sets a flag the talk reads at each chunk and the chat before each turn and each call. A stopped stream is dropped, which closes the connection, and Ollama cancels the generation. The question ends with `ModelError::Stopped`, nothing of it is kept, and the model is given its short time again (`LocalModel::settle`). The window has no button for it yet.
+- **The time of a step** keeps the model's time apart from the lookup's: `StepRun::model_ms` is how long the model took to write the call before it (none for a later call of the same message), `ms` the lookup. The line above an answer shows their sum, so it no longer shows the time of SQLite as the time of the answer.
+- **The thinking is kept** with its answer in `chat_messages.thinking` (migration 0044) and handed to the window as `ChatMessageRow::thinking`. It never goes to the log: the timing line `model.talk` names only the times, the context and whether an answer came.
+- **Thinking off by default** (`chat::THINKING`), measured below. `npm run measure -- --reader chat --think on` measures it on, and a run with thinking writes its result beside the other (`synthetic-chat-<model>-think.json`).
+
+## To be verified, settled
+
+Tried on 2026-12-09 on the owner's PC with Ollama 0.40.16, started by its app, on `gemma4:12b-it-qat`:
+
+- **`format`, `think` and `tools` in one request.** Each pair is accepted without an error. `think` with `tools` gives the thinking and the call. `think` with `format` gives the thinking and the schema. `tools` with `format` gives the schema and never a call, also with `think`: the schema wins and the tools go unused. So the schema went and the answer of a talk is text.
+- **The levels of thinking.** `thinking.values` of `POST /api/show` is `[false, true]` with the default `true` for every installed model: `gemma4:12b-it-qat`, `qwen3.5:4b`, `qwen3.5:9b`, `qwen3.5:9b-q8_0`, `mimo-v2.6:9b`. None names a level.
+- **A stream cut by the client.** Ollama stops at once: its log says `srv stop: cancel task` with 21 tokens written, and the next request was answered after 0.17 seconds. A stopped question costs no GPU after it.
+
+## Measured on 2026-12-09
+
+The set of #198 on the corpus and on a copy of the owner's archive, `gemma4:12b-it-qat`, Ollama 0.40.16, the context 16 384, `MAX_LOOKUPS` 13, thinking off. Beside it the corpus with thinking on, and the baseline.
+
+| Kind | Baseline, corpus | Now, corpus | Now, owner's archive | Corpus, thinking on |
+|---|---|---|---|---|
+| `zahl` | 4 of 9 | 9 of 9 | 9 of 9 | 9 of 9 |
+| `vergleich` | 1 of 5 | 1 of 5 | 2 of 5 | 1 of 5 |
+| `verlauf` | 0 of 4 | 1 of 4 | 1 of 4 | 1 of 4 |
+| `lose_benannt` | 0 of 4 | 4 of 4 | 4 of 4 | 3 of 4 |
+| `dokument` | 0 of 4 | 3 of 4 | 3 of 4 | 3 of 4 |
+| `nachfrage` | 1 of 4 | 3 of 4 | 3 of 4 | 3 of 4 |
+| `nicht_im_archiv` | 4 of 4 | 4 of 4 | 4 of 4 | 4 of 4 |
+| `beratung` | 2 of 3 | 2 of 3 | 3 of 3 | 1 of 3 |
+| `mehrere_abfragen` | 0 of 5 | 5 of 5 | 5 of 5 | 5 of 5 |
+| `lang` | 2 of 2 | 2 of 2 | 2 of 2 | 2 of 2 |
+| **All** | **14 of 44** | **34 of 44** | **36 of 44** (baseline 14) | **32 of 44** |
+
+| | Baseline, corpus | Now, corpus | Now, owner's archive | Corpus, thinking on |
+|---|---|---|---|---|
+| Wrong: fixed sentence, other value, no answer, error | 20, 5, 5, 0 | 0, 6, 4, 0 | 0, 4, 4, 0 | 2, 8, 2, 0 |
+| Every needed lookup asked | 32 of 44 | 44 of 44 | 44 of 44 | |
+| Mean seconds until the answer (longest) | 1.73 (3.66) | 2.28 (7.67) | 2.21 (11.02) | 7.00 |
+| Mean seconds until the first sign | 0.68 | 0.84 | 0.77 | 0.53 |
+| Mean rounds with the model | 2.43 | 2.45 | 2.66 | |
+| Largest prompt in tokens, against the context | 6 931 of 65 536 | 7 464 of 16 384 | 7 461 of 16 384 | 7 469 of 16 384 |
+
+- **No kind is answered worse than in the baseline**, on either archive. The fixed sentence after a malformed step is gone (20 to 0): the model's calls are read by code and a wrong one is answered with why.
+- **The first sign is now the first thing the chat tells**, a call or a piece of thinking or text, before only a finished lookup.
+- **Thinking off is the default.** On, the corpus gave 32 right of 44 at 7.0 seconds a question, off 34 at 2.3. The first sign comes sooner with thinking on (0.53 s), since the thinking streams at once. Decided on the owner's behalf by this measurement.
+- **What is still wrong is #200 and #201.** `vergleich` gives both figures and no difference or share, `verlauf` answers with every month looked up but writes "Monat 05" where the judge reads a month by its name, a run with 6 lookups at most wrote "Mai" and was right. A payslip of one month is answered from the year. These are the ground of #200 (what the lookups return) and #201 (what the model is told), not of the way it is asked.
+- **The readers' own count.** The run of `--reader model` showed `payslip.netto` 0 of 12, where the result of #14 had 12. `main` gives the same 0 of 12, so it predates #199 and is left to an issue of its own.

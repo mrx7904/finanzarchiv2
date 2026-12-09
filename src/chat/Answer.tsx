@@ -85,9 +85,9 @@ export function Answer(props: AnswerProps) {
   );
 }
 
-/** "Im Archiv nachgeschlagen" with the count and the time of the lookups, unfolding to their list. */
+/** "Im Archiv nachgeschlagen" with the count and the whole time of the steps, the model's and the lookup's, unfolding to their list. */
 function lookupsLine(message: ChatMessageRow, open: boolean, onToggle: () => void) {
-  const seconds = message.steps.reduce((sum, lookup) => sum + lookup.ms, 0) / MS_PER_SECOND;
+  const seconds = message.steps.reduce((sum, lookup) => sum + lookup.modelMs + lookup.ms, 0) / MS_PER_SECOND;
   return (
     <div className="flex flex-col gap-1">
       <button type="button" aria-expanded={open} onClick={onToggle} className="inline-flex items-center gap-1.5 self-start text-small text-fg-muted transition-quick hover:text-fg">

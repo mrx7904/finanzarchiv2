@@ -11,10 +11,13 @@ use std::cell::Cell;
 use std::collections::BTreeMap;
 use std::path::Path;
 use std::sync::Mutex;
+use std::sync::atomic::AtomicBool;
 use std::time::{Duration, Instant};
 
 use finanzarchiv2_lib::chat::{self, Turn};
-use finanzarchiv2_lib::ollama::{self, LocalModel, ModelError, Question as Asked, Tokens};
+use finanzarchiv2_lib::ollama::{
+    self, Heard, LocalModel, ModelError, Question as Asked, Reply, Talk, Think, Tokens,
+};
 use rusqlite::Connection;
 use serde_json::{Value, json};
 
@@ -29,35 +32,39 @@ pub mod set;
 use judge::{Wrong, judged};
 use set::{Chain, Kind, Question};
 
-/// One answer of the model while the chat asked it: the tokens it took and the lookup it asked for, if it did, as
-/// the model wrote it.
+/// One turn of the model while the chat asked it: the tokens it took and the lookups it called, as the model wrote
+/// them (its tool by `tool`, its arguments by `arguments`).
 #[derive(Debug, Clone, PartialEq)]
 pub struct Round {
     pub tokens: Tokens,
-    pub lookup: Option<Value>,
+    pub calls: Vec<Value>,
 }
 
 impl Round {
-    /// The lookup by the name the model called it, empty where it named none.
-    fn tool(&self) -> Option<String> {
-        let lookup = self.lookup.as_ref()?;
-        Some(lookup["tool"].as_str().unwrap_or_default().to_owned())
+    /// The lookups by the names the model called them.
+    fn tools(&self) -> impl Iterator<Item = String> + '_ {
+        self.calls
+            .iter()
+            .map(|call| call["tool"].as_str().unwrap_or_default().to_owned())
     }
 }
 
-/// What the model replied to one question, and the tokens Ollama says it took.
-pub type Replied = (Result<String, ModelError>, Tokens);
+/// What the model gave on one turn of a talk.
+pub type Talked = Result<Reply, ModelError>;
 
-/// The model as the chat asks it, keeping what each of its answers took.
+/// The way a measurement lets the model talk: Ollama, or a model that plays given turns.
+type Talking<'a> = dyn Fn(&Talk, &mut dyn FnMut(Heard)) -> Talked + Send + Sync + 'a;
+
+/// The model as the chat asks it, keeping what each of its turns took.
 pub struct Counted<'a> {
-    answer: Box<dyn Fn(&Asked) -> Replied + Send + Sync + 'a>,
+    talk: Box<Talking<'a>>,
     rounds: Mutex<Vec<Round>>,
 }
 
 impl<'a> Counted<'a> {
-    pub fn new(answer: impl Fn(&Asked) -> Replied + Send + Sync + 'a) -> Self {
+    pub fn new(talk: impl Fn(&Talk, &mut dyn FnMut(Heard)) -> Talked + Send + Sync + 'a) -> Self {
         Self {
-            answer: Box::new(answer),
+            talk: Box::new(talk),
             rounds: Mutex::new(Vec::new()),
         }
     }
@@ -76,17 +83,29 @@ impl LocalModel for Counted<'_> {
         "gemessen".into()
     }
 
-    fn ask(&self, question: &Asked) -> Result<String, ModelError> {
-        let (answer, tokens) = (self.answer)(question);
-        let lookup = answer
-            .as_ref()
-            .ok()
-            .and_then(|text| serde_json::from_str::<Value>(text).ok())
-            .filter(|step| step["action"] == "lookup");
+    fn ask(&self, _question: &Asked) -> Result<String, ModelError> {
+        Err(ModelError::BadAnswer("der Chat spricht".into()))
+    }
+
+    fn talk(&self, talk: &Talk, on: &mut dyn FnMut(Heard)) -> Talked {
+        let reply = (self.talk)(talk, on);
+        let round = Round {
+            tokens: reply.as_ref().map(|reply| reply.tokens).unwrap_or_default(),
+            calls: reply
+                .as_ref()
+                .map(|reply| {
+                    reply
+                        .calls
+                        .iter()
+                        .map(|call| json!({ "tool": call.name, "arguments": call.arguments }))
+                        .collect()
+                })
+                .unwrap_or_default(),
+        };
         if let Ok(mut rounds) = self.rounds.lock() {
-            rounds.push(Round { tokens, lookup });
+            rounds.push(round);
         }
-        answer
+        reply
     }
 }
 
@@ -108,23 +127,36 @@ pub struct Record {
     pub answer: String,
 }
 
+/// How a run asks: within its budget, with the thinking it measures.
+pub struct Run {
+    pub budget: Duration,
+    pub think: Think,
+}
+
 /// Asks the chains of the set in order, each in a chat of its own, until the budget is spent. Gives back the
 /// records and whether the budget ended the run.
 pub fn ask_all(
     conn: &Connection,
     model: &Counted<'_>,
     chains: &[Chain],
-    budget: Duration,
+    asked: &Run,
 ) -> (Vec<Record>, bool) {
     let started = Instant::now();
     let mut records = Vec::new();
     for chain in chains {
-        if started.elapsed() > budget {
+        if started.elapsed() > asked.budget {
             return (records, true);
         }
         let mut history: Vec<Turn> = Vec::new();
         for question in chain {
-            let record = ask_one(conn, model, question, &history);
+            let asking = chat::Asking {
+                question: &question.text,
+                history: &history,
+                today: finanzarchiv2_lib::days::local_today(),
+                range: None,
+                think: &asked.think,
+            };
+            let record = ask_one(conn, model, question, &asking);
             if record.wrong != Some(Wrong::Error) {
                 history.push(Turn {
                     question: record.question.clone(),
@@ -137,29 +169,29 @@ pub fn ask_all(
     (records, false)
 }
 
-/// One question in the chat whose turns so far are `history`, on the owner's day, as the window asks it.
+/// One question of the set, asked in its chat as `asking` puts it, as the window asks it.
 fn ask_one(
     conn: &Connection,
     model: &Counted<'_>,
     question: &Question,
-    history: &[Turn],
+    asking: &chat::Asking<'_>,
 ) -> Record {
-    let asking = chat::Asking {
-        question: &question.text,
-        history,
-        today: finanzarchiv2_lib::days::local_today(),
-        range: None,
-    };
     let started = Instant::now();
-    let first_step: Cell<Option<Duration>> = Cell::new(None);
-    let answer = chat::answer_watched(conn, model, &asking, &|_| {
-        if first_step.get().is_none() {
-            first_step.set(Some(started.elapsed()));
+    let first_sign: Cell<Option<Duration>> = Cell::new(None);
+    let on = |told: chat::Told<'_>| {
+        if first_sign.get().is_none() && !matches!(told, chat::Told::End { .. }) {
+            first_sign.set(Some(started.elapsed()));
         }
-    });
+    };
+    let never = AtomicBool::new(false);
+    let heed = chat::Heed {
+        on: &on,
+        stop: &never,
+    };
+    let answer = chat::answer_watched(conn, model, asking, &heed);
     let answered = started.elapsed();
     let rounds = model.take();
-    let lookups: Vec<String> = rounds.iter().filter_map(Round::tool).collect();
+    let lookups: Vec<String> = rounds.iter().flat_map(Round::tools).collect();
     let text = answer.as_ref().ok().map(|answer| answer.text.as_str());
     Record {
         id: question.id,
@@ -168,7 +200,7 @@ fn ask_one(
         needed: holds_every_need(&lookups, &question.needs),
         lookups,
         rounds,
-        first_sign: first_step.get().unwrap_or(answered),
+        first_sign: first_sign.get().unwrap_or(answered),
         answered,
         question: question.text.clone(),
         answer: match &answer {
@@ -192,7 +224,7 @@ fn holds_every_need(lookups: &[String], needs: &[&[&str]]) -> bool {
 
 /// The chat on the corpus, read into an archive of its own, or on a copy of the owner's archive. Within the GPU
 /// budget, the model unloaded after.
-pub fn measure_chat(model_name: &str, source: &Source<'_>, out: &Path) {
+pub fn measure_chat(model_name: &str, source: &Source<'_>, think: Think, out: &Path) {
     let model = model_or_exit(model_name);
     let scratch = tempfile::tempdir().unwrap_or_else(|_| std::process::exit(1));
     let started = Instant::now();
@@ -208,18 +240,18 @@ pub fn measure_chat(model_name: &str, source: &Source<'_>, out: &Path) {
         std::process::exit(1);
     };
     let chains = set::questions(&conn, finanzarchiv2_lib::days::local_today()).unwrap_or_default();
-    let counted = Counted::new(|asked| model.ask_counting(asked, ollama::KEEP_AT_WORK));
-    let (records, out_of_time) = ask_all(
-        &conn,
-        &counted,
-        &chains,
-        MODEL_BUDGET.saturating_sub(started.elapsed()),
-    );
+    let counted = Counted::new(|talk, on| model.talk_keeping(talk, ollama::KEEP_AT_WORK, on));
+    let run = Run {
+        budget: MODEL_BUDGET.saturating_sub(started.elapsed()),
+        think,
+    };
+    let (records, out_of_time) = ask_all(&conn, &counted, &chains, &run);
     let context = model.context_length();
     unload(&model, model_name);
     let made = chains.iter().map(Vec::len).sum();
     let mut result = report(&records, made, context);
     result["model"] = json!(model_name);
+    result["think"] = json!(format!("{:?}", run.think));
     result["day"] = json!(finanzarchiv2_lib::days::local_today().to_string());
     result["stopped"] = json!(out_of_time.then_some(OUT_OF_TIME));
     result["questions"] = json!(
@@ -229,11 +261,17 @@ pub fn measure_chat(model_name: &str, source: &Source<'_>, out: &Path) {
             .collect::<Vec<_>>()
     );
     print_summary(&result);
+    // A run with thinking is kept beside the one without, so both can be compared.
+    let thought = if run.think == Think::Off {
+        ""
+    } else {
+        "-think"
+    };
     let path = if private {
-        out.join("private").join("chat.json")
+        out.join("private").join(format!("chat{thought}.json"))
     } else {
         out.join(format!(
-            "synthetic-chat-{}.json",
+            "synthetic-chat-{}{thought}.json",
             crate::model::file_part(model_name)
         ))
     };
@@ -305,7 +343,7 @@ fn record_json(record: &Record, with_texts: bool) -> Value {
             record
                 .rounds
                 .iter()
-                .filter_map(|round| round.lookup.clone())
+                .flat_map(|round| round.calls.clone())
                 .collect::<Vec<_>>()
         );
         kept["answer"] = json!(record.answer);
