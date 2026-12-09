@@ -42,13 +42,40 @@ pub struct ChatStep {
     pub model_ms: u32,
 }
 
-/// An amount of an answer, the step that returned it and the sources that prove it, as indexes into `sources`.
+/// An amount of an answer, the step that returned it and the sources that prove it, as indexes into `sources`. The
+/// step is none for an amount a lookup of an earlier question returned.
 #[derive(Debug, Clone, Serialize, Type, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
 pub struct ChatProof {
     pub amount: String,
-    pub step: u32,
+    pub step: Option<u32>,
     pub sources: Vec<u32>,
+}
+
+/// A part of an answer as the window draws it: text, a list, or a table with named columns.
+#[derive(Debug, Clone, Serialize, Type, PartialEq, Eq)]
+#[serde(tag = "kind", rename_all = "camelCase")]
+pub enum ChatPart {
+    Text {
+        text: String,
+    },
+    List {
+        items: Vec<String>,
+    },
+    Table {
+        columns: Vec<String>,
+        rows: Vec<Vec<String>>,
+    },
+}
+
+impl From<chat::parts::Part> for ChatPart {
+    fn from(part: chat::parts::Part) -> Self {
+        match part {
+            chat::parts::Part::Text(text) => Self::Text { text },
+            chat::parts::Part::List(items) => Self::List { items },
+            chat::parts::Part::Table { columns, rows } => Self::Table { columns, rows },
+        }
+    }
 }
 
 #[derive(Debug, Clone, Serialize, Type, PartialEq, Eq)]
@@ -76,6 +103,10 @@ pub struct ChatMessageRow {
     pub breakdowns: u32,
     /// What the model thought on its way to the answer, empty where it did not think.
     pub thinking: String,
+    /// The text in its parts, as the window draws it.
+    pub parts: Vec<ChatPart>,
+    /// The choices of an answer that asks back, each asked as the next question when clicked.
+    pub choices: Vec<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Type, PartialEq, Eq)]
@@ -453,7 +484,9 @@ fn message_row(
             .map(|proof| ChatProof {
                 amount: proof.amount.clone(),
                 // More steps than the type holds cannot be.
-                step: u32::try_from(proof.step).unwrap_or(u32::MAX),
+                step: proof
+                    .step
+                    .map(|step| u32::try_from(step).unwrap_or(u32::MAX)),
                 sources: proof
                     .sources
                     .iter()
@@ -466,6 +499,11 @@ fn message_row(
         // More lookups than the type holds cannot be.
         breakdowns: u32::try_from(message.asked.len()).unwrap_or(0),
         thinking: message.thinking.clone(),
+        parts: chat::parts::of(&message.text)
+            .into_iter()
+            .map(ChatPart::from)
+            .collect(),
+        choices: message.choices.clone(),
     })
 }
 
@@ -523,6 +561,8 @@ mod tests {
             checked: 0,
             asked: Vec::new(),
             thinking: String::new(),
+            found: Vec::new(),
+            choices: Vec::new(),
         };
         assert!(keep(conn, None, &asking, answer).is_err());
         let kept: (i64, i64) = conn

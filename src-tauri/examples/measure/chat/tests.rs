@@ -44,6 +44,12 @@ const BOOKINGS: &[(&str, i64, &str, &str)] = &[
         "Restaurant und Café",
     ),
     (
+        "2026-02-24",
+        -1_200,
+        "Wohnen Plus Service",
+        "Restaurant und Café",
+    ),
+    (
         "2026-03-02",
         215_000,
         "Muster Arbeitgeber GmbH",
@@ -396,6 +402,11 @@ fn every_amount_of_the_set_is_one_the_core_computed() {
         asked("groesste.buchung"),
         None,
         "three bookings share the largest"
+    );
+    assert_eq!(
+        asked("zwei_lesarten.kategorie_oder_partei"),
+        Some(Expected::Readings(vec![240_000, 1_200])),
+        "Wohnen names a category and a party"
     );
 }
 

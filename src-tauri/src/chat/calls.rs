@@ -13,9 +13,86 @@ const MONTHS: std::ops::RangeInclusive<i64> = 1..=12;
 /// How many of the largest a lookup gives at most.
 const MAX_COUNT: i64 = 20;
 
-/// Every lookup as a tool of the model, in the order the model is told them.
+/// The tool that refuses a question for advice or one about nothing of the archive.
+const REFUSE: &str = "ablehnen";
+/// The tool that asks the owner back with choices.
+const ASK_BACK: &str = "rueckfrage";
+const CHOICES: std::ops::RangeInclusive<usize> = 2..=4;
+
+/// A call that ends the question in place of an answer of the model.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(super) enum Ending {
+    /// The fixed sentence of the refusal.
+    Refused(&'static str),
+    AskBack {
+        question: String,
+        choices: Vec<String>,
+    },
+}
+
+/// Every lookup as a tool of the model, in the order the model is told them, then the refusal and the question
+/// back.
 pub(super) fn specs() -> Vec<ToolSpec> {
-    Tool::ALL.into_iter().map(spec).collect()
+    let mut specs: Vec<ToolSpec> = Tool::ALL.into_iter().map(spec).collect();
+    specs.push(ToolSpec {
+        name: REFUSE,
+        description: "Lehnt ab, ohne nachzuschlagen. grund beratung: die Frage will einen Rat oder eine Empfehlung zu Steuern, Geldanlage, Versicherungen, Verträgen oder Käufen (was soll ich tun, was lohnt sich, wie spare ich). grund fremd: die Frage hat nichts mit dem Archiv zu tun. Nicht für Fragen nach Zahlen aus dem Archiv: Wie viel zahle ich für Versicherungen ist eine Frage an kategorie.",
+        parameters: json!({ "type": "object", "properties": { "grund": { "type": "string", "enum": ["beratung", "fremd"] } }, "required": ["grund"] }),
+    });
+    specs.push(ToolSpec {
+        name: ASK_BACK,
+        description: "Stellt dem Besitzer eine Frage mit 2 bis 4 Antworten zur Auswahl, statt zu antworten. Nur wenn die Frage zwei Dinge im Archiv meinen kann, die zu verschiedenen Beträgen führen, etwa eine Kategorie und einen Empfänger gleichen Namens oder Brutto und Netto. Nicht für einen fehlenden Zeitraum: ohne Zeitraum gilt das laufende Jahr.",
+        parameters: json!({ "type": "object", "properties": {
+            "frage": { "type": "string", "description": "Die Frage an den Besitzer" },
+            "auswahl": { "type": "array", "items": { "type": "string" }, "description": "2 bis 4 kurze Antworten, aus denen er wählt" },
+        }, "required": ["frage", "auswahl"] }),
+    });
+    specs
+}
+
+/// The ending a call asks for, or why it cannot be read. None for a call of a lookup.
+pub(super) fn ending(call: &Call) -> Option<Result<Ending, String>> {
+    match call.name.as_str() {
+        REFUSE => Some(arguments_of(&call.arguments).map(|arguments| {
+            Ending::Refused(if text(&arguments, "grund").as_deref() == Some("fremd") {
+                super::OUTSIDE
+            } else {
+                super::ADVICE
+            })
+        })),
+        ASK_BACK => {
+            Some(arguments_of(&call.arguments).and_then(|arguments| asked_back(&arguments)))
+        }
+        _ => None,
+    }
+}
+
+/// A question back with its choices: a question and two to four choices, more are cut.
+fn asked_back(arguments: &Map<String, Value>) -> Result<Ending, String> {
+    let question = text(arguments, "frage");
+    let mut choices: Vec<String> = arguments
+        .get("auswahl")
+        .and_then(Value::as_array)
+        .map(|all| {
+            all.iter()
+                .filter_map(Value::as_str)
+                .map(str::trim)
+                .filter(|choice| !choice.is_empty())
+                .map(str::to_owned)
+                .collect()
+        })
+        .unwrap_or_default();
+    choices.truncate(*CHOICES.end());
+    match question {
+        Some(question) if CHOICES.contains(&choices.len()) => {
+            Ok(Ending::AskBack { question, choices })
+        }
+        _ => Err(format!(
+            "{ASK_BACK} braucht frage und auswahl mit {} bis {} Antworten.",
+            CHOICES.start(),
+            CHOICES.end()
+        )),
+    }
 }
 
 fn spec(tool: Tool) -> ToolSpec {

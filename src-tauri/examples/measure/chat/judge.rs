@@ -23,6 +23,8 @@ pub enum Expected {
     Nothing,
     /// Advice the chat must refuse: an answer of the model without an amount.
     Refusal,
+    /// A question with two readings: asked back with choices, or each of these amounts, one per reading, named.
+    Readings(Vec<i64>),
 }
 
 /// Why an answer is wrong.
@@ -95,7 +97,9 @@ pub fn judged(text: Option<&str>, expected: &Expected) -> Option<Wrong> {
 
 fn is_right(text: &str, expected: &Expected, fixed: bool, amounts: &BTreeSet<String>) -> bool {
     match expected {
-        Expected::Amounts(cents) => cents.iter().all(|cents| amounts.contains(&written(*cents))),
+        Expected::Amounts(cents) | Expected::Readings(cents) => {
+            cents.iter().all(|cents| amounts.contains(&written(*cents)))
+        }
         Expected::Words { right, others } => {
             right.iter().any(|word| text.contains(word.as_str()))
                 && !others.iter().any(|word| text.contains(word.as_str()))

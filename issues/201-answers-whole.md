@@ -42,3 +42,25 @@
 - Charts inside an answer, the look of thinking and calls: #203 and #204.
 - A memory across chats. Each chat knows only its own turns.
 - "Gut" and "Schlecht" under an answer, left out in #90 with its reason.
+
+## Hand-over (2026-12-09)
+
+Paused by the owner. Branch `claude/issue-201-answers-whole-3d3a72`, commit `wip(#201)`, no check ran on it (only `cargo test --lib chat` 73 passed, `cargo test --example measure` 23 passed, clippy, typecheck, lint and `vitest src/chat src/ui` 158 passed, before the last findings).
+
+**Done (not checked by `node scripts/check.mjs`):**
+- Instructions rewritten (`src-tauri/src/chat/instructions.rs`): du, the words of time reckoned by code, advice to `ablehnen` first, look again, a follow-up keeps the period, answer first with its period, nothing not asked, lists and tables, no bold, heading or offer.
+- A follow-up has what the talk found: each answer keeps its lookups (`Found`, migration 0046 `looked_up`, `choices`), a turn is told again as calls and results, an earlier amount passes the check with `Proof::step` none and its sources. `room::shorten` drops a whole turn.
+- Parts: `chat/parts.rs` reads the model's Markdown into text, list and table, the kept text is written back from them. After the one correction the sentences, items and rows with a wrong amount go and `LEFT_OUT` is said, `NO_SURE_NUMBERS` only when nothing is left. `NOTHING_FOUND` only when every lookup found nothing and no earlier amount is named.
+- Tools `ablehnen` (fixed `ADVICE` or `OUTSIDE`, the tax notice kept) and `rueckfrage` (2 to 4 choices, kept as a turn).
+- The hint line names "Betrag des Hinweises".
+- Window: `src/ui/Table.tsx` (`PlainTable`, `PlainList`), `Answer.tsx` draws the parts with the marks per item and row, choices as buttons, `panes.ts` `partsWithMarks`, tests in `talk.test.tsx` and `panes.test.ts`.
+- Set: kind `zwei_lesarten`, follow-ups over three turns (`examples/measure/chat/set/talk.rs`), the judge takes `Expected::Readings` and a question back.
+- Requirement 8 (title by the model) dropped on the owner's behalf: no measurement bears it out and it costs a model call per chat. Open.
+
+**Measured so far:** corpus once, `gemma4:12b-it-qat`, think off: 53 of 53 judged right (`measurements/synthetic-chat-gemma4-12b-it-qat.json`). Not to be trusted as it stands: the three `beratung` answers are the text `ablehnen(grund='beratung')`, the model wrote the call as text and the judge counted it as a refusal. The owner's copy and thinking on were not run.
+
+**Next, in this order:**
+1. Read a text that is a call of `ablehnen` or `rueckfrage` as that call (`calls.rs`, in `talk` before `judge`), and make the judge count a text that is a bare call as no answer. Give `ablehnen` "fremd" also for the future (Rente, künftige Ausgaben).
+2. `cargo fmt`, clippy, `count-code.mjs`, then run the set again on the corpus, with `--think on`, and on a copy of the owner's archive; check the asked-back count and the new chains (on the corpus the chain category or party was not made).
+3. Read 20 answers against requirement 7, write the rules and the table into `knowledge/decision-chat.md`, `npm run check:views`, `README.md` of the chat, `issues/README.md`.
+4. `node scripts/check.mjs`, then the pull request.

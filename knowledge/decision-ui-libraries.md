@@ -79,6 +79,7 @@ The owner's words were "clean und elegant" in 1.0 and a dislike of "zu bunt". Gr
 | `Values.tsx`: `ValueRow` (#45) | drawn for this app after the rows of `List`, the dot in the colors of the states | none | own |
 | `Dialog.tsx`: `Consequences`, `focusFirst` (#45) | drawn for this app after rule 18 of `decision-views.md` | none | own |
 | `ChartTip.tsx`, `tipLogic.ts`: the tip of a chart mark (#104) | drawn for this app on the surface of `Menu`, so a tip reads like the menus. The tooltip RareUI lists was not taken, RareUI is idea only (below) | none | own |
+| `Table.tsx`: `PlainTable`, `PlainList` (#201) | drawn for this app in the tokens of Graphit: a table and a list of an answer of the chat to read, a hairline under the head, no zebra, amounts right in tabular digits | none | own |
 
 Drawn for this app outside `src/ui/`: the rows to tick of "Von jemand anderem bezahlt …" (`src/documents/PaidByDialog.tsx`, #166) are drawn in the tokens of Graphit after the row of `List`, no piece of a UI library, so they have no line under Einstellungen › Über. It stood in a comment of that file alone until #181.
 

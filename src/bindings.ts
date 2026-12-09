@@ -1058,12 +1058,16 @@ export type ChatMessageRow_Deserialize = {
 	sources: ChatSource_Deserialize[],
 	askedAt: string,
 	steps: ChatStep[],
-	proofs: ChatProof[],
+	proofs: ChatProof_Deserialize[],
 	checked: number,
 	/**  How many "Aufstellungen" the answer can open, each by its index. */
 	breakdowns: number,
 	/**  What the model thought on its way to the answer, empty where it did not think. */
 	thinking: string,
+	/**  The text in its parts, as the window draws it. */
+	parts: ChatPart[],
+	/**  The choices of an answer that asks back, each asked as the next question when clicked. */
+	choices: string[],
 };
 
 export type ChatMessageRow_Serialize = {
@@ -1074,18 +1078,44 @@ export type ChatMessageRow_Serialize = {
 	sources: ChatSource_Serialize[],
 	askedAt: string,
 	steps: ChatStep[],
-	proofs: ChatProof[],
+	proofs: ChatProof_Serialize[],
 	checked: number,
 	/**  How many "Aufstellungen" the answer can open, each by its index. */
 	breakdowns: number,
 	/**  What the model thought on its way to the answer, empty where it did not think. */
 	thinking: string,
+	/**  The text in its parts, as the window draws it. */
+	parts: ChatPart[],
+	/**  The choices of an answer that asks back, each asked as the next question when clicked. */
+	choices: string[],
 };
 
-/**  An amount of an answer, the step that returned it and the sources that prove it, as indexes into `sources`. */
-export type ChatProof = {
+/**  A part of an answer as the window draws it: text, a list, or a table with named columns. */
+export type ChatPart = { kind: "text"; text: string } | { kind: "list"; items: string[] } | { kind: "table"; columns: string[]; rows: string[][] };
+
+/**
+ *  An amount of an answer, the step that returned it and the sources that prove it, as indexes into `sources`. The
+ *  step is none for an amount a lookup of an earlier question returned.
+ */
+export type ChatProof = ChatProof_Serialize | ChatProof_Deserialize;
+
+/**
+ *  An amount of an answer, the step that returned it and the sources that prove it, as indexes into `sources`. The
+ *  step is none for an amount a lookup of an earlier question returned.
+ */
+export type ChatProof_Deserialize = {
 	amount: string,
-	step: number,
+	step?: number | null,
+	sources: number[],
+};
+
+/**
+ *  An amount of an answer, the step that returned it and the sources that prove it, as indexes into `sources`. The
+ *  step is none for an amount a lookup of an earlier question returned.
+ */
+export type ChatProof_Serialize = {
+	amount: string,
+	step: number | null,
 	sources: number[],
 };
 

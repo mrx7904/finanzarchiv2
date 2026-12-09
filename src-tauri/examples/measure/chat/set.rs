@@ -13,6 +13,7 @@ use super::judge::Expected;
 mod added;
 mod named;
 mod periods;
+mod talk;
 
 /// The kinds of question, as the issue names them.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
@@ -29,10 +30,11 @@ pub enum Kind {
     Long,
     Largest,
     Held,
+    TwoReadings,
 }
 
 impl Kind {
-    pub const ALL: [Kind; 12] = [
+    pub const ALL: [Kind; 13] = [
         Kind::Figure,
         Kind::Comparison,
         Kind::Course,
@@ -45,6 +47,7 @@ impl Kind {
         Kind::Long,
         Kind::Largest,
         Kind::Held,
+        Kind::TwoReadings,
     ];
 
     pub fn code(self) -> &'static str {
@@ -61,6 +64,7 @@ impl Kind {
             Kind::Long => "lang",
             Kind::Largest => "groesste",
             Kind::Held => "archiv",
+            Kind::TwoReadings => "zwei_lesarten",
         }
     }
 }
@@ -161,6 +165,7 @@ pub fn questions(conn: &Connection, today: Date) -> rusqlite::Result<Vec<Chain>>
         added::largest(conn, &facts)?,
         added::held(conn, &facts)?,
         added::documents(conn, facts.today)?,
+        talk::salary_gross_or_net(conn)?.into_iter().collect(),
     ];
     let mut chains: Vec<Chain> = singles
         .into_iter()
@@ -168,6 +173,9 @@ pub fn questions(conn: &Connection, today: Date) -> rusqlite::Result<Vec<Chain>>
         .map(|question| vec![question])
         .collect();
     chains.extend(periods::follow_ups(conn, &facts)?);
+    chains.extend(talk::years_and_their_difference(&facts));
+    chains.extend(talk::month_category_and_the_month_before(conn, &facts)?);
+    chains.extend(talk::category_or_party(&facts));
     Ok(interleaved(chains))
 }
 

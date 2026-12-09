@@ -125,6 +125,10 @@ pub struct Record {
     pub question: String,
     /// The text of the answer, or the error in its place.
     pub answer: String,
+    /// The choices of an answer that asked back.
+    pub choices: Vec<String>,
+    /// The turn the answer makes for the questions after it in its chat, none after an error.
+    pub turn: Option<Turn>,
 }
 
 /// How a run asks: within its budget, with the thinking it measures.
@@ -157,12 +161,7 @@ pub fn ask_all(
                 think: &asked.think,
             };
             let record = ask_one(conn, model, question, &asking);
-            if record.wrong != Some(Wrong::Error) {
-                history.push(Turn {
-                    question: record.question.clone(),
-                    answer: record.answer.clone(),
-                });
-            }
+            history.extend(record.turn.clone());
             records.push(record);
         }
     }
@@ -193,10 +192,21 @@ fn ask_one(
     let rounds = model.take();
     let lookups: Vec<String> = rounds.iter().flat_map(Round::tools).collect();
     let text = answer.as_ref().ok().map(|answer| answer.text.as_str());
+    let choices = answer
+        .as_ref()
+        .map(|answer| answer.choices.clone())
+        .unwrap_or_default();
+    // A question with two readings is answered right by asking back.
+    let asked_back_right =
+        matches!(question.expected, judge::Expected::Readings(_)) && choices.len() >= 2;
     Record {
         id: question.id,
         kind: question.kind,
-        wrong: judged(text, &question.expected),
+        wrong: if asked_back_right {
+            None
+        } else {
+            judged(text, &question.expected)
+        },
         needed: holds_every_need(&lookups, &question.needs),
         lookups,
         rounds,
@@ -207,6 +217,11 @@ fn ask_one(
             Ok(answer) => answer.text.clone(),
             Err(error) => format!("Fehler: {error}"),
         },
+        turn: answer
+            .as_ref()
+            .ok()
+            .map(|answer| Turn::of(&question.text, answer)),
+        choices,
     }
 }
 
@@ -308,6 +323,7 @@ pub fn report(records: &[Record], made: usize, context: Option<u64>) -> Value {
         "by_kind": by_kind.iter().map(|(kind, (asked, right))| (*kind, json!({ "asked": asked, "right": right }))).collect::<BTreeMap<_, _>>(),
         "wrong": wrong,
         "needed_lookups_asked": records.iter().filter(|record| record.needed).count(),
+        "asked_back": records.iter().filter(|record| !record.choices.is_empty()).count(),
         "mean_seconds": seconds(&|record| record.answered),
         "mean_seconds_to_first_sign": seconds(&|record| record.first_sign),
         "mean_rounds": mean(records.iter().map(|record| record.rounds.len() as f64)),
@@ -347,6 +363,7 @@ fn record_json(record: &Record, with_texts: bool) -> Value {
                 .collect::<Vec<_>>()
         );
         kept["answer"] = json!(record.answer);
+        kept["choices"] = json!(record.choices);
     }
     kept
 }

@@ -18,8 +18,10 @@ use crate::ollama::{Heard, LocalModel, ModelError, Talk, Think};
 mod amounts;
 pub mod breakdown;
 mod calls;
+mod instructions;
 mod kept;
 mod lookups;
+pub mod parts;
 pub mod room;
 mod underway;
 
@@ -37,6 +39,13 @@ pub const NOTHING_FOUND: &str = "Dazu habe ich im Archiv nichts gefunden.";
 /// The answer when the model kept writing amounts no lookup returned.
 pub const NO_SURE_NUMBERS: &str =
     "Die Zahlen dazu kann ich nicht sicher wiedergeben. Die Quellen stehen unten.";
+/// The answer to a question for advice, on taxes, investing or what to buy, said in place of the model's.
+pub const ADVICE: &str = "Beraten kann ich dich nicht, aber ich sage dir gern, was im Archiv steht, etwa wofür du wie viel ausgegeben hast.";
+/// The answer to a question about nothing the archive holds.
+pub const OUTSIDE: &str = "Darüber steht nichts im Archiv, aber ich sage dir gern, was darin steht, etwa wofür du wie viel ausgegeben hast.";
+/// Said after an answer whose sentences with a wrong amount were left out after the correction.
+pub const LEFT_OUT: &str =
+    "Einige Beträge konnte ich nicht sicher wiedergeben und habe sie weggelassen.";
 /// The answer when the model wrote no text, also when asked again.
 pub const NO_TEXT: &str =
     "Darauf konnte ich keine Antwort schreiben. Frag gern noch einmal anders.";
@@ -126,8 +135,8 @@ pub struct Asked {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Proof {
     pub amount: String,
-    /// The index of the step in `Answer::steps`.
-    pub step: usize,
+    /// The index of the step in `Answer::steps`, none for a lookup of an earlier turn of the chat.
+    pub step: Option<usize>,
     pub sources: Vec<Source>,
 }
 
@@ -147,6 +156,21 @@ pub struct Answer {
     pub asked: Vec<Asked>,
     /// What the model thought on its way, kept so the way to an answer can be read later, never logged.
     pub thinking: String,
+    /// What each lookup returned, so a follow-up sees what the talk found.
+    pub found: Vec<Found>,
+    /// The choices of an answer that asks back, empty for any other.
+    pub choices: Vec<String>,
+}
+
+/// A lookup of an answer as the model called it and what it returned, kept for the turns after it.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Found {
+    pub tool: String,
+    pub arguments: serde_json::Value,
+    /// The lines the model was given.
+    pub result: String,
+    pub amounts: Vec<String>,
+    pub sources: Vec<Source>,
 }
 
 /// A turn of a chat: the owner's question and the archive's answer after it.
@@ -154,6 +178,19 @@ pub struct Answer {
 pub struct Turn {
     pub question: String,
     pub answer: String,
+    /// What the lookups of the answer returned.
+    pub found: Vec<Found>,
+}
+
+impl Turn {
+    /// The turn a question and its answer make for the questions after it.
+    pub fn of(question: &str, answer: &Answer) -> Self {
+        Self {
+            question: question.to_owned(),
+            answer: kept::with_choices(&answer.text, &answer.choices),
+            found: answer.found.clone(),
+        }
+    }
 }
 
 /// A question as the owner asks it: on a day, after the turns of its chat so far, and within a year where `range`
@@ -251,7 +288,7 @@ fn talk(
     asking: &Asking<'_>,
     heed: &Heed<'_>,
 ) -> Result<Answer, ChatError> {
-    let mut underway = underway::Underway::begin(instructions(asking.today), asking);
+    let mut underway = underway::Underway::begin(instructions::on(asking.today), asking);
     loop {
         heed.stopped()?;
         let tools = if underway.may_look_up() {
@@ -287,7 +324,9 @@ fn talk(
         underway.thinking.push_str(&reply.thinking);
         if !reply.calls.is_empty() && !tools.is_empty() {
             let around = underway::Around { conn, asking, heed };
-            underway.call(&around, reply.calls, model_ms)?;
+            if let Some(ending) = underway.call(&around, reply.calls, model_ms)? {
+                return Ok(underway.end(ending));
+            }
             continue;
         }
         match underway.judge(reply.text.trim().to_owned()) {
@@ -295,19 +334,6 @@ fn talk(
             underway::Judged::Answered(text) => return Ok(underway.finish(text)),
         }
     }
-}
-
-fn instructions(today: Date) -> String {
-    format!(
-        "Du beantwortest Fragen zum Finanzarchiv eines Privathaushalts, auf Deutsch, kurz und freundlich. \
-Heute ist der {}. Ohne Jahr ist das laufende Jahr {} gemeint. \
-Schlage zuerst mit den Werkzeugen im Archiv nach, dann antworte mit einem Text. \
-Nenne nur Beträge, die genau so in den Ergebnissen stehen, und rechne nicht selbst: \
-für einen Unterschied, einen Anteil, eine Summe oder einen Mittelwert nimm vergleich oder rechnen. \
-Gib keine Steuer-, Anlage- oder Finanzberatung.",
-        crate::days::german(today),
-        today.year(),
-    )
 }
 
 #[cfg(test)]

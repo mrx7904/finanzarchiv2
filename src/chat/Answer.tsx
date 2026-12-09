@@ -1,13 +1,15 @@
-import { useEffect, useState } from "react";
-import type { ChatMessageRow, ChatStep } from "../bindings";
+import { Fragment, type ReactNode, useEffect, useState } from "react";
+import type { ChatMessageRow, ChatPart, ChatStep } from "../bindings";
 import type { BookingJump } from "../navigation";
-import { Button, Icon } from "../ui";
+import { Button, Icon, PlainList, PlainTable } from "../ui";
 import { BreakdownCard, openSource, useBreakdown } from "./Breakdown";
-import { type Mark, groupMarks, sentencesWithMarks } from "./panes";
+import { type Mark, type MarkedPart, groupMarks, partsWithMarks } from "./panes";
 import { useCopy } from "./useChat";
 
 const MS_PER_SECOND = 1000;
 const MARK_CLASS = "mx-0.5 inline-flex h-5 max-w-48 items-center gap-1 rounded-full bg-canvas px-1.5 align-middle text-[11px] text-fg-muted shadow-[inset_0_0_0_1px_var(--line)] transition-quick hover:text-fg";
+/** A question offered to click: a starter of an empty chat or a choice of an answer that asks back. */
+export const OFFERED_CLASS = "self-start rounded-full bg-surface px-3.5 py-1.5 text-left shadow-[inset_0_0_0_1px_var(--line)] transition-quick hover:bg-hover";
 
 /** Where a click on an answer leads: a document, a booking, or bookings in "Umsätze". */
 export type Jumps = { onOpenDocument: (document: number) => void; onOpenBooking: (booking: number) => void; onBookings: (jump: BookingJump) => void };
@@ -40,6 +42,8 @@ type AnswerProps = Jumps & {
   card: boolean;
   onBreakdown: (index: number) => void;
   onAgain: () => void;
+  /** Asks a choice of an answer that asks back as the next question. */
+  onChoose: (choice: string) => void;
 };
 
 export function Answer(props: AnswerProps) {
@@ -47,18 +51,11 @@ export function Answer(props: AnswerProps) {
   const [stepsOpen, setStepsOpen] = useState(unfolded);
   const { copied, copy } = useCopy();
   useEffect(() => setStepsOpen(unfolded), [unfolded]);
-  const parts = sentencesWithMarks(message.text, message.proofs, message.sources.length);
   return (
-    <div className="flex flex-col gap-2" aria-label={`Antwort, ${message.checked} ${amountsWord(message.checked)} geprüft`}>
+    <div className="flex min-w-0 flex-col gap-2" aria-label={`Antwort, ${message.checked} ${amountsWord(message.checked)} geprüft`}>
       {message.steps.length > 0 && lookupsLine(message, stepsOpen, () => setStepsOpen(!stepsOpen))}
-      <p className="whitespace-pre-wrap">
-        {parts.map((part, at) => (
-          <span key={at}>
-            {part.text}
-            {groupMarks(part.marks, message.sources).map((one) => sourceMark(one, message, props))}
-          </span>
-        ))}
-      </p>
+      {answerParts(message, props)}
+      {message.choices.length > 0 && choiceButtons(message.choices, props.onChoose)}
       {message.breakdowns > 0 &&
         Array.from({ length: message.breakdowns }, (_, index) =>
           card ? <AnswerCard key={index} messageId={message.id} index={index} onOpen={() => onBreakdown(index)} /> : (
@@ -85,6 +82,62 @@ export function Answer(props: AnswerProps) {
   );
 }
 
+/** The parts of the answer in order, an answer kept before it had parts as its text. */
+function answerParts(message: ChatMessageRow, jumps: Jumps) {
+  const parts: ChatPart[] = message.parts.length > 0 ? message.parts : [{ kind: "text", text: message.text }];
+  const marked = partsWithMarks(parts, message.proofs, message.sources.length);
+  const marksOf = (marks: number[]) => groupMarks(marks, message.sources).map((one) => sourceMark(one, message, jumps));
+  return (
+    <>
+      {marked.parts.map((part, at) => partView(part, at, marksOf))}
+      {marked.rest.length > 0 && <p>{marksOf(marked.rest)}</p>}
+    </>
+  );
+}
+
+function partView(part: MarkedPart, at: number, marksOf: (marks: number[]) => ReactNode) {
+  if (part.kind === "text") {
+    return (
+      <p key={at} className="whitespace-pre-wrap">
+        {part.sentences.map((sentence, index) => (
+          <span key={index}>
+            {sentence.text}
+            {marksOf(sentence.marks)}
+          </span>
+        ))}
+      </p>
+    );
+  }
+  if (part.kind === "list") {
+    return (
+      <PlainList
+        key={at}
+        items={part.items.map((item, index) => (
+          <Fragment key={index}>
+            {item.text}
+            {marksOf(item.marks)}
+          </Fragment>
+        ))}
+      />
+    );
+  }
+  const marked = part.rows.some((row) => row.marks.length > 0);
+  return <PlainTable key={at} columns={part.columns} rows={part.rows.map((row) => row.cells)} amounts={part.amounts} extra={marked ? { label: "Quellen", cells: part.rows.map((row) => marksOf(row.marks)) } : undefined} />;
+}
+
+/** The choices of an answer that asks back, each asked as the next question by a click. */
+function choiceButtons(choices: string[], onChoose: (choice: string) => void) {
+  return (
+    <div role="group" aria-label="Zur Auswahl" className="flex flex-col gap-2">
+      {choices.map((choice) => (
+        <button key={choice} type="button" onClick={() => onChoose(choice)} className={OFFERED_CLASS}>
+          {choice}
+        </button>
+      ))}
+    </div>
+  );
+}
+
 /** "Im Archiv nachgeschlagen" with the count and the whole time of the steps, the model's and the lookup's, unfolding to their list. */
 function lookupsLine(message: ChatMessageRow, open: boolean, onToggle: () => void) {
   const seconds = message.steps.reduce((sum, lookup) => sum + lookup.modelMs + lookup.ms, 0) / MS_PER_SECOND;
@@ -99,7 +152,7 @@ function lookupsLine(message: ChatMessageRow, open: boolean, onToggle: () => voi
   );
 }
 
-/** A mark after a sentence: the bookings of the sentence as one, else the one document or booking. */
+/** A mark after a sentence, an item or a row: its bookings as one, else the one document or booking. */
 function sourceMark(one: Mark, message: ChatMessageRow, jumps: Jumps) {
   if (one.kind === "bookings") {
     const ids = one.ats.flatMap((at) => (typeof message.sources[at]?.booking === "number" ? [message.sources[at]?.booking as number] : []));

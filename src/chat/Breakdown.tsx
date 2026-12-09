@@ -245,7 +245,7 @@ export function SourcesWindow({ message, onOpenDocument, onOpenBooking }: { mess
               {message.proofs.map((proof) => (
                 <span key={proof.amount} className="flex justify-between gap-3 py-0.5 tabular-nums">
                   <span>{proof.amount.replace("€", " €")}</span>
-                  <span className="text-fg-muted">{message.steps[proof.step]?.tool ?? ""}</span>
+                  <span className="text-fg-muted">{proof.step == null ? "frühere Frage" : (message.steps[proof.step]?.tool ?? "")}</span>
                 </span>
               ))}
             </div>

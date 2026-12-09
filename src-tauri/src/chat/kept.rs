@@ -5,7 +5,7 @@ use rusqlite::{Connection, OptionalExtension, params};
 use serde::Serialize;
 use serde_json::{Value, json};
 
-use super::{Answer, Asked, Proof, Source, StepRun, contains_all, words};
+use super::{Answer, Asked, Found, Proof, Source, StepRun, contains_all, words};
 
 /// The roles of a message as `chat_messages` stores them.
 pub const OWNER: &str = "owner";
@@ -41,6 +41,10 @@ pub struct Message {
     pub asked: Vec<Asked>,
     /// What the model thought on its way to an answer.
     pub thinking: String,
+    /// What the lookups of an answer returned, for the turns after it.
+    pub found: Vec<Found>,
+    /// The choices of an answer that asks back.
+    pub choices: Vec<String>,
 }
 
 /// A new chat, titled by its first question.
@@ -78,8 +82,8 @@ pub fn add_answer(
     now: Timestamp,
 ) -> rusqlite::Result<i64> {
     conn.execute(
-        "INSERT INTO chat_messages (chat_id, role, text, sources, asked_at, steps, proofs, checked, asked, thinking)
-         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10)",
+        "INSERT INTO chat_messages (chat_id, role, text, sources, asked_at, steps, proofs, checked, asked, thinking, looked_up, choices)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12)",
         params![
             chat,
             ARCHIVE,
@@ -90,7 +94,9 @@ pub fn add_answer(
             json_list(&answer.proofs),
             answer.checked,
             json_list(&answer.asked),
-            answer.thinking
+            answer.thinking,
+            json_list(&answer.found),
+            json_list(&answer.choices)
         ],
     )?;
     Ok(conn.last_insert_rowid())
@@ -167,7 +173,7 @@ pub fn chats(conn: &Connection) -> rusqlite::Result<Vec<Chat>> {
 }
 
 pub fn messages(conn: &Connection, chat: i64) -> rusqlite::Result<Vec<Message>> {
-    conn.prepare("SELECT id, role, text, sources, asked_at, steps, proofs, checked, asked, thinking FROM chat_messages WHERE chat_id = ?1 ORDER BY id")?
+    conn.prepare("SELECT id, role, text, sources, asked_at, steps, proofs, checked, asked, thinking, looked_up, choices FROM chat_messages WHERE chat_id = ?1 ORDER BY id")?
         .query_map([chat], |row| {
             Ok(Message {
                 id: row.get(0)?,
@@ -181,12 +187,15 @@ pub fn messages(conn: &Connection, chat: i64) -> rusqlite::Result<Vec<Message>> 
                 checked: row.get(7)?,
                 asked: serde_json::from_str(&row.get::<_, String>(8)?).unwrap_or_default(),
                 thinking: row.get(9)?,
+                found: serde_json::from_str(&row.get::<_, String>(10)?).unwrap_or_default(),
+                choices: serde_json::from_str(&row.get::<_, String>(11)?).unwrap_or_default(),
             })
         })?
         .collect()
 }
 
-/// The turns of a chat as `answer` takes them: each question with the answer after it.
+/// The turns of a chat as `answer` takes them: each question with the answer after it, its choices as a list, and
+/// what its lookups returned.
 pub fn history(conn: &Connection, chat: i64) -> rusqlite::Result<Vec<super::Turn>> {
     let kept = messages(conn, chat)?;
     Ok(kept
@@ -194,9 +203,19 @@ pub fn history(conn: &Connection, chat: i64) -> rusqlite::Result<Vec<super::Turn
         .filter(|pair| pair[0].role == OWNER && pair[1].role == ARCHIVE)
         .map(|pair| super::Turn {
             question: pair[0].text.clone(),
-            answer: pair[1].text.clone(),
+            answer: with_choices(&pair[1].text, &pair[1].choices),
+            found: pair[1].found.clone(),
         })
         .collect())
+}
+
+/// The text of an answer as a turn tells it again, the choices of a question back as a list after it.
+pub(super) fn with_choices(text: &str, choices: &[String]) -> String {
+    if choices.is_empty() {
+        return text.to_owned();
+    }
+    let list = super::parts::Part::List(choices.to_vec());
+    format!("{}\n\n{}", text, super::parts::written(&[list]))
 }
 
 /// What a kept answer asked over bookings, for its "Aufstellung". Empty for a message that is gone, and for a list
