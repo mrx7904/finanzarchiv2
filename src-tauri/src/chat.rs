@@ -3,8 +3,8 @@
 //! amount of a lookup, checks every amount of the answer against them, and the sources of an
 //! answer are the documents and bookings the lookups returned (knowledge/decision-chat.md).
 
-use std::collections::BTreeSet;
 use std::path::Path;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Instant;
 
 use jiff::civil::Date;
@@ -12,21 +12,22 @@ use jiff::civil::Date;
 use rusqlite::params;
 use rusqlite::{Connection, OpenFlags};
 use serde::{Deserialize, Serialize};
-use serde_json::{Value, json};
 
-use crate::ollama::{LocalModel, ModelError, Question};
+use crate::ollama::{Heard, LocalModel, ModelError, Talk, Think};
 
 mod amounts;
 pub mod breakdown;
+mod calls;
 mod kept;
 mod lookups;
+pub mod room;
+mod underway;
 
 pub use amounts::unchecked;
 pub use kept::{
     ARCHIVE, Chat, Message, OWNER, add_answer, add_question, asked_of, chats, delete, history,
     messages, new_chat, rename, search, set_pinned, set_range,
 };
-use lookups::Tool;
 pub use lookups::{BookingHit, LookedUp, Step, booking_hits, contains_all, lookup, words};
 
 /// The answer when every lookup found nothing.
@@ -37,13 +38,14 @@ pub const NO_SURE_NUMBERS: &str =
 /// The answer when the model wrote no text, also when asked again.
 pub const NO_TEXT: &str =
     "Darauf konnte ich keine Antwort schreiben. Frag gern noch einmal anders.";
-pub const MAX_LOOKUPS: usize = 4;
+/// The lookups one question may run. Past them the model is offered no tool and must answer, so every question
+/// ends (knowledge/decision-chat.md, "How many lookups").
+pub const MAX_LOOKUPS: usize = 13;
+/// Whether the model thinks before it answers, measured on the set of the chat (knowledge/decision-chat.md,
+/// "Thinking").
+pub static THINKING: Think = Think::Off;
 /// The turns of the chat that go with a question, so "Und 2025?" works.
 pub const MAX_TURNS: usize = 6;
-
-/// What a step of the model says where it names no lookup the app has.
-const SOME_LOOKUP: &str = "Nachschlagen";
-const NOTHING: &str = "nichts";
 
 /// Why a question has no answer: the model failed, or the archive its lookups read.
 #[derive(Debug, thiserror::Error)]
@@ -52,6 +54,10 @@ pub enum ChatError {
     Model(#[from] ModelError),
     #[error("Das Archiv ließ sich für die Antwort nicht lesen.")]
     Archive(#[from] rusqlite::Error),
+    #[error("Das Modell hat zweimal eine Abfrage geschrieben, die sich nicht lesen ließ.")]
+    Unreadable,
+    #[error("Die Frage ist zu lang für das Modell.")]
+    TooLong,
 }
 
 /// Kept in a proof as its kind, "document" or "booking", and its id.
@@ -92,7 +98,11 @@ pub struct StepRun {
     pub asked: String,
     /// What it found in one line, or "nichts".
     pub found: String,
+    /// How long the lookup took.
     pub ms: u64,
+    /// How long the model took to write the call before it, none for a later call of the same message.
+    #[serde(default)]
+    pub model_ms: u64,
 }
 
 /// What a lookup over bookings was asked, from which its "Aufstellung" is made anew whenever it is opened.
@@ -133,6 +143,8 @@ pub struct Answer {
     pub checked: u32,
     /// The lookups over bookings, from which an "Aufstellung" is made.
     pub asked: Vec<Asked>,
+    /// What the model thought on its way, kept so the way to an answer can be read later, never logged.
+    pub thinking: String,
 }
 
 /// A turn of a chat: the owner's question and the archive's answer after it.
@@ -150,49 +162,75 @@ pub struct Asking<'a> {
     pub history: &'a [Turn],
     pub today: Date,
     pub range: Option<i32>,
+    pub think: &'a Think,
 }
 
-/// Answers a question over the whole archive.
+/// What the chat tells while a question is answered, in the order it happens.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Told<'a> {
+    Thinking(&'a str),
+    /// A piece of the text the model writes. The answer kept may differ: code judges it first.
+    Writing(&'a str),
+    /// A lookup the model called begins, in words as its step names it.
+    CallBegun {
+        tool: &'a str,
+        asked: &'a str,
+    },
+    StepDone(&'a StepRun),
+    /// The question ended, answered, failed or stopped.
+    End {
+        stopped: bool,
+    },
+}
+
+/// Who hears the chat while it works, and the flag that stops the question.
+pub struct Heed<'a> {
+    pub on: &'a dyn Fn(Told<'_>),
+    pub stop: &'a AtomicBool,
+}
+
+impl Heed<'_> {
+    fn stopped(&self) -> Result<(), ModelError> {
+        if self.stop.load(Ordering::SeqCst) {
+            return Err(ModelError::Stopped);
+        }
+        Ok(())
+    }
+}
+
+/// Answers a question over the whole archive, heard by nobody.
 pub fn answer(
     conn: &Connection,
     model: &dyn LocalModel,
     asking: &Asking<'_>,
 ) -> Result<Answer, ChatError> {
-    answer_watched(conn, model, asking, &|_| {})
+    let never = AtomicBool::new(false);
+    answer_watched(
+        conn,
+        model,
+        asking,
+        &Heed {
+            on: &|_| {},
+            stop: &never,
+        },
+    )
 }
 
-/// `answer`, telling each lookup as it finishes, so the window shows the steps while the model works.
+/// `answer`, telling what happens as it happens: the thinking, each call and its step, the text and the end. A
+/// question stopped keeps nothing and gives the model its short time again.
 pub fn answer_watched(
     conn: &Connection,
     model: &dyn LocalModel,
     asking: &Asking<'_>,
-    on_step: &dyn Fn(&StepRun),
+    heed: &Heed<'_>,
 ) -> Result<Answer, ChatError> {
-    let Asking {
-        question,
-        history,
-        today,
-        range,
-    } = *asking;
-    let instructions = instructions(today);
-    let mut talk = Talk::begin(question, history);
-    loop {
-        let may = if talk.lookups.len() >= MAX_LOOKUPS {
-            May::AnswerOnly
-        } else {
-            May::LookUp
-        };
-        let step = ask_step(model, &instructions, &talk.prompt, may)?;
-        if step.action == "lookup" && may == May::LookUp {
-            on_step(talk.look_up(conn, step, today, range)?);
-            continue;
-        }
-        let text = step.text.unwrap_or_default().trim().to_owned();
-        match talk.judge(text) {
-            Judged::AskAgain(hint) => talk.prompt.push_str(&hint),
-            Judged::Answered(text) => return Ok(talk.finish(text)),
-        }
+    let answered = talk(conn, model, asking, heed);
+    let stopped = matches!(answered, Err(ChatError::Model(ModelError::Stopped)));
+    if stopped {
+        model.settle();
     }
+    (heed.on)(Told::End { stopped });
+    answered
 }
 
 /// The archive opened read-only for the lookups: SQLite refuses every write on it.
@@ -203,326 +241,70 @@ pub fn read_only(path: &Path) -> rusqlite::Result<Connection> {
     )
 }
 
-/// What the model may do with its next step.
-#[derive(Clone, Copy, PartialEq, Eq)]
-enum May {
-    LookUp,
-    AnswerOnly,
-}
-
-fn schema(may: May) -> Value {
-    let tools: Vec<&str> = Tool::ALL.iter().map(|tool| tool.code()).collect();
-    let actions = match may {
-        May::AnswerOnly => json!(["answer"]),
-        May::LookUp => json!(["lookup", "answer"]),
-    };
-    json!({
-        "type": "object",
-        "properties": {
-            "action": { "enum": actions },
-            "tool": { "enum": tools },
-            "year": { "type": "integer" },
-            "month": { "type": "integer" },
-            "query": { "type": "string" },
-            "text": { "type": "string" },
-        },
-        "required": ["action"],
-    })
+/// The talk with the model until it answers: each turn it may call lookups, whose results go back to it, or write
+/// its text, which code judges.
+fn talk(
+    conn: &Connection,
+    model: &dyn LocalModel,
+    asking: &Asking<'_>,
+    heed: &Heed<'_>,
+) -> Result<Answer, ChatError> {
+    let mut underway = underway::Underway::begin(instructions(asking.today), asking);
+    loop {
+        heed.stopped()?;
+        let tools = if underway.may_look_up() {
+            calls::specs()
+        } else {
+            Vec::new()
+        };
+        if !room::fit(
+            &mut underway.messages,
+            &tools,
+            room::CONTEXT,
+            &mut underway.question_at,
+        ) {
+            return Err(ChatError::TooLong);
+        }
+        let started = Instant::now();
+        let reply = model.talk(
+            &Talk {
+                messages: &underway.messages,
+                tools: &tools,
+                think: asking.think,
+                context: room::CONTEXT,
+                stop: heed.stop,
+            },
+            &mut |heard| match heard {
+                Heard::Thinking(text) => (heed.on)(Told::Thinking(&text)),
+                Heard::Text(text) => (heed.on)(Told::Writing(&text)),
+                Heard::Call(_) => {}
+            },
+        )?;
+        // A time too long for its type is the longest.
+        let model_ms = u64::try_from(started.elapsed().as_millis()).unwrap_or(u64::MAX);
+        underway.thinking.push_str(&reply.thinking);
+        if !reply.calls.is_empty() && !tools.is_empty() {
+            let around = underway::Around { conn, asking, heed };
+            underway.call(&around, reply.calls, model_ms)?;
+            continue;
+        }
+        match underway.judge(reply.text.trim().to_owned()) {
+            underway::Judged::AskAgain(hint) => underway.ask_again(reply.text, hint),
+            underway::Judged::Answered(text) => return Ok(underway.finish(text)),
+        }
+    }
 }
 
 fn instructions(today: Date) -> String {
-    let tools: Vec<String> = Tool::ALL
-        .iter()
-        .map(|tool| format!("- {}: {}", tool.code(), tool.takes()))
-        .collect();
     format!(
         "Du beantwortest Fragen zum Finanzarchiv eines Privathaushalts, auf Deutsch, kurz und freundlich. \
 Heute ist der {}. Ohne Jahr ist das laufende Jahr {} gemeint. \
-Schlage zuerst nach (action lookup mit tool und seinen Angaben), dann antworte (action answer mit text). \
+Schlage zuerst mit den Werkzeugen im Archiv nach, dann antworte mit einem Text. \
 Nenne nur Beträge, die genau so in den Ergebnissen stehen, rechne nicht selbst. \
-Gib keine Steuer-, Anlage- oder Finanzberatung.\nAbfragen:\n{}",
+Gib keine Steuer-, Anlage- oder Finanzberatung.",
         crate::days::german(today),
         today.year(),
-        tools.join("\n")
     )
-}
-
-fn ask_step(
-    model: &dyn LocalModel,
-    instructions: &str,
-    prompt: &str,
-    may: May,
-) -> Result<Step, ModelError> {
-    let schema = schema(may);
-    let text = model.ask(&Question {
-        system: instructions,
-        prompt,
-        schema: &schema,
-        images: &[],
-    })?;
-    serde_json::from_str(&text).map_err(|error| ModelError::BadAnswer(error.to_string()))
-}
-
-/// What one lookup returned that an answer may rest on.
-struct Returned {
-    amounts: BTreeSet<String>,
-    sources: Vec<Source>,
-}
-
-enum Judged {
-    /// The hint the model is asked again with.
-    AskAgain(String),
-    Answered(String),
-}
-
-/// A question on its way to its answer: what the model was told and what its lookups returned.
-struct Talk {
-    prompt: String,
-    amounts: BTreeSet<String>,
-    sources: Vec<Source>,
-    lookups: Vec<String>,
-    steps: Vec<StepRun>,
-    /// One per step, in the order of `steps`.
-    returned: Vec<Returned>,
-    asked: Vec<Asked>,
-    all_empty: bool,
-    taxes: bool,
-    /// Each reminder is given once.
-    pressed_for_a_text: bool,
-    reminded_to_look_up: bool,
-    corrected: bool,
-}
-
-impl Talk {
-    fn begin(question: &str, history: &[Turn]) -> Self {
-        let mut prompt = String::new();
-        for turn in history.iter().rev().take(MAX_TURNS).rev() {
-            prompt.push_str(&format!(
-                "Frage: {}\nAntwort: {}\n",
-                turn.question, turn.answer
-            ));
-        }
-        prompt.push_str(&format!("Frage: {question}\n"));
-        Self {
-            prompt,
-            amounts: BTreeSet::new(),
-            sources: Vec::new(),
-            lookups: Vec::new(),
-            steps: Vec::new(),
-            returned: Vec::new(),
-            asked: Vec::new(),
-            all_empty: true,
-            taxes: false,
-            pressed_for_a_text: false,
-            reminded_to_look_up: false,
-            corrected: false,
-        }
-    }
-
-    /// Runs the lookup of a step and keeps what it returned. Answers the step as it ran.
-    fn look_up(
-        &mut self,
-        conn: &Connection,
-        mut step: Step,
-        today: Date,
-        range: Option<i32>,
-    ) -> rusqlite::Result<&StepRun> {
-        // A chat held to a year asks in that year when the model names none.
-        if step.year.is_none() {
-            step.year = range;
-        }
-        let year = step.year.unwrap_or_else(|| i32::from(today.year()));
-        let started = Instant::now();
-        let tool = step.tool.as_deref().and_then(Tool::of);
-        let searched = tool.map_or(step.year, |tool| tool.year_searched(&step, today));
-        // Bookings of a month without a year are searched in the running year, and kept with it.
-        if tool == Some(Tool::Bookings) {
-            step.year = searched;
-        }
-        let outside = range
-            .filter(|range| *range != year && !tool.is_some_and(Tool::has_no_year))
-            .map(|range| format!("außerhalb des Bereichs {range}"));
-        let found = match &outside {
-            Some(refusal) => LookedUp {
-                lines: vec![refusal.clone()],
-                empty: true,
-                ..LookedUp::default()
-            },
-            None => lookup(conn, &step, today)?,
-        };
-        self.steps.push(StepRun {
-            tool: tool.map_or(SOME_LOOKUP, Tool::word).to_owned(),
-            asked: asked_in_words(&step, searched),
-            found: match outside {
-                Some(refusal) => refusal,
-                None if found.empty => NOTHING.to_owned(),
-                None => found.lines.first().cloned().unwrap_or_default(),
-            },
-            // A time too long for its type is the longest.
-            ms: u64::try_from(started.elapsed().as_millis()).unwrap_or(u64::MAX),
-        });
-        if !found.empty && tool.is_some_and(Tool::is_over_bookings) {
-            self.asked.push(asked_over_bookings(&step, searched));
-        }
-        self.keep(&step, found);
-        Ok(&self.steps[self.steps.len() - 1])
-    }
-
-    fn keep(&mut self, step: &Step, found: LookedUp) {
-        let call = format!(
-            "{}({}, {}, {})",
-            step.tool.clone().unwrap_or_default(),
-            step.query.clone().unwrap_or_default(),
-            step.year.map(|year| year.to_string()).unwrap_or_default(),
-            step.month
-                .map(|month| month.to_string())
-                .unwrap_or_default()
-        );
-        self.prompt.push_str(&format!(
-            "Ergebnis {call}:\n{}\n",
-            if found.lines.is_empty() {
-                NOTHING.to_owned()
-            } else {
-                found.lines.join("\n")
-            }
-        ));
-        self.returned.push(Returned {
-            amounts: found.amounts.clone(),
-            sources: found.sources.clone(),
-        });
-        self.all_empty &= found.empty;
-        self.taxes |= found.taxes;
-        self.amounts.extend(found.amounts);
-        for source in found.sources {
-            if !self.sources.contains(&source) {
-                self.sources.push(source);
-            }
-        }
-        self.lookups.push(call);
-    }
-
-    /// Holds the text of the model against what the lookups returned. Every answer after a lookup that touched
-    /// taxes carries the notice, whatever it says.
-    fn judge(&mut self, text: String) -> Judged {
-        match self.weigh(text) {
-            Judged::Answered(text) if self.taxes => {
-                Judged::Answered(format!("{text}\n\n{}", crate::taxes::CHECK_NOTICE))
-            }
-            judged => judged,
-        }
-    }
-
-    fn weigh(&mut self, text: String) -> Judged {
-        // A step without a text, a lookup past the last one included, is asked once more.
-        if text.is_empty() {
-            return once(
-                &mut self.pressed_for_a_text,
-                "Hinweis: Antworte jetzt mit action answer und einem text.\n".to_owned(),
-                NO_TEXT,
-            );
-        }
-        let wrong = unchecked(&text, &self.amounts);
-        if self.lookups.is_empty() {
-            // A number without a lookup is refused.
-            if wrong.is_empty() {
-                return Judged::Answered(text);
-            }
-            return once(
-                &mut self.reminded_to_look_up,
-                "Hinweis: Schlage zuerst nach, bevor du Beträge nennst.\n".to_owned(),
-                NO_SURE_NUMBERS,
-            );
-        }
-        if self.all_empty {
-            self.sources.clear();
-            return Judged::Answered(NOTHING_FOUND.to_owned());
-        }
-        if !wrong.is_empty() {
-            return once(
-                &mut self.corrected,
-                format!(
-                    "Deine Antwort war: {text}\nDiese Beträge stehen in keinem Ergebnis: {}. Antworte noch einmal und übernimm die Beträge genau.\n",
-                    wrong.join(", ")
-                ),
-                NO_SURE_NUMBERS,
-            );
-        }
-        Judged::Answered(text)
-    }
-
-    /// The answer with what proves it: each amount it names with the lookup that returned it and
-    /// the sources of that lookup the answer shows.
-    fn finish(self, text: String) -> Answer {
-        let mut proofs: Vec<Proof> = Vec::new();
-        for named in amounts::written_in(&text) {
-            if proofs.iter().any(|proof| proof.amount == named) {
-                continue;
-            }
-            let returning = self
-                .returned
-                .iter()
-                .enumerate()
-                .find(|(_, returned)| returned.amounts.contains(&named));
-            if let Some((step, returned)) = returning {
-                proofs.push(Proof {
-                    amount: named,
-                    step,
-                    sources: returned
-                        .sources
-                        .iter()
-                        .filter(|source| self.sources.contains(source))
-                        .copied()
-                        .collect(),
-                });
-            }
-        }
-        Answer {
-            text,
-            // A count too large for its type is the largest.
-            checked: u32::try_from(proofs.len()).unwrap_or(u32::MAX),
-            sources: self.sources,
-            lookups: self.lookups,
-            steps: self.steps,
-            proofs,
-            asked: self.asked,
-        }
-    }
-}
-
-/// The hint the first time, then the answer that stands in for the model's.
-fn once(given: &mut bool, hint: String, instead: &str) -> Judged {
-    if *given {
-        return Judged::Answered(instead.to_owned());
-    }
-    *given = true;
-    Judged::AskAgain(hint)
-}
-
-/// What a step asked, for the line of steps: its query, the year it searched in and its month.
-fn asked_in_words(step: &Step, searched: Option<i32>) -> String {
-    [
-        step.query.clone().unwrap_or_default(),
-        searched.map(|year| year.to_string()).unwrap_or_default(),
-        step.month
-            .map(|month| format!("{month:02}"))
-            .unwrap_or_default(),
-    ]
-    .into_iter()
-    .filter(|part| !part.is_empty())
-    .collect::<Vec<_>>()
-    .join(", ")
-}
-
-/// `searched` is none for bookings searched in every year.
-fn asked_over_bookings(step: &Step, searched: Option<i32>) -> Asked {
-    Asked {
-        tool: step.tool.clone().unwrap_or_default(),
-        query: step.query.clone().unwrap_or_default(),
-        year: searched,
-        month: step.month,
-        made_at: String::new(),
-        sum_then: None,
-    }
 }
 
 #[cfg(test)]

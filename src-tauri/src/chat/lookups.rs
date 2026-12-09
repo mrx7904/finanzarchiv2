@@ -5,7 +5,6 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use jiff::civil::Date;
 use rusqlite::Connection;
-use serde::Deserialize;
 
 use super::Source;
 use super::amounts::{without_sign, written_in};
@@ -131,26 +130,31 @@ impl Tool {
         }
     }
 
+    /// A lookup that searches by words cannot run without them.
+    pub(super) fn needs_query(self) -> bool {
+        matches!(
+            self,
+            Tool::Category | Tool::Party | Tool::Bookings | Tool::Documents
+        )
+    }
+
+    pub(super) fn takes_month(self) -> bool {
+        matches!(self, Tool::IncomeAndSpending | Tool::Bookings)
+    }
+
     /// Whether an "Aufstellung" of bookings can be made from what it was asked.
     pub(super) fn is_over_bookings(self) -> bool {
         matches!(self, Tool::Category | Tool::Party | Tool::Bookings)
     }
 }
 
-/// What the model asked for, as it writes it.
-#[derive(Debug, Clone, Default, PartialEq, Eq, Deserialize)]
+/// A lookup the model asked for, as its call was read.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Step {
-    pub action: String,
-    #[serde(default)]
     pub tool: Option<String>,
-    #[serde(default)]
     pub year: Option<i32>,
-    #[serde(default)]
     pub month: Option<i8>,
-    #[serde(default)]
     pub query: Option<String>,
-    #[serde(default)]
-    pub text: Option<String>,
 }
 
 /// A month the model named that the calendar holds.

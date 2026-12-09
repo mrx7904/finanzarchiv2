@@ -255,6 +255,7 @@ pub fn builder() -> tauri_specta::Builder<tauri::Wry> {
             chat::chat_breakdown,
             chat::chat_starters,
             chat::ask_chat,
+            chat::stop_chat,
             settings::archive_info,
             settings::model_status,
             settings::list_models,
@@ -327,7 +328,11 @@ pub fn builder() -> tauri_specta::Builder<tauri::Wry> {
             documents::DropHover,
             documents::Dropped,
             crate::menu::MenuChosen,
-            chat::ChatStepDone
+            chat::ChatStepDone,
+            chat::ChatThinking,
+            chat::ChatCallBegun,
+            chat::ChatWriting,
+            chat::ChatEnded
         ])
         // The widths the core renders a page at, so the window asks only for those.
         .constant("PAGE_WIDTHS", crate::previews::WIDTHS)

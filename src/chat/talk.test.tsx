@@ -6,7 +6,7 @@ import { panesOf } from "./panes";
 import { messagesOf } from "./useChat";
 
 const nothing = () => undefined;
-const question: ChatMessageRow = { id: 7, role: "owner", text: "Wohin ging die Miete?", sources: [], askedAt: "2026-02-01T10:00:00Z", steps: [], proofs: [], checked: 0, breakdowns: 0 };
+const question: ChatMessageRow = { id: 7, role: "owner", text: "Wohin ging die Miete?", sources: [], askedAt: "2026-02-01T10:00:00Z", steps: [], proofs: [], checked: 0, breakdowns: 0, thinking: "" };
 
 const talk = (of: Partial<TalkOf>) =>
   renderToStaticMarkup(

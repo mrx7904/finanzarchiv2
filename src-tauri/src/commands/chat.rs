@@ -1,6 +1,7 @@
 //! The commands of the chat: the chats, their messages, asking, deleting. The model works on a read-only connection
 //! of its own, the archive is locked only to read the history and to keep the question and the answer.
 
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 
 use serde::{Deserialize, Serialize};
@@ -10,7 +11,7 @@ use tauri_specta::Event as _;
 
 use super::{CommandError, with_archive, with_ready};
 use crate::archive::Opened;
-use crate::chat::{self, Answer, Message, Source, StepRun};
+use crate::chat::{self, Answer, Message, Source, StepRun, Told};
 use crate::commands::id32;
 use crate::evaluations::{Part, Side};
 use crate::intake::Intake;
@@ -35,7 +36,10 @@ pub struct ChatStep {
     pub tool: String,
     pub asked: String,
     pub found: String,
+    /// How long the lookup took.
     pub ms: u32,
+    /// How long the model took to write the call before it.
+    pub model_ms: u32,
 }
 
 /// An amount of an answer, the step that returned it and the sources that prove it, as indexes into `sources`.
@@ -70,6 +74,8 @@ pub struct ChatMessageRow {
     pub checked: u32,
     /// How many "Aufstellungen" the answer can open, each by its index.
     pub breakdowns: u32,
+    /// What the model thought on its way to the answer, empty where it did not think.
+    pub thinking: String,
 }
 
 #[derive(Debug, Clone, Serialize, Type, PartialEq, Eq)]
@@ -85,6 +91,35 @@ pub struct ChatAnswer {
 pub struct ChatStepDone {
     pub step: ChatStep,
 }
+
+/// A piece of the thinking of the model, sent as it is written.
+#[derive(Debug, Clone, Serialize, Deserialize, Type, tauri_specta::Event)]
+pub struct ChatThinking {
+    pub text: String,
+}
+
+/// A lookup the model called, sent as it begins: the lookup in words and what it asks.
+#[derive(Debug, Clone, Serialize, Deserialize, Type, tauri_specta::Event)]
+pub struct ChatCallBegun {
+    pub tool: String,
+    pub asked: String,
+}
+
+/// A piece of the text the model writes, sent as it is written. The answer the window gets may differ: code checks
+/// it first.
+#[derive(Debug, Clone, Serialize, Deserialize, Type, tauri_specta::Event)]
+pub struct ChatWriting {
+    pub text: String,
+}
+
+/// The question ended: answered, failed, or stopped by `stop_chat`.
+#[derive(Debug, Clone, Serialize, Deserialize, Type, tauri_specta::Event)]
+pub struct ChatEnded {
+    pub stopped: bool,
+}
+
+/// The flag that stops the question that runs. The window asks one question at a time.
+static STOP: AtomicBool = AtomicBool::new(false);
 
 const STARTERS: usize = 3;
 
@@ -168,6 +203,7 @@ pub async fn ask_chat(
         history,
         range,
     };
+    STOP.store(false, Ordering::SeqCst);
     let (asked, answer) = tauri::async_runtime::spawn_blocking(move || {
         answer_of(&app, model, &asking).map(|answer| (asking, answer))
     })
@@ -176,6 +212,13 @@ pub async fn ask_chat(
     with_ready(&archive, |conn| {
         keep(conn, chat.map(i64::from), &asked, answer)
     })
+}
+
+/// Stops the question that runs: the model's work is cut and nothing of it is kept.
+#[tauri::command(async)]
+#[specta::specta]
+pub fn stop_chat() {
+    STOP.store(true, Ordering::SeqCst);
 }
 
 /// The chats whose title, questions or answers hold the words.
@@ -293,23 +336,54 @@ fn answer_of(
     asking: &ToAsk,
 ) -> Result<Answer, CommandError> {
     let conn = chat::read_only(&asking.path).map_err(|_| CommandError::internal())?;
-    let on_step = |step: &StepRun| {
-        // A step the window does not hear of is still part of the answer it gets.
-        let _ = ChatStepDone {
-            step: step_row(step),
-        }
-        .emit(app);
-    };
+    let on = |told: Told<'_>| tell(app, told);
     let asked = chat::Asking {
         question: &asking.question,
         history: &asking.history,
         today: crate::days::local_today(),
         range: asking.range,
+        think: &chat::THINKING,
     };
-    chat::answer_watched(&conn, model.as_ref(), &asked, &on_step).map_err(|error| match error {
+    chat::answer_watched(
+        &conn,
+        model.as_ref(),
+        &asked,
+        &chat::Heed {
+            on: &on,
+            stop: &STOP,
+        },
+    )
+    .map_err(|error| match error {
         chat::ChatError::Model(failed) => CommandError::refused(failed.to_string()),
         chat::ChatError::Archive(_) => CommandError::internal(),
+        refused @ (chat::ChatError::Unreadable | chat::ChatError::TooLong) => {
+            CommandError::refused(refused.to_string())
+        }
     })
+}
+
+/// Tells the window what the chat does. What the window does not hear of is still part of the answer it gets.
+fn tell(app: &tauri::AppHandle, told: Told<'_>) {
+    let _ = match told {
+        Told::Thinking(text) => ChatThinking {
+            text: text.to_owned(),
+        }
+        .emit(app),
+        Told::Writing(text) => ChatWriting {
+            text: text.to_owned(),
+        }
+        .emit(app),
+        Told::CallBegun { tool, asked } => ChatCallBegun {
+            tool: tool.to_owned(),
+            asked: asked.to_owned(),
+        }
+        .emit(app),
+        Told::StepDone(step) => ChatStepDone {
+            step: step_row(step),
+        }
+        .emit(app),
+        Told::End { stopped } => ChatEnded { stopped }.emit(app),
+    };
 }
 
 /// Keeps the question and its answer together, in a new chat where `chat` is none.
@@ -391,6 +465,7 @@ fn message_row(
         checked: message.checked,
         // More lookups than the type holds cannot be.
         breakdowns: u32::try_from(message.asked.len()).unwrap_or(0),
+        thinking: message.thinking.clone(),
     })
 }
 
@@ -416,6 +491,7 @@ fn step_row(step: &StepRun) -> ChatStep {
         found: step.found.clone(),
         // A lookup that took longer than the type holds shows as the longest.
         ms: u32::try_from(step.ms).unwrap_or(u32::MAX),
+        model_ms: u32::try_from(step.model_ms).unwrap_or(u32::MAX),
     }
 }
 
@@ -446,6 +522,7 @@ mod tests {
             proofs: Vec::new(),
             checked: 0,
             asked: Vec::new(),
+            thinking: String::new(),
         };
         assert!(keep(conn, None, &asking, answer).is_err());
         let kept: (i64, i64) = conn

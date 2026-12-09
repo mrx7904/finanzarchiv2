@@ -147,7 +147,6 @@ fn an_invoice_is_paid_by_a_link_or_a_receipt_open_overdue_or_no_longer_expected(
     let looked = crate::chat::lookup(
         conn,
         &crate::chat::Step {
-            action: "lookup".into(),
             tool: Some("offene_rechnungen".into()),
             ..Default::default()
         },

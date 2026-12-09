@@ -27,7 +27,8 @@
 //! result, write it to `private/` and need neither PDFium nor the model.
 //! `--reader chat` asks the chat the set of questions of `chat::set` on the corpus, read into an archive of its own,
 //! and writes questions, answers and counts to `measurements/`; with `--archive <copy>` it asks a copy of the owner's
-//! archive and writes the counts alone to `private/`.
+//! archive and writes the counts alone to `private/`. `--think on` or `--think off` sets the thinking of the model, by
+//! default the one the chat runs with, and a run with thinking writes its result beside the other.
 
 #![expect(
     clippy::print_stdout,
@@ -263,6 +264,17 @@ impl Args {
         self.required("--archive", reader, "<Kopie der Datenbank>")
     }
 
+    /// The thinking of the chat by `--think on` or `--think off`, else the one the chat runs with.
+    fn think(&self) -> finanzarchiv2_lib::ollama::Think {
+        use finanzarchiv2_lib::ollama::Think;
+        match self.value("--think").as_deref() {
+            Some("on") => Think::On,
+            Some("off") => Think::Off,
+            Some(level) => Think::Level(level.to_owned()),
+            None => finanzarchiv2_lib::chat::THINKING.clone(),
+        }
+    }
+
     fn model_name(&self) -> String {
         self.value("--model")
             .unwrap_or_else(|| readers::model::default_model().into())
@@ -298,6 +310,7 @@ fn measure_without_pdf(args: &Args, reader: &str, out: &Path) -> bool {
             chat::measure_chat(
                 &args.model_name(),
                 &Source::Archive(Path::new(&database)),
+                args.think(),
                 out,
             );
         }
@@ -371,7 +384,7 @@ fn measure_corpus(args: &Args, reader: &str, pdfium: &Pdfium, out: &Path) {
             return model::measure_image(pdfium, &vision, corpus, out);
         }
         "model" => return model::run_model(pdfium, &args.model_name(), source, out),
-        "chat" => return chat::measure_chat(&args.model_name(), &source, out),
+        "chat" => return chat::measure_chat(&args.model_name(), &source, args.think(), out),
         _ => {}
     }
     if let Some(files) = args.value("--files") {

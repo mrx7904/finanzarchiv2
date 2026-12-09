@@ -11,6 +11,9 @@ use std::time::{Duration, Instant};
 
 use serde_json::{Value, json};
 
+mod talk;
+pub use talk::{Call, Heard, Reply, Role, Said, Talk, Think, ToolSpec};
+
 pub const DEFAULT_HOST: &str = "127.0.0.1:11434";
 /// The port of `DEFAULT_HOST`, for a host that names none.
 const DEFAULT_PORT: u16 = 11434;
@@ -43,6 +46,8 @@ pub enum ModelError {
     Busy(u16),
     #[error("OLLAMA_HOST „{0}“ ist keine Adresse, die über http erreichbar ist.")]
     BadHost(String),
+    #[error("Die Frage wurde angehalten.")]
+    Stopped,
 }
 
 impl ModelError {
@@ -74,6 +79,12 @@ pub trait LocalModel: Send + Sync {
     fn name(&self) -> String;
     /// The answer of the model, a JSON text in the form of the schema.
     fn ask(&self, question: &Question) -> Result<String, ModelError>;
+    /// One turn of a talk, each piece told to `on` as it comes. A runtime that cannot talk refuses.
+    fn talk(&self, _talk: &Talk, _on: &mut dyn FnMut(Heard)) -> Result<Reply, ModelError> {
+        Err(ModelError::BadAnswer("kein Gespräch möglich".into()))
+    }
+    /// Gives a loaded model its short time again, as after work that was stopped.
+    fn settle(&self) {}
     /// Work that asks again and again begins: from now on the model is kept loaded between its questions.
     fn work_begins(&self) {}
     /// Such work ended. When no other is left, the model keeps only its short time again.
@@ -163,6 +174,17 @@ impl Chosen {
     fn current(&self) -> Option<Arc<Ollama>> {
         self.current.read().ok().map(|current| Arc::clone(&current))
     }
+
+    /// How long the model stays loaded after a question: long while work holds it, which then has to give it its
+    /// short time back.
+    fn keep(&self) -> &'static str {
+        if self.at_work.load(Ordering::SeqCst) > 0 {
+            self.kept.store(true, Ordering::SeqCst);
+            KEEP_AT_WORK
+        } else {
+            KEEP_ALIVE
+        }
+    }
 }
 
 impl LocalModel for Chosen {
@@ -174,11 +196,19 @@ impl LocalModel for Chosen {
         let Some(model) = self.current() else {
             return Err(ModelError::Unreachable(String::new()));
         };
-        if self.at_work.load(Ordering::SeqCst) > 0 {
-            self.kept.store(true, Ordering::SeqCst);
-            model.ask_keeping(question, KEEP_AT_WORK)
-        } else {
-            model.ask_keeping(question, KEEP_ALIVE)
+        model.ask_keeping(question, self.keep())
+    }
+
+    fn talk(&self, talk: &Talk, on: &mut dyn FnMut(Heard)) -> Result<Reply, ModelError> {
+        let Some(model) = self.current() else {
+            return Err(ModelError::Unreachable(String::new()));
+        };
+        model.talk_keeping(talk, self.keep(), on)
+    }
+
+    fn settle(&self) {
+        if let Some(model) = self.current() {
+            model.settle();
         }
     }
 
@@ -480,6 +510,14 @@ impl LocalModel for Ollama {
 
     fn ask(&self, question: &Question) -> Result<String, ModelError> {
         self.ask_keeping(question, KEEP_ALIVE)
+    }
+
+    fn talk(&self, talk: &Talk, on: &mut dyn FnMut(Heard)) -> Result<Reply, ModelError> {
+        self.talk_keeping(talk, KEEP_ALIVE, on)
+    }
+
+    fn settle(&self) {
+        Ollama::settle(self);
     }
 }
 

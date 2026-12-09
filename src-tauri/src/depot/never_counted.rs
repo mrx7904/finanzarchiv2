@@ -354,7 +354,6 @@ fn no_lookup_of_the_chat_counts_a_value_or_a_deposit_as_money_in_or_out() {
     let conn = ready.connection();
     valued(conn);
     let step = crate::chat::Step {
-        action: "lookup".into(),
         tool: Some("einnahmen_ausgaben".into()),
         year: Some(2026),
         ..crate::chat::Step::default()

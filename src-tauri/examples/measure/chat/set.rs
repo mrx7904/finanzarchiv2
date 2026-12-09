@@ -291,7 +291,6 @@ fn netto_of_a_year(conn: &Connection, year: i32) -> rusqlite::Result<Option<(i32
 /// Whether a lookup of the chat finds something for the query.
 fn found_by(conn: &Connection, tool: &str, query: &str, today: Date) -> rusqlite::Result<bool> {
     let step = chat::Step {
-        action: "lookup".into(),
         tool: Some(tool.into()),
         query: Some(query.into()),
         ..chat::Step::default()

@@ -41,13 +41,17 @@ Points 1 to 4 and 9 of "What stands today" in [#198](198-chat-measured.md): one 
 
 ## Done when
 
-- [ ] `chat::tests` pass on the new way: every rule of requirement 3 with its test, a call asked again once (5), a talk shortened by rule (4), a question stopped with nothing kept (8), each event told in its order (7).
-- [ ] `ollama::tests` prove against a fake server that the request carries the tools, the thinking and `num_ctx`, that a chunk of each kind is read, and that a redirect is still never followed.
-- [ ] Each point of "To be verified" is settled in `knowledge/decision-chat.md` with its date and the version of Ollama.
-- [ ] The set of #198 is run again: its table stands beside the baseline, per kind of question, with the seconds until the first sign and until the answer. No kind of question is answered worse than in the baseline, or the issue says which and why it is accepted.
-- [ ] The readers are unchanged: `npm run measure -- --reader model` on the corpus gives the counts it gave before.
-- [ ] `knowledge/decision-chat.md` says how the chat asks the model now, `knowledge/conventions.md` keeps the one row of Ollama in "Outside connections" true.
-- [ ] The check passes: `node scripts/check.mjs`.
+- [x] `chat::tests` pass on the new way: every rule of requirement 3 with its test, a call asked again once (5), a talk shortened by rule (4), a question stopped with nothing kept (8), each event told in its order (7).
+- [x] `ollama::tests` prove against a fake server that the request carries the tools, the thinking and `num_ctx`, that a chunk of each kind is read, and that a redirect is still never followed.
+- [x] Each point of "To be verified" is settled in `knowledge/decision-chat.md` with its date and the version of Ollama.
+- [x] The set of #198 is run again: its table stands beside the baseline, per kind of question, with the seconds until the first sign and until the answer. No kind of question is answered worse than in the baseline, or the issue says which and why it is accepted.
+- [x] The readers are unchanged: `npm run measure -- --reader model` on the corpus gives the counts it gave before.
+- [x] `knowledge/decision-chat.md` says how the chat asks the model now, `knowledge/conventions.md` keeps the one row of Ollama in "Outside connections" true.
+- [x] The check passes: `node scripts/check.mjs`.
+
+## Done (2026-12-09)
+
+Worked on the owner's PC with Ollama 0.40.16. The set of #198 gives 34 of 44 on the corpus and 36 of 44 on the owner's archive, against 14 and 14 in the baseline, and no kind of question is answered worse. The three points of "To be verified", the context of 16 384 tokens, `MAX_LOOKUPS` of 13 and thinking off by default stand with their numbers in `knowledge/decision-chat.md`, "The chat talks with the model and its tools". Decided on the owner's behalf: the second failed call ends the question with an error of its own, a talk that does not fit even when shortened is refused as too long, the flag that stops a question is one for the app since the window asks one question at a time, and thinking is a value of the core, not yet a setting in the window. Left open: the readers' run showed `payslip.netto` 0 of 12 against 12 at #14, the same on `main`, so it predates this issue and needs one of its own.
 
 ## Out of scope
 

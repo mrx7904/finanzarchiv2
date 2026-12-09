@@ -39,6 +39,8 @@ pub struct Message {
     pub proofs: Vec<Proof>,
     pub checked: u32,
     pub asked: Vec<Asked>,
+    /// What the model thought on its way to an answer.
+    pub thinking: String,
 }
 
 /// A new chat, titled by its first question.
@@ -76,8 +78,8 @@ pub fn add_answer(
     now: Timestamp,
 ) -> rusqlite::Result<i64> {
     conn.execute(
-        "INSERT INTO chat_messages (chat_id, role, text, sources, asked_at, steps, proofs, checked, asked)
-         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)",
+        "INSERT INTO chat_messages (chat_id, role, text, sources, asked_at, steps, proofs, checked, asked, thinking)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10)",
         params![
             chat,
             ARCHIVE,
@@ -87,7 +89,8 @@ pub fn add_answer(
             json_list(&answer.steps),
             json_list(&answer.proofs),
             answer.checked,
-            json_list(&answer.asked)
+            json_list(&answer.asked),
+            answer.thinking
         ],
     )?;
     Ok(conn.last_insert_rowid())
@@ -164,7 +167,7 @@ pub fn chats(conn: &Connection) -> rusqlite::Result<Vec<Chat>> {
 }
 
 pub fn messages(conn: &Connection, chat: i64) -> rusqlite::Result<Vec<Message>> {
-    conn.prepare("SELECT id, role, text, sources, asked_at, steps, proofs, checked, asked FROM chat_messages WHERE chat_id = ?1 ORDER BY id")?
+    conn.prepare("SELECT id, role, text, sources, asked_at, steps, proofs, checked, asked, thinking FROM chat_messages WHERE chat_id = ?1 ORDER BY id")?
         .query_map([chat], |row| {
             Ok(Message {
                 id: row.get(0)?,
@@ -177,6 +180,7 @@ pub fn messages(conn: &Connection, chat: i64) -> rusqlite::Result<Vec<Message>> 
                 proofs: serde_json::from_str(&row.get::<_, String>(6)?).unwrap_or_default(),
                 checked: row.get(7)?,
                 asked: serde_json::from_str(&row.get::<_, String>(8)?).unwrap_or_default(),
+                thinking: row.get(9)?,
             })
         })?
         .collect()

@@ -185,6 +185,8 @@ export const commands = {
 	 *  question and while the model is not ready.
 	 */
 	askChat: (asked: ChatQuestion_Deserialize, options?: InvokeOptions) => typedError<ChatAnswer_Serialize, CommandError>(__TAURI_INVOKE("ask_chat", { asked }, options)),
+	/**  Stops the question that runs: the model's work is cut and nothing of it is kept. */
+	stopChat: (options?: InvokeOptions) => __TAURI_INVOKE<void>("stop_chat", undefined, options),
 	archiveInfo: (options?: InvokeOptions) => typedError<ArchiveInfo, CommandError>(__TAURI_INVOKE("archive_info", undefined, options)),
 	/**  Whether the local model answers: "Verbindung testen" calls it again. */
 	modelStatus: (options?: InvokeOptions) => typedError<ModelStatus_Serialize, CommandError>(__TAURI_INVOKE("model_status", undefined, options)),
@@ -313,7 +315,11 @@ export const commands = {
 
 /** Events */
 export const events = {
+	chatCallBegun: makeEvent<ChatCallBegun, ChatCallBegun>("chat-call-begun"),
+	chatEnded: makeEvent<ChatEnded, ChatEnded>("chat-ended"),
 	chatStepDone: makeEvent<ChatStepDone, ChatStepDone>("chat-step-done"),
+	chatThinking: makeEvent<ChatThinking, ChatThinking>("chat-thinking"),
+	chatWriting: makeEvent<ChatWriting, ChatWriting>("chat-writing"),
 	dropHover: makeEvent<DropHover, DropHover>("drop-hover"),
 	dropped: makeEvent<Dropped, Dropped>("dropped"),
 	intakeChanged: makeEvent<IntakeChanged, IntakeChanged>("intake-changed"),
@@ -1031,6 +1037,17 @@ export type ChatAnswer_Serialize = {
 	answer: ChatMessageRow_Serialize,
 };
 
+/**  A lookup the model called, sent as it begins: the lookup in words and what it asks. */
+export type ChatCallBegun = {
+	tool: string,
+	asked: string,
+};
+
+/**  The question ended: answered, failed, or stopped by `stop_chat`. */
+export type ChatEnded = {
+	stopped: boolean,
+};
+
 export type ChatMessageRow = ChatMessageRow_Serialize | ChatMessageRow_Deserialize;
 
 export type ChatMessageRow_Deserialize = {
@@ -1045,6 +1062,8 @@ export type ChatMessageRow_Deserialize = {
 	checked: number,
 	/**  How many "Aufstellungen" the answer can open, each by its index. */
 	breakdowns: number,
+	/**  What the model thought on its way to the answer, empty where it did not think. */
+	thinking: string,
 };
 
 export type ChatMessageRow_Serialize = {
@@ -1059,6 +1078,8 @@ export type ChatMessageRow_Serialize = {
 	checked: number,
 	/**  How many "Aufstellungen" the answer can open, each by its index. */
 	breakdowns: number,
+	/**  What the model thought on its way to the answer, empty where it did not think. */
+	thinking: string,
 };
 
 /**  An amount of an answer, the step that returned it and the sources that prove it, as indexes into `sources`. */
@@ -1138,12 +1159,28 @@ export type ChatStep = {
 	tool: string,
 	asked: string,
 	found: string,
+	/**  How long the lookup took. */
 	ms: number,
+	/**  How long the model took to write the call before it. */
+	modelMs: number,
 };
 
 /**  A lookup of the answer being made, sent as it finishes. */
 export type ChatStepDone = {
 	step: ChatStep,
+};
+
+/**  A piece of the thinking of the model, sent as it is written. */
+export type ChatThinking = {
+	text: string,
+};
+
+/**
+ *  A piece of the text the model writes, sent as it is written. The answer the window gets may differ: code checks
+ *  it first.
+ */
+export type ChatWriting = {
+	text: string,
 };
 
 export type CheckRow = CheckRow_Serialize | CheckRow_Deserialize;
