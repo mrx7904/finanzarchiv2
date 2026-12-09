@@ -22,8 +22,8 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { createServer } from "vite";
 import { browserPath, connect, launchArguments, pageValue, sleep } from "./check-views/browser.mjs";
-import { FLICKER, JUMP, PLANT_BLOCKS, PLANT_COLUMNS, PLANT_SIZE, PLANTS, SCROLLS_INSIDE, TIP_GONE, TIP_OUT, TWICE } from "./check-views/plants.mjs";
-import { busyMonth, categoryListKeepsItsPlace, DOCUMENT_ROWS, drag, endless, fluid, pageAskedOnce, pagesAskedWhileScrolling, tips, twoPages } from "./check-views/probes.mjs";
+import { FLICKER, JUMP, VALUE_STAYS, PLANT_BLOCKS, PLANT_COLUMNS, PLANT_SIZE, PLANTS, SCROLLS_INSIDE, TIP_GONE, TIP_OUT, TWICE } from "./check-views/plants.mjs";
+import { busyMonth, categoryListKeepsItsPlace, depotValues, DOCUMENT_ROWS, drag, endless, fluid, pageAskedOnce, pagesAskedWhileScrolling, tips, twoPages } from "./check-views/probes.mjs";
 import { rulesFor } from "./check-views/rules.mjs";
 import { ACCOUNT_MONTHS, BLOCKS, COLUMNS, FITS, FITTED, LANES, LISTS, MISSING_TOKENS, REFERENCES, SIZES, STATES, THEMES, VIEWS } from "./check-views/tables.mjs";
 
@@ -139,6 +139,7 @@ async function plantsFound(session) {
   found("scrolling", await probed("scrolling", () => pagesAskedWhileScrolling(session, TWICE)));
   found("drag", await probed("drag", () => drag(session, true)));
   found("long", await probed("long", () => categoryListKeepsItsPlace(session, JUMP)));
+  found("depot", await probed("depot", () => depotValues(session, VALUE_STAYS)));
   for (const [name, plant] of [["tips out", TIP_OUT], ["tips gone", TIP_GONE]]) found(name, await probed(name, () => tips(session, plant)));
   return missed;
 }
@@ -152,7 +153,7 @@ async function plantedRules(session, plant, size, rules) {
 
 /** Every probe, and with `--still` none of the views at every size, their fits, filters and states. */
 async function checkAll(session) {
-  const probes = [["still", pageAskedOnce], ["scrolling", pagesAskedWhileScrolling], ["long", categoryListKeepsItsPlace], ["fluid", fluid], ["endless", endless], ["busy month", busyMonth], ["two pages", twoPages], ["tips", tips]];
+  const probes = [["still", pageAskedOnce], ["scrolling", pagesAskedWhileScrolling], ["long", categoryListKeepsItsPlace], ["fluid", fluid], ["endless", endless], ["busy month", busyMonth], ["two pages", twoPages], ["tips", tips], ["depot", depotValues]];
   if (!process.argv.includes("--still")) {
     probes.push(["views", checkViews], ["drag", (one) => drag(one, false)], ["fits", checkFits], ["filters", checkFilters], ["Zusammenhang", checkZusammenhang], ["states", checkStates]);
   }

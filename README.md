@@ -13,7 +13,7 @@ Version 0.9.1. Auf dem Mac gebaut und getestet, unter Windows steht der Test die
 | **Start** | Was wartet, die nächsten Schritte, und der Kontostand der Tage um heute: gebucht bis zum letzten Auszug, danach erwartet als Spanne, mit den fälligen Zahlungen und der nächsten Gehaltsabrechnung |
 | **Prüfen** | Die Fragen, die nur ein Mensch entscheiden kann, jede mit der markierten Stelle im Dokument. Alles Sichere legt das Archiv selbst ab, mit „Warum?“ und „Rückgängig“ |
 | **Dokumente** | Alle Dokumente mit Suche und Filtern, die Seiten wie in einem PDF-Leser, die gelesenen Werte zum Ändern, und was zusammengehört: Beleg, Rechnung, Buchung, Bestellung |
-| **Konten** | Jedes Konto gegen den Stand der Bank, Monat für Monat, dazu die Umsätze, die wiederkehrenden Zahlungen und die Umbuchungen zwischen eigenen Konten |
+| **Konten** | Jedes Konto gegen den Stand der Bank, Monat für Monat, dazu die Umsätze, die wiederkehrenden Zahlungen und die Umbuchungen zwischen eigenen Konten. Ein Depot ohne Auszüge schlägt die Buchungen vor, die hineingingen („Einzahlung?“), und führt seine Werte mit ihrem Tag, jeder änderbar, dazu die Wertänderung seit dem ersten Wert |
 | **Auswertungen** | Einnahmen und Ausgaben eines Jahres oder Zeitraums nach Kategorie und Empfänger, mit Vorjahr, Gehalt, Salden und Spartipps. Jede Zahl führt zu ihren Buchungen |
 | **Steuern** | Was im Steuerjahr zählt, nach Formular und Abschnitt, mit dem Rechenweg je Beleg und dem Export als Tabelle |
 | **Chat** | Fragen an das Archiv, beantwortet von einem lokalen Modell, mit Quellen und einer nachgerechneten Aufstellung |

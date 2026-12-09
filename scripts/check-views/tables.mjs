@@ -54,6 +54,14 @@ export const BLOCKS = {
     L: ["accounts", "lacking", "statements", "why", "moves"],
     XL: ["accounts", "lacking", "statements", "why", "moves"],
   },
+  // The depot chosen: its values and its proposed deposits stand where the statements of an account stand, and no
+  // statement of it differs.
+  "view=accounts&account=6": {
+    S: ["accounts", "statements"],
+    M: ["accounts", "lacking", "statements"],
+    L: ["accounts", "lacking", "statements", "moves"],
+    XL: ["accounts", "lacking", "statements", "moves"],
+  },
   // A year of nine sections with the two lump sums and eleven documents.
   "view=taxes": {
     S: ["sections", "bar", "section", "counts"],
@@ -74,7 +82,7 @@ export const BLOCKS = {
     XL: ["figures", "weeks", "grid", "bridge", "wofuer", "payees", "balance", "salary", "recurring", "notable", "years", "categoryYears", "history"],
   },
 };
-export const ACCOUNT_MONTHS = { "view=accounts": { S: 12, M: 24, L: 60, XL: 60 } };
+export const ACCOUNT_MONTHS = { "view=accounts": { S: 12, M: 24, L: 60, XL: 60 }, "view=accounts&account=6": { S: 12, M: 24, L: 60, XL: 60 } };
 /** The lanes of the line of time of Start at the reference size of each step. */
 export const LANES = { "view=start": { S: [], M: ["payments", "documents"], L: ["payments", "documents", "spending"], XL: ["payments", "documents", "spending"] } };
 /**
@@ -97,6 +105,7 @@ export const VIEWS = [
   "view=documents&orders",
   "view=review",
   "view=accounts",
+  "view=accounts&account=6",
   "view=accounts&bookings=1",
   "view=accounts&bookings=all",
   "view=accounts&recurring",

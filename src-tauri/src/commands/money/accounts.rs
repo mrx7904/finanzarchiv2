@@ -13,17 +13,41 @@ use crate::commands::{CommandError, Reading, read, with_ready};
 use crate::commands::{OrInternal, id32};
 use crate::depot::Depot;
 
-/// `balance` of the account of a depot is its value plus what was paid in or taken out after the day of the value.
+/// `balance` of the account of a depot is its last value plus what was paid in or taken out after the day of the
+/// value.
 #[derive(Debug, Clone, Serialize, Type, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
 pub struct DepotRow {
-    /// The opening and every deposit and withdrawal, as "1.234,56 €".
+    /// Every deposit and withdrawal, as "1.234,56 €".
     pub paid_in: String,
-    /// The last value the owner entered, none before the first.
-    pub value: Option<String>,
-    /// Its ISO day and whole cents, for "Wert am …" to start from.
-    pub value_day: Option<String>,
-    pub value_cents: Option<i32>,
+    /// Every value the owner entered, the newest first.
+    pub values: Vec<DepotValueRow>,
+    /// "Einzahlung?": the bookings that may have paid into the depot, the newest first.
+    pub deposits: Vec<DepositRow>,
+    /// What the value changed by beyond the deposits since the first value, with its sign as "+114,30 €", and the ISO
+    /// day of the first value. None before a second value.
+    pub gain: Option<String>,
+    pub gain_since: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Type, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct DepotValueRow {
+    /// ISO day, at whose end the depot was worth it.
+    pub day: String,
+    pub cents: i32,
+    pub text: String,
+}
+
+#[derive(Debug, Clone, Serialize, Type, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct DepositRow {
+    pub booking: u32,
+    /// ISO day.
+    pub day: String,
+    pub payee: String,
+    /// Money out, without its sign as every amount out, "100,00 €".
+    pub amount: String,
 }
 
 #[derive(Debug, Clone, Serialize, Type, PartialEq, Eq)]
@@ -167,7 +191,7 @@ fn account_row(
     let kinds::AccountKind { kind, expects } = kinds::of(conn, account.id).or_internal()?;
     let depot = crate::depot::of(conn, account.id, AFTER_EVERY_BOOKING)
         .or_internal()?
-        .map(depot_row)
+        .map(|depot| depot_row(conn, account.id, depot))
         .transpose()?;
     let mark = crate::marks::of_account(&account);
     Ok(AccountRow {
@@ -202,15 +226,48 @@ fn account_row(
     })
 }
 
-fn depot_row(depot: Depot) -> Result<DepotRow, CommandError> {
+fn depot_row(
+    conn: &rusqlite::Connection,
+    account: i64,
+    depot: Depot,
+) -> Result<DepotRow, CommandError> {
+    let values = crate::depot::values(conn, account)
+        .or_internal()?
+        .into_iter()
+        .rev()
+        .map(|valued| {
+            Ok(DepotValueRow {
+                day: valued.day.to_string(),
+                cents: i32::try_from(valued.worth.value()).map_err(|_| CommandError::internal())?,
+                text: valued.worth.to_string(),
+            })
+        })
+        .collect::<Result<_, CommandError>>()?;
+    let deposits = crate::depot::deposits::proposed(conn, account)
+        .or_internal()?
+        .into_iter()
+        .map(|proposed| {
+            Ok(DepositRow {
+                booking: id32(proposed.booking)?,
+                day: proposed.day,
+                payee: proposed.payee,
+                amount: crate::money::Cents::new(-proposed.cents).to_string(),
+            })
+        })
+        .collect::<Result<_, CommandError>>()?;
+    let gain = crate::depot::gain(conn, account).or_internal()?;
     Ok(DepotRow {
         paid_in: depot.paid_in.to_string(),
-        value: depot.value.map(|valued| valued.worth.to_string()),
-        value_day: depot.value.map(|valued| valued.day.to_string()),
-        value_cents: depot
-            .value
-            .map(|valued| i32::try_from(valued.worth.value()))
-            .transpose()
-            .map_err(|_| CommandError::internal())?,
+        values,
+        deposits,
+        gain: gain.map(|gain| {
+            let sign = if gain.cents > crate::money::Cents::ZERO {
+                "+"
+            } else {
+                ""
+            };
+            format!("{sign}{}", gain.cents)
+        }),
+        gain_since: gain.map(|gain| gain.since.to_string()),
     })
 }

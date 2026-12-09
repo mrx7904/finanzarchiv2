@@ -16,7 +16,7 @@ const today = () => localDay(new Date());
 /** The name "Konto anlegen …" proposes for a kind, replaced only while the owner has typed none of their own. */
 const KIND_NAMES: Record<string, string> = { cash: "Bargeld", depot: "Depot", other: "" };
 
-/** An account without statements, cash, a depot or other, with the balance it starts with on a day. */
+/** An account without statements, cash, a depot or other, with the balance it starts with on a day, for a depot what it is worth. */
 export function CreateAccount({ open, onClose, onCreated }: { open: boolean; onClose: () => void; onCreated: (account: number) => void }) {
   const [name, setName] = useState("Bargeld");
   const [kind, setKind] = useState("cash");
@@ -34,7 +34,7 @@ export function CreateAccount({ open, onClose, onCreated }: { open: boolean; onC
   const save = async () => {
     const cents = typedSignedCents(opening);
     if (cents === null) {
-      setError("Bitte den Startsaldo als Betrag eingeben, etwa 120,00.");
+      setError(`Bitte den ${kind === "depot" ? "Wert" : "Startsaldo"} als Betrag eingeben, etwa 120,00.`);
       return;
     }
     const result = await commands.createHandAccount({ name, kind, openingCents: cents, openingDay: day });
@@ -56,11 +56,12 @@ export function CreateAccount({ open, onClose, onCreated }: { open: boolean; onC
         options={[{ value: "cash", label: "Bargeld" }, { value: "depot", label: "Depot" }, { value: "other", label: "Anderes" }]}
       />
       <div className="grid grid-cols-2 gap-3">
-        <TextField label="Startsaldo" inputMode="decimal" suffix="€" value={opening} onChange={setOpening} />
+        {/* A depot starts with what it is worth that day, its first value, never with a balance. */}
+        <TextField label={kind === "depot" ? "Wert" : "Startsaldo"} inputMode="decimal" suffix="€" value={opening} onChange={setOpening} />
         <TextField label="am" type="date" value={day} onChange={setDay} />
       </div>
       {error && <p className="text-small text-danger">{error}</p>}
-      <p className="text-small text-fg-muted">Es nimmt Buchungen von Hand und nie einen Kontoauszug. Geld von der Bank hierher ist eine Umbuchung an ihrer Buchung.</p>
+      {kind !== "depot" && <p className="text-small text-fg-muted">Es nimmt Buchungen von Hand und nie einen Kontoauszug. Geld von der Bank hierher ist eine Umbuchung an ihrer Buchung.</p>}
     </FormDialog>
   );
 }
@@ -95,46 +96,43 @@ export function MoveTo({ open, booking, accounts, onClose, onMoved }: { open: bo
   );
 }
 
-/** What a depot is worth at the end of a day, as often as the owner likes. It opens with the last
- *  value, and that one can be taken away again. */
-export function DepotValue({ open, account, last, onClose, onSaved }: { open: boolean; account: { id: number; name: string }; last: { day: string; cents: number } | null; onClose: () => void; onSaved: () => void }) {
+/** What a depot is worth at the end of a day, on any day from its opening on. New it opens on today with the newest value;
+ *  a value of the list (`start`) opens to be changed, also to another day, or removed. */
+export function DepotValue({ open, account, start, last, onClose, onSaved }: { open: boolean; account: { id: number; name: string }; start: { day: string; cents: number } | null; last: { cents: number } | null; onClose: () => void; onSaved: () => void }) {
   const [amount, setAmount] = useState("");
   const [day, setDay] = useState(today());
   const [error, setError] = useState<string | undefined>();
   useEffect(() => {
     if (!open) return;
-    setAmount(last ? signedCentsText(last.cents) : "");
-    setDay(today());
+    const shown = start ?? last;
+    setAmount(shown ? signedCentsText(shown.cents) : "");
+    setDay(start?.day ?? today());
     setError(undefined);
     // oxlint-disable-next-line react-hooks/exhaustive-deps -- only when it opens: a reload of the list beside it must not put back what the owner typed
   }, [open]);
+  const settle = (result: { status: "ok" } | { status: "error"; error: { message: string } }) => {
+    if (result.status === "ok") {
+      onClose();
+      onSaved();
+    } else setError(result.error.message);
+  };
   const save = async () => {
     const cents = typedSignedCents(amount);
     if (cents === null) {
       setError("Bitte den Wert als Betrag eingeben, etwa 1.234,56.");
       return;
     }
-    const result = await commands.setDepotValue(account.id, cents, day);
-    if (result.status === "ok") {
-      onClose();
-      onSaved();
-    } else setError(result.error.message);
+    if (start) settle(await commands.changeDepotValue(account.id, { from: start.day, cents, on: day }));
+    else settle(await commands.setDepotValue(account.id, cents, day));
   };
-  const removeLast = async () => {
-    if (!last) return;
-    const result = await commands.removeDepotValue(account.id, last.day);
-    if (result.status === "ok") {
-      onClose();
-      onSaved();
-    } else setError(result.error.message);
-  };
-  const removeButton = last && (
-    <Button kind="plain" onClick={() => void removeLast()}>
-      Wert vom {formatIsoDay(last.day)} entfernen
+  const remove = async (day: string) => settle(await commands.removeDepotValue(account.id, day));
+  const removeButton = start && (
+    <Button kind="plain" icon="trash" onClick={() => void remove(start.day)}>
+      Entfernen
     </Button>
   );
   return (
-    <FormDialog open={open} onClose={onClose} size="narrow" title={`Was ist ${account.name} wert?`} submit="Sichern" onSubmit={() => void save()} extra={removeButton} formClassName="flex flex-col gap-3">
+    <FormDialog open={open} onClose={onClose} size="narrow" title={start ? `Wert vom ${formatIsoDay(start.day)}` : `Was ist ${account.name} wert?`} submit="Sichern" onSubmit={() => void save()} extra={removeButton} formClassName="flex flex-col gap-3">
       <div className="grid grid-cols-2 gap-3">
         <TextField label="Wert" inputMode="decimal" suffix="€" value={amount} onChange={setAmount} />
         <TextField label="am Ende des Tages" type="date" value={day} onChange={setDay} />

@@ -300,3 +300,40 @@ export async function drag({ open, evaluate, send }, plant) {
   }
   return found;
 }
+
+/** Konten with the depot chosen: its values with their days, the middle one changed, the newest removed. */
+const DEPOT = { view: "mock&view=accounts&account=6", size: [1440, 900], waitMs: 300, changed: "1.870,00" };
+const typeScript = (value) => `(() => { const input = document.querySelector("dialog[open] input[inputmode=decimal]"); Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").set.call(input, ${JSON.stringify(value)}); input.dispatchEvent(new Event("input", { bubbles: true })); })()`;
+const dialogButtonScript = (text) => `[...document.querySelectorAll("dialog[open] button")].find((b) => b.textContent.trim() === ${JSON.stringify(text)})?.click()`;
+
+/**
+ * The window test of a depot's values: three values stand with their days, newest first; the middle one changed to
+ * another amount stands changed, and once the newest is removed the balance of the depot's row is the changed one.
+ */
+export async function depotValues({ open, evaluate }, plant) {
+  await open(DEPOT.view, DEPOT.size, "light");
+  if (plant) await evaluate(plant);
+  const rows = () => evaluate(`[...document.querySelectorAll("[data-depot-value]")].map((row) => row.dataset.depotValue + " " + row.lastElementChild.textContent.trim())`);
+  const balance = () => evaluate(`[...document.querySelectorAll("[data-account]")].find((row) => row.textContent.includes("Fondsdepot"))?.lastElementChild.textContent.trim()`);
+  const act = async (script) => {
+    await evaluate(script);
+    await sleep(DEPOT.waitMs);
+  };
+  const found = [];
+  const listed = await rows();
+  if (listed.length !== 3 || [...listed].sort().reverse().join() !== listed.join()) found.push(`depot: ${listed.length} values, not three newest first: ${listed.join(", ")}`);
+  const [newest, middle] = listed.map((row) => row.split(" ")[0]);
+  await act(`document.querySelector('[data-depot-value="${middle}"]')?.click()`);
+  await act(typeScript(DEPOT.changed));
+  await act(dialogButtonScript("Sichern"));
+  const changed = await rows();
+  if (!changed.includes(`${middle} ${DEPOT.changed} €`)) found.push(`depot: the value of ${middle} was changed to ${DEPOT.changed} €, the list shows ${changed.join(", ")}`);
+  await act(`document.querySelector('[data-depot-value="${newest}"]')?.click()`);
+  await act(dialogButtonScript("Entfernen"));
+  const left = await rows();
+  const shown = await balance();
+  console.log(`depot: ${listed.length} values, after the change and the removal ${left.length}, the balance ${shown}`);
+  if (left.length !== 2 || left.some((row) => row.startsWith(newest))) found.push(`depot: after removing ${newest} the list shows ${left.join(", ")}`);
+  if (shown !== `${DEPOT.changed} €`) found.push(`depot: after removing the newest value the balance shows ${shown}, not ${DEPOT.changed} €`);
+  return found;
+}

@@ -92,7 +92,9 @@ pub fn account(name: &str, kind: HandKind, opening: Cents, day: Date) -> NewAcco
     }
 }
 
-/// "Konto anlegen …": an account without statements.
+/// "Konto anlegen …": an account without statements. A depot starts with what it is worth, not with a balance: its
+/// opening is zero and the amount is its first value on the day, so a deposit moved in later is counted once
+/// (`depot::of`, knowledge/decision-statements.md).
 pub fn create_account(
     conn: &Connection,
     account: &NewAccount<'_>,
@@ -108,13 +110,28 @@ pub fn create_account(
     if name.is_empty() {
         return Err(HandError::Name);
     }
-    conn.execute(
+    let first_value = (kind == HandKind::Depot && opening != Cents::ZERO).then_some(opening);
+    let balance = if kind == HandKind::Depot {
+        Cents::ZERO
+    } else {
+        opening
+    };
+    let tx = conn.unchecked_transaction()?;
+    tx.execute(
         // No statement can ever reach it, so it expects none.
         "INSERT INTO accounts (iban, bank, name, kind, opening_cents, opening_day, opening_source, created_at, by_hand, expects)
          VALUES (NULL, NULL, ?1, ?2, ?3, ?4, 'owner', ?5, 1, 'none')",
-        params![name, kind.kind().code(), opening.value(), day.to_string(), now.to_string()],
+        params![name, kind.kind().code(), balance.value(), day.to_string(), now.to_string()],
     )?;
-    Ok(conn.last_insert_rowid())
+    let id = tx.last_insert_rowid();
+    if let Some(worth) = first_value {
+        tx.execute(
+            "INSERT INTO depot_values (account_id, day, cents, source, entered_at) VALUES (?1, ?2, ?3, 'owner', ?4)",
+            params![id, day.to_string(), worth.value(), now.to_string()],
+        )?;
+    }
+    tx.commit()?;
+    Ok(id)
 }
 
 /// Only an account without statements takes bookings by hand.
@@ -438,8 +455,9 @@ pub fn remove_account(conn: &Connection, account: i64) -> Result<Removal, HandEr
         "DELETE FROM links WHERE booking_id IN {of}",
         "DELETE FROM tax_assignments WHERE booking_id IN {of}",
         "DELETE FROM hand_changes WHERE booking_id IN {of}",
-        // The values of a depot and the rules of "Künftig immer" into it.
+        // The values of a depot, its "Nein" to proposed deposits and the rules of "Künftig immer" into it.
         "DELETE FROM depot_values WHERE account_id = ?1",
+        "DELETE FROM depot_declined WHERE account_id = ?1",
         "DELETE FROM move_rules WHERE account_id = ?1",
         "UPDATE corrections SET booking_id = NULL WHERE booking_id IN {of}",
         "UPDATE bookings SET replaced_by = NULL WHERE replaced_by IN {of}",

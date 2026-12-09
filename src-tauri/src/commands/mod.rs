@@ -216,6 +216,8 @@ pub fn builder() -> tauri_specta::Builder<tauri::Wry> {
             hand::remove_hand_account,
             hand::set_depot_value,
             hand::remove_depot_value,
+            hand::change_depot_value,
+            hand::decline_depot_deposit,
             evaluations::evaluation_years,
             evaluations::evaluation_period,
             evaluations::evaluation_steps,
