@@ -35,7 +35,10 @@ fn found_by_search(conn: &Connection, query: &str) -> rusqlite::Result<Vec<i64>>
             .collect();
         kept = Some(match kept {
             None => by_word,
-            Some(before) => before.into_iter().filter(|id| by_word.contains(id)).collect(),
+            Some(before) => before
+                .into_iter()
+                .filter(|id| by_word.contains(id))
+                .collect(),
         });
     }
     Ok(kept.unwrap_or_default())
@@ -113,7 +116,10 @@ fn values(conn: &Connection, id: i64, found: &mut LookedUp) -> rusqlite::Result<
 
 /// Who paid an invoice and when, or that it is still open.
 fn paid_line(payment: &Payment) -> Option<String> {
-    let day = |day: Option<Date>| day.map(|day| format!(" am {}", crate::days::german(day))).unwrap_or_default();
+    let day = |day: Option<Date>| {
+        day.map(|day| format!(" am {}", crate::days::german(day)))
+            .unwrap_or_default()
+    };
     Some(match payment {
         Payment::PaidBy { name, day: on, .. } => format!("Bezahlt von {name}{}", day(*on)),
         Payment::Open { due } => format!("Offen, fällig am {}", crate::days::german(*due)),
@@ -139,12 +145,20 @@ fn lines_holding(conn: &Connection, id: i64, wanted: &[String]) -> rusqlite::Res
         .collect::<rusqlite::Result<_>>()?;
     Ok(lines
         .into_iter()
-        .filter(|line| wanted.iter().any(|word| contains_all(line, std::slice::from_ref(word))))
+        .filter(|line| {
+            wanted
+                .iter()
+                .any(|word| contains_all(line, std::slice::from_ref(word)))
+        })
         .take(MAX_LINES_OF_A_DOCUMENT)
         .collect())
 }
 
-pub(super) fn salary(conn: &Connection, year: i32, month: Option<i8>) -> rusqlite::Result<LookedUp> {
+pub(super) fn salary(
+    conn: &Connection,
+    year: i32,
+    month: Option<i8>,
+) -> rusqlite::Result<LookedUp> {
     match month {
         Some(month) => payslip_of_a_month(conn, year, month),
         None => salary_of_a_year(conn, year),

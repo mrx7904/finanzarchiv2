@@ -13,7 +13,9 @@ pub(in crate::chat) const RECKONINGS: [&str; 4] = ["summe", "differenz", "anteil
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(in crate::chat) enum Param {
     /// The words it searches by, which some cannot run without.
-    Query { required: bool },
+    Query {
+        required: bool,
+    },
     Year,
     Month,
     /// The second period of a comparison.

@@ -100,8 +100,14 @@ pub fn of(conn: &Connection, asked: &Asked) -> Result<Option<Breakdown>, Command
         sum: i32::try_from(course.sum).map_err(|_| CommandError::internal())?,
         sum_text: Cents::new(course.sum).to_string(),
         mean_text: Cents::new(course.mean).to_string(),
-        highest: course.highest.and_then(|at| months.get(at)).map(month_with_amount),
-        lowest: course.lowest.and_then(|at| months.get(at)).map(month_with_amount),
+        highest: course
+            .highest
+            .and_then(|at| months.get(at))
+            .map(month_with_amount),
+        lowest: course
+            .lowest
+            .and_then(|at| months.get(at))
+            .map(month_with_amount),
         months,
         jump: BreakdownJump {
             from: range.from,
@@ -134,9 +140,11 @@ fn filter_of(named: &Named, range: &Range) -> BookingFilter {
             Named::Party(party) => u32::try_from(party.id).ok().map(BookingParty::Of),
             _ => None,
         },
-        bookings: core
-            .bookings
-            .map(|ids| ids.iter().filter_map(|id| u32::try_from(*id).ok()).collect()),
+        bookings: core.bookings.map(|ids| {
+            ids.iter()
+                .filter_map(|id| u32::try_from(*id).ok())
+                .collect()
+        }),
         document: None,
         except_categories: None,
     }

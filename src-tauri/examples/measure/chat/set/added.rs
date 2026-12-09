@@ -26,7 +26,11 @@ pub(super) fn change_in_percent(facts: &Facts) -> Vec<Question> {
         return Vec::new();
     }
     let change = facts.spent() - earlier;
-    let half = if change < 0 { -earlier / 2 } else { earlier / 2 };
+    let half = if change < 0 {
+        -earlier / 2
+    } else {
+        earlier / 2
+    };
     vec![
         question(
             "vergleich.prozent",
@@ -43,7 +47,11 @@ pub(super) fn change_in_percent(facts: &Facts) -> Vec<Question> {
 }
 
 /// The bookings of `filter` in `year`, as "Umsätze" lists them.
-fn listed(conn: &Connection, year: i32, direction: BookingDirection) -> rusqlite::Result<Vec<page::Listed>> {
+fn listed(
+    conn: &Connection,
+    year: i32,
+    direction: BookingDirection,
+) -> rusqlite::Result<Vec<page::Listed>> {
     let filter = Filter {
         from: Some(format!("{year:04}-01-01")),
         to: Some(format!("{year:04}-12-31")),
@@ -138,7 +146,8 @@ pub(super) fn held(conn: &Connection, facts: &Facts) -> rusqlite::Result<Vec<Que
             question(
                 "archiv.sparhinweis",
                 Kind::Held,
-                "Welche Sparhinweise hat das Archiv für mich? Nenne den ersten mit seinem Betrag.".into(),
+                "Welche Sparhinweise hat das Archiv für mich? Nenne den ersten mit seinem Betrag."
+                    .into(),
                 Expected::Amounts(vec![hint.cents]),
             )
             .needing(&[OF_HINTS]),

@@ -72,11 +72,17 @@ fn depot(
     let mut line = format!("Depot {}: eingezahlt {paid_in}", account.name);
     if let Some(value) = depot.value {
         let worth = found.noted(value.worth.value());
-        line.push_str(&format!(", Wert {worth} am {}", crate::days::german(value.day)));
+        line.push_str(&format!(
+            ", Wert {worth} am {}",
+            crate::days::german(value.day)
+        ));
     }
     if let Some(gain) = crate::depot::gain(conn, account.id)? {
         let cents = found.noted(gain.cents.value());
-        line.push_str(&format!(", Gewinn {cents} seit {}", crate::days::german(gain.since)));
+        line.push_str(&format!(
+            ", Gewinn {cents} seit {}",
+            crate::days::german(gain.since)
+        ));
     }
     found.line(line);
     Ok(())
@@ -122,7 +128,11 @@ pub(super) fn moves(conn: &Connection, year: i32, month: Option<i8>) -> rusqlite
     };
     if !out.is_empty() {
         let sum = found.noted(out.iter().map(|half| half.cents).sum());
-        found.line(format!("{}: {} Umbuchungen, zusammen {sum}", span.label(), out.len()));
+        found.line(format!(
+            "{}: {} Umbuchungen, zusammen {sum}",
+            span.label(),
+            out.len()
+        ));
     }
     for half in out.iter().take(MAX_MOVES_SHOWN) {
         let amount = found.noted(half.cents);
@@ -131,7 +141,10 @@ pub(super) fn moves(conn: &Connection, year: i32, month: Option<i8>) -> rusqlite
             .clone()
             .or_else(|| half.other_side.clone())
             .unwrap_or_default();
-        found.line(format!("{} von {} an {to}: {amount}", half.day, half.account));
+        found.line(format!(
+            "{} von {} an {to}: {amount}",
+            half.day, half.account
+        ));
         found.sources.push(Source::Booking(half.id));
     }
     found.cut(out.len(), MAX_MOVES_SHOWN);

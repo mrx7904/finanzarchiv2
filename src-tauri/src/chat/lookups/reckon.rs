@@ -53,7 +53,8 @@ pub(super) fn reckoning(step: &Step, known: &BTreeSet<String>) -> LookedUp {
         ("differenz", [first, rest @ ..]) if !rest.is_empty() => difference(*first, rest),
         ("anteil", [part, whole]) => share(*part, *whole),
         ("anteil", _) => refusal(
-            "Nicht gerechnet: anteil braucht genau zwei Beträge, den Teil und das Ganze.".to_owned(),
+            "Nicht gerechnet: anteil braucht genau zwei Beträge, den Teil und das Ganze."
+                .to_owned(),
         ),
         ("differenz", _) => {
             refusal("Nicht gerechnet: differenz braucht mindestens zwei Beträge.".to_owned())
@@ -84,7 +85,9 @@ fn difference(first: i64, rest: &[i64]) -> LookedUp {
     let apart = found.noted(first - others);
     let mut line = format!("Differenz: {apart}");
     if let Some(change) = percent(first - others, others) {
-        line.push_str(&format!(", Veränderung {change} gegenüber dem zweiten Betrag"));
+        line.push_str(&format!(
+            ", Veränderung {change} gegenüber dem zweiten Betrag"
+        ));
     }
     found.line(line);
     found

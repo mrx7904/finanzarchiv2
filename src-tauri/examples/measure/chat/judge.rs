@@ -126,7 +126,13 @@ fn written(cents: i64) -> String {
 fn shares_in(text: &str) -> BTreeSet<i64> {
     SHARE
         .captures_iter(text)
-        .filter_map(|found| found[1].replace('.', "").replace(',', ".").parse::<f64>().ok())
+        .filter_map(|found| {
+            found[1]
+                .replace('.', "")
+                .replace(',', ".")
+                .parse::<f64>()
+                .ok()
+        })
         // A share written in a sentence is far inside what an `i64` holds.
         .map(|share| share.round() as i64)
         .collect()

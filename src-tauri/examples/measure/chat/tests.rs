@@ -392,7 +392,11 @@ fn every_amount_of_the_set_is_one_the_core_computed() {
         asked("groesste.partei"),
         Some(Expected::Amounts(vec![240_000]))
     );
-    assert_eq!(asked("groesste.buchung"), None, "three bookings share the largest");
+    assert_eq!(
+        asked("groesste.buchung"),
+        None,
+        "three bookings share the largest"
+    );
 }
 
 #[test]
@@ -432,7 +436,10 @@ fn a_share_is_right_as_it_rounds_to_whole_per_cent() {
         None,
         "a share over 999 % is read whole, with its thousands point or without"
     );
-    assert_eq!(judged(Some("Gestiegen um 15699,2 %."), &Expected::Share(15_699)), None);
+    assert_eq!(
+        judged(Some("Gestiegen um 15699,2 %."), &Expected::Share(15_699)),
+        None
+    );
     assert_eq!(
         judged(Some("Etwa 30 Prozent."), &share),
         Some(Wrong::OtherValue)

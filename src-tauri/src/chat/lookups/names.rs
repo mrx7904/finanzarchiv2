@@ -45,7 +45,10 @@ impl Spellings {
 
 /// The names nearest to the words asked: those a word of which begins as a word asked does, the most letters alike
 /// first. None where no name is near.
-pub(in crate::chat) fn nearest<'a>(names: impl Iterator<Item = &'a str>, wanted: &[String]) -> Vec<String> {
+pub(in crate::chat) fn nearest<'a>(
+    names: impl Iterator<Item = &'a str>,
+    wanted: &[String],
+) -> Vec<String> {
     let mut near: Vec<(usize, &str)> = names
         .filter_map(|name| {
             let alike = fold(name)
@@ -55,7 +58,7 @@ pub(in crate::chat) fn nearest<'a>(names: impl Iterator<Item = &'a str>, wanted:
             (alike >= MIN_LETTERS_ALIKE).then_some((alike, name))
         })
         .collect();
-    near.sort_by(|a, b| b.0.cmp(&a.0));
+    near.sort_by_key(|(alike, _)| std::cmp::Reverse(*alike));
     near.into_iter()
         .take(MAX_NEAR_NAMES)
         .map(|(_, name)| name.to_owned())

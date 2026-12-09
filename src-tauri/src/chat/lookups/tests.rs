@@ -72,13 +72,22 @@ fn a_comparison_of_two_years_gives_both_figures_their_difference_and_the_change(
         today(),
     )
     .unwrap();
-    let spent = |year| evaluations::year(&conn, year).unwrap().total(Side::Spending).cents;
+    let spent = |year| {
+        evaluations::year(&conn, year)
+            .unwrap()
+            .total(Side::Spending)
+            .cents
+    };
     let (this, before) = (spent(2026), spent(2025));
     assert_eq!((this, before), (57_500, 10_000));
     for cents in [this, before, this - before] {
         assert!(holds(&found, cents), "{cents} in {:?}", found.lines);
     }
-    let line = found.lines.iter().find(|line| line.starts_with("Ausgaben")).unwrap();
+    let line = found
+        .lines
+        .iter()
+        .find(|line| line.starts_with("Ausgaben"))
+        .unwrap();
     assert!(line.contains("Veränderung +475,0 %"), "{line}");
     assert!(!found.empty);
 }
@@ -124,7 +133,12 @@ fn two_months_of_one_year_are_compared_without_a_second_year() {
     let (march, february) = (months[2].cents, months[1].cents);
     assert_eq!((march, february), (12_500, 25_000));
     assert!(holds(&found, february - march));
-    assert!(found.lines.iter().any(|line| line.contains("März 2026") && line.contains("Februar 2026")));
+    assert!(
+        found
+            .lines
+            .iter()
+            .any(|line| line.contains("März 2026") && line.contains("Februar 2026"))
+    );
 }
 
 #[test]
@@ -155,8 +169,16 @@ fn the_course_of_a_year_names_each_month_and_its_highest_lowest_and_mean() {
         "{spending}"
     );
     // 575,00 € over the three months from January to March.
-    assert!(spending.contains("im Mittel 191,66 € je Monat"), "{spending}");
-    assert!(found.lines.iter().any(|line| line.starts_with("Januar 2026:")));
+    assert!(
+        spending.contains("im Mittel 191,66 € je Monat"),
+        "{spending}"
+    );
+    assert!(
+        found
+            .lines
+            .iter()
+            .any(|line| line.starts_with("Januar 2026:"))
+    );
     assert!(!found.lines.iter().any(|line| line.contains("01/2026")));
 }
 
@@ -175,17 +197,35 @@ fn the_course_of_a_category_and_its_aufstellung_agree_to_the_cent() {
     )
     .unwrap();
     let asked = found.over_bookings.first().unwrap();
-    let made = crate::commands::breakdown::of(&conn, asked).unwrap().unwrap();
+    let made = crate::commands::breakdown::of(&conn, asked)
+        .unwrap()
+        .unwrap();
     let months: Vec<String> = made.months.iter().map(|month| month.text.clone()).collect();
     assert_eq!(months, ["200,00 €", "250,00 €"]);
     for text in months.iter().chain([&made.sum_text, &made.mean_text]) {
-        assert!(found.amounts.contains(&without_sign(text)), "{text} in {:?}", found.lines);
+        assert!(
+            found.amounts.contains(&without_sign(text)),
+            "{text} in {:?}",
+            found.lines
+        );
     }
     let summary = found.lines.last().unwrap();
-    assert!(summary.contains(&format!("zusammen {}", made.sum_text)), "{summary}");
-    assert!(summary.contains(made.highest.as_deref().unwrap()), "{summary}");
-    assert!(summary.contains(made.lowest.as_deref().unwrap()), "{summary}");
-    assert!(summary.contains(&format!("im Mittel {}", made.mean_text)), "{summary}");
+    assert!(
+        summary.contains(&format!("zusammen {}", made.sum_text)),
+        "{summary}"
+    );
+    assert!(
+        summary.contains(made.highest.as_deref().unwrap()),
+        "{summary}"
+    );
+    assert!(
+        summary.contains(made.lowest.as_deref().unwrap()),
+        "{summary}"
+    );
+    assert!(
+        summary.contains(&format!("im Mittel {}", made.mean_text)),
+        "{summary}"
+    );
 }
 
 #[test]
@@ -203,7 +243,11 @@ fn the_largest_bookings_come_largest_first_with_their_sources_and_how_many_more(
         today(),
     )
     .unwrap();
-    assert!(found.lines[1].starts_with("1. 2026-02-10 Testhaus Energie: -250,00 €"), "{:?}", found.lines);
+    assert!(
+        found.lines[1].starts_with("1. 2026-02-10 Testhaus Energie: -250,00 €"),
+        "{:?}",
+        found.lines
+    );
     assert!(found.lines[2].starts_with("2. 2026-01-10 Testhaus Energie: -200,00 €"));
     assert_eq!(found.lines.last().unwrap(), "… und 2 weitere");
     assert_eq!(found.sources.len(), 2);
@@ -248,7 +292,9 @@ fn a_category_of_one_month_names_its_share_of_the_month() {
     .unwrap();
     assert_eq!(
         found.lines,
-        [format!("Februar 2026 Ausgaben {STROM}: 250,00 € in 1 Buchungen, 100,0 % aller Ausgaben")]
+        [format!(
+            "Februar 2026 Ausgaben {STROM}: 250,00 € in 1 Buchungen, 100,0 % aller Ausgaben"
+        )]
     );
 }
 
@@ -258,7 +304,11 @@ fn a_party_is_found_by_a_spelling_and_one_not_found_names_the_nearest() {
     let (ready, conn) = two_years(dir.path());
     let energy: i64 = ready
         .connection()
-        .query_row("SELECT id FROM parties WHERE name = 'Testhaus Energie'", [], |row| row.get(0))
+        .query_row(
+            "SELECT id FROM parties WHERE name = 'Testhaus Energie'",
+            [],
+            |row| row.get(0),
+        )
         .unwrap();
     ready
         .connection()
@@ -289,14 +339,18 @@ fn a_party_is_found_by_a_spelling_and_one_not_found_names_the_nearest() {
     )
     .unwrap();
     assert!(near.empty);
-    assert_eq!(near.lines, ["Kein passender Partner. Ähnliche Namen: Testhaus Energie"]);
+    assert_eq!(
+        near.lines,
+        ["Kein passender Partner. Ähnliche Namen: Testhaus Energie"]
+    );
 }
 
 #[test]
 fn a_list_of_bookings_cut_to_its_bound_says_how_many_more_there_are() {
     let dir = tempfile::tempdir().unwrap();
     let (ready, conn) = two_years(dir.path());
-    let account = crate::statements::account_of(ready.connection(), GIRO, None, testing::t0()).unwrap();
+    let account =
+        crate::statements::account_of(ready.connection(), GIRO, None, testing::t0()).unwrap();
     for day in 1..=12 {
         ready
             .connection()
@@ -316,7 +370,10 @@ fn a_list_of_bookings_cut_to_its_bound_says_how_many_more_there_are() {
         today(),
     )
     .unwrap();
-    assert_eq!(found.lines.first().unwrap(), "12 Buchungen, zusammen -12,00 €");
+    assert_eq!(
+        found.lines.first().unwrap(),
+        "12 Buchungen, zusammen -12,00 €"
+    );
     assert_eq!(found.lines.last().unwrap(), "… und 2 weitere");
     assert_eq!(found.sources.len(), 10);
 }
@@ -357,14 +414,26 @@ fn with_documents(conn: &Connection) -> (i64, i64) {
         "payslip",
         "2026-12_Beispiel Arbeitgeber_Gehaltsabrechnung",
         &["Gehaltsabrechnung Dezember 2026"],
-        &[("period", "2026-12"), ("brutto", "400000"), ("netto", "260000")],
+        &[
+            ("period", "2026-12"),
+            ("brutto", "400000"),
+            ("netto", "260000"),
+        ],
     );
     let invoice = document(
         2,
         "invoice",
         "2026-05-04_Testwerkstatt_Rechnung",
-        &["Testwerkstatt Musterstadt", "Kündigungsfrist drei Monate", "Reparatur Fahrrad"],
-        &[("sender", "Testwerkstatt"), ("gross", "11900"), ("invoice_date", "2026-05-04")],
+        &[
+            "Testwerkstatt Musterstadt",
+            "Kündigungsfrist drei Monate",
+            "Reparatur Fahrrad",
+        ],
+        &[
+            ("sender", "Testwerkstatt"),
+            ("gross", "11900"),
+            ("invoice_date", "2026-05-04"),
+        ],
     );
     crate::search::mend_all(conn).unwrap();
     (payslip, invoice)
@@ -385,9 +454,21 @@ fn a_document_is_found_by_the_search_with_its_values_and_the_lines_holding_the_w
     )
     .unwrap();
     assert_eq!(found.sources, [Source::Document(invoice)]);
-    assert!(found.lines.contains(&"  Bruttobetrag: 119,00 €".to_owned()), "{:?}", found.lines);
-    assert!(found.lines.contains(&"  Datum: 04.05.2026".to_owned()), "{:?}", found.lines);
-    assert!(found.lines.contains(&"  Zeile: Kündigungsfrist drei Monate".to_owned()));
+    assert!(
+        found.lines.contains(&"  Bruttobetrag: 119,00 €".to_owned()),
+        "{:?}",
+        found.lines
+    );
+    assert!(
+        found.lines.contains(&"  Datum: 04.05.2026".to_owned()),
+        "{:?}",
+        found.lines
+    );
+    assert!(
+        found
+            .lines
+            .contains(&"  Zeile: Kündigungsfrist drei Monate".to_owned())
+    );
     assert!(!found.lines.iter().any(|line| line.contains("Reparatur")));
     assert!(holds(&found, 11_900));
 }
@@ -408,7 +489,11 @@ fn the_payslip_of_one_month_gives_its_own_values_and_not_the_year() {
     )
     .unwrap();
     assert_eq!(found.lines[0], "Gehaltsabrechnung Dezember 2026:");
-    assert!(found.lines.contains(&"  Netto: 2.600,00 €".to_owned()), "{:?}", found.lines);
+    assert!(
+        found.lines.contains(&"  Netto: 2.600,00 €".to_owned()),
+        "{:?}",
+        found.lines
+    );
     assert_eq!(found.sources, [Source::Document(payslip)]);
     let none = lookup(
         &conn,
@@ -430,7 +515,8 @@ fn the_moves_between_own_accounts_are_listed_with_their_sum() {
     let writing = ready.connection();
     let giro = crate::statements::account_of(writing, GIRO, None, testing::t0()).unwrap();
     let savings =
-        crate::statements::account_of(writing, "GB82WEST12345698765432", None, testing::t0()).unwrap();
+        crate::statements::account_of(writing, "GB82WEST12345698765432", None, testing::t0())
+            .unwrap();
     let mut halves = Vec::new();
     for (account, cents) in [(giro, -50_000), (savings, 50_000)] {
         writing
@@ -458,7 +544,10 @@ fn the_moves_between_own_accounts_are_listed_with_their_sum() {
     .unwrap();
     assert_eq!(found.lines[0], "2026: 1 Umbuchungen, zusammen -500,00 €");
     assert_eq!(found.sources, [Source::Booking(halves[0])]);
-    let spent = evaluations::year(&conn, 2026).unwrap().total(Side::Spending).cents;
+    let spent = evaluations::year(&conn, 2026)
+        .unwrap()
+        .total(Side::Spending)
+        .cents;
     assert_eq!(spent, 57_500, "a move is no spending");
 }
 
@@ -488,7 +577,11 @@ fn a_depot_is_told_with_its_value_and_what_was_paid_in() {
     )
     .unwrap();
     let found = lookup(&conn, &step("kontostand"), today()).unwrap();
-    let line = found.lines.iter().find(|line| line.starts_with("Depot")).unwrap();
+    let line = found
+        .lines
+        .iter()
+        .find(|line| line.starts_with("Depot"))
+        .unwrap();
     let held = crate::depot::of(&conn, depot, today()).unwrap().unwrap();
     assert_eq!(
         line,
@@ -514,7 +607,11 @@ fn the_savings_hints_are_told_with_their_figures_and_bookings() {
         .unwrap();
     let fee = writing.last_insert_rowid();
     let found = lookup(&conn, &step("sparhinweise"), today()).unwrap();
-    assert!(found.lines.iter().any(|line| line.contains("8,95 €")), "{:?}", found.lines);
+    assert!(
+        found.lines.iter().any(|line| line.contains("8,95 €")),
+        "{:?}",
+        found.lines
+    );
     assert!(holds(&found, 895));
     assert!(found.sources.contains(&Source::Booking(fee)));
 }
@@ -531,7 +628,12 @@ fn reckoned(conn: &Connection, what: &str, answer_text: &str) -> Answer {
         json!({ "action": "answer", "text": answer_text }),
         json!({ "action": "answer", "text": answer_text }),
     ]);
-    answer(conn, &model, &asked("Um wie viel sind meine Ausgaben gestiegen?")).unwrap()
+    answer(
+        conn,
+        &model,
+        &asked("Um wie viel sind meine Ausgaben gestiegen?"),
+    )
+    .unwrap()
 }
 
 #[test]
@@ -557,7 +659,12 @@ fn the_same_difference_written_by_the_model_without_the_reckoning_is_refused() {
         json!({ "action": "answer", "text": "Du hast 475,00 € mehr ausgegeben." }),
         json!({ "action": "answer", "text": "Du hast 475,00 € mehr ausgegeben." }),
     ]);
-    let answered = answer(&conn, &model, &asked("Um wie viel sind meine Ausgaben gestiegen?")).unwrap();
+    let answered = answer(
+        &conn,
+        &model,
+        &asked("Um wie viel sind meine Ausgaben gestiegen?"),
+    )
+    .unwrap();
     assert_eq!(answered.text, NO_SURE_NUMBERS);
 }
 
@@ -576,7 +683,11 @@ fn a_reckoning_refuses_an_amount_no_lookup_returned() {
     )
     .unwrap();
     assert!(found.empty);
-    assert!(found.lines[0].starts_with("Nicht gerechnet: 1,00 € steht in keinem Ergebnis"), "{:?}", found.lines);
+    assert!(
+        found.lines[0].starts_with("Nicht gerechnet: 1,00 € steht in keinem Ergebnis"),
+        "{:?}",
+        found.lines
+    );
     assert!(found.amounts.is_empty());
 }
 

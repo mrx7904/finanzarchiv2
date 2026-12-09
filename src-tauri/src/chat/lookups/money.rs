@@ -5,8 +5,8 @@ use rusqlite::Connection;
 
 use super::names::{self, Spellings};
 use super::{LookedUp, Step, month_name, percent, words};
-use crate::chat::Source;
 use crate::bookings::{Filter, page};
+use crate::chat::Source;
 use crate::directions::BookingDirection;
 use crate::evaluations::{self, Part, Period, Side, Sum, Totals};
 
@@ -93,7 +93,11 @@ pub(super) fn income_and_spending(
 ) -> rusqlite::Result<LookedUp> {
     let span = Span { year, month };
     let totals = span.totals(conn)?;
-    let mut found = in_and_out(span, totals.total(Side::Income), totals.total(Side::Spending));
+    let mut found = in_and_out(
+        span,
+        totals.total(Side::Income),
+        totals.total(Side::Spending),
+    );
     if month.is_none() {
         let spending = largest_first(&totals.categories, Side::Spending);
         for part in spending.iter().take(MAX_CATEGORIES_OF_A_YEAR) {
@@ -128,7 +132,11 @@ pub(super) fn category(conn: &Connection, step: &Step, year: i32) -> rusqlite::R
     let matching: Vec<&Part> = totals
         .categories
         .iter()
-        .filter(|part| part.name.as_deref().is_some_and(|name| names::named(name, &wanted)))
+        .filter(|part| {
+            part.name
+                .as_deref()
+                .is_some_and(|name| names::named(name, &wanted))
+        })
         .collect();
     let mut found = parts_found(span, &totals, &matching);
     if found.empty {
@@ -236,7 +244,12 @@ pub(super) fn largest(conn: &Connection, step: &Step, year: i32) -> rusqlite::Re
     };
     let count = usize::from(step.count.unwrap_or(LARGEST_BY_DEFAULT));
     match step.what.as_deref() {
-        Some("parteien") => Ok(largest_parts(span, &span.totals(conn)?.parties, count, "Partner")),
+        Some("parteien") => Ok(largest_parts(
+            span,
+            &span.totals(conn)?.parties,
+            count,
+            "Partner",
+        )),
         Some("kategorien") => Ok(largest_parts(
             span,
             &span.totals(conn)?.categories,
@@ -281,7 +294,10 @@ fn largest_bookings(conn: &Connection, span: Span, count: usize) -> rusqlite::Re
         empty: out.is_empty(),
         ..LookedUp::default()
     };
-    found.line(format!("Die größten Ausgaben {} nach Buchungen:", span.label()));
+    found.line(format!(
+        "Die größten Ausgaben {} nach Buchungen:",
+        span.label()
+    ));
     for (at, booking) in out.iter().take(count).enumerate() {
         let amount = found.noted(booking.cents);
         let who = booking

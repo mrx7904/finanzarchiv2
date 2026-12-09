@@ -204,7 +204,10 @@ pub struct Course {
 /// The months a filter finds, the oldest first, each with its money.
 pub fn months_of(conn: &Connection, filter: &Filter) -> rusqlite::Result<Vec<MonthMoney>> {
     let mut found = Vec::new();
-    for month in months::newest(conn, filter, None, u32::MAX)?.into_iter().rev() {
+    for month in months::newest(conn, filter, None, u32::MAX)?
+        .into_iter()
+        .rev()
+    {
         let head = months::head(conn, filter, &month)?;
         found.push(MonthMoney {
             month,

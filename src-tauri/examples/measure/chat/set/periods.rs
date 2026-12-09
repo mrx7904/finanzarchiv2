@@ -5,8 +5,9 @@ use finanzarchiv2_lib::evaluations::{self, Period, Side};
 use rusqlite::Connection;
 
 use super::{
-    BOOKINGS, CATEGORY, Chain, Facts, Kind, MONTHS, OF_BALANCE, OF_CATEGORY, OF_COMPARISON, OF_COURSE,
-    OF_PARTY, OF_PAYSLIP, OF_SHARE, OF_YEAR, Question, balance_of_all, month_named, name_of, netto_of_a_year, question, spent_on,
+    BOOKINGS, CATEGORY, Chain, Facts, Kind, MONTHS, OF_BALANCE, OF_CATEGORY, OF_COMPARISON,
+    OF_COURSE, OF_PARTY, OF_PAYSLIP, OF_SHARE, OF_YEAR, Question, balance_of_all, month_named,
+    name_of, netto_of_a_year, question, spent_on,
 };
 use crate::chat::judge::Expected;
 
