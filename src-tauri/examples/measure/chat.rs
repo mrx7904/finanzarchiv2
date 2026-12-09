@@ -1,0 +1,340 @@
+//! The chat asked a fixed set of questions whose right answer the core computes on the same archive: per question
+//! whether the answer is right and why not, the lookups asked against those needed, the rounds with the model, the
+//! seconds until the first sign and until the answer, and the tokens Ollama reports beside the context length the
+//! model ran with (knowledge/decision-chat.md).
+//!
+//! On the generated corpus, read into an archive of its own, the result goes to `measurements/` with the questions
+//! and the answers, which are all invented. On a copy of the owner's archive only the counts go to
+//! `measurements/private/`, never a question or an answer, which name the owner's parties and amounts.
+
+use std::cell::Cell;
+use std::collections::BTreeMap;
+use std::path::Path;
+use std::sync::Mutex;
+use std::time::{Duration, Instant};
+
+use finanzarchiv2_lib::chat::{self, Turn};
+use finanzarchiv2_lib::ollama::{self, LocalModel, ModelError, Question as Asked, Tokens};
+use rusqlite::Connection;
+use serde_json::{Value, json};
+
+use crate::model::Source;
+use crate::open::{MODEL_BUDGET, OUT_OF_TIME, model_or_exit, open_copy, unload};
+use crate::tally::write;
+
+mod corpus;
+pub mod judge;
+pub mod set;
+
+use judge::{Wrong, judged};
+use set::{Chain, Kind, Question};
+
+/// One answer of the model while the chat asked it: the tokens it took and the lookup it asked for, if it did, as
+/// the model wrote it.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Round {
+    pub tokens: Tokens,
+    pub lookup: Option<Value>,
+}
+
+impl Round {
+    /// The lookup by the name the model called it, empty where it named none.
+    fn tool(&self) -> Option<String> {
+        let lookup = self.lookup.as_ref()?;
+        Some(lookup["tool"].as_str().unwrap_or_default().to_owned())
+    }
+}
+
+/// What the model replied to one question, and the tokens Ollama says it took.
+pub type Replied = (Result<String, ModelError>, Tokens);
+
+/// The model as the chat asks it, keeping what each of its answers took.
+pub struct Counted<'a> {
+    answer: Box<dyn Fn(&Asked) -> Replied + Send + Sync + 'a>,
+    rounds: Mutex<Vec<Round>>,
+}
+
+impl<'a> Counted<'a> {
+    pub fn new(answer: impl Fn(&Asked) -> Replied + Send + Sync + 'a) -> Self {
+        Self {
+            answer: Box::new(answer),
+            rounds: Mutex::new(Vec::new()),
+        }
+    }
+
+    /// The rounds since the last time they were taken.
+    fn take(&self) -> Vec<Round> {
+        self.rounds
+            .lock()
+            .map(|mut rounds| std::mem::take(&mut *rounds))
+            .unwrap_or_default()
+    }
+}
+
+impl LocalModel for Counted<'_> {
+    fn name(&self) -> String {
+        "gemessen".into()
+    }
+
+    fn ask(&self, question: &Asked) -> Result<String, ModelError> {
+        let (answer, tokens) = (self.answer)(question);
+        let lookup = answer
+            .as_ref()
+            .ok()
+            .and_then(|text| serde_json::from_str::<Value>(text).ok())
+            .filter(|step| step["action"] == "lookup");
+        if let Ok(mut rounds) = self.rounds.lock() {
+            rounds.push(Round { tokens, lookup });
+        }
+        answer
+    }
+}
+
+/// What one question brought.
+#[derive(Debug, Clone)]
+pub struct Record {
+    pub id: &'static str,
+    pub kind: Kind,
+    pub wrong: Option<Wrong>,
+    /// The lookups the model asked for, in their order.
+    pub lookups: Vec<String>,
+    /// Whether they hold every lookup the question needs.
+    pub needed: bool,
+    pub rounds: Vec<Round>,
+    pub first_sign: Duration,
+    pub answered: Duration,
+    pub question: String,
+    /// The text of the answer, or the error in its place.
+    pub answer: String,
+}
+
+/// Asks the chains of the set in order, each in a chat of its own, until the budget is spent. Gives back the
+/// records and whether the budget ended the run.
+pub fn ask_all(
+    conn: &Connection,
+    model: &Counted<'_>,
+    chains: &[Chain],
+    budget: Duration,
+) -> (Vec<Record>, bool) {
+    let started = Instant::now();
+    let mut records = Vec::new();
+    for chain in chains {
+        if started.elapsed() > budget {
+            return (records, true);
+        }
+        let mut history: Vec<Turn> = Vec::new();
+        for question in chain {
+            let record = ask_one(conn, model, question, &history);
+            if record.wrong != Some(Wrong::Error) {
+                history.push(Turn {
+                    question: record.question.clone(),
+                    answer: record.answer.clone(),
+                });
+            }
+            records.push(record);
+        }
+    }
+    (records, false)
+}
+
+/// One question in the chat whose turns so far are `history`, on the owner's day, as the window asks it.
+fn ask_one(
+    conn: &Connection,
+    model: &Counted<'_>,
+    question: &Question,
+    history: &[Turn],
+) -> Record {
+    let asking = chat::Asking {
+        question: &question.text,
+        history,
+        today: finanzarchiv2_lib::days::local_today(),
+        range: None,
+    };
+    let started = Instant::now();
+    let first_step: Cell<Option<Duration>> = Cell::new(None);
+    let answer = chat::answer_watched(conn, model, &asking, &|_| {
+        if first_step.get().is_none() {
+            first_step.set(Some(started.elapsed()));
+        }
+    });
+    let answered = started.elapsed();
+    let rounds = model.take();
+    let lookups: Vec<String> = rounds.iter().filter_map(Round::tool).collect();
+    let text = answer.as_ref().ok().map(|answer| answer.text.as_str());
+    Record {
+        id: question.id,
+        kind: question.kind,
+        wrong: judged(text, &question.expected),
+        needed: holds_every_need(&lookups, &question.needs),
+        lookups,
+        rounds,
+        first_sign: first_step.get().unwrap_or(answered),
+        answered,
+        question: question.text.clone(),
+        answer: match &answer {
+            Ok(answer) => answer.text.clone(),
+            Err(error) => format!("Fehler: {error}"),
+        },
+    }
+}
+
+/// Whether each need is met by a lookup of its own among those asked.
+fn holds_every_need(lookups: &[String], needs: &[&[&str]]) -> bool {
+    let mut left: Vec<&str> = lookups.iter().map(String::as_str).collect();
+    needs.iter().all(|serving| {
+        let Some(at) = left.iter().position(|lookup| serving.contains(lookup)) else {
+            return false;
+        };
+        left.remove(at);
+        true
+    })
+}
+
+/// The chat on the corpus, read into an archive of its own, or on a copy of the owner's archive. Within the GPU
+/// budget, the model unloaded after.
+pub fn measure_chat(model_name: &str, source: &Source<'_>, out: &Path) {
+    let model = model_or_exit(model_name);
+    let scratch = tempfile::tempdir().unwrap_or_else(|_| std::process::exit(1));
+    let started = Instant::now();
+    let (database, private) = match source {
+        Source::Archive(copy) => (open_copy(copy).path().to_path_buf(), true),
+        Source::Corpus(corpus) => (
+            corpus::read_into_archive(corpus, &model, scratch.path()),
+            false,
+        ),
+    };
+    let Ok(conn) = chat::read_only(&database) else {
+        eprintln!("Das Archiv ließ sich nicht lesend öffnen");
+        std::process::exit(1);
+    };
+    let chains = set::questions(&conn, finanzarchiv2_lib::days::local_today()).unwrap_or_default();
+    let counted = Counted::new(|asked| model.ask_counting(asked, ollama::KEEP_AT_WORK));
+    let (records, out_of_time) = ask_all(
+        &conn,
+        &counted,
+        &chains,
+        MODEL_BUDGET.saturating_sub(started.elapsed()),
+    );
+    let context = model.context_length();
+    unload(&model, model_name);
+    let made = chains.iter().map(Vec::len).sum();
+    let mut result = report(&records, made, context);
+    result["model"] = json!(model_name);
+    result["day"] = json!(finanzarchiv2_lib::days::local_today().to_string());
+    result["stopped"] = json!(out_of_time.then_some(OUT_OF_TIME));
+    result["questions"] = json!(
+        records
+            .iter()
+            .map(|record| record_json(record, !private))
+            .collect::<Vec<_>>()
+    );
+    print_summary(&result);
+    let path = if private {
+        out.join("private").join("chat.json")
+    } else {
+        out.join(format!(
+            "synthetic-chat-{}.json",
+            crate::model::file_part(model_name)
+        ))
+    };
+    write(&path, &result);
+}
+
+/// The counts of a run: per kind asked and right, the wrong ones by why, the seconds, the rounds and the largest
+/// prompt beside the context length.
+pub fn report(records: &[Record], made: usize, context: Option<u64>) -> Value {
+    let mut by_kind: BTreeMap<&str, (u32, u32)> = BTreeMap::new();
+    for kind in Kind::ALL {
+        by_kind.insert(kind.code(), (0, 0));
+    }
+    let mut wrong: BTreeMap<&str, u32> = Wrong::ALL.iter().map(|why| (why.code(), 0)).collect();
+    for record in records {
+        let counts = by_kind.entry(record.kind.code()).or_default();
+        counts.0 += 1;
+        match record.wrong {
+            None => counts.1 += 1,
+            Some(why) => *wrong.entry(why.code()).or_default() += 1,
+        }
+    }
+    let seconds = |of: &dyn Fn(&Record) -> Duration| {
+        mean(records.iter().map(|record| of(record).as_secs_f64()))
+    };
+    let prompts = records
+        .iter()
+        .flat_map(|record| record.rounds.iter().map(|round| round.tokens.prompt));
+    json!({
+        "reader": "chat",
+        "made": made,
+        "asked": records.len(),
+        "right": records.iter().filter(|record| record.wrong.is_none()).count(),
+        "by_kind": by_kind.iter().map(|(kind, (asked, right))| (*kind, json!({ "asked": asked, "right": right }))).collect::<BTreeMap<_, _>>(),
+        "wrong": wrong,
+        "needed_lookups_asked": records.iter().filter(|record| record.needed).count(),
+        "mean_seconds": seconds(&|record| record.answered),
+        "mean_seconds_to_first_sign": seconds(&|record| record.first_sign),
+        "mean_rounds": mean(records.iter().map(|record| record.rounds.len() as f64)),
+        "largest_prompt_tokens": prompts.max(),
+        "context_length": context,
+    })
+}
+
+fn mean(values: impl Iterator<Item = f64>) -> Option<f64> {
+    let (sum, count) = values.fold((0.0, 0_u32), |(sum, count), value| (sum + value, count + 1));
+    (count > 0).then(|| sum / f64::from(count))
+}
+
+/// A record as the result keeps it; the question, the lookups as the model wrote them and the answer only where
+/// `with_texts`, on the invented corpus.
+fn record_json(record: &Record, with_texts: bool) -> Value {
+    let mut kept = json!({
+        "id": record.id,
+        "kind": record.kind.code(),
+        "right": record.wrong.is_none(),
+        "wrong": record.wrong.map(Wrong::code),
+        "lookups": record.lookups,
+        "needed_lookups_asked": record.needed,
+        "rounds": record.rounds.len(),
+        "seconds_to_first_sign": record.first_sign.as_secs_f64(),
+        "seconds": record.answered.as_secs_f64(),
+        "prompt_tokens": record.rounds.iter().map(|round| round.tokens.prompt).collect::<Vec<_>>(),
+        "answer_tokens": record.rounds.iter().map(|round| round.tokens.answer).sum::<u64>(),
+    });
+    if with_texts {
+        kept["question"] = json!(record.question);
+        kept["steps"] = json!(
+            record
+                .rounds
+                .iter()
+                .filter_map(|round| round.lookup.clone())
+                .collect::<Vec<_>>()
+        );
+        kept["answer"] = json!(record.answer);
+    }
+    kept
+}
+
+fn print_summary(result: &Value) {
+    println!(
+        "  {} Fragen gemacht, {} gefragt, {} richtig",
+        result["made"], result["asked"], result["right"]
+    );
+    if let Some(kinds) = result["by_kind"].as_object() {
+        for (kind, counts) in kinds {
+            println!(
+                "  {kind}: {} von {} richtig",
+                counts["right"], counts["asked"]
+            );
+        }
+    }
+    println!(
+        "  falsch: {}, im Schnitt {} s, erstes Zeichen nach {} s, größter Prompt {} Tokens bei einem Kontext von {}",
+        result["wrong"],
+        result["mean_seconds"],
+        result["mean_seconds_to_first_sign"],
+        result["largest_prompt_tokens"],
+        result["context_length"]
+    );
+}
+
+#[cfg(test)]
+mod tests;

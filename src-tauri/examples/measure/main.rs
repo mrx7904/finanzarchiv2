@@ -25,6 +25,9 @@
 //! how long, the time per mail of the rounds with and without the intake beside them, the waits for the model and the
 //! lock. `--reader waiting --archive <copy>` counts the documents in "Prüfen" by reason and source. Both print their
 //! result, write it to `private/` and need neither PDFium nor the model.
+//! `--reader chat` asks the chat the set of questions of `chat::set` on the corpus, read into an archive of its own,
+//! and writes questions, answers and counts to `measurements/`; with `--archive <copy>` it asks a copy of the owner's
+//! archive and writes the counts alone to `private/`.
 
 #![expect(
     clippy::print_stdout,
@@ -34,6 +37,7 @@
 
 mod archive;
 mod categories;
+mod chat;
 mod checks;
 mod mail;
 mod model;
@@ -275,6 +279,7 @@ impl Args {
 /// was one of them.
 fn measure_without_pdf(args: &Args, reader: &str, out: &Path) -> bool {
     let files = args.value("--files").map(PathBuf::from);
+    let copy = args.value("--archive");
     match reader {
         "timing" => {
             let log = args.required("--log", reader, "<finanzarchiv.log>");
@@ -288,9 +293,13 @@ fn measure_without_pdf(args: &Args, reader: &str, out: &Path) -> bool {
             timing::measure_commands(Path::new(&database), None, 0, out);
         }
         "documents-list" => timing::measure_documents_list(Path::new(&args.archive(reader)), out),
-        "chat" => {
+        "chat" if copy.is_some() => {
             let database = args.archive(reader);
-            archive::measure_chat(&args.model_name(), Path::new(&database), out);
+            chat::measure_chat(
+                &args.model_name(),
+                &Source::Archive(Path::new(&database)),
+                out,
+            );
         }
         "hints" => archive::measure_hints(Path::new(&args.archive(reader)), out),
         "balances" => archive::measure_balances(Path::new(&args.archive(reader)), out),
@@ -362,6 +371,7 @@ fn measure_corpus(args: &Args, reader: &str, pdfium: &Pdfium, out: &Path) {
             return model::measure_image(pdfium, &vision, corpus, out);
         }
         "model" => return model::run_model(pdfium, &args.model_name(), source, out),
+        "chat" => return chat::measure_chat(&args.model_name(), &source, out),
         _ => {}
     }
     if let Some(files) = args.value("--files") {

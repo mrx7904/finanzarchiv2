@@ -93,7 +93,7 @@ Order of work: #27 first, then #28 and #29, then #30 and #31, then #32.
 | [#39](039-savings-hints.md) | Savings hints | FA-42 | #34, #33 | done, the owner checks a sample |
 | [#40](040-start-view.md) | The start view | FA-43 | #38, #39, #44, #45 | built, the owner looks |
 | [#41](041-taxes.md) | Taxes for the return | FA-44 | #33, #24, #44, #45 | built, the owner looks |
-| [#42](042-chat.md) | The chat over the archive | FA-45 | #33, #34, #35, #41, #44, #45 | built, measurement open |
+| [#42](042-chat.md) | The chat over the archive | FA-45 | #33, #34, #35, #41, #44, #45 | done, measured by #198: 14 of 44 right with `gemma4:12b-it-qat` on 2026-12-09, the baseline of "A better chat" |
 | [#43](043-categories-by-model.md) | Categories by the model | FA-46 | #25, #14 | done |
 
 **Stage 5 is done when the owner sees on "Start" what to do, reads what a year brought in "Auswertungen" with every figure leading to its bookings, collects the return in "Steuern" and gets right numbers from the chat, all on the real archive.**
@@ -363,7 +363,7 @@ Order of work: #173 first, since a section can only be read against rules that a
 
 | # | Title | Requirements | Depends on | Status |
 |---|---|---|---|---|
-| [#198](198-chat-measured.md) | The chat is measured by a fixed set of questions | FA-101 | none | open |
+| [#198](198-chat-measured.md) | The chat is measured by a fixed set of questions | FA-101 | none | done: 44 questions, baseline 14 of 44 right on the corpus and on the owner's copy, in `knowledge/decision-chat.md` |
 | [#199](199-model-thinks-and-calls.md) | The model thinks, calls its lookups itself and is heard while it works | FA-102, FA-45 | #198 | open |
 | [#200](200-lookups-that-answer-more.md) | The lookups answer what an owner asks | FA-103, FA-45 | #199 | open |
 | [#201](201-answers-whole.md) | An answer is whole, has a form and holds in a talk | FA-104, FA-45 | #200 | open |
@@ -377,15 +377,17 @@ Order of work: #173 first, since a section can only be read against rules that a
 **Status:** Cut on 2026-12-08 at the owner's word ("Ich möchte, dass dieser qualitativere Antworten liefert, dass der Denk- und Toolaufrufsprozess klarer und besser dargestellt wird, und dass die Modelle generell schlauer werden. Führe eine Analyse durch und erstelle danach die Issues auf main. Nichts implementieren."). Nothing is built. Like the views it is no stage of `spec/concept.md`. The chat was read in the code of 0.9.1, Ollama 0.40.16 on the owner's Windows PC was asked what its installed models can do without loading one, and the documentation of Ollama was read for thinking, tool calls, streaming and the context length. No question was asked of a model. What was found stands in "What stands today" of `issues/198-chat-measured.md`, in short:
 
 - The model answers one forced JSON object per round. It is asked without thinking, without tool calls of its own and without streaming, though every installed model names both capabilities.
-- No context length is set, so Ollama takes 4k tokens on a machine below 24 GiB of VRAM. Whether a prompt of the chat was ever cut is not known.
+- No context length is set, so Ollama takes 4k tokens on a machine below 24 GiB of VRAM. Whether a prompt of the chat was ever cut is not known. Measured by #198: the app of Ollama on the owner's Windows PC sets a context of 65 536, so no prompt of the chat was cut there. With the default of 4 096 Ollama cuts a long prompt silently and keeps its first 5 tokens and its end.
 - The model may not reckon and no lookup reckons for it, so a comparison, a share or a mean has no way to a checked number. The lookups return totals and short lists, never the text of a document.
 - A follow-up sees the words of the answer before, never what its lookups found.
-- The chat asks the model that was chosen for reading invoices. It was never measured on a question: #42 stands as "built, measurement open".
+- The chat asks the model that was chosen for reading invoices. It was never measured on a question: #42 stood as "built, measurement open" until #198 measured it.
 - The window shows a spinner, the lookups as one line each, and then the whole answer. The seconds above an answer are those of SQLite, not those of the model. A question cannot be stopped.
 
 Order of work: #198 first, since better can only be said against its baseline. Then #199, which changes how the model is asked and gives the window what it can show. Then #200 and #201, each measured against the run before it. #203 can be drafted beside #200 and #201, since it changes no file of the core, and waits for the owner's choice. #202 after #201, so the models are compared on the chat as it will be. #204 after #201 and the owner's choice of #203. #205 last. The issues run as a chain as the block before did (the owner on 2026-12-05, "Kette in Issues"): one steering session starts each next issue once the one before is merged, and a session of an issue starts none. Each session runs the tests at most once, at its end.
 
 **What a session without Ollama cannot do.** The baseline of #198, the three points "To be verified" of #199, the measurement of #202 and the last run of #205 need the owner's Windows PC with Ollama running, within the owner's GPU budget (`knowledge/decision-model.md`). A session in a container builds what needs no model against a played one and leaves the measurement open in its row, and the chain stands at that issue until the measurement ran.
+
+**Where the chain stands:** #198 is done (2026-12-09), its baseline stands in `knowledge/decision-chat.md`, "The chat measured". #199 is next.
 
 **Open for the owner:** the choice between the drafts of #203, a download of a larger model if #202 names one worth it, and the Mac, where `gemma4:e2b-it-qat` answers the chat and was not asked.
 

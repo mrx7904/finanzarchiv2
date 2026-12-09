@@ -228,6 +228,23 @@ impl Spent {
     }
 }
 
+/// The tokens Ollama says one answer took: those of the prompt it read and those of the answer it wrote
+/// (`prompt_eval_count`, `eval_count`). Zero where it said nothing.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct Tokens {
+    pub prompt: u64,
+    pub answer: u64,
+}
+
+impl Tokens {
+    fn of(answer: &Value) -> Self {
+        Self {
+            prompt: answer["prompt_eval_count"].as_u64().unwrap_or(0),
+            answer: answer["eval_count"].as_u64().unwrap_or(0),
+        }
+    }
+}
+
 struct Response {
     status: u16,
     body: String,
@@ -268,9 +285,19 @@ impl Ollama {
     /// answer came, and what Ollama says it spent on loading the model, reading the prompt and writing the answer.
     /// The rest of the time the call waited: for its turn in Ollama or on the way.
     pub fn ask_keeping(&self, question: &Question, keep: &str) -> Result<String, ModelError> {
+        self.ask_counting(question, keep).0
+    }
+
+    /// `ask_keeping`, with the tokens Ollama says the answer took, for a measurement.
+    pub fn ask_counting(
+        &self,
+        question: &Question,
+        keep: &str,
+    ) -> (Result<String, ModelError>, Tokens) {
         let started = Instant::now();
         let answer = self.chat(question, keep);
         let spent = answer.as_ref().map(Spent::of).unwrap_or_default();
+        let tokens = answer.as_ref().map(Tokens::of).unwrap_or_default();
         let content = answer.and_then(|answer| {
             answer["message"]["content"]
                 .as_str()
@@ -295,7 +322,7 @@ impl Ollama {
                 ("eval_ms", spent.eval_ms),
             ],
         );
-        content
+        (content, tokens)
     }
 
     /// Unloads the model at once, so the GPU is free (`keep_alive` 0).
@@ -361,17 +388,28 @@ impl Ollama {
 
     /// How many bytes of the model lie in GPU memory. `None` while it is not loaded or Ollama does not answer.
     pub fn loaded_bytes(&self) -> Option<u64> {
+        self.running()?["size_vram"].as_u64()
+    }
+
+    /// The context length in tokens the loaded model runs with, as `/api/ps` says. `None` while it is not loaded or
+    /// Ollama does not say.
+    pub fn context_length(&self) -> Option<u64> {
+        self.running()?["context_length"].as_u64()
+    }
+
+    /// What `/api/ps` says of this model while it is loaded.
+    fn running(&self) -> Option<Value> {
         let mut response = self
             .agent
             .get(format!("{}/api/ps", self.base))
             .call()
             .ok()?;
         let running: Value = response.body_mut().read_json().ok()?;
-        running["models"].as_array()?.iter().find_map(|model| {
-            (model["name"].as_str() == Some(self.model.as_str()))
-                .then(|| model["size_vram"].as_u64())
-                .flatten()
-        })
+        running["models"]
+            .as_array()?
+            .iter()
+            .find(|model| model["name"].as_str() == Some(self.model.as_str()))
+            .cloned()
     }
 
     /// The answer of `/api/chat` to one question, as Ollama gave it.

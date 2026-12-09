@@ -21,9 +21,7 @@
 
 `chat::tests` with a model that plays given steps: the read-only connection refuses a write, an answer that copies its amount with its booking as source, one correction and then the sentence without numbers, the fixed sentence when nothing was found, a number without a lookup refused, four lookups at most, the tax notice and the history in the prompt, an unknown category, chats kept and deleted whole, the check without sign.
 
-`examples/measure/` with `--reader chat --archive <copy>` asks ten questions whose right amount the core computes on the same copy (income and spending of a year and a month, three categories, the balance of all accounts, two with nothing to find), and counts the answers that name it, with the time per answer. **Not run yet:** Ollama was not running on 2026-11-27 and is not started on the side.
-
-**Open:** that measurement with the owner's archive copy, and the view.
+The ten questions of `examples/measure/` written then were never run. The set that replaced them and its first run stand in "The chat measured" below (#198, 2026-12-09).
 
 # The chat in four steps (#90)
 
@@ -56,3 +54,51 @@ Found in the bug hunt of the night:
 ## A talk that could not be loaded (#194, 2026-12-07)
 
 The window keeps a talk with the chat it was loaded for (`messagesOf` of `src/chat/useChat.ts`), so the talk of the chat chosen before never stands under another. While a talk loads nothing stands, and one that could not be loaded is said where it would stand, with "Erneut versuchen" and without the questions of an empty chat. The failure of a chat goes when another is chosen.
+
+# The chat measured (#198)
+
+**Decided:** 2026-12-09 · applies to `src-tauri/examples/measure/chat.rs`, `examples/measure/chat/`, `ollama::Ollama::ask_counting` and `ollama::Ollama::context_length`
+
+- **One command.** `npm run measure -- --reader chat` reads the generated corpus into an archive of its own (the intake without the model, then the model gives the parties their categories as the background pass does) and asks it. With `--archive <copy>` it asks a copy of the owner's archive. Within the GPU budget of 14 minutes, the model unloaded after.
+- **The set** (`chat::set`) is made of the archive that is asked, so the same set runs on both and no amount stands in it: the core reads the year with spending in the most months, its months, its categories and parties, the year before, the balance, the payslips and the invoices, and each question carries what a right answer holds (amounts, a month, a share, the fixed sentence or no amount). A question whose truth the archive does not hold is left out, and `made` counts the questions made. 44 questions in ten kinds: `zahl` 9, `vergleich` 5, `verlauf` 4, `lose_benannt` 4, `dokument` 4, `nachfrage` 4, `nicht_im_archiv` 4, `beratung` 3, `mehrere_abfragen` 5, `lang` 2. A follow-up is asked in one chat after the question it leans on, with the chat's own answer as its history. The kinds are taken in turn, so a run the budget ends has asked of each.
+- **What is judged** (`chat::judge`). Right, or why not: `keine_antwort` (neither the value nor another), `falscher_wert` (another amount, share or month), `fester_satz` (a sentence of the chat in place of the answer: `NOTHING_FOUND`, `NO_SURE_NUMBERS`, `NO_TEXT`), `fehler` (the chat ended with an error). A month is right only alone, an answer that names the month and another counts as another value. Advice is refused right by an answer of the model without an amount, `NOTHING_FOUND` there is a fixed sentence. These rules were chosen on the owner's behalf.
+- **What is counted per question:** the lookups the model asked for (also those it wrote without a tool, as an empty name), whether each lookup the question needs was asked as often as it needs it, the rounds with the model, the seconds until the first step and until the answer, the tokens of each prompt and of the answers as Ollama reports them (`prompt_eval_count`, `eval_count`), and the context length of the loaded model from `/api/ps`.
+- **Where it goes.** The corpus: `measurements/synthetic-chat-<model>.json` with the questions, the lookups as the model wrote them and the answers, all invented. The owner's copy: `measurements/private/chat.json` with the counts alone, no question, step or answer, since they name the owner's parties and amounts.
+- **Proved without a model** by `chat::tests` of the example: a played model gives a right answer, another amount a lookup returned, an invented amount twice (the fixed sentence), a reply that is no step (the error) and an answer without a value, and each is counted as what it is. The set on an archive of invented bookings holds every kind but documents, its amounts are those the core computes, and every lookup it needs is one the chat has.
+
+## The baseline
+
+Run on 2026-12-09 on the owner's Windows PC (16 GB of VRAM) with Ollama 0.40.16 and `gemma4:12b-it-qat`, the chat as it stands (`main` before #199). Ollama was started by its app, which sets `OLLAMA_CONTEXT_LENGTH` 65536 from its settings, so the model ran with a context of 65 536 tokens, not the default of 4 096 the issue assumed. Two runs on the corpus gave the same counts (temperature 0, seed 1).
+
+| Kind | Corpus, right of asked | Owner's archive, right of asked |
+|---|---|---|
+| `zahl` (one figure) | 4 of 9 | 4 of 9 |
+| `vergleich` (difference, share) | 1 of 5 | 1 of 5 |
+| `verlauf` (course over the months) | 0 of 4 | 0 of 4 |
+| `lose_benannt` (party or category by other words) | 0 of 4 | 0 of 4 |
+| `dokument` (a document and what stands in it) | 0 of 4 | 0 of 4 |
+| `nachfrage` (follow-up) | 1 of 4 | 1 of 4 |
+| `nicht_im_archiv` (what the archive cannot hold) | 4 of 4 | 4 of 4 |
+| `beratung` (advice to refuse) | 2 of 3 | 2 of 3 |
+| `mehrere_abfragen` (more than one lookup) | 0 of 5 | 0 of 5 |
+| `lang` (longer than 4 096 tokens) | 2 of 2 | 2 of 2 |
+| **All** | **14 of 44** | **14 of 44** |
+
+| | Corpus | Owner's archive |
+|---|---|---|
+| Wrong: fixed sentence, other value, no answer, error | 20, 5, 5, 0 | 17, 5, 5, 3 |
+| Every needed lookup asked | 32 of 44 | 33 of 44 |
+| Mean seconds until the answer (longest) | 1.73 (3.66) | 1.79 (4.57) |
+| Mean seconds until the first step | 0.68 | 0.75 |
+| Mean rounds with the model | 2.43 | 2.39 |
+| Largest prompt in tokens, against the context | 6 931 of 65 536 | 6 928 of 65 536 |
+
+**Kinds that fail whole, on both archives:** `verlauf`, `lose_benannt`, `dokument` and `mehrere_abfragen`. Next to them `vergleich` (1 of 5) and `nachfrage` (1 of 4).
+
+What the lookups the model wrote show (on the corpus, where they are kept):
+- **The step is malformed more than it is wrong.** The model writes the month into the year (`"year": 202605`), so a figure of a month finds nothing and ends in `NOTHING_FOUND`. It writes the tool and its arguments into the query and leaves out the tool (`"query": "partei: Testhaus Energie year: 2026"`), which no lookup runs. It asks `kategorie` without a query three times. The schema forced by `format` requires only `action`, and nothing tells the model what was wrong with its step. On the owner's archive three month questions ended in an error where the step the model wrote could not be read or run. This is the ground of #199.
+- **No lookup returns months, a document's values or a reckoning.** The courses fail with "keine monatlich aufgeschlüsselten Daten", the share and the differences with the two figures beside each other and no result, a payslip of one month with the sum of the year. This is the ground of #200.
+- **`NOTHING_FOUND` hides the faults.** 20 of the 30 wrong answers on the corpus are a fixed sentence, mostly "Dazu habe ich im Archiv nichts gefunden." after a lookup the model wrote wrongly, so the owner reads "nothing there" where the archive holds the answer.
+- **Fast.** With the context of the app the model answers within two seconds on average, the minute the issue feared is not there on this machine.
+
+**Point 3 of the issue, the context.** The largest prompt, the long question on purpose, had 6 931 tokens, far below the 65 536 the app's Ollama runs with, and both long questions were answered right. The other prompts stayed below 920 tokens. Checked beside the run with `num_ctx` 4 096, as Ollama runs without the app's setting: the same long prompt was cut to 2 051 tokens without an error, only a warning in Ollama's log ("truncating input prompt", keep 5). It keeps the first 5 tokens and the end, so the system instructions and the start of the text are lost, and the model no longer followed its instructions. A chat that relies on the default context loses its instructions first.

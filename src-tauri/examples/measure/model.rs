@@ -193,7 +193,7 @@ fn archive_model(model: &ollama::Ollama, database: &Path) -> (ModelRun, Option<u
 }
 
 /// A model name as part of a file name: what is no letter, digit or point becomes "-".
-fn file_part(model: &str) -> String {
+pub fn file_part(model: &str) -> String {
     model
         .chars()
         .map(|c| {

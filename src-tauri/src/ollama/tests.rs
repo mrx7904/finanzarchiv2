@@ -58,6 +58,28 @@ fn a_question_goes_to_the_chat_of_the_configured_host_with_its_schema() {
 }
 
 #[test]
+fn an_answer_tells_its_tokens_and_a_loaded_model_its_context_length() {
+    // One answer for the chat and for `/api/ps`, where the model stands as loaded.
+    let (address, _requests) = crate::testing::fake_server(crate::testing::http_response(
+        "200 OK",
+        "",
+        r#"{"message":{"role":"assistant","content":"{}"},"prompt_eval_count":812,"eval_count":40,"models":[{"name":"beispiel:1b","size_vram":1,"context_length":4096}]}"#,
+    ));
+    let model = Ollama::new(&address, "beispiel:1b", Duration::from_secs(5)).unwrap();
+    let schema = json!({});
+    let (answer, tokens) = model.ask_counting(&question(&schema), KEEP_ALIVE);
+    assert_eq!(answer.unwrap(), "{}");
+    assert_eq!(
+        tokens,
+        Tokens {
+            prompt: 812,
+            answer: 40
+        }
+    );
+    assert_eq!(model.context_length(), Some(4096));
+}
+
+#[test]
 fn at_work_the_model_is_kept_and_gets_its_short_time_back_when_the_work_ends() {
     // One answer for the chat and for `/api/ps`, where the model stands as loaded.
     let (address, requests) = crate::testing::fake_server(crate::testing::http_response(
