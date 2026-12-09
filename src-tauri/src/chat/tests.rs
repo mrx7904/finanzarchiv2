@@ -10,7 +10,7 @@ use serde_json::{Value, json};
 
 /// A model that plays given steps, written as the forced schema wrote them before the chat talked with tools: a
 /// lookup becomes a call of its tool with its arguments, an answer the text.
-struct Scripted {
+pub(super) struct Scripted {
     steps: Mutex<Vec<Value>>,
     /// Each turn of the talk as the model was given it: every message joined.
     prompts: Mutex<Vec<String>>,
@@ -20,7 +20,7 @@ struct Scripted {
 }
 
 impl Scripted {
-    fn new(steps: &[Value]) -> Self {
+    pub(super) fn new(steps: &[Value]) -> Self {
         Self {
             steps: Mutex::new(steps.iter().rev().cloned().collect()),
             prompts: Mutex::new(Vec::new()),
@@ -29,7 +29,7 @@ impl Scripted {
         }
     }
 
-    fn prompts(&self) -> Vec<String> {
+    pub(super) fn prompts(&self) -> Vec<String> {
         self.prompts.lock().unwrap().clone()
     }
 
@@ -42,7 +42,16 @@ impl Scripted {
 fn reply_of(step: &Value) -> Reply {
     let call_of = |step: &Value| {
         let mut arguments = serde_json::Map::new();
-        for name in ["query", "year", "month"] {
+        for name in [
+            "query",
+            "year",
+            "month",
+            "other_year",
+            "other_month",
+            "what",
+            "count",
+            "amounts",
+        ] {
             if !step[name].is_null() {
                 arguments.insert(name.to_owned(), step[name].clone());
             }
@@ -116,7 +125,7 @@ impl LocalModel for Scripted {
     }
 }
 
-fn ready(dir: &std::path::Path) -> archive::Archive {
+pub(super) fn ready(dir: &std::path::Path) -> archive::Archive {
     match archive::open(&dir.join(archive::FILE_NAME), testing::t0()).unwrap() {
         Opened::Ready(ready) => ready,
         other => panic!("{other:?}"),
@@ -124,7 +133,7 @@ fn ready(dir: &std::path::Path) -> archive::Archive {
 }
 
 /// A question without a chat before it and without a range.
-fn asked(question: &str) -> Asking<'_> {
+pub(super) fn asked(question: &str) -> Asking<'_> {
     Asking {
         question,
         history: &[],
@@ -134,7 +143,7 @@ fn asked(question: &str) -> Asking<'_> {
     }
 }
 
-fn today() -> Date {
+pub(super) fn today() -> Date {
     jiff::civil::date(2026, 11, 25)
 }
 
@@ -883,7 +892,7 @@ fn a_call_is_read_with_its_arguments_where_its_lookup_takes_them() {
 #[test]
 fn each_lookup_is_a_tool_with_a_year_only_where_it_takes_one() {
     let specs = calls::specs();
-    assert_eq!(specs.len(), 10);
+    assert_eq!(specs.len(), 16);
     let parameters = |name: &str| {
         let spec = specs.iter().find(|spec| spec.name == name).unwrap();
         assert!(!spec.description.is_empty());
@@ -898,8 +907,14 @@ fn each_lookup_is_a_tool_with_a_year_only_where_it_takes_one() {
     };
     assert_eq!(parameters("einnahmen_ausgaben"), ["month", "year"]);
     assert_eq!(parameters("buchungen"), ["month", "query", "year"]);
-    assert_eq!(parameters("kategorie"), ["query", "year"]);
+    assert_eq!(parameters("kategorie"), ["month", "query", "year"]);
     assert_eq!(parameters("dokumente"), ["query"]);
+    assert_eq!(
+        parameters("vergleich"),
+        ["month", "other_month", "other_year", "query", "year"]
+    );
+    assert_eq!(parameters("verlauf"), ["query", "year"]);
+    assert_eq!(parameters("rechnen"), ["amounts", "what"]);
     assert!(parameters("kontostand").is_empty());
 }
 

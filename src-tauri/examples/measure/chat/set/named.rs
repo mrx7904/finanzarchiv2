@@ -143,6 +143,7 @@ fn loose_name(facts: &Facts, name: &str) -> Option<String> {
 
 /// An invoice of a sender that has no other invoice, with what it states.
 struct Invoice {
+    id: i64,
     sender: String,
     gross: i64,
     /// The day as the archive keeps it and as it is printed.
@@ -201,6 +202,14 @@ pub(super) fn documents(conn: &Connection) -> rusqlite::Result<Vec<Question>> {
     Ok(made)
 }
 
+/// The invoices whose sender has no other invoice with a gross, each with its sender, the newest first.
+pub(super) fn senders_alone(conn: &Connection) -> rusqlite::Result<Vec<(i64, String)>> {
+    Ok(single_invoices(conn)?
+        .into_iter()
+        .map(|invoice| (invoice.id, invoice.sender))
+        .collect())
+}
+
 /// The invoices whose sender has no other invoice with a gross, the newest first.
 fn single_invoices(conn: &Connection) -> rusqlite::Result<Vec<Invoice>> {
     let ids: Vec<i64> = conn
@@ -226,6 +235,7 @@ fn single_invoices(conn: &Connection) -> rusqlite::Result<Vec<Invoice>> {
             .unwrap_or_default();
         days.dedup();
         read.push(Invoice {
+            id,
             sender,
             gross,
             days,

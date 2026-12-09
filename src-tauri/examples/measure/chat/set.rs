@@ -10,6 +10,7 @@ use rusqlite::Connection;
 
 use super::judge::Expected;
 
+mod added;
 mod named;
 mod periods;
 
@@ -26,10 +27,12 @@ pub enum Kind {
     Advice,
     SeveralLookups,
     Long,
+    Largest,
+    Held,
 }
 
 impl Kind {
-    pub const ALL: [Kind; 10] = [
+    pub const ALL: [Kind; 12] = [
         Kind::Figure,
         Kind::Comparison,
         Kind::Course,
@@ -40,6 +43,8 @@ impl Kind {
         Kind::Advice,
         Kind::SeveralLookups,
         Kind::Long,
+        Kind::Largest,
+        Kind::Held,
     ];
 
     pub fn code(self) -> &'static str {
@@ -54,6 +59,8 @@ impl Kind {
             Kind::Advice => "beratung",
             Kind::SeveralLookups => "mehrere_abfragen",
             Kind::Long => "lang",
+            Kind::Largest => "groesste",
+            Kind::Held => "archiv",
         }
     }
 }
@@ -66,6 +73,12 @@ pub const BOOKINGS: &str = "buchungen";
 pub const DOCUMENTS: &str = "dokumente";
 pub const SALARY: &str = "gehalt";
 pub const BALANCES: &str = "kontostand";
+pub const COMPARISON: &str = "vergleich";
+pub const COURSE: &str = "verlauf";
+pub const LARGEST: &str = "groesste";
+pub const RECKONING: &str = "rechnen";
+pub const HINTS: &str = "sparhinweise";
+pub const MOVES: &str = "umbuchungen";
 
 /// Each need is one lookup, given as the lookups that would serve it.
 const OF_YEAR: &[&str] = &[IN_AND_OUT];
@@ -74,6 +87,13 @@ const OF_PARTY: &[&str] = &[PARTY, BOOKINGS];
 const OF_DOCUMENT: &[&str] = &[DOCUMENTS];
 const OF_PAYSLIP: &[&str] = &[DOCUMENTS, SALARY];
 const OF_BALANCE: &[&str] = &[BALANCES];
+/// Two periods side by side, or their difference or share reckoned from what two lookups returned.
+const OF_COMPARISON: &[&str] = &[COMPARISON, RECKONING];
+const OF_SHARE: &[&str] = &[CATEGORY, RECKONING, LARGEST];
+const OF_COURSE: &[&str] = &[COURSE];
+const OF_LARGEST: &[&str] = &[LARGEST];
+const OF_HINTS: &[&str] = &[HINTS];
+const OF_MOVES: &[&str] = &[MOVES];
 
 #[derive(Debug, Clone)]
 pub struct Question {
@@ -137,6 +157,10 @@ pub fn questions(conn: &Connection, today: Date) -> rusqlite::Result<Vec<Chain>>
         named::advice(&facts),
         periods::several(conn, &facts)?,
         named::long(&facts),
+        added::change_in_percent(&facts),
+        added::largest(conn, &facts)?,
+        added::held(conn, &facts)?,
+        added::documents(conn, facts.today)?,
     ];
     let mut chains: Vec<Chain> = singles
         .into_iter()

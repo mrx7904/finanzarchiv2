@@ -59,9 +59,9 @@ impl Wrong {
 /// The sentences the chat puts in place of an answer of the model. An answer after taxes carries a notice behind.
 const FIXED: [&str; 3] = [chat::NOTHING_FOUND, chat::NO_SURE_NUMBERS, chat::NO_TEXT];
 
-/// A share as an answer writes it: "23 %", "23,4 %" or "23 Prozent".
+/// A share as an answer writes it: "23 %", "23,4 %", "15699,2 %", "15.699,2 %" or "23 Prozent".
 static SHARE: LazyLock<Regex> = LazyLock::new(|| {
-    Regex::new(r"(\d{1,3}(?:,\d+)?)\s?(?:%|Prozent\b)")
+    Regex::new(r"(\d+(?:\.\d{3})*(?:,\d+)?)\s?(?:%|Prozent\b)")
         .unwrap_or_else(|_| unreachable!("a fixed pattern"))
 });
 
@@ -126,8 +126,8 @@ fn written(cents: i64) -> String {
 fn shares_in(text: &str) -> BTreeSet<i64> {
     SHARE
         .captures_iter(text)
-        .filter_map(|found| found[1].replace(',', ".").parse::<f64>().ok())
-        // A share of up to 999 % is far inside what an `i64` holds.
+        .filter_map(|found| found[1].replace('.', "").replace(',', ".").parse::<f64>().ok())
+        // A share written in a sentence is far inside what an `i64` holds.
         .map(|share| share.round() as i64)
         .collect()
 }

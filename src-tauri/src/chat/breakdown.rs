@@ -1,10 +1,13 @@
-//! What the "Aufstellung" of an answer reads of the archive: the days a lookup reaches, and the category or the party
-//! it named, found again by the words it asked.
+//! What the "Aufstellung" of an answer reads of the archive: the days a lookup reaches, the category or the party it
+//! named, found again by the words it asked, and the course over its months, which the lookup "verlauf" reckons by
+//! the same function.
 
 use rusqlite::Connection;
 
-use super::{Asked, contains_all, words};
-use crate::directions::Direction;
+use super::lookups::names::{self, Spellings};
+use super::{Asked, booking_hits, words};
+use crate::bookings::{Filter, PartyFilter, months};
+use crate::directions::{BookingDirection, Direction};
 
 /// The first and the last day a lookup reaches, as ISO days.
 pub struct Range {
@@ -49,7 +52,7 @@ pub struct Party {
     pub name: String,
 }
 
-/// The category whose name holds every word asked; of several, the one with the most bookings in the range.
+/// The category whose name holds every word asked, folded; of several, the one with the most bookings in the range.
 pub fn category_named(
     conn: &Connection,
     asked: &Asked,
@@ -69,18 +72,20 @@ pub fn category_named(
     most_booked(
         categories
             .into_iter()
-            .filter(|category| !wanted.is_empty() && contains_all(&category.name, &wanted)),
+            .filter(|category| names::named(&category.name, &wanted)),
         |category| booked(conn, crate::evaluations::CATEGORY, category.id, range),
     )
 }
 
-/// The party whose name holds every word asked; of several, the one with the most bookings in the range.
+/// The party whose name or one of whose spellings holds every word asked, folded; of several, the one with the most
+/// bookings in the range.
 pub fn party_named(
     conn: &Connection,
     asked: &Asked,
     range: &Range,
 ) -> rusqlite::Result<Option<Party>> {
     let wanted = words(Some(&asked.query));
+    let spellings = Spellings::of(conn)?;
     let parties = conn
         .prepare("SELECT id, name FROM parties ORDER BY id")?
         .query_map([], |row| {
@@ -93,9 +98,189 @@ pub fn party_named(
     most_booked(
         parties
             .into_iter()
-            .filter(|party| !wanted.is_empty() && contains_all(&party.name, &wanted)),
+            .filter(|party| spellings.names(party.id, &party.name, &wanted)),
         |party| booked(conn, "b.party_id", party.id, range),
     )
+}
+
+/// What a lookup over bookings named: a category, a party, or the bookings a search found.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Named {
+    Category(Category),
+    Party(Party),
+    Bookings(Vec<i64>),
+}
+
+impl Named {
+    /// What the "Aufstellung" is called.
+    pub fn title(&self, asked: &Asked) -> String {
+        match self {
+            Named::Category(category) => category.name.clone(),
+            Named::Party(party) => party.name.clone(),
+            Named::Bookings(_) => format!("„{}“", asked.query.trim()),
+        }
+    }
+
+    /// The direction a category keeps, whatever its bookings hold. A party or a search counts on the side that holds
+    /// more money.
+    pub fn direction(&self) -> Option<BookingDirection> {
+        match self {
+            Named::Category(category) => Some(category.direction.into()),
+            Named::Party(_) | Named::Bookings(_) => None,
+        }
+    }
+
+    /// The bookings it names in the range, as the filter of "Umsätze" finds them.
+    pub fn filter(&self, range: &Range) -> Filter {
+        let in_range = Filter {
+            from: Some(range.from.clone()),
+            to: Some(range.to.clone()),
+            direction: self.direction(),
+            ..Filter::default()
+        };
+        match self {
+            Named::Category(category) => Filter {
+                category: Some(category.id),
+                ..in_range
+            },
+            Named::Party(party) => Filter {
+                party: Some(PartyFilter::Of(party.id)),
+                ..in_range
+            },
+            Named::Bookings(ids) => Filter {
+                bookings: Some(ids.clone()),
+                ..in_range
+            },
+        }
+    }
+}
+
+/// What a lookup over bookings named, found again by what it asked. None where it names nothing the archive holds.
+pub fn named(conn: &Connection, asked: &Asked, range: &Range) -> rusqlite::Result<Option<Named>> {
+    Ok(match asked.tool.as_str() {
+        "kategorie" => category_named(conn, asked, range)?.map(Named::Category),
+        "partei" => party_named(conn, asked, range)?.map(Named::Party),
+        "buchungen" if !asked.query.trim().is_empty() => {
+            // Exactly the bookings the answer found: the whole query as one text would find others.
+            let hits = booking_hits(conn, Some(&asked.query), asked.year, asked.month)?;
+            (!hits.is_empty()).then(|| Named::Bookings(hits.iter().map(|hit| hit.id).collect()))
+        }
+        _ => None,
+    })
+}
+
+/// The money of one month under a filter, moves left out. Spending is a positive amount.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct MonthMoney {
+    /// `YYYY-MM`.
+    pub month: String,
+    pub count: u32,
+    pub income: i64,
+    pub spending: i64,
+}
+
+/// A month of a course with its amount on the side the course counts.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct MonthAmount {
+    /// `YYYY-MM`.
+    pub month: String,
+    pub count: u32,
+    pub cents: i64,
+}
+
+/// The course over the months with bookings: the sum, the mean per month from the first to the last, and where the
+/// highest and the lowest month stand in `months`.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Course {
+    pub direction: Direction,
+    /// The oldest first.
+    pub months: Vec<MonthAmount>,
+    pub sum: i64,
+    pub mean: i64,
+    pub highest: Option<usize>,
+    pub lowest: Option<usize>,
+}
+
+/// The months a filter finds, the oldest first, each with its money.
+pub fn months_of(conn: &Connection, filter: &Filter) -> rusqlite::Result<Vec<MonthMoney>> {
+    let mut found = Vec::new();
+    for month in months::newest(conn, filter, None, u32::MAX)?.into_iter().rev() {
+        let head = months::head(conn, filter, &month)?;
+        found.push(MonthMoney {
+            month,
+            count: head.count,
+            income: head.income,
+            spending: head.spending,
+        });
+    }
+    Ok(found)
+}
+
+/// The course of `months`, the "Aufstellung" and the lookup "verlauf" alike. `fixed` is the direction a category
+/// keeps; without it the course counts on the side that holds more money. Money the other way lowers it, as
+/// "Auswertungen" counts a refund (knowledge/decision-evaluations.md).
+pub fn reckon(months: &[MonthMoney], fixed: Option<BookingDirection>) -> Course {
+    let income: i64 = months.iter().map(|month| month.income).sum();
+    let spending: i64 = months.iter().map(|month| month.spending).sum();
+    let direction = match fixed {
+        Some(BookingDirection::In) => Direction::In,
+        Some(BookingDirection::Out | BookingDirection::Moves) => Direction::Out,
+        None if income > spending => Direction::In,
+        None => Direction::Out,
+    };
+    let mut amounts: Vec<MonthAmount> = months
+        .iter()
+        .map(|month| MonthAmount {
+            month: month.month.clone(),
+            count: month.count,
+            cents: match direction {
+                Direction::In => month.income - month.spending,
+                Direction::Out => month.spending - month.income,
+            },
+        })
+        .collect();
+    amounts.sort_by(|a, b| a.month.cmp(&b.month));
+    let sum: i64 = amounts.iter().map(|month| month.cents).sum();
+    let between = match (amounts.first(), amounts.last()) {
+        (Some(first), Some(last)) => months_between(&first.month, &last.month),
+        _ => 1,
+    };
+    Course {
+        direction,
+        sum,
+        mean: sum / between.max(1),
+        highest: position_of(&amounts, |cents, best| cents >= best),
+        lowest: position_of(&amounts, |cents, best| cents < best),
+        months: amounts,
+    }
+}
+
+/// The month that `better` keeps against the best so far, from the oldest on.
+fn position_of(months: &[MonthAmount], better: impl Fn(i64, i64) -> bool) -> Option<usize> {
+    let mut best: Option<usize> = None;
+    for (at, month) in months.iter().enumerate() {
+        if best.is_none_or(|kept| better(month.cents, months[kept].cents)) {
+            best = Some(at);
+        }
+    }
+    best
+}
+
+/// How many months lie from the first to the last, both counted.
+fn months_between(first: &str, last: &str) -> i64 {
+    // A month comes from a stored day, so its year and its month are numbers.
+    let number = |month: &str| {
+        month
+            .get(0..4)
+            .and_then(|year| year.parse::<i64>().ok())
+            .unwrap_or(0)
+            * 12
+            + month
+                .get(5..7)
+                .and_then(|at| at.parse::<i64>().ok())
+                .unwrap_or(1)
+    };
+    number(last) - number(first) + 1
 }
 
 /// Of the matches, the one with the most bookings, the last of equals.

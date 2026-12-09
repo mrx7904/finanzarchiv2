@@ -7,7 +7,7 @@ use std::time::Instant;
 use rusqlite::Connection;
 
 use super::amounts::{self, unchecked};
-use super::lookups::{LookedUp, Step, Tool, lookup};
+use super::lookups::{LookedUp, Step, Tool, lookup_knowing};
 use super::{
     Answer, Asked, Asking, ChatError, Heed, MAX_LOOKUPS, MAX_TURNS, NO_SURE_NUMBERS, NO_TEXT,
     NOTHING_FOUND, Proof, Source, StepRun, Told, calls,
@@ -156,7 +156,10 @@ impl Underway {
         });
         let started = Instant::now();
         let outside = range
-            .filter(|range| *range != year && !tool.is_some_and(Tool::has_no_year))
+            .filter(|range| {
+                !tool.is_some_and(Tool::has_no_year)
+                    && (*range != year || step.other_year.is_some_and(|other| other != *range))
+            })
             .map(|range| format!("außerhalb des Bereichs {range}"));
         let found = match &outside {
             Some(refusal) => LookedUp {
@@ -164,7 +167,7 @@ impl Underway {
                 empty: true,
                 ..LookedUp::default()
             },
-            None => lookup(conn, &step, today)?,
+            None => lookup_knowing(conn, &step, today, &self.amounts)?,
         };
         self.steps.push(StepRun {
             tool: word.to_owned(),
@@ -181,6 +184,9 @@ impl Underway {
         (heed.on)(Told::StepDone(&self.steps[self.steps.len() - 1]));
         if !found.empty && tool.is_some_and(Tool::is_over_bookings) {
             self.asked.push(asked_over_bookings(&step, searched));
+        }
+        if !found.empty {
+            self.asked.extend(found.over_bookings.iter().cloned());
         }
         Ok(self.keep(&step, found))
     }

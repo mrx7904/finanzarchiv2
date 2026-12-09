@@ -28,7 +28,9 @@ pub use kept::{
     ARCHIVE, Chat, Message, OWNER, add_answer, add_question, asked_of, chats, delete, history,
     messages, new_chat, rename, search, set_pinned, set_range,
 };
-pub use lookups::{BookingHit, LookedUp, Step, booking_hits, contains_all, lookup, words};
+pub use lookups::{
+    BookingHit, LookedUp, Step, booking_hits, contains_all, lookup, lookup_knowing, words,
+};
 
 /// The answer when every lookup found nothing.
 pub const NOTHING_FOUND: &str = "Dazu habe ich im Archiv nichts gefunden.";
@@ -40,7 +42,7 @@ pub const NO_TEXT: &str =
     "Darauf konnte ich keine Antwort schreiben. Frag gern noch einmal anders.";
 /// The lookups one question may run. Past them the model is offered no tool and must answer, so every question
 /// ends (knowledge/decision-chat.md, "How many lookups").
-pub const MAX_LOOKUPS: usize = 13;
+pub const MAX_LOOKUPS: usize = 8;
 /// Whether the model thinks before it answers, measured on the set of the chat (knowledge/decision-chat.md,
 /// "Thinking").
 pub static THINKING: Think = Think::Off;
@@ -300,7 +302,8 @@ fn instructions(today: Date) -> String {
         "Du beantwortest Fragen zum Finanzarchiv eines Privathaushalts, auf Deutsch, kurz und freundlich. \
 Heute ist der {}. Ohne Jahr ist das laufende Jahr {} gemeint. \
 Schlage zuerst mit den Werkzeugen im Archiv nach, dann antworte mit einem Text. \
-Nenne nur Beträge, die genau so in den Ergebnissen stehen, rechne nicht selbst. \
+Nenne nur Beträge, die genau so in den Ergebnissen stehen, und rechne nicht selbst: \
+für einen Unterschied, einen Anteil, eine Summe oder einen Mittelwert nimm vergleich oder rechnen. \
 Gib keine Steuer-, Anlage- oder Finanzberatung.",
         crate::days::german(today),
         today.year(),
