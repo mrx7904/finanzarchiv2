@@ -33,11 +33,15 @@ The owner on 2026-12-08: "dass der Denk- und Toolaufrufsprozess klarer und besse
 
 ## Done when
 
-- [ ] The four drafts lie in `docs/entwurf-layout/`, open in a browser at their size and show every state of requirement 2 for at least two variants.
-- [ ] Measured in the browser at each size: nothing runs out sideways and no column ends above the lower edge.
-- [ ] The owner chose. The decision stands in `knowledge/decision-views.md` with what each step shows.
-- [ ] FA-106 says what the chosen way owes.
-- [ ] The check passes (links, no personal data): `node scripts/check.mjs`.
+- [x] The four drafts lie in `docs/entwurf-layout/`, open in a browser at their size and show every state of requirement 2 for at least two variants.
+- [x] Measured in the browser at each size: nothing runs out sideways and no column ends above the lower edge.
+- [x] The owner chose variant A on 2026-12-09 ("Ich nehme Variante A"). The decision stands in `knowledge/decision-views.md` with what each step shows.
+- [x] FA-106 says what the chosen way owes.
+- [x] The check passes (links, no personal data): 2026-12-09, links, traceability and privacy run apart, 0 errors. The full check did not run: no file of the app changed.
+
+## The owner's choice (2026-12-09)
+
+"Ich nehme Variante A". The way stands in the talk, the answer grows under it. What holds stands in `knowledge/decision-views.md`, "The way to an answer (#203)", and in FA-106. Variant B is turned down.
 
 ## What the drafts propose (2026-12-09, the owner chooses first)
 
