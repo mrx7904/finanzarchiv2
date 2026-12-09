@@ -5,19 +5,19 @@ use crate::hand::{self, HandKind};
 use crate::testing;
 use jiff::civil::date;
 
-fn ready(dir: &std::path::Path) -> archive::Archive {
+pub(super) fn ready(dir: &std::path::Path) -> archive::Archive {
     match archive::open(&dir.join(archive::FILE_NAME), testing::t0()).unwrap() {
         Opened::Ready(ready) => ready,
         other => panic!("{other:?}"),
     }
 }
 
-const GIRO: &str = "DE89370400440532013000";
+pub(super) const GIRO: &str = "DE89370400440532013000";
 /// The account of the fund company a savings plan pays into.
-const FUND: &str = "GB82WEST12345698765432";
+pub(super) const FUND: &str = "GB82WEST12345698765432";
 
 /// A current account with one statement over the year 2026, which the bookings of a test hang on.
-fn giro(conn: &Connection) -> (i64, i64) {
+pub(super) fn giro(conn: &Connection) -> (i64, i64) {
     let account =
         crate::statements::account_of(conn, GIRO, Some("Beispielbank eG"), testing::t0()).unwrap();
     conn.execute(
@@ -37,7 +37,7 @@ fn giro(conn: &Connection) -> (i64, i64) {
 }
 
 /// A booking out of the current account as its statement printed it.
-fn paid(
+pub(super) fn paid(
     conn: &Connection,
     (account, statement): (i64, i64),
     day: &str,
@@ -53,7 +53,7 @@ fn paid(
     conn.last_insert_rowid()
 }
 
-fn depot(conn: &Connection) -> i64 {
+pub(super) fn depot(conn: &Connection) -> i64 {
     hand::create_account(
         conn,
         &hand::account(
@@ -67,7 +67,7 @@ fn depot(conn: &Connection) -> i64 {
     .unwrap()
 }
 
-fn pair_of(conn: &Connection, booking: i64) -> Option<(i64, String)> {
+pub(super) fn pair_of(conn: &Connection, booking: i64) -> Option<(i64, String)> {
     conn.query_row(
         "SELECT id, rule FROM booking_pairs WHERE out_booking = ?1 AND undone_at IS NULL",
         [booking],
@@ -77,7 +77,7 @@ fn pair_of(conn: &Connection, booking: i64) -> Option<(i64, String)> {
     .unwrap()
 }
 
-fn balance(conn: &Connection, account: i64, month: i8, day: i8) -> i64 {
+pub(super) fn balance(conn: &Connection, account: i64, month: i8, day: i8) -> i64 {
     crate::accounts::balance_on(conn, account, date(2026, month, day))
         .unwrap()
         .unwrap()
@@ -452,7 +452,7 @@ fn valued(day: Date, cents: i64) -> Option<super::Valued> {
     })
 }
 
-fn worth(day: Date, cents: i64) -> Valued {
+pub(super) fn worth(day: Date, cents: i64) -> Valued {
     Valued {
         day,
         worth: Cents::new(cents),

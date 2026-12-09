@@ -89,6 +89,7 @@ pub const MIGRATIONS: &[(u32, &str)] = &[
         42,
         include_str!("../../migrations/0042_recurring_none_codes.sql"),
     ),
+    (43, include_str!("../../migrations/0043_depot_deposits.sql")),
 ];
 
 #[derive(Debug, thiserror::Error)]
@@ -344,5 +345,36 @@ mod tests {
         )
         .unwrap();
         assert_eq!(conn.last_insert_rowid(), 8);
+    }
+
+    #[test]
+    fn the_startsaldo_of_a_depot_becomes_its_first_value_once() {
+        let mut conn = before(43);
+        conn.execute_batch(
+            "INSERT INTO accounts (id, name, kind, opening_cents, opening_day, opening_source, created_at, by_hand, expects)
+             VALUES (1, 'Depot', 'depot', 150000, '2026-03-01', 'owner', 't', 1, 'none'),
+                    (2, 'Bargeld', 'cash', 5000, '2026-03-01', 'owner', 't', 1, 'none'),
+                    (3, 'Depot mit Buchung', 'depot', 7000, '2026-03-01', 'owner', 't', 1, 'none');
+             INSERT INTO bookings (account_id, position, day, amount_cents, kind, purpose, made_by)
+             VALUES (3, 0, '2026-03-01', 100, 'Von Hand', '', 'owner');",
+        )
+        .unwrap();
+        apply(&mut conn, &only(43)).unwrap();
+        let openings: Vec<(i64, i64)> = conn
+            .prepare("SELECT id, opening_cents FROM accounts ORDER BY id")
+            .unwrap()
+            .query_map([], |row| Ok((row.get(0)?, row.get(1)?)))
+            .unwrap()
+            .collect::<rusqlite::Result<_>>()
+            .unwrap();
+        assert_eq!(openings, [(1, 0), (2, 5000), (3, 7000)]);
+        let values: Vec<(i64, String, i64)> = conn
+            .prepare("SELECT account_id, day, cents FROM depot_values")
+            .unwrap()
+            .query_map([], |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)))
+            .unwrap()
+            .collect::<rusqlite::Result<_>>()
+            .unwrap();
+        assert_eq!(values, [(1, "2026-03-01".to_owned(), 150_000)]);
     }
 }

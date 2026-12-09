@@ -116,6 +116,10 @@ export const commands = {
 	/**  "Wert am …": what a depot is worth at the end of a day, in whole cents. A value of the same day is replaced. */
 	setDepotValue: (account: number, cents: number, on: string, options?: InvokeOptions) => typedError<null, CommandError>(__TAURI_INVOKE("set_depot_value", { account, cents, on }, options)),
 	removeDepotValue: (account: number, on: string, options?: InvokeOptions) => typedError<null, CommandError>(__TAURI_INVOKE("remove_depot_value", { account, on }, options)),
+	/**  A value of a depot changed to another amount or day. A value the new day already has is replaced. */
+	changeDepotValue: (account: number, change: DepotValueChange, options?: InvokeOptions) => typedError<null, CommandError>(__TAURI_INVOKE("change_depot_value", { account, change }, options)),
+	/**  "Nein" to a proposed deposit: the booking is not proposed to this depot again. */
+	declineDepotDeposit: (account: number, booking: number, options?: InvokeOptions) => typedError<null, CommandError>(__TAURI_INVOKE("decline_depot_deposit", { account, booking }, options)),
 	evaluationYears: (options?: InvokeOptions) => typedError<number[], CommandError>(__TAURI_INVOKE("evaluation_years", undefined, options)),
 	evaluationPeriod: (from: string, to: string, options?: InvokeOptions) => typedError<PeriodRow_Serialize, CommandError>(__TAURI_INVOKE("evaluation_period", { from, to }, options)),
 	evaluationSteps: (from: string, to: string, options?: InvokeOptions) => typedError<StepsRow_Serialize, CommandError>(__TAURI_INVOKE("evaluation_steps", { from, to }, options)),
@@ -1175,29 +1179,71 @@ export type DayMoney = {
 	spending: number,
 };
 
-/**  `balance` of the account of a depot is its value plus what was paid in or taken out after the day of the value. */
-export type DepotRow = DepotRow_Serialize | DepotRow_Deserialize;
-
-/**  `balance` of the account of a depot is its value plus what was paid in or taken out after the day of the value. */
-export type DepotRow_Deserialize = {
-	/**  The opening and every deposit and withdrawal, as "1.234,56 €". */
-	paidIn: string,
-	/**  The last value the owner entered, none before the first. */
-	value?: string | null,
-	/**  Its ISO day and whole cents, for "Wert am …" to start from. */
-	valueDay?: string | null,
-	valueCents?: number | null,
+export type DepositRow = {
+	booking: number,
+	/**  ISO day. */
+	day: string,
+	payee: string,
+	/**  Money out, without its sign as every amount out, "100,00 €". */
+	amount: string,
 };
 
-/**  `balance` of the account of a depot is its value plus what was paid in or taken out after the day of the value. */
-export type DepotRow_Serialize = {
-	/**  The opening and every deposit and withdrawal, as "1.234,56 €". */
+/**
+ *  `balance` of the account of a depot is its last value plus what was paid in or taken out after the day of the
+ *  value.
+ */
+export type DepotRow = DepotRow_Serialize | DepotRow_Deserialize;
+
+/**
+ *  `balance` of the account of a depot is its last value plus what was paid in or taken out after the day of the
+ *  value.
+ */
+export type DepotRow_Deserialize = {
+	/**  Every deposit and withdrawal, as "1.234,56 €". */
 	paidIn: string,
-	/**  The last value the owner entered, none before the first. */
-	value: string | null,
-	/**  Its ISO day and whole cents, for "Wert am …" to start from. */
-	valueDay: string | null,
-	valueCents: number | null,
+	/**  Every value the owner entered, the newest first. */
+	values: DepotValueRow[],
+	/**  "Einzahlung?": the bookings that may have paid into the depot, the newest first. */
+	deposits: DepositRow[],
+	/**
+	 *  What the value changed by beyond the deposits since the first value, with its sign as "+114,30 €", and the ISO
+	 *  day of the first value. None before a second value.
+	 */
+	gain?: string | null,
+	gainSince?: string | null,
+};
+
+/**
+ *  `balance` of the account of a depot is its last value plus what was paid in or taken out after the day of the
+ *  value.
+ */
+export type DepotRow_Serialize = {
+	/**  Every deposit and withdrawal, as "1.234,56 €". */
+	paidIn: string,
+	/**  Every value the owner entered, the newest first. */
+	values: DepotValueRow[],
+	/**  "Einzahlung?": the bookings that may have paid into the depot, the newest first. */
+	deposits: DepositRow[],
+	/**
+	 *  What the value changed by beyond the deposits since the first value, with its sign as "+114,30 €", and the ISO
+	 *  day of the first value. None before a second value.
+	 */
+	gain: string | null,
+	gainSince: string | null,
+};
+
+/**  The value of a depot of the day `from` becomes `cents` on the day `on`, both ISO days. */
+export type DepotValueChange = {
+	from: string,
+	cents: number,
+	on: string,
+};
+
+export type DepotValueRow = {
+	/**  ISO day, at whose end the depot was worth it. */
+	day: string,
+	cents: number,
+	text: string,
 };
 
 /**  The direction of a category, stored as "in" or "out". */
@@ -1668,7 +1714,10 @@ export type GroupRow_Serialize = {
 	rest: boolean,
 };
 
-/**  An account "Konto anlegen …" makes, of the kind "cash", "depot" or "other", with its opening balance on a day. */
+/**
+ *  An account "Konto anlegen …" makes, of the kind "cash", "depot" or "other", with its opening balance on a day. For
+ *  a depot `opening_cents` is what it was worth that day, its first value.
+ */
 export type HandAccount = {
 	name: string,
 	kind: string,

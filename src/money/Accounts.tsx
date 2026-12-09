@@ -4,7 +4,8 @@ import { useIntakeChanged } from "../intake/useIntakeChanged";
 import type { BookingJump } from "../navigation";
 import { BarActions, Button, EmptyState, Failure, LoadingRows, atLeast, cn, useViewStep, type Step } from "../ui";
 import { MONTH_NAMES, amountText, formatIsoDay } from "./describe";
-import { CreateAccount, DepotValue, RemoveAccount } from "./HandDialogs";
+import { Depot } from "./Depot";
+import { CreateAccount, RemoveAccount } from "./HandDialogs";
 import { AccountKind } from "./KindDialog";
 import { monthsFor, tableRows } from "./konten";
 import { useBox } from "./useBox";
@@ -91,10 +92,16 @@ function useAccounts(count: number, step: Step) {
   return { ...list, ...parts, failure: list.failure ?? parts.partFailure, listFailure: list.failure };
 }
 
+/** `account` of the URL of the dev server chooses an account, for the check of the views. The release never reads it. */
+function accountOfUrl(): number | null {
+  const params = new URLSearchParams(window.location.search);
+  return import.meta.env.DEV && params.has("account") ? Number(params.get("account")) : null;
+}
+
 function useAccountList() {
   const [recurring, setRecurring] = useState<{ count: number; month: number } | null>(null);
   const [accounts, setAccounts] = useState<AccountRow[] | null>(null);
-  const [chosen, setChosen] = useState<number | null>(null);
+  const [chosen, setChosen] = useState<number | null>(accountOfUrl);
   const [total, setTotal] = useState<{ text: string; day: string } | null>(null);
   const [creating, setCreating] = useState(false);
   const [failure, setFailure] = useState<string | null>(null);
@@ -306,17 +313,25 @@ function AccountRowOf({ account, row, chosen, wide, onChoose, props }: RowProps)
 }
 
 function StatementsBlock({ state, wide, chosenAccount, props, tableBox, tableHeight }: BlockProps & { tableBox: (element: HTMLElement | null) => void; tableHeight: number }) {
-  const { accounts, statements } = state;
-  const tableFit = tableRows(Math.max(0, tableHeight - TABLE_HEAD_PX), statements.length);
-  const chosenMonths = state.months.find((account) => account.id === state.chosen);
-  const open = (statement: StatementRow) => (statement.difference ? props.onReview() : chosenAccount && props.onBookings({ id: chosenAccount.id, name: chosenAccount.name }, { from: statement.from, to: statement.to, label: `Auszug ${formatIsoDay(statement.from)} bis ${formatIsoDay(statement.to)}` }));
+  const { accounts } = state;
   return (
     // A title that truncates still counts whole in the least width of its row: without `min-w-0` the panel would take that
     // width and run out of its column.
     <section data-block="statements" aria-label={`Auszüge ${chosenAccount?.name ?? ""}`} className="flex min-h-0 min-w-0 flex-col gap-2 rounded-panel bg-surface p-4 shadow-panel">
       {/* Nothing is named while the accounts load or failed: the panel beside says why. */}
       {(chosenAccount || (accounts !== null && accounts.length > 0)) && <ChosenHead state={state} chosenAccount={chosenAccount} />}
-      {chosenAccount?.depot && <Depot account={chosenAccount} depot={chosenAccount.depot} onSaved={() => void state.reload()} />}
+      {chosenAccount?.depot ? <Depot account={chosenAccount} depot={chosenAccount.depot} onSaved={() => void state.reload()} /> : <StatementRows {...{ state, wide, chosenAccount, props, tableBox, tableHeight }} />}
+    </section>
+  );
+}
+
+/** The statements of the chosen account, one row each, and the months whose statement is missing. */
+function StatementRows({ state, wide, chosenAccount, props, tableBox, tableHeight }: Pick<BlockProps, "state" | "wide" | "chosenAccount" | "props"> & { tableBox: (element: HTMLElement | null) => void; tableHeight: number }) {
+  const { statements } = state;
+  const tableFit = tableRows(Math.max(0, tableHeight - TABLE_HEAD_PX), statements.length);
+  const chosenMonths = state.months.find((account) => account.id === state.chosen);
+  const open = (statement: StatementRow) => (statement.difference ? props.onReview() : chosenAccount && props.onBookings({ id: chosenAccount.id, name: chosenAccount.name }, { from: statement.from, to: statement.to, label: `Auszug ${formatIsoDay(statement.from)} bis ${formatIsoDay(statement.to)}` }));
+  return (
       <div ref={tableBox} className="-mx-2 min-h-0 flex-1 overflow-y-auto">
         {wide && (
           <div className={cn("grid h-8", TABLE_COLUMNS, "items-center gap-2 px-2 text-small text-fg-muted")}>
@@ -347,7 +362,6 @@ function StatementsBlock({ state, wide, chosenAccount, props, tableBox, tableHei
           </div>
         ))}
       </div>
-    </section>
   );
 }
 
@@ -386,27 +400,6 @@ function ChosenHead({ state, chosenAccount }: { state: AccountsState; chosenAcco
         />
       )}
     </>
-  );
-}
-
-/** What was paid in and what the owner says a depot is worth, kept apart by the core. */
-function Depot({ account, depot, onSaved }: { account: AccountRow; depot: NonNullable<AccountRow["depot"]>; onSaved: () => void }) {
-  const [valuing, setValuing] = useState(false);
-  return (
-    <div data-depot className="flex flex-col text-small tabular-nums">
-      <div className="flex justify-between border-t border-line py-1.5">
-        <span className="text-fg-muted">Eingezahlt</span>
-        <span>{depot.paidIn}</span>
-      </div>
-      <div className="flex justify-between border-t border-line py-1.5">
-        <span className="text-fg-muted">{depot.valueDay ? `Wert am ${formatIsoDay(depot.valueDay)}` : "Wert"}</span>
-        <span className={depot.value ? "font-medium" : "text-fg-muted"}>{depot.value ?? "noch keiner"}</span>
-      </div>
-      <Button size="small" className="mt-1 self-start" onClick={() => setValuing(true)}>
-        Wert am …
-      </Button>
-      <DepotValue open={valuing} account={account} last={depot.valueDay != null && depot.valueCents != null ? { day: depot.valueDay, cents: depot.valueCents } : null} onClose={() => setValuing(false)} onSaved={onSaved} />
-    </div>
   );
 }
 

@@ -1,3 +1,4 @@
+import { depotAccount, depotAnswers } from "./depot";
 import { type Args, bookings, centsOf, DAY_MS, documents, euroText, withAccountMark } from "../mockArchive";
 
 type BookingFilter = { text?: string | null; bookings?: number[] | null };
@@ -9,6 +10,7 @@ function bookingsFound(filter: BookingFilter) {
 }
 
 export const moneyAnswers: Record<string, (args: Args) => unknown> = {
+  ...depotAnswers,
   set_needs_no_document: (args) => moneyAnswers.booking_detail?.(args),
   list_accounts: () => [
     { id: 1, name: "Girokonto", iban: "DE89370400440532013000", balance: "2.345,67 €", bankBalance: "2.345,67 €", bankDay: "2026-02-28", findings: ["Am 31.03.2026 zeigt die Bank 2.346,67 €, das Archiv zählt 2.345,67 €."], missingStatement: false, byHand: false, openingFree: false, kind: "giro", expects: "statements", depot: null },
@@ -17,7 +19,7 @@ export const moneyAnswers: Record<string, (args: Args) => unknown> = {
     { id: 4, name: "Bargeld", iban: null, balance: "200,00 €", bankBalance: null, bankDay: null, findings: [], missingStatement: false, byHand: true, openingFree: true, kind: "cash", expects: "none", depot: null },
     // Cooperative shares with one yearly statement and no rhythm, so no month is missing and Start has no step.
     { id: 5, name: "Geschäftsanteile", iban: "DE00500105170000000042", balance: "160,00 €", bankBalance: "160,00 €", bankDay: "2025-12-31", findings: [], missingStatement: false, byHand: false, openingFree: false, kind: "shares", expects: "none", depot: null },
-    { id: 6, name: "Fondsdepot", iban: null, balance: "1.914,30 €", bankBalance: null, bankDay: null, findings: [], missingStatement: false, byHand: true, openingFree: true, kind: "depot", expects: "none", depot: { paidIn: "1.800,00 €", value: "1.914,30 €", valueDay: "2026-10-31", valueCents: 191430 } },
+    depotAccount(),
   ].map(withAccountMark),
   list_bookings: (args) => {
     const filter = (args?.filter ?? {}) as { offset?: number; limit?: number; around?: number | null; text?: string | null; bookings?: number[] | null };
@@ -59,7 +61,6 @@ export const moneyAnswers: Record<string, (args: Args) => unknown> = {
   change_hand_booking: () => 1,
   remove_hand_booking: () => 1,
   undo_hand_change: () => null,
-  move_to_hand_account: () => 1,
   booking_detail: (args) => {
     const row = bookings.find((booking) => booking.id === args?.booking) ?? bookings[0];
     // The bookings of January come from the CSV export, the others from the PDF of February.
@@ -162,7 +163,5 @@ export const moneyAnswers: Record<string, (args: Args) => unknown> = {
     rhythms: [["statements", "wie die Auszüge"], ["monthly", "monatlich"], ["quarterly", "vierteljährlich"], ["yearly", "jährlich"], ["none", "keine"]].map(([code, label]) => ({ code, label, expects: null })),
   }),
   set_account_kind: () => null,
-  set_depot_value: () => null,
-  remove_depot_value: () => null,
   export_bookings: () => ({ status: "written", line: "Umsätze.csv mit 306 Zeilen geschrieben" }),
 };

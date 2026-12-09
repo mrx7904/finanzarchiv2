@@ -44,3 +44,5 @@ export const JUMP = `document.querySelector("[role=listbox]:popover-open").addEv
 /** A tip pushed out of the window, and no tip at all. */
 export const TIP_OUT = `document.head.append(Object.assign(document.createElement("style"), { textContent: "[data-chart-tip] { left: -400px !important; }" }))`;
 export const TIP_GONE = `document.head.append(Object.assign(document.createElement("style"), { textContent: "[data-chart-tip] { display: none !important; }" }))`;
+/** A depot whose removed value comes back, for the probe of its values. */
+export const VALUE_STAYS = `(() => { const internals = window.__TAURI_INTERNALS__; const invoke = internals.invoke; internals.invoke = (command, args) => (command === "remove_depot_value" ? Promise.resolve(null) : invoke(command, args)); })()`;

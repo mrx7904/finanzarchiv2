@@ -1,7 +1,8 @@
 //! A depot kept by hand: an account without statements of the kind Depot. What goes from an own account
 //! into it is a move (`hand::move_to`), never spending, and "Künftig immer" makes that a rule for the payee of a savings
 //! plan. What the depot is worth the owner enters on a day; its balance is the last value plus the bookings after it.
-//! Deposits and values are kept apart, and no price or holding is fetched from anywhere.
+//! Deposits and values are kept apart, and no price or holding is fetched from anywhere. Which bookings may have paid
+//! into a depot it proposes itself (`deposits`).
 
 use jiff::Timestamp;
 use jiff::civil::Date;
@@ -10,6 +11,8 @@ use serde_json::json;
 
 use crate::money::Cents;
 
+pub mod deposits;
+
 /// A later booking to the payee of "Umbuchung nach …" with "Künftig immer" was moved by itself.
 pub const RULE_ALWAYS: &str = "move.always:1";
 
@@ -17,9 +20,7 @@ pub const RULE_ALWAYS: &str = "move.always:1";
 pub enum DepotError {
     #[error("Einen Wert hat nur ein Depot.")]
     NotADepot,
-    #[error(
-        "Das Depot beginnt mit seinem Startsaldo am {0}. Ein Wert davor zählt in keinem Stand."
-    )]
+    #[error("Das Depot beginnt am {0}. Ein Wert davor zählt in keinem Stand.")]
     BeforeOpening(String),
     #[error("Die Buchung nennt keinen Empfänger, an dem sich die nächste erkennen lässt.")]
     NoPayee,
@@ -29,7 +30,7 @@ pub enum DepotError {
     Database(#[from] rusqlite::Error),
 }
 
-fn is_depot(conn: &Connection, account: i64) -> rusqlite::Result<bool> {
+pub(crate) fn is_depot(conn: &Connection, account: i64) -> rusqlite::Result<bool> {
     Ok(conn
         .query_row(
             "SELECT 1 FROM accounts WHERE id = ?1 AND kind = 'depot' AND by_hand = 1",
@@ -62,6 +63,28 @@ pub fn set_value(
          ON CONFLICT (account_id, day) DO UPDATE SET cents = excluded.cents, entered_at = excluded.entered_at",
         params![account, day.to_string(), value.value(), now.to_string()],
     )?;
+    Ok(())
+}
+
+/// The value of a day changed to another amount, another day or both.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Changed {
+    pub from: Date,
+    pub to: Valued,
+}
+
+/// Changes a value. A value the new day already has is replaced, as by "Wert am …".
+pub fn change_value(
+    conn: &Connection,
+    account: i64,
+    change: Changed,
+    now: Timestamp,
+) -> Result<(), DepotError> {
+    let Changed { from, to } = change;
+    let tx = conn.unchecked_transaction()?;
+    remove_value(&tx, account, from)?;
+    set_value(&tx, account, to, now)?;
+    tx.commit()?;
     Ok(())
 }
 
@@ -112,6 +135,35 @@ fn valued(day: &str, cents: i64) -> Option<Valued> {
         day: day.parse().ok()?,
         worth: Cents::new(cents),
     })
+}
+
+/// What the value of a depot changed by beyond what was paid in or taken out, since its first value.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Gain {
+    pub since: Date,
+    pub cents: Cents,
+}
+
+/// The newest value less the first and less the deposits and withdrawals after the first value's day up to the
+/// newest one's: what was in the depot before its first value is inside that value, so it is no gain. None before a
+/// second value. A gain is shown, never counted as income (knowledge/decision-evaluations.md).
+pub fn gain(conn: &Connection, account: i64) -> rusqlite::Result<Option<Gain>> {
+    let values = values(conn, account)?;
+    let (Some(first), Some(newest)) = (values.first(), values.last()) else {
+        return Ok(None);
+    };
+    if first.day == newest.day {
+        return Ok(None);
+    }
+    let between: i64 = conn.query_row(
+        "SELECT coalesce(sum(amount_cents), 0) FROM bookings WHERE account_id = ?1 AND replaced_by IS NULL AND day > ?2 AND day <= ?3",
+        params![account, first.day.to_string(), newest.day.to_string()],
+        |row| row.get(0),
+    )?;
+    Ok(Some(Gain {
+        since: first.day,
+        cents: Cents::new(newest.worth.value() - first.worth.value() - between),
+    }))
 }
 
 /// What was paid into a depot and what it is worth, kept apart.
@@ -364,5 +416,7 @@ impl Open {
     }
 }
 
+#[cfg(test)]
+mod never_counted;
 #[cfg(test)]
 mod tests;

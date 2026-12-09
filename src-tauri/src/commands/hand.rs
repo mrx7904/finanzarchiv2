@@ -1,6 +1,6 @@
 //! The commands of accounts without statements and bookings by hand: "Konto anlegen …", "Startsaldo …", a booking by
-//! hand with its change, its removal and "Rückgängig", "Umbuchung nach …", and of a depot "Wert am …" and "Künftig
-//! immer".
+//! hand with its change, its removal and "Rückgängig", "Umbuchung nach …", and of a depot "Wert am …", a value changed
+//! or removed, "Künftig immer" and "Nein" to a proposed deposit.
 
 use std::sync::{Arc, Mutex};
 
@@ -56,7 +56,8 @@ impl From<hand::Removal> for AccountRemoval {
     }
 }
 
-/// An account "Konto anlegen …" makes, of the kind "cash", "depot" or "other", with its opening balance on a day.
+/// An account "Konto anlegen …" makes, of the kind "cash", "depot" or "other", with its opening balance on a day. For
+/// a depot `opening_cents` is what it was worth that day, its first value.
 #[derive(Debug, Clone, Deserialize, Type)]
 #[serde(rename_all = "camelCase")]
 pub struct HandAccount {
@@ -260,6 +261,51 @@ pub fn set_depot_value(
             worth: Cents::new(i64::from(cents)),
         };
         crate::depot::set_value(conn, i64::from(account), value, jiff::Timestamp::now())
+            .map_err(depot_refused)
+    })
+}
+
+/// The value of a depot of the day `from` becomes `cents` on the day `on`, both ISO days.
+#[derive(Debug, Clone, Deserialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub struct DepotValueChange {
+    pub from: String,
+    pub cents: i32,
+    pub on: String,
+}
+
+/// A value of a depot changed to another amount or day. A value the new day already has is replaced.
+#[tauri::command(async)]
+#[specta::specta]
+pub fn change_depot_value(
+    archive: State<'_, Arc<Mutex<Opened>>>,
+    account: u32,
+    change: DepotValueChange,
+) -> Result<(), CommandError> {
+    with_ready(&archive, |conn| {
+        let changed = crate::depot::Changed {
+            from: day_of(&change.from)?,
+            to: crate::depot::Valued {
+                day: day_of(&change.on)?,
+                worth: Cents::new(i64::from(change.cents)),
+            },
+        };
+        crate::depot::change_value(conn, i64::from(account), changed, jiff::Timestamp::now())
+            .map_err(depot_refused)
+    })
+}
+
+/// "Nein" to a proposed deposit: the booking is not proposed to this depot again.
+#[tauri::command(async)]
+#[specta::specta]
+pub fn decline_depot_deposit(
+    archive: State<'_, Arc<Mutex<Opened>>>,
+    account: u32,
+    booking: u32,
+) -> Result<(), CommandError> {
+    with_ready(&archive, |conn| {
+        let now = jiff::Timestamp::now();
+        crate::depot::deposits::decline(conn, i64::from(account), i64::from(booking), now)
             .map_err(depot_refused)
     })
 }
