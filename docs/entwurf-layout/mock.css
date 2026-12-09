@@ -388,3 +388,142 @@
 .e-aid label{padding:0 8px;line-height:24px;border-radius:6px;color:var(--muted);cursor:pointer}
 .e-aid label.on{background:var(--selected);color:var(--fg)}
 .e-lab .e-i:hover::after{top:20px}
+/* BEGIN #203 */
+/* The way to an answer (#203): two variants, twelve states, thinking off and on. Every state is a whole block of the content, switched by radios at the start of .win, so a draft needs no script. */
+.w-blk{display:none;flex:1;min-width:0;min-height:0}
+.w-win:has(#wv-a:checked):has(#ws-1:checked):has(#wt-0:checked) .w-a-1-0,
+.w-win:has(#wv-a:checked):has(#ws-1:checked):has(#wt-1:checked) .w-a-1-1,
+.w-win:has(#wv-a:checked):has(#ws-2:checked):has(#wt-0:checked) .w-a-2-0,
+.w-win:has(#wv-a:checked):has(#ws-2:checked):has(#wt-1:checked) .w-a-2-1,
+.w-win:has(#wv-a:checked):has(#ws-3:checked):has(#wt-0:checked) .w-a-3-0,
+.w-win:has(#wv-a:checked):has(#ws-3:checked):has(#wt-1:checked) .w-a-3-1,
+.w-win:has(#wv-a:checked):has(#ws-4:checked):has(#wt-0:checked) .w-a-4-0,
+.w-win:has(#wv-a:checked):has(#ws-4:checked):has(#wt-1:checked) .w-a-4-1,
+.w-win:has(#wv-a:checked):has(#ws-5:checked):has(#wt-0:checked) .w-a-5-0,
+.w-win:has(#wv-a:checked):has(#ws-5:checked):has(#wt-1:checked) .w-a-5-1,
+.w-win:has(#wv-a:checked):has(#ws-6:checked):has(#wt-0:checked) .w-a-6-0,
+.w-win:has(#wv-a:checked):has(#ws-6:checked):has(#wt-1:checked) .w-a-6-1,
+.w-win:has(#wv-a:checked):has(#ws-7:checked):has(#wt-0:checked) .w-a-7-0,
+.w-win:has(#wv-a:checked):has(#ws-7:checked):has(#wt-1:checked) .w-a-7-1,
+.w-win:has(#wv-a:checked):has(#ws-8:checked):has(#wt-0:checked) .w-a-8-0,
+.w-win:has(#wv-a:checked):has(#ws-8:checked):has(#wt-1:checked) .w-a-8-1,
+.w-win:has(#wv-a:checked):has(#ws-9:checked):has(#wt-0:checked) .w-a-9-0,
+.w-win:has(#wv-a:checked):has(#ws-9:checked):has(#wt-1:checked) .w-a-9-1,
+.w-win:has(#wv-a:checked):has(#ws-10:checked):has(#wt-0:checked) .w-a-10-0,
+.w-win:has(#wv-a:checked):has(#ws-10:checked):has(#wt-1:checked) .w-a-10-1,
+.w-win:has(#wv-a:checked):has(#ws-11:checked):has(#wt-0:checked) .w-a-11-0,
+.w-win:has(#wv-a:checked):has(#ws-11:checked):has(#wt-1:checked) .w-a-11-1,
+.w-win:has(#wv-a:checked):has(#ws-12:checked):has(#wt-0:checked) .w-a-12-0,
+.w-win:has(#wv-a:checked):has(#ws-12:checked):has(#wt-1:checked) .w-a-12-1,
+.w-win:has(#wv-b:checked):has(#ws-1:checked):has(#wt-0:checked) .w-b-1-0,
+.w-win:has(#wv-b:checked):has(#ws-1:checked):has(#wt-1:checked) .w-b-1-1,
+.w-win:has(#wv-b:checked):has(#ws-2:checked):has(#wt-0:checked) .w-b-2-0,
+.w-win:has(#wv-b:checked):has(#ws-2:checked):has(#wt-1:checked) .w-b-2-1,
+.w-win:has(#wv-b:checked):has(#ws-3:checked):has(#wt-0:checked) .w-b-3-0,
+.w-win:has(#wv-b:checked):has(#ws-3:checked):has(#wt-1:checked) .w-b-3-1,
+.w-win:has(#wv-b:checked):has(#ws-4:checked):has(#wt-0:checked) .w-b-4-0,
+.w-win:has(#wv-b:checked):has(#ws-4:checked):has(#wt-1:checked) .w-b-4-1,
+.w-win:has(#wv-b:checked):has(#ws-5:checked):has(#wt-0:checked) .w-b-5-0,
+.w-win:has(#wv-b:checked):has(#ws-5:checked):has(#wt-1:checked) .w-b-5-1,
+.w-win:has(#wv-b:checked):has(#ws-6:checked):has(#wt-0:checked) .w-b-6-0,
+.w-win:has(#wv-b:checked):has(#ws-6:checked):has(#wt-1:checked) .w-b-6-1,
+.w-win:has(#wv-b:checked):has(#ws-7:checked):has(#wt-0:checked) .w-b-7-0,
+.w-win:has(#wv-b:checked):has(#ws-7:checked):has(#wt-1:checked) .w-b-7-1,
+.w-win:has(#wv-b:checked):has(#ws-8:checked):has(#wt-0:checked) .w-b-8-0,
+.w-win:has(#wv-b:checked):has(#ws-8:checked):has(#wt-1:checked) .w-b-8-1,
+.w-win:has(#wv-b:checked):has(#ws-9:checked):has(#wt-0:checked) .w-b-9-0,
+.w-win:has(#wv-b:checked):has(#ws-9:checked):has(#wt-1:checked) .w-b-9-1,
+.w-win:has(#wv-b:checked):has(#ws-10:checked):has(#wt-0:checked) .w-b-10-0,
+.w-win:has(#wv-b:checked):has(#ws-10:checked):has(#wt-1:checked) .w-b-10-1,
+.w-win:has(#wv-b:checked):has(#ws-11:checked):has(#wt-0:checked) .w-b-11-0,
+.w-win:has(#wv-b:checked):has(#ws-11:checked):has(#wt-1:checked) .w-b-11-1,
+.w-win:has(#wv-b:checked):has(#ws-12:checked):has(#wt-0:checked) .w-b-12-0,
+.w-win:has(#wv-b:checked):has(#ws-12:checked):has(#wt-1:checked) .w-b-12-1{display:flex}
+.w-win:has(#wv-a:checked) label[for=wv-a],.w-win:has(#wv-b:checked) label[for=wv-b],.w-win:has(#wt-0:checked) label[for=wt-0],.w-win:has(#wt-1:checked) label[for=wt-1],.w-win:has(#ws-1:checked) label[for=ws-1],.w-win:has(#ws-2:checked) label[for=ws-2],.w-win:has(#ws-3:checked) label[for=ws-3],.w-win:has(#ws-4:checked) label[for=ws-4],.w-win:has(#ws-5:checked) label[for=ws-5],.w-win:has(#ws-6:checked) label[for=ws-6],.w-win:has(#ws-7:checked) label[for=ws-7],.w-win:has(#ws-8:checked) label[for=ws-8],.w-win:has(#ws-9:checked) label[for=ws-9],.w-win:has(#ws-10:checked) label[for=ws-10],.w-win:has(#ws-11:checked) label[for=ws-11],.w-win:has(#ws-12:checked) label[for=ws-12]{background:var(--selected);color:var(--fg)}
+.w-an{display:none}
+.w-win:has(#ws-1:checked) .w-an-1,.w-win:has(#ws-2:checked) .w-an-2,.w-win:has(#ws-3:checked) .w-an-3,.w-win:has(#ws-4:checked) .w-an-4,.w-win:has(#ws-5:checked) .w-an-5,.w-win:has(#ws-6:checked) .w-an-6,.w-win:has(#ws-7:checked) .w-an-7,.w-win:has(#ws-8:checked) .w-an-8,.w-win:has(#ws-9:checked) .w-an-9,.w-win:has(#ws-10:checked) .w-an-10,.w-win:has(#ws-11:checked) .w-an-11,.w-win:has(#ws-12:checked) .w-an-12{display:inline}
+.w-thread{overflow:hidden}
+/* The drawing aid stands over the list of chats, apart from the window, dashed as in the drafts of #164. */
+.w-aid{position:absolute;bottom:14px;z-index:5;display:flex;flex-direction:column;gap:8px;padding:10px;border-radius:12px;background:var(--raised);box-shadow:0 0 0 1px var(--line-strong),0 4px 16px rgb(0 0 0/.35)}
+.w-ar{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.w-aid .e-aid label{cursor:pointer}
+.w-ag{display:grid;grid-template-columns:repeat(6,1fr)}
+.w-ag label{text-align:center;padding:0}
+.w-ann{font-size:12px;line-height:16px;color:var(--fg);padding-left:2px}
+/* Marks: the spinner of Button.tsx, a check, the danger dot, a square, a ring. */
+.w-mk{width:14px;height:14px;flex:none;display:inline-flex;align-items:center;justify-content:center}
+.w-mk svg{fill:none;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.w-mk .tr{stroke:var(--line-strong)}.w-mk .ar{stroke:var(--fg)}.w-mk .ck{stroke:var(--muted)}
+.w-spin{animation:w-turn .9s linear infinite}
+@keyframes w-turn{to{transform:rotate(360deg)}}
+.w-dd{display:inline-block;width:7px;height:7px;border-radius:50%;background:var(--danger);flex:none}
+.w-sq{display:inline-block;width:8px;height:8px;border-radius:2px;background:var(--muted);flex:none}
+.w-sq.dark{width:10px;height:10px;background:#18181b}
+.w-ring{display:inline-block;width:7px;height:7px;border-radius:50%;box-shadow:inset 0 0 0 1.5px var(--muted);flex:none}
+.w-caret{display:inline-block;width:2px;height:15px;border-radius:1px;background:var(--fg);vertical-align:-2px;margin-left:2px;animation:w-blink 1s steps(2,start) infinite}
+@keyframes w-blink{to{visibility:hidden}}
+@media (prefers-reduced-motion:reduce){.w-spin,.w-caret{animation:none}}
+/* Variant A: the way as lines in the talk, after Beautiful UI "Thinking State" and "Tool Chips". */
+.w-way{display:flex;flex-direction:column;gap:2px;font-size:13px;line-height:18px;color:var(--muted)}
+.w-it{display:flex;flex-direction:column;min-width:0}
+.w-ln{display:flex;align-items:center;gap:9px;min-height:28px;white-space:nowrap;min-width:0}
+.w-ln b,.w-sh b,.w-status b{color:var(--fg);font-weight:500}
+.w-ln .t,.w-sh .t,.w-status .t{margin-left:auto;font-variant-numeric:tabular-nums;flex:none;color:var(--muted)}
+.w-f{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-variant-numeric:tabular-nums}
+.w-chip{display:inline-flex;align-items:center;height:20px;border-radius:6px;padding:0 7px;background:var(--raised);color:var(--fg);font-size:12px;line-height:1;white-space:nowrap;flex:none}
+.w-sub{margin-left:6px;border-left:1px solid var(--line-strong);padding:2px 0 8px 17px;display:flex;flex-direction:column;gap:2px;min-width:0}
+.w-think{font-size:13px;line-height:19px;color:var(--muted)}
+.w-think.c1{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.w-think.c2{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.w-rows{display:flex;flex-direction:column;min-width:0}
+.w-r{display:flex;align-items:center;gap:12px;height:26px;border-top:1px solid var(--line);font-size:13px;min-width:0}
+.w-r:first-child{border-top:0}
+.w-r .d{width:52px;flex:none;color:var(--muted);font-variant-numeric:tabular-nums;white-space:nowrap}
+.w-r .p{flex:1;min-width:0;color:var(--fg);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.w-r .k{width:150px;flex:none;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.w-r .w-a{flex:none;color:var(--fg);text-align:right;min-width:80px}
+.w-bar{display:block;height:8px;border-radius:2px;background:#71717a}
+.w-more{font-size:12px;line-height:16px;color:var(--fg);padding-top:6px;text-decoration:none}
+/* An amount the model wrote and code has not checked yet: muted, in a dashed frame, never bold. Checked, it is bold with its mark. */
+.w-pend{color:var(--muted);border-radius:4px;padding:0 3px;outline:1px dashed #71717a;outline-offset:-1px}
+.w-end{display:flex;align-items:center;gap:9px;font-size:14px;line-height:20px}
+.w-end .w-f{color:var(--muted)}
+.w-again{display:flex;gap:8px}
+.w-proof{display:flex;flex-direction:column;font-size:13px}
+.w-pr{display:flex;align-items:center;gap:9px;height:28px;border-top:1px solid var(--line);min-width:0}
+.w-pr .num{width:96px;flex:none;text-align:right;color:var(--fg)}
+.w-pr .w-f{color:var(--muted)}
+.w-swap{color:var(--fg)}
+/* Variant B: one line in the talk, the way as a window beside it. */
+.w-status{display:flex;align-items:center;gap:10px;min-height:42px;border-radius:12px;padding:0 6px 0 14px;box-shadow:inset 0 0 0 1px var(--line);font-size:13px;line-height:18px;color:var(--muted);white-space:nowrap;min-width:0}
+.w-win .btn.sm{height:28px;padding:0 10px;font-size:13px;flex:none}
+.w-hs{display:inline-flex;align-items:center;gap:8px;font-size:13px;color:var(--muted);font-variant-numeric:tabular-nums}
+.w-wb{flex:1;min-height:0;display:flex}
+.w-wc{flex:1;min-width:0;min-height:0;padding:20px 24px;display:flex;flex-direction:column;gap:20px;overflow:hidden;border-left:1px solid var(--line)}
+.w-wc:first-child{border-left:0}
+.w-sec{display:flex;flex-direction:column;gap:6px;min-width:0;flex:none}
+.w-sh{display:flex;align-items:center;gap:9px;min-height:24px;font-size:13px;color:var(--muted);white-space:nowrap;min-width:0}
+.w-sb{margin-left:6px;border-left:1px solid var(--line-strong);padding:0 0 0 17px;display:flex;flex-direction:column;gap:6px;min-width:0}
+.w-f2{font-size:13px;color:var(--muted);font-variant-numeric:tabular-nums}
+.w-draft{font-size:14px;line-height:1.65;color:var(--muted)}
+.w-draft s{color:var(--fg);text-decoration-color:var(--danger)}
+.w-none{color:var(--muted)}
+/* The time strip: loading dashed, thinking and the model in two grays, the lookups in the ink, what is still to come empty. */
+.w-tsw{flex:none;padding:14px 24px 12px;border-bottom:1px solid var(--line);display:flex;flex-direction:column;gap:8px}
+.w-ts{display:flex;gap:2px;height:14px}
+.w-ts i{display:block;border-radius:3px;min-width:3px}
+.w-ts .ld,.w-tsl .ld{background:transparent;box-shadow:inset 0 0 0 1px #71717a}
+.w-ts .th,.w-tsl .th{background:#3f3f46}
+.w-ts .md,.w-tsl .md{background:#71717a}
+.w-ts .ar,.w-tsl .ar{background:var(--fg)}
+.w-ts .rest{background:transparent;box-shadow:inset 0 0 0 1px var(--line)}
+.w-tsl{display:flex;gap:18px;font-size:12px;line-height:16px;color:var(--muted);font-variant-numeric:tabular-nums}
+.w-tsl span{display:inline-flex;align-items:center;gap:6px}
+.w-tsl i{display:inline-block;width:10px;height:10px;border-radius:2px}
+/* From L on the rows of what a lookup found share the height of their column, so no column ends above the lower edge. */
+.w-grow{flex:1;min-height:0}
+.w-grow .w-sb{flex:1;min-height:0}
+.w-grow .w-rows{flex:1;min-height:0}
+.w-grow .w-r{flex:1 1 0;height:auto;min-height:24px;max-height:40px}
+.w-tsa{display:flex;flex-direction:column;gap:8px;padding:4px 0 10px}
+/* END #203 */
