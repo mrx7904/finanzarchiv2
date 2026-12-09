@@ -215,7 +215,7 @@ pub async fn ask_chat(
 }
 
 /// Stops the question that runs: the model's work is cut and nothing of it is kept.
-#[tauri::command]
+#[tauri::command(async)]
 #[specta::specta]
 pub fn stop_chat() {
     STOP.store(true, Ordering::SeqCst);
