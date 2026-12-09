@@ -51,12 +51,14 @@ What the model could do and is not asked for, read from Ollama 0.40.16 on the ow
 
 ## Done when
 
-- [ ] `npm run measure -- --reader chat` asks the set of requirement 1 and writes the counts of requirement 2, for the corpus into `measurements/` and for a copy of the owner's archive into `measurements/private/`.
-- [ ] A test with a played model: a right answer, a wrong figure, a fixed sentence and an error are each counted as what they are.
-- [ ] Every expected value of the set comes from a read of the core. No amount stands as a literal in the set.
-- [ ] The baseline of `gemma4:12b-it-qat` stands in `knowledge/decision-chat.md`: right of asked per kind of question, the mean seconds, the largest prompt in tokens.
-- [ ] `issues/README.md` no longer carries #42 as "measurement open", or says what is still open.
-- [ ] The check passes: `node scripts/check.mjs`, with its counts in the commit message.
+- [x] `npm run measure -- --reader chat` asks the set of requirement 1 and writes the counts of requirement 2, for the corpus into `measurements/` and for a copy of the owner's archive into `measurements/private/`.
+- [x] A test with a played model: a right answer, a wrong figure, a fixed sentence and an error are each counted as what they are.
+- [x] Every expected value of the set comes from a read of the core. No amount stands as a literal in the set.
+- [x] The baseline of `gemma4:12b-it-qat` stands in `knowledge/decision-chat.md`: right of asked per kind of question, the mean seconds, the largest prompt in tokens.
+- [x] `issues/README.md` no longer carries #42 as "measurement open", or says what is still open.
+- [x] The check passes: `node scripts/check.mjs`, with its counts in the commit message.
+
+**Result (2026-12-09).** 44 questions in ten kinds, made of the archive that is asked. Baseline with `gemma4:12b-it-qat` on Ollama 0.40.16: 14 of 44 right on the corpus and on the owner's copy, mean 1.7 s, largest prompt 6 931 tokens of a context of 65 536 that the app of Ollama sets. `verlauf`, `lose_benannt`, `dokument` and `mehrere_abfragen` fail whole. "To be verified" is settled: with a context of 4 096 Ollama cuts a long prompt without an error and keeps its first 5 tokens and its end. The table and what it shows stand in `knowledge/decision-chat.md`, "The chat measured". Decided on the owner's behalf: how an answer is judged (a month only alone, advice refused by an answer without an amount, `NOTHING_FOUND` for advice a fixed sentence), and that the owner's copy keeps counts only, no question, step or answer.
 
 ## Out of scope
 

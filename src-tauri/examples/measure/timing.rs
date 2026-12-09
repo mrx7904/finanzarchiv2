@@ -395,7 +395,9 @@ fn copies_of(found: &[PathBuf], count: usize, dir: &Path) -> Vec<PathBuf> {
     paths
 }
 
-fn import_done(archive: &Mutex<Opened>) -> bool {
+/// Whether the intake has no job left that runs: each is filed, waits in "Prüfen" or failed. An archive that cannot
+/// be read has none.
+pub fn import_done(archive: &Mutex<Opened>) -> bool {
     let Ok(guard) = archive.lock() else {
         return true;
     };
