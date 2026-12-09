@@ -43,6 +43,8 @@ pub struct TaxEntryRow {
     pub reckoning: TaxReckoningRow,
     /// ISO day the assignment was made or last changed.
     pub made_at: String,
+    /// The rule by sender that made it, none for the owner's own.
+    pub rule: Option<super::rules::TaxEntryRule>,
 }
 
 #[derive(Debug, Clone, Serialize, Type, PartialEq, Eq)]
@@ -390,6 +392,10 @@ fn entry_row(
         category: entry.category.key.to_owned(),
         reckoning: reckoning_row(parts::reckoning(entry.gross, &entry.assignment))?,
         made_at: entry.made_at.chars().take(ISO_DAY_LETTERS).collect(),
+        rule: entry
+            .rule
+            .map(|rule| super::rules::entry_rule(conn, rule))
+            .transpose()?,
     })
 }
 
@@ -560,7 +566,7 @@ fn homeoffice_row(
     })
 }
 
-fn amount(cents: i64) -> Result<TaxAmount, CommandError> {
+pub(super) fn amount(cents: i64) -> Result<TaxAmount, CommandError> {
     Ok(TaxAmount {
         cents: i32::try_from(cents).map_err(|_| CommandError::internal())?,
         text: Cents::new(cents).to_string(),

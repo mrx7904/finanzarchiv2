@@ -14,7 +14,7 @@ use super::fold;
 const MARK: char = '#';
 
 /// Merges `from` into `into`: its spellings, bookings and documents go over, with the invoices
-/// it paid, the rules of "Künftig immer" to it, "Braucht keinen Beleg" and "ist keine". The
+/// it paid, the rules of "Künftig immer" to it, its rules for the taxes, "Braucht keinen Beleg" and "ist keine". The
 /// change is a correction that `undo` takes back. Returns the id of the correction.
 pub fn merge(conn: &Connection, from: i64, into: i64, now: Timestamp) -> rusqlite::Result<i64> {
     let tx = conn.unchecked_transaction()?;
@@ -25,6 +25,7 @@ pub fn merge(conn: &Connection, from: i64, into: i64, now: Timestamp) -> rusqlit
         "documents",
         "paid_by",
         "move_rules",
+        "tax_rules",
     ] {
         tx.execute(
             &format!("UPDATE {table} SET party_id = ?2 WHERE party_id = ?1"),
@@ -61,6 +62,8 @@ struct Moved {
     paid_by: Vec<i64>,
     #[serde(default)]
     move_rules: Vec<i64>,
+    #[serde(default)]
+    tax_rules: Vec<i64>,
     /// The "ist keine" of the party merged away that the other did not hold yet.
     #[serde(default)]
     recurring_none: Vec<NotRecurring>,
@@ -97,6 +100,7 @@ impl Moved {
             )?,
             paid_by: ids("SELECT id FROM paid_by WHERE party_id = ?1")?,
             move_rules: ids("SELECT id FROM move_rules WHERE party_id = ?1")?,
+            tax_rules: ids("SELECT id FROM tax_rules WHERE party_id = ?1")?,
             recurring_none: not_recurring_taken(conn, from, into)?,
             needs_no_document: conn.query_row(
                 "SELECT f.needs_no_document > i.needs_no_document FROM parties f, parties i WHERE f.id = ?1 AND i.id = ?2",
@@ -126,6 +130,7 @@ impl Moved {
             ("documents", &self.documents),
             ("paid_by", &self.paid_by),
             ("move_rules", &self.move_rules),
+            ("tax_rules", &self.tax_rules),
         ] {
             for id in ids {
                 conn.execute(

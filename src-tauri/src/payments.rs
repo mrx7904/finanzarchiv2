@@ -533,7 +533,7 @@ fn touched_by_owner(conn: &Connection, document: i64) -> rusqlite::Result<bool> 
         "SELECT EXISTS (SELECT 1 FROM field_values WHERE document_id = ?1 AND reader = 'owner')
                      OR EXISTS (SELECT 1 FROM documents WHERE id = ?1 AND name_by_owner = 1)
                      OR EXISTS (SELECT 1 FROM links WHERE document_id = ?1 AND rule = ?2 AND undone_at IS NULL)
-                     OR EXISTS (SELECT 1 FROM tax_assignments WHERE document_id = ?1)",
+                     OR EXISTS (SELECT 1 FROM tax_assignments WHERE document_id = ?1 AND rule_id IS NULL)",
         params![document, crate::links::RULE_OWNER],
         |row| row.get(0),
     )

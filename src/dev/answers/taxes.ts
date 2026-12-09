@@ -42,6 +42,16 @@ export const taxesAnswers: Record<string, (args: Args) => unknown> = {
   set_tax_profile: () => null,
   assign_tax: () => null,
   unassign_tax: () => null,
+  tax_rules: () => [{ id: 1, party: 3, partyName: "Beispiel Hochschule", category: "fortbildung", sharePercent: 100, refunded: "2/3", from: "2023-10-01", until: null, period: "ab 01.10.2023", withBookings: false, entries: 4 }],
+  tax_sender_of: () => ({ party: 3, name: "Beispiel Hochschule" }),
+  // As the core: a "bis" before its "von" is refused.
+  tax_rule_preview: (args) => {
+    const input = args?.input as { from?: string; until?: string } | undefined;
+    if (input?.from && input.until && input.until < input.from) throw { kind: "refused", message: "„Bis“ liegt vor „Von“." };
+    return { found: 4, gross: { cents: 576000, text: "5.760,00 €" }, taken: 4, counted: { cents: 192000, text: "1.920,00 €" }, leftOut: 0 };
+  },
+  save_tax_rule: () => ({ found: 4, gross: { cents: 576000, text: "5.760,00 €" }, taken: 4, counted: { cents: 192000, text: "1.920,00 €" }, leftOut: 0 }),
+  remove_tax_rule: () => null,
   export_tax_year: () => ({ status: "notEmpty" }),
   export_tax_year_anyway: () => ({ status: "written", line: "Steuern 2026.csv und 2 Dokumente geschrieben" }),
 };
@@ -95,6 +105,7 @@ function taxEntry(year: number, { document, label, day, key, gross, share, refun
     notes: invoice ? ["Jahr nach Rechnungsdatum, keine Zahlung gefunden"] : [], category: key,
     reckoning: { kind: key === "handwerker" ? (labour === null ? "noLabour" : "labour") : "amount", gross: amountOf(gross), refunded: amountOf(refunded), labour: labour === null ? null : amountOf(Math.min(labour, gross)), sharePercent: share },
     madeAt: `${year}-10-02`,
+    rule: key === "fortbildung" ? { id: 1, why: "Alle von Beispiel Hochschule, ab 01.10.2023" } : null,
   };
 }
 

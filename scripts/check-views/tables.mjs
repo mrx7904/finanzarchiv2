@@ -117,6 +117,9 @@ export const VIEWS = [
   "view=start&busy",
   "view=taxes",
   "view=taxes&year=2024",
+  // The rules by sender and period, and the dialog of a new one with what it takes.
+  "view=taxes&rules",
+  "view=taxes&rules=new",
   "view=chat",
   "view=chat&chat=1",
   ...["ordner", "postfaecher", "namen", "kategorien", "partner", "modell", "archiv", "hintergrund", "darstellung", "ueber"].map((page) => `view=settings&page=${page}`),

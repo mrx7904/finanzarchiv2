@@ -396,13 +396,15 @@ Order of work: #198 first, since better can only be said against its baseline. T
 | # | Title | Requirements | Depends on | Status |
 |---|---|---|---|---|
 | [#206](206-depot-deposits-and-values.md) | A depot finds its deposits and keeps its values by day | FA-94, FA-28 | #160 | built, the owner looks |
-| [#207](207-tax-by-sender-and-period.md) | Every document of a sender counts for the taxes, within a period | FA-107, FA-44 | #41, #66, #92 | open |
+| [#207](207-tax-by-sender-and-period.md) | Every document of a sender counts for the taxes, within a period | FA-107, FA-44 | #41, #66, #92 | built, the owner looks |
 
 **Status:** Cut on 2026-12-08 at the owner's word ("Ich habe Geld auf ein Depot abgebucht bekommen, und dieses per Hand angelegt. Ich kann die Kontostände des Depots nicht mit Zeitstempel aktualisieren und der Wert wird als Ausgabe angezeigt."). Nothing is built. The code of #160 was read, and the owner's archive as counts only: the depot exists with an opening balance and has no value, no booking and no move into it, so the debit still counts as spending and the two steps #160 built were not found. It is no part of the block "A better chat" and can be worked beside it, since it touches no file of the chat.
 
 #206 was built on 2026-12-09 while the owner was away, its open choices decided on the owner's behalf and listed in the issue. A depot by hand proposes the bookings that may have paid into it ("Einzahlung?" with "Ja, Umbuchung", "Künftig immer" and "Nein"), starts with its value instead of a "Startsaldo" (migration 0043 turns the owner's "Startsaldo" of the depot into its first value) and keeps its values as a list, each changeable and removable. What showed as spending was the unmoved debit, in Auswertungen and on Start (point 4 of the issue). On a copy of the owner's archive 4 bookings of 1 party are proposed. **The owner's look is open:** whether the 4 are deposits, and the depot with its values on the owner's archive.
 
 #207 was cut on the same day at the owner's word ("Ich möchte alle Belege eines Absenders zur Steuer hinzufügen können. Z.B. meine Studiengebühren für den Master. Die des Bachelors nicht, also muss ein Zeitraum mit angegeben werden können."). Nothing is built. The code of the taxes was read: an assignment belongs to one document or one booking, and nothing knows a sender or a period. It is independent of #206 and of the chat.
+
+#207 was built on 2026-12-09 while the owner was away, its open choices decided on the owner's behalf and listed in the issue. A rule by party takes the filed invoices and receipts of the sender dated in the period ("von", "bis", each optional), with the refund as a share of each ("2/3"), and on request the bookings to the party without a document. A document filed later is assigned by itself, with "Warum?" and "Rückgängig" at its entry in Steuern. A document finds its party by `documents.party_id`, set from its sender folded as every spelling, so every spelling of the sender is taken. **The owner's look is open:** the rule of the master's fees on the owner's archive.
 
 ## Later stages
 

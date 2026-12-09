@@ -7,6 +7,7 @@ import { useExport } from "../export/useExport";
 import { BarActions, Button, Dialog, LoadingRows, Segmented, type Step, atLeast, useViewStep } from "../ui";
 import { AssignTax, PickDocument } from "./AssignTax";
 import { ProfileForm } from "./ProfileForm";
+import { TaxRulesAction } from "./TaxRules";
 import { monthOf } from "./steuern";
 import { Block, Heading, type TaxView } from "./TaxBlock";
 import { countsOf, documentBlock } from "./TaxEntry";
@@ -45,6 +46,7 @@ export function Taxes({ onOpenDocument, onOpenBooking }: Jumps) {
       {years && (
         <BarActions>
           <Segmented label="Steuerjahr" value={String(year)} onChange={(value) => setYear(Number(value))} options={years.map((one) => ({ value: String(one), label: String(one) }))} />
+          <TaxRulesAction onChanged={reload} />
           <Button kind="plain" icon="upload" busy={exporting.busy} onClick={() => void exportYear()}>
             Exportieren …
           </Button>

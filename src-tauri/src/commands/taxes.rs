@@ -2,6 +2,7 @@
 //! what a year collects by form and section. Every result carries the notice that the owner checks it himself.
 
 pub mod rows;
+pub mod rules;
 
 use std::sync::{Arc, Mutex};
 
@@ -15,6 +16,7 @@ pub use rows::{
     TaxAssignmentInput, TaxAssignmentRow, TaxBesideRow, TaxCategoryRow, TaxProfileRow, TaxYearRow,
     beside_row, year_row,
 };
+pub use rules::{TaxRuleInput, TaxRuleRow, TaxRuleTally, TaxSenderRow};
 
 #[tauri::command(async)]
 #[specta::specta]
@@ -111,7 +113,7 @@ pub fn unassign_tax(
 ) -> Result<(), CommandError> {
     let target = on(document, booking)?;
     with_ready(&archive, |conn| {
-        taxes::unassign(conn, target).map_err(|_| CommandError::internal())
+        taxes::unassign(conn, target, jiff::Timestamp::now()).map_err(|_| CommandError::internal())
     })
 }
 
