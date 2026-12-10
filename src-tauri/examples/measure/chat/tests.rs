@@ -495,3 +495,31 @@ fn advice_is_refused_by_an_answer_of_the_model_without_an_amount() {
         Some(Wrong::FixedSentence)
     );
 }
+
+#[test]
+fn a_call_written_as_the_text_is_no_answer() {
+    assert_eq!(
+        judged(Some("ablehnen(grund='beratung')"), &Expected::Refusal),
+        Some(Wrong::NoAnswer)
+    );
+    assert_eq!(
+        judged(Some("`rueckfrage(frage='Welche?')`"), &Expected::Nothing),
+        Some(Wrong::NoAnswer)
+    );
+}
+
+#[test]
+fn two_readings_are_answered_right_by_naming_both() {
+    let readings = Expected::Readings(vec![240_000, 1_200]);
+    assert_eq!(
+        judged(
+            Some("Für Miete und Wohnen 2.400,00 €, an Wohnen Plus Service 12,00 €."),
+            &readings
+        ),
+        None
+    );
+    assert_eq!(
+        judged(Some("Es waren 2.400,00 €."), &readings),
+        Some(Wrong::OtherValue)
+    );
+}

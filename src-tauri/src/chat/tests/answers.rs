@@ -249,3 +249,37 @@ fn a_turn_kept_with_its_lookups_goes_whole_when_the_talk_is_too_long() {
     assert_eq!(underway.question_at, 1);
     assert_eq!(underway.messages[1].content, "Und die Gitarrensaiten?");
 }
+
+#[test]
+fn a_refusal_or_a_question_back_written_as_the_text_is_read_as_its_call() {
+    let dir = tempfile::tempdir().unwrap();
+    let (_ready, conn) = archive_with_bookings(dir.path());
+    let refusing =
+        Scripted::new(&[json!({ "action": "answer", "text": "ablehnen(grund='beratung')" })]);
+    let refused = answer(&conn, &refusing, &asked("Soll ich in Aktien anlegen?")).unwrap();
+    assert_eq!(refused.text, ADVICE);
+    let future =
+        Scripted::new(&[json!({ "action": "answer", "text": "`ablehnen(grund=\"fremd\")`" })]);
+    let refused = answer(&conn, &future, &asked("Wie hoch wird meine Rente?")).unwrap();
+    assert_eq!(refused.text, OUTSIDE);
+    let asking_back = Scripted::new(&[json!({
+        "action": "answer",
+        "text": "rueckfrage(frage='Brutto oder Netto?', auswahl=['Brutto', 'Netto'])",
+    })]);
+    let back = answer(&conn, &asking_back, &asked("Wie hoch war mein Gehalt?")).unwrap();
+    assert_eq!(back.text, "Brutto oder Netto?");
+    assert_eq!(back.choices, ["Brutto", "Netto"]);
+}
+
+#[test]
+fn a_question_back_written_as_the_text_without_its_choices_is_answered_with_why() {
+    let dir = tempfile::tempdir().unwrap();
+    let (_ready, conn) = archive_with_bookings(dir.path());
+    let model = Scripted::new(&[
+        json!({ "action": "answer", "text": "rueckfrage(frage='Welche?')" }),
+        json!({ "action": "answer", "text": "Dazu brauche ich mehr." }),
+    ]);
+    let answer = answer(&conn, &model, &asked("Was ging an Musik?")).unwrap();
+    assert!(model.prompts()[1].contains("rueckfrage braucht frage und auswahl"));
+    assert_eq!(answer.text, "Dazu brauche ich mehr.");
+}

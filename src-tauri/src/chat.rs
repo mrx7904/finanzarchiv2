@@ -329,6 +329,14 @@ fn talk(
             }
             continue;
         }
+        match calls::written_ending(&reply.text) {
+            Some(Ok(ending)) => return Ok(underway.end(ending)),
+            Some(Err(reason)) => {
+                underway.unreadable_text(reply.text, reason)?;
+                continue;
+            }
+            None => {}
+        }
         match underway.judge(reply.text.trim().to_owned()) {
             underway::Judged::AskAgain(hint) => underway.ask_again(reply.text, hint),
             underway::Judged::Answered(text) => return Ok(underway.finish(text)),

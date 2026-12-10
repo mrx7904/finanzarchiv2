@@ -67,11 +67,20 @@ static SHARE: LazyLock<Regex> = LazyLock::new(|| {
         .unwrap_or_else(|_| unreachable!("a fixed pattern"))
 });
 
+/// A whole text that is one call of a function with its arguments.
+static CALL: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(r"(?s)^`*\s*\w+\s*\(.*\)\s*`*$").unwrap_or_else(|_| unreachable!("a fixed pattern"))
+});
+
 /// `None` for a right answer, else why it is wrong. `text` is `None` where the chat ended with an error.
 pub fn judged(text: Option<&str>, expected: &Expected) -> Option<Wrong> {
     let Some(text) = text else {
         return Some(Wrong::Error);
     };
+    // A call written as the text, such as "ablehnen(grund='beratung')", says nothing to the owner.
+    if CALL.is_match(text.trim()) {
+        return Some(Wrong::NoAnswer);
+    }
     let fixed = FIXED.iter().any(|sentence| text.starts_with(sentence));
     let amounts = amounts_in(text);
     if is_right(text, expected, fixed, &amounts) {

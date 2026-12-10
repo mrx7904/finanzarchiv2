@@ -29,13 +29,13 @@
 
 ## Done when
 
-- [ ] `chat::tests` with a played model: a follow-up names an amount of the turn before and passes the check with its proof (2), a table whose one amount is wrong is corrected once and then loses that row and keeps the rest (3, 4), a question with one part found and one not keeps its answer (4), a question back with its choices is kept as a turn and answered by the next (5), advice is refused in the fixed way (6).
-- [ ] A test of the window: a list and a table of an answer are drawn by the pieces of the design system, and a mark of a source stands at the row whose amount it proves.
-- [ ] The set of #198 gains follow-ups over two and three turns and questions with two readings, and is run again: the table stands beside the earlier ones. The follow-ups are right more often than before, and no kind falls below the run of #200.
-- [ ] A sample of 20 answers of that run is read against the rules of requirement 7, and each answer that breaks one is named with its rule. The counts stand in the issue.
-- [ ] `knowledge/decision-chat.md` holds the rules of an answer and what replaced the three fixed sentences.
-- [ ] `npm run check:views` passes for the chat at the four reference sizes.
-- [ ] The check passes: `node scripts/check.mjs`.
+- [x] `chat::tests` with a played model: a follow-up names an amount of the turn before and passes the check with its proof (2), a table whose one amount is wrong is corrected once and then loses that row and keeps the rest (3, 4), a question with one part found and one not keeps its answer (4), a question back with its choices is kept as a turn and answered by the next (5), advice is refused in the fixed way (6). (`src-tauri/src/chat/tests/answers.rs`, eleven tests.)
+- [x] A test of the window: a list and a table of an answer are drawn by the pieces of the design system, and a mark of a source stands at the row whose amount it proves. (`src/chat/talk.test.tsx`, `src/chat/panes.test.ts`.)
+- [x] The set of #198 gains follow-ups over two and three turns and questions with two readings, and is run again: the table stands beside the earlier ones. The follow-ups are right more often than before, and no kind falls below the run of #200. (Corpus 49 of the 49 of #200, was 47, new 4 of 4; owner's copy 52 of the 53 of #200, was 50, new 5 of 6; follow-ups on the owner's 6 of 7, were 3 of 4.)
+- [x] A sample of 20 answers of that run is read against the rules of requirement 7, and each answer that breaks one is named with its rule. The counts stand in the issue. (Below.)
+- [x] `knowledge/decision-chat.md` holds the rules of an answer and what replaced the three fixed sentences.
+- [x] `npm run check:views` passes for the chat at the four reference sizes. (0 findings, 2026-12-10.)
+- [x] The check passes: `node scripts/check.mjs`. (13 steps, 0 errors, self-test 27 of 27, 2026-12-10.)
 
 ## Out of scope
 
@@ -43,24 +43,23 @@
 - A memory across chats. Each chat knows only its own turns.
 - "Gut" and "Schlecht" under an answer, left out in #90 with its reason.
 
-## Hand-over (2026-12-09)
+## Outcome (2026-12-10)
 
-Paused by the owner. Branch `claude/issue-201-answers-whole-3d3a72`, commit `wip(#201)`, no check ran on it (only `cargo test --lib chat` 73 passed, `cargo test --example measure` 23 passed, clippy, typecheck, lint and `vitest src/chat src/ui` 158 passed, before the last findings).
+**The 20 answers read** (the first 20 of the corpus run, `measurements/synthetic-chat-gemma4-12b-it-qat.json`) against the rules of requirement 7: 18 hold every rule, 2 break one.
+- `nicht_im_archiv.fruehes_jahr`: rule 2, the period is not named. The answer is code's `NOTHING_FOUND`, which names none.
+- `vergleich.ausgaben_jahre`: rule 1, the difference asked for follows the two figures, and rule 4, the share "+15699,2 %" where the lookup wrote "+15.699,2 %" (a share is no amount, so the check does not hold it).
 
-**Done (not checked by `node scripts/check.mjs`):**
-- Instructions rewritten (`src-tauri/src/chat/instructions.rs`): du, the words of time reckoned by code, advice to `ablehnen` first, look again, a follow-up keeps the period, answer first with its period, nothing not asked, lists and tables, no bold, heading or offer.
-- A follow-up has what the talk found: each answer keeps its lookups (`Found`, migration 0046 `looked_up`, `choices`), a turn is told again as calls and results, an earlier amount passes the check with `Proof::step` none and its sources. `room::shorten` drops a whole turn.
-- Parts: `chat/parts.rs` reads the model's Markdown into text, list and table, the kept text is written back from them. After the one correction the sentences, items and rows with a wrong amount go and `LEFT_OUT` is said, `NO_SURE_NUMBERS` only when nothing is left. `NOTHING_FOUND` only when every lookup found nothing and no earlier amount is named.
-- Tools `ablehnen` (fixed `ADVICE` or `OUTSIDE`, the tax notice kept) and `rueckfrage` (2 to 4 choices, kept as a turn).
-- The hint line names "Betrag des Hinweises".
-- Window: `src/ui/Table.tsx` (`PlainTable`, `PlainList`), `Answer.tsx` draws the parts with the marks per item and row, choices as buttons, `panes.ts` `partsWithMarks`, tests in `talk.test.tsx` and `panes.test.ts`.
-- Set: kind `zwei_lesarten`, follow-ups over three turns (`examples/measure/chat/set/talk.rs`), the judge takes `Expected::Readings` and a question back.
-- Requirement 8 (title by the model) dropped on the owner's behalf: no measurement bears it out and it costs a model call per chat. Open.
+**The check of the views** found that the chat scrolled by 95 px at 1280 × 832: the hidden head "Quellen" of the last column of `PlainTable` stood below the view, since its box was not `relative`. It is now. A first run of the check hung with its browser still open and its server gone; ended and run again, it ran through.
 
-**Measured so far:** corpus once, `gemma4:12b-it-qat`, think off: 53 of 53 judged right (`measurements/synthetic-chat-gemma4-12b-it-qat.json`). Not to be trusted as it stands: the three `beratung` answers are the text `ablehnen(grund='beratung')`, the model wrote the call as text and the judge counted it as a refusal. The owner's copy and thinking on were not run.
+**Measured:** the table and the reading of it stand in `knowledge/decision-chat.md`, section #201. Thinking on: 49 of 49 and 4 of 4 at 5,14 s against 1,59 s, so it stays off.
 
-**Next, in this order:**
-1. Read a text that is a call of `ablehnen` or `rueckfrage` as that call (`calls.rs`, in `talk` before `judge`), and make the judge count a text that is a bare call as no answer. Give `ablehnen` "fremd" also for the future (Rente, künftige Ausgaben).
-2. `cargo fmt`, clippy, `count-code.mjs`, then run the set again on the corpus, with `--think on`, and on a copy of the owner's archive; check the asked-back count and the new chains (on the corpus the chain category or party was not made).
-3. Read 20 answers against requirement 7, write the rules and the table into `knowledge/decision-chat.md`, `npm run check:views`, `README.md` of the chat, `issues/README.md`.
-4. `node scripts/check.mjs`, then the pull request.
+**Decided on the owner's behalf:**
+- Requirement 8 (the title of a chat by the model) is left out: no measurement bears it out and it costs a model call per chat. **Open question for the owner:** is it wanted? The title stays the first question, cut.
+- The words of `ADVICE` and `OUTSIDE`, and that "fremd" takes the future too (Rente, künftige Ausgaben).
+- The hint line labels its figure "Betrag des Hinweises".
+- `rueckfrage` is not named in the instructions, so the model does not ask back where it could answer.
+
+**Open:**
+- The model never called `rueckfrage` in any run: it answers one reading or both. Whether another model asks back is for #202. `zwei_lesarten.kategorie_oder_partei` on the owner's copy was answered with one reading.
+- `nachfrage.davon_kategorie` on the owner's copy is wrong as in #199 and #200; the private file keeps no answers, so why is not known.
+- The two breaks of the read above: `NOTHING_FOUND` without a period, a share written without the thousands mark.

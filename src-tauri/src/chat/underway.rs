@@ -286,6 +286,21 @@ impl Underway {
         }
     }
 
+    /// A call the model wrote as its text that cannot be read is answered once with why, as a call would be. A
+    /// second ends the question.
+    pub(super) fn unreadable_text(
+        &mut self,
+        written: String,
+        reason: String,
+    ) -> Result<(), ChatError> {
+        if self.unreadable {
+            return Err(ChatError::Unreadable);
+        }
+        self.unreadable = true;
+        self.ask_again(written, reason);
+        Ok(())
+    }
+
     /// The model is asked again: what it wrote stays in the talk, the hint follows it.
     pub(super) fn ask_again(&mut self, written: String, hint: String) {
         if !written.trim().is_empty() {

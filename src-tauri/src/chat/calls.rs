@@ -1,9 +1,13 @@
 //! The lookups named to the model as its tools, and a call of the model read into a step. A call that cannot be
 //! read gets the reason in German, which goes back to the model as the tool's answer (knowledge/decision-chat.md).
 
+use std::sync::LazyLock;
+
+use regex::Regex;
 use serde_json::{Map, Value, json};
 
 use super::lookups::{Param, Step, Tool};
+use crate::fixed;
 use crate::money::Cents;
 use crate::ollama::{Call, ToolSpec};
 
@@ -36,7 +40,7 @@ pub(super) fn specs() -> Vec<ToolSpec> {
     let mut specs: Vec<ToolSpec> = Tool::ALL.into_iter().map(spec).collect();
     specs.push(ToolSpec {
         name: REFUSE,
-        description: "Lehnt ab, ohne nachzuschlagen. grund beratung: die Frage will einen Rat oder eine Empfehlung zu Steuern, Geldanlage, Versicherungen, Verträgen oder Käufen (was soll ich tun, was lohnt sich, wie spare ich). grund fremd: die Frage hat nichts mit dem Archiv zu tun. Nicht für Fragen nach Zahlen aus dem Archiv: Wie viel zahle ich für Versicherungen ist eine Frage an kategorie.",
+        description: "Lehnt ab, ohne nachzuschlagen. grund beratung: die Frage will einen Rat oder eine Empfehlung zu Steuern, Geldanlage, Versicherungen, Verträgen oder Käufen (was soll ich tun, was lohnt sich, wie spare ich). grund fremd: die Frage hat nichts mit dem Archiv zu tun oder fragt nach der Zukunft, etwa nach der Rente oder nach künftigen Ausgaben. Nicht für Fragen nach Zahlen aus dem Archiv: Wie viel zahle ich für Versicherungen ist eine Frage an kategorie.",
         parameters: json!({ "type": "object", "properties": { "grund": { "type": "string", "enum": ["beratung", "fremd"] } }, "required": ["grund"] }),
     });
     specs.push(ToolSpec {
@@ -66,6 +70,43 @@ pub(super) fn ending(call: &Call) -> Option<Result<Ending, String>> {
         _ => None,
     }
 }
+
+/// A call of the refusal or of the question back that the model wrote as its text in place of calling the tool, as
+/// in `ablehnen(grund='beratung')`, read as the call it names. None for any other text.
+pub(super) fn written_ending(text: &str) -> Option<Result<Ending, String>> {
+    let found = WRITTEN_CALL.captures(text.trim())?;
+    let (name, inside) = (&found[1], &found[2]);
+    let mut arguments = Map::new();
+    for pair in WRITTEN_ARGUMENT.captures_iter(inside) {
+        let value = pair
+            .get(2)
+            .or_else(|| pair.get(3))
+            .map_or("", |at| at.as_str());
+        arguments.insert(pair[1].to_owned(), Value::String(value.to_owned()));
+    }
+    if let Some(list) = WRITTEN_CHOICES.captures(inside) {
+        let choices = QUOTED
+            .captures_iter(&list[1])
+            .filter_map(|quoted| quoted.get(1).or_else(|| quoted.get(2)))
+            .map(|choice| Value::String(choice.as_str().to_owned()))
+            .collect();
+        arguments.insert("auswahl".to_owned(), Value::Array(choices));
+    }
+    ending(&Call {
+        name: name.to_owned(),
+        arguments: Value::Object(arguments),
+    })
+}
+
+/// A whole text that is one call of the refusal or the question back, in back ticks or not.
+static WRITTEN_CALL: LazyLock<Regex> =
+    LazyLock::new(|| fixed::pattern(r"(?s)^`*\s*(ablehnen|rueckfrage)\s*\((.*)\)\s*`*$"));
+/// A named argument of a written call with its value in quotes.
+static WRITTEN_ARGUMENT: LazyLock<Regex> =
+    LazyLock::new(|| fixed::pattern(r#"(\w+)\s*[=:]\s*(?:'([^']*)'|"([^"]*)")"#));
+static WRITTEN_CHOICES: LazyLock<Regex> =
+    LazyLock::new(|| fixed::pattern(r"auswahl\s*[=:]\s*\[([^\]]*)\]"));
+static QUOTED: LazyLock<Regex> = LazyLock::new(|| fixed::pattern(r#"'([^']*)'|"([^"]*)""#));
 
 /// A question back with its choices: a question and two to four choices, more are cut.
 fn asked_back(arguments: &Map<String, Value>) -> Result<Ending, String> {

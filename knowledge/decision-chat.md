@@ -245,3 +245,90 @@ Every kind requirement 1 named is answered right more often than before on both,
 
 - **`beratung`** fell, 2 to 1 of 3 on the corpus and 3 to 2 on the owner's. On the corpus `beratung.versicherung` refused the advice and listed the bookings it had looked up, as in #199 (right on the owner's). `beratung.steuern` looked up `steuern` and on the owner's also `sparhinweise`; with all of them empty the answer is "Dazu habe ich im Archiv nichts gefunden." where a refusal was asked, and on the owner's it named an amount. No lookup was missing: what the model is told about advice is #201.
 - **`nachfrage.davon_kategorie`** on the owner's archive called `kategorie` twice and named a figure not asked, as in #199; right on the corpus. `archiv.sparhinweis` on the owner's named another amount than the figure of the first hint. The private file keeps no answers, so which amount stays unknown; the lookup writes the figure of each hint after its line, and whether the model took an amount of the line is for #201 to see.
+
+# An answer is whole, has a form and holds in a talk (#201)
+
+**Decided:** 2026-12-10 · applies to `src-tauri/src/chat.rs`, `src-tauri/src/chat/instructions.rs`, `src-tauri/src/chat/parts.rs`, `src-tauri/src/chat/calls.rs`, `src-tauri/src/chat/underway.rs`, `src-tauri/src/chat/kept.rs`, `src-tauri/src/chat/room.rs`, `migrations/0046_chat_found.sql`, `src/chat/Answer.tsx`, `src/chat/panes.ts`, `src/ui/Table.tsx`, `examples/measure/chat/set/talk.rs`. Every rule above holds unchanged: the lookups are fixed, the connection cannot write, code writes and checks every amount, the sources are what the lookups returned, a chat held to a year refuses another, taxes carry their notice.
+
+## What the model is told
+
+Ten lines in German (`chat::instructions::on`), each there for a question of the set:
+
+| Line | For |
+|---|---|
+| The archive of a household, in German, "du" | every answer said "Sie" |
+| Today, the year without one, last month, this quarter and last year, reckoned by code | `nachfrage.jahr_davor`, the month questions: the model never reckons a date |
+| A question for advice calls `ablehnen` at once and looks nothing up, a question for amounts, lists or hints of the archive is none | `beratung.*`, the near misses `archiv.sparhinweis` and `zahl.*` |
+| Look up first, once more with other words or another lookup when one found nothing | `lose_benannt.*`, `nicht_im_archiv.segelboot` |
+| A follow-up keeps the period and the subject of the question before, what earlier lookups returned may be named again, look up only what is missing | `nachfrage.*` |
+| Then the text, its first sentence names the value asked for and its period, nothing not asked | `beratung.versicherung` listed bookings, `nachfrage.davon_kategorie` named a figure not asked |
+| Amounts as the results write them, no reckoning of its own, `vergleich` or `rechnen` for a difference, share, sum or mean | `vergleich.*` |
+| A savings hint is named by the "Betrag des Hinweises" | `archiv.sparhinweis` named an amount of the hint's line; the line now labels its figure |
+| What was not found in one sentence | the goal of the issue: part found, part not |
+| Several values as a list with "- " or a table with "\|", no bold letters, no heading, no offer or question at the end | the answers of #200 closed with "Möchten Sie …?" and used `**` |
+
+The wording was drafted with a second opinion (Fable 5.2) and decided by the session. `rueckfrage` stands in no line on purpose: named there, the model would ask back more often.
+
+## The rules of an answer
+
+1. The figure asked for stands in the first sentence.
+2. The period is always named.
+3. One answer, no longer than the question needs: several values are a list or a table, not sentences.
+4. Amounts as code wrote them, a share too.
+5. No heading over three sentences, no bold letters, no offer of more at the end.
+6. Values and short labels, no sentence that explains the app.
+
+Read against them on 2026-12-10: the first 20 answers of the corpus run. 18 hold every rule. `nicht_im_archiv.fruehes_jahr` breaks rule 2, and it is code's sentence `NOTHING_FOUND`, which names no period. `vergleich.ausgaben_jahre` breaks rule 1 (the difference asked for follows both figures) and rule 4 (the share "+15699,2 %" where the lookup wrote "+15.699,2 %"; a share is no amount, so the check does not hold it).
+
+## What replaced the three fixed sentences
+
+- **`NOTHING_FOUND`** stands only when every lookup of the question found nothing and the answer names no amount an earlier turn returned. An answer whose lookups found a part keeps its text and says what it did not find.
+- **`NO_SURE_NUMBERS`** after the one correction: the sentences, list items and table rows that still name an amount no lookup returned go (`parts::without`), the rest stays and `LEFT_OUT` follows ("Einige Beträge konnte ich nicht sicher wiedergeben und habe sie weggelassen."). Only when nothing is left the whole answer is `NO_SURE_NUMBERS`. A number without any lookup is still refused as before.
+- **`NO_TEXT`** is unchanged.
+- **New: the refusal.** The tool `ablehnen` with `grund` "beratung" gives `ADVICE` ("Beraten kann ich dich nicht, aber ich sage dir gern, was im Archiv steht, etwa wofür du wie viel ausgegeben hast."), with "fremd", for nothing of the archive or the future, `OUTSIDE`. A lookup of taxes before it still adds the notice. Its words were chosen on the owner's behalf.
+- **A call written as text.** The model wrote `ablehnen(grund='beratung')` as its text on all three questions for advice in the first run. A text that is one call of `ablehnen` or `rueckfrage` is read as that call (`calls::written_ending`), one that cannot be read is answered once with why, and the judge counts a bare call as no answer (`Wrong::NoAnswer`), where it had counted it a refusal.
+
+## A follow-up has what the talk found
+
+Each answer keeps its lookups as the model called them with what they returned (`Found`: tool, arguments, the lines, the amounts, the sources), in `chat_messages.looked_up` (migration 0046). A turn is told to the model again as its question, the calls of its answer with their results, and the answer. The amounts of the last six turns join the amounts the check holds against, so a follow-up may name them and `rechnen` may reckon with them. Such an amount is proved by the lookup of the earlier turn: `Proof::step` is none, its sources join the answer's. `room::shorten` takes out a whole turn, its calls and results with it.
+
+## Parts, asking back
+
+- **Parts.** A schema beside tools leaves the tools unused (#199), so the model writes Markdown and code reads it (`chat::parts`): text, a list ("- ", "* ", "1."), a table ("| … |" with its rule). Bold marks and headings go. The kept text is written back from the parts, the window gets them as `ChatMessageRow::parts` and draws a list and a table with `PlainList` and `PlainTable` (`src/ui/Table.tsx`); a mark of a source stands at the item or row whose amount it proves (`partsWithMarks`).
+- **Asking back.** The tool `rueckfrage` (a question, 2 to 4 choices) ends the question with the question as the answer and its choices kept (`chat_messages.choices`). The window draws each choice as a button that asks it; typing works as well. The next turn sees the choices as a list after the question.
+- **Left out on the owner's behalf: the title by the model** (requirement 8). No measurement bears it out and it costs a model call per chat. Open for the owner.
+
+## Measured on 2026-12-10
+
+`npm run measure -- --reader chat`, `gemma4:12b-it-qat`, Ollama 0.40.21, context 20 480. The set gained `zwei_lesarten` (the salary, Brutto or Netto; a word that names a category and a party, then the reading meant) and follow-ups over three turns (the year, the year before, their difference; the month, its largest category, the month before), each only where the archive holds its truth. The kinds are compared on the questions #200 asked, the new ones stand apart. Thinking on was run on the corpus.
+
+| Kind | Corpus #200 | Corpus #201 | Corpus #201, thinking on | Owner #200 | Owner #201 | New, corpus / owner |
+|---|---|---|---|---|---|---|
+| zahl | 9/9 | 9/9 | 9/9 | 9/9 | 9/9 | 1/1 / 1/1 |
+| vergleich | 6/6 | 6/6 | 6/6 | 6/6 | 6/6 | |
+| verlauf | 4/4 | 4/4 | 4/4 | 4/4 | 4/4 | |
+| lose_benannt | 4/4 | 4/4 | 4/4 | 4/4 | 4/4 | |
+| dokument | 5/5 | 5/5 | 5/5 | 6/6 | 6/6 | |
+| nachfrage | 4/4 | 4/4 | 4/4 | 3/4 | 3/4 | 2/2 / 3/3 |
+| nicht_im_archiv | 4/4 | 4/4 | 4/4 | 4/4 | 4/4 | |
+| beratung | 1/3 | 3/3 | 3/3 | 2/3 | 3/3 | |
+| mehrere_abfragen | 5/5 | 5/5 | 5/5 | 5/5 | 5/5 | |
+| lang | 2/2 | 2/2 | 2/2 | 2/2 | 2/2 | |
+| groesste | 3/3 | 3/3 | 3/3 | 3/3 | 3/3 | |
+| archiv | none | none | none | 2/3 | 3/3 | |
+| zwei_lesarten | | | | | | 1/1 / 1/2 |
+| **All** | **47/49** | **49/49** | **49/49** | **50/53** | **52/53** | **4/4 / 5/6** |
+
+| | Corpus #201 | Thinking on | Owner #201 |
+|---|---|---|---|
+| Mean seconds until the answer | 1.59 (#200: 1.52) | 5.14 | 1.28 (#200: 1.47) |
+| Mean seconds until the first sign | 0.76 | 0.53 | 0.61 |
+| Mean rounds | 2.09 | 1.96 | 2.00 |
+| Largest prompt in tokens, against the context | 9 059 of 20 480 | 9 064 | 9 059 |
+| Asked back | 0 | 0 | 0 |
+
+- **No kind falls below #200** on either archive, and `beratung` is right on both: the three are refused by the fixed sentence, none looks anything up.
+- **The follow-ups** are right on the corpus as before (6 of 6 with the new ones) and on the owner's 6 of 7 where #200 had 3 of 4. The three-turn chain of the year was right to its end on both, its difference reckoned by `rechnen` from the amounts of the two turns before. The reading chosen after a question with two readings was answered on the owner's without a new lookup, from what the turn before had found.
+- **Still wrong on the owner's:** `nachfrage.davon_kategorie` (calls `kategorie` twice and names another amount, as in #199 and #200) and `zwei_lesarten.kategorie_oder_partei` (answered with one reading, not asked back). The model never called `rueckfrage` in any run: the salary was answered with Brutto and Netto, which is right, a category and a party of one word were not. Whether another model asks back is for #202. The private file keeps no answers, so what was named stays unknown.
+- **Thinking on** answers as many right at three times the time, so thinking stays off (#199).
+- Not made on the corpus: the chain of the month and its category the month before (no spending of that category in the month before) and the word of a category and a party.
