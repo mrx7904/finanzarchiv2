@@ -226,6 +226,8 @@ fn answered(text: &str, sources: &[Source]) -> Answer {
         thinking: String::new(),
         found: Vec::new(),
         choices: Vec::new(),
+        model: String::new(),
+        in_place_of: None,
     }
 }
 
@@ -247,6 +249,8 @@ fn proved_answer() -> Answer {
         thinking: String::new(),
         found: Vec::new(),
         choices: Vec::new(),
+        model: String::new(),
+        in_place_of: None,
     }
 }
 

@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { type ModelRow, type ModelStatus, commands } from "../bindings";
 import { Button, ChooseField, Failure, Segmented, Switch } from "../ui";
 import { LoadFailure, Page, Panel, Pending, ProblemLine, Row, Section, StateWord } from "./Page";
-import { type SetupStep, modelLabel, setupSteps } from "./model";
+import { type SetupStep, chatOptions, modelLabel, setupSteps } from "./model";
 import { type RowState, modelState } from "./steps";
 
 type Answer = { status: "ok" } | { status: "error"; error: { message: string } };
@@ -24,6 +24,7 @@ export function ModelPage({ onMissing }: { onMissing: (missing: boolean) => void
     await readStatus();
   };
   const choose = (name: string) => act(commands.chooseModel(name), `Ab dem nächsten Dokument liest ${name}`);
+  const chooseChat = (name: string) => act(commands.chooseChatModel(name), name ? `Ab der nächsten Frage antwortet ${name}` : "Der Chat fragt wieder das Modell zum Lesen");
   const withoutModel = (on: boolean) => act(commands.setWithoutModel(on), on ? "Wartende Dokumente gehen ohne Modell weiter" : null);
   const workers = (count: number) => act(commands.setWorkers(count), "Die Arbeiter zählen ab dem nächsten Start");
   const recheck = () => {
@@ -41,7 +42,7 @@ export function ModelPage({ onMissing }: { onMissing: (missing: boolean) => void
       }
       problem={state?.problem ? problemLine(state, busy, recheck) : undefined}
       sections={{
-        modell: unread && !status ? <LoadFailure text={unread} onRetry={recheck} /> : modelSection(status, modelRows(status, models), state, choose),
+        modell: unread && !status ? <LoadFailure text={unread} onRetry={recheck} /> : modelSection({ status, models, state, choose, chooseChat }),
         lesen: status ? readingSection({ status, told, failure, withoutModel, workers }) : undefined,
         einrichten: setupSection(status ? setupSteps(status) : []),
       }}
@@ -92,7 +93,10 @@ function problemLine(state: RowState, busy: boolean, recheck: () => void) {
   );
 }
 
-function modelSection(status: ModelStatus | null, rows: ModelRow[], state: RowState | null, choose: (name: string) => Promise<void>) {
+type ModelSectionProps = { status: ModelStatus | null; models: ModelRow[]; state: RowState | null; choose: (name: string) => Promise<void>; chooseChat: (name: string) => Promise<void> };
+
+function modelSection({ status, models, state, choose, chooseChat }: ModelSectionProps) {
+  const rows = modelRows(status, models);
   return (
     <Section title="Lokales Modell">
       <Panel>
@@ -101,6 +105,15 @@ function modelSection(status: ModelStatus | null, rows: ModelRow[], state: RowSt
             <ChooseField label="Modell" hideLabel value={status.name} onChange={(name) => void choose(name)} options={rows.map((one) => ({ value: one.name, label: modelLabel(one) }))} className="w-85 max-w-full" />
           ) : status ? (
             status.name
+          ) : (
+            <Pending width="w-48" />
+          )}
+        </Row>
+        <Row name="Chat" info="Beantwortet die Fragen im Chat. Solange das Archiv gerade liest, antwortet das Modell zum Lesen">
+          {status && models.length > 0 ? (
+            <ChooseField label="Modell des Chats" hideLabel value={status.chatOwn ? status.chatName : ""} onChange={(name) => void chooseChat(name)} options={chatOptions(status, models)} className="w-85 max-w-full" />
+          ) : status ? (
+            status.chatName
           ) : (
             <Pending width="w-48" />
           )}

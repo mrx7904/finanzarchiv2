@@ -12,8 +12,9 @@ use crate::ollama::{LocalModel, ModelError, Question};
 mod settings;
 
 pub use settings::{
-    LARGE_MEMORY_BYTES, LARGE_MODEL, MODEL_SETTING, SMALL_MODEL, WITHOUT_SETTING, choose,
-    configured, default_for, default_model, set_without_model, without_model,
+    CHAT_MODEL_SETTING, LARGE_MEMORY_BYTES, LARGE_MODEL, MODEL_SETTING, SMALL_MODEL,
+    WITHOUT_SETTING, chat_configured, chat_own, choose, choose_chat, configured, default_for,
+    default_model, set_without_model, without_model,
 };
 
 /// The form of a field, which decides how code parses what the model copied.

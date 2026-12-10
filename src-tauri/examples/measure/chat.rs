@@ -245,10 +245,7 @@ pub fn measure_chat(model_name: &str, source: &Source<'_>, think: Think, out: &P
     let started = Instant::now();
     let (database, private) = match source {
         Source::Archive(copy) => (open_copy(copy).path().to_path_buf(), true),
-        Source::Corpus(corpus) => (
-            corpus::read_into_archive(corpus, &model, scratch.path()),
-            false,
-        ),
+        Source::Corpus(corpus) => (corpus::read_into_archive(corpus, scratch.path()), false),
     };
     let Ok(conn) = chat::read_only(&database) else {
         eprintln!("Das Archiv ließ sich nicht lesend öffnen");
@@ -262,10 +259,12 @@ pub fn measure_chat(model_name: &str, source: &Source<'_>, think: Think, out: &P
     };
     let (records, out_of_time) = ask_all(&conn, &counted, &chains, &run);
     let context = model.context_length();
+    let memory = model.loaded_bytes();
     unload(&model, model_name);
     let made = chains.iter().map(Vec::len).sum();
     let mut result = report(&records, made, context);
     result["model"] = json!(model_name);
+    result["memory_bytes"] = json!(memory);
     result["think"] = json!(format!("{:?}", run.think));
     result["day"] = json!(finanzarchiv2_lib::days::local_today().to_string());
     result["stopped"] = json!(out_of_time.then_some(OUT_OF_TIME));
@@ -282,13 +281,12 @@ pub fn measure_chat(model_name: &str, source: &Source<'_>, think: Think, out: &P
     } else {
         "-think"
     };
+    let model_part = crate::model::file_part(model_name);
     let path = if private {
-        out.join("private").join(format!("chat{thought}.json"))
+        out.join("private")
+            .join(format!("chat-{model_part}{thought}.json"))
     } else {
-        out.join(format!(
-            "synthetic-chat-{}{thought}.json",
-            crate::model::file_part(model_name)
-        ))
+        out.join(format!("synthetic-chat-{model_part}{thought}.json"))
     };
     write(&path, &result);
 }

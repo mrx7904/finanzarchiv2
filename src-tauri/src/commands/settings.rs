@@ -54,6 +54,10 @@ pub struct ModelStatus {
     /// The owner may set from one worker up to these.
     pub most_workers: u32,
     pub without_model: bool,
+    /// The model the chat asks: the owner's choice for it, or the one that reads.
+    pub chat_name: String,
+    /// Whether the owner chose a model for the chat, so it no longer follows the one that reads.
+    pub chat_own: bool,
 }
 
 /// The model the owner chose, `None` when `OLLAMA_HOST` names no address.
@@ -122,7 +126,7 @@ pub async fn model_status(
         .await
         .map_err(|_| CommandError::internal())?;
     Ok(ModelStatus {
-        name: configured.name,
+        name: configured.name.clone(),
         address: reached.address,
         reached: reached.reached,
         installed: reached.installed,
@@ -133,6 +137,8 @@ pub async fn model_status(
         default_workers: u32::try_from(crate::intake::jobs::DEFAULT_WORKERS).unwrap_or(0),
         most_workers: u32::try_from(crate::intake::jobs::MOST_WORKERS).unwrap_or(0),
         without_model: configured.without_model,
+        chat_own: configured.chat_own.is_some(),
+        chat_name: configured.chat_own.unwrap_or(configured.name),
     })
 }
 
@@ -207,6 +213,34 @@ pub fn choose_model(
     }
     intake.recheck_model();
     Ok(())
+}
+
+/// The owner's choice of the chat's model, empty to follow the model that reads again. It counts from the next
+/// question on, and holds to the models of this machine as `choose_model` does.
+#[tauri::command(async)]
+#[specta::specta]
+pub fn choose_chat_model(
+    archive: State<'_, Arc<Mutex<Opened>>>,
+    name: String,
+) -> Result<(), CommandError> {
+    with_ready(&archive, |conn| {
+        keep_chat_choice(conn, &name, || {
+            crate::ollama::Ollama::from_env(name.trim()).and_then(|asked| asked.models())
+        })
+    })
+}
+
+/// Keeps the chat's model where `local`, the models of this machine, holds it. An empty name asks nothing of Ollama.
+fn keep_chat_choice(
+    conn: &rusqlite::Connection,
+    name: &str,
+    local: impl FnOnce() -> Result<Vec<crate::ollama::Installed>, crate::ollama::ModelError>,
+) -> Result<(), CommandError> {
+    let name = name.trim();
+    if !name.is_empty() {
+        held_to_this_machine(name, local())?;
+    }
+    crate::readers::model::choose_chat(conn, name).map_err(|_| CommandError::internal())
 }
 
 /// The number of workers of the intake, 1 to 4. It counts at the next start of the app.
@@ -321,11 +355,13 @@ struct ModelSettings {
     waiting: u32,
     workers: u32,
     without_model: bool,
+    chat_own: Option<String>,
 }
 
 fn model_settings(conn: &rusqlite::Connection) -> rusqlite::Result<ModelSettings> {
     Ok(ModelSettings {
         name: crate::readers::model::configured(conn)?,
+        chat_own: crate::readers::model::chat_own(conn)?,
         waiting: crate::intake::jobs::count_waiting_for_model(conn)?,
         // The workers are 1 to 4.
         workers: u32::try_from(crate::intake::jobs::workers(conn)?).unwrap_or(0),
@@ -495,6 +531,35 @@ mod tests {
             super::held_to_this_machine("entfernt:cloud", Err(crate::ollama::ModelError::Timeout))
                 .unwrap_err();
         assert_eq!(error.kind, crate::commands::ErrorKind::Refused);
+    }
+
+    #[test]
+    fn the_chat_keeps_only_a_model_of_this_machine_and_an_empty_choice_follows_the_reader() {
+        let (_dir, ready) = crate::testing::ready_archive();
+        let conn = ready.connection();
+        let here = || {
+            Ok(vec![crate::ollama::Installed {
+                name: "fragt:4b".into(),
+                bytes: 1,
+            }])
+        };
+        super::keep_chat_choice(conn, " fragt:4b ", here).unwrap();
+        assert_eq!(
+            crate::readers::model::chat_own(conn).unwrap().as_deref(),
+            Some("fragt:4b")
+        );
+        let remote = super::keep_chat_choice(conn, "entfernt:cloud", here).unwrap_err();
+        assert_eq!(remote.kind, crate::commands::ErrorKind::Refused);
+        let unanswered =
+            super::keep_chat_choice(conn, "fragt:9b", || Err(crate::ollama::ModelError::Timeout))
+                .unwrap_err();
+        assert_eq!(unanswered.kind, crate::commands::ErrorKind::Refused);
+        assert_eq!(
+            crate::readers::model::chat_own(conn).unwrap().as_deref(),
+            Some("fragt:4b")
+        );
+        super::keep_chat_choice(conn, "", || panic!("an empty choice asks no model")).unwrap();
+        assert_eq!(crate::readers::model::chat_own(conn).unwrap(), None);
     }
 
     #[test]

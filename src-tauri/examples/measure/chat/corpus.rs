@@ -1,5 +1,6 @@
 //! The generated corpus read into an archive of its own, as the app reads files handed to it: the intake files every
-//! PDF without the model, then the model gives the parties their categories, as it does in the background.
+//! PDF without the model, then the reader's model gives the parties their categories, as it does in the background.
+//! The chat's model may be another, so every model of the chat is asked on the same archive.
 
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
@@ -17,7 +18,7 @@ const WORKERS_STOP_WITHIN: Duration = Duration::from_secs(30);
 const PARTIES_PER_PASS: u32 = 200;
 
 /// The archive in `dir`. Ends the command where it cannot be made or the corpus not read.
-pub fn read_into_archive(corpus: &Path, model: &ollama::Ollama, dir: &Path) -> PathBuf {
+pub fn read_into_archive(corpus: &Path, dir: &Path) -> PathBuf {
     let path = dir.join(archive::FILE_NAME);
     let Ok(opened) = archive::open(&path, jiff::Timestamp::now()) else {
         eprintln!("Das Archiv für den Korpus ließ sich nicht anlegen");
@@ -31,7 +32,10 @@ pub fn read_into_archive(corpus: &Path, model: &ollama::Ollama, dir: &Path) -> P
         );
         std::process::exit(1);
     }
-    give_categories(&archive, model);
+    let reader_name = finanzarchiv2_lib::readers::model::default_model();
+    let reader = crate::open::model_or_exit(reader_name);
+    give_categories(&archive, &reader);
+    crate::open::unload(&reader, reader_name);
     path
 }
 

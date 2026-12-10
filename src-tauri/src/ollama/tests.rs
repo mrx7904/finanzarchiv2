@@ -236,7 +236,11 @@ fn a_talk_carries_its_tools_its_thinking_and_its_context_and_each_chunk_is_heard
     assert!(matches!(heard[0], Heard::Thinking(_)));
     assert!(matches!(heard[1], Heard::Text(_)));
     assert!(matches!(heard[2], Heard::Call(_)));
-    let request = requests.recv().unwrap();
+    // The context the model is loaded with is read first, from `/api/ps`.
+    let request = requests
+        .iter()
+        .find(|request| request.starts_with("POST "))
+        .unwrap();
     assert!(request.starts_with("POST /api/chat "), "{request}");
     let body: Value = serde_json::from_str(request.split("\r\n\r\n").nth(1).unwrap()).unwrap();
     assert_eq!(body["stream"], true);
@@ -268,6 +272,7 @@ fn a_call_and_its_result_go_back_to_the_model_by_role() {
             stop: &never,
         },
         KEEP_ALIVE,
+        8_192,
     );
     assert_eq!(
         body["messages"][0]["tool_calls"][0]["function"]["name"],
@@ -308,7 +313,8 @@ fn a_talk_stopped_is_cut_at_the_next_chunk() {
 fn a_talk_never_follows_a_redirect_to_another_host() {
     let (elsewhere, visits) =
         crate::testing::fake_server(crate::testing::http_response("200 OK", "", STREAMED));
-    let (address, _) = crate::testing::fake_server(crate::testing::http_response(
+    // The server answers as long as its requests are received: the talk reads `/api/ps` before it asks.
+    let (address, _served) = crate::testing::fake_server(crate::testing::http_response(
         "307 Temporary Redirect",
         &format!("Location: http://{elsewhere}/api/chat\r\n"),
         "{}",
@@ -331,4 +337,12 @@ fn a_talk_never_follows_a_redirect_to_another_host() {
         visits.recv_timeout(Duration::from_millis(300)).is_err(),
         "the other host was called"
     );
+}
+
+#[test]
+fn a_talk_asks_with_the_context_the_model_is_loaded_with_where_it_holds_the_wanted_one() {
+    assert_eq!(talk::context_to_ask(20_480, Some(65_536)), 65_536);
+    assert_eq!(talk::context_to_ask(20_480, Some(20_480)), 20_480);
+    assert_eq!(talk::context_to_ask(20_480, Some(4_096)), 20_480);
+    assert_eq!(talk::context_to_ask(20_480, None), 20_480);
 }

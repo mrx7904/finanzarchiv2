@@ -194,6 +194,11 @@ export const commands = {
 	listModels: (options?: InvokeOptions) => typedError<ModelRow[], CommandError>(__TAURI_INVOKE("list_models", undefined, options)),
 	/**  The owner's choice of the model: kept in the archive and asked from the next document on. */
 	chooseModel: (name: string, options?: InvokeOptions) => typedError<null, CommandError>(__TAURI_INVOKE("choose_model", { name }, options)),
+	/**
+	 *  The owner's choice of the chat's model, empty to follow the model that reads again. It counts from the next
+	 *  question on, and holds to the models of this machine as `choose_model` does.
+	 */
+	chooseChatModel: (name: string, options?: InvokeOptions) => typedError<null, CommandError>(__TAURI_INVOKE("choose_chat_model", { name }, options)),
 	/**  The number of workers of the intake, 1 to 4. It counts at the next start of the app. */
 	setWorkers: (count: number, options?: InvokeOptions) => typedError<null, CommandError>(__TAURI_INVOKE("set_workers", { count }, options)),
 	/**  "Ohne Modell lesen": on, the documents that wait for the model go on with what code read. */
@@ -1068,6 +1073,10 @@ export type ChatMessageRow_Deserialize = {
 	parts: ChatPart[],
 	/**  The choices of an answer that asks back, each asked as the next question when clicked. */
 	choices: string[],
+	/**  The model that wrote the answer, empty for a question and for an answer kept before the model was kept with it. */
+	model: string,
+	/**  The chat's own model the reader's answered in place of while the archive read. */
+	inPlaceOf?: string | null,
 };
 
 export type ChatMessageRow_Serialize = {
@@ -1088,6 +1097,10 @@ export type ChatMessageRow_Serialize = {
 	parts: ChatPart[],
 	/**  The choices of an answer that asks back, each asked as the next question when clicked. */
 	choices: string[],
+	/**  The model that wrote the answer, empty for a question and for an answer kept before the model was kept with it. */
+	model: string,
+	/**  The chat's own model the reader's answered in place of while the archive read. */
+	inPlaceOf: string | null,
 };
 
 /**  A part of an answer as the window draws it: text, a list, or a table with named columns. */
@@ -2122,6 +2135,10 @@ export type ModelStatus_Deserialize = {
 	/**  The owner may set from one worker up to these. */
 	mostWorkers: number,
 	withoutModel: boolean,
+	/**  The model the chat asks: the owner's choice for it, or the one that reads. */
+	chatName: string,
+	/**  Whether the owner chose a model for the chat, so it no longer follows the one that reads. */
+	chatOwn: boolean,
 };
 
 export type ModelStatus_Serialize = {
@@ -2144,6 +2161,10 @@ export type ModelStatus_Serialize = {
 	/**  The owner may set from one worker up to these. */
 	mostWorkers: number,
 	withoutModel: boolean,
+	/**  The model the chat asks: the owner's choice for it, or the one that reads. */
+	chatName: string,
+	/**  Whether the owner chose a model for the chat, so it no longer follows the one that reads. */
+	chatOwn: boolean,
 };
 
 /**  Its rows newest first. */

@@ -6,7 +6,7 @@ import { panesOf } from "./panes";
 import { messagesOf } from "./useChat";
 
 const nothing = () => undefined;
-const question: ChatMessageRow = { id: 7, role: "owner", text: "Wohin ging die Miete?", sources: [], askedAt: "2026-02-01T10:00:00Z", steps: [], proofs: [], checked: 0, breakdowns: 0, thinking: "", parts: [{ kind: "text", text: "Wohin ging die Miete?" }], choices: [] };
+const question: ChatMessageRow = { id: 7, role: "owner", text: "Wohin ging die Miete?", sources: [], askedAt: "2026-02-01T10:00:00Z", steps: [], proofs: [], checked: 0, breakdowns: 0, thinking: "", parts: [{ kind: "text", text: "Wohin ging die Miete?" }], choices: [], model: "", inPlaceOf: null };
 const answer = (of: Partial<ChatMessageRow>): ChatMessageRow => ({ ...question, id: 8, role: "archive", ...of });
 const rowsOf = (html: string) => html.match(/<tr[^>]*>.*?<\/tr>/g) ?? [];
 
@@ -98,3 +98,17 @@ describe("an answer in parts", () => {
 function partsOf(text: string): Pick<ChatMessageRow, "text" | "parts"> {
   return { text, parts: [{ kind: "text", text }] };
 }
+
+describe("the model that wrote an answer", () => {
+  const step = { tool: "Kategorie", asked: "Miete, 2026", found: "2026 Ausgaben Miete: 7.800,00 €", ms: 40, modelMs: 960 };
+
+  it("stands in the line of its steps, with the chat's own model where the reader's answered in its place", () => {
+    expect(talk({ messages: [question, answer({ steps: [step], model: "liest:12b" })] })).toContain(" · liest:12b");
+    expect(talk({ messages: [question, answer({ steps: [step], model: "liest:12b", inPlaceOf: "fragt:9b" })] })).toContain("liest:12b statt fragt:9b, das Archiv las gerade");
+  });
+
+  it("stands alone only where the reader's answered in place of the chat's without a step", () => {
+    expect(talk({ messages: [question, answer({ model: "liest:12b" })] })).not.toContain("liest:12b");
+    expect(talk({ messages: [question, answer({ model: "liest:12b", inPlaceOf: "fragt:9b" })] })).toContain("liest:12b statt fragt:9b");
+  });
+});

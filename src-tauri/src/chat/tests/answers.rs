@@ -283,3 +283,34 @@ fn a_question_back_written_as_the_text_without_its_choices_is_answered_with_why(
     assert!(model.prompts()[1].contains("rueckfrage braucht frage und auswahl"));
     assert_eq!(answer.text, "Dazu brauche ich mehr.");
 }
+
+#[test]
+fn an_answer_keeps_the_model_that_wrote_it_and_the_one_it_stood_in_for() {
+    let dir = tempfile::tempdir().unwrap();
+    let (ready, conn) = archive_with_bookings(dir.path());
+    let model = Scripted::new(&[
+        json!({ "action": "lookup", "tool": "buchungen", "query": "Gitarrensaiten" }),
+        json!({ "action": "answer", "text": "Für die Gitarrensaiten gingen 49,95 € weg." }),
+    ]);
+    let mut written = answer(
+        &conn,
+        &model,
+        &asked("Was haben die Gitarrensaiten gekostet?"),
+    )
+    .unwrap();
+    assert_eq!(written.model, "scripted");
+    written.in_place_of = Some("fragt:9b".into());
+    let archive = ready.connection();
+    let chat = new_chat(archive, "Was kosteten die Saiten?", testing::t0()).unwrap();
+    add_question(archive, chat, "Was kosteten die Saiten?", testing::t0()).unwrap();
+    add_answer(archive, chat, &written, testing::t0()).unwrap();
+    let kept = messages(archive, chat).unwrap();
+    assert_eq!(
+        (kept[0].model.as_str(), kept[0].in_place_of.as_deref()),
+        ("", None)
+    );
+    assert_eq!(
+        (kept[1].model.as_str(), kept[1].in_place_of.as_deref()),
+        ("scripted", Some("fragt:9b"))
+    );
+}

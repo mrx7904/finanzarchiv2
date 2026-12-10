@@ -260,6 +260,7 @@ pub fn builder() -> tauri_specta::Builder<tauri::Wry> {
             settings::model_status,
             settings::list_models,
             settings::choose_model,
+            settings::choose_chat_model,
             settings::set_workers,
             settings::set_without_model,
             settings::recheck_model,

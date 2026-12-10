@@ -33,13 +33,13 @@
 
 ## Done when
 
-- [ ] The table of requirement 1 stands in `knowledge/decision-model.md`, section "The model of the chat", with the date, the machine and the version of Ollama. The files of the corpus runs lie in `measurements/`, those of the owner's archive in `measurements/private/`.
-- [ ] The decision names the chosen model, the rule that chose it and the model it is on a machine with less memory.
-- [ ] Tests: `chat.model` not set is the reader's model, a failed query of it is an error and never the default (rule E1, as #186 has it for `model.name`), a remote model is refused, the answer keeps the model that wrote it.
-- [ ] The rule of requirement 4 has its test with played models, and its seconds stand in the decision.
-- [ ] The page "Modell" shows the second choice at the four reference sizes, `npm run check:views` passes.
-- [ ] `README.md` says that the chat can have a model of its own.
-- [ ] The check passes: `node scripts/check.mjs`.
+- [x] The table of requirement 1 stands in `knowledge/decision-model.md`, section "The model of the chat", with the date, the machine and the version of Ollama. The files of the corpus runs lie in `measurements/`, those of the owner's archive in `measurements/private/`. (Five models, thinking off and on, both archives, 2026-12-10, RTX 5080, Ollama 0.40.21.)
+- [x] The decision names the chosen model, the rule that chose it and the model it is on a machine with less memory. (`gemma4:12b-it-qat`, the most right under 3.5 s a question, and the reader's `gemma4:e2b-it-qat` below 14 GB.)
+- [x] Tests: `chat.model` not set is the reader's model, a failed query of it is an error and never the default (rule E1, as #186 has it for `model.name`), a remote model is refused, the answer keeps the model that wrote it. (`readers::model::tests`, `commands::settings::tests::the_chat_keeps_only_a_model_of_this_machine_and_an_empty_choice_follows_the_reader`, `chat::tests::answers::an_answer_keeps_the_model_that_wrote_it_and_the_one_it_stood_in_for`, `src/chat/talk.test.tsx`.)
+- [x] The rule of requirement 4 has its test with played models, and its seconds stand in the decision. (`ollama::chat_model::tests`, four tests.)
+- [x] The page "Modell" shows the second choice at the four reference sizes, `npm run check:views` passes. (0 findings in 688 s, 2026-12-10.)
+- [x] `README.md` says that the chat can have a model of its own.
+- [x] The check passes: `node scripts/check.mjs`. (13 steps, 0 errors, 914 Rust tests and 414 of the window, self-test 27 of 27, 2026-12-10.)
 
 ## Out of scope
 
@@ -47,3 +47,22 @@
 - A hosted model, in any form. No content of the archive leaves the machine (`knowledge/conventions.md`).
 - Training or fine-tuning a model.
 - Downloading a model: named here, done on the owner's word.
+
+## Outcome (2026-12-10)
+
+**Measured:** the tables and the rule stand in `knowledge/decision-model.md`, "The model of the chat (#202)". With thinking off `gemma4:12b-it-qat` answered 53 of 53 on the corpus and 57 of 59 on the owner's copy, `mimo-v2.6:9b` 49 and 56, `qwen3.5:9b-q8_0` 48 and 53, `qwen3.5:4b` 47 and 52, `qwen3.5:9b` 47 and 50. No model called `rueckfrage`. With thinking on `qwen3.5:9b-q8_0` answered as many as gemma (53 and 57) at 6.0 to 6.4 seconds a question, every model but `qwen3.5:4b` took more than the bound of 3.5 seconds, and the run of `mimo-v2.6:9b` on the owner's copy was ended by the budget after 48 of 59 questions. Thinking stays off.
+
+**Built:** the setting `chat.model` with the row "Chat" on the page "Modell", the rule of two models in one memory (`ollama::answering`), the model kept with each answer and shown in its line of steps (migration 0047), and a talk that asks with the context the model is loaded with, so a question during the intake no longer loads the reader's model anew twice.
+
+**To be verified, settled:** Ollama keeps two models loaded while both fit and queues a model that does not until a loaded one is idle, then unloads one, which one it does not say (`https://docs.ollama.com/faq`, read on 2026-12-10). Measured on the owner's PC: `qwen3.5:4b` stays beside `gemma4:12b-it-qat`, `mimo-v2.6:9b` does not.
+
+**Decided on the owner's behalf:**
+- The bound of the rule: 3.5 seconds a question on average, twice the 1.73 of the baseline of #198, and the right answers counted on both archives together.
+- The rule of two models: the reader's model answers in place of a chat model Ollama has not loaded while work holds the reader's, and the answer says so.
+- The model shows in the line of steps, and on an answer without steps only where the reader's stood in.
+- The corpus of the measurement is read with the reader's default model giving the categories, so every model of the chat answers the same archive.
+
+**Open:**
+- The Mac (M2, 8 GB): how `gemma4:e2b-it-qat` calls tools and answers there is not measured. It stays open in `issues/README.md`.
+- A larger model: `gemma4:26b-a4b-it-qat` is named as worth a download, on the owner's word. None was downloaded.
+- No model asks back on a word with two readings, and gemma names another figure on `nachfrage.davon_kategorie` of the owner's copy. Neither is a matter of the model alone among those installed.

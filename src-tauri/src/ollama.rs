@@ -11,7 +11,9 @@ use std::time::{Duration, Instant};
 
 use serde_json::{Value, json};
 
+mod chat_model;
 mod talk;
+pub use chat_model::{Answering, answering, own_model};
 pub use talk::{Call, Heard, Reply, Role, Said, Talk, Think, ToolSpec};
 
 pub const DEFAULT_HOST: &str = "127.0.0.1:11434";
@@ -89,6 +91,14 @@ pub trait LocalModel: Send + Sync {
     fn work_begins(&self) {}
     /// Such work ended. When no other is left, the model keeps only its short time again.
     fn work_ends(&self) {}
+    /// Whether such work holds the model now.
+    fn at_work(&self) -> bool {
+        false
+    }
+    /// Whether the runtime has the model loaded now.
+    fn loaded(&self) -> bool {
+        false
+    }
 }
 
 /// Work that asks the model again and again: a round through the mailboxes, the intake while its queue has jobs.
@@ -229,6 +239,15 @@ impl LocalModel for Chosen {
         {
             model.settle();
         }
+    }
+
+    fn at_work(&self) -> bool {
+        self.at_work.load(Ordering::SeqCst) > 0
+    }
+
+    fn loaded(&self) -> bool {
+        self.current()
+            .is_some_and(|model| model.loaded_bytes().is_some())
     }
 }
 
@@ -518,6 +537,10 @@ impl LocalModel for Ollama {
 
     fn settle(&self) {
         Ollama::settle(self);
+    }
+
+    fn loaded(&self) -> bool {
+        self.loaded_bytes().is_some()
     }
 }
 

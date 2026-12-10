@@ -107,6 +107,10 @@ pub struct ChatMessageRow {
     pub parts: Vec<ChatPart>,
     /// The choices of an answer that asks back, each asked as the next question when clicked.
     pub choices: Vec<String>,
+    /// The model that wrote the answer, empty for a question and for an answer kept before the model was kept with it.
+    pub model: String,
+    /// The chat's own model the reader's answered in place of while the archive read.
+    pub in_place_of: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Type, PartialEq, Eq)]
@@ -217,17 +221,23 @@ pub async fn ask_chat(
     if question.is_empty() {
         return Err(CommandError::refused("Die Frage ist leer.".into()));
     }
-    let model = intake.model().ok_or_else(|| {
+    let reader = intake.model().ok_or_else(|| {
         CommandError::refused("Das Modell ist nicht bereit. Läuft Ollama?".into())
     })?;
-    let (path, history) = with_archive(&archive, |ready| {
+    let (path, history, own) = with_archive(&archive, |ready| {
+        let conn = ready.connection();
         let history = match chat {
-            Some(chat) => chat::history(ready.connection(), i64::from(chat))
-                .map_err(|_| CommandError::internal())?,
+            Some(chat) => {
+                chat::history(conn, i64::from(chat)).map_err(|_| CommandError::internal())?
+            }
             None => Vec::new(),
         };
-        Ok((ready.path().to_path_buf(), history))
+        let own = crate::readers::model::chat_own(conn).map_err(|_| CommandError::internal())?;
+        Ok((ready.path().to_path_buf(), history, own))
     })?;
+    // A chat model chosen is read at each question, so a new choice counts from the next.
+    let own =
+        crate::ollama::own_model(own).map_err(|error| CommandError::refused(error.to_string()))?;
     let asking = ToAsk {
         path,
         question,
@@ -236,7 +246,12 @@ pub async fn ask_chat(
     };
     STOP.store(false, Ordering::SeqCst);
     let (asked, answer) = tauri::async_runtime::spawn_blocking(move || {
-        answer_of(&app, model, &asking).map(|answer| (asking, answer))
+        // Who answers asks Ollama what it has loaded, so it is settled away from the async runtime.
+        let answering = crate::ollama::answering(&reader, own);
+        answer_of(&app, answering.model, &asking).map(|mut answer| {
+            answer.in_place_of = answering.in_place_of;
+            (asking, answer)
+        })
     })
     .await
     .map_err(|_| CommandError::internal())??;
@@ -504,6 +519,8 @@ fn message_row(
             .map(ChatPart::from)
             .collect(),
         choices: message.choices.clone(),
+        model: message.model.clone(),
+        in_place_of: message.in_place_of.clone(),
     })
 }
 
@@ -563,6 +580,8 @@ mod tests {
             thinking: String::new(),
             found: Vec::new(),
             choices: Vec::new(),
+            model: String::new(),
+            in_place_of: None,
         };
         assert!(keep(conn, None, &asking, answer).is_err());
         let kept: (i64, i64) = conn
