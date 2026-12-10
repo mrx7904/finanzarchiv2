@@ -642,7 +642,11 @@ fn a_difference_and_a_share_the_reckoning_returned_pass_the_check_of_the_amounts
     let (_ready, conn) = two_years(dir.path());
     let difference = reckoned(&conn, "differenz", "Du hast 475,00 € mehr ausgegeben.");
     assert_eq!(difference.text, "Du hast 475,00 € mehr ausgegeben.");
-    assert_eq!(difference.proofs[0].step, 2, "the reckoning proves it");
+    assert_eq!(
+        difference.proofs[0].step,
+        Some(2),
+        "the reckoning proves it"
+    );
     let share = reckoned(&conn, "anteil", "Das sind 575,0 % der Ausgaben von 2025.");
     assert_eq!(share.steps[2].found, "Anteil: 575,0 %");
 }

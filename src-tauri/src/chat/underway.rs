@@ -7,10 +7,11 @@ use std::time::Instant;
 use rusqlite::Connection;
 
 use super::amounts::{self, unchecked};
+use super::calls::Ending;
 use super::lookups::{LookedUp, Step, Tool, lookup_knowing};
 use super::{
-    Answer, Asked, Asking, ChatError, Heed, MAX_LOOKUPS, MAX_TURNS, NO_SURE_NUMBERS, NO_TEXT,
-    NOTHING_FOUND, Proof, Source, StepRun, Told, calls,
+    Answer, Asked, Asking, ChatError, Found, Heed, LEFT_OUT, MAX_LOOKUPS, MAX_TURNS,
+    NO_SURE_NUMBERS, NO_TEXT, NOTHING_FOUND, Proof, Source, StepRun, Told, Turn, calls, parts,
 };
 use crate::ollama::{Call, Role, Said};
 
@@ -51,6 +52,10 @@ pub(super) struct Underway {
     steps: Vec<StepRun>,
     /// One per step, in the order of `steps`.
     returned: Vec<Returned>,
+    /// What the lookups of the earlier turns of the chat returned, which the answer may name again.
+    earlier: Vec<Returned>,
+    /// What each lookup of this question returned, kept for the turns after it.
+    found: Vec<Found>,
     asked: Vec<Asked>,
     all_empty: bool,
     taxes: bool,
@@ -64,21 +69,34 @@ pub(super) struct Underway {
 impl Underway {
     pub(super) fn begin(instructions: String, asking: &Asking<'_>) -> Self {
         let mut messages = vec![Said::by(Role::System, instructions)];
-        for turn in asking.history.iter().rev().take(MAX_TURNS).rev() {
-            messages.push(Said::by(Role::User, turn.question.clone()));
-            messages.push(Said::by(Role::Assistant, turn.answer.clone()));
+        let turns: Vec<&Turn> = asking.history.iter().rev().take(MAX_TURNS).rev().collect();
+        for turn in &turns {
+            told_again(&mut messages, turn);
         }
+        let earlier: Vec<Returned> = turns
+            .iter()
+            .flat_map(|turn| &turn.found)
+            .map(|found| Returned {
+                amounts: found.amounts.iter().cloned().collect(),
+                sources: found.sources.clone(),
+            })
+            .collect();
         let question_at = messages.len();
         messages.push(Said::by(Role::User, asking.question));
         Self {
             messages,
             question_at,
             thinking: String::new(),
-            amounts: BTreeSet::new(),
+            amounts: earlier
+                .iter()
+                .flat_map(|returned| returned.amounts.iter().cloned())
+                .collect(),
             sources: Vec::new(),
             lookups: Vec::new(),
             steps: Vec::new(),
             returned: Vec::new(),
+            earlier,
+            found: Vec::new(),
             asked: Vec::new(),
             all_empty: true,
             taxes: false,
@@ -94,22 +112,34 @@ impl Underway {
     }
 
     /// Runs the calls of one message of the model in their order, each answered by its result. The first step
-    /// keeps the time the model took to write them. A second call that cannot be read ends the question.
+    /// keeps the time the model took to write them. A second call that cannot be read ends the question. A refusal
+    /// or a question back ends it at once, and the lookups of the same message are not run.
     pub(super) fn call(
         &mut self,
         around: &Around<'_>,
         calls: Vec<Call>,
         model_ms: u64,
-    ) -> Result<(), ChatError> {
+    ) -> Result<Option<Ending>, ChatError> {
+        let endings: Vec<Result<Ending, String>> = calls.iter().filter_map(calls::ending).collect();
+        if let Some(ending) = endings.iter().find_map(|ending| ending.as_ref().ok()) {
+            return Ok(Some(ending.clone()));
+        }
         self.messages.push(Said::calls(calls.clone()));
         let mut model_ms = model_ms;
         for call in calls {
             around.heed.stopped()?;
-            let result = if self.may_look_up() {
+            let result = if let Some(Err(reason)) = calls::ending(&call) {
+                if self.unreadable {
+                    return Err(ChatError::Unreadable);
+                }
+                self.unreadable = true;
+                reason
+            } else if self.may_look_up() {
                 match calls::read(&call) {
                     Ok(step) => {
                         let content = self.look_up(around, step, model_ms)?;
                         model_ms = 0;
+                        self.keep_found(&call, &content);
                         content
                     }
                     Err(_) if self.unreadable => return Err(ChatError::Unreadable),
@@ -125,7 +155,42 @@ impl Underway {
             };
             self.messages.push(Said::result(&call.name, result));
         }
-        Ok(())
+        Ok(None)
+    }
+
+    /// Keeps the call of a lookup with what it returned, for the turns after it.
+    fn keep_found(&mut self, call: &Call, result: &str) {
+        let Some(returned) = self.returned.last() else {
+            return;
+        };
+        self.found.push(Found {
+            tool: call.name.clone(),
+            arguments: call.arguments.clone(),
+            result: result.to_owned(),
+            amounts: returned.amounts.iter().cloned().collect(),
+            sources: returned.sources.clone(),
+        });
+    }
+
+    /// The answer a refusal or a question back gives. A question back that names an amount no lookup returned is
+    /// refused as any text would be, and a refusal after a lookup of taxes carries the notice.
+    pub(super) fn end(mut self, ending: Ending) -> Answer {
+        self.sources.clear();
+        match ending {
+            Ending::Refused(sentence) => {
+                let text = self.with_notice(sentence.to_owned());
+                self.finish(text)
+            }
+            Ending::AskBack { question, choices } => {
+                let said = format!("{question} {}", choices.join(" "));
+                if !unchecked(&said, &self.amounts).is_empty() {
+                    return self.finish(NO_SURE_NUMBERS.to_owned());
+                }
+                let mut answer = self.finish(question);
+                answer.choices = choices;
+                answer
+            }
+        }
     }
 
     /// Runs the lookup of a step and keeps what it returned. Answers its lines for the model.
@@ -221,6 +286,21 @@ impl Underway {
         }
     }
 
+    /// A call the model wrote as its text that cannot be read is answered once with why, as a call would be. A
+    /// second ends the question.
+    pub(super) fn unreadable_text(
+        &mut self,
+        written: String,
+        reason: String,
+    ) -> Result<(), ChatError> {
+        if self.unreadable {
+            return Err(ChatError::Unreadable);
+        }
+        self.unreadable = true;
+        self.ask_again(written, reason);
+        Ok(())
+    }
+
     /// The model is asked again: what it wrote stays in the talk, the hint follows it.
     pub(super) fn ask_again(&mut self, written: String, hint: String) {
         if !written.trim().is_empty() {
@@ -233,11 +313,38 @@ impl Underway {
     /// taxes carries the notice, whatever it says.
     pub(super) fn judge(&mut self, text: String) -> Judged {
         match self.weigh(text) {
-            Judged::Answered(text) if self.taxes => {
-                Judged::Answered(format!("{text}\n\n{}", crate::taxes::CHECK_NOTICE))
-            }
+            Judged::Answered(text) => Judged::Answered(self.with_notice(text)),
             judged => judged,
         }
+    }
+
+    fn with_notice(&self, text: String) -> String {
+        if self.taxes {
+            format!("{text}\n\n{}", crate::taxes::CHECK_NOTICE)
+        } else {
+            text
+        }
+    }
+
+    /// Whether the text names an amount a lookup of an earlier turn returned.
+    fn names_earlier(&self, text: &str) -> bool {
+        amounts::written_in(text).any(|named| {
+            self.earlier
+                .iter()
+                .any(|returned| returned.amounts.contains(&named))
+        })
+    }
+
+    /// The text without each sentence, item and row that names an amount no lookup returned, and the note that
+    /// they were left out. None left: the sentence without numbers.
+    fn without_wrong(&self, text: &str) -> String {
+        let kept = parts::without(parts::of(text), &|said| {
+            !unchecked(said, &self.amounts).is_empty()
+        });
+        if kept.is_empty() {
+            return NO_SURE_NUMBERS.to_owned();
+        }
+        format!("{}\n\n{LEFT_OUT}", parts::written(&kept))
     }
 
     fn weigh(&mut self, text: String) -> Judged {
@@ -260,47 +367,32 @@ impl Underway {
                 NO_SURE_NUMBERS,
             );
         }
-        if self.all_empty {
+        if self.all_empty && !self.names_earlier(&text) {
             self.sources.clear();
             return Judged::Answered(NOTHING_FOUND.to_owned());
         }
         if !wrong.is_empty() {
-            return once(
-                &mut self.corrected,
-                format!(
-                    "Hinweis: Diese Beträge stehen in keinem Ergebnis: {}. Antworte noch einmal und übernimm die Beträge genau.",
-                    wrong.join(", ")
-                ),
-                NO_SURE_NUMBERS,
-            );
+            if self.corrected {
+                return Judged::Answered(self.without_wrong(&text));
+            }
+            self.corrected = true;
+            return Judged::AskAgain(format!(
+                "Hinweis: Diese Beträge stehen in keinem Ergebnis: {}. Antworte noch einmal und übernimm die Beträge genau.",
+                wrong.join(", ")
+            ));
         }
         Judged::Answered(text)
     }
 
-    /// The answer with what proves it: each amount it names with the lookup that returned it and
-    /// the sources of that lookup the answer shows.
-    pub(super) fn finish(self, text: String) -> Answer {
-        let mut proofs: Vec<Proof> = Vec::new();
-        for named in amounts::written_in(&text) {
-            if proofs.iter().any(|proof| proof.amount == named) {
-                continue;
-            }
-            let returning = self
-                .returned
-                .iter()
-                .enumerate()
-                .find(|(_, returned)| returned.amounts.contains(&named));
-            if let Some((step, returned)) = returning {
-                proofs.push(Proof {
-                    amount: named,
-                    step,
-                    sources: returned
-                        .sources
-                        .iter()
-                        .filter(|source| self.sources.contains(source))
-                        .copied()
-                        .collect(),
-                });
+    /// The answer with what proves it, its text kept in its parts as code writes them.
+    pub(super) fn finish(mut self, text: String) -> Answer {
+        let text = parts::written(&parts::of(&text));
+        let proofs = self.proofs_of(&text);
+        for proof in &proofs {
+            for source in &proof.sources {
+                if !self.sources.contains(source) {
+                    self.sources.push(*source);
+                }
             }
         }
         Answer {
@@ -313,8 +405,73 @@ impl Underway {
             proofs,
             asked: self.asked,
             thinking: self.thinking,
+            found: self.found,
+            choices: Vec::new(),
         }
     }
+
+    /// Each amount the text names, once, with the lookup that returned it and the sources of that lookup the answer
+    /// shows. An amount only an earlier turn returned is proved by that lookup's sources.
+    fn proofs_of(&self, text: &str) -> Vec<Proof> {
+        let mut proofs: Vec<Proof> = Vec::new();
+        for named in amounts::written_in(text) {
+            if proofs.iter().any(|proof| proof.amount == named) {
+                continue;
+            }
+            let returning = self
+                .returned
+                .iter()
+                .enumerate()
+                .find(|(_, returned)| returned.amounts.contains(&named));
+            let proof = match returning {
+                Some((step, returned)) => Proof {
+                    amount: named,
+                    step: Some(step),
+                    sources: returned
+                        .sources
+                        .iter()
+                        .filter(|source| self.sources.contains(source))
+                        .copied()
+                        .collect(),
+                },
+                None => match self
+                    .earlier
+                    .iter()
+                    .find(|returned| returned.amounts.contains(&named))
+                {
+                    Some(returned) => Proof {
+                        amount: named,
+                        step: None,
+                        sources: returned.sources.clone(),
+                    },
+                    None => continue,
+                },
+            };
+            proofs.push(proof);
+        }
+        proofs
+    }
+}
+
+/// A turn of the chat as the model is told it again: the question, the lookups its answer called with what they
+/// returned, and the answer.
+fn told_again(messages: &mut Vec<Said>, turn: &Turn) {
+    messages.push(Said::by(Role::User, turn.question.clone()));
+    if !turn.found.is_empty() {
+        messages.push(Said::calls(
+            turn.found
+                .iter()
+                .map(|found| Call {
+                    name: found.tool.clone(),
+                    arguments: found.arguments.clone(),
+                })
+                .collect(),
+        ));
+        for found in &turn.found {
+            messages.push(Said::result(&found.tool, found.result.clone()));
+        }
+    }
+    messages.push(Said::by(Role::Assistant, turn.answer.clone()));
 }
 
 /// The hint the first time, then the answer that stands in for the model's.

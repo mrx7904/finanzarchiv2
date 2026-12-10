@@ -40,7 +40,7 @@ export const BLOCKS = {
     L: ["strip", "list", "page", "values", "together", "sender", "text"],
     XL: ["list", "page", "values", "together", "sender", "text"],
   },
-  // A chat of four questions, two of which made an "Aufstellung": what stands open beside the talk.
+  // A chat of five questions, one answered by asking back, two of which made an "Aufstellung": what stands open beside the talk.
   "view=chat&chat=1": {
     S: [],
     M: ["breakdown"],

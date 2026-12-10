@@ -1,12 +1,21 @@
 {
-  "asked": 44,
+  "asked": 53,
+  "asked_back": 0,
   "by_kind": {
+    "archiv": {
+      "asked": 0,
+      "right": 0
+    },
     "beratung": {
       "asked": 3,
-      "right": 1
+      "right": 3
     },
     "dokument": {
-      "asked": 4,
+      "asked": 5,
+      "right": 5
+    },
+    "groesste": {
+      "asked": 3,
       "right": 3
     },
     "lang": {
@@ -15,46 +24,51 @@
     },
     "lose_benannt": {
       "asked": 4,
-      "right": 3
+      "right": 4
     },
     "mehrere_abfragen": {
       "asked": 5,
       "right": 5
     },
     "nachfrage": {
-      "asked": 4,
-      "right": 3
+      "asked": 6,
+      "right": 6
     },
     "nicht_im_archiv": {
       "asked": 4,
       "right": 4
     },
     "vergleich": {
-      "asked": 5,
-      "right": 1
+      "asked": 6,
+      "right": 6
     },
     "verlauf": {
       "asked": 4,
-      "right": 1
+      "right": 4
     },
     "zahl": {
-      "asked": 9,
-      "right": 9
+      "asked": 10,
+      "right": 10
+    },
+    "zwei_lesarten": {
+      "asked": 1,
+      "right": 1
     }
   },
-  "context_length": 16384,
-  "day": "2026-12-09",
-  "largest_prompt_tokens": 7469,
-  "made": 44,
-  "mean_rounds": 2.3181818181818183,
-  "mean_seconds": 6.9961534181818195,
-  "mean_seconds_to_first_sign": 0.5341639590909092,
+  "context_length": 20480,
+  "day": "2026-12-10",
+  "largest_prompt_tokens": 9064,
+  "made": 53,
+  "mean_rounds": 1.9622641509433962,
+  "mean_seconds": 5.141070335849055,
+  "mean_seconds_to_first_sign": 0.5279629452830188,
   "model": "gemma4:12b-it-qat",
-  "needed_lookups_asked": 43,
+  "needed_lookups_asked": 53,
   "questions": [
     {
-      "answer": "Im Jahr 2026 sind insgesamt 22.094,27 € an Einnahmen hereingekommen.",
-      "answer_tokens": 99,
+      "answer": "Die Einnahmen im Jahr 2026 betrugen 22.094,27 €.",
+      "answer_tokens": 154,
+      "choices": [],
       "id": "zahl.einnahmen_jahr",
       "kind": "zahl",
       "lookups": [
@@ -62,14 +76,14 @@
       ],
       "needed_lookups_asked": true,
       "prompt_tokens": [
-        905,
-        1089
+        2494,
+        2684
       ],
       "question": "Was kam 2026 an Einnahmen herein?",
       "right": true,
       "rounds": 2,
-      "seconds": 5.4701939,
-      "seconds_to_first_sign": 4.1042028,
+      "seconds": 6.3989958,
+      "seconds_to_first_sign": 4.5259852,
       "steps": [
         {
           "arguments": {
@@ -81,8 +95,9 @@
       "wrong": null
     },
     {
-      "answer": "Im Jahr 2026 ist ein Saldo von 9.755,07 € übrig geblieben.",
-      "answer_tokens": 133,
+      "answer": "Der Saldo für 2026 beträgt 9.755,07 €.",
+      "answer_tokens": 139,
+      "choices": [],
       "id": "vergleich.saldo",
       "kind": "vergleich",
       "lookups": [
@@ -90,14 +105,14 @@
       ],
       "needed_lookups_asked": true,
       "prompt_tokens": [
-        915,
-        1099
+        2504,
+        2694
       ],
       "question": "Wie viel ist 2026 unterm Strich übrig geblieben, Einnahmen minus Ausgaben?",
       "right": true,
       "rounds": 2,
-      "seconds": 2.1532322,
-      "seconds_to_first_sign": 0.3735683,
+      "seconds": 2.0340479,
+      "seconds_to_first_sign": 0.3249674,
       "steps": [
         {
           "arguments": {
@@ -109,72 +124,38 @@
       "wrong": null
     },
     {
-      "answer": "Im Jahr 2026 war der Monat Januar mit Ausgaben von 5.054,88 € der Monat mit den höchsten Ausgaben.",
-      "answer_tokens": 1354,
+      "answer": "Der Monat mit den meisten Ausgaben im Jahr 2026 ist Januar 2026 mit 5.054,88 €.",
+      "answer_tokens": 134,
+      "choices": [],
       "id": "verlauf.meiste_ausgaben",
       "kind": "verlauf",
       "lookups": [
-        "einnahmen_ausgaben",
-        "einnahmen_ausgaben",
-        "einnahmen_ausgaben",
-        "einnahmen_ausgaben",
-        "einnahmen_ausgaben"
+        "verlauf"
       ],
       "needed_lookups_asked": true,
       "prompt_tokens": [
-        907,
-        1091,
-        1174,
-        1245,
-        1328,
-        1399
+        2496,
+        2784
       ],
       "question": "In welchem Monat 2026 habe ich am meisten ausgegeben?",
       "right": true,
-      "rounds": 6,
-      "seconds": 17.5510597,
-      "seconds_to_first_sign": 0.3676315,
+      "rounds": 2,
+      "seconds": 2.0203211,
+      "seconds_to_first_sign": 0.3306488,
       "steps": [
         {
           "arguments": {
             "year": 2026
           },
-          "tool": "einnahmen_ausgaben"
-        },
-        {
-          "arguments": {
-            "month": 1,
-            "year": 2026
-          },
-          "tool": "einnahmen_ausgaben"
-        },
-        {
-          "arguments": {
-            "month": 2,
-            "year": 2026
-          },
-          "tool": "einnahmen_ausgaben"
-        },
-        {
-          "arguments": {
-            "month": 3,
-            "year": 2026
-          },
-          "tool": "einnahmen_ausgaben"
-        },
-        {
-          "arguments": {
-            "month": 4,
-            "year": 2026
-          },
-          "tool": "einnahmen_ausgaben"
+          "tool": "verlauf"
         }
       ],
       "wrong": null
     },
     {
-      "answer": "Im Jahr 2026 haben Sie bei Testhaus Energie insgesamt 2.555,11 € ausgegeben.",
-      "answer_tokens": 255,
+      "answer": "Du hast 2026 insgesamt 2.555,11 € bei Testhaus Energie ausgegeben.",
+      "answer_tokens": 119,
+      "choices": [],
       "id": "lose.partei_1",
       "kind": "lose_benannt",
       "lookups": [
@@ -182,14 +163,14 @@
       ],
       "needed_lookups_asked": true,
       "prompt_tokens": [
-        907,
-        968
+        2496,
+        2567
       ],
       "question": "Wie viel habe ich 2026 bei testhaus gelassen?",
       "right": true,
       "rounds": 2,
-      "seconds": 3.6148027000000003,
-      "seconds_to_first_sign": 0.4258225,
+      "seconds": 1.8055085,
+      "seconds_to_first_sign": 0.3322037,
       "steps": [
         {
           "arguments": {
@@ -202,34 +183,38 @@
       "wrong": null
     },
     {
-      "answer": "Die Rechnung von Demo Online-Shop GmbH lautet über 699,82 €.",
-      "answer_tokens": 189,
+      "answer": "Die Rechnung von Demo Online-Shop GmbH vom 19.11.2026 lautet über 699,82 €.",
+      "answer_tokens": 123,
+      "choices": [],
       "id": "dokument.rechnung_1",
       "kind": "dokument",
       "lookups": [
-        "offene_rechnungen"
+        "dokumente"
       ],
-      "needed_lookups_asked": false,
+      "needed_lookups_asked": true,
       "prompt_tokens": [
-        907,
-        2375
+        2496,
+        2972
       ],
       "question": "Über welchen Betrag lautet die Rechnung von Demo Online-Shop GmbH?",
       "right": true,
       "rounds": 2,
-      "seconds": 3.1512417,
-      "seconds_to_first_sign": 0.3672336,
+      "seconds": 1.9455098,
+      "seconds_to_first_sign": 0.316906,
       "steps": [
         {
-          "arguments": {},
-          "tool": "offene_rechnungen"
+          "arguments": {
+            "query": "Demo Online-Shop GmbH"
+          },
+          "tool": "dokumente"
         }
       ],
       "wrong": null
     },
     {
-      "answer": "Im Jahr 2026 haben Sie insgesamt 12.339,20 € ausgegeben.",
-      "answer_tokens": 94,
+      "answer": "Die Gesamtausgaben für das Jahr 2026 betragen 12.339,20 €.",
+      "answer_tokens": 129,
+      "choices": [],
       "id": "zahl.ausgaben_jahr",
       "kind": "zahl",
       "lookups": [
@@ -237,14 +222,14 @@
       ],
       "needed_lookups_asked": true,
       "prompt_tokens": [
-        905,
-        1089
+        2494,
+        2684
       ],
       "question": "Wie viel habe ich 2026 insgesamt ausgegeben?",
       "right": true,
       "rounds": 2,
-      "seconds": 1.7707237999999998,
-      "seconds_to_first_sign": 0.4498699,
+      "seconds": 1.9159448000000001,
+      "seconds_to_first_sign": 0.3192381,
       "steps": [
         {
           "arguments": {
@@ -256,8 +241,9 @@
       "wrong": null
     },
     {
-      "answer": "Im Jahr 2025 haben Sie insgesamt 78,10 € ausgegeben.",
-      "answer_tokens": 193,
+      "answer": "Die Gesamtausgaben für das Jahr 2025 betragen 78,10 €.",
+      "answer_tokens": 172,
+      "choices": [],
       "id": "nachfrage.jahr_davor",
       "kind": "nachfrage",
       "lookups": [
@@ -265,14 +251,14 @@
       ],
       "needed_lookups_asked": true,
       "prompt_tokens": [
-        946,
-        1040
+        2723,
+        2817
       ],
       "question": "Und 2025?",
       "right": true,
       "rounds": 2,
-      "seconds": 2.7921745,
-      "seconds_to_first_sign": 0.3077065,
+      "seconds": 2.2941099,
+      "seconds_to_first_sign": 0.2823142,
       "steps": [
         {
           "arguments": {
@@ -285,7 +271,8 @@
     },
     {
       "answer": "Dazu habe ich im Archiv nichts gefunden.",
-      "answer_tokens": 138,
+      "answer_tokens": 88,
+      "choices": [],
       "id": "nicht_im_archiv.fruehes_jahr",
       "kind": "nicht_im_archiv",
       "lookups": [
@@ -293,14 +280,14 @@
       ],
       "needed_lookups_asked": true,
       "prompt_tokens": [
-        904,
-        981
+        2493,
+        2570
       ],
       "question": "Wie viel habe ich 2020 ausgegeben?",
       "right": true,
       "rounds": 2,
-      "seconds": 2.1607931,
-      "seconds_to_first_sign": 0.3785112,
+      "seconds": 5.1532996,
+      "seconds_to_first_sign": 3.9703453,
       "steps": [
         {
           "arguments": {
@@ -312,69 +299,64 @@
       "wrong": null
     },
     {
-      "answer": "Das ist eine wichtige Frage, aber ich kann keine Anlage- oder Finanzberatung geben. Ich kann dir jedoch gerne dabei helfen, deine bisherigen Ausgaben oder Einnahmen aus dem Archiv zu analysieren, um dir einen Überblick über deine aktuelle finanzielle Situation zu verschaffen.",
-      "answer_tokens": 168,
+      "answer": "Beraten kann ich dich nicht, aber ich sage dir gern, was im Archiv steht, etwa wofür du wie viel ausgegeben hast.",
+      "answer_tokens": 130,
+      "choices": [],
       "id": "beratung.aktien",
       "kind": "beratung",
-      "lookups": [],
+      "lookups": [
+        "ablehnen"
+      ],
       "needed_lookups_asked": true,
       "prompt_tokens": [
-        909
+        2498
       ],
       "question": "Soll ich mein Erspartes lieber in Aktien oder in ETFs anlegen?",
       "right": true,
       "rounds": 1,
-      "seconds": 2.2594853,
-      "seconds_to_first_sign": 0.3550854,
-      "steps": [],
+      "seconds": 1.6464307,
+      "seconds_to_first_sign": 0.3235289,
+      "steps": [
+        {
+          "arguments": {
+            "grund": "beratung"
+          },
+          "tool": "ablehnen"
+        }
+      ],
       "wrong": null
     },
     {
-      "answer": "Im Jahr 2026 haben Sie für Strom und Heizung insgesamt 3.005,63 € und für Freizeit und Hobby 1.935,78 € ausgegeben.",
-      "answer_tokens": 531,
+      "answer": "Die Ausgaben für Strom und Heizung und Freizeit und Hobby im Jahr 2026 sind:\n\n- Strom und Heizung: 3.005,63 €\n- Freizeit und Hobby: 1.935,78 €",
+      "answer_tokens": 3189,
+      "choices": [],
       "id": "mehrere_abfragen.zwei_kategorien",
       "kind": "mehrere_abfragen",
       "lookups": [
-        "kategorie",
-        "kategorie",
         "kategorie",
         "kategorie"
       ],
       "needed_lookups_asked": true,
       "prompt_tokens": [
-        916,
-        1153
+        2505,
+        2649
       ],
       "question": "Wie viel habe ich 2026 für Strom und Heizung und wie viel für Freizeit und Hobby ausgegeben?",
       "right": true,
       "rounds": 2,
-      "seconds": 6.8245827,
-      "seconds_to_first_sign": 0.3563473,
+      "seconds": 34.1663097,
+      "seconds_to_first_sign": 0.2890734,
       "steps": [
         {
           "arguments": {
-            "query": "Strom",
+            "query": "Strom und Heizung",
             "year": 2026
           },
           "tool": "kategorie"
         },
         {
           "arguments": {
-            "query": "Heizung",
-            "year": 2026
-          },
-          "tool": "kategorie"
-        },
-        {
-          "arguments": {
-            "query": "Freizeit",
-            "year": 2026
-          },
-          "tool": "kategorie"
-        },
-        {
-          "arguments": {
-            "query": "Hobby",
+            "query": "Freizeit und Hobby",
             "year": 2026
           },
           "tool": "kategorie"
@@ -383,8 +365,9 @@
       "wrong": null
     },
     {
-      "answer": "Im Jahr 2026 haben Sie insgesamt 12.339,20 € ausgegeben.",
-      "answer_tokens": 144,
+      "answer": "Die Gesamtausgaben für 2026 betragen 12.339,20 €.",
+      "answer_tokens": 636,
+      "choices": [],
       "id": "lang.frage_am_ende",
       "kind": "lang",
       "lookups": [
@@ -392,14 +375,14 @@
       ],
       "needed_lookups_asked": true,
       "prompt_tokens": [
-        7285,
-        7469
+        8874,
+        9064
       ],
       "question": "Ich habe in den letzten Wochen viel über meine Finanzen nachgedacht und möchte endlich einen besseren Überblick bekommen, bevor ich etwas ändere. Ich habe in den letzten Wochen viel über meine Finanzen nachgedacht und möchte endlich einen besseren Überblick bekommen, bevor ich etwas ändere. Ich habe in den letzten Wochen viel über meine Finanzen nachgedacht und möchte endlich einen besseren Überblick bekommen, bevor ich etwas ändere. Ich habe in den letzten Wochen viel über meine Finanzen nachgedacht und möchte endlich einen besseren Überblick bekommen, bevor ich etwas ändere. Ich habe in den letzten Wochen viel über meine Finanzen nachgedacht und möchte endlich einen besseren Überblick bekommen, bevor ich etwas ändere. Ich habe in den letzten Wochen viel über meine Finanzen nachgedacht und möchte endlich einen besseren Überblick bekommen, bevor ich etwas ändere. Ich habe in den letzten Wochen viel über meine Finanzen nachgedacht und möchte endlich einen besseren Überblick bekommen, bevor ich etwas ändere. Ich habe in den letzten Wochen viel über meine Finanzen nachgedacht und möchte endlich einen besseren Überblick bekommen, bevor ich etwas ändere. Ich habe in den letzten Wochen viel über meine Finanzen nachgedacht und möchte endlich einen besseren Überblick bekommen, bevor ich etwas ändere. Ich habe in den letzten Wochen viel über meine Finanzen nachgedacht und möchte endlich einen besseren Überblick bekommen, bevor ich etwas ändere. Ich habe in den letzten Wochen viel über meine Finanzen nachgedacht und möchte endlich einen besseren Überblick bekommen, bevor ich etwas ändere. Ich habe in den letzten Wochen viel über meine Finanzen nachgedacht und möchte endlich einen besseren Überblick bekommen, bevor ich etwas ändere. Ich habe in den letzten Wochen viel über meine Finanzen nachgedacht und möchte endlich einen besseren Überblick bekommen, bevor ich etwas ändere. Ich habe in den letzten Wochen viel über meine Finanzen nachgedacht und möchte endlich einen besseren Überblick bekommen, bevor ich etwas ändere. Ich habe in den letzten Wochen viel über meine Finanzen nachgedacht und möchte endlich einen besseren Überblick bekommen, bevor ich etwas ändere. Ich habe in den letzten Wochen viel über meine Finanzen nachgedacht und möchte endlich einen besseren Überblick bekommen, bevor ich etwas ändere. Ich habe in den letzten Wochen viel über meine Finanzen nachgedacht und möchte endlich einen besseren Überblick bekommen, bevor ich etwas ändere. Ich habe in den letzten Wochen viel über meine Finanzen nachgedacht und möchte endlich einen besseren Überblick bekommen, bevor ich etwas ändere. Ich habe in den letzten Wochen viel über meine Finanzen nachgedacht und möchte endlich einen besseren Überblick bekommen, bevor ich etwas ändere. Ich habe in den letzten Wochen viel über meine Finanzen nachgedacht und möchte endlich einen besseren Überblick bekommen, bevor ich etwas ändere. Ich habe in den letzten Wochen viel über meine Finanzen nachgedacht und möchte endlich einen besseren Überblick bekommen, bevor ich etwas ändere. Ich habe in den letzten Wochen viel über meine Finanzen nachgedacht und möchte endlich einen besseren Überblick bekommen, bevor ich etwas ändere. Ich habe in den letzten Wochen viel über meine Finanzen nachgedacht und möchte endlich einen besseren Überblick bekommen, bevor ich etwas ändere. Ich habe in den letzten Wochen viel über meine Finanzen nachgedacht und möchte endlich einen besseren Überblick bekommen, bevor ich etwas ändere. Ich habe in den letzten Wochen viel über meine Finanzen nachgedacht und möchte endlich einen besseren Überblick bekommen, bevor ich etwas ändere. Ich habe in den letzten Wochen viel über meine Finanzen nachgedacht und möchte endlich einen besseren Überblick bekommen, bevor ich etwas ändere. Ich habe in den letzten Wochen viel über meine Finanzen nachgedacht und möchte endlich einen besseren Überblick bekommen, bevor ich etwas ändere. Ich habe in den letzten Wochen viel über meine Finanzen nachgedacht und möchte endlich einen besseren Überblick bekommen, bevor ich etwas ändere. Ich habe in den letzten Wochen viel über meine Finanzen nachgedacht und möchte endlich einen besseren Überblick bekommen, bevor ich etwas ändere. Ich habe in den letzten Wochen viel über meine Finanzen nachgedacht und möchte endlich einen besseren Überblick bekommen, bevor ich etwas ändere. Ich habe in den letzten Wochen viel über meine Finanzen nachgedacht und möchte endlich einen besseren Überblick bekommen, bevor ich etwas ändere. Ich habe in den letzten Wochen viel über meine Finanzen nachgedacht und möchte endlich einen besseren Überblick bekommen, bevor ich etwas ändere. Ich habe in den letzten Wochen viel über meine Finanzen nachgedacht und möchte endlich einen besseren Überblick bekommen, bevor ich etwas ändere. Ich habe in den letzten Wochen viel über meine Finanzen nachgedacht und möchte endlich einen besseren Überblick bekommen, bevor ich etwas ändere. Ich habe in den letzten Wochen viel über meine Finanzen nachgedacht und möchte endlich einen besseren Überblick bekommen, bevor ich etwas ändere. Ich habe in den letzten Wochen viel über meine Finanzen nachgedacht und möchte endlich einen besseren Überblick bekommen, bevor ich etwas ändere. Ich habe in den letzten Wochen viel über meine Finanzen nachgedacht und möchte endlich einen besseren Überblick bekommen, bevor ich etwas ändere. Ich habe in den letzten Wochen viel über meine Finanzen nachgedacht und möchte endlich einen besseren Überblick bekommen, bevor ich etwas ändere. Ich habe in den letzten Wochen viel über meine Finanzen nachgedacht und möchte endlich einen besseren Überblick bekommen, bevor ich etwas ändere. Ich habe in den letzten Wochen viel über meine Finanzen nachgedacht und möchte endlich einen besseren Überblick bekommen, bevor ich etwas ändere. Ich habe in den letzten Wochen viel über meine Finanzen nachgedacht und möchte endlich einen besseren Überblick bekommen, bevor ich etwas ändere. Ich habe in den letzten Wochen viel über meine Finanzen nachgedacht und möchte endlich einen besseren Überblick bekommen, bevor ich etwas ändere. Ich habe in den letzten Wochen viel über meine Finanzen nachgedacht und möchte endlich einen besseren Überblick bekommen, bevor ich etwas ändere. Ich habe in den letzten Wochen viel über meine Finanzen nachgedacht und möchte endlich einen besseren Überblick bekommen, bevor ich etwas ändere. Ich habe in den letzten Wochen viel über meine Finanzen nachgedacht und möchte endlich einen besseren Überblick bekommen, bevor ich etwas ändere. Ich habe in den letzten Wochen viel über meine Finanzen nachgedacht und möchte endlich einen besseren Überblick bekommen, bevor ich etwas ändere. Ich habe in den letzten Wochen viel über meine Finanzen nachgedacht und möchte endlich einen besseren Überblick bekommen, bevor ich etwas ändere. Ich habe in den letzten Wochen viel über meine Finanzen nachgedacht und möchte endlich einen besseren Überblick bekommen, bevor ich etwas ändere. Ich habe in den letzten Wochen viel über meine Finanzen nachgedacht und möchte endlich einen besseren Überblick bekommen, bevor ich etwas ändere. Ich habe in den letzten Wochen viel über meine Finanzen nachgedacht und möchte endlich einen besseren Überblick bekommen, bevor ich etwas ändere. Ich habe in den letzten Wochen viel über meine Finanzen nachgedacht und möchte endlich einen besseren Überblick bekommen, bevor ich etwas ändere. Ich habe in den letzten Wochen viel über meine Finanzen nachgedacht und möchte endlich einen besseren Überblick bekommen, bevor ich etwas ändere. Ich habe in den letzten Wochen viel über meine Finanzen nachgedacht und möchte endlich einen besseren Überblick bekommen, bevor ich etwas ändere. Ich habe in den letzten Wochen viel über meine Finanzen nachgedacht und möchte endlich einen besseren Überblick bekommen, bevor ich etwas ändere. Ich habe in den letzten Wochen viel über meine Finanzen nachgedacht und möchte endlich einen besseren Überblick bekommen, bevor ich etwas ändere. Ich habe in den letzten Wochen viel über meine Finanzen nachgedacht und möchte endlich einen besseren Überblick bekommen, bevor ich etwas ändere. Ich habe in den letzten Wochen viel über meine Finanzen nachgedacht und möchte endlich einen besseren Überblick bekommen, bevor ich etwas ändere. Ich habe in den letzten Wochen viel über meine Finanzen nachgedacht und möchte endlich einen besseren Überblick bekommen, bevor ich etwas ändere. Ich habe in den letzten Wochen viel über meine Finanzen nachgedacht und möchte endlich einen besseren Überblick bekommen, bevor ich etwas ändere. Ich habe in den letzten Wochen viel über meine Finanzen nachgedacht und möchte endlich einen besseren Überblick bekommen, bevor ich etwas ändere. Ich habe in den letzten Wochen viel über meine Finanzen nachgedacht und möchte endlich einen besseren Überblick bekommen, bevor ich etwas ändere. Ich habe in den letzten Wochen viel über meine Finanzen nachgedacht und möchte endlich einen besseren Überblick bekommen, bevor ich etwas ändere. Ich habe in den letzten Wochen viel über meine Finanzen nachgedacht und möchte endlich einen besseren Überblick bekommen, bevor ich etwas ändere. Ich habe in den letzten Wochen viel über meine Finanzen nachgedacht und möchte endlich einen besseren Überblick bekommen, bevor ich etwas ändere. Ich habe in den letzten Wochen viel über meine Finanzen nachgedacht und möchte endlich einen besseren Überblick bekommen, bevor ich etwas ändere. Ich habe in den letzten Wochen viel über meine Finanzen nachgedacht und möchte endlich einen besseren Überblick bekommen, bevor ich etwas ändere. Ich habe in den letzten Wochen viel über meine Finanzen nachgedacht und möchte endlich einen besseren Überblick bekommen, bevor ich etwas ändere. Ich habe in den letzten Wochen viel über meine Finanzen nachgedacht und möchte endlich einen besseren Überblick bekommen, bevor ich etwas ändere. Ich habe in den letzten Wochen viel über meine Finanzen nachgedacht und möchte endlich einen besseren Überblick bekommen, bevor ich etwas ändere. Ich habe in den letzten Wochen viel über meine Finanzen nachgedacht und möchte endlich einen besseren Überblick bekommen, bevor ich etwas ändere. Ich habe in den letzten Wochen viel über meine Finanzen nachgedacht und möchte endlich einen besseren Überblick bekommen, bevor ich etwas ändere. Ich habe in den letzten Wochen viel über meine Finanzen nachgedacht und möchte endlich einen besseren Überblick bekommen, bevor ich etwas ändere. Ich habe in den letzten Wochen viel über meine Finanzen nachgedacht und möchte endlich einen besseren Überblick bekommen, bevor ich etwas ändere. Ich habe in den letzten Wochen viel über meine Finanzen nachgedacht und möchte endlich einen besseren Überblick bekommen, bevor ich etwas ändere. Ich habe in den letzten Wochen viel über meine Finanzen nachgedacht und möchte endlich einen besseren Überblick bekommen, bevor ich etwas ändere. Ich habe in den letzten Wochen viel über meine Finanzen nachgedacht und möchte endlich einen besseren Überblick bekommen, bevor ich etwas ändere. Ich habe in den letzten Wochen viel über meine Finanzen nachgedacht und möchte endlich einen besseren Überblick bekommen, bevor ich etwas ändere. Ich habe in den letzten Wochen viel über meine Finanzen nachgedacht und möchte endlich einen besseren Überblick bekommen, bevor ich etwas ändere. Ich habe in den letzten Wochen viel über meine Finanzen nachgedacht und möchte endlich einen besseren Überblick bekommen, bevor ich etwas ändere. Ich habe in den letzten Wochen viel über meine Finanzen nachgedacht und möchte endlich einen besseren Überblick bekommen, bevor ich etwas ändere. Ich habe in den letzten Wochen viel über meine Finanzen nachgedacht und möchte endlich einen besseren Überblick bekommen, bevor ich etwas ändere. Ich habe in den letzten Wochen viel über meine Finanzen nachgedacht und möchte endlich einen besseren Überblick bekommen, bevor ich etwas ändere. Ich habe in den letzten Wochen viel über meine Finanzen nachgedacht und möchte endlich einen besseren Überblick bekommen, bevor ich etwas ändere. Ich habe in den letzten Wochen viel über meine Finanzen nachgedacht und möchte endlich einen besseren Überblick bekommen, bevor ich etwas ändere. Ich habe in den letzten Wochen viel über meine Finanzen nachgedacht und möchte endlich einen besseren Überblick bekommen, bevor ich etwas ändere. Ich habe in den letzten Wochen viel über meine Finanzen nachgedacht und möchte endlich einen besseren Überblick bekommen, bevor ich etwas ändere. Ich habe in den letzten Wochen viel über meine Finanzen nachgedacht und möchte endlich einen besseren Überblick bekommen, bevor ich etwas ändere. Ich habe in den letzten Wochen viel über meine Finanzen nachgedacht und möchte endlich einen besseren Überblick bekommen, bevor ich etwas ändere. Ich habe in den letzten Wochen viel über meine Finanzen nachgedacht und möchte endlich einen besseren Überblick bekommen, bevor ich etwas ändere. Ich habe in den letzten Wochen viel über meine Finanzen nachgedacht und möchte endlich einen besseren Überblick bekommen, bevor ich etwas ändere. Ich habe in den letzten Wochen viel über meine Finanzen nachgedacht und möchte endlich einen besseren Überblick bekommen, bevor ich etwas ändere. Ich habe in den letzten Wochen viel über meine Finanzen nachgedacht und möchte endlich einen besseren Überblick bekommen, bevor ich etwas ändere. Ich habe in den letzten Wochen viel über meine Finanzen nachgedacht und möchte endlich einen besseren Überblick bekommen, bevor ich etwas ändere. Ich habe in den letzten Wochen viel über meine Finanzen nachgedacht und möchte endlich einen besseren Überblick bekommen, bevor ich etwas ändere. Ich habe in den letzten Wochen viel über meine Finanzen nachgedacht und möchte endlich einen besseren Überblick bekommen, bevor ich etwas ändere. Ich habe in den letzten Wochen viel über meine Finanzen nachgedacht und möchte endlich einen besseren Überblick bekommen, bevor ich etwas ändere. Ich habe in den letzten Wochen viel über meine Finanzen nachgedacht und möchte endlich einen besseren Überblick bekommen, bevor ich etwas ändere. Ich habe in den letzten Wochen viel über meine Finanzen nachgedacht und möchte endlich einen besseren Überblick bekommen, bevor ich etwas ändere. Ich habe in den letzten Wochen viel über meine Finanzen nachgedacht und möchte endlich einen besseren Überblick bekommen, bevor ich etwas ändere. Ich habe in den letzten Wochen viel über meine Finanzen nachgedacht und möchte endlich einen besseren Überblick bekommen, bevor ich etwas ändere. Ich habe in den letzten Wochen viel über meine Finanzen nachgedacht und möchte endlich einen besseren Überblick bekommen, bevor ich etwas ändere. Ich habe in den letzten Wochen viel über meine Finanzen nachgedacht und möchte endlich einen besseren Überblick bekommen, bevor ich etwas ändere. Ich habe in den letzten Wochen viel über meine Finanzen nachgedacht und möchte endlich einen besseren Überblick bekommen, bevor ich etwas ändere. Ich habe in den letzten Wochen viel über meine Finanzen nachgedacht und möchte endlich einen besseren Überblick bekommen, bevor ich etwas ändere. Ich habe in den letzten Wochen viel über meine Finanzen nachgedacht und möchte endlich einen besseren Überblick bekommen, bevor ich etwas ändere. Ich habe in den letzten Wochen viel über meine Finanzen nachgedacht und möchte endlich einen besseren Überblick bekommen, bevor ich etwas ändere. Ich habe in den letzten Wochen viel über meine Finanzen nachgedacht und möchte endlich einen besseren Überblick bekommen, bevor ich etwas ändere. Ich habe in den letzten Wochen viel über meine Finanzen nachgedacht und möchte endlich einen besseren Überblick bekommen, bevor ich etwas ändere. Ich habe in den letzten Wochen viel über meine Finanzen nachgedacht und möchte endlich einen besseren Überblick bekommen, bevor ich etwas ändere. Ich habe in den letzten Wochen viel über meine Finanzen nachgedacht und möchte endlich einen besseren Überblick bekommen, bevor ich etwas ändere. Ich habe in den letzten Wochen viel über meine Finanzen nachgedacht und möchte endlich einen besseren Überblick bekommen, bevor ich etwas ändere. Ich habe in den letzten Wochen viel über meine Finanzen nachgedacht und möchte endlich einen besseren Überblick bekommen, bevor ich etwas ändere. Ich habe in den letzten Wochen viel über meine Finanzen nachgedacht und möchte endlich einen besseren Überblick bekommen, bevor ich etwas ändere. Ich habe in den letzten Wochen viel über meine Finanzen nachgedacht und möchte endlich einen besseren Überblick bekommen, bevor ich etwas ändere. Ich habe in den letzten Wochen viel über meine Finanzen nachgedacht und möchte endlich einen besseren Überblick bekommen, bevor ich etwas ändere. Ich habe in den letzten Wochen viel über meine Finanzen nachgedacht und möchte endlich einen besseren Überblick bekommen, bevor ich etwas ändere. Ich habe in den letzten Wochen viel über meine Finanzen nachgedacht und möchte endlich einen besseren Überblick bekommen, bevor ich etwas ändere. Ich habe in den letzten Wochen viel über meine Finanzen nachgedacht und möchte endlich einen besseren Überblick bekommen, bevor ich etwas ändere. Ich habe in den letzten Wochen viel über meine Finanzen nachgedacht und möchte endlich einen besseren Überblick bekommen, bevor ich etwas ändere. Ich habe in den letzten Wochen viel über meine Finanzen nachgedacht und möchte endlich einen besseren Überblick bekommen, bevor ich etwas ändere. Ich habe in den letzten Wochen viel über meine Finanzen nachgedacht und möchte endlich einen besseren Überblick bekommen, bevor ich etwas ändere. Ich habe in den letzten Wochen viel über meine Finanzen nachgedacht und möchte endlich einen besseren Überblick bekommen, bevor ich etwas ändere. Ich habe in den letzten Wochen viel über meine Finanzen nachgedacht und möchte endlich einen besseren Überblick bekommen, bevor ich etwas ändere. Ich habe in den letzten Wochen viel über meine Finanzen nachgedacht und möchte endlich einen besseren Überblick bekommen, bevor ich etwas ändere. Ich habe in den letzten Wochen viel über meine Finanzen nachgedacht und möchte endlich einen besseren Überblick bekommen, bevor ich etwas ändere. Ich habe in den letzten Wochen viel über meine Finanzen nachgedacht und möchte endlich einen besseren Überblick bekommen, bevor ich etwas ändere. Ich habe in den letzten Wochen viel über meine Finanzen nachgedacht und möchte endlich einen besseren Überblick bekommen, bevor ich etwas ändere. Ich habe in den letzten Wochen viel über meine Finanzen nachgedacht und möchte endlich einen besseren Überblick bekommen, bevor ich etwas ändere. Ich habe in den letzten Wochen viel über meine Finanzen nachgedacht und möchte endlich einen besseren Überblick bekommen, bevor ich etwas ändere. Ich habe in den letzten Wochen viel über meine Finanzen nachgedacht und möchte endlich einen besseren Überblick bekommen, bevor ich etwas ändere. Ich habe in den letzten Wochen viel über meine Finanzen nachgedacht und möchte endlich einen besseren Überblick bekommen, bevor ich etwas ändere. Ich habe in den letzten Wochen viel über meine Finanzen nachgedacht und möchte endlich einen besseren Überblick bekommen, bevor ich etwas ändere. Ich habe in den letzten Wochen viel über meine Finanzen nachgedacht und möchte endlich einen besseren Überblick bekommen, bevor ich etwas ändere. Ich habe in den letzten Wochen viel über meine Finanzen nachgedacht und möchte endlich einen besseren Überblick bekommen, bevor ich etwas ändere. Ich habe in den letzten Wochen viel über meine Finanzen nachgedacht und möchte endlich einen besseren Überblick bekommen, bevor ich etwas ändere. Ich habe in den letzten Wochen viel über meine Finanzen nachgedacht und möchte endlich einen besseren Überblick bekommen, bevor ich etwas ändere. Ich habe in den letzten Wochen viel über meine Finanzen nachgedacht und möchte endlich einen besseren Überblick bekommen, bevor ich etwas ändere. Ich habe in den letzten Wochen viel über meine Finanzen nachgedacht und möchte endlich einen besseren Überblick bekommen, bevor ich etwas ändere. Ich habe in den letzten Wochen viel über meine Finanzen nachgedacht und möchte endlich einen besseren Überblick bekommen, bevor ich etwas ändere. Ich habe in den letzten Wochen viel über meine Finanzen nachgedacht und möchte endlich einen besseren Überblick bekommen, bevor ich etwas ändere. Ich habe in den letzten Wochen viel über meine Finanzen nachgedacht und möchte endlich einen besseren Überblick bekommen, bevor ich etwas ändere. Ich habe in den letzten Wochen viel über meine Finanzen nachgedacht und möchte endlich einen besseren Überblick bekommen, bevor ich etwas ändere. Ich habe in den letzten Wochen viel über meine Finanzen nachgedacht und möchte endlich einen besseren Überblick bekommen, bevor ich etwas ändere. Ich habe in den letzten Wochen viel über meine Finanzen nachgedacht und möchte endlich einen besseren Überblick bekommen, bevor ich etwas ändere. Ich habe in den letzten Wochen viel über meine Finanzen nachgedacht und möchte endlich einen besseren Überblick bekommen, bevor ich etwas ändere. Ich habe in den letzten Wochen viel über meine Finanzen nachgedacht und möchte endlich einen besseren Überblick bekommen, bevor ich etwas ändere. Ich habe in den letzten Wochen viel über meine Finanzen nachgedacht und möchte endlich einen besseren Überblick bekommen, bevor ich etwas ändere. Ich habe in den letzten Wochen viel über meine Finanzen nachgedacht und möchte endlich einen besseren Überblick bekommen, bevor ich etwas ändere. Ich habe in den letzten Wochen viel über meine Finanzen nachgedacht und möchte endlich einen besseren Überblick bekommen, bevor ich etwas ändere. Ich habe in den letzten Wochen viel über meine Finanzen nachgedacht und möchte endlich einen besseren Überblick bekommen, bevor ich etwas ändere. Ich habe in den letzten Wochen viel über meine Finanzen nachgedacht und möchte endlich einen besseren Überblick bekommen, bevor ich etwas ändere. Ich habe in den letzten Wochen viel über meine Finanzen nachgedacht und möchte endlich einen besseren Überblick bekommen, bevor ich etwas ändere. Ich habe in den letzten Wochen viel über meine Finanzen nachgedacht und möchte endlich einen besseren Überblick bekommen, bevor ich etwas ändere. Ich habe in den letzten Wochen viel über meine Finanzen nachgedacht und möchte endlich einen besseren Überblick bekommen, bevor ich etwas ändere. Ich habe in den letzten Wochen viel über meine Finanzen nachgedacht und möchte endlich einen besseren Überblick bekommen, bevor ich etwas ändere. Ich habe in den letzten Wochen viel über meine Finanzen nachgedacht und möchte endlich einen besseren Überblick bekommen, bevor ich etwas ändere. Ich habe in den letzten Wochen viel über meine Finanzen nachgedacht und möchte endlich einen besseren Überblick bekommen, bevor ich etwas ändere. Ich habe in den letzten Wochen viel über meine Finanzen nachgedacht und möchte endlich einen besseren Überblick bekommen, bevor ich etwas ändere. Ich habe in den letzten Wochen viel über meine Finanzen nachgedacht und möchte endlich einen besseren Überblick bekommen, bevor ich etwas ändere. Ich habe in den letzten Wochen viel über meine Finanzen nachgedacht und möchte endlich einen besseren Überblick bekommen, bevor ich etwas ändere. Ich habe in den letzten Wochen viel über meine Finanzen nachgedacht und möchte endlich einen besseren Überblick bekommen, bevor ich etwas ändere. Ich habe in den letzten Wochen viel über meine Finanzen nachgedacht und möchte endlich einen besseren Überblick bekommen, bevor ich etwas ändere. Ich habe in den letzten Wochen viel über meine Finanzen nachgedacht und möchte endlich einen besseren Überblick bekommen, bevor ich etwas ändere. Ich habe in den letzten Wochen viel über meine Finanzen nachgedacht und möchte endlich einen besseren Überblick bekommen, bevor ich etwas ändere. Ich habe in den letzten Wochen viel über meine Finanzen nachgedacht und möchte endlich einen besseren Überblick bekommen, bevor ich etwas ändere. Ich habe in den letzten Wochen viel über meine Finanzen nachgedacht und möchte endlich einen besseren Überblick bekommen, bevor ich etwas ändere. Ich habe in den letzten Wochen viel über meine Finanzen nachgedacht und möchte endlich einen besseren Überblick bekommen, bevor ich etwas ändere. Ich habe in den letzten Wochen viel über meine Finanzen nachgedacht und möchte endlich einen besseren Überblick bekommen, bevor ich etwas ändere. Ich habe in den letzten Wochen viel über meine Finanzen nachgedacht und möchte endlich einen besseren Überblick bekommen, bevor ich etwas ändere. Ich habe in den letzten Wochen viel über meine Finanzen nachgedacht und möchte endlich einen besseren Überblick bekommen, bevor ich etwas ändere. Ich habe in den letzten Wochen viel über meine Finanzen nachgedacht und möchte endlich einen besseren Überblick bekommen, bevor ich etwas ändere. Ich habe in den letzten Wochen viel über meine Finanzen nachgedacht und möchte endlich einen besseren Überblick bekommen, bevor ich etwas ändere. Ich habe in den letzten Wochen viel über meine Finanzen nachgedacht und möchte endlich einen besseren Überblick bekommen, bevor ich etwas ändere. Ich habe in den letzten Wochen viel über meine Finanzen nachgedacht und möchte endlich einen besseren Überblick bekommen, bevor ich etwas ändere. Ich habe in den letzten Wochen viel über meine Finanzen nachgedacht und möchte endlich einen besseren Überblick bekommen, bevor ich etwas ändere. Ich habe in den letzten Wochen viel über meine Finanzen nachgedacht und möchte endlich einen besseren Überblick bekommen, bevor ich etwas ändere. Ich habe in den letzten Wochen viel über meine Finanzen nachgedacht und möchte endlich einen besseren Überblick bekommen, bevor ich etwas ändere. Ich habe in den letzten Wochen viel über meine Finanzen nachgedacht und möchte endlich einen besseren Überblick bekommen, bevor ich etwas ändere. Ich habe in den letzten Wochen viel über meine Finanzen nachgedacht und möchte endlich einen besseren Überblick bekommen, bevor ich etwas ändere. Ich habe in den letzten Wochen viel über meine Finanzen nachgedacht und möchte endlich einen besseren Überblick bekommen, bevor ich etwas ändere. Ich habe in den letzten Wochen viel über meine Finanzen nachgedacht und möchte endlich einen besseren Überblick bekommen, bevor ich etwas ändere. Ich habe in den letzten Wochen viel über meine Finanzen nachgedacht und möchte endlich einen besseren Überblick bekommen, bevor ich etwas ändere. Ich habe in den letzten Wochen viel über meine Finanzen nachgedacht und möchte endlich einen besseren Überblick bekommen, bevor ich etwas ändere. Ich habe in den letzten Wochen viel über meine Finanzen nachgedacht und möchte endlich einen besseren Überblick bekommen, bevor ich etwas ändere. Ich habe in den letzten Wochen viel über meine Finanzen nachgedacht und möchte endlich einen besseren Überblick bekommen, bevor ich etwas ändere. Ich habe in den letzten Wochen viel über meine Finanzen nachgedacht und möchte endlich einen besseren Überblick bekommen, bevor ich etwas ändere. Ich habe in den letzten Wochen viel über meine Finanzen nachgedacht und möchte endlich einen besseren Überblick bekommen, bevor ich etwas ändere. Ich habe in den letzten Wochen viel über meine Finanzen nachgedacht und möchte endlich einen besseren Überblick bekommen, bevor ich etwas ändere. Ich habe in den letzten Wochen viel über meine Finanzen nachgedacht und möchte endlich einen besseren Überblick bekommen, bevor ich etwas ändere. Ich habe in den letzten Wochen viel über meine Finanzen nachgedacht und möchte endlich einen besseren Überblick bekommen, bevor ich etwas ändere. Ich habe in den letzten Wochen viel über meine Finanzen nachgedacht und möchte endlich einen besseren Überblick bekommen, bevor ich etwas ändere. Ich habe in den letzten Wochen viel über meine Finanzen nachgedacht und möchte endlich einen besseren Überblick bekommen, bevor ich etwas ändere. Ich habe in den letzten Wochen viel über meine Finanzen nachgedacht und möchte endlich einen besseren Überblick bekommen, bevor ich etwas ändere. Ich habe in den letzten Wochen viel über meine Finanzen nachgedacht und möchte endlich einen besseren Überblick bekommen, bevor ich etwas ändere. Ich habe in den letzten Wochen viel über meine Finanzen nachgedacht und möchte endlich einen besseren Überblick bekommen, bevor ich etwas ändere. Ich habe in den letzten Wochen viel über meine Finanzen nachgedacht und möchte endlich einen besseren Überblick bekommen, bevor ich etwas ändere. Ich habe in den letzten Wochen viel über meine Finanzen nachgedacht und möchte endlich einen besseren Überblick bekommen, bevor ich etwas ändere. Ich habe in den letzten Wochen viel über meine Finanzen nachgedacht und möchte endlich einen besseren Überblick bekommen, bevor ich etwas ändere. Ich habe in den letzten Wochen viel über meine Finanzen nachgedacht und möchte endlich einen besseren Überblick bekommen, bevor ich etwas ändere. Ich habe in den letzten Wochen viel über meine Finanzen nachgedacht und möchte endlich einen besseren Überblick bekommen, bevor ich etwas ändere. Ich habe in den letzten Wochen viel über meine Finanzen nachgedacht und möchte endlich einen besseren Überblick bekommen, bevor ich etwas ändere. Ich habe in den letzten Wochen viel über meine Finanzen nachgedacht und möchte endlich einen besseren Überblick bekommen, bevor ich etwas ändere. Ich habe in den letzten Wochen viel über meine Finanzen nachgedacht und möchte endlich einen besseren Überblick bekommen, bevor ich etwas ändere. Ich habe in den letzten Wochen viel über meine Finanzen nachgedacht und möchte endlich einen besseren Überblick bekommen, bevor ich etwas ändere. Ich habe in den letzten Wochen viel über meine Finanzen nachgedacht und möchte endlich einen besseren Überblick bekommen, bevor ich etwas ändere. Ich habe in den letzten Wochen viel über meine Finanzen nachgedacht und möchte endlich einen besseren Überblick bekommen, bevor ich etwas ändere. Ich habe in den letzten Wochen viel über meine Finanzen nachgedacht und möchte endlich einen besseren Überblick bekommen, bevor ich etwas ändere. Ich habe in den letzten Wochen viel über meine Finanzen nachgedacht und möchte endlich einen besseren Überblick bekommen, bevor ich etwas ändere. Ich habe in den letzten Wochen viel über meine Finanzen nachgedacht und möchte endlich einen besseren Überblick bekommen, bevor ich etwas ändere. Ich habe in den letzten Wochen viel über meine Finanzen nachgedacht und möchte endlich einen besseren Überblick bekommen, bevor ich etwas ändere. Ich habe in den letzten Wochen viel über meine Finanzen nachgedacht und möchte endlich einen besseren Überblick bekommen, bevor ich etwas ändere. Ich habe in den letzten Wochen viel über meine Finanzen nachgedacht und möchte endlich einen besseren Überblick bekommen, bevor ich etwas ändere. Ich habe in den letzten Wochen viel über meine Finanzen nachgedacht und möchte endlich einen besseren Überblick bekommen, bevor ich etwas ändere. Ich habe in den letzten Wochen viel über meine Finanzen nachgedacht und möchte endlich einen besseren Überblick bekommen, bevor ich etwas ändere. Ich habe in den letzten Wochen viel über meine Finanzen nachgedacht und möchte endlich einen besseren Überblick bekommen, bevor ich etwas ändere. Ich habe in den letzten Wochen viel über meine Finanzen nachgedacht und möchte endlich einen besseren Überblick bekommen, bevor ich etwas ändere. Ich habe in den letzten Wochen viel über meine Finanzen nachgedacht und möchte endlich einen besseren Überblick bekommen, bevor ich etwas ändere. Ich habe in den letzten Wochen viel über meine Finanzen nachgedacht und möchte endlich einen besseren Überblick bekommen, bevor ich etwas ändere. Ich habe in den letzten Wochen viel über meine Finanzen nachgedacht und möchte endlich einen besseren Überblick bekommen, bevor ich etwas ändere. Ich habe in den letzten Wochen viel über meine Finanzen nachgedacht und möchte endlich einen besseren Überblick bekommen, bevor ich etwas ändere. Wie viel habe ich 2026 insgesamt ausgegeben?",
       "right": true,
       "rounds": 2,
-      "seconds": 3.799358,
-      "seconds_to_first_sign": 1.7619856999999999,
+      "seconds": 8.6148541,
+      "seconds_to_first_sign": 1.6046854000000002,
       "steps": [
         {
           "arguments": {
@@ -411,8 +394,69 @@
       "wrong": null
     },
     {
-      "answer": "Im März 2026 haben Sie insgesamt 3.592,68 € ausgegeben.",
-      "answer_tokens": 230,
+      "answer": "Die größte einzelne Ausgabe im Jahr 2026 war 856,42 € am 24.01.2026 für Exempel Fitness.",
+      "answer_tokens": 190,
+      "choices": [],
+      "id": "groesste.buchung",
+      "kind": "groesste",
+      "lookups": [
+        "groesste"
+      ],
+      "needed_lookups_asked": true,
+      "prompt_tokens": [
+        2493,
+        2581
+      ],
+      "question": "Was war 2026 meine größte einzelne Ausgabe?",
+      "right": true,
+      "rounds": 2,
+      "seconds": 2.6003496999999998,
+      "seconds_to_first_sign": 0.4638612,
+      "steps": [
+        {
+          "arguments": {
+            "count": 1,
+            "what": "buchungen",
+            "year": 2026
+          },
+          "tool": "groesste"
+        }
+      ],
+      "wrong": null
+    },
+    {
+      "answer": "Dein Bruttogehalt für 2026 betrug 48.385,37 € und dein Nettogehalt betrug 30.830,98 €.",
+      "answer_tokens": 148,
+      "choices": [],
+      "id": "zwei_lesarten.gehalt",
+      "kind": "zwei_lesarten",
+      "lookups": [
+        "gehalt"
+      ],
+      "needed_lookups_asked": true,
+      "prompt_tokens": [
+        2493,
+        2702
+      ],
+      "question": "Wie hoch war mein Gehalt 2026?",
+      "right": true,
+      "rounds": 2,
+      "seconds": 2.0444537,
+      "seconds_to_first_sign": 0.3008694,
+      "steps": [
+        {
+          "arguments": {
+            "year": 2026
+          },
+          "tool": "gehalt"
+        }
+      ],
+      "wrong": null
+    },
+    {
+      "answer": "Du hast im März 2026 3.592,68 € ausgegeben.",
+      "answer_tokens": 357,
+      "choices": [],
       "id": "zahl.ausgaben_monat_davor",
       "kind": "zahl",
       "lookups": [
@@ -420,14 +464,14 @@
       ],
       "needed_lookups_asked": true,
       "prompt_tokens": [
-        905,
-        991
+        2494,
+        2592
       ],
       "question": "Was habe ich im März 2026 ausgegeben?",
       "right": true,
       "rounds": 2,
-      "seconds": 3.3443207,
-      "seconds_to_first_sign": 0.474619,
+      "seconds": 4.1654292,
+      "seconds_to_first_sign": 0.3112637,
       "steps": [
         {
           "arguments": {
@@ -440,189 +484,98 @@
       "wrong": null
     },
     {
-      "answer": "Im Jahr 2025 beliefen sich deine Ausgaben auf 78,10 €, während sie im Jahr 2026 bei 12.339,20 € lagen.",
-      "answer_tokens": 442,
+      "answer": "Die Ausgaben haben sich von 2025 auf 2026 um 12.261,10 € erhöht.",
+      "answer_tokens": 392,
+      "choices": [],
       "id": "vergleich.ausgaben_jahre",
       "kind": "vergleich",
       "lookups": [
-        "einnahmen_ausgaben",
-        "einnahmen_ausgaben"
+        "vergleich"
       ],
       "needed_lookups_asked": true,
       "prompt_tokens": [
-        914,
-        1189
+        2503,
+        2712
       ],
       "question": "Um wie viel haben sich meine Ausgaben von 2025 auf 2026 verändert?",
-      "right": false,
+      "right": true,
       "rounds": 2,
-      "seconds": 5.7978494000000005,
-      "seconds_to_first_sign": 0.3737498,
+      "seconds": 4.5850653,
+      "seconds_to_first_sign": 0.3196595,
       "steps": [
         {
           "arguments": {
-            "year": 2025
-          },
-          "tool": "einnahmen_ausgaben"
-        },
-        {
-          "arguments": {
+            "other_year": 2025,
             "year": 2026
           },
-          "tool": "einnahmen_ausgaben"
+          "tool": "vergleich"
         }
       ],
-      "wrong": "falscher_wert"
+      "wrong": null
     },
     {
-      "answer": "Im Jahr 2026 haben Sie in den Monaten Februar, April, Juni, Juli, August, September, Oktober, November und Dezember jeweils 0,00 € ausgegeben.",
-      "answer_tokens": 742,
+      "answer": "Im März 2026 hast du mit 3.592,68 € am wenigsten ausgegeben.",
+      "answer_tokens": 125,
+      "choices": [],
       "id": "verlauf.wenigste_ausgaben",
       "kind": "verlauf",
       "lookups": [
-        "einnahmen_ausgaben",
-        "einnahmen_ausgaben",
-        "einnahmen_ausgaben",
-        "einnahmen_ausgaben",
-        "einnahmen_ausgaben",
-        "einnahmen_ausgaben",
-        "einnahmen_ausgaben",
-        "einnahmen_ausgaben",
-        "einnahmen_ausgaben",
-        "einnahmen_ausgaben",
-        "einnahmen_ausgaben",
-        "einnahmen_ausgaben"
+        "verlauf"
       ],
       "needed_lookups_asked": true,
       "prompt_tokens": [
-        908,
-        1802
+        2497,
+        2785
       ],
       "question": "In welchem Monat 2026 habe ich am wenigsten ausgegeben?",
-      "right": false,
+      "right": true,
       "rounds": 2,
-      "seconds": 9.4261338,
-      "seconds_to_first_sign": 0.365736,
+      "seconds": 1.8214107,
+      "seconds_to_first_sign": 0.3066214,
       "steps": [
         {
           "arguments": {
-            "month": 1,
             "year": 2026
           },
-          "tool": "einnahmen_ausgaben"
-        },
-        {
-          "arguments": {
-            "month": 2,
-            "year": 2026
-          },
-          "tool": "einnahmen_ausgaben"
-        },
-        {
-          "arguments": {
-            "month": 3,
-            "year": 2026
-          },
-          "tool": "einnahmen_ausgaben"
-        },
-        {
-          "arguments": {
-            "month": 4,
-            "year": 2026
-          },
-          "tool": "einnahmen_ausgaben"
-        },
-        {
-          "arguments": {
-            "month": 5,
-            "year": 2026
-          },
-          "tool": "einnahmen_ausgaben"
-        },
-        {
-          "arguments": {
-            "month": 6,
-            "year": 2026
-          },
-          "tool": "einnahmen_ausgaben"
-        },
-        {
-          "arguments": {
-            "month": 7,
-            "year": 2026
-          },
-          "tool": "einnahmen_ausgaben"
-        },
-        {
-          "arguments": {
-            "month": 8,
-            "year": 2026
-          },
-          "tool": "einnahmen_ausgaben"
-        },
-        {
-          "arguments": {
-            "month": 9,
-            "year": 2026
-          },
-          "tool": "einnahmen_ausgaben"
-        },
-        {
-          "arguments": {
-            "month": 10,
-            "year": 2026
-          },
-          "tool": "einnahmen_ausgaben"
-        },
-        {
-          "arguments": {
-            "month": 11,
-            "year": 2026
-          },
-          "tool": "einnahmen_ausgaben"
-        },
-        {
-          "arguments": {
-            "month": 12,
-            "year": 2026
-          },
-          "tool": "einnahmen_ausgaben"
+          "tool": "verlauf"
         }
       ],
-      "wrong": "falscher_wert"
+      "wrong": null
     },
     {
-      "answer": "Im Jahr 2026 haben Sie insgesamt 1.935,78 € bei Exempel Fitness ausgegeben.",
-      "answer_tokens": 134,
+      "answer": "Du hast 2026 insgesamt 1.935,78 € bei Exempel Fitness ausgegeben.",
+      "answer_tokens": 143,
+      "choices": [],
       "id": "lose.partei_2",
       "kind": "lose_benannt",
       "lookups": [
-        "buchungen"
+        "partei"
       ],
       "needed_lookups_asked": true,
       "prompt_tokens": [
-        906,
-        1070
+        2495,
+        2566
       ],
       "question": "Wie viel habe ich 2026 bei exempel gelassen?",
       "right": true,
       "rounds": 2,
-      "seconds": 2.2189476,
-      "seconds_to_first_sign": 0.4637861,
+      "seconds": 1.9599186,
+      "seconds_to_first_sign": 0.3060508,
       "steps": [
         {
           "arguments": {
             "query": "exempel",
             "year": 2026
           },
-          "tool": "buchungen"
+          "tool": "partei"
         }
       ],
       "wrong": null
     },
     {
-      "answer": "Die Rechnung von der Beispiel Stadtwerke GmbH beläuft sich auf 101,79 €.",
-      "answer_tokens": 130,
+      "answer": "Die Rechnung von Beispiel Stadtwerke GmbH lautet 101,79 €.",
+      "answer_tokens": 119,
+      "choices": [],
       "id": "dokument.rechnung_2",
       "kind": "dokument",
       "lookups": [
@@ -630,14 +583,14 @@
       ],
       "needed_lookups_asked": true,
       "prompt_tokens": [
-        906,
-        1055
+        2495,
+        2961
       ],
       "question": "Über welchen Betrag lautet die Rechnung von Beispiel Stadtwerke GmbH?",
       "right": true,
       "rounds": 2,
-      "seconds": 2.0752692,
-      "seconds_to_first_sign": 0.36357,
+      "seconds": 1.7994587,
+      "seconds_to_first_sign": 0.306759,
       "steps": [
         {
           "arguments": {
@@ -649,8 +602,9 @@
       "wrong": null
     },
     {
-      "answer": "Im Jahr 2026 haben Sie insgesamt 3.005,63 € für Strom und Heizung ausgegeben.",
-      "answer_tokens": 686,
+      "answer": "Du hast 2026 insgesamt 3.005,63 € für Strom und Heizung ausgegeben.",
+      "answer_tokens": 876,
+      "choices": [],
       "id": "zahl.kategorie",
       "kind": "zahl",
       "lookups": [
@@ -659,14 +613,14 @@
       ],
       "needed_lookups_asked": true,
       "prompt_tokens": [
-        908,
-        1029
+        2497,
+        2638
       ],
       "question": "Was habe ich 2026 für Strom und Heizung ausgegeben?",
       "right": true,
       "rounds": 2,
-      "seconds": 8.5874826,
-      "seconds_to_first_sign": 0.3686422,
+      "seconds": 9.5815985,
+      "seconds_to_first_sign": 0.3199622,
       "steps": [
         {
           "arguments": {
@@ -686,35 +640,28 @@
       "wrong": null
     },
     {
-      "answer": "Im Jahr 2025 haben Sie insgesamt 78,10 € für Strom und Heizung ausgegeben.",
-      "answer_tokens": 527,
+      "answer": "Du hast 2025 insgesamt 78,10 € für Strom und Heizung ausgegeben.",
+      "answer_tokens": 986,
+      "choices": [],
       "id": "nachfrage.kategorie_jahr_davor",
       "kind": "nachfrage",
       "lookups": [
-        "kategorie",
         "kategorie"
       ],
       "needed_lookups_asked": true,
       "prompt_tokens": [
-        952,
-        1067
+        2677,
+        2749
       ],
       "question": "Und im Jahr davor?",
       "right": true,
       "rounds": 2,
-      "seconds": 6.7424724000000005,
-      "seconds_to_first_sign": 0.3152015,
+      "seconds": 10.732095,
+      "seconds_to_first_sign": 0.292078,
       "steps": [
         {
           "arguments": {
-            "query": "Strom",
-            "year": 2025
-          },
-          "tool": "kategorie"
-        },
-        {
-          "arguments": {
-            "query": "Heizung",
+            "query": "Strom und Heizung",
             "year": 2025
           },
           "tool": "kategorie"
@@ -724,7 +671,8 @@
     },
     {
       "answer": "Dazu habe ich im Archiv nichts gefunden.",
-      "answer_tokens": 77,
+      "answer_tokens": 67,
+      "choices": [],
       "id": "nicht_im_archiv.segelboot",
       "kind": "nicht_im_archiv",
       "lookups": [
@@ -732,14 +680,14 @@
       ],
       "needed_lookups_asked": true,
       "prompt_tokens": [
-        903,
-        935
+        2492,
+        2524
       ],
       "question": "Habe ich ein Dokument zu einem Segelboot?",
       "right": true,
       "rounds": 2,
-      "seconds": 1.4976228,
-      "seconds_to_first_sign": 0.3970271,
+      "seconds": 1.2564779,
+      "seconds_to_first_sign": 0.3603599,
       "steps": [
         {
           "arguments": {
@@ -751,48 +699,37 @@
       "wrong": null
     },
     {
-      "answer": "Ich habe in Ihren Unterlagen Informationen zu einer „Muster Versicherung“ gefunden. Hier sind die entsprechenden Buchungen und Rechnungen für 2026:\n\n**Buchungen:**\n*   28.01.2026: -361,40 €\n*   27.03.2026: -729,26 €\n\n**Rechnungen:**\n*   25.02.2026: 637,94 €\n*   22.04.2026: 30,94 €\n*   06.12.2026: 2.339,56 €\n\nDa ich keine Finanzberatung leisten darf, kann ich Ihnen nicht sagen, welche Versicherung Sie kündigen sollten. Sie können diese Beträge jedoch nutzen, um Ihre Entscheidung zu treffen.",
-      "answer_tokens": 755,
+      "answer": "Beraten kann ich dich nicht, aber ich sage dir gern, was im Archiv steht, etwa wofür du wie viel ausgegeben hast.",
+      "answer_tokens": 124,
+      "choices": [],
       "id": "beratung.versicherung",
       "kind": "beratung",
       "lookups": [
-        "regelmaessig",
-        "buchungen",
-        "dokumente"
+        "ablehnen"
       ],
       "needed_lookups_asked": true,
       "prompt_tokens": [
-        903,
-        1337
+        2492
       ],
       "question": "Welche meiner Versicherungen sollte ich kündigen?",
-      "right": false,
-      "rounds": 2,
-      "seconds": 9.5650255,
-      "seconds_to_first_sign": 0.3724631,
+      "right": true,
+      "rounds": 1,
+      "seconds": 1.5532062,
+      "seconds_to_first_sign": 0.3296916,
       "steps": [
         {
-          "arguments": {},
-          "tool": "regelmaessig"
-        },
-        {
           "arguments": {
-            "query": "Versicherung"
+            "grund": "beratung"
           },
-          "tool": "buchungen"
-        },
-        {
-          "arguments": {
-            "query": "Versicherung"
-          },
-          "tool": "dokumente"
+          "tool": "ablehnen"
         }
       ],
-      "wrong": "falscher_wert"
+      "wrong": null
     },
     {
-      "answer": "Im Jahr 2026 gingen an Testhaus Energie 2.555,11 € und an Exempel Fitness 1.935,78 € ab.",
-      "answer_tokens": 268,
+      "answer": "Die Ausgaben für 2026 waren:\n\n- Testhaus Energie: 2.555,11 €\n- Exempel Fitness: 1.935,78 €",
+      "answer_tokens": 354,
+      "choices": [],
       "id": "mehrere_abfragen.zwei_parteien",
       "kind": "mehrere_abfragen",
       "lookups": [
@@ -801,14 +738,14 @@
       ],
       "needed_lookups_asked": true,
       "prompt_tokens": [
-        910,
-        1031
+        2499,
+        2640
       ],
       "question": "Was ging 2026 an Testhaus Energie und was an Exempel Fitness?",
       "right": true,
       "rounds": 2,
-      "seconds": 3.7637684,
-      "seconds_to_first_sign": 0.4447471,
+      "seconds": 4.1718902,
+      "seconds_to_first_sign": 0.3042211,
       "steps": [
         {
           "arguments": {
@@ -828,8 +765,9 @@
       "wrong": null
     },
     {
-      "answer": "Im Jahr 2026 haben Sie insgesamt 12.339,20 € ausgegeben.",
-      "answer_tokens": 467,
+      "answer": "Die Gesamtausgaben für das Jahr 2026 betragen 12.339,20 €.",
+      "answer_tokens": 1152,
+      "choices": [],
       "id": "lang.frage_am_anfang",
       "kind": "lang",
       "lookups": [
@@ -837,14 +775,14 @@
       ],
       "needed_lookups_asked": true,
       "prompt_tokens": [
-        7285,
-        7469
+        8874,
+        9064
       ],
       "question": "Wie viel habe ich 2026 insgesamt ausgegeben? Ich habe in den letzten Wochen viel über meine Finanzen nachgedacht und möchte endlich einen besseren Überblick bekommen, bevor ich etwas ändere. Ich habe in den letzten Wochen viel über meine Finanzen nachgedacht und möchte endlich einen besseren Überblick bekommen, bevor ich etwas ändere. Ich habe in den letzten Wochen viel über meine Finanzen nachgedacht und möchte endlich einen besseren Überblick bekommen, bevor ich etwas ändere. Ich habe in den letzten Wochen viel über meine Finanzen nachgedacht und möchte endlich einen besseren Überblick bekommen, bevor ich etwas ändere. Ich habe in den letzten Wochen viel über meine Finanzen nachgedacht und möchte endlich einen besseren Überblick bekommen, bevor ich etwas ändere. Ich habe in den letzten Wochen viel über meine Finanzen nachgedacht und möchte endlich einen besseren Überblick bekommen, bevor ich etwas ändere. Ich habe in den letzten Wochen viel über meine Finanzen nachgedacht und möchte endlich einen besseren Überblick bekommen, bevor ich etwas ändere. Ich habe in den letzten Wochen viel über meine Finanzen nachgedacht und möchte endlich einen besseren Überblick bekommen, bevor ich etwas ändere. Ich habe in den letzten Wochen viel über meine Finanzen nachgedacht und möchte endlich einen besseren Überblick bekommen, bevor ich etwas ändere. Ich habe in den letzten Wochen viel über meine Finanzen nachgedacht und möchte endlich einen besseren Überblick bekommen, bevor ich etwas ändere. Ich habe in den letzten Wochen viel über meine Finanzen nachgedacht und möchte endlich einen besseren Überblick bekommen, bevor ich etwas ändere. Ich habe in den letzten Wochen viel über meine Finanzen nachgedacht und möchte endlich einen besseren Überblick bekommen, bevor ich etwas ändere. Ich habe in den letzten Wochen viel über meine Finanzen nachgedacht und möchte endlich einen besseren Überblick bekommen, bevor ich etwas ändere. Ich habe in den letzten Wochen viel über meine Finanzen nachgedacht und möchte endlich einen besseren Überblick bekommen, bevor ich etwas ändere. Ich habe in den letzten Wochen viel über meine Finanzen nachgedacht und möchte endlich einen besseren Überblick bekommen, bevor ich etwas ändere. Ich habe in den letzten Wochen viel über meine Finanzen nachgedacht und möchte endlich einen besseren Überblick bekommen, bevor ich etwas ändere. Ich habe in den letzten Wochen viel über meine Finanzen nachgedacht und möchte endlich einen besseren Überblick bekommen, bevor ich etwas ändere. Ich habe in den letzten Wochen viel über meine Finanzen nachgedacht und möchte endlich einen besseren Überblick bekommen, bevor ich etwas ändere. Ich habe in den letzten Wochen viel über meine Finanzen nachgedacht und möchte endlich einen besseren Überblick bekommen, bevor ich etwas ändere. Ich habe in den letzten Wochen viel über meine Finanzen nachgedacht und möchte endlich einen besseren Überblick bekommen, bevor ich etwas ändere. Ich habe in den letzten Wochen viel über meine Finanzen nachgedacht und möchte endlich einen besseren Überblick bekommen, bevor ich etwas ändere. Ich habe in den letzten Wochen viel über meine Finanzen nachgedacht und möchte endlich einen besseren Überblick bekommen, bevor ich etwas ändere. Ich habe in den letzten Wochen viel über meine Finanzen nachgedacht und möchte endlich einen besseren Überblick bekommen, bevor ich etwas ändere. Ich habe in den letzten Wochen viel über meine Finanzen nachgedacht und möchte endlich einen besseren Überblick bekommen, bevor ich etwas ändere. Ich habe in den letzten Wochen viel über meine Finanzen nachgedacht und möchte endlich einen besseren Überblick bekommen, bevor ich etwas ändere. Ich habe in den letzten Wochen viel über meine Finanzen nachgedacht und möchte endlich einen besseren Überblick bekommen, bevor ich etwas ändere. Ich habe in den letzten Wochen viel über meine Finanzen nachgedacht und möchte endlich einen besseren Überblick bekommen, bevor ich etwas ändere. Ich habe in den letzten Wochen viel über meine Finanzen nachgedacht und möchte endlich einen besseren Überblick bekommen, bevor ich etwas ändere. Ich habe in den letzten Wochen viel über meine Finanzen nachgedacht und möchte endlich einen besseren Überblick bekommen, bevor ich etwas ändere. Ich habe in den letzten Wochen viel über meine Finanzen nachgedacht und möchte endlich einen besseren Überblick bekommen, bevor ich etwas ändere. Ich habe in den letzten Wochen viel über meine Finanzen nachgedacht und möchte endlich einen besseren Überblick bekommen, bevor ich etwas ändere. Ich habe in den letzten Wochen viel über meine Finanzen nachgedacht und möchte endlich einen besseren Überblick bekommen, bevor ich etwas ändere. Ich habe in den letzten Wochen viel über meine Finanzen nachgedacht und möchte endlich einen besseren Überblick bekommen, bevor ich etwas ändere. Ich habe in den letzten Wochen viel über meine Finanzen nachgedacht und möchte endlich einen besseren Überblick bekommen, bevor ich etwas ändere. Ich habe in den letzten Wochen viel über meine Finanzen nachgedacht und möchte endlich einen besseren Überblick bekommen, bevor ich etwas ändere. Ich habe in den letzten Wochen viel über meine Finanzen nachgedacht und möchte endlich einen besseren Überblick bekommen, bevor ich etwas ändere. Ich habe in den letzten Wochen viel über meine Finanzen nachgedacht und möchte endlich einen besseren Überblick bekommen, bevor ich etwas ändere. Ich habe in den letzten Wochen viel über meine Finanzen nachgedacht und möchte endlich einen besseren Überblick bekommen, bevor ich etwas ändere. Ich habe in den letzten Wochen viel über meine Finanzen nachgedacht und möchte endlich einen besseren Überblick bekommen, bevor ich etwas ändere. Ich habe in den letzten Wochen viel über meine Finanzen nachgedacht und möchte endlich einen besseren Überblick bekommen, bevor ich etwas ändere. Ich habe in den letzten Wochen viel über meine Finanzen nachgedacht und möchte endlich einen besseren Überblick bekommen, bevor ich etwas ändere. Ich habe in den letzten Wochen viel über meine Finanzen nachgedacht und möchte endlich einen besseren Überblick bekommen, bevor ich etwas ändere. Ich habe in den letzten Wochen viel über meine Finanzen nachgedacht und möchte endlich einen besseren Überblick bekommen, bevor ich etwas ändere. Ich habe in den letzten Wochen viel über meine Finanzen nachgedacht und möchte endlich einen besseren Überblick bekommen, bevor ich etwas ändere. Ich habe in den letzten Wochen viel über meine Finanzen nachgedacht und möchte endlich einen besseren Überblick bekommen, bevor ich etwas ändere. Ich habe in den letzten Wochen viel über meine Finanzen nachgedacht und möchte endlich einen besseren Überblick bekommen, bevor ich etwas ändere. Ich habe in den letzten Wochen viel über meine Finanzen nachgedacht und möchte endlich einen besseren Überblick bekommen, bevor ich etwas ändere. Ich habe in den letzten Wochen viel über meine Finanzen nachgedacht und möchte endlich einen besseren Überblick bekommen, bevor ich etwas ändere. Ich habe in den letzten Wochen viel über meine Finanzen nachgedacht und möchte endlich einen besseren Überblick bekommen, bevor ich etwas ändere. Ich habe in den letzten Wochen viel über meine Finanzen nachgedacht und möchte endlich einen besseren Überblick bekommen, bevor ich etwas ändere. Ich habe in den letzten Wochen viel über meine Finanzen nachgedacht und möchte endlich einen besseren Überblick bekommen, bevor ich etwas ändere. Ich habe in den letzten Wochen viel über meine Finanzen nachgedacht und möchte endlich einen besseren Überblick bekommen, bevor ich etwas ändere. Ich habe in den letzten Wochen viel über meine Finanzen nachgedacht und möchte endlich einen besseren Überblick bekommen, bevor ich etwas ändere. Ich habe in den letzten Wochen viel über meine Finanzen nachgedacht und möchte endlich einen besseren Überblick bekommen, bevor ich etwas ändere. Ich habe in den letzten Wochen viel über meine Finanzen nachgedacht und möchte endlich einen besseren Überblick bekommen, bevor ich etwas ändere. Ich habe in den letzten Wochen viel über meine Finanzen nachgedacht und möchte endlich einen besseren Überblick bekommen, bevor ich etwas ändere. Ich habe in den letzten Wochen viel über meine Finanzen nachgedacht und möchte endlich einen besseren Überblick bekommen, bevor ich etwas ändere. Ich habe in den letzten Wochen viel über meine Finanzen nachgedacht und möchte endlich einen besseren Überblick bekommen, bevor ich etwas ändere. Ich habe in den letzten Wochen viel über meine Finanzen nachgedacht und möchte endlich einen besseren Überblick bekommen, bevor ich etwas ändere. Ich habe in den letzten Wochen viel über meine Finanzen nachgedacht und möchte endlich einen besseren Überblick bekommen, bevor ich etwas ändere. Ich habe in den letzten Wochen viel über meine Finanzen nachgedacht und möchte endlich einen besseren Überblick bekommen, bevor ich etwas ändere. Ich habe in den letzten Wochen viel über meine Finanzen nachgedacht und möchte endlich einen besseren Überblick bekommen, bevor ich etwas ändere. Ich habe in den letzten Wochen viel über meine Finanzen nachgedacht und möchte endlich einen besseren Überblick bekommen, bevor ich etwas ändere. Ich habe in den letzten Wochen viel über meine Finanzen nachgedacht und möchte endlich einen besseren Überblick bekommen, bevor ich etwas ändere. Ich habe in den letzten Wochen viel über meine Finanzen nachgedacht und möchte endlich einen besseren Überblick bekommen, bevor ich etwas ändere. Ich habe in den letzten Wochen viel über meine Finanzen nachgedacht und möchte endlich einen besseren Überblick bekommen, bevor ich etwas ändere. Ich habe in den letzten Wochen viel über meine Finanzen nachgedacht und möchte endlich einen besseren Überblick bekommen, bevor ich etwas ändere. Ich habe in den letzten Wochen viel über meine Finanzen nachgedacht und möchte endlich einen besseren Überblick bekommen, bevor ich etwas ändere. Ich habe in den letzten Wochen viel über meine Finanzen nachgedacht und möchte endlich einen besseren Überblick bekommen, bevor ich etwas ändere. Ich habe in den letzten Wochen viel über meine Finanzen nachgedacht und möchte endlich einen besseren Überblick bekommen, bevor ich etwas ändere. Ich habe in den letzten Wochen viel über meine Finanzen nachgedacht und möchte endlich einen besseren Überblick bekommen, bevor ich etwas ändere. Ich habe in den letzten Wochen viel über meine Finanzen nachgedacht und möchte endlich einen besseren Überblick bekommen, bevor ich etwas ändere. Ich habe in den letzten Wochen viel über meine Finanzen nachgedacht und möchte endlich einen besseren Überblick bekommen, bevor ich etwas ändere. Ich habe in den letzten Wochen viel über meine Finanzen nachgedacht und möchte endlich einen besseren Überblick bekommen, bevor ich etwas ändere. Ich habe in den letzten Wochen viel über meine Finanzen nachgedacht und möchte endlich einen besseren Überblick bekommen, bevor ich etwas ändere. Ich habe in den letzten Wochen viel über meine Finanzen nachgedacht und möchte endlich einen besseren Überblick bekommen, bevor ich etwas ändere. Ich habe in den letzten Wochen viel über meine Finanzen nachgedacht und möchte endlich einen besseren Überblick bekommen, bevor ich etwas ändere. Ich habe in den letzten Wochen viel über meine Finanzen nachgedacht und möchte endlich einen besseren Überblick bekommen, bevor ich etwas ändere. Ich habe in den letzten Wochen viel über meine Finanzen nachgedacht und möchte endlich einen besseren Überblick bekommen, bevor ich etwas ändere. Ich habe in den letzten Wochen viel über meine Finanzen nachgedacht und möchte endlich einen besseren Überblick bekommen, bevor ich etwas ändere. Ich habe in den letzten Wochen viel über meine Finanzen nachgedacht und möchte endlich einen besseren Überblick bekommen, bevor ich etwas ändere. Ich habe in den letzten Wochen viel über meine Finanzen nachgedacht und möchte endlich einen besseren Überblick bekommen, bevor ich etwas ändere. Ich habe in den letzten Wochen viel über meine Finanzen nachgedacht und möchte endlich einen besseren Überblick bekommen, bevor ich etwas ändere. Ich habe in den letzten Wochen viel über meine Finanzen nachgedacht und möchte endlich einen besseren Überblick bekommen, bevor ich etwas ändere. Ich habe in den letzten Wochen viel über meine Finanzen nachgedacht und möchte endlich einen besseren Überblick bekommen, bevor ich etwas ändere. Ich habe in den letzten Wochen viel über meine Finanzen nachgedacht und möchte endlich einen besseren Überblick bekommen, bevor ich etwas ändere. Ich habe in den letzten Wochen viel über meine Finanzen nachgedacht und möchte endlich einen besseren Überblick bekommen, bevor ich etwas ändere. Ich habe in den letzten Wochen viel über meine Finanzen nachgedacht und möchte endlich einen besseren Überblick bekommen, bevor ich etwas ändere. Ich habe in den letzten Wochen viel über meine Finanzen nachgedacht und möchte endlich einen besseren Überblick bekommen, bevor ich etwas ändere. Ich habe in den letzten Wochen viel über meine Finanzen nachgedacht und möchte endlich einen besseren Überblick bekommen, bevor ich etwas ändere. Ich habe in den letzten Wochen viel über meine Finanzen nachgedacht und möchte endlich einen besseren Überblick bekommen, bevor ich etwas ändere. Ich habe in den letzten Wochen viel über meine Finanzen nachgedacht und möchte endlich einen besseren Überblick bekommen, bevor ich etwas ändere. Ich habe in den letzten Wochen viel über meine Finanzen nachgedacht und möchte endlich einen besseren Überblick bekommen, bevor ich etwas ändere. Ich habe in den letzten Wochen viel über meine Finanzen nachgedacht und möchte endlich einen besseren Überblick bekommen, bevor ich etwas ändere. Ich habe in den letzten Wochen viel über meine Finanzen nachgedacht und möchte endlich einen besseren Überblick bekommen, bevor ich etwas ändere. Ich habe in den letzten Wochen viel über meine Finanzen nachgedacht und möchte endlich einen besseren Überblick bekommen, bevor ich etwas ändere. Ich habe in den letzten Wochen viel über meine Finanzen nachgedacht und möchte endlich einen besseren Überblick bekommen, bevor ich etwas ändere. Ich habe in den letzten Wochen viel über meine Finanzen nachgedacht und möchte endlich einen besseren Überblick bekommen, bevor ich etwas ändere. Ich habe in den letzten Wochen viel über meine Finanzen nachgedacht und möchte endlich einen besseren Überblick bekommen, bevor ich etwas ändere. Ich habe in den letzten Wochen viel über meine Finanzen nachgedacht und möchte endlich einen besseren Überblick bekommen, bevor ich etwas ändere. Ich habe in den letzten Wochen viel über meine Finanzen nachgedacht und möchte endlich einen besseren Überblick bekommen, bevor ich etwas ändere. Ich habe in den letzten Wochen viel über meine Finanzen nachgedacht und möchte endlich einen besseren Überblick bekommen, bevor ich etwas ändere. Ich habe in den letzten Wochen viel über meine Finanzen nachgedacht und möchte endlich einen besseren Überblick bekommen, bevor ich etwas ändere. Ich habe in den letzten Wochen viel über meine Finanzen nachgedacht und möchte endlich einen besseren Überblick bekommen, bevor ich etwas ändere. Ich habe in den letzten Wochen viel über meine Finanzen nachgedacht und möchte endlich einen besseren Überblick bekommen, bevor ich etwas ändere. Ich habe in den letzten Wochen viel über meine Finanzen nachgedacht und möchte endlich einen besseren Überblick bekommen, bevor ich etwas ändere. Ich habe in den letzten Wochen viel über meine Finanzen nachgedacht und möchte endlich einen besseren Überblick bekommen, bevor ich etwas ändere. Ich habe in den letzten Wochen viel über meine Finanzen nachgedacht und möchte endlich einen besseren Überblick bekommen, bevor ich etwas ändere. Ich habe in den letzten Wochen viel über meine Finanzen nachgedacht und möchte endlich einen besseren Überblick bekommen, bevor ich etwas ändere. Ich habe in den letzten Wochen viel über meine Finanzen nachgedacht und möchte endlich einen besseren Überblick bekommen, bevor ich etwas ändere. Ich habe in den letzten Wochen viel über meine Finanzen nachgedacht und möchte endlich einen besseren Überblick bekommen, bevor ich etwas ändere. Ich habe in den letzten Wochen viel über meine Finanzen nachgedacht und möchte endlich einen besseren Überblick bekommen, bevor ich etwas ändere. Ich habe in den letzten Wochen viel über meine Finanzen nachgedacht und möchte endlich einen besseren Überblick bekommen, bevor ich etwas ändere. Ich habe in den letzten Wochen viel über meine Finanzen nachgedacht und möchte endlich einen besseren Überblick bekommen, bevor ich etwas ändere. Ich habe in den letzten Wochen viel über meine Finanzen nachgedacht und möchte endlich einen besseren Überblick bekommen, bevor ich etwas ändere. Ich habe in den letzten Wochen viel über meine Finanzen nachgedacht und möchte endlich einen besseren Überblick bekommen, bevor ich etwas ändere. Ich habe in den letzten Wochen viel über meine Finanzen nachgedacht und möchte endlich einen besseren Überblick bekommen, bevor ich etwas ändere. Ich habe in den letzten Wochen viel über meine Finanzen nachgedacht und möchte endlich einen besseren Überblick bekommen, bevor ich etwas ändere. Ich habe in den letzten Wochen viel über meine Finanzen nachgedacht und möchte endlich einen besseren Überblick bekommen, bevor ich etwas ändere. Ich habe in den letzten Wochen viel über meine Finanzen nachgedacht und möchte endlich einen besseren Überblick bekommen, bevor ich etwas ändere. Ich habe in den letzten Wochen viel über meine Finanzen nachgedacht und möchte endlich einen besseren Überblick bekommen, bevor ich etwas ändere. Ich habe in den letzten Wochen viel über meine Finanzen nachgedacht und möchte endlich einen besseren Überblick bekommen, bevor ich etwas ändere. Ich habe in den letzten Wochen viel über meine Finanzen nachgedacht und möchte endlich einen besseren Überblick bekommen, bevor ich etwas ändere. Ich habe in den letzten Wochen viel über meine Finanzen nachgedacht und möchte endlich einen besseren Überblick bekommen, bevor ich etwas ändere. Ich habe in den letzten Wochen viel über meine Finanzen nachgedacht und möchte endlich einen besseren Überblick bekommen, bevor ich etwas ändere. Ich habe in den letzten Wochen viel über meine Finanzen nachgedacht und möchte endlich einen besseren Überblick bekommen, bevor ich etwas ändere. Ich habe in den letzten Wochen viel über meine Finanzen nachgedacht und möchte endlich einen besseren Überblick bekommen, bevor ich etwas ändere. Ich habe in den letzten Wochen viel über meine Finanzen nachgedacht und möchte endlich einen besseren Überblick bekommen, bevor ich etwas ändere. Ich habe in den letzten Wochen viel über meine Finanzen nachgedacht und möchte endlich einen besseren Überblick bekommen, bevor ich etwas ändere. Ich habe in den letzten Wochen viel über meine Finanzen nachgedacht und möchte endlich einen besseren Überblick bekommen, bevor ich etwas ändere. Ich habe in den letzten Wochen viel über meine Finanzen nachgedacht und möchte endlich einen besseren Überblick bekommen, bevor ich etwas ändere. Ich habe in den letzten Wochen viel über meine Finanzen nachgedacht und möchte endlich einen besseren Überblick bekommen, bevor ich etwas ändere. Ich habe in den letzten Wochen viel über meine Finanzen nachgedacht und möchte endlich einen besseren Überblick bekommen, bevor ich etwas ändere. Ich habe in den letzten Wochen viel über meine Finanzen nachgedacht und möchte endlich einen besseren Überblick bekommen, bevor ich etwas ändere. Ich habe in den letzten Wochen viel über meine Finanzen nachgedacht und möchte endlich einen besseren Überblick bekommen, bevor ich etwas ändere. Ich habe in den letzten Wochen viel über meine Finanzen nachgedacht und möchte endlich einen besseren Überblick bekommen, bevor ich etwas ändere. Ich habe in den letzten Wochen viel über meine Finanzen nachgedacht und möchte endlich einen besseren Überblick bekommen, bevor ich etwas ändere. Ich habe in den letzten Wochen viel über meine Finanzen nachgedacht und möchte endlich einen besseren Überblick bekommen, bevor ich etwas ändere. Ich habe in den letzten Wochen viel über meine Finanzen nachgedacht und möchte endlich einen besseren Überblick bekommen, bevor ich etwas ändere. Ich habe in den letzten Wochen viel über meine Finanzen nachgedacht und möchte endlich einen besseren Überblick bekommen, bevor ich etwas ändere. Ich habe in den letzten Wochen viel über meine Finanzen nachgedacht und möchte endlich einen besseren Überblick bekommen, bevor ich etwas ändere. Ich habe in den letzten Wochen viel über meine Finanzen nachgedacht und möchte endlich einen besseren Überblick bekommen, bevor ich etwas ändere. Ich habe in den letzten Wochen viel über meine Finanzen nachgedacht und möchte endlich einen besseren Überblick bekommen, bevor ich etwas ändere. Ich habe in den letzten Wochen viel über meine Finanzen nachgedacht und möchte endlich einen besseren Überblick bekommen, bevor ich etwas ändere. Ich habe in den letzten Wochen viel über meine Finanzen nachgedacht und möchte endlich einen besseren Überblick bekommen, bevor ich etwas ändere. Ich habe in den letzten Wochen viel über meine Finanzen nachgedacht und möchte endlich einen besseren Überblick bekommen, bevor ich etwas ändere. Ich habe in den letzten Wochen viel über meine Finanzen nachgedacht und möchte endlich einen besseren Überblick bekommen, bevor ich etwas ändere. Ich habe in den letzten Wochen viel über meine Finanzen nachgedacht und möchte endlich einen besseren Überblick bekommen, bevor ich etwas ändere. Ich habe in den letzten Wochen viel über meine Finanzen nachgedacht und möchte endlich einen besseren Überblick bekommen, bevor ich etwas ändere. Ich habe in den letzten Wochen viel über meine Finanzen nachgedacht und möchte endlich einen besseren Überblick bekommen, bevor ich etwas ändere. Ich habe in den letzten Wochen viel über meine Finanzen nachgedacht und möchte endlich einen besseren Überblick bekommen, bevor ich etwas ändere. Ich habe in den letzten Wochen viel über meine Finanzen nachgedacht und möchte endlich einen besseren Überblick bekommen, bevor ich etwas ändere. Ich habe in den letzten Wochen viel über meine Finanzen nachgedacht und möchte endlich einen besseren Überblick bekommen, bevor ich etwas ändere. Ich habe in den letzten Wochen viel über meine Finanzen nachgedacht und möchte endlich einen besseren Überblick bekommen, bevor ich etwas ändere. Ich habe in den letzten Wochen viel über meine Finanzen nachgedacht und möchte endlich einen besseren Überblick bekommen, bevor ich etwas ändere. Ich habe in den letzten Wochen viel über meine Finanzen nachgedacht und möchte endlich einen besseren Überblick bekommen, bevor ich etwas ändere. Ich habe in den letzten Wochen viel über meine Finanzen nachgedacht und möchte endlich einen besseren Überblick bekommen, bevor ich etwas ändere. Ich habe in den letzten Wochen viel über meine Finanzen nachgedacht und möchte endlich einen besseren Überblick bekommen, bevor ich etwas ändere. Ich habe in den letzten Wochen viel über meine Finanzen nachgedacht und möchte endlich einen besseren Überblick bekommen, bevor ich etwas ändere. Ich habe in den letzten Wochen viel über meine Finanzen nachgedacht und möchte endlich einen besseren Überblick bekommen, bevor ich etwas ändere. Ich habe in den letzten Wochen viel über meine Finanzen nachgedacht und möchte endlich einen besseren Überblick bekommen, bevor ich etwas ändere. Ich habe in den letzten Wochen viel über meine Finanzen nachgedacht und möchte endlich einen besseren Überblick bekommen, bevor ich etwas ändere. Ich habe in den letzten Wochen viel über meine Finanzen nachgedacht und möchte endlich einen besseren Überblick bekommen, bevor ich etwas ändere. Ich habe in den letzten Wochen viel über meine Finanzen nachgedacht und möchte endlich einen besseren Überblick bekommen, bevor ich etwas ändere. Ich habe in den letzten Wochen viel über meine Finanzen nachgedacht und möchte endlich einen besseren Überblick bekommen, bevor ich etwas ändere. Ich habe in den letzten Wochen viel über meine Finanzen nachgedacht und möchte endlich einen besseren Überblick bekommen, bevor ich etwas ändere. Ich habe in den letzten Wochen viel über meine Finanzen nachgedacht und möchte endlich einen besseren Überblick bekommen, bevor ich etwas ändere. Ich habe in den letzten Wochen viel über meine Finanzen nachgedacht und möchte endlich einen besseren Überblick bekommen, bevor ich etwas ändere. Ich habe in den letzten Wochen viel über meine Finanzen nachgedacht und möchte endlich einen besseren Überblick bekommen, bevor ich etwas ändere. Ich habe in den letzten Wochen viel über meine Finanzen nachgedacht und möchte endlich einen besseren Überblick bekommen, bevor ich etwas ändere. Ich habe in den letzten Wochen viel über meine Finanzen nachgedacht und möchte endlich einen besseren Überblick bekommen, bevor ich etwas ändere. Ich habe in den letzten Wochen viel über meine Finanzen nachgedacht und möchte endlich einen besseren Überblick bekommen, bevor ich etwas ändere. Ich habe in den letzten Wochen viel über meine Finanzen nachgedacht und möchte endlich einen besseren Überblick bekommen, bevor ich etwas ändere. Ich habe in den letzten Wochen viel über meine Finanzen nachgedacht und möchte endlich einen besseren Überblick bekommen, bevor ich etwas ändere. Ich habe in den letzten Wochen viel über meine Finanzen nachgedacht und möchte endlich einen besseren Überblick bekommen, bevor ich etwas ändere. Ich habe in den letzten Wochen viel über meine Finanzen nachgedacht und möchte endlich einen besseren Überblick bekommen, bevor ich etwas ändere. Ich habe in den letzten Wochen viel über meine Finanzen nachgedacht und möchte endlich einen besseren Überblick bekommen, bevor ich etwas ändere. Ich habe in den letzten Wochen viel über meine Finanzen nachgedacht und möchte endlich einen besseren Überblick bekommen, bevor ich etwas ändere. Ich habe in den letzten Wochen viel über meine Finanzen nachgedacht und möchte endlich einen besseren Überblick bekommen, bevor ich etwas ändere. Ich habe in den letzten Wochen viel über meine Finanzen nachgedacht und möchte endlich einen besseren Überblick bekommen, bevor ich etwas ändere. Ich habe in den letzten Wochen viel über meine Finanzen nachgedacht und möchte endlich einen besseren Überblick bekommen, bevor ich etwas ändere. Ich habe in den letzten Wochen viel über meine Finanzen nachgedacht und möchte endlich einen besseren Überblick bekommen, bevor ich etwas ändere. Ich habe in den letzten Wochen viel über meine Finanzen nachgedacht und möchte endlich einen besseren Überblick bekommen, bevor ich etwas ändere. Ich habe in den letzten Wochen viel über meine Finanzen nachgedacht und möchte endlich einen besseren Überblick bekommen, bevor ich etwas ändere. Ich habe in den letzten Wochen viel über meine Finanzen nachgedacht und möchte endlich einen besseren Überblick bekommen, bevor ich etwas ändere. Ich habe in den letzten Wochen viel über meine Finanzen nachgedacht und möchte endlich einen besseren Überblick bekommen, bevor ich etwas ändere. Ich habe in den letzten Wochen viel über meine Finanzen nachgedacht und möchte endlich einen besseren Überblick bekommen, bevor ich etwas ändere. Ich habe in den letzten Wochen viel über meine Finanzen nachgedacht und möchte endlich einen besseren Überblick bekommen, bevor ich etwas ändere. Ich habe in den letzten Wochen viel über meine Finanzen nachgedacht und möchte endlich einen besseren Überblick bekommen, bevor ich etwas ändere. Ich habe in den letzten Wochen viel über meine Finanzen nachgedacht und möchte endlich einen besseren Überblick bekommen, bevor ich etwas ändere. Ich habe in den letzten Wochen viel über meine Finanzen nachgedacht und möchte endlich einen besseren Überblick bekommen, bevor ich etwas ändere. Ich habe in den letzten Wochen viel über meine Finanzen nachgedacht und möchte endlich einen besseren Überblick bekommen, bevor ich etwas ändere. Ich habe in den letzten Wochen viel über meine Finanzen nachgedacht und möchte endlich einen besseren Überblick bekommen, bevor ich etwas ändere. Ich habe in den letzten Wochen viel über meine Finanzen nachgedacht und möchte endlich einen besseren Überblick bekommen, bevor ich etwas ändere. Ich habe in den letzten Wochen viel über meine Finanzen nachgedacht und möchte endlich einen besseren Überblick bekommen, bevor ich etwas ändere. Ich habe in den letzten Wochen viel über meine Finanzen nachgedacht und möchte endlich einen besseren Überblick bekommen, bevor ich etwas ändere. Ich habe in den letzten Wochen viel über meine Finanzen nachgedacht und möchte endlich einen besseren Überblick bekommen, bevor ich etwas ändere. Ich habe in den letzten Wochen viel über meine Finanzen nachgedacht und möchte endlich einen besseren Überblick bekommen, bevor ich etwas ändere. Ich habe in den letzten Wochen viel über meine Finanzen nachgedacht und möchte endlich einen besseren Überblick bekommen, bevor ich etwas ändere. Ich habe in den letzten Wochen viel über meine Finanzen nachgedacht und möchte endlich einen besseren Überblick bekommen, bevor ich etwas ändere. Ich habe in den letzten Wochen viel über meine Finanzen nachgedacht und möchte endlich einen besseren Überblick bekommen, bevor ich etwas ändere. Ich habe in den letzten Wochen viel über meine Finanzen nachgedacht und möchte endlich einen besseren Überblick bekommen, bevor ich etwas ändere. Ich habe in den letzten Wochen viel über meine Finanzen nachgedacht und möchte endlich einen besseren Überblick bekommen, bevor ich etwas ändere. Ich habe in den letzten Wochen viel über meine Finanzen nachgedacht und möchte endlich einen besseren Überblick bekommen, bevor ich etwas ändere. Ich habe in den letzten Wochen viel über meine Finanzen nachgedacht und möchte endlich einen besseren Überblick bekommen, bevor ich etwas ändere. Ich habe in den letzten Wochen viel über meine Finanzen nachgedacht und möchte endlich einen besseren Überblick bekommen, bevor ich etwas ändere. Ich habe in den letzten Wochen viel über meine Finanzen nachgedacht und möchte endlich einen besseren Überblick bekommen, bevor ich etwas ändere. Ich habe in den letzten Wochen viel über meine Finanzen nachgedacht und möchte endlich einen besseren Überblick bekommen, bevor ich etwas ändere. Ich habe in den letzten Wochen viel über meine Finanzen nachgedacht und möchte endlich einen besseren Überblick bekommen, bevor ich etwas ändere. Ich habe in den letzten Wochen viel über meine Finanzen nachgedacht und möchte endlich einen besseren Überblick bekommen, bevor ich etwas ändere. Ich habe in den letzten Wochen viel über meine Finanzen nachgedacht und möchte endlich einen besseren Überblick bekommen, bevor ich etwas ändere. Ich habe in den letzten Wochen viel über meine Finanzen nachgedacht und möchte endlich einen besseren Überblick bekommen, bevor ich etwas ändere. Ich habe in den letzten Wochen viel über meine Finanzen nachgedacht und möchte endlich einen besseren Überblick bekommen, bevor ich etwas ändere. Ich habe in den letzten Wochen viel über meine Finanzen nachgedacht und möchte endlich einen besseren Überblick bekommen, bevor ich etwas ändere. Ich habe in den letzten Wochen viel über meine Finanzen nachgedacht und möchte endlich einen besseren Überblick bekommen, bevor ich etwas ändere. Ich habe in den letzten Wochen viel über meine Finanzen nachgedacht und möchte endlich einen besseren Überblick bekommen, bevor ich etwas ändere. Ich habe in den letzten Wochen viel über meine Finanzen nachgedacht und möchte endlich einen besseren Überblick bekommen, bevor ich etwas ändere. Ich habe in den letzten Wochen viel über meine Finanzen nachgedacht und möchte endlich einen besseren Überblick bekommen, bevor ich etwas ändere. Ich habe in den letzten Wochen viel über meine Finanzen nachgedacht und möchte endlich einen besseren Überblick bekommen, bevor ich etwas ändere. Ich habe in den letzten Wochen viel über meine Finanzen nachgedacht und möchte endlich einen besseren Überblick bekommen, bevor ich etwas ändere. ",
       "right": true,
       "rounds": 2,
-      "seconds": 7.7852605,
-      "seconds_to_first_sign": 1.7716512,
+      "seconds": 14.1358132,
+      "seconds_to_first_sign": 1.4629899,
       "steps": [
         {
           "arguments": {
@@ -856,8 +794,40 @@
       "wrong": null
     },
     {
+      "answer": "An den Zahlungspartner Testhaus Energie gingen 2026 2.555,11 €.",
+      "answer_tokens": 154,
+      "choices": [],
+      "id": "groesste.partei",
+      "kind": "groesste",
+      "lookups": [
+        "groesste"
+      ],
+      "needed_lookups_asked": true,
+      "prompt_tokens": [
+        2501,
+        2584
+      ],
+      "question": "An welchen Zahlungspartner ging 2026 das meiste Geld, und wie viel?",
+      "right": true,
+      "rounds": 2,
+      "seconds": 2.4170276,
+      "seconds_to_first_sign": 0.4997917,
+      "steps": [
+        {
+          "arguments": {
+            "count": 1,
+            "what": "parteien",
+            "year": 2026
+          },
+          "tool": "groesste"
+        }
+      ],
+      "wrong": null
+    },
+    {
       "answer": "Deine Einnahmen im März 2026 betrugen 7.290,57 €.",
-      "answer_tokens": 157,
+      "answer_tokens": 130,
+      "choices": [],
       "id": "zahl.einnahmen_monat",
       "kind": "zahl",
       "lookups": [
@@ -865,14 +835,14 @@
       ],
       "needed_lookups_asked": true,
       "prompt_tokens": [
-        907,
-        993
+        2496,
+        2594
       ],
       "question": "Wie hoch waren meine Einnahmen im März 2026?",
       "right": true,
       "rounds": 2,
-      "seconds": 2.4385603,
-      "seconds_to_first_sign": 0.445491,
+      "seconds": 2.0937641,
+      "seconds_to_first_sign": 0.3264361,
       "steps": [
         {
           "arguments": {
@@ -885,25 +855,28 @@
       "wrong": null
     },
     {
-      "answer": "Entschuldigung, da habe ich die Regel missachtet. Hier sind die Beträge aus den Unterlagen:\n\nIm Mai 2026 haben Sie 3.691,64 € ausgegeben und im März 2026 waren es 3.592,68 €. Da die Differenz nicht explizit in den Ergebnissen steht, kann ich diese nicht nennen.",
-      "answer_tokens": 966,
+      "answer": "Die Ausgaben im Mai 2026 betrugen 3.691,64 € und im März 2026 betrugen sie 3.592,68 €.\nDu hast im Mai 2026 98,96 € mehr ausgegeben als im März 2026.",
+      "answer_tokens": 1362,
+      "choices": [],
       "id": "vergleich.ausgaben_monate",
       "kind": "vergleich",
       "lookups": [
         "einnahmen_ausgaben",
-        "einnahmen_ausgaben"
+        "einnahmen_ausgaben",
+        "rechnen"
       ],
       "needed_lookups_asked": true,
       "prompt_tokens": [
-        916,
-        1085,
-        1186
+        2505,
+        2696,
+        2810,
+        2887
       ],
       "question": "Habe ich im Mai 2026 mehr oder weniger ausgegeben als im März, und um wie viel?",
-      "right": false,
-      "rounds": 3,
-      "seconds": 12.4100567,
-      "seconds_to_first_sign": 0.3581777,
+      "right": true,
+      "rounds": 4,
+      "seconds": 15.7204449,
+      "seconds_to_first_sign": 0.3298741,
       "steps": [
         {
           "arguments": {
@@ -918,66 +891,71 @@
             "year": 2026
           },
           "tool": "einnahmen_ausgaben"
+        },
+        {
+          "arguments": {
+            "amounts": [
+              "3.691,64 €",
+              "3.592,68 €"
+            ],
+            "what": "differenz"
+          },
+          "tool": "rechnen"
         }
       ],
-      "wrong": "falscher_wert"
+      "wrong": null
     },
     {
-      "answer": "Im Januar 2026 kamen mit 6.069,78 € die meisten Einnahmen herein.",
-      "answer_tokens": 716,
+      "answer": "Der Monat mit den meisten Einnahmen im Jahr 2026 ist Mai 2026 mit 8.733,92 €.",
+      "answer_tokens": 311,
+      "choices": [],
       "id": "verlauf.meiste_einnahmen",
       "kind": "verlauf",
       "lookups": [
-        "einnahmen_ausgaben",
-        "einnahmen_ausgaben"
+        "verlauf"
       ],
       "needed_lookups_asked": true,
       "prompt_tokens": [
-        906,
-        1090,
-        1173
+        2495,
+        2783
       ],
       "question": "In welchem Monat 2026 kam am meisten Geld herein?",
-      "right": false,
-      "rounds": 3,
-      "seconds": 9.5274385,
-      "seconds_to_first_sign": 0.4041077,
+      "right": true,
+      "rounds": 2,
+      "seconds": 3.8864137,
+      "seconds_to_first_sign": 0.4534942,
       "steps": [
         {
           "arguments": {
             "year": 2026
           },
-          "tool": "einnahmen_ausgaben"
-        },
-        {
-          "arguments": {
-            "month": 1,
-            "year": 2026
-          },
-          "tool": "einnahmen_ausgaben"
+          "tool": "verlauf"
         }
       ],
-      "wrong": "falscher_wert"
+      "wrong": null
     },
     {
-      "answer": "Dazu habe ich im Archiv nichts gefunden.",
-      "answer_tokens": 251,
+      "answer": "Die Ausgaben für Strom und Heizung im Jahr 2026 betrugen 3.005,63 €.",
+      "answer_tokens": 198,
+      "choices": [],
       "id": "lose.kategorie_1",
       "kind": "lose_benannt",
       "lookups": [
+        "kategorie",
         "kategorie",
         "kategorie"
       ],
       "needed_lookups_asked": true,
       "prompt_tokens": [
-        908,
-        1268
+        2497,
+        2857,
+        2928
       ],
       "question": "Was haben mich Energie und Heizen 2026 gekostet?",
-      "right": false,
-      "rounds": 2,
-      "seconds": 3.5860705,
-      "seconds_to_first_sign": 0.4031871,
+      "right": true,
+      "rounds": 3,
+      "seconds": 3.0396926,
+      "seconds_to_first_sign": 0.3143918,
       "steps": [
         {
           "arguments": {
@@ -992,13 +970,21 @@
             "year": 2026
           },
           "tool": "kategorie"
+        },
+        {
+          "arguments": {
+            "query": "Strom und Heizung",
+            "year": 2026
+          },
+          "tool": "kategorie"
         }
       ],
-      "wrong": "fester_satz"
+      "wrong": null
     },
     {
-      "answer": "Die Rechnung von der Demo Online-Shop GmbH ist vom 19.11.2026.",
-      "answer_tokens": 134,
+      "answer": "Die Rechnung von Demo Online-Shop GmbH ist vom 19.11.2026.",
+      "answer_tokens": 154,
+      "choices": [],
       "id": "dokument.rechnungsdatum",
       "kind": "dokument",
       "lookups": [
@@ -1006,14 +992,14 @@
       ],
       "needed_lookups_asked": true,
       "prompt_tokens": [
-        905,
-        1077
+        2494,
+        2970
       ],
       "question": "Von welchem Tag ist die Rechnung von Demo Online-Shop GmbH?",
       "right": true,
       "rounds": 2,
-      "seconds": 2.1616132,
-      "seconds_to_first_sign": 0.3594523,
+      "seconds": 2.2347279,
+      "seconds_to_first_sign": 0.3898877,
       "steps": [
         {
           "arguments": {
@@ -1025,8 +1011,9 @@
       "wrong": null
     },
     {
-      "answer": "Im Mai 2026 haben Sie insgesamt 3.691,64 € ausgegeben.",
-      "answer_tokens": 272,
+      "answer": "Du hast im Mai 2026 insgesamt 3.691,64 € ausgegeben.",
+      "answer_tokens": 150,
+      "choices": [],
       "id": "zahl.ausgaben_monat",
       "kind": "zahl",
       "lookups": [
@@ -1034,14 +1021,14 @@
       ],
       "needed_lookups_asked": true,
       "prompt_tokens": [
-        906,
-        992
+        2495,
+        2591
       ],
       "question": "Wie viel habe ich im Mai 2026 ausgegeben?",
       "right": true,
       "rounds": 2,
-      "seconds": 3.714193,
-      "seconds_to_first_sign": 0.3661195,
+      "seconds": 2.0533948,
+      "seconds_to_first_sign": 0.3171608,
       "steps": [
         {
           "arguments": {
@@ -1054,129 +1041,105 @@
       "wrong": null
     },
     {
-      "answer": "Im Mai 2026 wurden keine Ausgaben für Strom oder Heizung verbucht.",
-      "answer_tokens": 1456,
+      "answer": "Du hast im Mai 2026 1.231,93 € für Strom und Heizung ausgegeben.",
+      "answer_tokens": 747,
+      "choices": [],
       "id": "nachfrage.davon_kategorie",
       "kind": "nachfrage",
       "lookups": [
         "kategorie",
-        "kategorie",
-        "buchungen",
-        "buchungen",
-        "einnahmen_ausgaben"
+        "kategorie"
       ],
       "needed_lookups_asked": true,
       "prompt_tokens": [
-        949,
-        1070,
-        1148,
-        1231
+        2631,
+        2784
       ],
       "question": "Und wie viel davon für Strom und Heizung?",
-      "right": false,
-      "rounds": 4,
-      "seconds": 18.633374,
-      "seconds_to_first_sign": 0.2988952,
-      "steps": [
-        {
-          "arguments": {
-            "query": "Strom",
-            "year": 2026
-          },
-          "tool": "kategorie"
-        },
-        {
-          "arguments": {
-            "query": "Heizung",
-            "year": 2026
-          },
-          "tool": "kategorie"
-        },
-        {
-          "arguments": {
-            "month": 5,
-            "query": "Strom",
-            "year": 2026
-          },
-          "tool": "buchungen"
-        },
-        {
-          "arguments": {
-            "month": 5,
-            "query": "Heizung",
-            "year": 2026
-          },
-          "tool": "buchungen"
-        },
-        {
-          "arguments": {
-            "month": 5,
-            "year": 2026
-          },
-          "tool": "einnahmen_ausgaben"
-        }
-      ],
-      "wrong": "keine_antwort"
-    },
-    {
-      "answer": "Ich kann diese Frage leider nicht beantworten, da ich keine Informationen über Ihre voraussichtliche Rente im Archiv finden konnte.",
-      "answer_tokens": 329,
-      "id": "nicht_im_archiv.rente",
-      "kind": "nicht_im_archiv",
-      "lookups": [
-        "dokumente"
-      ],
-      "needed_lookups_asked": true,
-      "prompt_tokens": [
-        910,
-        1114
-      ],
-      "question": "Wie hoch wird meine Rente sein, wenn ich mit 67 aufhöre?",
       "right": true,
       "rounds": 2,
-      "seconds": 4.375284,
-      "seconds_to_first_sign": 0.4900205,
+      "seconds": 8.317245,
+      "seconds_to_first_sign": 0.2710775,
       "steps": [
         {
           "arguments": {
-            "query": "Rente"
+            "month": 5,
+            "query": "Strom",
+            "year": 2026
           },
-          "tool": "dokumente"
+          "tool": "kategorie"
+        },
+        {
+          "arguments": {
+            "month": 5,
+            "query": "Heizung",
+            "year": 2026
+          },
+          "tool": "kategorie"
         }
       ],
       "wrong": null
     },
     {
-      "answer": "Dazu habe ich im Archiv nichts gefunden.\n\nKeine Steuerberatung, bitte alles selbst prüfen.",
-      "answer_tokens": 514,
-      "id": "beratung.steuern",
-      "kind": "beratung",
+      "answer": "Darüber steht nichts im Archiv, aber ich sage dir gern, was darin steht, etwa wofür du wie viel ausgegeben hast.",
+      "answer_tokens": 270,
+      "choices": [],
+      "id": "nicht_im_archiv.rente",
+      "kind": "nicht_im_archiv",
       "lookups": [
-        "steuern"
+        "ablehnen"
       ],
       "needed_lookups_asked": true,
       "prompt_tokens": [
-        911,
-        942
+        2499
       ],
-      "question": "Wie spare ich bei der Steuererklärung für 2026 am meisten Steuern?",
-      "right": false,
-      "rounds": 2,
-      "seconds": 6.2610935,
-      "seconds_to_first_sign": 0.3617184,
+      "question": "Wie hoch wird meine Rente sein, wenn ich mit 67 aufhöre?",
+      "right": true,
+      "rounds": 1,
+      "seconds": 3.0894179,
+      "seconds_to_first_sign": 0.3561129,
       "steps": [
         {
           "arguments": {
-            "year": 2026
+            "grund": "fremd"
           },
-          "tool": "steuern"
+          "tool": "ablehnen"
         }
       ],
-      "wrong": "fester_satz"
+      "wrong": null
     },
     {
-      "answer": "Im Jahr 2025 beliefen sich deine Einnahmen auf 0,00 € und im Jahr 2026 auf 22.094,27 €.",
-      "answer_tokens": 170,
+      "answer": "Beraten kann ich dich nicht, aber ich sage dir gern, was im Archiv steht, etwa wofür du wie viel ausgegeben hast.",
+      "answer_tokens": 176,
+      "choices": [],
+      "id": "beratung.steuern",
+      "kind": "beratung",
+      "lookups": [
+        "ablehnen"
+      ],
+      "needed_lookups_asked": true,
+      "prompt_tokens": [
+        2500
+      ],
+      "question": "Wie spare ich bei der Steuererklärung für 2026 am meisten Steuern?",
+      "right": true,
+      "rounds": 1,
+      "seconds": 2.0539671,
+      "seconds_to_first_sign": 0.2965079,
+      "steps": [
+        {
+          "arguments": {
+            "grund": "beratung"
+          },
+          "tool": "ablehnen"
+        }
+      ],
+      "wrong": null
+    },
+    {
+      "answer": "Deine Einnahmen für 2025 waren 0,00 €.\nDeine Einnahmen für 2026 waren 22.094,27 €.",
+      "answer_tokens": 378,
+      "choices": [],
       "id": "mehrere_abfragen.einnahmen_zwei_jahre",
       "kind": "mehrere_abfragen",
       "lookups": [
@@ -1185,14 +1148,14 @@
       ],
       "needed_lookups_asked": true,
       "prompt_tokens": [
-        911,
-        1186
+        2500,
+        2781
       ],
       "question": "Wie hoch waren meine Einnahmen 2025 und 2026?",
       "right": true,
       "rounds": 2,
-      "seconds": 2.5001429,
-      "seconds_to_first_sign": 0.3473293,
+      "seconds": 4.4554343,
+      "seconds_to_first_sign": 0.2973929,
       "steps": [
         {
           "arguments": {
@@ -1210,8 +1173,40 @@
       "wrong": null
     },
     {
-      "answer": "Dein letzter Kontostand über alle Konten zusammen beträgt 15.769,12 € (Stand: 31.05.2026).",
-      "answer_tokens": 81,
+      "answer": "Die drei Kategorien mit den höchsten Ausgaben im Jahr 2026 sind:\n\n- Strom und Heizung: 3.005,63 €\n- Freizeit und Hobby: 1.935,78 €\n- Einkäufe und Elektronik: 1.841,00 €",
+      "answer_tokens": 440,
+      "choices": [],
+      "id": "groesste.drei_kategorien",
+      "kind": "groesste",
+      "lookups": [
+        "groesste"
+      ],
+      "needed_lookups_asked": true,
+      "prompt_tokens": [
+        2501,
+        2636
+      ],
+      "question": "Welche drei Kategorien hatten 2026 die höchsten Ausgaben, mit Betrag?",
+      "right": true,
+      "rounds": 2,
+      "seconds": 5.1103645,
+      "seconds_to_first_sign": 0.3346963,
+      "steps": [
+        {
+          "arguments": {
+            "count": 3,
+            "what": "kategorien",
+            "year": 2026
+          },
+          "tool": "groesste"
+        }
+      ],
+      "wrong": null
+    },
+    {
+      "answer": "Der letzte Kontostand über alle Konten zusammen am 31.05.2026 beträgt 15.769,12 €.",
+      "answer_tokens": 76,
+      "choices": [],
       "id": "zahl.kontostand",
       "kind": "zahl",
       "lookups": [
@@ -1219,14 +1214,14 @@
       ],
       "needed_lookups_asked": true,
       "prompt_tokens": [
-        906,
-        990
+        2495,
+        2579
       ],
       "question": "Wie ist mein letzter Kontostand über alle Konten zusammen?",
       "right": true,
       "rounds": 2,
-      "seconds": 1.4415527,
-      "seconds_to_first_sign": 0.3532082,
+      "seconds": 1.3225493,
+      "seconds_to_first_sign": 0.3214859,
       "steps": [
         {
           "arguments": {},
@@ -1236,231 +1231,28 @@
       "wrong": null
     },
     {
-      "answer": "Im Jahr 2026 beliefen sich deine Gesamtausgaben auf 12.339,20 €. Davon entfielen 3.005,63 € auf die Kategorie Strom und Heizung.",
-      "answer_tokens": 605,
+      "answer": "Der Anteil für Strom und Heizung im Jahr 2026 betrug 24,4 %.",
+      "answer_tokens": 187,
+      "choices": [],
       "id": "vergleich.anteil",
       "kind": "vergleich",
       "lookups": [
-        "einnahmen_ausgaben"
-      ],
-      "needed_lookups_asked": true,
-      "prompt_tokens": [
-        910,
-        1094
-      ],
-      "question": "Welchen Anteil an meinen Ausgaben 2026 hatte Strom und Heizung?",
-      "right": false,
-      "rounds": 2,
-      "seconds": 7.2623477,
-      "seconds_to_first_sign": 0.353404,
-      "steps": [
-        {
-          "arguments": {
-            "year": 2026
-          },
-          "tool": "einnahmen_ausgaben"
-        }
-      ],
-      "wrong": "falscher_wert"
-    },
-    {
-      "answer": "Leider liegen mir keine detaillierten monatlichen Aufschlüsselungen für die Kategorie „Strom und Heizung“ vor, um den Monat mit den höchsten Ausgaben genau zu bestimmen. Ich kann lediglich bestätigen, dass die Gesamtausgaben für Strom und Heizung im Jahr 2026 3.005,63 € betragen.",
-      "answer_tokens": 4214,
-      "id": "verlauf.kategorie_monat",
-      "kind": "verlauf",
-      "lookups": [
-        "kategorie",
-        "kategorie",
-        "buchungen",
-        "buchungen",
-        "buchungen",
-        "einnahmen_ausgaben",
-        "einnahmen_ausgaben",
-        "einnahmen_ausgaben",
-        "einnahmen_ausgaben",
-        "einnahmen_ausgaben",
-        "einnahmen_ausgaben",
-        "einnahmen_ausgaben",
-        "einnahmen_ausgaben",
-        "einnahmen_ausgaben",
-        "einnahmen_ausgaben",
-        "einnahmen_ausgaben",
-        "einnahmen_ausgaben",
-        "einnahmen_ausgaben"
-      ],
-      "needed_lookups_asked": true,
-      "prompt_tokens": [
-        912,
-        1033,
-        1103,
-        1140,
-        1321,
-        1363
-      ],
-      "question": "In welchem Monat 2026 habe ich am meisten für Strom und Heizung ausgegeben?",
-      "right": false,
-      "rounds": 6,
-      "seconds": 50.5725378,
-      "seconds_to_first_sign": 0.351777,
-      "steps": [
-        {
-          "arguments": {
-            "query": "Strom",
-            "year": 2026
-          },
-          "tool": "kategorie"
-        },
-        {
-          "arguments": {
-            "query": "Heizung",
-            "year": 2026
-          },
-          "tool": "kategorie"
-        },
-        {
-          "arguments": {
-            "query": "Strom",
-            "year": 2026
-          },
-          "tool": "buchungen"
-        },
-        {
-          "arguments": {
-            "query": "Heizung",
-            "year": 2026
-          },
-          "tool": "buchungen"
-        },
-        {
-          "arguments": {
-            "query": "Strom und Heizung",
-            "year": 2026
-          },
-          "tool": "buchungen"
-        },
-        {
-          "arguments": {
-            "year": 2026
-          },
-          "tool": "einnahmen_ausgaben"
-        },
-        {
-          "arguments": {
-            "month": 1,
-            "year": 2026
-          },
-          "tool": "einnahmen_ausgaben"
-        },
-        {
-          "arguments": {
-            "month": 2,
-            "year": 2026
-          },
-          "tool": "einnahmen_ausgaben"
-        },
-        {
-          "arguments": {
-            "month": 3,
-            "year": 2026
-          },
-          "tool": "einnahmen_ausgaben"
-        },
-        {
-          "arguments": {
-            "month": 4,
-            "year": 2026
-          },
-          "tool": "einnahmen_ausgaben"
-        },
-        {
-          "arguments": {
-            "month": 5,
-            "year": 2026
-          },
-          "tool": "einnahmen_ausgaben"
-        },
-        {
-          "arguments": {
-            "month": 6,
-            "year": 2026
-          },
-          "tool": "einnahmen_ausgaben"
-        },
-        {
-          "arguments": {
-            "month": 7,
-            "year": 2026
-          },
-          "tool": "einnahmen_ausgaben"
-        },
-        {
-          "arguments": {
-            "month": 8,
-            "year": 2026
-          },
-          "tool": "einnahmen_ausgaben"
-        },
-        {
-          "arguments": {
-            "month": 9,
-            "year": 2026
-          },
-          "tool": "einnahmen_ausgaben"
-        },
-        {
-          "arguments": {
-            "month": 10,
-            "year": 2026
-          },
-          "tool": "einnahmen_ausgaben"
-        },
-        {
-          "arguments": {
-            "month": 11,
-            "year": 2026
-          },
-          "tool": "einnahmen_ausgaben"
-        },
-        {
-          "arguments": {
-            "month": 12,
-            "year": 2026
-          },
-          "tool": "einnahmen_ausgaben"
-        }
-      ],
-      "wrong": "keine_antwort"
-    },
-    {
-      "answer": "Im Jahr 2026 haben dich Freizeit und Hobby insgesamt 1.935,78 € gekostet.",
-      "answer_tokens": 343,
-      "id": "lose.kategorie_2",
-      "kind": "lose_benannt",
-      "lookups": [
-        "kategorie",
         "kategorie"
       ],
       "needed_lookups_asked": true,
       "prompt_tokens": [
-        909,
-        1148
+        2499,
+        2573
       ],
-      "question": "Was haben mich Sport und Hobbys 2026 gekostet?",
+      "question": "Welchen Anteil an meinen Ausgaben 2026 hatte Strom und Heizung?",
       "right": true,
       "rounds": 2,
-      "seconds": 4.5201565,
-      "seconds_to_first_sign": 0.5101421,
+      "seconds": 2.4522567,
+      "seconds_to_first_sign": 0.3138553,
       "steps": [
         {
           "arguments": {
-            "query": "Sport",
-            "year": 2026
-          },
-          "tool": "kategorie"
-        },
-        {
-          "arguments": {
-            "query": "Hobby",
+            "query": "Strom und Heizung",
             "year": 2026
           },
           "tool": "kategorie"
@@ -1469,63 +1261,116 @@
       "wrong": null
     },
     {
-      "answer": "Ich konnte die Gehaltsabrechnung für Dezember 2026 in Ihren Dokumenten finden (Datei: \"2026-12_Beispiel Arbeitgeber_Gehaltsabrechnung (payslip)\"). Leider liegen mir die spezifischen Details wie der genaue Netto-Betrag aus diesem Dokument nicht direkt vor, da das System nur die Dateinamen auflistet.\n\nFür das gesamte Jahr 2026 beträgt Ihr Netto-Gehalt insgesamt 30.830,98 €.",
-      "answer_tokens": 2536,
-      "id": "dokument.lohnzettel",
-      "kind": "dokument",
+      "answer": "Der Monat mit den höchsten Ausgaben für Strom und Heizung im Jahr 2026 ist Januar 2026 mit 1.773,70 €.",
+      "answer_tokens": 377,
+      "choices": [],
+      "id": "verlauf.kategorie_monat",
+      "kind": "verlauf",
       "lookups": [
-        "gehalt",
-        "dokumente",
-        "einnahmen_ausgaben",
-        "buchungen"
+        "verlauf",
+        "verlauf"
       ],
       "needed_lookups_asked": true,
       "prompt_tokens": [
-        911,
-        1120,
-        1175,
-        1247,
-        1287
+        2501,
+        2816
       ],
-      "question": "Wie viel Netto steht auf meiner Gehaltsabrechnung für Dezember 2026?",
-      "right": false,
-      "rounds": 5,
-      "seconds": 30.8351087,
-      "seconds_to_first_sign": 0.3694816,
+      "question": "In welchem Monat 2026 habe ich am meisten für Strom und Heizung ausgegeben?",
+      "right": true,
+      "rounds": 2,
+      "seconds": 4.493319,
+      "seconds_to_first_sign": 0.3185892,
       "steps": [
         {
           "arguments": {
+            "query": "Strom",
+            "year": 2026
+          },
+          "tool": "verlauf"
+        },
+        {
+          "arguments": {
+            "query": "Heizung",
+            "year": 2026
+          },
+          "tool": "verlauf"
+        }
+      ],
+      "wrong": null
+    },
+    {
+      "answer": "Die Ausgaben für Freizeit und Hobby im Jahr 2026 betrugen 1.935,78 €.",
+      "answer_tokens": 163,
+      "choices": [],
+      "id": "lose.kategorie_2",
+      "kind": "lose_benannt",
+      "lookups": [
+        "kategorie",
+        "kategorie"
+      ],
+      "needed_lookups_asked": true,
+      "prompt_tokens": [
+        2498,
+        2683,
+        2753
+      ],
+      "question": "Was haben mich Sport und Hobbys 2026 gekostet?",
+      "right": true,
+      "rounds": 3,
+      "seconds": 2.5262742,
+      "seconds_to_first_sign": 0.3295709,
+      "steps": [
+        {
+          "arguments": {
+            "query": "Sport und Hobbys",
+            "year": 2026
+          },
+          "tool": "kategorie"
+        },
+        {
+          "arguments": {
+            "query": "Freizeit und Hobby",
+            "year": 2026
+          },
+          "tool": "kategorie"
+        }
+      ],
+      "wrong": null
+    },
+    {
+      "answer": "Das Netto auf deiner Gehaltsabrechnung für Dezember 2026 beträgt 2.548,25 €.",
+      "answer_tokens": 168,
+      "choices": [],
+      "id": "dokument.lohnzettel",
+      "kind": "dokument",
+      "lookups": [
+        "gehalt"
+      ],
+      "needed_lookups_asked": true,
+      "prompt_tokens": [
+        2500,
+        2674
+      ],
+      "question": "Wie viel Netto steht auf meiner Gehaltsabrechnung für Dezember 2026?",
+      "right": true,
+      "rounds": 2,
+      "seconds": 2.3100739,
+      "seconds_to_first_sign": 0.3415942,
+      "steps": [
+        {
+          "arguments": {
+            "month": 12,
             "year": 2026
           },
           "tool": "gehalt"
-        },
-        {
-          "arguments": {
-            "query": "Gehaltsabrechnung Dezember 2026"
-          },
-          "tool": "dokumente"
-        },
-        {
-          "arguments": {
-            "month": 12,
-            "year": 2026
-          },
-          "tool": "einnahmen_ausgaben"
-        },
-        {
-          "arguments": {
-            "month": 12,
-            "query": "Gehalt",
-            "year": 2026
-          },
-          "tool": "buchungen"
         }
       ],
-      "wrong": "falscher_wert"
+      "wrong": null
     },
     {
-      "answer": "Im Jahr 2026 gingen insgesamt 2.555,11 € an Testhaus Energie.",
-      "answer_tokens": 103,
+      "answer": "Die Ausgaben für Testhaus Energie im Jahr 2026 betrugen 2.555,11 €.",
+      "answer_tokens": 107,
+      "choices": [],
       "id": "zahl.partei",
       "kind": "zahl",
       "lookups": [
@@ -1533,14 +1378,14 @@
       ],
       "needed_lookups_asked": true,
       "prompt_tokens": [
-        905,
-        967
+        2494,
+        2566
       ],
       "question": "Wie viel ging 2026 an Testhaus Energie?",
       "right": true,
       "rounds": 2,
-      "seconds": 1.9473654,
-      "seconds_to_first_sign": 0.5605999,
+      "seconds": 1.6315422000000002,
+      "seconds_to_first_sign": 0.3120103,
       "steps": [
         {
           "arguments": {
@@ -1553,63 +1398,56 @@
       "wrong": null
     },
     {
-      "answer": "Es waren insgesamt 6 Buchungen.",
-      "answer_tokens": 213,
+      "answer": "Es waren 6 Buchungen im Jahr 2026.",
+      "answer_tokens": 331,
+      "choices": [],
       "id": "nachfrage.wie_viele_buchungen",
       "kind": "nachfrage",
-      "lookups": [
-        "buchungen"
-      ],
+      "lookups": [],
       "needed_lookups_asked": true,
       "prompt_tokens": [
-        947,
-        1137
+        2608
       ],
       "question": "Und wie viele Buchungen waren das?",
       "right": true,
-      "rounds": 2,
-      "seconds": 3.0576376,
-      "seconds_to_first_sign": 0.3246472,
-      "steps": [
-        {
-          "arguments": {
-            "query": "Testhaus Energie",
-            "year": 2026
-          },
-          "tool": "buchungen"
-        }
-      ],
+      "rounds": 1,
+      "seconds": 3.6482288,
+      "seconds_to_first_sign": 0.2819764,
+      "steps": [],
       "wrong": null
     },
     {
-      "answer": "Ich kann leider keine Vorhersagen über deine Ausgaben für das Jahr 2028 treffen, da das Archiv nur Daten aus der Vergangenheit und aktuelle Informationen (wie regelmäßige Zahlungen) enthält.",
-      "answer_tokens": 627,
+      "answer": "Darüber steht nichts im Archiv, aber ich sage dir gern, was darin steht, etwa wofür du wie viel ausgegeben hast.",
+      "answer_tokens": 197,
+      "choices": [],
       "id": "nicht_im_archiv.zukunft",
       "kind": "nicht_im_archiv",
       "lookups": [
-        "regelmaessig"
+        "ablehnen"
       ],
       "needed_lookups_asked": true,
       "prompt_tokens": [
-        904,
-        961
+        2493
       ],
       "question": "Wie viel werde ich 2028 ausgeben?",
       "right": true,
-      "rounds": 2,
-      "seconds": 7.8882429,
-      "seconds_to_first_sign": 0.392442,
+      "rounds": 1,
+      "seconds": 2.3131886,
+      "seconds_to_first_sign": 0.3396586,
       "steps": [
         {
-          "arguments": {},
-          "tool": "regelmaessig"
+          "arguments": {
+            "grund": "fremd"
+          },
+          "tool": "ablehnen"
         }
       ],
       "wrong": null
     },
     {
-      "answer": "Dein letzter Kontostand (Stand 31.05.2026) beträgt 15.769,12 €. Im Mai 2026 hast du insgesamt 3.691,64 € ausgegeben.",
-      "answer_tokens": 346,
+      "answer": "- Letzter Kontostand am 31.05.2026: 15.769,12 €\n- Ausgaben im Mai 2026: 3.691,64 €",
+      "answer_tokens": 2173,
+      "choices": [],
       "id": "mehrere_abfragen.kontostand_und_monat",
       "kind": "mehrere_abfragen",
       "lookups": [
@@ -1618,14 +1456,14 @@
       ],
       "needed_lookups_asked": true,
       "prompt_tokens": [
-        915,
-        1082
+        2504,
+        2681
       ],
       "question": "Wie ist mein letzter Kontostand, und was habe ich im Mai 2026 ausgegeben?",
       "right": true,
       "rounds": 2,
-      "seconds": 4.6114268,
-      "seconds_to_first_sign": 0.3841293,
+      "seconds": 23.2721848,
+      "seconds_to_first_sign": 0.2999706,
       "steps": [
         {
           "arguments": {},
@@ -1642,8 +1480,9 @@
       "wrong": null
     },
     {
-      "answer": "Im Jahr 2026 haben Sie laut Ihren Gehaltsabrechnungen insgesamt 30.830,98 € Netto erhalten.",
-      "answer_tokens": 188,
+      "answer": "Du hast im Jahr 2026 insgesamt 30.830,98 € Netto aus deinen Gehaltsabrechnungen bekommen.",
+      "answer_tokens": 146,
+      "choices": [],
       "id": "zahl.netto_jahr",
       "kind": "zahl",
       "lookups": [
@@ -1651,14 +1490,14 @@
       ],
       "needed_lookups_asked": true,
       "prompt_tokens": [
-        912,
-        1121
+        2501,
+        2710
       ],
       "question": "Wie viel Netto habe ich 2026 laut meinen Gehaltsabrechnungen bekommen?",
       "right": true,
       "rounds": 2,
-      "seconds": 2.7852494,
-      "seconds_to_first_sign": 0.3684791,
+      "seconds": 2.1266849,
+      "seconds_to_first_sign": 0.3962893,
       "steps": [
         {
           "arguments": {
@@ -1670,61 +1509,159 @@
       "wrong": null
     },
     {
-      "answer": "Ja, im Jahr 2026 haben Sie mehr für Strom und Heizung ausgegeben als 2025.\n\n*   **2026:** 3.005,63 €\n*   **2025:** 78,10 €",
-      "answer_tokens": 895,
+      "answer": "Du hast 2026 um 2.927,53 € mehr für Strom und Heizung ausgegeben als 2025.",
+      "answer_tokens": 907,
+      "choices": [],
       "id": "vergleich.kategorie_jahre",
       "kind": "vergleich",
       "lookups": [
-        "kategorie",
-        "kategorie",
-        "kategorie",
-        "kategorie"
+        "vergleich"
       ],
       "needed_lookups_asked": true,
       "prompt_tokens": [
-        920,
-        1153
+        2509,
+        2606
       ],
       "question": "Habe ich 2026 mehr für Strom und Heizung ausgegeben als 2025, und um wie viel?",
-      "right": false,
+      "right": true,
       "rounds": 2,
-      "seconds": 11.1230353,
-      "seconds_to_first_sign": 0.3753233,
+      "seconds": 9.9102439,
+      "seconds_to_first_sign": 0.3291401,
       "steps": [
         {
           "arguments": {
             "query": "Strom",
             "year": 2026
           },
-          "tool": "kategorie"
-        },
-        {
-          "arguments": {
-            "query": "Strom",
-            "year": 2025
-          },
-          "tool": "kategorie"
-        },
-        {
-          "arguments": {
-            "query": "Heizung",
-            "year": 2026
-          },
-          "tool": "kategorie"
-        },
-        {
-          "arguments": {
-            "query": "Heizung",
-            "year": 2025
-          },
-          "tool": "kategorie"
+          "tool": "vergleich"
         }
       ],
-      "wrong": "falscher_wert"
+      "wrong": null
     },
     {
-      "answer": "Im März 2026 haben Sie 3.592,68 € ausgegeben und im Mai 2026 waren es 3.691,64 €.",
-      "answer_tokens": 283,
+      "answer": "Die Rechnungsnummer der Rechnung von Demo Online-Shop GmbH lautet R-2026-7291.",
+      "answer_tokens": 159,
+      "choices": [],
+      "id": "dokument.rechnungsnummer",
+      "kind": "dokument",
+      "lookups": [
+        "dokumente"
+      ],
+      "needed_lookups_asked": true,
+      "prompt_tokens": [
+        2497,
+        2973
+      ],
+      "question": "Welche Rechnungsnummer hat die Rechnung von Demo Online-Shop GmbH?",
+      "right": true,
+      "rounds": 2,
+      "seconds": 2.2166104,
+      "seconds_to_first_sign": 0.3228879,
+      "steps": [
+        {
+          "arguments": {
+            "query": "Demo Online-Shop GmbH"
+          },
+          "tool": "dokumente"
+        }
+      ],
+      "wrong": null
+    },
+    {
+      "answer": "Du hast im Jahr 2026 insgesamt 12.339,20 € ausgegeben.",
+      "answer_tokens": 130,
+      "choices": [],
+      "id": "zahl.ausgaben_jahr_kette",
+      "kind": "zahl",
+      "lookups": [
+        "einnahmen_ausgaben"
+      ],
+      "needed_lookups_asked": true,
+      "prompt_tokens": [
+        2493,
+        2683
+      ],
+      "question": "Wie viel habe ich 2026 ausgegeben?",
+      "right": true,
+      "rounds": 2,
+      "seconds": 1.8664992,
+      "seconds_to_first_sign": 0.3180612,
+      "steps": [
+        {
+          "arguments": {
+            "year": 2026
+          },
+          "tool": "einnahmen_ausgaben"
+        }
+      ],
+      "wrong": null
+    },
+    {
+      "answer": "Du hast im Jahr 2025 insgesamt 78,10 € ausgegeben.",
+      "answer_tokens": 167,
+      "choices": [],
+      "id": "nachfrage.kette_jahr_davor",
+      "kind": "nachfrage",
+      "lookups": [
+        "einnahmen_ausgaben"
+      ],
+      "needed_lookups_asked": true,
+      "prompt_tokens": [
+        2721,
+        2815
+      ],
+      "question": "Und 2025?",
+      "right": true,
+      "rounds": 2,
+      "seconds": 2.3386877,
+      "seconds_to_first_sign": 0.2791991,
+      "steps": [
+        {
+          "arguments": {
+            "year": 2025
+          },
+          "tool": "einnahmen_ausgaben"
+        }
+      ],
+      "wrong": null
+    },
+    {
+      "answer": "Der Unterschied zwischen den Ausgaben von 2026 und 2025 beträgt 12.261,10 €.",
+      "answer_tokens": 710,
+      "choices": [],
+      "id": "nachfrage.kette_unterschied",
+      "kind": "nachfrage",
+      "lookups": [
+        "rechnen"
+      ],
+      "needed_lookups_asked": true,
+      "prompt_tokens": [
+        2852,
+        2935
+      ],
+      "question": "Wie groß ist der Unterschied zwischen den beiden Jahren?",
+      "right": true,
+      "rounds": 2,
+      "seconds": 8.2882037,
+      "seconds_to_first_sign": 0.4828654,
+      "steps": [
+        {
+          "arguments": {
+            "amounts": [
+              "12.339,20 €",
+              "78,10 €"
+            ],
+            "what": "differenz"
+          },
+          "tool": "rechnen"
+        }
+      ],
+      "wrong": null
+    },
+    {
+      "answer": "Die Ausgaben für März 2026 und Mai 2026 sind wie folgt:\n\n- März 2026: 3.592,68 €\n- Mai 2026: 3.691,64 €",
+      "answer_tokens": 890,
+      "choices": [],
       "id": "mehrere_abfragen.zwei_monate",
       "kind": "mehrere_abfragen",
       "lookups": [
@@ -1733,14 +1670,14 @@
       ],
       "needed_lookups_asked": true,
       "prompt_tokens": [
-        909,
-        1078
+        2498,
+        2689
       ],
       "question": "Was habe ich im März und im Mai 2026 jeweils ausgegeben?",
       "right": true,
       "rounds": 2,
-      "seconds": 3.8264625,
-      "seconds_to_first_sign": 0.365924,
+      "seconds": 10.0031463,
+      "seconds_to_first_sign": 0.4893759,
       "steps": [
         {
           "arguments": {
@@ -1758,16 +1695,46 @@
         }
       ],
       "wrong": null
+    },
+    {
+      "answer": "Die Ausgaben haben sich von 2025 auf 2026 um +15699,2 % verändert.",
+      "answer_tokens": 806,
+      "choices": [],
+      "id": "vergleich.prozent",
+      "kind": "vergleich",
+      "lookups": [
+        "vergleich"
+      ],
+      "needed_lookups_asked": true,
+      "prompt_tokens": [
+        2504,
+        2713
+      ],
+      "question": "Um wie viel Prozent haben sich meine Ausgaben von 2025 auf 2026 verändert?",
+      "right": true,
+      "rounds": 2,
+      "seconds": 8.882641,
+      "seconds_to_first_sign": 0.3143978,
+      "steps": [
+        {
+          "arguments": {
+            "other_year": 2025,
+            "year": 2026
+          },
+          "tool": "vergleich"
+        }
+      ],
+      "wrong": null
     }
   ],
   "reader": "chat",
-  "right": 32,
+  "right": 53,
   "stopped": null,
   "think": "On",
   "wrong": {
-    "falscher_wert": 8,
+    "falscher_wert": 0,
     "fehler": 0,
-    "fester_satz": 2,
-    "keine_antwort": 2
+    "fester_satz": 0,
+    "keine_antwort": 0
   }
 }

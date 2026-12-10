@@ -51,6 +51,9 @@ fn reply_of(step: &Value) -> Reply {
             "what",
             "count",
             "amounts",
+            "grund",
+            "frage",
+            "auswahl",
         ] {
             if !step[name].is_null() {
                 arguments.insert(name.to_owned(), step[name].clone());
@@ -221,6 +224,8 @@ fn answered(text: &str, sources: &[Source]) -> Answer {
         checked: 0,
         asked: Vec::new(),
         thinking: String::new(),
+        found: Vec::new(),
+        choices: Vec::new(),
     }
 }
 
@@ -240,6 +245,8 @@ fn proved_answer() -> Answer {
         checked: 0,
         asked: Vec::new(),
         thinking: String::new(),
+        found: Vec::new(),
+        choices: Vec::new(),
     }
 }
 
@@ -376,6 +383,7 @@ fn an_answer_on_taxes_carries_the_notice_and_the_history_goes_with_the_question(
     let history = vec![Turn {
         question: "Was kam im März herein?".to_owned(),
         answer: "2.594,40 €.".to_owned(),
+        found: Vec::new(),
     }];
     let asking = Asking {
         history: &history,
@@ -467,11 +475,11 @@ fn every_amount_of_an_answer_has_its_lookup_and_no_mark_stands_for_a_source_not_
             .iter()
             .map(|proof| (proof.amount.as_str(), proof.step))
             .collect::<Vec<_>>(),
-        [("49,95€", 0), ("2.594,40€", 1)]
+        [("49,95€", Some(0)), ("2.594,40€", Some(1))]
     );
     let returned = &answer.sources;
     for proof in &answer.proofs {
-        assert!(proof.step < answer.steps.len());
+        assert!(proof.step.is_some_and(|step| step < answer.steps.len()));
         assert!(
             proof.sources.iter().all(|source| returned.contains(source)),
             "{proof:?}"
@@ -709,7 +717,7 @@ fn a_chat_that_cannot_be_deleted_keeps_its_messages() {
 fn a_proof_is_kept_with_each_source_as_its_kind_and_its_id() {
     let proof = Proof {
         amount: "49,95€".into(),
-        step: 0,
+        step: Some(0),
         sources: vec![Source::Document(5), Source::Booking(7)],
     };
     let kept = serde_json::to_value(&proof).unwrap();
@@ -892,7 +900,11 @@ fn a_call_is_read_with_its_arguments_where_its_lookup_takes_them() {
 #[test]
 fn each_lookup_is_a_tool_with_a_year_only_where_it_takes_one() {
     let specs = calls::specs();
-    assert_eq!(specs.len(), 16);
+    assert_eq!(
+        specs.len(),
+        18,
+        "the sixteen lookups, the refusal and the question back"
+    );
     let parameters = |name: &str| {
         let spec = specs.iter().find(|spec| spec.name == name).unwrap();
         assert!(!spec.description.is_empty());
@@ -978,3 +990,5 @@ fn the_thinking_is_kept_with_its_answer() {
     let kept = messages(conn, chat).unwrap();
     assert_eq!(kept[0].thinking, "Die Miete steht in den Buchungen.");
 }
+
+mod answers;

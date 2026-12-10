@@ -41,11 +41,15 @@ pub fn fit(
 /// Takes out the oldest turn before the question, or else shortens the oldest result of a lookup. False when
 /// nothing is left to take.
 fn shorten(messages: &mut Vec<Said>, question_at: &mut usize) -> bool {
-    // The instructions stand at 0, the turns of the chat between them and the question.
+    // The instructions stand at 0, the turns of the chat between them and the question. A turn is its question,
+    // the calls of its answer with their results, and the answer, which is the first message of the model without
+    // a call.
     if *question_at > 1 {
-        let turn = (*question_at - 1).min(2);
-        messages.drain(1..=turn);
-        *question_at -= turn;
+        let answer = (2..*question_at)
+            .find(|at| messages[*at].role == Role::Assistant && messages[*at].calls.is_empty())
+            .unwrap_or(*question_at - 1);
+        messages.drain(1..=answer);
+        *question_at -= answer;
         return true;
     }
     let oldest = messages

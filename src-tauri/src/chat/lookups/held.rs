@@ -97,7 +97,10 @@ pub(super) fn hints(conn: &Connection, today: Date) -> rusqlite::Result<LookedUp
     for hint in hints {
         let figure = found.noted(hint.cents);
         found.amounts.extend(written_in(&hint.line));
-        found.line(format!("{}: {} ({figure})", hint.subject, hint.line));
+        found.line(format!(
+            "{}: {}, Betrag des Hinweises {figure}",
+            hint.subject, hint.line
+        ));
         found
             .sources
             .extend(hint.bookings.iter().map(|id| Source::Booking(*id)));

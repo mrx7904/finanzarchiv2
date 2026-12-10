@@ -5,7 +5,7 @@ import { useModelMissing } from "../intake/useModelMissing";
 import { type ChatMessageRow, type ChatRow, commands } from "../bindings";
 import type { BookingJump } from "../navigation";
 import { BarActions, Button, Dialog, EdgeHill, Failure, Menu, SelectField, Spinner, TextField, cn, columnStyle, useColumn, useViewStep } from "../ui";
-import { Answer, type Jumps, Question, lookupList } from "./Answer";
+import { Answer, type Jumps, OFFERED_CLASS, Question, lookupList } from "./Answer";
 import { BreakdownWindow, SourcesWindow, useBreakdown } from "./Breakdown";
 import { type BreakdownShape, chatGroups, panesOf } from "./panes";
 import { type BreakdownAt, initialChat, sameAt, useAsk, useBeside, useChatList, useChatSearch, useChosenNow, useLiveSteps, useMessages, useRange } from "./useChat";
@@ -183,6 +183,7 @@ export function talkOf(of: TalkOf) {
                   const asked = questionOf(message);
                   if (asked) void ask.askText(asked);
                 }}
+                onChoose={(choice) => void ask.askText(choice)}
               />
             ),
           )}
@@ -214,7 +215,7 @@ function starters(of: TalkOf) {
     <div className="flex flex-col gap-3">
       <p className="text-[22px] leading-snug font-semibold">Was möchtest du über dein Archiv wissen?</p>
       {of.starters.map((starter) => (
-        <button key={starter} type="button" onClick={() => void of.ask.askText(starter)} className="self-start rounded-full bg-surface px-3.5 py-1.5 text-left shadow-[inset_0_0_0_1px_var(--line)] transition-quick hover:bg-hover">
+        <button key={starter} type="button" onClick={() => void of.ask.askText(starter)} className={OFFERED_CLASS}>
           {starter}
         </button>
       ))}

@@ -6,7 +6,9 @@ import { panesOf } from "./panes";
 import { messagesOf } from "./useChat";
 
 const nothing = () => undefined;
-const question: ChatMessageRow = { id: 7, role: "owner", text: "Wohin ging die Miete?", sources: [], askedAt: "2026-02-01T10:00:00Z", steps: [], proofs: [], checked: 0, breakdowns: 0, thinking: "" };
+const question: ChatMessageRow = { id: 7, role: "owner", text: "Wohin ging die Miete?", sources: [], askedAt: "2026-02-01T10:00:00Z", steps: [], proofs: [], checked: 0, breakdowns: 0, thinking: "", parts: [{ kind: "text", text: "Wohin ging die Miete?" }], choices: [] };
+const answer = (of: Partial<ChatMessageRow>): ChatMessageRow => ({ ...question, id: 8, role: "archive", ...of });
+const rowsOf = (html: string) => html.match(/<tr[^>]*>.*?<\/tr>/g) ?? [];
 
 const talk = (of: Partial<TalkOf>) =>
   renderToStaticMarkup(
@@ -57,3 +59,42 @@ describe("the talk of a chat", () => {
     expect(html).not.toContain("Erneut versuchen");
   });
 });
+
+describe("an answer in parts", () => {
+  const sources = [{ document: 4, booking: null, label: "Rechnung Stadtwerke Musterstadt 2026-02" }, { document: 8, booking: null, label: "Rechnung Beispiel Reisen 2026-03" }];
+  const parts: ChatMessageRow["parts"] = [
+    { kind: "text", text: "Offen sind zwei Rechnungen." },
+    { kind: "list", items: ["Stadtwerke Musterstadt", "Beispiel Reisen"] },
+    { kind: "table", columns: ["Rechnung", "Betrag"], rows: [["Stadtwerke Musterstadt", "85,00 €"], ["Beispiel Reisen", "312,00 €"]] },
+  ];
+  const proofs = [{ amount: "85,00€", step: 0, sources: [0] }, { amount: "312,00€", step: null, sources: [1] }];
+
+  it("draws a list as a list and a table as a table with its head", () => {
+    const html = talk({ messages: [question, answer({ parts, sources, proofs })] });
+    expect(html).toContain("<ul");
+    expect(html.match(/<li[^>]*>/g)).toHaveLength(2);
+    expect(html).toContain("<table");
+    expect(html).toContain(">Rechnung</th>");
+    expect(html).toContain(">Betrag</th>");
+    expect(html).toContain(">85,00 €</td>");
+  });
+
+  it("sets the mark of a source in the row whose amount it proves", () => {
+    const rows = rowsOf(talk({ messages: [question, answer({ parts, sources, proofs })] }));
+    const stadtwerke = rows.find((row) => row.includes("85,00 €")) ?? "";
+    const reisen = rows.find((row) => row.includes("312,00 €")) ?? "";
+    expect(stadtwerke).toContain("Rechnung Stadtwerke Musterstadt 2026-02");
+    expect(stadtwerke).not.toContain("Rechnung Beispiel Reisen 2026-03");
+    expect(reisen).toContain("Rechnung Beispiel Reisen 2026-03");
+  });
+
+  it("offers each choice of an answer that asks back as a button", () => {
+    const html = talk({ messages: [question, answer({ ...partsOf("Meinst du die Kategorie Auto oder das Wort?"), choices: ["Die Kategorie Auto", "Das Wort Auto"] })] });
+    expect(html).toMatch(/<button[^>]*>Die Kategorie Auto<\/button>/);
+    expect(html).toMatch(/<button[^>]*>Das Wort Auto<\/button>/);
+  });
+});
+
+function partsOf(text: string): Pick<ChatMessageRow, "text" | "parts"> {
+  return { text, parts: [{ kind: "text", text }] };
+}
