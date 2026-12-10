@@ -179,20 +179,30 @@ impl Reply {
     }
 }
 
-/// The body of `/api/chat` for one turn of a talk, streamed, at temperature 0 with a fixed seed as `ask`.
-pub(super) fn body(model: &str, talk: &Talk, keep: &str) -> Value {
+/// The body of `/api/chat` for one turn of a talk with `context` tokens, streamed, at temperature 0 with a fixed seed as
+/// `ask`.
+pub(super) fn body(model: &str, talk: &Talk, keep: &str, context: u64) -> Value {
     let mut body = json!({
         "model": model,
         "messages": talk.messages.iter().map(Said::json).collect::<Vec<_>>(),
         "stream": true,
         "think": talk.think.json(),
         "keep_alive": keep,
-        "options": { "temperature": 0, "seed": 1, "num_ctx": talk.context },
+        "options": { "temperature": 0, "seed": 1, "num_ctx": context },
     });
     if !talk.tools.is_empty() {
         body["tools"] = talk.tools.iter().map(ToolSpec::json).collect();
     }
     body
+}
+
+/// The context a turn asks with: the one the model is loaded with where it holds at least `wanted`, so Ollama does not
+/// load the model anew for another `num_ctx`, which costs some four seconds now and as much again for the next document
+/// read with the context of Ollama (knowledge/decision-model.md, "Two models in one memory").
+pub(super) fn context_to_ask(wanted: u32, loaded: Option<u64>) -> u64 {
+    loaded
+        .filter(|loaded| *loaded >= u64::from(wanted))
+        .unwrap_or(u64::from(wanted))
 }
 
 impl Ollama {
@@ -232,7 +242,12 @@ impl Ollama {
         let mut response = self
             .agent
             .post(format!("{}/api/chat", self.base))
-            .send_json(body(&self.model, talk, keep))
+            .send_json(body(
+                &self.model,
+                talk,
+                keep,
+                context_to_ask(talk.context, self.context_length()),
+            ))
             .map_err(|error| self.failure(&error))?;
         let status = response.status().as_u16();
         if status != STATUS_OK {

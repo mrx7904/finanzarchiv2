@@ -285,3 +285,32 @@ fn reading_without_a_model_that_cannot_be_read_is_an_error_not_off() {
     conn.execute_batch("DROP TABLE settings").unwrap();
     assert!(without_model(conn).is_err());
 }
+
+#[test]
+fn the_chat_follows_the_reader_until_the_owner_chooses_its_own_model() {
+    let dir = tempfile::tempdir().unwrap();
+    let ready = archive_in(dir.path());
+    let conn = ready.connection();
+    assert_eq!(chat_configured(conn).unwrap(), default_model());
+    assert_eq!(chat_own(conn).unwrap(), None);
+    choose(conn, "liest:9b").unwrap();
+    assert_eq!(chat_configured(conn).unwrap(), "liest:9b");
+    choose_chat(conn, "fragt:4b").unwrap();
+    assert_eq!(chat_configured(conn).unwrap(), "fragt:4b");
+    assert_eq!(chat_own(conn).unwrap().as_deref(), Some("fragt:4b"));
+    assert_eq!(configured(conn).unwrap(), "liest:9b");
+    choose_chat(conn, " ").unwrap();
+    assert_eq!(chat_configured(conn).unwrap(), "liest:9b");
+    assert_eq!(chat_own(conn).unwrap(), None);
+}
+
+#[test]
+fn a_chat_model_that_cannot_be_read_is_an_error_not_the_reader_model() {
+    let dir = tempfile::tempdir().unwrap();
+    let ready = archive_in(dir.path());
+    let conn = ready.connection();
+    choose_chat(conn, "fragt:4b").unwrap();
+    conn.execute_batch("DROP TABLE settings").unwrap();
+    assert!(chat_configured(conn).is_err());
+    assert!(chat_own(conn).is_err());
+}

@@ -53,7 +53,7 @@ export function Answer(props: AnswerProps) {
   useEffect(() => setStepsOpen(unfolded), [unfolded]);
   return (
     <div className="flex min-w-0 flex-col gap-2" aria-label={`Antwort, ${message.checked} ${amountsWord(message.checked)} geprüft`}>
-      {message.steps.length > 0 && lookupsLine(message, stepsOpen, () => setStepsOpen(!stepsOpen))}
+      {message.steps.length > 0 ? lookupsLine(message, stepsOpen, () => setStepsOpen(!stepsOpen)) : message.inPlaceOf && <span className="text-small text-fg-muted">{writtenBy(message)}</span>}
       {answerParts(message, props)}
       {message.choices.length > 0 && choiceButtons(message.choices, props.onChoose)}
       {message.breakdowns > 0 &&
@@ -145,11 +145,16 @@ function lookupsLine(message: ChatMessageRow, open: boolean, onToggle: () => voi
     <div className="flex flex-col gap-1">
       <button type="button" aria-expanded={open} onClick={onToggle} className="inline-flex items-center gap-1.5 self-start text-small text-fg-muted transition-quick hover:text-fg">
         <Icon name={open ? "chevronDown" : "chevronRight"} size={12} />
-        Im Archiv nachgeschlagen · {message.steps.length} {message.steps.length === 1 ? "Schritt" : "Schritte"} · {seconds.toLocaleString("de-DE", { maximumFractionDigits: 1 })} s
+        Im Archiv nachgeschlagen · {message.steps.length} {message.steps.length === 1 ? "Schritt" : "Schritte"} · {seconds.toLocaleString("de-DE", { maximumFractionDigits: 1 })} s{message.model && ` · ${writtenBy(message)}`}
       </button>
       {open && lookupList(message.steps)}
     </div>
   );
+}
+
+/** The model that wrote the answer, and the chat's own model it stood in for while the archive read. */
+export function writtenBy(message: Pick<ChatMessageRow, "model" | "inPlaceOf">): string {
+  return message.inPlaceOf ? `${message.model} statt ${message.inPlaceOf}, das Archiv las gerade` : message.model;
 }
 
 /** A mark after a sentence, an item or a row: its bookings as one, else the one document or booking. */

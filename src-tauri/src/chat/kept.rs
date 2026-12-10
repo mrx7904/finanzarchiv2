@@ -45,6 +45,10 @@ pub struct Message {
     pub found: Vec<Found>,
     /// The choices of an answer that asks back.
     pub choices: Vec<String>,
+    /// The model that wrote an answer, empty for a question and for an answer kept before the model was kept with it.
+    pub model: String,
+    /// The chat's own model the reader's answered in place of.
+    pub in_place_of: Option<String>,
 }
 
 /// A new chat, titled by its first question.
@@ -82,8 +86,8 @@ pub fn add_answer(
     now: Timestamp,
 ) -> rusqlite::Result<i64> {
     conn.execute(
-        "INSERT INTO chat_messages (chat_id, role, text, sources, asked_at, steps, proofs, checked, asked, thinking, looked_up, choices)
-         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12)",
+        "INSERT INTO chat_messages (chat_id, role, text, sources, asked_at, steps, proofs, checked, asked, thinking, looked_up, choices, model, in_place_of)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14)",
         params![
             chat,
             ARCHIVE,
@@ -96,7 +100,9 @@ pub fn add_answer(
             json_list(&answer.asked),
             answer.thinking,
             json_list(&answer.found),
-            json_list(&answer.choices)
+            json_list(&answer.choices),
+            answer.model,
+            answer.in_place_of.as_deref().unwrap_or_default()
         ],
     )?;
     Ok(conn.last_insert_rowid())
@@ -173,7 +179,7 @@ pub fn chats(conn: &Connection) -> rusqlite::Result<Vec<Chat>> {
 }
 
 pub fn messages(conn: &Connection, chat: i64) -> rusqlite::Result<Vec<Message>> {
-    conn.prepare("SELECT id, role, text, sources, asked_at, steps, proofs, checked, asked, thinking, looked_up, choices FROM chat_messages WHERE chat_id = ?1 ORDER BY id")?
+    conn.prepare("SELECT id, role, text, sources, asked_at, steps, proofs, checked, asked, thinking, looked_up, choices, model, in_place_of FROM chat_messages WHERE chat_id = ?1 ORDER BY id")?
         .query_map([chat], |row| {
             Ok(Message {
                 id: row.get(0)?,
@@ -189,6 +195,8 @@ pub fn messages(conn: &Connection, chat: i64) -> rusqlite::Result<Vec<Message>> 
                 thinking: row.get(9)?,
                 found: serde_json::from_str(&row.get::<_, String>(10)?).unwrap_or_default(),
                 choices: serde_json::from_str(&row.get::<_, String>(11)?).unwrap_or_default(),
+                model: row.get(12)?,
+                in_place_of: Some(row.get::<_, String>(13)?).filter(|name| !name.is_empty()),
             })
         })?
         .collect()

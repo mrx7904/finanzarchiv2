@@ -407,6 +407,8 @@ impl Underway {
             thinking: self.thinking,
             found: self.found,
             choices: Vec::new(),
+            model: String::new(),
+            in_place_of: None,
         }
     }
 

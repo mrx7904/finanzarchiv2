@@ -367,7 +367,7 @@ Order of work: #173 first, since a section can only be read against rules that a
 | [#199](199-model-thinks-and-calls.md) | The model thinks, calls its lookups itself and is heard while it works | FA-102, FA-45 | #198 | done |
 | [#200](200-lookups-that-answer-more.md) | The lookups answer what an owner asks | FA-103, FA-45 | #199 | done |
 | [#201](201-answers-whole.md) | An answer is whole, has a form and holds in a talk | FA-104, FA-45 | #200 | done |
-| [#202](202-chat-model-chosen.md) | The chat has a model of its own, chosen by measurement | FA-105 | #198, #199, #200, #201 | open |
+| [#202](202-chat-model-chosen.md) | The chat has a model of its own, chosen by measurement | FA-105 | #198, #199, #200, #201 | done, the Mac open |
 | [#203](203-chat-process-drafted.md) | The way to an answer drafted, chosen by the owner | FA-106, FA-90 | #199 | done |
 | [#204](204-chat-process-in-the-window.md) | The way to an answer in the window | FA-106, FA-90 | #201, #203 | open |
 | [#205](205-chat-measured-again.md) | The chat measured against its baseline, and kept | FA-101 | #198, #199, #200, #201, #202, #203, #204 | open |
@@ -387,9 +387,9 @@ Order of work: #198 first, since better can only be said against its baseline. T
 
 **What a session without Ollama cannot do.** The baseline of #198, the three points "To be verified" of #199, the measurement of #202 and the last run of #205 need the owner's Windows PC with Ollama running, within the owner's GPU budget (`knowledge/decision-model.md`). A session in a container builds what needs no model against a played one and leaves the measurement open in its row, and the chain stands at that issue until the measurement ran.
 
-**Where the chain stands:** #198 is done (2026-12-09), its baseline stands in `knowledge/decision-chat.md`, "The chat measured". #199 is done (2026-12-09): the chat talks with tools, 34 of 44 on the corpus and 36 of 44 on the owner's archive. #200 is done (2026-12-09): sixteen lookups, 42 of the same 44 on both. #201 is done (2026-12-10): answers in parts, follow-ups that keep what was found, advice refused, 49 of the 49 of #200 on the corpus (was 47) and 52 of 53 on the owner's archive (was 50); whether a chat gets a title by the model is an open question for the owner in the issue. #202 is next.
+**Where the chain stands:** #198 is done (2026-12-09), its baseline stands in `knowledge/decision-chat.md`, "The chat measured". #199 is done (2026-12-09): the chat talks with tools, 34 of 44 on the corpus and 36 of 44 on the owner's archive. #200 is done (2026-12-09): sixteen lookups, 42 of the same 44 on both. #201 is done (2026-12-10): answers in parts, follow-ups that keep what was found, advice refused, 49 of the 49 of #200 on the corpus (was 47) and 52 of 53 on the owner's archive (was 50); whether a chat gets a title by the model is an open question for the owner in the issue. #202 is done (2026-12-10): of five installed models `gemma4:12b-it-qat` answers the most (53 of 53 on the corpus, 57 of 59 on the owner's archive), so the chat keeps the reader's model, and `chat.model` lets the owner choose another on the page "Modell". #204 is next.
 
-**Open for the owner:** a download of a larger model if #202 names one worth it, and the Mac, where `gemma4:e2b-it-qat` answers the chat and was not asked.
+**Open for the owner:** a download of `gemma4:26b-a4b-it-qat`, which #202 names as worth a measurement, and the Mac, where `gemma4:e2b-it-qat` answers the chat and was not asked.
 
 ## Asked by the owner on 2026-12-08
 

@@ -160,6 +160,10 @@ pub struct Answer {
     pub found: Vec<Found>,
     /// The choices of an answer that asks back, empty for any other.
     pub choices: Vec<String>,
+    /// The model that wrote the answer.
+    pub model: String,
+    /// The chat's own model, where the reader's answered in its place while the archive read (`ollama::ChatModels`).
+    pub in_place_of: Option<String>,
 }
 
 /// A lookup of an answer as the model called it and what it returned, kept for the turns after it.
@@ -263,7 +267,10 @@ pub fn answer_watched(
     asking: &Asking<'_>,
     heed: &Heed<'_>,
 ) -> Result<Answer, ChatError> {
-    let answered = talk(conn, model, asking, heed);
+    let answered = talk(conn, model, asking, heed).map(|mut answer| {
+        answer.model = model.name();
+        answer
+    });
     let stopped = matches!(answered, Err(ChatError::Model(ModelError::Stopped)));
     if stopped {
         model.settle();

@@ -308,7 +308,7 @@ This list is the only way past the step "thresholds" of `node scripts/check.mjs`
 | `src-tauri/src/categorize/tests.rs` | the file | lines | 1 017 | K-test: the tests of one module stand in one file, and the section changed no test (#177) |
 | `src-tauri/src/checks/tests.rs` | `value` | arguments | 7 | K-test: a helper of the tests that builds a row takes its columns, and the tests hand them by place (#176) |
 | `src-tauri/src/commands/breakdown/tests.rs` | `an_aufstellung_sums_its_months_to_the_cent_and_its_bookings_to_their_month` | lines | 114 | K-test: a test that proves several things is cut only by an issue that may change tests (#179) |
-| `src-tauri/src/commands/mod.rs` | `builder` | lines | 176 | one list of the commands handed to one macro of `tauri-specta`, with no step that could carry a name (#179) |
+| `src-tauri/src/commands/mod.rs` | `builder` | lines | 177 | one list of the commands handed to one macro of `tauri-specta`, with no step that could carry a name (#179) |
 | `src-tauri/src/commands/money.rs` | `list_booking_months` | arguments | 5 | two are the `State`s Tauri hands a command, a reason the thresholds name; the window sends three that are no part of one another, the filter, the month to begin at and how many (#196) |
 | `src-tauri/src/commands/money/tests.rs` | `a_figure_of_the_evaluations_opens_the_bookings_that_make_it_to_the_cent` | lines | 130 | K-test: a test that proves several things is cut only by an issue that may change tests (#179) |
 | `src-tauri/src/commands/money/tests.rs` | `a_cell_of_category_by_month_and_a_part_of_a_week_open_the_bookings_that_make_them_to_the_cent` | lines | 105 | K-test: a test that proves several things is cut only by an issue that may change tests (#179) |

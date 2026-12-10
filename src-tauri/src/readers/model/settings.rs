@@ -65,6 +65,37 @@ pub fn choose(conn: &rusqlite::Connection, name: &str) -> rusqlite::Result<()> {
     Ok(())
 }
 
+/// The model of the chat, apart from the one that reads (knowledge/decision-model.md, "The model of the chat").
+pub const CHAT_MODEL_SETTING: &str = "chat.model";
+
+/// The model the owner chose for the chat, the model that reads where the owner chose none. A query that fails is an
+/// error and never the reader's model.
+pub fn chat_configured(conn: &rusqlite::Connection) -> rusqlite::Result<String> {
+    match chat_own(conn)? {
+        Some(name) => Ok(name),
+        None => configured(conn),
+    }
+}
+
+/// The model the owner chose for the chat, none while the chat follows the one that reads.
+pub fn chat_own(conn: &rusqlite::Connection) -> rusqlite::Result<Option<String>> {
+    Ok(setting(conn, CHAT_MODEL_SETTING)?.filter(|name| !name.trim().is_empty()))
+}
+
+/// The owner's choice of the chat's model, empty to follow the model that reads again.
+pub fn choose_chat(conn: &rusqlite::Connection, name: &str) -> rusqlite::Result<()> {
+    let name = name.trim();
+    if name.is_empty() {
+        conn.execute("DELETE FROM settings WHERE key = ?1", [CHAT_MODEL_SETTING])?;
+    } else {
+        conn.execute(
+            "INSERT INTO settings (key, value) VALUES (?1, ?2) ON CONFLICT (key) DO UPDATE SET value = excluded.value",
+            [CHAT_MODEL_SETTING, name],
+        )?;
+    }
+    Ok(())
+}
+
 /// "Ohne Modell lesen", off until the owner switches it on.
 pub const WITHOUT_SETTING: &str = "intake.without_model";
 
