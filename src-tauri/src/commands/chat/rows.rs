@@ -10,7 +10,7 @@ pub(super) fn message_row(
 ) -> Result<ChatMessageRow, CommandError> {
     Ok(ChatMessageRow {
         id: id32(message.id)?,
-        role: message.role.clone(),
+        role: message.role,
         text: message.text.clone(),
         sources: message
             .sources

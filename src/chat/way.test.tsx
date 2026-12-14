@@ -114,7 +114,7 @@ describe("the way of an answer opened again", () => {
   });
 
   it("folds to one line with its steps and its time at S and stays open at L", () => {
-    const question = { ...kept({}), id: 7, role: "owner", steps: [], proofs: [], checked: 0, model: "" };
+    const question = { ...kept({}), id: 7, role: "owner" as const, steps: [], proofs: [], checked: 0, model: "" };
     const folded = talk({ messages: [question, kept({})], step: "S", panes: panesOf("S") });
     expect(folded).toContain("2 Schritte · 6,4 s · gemma4:12b-it-qat");
     expect(folded).not.toContain("Supermarkt Nord");
@@ -130,7 +130,7 @@ describe("an amount", () => {
     expect(growing).toContain("Ungeprüft");
     expect(growing).toMatch(/outline-dashed[^>]*>3\.412,18 €</);
     expect(growing).not.toContain("<strong");
-    const question = { ...kept({}), id: 7, role: "owner", steps: [], proofs: [], checked: 0 };
+    const question = { ...kept({}), id: 7, role: "owner" as const, steps: [], proofs: [], checked: 0 };
     const checked = talk({ messages: [question, kept({})] });
     expect(checked).toMatch(/<strong[^>]*>3\.412,18 €<\/strong>/);
     expect(checked).not.toContain("Ungeprüft");

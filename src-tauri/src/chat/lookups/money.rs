@@ -152,6 +152,13 @@ pub(super) fn category(conn: &Connection, step: &Step, year: i32) -> rusqlite::R
         ..filter
     })?;
     found.keep_bookings(conn, &listed, ids_of(&listed))?;
+    let parties = parties_also_named(conn, &totals, &wanted)?;
+    if !found.empty && !parties.is_empty() {
+        found.line(format!(
+            "Auch Partner heißen so: {}. Kann einer gemeint sein, schlage ihn mit partei nach und nenne beide.",
+            parties.join(", ")
+        ));
+    }
     if found.empty {
         // The names the owner sees and the lookup matches, not the keys of the rules.
         let known: Vec<String> = conn
@@ -164,6 +171,24 @@ pub(super) fn category(conn: &Connection, step: &Step, year: i32) -> rusqlite::R
         ));
     }
     Ok(found)
+}
+
+/// The parties of the period whose name or spelling holds the words a category was asked by, so a word with two
+/// readings is not taken for one.
+fn parties_also_named(
+    conn: &Connection,
+    totals: &Totals,
+    wanted: &[String],
+) -> rusqlite::Result<Vec<String>> {
+    let spellings = Spellings::of(conn)?;
+    Ok(totals
+        .parties
+        .iter()
+        .filter_map(|part| match (part.id, part.name.as_deref()) {
+            (Some(id), Some(name)) if spellings.names(id, name, wanted) => Some(name.to_owned()),
+            _ => None,
+        })
+        .collect())
 }
 
 pub(super) fn party(conn: &Connection, step: &Step, year: i32) -> rusqlite::Result<LookedUp> {

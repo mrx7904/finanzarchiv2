@@ -1,6 +1,6 @@
 //! The room a talk has in the model: the context length the core sets, and the rule that shortens a talk that would
 //! not fit, so Ollama never cuts it. Ollama cuts a prompt longer than its context without an error and keeps its
-//! first tokens and its end, which loses the instructions first (knowledge/decision-chat.md, "The baseline").
+//! first tokens and its end, which loses the instructions first (knowledge/decision-chat.md, "What Ollama was found to do").
 
 use crate::ollama::{Role, Said, ToolSpec};
 

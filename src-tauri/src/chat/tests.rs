@@ -3,7 +3,7 @@ use std::sync::Mutex;
 use std::collections::BTreeSet;
 
 use super::*;
-use crate::archive::{self, Opened};
+use crate::archive;
 use crate::ollama::{Reply, Role, Said};
 use crate::testing;
 use serde_json::{Value, json};
@@ -137,13 +137,6 @@ impl LocalModel for Scripted {
     }
 }
 
-pub(super) fn ready(dir: &std::path::Path) -> archive::Archive {
-    match archive::open(&dir.join(archive::FILE_NAME), testing::t0()).unwrap() {
-        Opened::Ready(ready) => ready,
-        other => panic!("{other:?}"),
-    }
-}
-
 /// A question without a chat before it and without a range.
 pub(super) fn asked(question: &str) -> Asking<'_> {
     Asking {
@@ -160,7 +153,7 @@ pub(super) fn today() -> Date {
 }
 
 pub(super) fn archive_with_bookings(dir: &std::path::Path) -> (archive::Archive, Connection) {
-    let ready = ready(dir);
+    let ready = testing::ready_at(dir);
     let conn = ready.connection();
     let account =
         crate::statements::account_of(conn, "DE89370400440532013000", None, testing::t0()).unwrap();
@@ -435,7 +428,7 @@ fn an_unknown_category_returns_the_known_ones() {
 #[test]
 fn chats_keep_their_history_and_are_deleted_whole() {
     let dir = tempfile::tempdir().unwrap();
-    let ready = ready(dir.path());
+    let ready = testing::ready_at(dir.path());
     let conn = ready.connection();
     let chat = new_chat(conn, "Was kam im März herein?", testing::t0()).unwrap();
     add_question(conn, chat, "Was kam im März herein?", testing::t0()).unwrap();
@@ -537,7 +530,7 @@ fn a_lookup_outside_the_range_of_the_chat_is_refused_before_it_runs() {
 #[test]
 fn a_chat_is_found_by_its_words_pinned_renamed_and_held_to_a_year() {
     let dir = tempfile::tempdir().unwrap();
-    let ready = ready(dir.path());
+    let ready = testing::ready_at(dir.path());
     let conn = ready.connection();
     let first = new_chat(conn, "Was kostete die Miete?", testing::t0()).unwrap();
     add_question(conn, first, "Was kostete die Miete?", testing::t0()).unwrap();
@@ -698,7 +691,7 @@ fn the_line_of_steps_names_no_year_for_a_lookup_that_has_none() {
 #[test]
 fn an_answer_is_kept_with_what_proves_it_or_not_at_all() {
     let dir = tempfile::tempdir().unwrap();
-    let ready = ready(dir.path());
+    let ready = testing::ready_at(dir.path());
     let conn = ready.connection();
     let chat = new_chat(conn, "Was kosteten die Saiten?", testing::t0()).unwrap();
     conn.execute_batch(
@@ -716,7 +709,7 @@ fn an_answer_is_kept_with_what_proves_it_or_not_at_all() {
 #[test]
 fn a_chat_that_cannot_be_deleted_keeps_its_messages() {
     let dir = tempfile::tempdir().unwrap();
-    let ready = ready(dir.path());
+    let ready = testing::ready_at(dir.path());
     let conn = ready.connection();
     let chat = new_chat(conn, "Was kosteten die Saiten?", testing::t0()).unwrap();
     add_question(conn, chat, "Was kosteten die Saiten?", testing::t0()).unwrap();

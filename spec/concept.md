@@ -32,6 +32,7 @@ It keeps
 - **Two pillars.** A local archive in which the owner sees everything, and automation that files, names, links and checks by itself. The owner acts only where it is really needed.
 - **The source stays.** Every value points to its original file and its place there.
 - **Code decides what it can verify, the owner decides the rest.** The model is never asked how sure it is.
+- **The chat answers from the archive.** The local model talks with the owner and calls fixed lookups of the core as its tools, never SQL of its own. Code writes, reckons and checks every amount an answer names and keeps the sources the lookups returned. A question for advice or for what the archive cannot hold is refused in one sentence. The chat shows its way to an answer while it works and keeps it, and the owner may give it a model of its own. A fixed set of questions measures it like a reader and holds every later change to it (`knowledge/decision-chat.md`).
 - **Exact numbers.** Amounts are exact to the cent.
 - **One open stage.** A stage is built, then the owner uses it on real documents and accepts it, then the next begins. Version 1.0 built 18 stages and almost none was accepted. The owner may open the next stage while a part of the previous one waits for a machine (2026-11-25: stage 2 began with the Mac part of stage 1 open, everything else of stage 1 accepted on Windows). From 2026-11-26 the owner opened stages 3 to 5 by word while the stages before waited for the owner's look, and after 0.7.0 the faults and gaps of the blocks "After the first look" and "The first look on the Mac" come before stage 6.
 - **Measured, not believed.** Every reader is measured on a generated corpus in the repository and on the owner's private corpus outside it.
@@ -53,3 +54,4 @@ It keeps
 - Direct bank connections (FinTS, PSD2) until the owner decides on them.
 - Several users sharing one archive, or a server.
 - Tax advice. The view Steuern prepares, the owner checks.
+- Advice on money of any kind. The chat says what the archive holds and refuses the advice.

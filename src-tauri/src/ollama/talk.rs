@@ -208,7 +208,7 @@ pub(super) fn context_to_ask(wanted: u32, loaded: Option<u64>) -> u64 {
 impl Ollama {
     /// One turn of a talk after which the model stays loaded for `keep`, telling each piece as it comes. When
     /// `stop` is set, the stream is dropped at the next piece, which closes the connection, and Ollama cancels
-    /// the generation (knowledge/decision-chat.md, "To be verified").
+    /// the generation (knowledge/decision-chat.md, "What Ollama was found to do").
     pub fn talk_keeping(
         &self,
         talk: &Talk,
