@@ -1,15 +1,47 @@
 //! The chats the archive keeps: their questions, their answers and what proves each answer.
 
 use jiff::Timestamp;
+use rusqlite::types::{FromSql, FromSqlError, FromSqlResult, ToSql, ToSqlOutput, ValueRef};
 use rusqlite::{Connection, OptionalExtension, params};
 use serde::Serialize;
 use serde_json::{Value, json};
 
 use super::{Answer, Asked, Found, Proof, Source, StepRun, Way, contains_all, words};
 
-/// The roles of a message as `chat_messages` stores them.
-pub const OWNER: &str = "owner";
-pub const ARCHIVE: &str = "archive";
+/// Who wrote a message of a chat, spelled as `chat_messages.role` stores it and as the window gets it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, specta::Type)]
+#[serde(rename_all = "lowercase")]
+pub enum ChatRole {
+    /// The owner's question.
+    Owner,
+    /// The answer of the chat.
+    Archive,
+}
+
+impl ChatRole {
+    fn code(self) -> &'static str {
+        match self {
+            Self::Owner => "owner",
+            Self::Archive => "archive",
+        }
+    }
+}
+
+impl ToSql for ChatRole {
+    fn to_sql(&self) -> rusqlite::Result<ToSqlOutput<'_>> {
+        Ok(ToSqlOutput::from(self.code()))
+    }
+}
+
+impl FromSql for ChatRole {
+    fn column_result(value: ValueRef<'_>) -> FromSqlResult<Self> {
+        match value.as_str()? {
+            "owner" => Ok(Self::Owner),
+            "archive" => Ok(Self::Archive),
+            _ => Err(FromSqlError::InvalidType),
+        }
+    }
+}
 
 const MAX_LETTERS_OF_A_FIRST_TITLE: usize = 60;
 const MAX_LETTERS_OF_A_TITLE: usize = 80;
@@ -29,8 +61,7 @@ pub struct Chat {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Message {
     pub id: i64,
-    /// `OWNER` or `ARCHIVE`.
-    pub role: String,
+    pub role: ChatRole,
     pub text: String,
     pub sources: Vec<Source>,
     pub asked_at: String,
@@ -74,7 +105,7 @@ pub fn add_question(
 ) -> rusqlite::Result<i64> {
     conn.execute(
         "INSERT INTO chat_messages (chat_id, role, text, sources, asked_at) VALUES (?1, ?2, ?3, ?4, ?5)",
-        params![chat, OWNER, question, sources_json(&[]), now.to_string()],
+        params![chat, ChatRole::Owner, question, sources_json(&[]), now.to_string()],
     )?;
     Ok(conn.last_insert_rowid())
 }
@@ -91,7 +122,7 @@ pub fn add_answer(
          VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15)",
         params![
             chat,
-            ARCHIVE,
+            ChatRole::Archive,
             answer.text,
             sources_json(&answer.sources),
             now.to_string(),
@@ -211,7 +242,7 @@ pub fn history(conn: &Connection, chat: i64) -> rusqlite::Result<Vec<super::Turn
     let kept = messages(conn, chat)?;
     Ok(kept
         .windows(2)
-        .filter(|pair| pair[0].role == OWNER && pair[1].role == ARCHIVE)
+        .filter(|pair| pair[0].role == ChatRole::Owner && pair[1].role == ChatRole::Archive)
         .map(|pair| super::Turn {
             question: pair[0].text.clone(),
             answer: with_choices(&pair[1].text, &pair[1].choices),

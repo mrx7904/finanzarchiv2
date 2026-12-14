@@ -1138,8 +1138,7 @@ export type ChatMessageRow = ChatMessageRow_Serialize | ChatMessageRow_Deseriali
 
 export type ChatMessageRow_Deserialize = {
 	id: number,
-	/**  "owner" or "archive". */
-	role: string,
+	role: ChatRole,
 	text: string,
 	sources: ChatSource_Deserialize[],
 	askedAt: string,
@@ -1166,8 +1165,7 @@ export type ChatMessageRow_Deserialize = {
 
 export type ChatMessageRow_Serialize = {
 	id: number,
-	/**  "owner" or "archive". */
-	role: string,
+	role: ChatRole,
 	text: string,
 	sources: ChatSource_Serialize[],
 	askedAt: string,
@@ -1246,6 +1244,13 @@ export type ChatQuestion_Serialize = {
 	question: string,
 	range: number | null,
 };
+
+/**  Who wrote a message of a chat, spelled as `chat_messages.role` stores it and as the window gets it. */
+export type ChatRole = 
+/**  The owner's question. */
+"owner" | 
+/**  The answer of the chat. */
+"archive";
 
 export type ChatRow = ChatRow_Serialize | ChatRow_Deserialize;
 

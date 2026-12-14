@@ -137,8 +137,7 @@ pub struct ChatSource {
 #[serde(rename_all = "camelCase")]
 pub struct ChatMessageRow {
     pub id: u32,
-    /// "owner" or "archive".
-    pub role: String,
+    pub role: chat::ChatRole,
     pub text: String,
     pub sources: Vec<ChatSource>,
     pub asked_at: String,

@@ -1,5 +1,5 @@
 //! An answer in parts: text, a list or a table with named columns. The model writes them as Markdown, since a
-//! schema beside tools leaves the tools unused (knowledge/decision-chat.md, "To be verified, settled"), and code
+//! schema beside tools leaves the tools unused (knowledge/decision-chat.md, "What Ollama was found to do"), and code
 //! reads them back. What the model writes besides, bold letters and headings, is dropped.
 
 /// One part of an answer.

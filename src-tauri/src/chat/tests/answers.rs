@@ -314,3 +314,32 @@ fn an_answer_keeps_the_model_that_wrote_it_and_the_one_it_stood_in_for() {
         ("scripted", Some("fragt:9b"))
     );
 }
+
+#[test]
+fn the_role_of_a_message_crosses_the_border_as_the_word_it_is_stored_as() {
+    let dir = tempfile::tempdir().unwrap();
+    let (ready, conn) = archive_with_bookings(dir.path());
+    let written = first_answer(&conn);
+    let archive = ready.connection();
+    let chat = new_chat(archive, "Was kosteten die Saiten?", testing::t0()).unwrap();
+    add_question(archive, chat, "Was kosteten die Saiten?", testing::t0()).unwrap();
+    add_answer(archive, chat, &written, testing::t0()).unwrap();
+    let stored: Vec<String> = archive
+        .prepare("SELECT role FROM chat_messages WHERE chat_id = ?1 ORDER BY id")
+        .unwrap()
+        .query_map([chat], |row| row.get(0))
+        .unwrap()
+        .collect::<Result<_, _>>()
+        .unwrap();
+    assert_eq!(stored, ["owner", "archive"]);
+    let kept: Vec<ChatRole> = messages(archive, chat)
+        .unwrap()
+        .iter()
+        .map(|message| message.role)
+        .collect();
+    assert_eq!(kept, [ChatRole::Owner, ChatRole::Archive]);
+    assert_eq!(
+        serde_json::to_value(kept).unwrap(),
+        json!(["owner", "archive"])
+    );
+}

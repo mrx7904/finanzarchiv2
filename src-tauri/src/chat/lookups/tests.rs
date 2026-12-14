@@ -2,10 +2,11 @@ use rusqlite::params;
 use serde_json::json;
 
 use super::*;
-use crate::chat::tests::{Scripted, asked, ready, today};
+use crate::chat::tests::{Scripted, asked, today};
 use crate::chat::{Answer, Asking, NO_SURE_NUMBERS, answer, read_only};
 use crate::evaluations::{self, Side};
 use crate::testing;
+use crate::testing::ready_at;
 
 const GIRO: &str = "DE89370400440532013000";
 const STROM: &str = "Testkategorie Strom";
@@ -13,7 +14,7 @@ const STROM: &str = "Testkategorie Strom";
 /// An archive of two years: a category of electricity in both, a salary, a market without a category. Answers the
 /// archive and a connection that cannot write.
 fn two_years(dir: &std::path::Path) -> (crate::archive::Archive, Connection) {
-    let ready = ready(dir);
+    let ready = ready_at(dir);
     let conn = ready.connection();
     conn.execute(
         "INSERT INTO categories (name, direction, position) VALUES (?1, 'out', 99)",
@@ -979,3 +980,5 @@ fn a_lookup_that_finds_nothing_keeps_no_rows() {
     assert!(found.rows.is_empty() && found.bookings.is_empty());
     assert_eq!(found.count, 0);
 }
+
+mod readings;

@@ -173,7 +173,7 @@ fn amounts_still_in_no_lookup_after_the_correction_are_kept_as_replaced() {
 #[test]
 fn the_way_is_kept_with_its_answer_and_an_answer_kept_before_has_none() {
     let dir = tempfile::tempdir().unwrap();
-    let ready = ready(dir.path());
+    let ready = testing::ready_at(dir.path());
     let conn = ready.connection();
     let chat = new_chat(conn, "Miete?", testing::t0()).unwrap();
     let mut kept = answered("Die Miete war 780,00 €.", &[]);

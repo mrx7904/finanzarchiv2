@@ -177,8 +177,11 @@ fn ask_one(
 ) -> Record {
     let started = Instant::now();
     let first_sign: Cell<Option<Duration>> = Cell::new(None);
+    // `Loading` is told by the chat before the model has said anything, so it is no sign of the model.
     let on = |told: chat::Told<'_>| {
-        if first_sign.get().is_none() && !matches!(told, chat::Told::End { .. }) {
+        if first_sign.get().is_none()
+            && !matches!(told, chat::Told::End { .. } | chat::Told::Loading)
+        {
             first_sign.set(Some(started.elapsed()));
         }
     };

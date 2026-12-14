@@ -32,8 +32,8 @@ Gathered by the steering session on 2026-12-08 from the pull requests #251 to #2
 
 ## Done when
 
-- [x] Each place of groups 1 to 5 has a test that fails on the commit before its fix, or a test that proves it was no fault, with the reason in this issue ("Settled" below). Open: the role of a message of the chat, see group 5.
-- [x] No closed set of group 5 crosses as text in `src/bindings.ts`, and the window reads the types, but the role of a message of the chat (open, group 5) and three that are no closed set, each with its reason under group 5.
+- [x] Each place of groups 1 to 5 has a test that fails on the commit before its fix, or a test that proves it was no fault, with the reason in this issue ("Settled" below). The role of a message of the chat was settled by #205, see group 5.
+- [x] No closed set of group 5 crosses as text in `src/bindings.ts`, and the window reads the types, but three that are no closed set, each with its reason under group 5. The role of a message of the chat crosses as `ChatRole` since #205.
 - [x] `npm run check:views` gives no finding, and the views changed in group 4 were looked at in pictures of the dev window ("What ran").
 - [x] The measurements of group 8 wait for the owner's machine: Ollama did not run on it during this session (group 8).
 - [x] The check passes: `node scripts/check.mjs`, with its counts in the commit message.
@@ -88,11 +88,11 @@ No closed set, so they stay text, with their reason:
 - **The check of a row of "Warum?"** (`CheckRow.check`) is the id stored in `field_checks.check_id`, which no constraint closes: the ids stand in four modules and an archive holds those an earlier version wrote. The window uses it as the key of a row only.
 - **How an account stands against its bank** was already a typed `Mark`; only its doc comment named three words.
 
-**Open: the role of a message of the chat** (`ChatMessageRow.role`). Another session builds #204, the way to an answer in the chat window, at the same time in `src/chat/` and `src-tauri/src/chat*`, so this session kept out of those files. It is left to the next change of the chat.
+**The role of a message of the chat**, settled by #205 once #204 was merged: `ChatRole` of `chat::kept` ("owner", "archive"), stored and sent as before, `ChatMessageRow.role` and `Message.role` take it. Test: `chat::tests::answers::the_role_of_a_message_crosses_the_border_as_the_word_it_is_stored_as`. A word outside the set cannot be stored: the table refuses it by its `CHECK`.
 
 ### 6. The tests, settled
 
-`testing::ready_at(dir)` opens an archive at `t0()`, `testing::with_ready` runs on it under its lock as the app takes it, and `testing::with_connection` hands its connection. The 29 test files that wrote `ready` take `ready_at`, two more copies under other names too, and the nine that wrote `with_ready` or matched `Opened::Ready` under a lock take `with_ready` or `with_connection`. The copy in `src-tauri/src/chat/tests.rs` stays for the reason of group 5, and `archive/tests.rs` keeps its `ready(path, now)`, which takes another time.
+`testing::ready_at(dir)` opens an archive at `t0()`, `testing::with_ready` runs on it under its lock as the app takes it, and `testing::with_connection` hands its connection. The 29 test files that wrote `ready` take `ready_at`, two more copies under other names too, and the nine that wrote `with_ready` or matched `Opened::Ready` under a lock take `with_ready` or `with_connection`. The copy in `src-tauri/src/chat/tests.rs` went with #205: `chat::tests`, `chat::tests::way` and `chat::lookups::tests` take `ready_at`. `archive/tests.rs` keeps its `ready(path, now)`, which takes another time.
 
 ### 7. The dev answers, no fault
 

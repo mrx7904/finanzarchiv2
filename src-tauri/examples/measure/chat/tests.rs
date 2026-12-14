@@ -225,6 +225,28 @@ fn an_answer_with_the_amount_the_core_computed_is_right() {
 }
 
 #[test]
+fn the_first_sign_is_the_models_and_not_the_loading_the_chat_tells_before_it() {
+    let (_dir, path) = archive_of_bookings();
+    let played = Played::new(&[LOOKUP_OF_2026, &answer_saying("Nichts.")]);
+    let counted = Counted::new(|talk, _| {
+        std::thread::sleep(Duration::from_millis(30));
+        played.answer(talk)
+    });
+    let conn = chat::read_only(&path).unwrap();
+    let (records, _) = ask_all(
+        &conn,
+        &counted,
+        &[vec![spending_of_2026()]],
+        &run(MODEL_BUDGET),
+    );
+    assert!(
+        records[0].first_sign >= Duration::from_millis(30),
+        "{:?}",
+        records[0].first_sign
+    );
+}
+
+#[test]
 fn another_amount_a_lookup_returned_is_a_wrong_value() {
     let (_dir, path) = archive_of_bookings();
     let conn = chat::read_only(&path).unwrap();
