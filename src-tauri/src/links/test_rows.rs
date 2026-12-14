@@ -3,16 +3,10 @@
 use rusqlite::{Connection, params};
 
 use super::question;
-use crate::archive::{self, Opened};
 use crate::kinds::Kind;
 use crate::testing;
 
-pub(super) fn ready(dir: &std::path::Path) -> archive::Archive {
-    match archive::open(&dir.join(archive::FILE_NAME), testing::t0()).unwrap() {
-        Opened::Ready(ready) => ready,
-        other => panic!("{other:?}"),
-    }
-}
+pub(super) use crate::testing::ready_at as ready;
 
 pub(super) fn party(conn: &Connection, name: &str) -> i64 {
     crate::parties::party_of(conn, name, None, testing::t0())

@@ -97,7 +97,7 @@ function placeSection(info: ArchiveInfo | null, failure: string | null) {
     <Section title="Speicherort">
       <Panel>
         <Row name="Ort">{info ? info.folder : <Pending width="w-56" />}</Row>
-        <Row name="PDFs">{info ? <StateWord state={pdfState(info.pdf)} /> : <Pending width="w-16" />}</Row>
+        <Row name="PDFs">{info ? <StateWord state={pdfState(info.pdfProblem)} /> : <Pending width="w-16" />}</Row>
       </Panel>
       <Failure text={failure} className="px-4" />
     </Section>

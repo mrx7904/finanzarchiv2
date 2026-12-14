@@ -18,8 +18,7 @@ use crate::money::Cents;
 pub struct AccountMonthRow {
     /// `YYYY-MM`.
     pub month: String,
-    /// "agrees", "differs", "missing", "without" or "none".
-    pub state: String,
+    pub state: MonthState,
     /// Its statement is missing or differs from the bank: "Was den Konten fehlt" names it.
     pub lacks: bool,
     pub closing: Option<i32>,
@@ -181,7 +180,7 @@ pub fn months_row(
                                 .chars()
                                 .take(MONTH_LETTERS)
                                 .collect(),
-                            state: state_word(month.state).to_owned(),
+                            state: month.state,
                             lacks: month.state.lacks(),
                             closing: month.closing.map(|value| cents32(value)).transpose()?,
                             statement: month.statement.map(|id| id32(id)).transpose()?,
@@ -192,16 +191,6 @@ pub fn months_row(
             })
         })
         .collect()
-}
-
-fn state_word(state: MonthState) -> &'static str {
-    match state {
-        MonthState::Agrees => "agrees",
-        MonthState::Differs => "differs",
-        MonthState::Missing => "missing",
-        MonthState::WithoutStatements => "without",
-        MonthState::None => "none",
-    }
 }
 
 /// The word of a rhythm from the months between two statements.

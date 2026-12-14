@@ -98,7 +98,8 @@ mod tests {
         );
         assert_eq!(
             (rows[1].name.as_str(), rows[1].percent),
-            ("Freizeit", Some(14))
+            ("Freizeit", Some(15)),
+            "2 900 of 20 000 is 14,5 %, a half rounded up"
         );
         assert_eq!(rows[1].change, None);
         assert_eq!(

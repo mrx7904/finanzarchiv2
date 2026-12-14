@@ -5,9 +5,28 @@
 use std::collections::HashMap;
 
 use jiff::Timestamp;
+use rusqlite::types::{FromSql, FromSqlError, FromSqlResult, ValueRef};
 use rusqlite::{Connection, params};
 
 use super::categories::clean_name;
+
+/// Who chose the category of a party, spelled as `parties.category_by` holds it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, specta::Type)]
+#[serde(rename_all = "lowercase")]
+pub enum CategoryBy {
+    Owner,
+    Model,
+}
+
+impl FromSql for CategoryBy {
+    fn column_result(value: ValueRef<'_>) -> FromSqlResult<Self> {
+        match value.as_str()? {
+            "owner" => Ok(Self::Owner),
+            "model" => Ok(Self::Model),
+            _ => Err(FromSqlError::InvalidType),
+        }
+    }
+}
 
 /// Why a name was not taken. German, for the owner. The cause of a database error is not told.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
@@ -29,8 +48,8 @@ pub struct PartyLine {
     pub id: i64,
     pub name: String,
     pub category: Option<i64>,
-    /// "owner" or "model". None without a category, or for a category of an archive that did not note who gave it.
-    pub category_by: Option<String>,
+    /// None without a category, or for a category of an archive that did not note who gave it.
+    pub category_by: Option<CategoryBy>,
     pub bookings: u32,
     pub documents: u32,
     /// Every spelling, for the search.

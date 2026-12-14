@@ -10,13 +10,7 @@ fn open(dir: &Path) -> Mutex<Opened> {
     Mutex::new(archive::open(&dir.join(archive::FILE_NAME), testing::t0()).unwrap())
 }
 
-fn with<T>(archive: &Mutex<Opened>, run: impl FnOnce(&Connection) -> T) -> T {
-    let guard = archive.lock().unwrap();
-    let Opened::Ready(ready) = &*guard else {
-        panic!("not ready")
-    };
-    run(ready.connection())
-}
+use crate::testing::with_connection as with;
 
 /// Runs every open job to its end in this thread, without a model.
 fn drain(archive: &Mutex<Opened>) {
@@ -473,4 +467,74 @@ fn a_mail_pdf_that_cannot_be_forgotten_keeps_its_document_and_its_mail() {
             .unwrap();
         assert_eq!(left, (1, 1, 40), "nothing of the mail went");
     });
+}
+
+#[test]
+fn an_archive_that_does_not_answer_says_neither_paid_nor_read() {
+    let archive = Arc::new(Mutex::new(Opened::Closed));
+    let reader = reader_of(&archive);
+    let ledger = ArchiveLedger {
+        reader: &reader,
+        mailbox: 1,
+    };
+
+    assert!(round::Ledger::paid_before(&ledger, "1AB23456CD7890123").is_err());
+    assert!(round::Ledger::orders_read(&ledger, &"e".repeat(64)).is_err());
+}
+
+#[test]
+fn a_staging_folder_the_round_cannot_tidy_is_told() {
+    let dir = tempfile::tempdir().unwrap();
+    let archive = Arc::new(open(dir.path()));
+    std::fs::create_dir_all(dir.path().join(STAGING).join("0123456789abcdef")).unwrap();
+    with(&archive, |conn| {
+        conn.execute_batch("ALTER TABLE intake_jobs RENAME TO intake_jobs_gone")
+            .unwrap()
+    });
+    crate::log::told::taken();
+
+    assert!(reader_of(&archive).round());
+    assert!(crate::log::told::taken().contains(&"Mail-Eingang ließ sich nicht aufräumen"));
+}
+
+#[test]
+fn mailboxes_the_round_cannot_list_are_told() {
+    let dir = tempfile::tempdir().unwrap();
+    let archive = Arc::new(open(dir.path()));
+    with(&archive, |conn| {
+        conn.execute_batch("ALTER TABLE mailboxes RENAME TO mailboxes_gone")
+            .unwrap()
+    });
+    crate::log::told::taken();
+
+    assert!(reader_of(&archive).round());
+    assert!(crate::log::told::taken().contains(&"Die Postfächer ließen sich nicht lesen"));
+}
+
+#[test]
+fn the_state_of_a_mailbox_that_cannot_be_written_is_told() {
+    let dir = tempfile::tempdir().unwrap();
+    let archive = Arc::new(open(dir.path()));
+    with(&archive, |conn| {
+        mailbox(conn);
+        conn.execute_batch(
+            "CREATE TRIGGER refused BEFORE UPDATE ON mailboxes BEGIN SELECT RAISE(ABORT, 'voll'); END;",
+        )
+        .unwrap()
+    });
+    crate::log::told::taken();
+
+    assert!(reader_of(&archive).round());
+    assert!(
+        crate::log::told::taken().contains(&"Der Stand eines Postfachs ließ sich nicht schreiben")
+    );
+}
+
+#[test]
+fn a_first_round_reaches_back_from_the_owners_day_not_the_day_of_utc() {
+    // Half past midnight on the 15th in a zone an hour ahead of UTC is still the 14th in UTC.
+    let now: Timestamp = "2026-12-14T23:30:00Z".parse().unwrap();
+    let ahead = jiff::tz::TimeZone::fixed(jiff::tz::offset(1));
+
+    assert_eq!(since_at(now, &ahead), jiff::civil::date(2025, 12, 15));
 }

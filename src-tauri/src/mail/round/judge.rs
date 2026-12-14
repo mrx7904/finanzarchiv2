@@ -7,7 +7,7 @@ use mail_parser::{Message, MessageParser, MessagePart};
 use serde_json::json;
 
 use super::head::{Head, names_invoice};
-use super::{Looked, Unanswered};
+use super::{Looked, MailError, Unanswered};
 use crate::downloads::{is_of_money, kind_word};
 use crate::kinds::Kind;
 use crate::ollama::{LocalModel, ModelError, Question};
@@ -50,22 +50,33 @@ impl Asking<'_> {
 }
 
 /// Judges a whole mail, or says why it has to wait for the model. `paid_before` answers whether a payment of PayPal
-/// with a transaction code was taken before.
+/// with a transaction code was taken before; its error is the error of the judging.
 pub(super) fn judge(
     asking: &mut Asking<'_>,
     head: &Head,
     raw: &[u8],
-    paid_before: &dyn Fn(&str) -> bool,
-) -> Result<Looked, Unanswered> {
+    paid_before: &dyn Fn(&str) -> Result<bool, MailError>,
+) -> Result<Result<Looked, Unanswered>, MailError> {
     let Some(message) = MessageParser::default().parse(raw) else {
-        return Ok(looked(head, UNREADABLE));
+        return Ok(Ok(looked(head, UNREADABLE)));
     };
     let whole = Whole::of(head, &message);
-    if let Some(payment) = whole.payment_of_paypal(paid_before) {
-        return Ok(payment);
+    if let Some(payment) = whole.payment_of_paypal(paid_before)? {
+        return Ok(Ok(payment));
     }
+    Ok(judged(asking, whole, &message))
+}
+
+/// The verdict of a mail that is no payment of PayPal: its orders, its PDFs and, where it can be an invoice, the kind
+/// the model says.
+fn judged(
+    asking: &mut Asking<'_>,
+    whole: Whole<'_>,
+    message: &Message<'_>,
+) -> Result<Looked, Unanswered> {
+    let head = whole.head;
     let orders = whole.orders_of_amazon();
-    let pdfs = pdfs_of(&message);
+    let pdfs = pdfs_of(message);
     // Without a PDF a mail of Amazon that tells orders is no document.
     if pdfs.is_empty() && !orders.is_empty() {
         let numbers: Vec<&str> = orders.iter().map(|order| order.number.as_str()).collect();
@@ -120,26 +131,36 @@ impl<'a> Whole<'a> {
     }
 
     /// A payment mail of PayPal is read by code, never asked about, and taken once. `None` for any other mail.
-    fn payment_of_paypal(&self, paid_before: &dyn Fn(&str) -> bool) -> Option<Looked> {
-        let payment = crate::readers::paypal::read_payment(&lines_of(&self.file))
-            .filter(|payment| payment.complete())?;
+    fn payment_of_paypal(
+        &self,
+        paid_before: &dyn Fn(&str) -> Result<bool, MailError>,
+    ) -> Result<Option<Looked>, MailError> {
+        let Some(payment) = crate::readers::paypal::read_payment(&lines_of(&self.file))
+            .filter(|payment| payment.complete())
+        else {
+            return Ok(None);
+        };
         let code = payment.code_text();
-        if code.as_deref().is_some_and(paid_before) {
-            return Some(Looked {
+        let twice = match code.as_deref() {
+            Some(code) => paid_before(code)?,
+            None => false,
+        };
+        if twice {
+            return Ok(Some(Looked {
                 paypal_code: code,
                 ..looked(
                     self.head,
                     "Eine zweite Mail derselben PayPal-Zahlung, nicht übernommen.",
                 )
-            });
+            }));
         }
-        Some(Looked {
+        Ok(Some(Looked {
             verdict: format!("{TAKEN_AS_TEXT} (eine PayPal-Zahlung, vom Code gelesen)."),
             kind: Some(Kind::Receipt),
             files: vec![(self.text_name(), self.file.clone().into_bytes())],
             paypal_code: code,
             ..looked(self.head, "")
-        })
+        }))
     }
 
     fn orders_of_amazon(&self) -> Vec<crate::orders::Order> {

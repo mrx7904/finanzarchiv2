@@ -76,10 +76,11 @@ pub trait Ledger {
     /// Whether a mail was looked at before, by its hash. An error stops the round before the mail, so its place
     /// does not pass a mail no one looked at.
     fn known(&self, hash: &str) -> Result<bool, MailError>;
-    /// Whether a PayPal payment with this transaction code was taken before.
-    fn paid_before(&self, code: &str) -> bool;
-    /// Whether the orders of a mail looked at before were read.
-    fn orders_read(&self, hash: &str) -> bool;
+    /// Whether a PayPal payment with this transaction code was taken before. An error stops the round before the
+    /// mail, as `known` does.
+    fn paid_before(&self, code: &str) -> Result<bool, MailError>;
+    /// Whether the orders of a mail looked at before were read. An error stops the round before the mail.
+    fn orders_read(&self, hash: &str) -> Result<bool, MailError>;
     /// Keeps a mail looked at now with the jobs of its files. An error keeps nothing and stops the round before its
     /// place passes the mail.
     fn note(&mut self, looked: &Looked) -> Result<(), MailError>;
@@ -379,10 +380,9 @@ where
     /// A mail of Amazon looked at before its orders were read is read once more for them.
     async fn read_orders_of_known(&mut self, uid: u32, seen: &Seen) -> Result<(), MailError> {
         let head = &seen.head;
-        let unread = crate::orders::from_amazon(&head.from)
-            && seen.size.is_some_and(|size| size <= LARGEST)
-            && !self.ledger.orders_read(&head.hash);
-        if !unread {
+        let readable =
+            crate::orders::from_amazon(&head.from) && seen.size.is_some_and(|size| size <= LARGEST);
+        if !readable || self.ledger.orders_read(&head.hash)? {
             return Ok(());
         }
         let fetched = self.fetch_whole(uid).await?;
@@ -439,7 +439,7 @@ where
             self.ledger.paid_before(code)
         });
         crate::log::timing("mail.judge", started.elapsed());
-        Ok(verdict)
+        verdict
     }
 
     /// Fetched whole is only what can be an invoice: a part that can be one, a word of an invoice, or a sender code

@@ -104,7 +104,7 @@ describe("the state of a setting in its row", () => {
     expect(mailboxState({ problem: null, checkedAt: "2026-11-30T08:00:00Z" })).toEqual({ problem: false, word: "verbunden" });
     expect(mailboxState({ problem: null, checkedAt: null })).toEqual({ problem: false, word: "noch nicht geprüft" });
     expect(modelState({ installed: true, problem: null })).toEqual({ problem: false, word: "bereit" });
-    expect(pdfState("bereit")).toEqual({ problem: false, word: "bereit" });
+    expect(pdfState(null)).toEqual({ problem: false, word: "bereit" });
   });
 
   it("is a problem with the reason of the core where something is wrong", () => {

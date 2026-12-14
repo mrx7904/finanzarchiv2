@@ -54,7 +54,8 @@ pub enum HandError {
     Database(#[from] rusqlite::Error),
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize, specta::Type)]
+#[serde(rename_all = "lowercase")]
 pub enum HandKind {
     Cash,
     /// A fund depot kept by hand: its value is entered by the owner (`depot`).

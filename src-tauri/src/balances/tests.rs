@@ -1,14 +1,6 @@
 use super::*;
-use crate::archive::{self, Opened};
-use crate::testing;
+use crate::testing::{self, ready_at as ready};
 use jiff::civil::date;
-
-fn ready(dir: &std::path::Path) -> archive::Archive {
-    match archive::open(&dir.join(archive::FILE_NAME), testing::t0()).unwrap() {
-        Opened::Ready(ready) => ready,
-        other => panic!("{other:?}"),
-    }
-}
 
 fn account(conn: &Connection, iban: &str) -> i64 {
     crate::statements::account_of(conn, iban, Some("Beispielbank eG"), testing::t0()).unwrap()

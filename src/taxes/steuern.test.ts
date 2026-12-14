@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { aloneSentence, assignmentAmounts, commuteLine, homeofficeLine, monthsAxis, profileTexts, ratesLine, readProfile, reckoningLine } from "./steuern";
+import { aloneSentence, assignmentAmounts, commuteLine, homeofficeLine, homeofficeWithMax, monthsAxis, profileTexts, ratesLine, readProfile, reckoningLine } from "./steuern";
 
 const amount = (cents: number) => ({ cents, text: `${Math.floor(cents / 100).toLocaleString("de-DE")},${String(cents % 100).padStart(2, "0")} €` });
 
@@ -24,6 +24,12 @@ describe("Steuern in four steps", () => {
     expect(ratesLine(way(18, 18, 0, 38, 38, 0, null, 0), 2026)).toBe("Satz 2026: 0,38 € ab dem ersten Kilometer");
     expect(homeofficeLine({ days: 60, perDay: amount(600), full: amount(36000), max: amount(126000), result: amount(36000), capped: false })).toBe("60 Tage zu Hause × 6,00 € = 360,00 €");
     expect(homeofficeLine({ days: 250, perDay: amount(600), full: amount(150000), max: amount(126000), result: amount(126000), capped: true })).toBe("250 Tage zu Hause × 6,00 € = 1.500,00 € · höchstens 1.260,00 € im Jahr");
+  });
+
+  it("names the highest Homeoffice-Pauschale of the year once in the profile, capped or not", () => {
+    const capped = { days: 250, perDay: amount(600), full: amount(150000), max: amount(126000), result: amount(126000), capped: true };
+    expect(homeofficeWithMax(capped)).toBe("250 Tage zu Hause × 6,00 € = 1.500,00 € · höchstens 1.260,00 € im Jahr");
+    expect(homeofficeWithMax({ ...capped, days: 60, full: amount(36000), result: amount(36000), capped: false })).toBe("60 Tage zu Hause × 6,00 € = 360,00 € · höchstens 1.260,00 € im Jahr");
   });
 
   it("cuts a month far above the others at the axis and names it", () => {

@@ -14,13 +14,7 @@ pub(super) fn opened(dir: &std::path::Path) -> Mutex<Opened> {
     Mutex::new(archive::open(&dir.join(archive::FILE_NAME), testing::t0()).unwrap())
 }
 
-pub(super) fn with_conn<T>(archive: &Mutex<Opened>, run: impl FnOnce(&Connection) -> T) -> T {
-    let guard = archive.lock().unwrap();
-    let Opened::Ready(ready) = &*guard else {
-        panic!("not ready")
-    };
-    run(ready.connection())
-}
+pub(super) use crate::testing::with_connection as with_conn;
 
 pub(super) fn party_with_bookings(
     conn: &Connection,

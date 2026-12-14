@@ -1,17 +1,9 @@
 use rusqlite::params;
 
 use super::*;
-use crate::archive::{self, Opened};
 use crate::evaluations::{Side, year};
 use crate::invoices::{Payment, PaymentState, payments};
-use crate::testing;
-
-fn ready(dir: &std::path::Path) -> archive::Archive {
-    match archive::open(&dir.join(archive::FILE_NAME), testing::t0()).unwrap() {
-        Opened::Ready(ready) => ready,
-        other => panic!("{other:?}"),
-    }
-}
+use crate::testing::{self, ready_at as ready};
 
 fn date(text: &str) -> Date {
     text.parse().unwrap()

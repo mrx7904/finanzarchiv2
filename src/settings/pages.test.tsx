@@ -4,7 +4,7 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import type { ComponentProps } from "react";
-import type { CategoryRow } from "../bindings";
+import type { CategoryRow, PartyRow } from "../bindings";
 import { CategoriesView } from "../money/Categories";
 import type { Step } from "../ui";
 import { EmptyPanel, Info, Page, ProblemLine, Row, StateWord } from "./Page";
@@ -201,7 +201,7 @@ describe("Partner: a list with the editor of the chosen one", () => {
     { id: 1, name: "Lebensmittel", direction: "out" },
     { id: 2, name: "Strom und Gas", direction: "out" },
   ];
-  const parties = [
+  const parties: PartyRow[] = [
     { id: 1, name: "Beispiel Markt", category: 1, categoryBy: "owner", bookings: 42, documents: 3, spellings: ["BEISPIEL MARKT GMBH"] },
     { id: 2, name: "Beispiel Strom", category: 2, categoryBy: "model", bookings: 12, documents: 4, spellings: ["BSP STROM 4711", "Beispiel Strom GmbH"] },
     { id: 3, name: "Muster Kino", category: null, categoryBy: null, bookings: 7, documents: 0, spellings: ["MUSTER KINO"] },

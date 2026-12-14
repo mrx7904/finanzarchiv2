@@ -106,6 +106,8 @@ pub fn file() -> Option<PathBuf> {
 /// Logs what failed, with the place that called this.
 #[track_caller]
 pub fn problem(what: &'static str) {
+    #[cfg(test)]
+    told::note(what);
     if let Some(log) = LOG.get() {
         log.write(Location::caller(), what, None);
     }
@@ -114,6 +116,8 @@ pub fn problem(what: &'static str) {
 /// Something failed with a kind worth telling, such as "database" or "not found".
 #[track_caller]
 pub fn problem_of(what: &'static str, kind: &'static str) {
+    #[cfg(test)]
+    told::note(what);
     if let Some(log) = LOG.get() {
         log.write(Location::caller(), what, Some(kind));
     }
@@ -140,6 +144,26 @@ pub fn on_panic() {
         }
         before(info);
     }));
+}
+
+/// A seam of the tests: what this thread told as a problem, so a test sees that a failure reached the log. Per
+/// thread, since the tests run side by side.
+#[cfg(test)]
+pub mod told {
+    use std::cell::RefCell;
+
+    thread_local! {
+        static TOLD: RefCell<Vec<&'static str>> = const { RefCell::new(Vec::new()) };
+    }
+
+    pub(super) fn note(what: &'static str) {
+        TOLD.with(|told| told.borrow_mut().push(what));
+    }
+
+    /// What this thread told since the last call. The list starts anew.
+    pub fn taken() -> Vec<&'static str> {
+        TOLD.with(|told| told.borrow_mut().drain(..).collect())
+    }
 }
 
 #[cfg(test)]

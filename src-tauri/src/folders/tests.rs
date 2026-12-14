@@ -13,13 +13,7 @@ fn opened(dir: &Path) -> Arc<Mutex<Opened>> {
     ))
 }
 
-fn with<T>(archive: &Mutex<Opened>, run: impl FnOnce(&Connection) -> T) -> T {
-    let guard = archive.lock().unwrap();
-    let Opened::Ready(ready) = &*guard else {
-        panic!("not ready")
-    };
-    run(ready.connection())
-}
+use crate::testing::with_connection as with;
 
 fn jobs(archive: &Mutex<Opened>) -> Vec<String> {
     with(archive, |conn| {

@@ -44,7 +44,8 @@ static CANCELLED: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|
     fixed::pattern(r"(?i)\b(?:kündigung|kündigungsbestätigung|gekündigt)\b")
 });
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, serde::Serialize, specta::Type)]
+#[serde(rename_all = "kebab-case", rename = "HintKind")]
 pub enum Kind {
     /// A recurring payment whose amount rose.
     Rose,
@@ -56,18 +57,6 @@ pub enum Kind {
     Above,
     /// A recurring payment that still runs after a letter of its party that cancels.
     StillRuns,
-}
-
-impl Kind {
-    pub fn code(self) -> &'static str {
-        match self {
-            Kind::Rose => "rose",
-            Kind::Twice => "twice",
-            Kind::Fees => "fees",
-            Kind::Above => "above",
-            Kind::StillRuns => "still-runs",
-        }
-    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]

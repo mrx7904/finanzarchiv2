@@ -1,6 +1,6 @@
-//! A share of a whole and the change from a period before, in percent, as the views of money write them. Money stays
-//! whole cents: only the percent is reckoned in floating point, by the same steps the window took before, so every
-//! rounded figure reads as it did, to the last digit.
+//! A share of a whole and the change from a period before, in percent, as the views of money write them. Everything
+//! is reckoned in whole numbers: money is whole cents, and a percent is rounded once, a half up, from the exact
+//! fraction (`knowledge/decision-evaluations.md`).
 
 use serde::Serialize;
 use specta::Type;
@@ -27,26 +27,26 @@ pub struct Change {
     pub tone: ChangeTone,
 }
 
-const PERCENT: f64 = 100.0;
-const TENTHS_OF_PERCENT: f64 = 1_000.0;
+const PERCENT: i128 = 100;
+const TENTHS_OF_PERCENT: i128 = 1_000;
 
 /// `part` of `whole` in whole percent, a half rounded up. None when the whole is no amount to share.
 pub fn percent(part: i64, whole: i64) -> Option<i64> {
-    (whole > 0).then(|| rounded(part as f64 / whole as f64 * PERCENT) as i64)
+    (whole > 0).then(|| half_up(i128::from(part) * PERCENT, i128::from(whole)))
 }
 
-/// The change from `before` to `now` in tenths of a percent, a half rounded up. None from nothing before.
+/// The change from `before` to `now` in tenths of a percent, a half rounded up. None from nothing before. A change
+/// that rounds to nothing is "0 %", whichever side it came from.
 pub fn change(now: i64, before: i64, better: BetterWhen) -> Option<Change> {
     if before == 0 {
         return None;
     }
-    let tenths = rounded((now - before) as f64 / before.abs() as f64 * TENTHS_OF_PERCENT);
-    let tone = if tenths == 0.0 {
-        ChangeTone::Same
-    } else if (tenths > 0.0) == (better == BetterWhen::Up) {
-        ChangeTone::Better
-    } else {
-        ChangeTone::Worse
+    let moved = (i128::from(now) - i128::from(before)) * TENTHS_OF_PERCENT;
+    let tenths = half_up(moved, i128::from(before).abs());
+    let tone = match tenths.signum() {
+        0 => ChangeTone::Same,
+        sign if (sign > 0) == (better == BetterWhen::Up) => ChangeTone::Better,
+        _ => ChangeTone::Worse,
     };
     Some(Change {
         text: format!("{} %", tenths_text(tenths)),
@@ -54,28 +54,22 @@ pub fn change(now: i64, before: i64, better: BetterWhen) -> Option<Change> {
     })
 }
 
-/// The nearest whole number, a half towards the greater: -2.5 is -2, and -0.4 is -0.
-fn rounded(value: f64) -> f64 {
-    let floor = value.floor();
-    let whole = if value - floor >= 0.5 {
-        floor + 1.0
-    } else {
-        floor
-    };
-    whole.copysign(value)
+/// `top / bottom` to the nearest whole number, a half towards the greater: 14,5 is 15 and -2,5 is -2. `bottom` is
+/// above zero. A figure beyond `i64` is cut to its end, no share of money comes near it.
+fn half_up(top: i128, bottom: i128) -> i64 {
+    let rounded = (2 * top + bottom).div_euclid(2 * bottom);
+    i64::try_from(rounded).unwrap_or(if rounded > 0 { i64::MAX } else { i64::MIN })
 }
 
-/// "+1.234,5", "-0,3", "0": a sign before a rise, digits grouped by points and a tenth only where there is one. A
-/// change that rounds to nothing from below keeps its minus, "-0".
-fn tenths_text(tenths: f64) -> String {
-    let magnitude = tenths.abs() as u64;
-    let sign = if tenths > 0.0 {
-        "+"
-    } else if tenths.is_sign_negative() {
-        "-"
-    } else {
-        ""
+/// "+1.234,5", "-0,3", "0": a sign before a rise and a fall, digits grouped by points and a tenth only where there
+/// is one.
+fn tenths_text(tenths: i64) -> String {
+    let sign = match tenths.signum() {
+        1 => "+",
+        -1 => "-",
+        _ => "",
     };
+    let magnitude = tenths.unsigned_abs();
     let wholes = (magnitude / 10).to_string();
     let mut grouped = String::with_capacity(wholes.len() + wholes.len() / 3);
     for (index, digit) in wholes.chars().enumerate() {
@@ -99,8 +93,9 @@ mod tests {
     }
 
     #[test]
-    fn a_share_is_rounded_to_whole_percent_as_the_window_rounded_it() {
-        assert_eq!(percent(29, 200), Some(14));
+    fn a_share_is_rounded_once_a_half_up_from_its_exact_fraction() {
+        assert_eq!(percent(2_900, 20_000), Some(15));
+        assert_eq!(percent(29, 200), Some(15));
         assert_eq!(percent(1, 8), Some(13));
         assert_eq!(percent(1, 3), Some(33));
         assert_eq!(percent(2, 3), Some(67));
@@ -140,10 +135,10 @@ mod tests {
     }
 
     #[test]
-    fn a_change_that_rounds_to_nothing_from_below_keeps_its_minus() {
+    fn a_change_that_rounds_to_nothing_from_below_reads_0_without_a_sign() {
         assert_eq!(
             said(99_999, 100_000, BetterWhen::Up),
-            Some(("-0 %".into(), ChangeTone::Same))
+            Some(("0 %".into(), ChangeTone::Same))
         );
     }
 }

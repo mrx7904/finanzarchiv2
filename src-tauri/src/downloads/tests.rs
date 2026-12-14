@@ -128,11 +128,7 @@ fn a_taken_download_shows_why_with_its_document() {
     let downloads = dir.path().join("Downloads");
     std::fs::create_dir_all(&downloads).unwrap();
     let with = |run: &dyn Fn(&Connection)| {
-        let guard = archive.lock().unwrap();
-        let Opened::Ready(ready) = &*guard else {
-            panic!("not ready")
-        };
-        run(ready.connection());
+        testing::with_ready(&archive, |ready| run(ready.connection()));
     };
     with(&|conn| {
         switch_on(conn, &downloads, testing::t0()).unwrap();

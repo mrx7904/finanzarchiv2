@@ -1,13 +1,7 @@
 use super::*;
-use crate::archive::{self, Opened};
 use crate::testing;
 
-pub(super) fn ready(dir: &std::path::Path) -> archive::Archive {
-    match archive::open(&dir.join(archive::FILE_NAME), testing::t0()).unwrap() {
-        Opened::Ready(ready) => ready,
-        other => panic!("{other:?}"),
-    }
-}
+pub(super) use crate::testing::ready_at as ready;
 
 /// Bookings of one account with the given other sides and purposes.
 pub(super) fn bookings(conn: &Connection, sides: &[(&str, &str)]) -> Vec<i64> {

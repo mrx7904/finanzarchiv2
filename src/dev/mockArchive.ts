@@ -10,6 +10,16 @@ export function euroText(cents: number): string {
   return `${cents < 0 ? "-" : ""}${Math.floor(Math.abs(cents) / 100).toLocaleString("de-DE")},${String(Math.abs(cents) % 100).padStart(2, "0")} €`;
 }
 
+/** `top / bottom` rounded once, a half up, as `shares::half_up` of the core: whole numbers, `bottom` above zero. */
+export function halfUp(top: number, bottom: number): number {
+  return Math.floor((2 * top + bottom) / (2 * bottom));
+}
+
+/** A share in whole percent as `shares::percent` of the core, none of no whole. */
+export function percentOf(part: number, whole: number): number | null {
+  return whole > 0 ? halfUp(part * 100, whole) : null;
+}
+
 /** The cents of an amount as the core writes it, "1.234,56 €". */
 export function centsOf(text: string): number {
   return Math.round(Number(text.replace(" €", "").replace(/\./g, "").replace(",", ".")) * 100);

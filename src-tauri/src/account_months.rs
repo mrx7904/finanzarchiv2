@@ -18,7 +18,8 @@ const YEAR: u8 = 12;
 /// Where a move alone came from when it came into an own account.
 const UNKNOWN_SOURCE: &str = "ein Konto ohne Auszüge";
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, specta::Type)]
+#[serde(rename_all = "lowercase", rename = "AccountMonthState")]
 pub enum MonthState {
     /// A statement covers it and its bookings give the balance the bank printed.
     Agrees,
@@ -27,6 +28,7 @@ pub enum MonthState {
     /// The account's rhythm expects a statement and none covers it. Never with the rhythm "keine".
     Missing,
     /// The account is kept without statements, its opening typed by the owner.
+    #[serde(rename = "without")]
     WithoutStatements,
     /// Before the account began in the archive, or the month that is still running without a statement.
     None,

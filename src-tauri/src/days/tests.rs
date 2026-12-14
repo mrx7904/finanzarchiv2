@@ -1,15 +1,7 @@
 use jiff::civil::date;
 
 use super::*;
-use crate::archive::{self, Opened};
-use crate::testing;
-
-fn ready(dir: &std::path::Path) -> archive::Archive {
-    match archive::open(&dir.join(archive::FILE_NAME), testing::t0()).unwrap() {
-        Opened::Ready(ready) => ready,
-        other => panic!("{other:?}"),
-    }
-}
+use crate::testing::{self, ready_at as ready};
 
 /// The parties of the generated archive: employer, landlord, subscription and shop.
 struct Parties {

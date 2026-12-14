@@ -98,30 +98,44 @@ impl Reader {
         let _done = Done(&self.busy);
         // The model stays loaded between the mails of the round and gets its short time back after it.
         let _work = crate::ollama::at_work(self.model.as_ref());
-        // What a round cannot tidy or note of a mailbox, the next round does.
-        let _ = self.with_archive(tidy);
-        let mailboxes = self
-            .with_archive(|conn, _| super::list(conn))
-            .unwrap_or_default();
-        if let Ok(runtime) = tokio::runtime::Builder::new_current_thread()
+        // What a round cannot tidy, the next round tries again: the files wait, nothing is lost.
+        if self.with_archive(tidy).is_none() {
+            crate::log::problem("Mail-Eingang ließ sich nicht aufräumen");
+        }
+        let Some(mailboxes) = self.with_archive(|conn, _| super::list(conn)) else {
+            crate::log::problem("Die Postfächer ließen sich nicht lesen");
+            return true;
+        };
+        let Ok(runtime) = tokio::runtime::Builder::new_current_thread()
             .enable_all()
             .build()
-        {
-            for mailbox in mailboxes {
-                self.waits.forget();
-                let outcome = runtime.block_on(self.read_one(mailbox.id, &mailbox.address));
-                self.waits.log();
-                let through = matches!(outcome, Ok(Read::Through));
-                let problem = outcome.err().map(|error| error.to_string());
-                let _ = self.with_archive(|conn, _| {
-                    conn.execute(
-                        "UPDATE mailboxes SET problem = ?2, checked_at = ?3, read_at = CASE WHEN ?4 THEN ?3 ELSE read_at END WHERE id = ?1",
-                        params![mailbox.id, problem, Timestamp::now().to_string(), through],
-                    )
-                });
-            }
+        else {
+            crate::log::problem("Die Runde durch die Postfächer ließ sich nicht beginnen");
+            return true;
+        };
+        for mailbox in mailboxes {
+            self.waits.forget();
+            let outcome = runtime.block_on(self.read_one(mailbox.id, &mailbox.address));
+            self.waits.log();
+            self.tell(mailbox.id, &outcome);
         }
         true
+    }
+
+    /// Writes how the turn of a mailbox ended where the owner sees the mailbox. What cannot be written is told in
+    /// the log, since the mailbox is where the owner would see it.
+    fn tell(&self, mailbox: i64, outcome: &Result<Read, MailboxError>) {
+        let through = matches!(outcome, Ok(Read::Through));
+        let problem = outcome.as_ref().err().map(ToString::to_string);
+        let written = self.with_archive(|conn, _| {
+            conn.execute(
+                "UPDATE mailboxes SET problem = ?2, checked_at = ?3, read_at = CASE WHEN ?4 THEN ?3 ELSE read_at END WHERE id = ?1",
+                params![mailbox, problem, Timestamp::now().to_string(), through],
+            )
+        });
+        if written.is_none() {
+            crate::log::problem("Der Stand eines Postfachs ließ sich nicht schreiben");
+        }
     }
 
     async fn read_one(&self, id: i64, address: &str) -> Result<Read, MailboxError> {
@@ -133,11 +147,7 @@ impl Reader {
         let place = self
             .with_archive(|conn, _| place_of(conn, id))
             .ok_or(MailboxError::Database)?;
-        let since = Timestamp::now()
-            .checked_sub(jiff::SignedDuration::from_hours(24 * round::REACH_DAYS))
-            .unwrap_or(Timestamp::UNIX_EPOCH)
-            .to_zoned_datetime(jiff::tz::TimeZone::UTC)
-            .date();
+        let since = since_at(Timestamp::now(), &jiff::tz::TimeZone::system());
         let looked_before = self.looked_at(id);
         let mut ledger = ArchiveLedger {
             reader: self,
@@ -206,6 +216,15 @@ impl Reader {
     }
 }
 
+/// The day a first round reaches back to from `now`: `round::REACH_DAYS` before the owner's day in `zone`, never the
+/// day of UTC (`knowledge/conventions.md`, "The owner's day").
+fn since_at(now: Timestamp, zone: &jiff::tz::TimeZone) -> jiff::civil::Date {
+    let today = now.to_zoned_datetime(zone.clone()).date();
+    today
+        .checked_sub(jiff::Span::new().days(round::REACH_DAYS))
+        .unwrap_or(today)
+}
+
 /// How long the round of a mailbox waited for the archive, how often it asked for it and how often the wait was over
 /// `archive::SLOW_LOCK`.
 #[derive(Default)]
@@ -260,16 +279,16 @@ impl round::Ledger for ArchiveLedger<'_> {
             .ok_or(MailError::Archive)
     }
 
-    fn paid_before(&self, code: &str) -> bool {
+    fn paid_before(&self, code: &str) -> Result<bool, MailError> {
         self.reader
             .with_archive(|conn, _| paid_before(conn, code))
-            .unwrap_or(false)
+            .ok_or(MailError::Archive)
     }
 
-    fn orders_read(&self, hash: &str) -> bool {
+    fn orders_read(&self, hash: &str) -> Result<bool, MailError> {
         self.reader
             .with_archive(|conn, _| orders_read(conn, hash))
-            .unwrap_or(true)
+            .ok_or(MailError::Archive)
     }
 
     fn failed(&mut self, hash: &str) -> u32 {

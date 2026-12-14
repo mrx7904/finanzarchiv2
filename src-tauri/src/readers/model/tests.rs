@@ -1,5 +1,6 @@
 use super::*;
 use crate::money::Cents;
+use crate::testing::ready_at as archive_in;
 use std::sync::Mutex;
 
 #[test]
@@ -247,14 +248,6 @@ fn a_line_of_words_or_a_masked_account_is_no_number() {
             taken,
             "{printed}"
         );
-    }
-}
-
-fn archive_in(dir: &std::path::Path) -> crate::archive::Archive {
-    let path = dir.join(crate::archive::FILE_NAME);
-    match crate::archive::open(&path, crate::testing::t0()).unwrap() {
-        crate::archive::Opened::Ready(ready) => ready,
-        other => panic!("{other:?}"),
     }
 }
 

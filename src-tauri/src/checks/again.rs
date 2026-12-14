@@ -112,19 +112,20 @@ pub fn requeue_unchecked(
     root: &std::path::Path,
     now: Timestamp,
 ) -> rusqlite::Result<usize> {
-    let documents: Vec<(i64, String)> = conn
+    // Read inside the change, so every document read still has its row when its job is written: the foreign key of
+    // the job refuses one that is gone.
+    let tx = conn.unchecked_transaction()?;
+    let documents: Vec<(i64, String)> = tx
         .prepare(
             "SELECT id, original_name FROM documents d WHERE state = 'open' AND text_state IS NOT NULL
              AND NOT EXISTS (SELECT 1 FROM intake_jobs j WHERE j.document_id = d.id AND j.stage NOT IN ('filed', 'waiting', 'failed'))",
         )?
         .query_map([], |row| Ok((row.get(0)?, row.get(1)?)))?
         .collect::<rusqlite::Result<_>>()?;
-    let tx = conn.unchecked_transaction()?;
     for (id, name) in &documents {
-        // A document whose file is not known gets a job with an empty path.
-        let path = crate::documents::stored_of(&tx, root, *id)?
-            .map(|(path, _)| path.to_string_lossy().into_owned())
-            .unwrap_or_default();
+        let (path, _) = crate::documents::stored_of(&tx, root, *id)?
+            .ok_or(rusqlite::Error::QueryReturnedNoRows)?;
+        let path = path.to_string_lossy().into_owned();
         tx.execute(
             // `known` is 1: a document read again does not count as taken in today.
             "INSERT INTO intake_jobs (source, path, name, stage, document_id, known, created_at, updated_at) VALUES ('dialog', ?1, ?2, 'read', ?3, 1, ?4, ?4)",

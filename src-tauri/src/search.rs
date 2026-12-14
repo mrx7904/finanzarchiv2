@@ -389,19 +389,10 @@ mod tests {
         );
     }
 
-    fn ready_archive(dir: &std::path::Path) -> archive::Archive {
-        let Opened::Ready(ready) =
-            archive::open(&dir.join(archive::FILE_NAME), testing::t0()).unwrap()
-        else {
-            panic!("not ready")
-        };
-        ready
-    }
-
     #[test]
     fn a_name_a_sender_and_a_number_are_found_folded_as_the_owner_types_them() {
         let dir = tempfile::tempdir().unwrap();
-        let ready = ready_archive(dir.path());
+        let ready = testing::ready_at(dir.path());
         let conn = ready.connection();
         let doctor = document(conn, 3, "Rechnung ÄRZTEHAUS", &[]);
         let bakery = document(conn, 4, "Quittung", &[]);
@@ -420,7 +411,7 @@ mod tests {
     #[test]
     fn a_typed_underscore_is_the_letter_itself() {
         let dir = tempfile::tempdir().unwrap();
-        let ready = ready_archive(dir.path());
+        let ready = testing::ready_at(dir.path());
         let conn = ready.connection();
         let bill = document(conn, 3, "Rechnung", &[]);
         value(conn, bill, "invoice_number", "RX2026", "RX2026");
@@ -430,7 +421,7 @@ mod tests {
     #[test]
     fn many_lines_of_new_documents_hide_no_old_one() {
         let dir = tempfile::tempdir().unwrap();
-        let ready = ready_archive(dir.path());
+        let ready = testing::ready_at(dir.path());
         let conn = ready.connection();
         let old = document(conn, 3, "Alt", &["Gitarrensaiten"]);
         let new = document(conn, 4, "Neu", &[]);

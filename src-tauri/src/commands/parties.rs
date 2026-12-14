@@ -18,8 +18,8 @@ pub struct PartyRow {
     pub id: u32,
     pub name: String,
     pub category: Option<u32>,
-    /// "owner" or "model", null without a category.
-    pub category_by: Option<String>,
+    /// Null without a category.
+    pub category_by: Option<overview::CategoryBy>,
     pub bookings: u32,
     pub documents: u32,
     pub spellings: Vec<String>,

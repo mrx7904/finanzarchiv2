@@ -2,8 +2,8 @@
 
 use std::io::{BufRead, BufReader, Read, Write};
 use std::net::{TcpListener, TcpStream};
-use std::path::PathBuf;
-use std::sync::mpsc;
+use std::path::{Path, PathBuf};
+use std::sync::{Mutex, mpsc};
 
 use jiff::Timestamp;
 use lopdf::content::{Content, Operation};
@@ -24,12 +24,37 @@ pub fn t0() -> Timestamp {
 /// A new archive, ready, in a folder that lives as long as the first of the two.
 pub fn ready_archive() -> (tempfile::TempDir, crate::archive::Archive) {
     let dir = tempfile::tempdir().unwrap();
-    let crate::archive::Opened::Ready(ready) =
-        crate::archive::open(&dir.path().join(crate::archive::FILE_NAME), t0()).unwrap()
-    else {
+    let ready = ready_at(dir.path());
+    (dir, ready)
+}
+
+/// The archive in `dir`, opened at `t0()` and ready.
+pub fn ready_at(dir: &Path) -> crate::archive::Archive {
+    match crate::archive::open(&dir.join(crate::archive::FILE_NAME), t0()).unwrap() {
+        crate::archive::Opened::Ready(ready) => ready,
+        other => panic!("{other:?}"),
+    }
+}
+
+/// Runs `run` on the ready archive under its lock, taken as the app takes it: a lock that a worker of a test
+/// poisoned by a panic on purpose is taken on.
+pub fn with_ready<T>(
+    archive: &Mutex<crate::archive::Opened>,
+    run: impl FnOnce(&crate::archive::Archive) -> T,
+) -> T {
+    let guard = crate::archive::lock(archive);
+    let crate::archive::Opened::Ready(ready) = &*guard else {
         panic!("not ready")
     };
-    (dir, ready)
+    run(ready)
+}
+
+/// Runs `run` on the connection of the ready archive under its lock, as `with_ready` takes it.
+pub fn with_connection<T>(
+    archive: &Mutex<crate::archive::Opened>,
+    run: impl FnOnce(&rusqlite::Connection) -> T,
+) -> T {
+    with_ready(archive, |ready| run(ready.connection()))
 }
 
 /// An account by hand that starts with nothing on `day`.

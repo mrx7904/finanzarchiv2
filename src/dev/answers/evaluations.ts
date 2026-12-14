@@ -1,5 +1,5 @@
 import { moneyAnswers } from "./money";
-import { type Args, DAY_MS, euroText, MOCK_MONTH, MOCK_TODAY, mockDay, mockPeriod, mockWeeks } from "../mockArchive";
+import { type Args, DAY_MS, euroText, halfUp, MOCK_MONTH, MOCK_TODAY, mockDay, mockPeriod, mockWeeks, percentOf } from "../mockArchive";
 
 export const evaluationsAnswers: Record<string, (args: Args) => unknown> = {
   evaluation_years: () => [2026, 2025, 2024, 2023, 2022],
@@ -161,8 +161,8 @@ type DayCents = { day: string; cents: number };
 /** The change from the period before, as `shares::change` of the core says it. */
 function changeOf(now: number, before: number, upIsGood: boolean) {
   if (before === 0) return null;
-  const percent = Math.round(((now - before) / Math.abs(before)) * 1000) / 10;
-  return { text: `${percent > 0 ? "+" : ""}${percent.toLocaleString("de-DE")} %`, tone: percent === 0 ? "same" : percent > 0 === upIsGood ? "better" : "worse" };
+  const percent = halfUp((now - before) * 1000, Math.abs(before)) / 10;
+  return { text: `${percent > 0 ? "+" : ""}${percent === 0 ? 0 : percent.toLocaleString("de-DE")} %`, tone: percent === 0 ? "same" : percent > 0 === upIsGood ? "better" : "worse" };
 }
 
 /** Each key figure with its change: up is better for income, what is left and the balance. */
@@ -175,11 +175,11 @@ function withChanges<T extends Record<"income" | "spending" | "left" | "balance"
 /** "Wofür" and the ends of the balance, as `overview::beside` of the core reckons them from the grid and the days. */
 function besideSteps(grid: { id: number | null; name: string | null; months: number[]; before: number }[], figures: { spending: Figure; fixed: Figure }, period: { keys: string[]; first: string; lastDay: string; to: string }) {
   const spending = figures.spending.now;
-  const percentOf = (cents: number) => (spending > 0 ? Math.round((cents / spending) * 100) : null);
+  const shareOf = (cents: number) => percentOf(cents, spending);
   const wofuer = grid
     .map((row) => {
       const cents = row.months.reduce((a, b) => a + b, 0);
-      return { id: row.id, name: row.name ?? "Ohne Kategorie", cents, count: 3, before: row.before, months: row.months, percent: percentOf(cents), change: changeOf(cents, row.before, false) };
+      return { id: row.id, name: row.name ?? "Ohne Kategorie", cents, count: 3, before: row.before, months: row.months, percent: shareOf(cents), change: changeOf(cents, row.before, false) };
     })
     .filter((one) => one.cents !== 0 || one.before !== 0);
   const days = moneyAnswers.balance_days?.({ from: period.first, to: period.lastDay }) as { accounts: { id: number; name: string; days: DayCents[] }[]; total: DayCents[]; weeks: DayCents[] };
@@ -190,7 +190,7 @@ function besideSteps(grid: { id: number | null; name: string | null; months: num
     weeks: days.weeks.filter((point) => point.day <= period.to),
     accounts: days.accounts.map((account) => ({ id: account.id, name: account.name, cents: lastOn(account.days, period.to) })),
   };
-  return { wofuer, fixedPercent: percentOf(figures.fixed.now), ends, running: runningOf(period.keys, period.to) };
+  return { wofuer, fixedPercent: shareOf(figures.fixed.now), ends, running: runningOf(period.keys, period.to) };
 }
 
 type MockPoint = { booking: number; day: string; cents: number };

@@ -1,14 +1,7 @@
 use super::*;
-use crate::archive::{self, Opened};
+use crate::archive;
 use crate::documents::{self, Outcome, Source};
-use crate::testing;
-
-fn ready(dir: &std::path::Path) -> archive::Archive {
-    match archive::open(&dir.join(archive::FILE_NAME), testing::t0()).unwrap() {
-        Opened::Ready(ready) => ready,
-        other => panic!("{other:?}"),
-    }
-}
+use crate::testing::{self, ready_at as ready};
 
 fn invoice(ready: &archive::Archive, root: &std::path::Path) -> i64 {
     let bytes = testing::pdf(&[

@@ -30,8 +30,8 @@ pub struct ArchiveInfo {
     pub bookings: u32,
     pub accounts: u32,
     pub snapshots: Vec<SnapshotRow>,
-    /// "bereit", or why PDFs are not read.
-    pub pdf: String,
+    /// Why PDFs are not read, none while PDFium is bound.
+    pub pdf_problem: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Type, PartialEq, Eq)]
@@ -103,11 +103,9 @@ pub fn archive_info(archive: State<'_, Arc<Mutex<Opened>>>) -> Result<ArchiveInf
             bookings: counts.bookings,
             accounts: counts.accounts,
             snapshots,
-            pdf: if crate::pdf::engine().is_ok() {
-                "bereit".to_owned()
-            } else {
-                crate::pdf::MISSING_LINE.to_owned()
-            },
+            pdf_problem: crate::pdf::engine()
+                .is_err()
+                .then(|| crate::pdf::MISSING_LINE.to_owned()),
         })
     })
 }

@@ -1,14 +1,6 @@
 use super::*;
-use crate::archive::{self, Opened};
-use crate::testing;
+use crate::testing::{self, ready_at as ready};
 use jiff::civil::date;
-
-fn ready(dir: &std::path::Path) -> archive::Archive {
-    match archive::open(&dir.join(archive::FILE_NAME), testing::t0()).unwrap() {
-        Opened::Ready(ready) => ready,
-        other => panic!("{other:?}"),
-    }
-}
 
 fn spent(day: &str, cents: i64, party: &str) -> Booking {
     Booking {

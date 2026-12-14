@@ -7,6 +7,9 @@ import { PageView } from "./PageView";
 import { StatementTable } from "./StatementTable";
 import type { Mark } from "./useDocuments";
 
+/** What the page and the values of Dokumente say while no document is chosen. */
+export const NONE_CHOSEN = "Kein Dokument gewählt";
+
 type PageColumnProps = {
   selected: DocumentRow | null;
   step: Step;
@@ -40,7 +43,7 @@ export function PageColumn({ selected, step, wide, mark, searchedPage, onOpenBoo
           />
         )
       ) : (
-        <p className="self-center text-fg-muted">Kein Dokument gewählt</p>
+        <p className="self-center text-fg-muted">{NONE_CHOSEN}</p>
       )}
     </section>
   );

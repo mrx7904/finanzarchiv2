@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import { type AccountMonthsRow, type AccountRow, type PairRow, type StatementRow, commands } from "../bindings";
+import { type AccountMonthState, type AccountMonthsRow, type AccountRow, type PairRow, type StatementRow, commands } from "../bindings";
 import { useIntakeChanged } from "../intake/useIntakeChanged";
 import type { BookingJump } from "../navigation";
 import { BarActions, Button, EmptyState, Failure, LoadingRows, atLeast, cn, useViewStep, type Step } from "../ui";
@@ -13,8 +13,8 @@ import { useBox } from "./useBox";
 // "Konten" in four steps (knowledge/decision-views.md, "Konten in four steps"): do the accounts agree with the bank, and
 // are their statements complete. Every column reaches the lower edge, and the smallest step is the sharpest.
 
-/** Each one of five; "none" is before the account began or the running month. */
-const STATE_WORDS: Record<string, string> = { agrees: "stimmt", differs: "weicht ab", missing: "fehlt", without: "ohne Auszüge", none: "" };
+/** "none" is before the account began or the running month. */
+const STATE_WORDS: Record<AccountMonthState, string> = { agrees: "stimmt", differs: "weicht ab", missing: "fehlt", without: "ohne Auszüge", none: "" };
 /**
  * The line between two rows, drawn inside the row's own padding: a row that is chosen or under the pointer shows its tint
  * with room around its text, while its text and the line stay flush with the heading of the panel.

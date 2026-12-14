@@ -40,11 +40,17 @@ export function ratesLine(way: TaxCommuteRow, year: number): string {
   return way.ratesAlike ? `Satz ${year}: ${way.firstRate.text} ab dem ersten Kilometer` : `Satz ${year}: ${way.firstRate.text} bis km 20, ${way.restRate.text} ab km 21`;
 }
 
-/** The Homeoffice-Pauschale written out: "60 Tage zu Hause × 6,00 €", at most the highest of the year. */
+/** The Homeoffice-Pauschale written out: "60 Tage zu Hause × 6,00 €", and the highest of the year where it caps it. */
 export function homeofficeLine(home: TaxHomeofficeRow): string {
-  const line = `${home.days} Tage zu Hause × ${home.perDay.text} = ${home.full.text}`;
-  return home.capped ? `${line} · höchstens ${home.max.text} im Jahr` : line;
+  return home.capped ? homeofficeWithMax(home) : homeofficeDays(home);
 }
+
+/** The Homeoffice-Pauschale written out with the highest of the year, capped or not, as the profile names it. */
+export function homeofficeWithMax(home: TaxHomeofficeRow): string {
+  return `${homeofficeDays(home)} · höchstens ${home.max.text} im Jahr`;
+}
+
+const homeofficeDays = (home: TaxHomeofficeRow) => `${home.days} Tage zu Hause × ${home.perDay.text} = ${home.full.text}`;
 
 /** How many times the next greatest a month may be before it is cut at the axis. */
 const CUT_ABOVE = 2;

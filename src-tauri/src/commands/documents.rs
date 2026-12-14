@@ -118,6 +118,29 @@ mod tests {
     }
 
     #[test]
+    fn a_queue_that_cannot_be_written_is_named_and_its_cause_logged() {
+        let (dir, ready) = crate::testing::ready_archive();
+        ready
+            .connection()
+            .execute_batch(
+                "CREATE TRIGGER refused BEFORE INSERT ON intake_jobs BEGIN SELECT RAISE(ABORT, 'voll'); END;",
+            )
+            .unwrap();
+        let file = dir.path().join("rechnung.pdf");
+        std::fs::write(&file, b"%PDF-1.4 invented").unwrap();
+        let intake = Intake::new(Arc::new(Mutex::new(Opened::Ready(ready))), Box::new(|| {}));
+        crate::log::told::taken();
+
+        let error = enqueue(&intake, &[file], Source::Drop).unwrap_err();
+        assert!(error.message.contains("Eingang"), "{}", error.message);
+        assert!(!error.message.contains("nicht bereit"), "{}", error.message);
+        assert_eq!(
+            crate::log::told::taken(),
+            ["Dateien ließen sich nicht in den Eingang legen"]
+        );
+    }
+
+    #[test]
     fn an_empty_pick_queues_nothing() {
         let archive = Arc::new(Mutex::new(Opened::Damaged {
             snapshots: Vec::new(),

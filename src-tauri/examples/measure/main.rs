@@ -222,10 +222,16 @@ fn refusal(args: &Args) -> Option<String> {
             names.join(", ")
         ));
     };
-    if args.value("--archive").is_some() && !reader.archive {
-        return Some(format!(
-            "--reader {name} misst keine Kopie des Archivs, --archive gilt hier nicht"
-        ));
+    if let Some(copy) = args.value("--archive") {
+        if !reader.archive {
+            return Some(format!(
+                "--reader {name} misst keine Kopie des Archivs, --archive gilt hier nicht"
+            ));
+        }
+        // Opening a path that is not there would create an empty archive and measure nothing.
+        if !Path::new(&copy).is_file() {
+            return Some(format!("Die Kopie des Archivs {copy} gibt es nicht"));
+        }
     }
     if args.value("--files").is_some() && !reader.files {
         return Some(format!(
@@ -464,10 +470,23 @@ mod tests {
     }
 
     #[test]
+    fn a_copy_that_is_not_there_is_named_and_refused() {
+        let refused = refusal(&args(&["--reader", "kind", "--archive", "fehlt/copy.db"]));
+        assert_eq!(
+            refused.as_deref(),
+            Some("Die Kopie des Archivs fehlt/copy.db gibt es nicht")
+        );
+    }
+
+    #[test]
     fn a_copy_the_reader_measures_is_taken() {
+        let dir = tempfile::tempdir().unwrap();
+        let copy = dir.path().join("copy.db");
+        std::fs::write(&copy, b"").unwrap();
+        let copy = copy.to_str().unwrap();
         assert_eq!(refusal(&args(&[])), None);
         assert_eq!(
-            refusal(&args(&["--reader", "kind", "--archive", "copy.db"])),
+            refusal(&args(&["--reader", "kind", "--archive", copy])),
             None
         );
         assert_eq!(
@@ -479,7 +498,7 @@ mod tests {
                 "--reader",
                 "commands",
                 "--archive",
-                "copy.db",
+                copy,
                 "--files",
                 "folder"
             ])),

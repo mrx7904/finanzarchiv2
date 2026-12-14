@@ -1,15 +1,7 @@
 use super::*;
-use crate::archive::{self, Opened};
-use crate::testing;
+use crate::testing::{self, ready_at as ready};
 use jiff::civil::date;
 use proptest::prelude::*;
-
-fn ready(dir: &std::path::Path) -> archive::Archive {
-    match archive::open(&dir.join(archive::FILE_NAME), testing::t0()).unwrap() {
-        Opened::Ready(ready) => ready,
-        other => panic!("{other:?}"),
-    }
-}
 
 fn account(conn: &Connection) -> i64 {
     crate::statements::account_of(
@@ -384,4 +376,19 @@ fn each_kind_has_its_code_its_word_and_its_default() {
     assert_eq!(Kind::Shares.default_expects(), Expects::None);
     assert_eq!(Kind::Depot.default_expects(), Expects::None);
     assert_eq!(Kind::parse("gold"), None);
+}
+
+#[test]
+fn a_kind_and_its_expectation_cross_the_border_as_the_codes_they_are_stored_as() {
+    use kinds::{Expects, Kind};
+    for kind in Kind::ALL {
+        let code = serde_json::Value::from(kind.code());
+        assert_eq!(serde_json::to_value(kind).unwrap(), code);
+        assert_eq!(serde_json::from_value::<Kind>(code).unwrap(), kind);
+    }
+    for expects in Expects::ALL {
+        let code = serde_json::Value::from(expects.code());
+        assert_eq!(serde_json::to_value(expects).unwrap(), code);
+        assert_eq!(serde_json::from_value::<Expects>(code).unwrap(), expects);
+    }
 }

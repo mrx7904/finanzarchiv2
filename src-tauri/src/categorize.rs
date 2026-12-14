@@ -149,12 +149,13 @@ fn in_the_archive<T>(
     step(ready.connection()).map(Some)
 }
 
-/// The parties to ask: no category, never asked, with at least one booking.
+/// The parties to ask: no category, never asked, with at least one booking. The most bookings first, counted without
+/// those a statement read again replaced.
 pub fn waiting(conn: &Connection, limit: u32) -> rusqlite::Result<Vec<i64>> {
     conn.prepare(
         "SELECT p.id FROM parties p WHERE p.category_id IS NULL AND p.category_asked_at IS NULL AND p.category_by IS NULL
          AND EXISTS (SELECT 1 FROM bookings b WHERE b.party_id = p.id AND b.replaced_by IS NULL)
-         ORDER BY (SELECT count(*) FROM bookings b WHERE b.party_id = p.id) DESC, p.id LIMIT ?1",
+         ORDER BY (SELECT count(*) FROM bookings b WHERE b.party_id = p.id AND b.replaced_by IS NULL) DESC, p.id LIMIT ?1",
     )?
     .query_map([limit], |row| row.get(0))?
     .collect()
@@ -207,3 +208,5 @@ mod pass_tests;
 mod test_rows;
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod waiting_tests;

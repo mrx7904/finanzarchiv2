@@ -118,9 +118,9 @@ export function modelState(status: { installed: boolean; problem?: string | null
   return status.installed ? { problem: false, word: "bereit" } : { problem: true, word: "nicht bereit", why: status.problem ?? "Das lokale Modell antwortet nicht." };
 }
 
-/** "bereit", or why PDFs are not read as the core says it. */
-export function pdfState(pdf: string): RowState {
-  return pdf === "bereit" ? { problem: false, word: pdf } : { problem: true, word: "nicht bereit", why: pdf };
+/** `problem` is why PDFs are not read as the core says it, none while they are. */
+export function pdfState(problem: string | null | undefined): RowState {
+  return problem ? { problem: true, word: "nicht bereit", why: problem } : { problem: false, word: "bereit" };
 }
 
 /** The first problem among the rows of a page, for the one line at its top: whose it is and what the core says of it. */
