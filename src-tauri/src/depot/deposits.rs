@@ -62,6 +62,18 @@ pub fn decline(
     Ok(())
 }
 
+/// "Rückgängig" of a "Nein": the booking may be proposed to this depot again.
+pub fn ask_again(conn: &Connection, account: i64, booking: i64) -> Result<(), DepotError> {
+    if !super::is_depot(conn, account)? {
+        return Err(DepotError::NotADepot);
+    }
+    conn.execute(
+        "DELETE FROM depot_declined WHERE account_id = ?1 AND booking_id = ?2",
+        params![account, booking],
+    )?;
+    Ok(())
+}
+
 struct Candidate {
     proposed: Proposed,
     party: Option<i64>,

@@ -31,9 +31,19 @@ function take(day: string) {
   if (at >= 0) values.splice(at, 1);
 }
 
+/** The deposits a "Nein" took from the list, so its "Rückgängig" can put one back. */
+const declined: typeof deposits = [];
+
 function answered(booking: unknown) {
   const at = deposits.findIndex((one) => one.booking === Number(booking));
-  if (at >= 0) deposits.splice(at, 1);
+  return at >= 0 ? deposits.splice(at, 1) : [];
+}
+
+function askedAgain(booking: unknown) {
+  const at = declined.findIndex((one) => one.booking === Number(booking));
+  if (at < 0) return;
+  deposits.push(...declined.splice(at, 1));
+  deposits.sort((a, b) => b.day.localeCompare(a.day));
 }
 
 /** As the core reckons it, without deposits between the values of the stand-in. */
@@ -67,7 +77,11 @@ export const depotAnswers: Record<string, (args: Args) => unknown> = {
     return null;
   },
   decline_depot_deposit: (args) => {
-    answered(args?.booking);
+    declined.push(...answered(args?.booking));
+    return null;
+  },
+  ask_depot_deposit_again: (args) => {
+    askedAgain(args?.booking);
     return null;
   },
   move_to_hand_account: (args) => {

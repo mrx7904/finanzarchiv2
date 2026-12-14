@@ -309,6 +309,20 @@ pub fn decline_depot_deposit(
     })
 }
 
+/// "Rückgängig" of a "Nein" to a proposed deposit: the booking is proposed to this depot again.
+#[tauri::command(async)]
+#[specta::specta]
+pub fn ask_depot_deposit_again(
+    archive: State<'_, Arc<Mutex<Opened>>>,
+    account: u32,
+    booking: u32,
+) -> Result<(), CommandError> {
+    with_ready(&archive, |conn| {
+        crate::depot::deposits::ask_again(conn, i64::from(account), i64::from(booking))
+            .map_err(depot_refused)
+    })
+}
+
 #[tauri::command(async)]
 #[specta::specta]
 pub fn remove_depot_value(

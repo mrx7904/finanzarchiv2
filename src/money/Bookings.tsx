@@ -8,7 +8,8 @@ import { FilterHead, filterMarks } from "./BookingFilters";
 import { MonthDays, MonthList, MonthRows } from "./BookingMonths";
 import { BookingSide, DETAIL_SMALL, DETAIL_WITH_PAGE } from "./BookingSide";
 import { monthCount } from "./describe";
-import { HandBooking, OpeningBalance, RemoveAccount } from "./HandDialogs";
+import { ADD_VALUE } from "./Depot";
+import { DepotValue, HandBooking, OpeningBalance, RemoveAccount } from "./HandDialogs";
 import { AccountKind } from "./KindDialog";
 import { RenameAccount } from "./RenameAccount";
 import { type BookingChoice, type LoadedMonths, useAccountMenu, useBookingChoice, useBookingFilters, useBookingMonths, useCategoriesAndYears, useLoadAtEnd, useMonthKeys, useWidth } from "./useBookings";
@@ -192,6 +193,11 @@ function AccountBar({ account, menu, onExport }: { account: { id: number; name: 
             Buchung von Hand …
           </Button>
         )}
+        {accountRow?.depot && (
+          <Button kind="plain" onClick={() => menu.setValuing(true)}>
+            {ADD_VALUE}
+          </Button>
+        )}
       </BarActions>
       <BarActions>
         <Menu
@@ -236,6 +242,7 @@ function AccountDialogs({ account, menu, categories, onChanged, onRenamed, onRem
       {accountRow && <AccountKind open={menu.kindOpen} account={accountRow} onClose={() => menu.setKindOpen(false)} onSaved={onChanged} />}
       {account && accountRow?.byHand && <RemoveAccount open={menu.removing} account={account} onClose={() => menu.setRemoving(false)} onRemoved={() => onRemoved?.()} />}
       {account && <OpeningBalance open={menu.opening} account={account} opening={accountRow?.openingDay != null && accountRow.openingCents != null ? { day: accountRow.openingDay, cents: accountRow.openingCents } : null} byHand={accountRow?.byHand ?? false} onClose={() => menu.setOpening(false)} onSaved={onChanged} />}
+      {accountRow?.depot && <DepotValue open={menu.valuing} account={accountRow} start={null} last={accountRow.depot.values[0] ?? null} onClose={() => menu.setValuing(false)} onSaved={onChanged} />}
       <HandBooking open={menu.adding} account={account?.id ?? null} start={null} categories={categories} onClose={() => menu.setAdding(false)} onSaved={onChanged} />
     </>
   );
