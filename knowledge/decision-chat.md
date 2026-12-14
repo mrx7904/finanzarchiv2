@@ -332,3 +332,14 @@ Each answer keeps its lookups as the model called them with what they returned (
 - **Still wrong on the owner's:** `nachfrage.davon_kategorie` (calls `kategorie` twice and names another amount, as in #199 and #200) and `zwei_lesarten.kategorie_oder_partei` (answered with one reading, not asked back). The model never called `rueckfrage` in any run: the salary was answered with Brutto and Netto, which is right, a category and a party of one word were not. Whether another model asks back is for #202. The private file keeps no answers, so what was named stays unknown.
 - **Thinking on** answers as many right at three times the time, so thinking stays off (#199).
 - Not made on the corpus: the chain of the month and its category the month before (no spending of that category in the month before) and the word of a category and a party.
+
+# The way to an answer told (#204)
+
+**Decided:** 2026-12-14, built with the window of the way to an answer (`decision-views.md`, "The way to an answer"). What the draft of #203 asked of the core, "What #204 needs that the core does not give yet", and nothing beyond it. The window draws what the core tells and keeps; it reckons nothing.
+
+- **Loading:** `ChatLoading` is told when the model is not in memory as the question begins (`LocalModel::loaded`, from `/api/ps` of Ollama), `ChatLoaded { ms }` at its first sign. The time of loading is kept apart (`way.loaded_ms`), so it no longer hides in the model's time of the first step.
+- **What a step asked and found:** `ChatCallBegun` carries what it asks as chips (query, year, month by its name, the period compared). `ChatStepDone` carries the rows it found, at most `ROWS_KEPT` (10) and every month of a course, each with day, label, category, account, amount, a share for a bar where it is a course, and the booking or document it opens; with them how many it found in all and the ids of its bookings, for "Alle 87 in „Umsätze“". The rows are filled by each lookup in `chat/lookups/` from what it already read, so the line of what it found and its rows never differ.
+- **The thinking of a step** is kept with the step it led to, the thinking after the last step as the closing thinking of the answer.
+- **A correction round:** `ChatAgain { amounts }` is told before the model is asked again, with the amounts no lookup returned. The window clears the text it showed.
+- **What is kept:** each step keeps its chips, thinking, rows, count and bookings in `chat_messages.steps`; the answer keeps its way in `chat_messages.way` (migration 0048, JSON): the whole time, the time of loading, the amounts sent back for a correction and those code replaced. An answer kept before has `'{}'` and shows the steps it kept and nothing where it kept nothing.
+- **Stopped is still not kept:** a stopped question tells `ChatEnded { stopped: true }` and leaves nothing in the archive (#199).

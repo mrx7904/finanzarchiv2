@@ -3,6 +3,7 @@
 // owner's archive. Loaded by main.tsx in the dev build only, so it is in no release.
 import { type Args } from "./mockArchive";
 import { chatAnswers } from "./answers/chat";
+import { keepCallback, listen, unlisten } from "./events";
 import { documentsAnswers } from "./answers/documents";
 import { evaluationsAnswers } from "./answers/evaluations";
 import { moneyAnswers } from "./answers/money";
@@ -14,7 +15,6 @@ const answers: Record<string, (args: Args) => unknown> = { ...documentsAnswers, 
 /** `?mock=empty`, `?mock=error` or `?mock=slow`: the lists answer empty, with an error, or after 1.5 s. `?mock=nopage` renders no page. */
 const mode = new URLSearchParams(window.location.search).get("mock") ?? "";
 const LISTS = ["list_documents", "list_accounts", "list_orders", "review_groups", "list_bookings", "list_booking_months", "list_recurring"];
-let callbacks = 0;
 /** How often each command was called, for the probes of `npm run check:views`. */
 const calls: Record<string, number> = {};
 /** Each page asked, as "document:page:width", for the probes of `npm run check:views`. */
@@ -23,6 +23,8 @@ const asked: string[] = [];
 (window as unknown as { __asked: typeof asked }).__asked = asked;
 const internals = {
   invoke: async (command: string, args: Args) => {
+    if (command === "plugin:event|listen") return listen(args);
+    if (command === "plugin:event|unlisten") return unlisten(args);
     if (command.startsWith("plugin:event|")) return 0;
     calls[command] = (calls[command] ?? 0) + 1;
     if (command === "page_image") asked.push(`${String(args?.document)}:${String(args?.page)}:${String(args?.width)}`);
@@ -45,7 +47,7 @@ const internals = {
     if (!answer) throw { kind: "internal", message: `Im Mock gibt es ${command} nicht.` };
     return answer(args);
   },
-  transformCallback: () => (callbacks += 1),
+  transformCallback: keepCallback,
   unregisterCallback: () => undefined,
   metadata: { currentWindow: { label: "main" }, currentWebview: { label: "main", windowLabel: "main" } },
 };

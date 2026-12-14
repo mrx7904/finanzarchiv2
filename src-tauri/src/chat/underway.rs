@@ -11,9 +11,12 @@ use super::calls::Ending;
 use super::lookups::{LookedUp, Step, Tool, lookup_knowing};
 use super::{
     Answer, Asked, Asking, ChatError, Found, Heed, LEFT_OUT, MAX_LOOKUPS, MAX_TURNS,
-    NO_SURE_NUMBERS, NO_TEXT, NOTHING_FOUND, Proof, Source, StepRun, Told, Turn, calls, parts,
+    NO_SURE_NUMBERS, NO_TEXT, NOTHING_FOUND, Proof, Source, StepRun, Told, Turn, Way, calls, parts,
 };
 use crate::ollama::{Call, Role, Said};
+use asked::{asked_in_chips, asked_in_words, asked_over_bookings, outside_range};
+
+mod asked;
 
 /// What a step says where it names no lookup the app has.
 const SOME_LOOKUP: &str = "Nachschlagen";
@@ -34,9 +37,18 @@ pub(super) struct Around<'a> {
 }
 
 pub(super) enum Judged {
-    /// The hint the model is asked again with.
-    AskAgain(String),
+    /// The hint the model is asked again with, and the amounts of its text no lookup returned.
+    AskAgain {
+        hint: String,
+        amounts: Vec<String>,
+    },
     Answered(String),
+}
+
+/// How a question closes: by a refusal or a question back, or by the text code judged.
+pub(super) enum Closing {
+    Ended(Ending),
+    Text(String),
 }
 
 pub(super) struct Underway {
@@ -46,6 +58,9 @@ pub(super) struct Underway {
     /// Where the question stands in `messages`.
     pub(super) question_at: usize,
     pub(super) thinking: String,
+    /// What the model thought since its last call, for the next step or the end.
+    pending_thinking: String,
+    pub(super) way: Way,
     amounts: BTreeSet<String>,
     sources: Vec<Source>,
     lookups: Vec<String>,
@@ -59,6 +74,7 @@ pub(super) struct Underway {
     asked: Vec<Asked>,
     all_empty: bool,
     taxes: bool,
+    begun: Instant,
     /// Each reminder is given once, and a call that cannot be read is answered once.
     pressed_for_a_text: bool,
     reminded_to_look_up: bool,
@@ -87,6 +103,9 @@ impl Underway {
             messages,
             question_at,
             thinking: String::new(),
+            pending_thinking: String::new(),
+            way: Way::default(),
+            begun: Instant::now(),
             amounts: earlier
                 .iter()
                 .flat_map(|returned| returned.amounts.iter().cloned())
@@ -104,6 +123,19 @@ impl Underway {
             reminded_to_look_up: false,
             corrected: false,
             unreadable: false,
+        }
+    }
+
+    /// Keeps what the model thought in a turn, with the answer and for the step or the end it leads to.
+    pub(super) fn thought(&mut self, thinking: &str) {
+        self.thinking.push_str(thinking);
+        self.pending_thinking.push_str(thinking);
+    }
+
+    pub(super) fn close(self, closing: Closing) -> Answer {
+        match closing {
+            Closing::Ended(ending) => self.end(ending),
+            Closing::Text(text) => self.finish(text),
         }
     }
 
@@ -183,7 +215,9 @@ impl Underway {
             }
             Ending::AskBack { question, choices } => {
                 let said = format!("{question} {}", choices.join(" "));
-                if !unchecked(&said, &self.amounts).is_empty() {
+                let wrong = unchecked(&said, &self.amounts);
+                if !wrong.is_empty() {
+                    self.way.replaced = wrong;
                     return self.finish(NO_SURE_NUMBERS.to_owned());
                 }
                 let mut answer = self.finish(question);
@@ -215,17 +249,14 @@ impl Underway {
         }
         let word = tool.map_or(SOME_LOOKUP, Tool::word);
         let asked = asked_in_words(&step, searched);
+        let chips = asked_in_chips(&step, searched);
         (heed.on)(Told::CallBegun {
             tool: word,
             asked: &asked,
+            chips: &chips,
         });
         let started = Instant::now();
-        let outside = range
-            .filter(|range| {
-                !tool.is_some_and(Tool::has_no_year)
-                    && (*range != year || step.other_year.is_some_and(|other| other != *range))
-            })
-            .map(|range| format!("außerhalb des Bereichs {range}"));
+        let outside = outside_range(range, tool, year, &step);
         let found = match &outside {
             Some(refusal) => LookedUp {
                 lines: vec![refusal.clone()],
@@ -237,14 +268,14 @@ impl Underway {
         self.steps.push(StepRun {
             tool: word.to_owned(),
             asked,
-            found: match outside {
-                Some(refusal) => refusal,
-                None if found.empty => NOTHING.to_owned(),
-                None => found.lines.first().cloned().unwrap_or_default(),
-            },
-            // A time too long for its type is the longest.
-            ms: u64::try_from(started.elapsed().as_millis()).unwrap_or(u64::MAX),
+            chips,
+            found: found_in_a_line(outside, &found),
+            ms: super::millis_since(started),
             model_ms,
+            thinking: std::mem::take(&mut self.pending_thinking),
+            rows: found.rows.clone(),
+            count: found.count,
+            bookings: found.bookings.clone(),
         });
         (heed.on)(Told::StepDone(&self.steps[self.steps.len() - 1]));
         if !found.empty && tool.is_some_and(Tool::is_over_bookings) {
@@ -288,16 +319,11 @@ impl Underway {
 
     /// A call the model wrote as its text that cannot be read is answered once with why, as a call would be. A
     /// second ends the question.
-    pub(super) fn unreadable_text(
-        &mut self,
-        written: String,
-        reason: String,
-    ) -> Result<(), ChatError> {
+    pub(super) fn unreadable(&mut self) -> Result<(), ChatError> {
         if self.unreadable {
             return Err(ChatError::Unreadable);
         }
         self.unreadable = true;
-        self.ask_again(written, reason);
         Ok(())
     }
 
@@ -361,11 +387,24 @@ impl Underway {
             if wrong.is_empty() {
                 return Judged::Answered(text);
             }
-            return once(
+            let judged = once(
                 &mut self.reminded_to_look_up,
                 "Hinweis: Schlage zuerst nach, bevor du Beträge nennst.".to_owned(),
                 NO_SURE_NUMBERS,
             );
+            return match judged {
+                Judged::AskAgain { hint, .. } => {
+                    self.way.corrected.clone_from(&wrong);
+                    Judged::AskAgain {
+                        hint,
+                        amounts: wrong,
+                    }
+                }
+                answered => {
+                    self.way.replaced = wrong;
+                    answered
+                }
+            };
         }
         if self.all_empty && !self.names_earlier(&text) {
             self.sources.clear();
@@ -373,13 +412,19 @@ impl Underway {
         }
         if !wrong.is_empty() {
             if self.corrected {
-                return Judged::Answered(self.without_wrong(&text));
+                let answer = self.without_wrong(&text);
+                self.way.replaced = wrong;
+                return Judged::Answered(answer);
             }
             self.corrected = true;
-            return Judged::AskAgain(format!(
-                "Hinweis: Diese Beträge stehen in keinem Ergebnis: {}. Antworte noch einmal und übernimm die Beträge genau.",
-                wrong.join(", ")
-            ));
+            self.way.corrected.clone_from(&wrong);
+            return Judged::AskAgain {
+                hint: format!(
+                    "Hinweis: Diese Beträge stehen in keinem Ergebnis: {}. Antworte noch einmal und übernimm die Beträge genau.",
+                    wrong.join(", ")
+                ),
+                amounts: wrong,
+            };
         }
         Judged::Answered(text)
     }
@@ -387,6 +432,8 @@ impl Underway {
     /// The answer with what proves it, its text kept in its parts as code writes them.
     pub(super) fn finish(mut self, text: String) -> Answer {
         let text = parts::written(&parts::of(&text));
+        self.way.closing = Some(std::mem::take(&mut self.pending_thinking));
+        self.way.ms = super::millis_since(self.begun);
         let proofs = self.proofs_of(&text);
         for proof in &proofs {
             for source in &proof.sources {
@@ -409,6 +456,7 @@ impl Underway {
             choices: Vec::new(),
             model: String::new(),
             in_place_of: None,
+            way: self.way,
         }
     }
 
@@ -476,38 +524,23 @@ fn told_again(messages: &mut Vec<Said>, turn: &Turn) {
     messages.push(Said::by(Role::Assistant, turn.answer.clone()));
 }
 
+/// What a step found in one line: the refusal of a year outside the chat's, "nichts", or the first line of its lookup.
+fn found_in_a_line(outside: Option<String>, found: &LookedUp) -> String {
+    match outside {
+        Some(refusal) => refusal,
+        None if found.empty => NOTHING.to_owned(),
+        None => found.lines.first().cloned().unwrap_or_default(),
+    }
+}
+
 /// The hint the first time, then the answer that stands in for the model's.
 fn once(given: &mut bool, hint: String, instead: &str) -> Judged {
     if *given {
         return Judged::Answered(instead.to_owned());
     }
     *given = true;
-    Judged::AskAgain(hint)
-}
-
-/// What a step asked, for the line of steps: its query, the year it searched in and its month.
-fn asked_in_words(step: &Step, searched: Option<i32>) -> String {
-    [
-        step.query.clone().unwrap_or_default(),
-        searched.map(|year| year.to_string()).unwrap_or_default(),
-        step.month
-            .map(|month| format!("{month:02}"))
-            .unwrap_or_default(),
-    ]
-    .into_iter()
-    .filter(|part| !part.is_empty())
-    .collect::<Vec<_>>()
-    .join(", ")
-}
-
-/// `searched` is none for bookings searched in every year.
-fn asked_over_bookings(step: &Step, searched: Option<i32>) -> Asked {
-    Asked {
-        tool: step.tool.clone().unwrap_or_default(),
-        query: step.query.clone().unwrap_or_default(),
-        year: searched,
-        month: step.month,
-        made_at: String::new(),
-        sum_then: None,
+    Judged::AskAgain {
+        hint,
+        amounts: Vec::new(),
     }
 }

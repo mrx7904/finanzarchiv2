@@ -5,7 +5,7 @@ use jiff::civil::Date;
 use rusqlite::Connection;
 
 use super::money::Span;
-use super::{LookedUp, written_in};
+use super::{FoundRow, LookedUp, amount_row, ids_of, written_in};
 use crate::bookings::{Filter, page};
 use crate::chat::Source;
 use crate::directions::BookingDirection;
@@ -19,7 +19,7 @@ pub(super) fn recurring(conn: &Connection, today: Date) -> rusqlite::Result<Look
         empty: running.is_empty(),
         ..LookedUp::default()
     };
-    for payment in running {
+    for payment in &running {
         let (amount, year_amount) = (found.noted(payment.cents), found.noted(payment.per_year));
         let mut line = format!(
             "{}: {} {amount}, im Jahr {year_amount}",
@@ -35,6 +35,12 @@ pub(super) fn recurring(conn: &Connection, today: Date) -> rusqlite::Result<Look
             .sources
             .extend(payment.bookings.last().map(|id| Source::Booking(*id)));
     }
+    found.keep_rows(
+        running
+            .iter()
+            .map(|payment| amount_row(payment.name.clone(), payment.cents)),
+        running.len(),
+    );
     Ok(found)
 }
 
@@ -44,10 +50,17 @@ pub(super) fn balances(conn: &Connection, today: Date) -> rusqlite::Result<Looke
         empty: accounts.is_empty(),
         ..LookedUp::default()
     };
+    let mut rows = Vec::new();
     for account in &accounts {
         if let Some(last) = account.days.last() {
             let amount = found.noted(last.shown().value());
             found.line(format!("{} am {}: {amount}", account.name, last.day));
+            rows.push(FoundRow {
+                day: crate::days::german(last.day),
+                label: account.name.clone(),
+                amount,
+                ..FoundRow::default()
+            });
         }
         depot(conn, account, today, &mut found)?;
     }
@@ -55,6 +68,8 @@ pub(super) fn balances(conn: &Connection, today: Date) -> rusqlite::Result<Looke
         let amount = found.noted(last.sum.value());
         found.line(format!("Alle Konten am {}: {amount}", last.day));
     }
+    let count = rows.len();
+    found.keep_rows(rows, count);
     Ok(found)
 }
 
@@ -94,6 +109,12 @@ pub(super) fn hints(conn: &Connection, today: Date) -> rusqlite::Result<LookedUp
         empty: hints.is_empty(),
         ..LookedUp::default()
     };
+    found.keep_rows(
+        hints
+            .iter()
+            .map(|hint| amount_row(hint.subject.clone(), hint.cents)),
+        hints.len(),
+    );
     for hint in hints {
         let figure = found.noted(hint.cents);
         found.amounts.extend(written_in(&hint.line));
@@ -151,5 +172,6 @@ pub(super) fn moves(conn: &Connection, year: i32, month: Option<i8>) -> rusqlite
         found.sources.push(Source::Booking(half.id));
     }
     found.cut(out.len(), MAX_MOVES_SHOWN);
+    found.keep_bookings(conn, &out, ids_of(&out))?;
     Ok(found)
 }

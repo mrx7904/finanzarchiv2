@@ -317,9 +317,12 @@ export const commands = {
 
 /** Events */
 export const events = {
+	chatAgain: makeEvent<ChatAgain, ChatAgain>("chat-again"),
 	chatCallBegun: makeEvent<ChatCallBegun, ChatCallBegun>("chat-call-begun"),
 	chatEnded: makeEvent<ChatEnded, ChatEnded>("chat-ended"),
-	chatStepDone: makeEvent<ChatStepDone, ChatStepDone>("chat-step-done"),
+	chatLoaded: makeEvent<ChatLoaded, ChatLoaded>("chat-loaded"),
+	chatLoading: makeEvent<ChatLoading, ChatLoading>("chat-loading"),
+	chatStepDone: makeEvent<ChatStepDone_Serialize, ChatStepDone_Deserialize>("chat-step-done"),
 	chatThinking: makeEvent<ChatThinking, ChatThinking>("chat-thinking"),
 	chatWriting: makeEvent<ChatWriting, ChatWriting>("chat-writing"),
 	dropHover: makeEvent<DropHover, DropHover>("drop-hover"),
@@ -1062,6 +1065,14 @@ export type Change = {
 
 export type ChangeTone = "better" | "worse" | "same";
 
+/**
+ *  The model is asked to write its text again: what it wrote so far goes. `amounts` are those of its text no lookup
+ *  returned, empty where it is asked again for another reason.
+ */
+export type ChatAgain = {
+	amounts: string[],
+};
+
 export type ChatAnswer = ChatAnswer_Serialize | ChatAnswer_Deserialize;
 
 export type ChatAnswer_Deserialize = {
@@ -1074,16 +1085,54 @@ export type ChatAnswer_Serialize = {
 	answer: ChatMessageRow_Serialize,
 };
 
-/**  A lookup the model called, sent as it begins: the lookup in words and what it asks. */
+/**  A lookup the model called, sent as it begins: the lookup in words and what it asks, whole and each part apart. */
 export type ChatCallBegun = {
 	tool: string,
 	asked: string,
+	chips: string[],
 };
 
 /**  The question ended: answered, failed, or stopped by `stop_chat`. */
 export type ChatEnded = {
 	stopped: boolean,
 };
+
+/**  A thing a step found: a booking, a month, a document, an account, a category or a party. Empty where it has none. */
+export type ChatFoundRow = ChatFoundRow_Serialize | ChatFoundRow_Deserialize;
+
+/**  A thing a step found: a booking, a month, a document, an account, a category or a party. Empty where it has none. */
+export type ChatFoundRow_Deserialize = {
+	day: string,
+	label: string,
+	category: string,
+	account: string,
+	amount: string,
+	/**  The amount against the largest of the rows in percent, for a bar. */
+	share?: number | null,
+	booking?: number | null,
+	document?: number | null,
+};
+
+/**  A thing a step found: a booking, a month, a document, an account, a category or a party. Empty where it has none. */
+export type ChatFoundRow_Serialize = {
+	day: string,
+	label: string,
+	category: string,
+	account: string,
+	amount: string,
+	/**  The amount against the largest of the rows in percent, for a bar. */
+	share: number | null,
+	booking: number | null,
+	document: number | null,
+};
+
+/**  The model gave its first sign after it was loaded, so long after `ChatLoading`. */
+export type ChatLoaded = {
+	ms: number,
+};
+
+/**  The model is not in memory and is loaded for the question. */
+export type ChatLoading = null;
 
 export type ChatMessageRow = ChatMessageRow_Serialize | ChatMessageRow_Deserialize;
 
@@ -1094,12 +1143,15 @@ export type ChatMessageRow_Deserialize = {
 	text: string,
 	sources: ChatSource_Deserialize[],
 	askedAt: string,
-	steps: ChatStep[],
+	steps: ChatStep_Deserialize[],
 	proofs: ChatProof_Deserialize[],
 	checked: number,
 	/**  How many "Aufstellungen" the answer can open, each by its index. */
 	breakdowns: number,
-	/**  What the model thought on its way to the answer, empty where it did not think. */
+	/**
+	 *  What the model thought after its last call, before it wrote the answer, empty where it did not think. The
+	 *  thinking before each call stands with its step. An answer kept before that has all of its thinking here.
+	 */
 	thinking: string,
 	/**  The text in its parts, as the window draws it. */
 	parts: ChatPart[],
@@ -1109,6 +1161,7 @@ export type ChatMessageRow_Deserialize = {
 	model: string,
 	/**  The chat's own model the reader's answered in place of while the archive read. */
 	inPlaceOf?: string | null,
+	way: ChatWay_Deserialize,
 };
 
 export type ChatMessageRow_Serialize = {
@@ -1118,12 +1171,15 @@ export type ChatMessageRow_Serialize = {
 	text: string,
 	sources: ChatSource_Serialize[],
 	askedAt: string,
-	steps: ChatStep[],
+	steps: ChatStep_Serialize[],
 	proofs: ChatProof_Serialize[],
 	checked: number,
 	/**  How many "Aufstellungen" the answer can open, each by its index. */
 	breakdowns: number,
-	/**  What the model thought on its way to the answer, empty where it did not think. */
+	/**
+	 *  What the model thought after its last call, before it wrote the answer, empty where it did not think. The
+	 *  thinking before each call stands with its step. An answer kept before that has all of its thinking here.
+	 */
 	thinking: string,
 	/**  The text in its parts, as the window draws it. */
 	parts: ChatPart[],
@@ -1133,6 +1189,7 @@ export type ChatMessageRow_Serialize = {
 	model: string,
 	/**  The chat's own model the reader's answered in place of while the archive read. */
 	inPlaceOf: string | null,
+	way: ChatWay_Serialize,
 };
 
 /**  A part of an answer as the window draws it: text, a list, or a table with named columns. */
@@ -1230,24 +1287,103 @@ export type ChatSource_Serialize = {
 	label: string,
 };
 
-export type ChatStep = {
+/**
+ *  A lookup of an answer as the way to it shows it: what it asked, what it found in one line and as rows, its times,
+ *  and what the model thought before it called it.
+ */
+export type ChatStep = ChatStep_Serialize | ChatStep_Deserialize;
+
+/**  A lookup of the answer being made, sent as it finishes. */
+export type ChatStepDone = ChatStepDone_Serialize | ChatStepDone_Deserialize;
+
+/**  A lookup of the answer being made, sent as it finishes. */
+export type ChatStepDone_Deserialize = {
+	step: ChatStep_Deserialize,
+};
+
+/**  A lookup of the answer being made, sent as it finishes. */
+export type ChatStepDone_Serialize = {
+	step: ChatStep_Serialize,
+};
+
+/**
+ *  A lookup of an answer as the way to it shows it: what it asked, what it found in one line and as rows, its times,
+ *  and what the model thought before it called it.
+ */
+export type ChatStep_Deserialize = {
 	tool: string,
 	asked: string,
+	/**  What it asked, each part apart. */
+	chips: string[],
 	found: string,
 	/**  How long the lookup took. */
 	ms: number,
 	/**  How long the model took to write the call before it. */
 	modelMs: number,
+	/**  Empty for a later call of the same turn of the model and where the model did not think. */
+	thinking: string,
+	/**  The first of what it found, empty for a step kept before rows were kept. */
+	rows: ChatFoundRow_Deserialize[],
+	/**  How many it found of the kind of its rows. */
+	count: number,
+	/**  Every booking it found, which "Alle in „Umsätze“" opens. */
+	bookings: number[],
 };
 
-/**  A lookup of the answer being made, sent as it finishes. */
-export type ChatStepDone = {
-	step: ChatStep,
+/**
+ *  A lookup of an answer as the way to it shows it: what it asked, what it found in one line and as rows, its times,
+ *  and what the model thought before it called it.
+ */
+export type ChatStep_Serialize = {
+	tool: string,
+	asked: string,
+	/**  What it asked, each part apart. */
+	chips: string[],
+	found: string,
+	/**  How long the lookup took. */
+	ms: number,
+	/**  How long the model took to write the call before it. */
+	modelMs: number,
+	/**  Empty for a later call of the same turn of the model and where the model did not think. */
+	thinking: string,
+	/**  The first of what it found, empty for a step kept before rows were kept. */
+	rows: ChatFoundRow_Serialize[],
+	/**  How many it found of the kind of its rows. */
+	count: number,
+	/**  Every booking it found, which "Alle in „Umsätze“" opens. */
+	bookings: number[],
 };
 
 /**  A piece of the thinking of the model, sent as it is written. */
 export type ChatThinking = {
 	text: string,
+};
+
+/**  What the way to an answer held beyond its steps. */
+export type ChatWay = ChatWay_Serialize | ChatWay_Deserialize;
+
+/**  What the way to an answer held beyond its steps. */
+export type ChatWay_Deserialize = {
+	/**  How long the question took, 0 for an answer kept before. */
+	ms: number,
+	/**  How long the model took to load, none where it was loaded or for an answer kept before. */
+	loadedMs?: number | null,
+	/**  The amounts the model was asked to write again, since no lookup returned them. */
+	corrected: string[],
+	/**  The amounts code took out of the answer. */
+	replaced: string[],
+};
+
+/**  What the way to an answer held beyond its steps. */
+export type ChatWay_Serialize = {
+	/**  How long the question took, 0 for an answer kept before. */
+	ms: number,
+	/**  How long the model took to load, none where it was loaded or for an answer kept before. */
+	loadedMs: number | null,
+	/**  The amounts the model was asked to write again, since no lookup returned them. */
+	corrected: string[],
+	/**  The amounts code took out of the answer. */
+	replaced: string[],
 };
 
 /**

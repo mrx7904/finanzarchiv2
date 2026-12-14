@@ -1,5 +1,6 @@
 import { type RefObject, useCallback, useEffect, useRef, useState } from "react";
-import { type ChatMessageRow, type ChatRow, type ChatStep, commands, events } from "../bindings";
+import { type ChatMessageRow, type ChatRow, commands, events } from "../bindings";
+import { type Live, type Told, asked, heard } from "./wayLines";
 
 const SEARCH_DELAY_MS = 200;
 
@@ -13,17 +14,84 @@ export function initialChat(): number | null {
   return import.meta.env.DEV && new URLSearchParams(window.location.search).has("chat") ? Number(new URLSearchParams(window.location.search).get("chat")) : null;
 }
 
-/** The lookups of the answer being made, as the core tells them. */
-export function useLiveSteps() {
-  const [liveSteps, setLiveSteps] = useState<ChatStep[]>([]);
+/** The question the address asks in the dev build, once, so the check of the views sees its way (src/dev/answers/chatPlay.ts). */
+export function useAskedByAddress(askText: (text: string) => Promise<void>) {
+  const asked = useRef(false);
   useEffect(() => {
-    const stop = events.chatStepDone.listen((event) => setLiveSteps((before) => [...before, event.payload.step]));
+    const question = import.meta.env.DEV ? new URLSearchParams(window.location.search).get("ask") : null;
+    if (!question || asked.current) return;
+    asked.current = true;
+    void askText(question);
+  }, [askText]);
+}
+
+/** The question that runs, as the core tells it. What is told while none runs is heard by nobody. */
+export function useLive() {
+  const [live, setLive] = useState<Live | null>(null);
+  const hear = useCallback((told: Told) => setLive((now) => (now ? heard(now, told, Date.now()) : now)), []);
+  useEffect(() => {
+    const stops = [
+      events.chatLoading.listen(() => hear({ kind: "loading" })),
+      events.chatLoaded.listen((event) => hear({ kind: "loaded", ms: event.payload.ms })),
+      events.chatThinking.listen((event) => hear({ kind: "thinking", text: event.payload.text })),
+      events.chatCallBegun.listen((event) => hear({ kind: "call", tool: event.payload.tool, chips: event.payload.chips })),
+      events.chatStepDone.listen((event) => hear({ kind: "step", step: event.payload.step })),
+      events.chatWriting.listen((event) => hear({ kind: "writing", text: event.payload.text })),
+      events.chatAgain.listen((event) => hear({ kind: "again", amounts: event.payload.amounts })),
+      // An end that is no stop is the answer or the failure `ask_chat` gives.
+      events.chatEnded.listen((event) => event.payload.stopped && hear({ kind: "stopped" })),
+    ];
     return () => {
       // A listener the bridge refused never fires, so there is nothing to take back.
-      void stop.then((unlisten) => unlisten());
+      for (const stop of stops) void stop.then((unlisten) => unlisten());
+    };
+  }, [hear]);
+  return { live, setLive, hear };
+}
+
+/** The question that ran in a chat the owner left stays only while it runs: stopped or failed, it is gone. */
+export function useLeaveEnded(chosen: number | null, setLive: (update: (live: Live | null) => Live | null) => void) {
+  useEffect(() => {
+    setLive((live) => (live?.end && live.chat !== chosen ? null : live));
+  }, [chosen, setLive]);
+}
+
+/** How near the end of the talk counts as at its end, in px. */
+const NEAR_THE_END = 40;
+
+/**
+ * The talk follows its end while it grows, as long as the owner has not scrolled up. `attach` is the ref of the
+ * scroller, `follow` makes it follow again, as after the owner's own question.
+ */
+export function useFollowEnd() {
+  const following = useRef(true);
+  const follow = useCallback(() => {
+    following.current = true;
+  }, []);
+  const attach = useCallback((box: HTMLDivElement | null) => {
+    if (!box) return;
+    let last = box.scrollTop;
+    const onScroll = () => {
+      // Scrolled up by the owner, since the talk only grows downwards.
+      if (box.scrollTop < last - 1) following.current = false;
+      if (box.scrollHeight - box.scrollTop - box.clientHeight < NEAR_THE_END) following.current = true;
+      last = box.scrollTop;
+    };
+    const toEnd = () => {
+      if (!following.current) return;
+      box.scrollTop = box.scrollHeight;
+      last = box.scrollTop;
+    };
+    const grows = new ResizeObserver(toEnd);
+    if (box.firstElementChild) grows.observe(box.firstElementChild);
+    box.addEventListener("scroll", onScroll);
+    toEnd();
+    return () => {
+      grows.disconnect();
+      box.removeEventListener("scroll", onScroll);
     };
   }, []);
-  return [liveSteps, setLiveSteps] as const;
+  return { attach, follow };
 }
 
 /** The chat chosen now, for an answer that comes back after the owner chose another. */
@@ -146,44 +214,60 @@ type AskOf = {
   setChosen: (chat: number) => void;
   setTalk: (talk: LoadedTalk) => void;
   setError: (error: string | null) => void;
-  setLiveSteps: (steps: ChatStep[]) => void;
+  live: ReturnType<typeof useLive>;
+  follow: () => void;
   loadChats: () => Promise<void>;
 };
 
-/** The question typed, and the one pending with the chat it was asked in, so it stands only there. */
+/**
+ * The question typed, the one pending with the chat it was asked in, so its way stands only there, and the answer that
+ * just took the place of its way. A question stopped or failed keeps its way and goes back into the field.
+ */
 export function useAsk(of: AskOf) {
   const [question, setQuestion] = useState("");
   const [pending, setPending] = useState<string | null>(null);
   const [pendingIn, setPendingIn] = useState<number | null>(null);
+  const [fresh, setFresh] = useState<number | null>(null);
+  const stopping = useRef(false);
   const askText = async (text: string) => {
     if (!text || pending) return;
     const askedIn = of.chosen;
     setPending(text);
     setPendingIn(askedIn);
-    of.setLiveSteps([]);
+    stopping.current = false;
+    of.live.setLive(asked(text, askedIn, Date.now()));
+    of.follow();
     setQuestion("");
     of.setError(null);
     const result = await commands.askChat({ chat: askedIn, question: text, range: of.range ? Number(of.range) : null });
     setPending(null);
     // The owner chose another chat meanwhile: the answer stays in its own chat, nothing of it stands here.
     if (of.chosenNow.current !== askedIn) {
+      of.live.setLive(null);
       void of.loadChats();
       return;
     }
     if (result.status !== "ok") {
-      of.setError(result.error.message);
+      // The failure of a stopped question may come before the core told the stop.
+      of.live.hear(stopping.current ? { kind: "stopped" } : { kind: "failed", failure: result.error.message });
       setQuestion(text);
       return;
     }
+    // The kept answer is loaded before the way gives way to it, so nothing stands empty between.
+    const listed = await commands.chatMessages(result.data.chat);
+    if (listed.status === "ok") of.setTalk({ chat: result.data.chat, rows: listed.data });
+    else of.setError(listed.error.message);
     if (askedIn !== result.data.chat) of.setChosen(result.data.chat);
-    else {
-      const listed = await commands.chatMessages(result.data.chat);
-      if (listed.status === "ok") of.setTalk({ chat: result.data.chat, rows: listed.data });
-      else of.setError(listed.error.message);
-    }
+    setFresh(result.data.answer.id);
+    of.live.setLive(null);
     void of.loadChats();
   };
-  return { question, setQuestion, pending, pendingIn, askText };
+  const stop = () => {
+    stopping.current = true;
+    // failure: none, stopping a question that no longer runs changes nothing.
+    void commands.stopChat();
+  };
+  return { question, setQuestion, pending, pendingIn, askText, stop, fresh };
 }
 
 /** "Kopieren" of a text, and whether it was copied. */

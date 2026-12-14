@@ -11,11 +11,16 @@ use tauri_specta::Event as _;
 
 use super::{CommandError, with_archive, with_ready};
 use crate::archive::Opened;
-use crate::chat::{self, Answer, Message, Source, StepRun, Told};
+#[cfg(test)]
+use crate::chat::Way;
+use crate::chat::{self, Answer, Told};
 use crate::commands::id32;
 use crate::evaluations::{Part, Side};
 use crate::intake::Intake;
 use crate::ollama::LocalModel;
+use rows::{clamped, message_row, step_row};
+
+mod rows;
 
 #[derive(Debug, Clone, Serialize, Type, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
@@ -30,16 +35,57 @@ pub struct ChatRow {
     pub last_asked: String,
 }
 
+/// A lookup of an answer as the way to it shows it: what it asked, what it found in one line and as rows, its times,
+/// and what the model thought before it called it.
 #[derive(Debug, Clone, Serialize, Deserialize, Type, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
 pub struct ChatStep {
     pub tool: String,
     pub asked: String,
+    /// What it asked, each part apart.
+    pub chips: Vec<String>,
     pub found: String,
     /// How long the lookup took.
     pub ms: u32,
     /// How long the model took to write the call before it.
     pub model_ms: u32,
+    /// Empty for a later call of the same turn of the model and where the model did not think.
+    pub thinking: String,
+    /// The first of what it found, empty for a step kept before rows were kept.
+    pub rows: Vec<ChatFoundRow>,
+    /// How many it found of the kind of its rows.
+    pub count: u32,
+    /// Every booking it found, which "Alle in „Umsätze“" opens.
+    pub bookings: Vec<u32>,
+}
+
+/// A thing a step found: a booking, a month, a document, an account, a category or a party. Empty where it has none.
+#[derive(Debug, Clone, Serialize, Deserialize, Type, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct ChatFoundRow {
+    pub day: String,
+    pub label: String,
+    pub category: String,
+    pub account: String,
+    pub amount: String,
+    /// The amount against the largest of the rows in percent, for a bar.
+    pub share: Option<u32>,
+    pub booking: Option<u32>,
+    pub document: Option<u32>,
+}
+
+/// What the way to an answer held beyond its steps.
+#[derive(Debug, Clone, Serialize, Type, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct ChatWay {
+    /// How long the question took, 0 for an answer kept before.
+    pub ms: u32,
+    /// How long the model took to load, none where it was loaded or for an answer kept before.
+    pub loaded_ms: Option<u32>,
+    /// The amounts the model was asked to write again, since no lookup returned them.
+    pub corrected: Vec<String>,
+    /// The amounts code took out of the answer.
+    pub replaced: Vec<String>,
 }
 
 /// An amount of an answer, the step that returned it and the sources that prove it, as indexes into `sources`. The
@@ -101,7 +147,8 @@ pub struct ChatMessageRow {
     pub checked: u32,
     /// How many "Aufstellungen" the answer can open, each by its index.
     pub breakdowns: u32,
-    /// What the model thought on its way to the answer, empty where it did not think.
+    /// What the model thought after its last call, before it wrote the answer, empty where it did not think. The
+    /// thinking before each call stands with its step. An answer kept before that has all of its thinking here.
     pub thinking: String,
     /// The text in its parts, as the window draws it.
     pub parts: Vec<ChatPart>,
@@ -111,6 +158,7 @@ pub struct ChatMessageRow {
     pub model: String,
     /// The chat's own model the reader's answered in place of while the archive read.
     pub in_place_of: Option<String>,
+    pub way: ChatWay,
 }
 
 #[derive(Debug, Clone, Serialize, Type, PartialEq, Eq)]
@@ -118,6 +166,23 @@ pub struct ChatMessageRow {
 pub struct ChatAnswer {
     pub chat: u32,
     pub answer: ChatMessageRow,
+}
+
+/// The model is not in memory and is loaded for the question.
+#[derive(Debug, Clone, Serialize, Deserialize, Type, tauri_specta::Event)]
+pub struct ChatLoading;
+
+/// The model gave its first sign after it was loaded, so long after `ChatLoading`.
+#[derive(Debug, Clone, Serialize, Deserialize, Type, tauri_specta::Event)]
+pub struct ChatLoaded {
+    pub ms: u32,
+}
+
+/// The model is asked to write its text again: what it wrote so far goes. `amounts` are those of its text no lookup
+/// returned, empty where it is asked again for another reason.
+#[derive(Debug, Clone, Serialize, Deserialize, Type, tauri_specta::Event)]
+pub struct ChatAgain {
+    pub amounts: Vec<String>,
 }
 
 /// A lookup of the answer being made, sent as it finishes.
@@ -133,11 +198,12 @@ pub struct ChatThinking {
     pub text: String,
 }
 
-/// A lookup the model called, sent as it begins: the lookup in words and what it asks.
+/// A lookup the model called, sent as it begins: the lookup in words and what it asks, whole and each part apart.
 #[derive(Debug, Clone, Serialize, Deserialize, Type, tauri_specta::Event)]
 pub struct ChatCallBegun {
     pub tool: String,
     pub asked: String,
+    pub chips: Vec<String>,
 }
 
 /// A piece of the text the model writes, sent as it is written. The answer the window gets may differ: code checks
@@ -411,6 +477,12 @@ fn answer_of(
 /// Tells the window what the chat does. What the window does not hear of is still part of the answer it gets.
 fn tell(app: &tauri::AppHandle, told: Told<'_>) {
     let _ = match told {
+        Told::Loading => ChatLoading.emit(app),
+        Told::Loaded { ms } => ChatLoaded { ms: clamped(ms) }.emit(app),
+        Told::Again { amounts } => ChatAgain {
+            amounts: amounts.to_vec(),
+        }
+        .emit(app),
         Told::Thinking(text) => ChatThinking {
             text: text.to_owned(),
         }
@@ -419,9 +491,10 @@ fn tell(app: &tauri::AppHandle, told: Told<'_>) {
             text: text.to_owned(),
         }
         .emit(app),
-        Told::CallBegun { tool, asked } => ChatCallBegun {
+        Told::CallBegun { tool, asked, chips } => ChatCallBegun {
             tool: tool.to_owned(),
             asked: asked.to_owned(),
+            chips: chips.to_vec(),
         }
         .emit(app),
         Told::StepDone(step) => ChatStepDone {
@@ -478,78 +551,6 @@ fn keep_in(
     })
 }
 
-fn message_row(
-    conn: &rusqlite::Connection,
-    message: &Message,
-) -> Result<ChatMessageRow, CommandError> {
-    Ok(ChatMessageRow {
-        id: id32(message.id)?,
-        role: message.role.clone(),
-        text: message.text.clone(),
-        sources: message
-            .sources
-            .iter()
-            .map(|source| source_row(conn, source))
-            .collect::<Result<_, CommandError>>()?,
-        asked_at: message.asked_at.clone(),
-        steps: message.steps.iter().map(step_row).collect(),
-        proofs: message
-            .proofs
-            .iter()
-            .map(|proof| ChatProof {
-                amount: proof.amount.clone(),
-                // More steps than the type holds cannot be.
-                step: proof
-                    .step
-                    .map(|step| u32::try_from(step).unwrap_or(u32::MAX)),
-                sources: proof
-                    .sources
-                    .iter()
-                    .filter_map(|proved| message.sources.iter().position(|source| source == proved))
-                    .filter_map(|at| u32::try_from(at).ok())
-                    .collect(),
-            })
-            .collect(),
-        checked: message.checked,
-        // More lookups than the type holds cannot be.
-        breakdowns: u32::try_from(message.asked.len()).unwrap_or(0),
-        thinking: message.thinking.clone(),
-        parts: chat::parts::of(&message.text)
-            .into_iter()
-            .map(ChatPart::from)
-            .collect(),
-        choices: message.choices.clone(),
-        model: message.model.clone(),
-        in_place_of: message.in_place_of.clone(),
-    })
-}
-
-fn source_row(conn: &rusqlite::Connection, source: &Source) -> Result<ChatSource, CommandError> {
-    Ok(match source {
-        Source::Document(id) => ChatSource {
-            document: Some(id32(*id)?),
-            booking: None,
-            label: super::money::document_line(conn, *id)?,
-        },
-        Source::Booking(id) => ChatSource {
-            document: None,
-            booking: Some(id32(*id)?),
-            label: super::money::booking_line(conn, *id)?,
-        },
-    })
-}
-
-fn step_row(step: &StepRun) -> ChatStep {
-    ChatStep {
-        tool: step.tool.clone(),
-        asked: step.asked.clone(),
-        found: step.found.clone(),
-        // A lookup that took longer than the type holds shows as the longest.
-        ms: u32::try_from(step.ms).unwrap_or(u32::MAX),
-        model_ms: u32::try_from(step.model_ms).unwrap_or(u32::MAX),
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -582,6 +583,7 @@ mod tests {
             choices: Vec::new(),
             model: String::new(),
             in_place_of: None,
+            way: Way::default(),
         };
         assert!(keep(conn, None, &asking, answer).is_err());
         let kept: (i64, i64) = conn

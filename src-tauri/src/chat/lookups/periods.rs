@@ -5,9 +5,9 @@ use rusqlite::Connection;
 
 use super::money::Span;
 use super::names::{self, Spellings};
-use super::{LookedUp, Step, month_name, percent, words};
+use super::{FoundRow, LookedUp, Step, amount_row, month_name, percent, words};
 use crate::chat::Asked;
-use crate::chat::breakdown::{self, Course, MonthMoney, Range};
+use crate::chat::breakdown::{self, Course, MonthAmount, MonthMoney, Range};
 use crate::directions::{BookingDirection, Direction};
 use crate::evaluations::{Part, Side, Sum, Totals};
 
@@ -42,12 +42,12 @@ pub(super) fn comparison(conn: &Connection, step: &Step, year: i32) -> rusqlite:
     let name = part.name.clone().unwrap_or_default();
     let mut found = LookedUp::nothing();
     let side = side_word(part.side);
-    side_by_side(
-        &mut found,
-        &format!("{side} {name}"),
+    let (of_first, of_other) = (
         (first, sum_of(&this, tool, &part)),
         (other, sum_of(&that, tool, &part)),
     );
+    side_by_side(&mut found, &format!("{side} {name}"), of_first, of_other);
+    keep_compared(&mut found, of_first, of_other);
     for span in [first, other] {
         found.over_bookings.push(asked_of(tool, &name, span));
     }
@@ -150,7 +150,26 @@ fn both_sides(first: Span, other: Span, this: &Totals, that: &Totals) -> LookedU
         (first, left(this)),
         (other, left(that)),
     );
+    keep_compared(
+        &mut found,
+        (first, this.total(Side::Spending)),
+        (other, that.total(Side::Spending)),
+    );
     found
+}
+
+/// The two spans compared as rows, each with its figure; none where neither has a booking.
+fn keep_compared(found: &mut LookedUp, first: (Span, Sum), other: (Span, Sum)) {
+    let ((first, this), (other, that)) = (first, other);
+    if this.count + that.count == 0 {
+        return;
+    }
+    let rows: Vec<FoundRow> = [(first, this), (other, that)]
+        .into_iter()
+        .map(|(span, sum)| amount_row(span.label(), sum.cents))
+        .collect();
+    let count = rows.len();
+    found.keep_rows(rows, count);
 }
 
 /// One line of two spans: both amounts, the difference of the first to the other and its change in percent.
@@ -214,7 +233,6 @@ pub(super) fn course(conn: &Connection, step: &Step, year: i32) -> rusqlite::Res
 
 /// Each month of the year with its income and its spending, then the course of each side.
 fn course_of_the_year(totals: &Totals, year: i32) -> LookedUp {
-    let month_of = |at: usize| format!("{year:04}-{:02}", at + 1);
     let mut found = LookedUp {
         empty: totals.total(Side::Income).count + totals.total(Side::Spending).count == 0,
         ..LookedUp::default()
@@ -226,9 +244,10 @@ fn course_of_the_year(totals: &Totals, year: i32) -> LookedUp {
         let (earned, spent) = (found.noted(income.cents), found.noted(spending.cents));
         found.line(format!(
             "{}: Einnahmen {earned}, Ausgaben {spent}",
-            label(&month_of(at))
+            label(&month_of(year, at))
         ));
     }
+    found.keep_months(month_rows(&spending_by_month(totals, year)));
     for (side, direction) in [
         (Side::Spending, BookingDirection::Out),
         (Side::Income, BookingDirection::In),
@@ -243,7 +262,7 @@ fn course_of_the_year(totals: &Totals, year: i32) -> LookedUp {
             .enumerate()
             .filter(|(_, sum)| sum.count > 0)
             .map(|(at, sum)| MonthMoney {
-                month: month_of(at),
+                month: month_of(year, at),
                 count: sum.count,
                 income: if side == Side::Income { sum.cents } else { 0 },
                 spending: if side == Side::Spending { sum.cents } else { 0 },
@@ -253,6 +272,27 @@ fn course_of_the_year(totals: &Totals, year: i32) -> LookedUp {
         summary(&mut found, &format!("{} {year}", side_word(side)), &course);
     }
     found
+}
+
+/// `YYYY-MM` of the month at `at` of a year, 0 being January.
+fn month_of(year: i32, at: usize) -> String {
+    format!("{year:04}-{:02}", at + 1)
+}
+
+/// The months of the year its lines name, those with a booking, each with its spending: the course a row shows.
+fn spending_by_month(totals: &Totals, year: i32) -> Vec<MonthAmount> {
+    totals
+        .income
+        .iter()
+        .zip(&totals.spending)
+        .enumerate()
+        .filter(|(_, (income, spending))| income.count + spending.count > 0)
+        .map(|(at, (_, spending))| MonthAmount {
+            month: month_of(year, at),
+            count: spending.count,
+            cents: spending.cents,
+        })
+        .collect()
 }
 
 /// Each month of a course with its amount, then its summary.
@@ -265,7 +305,34 @@ fn course_lines(found: &mut LookedUp, title: &str, course: &Course) {
             month.count
         ));
     }
+    found.keep_months(month_rows(&course.months));
     summary(found, title, course);
+}
+
+/// The months as rows, each with its share of the largest month for a bar.
+fn month_rows(months: &[MonthAmount]) -> Vec<FoundRow> {
+    let largest = months
+        .iter()
+        .map(|month| month.cents.abs())
+        .max()
+        .unwrap_or(0);
+    months
+        .iter()
+        .map(|month| FoundRow {
+            share: Some(share_of(month.cents, largest)),
+            ..amount_row(label(&month.month), month.cents)
+        })
+        .collect()
+}
+
+/// An amount against the largest, both taken without their sign, in whole percent rounded. Against a largest of
+/// nothing every amount is nothing.
+fn share_of(cents: i64, largest: i64) -> u8 {
+    let percent = (cents.abs() * 100 + largest / 2)
+        .checked_div(largest)
+        .unwrap_or(0)
+        .min(100);
+    u8::try_from(percent).unwrap_or_default()
 }
 
 /// The highest and the lowest month, the mean per month and the sum of a course.

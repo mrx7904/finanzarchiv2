@@ -6,7 +6,7 @@ import { panesOf } from "./panes";
 import { messagesOf } from "./useChat";
 
 const nothing = () => undefined;
-const question: ChatMessageRow = { id: 7, role: "owner", text: "Wohin ging die Miete?", sources: [], askedAt: "2026-02-01T10:00:00Z", steps: [], proofs: [], checked: 0, breakdowns: 0, thinking: "", parts: [{ kind: "text", text: "Wohin ging die Miete?" }], choices: [], model: "", inPlaceOf: null };
+const question: ChatMessageRow = { id: 7, role: "owner", text: "Wohin ging die Miete?", sources: [], askedAt: "2026-02-01T10:00:00Z", steps: [], proofs: [], checked: 0, breakdowns: 0, thinking: "", parts: [{ kind: "text", text: "Wohin ging die Miete?" }], choices: [], model: "", inPlaceOf: null, way: { ms: 0, loadedMs: null, corrected: [], replaced: [] } };
 const answer = (of: Partial<ChatMessageRow>): ChatMessageRow => ({ ...question, id: 8, role: "archive", ...of });
 const rowsOf = (html: string) => html.match(/<tr[^>]*>.*?<\/tr>/g) ?? [];
 
@@ -16,17 +16,18 @@ const talk = (of: Partial<TalkOf>) =>
       messages: [],
       chosen: 2,
       starters: ["Was kostet die Miete?"],
-      liveSteps: [],
-      ask: { question: "", setQuestion: nothing, pending: null, pendingIn: null, askText: async () => undefined },
+      live: null,
+      ask: { question: "", setQuestion: nothing, pending: null, pendingIn: null, askText: async () => undefined, stop: nothing, fresh: null },
       error: null,
       onRetry: nothing,
       modelMissing: null,
-      talkEnd: { current: null },
+      scroller: nothing,
       range: "",
       setRange: nothing,
       years: [],
       open: null,
       panes: panesOf("M"),
+      step: "M",
       onBreakdown: nothing,
       onOpenDocument: nothing,
       onOpenBooking: nothing,
@@ -100,7 +101,7 @@ function partsOf(text: string): Pick<ChatMessageRow, "text" | "parts"> {
 }
 
 describe("the model that wrote an answer", () => {
-  const step = { tool: "Kategorie", asked: "Miete, 2026", found: "2026 Ausgaben Miete: 7.800,00 €", ms: 40, modelMs: 960 };
+  const step = { tool: "Kategorie", asked: "Miete, 2026", chips: ["Miete", "2026"], found: "2026 Ausgaben Miete: 7.800,00 €", ms: 40, modelMs: 960, thinking: "", rows: [], count: 0, bookings: [] };
 
   it("stands in the line of its steps, with the chat's own model where the reader's answered in its place", () => {
     expect(talk({ messages: [question, answer({ steps: [step], model: "liest:12b" })] })).toContain(" · liest:12b");

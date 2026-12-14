@@ -1,12 +1,13 @@
 import { Fragment, type ReactNode, useEffect, useState } from "react";
-import type { ChatMessageRow, ChatPart, ChatStep } from "../bindings";
+import type { ChatMessageRow, ChatPart } from "../bindings";
 import type { BookingJump } from "../navigation";
-import { Button, Icon, PlainList, PlainTable } from "../ui";
+import { AnimatePresence, Button, Icon, PlainList, PlainTable, type Step, cn, m, quick } from "../ui";
 import { BreakdownCard, openSource, useBreakdown } from "./Breakdown";
-import { type Mark, type MarkedPart, groupMarks, partsWithMarks } from "./panes";
+import { type Mark, type MarkedPart, groupMarks, isProved, partsWithMarks } from "./panes";
 import { useCopy } from "./useChat";
+import { TimeStrip, Way, amountsWord } from "./Way";
+import { seconds, timeParts, wayOfAnswer, wholeMs, withAmounts } from "./wayLines";
 
-const MS_PER_SECOND = 1000;
 const MARK_CLASS = "mx-0.5 inline-flex h-5 max-w-48 items-center gap-1 rounded-full bg-canvas px-1.5 align-middle text-[11px] text-fg-muted shadow-[inset_0_0_0_1px_var(--line)] transition-quick hover:text-fg";
 /** A question offered to click: a starter of an empty chat or a choice of an answer that asks back. */
 export const OFFERED_CLASS = "self-start rounded-full bg-surface px-3.5 py-1.5 text-left shadow-[inset_0_0_0_1px_var(--line)] transition-quick hover:bg-hover";
@@ -18,27 +19,14 @@ export function Question({ text }: { text: string }) {
   return <p className="max-w-[80%] self-end rounded-[14px] bg-selected px-3.5 py-2 whitespace-pre-wrap">{text}</p>;
 }
 
-/** The lookups of an answer: what each looked up, what it was asked and what it found. */
-export function lookupList(steps: ChatStep[], label?: string) {
-  return (
-    <ol aria-label={label} className="flex flex-col gap-0.5 border-l border-line pl-3 text-small">
-      {steps.map((lookup, at) => (
-        <li key={at}>
-          <span className="font-medium">{lookup.tool}</span>
-          <span className="text-fg-muted"> · {lookup.asked} · </span>
-          <span>{lookup.found}</span>
-        </li>
-      ))}
-    </ol>
-  );
-}
-
-export const amountsWord = (count: number) => (count === 1 ? "Betrag" : "Beträge");
 
 type AnswerProps = Jumps & {
   message: ChatMessageRow;
-  /** Its lookups stand unfolded while its "Aufstellung" stands open beside the talk. */
+  /** Its way stands unfolded while its "Aufstellung" stands open beside the talk. */
   unfolded: boolean;
+  step: Step;
+  /** It just took the place of the text the model wrote while it ran. */
+  fresh?: boolean;
   card: boolean;
   onBreakdown: (index: number) => void;
   onAgain: () => void;
@@ -47,14 +35,21 @@ type AnswerProps = Jumps & {
 };
 
 export function Answer(props: AnswerProps) {
-  const { message, unfolded, card, onBreakdown, onAgain } = props;
-  const [stepsOpen, setStepsOpen] = useState(unfolded);
+  const { message, unfolded, card, onBreakdown, onAgain, step } = props;
+  const wide = step === "L" || step === "XL";
+  const [wayOpen, setWayOpen] = useState(wide || unfolded);
+  const [below, setBelow] = useState<"checked" | "replaced" | null>(wide ? "checked" : null);
   const { copied, copy } = useCopy();
-  useEffect(() => setStepsOpen(unfolded), [unfolded]);
+  useEffect(() => setWayOpen(wide || unfolded), [wide, unfolded]);
+  useEffect(() => setBelow(wide ? "checked" : null), [wide]);
+  const unfold = (what: "checked" | "replaced") => setBelow(below === what ? null : what);
+  const lines = wayOfAnswer(message);
   return (
     <div className="flex min-w-0 flex-col gap-2" aria-label={`Antwort, ${message.checked} ${amountsWord(message.checked)} geprüft`}>
-      {message.steps.length > 0 ? lookupsLine(message, stepsOpen, () => setStepsOpen(!stepsOpen)) : message.inPlaceOf && <span className="text-small text-fg-muted">{writtenBy(message)}</span>}
-      {answerParts(message, props)}
+      {lines.length > 0 ? keptWay(props, wayOpen, () => setWayOpen(!wayOpen)) : message.inPlaceOf && <span className="text-small text-fg-muted">{writtenBy(message)}</span>}
+      <m.div initial={props.fresh && message.way.replaced.length > 0 ? { opacity: 0 } : false} animate={{ opacity: 1 }} transition={quick} className="flex min-w-0 flex-col gap-2">
+        {answerParts(message, props)}
+      </m.div>
       {message.choices.length > 0 && choiceButtons(message.choices, props.onChoose)}
       {message.breakdowns > 0 &&
         Array.from({ length: message.breakdowns }, (_, index) =>
@@ -72,12 +67,13 @@ export function Answer(props: AnswerProps) {
         <Button size="small" kind="plain" onClick={onAgain}>
           Neu fragen
         </Button>
-        {message.checked > 0 && (
-          <span className="ml-auto">
-            {message.checked} {amountsWord(message.checked)} geprüft
-          </span>
-        )}
+        <span className="ml-auto flex items-center gap-3">
+          {message.way.replaced.length > 0 && <Unfolds dot="bg-danger" words={`Ersetzt · ${message.way.replaced.length} ${amountsWord(message.way.replaced.length)} ohne Abfrage`} open={below === "replaced"} onOpen={() => unfold("replaced")} />}
+          {message.checked > 0 && <Unfolds dot="bg-ok" words={`${message.checked} ${amountsWord(message.checked)} geprüft`} open={below === "checked"} onOpen={() => unfold("checked")} />}
+        </span>
       </div>
+      {below === "checked" && message.checked > 0 && checkedList(message)}
+      {below === "replaced" && <p className="text-small text-fg-muted">{message.way.replaced.join(" · ")}</p>}
     </div>
   );
 }
@@ -89,19 +85,24 @@ function answerParts(message: ChatMessageRow, jumps: Jumps) {
   const marksOf = (marks: number[]) => groupMarks(marks, message.sources).map((one) => sourceMark(one, message, jumps));
   return (
     <>
-      {marked.parts.map((part, at) => partView(part, at, marksOf))}
+      {marked.parts.map((part, at) => partView(part, at, marksOf, (text) => checkedIn(text, message.proofs)))}
       {marked.rest.length > 0 && <p>{marksOf(marked.rest)}</p>}
     </>
   );
 }
 
-function partView(part: MarkedPart, at: number, marksOf: (marks: number[]) => ReactNode) {
+/** A text with each amount the check proved in bold. */
+function checkedIn(text: string, proofs: ChatMessageRow["proofs"]): ReactNode {
+  return withAmounts(text).map((piece, at) => (piece.amount && isProved(piece.text, proofs) ? <strong key={at} className="font-semibold tabular-nums">{piece.text}</strong> : piece.text));
+}
+
+function partView(part: MarkedPart, at: number, marksOf: (marks: number[]) => ReactNode, checked: (text: string) => ReactNode) {
   if (part.kind === "text") {
     return (
       <p key={at} className="whitespace-pre-wrap">
         {part.sentences.map((sentence, index) => (
           <span key={index}>
-            {sentence.text}
+            {checked(sentence.text)}
             {marksOf(sentence.marks)}
           </span>
         ))}
@@ -114,7 +115,7 @@ function partView(part: MarkedPart, at: number, marksOf: (marks: number[]) => Re
         key={at}
         items={part.items.map((item, index) => (
           <Fragment key={index}>
-            {item.text}
+            {checked(item.text)}
             {marksOf(item.marks)}
           </Fragment>
         ))}
@@ -138,17 +139,58 @@ function choiceButtons(choices: string[], onChoose: (choice: string) => void) {
   );
 }
 
-/** "Im Archiv nachgeschlagen" with the count and the whole time of the steps, the model's and the lookup's, unfolding to their list. */
-function lookupsLine(message: ChatMessageRow, open: boolean, onToggle: () => void) {
-  const seconds = message.steps.reduce((sum, lookup) => sum + lookup.modelMs + lookup.ms, 0) / MS_PER_SECOND;
+/** The way kept with an answer: one line with its steps and its time that unfolds it, the strip of the time above it at XL. */
+function keptWay(props: AnswerProps, open: boolean, onToggle: () => void) {
+  const { message, step } = props;
+  const count = message.steps.length;
+  const model = message.steps.reduce((sum, one) => sum + one.modelMs, 0);
+  const archive = message.steps.reduce((sum, one) => sum + one.ms, 0);
+  const time = step === "S" || step === "M" ? seconds(wholeMs(message)) : `Modell ${seconds(wholeMs(message) - archive - (message.way.loadedMs ?? 0))} · Archiv ${seconds(archive)}`;
+  const words = [count > 0 ? `${count} ${count === 1 ? "Schritt" : "Schritte"}` : "Gedacht", model + archive > 0 || message.way.ms > 0 ? time : "", message.model ? writtenBy(message) : ""].filter(Boolean).join(" · ");
   return (
-    <div className="flex flex-col gap-1">
+    <div className="flex flex-col gap-2">
+      {open && step === "XL" && <TimeStrip parts={timeParts(message.way.loadedMs ?? null, message.steps, wholeMs(message))} />}
       <button type="button" aria-expanded={open} onClick={onToggle} className="inline-flex items-center gap-1.5 self-start text-small text-fg-muted transition-quick hover:text-fg">
         <Icon name={open ? "chevronDown" : "chevronRight"} size={12} />
-        Im Archiv nachgeschlagen · {message.steps.length} {message.steps.length === 1 ? "Schritt" : "Schritte"} · {seconds.toLocaleString("de-DE", { maximumFractionDigits: 1 })} s{message.model && ` · ${writtenBy(message)}`}
+        {words}
       </button>
-      {open && lookupList(message.steps)}
+      <AnimatePresence initial={false}>
+        {open && (
+          <m.div initial={{ height: 0, opacity: 0 }} animate={{ height: "auto", opacity: 1 }} exit={{ height: 0, opacity: 0 }} transition={quick} className="overflow-hidden">
+            <Way lines={wayOfAnswer(message)} step={step} live={false} onOpenBooking={props.onOpenBooking} onOpenDocument={props.onOpenDocument} onBookings={props.onBookings} />
+          </m.div>
+        )}
+      </AnimatePresence>
     </div>
+  );
+}
+
+/** Which amount was checked against which step: "498,30 € · Einnahmen und Ausgaben · 2026". */
+function checkedList(message: ChatMessageRow) {
+  return (
+    <ul aria-label="Geprüfte Beträge" className="flex flex-col text-small">
+      {message.proofs.map((proof) => {
+        const step = typeof proof.step === "number" ? message.steps[proof.step] : undefined;
+        return (
+          <li key={proof.amount} className="flex h-7 items-center gap-3 border-b border-line last:border-b-0">
+            <Icon name="check" size={14} className="text-fg-muted" />
+            <span className="w-24 text-right font-medium tabular-nums">{proof.amount.replace(/€$/, " €")}</span>
+            <span className="text-fg-muted">{step ? [step.tool, ...step.chips].join(" · ") : "Frühere Frage"}</span>
+          </li>
+        );
+      })}
+    </ul>
+  );
+}
+
+/** A word under the answer that unfolds what stands behind it. */
+function Unfolds({ dot, words, open, onOpen }: { dot: string; words: string; open: boolean; onOpen: () => void }) {
+  return (
+    <button type="button" aria-expanded={open} onClick={onOpen} className="inline-flex items-center gap-1.5 transition-quick hover:text-fg">
+      <span className={cn("size-1.5 rounded-full", dot)} />
+      {words}
+      <Icon name={open ? "chevronDown" : "chevronRight"} size={12} />
+    </button>
   );
 }
 
