@@ -1,13 +1,5 @@
 use super::*;
-use crate::archive::{self, Opened};
-use crate::testing;
-
-fn ready(dir: &std::path::Path) -> archive::Archive {
-    match archive::open(&dir.join(archive::FILE_NAME), testing::t0()).unwrap() {
-        Opened::Ready(ready) => ready,
-        other => panic!("{other:?}"),
-    }
-}
+use crate::testing::{self, ready_at as ready};
 
 fn account(conn: &Connection) -> i64 {
     crate::statements::account_of(conn, "DE89370400440532013000", None, testing::t0()).unwrap()
@@ -406,4 +398,18 @@ fn a_category_name_that_cannot_be_asked_is_a_failure_and_one_without_its_row_is_
     );
     let no_tables = Connection::open_in_memory().unwrap();
     assert!(shown_name(&no_tables, FEES).is_err());
+}
+
+#[test]
+fn a_hint_crosses_the_border_as_the_word_it_was_sent_as_before() {
+    let words = [
+        (Kind::Rose, "rose"),
+        (Kind::Twice, "twice"),
+        (Kind::Fees, "fees"),
+        (Kind::Above, "above"),
+        (Kind::StillRuns, "still-runs"),
+    ];
+    for (kind, word) in words {
+        assert_eq!(serde_json::to_value(kind).unwrap(), word);
+    }
 }

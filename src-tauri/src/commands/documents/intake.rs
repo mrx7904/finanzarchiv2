@@ -9,14 +9,17 @@ use tauri::{AppHandle, State};
 use tauri_plugin_dialog::DialogExt;
 use tauri_specta::Event;
 
+use crate::commands::ErrorKind;
 use crate::commands::OrInternal;
 use crate::commands::{CommandError, with_ready};
 use crate::documents::Source;
-use crate::intake::Intake;
 use crate::intake::jobs::{self, Stage};
+use crate::intake::{Intake, IntakeError};
 
 /// What the dialog offers. A CSV is taken only when it reads as a statement.
 const EXTENSIONS: &[&str] = &["pdf", "png", "jpg", "jpeg", "webp", "csv"];
+const QUEUE_NOT_WRITTEN: &str =
+    "Die Dateien ließen sich nicht in den Eingang legen. Bitte starte Finanzarchiv neu.";
 
 const MAX_RUNNING_SHOWN: u32 = 50;
 const MAX_FAILED_SHOWN: u32 = 200;
@@ -178,7 +181,24 @@ pub(super) fn enqueue(
     intake
         .enqueue(paths, source)
         .map(|files| Queued { files })
-        .map_err(|_| CommandError::archive_not_ready())
+        .map_err(|error| match error {
+            IntakeError::NotReady => CommandError::archive_not_ready(),
+            IntakeError::Queue => queue_not_written(),
+        })
+}
+
+/// The archive is open, but the jobs of the files could not be written: the owner reads what failed, the log has
+/// the cause and its place.
+#[track_caller]
+fn queue_not_written() -> CommandError {
+    crate::log::problem_of(
+        "Dateien ließen sich nicht in den Eingang legen",
+        "Datenbank",
+    );
+    CommandError {
+        kind: ErrorKind::Internal,
+        message: QUEUE_NOT_WRITTEN.into(),
+    }
 }
 
 fn job_row(job: jobs::ListedJob) -> Result<JobRow, CommandError> {

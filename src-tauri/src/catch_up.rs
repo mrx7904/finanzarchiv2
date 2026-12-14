@@ -89,10 +89,13 @@ fn catch_up_parties(conn: &Connection) {
     if parties::payees_by_documents(conn).is_err() {
         log::problem("Die Empfänger aus verknüpften Belegen ließen sich nicht zuordnen");
     }
-    if parties::near::name_by_use(conn).is_err()
-        || parties::near::name_chains(conn).is_err()
-        || parties::near::merge_alike(conn, Timestamp::now()).is_err()
-    {
+    if parties::near::name_by_use(conn).is_err() {
+        log::problem("Partner ließen sich nicht nach ihren Schreibweisen benennen");
+    }
+    if parties::near::name_chains(conn).is_err() {
+        log::problem("Ketten von Partnern ließen sich nicht benennen");
+    }
+    if parties::near::merge_alike(conn, Timestamp::now()).is_err() {
         log::problem("Doppelte Partner ließen sich nicht zusammenführen");
     }
     // After the payees, so a fee moved to its own party does not look like the shop's.
@@ -112,16 +115,21 @@ fn catch_up_parties(conn: &Connection) {
 }
 
 fn catch_up_payments(conn: &Connection, root: &Path) {
-    let merged = payments::merge_twins(conn, root, Timestamp::now());
-    if merged.as_ref().is_ok_and(|merged| merged.failed > 0) {
-        log::problem("Doppelte PayPal-Mails ließen sich nicht in den Papierkorb legen");
+    match payments::merge_twins(conn, root, Timestamp::now()) {
+        Ok(merged) if merged.failed > 0 => {
+            log::problem("Doppelte PayPal-Mails ließen sich nicht in den Papierkorb legen");
+        }
+        Ok(_) => {}
+        Err(_) => log::problem("Doppelte PayPal-Mails ließen sich nicht zusammenführen"),
     }
-    if merged.is_err()
-        || payments::recheck(conn, Timestamp::now()).is_err()
-        || payments::pair(conn, Timestamp::now()).is_err()
-        || orders::match_invoices(conn).is_err()
-    {
-        log::problem("PayPal und Bestellungen ließen sich nicht abgleichen");
+    if payments::recheck(conn, Timestamp::now()).is_err() {
+        log::problem("PayPal-Zahlungen ließen sich nicht neu prüfen");
+    }
+    if payments::pair(conn, Timestamp::now()).is_err() {
+        log::problem("PayPal-Belege ließen sich nicht mit ihren Rechnungen paaren");
+    }
+    if orders::match_invoices(conn).is_err() {
+        log::problem("Bestellungen ließen sich nicht ihren Rechnungen zuordnen");
     }
     if links::find(conn, Timestamp::now()).is_err() {
         log::problem("Dokumente ließen sich nicht ihren Buchungen zuordnen");
@@ -130,6 +138,44 @@ fn catch_up_payments(conn: &Connection, root: &Path) {
 
 #[cfg(test)]
 mod tests {
+    use super::*;
+
+    /// Runs `steps` on an archive whose table `gone` cannot be read, and gives what they told.
+    fn told_without(gone: &str, steps: impl FnOnce(&Connection, &Path)) -> Vec<&'static str> {
+        let (dir, ready) = crate::testing::ready_archive();
+        let conn = ready.connection();
+        conn.execute_batch(&format!("ALTER TABLE {gone} RENAME TO {gone}_gone"))
+            .unwrap();
+        log::told::taken();
+        steps(conn, dir.path());
+        log::told::taken()
+    }
+
+    #[test]
+    fn every_step_that_merges_parties_runs_and_tells_its_failure() {
+        let told = told_without("parties", |conn, _| catch_up_parties(conn));
+        for step in [
+            "Partner ließen sich nicht nach ihren Schreibweisen benennen",
+            "Ketten von Partnern ließen sich nicht benennen",
+            "Doppelte Partner ließen sich nicht zusammenführen",
+        ] {
+            assert!(told.contains(&step), "{step} in {told:?}");
+        }
+    }
+
+    #[test]
+    fn every_step_that_matches_paypal_and_orders_runs_and_tells_its_failure() {
+        let told = told_without("field_values", catch_up_payments);
+        for step in [
+            "Doppelte PayPal-Mails ließen sich nicht zusammenführen",
+            "PayPal-Zahlungen ließen sich nicht neu prüfen",
+            "PayPal-Belege ließen sich nicht mit ihren Rechnungen paaren",
+            "Bestellungen ließen sich nicht ihren Rechnungen zuordnen",
+        ] {
+            assert!(told.contains(&step), "{step} in {told:?}");
+        }
+    }
+
     #[test]
     fn every_step_of_the_catch_up_logs_a_text_of_its_own() {
         let code = include_str!("catch_up.rs");

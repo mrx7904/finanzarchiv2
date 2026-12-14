@@ -1,5 +1,5 @@
 import { depotAccount, depotAnswers } from "./depot";
-import { type Args, bookings, centsOf, DAY_MS, documents, euroText, withAccountMark } from "../mockArchive";
+import { type Args, bookings, centsOf, DAY_MS, documents, euroText, percentOf, withAccountMark } from "../mockArchive";
 
 type BookingFilter = { text?: string | null; bookings?: number[] | null };
 
@@ -45,7 +45,7 @@ export const moneyAnswers: Record<string, (args: Args) => unknown> = {
       const spending = rows.filter((row) => !row.incoming).reduce((sum, row) => sum + cents(row.amount), 0);
       const byParty = new Map<string, number>();
       for (const row of rows.filter((one) => !one.incoming)) byParty.set(row.purpose.includes("Miete") ? "Miete und Wohnen" : row.purpose.includes("Brot") ? "Lebensmittel" : "Ohne Kategorie", (byParty.get(row.purpose.includes("Miete") ? "Miete und Wohnen" : row.purpose.includes("Brot") ? "Lebensmittel" : "Ohne Kategorie") ?? 0) + cents(row.amount));
-      return { month, title: `${names[Number(month.slice(5, 7)) - 1]} ${month.slice(0, 4)}`, count: rows.length, income, spending, incomeText: `+${euro(income)}`, spendingText: euro(spending), leftText: `${income >= spending ? "+" : "-"}${euro(income - spending)}`, shares: [...byParty].sort((a, b) => b[1] - a[1]).map(([name, sum], at) => ({ id: at + 1, name, cents: sum, percent: spending > 0 ? Math.round((sum / spending) * 100) : null })), rows };
+      return { month, title: `${names[Number(month.slice(5, 7)) - 1]} ${month.slice(0, 4)}`, count: rows.length, income, spending, incomeText: `+${euro(income)}`, spendingText: euro(spending), leftText: `${income >= spending ? "+" : "-"}${euro(income - spending)}`, shares: [...byParty].sort((a, b) => b[1] - a[1]).map(([name, sum], at) => ({ id: at + 1, name, cents: sum, percent: percentOf(sum, spending) })), rows };
     });
     const days = [...new Set(months.flatMap((month) => month.rows.map((row) => row.day)))].sort().map((day) => {
       const rows = found.filter((row) => row.day === day);
@@ -160,7 +160,7 @@ export const moneyAnswers: Record<string, (args: Args) => unknown> = {
   rename_account: () => null,
   account_kind_options: () => ({
     kinds: [["giro", "Girokonto", "statements"], ["savings", "Tagesgeld oder Sparkonto", "statements"], ["card", "Kreditkarte", "statements"], ["shares", "Geschäftsanteile", "none"], ["depot", "Depot", "none"], ["cash", "Bargeld", "none"], ["other", "Anderes", "statements"]].map(([code, label, expects]) => ({ code, label, expects })),
-    rhythms: [["statements", "wie die Auszüge"], ["monthly", "monatlich"], ["quarterly", "vierteljährlich"], ["yearly", "jährlich"], ["none", "keine"]].map(([code, label]) => ({ code, label, expects: null })),
+    rhythms: [["statements", "wie die Auszüge"], ["monthly", "monatlich"], ["quarterly", "vierteljährlich"], ["yearly", "jährlich"], ["none", "keine"]].map(([code, label]) => ({ code, label })),
   }),
   set_account_kind: () => null,
   export_bookings: () => ({ status: "written", line: "Umsätze.csv mit 306 Zeilen geschrieben" }),

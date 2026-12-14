@@ -1,15 +1,8 @@
 use rusqlite::{Connection, params};
 
 use super::*;
-use crate::archive::{self, Opened};
-use crate::testing;
-
-fn ready(dir: &std::path::Path) -> archive::Archive {
-    match archive::open(&dir.join(archive::FILE_NAME), testing::t0()).unwrap() {
-        Opened::Ready(ready) => ready,
-        other => panic!("{other:?}"),
-    }
-}
+use crate::archive::Opened;
+use crate::testing::{self, ready_at as ready};
 
 fn invoice(conn: &Connection, number: u8, values: &[(&str, &str, &str)]) -> i64 {
     conn.execute(
@@ -242,17 +235,16 @@ fn several_documents_are_deleted_at_once() {
         .map(|id| u32::try_from(*id).unwrap())
         .collect();
     delete_all(&archive, &chosen).unwrap();
-    let Opened::Ready(ready) = &*archive.lock().unwrap() else {
-        panic!("not ready")
-    };
-    let left: Vec<i64> = ready
-        .connection()
-        .prepare("SELECT id FROM documents")
-        .unwrap()
-        .query_map([], |row| row.get(0))
-        .unwrap()
-        .collect::<rusqlite::Result<_>>()
-        .unwrap();
+    let left: Vec<i64> = testing::with_ready(&archive, |ready| {
+        ready
+            .connection()
+            .prepare("SELECT id FROM documents")
+            .unwrap()
+            .query_map([], |row| row.get(0))
+            .unwrap()
+            .collect::<rusqlite::Result<_>>()
+            .unwrap()
+    });
     assert_eq!(left, [ids[3]]);
 }
 
@@ -404,30 +396,24 @@ fn a_row_another_export_took_over_leads_to_the_booking_that_counts() {
 fn deleting_several_documents_is_one_change_and_takes_their_page_images() {
     let dir = tempfile::tempdir().unwrap();
     let archive = std::sync::Mutex::new(Opened::Ready(ready(dir.path())));
-    let (first, second, root) = {
-        let guard = archive.lock().unwrap();
-        let Opened::Ready(ready) = &*guard else {
-            panic!("ready")
-        };
+    let (first, second, root) = testing::with_ready(&archive, |ready| {
         let conn = ready.connection();
         let first = invoice(conn, 1, &[("gross", "8900", "code:5")]);
         let second = invoice(conn, 2, &[("gross", "1200", "code:5")]);
         (first, second, crate::documents::archive_root(ready.path()))
-    };
+    });
     // Named by its hash as the cache names them.
     let cache = root.parent().unwrap().join(crate::previews::FOLDER);
     std::fs::create_dir_all(&cache).unwrap();
     let image = cache.join(format!("{:064x}-1-640.png", 1));
     std::fs::write(&image, b"png").unwrap();
     let count = |archive: &std::sync::Mutex<Opened>| -> i64 {
-        let guard = archive.lock().unwrap();
-        let Opened::Ready(ready) = &*guard else {
-            panic!("ready")
-        };
-        ready
-            .connection()
-            .query_row("SELECT count(*) FROM documents", [], |row| row.get(0))
-            .unwrap()
+        testing::with_ready(archive, |ready| {
+            ready
+                .connection()
+                .query_row("SELECT count(*) FROM documents", [], |row| row.get(0))
+                .unwrap()
+        })
     };
     // The third does not exist.
     let missing = u32::try_from(second + 100).unwrap();

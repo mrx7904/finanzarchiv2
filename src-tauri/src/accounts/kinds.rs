@@ -4,8 +4,12 @@
 
 use jiff::civil::Date;
 use rusqlite::{Connection, OptionalExtension, params};
+use serde::{Deserialize, Serialize};
+use specta::Type;
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+/// Sent to the window and back as its code.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Type)]
+#[serde(rename_all = "lowercase", rename = "AccountKind")]
 pub enum Kind {
     Giro,
     Savings,
@@ -65,9 +69,12 @@ impl Kind {
     }
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+/// Sent to the window and back as its code.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Type)]
+#[serde(rename_all = "lowercase", rename = "AccountExpects")]
 pub enum Expects {
     /// As most of its statements show: one month or a quarter.
+    #[serde(rename = "statements")]
     AsStatements,
     Monthly,
     Quarterly,

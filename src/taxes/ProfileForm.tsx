@@ -1,7 +1,7 @@
 import { type FormEvent, useEffect, useState } from "react";
 import { type TaxProfileRow, type TaxYearRow_Serialize as TaxYearRow, commands } from "../bindings";
 import { Button, Failure, Switch, TextField } from "../ui";
-import { type ProfileTexts, commuteLine, homeofficeLine, profileTexts, ratesLine, readProfile } from "./steuern";
+import { type ProfileTexts, commuteLine, homeofficeWithMax, profileTexts, ratesLine, readProfile } from "./steuern";
 
 /** The tax profile, what no document shows, with the two lump sums written out from it. */
 export function ProfileForm({ row, year, onSaved }: { row: TaxYearRow; year: number; onSaved: () => void }) {
@@ -79,7 +79,7 @@ function lumpSums(row: TaxYearRow, year: number) {
             <span className="tabular-nums">{row.homeofficeParts.result.text}</span>
           </span>
           <span className="text-fg-muted">
-            {homeofficeLine(row.homeofficeParts)}, höchstens {row.homeofficeParts.max.text} im Jahr
+            {homeofficeWithMax(row.homeofficeParts)}
           </span>
         </div>
       )}

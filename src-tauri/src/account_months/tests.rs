@@ -1,13 +1,5 @@
 use super::*;
-use crate::archive::{self, Opened};
-use crate::testing;
-
-fn ready(dir: &std::path::Path) -> archive::Archive {
-    match archive::open(&dir.join(archive::FILE_NAME), testing::t0()).unwrap() {
-        Opened::Ready(ready) => ready,
-        other => panic!("{other:?}"),
-    }
-}
+use crate::testing::{self, ready_at as ready};
 
 /// A statement of an account from `from` to `to` opening at `opening` with one booking of `moved`; the bank prints
 /// `opening + moved + off` at its end.
@@ -484,4 +476,18 @@ fn a_month_lacks_when_its_statement_is_missing_or_differs_from_the_bank() {
     assert!(!Agrees.lacks());
     assert!(!WithoutStatements.lacks());
     assert!(!None.lacks());
+}
+
+#[test]
+fn a_month_crosses_the_border_as_the_word_it_was_sent_as_before() {
+    let words = [
+        (MonthState::Agrees, "agrees"),
+        (MonthState::Differs, "differs"),
+        (MonthState::Missing, "missing"),
+        (MonthState::WithoutStatements, "without"),
+        (MonthState::None, "none"),
+    ];
+    for (state, word) in words {
+        assert_eq!(serde_json::to_value(state).unwrap(), word);
+    }
 }

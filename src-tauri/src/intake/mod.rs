@@ -32,9 +32,14 @@ pub const DATABASE_REST: Duration = Duration::from_secs(10);
 const IDLE_LOOK: Duration = Duration::from_secs(2);
 const END_LOOKS_EVERY: Duration = Duration::from_millis(20);
 
-#[derive(Debug, thiserror::Error)]
-#[error("Eingang: Datenbank")]
-pub struct IntakeError;
+#[derive(Debug, PartialEq, Eq, thiserror::Error)]
+pub enum IntakeError {
+    #[error("Eingang: Archiv nicht bereit")]
+    NotReady,
+    /// The jobs could not be written into the queue.
+    #[error("Eingang: Datenbank")]
+    Queue,
+}
 
 /// The queue of the running app: its workers, the pause and who hears about changes.
 ///
@@ -98,8 +103,8 @@ impl Intake {
             .with_archive(|ready| {
                 jobs::enqueue(ready.connection(), paths, source, Timestamp::now())
             })
-            .ok_or(IntakeError)?
-            .map_err(|_| IntakeError)?;
+            .ok_or(IntakeError::NotReady)?
+            .map_err(|_| IntakeError::Queue)?;
         self.wake();
         Ok(count)
     }

@@ -8,7 +8,7 @@ import { BesideBlocks, MonthStrip, SenderBlock } from "./Beside";
 import { DocumentRows } from "./DocumentRows";
 import { DocumentsBar, loadFailed, noDocuments } from "./DocumentsBar";
 import { Filters } from "./Filters";
-import { PageColumn } from "./PageColumn";
+import { NONE_CHOSEN, PageColumn } from "./PageColumn";
 import { ReadLarge } from "./PageView";
 import { DeleteSeveral, SeveralPanel } from "./Several";
 import { type Mark, type Place, type FilterState, useClearedFilters, useDocumentFilters, useDocumentList, useImport, useListRoom, useReadLarge, useRowChoice, useSearchHits, useValuesShown } from "./useDocuments";
@@ -160,7 +160,9 @@ function ValuesBlock({ props, view, wide, deleted, jump }: { props: DocumentsPro
     <section data-block="values" aria-label="Angaben" style={wide ? { gridArea: "values" } : undefined} className={cn(view.valuesShown || wide ? "flex" : "hidden", "peer/values min-h-0 flex-col overflow-y-auto rounded-panel bg-surface shadow-panel", !wide && "min-[1300px]:col-start-3 min-[1300px]:row-start-1")}>
       {choice.picked.length > 1 ? (
         <SeveralPanel documents={choice.picked} onChanged={() => void reload()} onDeleted={deleted} />
-      ) : selected && (
+      ) : !selected ? (
+        <p className="m-auto p-4 text-fg-muted">{NONE_CHOSEN}</p>
+      ) : (
         <>
           <Values
             key={`${selected.id}-${selected.state}-${selected.kind}`}

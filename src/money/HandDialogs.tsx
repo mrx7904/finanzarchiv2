@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { type AccountRemoval, type CategoryRow, type HandBookingInput_Deserialize as HandBookingInput, commands } from "../bindings";
+import { type AccountRemoval, type CategoryRow, type HandBookingInput_Deserialize as HandBookingInput, type HandKind, commands } from "../bindings";
 import { Button, Consequences, Dialog, Failure, Segmented, SelectField, Switch, TextField } from "../ui";
 import { localDay } from "../ui/day";
 import { categoryOptions, formatIsoDay } from "./describe";
@@ -14,12 +14,12 @@ import { centsText, signed, signedCentsText, typedCents, typedSignedCents } from
 const today = () => localDay(new Date());
 
 /** The name "Konto anlegen …" proposes for a kind, replaced only while the owner has typed none of their own. */
-const KIND_NAMES: Record<string, string> = { cash: "Bargeld", depot: "Depot", other: "" };
+const KIND_NAMES: Record<HandKind, string> = { cash: "Bargeld", depot: "Depot", other: "" };
 
 /** An account without statements, cash, a depot or other, with the balance it starts with on a day, for a depot what it is worth. */
 export function CreateAccount({ open, onClose, onCreated }: { open: boolean; onClose: () => void; onCreated: (account: number) => void }) {
   const [name, setName] = useState("Bargeld");
-  const [kind, setKind] = useState("cash");
+  const [kind, setKind] = useState<HandKind>("cash");
   const [opening, setOpening] = useState("0");
   const [day, setDay] = useState(today());
   const [error, setError] = useState<string | undefined>();
@@ -50,7 +50,7 @@ export function CreateAccount({ open, onClose, onCreated }: { open: boolean; onC
         label="Art"
         value={kind}
         onChange={(value) => {
-          if (name.trim() === (KIND_NAMES[kind] ?? "")) setName(KIND_NAMES[value] ?? "");
+          if (name.trim() === KIND_NAMES[kind]) setName(KIND_NAMES[value]);
           setKind(value);
         }}
         options={[{ value: "cash", label: "Bargeld" }, { value: "depot", label: "Depot" }, { value: "other", label: "Anderes" }]}

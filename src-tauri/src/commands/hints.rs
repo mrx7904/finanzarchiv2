@@ -15,8 +15,7 @@ use crate::money::Cents;
 #[derive(Debug, Clone, Serialize, Type, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
 pub struct HintRow {
-    /// "rose", "twice", "fees", "above" or "still-runs".
-    pub kind: String,
+    pub kind: hints::Kind,
     pub key: String,
     pub numbers: String,
     pub subject: String,
@@ -68,7 +67,7 @@ pub fn dismiss_hint(
 
 pub fn row(hint: &Hint) -> Result<HintRow, CommandError> {
     Ok(HintRow {
-        kind: hint.kind.code().to_owned(),
+        kind: hint.kind,
         key: hint.key.clone(),
         numbers: hint.numbers.clone(),
         subject: hint.subject.clone(),

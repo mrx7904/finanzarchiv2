@@ -2,19 +2,11 @@ use jiff::civil::date;
 use rusqlite::{Connection, params};
 
 use super::*;
-use crate::archive::{self, Opened};
 use crate::taxes::{assign, assignment_of, unassign, year};
-use crate::testing;
+use crate::testing::{self, ready_at as ready};
 
 const UNIVERSITY: &str = "Beispiel Hochschule";
 const UNIVERSITY_IBAN: &str = "DE89370400440532013000";
-
-fn ready(dir: &std::path::Path) -> archive::Archive {
-    match archive::open(&dir.join(archive::FILE_NAME), testing::t0()).unwrap() {
-        Opened::Ready(ready) => ready,
-        other => panic!("{other:?}"),
-    }
-}
 
 /// A filed invoice of the sender, which `parties::assign` gives its party.
 fn fee(conn: &Connection, number: u32, gross: i64, day: &str, sender: &str) -> i64 {

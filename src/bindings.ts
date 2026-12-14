@@ -82,18 +82,15 @@ export const commands = {
 	linkToBooking: (booking: number, document: number, options?: InvokeOptions) => typedError<BookingDetail_Serialize, CommandError>(__TAURI_INVOKE("link_to_booking", { booking, document }, options)),
 	listOrders: (options?: InvokeOptions) => typedError<OrderRow_Serialize[], CommandError>(__TAURI_INVOKE("list_orders", undefined, options)),
 	renameAccount: (account: number, name: string, options?: InvokeOptions) => typedError<null, CommandError>(__TAURI_INVOKE("rename_account", { account, name }, options)),
-	accountKindOptions: (options?: InvokeOptions) => typedError<KindOptions_Serialize, CommandError>(__TAURI_INVOKE("account_kind_options", undefined, options)),
-	/**
-	 *  "Kontoart …": the kind of an account and the statements it expects, by the codes of `account_kind_options`.
-	 *  Refused for a code that is none and for an account that is gone.
-	 */
-	setAccountKind: (account: number, kind: string, expects: string, options?: InvokeOptions) => typedError<null, CommandError>(__TAURI_INVOKE("set_account_kind", { account, kind, expects }, options)),
+	accountKindOptions: (options?: InvokeOptions) => typedError<KindOptions, CommandError>(__TAURI_INVOKE("account_kind_options", undefined, options)),
+	/**  "Kontoart …": the kind of an account and the statements it expects. Refused for an account that is gone. */
+	setAccountKind: (account: number, kind: AccountKind, expects: AccountExpects, options?: InvokeOptions) => typedError<null, CommandError>(__TAURI_INVOKE("set_account_kind", { account, kind, expects }, options)),
 	backgroundSettings: (options?: InvokeOptions) => typedError<BackgroundRow, CommandError>(__TAURI_INVOKE("background_settings", undefined, options)),
 	/**  "Mit dem Computer starten": the system starts the app without a window, only with its icon in the tray. */
 	setStartWithComputer: (on: boolean, options?: InvokeOptions) => typedError<null, CommandError>(__TAURI_INVOKE("set_start_with_computer", { on }, options)),
 	/**  "Beim Schließen weiterlaufen": closing the window leaves the app with its icon in the tray. */
 	setKeepRunning: (on: boolean, options?: InvokeOptions) => typedError<null, CommandError>(__TAURI_INVOKE("set_keep_running", { on }, options)),
-	/**  "Konto anlegen …": an account without statements. Any other kind is refused. */
+	/**  "Konto anlegen …": an account without statements. */
 	createHandAccount: (account: HandAccount, options?: InvokeOptions) => typedError<number, CommandError>(__TAURI_INVOKE("create_hand_account", { account }, options)),
 	/**  "Startsaldo …": the balance an account started with. Refused where its statements give one. */
 	setOpeningBalance: (account: number, cents: number, on: string, options?: InvokeOptions) => typedError<null, CommandError>(__TAURI_INVOKE("set_opening_balance", { account, cents, on }, options)),
@@ -187,7 +184,7 @@ export const commands = {
 	askChat: (asked: ChatQuestion_Deserialize, options?: InvokeOptions) => typedError<ChatAnswer_Serialize, CommandError>(__TAURI_INVOKE("ask_chat", { asked }, options)),
 	/**  Stops the question that runs: the model's work is cut and nothing of it is kept. */
 	stopChat: (options?: InvokeOptions) => __TAURI_INVOKE<void>("stop_chat", undefined, options),
-	archiveInfo: (options?: InvokeOptions) => typedError<ArchiveInfo, CommandError>(__TAURI_INVOKE("archive_info", undefined, options)),
+	archiveInfo: (options?: InvokeOptions) => typedError<ArchiveInfo_Serialize, CommandError>(__TAURI_INVOKE("archive_info", undefined, options)),
 	/**  Whether the local model answers: "Verbindung testen" calls it again. */
 	modelStatus: (options?: InvokeOptions) => typedError<ModelStatus_Serialize, CommandError>(__TAURI_INVOKE("model_status", undefined, options)),
 	/**  The models installed in Ollama, by name. Ollama out of reach is a failure with its German reason. */
@@ -371,13 +368,20 @@ export type AccountEndRow_Serialize = {
 	cents: number | null,
 };
 
+/**  Sent to the window and back as its code. */
+export type AccountExpects = 
+/**  As most of its statements show: one month or a quarter. */
+"statements" | "monthly" | "quarterly" | "yearly" | "none";
+
+/**  Sent to the window and back as its code. */
+export type AccountKind = "giro" | "savings" | "card" | "shares" | "depot" | "cash" | "other";
+
 export type AccountMonthRow = AccountMonthRow_Serialize | AccountMonthRow_Deserialize;
 
 export type AccountMonthRow_Deserialize = {
 	/**  `YYYY-MM`. */
 	month: string,
-	/**  "agrees", "differs", "missing", "without" or "none". */
-	state: string,
+	state: AccountMonthState,
 	/**  Its statement is missing or differs from the bank: "Was den Konten fehlt" names it. */
 	lacks: boolean,
 	closing?: number | null,
@@ -388,14 +392,25 @@ export type AccountMonthRow_Deserialize = {
 export type AccountMonthRow_Serialize = {
 	/**  `YYYY-MM`. */
 	month: string,
-	/**  "agrees", "differs", "missing", "without" or "none". */
-	state: string,
+	state: AccountMonthState,
 	/**  Its statement is missing or differs from the bank: "Was den Konten fehlt" names it. */
 	lacks: boolean,
 	closing: number | null,
 	statement: number | null,
 	document: number | null,
 };
+
+export type AccountMonthState = 
+/**  A statement covers it and its bookings give the balance the bank printed. */
+"agrees" | 
+/**  A statement covers it and its bookings do not give the balance the bank printed. */
+"differs" | 
+/**  The account's rhythm expects a statement and none covers it. Never with the rhythm "keine". */
+"missing" | 
+/**  The account is kept without statements, its opening typed by the owner. */
+"without" | 
+/**  Before the account began in the archive, or the month that is still running without a statement. */
+"none";
 
 export type AccountMonthsRow = AccountMonthsRow_Serialize | AccountMonthsRow_Deserialize;
 
@@ -439,15 +454,14 @@ export type AccountRow_Deserialize = {
 	bankDay?: string | null,
 	/**  What does not match, in German. */
 	findings: string[],
-	/**  How it stands against its bank: "stimmt", "prüfen" or "ohne Bank". */
+	/**  How it stands against its bank, by `marks::of_account`. */
 	mark: Mark,
 	/**  A statement is missing between two others, so "Start" names the account without reading the sentences. */
 	missingStatement: boolean,
 	/**  An account without statements, which takes bookings by hand. */
 	byHand: boolean,
-	/**  The codes of `account_kind_options`. */
-	kind: string,
-	expects: string,
+	kind: AccountKind,
+	expects: AccountExpects,
 	/**  Of a depot kept by hand: what was paid in and what the owner says it is worth, kept apart. */
 	depot?: DepotRow_Deserialize | null,
 	/**  Whether the owner may set its opening balance: its statements give none, or the owner set it. */
@@ -468,15 +482,14 @@ export type AccountRow_Serialize = {
 	bankDay: string | null,
 	/**  What does not match, in German. */
 	findings: string[],
-	/**  How it stands against its bank: "stimmt", "prüfen" or "ohne Bank". */
+	/**  How it stands against its bank, by `marks::of_account`. */
 	mark: Mark,
 	/**  A statement is missing between two others, so "Start" names the account without reading the sentences. */
 	missingStatement: boolean,
 	/**  An account without statements, which takes bookings by hand. */
 	byHand: boolean,
-	/**  The codes of `account_kind_options`. */
-	kind: string,
-	expects: string,
+	kind: AccountKind,
+	expects: AccountExpects,
 	/**  Of a depot kept by hand: what was paid in and what the owner says it is worth, kept apart. */
 	depot: DepotRow_Serialize | null,
 	/**  Whether the owner may set its opening balance: its statements give none, or the owner set it. */
@@ -516,7 +529,9 @@ export type AppStatus = {
 	archive: ArchiveStatus,
 };
 
-export type ArchiveInfo = {
+export type ArchiveInfo = ArchiveInfo_Serialize | ArchiveInfo_Deserialize;
+
+export type ArchiveInfo_Deserialize = {
 	folder: string,
 	/**  What the archive is, in one line: the file, the folder of the originals and the folder of the snapshots. */
 	parts: string,
@@ -524,8 +539,20 @@ export type ArchiveInfo = {
 	bookings: number,
 	accounts: number,
 	snapshots: SnapshotRow[],
-	/**  "bereit", or why PDFs are not read. */
-	pdf: string,
+	/**  Why PDFs are not read, none while PDFium is bound. */
+	pdfProblem?: string | null,
+};
+
+export type ArchiveInfo_Serialize = {
+	folder: string,
+	/**  What the archive is, in one line: the file, the folder of the originals and the folder of the snapshots. */
+	parts: string,
+	documents: number,
+	bookings: number,
+	accounts: number,
+	snapshots: SnapshotRow[],
+	/**  Why PDFs are not read, none while PDFium is bound. */
+	pdfProblem: string | null,
 };
 
 export type ArchiveStatus = { state: "ready" } | { state: "damaged"; snapshots: SnapshotInfo[] } | { state: "missing"; snapshots: SnapshotInfo[] };
@@ -962,12 +989,15 @@ export type BridgeRow_Serialize = {
 /**  A step of the bridge: its amount with its sign, and the category it opens. */
 export type BridgeStep = BridgeStep_Serialize | BridgeStep_Deserialize;
 
+export type BridgeStepKind = "income" | "spending" | "moves" | 
+/**  The difference to the balance the bank printed. */
+"difference";
+
 /**  A step of the bridge: its amount with its sign, and the category it opens. */
 export type BridgeStep_Deserialize = {
 	name: string,
 	cents: number,
-	/**  "income", "spending", "moves" or "difference". */
-	kind: string,
+	kind: BridgeStepKind,
 	category?: number | null,
 };
 
@@ -975,8 +1005,7 @@ export type BridgeStep_Deserialize = {
 export type BridgeStep_Serialize = {
 	name: string,
 	cents: number,
-	/**  "income", "spending", "moves" or "difference". */
-	kind: string,
+	kind: BridgeStepKind,
 	category: number | null,
 };
 
@@ -986,6 +1015,9 @@ export type CameInRow = {
 	state: DocumentState,
 	line: string,
 };
+
+/**  Who chose the category of a party, spelled as `parties.category_by` holds it. */
+export type CategoryBy = "owner" | "model";
 
 export type CategoryRow = {
 	id: number,
@@ -1804,12 +1836,12 @@ export type GroupRow_Serialize = {
 };
 
 /**
- *  An account "Konto anlegen …" makes, of the kind "cash", "depot" or "other", with its opening balance on a day. For
- *  a depot `opening_cents` is what it was worth that day, its first value.
+ *  An account "Konto anlegen …" makes, of a kind without statements, with its opening balance on a day. For a depot
+ *  `opening_cents` is what it was worth that day, its first value.
  */
 export type HandAccount = {
 	name: string,
-	kind: string,
+	kind: HandKind,
 	openingCents: number,
 	openingDay: string,
 };
@@ -1837,10 +1869,25 @@ export type HandBookingInput_Serialize = {
 	category: number | null,
 };
 
+export type HandKind = "cash" | 
+/**  A fund depot kept by hand: its value is entered by the owner (`depot`). */
+"depot" | "other";
+
+export type HintKind = 
+/**  A recurring payment whose amount rose. */
+"rose" | 
+/**  Two or more running payments of one category. */
+"twice" | 
+/**  The fees of banks in a year. */
+"fees" | 
+/**  A category clearly above the same months of the year before. */
+"above" | 
+/**  A recurring payment that still runs after a letter of its party that cancels. */
+"still-runs";
+
 /**  `key` and `numbers` go back with "Ausblenden". */
 export type HintRow = {
-	/**  "rose", "twice", "fees", "above" or "still-runs". */
-	kind: string,
+	kind: HintKind,
 	key: string,
 	numbers: string,
 	subject: string,
@@ -1993,23 +2040,12 @@ export type JoinedRow_Serialize = {
 	lines: JoinedLine_Serialize[],
 };
 
-/**  A choice of "Kontoart …": its code and its German word. */
-export type KindChoice = KindChoice_Serialize | KindChoice_Deserialize;
-
-/**  A choice of "Kontoart …": its code and its German word. */
-export type KindChoice_Deserialize = {
-	code: string,
+/**  A kind of "Kontoart …" with its German word. */
+export type KindChoice = {
+	code: AccountKind,
 	label: string,
-	/**  For a kind: the rhythm it expects until the owner says otherwise. None for a rhythm. */
-	expects?: string | null,
-};
-
-/**  A choice of "Kontoart …": its code and its German word. */
-export type KindChoice_Serialize = {
-	code: string,
-	label: string,
-	/**  For a kind: the rhythm it expects until the owner says otherwise. None for a rhythm. */
-	expects: string | null,
+	/**  The rhythm it expects until the owner says otherwise. */
+	expects: AccountExpects,
 };
 
 export type KindCount = {
@@ -2017,16 +2053,9 @@ export type KindCount = {
 	count: number,
 };
 
-export type KindOptions = KindOptions_Serialize | KindOptions_Deserialize;
-
-export type KindOptions_Deserialize = {
-	kinds: KindChoice_Deserialize[],
-	rhythms: KindChoice_Deserialize[],
-};
-
-export type KindOptions_Serialize = {
-	kinds: KindChoice_Serialize[],
-	rhythms: KindChoice_Serialize[],
+export type KindOptions = {
+	kinds: KindChoice[],
+	rhythms: RhythmChoice[],
 };
 
 /**  A file a watched folder holds that made no job, with its reason. */
@@ -2428,8 +2457,8 @@ export type PartyRow_Deserialize = {
 	id: number,
 	name: string,
 	category?: number | null,
-	/**  "owner" or "model", null without a category. */
-	categoryBy?: string | null,
+	/**  Null without a category. */
+	categoryBy?: CategoryBy | null,
 	bookings: number,
 	documents: number,
 	spellings: string[],
@@ -2439,8 +2468,8 @@ export type PartyRow_Serialize = {
 	id: number,
 	name: string,
 	category: number | null,
-	/**  "owner" or "model", null without a category. */
-	categoryBy: string | null,
+	/**  Null without a category. */
+	categoryBy: CategoryBy | null,
 	bookings: number,
 	documents: number,
 	spellings: string[],
@@ -2761,6 +2790,12 @@ export type ReviewReading_Serialize = {
 
 /**  Sent to the window as the code `recurring_none` stores: `serde` writes each case in lower case, which is the code. */
 export type Rhythm = "monthly" | "quarterly" | "yearly";
+
+/**  A rhythm of "Kontoart …" with its German word. */
+export type RhythmChoice = {
+	code: AccountExpects,
+	label: string,
+};
 
 /**  A recurring payment out that did not end, with the state of each month of the period. */
 export type RunningRow = RunningRow_Serialize | RunningRow_Deserialize;

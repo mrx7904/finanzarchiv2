@@ -63,15 +63,14 @@ pub struct AccountRow {
     pub bank_day: Option<String>,
     /// What does not match, in German.
     pub findings: Vec<String>,
-    /// How it stands against its bank: "stimmt", "prüfen" or "ohne Bank".
+    /// How it stands against its bank, by `marks::of_account`.
     pub mark: crate::marks::Mark,
     /// A statement is missing between two others, so "Start" names the account without reading the sentences.
     pub missing_statement: bool,
     /// An account without statements, which takes bookings by hand.
     pub by_hand: bool,
-    /// The codes of `account_kind_options`.
-    pub kind: String,
-    pub expects: String,
+    pub kind: Kind,
+    pub expects: Expects,
     /// Of a depot kept by hand: what was paid in and what the owner says it is worth, kept apart.
     pub depot: Option<DepotRow>,
     /// Whether the owner may set its opening balance: its statements give none, or the owner set it.
@@ -81,21 +80,29 @@ pub struct AccountRow {
     pub opening_cents: Option<i32>,
 }
 
-/// A choice of "Kontoart …": its code and its German word.
+/// A kind of "Kontoart …" with its German word.
 #[derive(Debug, Clone, Serialize, Type, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
 pub struct KindChoice {
-    pub code: String,
+    pub code: Kind,
     pub label: String,
-    /// For a kind: the rhythm it expects until the owner says otherwise. None for a rhythm.
-    pub expects: Option<String>,
+    /// The rhythm it expects until the owner says otherwise.
+    pub expects: Expects,
+}
+
+/// A rhythm of "Kontoart …" with its German word.
+#[derive(Debug, Clone, Serialize, Type, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct RhythmChoice {
+    pub code: Expects,
+    pub label: String,
 }
 
 #[derive(Debug, Clone, Serialize, Type, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
 pub struct KindOptions {
     pub kinds: Vec<KindChoice>,
-    pub rhythms: Vec<KindChoice>,
+    pub rhythms: Vec<RhythmChoice>,
 }
 
 /// A balance asked on this day counts every booking read, whatever day it is.
@@ -137,21 +144,15 @@ pub fn account_kind_options() -> Result<KindOptions, CommandError> {
     Ok(kind_options())
 }
 
-/// "Kontoart …": the kind of an account and the statements it expects, by the codes of `account_kind_options`.
-/// Refused for a code that is none and for an account that is gone.
+/// "Kontoart …": the kind of an account and the statements it expects. Refused for an account that is gone.
 #[tauri::command(async)]
 #[specta::specta]
 pub fn set_account_kind(
     archive: State<'_, Arc<Mutex<Opened>>>,
     account: u32,
-    kind: String,
-    expects: String,
+    kind: Kind,
+    expects: Expects,
 ) -> Result<(), CommandError> {
-    let (Some(kind), Some(expects)) = (Kind::parse(&kind), Expects::parse(&expects)) else {
-        return Err(CommandError::refused(
-            "Diese Kontoart gibt es nicht.".to_owned(),
-        ));
-    };
     with_ready(&archive, |conn| {
         match kinds::set(conn, i64::from(account), kind, expects) {
             Ok(true) => Ok(()),
@@ -166,17 +167,16 @@ pub fn kind_options() -> KindOptions {
         kinds: Kind::ALL
             .into_iter()
             .map(|kind| KindChoice {
-                code: kind.code().to_owned(),
+                code: kind,
                 label: kind.label().to_owned(),
-                expects: Some(kind.default_expects().code().to_owned()),
+                expects: kind.default_expects(),
             })
             .collect(),
         rhythms: Expects::ALL
             .into_iter()
-            .map(|expects| KindChoice {
-                code: expects.code().to_owned(),
+            .map(|expects| RhythmChoice {
+                code: expects,
                 label: expects.label().to_owned(),
-                expects: None,
             })
             .collect(),
     }
@@ -197,8 +197,8 @@ fn account_row(
     Ok(AccountRow {
         mark,
         depot,
-        kind: kind.code().to_owned(),
-        expects: expects.code().to_owned(),
+        kind,
+        expects,
         id: id32(account.id)?,
         name: account.name,
         iban: account.iban,

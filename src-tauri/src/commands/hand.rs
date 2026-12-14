@@ -56,29 +56,28 @@ impl From<hand::Removal> for AccountRemoval {
     }
 }
 
-/// An account "Konto anlegen …" makes, of the kind "cash", "depot" or "other", with its opening balance on a day. For
-/// a depot `opening_cents` is what it was worth that day, its first value.
+/// An account "Konto anlegen …" makes, of a kind without statements, with its opening balance on a day. For a depot
+/// `opening_cents` is what it was worth that day, its first value.
 #[derive(Debug, Clone, Deserialize, Type)]
 #[serde(rename_all = "camelCase")]
 pub struct HandAccount {
     pub name: String,
-    pub kind: String,
+    pub kind: HandKind,
     pub opening_cents: i32,
     pub opening_day: String,
 }
 
-/// "Konto anlegen …": an account without statements. Any other kind is refused.
+/// "Konto anlegen …": an account without statements.
 #[tauri::command(async)]
 #[specta::specta]
 pub fn create_hand_account(
     archive: State<'_, Arc<Mutex<Opened>>>,
     account: HandAccount,
 ) -> Result<u32, CommandError> {
-    let kind = hand_kind(&account.kind)?;
     with_ready(&archive, |conn| {
         let made = hand::NewAccount {
             name: &account.name,
-            kind,
+            kind: account.kind,
             opening: Cents::new(i64::from(account.opening_cents)),
             day: day_of(&account.opening_day)?,
         };
@@ -322,17 +321,6 @@ pub fn remove_depot_value(
     })
 }
 
-fn hand_kind(kind: &str) -> Result<HandKind, CommandError> {
-    match kind {
-        "cash" => Ok(HandKind::Cash),
-        "depot" => Ok(HandKind::Depot),
-        "other" => Ok(HandKind::Other),
-        _ => Err(CommandError::refused(
-            "Diese Art von Konto gibt es nicht.".into(),
-        )),
-    }
-}
-
 fn refused(error: HandError) -> CommandError {
     match error {
         HandError::Database(_) => CommandError::internal(),
@@ -357,9 +345,16 @@ mod tests {
 
     #[test]
     fn a_kind_of_account_that_is_none_is_refused_and_not_other() {
-        assert_eq!(hand_kind("other"), Ok(HandKind::Other));
-        let error = hand_kind("bargeld").unwrap_err();
-        assert_eq!(error.kind, crate::commands::ErrorKind::Refused);
+        assert_eq!(
+            serde_json::from_value::<HandKind>("other".into()).unwrap(),
+            HandKind::Other
+        );
+        assert!(serde_json::from_value::<HandKind>("bargeld".into()).is_err());
+        assert_eq!(
+            serde_json::to_value(HandKind::Depot).unwrap(),
+            "depot",
+            "the word it was sent as before"
+        );
     }
 
     #[test]

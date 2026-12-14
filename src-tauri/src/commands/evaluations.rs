@@ -93,9 +93,18 @@ pub struct GridRowOut {
 pub struct BridgeStep {
     pub name: String,
     pub cents: i32,
-    /// "income", "spending", "moves" or "difference".
-    pub kind: String,
+    pub kind: BridgeStepKind,
     pub category: Option<u32>,
+}
+
+#[derive(Debug, Clone, Copy, Serialize, Type, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub enum BridgeStepKind {
+    Income,
+    Spending,
+    Moves,
+    /// The difference to the balance the bank printed.
+    Difference,
 }
 
 #[derive(Debug, Clone, Serialize, Type, PartialEq, Eq)]
@@ -400,15 +409,15 @@ fn bridge_row(bridge: &steps::Bridge) -> Result<BridgeRow, CommandError> {
 
 /// The income, each category of spending, then the moves and the difference to the bank where they are not zero.
 fn bridge_steps(bridge: &steps::Bridge) -> Result<Vec<BridgeStep>, CommandError> {
-    let step = |name: &str, kind: &str, amount: i64| {
+    let step = |name: &str, kind: BridgeStepKind, amount: i64| {
         Ok::<_, CommandError>(BridgeStep {
             name: name.to_owned(),
             cents: cents32(amount)?,
-            kind: kind.to_owned(),
+            kind,
             category: None,
         })
     };
-    let mut steps = vec![step("Einnahmen", "income", bridge.income)?];
+    let mut steps = vec![step("Einnahmen", BridgeStepKind::Income, bridge.income)?];
     for spent in &bridge.spending {
         steps.push(BridgeStep {
             name: spent
@@ -416,17 +425,17 @@ fn bridge_steps(bridge: &steps::Bridge) -> Result<Vec<BridgeStep>, CommandError>
                 .clone()
                 .unwrap_or_else(|| "Ohne Kategorie".into()),
             cents: cents32(-spent.cents)?,
-            kind: "spending".into(),
+            kind: BridgeStepKind::Spending,
             category: id_of(spent.category)?,
         });
     }
     if bridge.moves != 0 {
-        steps.push(step("Umbuchungen", "moves", bridge.moves)?);
+        steps.push(step("Umbuchungen", BridgeStepKind::Moves, bridge.moves)?);
     }
     if bridge.difference != 0 {
         steps.push(step(
             "Abweichung zur Bank",
-            "difference",
+            BridgeStepKind::Difference,
             bridge.difference,
         )?);
     }
@@ -552,6 +561,19 @@ mod tests {
         for (from, to) in [("2026-13-45", "2026-12-31"), ("2026-01-01", "Silvester")] {
             let error = super::days_of(from, to).unwrap_err();
             assert_eq!(error.kind, crate::commands::ErrorKind::Refused);
+        }
+    }
+
+    #[test]
+    fn a_step_of_the_bridge_crosses_the_border_as_the_word_it_was_sent_as_before() {
+        let words = [
+            (BridgeStepKind::Income, "income"),
+            (BridgeStepKind::Spending, "spending"),
+            (BridgeStepKind::Moves, "moves"),
+            (BridgeStepKind::Difference, "difference"),
+        ];
+        for (kind, word) in words {
+            assert_eq!(serde_json::to_value(kind).unwrap(), word);
         }
     }
 }

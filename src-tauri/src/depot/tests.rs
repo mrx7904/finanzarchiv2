@@ -1,16 +1,10 @@
 use super::*;
-use crate::archive::{self, Opened};
 use crate::evaluations::{self, Side};
 use crate::hand::{self, HandKind};
 use crate::testing;
 use jiff::civil::date;
 
-pub(super) fn ready(dir: &std::path::Path) -> archive::Archive {
-    match archive::open(&dir.join(archive::FILE_NAME), testing::t0()).unwrap() {
-        Opened::Ready(ready) => ready,
-        other => panic!("{other:?}"),
-    }
-}
+pub(super) use crate::testing::ready_at as ready;
 
 pub(super) const GIRO: &str = "DE89370400440532013000";
 /// The account of the fund company a savings plan pays into.

@@ -1,5 +1,5 @@
 // What the page "Partner" derives from the rows of the core.
-import type { ErrorKind } from "../bindings";
+import type { CategoryBy, ErrorKind } from "../bindings";
 
 /** The parties whose name or a spelling holds every word of the search, folded like the core folds a spelling. */
 export function findParties<T extends { name: string; spellings: string[] }>(parties: T[], search: string): T[] {
@@ -21,7 +21,7 @@ function fold(text: string): string {
 }
 
 /** Who chose the category: "von dir" or "vom Modell", nothing without one. */
-export function categoryMark(by: string | null | undefined, category: number | null | undefined): string | null {
+export function categoryMark(by: CategoryBy | null | undefined, category: number | null | undefined): string | null {
   if (category === null || category === undefined) return null;
   return by === "model" ? "vom Modell" : "von dir";
 }

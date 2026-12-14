@@ -215,12 +215,12 @@ impl round::Ledger for MeasureBook<'_> {
         Ok(false)
     }
 
-    fn paid_before(&self, code: &str) -> bool {
-        self.codes.iter().any(|known| known == code)
+    fn paid_before(&self, code: &str) -> Result<bool, mail::MailError> {
+        Ok(self.codes.iter().any(|known| known == code))
     }
 
-    fn orders_read(&self, _hash: &str) -> bool {
-        true
+    fn orders_read(&self, _hash: &str) -> Result<bool, mail::MailError> {
+        Ok(true)
     }
 
     fn note(&mut self, looked: &round::Looked) -> Result<(), mail::MailError> {

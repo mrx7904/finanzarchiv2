@@ -1,5 +1,3 @@
-use std::sync::{Arc, Mutex};
-
 use base64::Engine;
 use tokio::net::TcpStream;
 
@@ -77,6 +75,8 @@ pub struct Book {
     pub reached: Vec<u32>,
     /// In how many rounds the model failed on a mail, by its hash.
     pub failures: std::collections::HashMap<String, u32>,
+    /// The archive cannot say whether a payment was taken or the orders of a mail were read.
+    pub silent: bool,
 }
 
 impl Ledger for Book {
@@ -84,15 +84,22 @@ impl Ledger for Book {
         Ok(self.all_known || self.noted.iter().any(|looked| looked.hash == hash))
     }
 
-    fn paid_before(&self, code: &str) -> bool {
-        self.noted
+    fn paid_before(&self, code: &str) -> Result<bool, MailError> {
+        if self.silent {
+            return Err(MailError::Archive);
+        }
+        Ok(self
+            .noted
             .iter()
-            .any(|looked| looked.paypal_code.as_deref() == Some(code) && !looked.files.is_empty())
+            .any(|looked| looked.paypal_code.as_deref() == Some(code) && !looked.files.is_empty()))
     }
 
-    fn orders_read(&self, hash: &str) -> bool {
-        self.orders_known.iter().any(|known| known == hash)
-            || self.orders.iter().any(|(known, _)| known == hash)
+    fn orders_read(&self, hash: &str) -> Result<bool, MailError> {
+        if self.silent {
+            return Err(MailError::Archive);
+        }
+        Ok(self.orders_known.iter().any(|known| known == hash)
+            || self.orders.iter().any(|(known, _)| known == hash))
     }
 
     fn note(&mut self, looked: &Looked) -> Result<(), MailError> {
@@ -508,13 +515,7 @@ fn the_structure_of_a_mail_tells_a_part_that_can_be_an_invoice() {
 #[test]
 fn a_mail_is_kept_once_and_its_staged_pdfs_go_once_the_intake_took_them() {
     let dir = tempfile::tempdir().unwrap();
-    let archive = Arc::new(Mutex::new(
-        crate::archive::open(&dir.path().join(crate::archive::FILE_NAME), testing::t0()).unwrap(),
-    ));
-    let guard = archive.lock().unwrap();
-    let crate::archive::Opened::Ready(ready) = &*guard else {
-        panic!("not ready")
-    };
+    let ready = testing::ready_at(dir.path());
     let conn = ready.connection();
     let staging = dir.path().join(reader::STAGING);
     let head = head_of(&five()[1]);
@@ -747,4 +748,59 @@ async fn a_mail_whose_size_the_server_did_not_tell_is_not_fetched_and_says_why()
         verdicts,
         ["Das Postfach nannte die Größe nicht, nicht übernommen."]
     );
+}
+
+#[tokio::test]
+async fn a_payment_the_archive_cannot_say_was_taken_stops_the_round_before_it() {
+    let (at, _) = fake_server(vec![from(
+        "PayPal <service@paypal.de>",
+        "p1",
+        "Beleg für Ihre Zahlung an Beispiel Musik AB",
+        PAYMENT,
+    )])
+    .await;
+    let mut book = Book {
+        silent: true,
+        ..Book::default()
+    };
+    let read = read(
+        TcpStream::connect(at).await.unwrap(),
+        "test@example.com",
+        "app-passwort",
+        &Place::default(),
+        since(),
+        None,
+        &mut book,
+    )
+    .await;
+    assert!(matches!(read, Err(MailError::Archive)), "{read:?}");
+    assert!(book.noted.is_empty());
+}
+
+#[tokio::test]
+async fn a_known_mail_of_amazon_the_archive_cannot_say_was_read_stops_the_round() {
+    let (at, _) = fake_server(vec![from(
+        "Amazon.de <bestellbestaetigung@amazon.de>",
+        "a1",
+        "Bestellt: „Beispiel Buch“",
+        "Bestellnr. 302-1234567-7654321\r\nGesamtbetrag 23,80 €",
+    )])
+    .await;
+    let mut book = Book {
+        all_known: true,
+        silent: true,
+        ..Book::default()
+    };
+    let read = read(
+        TcpStream::connect(at).await.unwrap(),
+        "test@example.com",
+        "app-passwort",
+        &Place::default(),
+        since(),
+        None,
+        &mut book,
+    )
+    .await;
+    assert!(matches!(read, Err(MailError::Archive)), "{read:?}");
+    assert!(book.orders.is_empty());
 }

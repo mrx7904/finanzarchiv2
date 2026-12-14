@@ -2,17 +2,9 @@ use rusqlite::params;
 use sha2::{Digest, Sha256};
 
 use super::*;
-use crate::archive::{self, Opened};
 use crate::documents::FileType;
 use crate::taxes::Assignment;
-use crate::testing;
-
-fn ready(dir: &Path) -> archive::Archive {
-    match archive::open(&dir.join(archive::FILE_NAME), testing::t0()).unwrap() {
-        Opened::Ready(ready) => ready,
-        other => panic!("{other:?}"),
-    }
-}
+use crate::testing::{self, ready_at as ready};
 
 /// A filed invoice with its original stored under the archive folder.
 fn invoice(

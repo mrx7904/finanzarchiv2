@@ -19,7 +19,7 @@ pub fn measure_hints(database: &Path, out: &Path) {
     let found = hints::found(ready.connection(), utc_today()).unwrap_or_default();
     let mut counts: BTreeMap<String, usize> = BTreeMap::new();
     for hint in &found {
-        *counts.entry(hint.kind.code().to_owned()).or_default() += 1;
+        *counts.entry(word_of(hint.kind)).or_default() += 1;
     }
     print_counts(&counts);
     println!("  {} Hinweise", found.len());
@@ -27,11 +27,19 @@ pub fn measure_hints(database: &Path, out: &Path) {
         &out.join("private").join("hints.json"),
         &json!({ "reader": "hints", "found": found.len(), "counts": counts }),
     );
-    let sample: Vec<Value> = found.iter().map(|hint| json!({ "kind": hint.kind.code(), "subject": hint.subject, "line": hint.line, "bookings": hint.bookings.len() })).collect();
+    let sample: Vec<Value> = found.iter().map(|hint| json!({ "kind": hint.kind, "subject": hint.subject, "line": hint.line, "bookings": hint.bookings.len() })).collect();
     write(
         &out.join("private").join("hints-sample.json"),
         &json!(sample),
     );
+}
+
+/// The word a kind of hint is sent to the window as.
+fn word_of(kind: hints::Kind) -> String {
+    serde_json::to_value(kind)
+        .ok()
+        .and_then(|value| value.as_str().map(str::to_owned))
+        .unwrap_or_default()
 }
 
 fn print_counts<T: std::fmt::Display>(counts: &BTreeMap<String, T>) {

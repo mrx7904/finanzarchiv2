@@ -1,16 +1,8 @@
 use rusqlite::params;
 
 use super::*;
-use crate::archive::{self, Opened};
 use crate::parties::{assign, merge, party_of, split, undo};
-use crate::testing;
-
-fn ready(dir: &std::path::Path) -> archive::Archive {
-    match archive::open(&dir.join(archive::FILE_NAME), testing::t0()).unwrap() {
-        Opened::Ready(ready) => ready,
-        other => panic!("{other:?}"),
-    }
-}
+use crate::testing::{self, ready_at as ready};
 
 fn book(conn: &Connection, other: &str, cents: i64) -> i64 {
     let account = crate::statements::account_of(
@@ -94,7 +86,7 @@ fn a_join_moves_everything_and_keeps_the_category_of_the_party_kept_and_undoes()
     assert_eq!(line.bookings, 3);
     assert_eq!(line.spellings.len(), 2);
     assert_eq!(line.category, Some(category(conn, "Lebensmittel")));
-    assert_eq!(line.category_by.as_deref(), Some("owner"));
+    assert_eq!(line.category_by, Some(CategoryBy::Owner));
     assert_eq!(
         crate::parties::category_of(conn, second).unwrap(),
         Some(category(conn, "Lebensmittel")),
@@ -162,4 +154,17 @@ fn a_spelling_parted_takes_its_bookings_and_a_name_given_stays_when_more_is_read
         .find(|line| line.id == party_id)
         .unwrap();
     assert_eq!(line.name, "Mein Markt");
+}
+
+#[test]
+fn who_chose_a_category_is_read_and_sent_as_the_word_it_is_stored_as() {
+    use CategoryBy::{Model, Owner};
+    let conn = Connection::open_in_memory().unwrap();
+    for (by, word) in [(Owner, "owner"), (Model, "model")] {
+        assert_eq!(serde_json::to_value(by).unwrap(), word);
+        let read: CategoryBy = conn
+            .query_row("SELECT ?1", [word], |row| row.get(0))
+            .unwrap();
+        assert_eq!(read, by);
+    }
 }
