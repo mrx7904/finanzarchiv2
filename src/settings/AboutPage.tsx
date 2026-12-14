@@ -57,7 +57,7 @@ const licences: { name: string; what: string; licence: string }[] = [
   { name: "motion 14.14.0", what: "Bewegung", licence: "MIT" },
   { name: "cmdk 1.1.1", what: "Schnellsuche", licence: "MIT" },
   { name: "clsx 2.1.1", what: "Klassen", licence: "MIT" },
-  { name: "Beautiful UI", what: "Liste, Menü, Felder, leerer Zustand", licence: "MIT, Shane Levine" },
+  { name: "Beautiful UI", what: "Liste, Menü, Felder, leerer Zustand, der Weg zur Antwort im Chat", licence: "MIT, Shane Levine" },
   { name: "Magic UI", what: "Einblenden des leeren Zustands", licence: "MIT" },
   { name: "Aceternity UI", what: "Ideen für Dialog und Knopf", licence: "nur die Idee" },
   { name: "RareUI", what: "Ideen für Spinner, Schalter, Segmente", licence: "nur die Idee" },

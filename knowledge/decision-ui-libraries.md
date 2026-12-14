@@ -80,6 +80,7 @@ The owner's words were "clean und elegant" in 1.0 and a dislike of "zu bunt". Gr
 | `Dialog.tsx`: `Consequences`, `focusFirst` (#45) | drawn for this app after rule 18 of `decision-views.md` | none | own |
 | `ChartTip.tsx`, `tipLogic.ts`: the tip of a chart mark (#104) | drawn for this app on the surface of `Menu`, so a tip reads like the menus. The tooltip RareUI lists was not taken, RareUI is idea only (below) | none | own |
 | `Table.tsx`: `PlainTable`, `PlainList` (#201) | drawn for this app in the tokens of Graphit: a table and a list of an answer of the chat to read, a hairline under the head, no zebra, amounts right in tabular digits | none | own |
+| `src/chat/Way.tsx`, `src/chat/Live.tsx`: the way to an answer (#204) | Beautiful UI "Thinking State" and "Tool Chips": a line per state with its mark, its word and its chips, unfolded behind a thin line at its left. Beautiful UI "Streaming Text": the caret at the end of a growing text, here standing still. The spinner is the one of `Button.tsx`, the strip of the time drawn for this app in the grays of Graphit | MIT | code adapted, own |
 
 Drawn for this app outside `src/ui/`: the rows to tick of "Von jemand anderem bezahlt …" (`src/documents/PaidByDialog.tsx`, #166) are drawn in the tokens of Graphit after the row of `List`, no piece of a UI library, so they have no line under Einstellungen › Über. It stood in a comment of that file alone until #181.
 

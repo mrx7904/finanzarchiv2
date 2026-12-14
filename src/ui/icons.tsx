@@ -53,6 +53,7 @@ const paths = {
   upDown: <path d="m7 8 3-3 3 3M7 12l3 3 3-3" />,
   check: <path d="m4.5 10.5 3.5 3.5 7.5-8" />,
   close: <path d="m5.5 5.5 9 9M14.5 5.5l-9 9" />,
+  stop: <rect x="6" y="6" width="8" height="8" rx="1.5" fill="currentColor" />,
   trash: (
     <>
       <path d="M3.5 5.5h13M8 5.5V3.5h4v2" />

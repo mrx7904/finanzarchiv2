@@ -17,6 +17,8 @@ pub(super) struct Scripted {
     /// How many tools each turn offered.
     offered: Mutex<Vec<usize>>,
     settled: std::sync::atomic::AtomicBool,
+    /// The model is not in memory when the question is asked.
+    cold: std::sync::atomic::AtomicBool,
 }
 
 impl Scripted {
@@ -26,6 +28,7 @@ impl Scripted {
             prompts: Mutex::new(Vec::new()),
             offered: Mutex::new(Vec::new()),
             settled: std::sync::atomic::AtomicBool::new(false),
+            cold: std::sync::atomic::AtomicBool::new(false),
         }
     }
 
@@ -64,9 +67,11 @@ fn reply_of(step: &Value) -> Reply {
             arguments: Value::Object(arguments),
         }
     };
+    let thinking = step["thinking"].as_str().unwrap_or_default().to_owned();
     match step["action"].as_str() {
         Some("lookup") => Reply {
             calls: vec![call_of(step)],
+            thinking,
             ..Reply::default()
         },
         Some("lookups") => Reply {
@@ -79,7 +84,7 @@ fn reply_of(step: &Value) -> Reply {
             ..Reply::default()
         },
         _ => Reply {
-            thinking: step["thinking"].as_str().unwrap_or_default().to_owned(),
+            thinking,
             text: step["text"].as_str().unwrap_or_default().to_owned(),
             ..Reply::default()
         },
@@ -89,6 +94,10 @@ fn reply_of(step: &Value) -> Reply {
 impl LocalModel for Scripted {
     fn name(&self) -> String {
         "scripted".into()
+    }
+
+    fn loaded(&self) -> bool {
+        !self.cold.load(Ordering::SeqCst)
     }
 
     fn ask(&self, _question: &crate::ollama::Question) -> Result<String, ModelError> {
@@ -150,7 +159,7 @@ pub(super) fn today() -> Date {
     jiff::civil::date(2026, 11, 25)
 }
 
-fn archive_with_bookings(dir: &std::path::Path) -> (archive::Archive, Connection) {
+pub(super) fn archive_with_bookings(dir: &std::path::Path) -> (archive::Archive, Connection) {
     let ready = ready(dir);
     let conn = ready.connection();
     let account =
@@ -214,7 +223,7 @@ fn assign_to_arbeitsmittel(ready: &archive::Archive, booking: i64) {
 
 /// An answer with one step, as `add_answer` keeps it.
 /// An answer of the archive with its text and its sources alone.
-fn answered(text: &str, sources: &[Source]) -> Answer {
+pub(super) fn answered(text: &str, sources: &[Source]) -> Answer {
     Answer {
         text: text.into(),
         sources: sources.to_vec(),
@@ -228,6 +237,7 @@ fn answered(text: &str, sources: &[Source]) -> Answer {
         choices: Vec::new(),
         model: String::new(),
         in_place_of: None,
+        way: Way::default(),
     }
 }
 
@@ -241,7 +251,7 @@ fn proved_answer() -> Answer {
             asked: "Gitarrensaiten".into(),
             found: "1 Buchungen, zusammen -49,95 €".into(),
             ms: 3,
-            model_ms: 0,
+            ..StepRun::default()
         }],
         proofs: Vec::new(),
         checked: 0,
@@ -251,6 +261,7 @@ fn proved_answer() -> Answer {
         choices: Vec::new(),
         model: String::new(),
         in_place_of: None,
+        way: Way::default(),
     }
 }
 
@@ -738,81 +749,6 @@ fn a_proof_kept_with_a_source_of_no_kind_is_not_read() {
     assert!(serde_json::from_value::<Proof>(kept).is_err());
 }
 
-/// Every step of the chat as `answer_watched` tells it, in words, and the flag that stops it set at `stop_at`.
-fn told_of(
-    conn: &Connection,
-    model: &Scripted,
-    asking: &Asking<'_>,
-    stop_at: Option<&str>,
-) -> (Result<Answer, ChatError>, Vec<String>) {
-    let told = std::cell::RefCell::new(Vec::new());
-    let stop = AtomicBool::new(false);
-    let on = |heard: Told<'_>| {
-        let said = match heard {
-            Told::Thinking(text) => format!("denkt: {text}"),
-            Told::Writing(text) => format!("schreibt: {text}"),
-            Told::CallBegun { tool, asked } => format!("ruft: {tool} {asked}"),
-            Told::StepDone(step) => format!("fertig: {}", step.tool),
-            Told::End { stopped } => format!("Ende, angehalten: {stopped}"),
-        };
-        if stop_at.is_some_and(|at| said.starts_with(at)) {
-            stop.store(true, Ordering::SeqCst);
-        }
-        told.borrow_mut().push(said);
-    };
-    let heed = Heed {
-        on: &on,
-        stop: &stop,
-    };
-    let answered = answer_watched(conn, model, asking, &heed);
-    (answered, told.into_inner())
-}
-
-#[test]
-fn each_event_is_told_in_the_order_it_happens() {
-    let dir = tempfile::tempdir().unwrap();
-    let (_ready, conn) = archive_with_bookings(dir.path());
-    let model = Scripted::new(&[
-        json!({ "action": "lookup", "tool": "buchungen", "query": "Miete" }),
-        json!({ "action": "answer", "thinking": "Die Miete steht da.", "text": "Die Miete war 780,00 €." }),
-    ]);
-    let (answered, told) = told_of(&conn, &model, &asked("Was kostet die Miete?"), None);
-    answered.unwrap();
-    assert_eq!(
-        told,
-        [
-            "ruft: Buchungen Miete",
-            "fertig: Buchungen",
-            "denkt: Die Miete steht da.",
-            "schreibt: Die Miete war 780,00 €.",
-            "Ende, angehalten: false",
-        ]
-    );
-}
-
-#[test]
-fn a_question_stopped_keeps_nothing_and_gives_the_model_its_short_time_again() {
-    let dir = tempfile::tempdir().unwrap();
-    let (_ready, conn) = archive_with_bookings(dir.path());
-    let model = Scripted::new(&[
-        json!({ "action": "lookup", "tool": "buchungen", "query": "Miete" }),
-        json!({ "action": "answer", "text": "Die Miete war 780,00 €." }),
-    ]);
-    let (answered, told) = told_of(
-        &conn,
-        &model,
-        &asked("Was kostet die Miete?"),
-        Some("fertig"),
-    );
-    assert!(matches!(
-        answered,
-        Err(ChatError::Model(ModelError::Stopped))
-    ));
-    assert_eq!(model.prompts().len(), 1, "the model is not asked again");
-    assert!(model.settled.load(Ordering::SeqCst));
-    assert_eq!(told.last().unwrap(), "Ende, angehalten: true");
-}
-
 #[test]
 fn several_calls_of_one_message_run_in_their_order() {
     let dir = tempfile::tempdir().unwrap();
@@ -996,3 +932,4 @@ fn the_thinking_is_kept_with_its_answer() {
 }
 
 mod answers;
+mod way;

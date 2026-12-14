@@ -1,13 +1,15 @@
 //! The fixed lookups the model reaches the archive through. Each reuses a read of the core, and code writes every
 //! amount of its lines (knowledge/decision-chat.md, "The lookups").
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeSet, HashMap};
 
 use jiff::civil::Date;
 use rusqlite::Connection;
+use serde::{Deserialize, Serialize};
 
 use super::amounts::{without_sign, written_in};
 use super::{Asked, Source};
+use crate::bookings::page::Listed;
 use crate::money::Cents;
 use crate::search::quick::fold;
 
@@ -47,12 +49,44 @@ fn month_of_a_year(month: Option<i8>) -> Option<i8> {
     month.filter(|month| (1..=12).contains(month))
 }
 
-/// What one lookup returned: its lines for the model, the amounts as code wrote them, its sources.
+/// The rows a step keeps of what it found, as many as the largest step of the window shows
+/// (knowledge/decision-views.md, "The way to an answer").
+pub const ROWS_KEPT: usize = 10;
+
+/// The rows a course keeps: every month of a year, so a course is never cut where `ROWS_KEPT` would cut it.
+const MONTHS_KEPT: usize = 12;
+
+/// A thing a lookup found, as the way to an answer shows it under its step: a booking, a month, a document, an
+/// account, a category or a party. What a row does not have stays empty.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct FoundRow {
+    /// The day as the owner reads it, "28.10.2026".
+    pub day: String,
+    /// The party of a booking, the month, the name of a document, an account, a category or a party.
+    pub label: String,
+    pub category: String,
+    pub account: String,
+    /// The amount as code writes it, "64,12 €".
+    pub amount: String,
+    /// The amount against the largest of the rows in percent, for a bar: only the months of a course have one.
+    pub share: Option<u8>,
+    pub booking: Option<i64>,
+    pub document: Option<i64>,
+}
+
+/// What one lookup returned: its lines for the model, the amounts as code wrote them, its sources, and what it found
+/// for the window.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct LookedUp {
     pub lines: Vec<String>,
     pub amounts: BTreeSet<String>,
     pub sources: Vec<Source>,
+    /// The first `ROWS_KEPT` of what it found, in the order its lines name them.
+    pub rows: Vec<FoundRow>,
+    /// How many it found of the kind of its rows, more than `rows` where the list was cut.
+    pub count: usize,
+    /// Every booking it found, so "Alle in „Umsätze“" opens exactly these.
+    pub bookings: Vec<i64>,
     pub empty: bool,
     /// The lookup touched taxes: the answer gets the notice.
     pub taxes: bool,
@@ -85,6 +119,76 @@ impl LookedUp {
             self.line(format!("… und {} weitere", all - shown));
         }
     }
+
+    /// Keeps for the window the first `ROWS_KEPT` of the rows, `count` being how many were found in all.
+    fn keep_rows(&mut self, rows: impl IntoIterator<Item = FoundRow>, count: usize) {
+        self.rows = rows.into_iter().take(ROWS_KEPT).collect();
+        self.count = count;
+    }
+
+    /// Keeps for the window every month of a course as a row.
+    fn keep_months(&mut self, rows: Vec<FoundRow>) {
+        self.count = rows.len();
+        self.rows = rows.into_iter().take(MONTHS_KEPT).collect();
+    }
+
+    /// Keeps for the window the bookings found: the first `ROWS_KEPT` of `listed` as rows, and `all` for
+    /// "Alle in „Umsätze“".
+    fn keep_bookings(
+        &mut self,
+        conn: &Connection,
+        listed: &[Listed],
+        all: Vec<i64>,
+    ) -> rusqlite::Result<()> {
+        let categories = category_names(conn)?;
+        let rows: Vec<FoundRow> = listed
+            .iter()
+            .take(ROWS_KEPT)
+            .map(|booking| booking_row(booking, &categories))
+            .collect();
+        self.keep_rows(rows, all.len());
+        self.bookings = all;
+        Ok(())
+    }
+}
+
+/// A row of a name and an amount, as code writes the amount.
+fn amount_row(label: String, cents: i64) -> FoundRow {
+    FoundRow {
+        label,
+        amount: Cents::new(cents).to_string(),
+        ..FoundRow::default()
+    }
+}
+
+/// A booking as a row, with its category named as "Umsätze" names it: its own, else its party's.
+fn booking_row(booking: &Listed, categories: &HashMap<i64, String>) -> FoundRow {
+    let category = booking.own_category.or(booking.party_category);
+    FoundRow {
+        day: crate::days::german_or_stored(&booking.day),
+        label: booking
+            .party
+            .clone()
+            .or_else(|| booking.other_side.clone())
+            .unwrap_or_default(),
+        category: category
+            .and_then(|id| categories.get(&id).cloned())
+            .unwrap_or_default(),
+        account: booking.account.clone(),
+        amount: Cents::new(booking.cents).to_string(),
+        booking: Some(booking.id),
+        ..FoundRow::default()
+    }
+}
+
+fn category_names(conn: &Connection) -> rusqlite::Result<HashMap<i64, String>> {
+    conn.prepare("SELECT id, name FROM categories")?
+        .query_map([], |row| Ok((row.get(0)?, row.get(1)?)))?
+        .collect()
+}
+
+fn ids_of(listed: &[Listed]) -> Vec<i64> {
+    listed.iter().map(|booking| booking.id).collect()
 }
 
 /// A share in tenths of a percent as a line writes it, "24,4 %": one decimal, so the check of amounts never reads it

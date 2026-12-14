@@ -94,6 +94,9 @@ export const MONTH_ROW_MOST = 760;
 /** The drag: these views, the row chosen in each (-1 for none), from 1,280 to 5,120 px and back. */
 export const DRAG = { from: 1280, to: 5120, by: 40, height: 1440, views: [["view=documents", 2], ["view=accounts&bookings=all", 2], ["view=accounts&recurring", 1], ["view=review", 0], ["view=evaluations", -1]] };
 export const THEMES = ["light", "dark"];
+/** The states the dev answers hold a question of the chat at (src/dev/answers/chatPlay.ts). */
+export const PLAYED_STATES = ["asked", "loading", "thinking", "call", "step", "second", "writing", "checked", "replaced", "stopped", "failed"];
+const PLAYED = PLAYED_STATES.map((play) => `view=chat&chat=1&ask=Lebensmittel%202026&play=${play}`);
 export const VIEWS = [
   "view=documents",
   "view=documents&drop",
@@ -122,6 +125,10 @@ export const VIEWS = [
   "view=taxes&rules=new",
   "view=chat",
   "view=chat&chat=1",
+  // A question played through the way to its answer by the dev answers (src/dev/answers/chatPlay.ts), held at each
+  // state: asked, the model loading, thinking, a call running, a step done, a step done while the next call runs, the
+  // text growing, checked, replaced by code, stopped, failed.
+  ...PLAYED,
   ...["ordner", "postfaecher", "namen", "kategorien", "partner", "modell", "archiv", "hintergrund", "darstellung", "ueber"].map((page) => `view=settings&page=${page}`),
 ];
 export const LISTS = ["view=documents", "view=documents&orders", "view=review", "view=accounts", "view=accounts&bookings=all", "view=accounts&recurring"];

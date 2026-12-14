@@ -37,7 +37,8 @@ export function chatGroups<T extends { pinned: boolean; lastAsked: string }>(cha
   return ORDER.map((group) => ({ group, chats: chats.filter((chat) => groupOf(chat) === group) })).filter((entry) => entry.chats.length > 0);
 }
 
-const AMOUNT = /\d{1,3}(?:\.\d{3})*,\d{2}\s?€/g;
+/** An amount as code writes it in a text, "2.594,40 €". */
+export const AMOUNT = /\d{1,3}(?:\.\d{3})*,\d{2}\s?€/g;
 const WHOLE_AMOUNT = new RegExp(`^[-+−]?\\s?(?:${AMOUNT.source})$`);
 
 type Proof = { amount: string; sources: number[] };
@@ -121,6 +122,11 @@ export function groupMarks(marks: number[], sources: { document?: number | null;
   if (bookings.length === 1) out.push({ kind: "booking", at: bookings[0] ?? 0 });
   if (bookings.length > 1) out.push({ kind: "bookings", ats: bookings });
   return out;
+}
+
+/** Whether an amount of a text was checked against a lookup. */
+export function isProved(amount: string, proofs: Proof[]): boolean {
+  return proofs.some((proof) => proof.amount === comparable(amount));
 }
 
 /** An amount as the core compares it: without sign and spaces. */

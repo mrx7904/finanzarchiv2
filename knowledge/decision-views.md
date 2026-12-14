@@ -259,7 +259,20 @@ No chart of the year, no table of categories, no page of a document and no list 
 | L (3840 × 2160, column 780 px) | every step unfolded with 10 rows and the months as bars, all of the thinking as written and kept open, the checked amounts unfolded, the folded line with the model's and the lookups' time apart. The way stays open after the check |
 | XL (5120 × 1440, column 780 px) | adds day, party, category and account to each row and a strip of the time above the way: loading framed, thinking and the model in two grays, the lookups in the ink |
 
-**What #204 needs from the core** (found while drawing): an event when the model is loaded (it is not in memory, as `/api/ps` of Ollama says), the rows a lookup found with `ChatStepDone` (today one line of what it found), and a sign that a correction round starts with the amounts that failed the check.
+**Built (#204, 2026-12-14)** in `src/chat/Way.tsx` (the lines, one piece for a question that runs and an answer kept), `src/chat/Live.tsx` (the question while it runs) and `src/chat/wayLines.ts` (what was told, turned into lines). Live and kept draw the same lines from the same steps, so a chat opened again shows the way as it stood. The core gives the rows, the window reckons nothing; what the core gained stands in `decision-chat.md`, "The way to an answer told". The talk follows the end of a growing answer only while the owner has not scrolled up. A step folds by Enter and Space; a new step and the end are announced once in a status region outside the way, the growing text is `aria-busy`. The dev answers play a question through every state (`src/dev/answers/chatPlay.ts`, `&ask=…&play=` and the state), and `npm run check:views` holds each of them (`PLAYED_STATES` of `scripts/check-views/tables.mjs`).
+
+**What differs from the draft**, each decided on the owner's behalf while the owner was away:
+
+- **A step says what the core found in its line** ("2026 Ausgaben Lebensmittel: 3.412,18 € in 87 Buchungen"), not the shorter "87 Buchungen · 3.412,18 €" of the draft: the core gives one line of what a lookup found, and cutting it into parts would be a rule in the window.
+- **A row's amount carries its sign as the core writes it** ("-64,12 €"), where the draft shows spending without one.
+- **Chips are what the core asked:** query, year, month and the period compared. "je Monat" of the draft is not a part of what a lookup asks, so it is no chip.
+- **A correction round has a line of its own,** "Korrigiert · 1 Betrag ohne Abfrage", when the check asks the model again; the draft knew only "Ersetzt" under the answer. The owner sees why the text started again.
+- **"Abfrage nicht lesbar · 2×"** of the failure state is no line: the core tells no event for a call it cannot read, the failure sentence stands for it.
+- **"Gedacht" has no time of its own:** the core tells the thinking without one, and its time is in the model's time of the step after it.
+- **The checked amounts name the lookup and its chips** ("498,30 € · Verlauf · Lebensmittel · 2026"), not the row ("· Juli"): a proof names its step, not a row of it.
+- **At S a finished step folds when the next call begins,** from M on when the text begins; both fold when the question ends, as the drafts of the failure and of stopping show.
+- **The strip of the time at XL** stands only above a kept answer's way when it is open, not above a way that runs, whose times are not all known yet.
+- **"Stoppen" stands only in the chat where the question runs;** another chat chosen meanwhile has its own field to ask.
 
 **Pieces and motion:** the lines and their fold after Beautiful UI "Thinking State" and "Tool Chips", the caret after Beautiful UI "Streaming Text" (MIT, code adapted, rows in `decision-ui-libraries.md` with #204). The fold is the height of Motion, the swap of a replaced answer its opacity, both at their end under reduced motion; the spinner and the caret stand still. No new color: green for "geprüft", red for a failure and an amount in no lookup.
 

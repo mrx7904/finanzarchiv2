@@ -715,3 +715,267 @@ fn a_comparison_with_a_year_outside_the_chat_is_refused_before_it_runs() {
     assert_eq!(answered.steps[0].found, "außerhalb des Bereichs 2026");
     assert!(answered.sources.is_empty());
 }
+
+/// Twelve newspapers of 2024 at a kiosk that has no party, one in each month, the one of December the dearest.
+fn a_year_of_newspapers(conn: &Connection) {
+    let account = crate::statements::account_of(conn, GIRO, None, testing::t0()).unwrap();
+    for month in 1..=12_i64 {
+        conn.execute(
+            "INSERT INTO bookings (account_id, position, day, amount_cents, kind, other_side, purpose) VALUES (?1, 0, ?2, ?3, 'Buchung', 'Kiosk', 'Zeitung')",
+            params![account, format!("2024-{month:02}-15"), -100 * month],
+        )
+        .unwrap();
+    }
+}
+
+/// The ids of the bookings of the electricity category in 2026, the newest first.
+fn electricity_of_2026(conn: &Connection) -> Vec<i64> {
+    conn.prepare("SELECT id FROM bookings WHERE category_id IS NOT NULL AND day LIKE '2026%' ORDER BY day DESC")
+        .unwrap()
+        .query_map([], |row| row.get(0))
+        .unwrap()
+        .collect::<rusqlite::Result<_>>()
+        .unwrap()
+}
+
+#[test]
+fn a_booking_found_is_a_row_with_its_day_party_category_account_amount_and_id() {
+    let dir = tempfile::tempdir().unwrap();
+    let (_ready, conn) = two_years(dir.path());
+    let (id, account): (i64, String) = conn
+        .query_row(
+            "SELECT b.id, a.name FROM bookings b JOIN accounts a ON a.id = b.account_id WHERE b.day = '2026-02-10'",
+            [],
+            |row| Ok((row.get(0)?, row.get(1)?)),
+        )
+        .unwrap();
+    let found = lookup(
+        &conn,
+        &Step {
+            query: Some("Testhaus".into()),
+            year: Some(2026),
+            ..step("buchungen")
+        },
+        today(),
+    )
+    .unwrap();
+    assert_eq!(
+        found.rows[0],
+        FoundRow {
+            day: "10.02.2026".into(),
+            label: "Testhaus Energie".into(),
+            category: STROM.into(),
+            account,
+            amount: Cents::new(-25_000).to_string(),
+            booking: Some(id),
+            ..FoundRow::default()
+        }
+    );
+}
+
+#[test]
+fn a_search_finding_more_than_the_rows_kept_counts_and_opens_every_booking() {
+    let dir = tempfile::tempdir().unwrap();
+    let (ready, conn) = two_years(dir.path());
+    a_year_of_newspapers(ready.connection());
+    let found = lookup(
+        &conn,
+        &Step {
+            query: Some("Zeitung".into()),
+            year: Some(2024),
+            ..step("buchungen")
+        },
+        today(),
+    )
+    .unwrap();
+    assert_eq!(found.rows.len(), ROWS_KEPT);
+    assert_eq!((found.count, found.bookings.len()), (12, 12));
+    let newest = &found.rows[0];
+    assert_eq!(
+        (
+            newest.day.as_str(),
+            newest.label.as_str(),
+            newest.category.as_str()
+        ),
+        ("15.12.2024", "Kiosk", "")
+    );
+}
+
+#[test]
+fn a_category_opens_exactly_the_bookings_its_line_counts() {
+    let dir = tempfile::tempdir().unwrap();
+    let (_ready, conn) = two_years(dir.path());
+    let found = lookup(
+        &conn,
+        &Step {
+            query: Some("strom".into()),
+            year: Some(2026),
+            ..step("kategorie")
+        },
+        today(),
+    )
+    .unwrap();
+    assert!(
+        found.lines[0].contains("in 2 Buchungen"),
+        "{:?}",
+        found.lines
+    );
+    let electricity = electricity_of_2026(&conn);
+    assert_eq!(found.count, 2);
+    assert_eq!(found.bookings, electricity);
+    let rows: Vec<Option<i64>> = found.rows.iter().map(|row| row.booking).collect();
+    assert_eq!(rows, electricity.into_iter().map(Some).collect::<Vec<_>>());
+}
+
+#[test]
+fn the_largest_bookings_keep_only_those_listed() {
+    let dir = tempfile::tempdir().unwrap();
+    let (_ready, conn) = two_years(dir.path());
+    let found = lookup(
+        &conn,
+        &Step {
+            what: Some("buchungen".into()),
+            year: Some(2026),
+            count: Some(2),
+            ..step("groesste")
+        },
+        today(),
+    )
+    .unwrap();
+    let amounts: Vec<&str> = found.rows.iter().map(|row| row.amount.as_str()).collect();
+    assert_eq!(
+        amounts,
+        [
+            Cents::new(-25_000).to_string(),
+            Cents::new(-20_000).to_string()
+        ]
+    );
+    assert_eq!((found.count, found.bookings.len()), (2, 2));
+}
+
+#[test]
+fn the_course_of_a_year_gives_each_month_a_row_with_its_share_of_the_largest() {
+    let dir = tempfile::tempdir().unwrap();
+    let (_ready, conn) = two_years(dir.path());
+    let found = lookup(
+        &conn,
+        &Step {
+            year: Some(2026),
+            ..step("verlauf")
+        },
+        today(),
+    )
+    .unwrap();
+    let months: Vec<(&str, &str, Option<u8>)> = found
+        .rows
+        .iter()
+        .map(|row| (row.label.as_str(), row.amount.as_str(), row.share))
+        .collect();
+    let (january, february, march) = (
+        Cents::new(20_000).to_string(),
+        Cents::new(25_000).to_string(),
+        Cents::new(12_500).to_string(),
+    );
+    assert_eq!(
+        months,
+        [
+            ("Januar 2026", january.as_str(), Some(80)),
+            ("Februar 2026", february.as_str(), Some(100)),
+            ("März 2026", march.as_str(), Some(50)),
+        ]
+    );
+    assert_eq!(found.count, 3);
+}
+
+#[test]
+fn a_course_keeps_every_month_of_a_year_though_they_are_more_than_the_rows_kept() {
+    let dir = tempfile::tempdir().unwrap();
+    let (ready, conn) = two_years(dir.path());
+    a_year_of_newspapers(ready.connection());
+    let found = lookup(
+        &conn,
+        &Step {
+            year: Some(2024),
+            ..step("verlauf")
+        },
+        today(),
+    )
+    .unwrap();
+    assert_eq!((found.rows.len(), found.count), (12, 12));
+    let shares: Vec<Option<u8>> = found.rows.iter().map(|row| row.share).collect();
+    // 1,00 € of 12,00 € is 8,3 %.
+    assert_eq!(shares[0], Some(8));
+    assert_eq!(shares[11], Some(100));
+    assert_eq!(found.rows[11].label, "Dezember 2024");
+}
+
+#[test]
+fn a_document_found_is_a_row_that_opens_it() {
+    let dir = tempfile::tempdir().unwrap();
+    let (ready, conn) = two_years(dir.path());
+    let (_, invoice) = with_documents(ready.connection());
+    let found = lookup(
+        &conn,
+        &Step {
+            query: Some("Testwerkstatt Kündigungsfrist".into()),
+            ..step("dokumente")
+        },
+        today(),
+    )
+    .unwrap();
+    assert_eq!(
+        found.rows,
+        [FoundRow {
+            day: "04.05.2026".into(),
+            label: "2026-05-04_Testwerkstatt_Rechnung".into(),
+            amount: Cents::new(11_900).to_string(),
+            document: Some(invoice),
+            ..FoundRow::default()
+        }]
+    );
+    assert_eq!(found.count, 1);
+}
+
+#[test]
+fn the_payslip_of_a_month_is_a_row_with_its_netto_that_opens_it() {
+    let dir = tempfile::tempdir().unwrap();
+    let (ready, conn) = two_years(dir.path());
+    let (payslip, _) = with_documents(ready.connection());
+    let found = lookup(
+        &conn,
+        &Step {
+            year: Some(2026),
+            month: Some(12),
+            ..step("gehalt")
+        },
+        today(),
+    )
+    .unwrap();
+    assert_eq!(
+        found.rows,
+        [FoundRow {
+            label: "Dezember 2026".into(),
+            amount: Cents::new(260_000).to_string(),
+            document: Some(payslip),
+            ..FoundRow::default()
+        }]
+    );
+}
+
+#[test]
+fn a_lookup_that_finds_nothing_keeps_no_rows() {
+    let dir = tempfile::tempdir().unwrap();
+    let (_ready, conn) = two_years(dir.path());
+    let found = lookup(
+        &conn,
+        &Step {
+            query: Some("Testhausen".into()),
+            year: Some(2026),
+            ..step("partei")
+        },
+        today(),
+    )
+    .unwrap();
+    assert!(found.rows.is_empty() && found.bookings.is_empty());
+    assert_eq!(found.count, 0);
+}

@@ -4,8 +4,9 @@
 use rusqlite::Connection;
 
 use super::names::{self, Spellings};
-use super::{LookedUp, Step, month_name, percent, words};
-use crate::bookings::{Filter, page};
+use super::{LookedUp, ROWS_KEPT, Step, amount_row, ids_of, month_name, percent, words};
+use crate::bookings::page::Listed;
+use crate::bookings::{Filter, PartyFilter, page};
 use crate::chat::Source;
 use crate::directions::BookingDirection;
 use crate::evaluations::{self, Part, Period, Side, Sum, Totals};
@@ -105,6 +106,13 @@ pub(super) fn income_and_spending(
             found.line(format!("Ausgaben {}: {cents}", name_of(part)));
         }
         found.cut(spending.len(), MAX_CATEGORIES_OF_A_YEAR);
+        found.keep_rows(
+            spending
+                .iter()
+                .take(MAX_CATEGORIES_OF_A_YEAR)
+                .map(|part| amount_row(name_of(part), part.sum.cents)),
+            spending.len(),
+        );
     }
     Ok(found)
 }
@@ -139,6 +147,11 @@ pub(super) fn category(conn: &Connection, step: &Step, year: i32) -> rusqlite::R
         })
         .collect();
     let mut found = parts_found(span, &totals, &matching);
+    let listed = bookings_of_parts(conn, span, &matching, |filter, id| Filter {
+        category: Some(id),
+        ..filter
+    })?;
+    found.keep_bookings(conn, &listed, ids_of(&listed))?;
     if found.empty {
         // The names the owner sees and the lookup matches, not the keys of the rules.
         let known: Vec<String> = conn
@@ -170,6 +183,11 @@ pub(super) fn party(conn: &Connection, step: &Step, year: i32) -> rusqlite::Resu
         })
         .collect();
     let mut found = parts_found(span, &totals, &matching);
+    let listed = bookings_of_parts(conn, span, &matching, |filter, id| Filter {
+        party: Some(PartyFilter::Of(id)),
+        ..filter
+    })?;
+    found.keep_bookings(conn, &listed, ids_of(&listed))?;
     if found.empty {
         let near = names::nearest(
             largest_first(&totals.parties, Side::Spending)
@@ -211,6 +229,42 @@ fn parts_found(span: Span, totals: &Totals, matching: &[&Part]) -> LookedUp {
     found
 }
 
+/// The bookings that make the parts, as "Umsätze" opens a figure of "Auswertungen": in the span, on the side the
+/// part counts on, narrowed to the part by its id. Newest first, each once.
+fn bookings_of_parts(
+    conn: &Connection,
+    span: Span,
+    parts: &[&Part],
+    narrowed: impl Fn(Filter, i64) -> Filter,
+) -> rusqlite::Result<Vec<Listed>> {
+    let (from, to) = span.days();
+    let mut bookings: Vec<Listed> = Vec::new();
+    for part in parts {
+        let Some(id) = part.id else {
+            continue;
+        };
+        let on_side = Filter {
+            from: Some(from.clone()),
+            to: Some(to.clone()),
+            direction: Some(direction_of(part.side)),
+            ..Filter::default()
+        };
+        bookings.extend(page::listed(conn, &narrowed(on_side, id), u32::MAX, 0)?);
+    }
+    bookings.sort_by(|a, b| (&b.day, b.id).cmp(&(&a.day, a.id)));
+    bookings.dedup_by_key(|booking| booking.id);
+    Ok(bookings)
+}
+
+/// The direction of "Umsätze" that finds the bookings counted on a side: a refund in a category of spending is
+/// found under "out", as it is counted there.
+fn direction_of(side: Side) -> BookingDirection {
+    match side {
+        Side::Income => BookingDirection::In,
+        Side::Spending => BookingDirection::Out,
+    }
+}
+
 pub(super) fn bookings(conn: &Connection, step: &Step) -> rusqlite::Result<LookedUp> {
     let hits = super::booking_hits(conn, step.query.as_deref(), step.year, step.month)?;
     let mut found = LookedUp {
@@ -233,6 +287,13 @@ pub(super) fn bookings(conn: &Connection, step: &Step) -> rusqlite::Result<Looke
         found.sources.push(Source::Booking(hit.id));
     }
     found.cut(hits.len(), MAX_BOOKINGS_SHOWN);
+    // The hits stand newest first, as "Umsätze" lists them.
+    let shown = Filter {
+        bookings: Some(hits.iter().take(ROWS_KEPT).map(|hit| hit.id).collect()),
+        ..Filter::default()
+    };
+    let listed = page::listed(conn, &shown, u32::MAX, 0)?;
+    found.keep_bookings(conn, &listed, hits.iter().map(|hit| hit.id).collect())?;
     Ok(found)
 }
 
@@ -274,6 +335,13 @@ fn largest_parts(span: Span, parts: &[Part], count: usize, of: &str) -> LookedUp
         found.line(format!("{}. {}: {cents}, {share}", at + 1, name_of(part)));
     }
     found.cut(spending.len(), count);
+    found.keep_rows(
+        spending
+            .iter()
+            .take(count)
+            .map(|part| amount_row(name_of(part), part.sum.cents)),
+        spending.len(),
+    );
     found
 }
 
@@ -309,5 +377,7 @@ fn largest_bookings(conn: &Connection, span: Span, count: usize) -> rusqlite::Re
         found.sources.push(Source::Booking(booking.id));
     }
     found.cut(out.len(), count);
+    out.truncate(count);
+    found.keep_bookings(conn, &out, ids_of(&out))?;
     Ok(found)
 }

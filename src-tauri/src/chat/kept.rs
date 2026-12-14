@@ -5,7 +5,7 @@ use rusqlite::{Connection, OptionalExtension, params};
 use serde::Serialize;
 use serde_json::{Value, json};
 
-use super::{Answer, Asked, Found, Proof, Source, StepRun, contains_all, words};
+use super::{Answer, Asked, Found, Proof, Source, StepRun, Way, contains_all, words};
 
 /// The roles of a message as `chat_messages` stores them.
 pub const OWNER: &str = "owner";
@@ -49,6 +49,7 @@ pub struct Message {
     pub model: String,
     /// The chat's own model the reader's answered in place of.
     pub in_place_of: Option<String>,
+    pub way: Way,
 }
 
 /// A new chat, titled by its first question.
@@ -86,8 +87,8 @@ pub fn add_answer(
     now: Timestamp,
 ) -> rusqlite::Result<i64> {
     conn.execute(
-        "INSERT INTO chat_messages (chat_id, role, text, sources, asked_at, steps, proofs, checked, asked, thinking, looked_up, choices, model, in_place_of)
-         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14)",
+        "INSERT INTO chat_messages (chat_id, role, text, sources, asked_at, steps, proofs, checked, asked, thinking, looked_up, choices, model, in_place_of, way)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15)",
         params![
             chat,
             ARCHIVE,
@@ -102,7 +103,8 @@ pub fn add_answer(
             json_list(&answer.found),
             json_list(&answer.choices),
             answer.model,
-            answer.in_place_of.as_deref().unwrap_or_default()
+            answer.in_place_of.as_deref().unwrap_or_default(),
+            serde_json::to_string(&answer.way).unwrap_or_else(|_| "{}".to_owned())
         ],
     )?;
     Ok(conn.last_insert_rowid())
@@ -179,7 +181,7 @@ pub fn chats(conn: &Connection) -> rusqlite::Result<Vec<Chat>> {
 }
 
 pub fn messages(conn: &Connection, chat: i64) -> rusqlite::Result<Vec<Message>> {
-    conn.prepare("SELECT id, role, text, sources, asked_at, steps, proofs, checked, asked, thinking, looked_up, choices, model, in_place_of FROM chat_messages WHERE chat_id = ?1 ORDER BY id")?
+    conn.prepare("SELECT id, role, text, sources, asked_at, steps, proofs, checked, asked, thinking, looked_up, choices, model, in_place_of, way FROM chat_messages WHERE chat_id = ?1 ORDER BY id")?
         .query_map([chat], |row| {
             Ok(Message {
                 id: row.get(0)?,
@@ -197,6 +199,7 @@ pub fn messages(conn: &Connection, chat: i64) -> rusqlite::Result<Vec<Message>> 
                 choices: serde_json::from_str(&row.get::<_, String>(11)?).unwrap_or_default(),
                 model: row.get(12)?,
                 in_place_of: Some(row.get::<_, String>(13)?).filter(|name| !name.is_empty()),
+                way: serde_json::from_str(&row.get::<_, String>(14)?).unwrap_or_default(),
             })
         })?
         .collect()

@@ -6,11 +6,13 @@ use std::collections::{BTreeMap, HashMap};
 use jiff::civil::Date;
 use rusqlite::Connection;
 
-use super::{LookedUp, Step, contains_all, month_name, words};
+use super::{FoundRow, LookedUp, Step, contains_all, month_name, words};
 use crate::chat::Source;
 use crate::checks::{self, Seen};
 use crate::invoices::Payment;
+use crate::money::Cents;
 use crate::readers::model::{Form, fields_of};
+use crate::salary::PayslipField;
 
 /// The documents shown with their values and lines, and those named after them.
 const MAX_DOCUMENTS_IN_FULL: usize = 3;
@@ -53,7 +55,9 @@ pub(super) fn documents(conn: &Connection, step: &Step, today: Date) -> rusqlite
         empty: found_ids.is_empty(),
         ..LookedUp::default()
     };
+    let mut rows = Vec::new();
     for (at, id) in found_ids.iter().take(MAX_DOCUMENTS_SHOWN).enumerate() {
+        rows.push(document_row(conn, *id)?);
         let head = head_of(conn, *id)?;
         if at < MAX_DOCUMENTS_IN_FULL {
             found.line(format!("Dokument {head}"));
@@ -70,7 +74,50 @@ pub(super) fn documents(conn: &Connection, step: &Step, today: Date) -> rusqlite
         found.sources.push(Source::Document(*id));
     }
     found.cut(found_ids.len(), MAX_DOCUMENTS_SHOWN);
+    found.keep_rows(rows, found_ids.len());
     Ok(found)
+}
+
+/// A document as a row: its name, and the first day and the first amount of its values in the order its lines name
+/// them.
+fn document_row(conn: &Connection, id: i64) -> rusqlite::Result<FoundRow> {
+    let kind = crate::documents::kind_of(conn, id)?;
+    let chosen = checks::chosen_of(conn, id)?;
+    let values: Vec<(Form, &Seen)> = fields_of(kind)
+        .iter()
+        .filter_map(|field| Some((field.form, chosen.get(field.name)?)))
+        .collect();
+    let day = values
+        .iter()
+        .find(|(form, _)| *form == Form::Date)
+        .map(|(_, seen)| crate::days::german_or_stored(&seen.value));
+    let cents = values
+        .iter()
+        .filter(|(form, _)| *form == Form::Amount)
+        .find_map(|(_, seen)| seen.value.parse::<i64>().ok());
+    Ok(FoundRow {
+        day: day.unwrap_or_default(),
+        label: name_of(conn, id)?,
+        amount: amount_text(cents),
+        document: Some(id),
+        ..FoundRow::default()
+    })
+}
+
+/// The name of a document, else the name of its file.
+fn name_of(conn: &Connection, id: i64) -> rusqlite::Result<String> {
+    conn.query_row(
+        "SELECT coalesce(name, original_name) FROM documents WHERE id = ?1",
+        [id],
+        |row| row.get(0),
+    )
+}
+
+/// An amount as code writes it, empty where there is none.
+fn amount_text(cents: Option<i64>) -> String {
+    cents
+        .map(|cents| Cents::new(cents).to_string())
+        .unwrap_or_default()
 }
 
 /// "Name (Rechnung)", with a note while it waits for a check.
@@ -187,7 +234,28 @@ fn salary_of_a_year(conn: &Connection, year: i32) -> rusqlite::Result<LookedUp> 
             .sources
             .extend(month.payslips.iter().map(|id| Source::Document(*id)));
     }
+    let rows: Vec<FoundRow> = this
+        .months
+        .iter()
+        .filter(|month| !month.is_missing())
+        .map(payslip_row)
+        .collect();
+    let count = rows.len();
+    found.keep_rows(rows, count);
     Ok(found)
+}
+
+/// A month of payslips as a row: its Netto, else the first amount its payslips have, and its first payslip.
+fn payslip_row(month: &crate::salary::Month) -> FoundRow {
+    let cents = std::iter::once(PayslipField::Netto)
+        .chain(PayslipField::ALL)
+        .find_map(|field| month.amounts.get(field.code()).copied());
+    FoundRow {
+        label: month_name(month.year, month.month),
+        amount: amount_text(cents),
+        document: month.payslips.first().copied(),
+        ..FoundRow::default()
+    }
 }
 
 fn payslip_of_a_month(conn: &Connection, year: i32, month: i8) -> rusqlite::Result<LookedUp> {
@@ -213,6 +281,7 @@ fn payslip_of_a_month(conn: &Connection, year: i32, month: i8) -> rusqlite::Resu
     found
         .sources
         .extend(this.payslips.iter().map(|id| Source::Document(*id)));
+    found.keep_rows([payslip_row(this)], 1);
     Ok(found)
 }
 
@@ -261,13 +330,12 @@ pub(super) fn open_invoices(conn: &Connection, today: Date) -> rusqlite::Result<
         empty: open.is_empty(),
         ..LookedUp::default()
     };
+    let count = open.len();
+    let mut rows = Vec::new();
     for (document, payment) in open {
-        let name: String = conn.query_row(
-            "SELECT coalesce(name, original_name) FROM documents WHERE id = ?1",
-            [document],
-            |row| row.get(0),
-        )?;
-        let gross = gross_of(&checks::chosen_of(conn, document)?).map(|cents| found.noted(cents));
+        let name = name_of(conn, document)?;
+        let cents = gross_of(&checks::chosen_of(conn, document)?);
+        let gross = cents.map(|cents| found.noted(cents));
         let due = payment.day().map(crate::days::german).unwrap_or_default();
         let word = payment.word().unwrap_or_default();
         found.line(match gross {
@@ -275,6 +343,14 @@ pub(super) fn open_invoices(conn: &Connection, today: Date) -> rusqlite::Result<
             None => format!("{name}: {word}, fällig am {due}"),
         });
         found.sources.push(Source::Document(document));
+        rows.push(FoundRow {
+            day: due,
+            label: name,
+            amount: amount_text(cents),
+            document: Some(document),
+            ..FoundRow::default()
+        });
     }
+    found.keep_rows(rows, count);
     Ok(found)
 }

@@ -24,13 +24,21 @@ Points 1 to 8 of "What stands today" in [#203](203-chat-process-drafted.md). Aft
 
 ## Done when
 
-- [ ] Tests of the window with played events: each state of #203 is drawn in its order, a stopped question keeps its steps and no answer, a failure after two steps shows both and the failure, an answer opened again shows the same steps as it did live, a chat switched and switched back shows its way.
-- [ ] A test proves that an amount carries its mark of "checked" only after the end told so.
-- [ ] `npm run check:views` passes for the chat at the four reference sizes in each state the dev answers play, and nothing runs out at 960 × 600.
-- [ ] Pictures of the dev window at the four sizes, light and dark, were held against the chosen drafts, and each difference is named in the issue with its reason.
-- [ ] In the installed app on the owner's Windows PC one question was asked, watched and stopped, and one was let end. What was seen stands in the commit message, or `UNVERIFIED` with the reason.
-- [ ] `README.md` says what the chat shows while it works. `knowledge/decision-chat.md` and `knowledge/decision-views.md` say what was built and what of the draft was left out, with its reason.
-- [ ] The check passes: `node scripts/check.mjs`.
+- [x] Tests of the window with played events: each state of #203 is drawn in its order, a stopped question keeps its steps and no answer, a failure after two steps shows both and the failure, an answer opened again shows the same steps as it did live, a chat switched and switched back shows its way.
+- [x] A test proves that an amount carries its mark of "checked" only after the end told so.
+- [x] `npm run check:views` passes for the chat at the four reference sizes in each state the dev answers play, and nothing runs out at 960 × 600.
+- [x] Pictures of the dev window at the four sizes, light and dark, were held against the chosen drafts, and each difference is named in the issue with its reason.
+- [ ] `UNVERIFIED`: in the installed app on the owner's Windows PC one question was asked, watched and stopped, and one was let end. What was seen stands in the commit message, or `UNVERIFIED` with the reason.
+- [x] `README.md` says what the chat shows while it works. `knowledge/decision-chat.md` and `knowledge/decision-views.md` say what was built and what of the draft was left out, with its reason.
+- [x] The check passes: `node scripts/check.mjs`.
+
+## Built (2026-12-14)
+
+Variant A "Im Gespräch" as the owner chose it in #203. The window: `src/chat/Way.tsx`, `src/chat/Live.tsx`, `src/chat/wayLines.ts`, with `Answer.tsx`, `Chat.tsx` and `useChat.ts`. The core: the events `ChatLoading`, `ChatLoaded` and `ChatAgain`, the chips of `ChatCallBegun`, the rows, count and bookings of `ChatStepDone`, the thinking of each step, and the way kept with an answer (migration 0048); see `knowledge/decision-chat.md`, "The way to an answer told". The dev answers play a question through every state (`src/dev/answers/chatPlay.ts`).
+
+**Pictures** of the dev window (`?mock&view=chat&chat=1&ask=…&play=…`) at 1280 × 832, 2560 × 1440, 3840 × 2160 and 5120 × 1440, light and dark, were held against `ChatWeg13` to `ChatWeg5K`, variant A. What differs, each decided on the owner's behalf with its reason, stands in `knowledge/decision-views.md`, "The way to an answer": a step says the core's line of what it found, a row's amount keeps its sign, chips are only what the core asked (no "je Monat"), a correction round has its own line "Korrigiert", the unreadable call is no line of its own, "Gedacht" has no time, the checked amounts name the lookup and not the row, a step folds at S when the next call begins, the strip of the time stands only above a kept way at XL, and "Stoppen" stands only in the chat where the question runs.
+
+**The installed app: `UNVERIFIED`.** The session that built this issue was told not to build or install a release; the owner asks, watches and stops a question in the installed app on the Windows PC.
 
 ## Out of scope
 

@@ -1,14 +1,16 @@
 // "Chat" (knowledge/decision-chat.md, knowledge/decision-views.md "The chat in four steps"): the model looks up through
 // fixed lookups, code checks every amount, and the "Aufstellung" is made by the core from the bookings.
-import { type FormEvent, type KeyboardEvent, type ReactNode, type RefObject, useEffect, useRef, useState } from "react";
+import { type FormEvent, type KeyboardEvent, type ReactNode, useEffect, useState } from "react";
 import { useModelMissing } from "../intake/useModelMissing";
 import { type ChatMessageRow, type ChatRow, commands } from "../bindings";
 import type { BookingJump } from "../navigation";
-import { BarActions, Button, Dialog, EdgeHill, Failure, Menu, SelectField, Spinner, TextField, cn, columnStyle, useColumn, useViewStep } from "../ui";
-import { Answer, type Jumps, OFFERED_CLASS, Question, lookupList } from "./Answer";
+import { BarActions, Button, Dialog, EdgeHill, Failure, Menu, SelectField, type Step, TextField, cn, columnStyle, useColumn, useViewStep } from "../ui";
+import { Answer, type Jumps, OFFERED_CLASS, Question } from "./Answer";
 import { BreakdownWindow, SourcesWindow, useBreakdown } from "./Breakdown";
+import { LiveAnswer } from "./Live";
 import { type BreakdownShape, chatGroups, panesOf } from "./panes";
-import { type BreakdownAt, initialChat, sameAt, useAsk, useBeside, useChatList, useChatSearch, useChosenNow, useLiveSteps, useMessages, useRange } from "./useChat";
+import { type BreakdownAt, initialChat, sameAt, useAsk, useAskedByAddress, useBeside, useChatList, useChatSearch, useChosenNow, useFollowEnd, useLeaveEnded, useLive, useMessages, useRange } from "./useChat";
+import { type Live, announced } from "./wayLines";
 
 const TALK_WIDTH = "max-w-[780px]";
 const COLUMNS_ONE = "grid-cols-1";
@@ -18,26 +20,29 @@ const COLUMNS_PINNED = "grid-cols-[minmax(0,1fr)_minmax(360px,520px)_minmax(360p
 
 export function Chat({ onOpenDocument, onOpenBooking, onBookings }: Jumps) {
   const [chosen, setChosen] = useState<number | null>(initialChat);
-  const [liveSteps, setLiveSteps] = useLiveSteps();
+  const live = useLive();
   const chosenNow = useChosenNow(chosen);
   const beside = useBeside(chosen);
   const modelMissing = useModelMissing();
-  const talkEnd = useRef<HTMLDivElement>(null);
+  const follow = useFollowEnd();
   const [width, divider] = useColumn({ key: "chat.list", initial: 280, least: 220, most: 440, side: "left", label: "Breite der Chats" });
-  const panes = panesOf(useViewStep());
+  const step = useViewStep();
+  const panes = panesOf(step);
   const list = useChatList();
   const search = useChatSearch(list.setListFailed);
   const { messages, setTalk, error, setError, retry } = useMessages(chosen);
   const [range, setRange] = useRange(list.chats, chosen);
-  const ask = useAsk({ chosen, chosenNow, range, setChosen, setTalk, setError, setLiveSteps, loadChats: list.loadChats });
+  const ask = useAsk({ chosen, chosenNow, range, setChosen, setTalk, setError, live, follow: follow.follow, loadChats: list.loadChats });
   const [deleting, setDeleting] = useState(false);
   const [renaming, setRenaming] = useState<ChatRow | null>(null);
-  useEffect(() => {
-    talkEnd.current?.scrollIntoView({ block: "end" });
-  }, [messages, ask.pending]);
+  useLeaveEnded(chosen, live.setLive);
+  useAskedByAddress(ask.askText);
+  useEffect(follow.follow, [chosen, follow.follow]);
   useOpenNewest(messages, panes.windows > 0, beside.setOpen);
   const jumps = { onOpenDocument, onOpenBooking, onBookings };
-  const talk = talkOf({ ...jumps, messages, chosen, starters: list.starters, liveSteps, ask, error, onRetry: retry, modelMissing, talkEnd, range, setRange, years: list.years, open: beside.open, panes, onBreakdown: beside.setOpen });
+  const liveHere = live.live && live.live.chat === chosen ? live.live : null;
+  const talk = talkOf({ ...jumps, messages, chosen, starters: list.starters, live: liveHere, ask, error, onRetry: retry, modelMissing, scroller: follow.attach, range, setRange, years: list.years, open: beside.open, panes, step, onBreakdown: beside.setOpen });
+  const answered = messages?.find((message) => message.id === ask.fresh) ?? null;
   return (
     <>
       <BarActions>
@@ -58,6 +63,9 @@ export function Chat({ onOpenDocument, onOpenBooking, onBookings }: Jumps) {
         {chatList({ ...list, ...search, chosen, setChosen, setRenaming, divider })}
         {columnsBeside({ ...jumps, talk, beside, panes, messages })}
       </div>
+      <p role="status" className="sr-only">
+        {announced(liveHere, answered)}
+      </p>
       <DeleteChat open={deleting} chosen={chosen} onCancel={() => setDeleting(false)} onDeleted={() => {
         setDeleting(false);
         setChosen(null);
@@ -136,13 +144,16 @@ export type TalkOf = Jumps & {
   messages: ChatMessageRow[] | null;
   chosen: number | null;
   starters: string[];
-  liveSteps: ReturnType<typeof useLiveSteps>[0];
+  /** The question that runs or ran in this chat, none where none does. */
+  live: Live | null;
   ask: ReturnType<typeof useAsk>;
   error: string | null;
   /** Loads the talk again after it could not be loaded. */
   onRetry: () => void;
   modelMissing: string | null;
-  talkEnd: RefObject<HTMLDivElement | null>;
+  /** The ref of the scroller of the talk, which follows its end. */
+  scroller: (box: HTMLDivElement | null) => void;
+  step: Step;
   range: string;
   setRange: (range: string) => void;
   years: number[];
@@ -155,17 +166,17 @@ export type TalkOf = Jumps & {
 export function talkOf(of: TalkOf) {
   const { ask, chosen } = of;
   const messages = of.messages ?? [];
-  const pendingHere = ask.pending !== null && ask.pendingIn === chosen;
+  const liveHere = of.live !== null && of.live.chat === chosen;
   const questionOf = (message: ChatMessageRow) => {
     const at = messages.indexOf(message);
     return at > 0 ? messages[at - 1]?.text : undefined;
   };
   return (
     <section aria-label="Unterhaltung" className="flex min-h-0 min-w-0 flex-1 flex-col">
-      <div className="min-h-0 flex-1 overflow-y-auto">
+      <div ref={of.scroller} className="min-h-0 flex-1 overflow-y-auto">
         {/* The one column of the app that stands in the middle: a talk is read like a letter (decision-views.md). */}
         <div className={cn("mx-auto flex w-full", TALK_WIDTH, "flex-col gap-6 px-6 py-6")}>
-          {of.messages?.length === 0 && !pendingHere && starters(of)}
+          {of.messages?.length === 0 && !liveHere && starters(of)}
           {messages.map((message) =>
             message.role === "owner" ? (
               <Question key={message.id} text={message.text} />
@@ -174,6 +185,8 @@ export function talkOf(of: TalkOf) {
                 key={message.id}
                 message={message}
                 unfolded={of.panes.windows > 0 && of.open?.message === message.id}
+                step={of.step}
+                fresh={message.id === ask.fresh}
                 card={of.panes.breakdown === "card"}
                 onOpenDocument={of.onOpenDocument}
                 onOpenBooking={of.onOpenBooking}
@@ -187,10 +200,9 @@ export function talkOf(of: TalkOf) {
               />
             ),
           )}
-          {pendingHere && pendingQuestion(ask.pending ?? "", of.liveSteps)}
+          {of.live && liveHere && <LiveAnswer live={of.live} step={of.step} onAgain={() => void ask.askText(of.live?.question ?? "")} onOpenBooking={of.onOpenBooking} onOpenDocument={of.onOpenDocument} onBookings={of.onBookings} />}
           {of.messages === null && of.error ? loadFailed(of.error, of.onRetry) : <Failure text={of.error} />}
           {of.modelMissing && <p className="text-small text-fg-muted">Der Chat braucht das lokale Modell. {of.modelMissing}</p>}
-          <div ref={of.talkEnd} />
         </div>
       </div>
       {askForm(of)}
@@ -223,21 +235,9 @@ function starters(of: TalkOf) {
   );
 }
 
-function pendingQuestion(text: string, liveSteps: TalkOf["liveSteps"]) {
-  return (
-    <>
-      <Question text={text} />
-      {liveSteps.length > 0 && lookupList(liveSteps, "Schritte bisher")}
-      <p role="status" className="inline-flex items-center gap-2 text-fg-muted">
-        <Spinner />
-        {liveSteps.length === 0 ? "Sieht in deinem Archiv nach …" : "Sieht weiter nach …"}
-      </p>
-    </>
-  );
-}
-
 function askForm(of: TalkOf) {
   const { ask } = of;
+  const runsHere = ask.pending !== null && ask.pendingIn === of.chosen;
   const submit = (event: FormEvent) => {
     event.preventDefault();
     void ask.askText(ask.question.trim());
@@ -251,6 +251,10 @@ function askForm(of: TalkOf) {
           value={ask.question}
           onChange={(event) => ask.setQuestion(event.target.value)}
           onKeyDown={(event) => {
+            if (event.key === "Escape" && runsHere) {
+              event.stopPropagation();
+              ask.stop();
+            }
             if (event.key === "Enter" && !event.shiftKey) {
               event.preventDefault();
               event.currentTarget.form?.requestSubmit();
@@ -259,7 +263,7 @@ function askForm(of: TalkOf) {
           placeholder="Frage an dein Archiv"
           className="max-h-40 min-h-(--control-height) flex-1 resize-none bg-transparent px-2 py-1.5 text-body text-fg outline-none field-sizing-content"
         />
-        <Button type="submit" kind="primary" icon="upload" label="Fragen" busy={ask.pending !== null} disabled={!ask.question.trim()} />
+        {runsHere ? <Button kind="primary" icon="stop" label="Stoppen" title="Stoppen (Esc)" onClick={ask.stop} /> : <Button type="submit" kind="primary" icon="upload" label="Fragen" busy={ask.pending !== null} disabled={!ask.question.trim()} />}
       </div>
       <div className="flex items-center gap-3 text-small text-fg-muted">
         <div className="w-44">

@@ -31,7 +31,8 @@ pub use kept::{
     messages, new_chat, rename, search, set_pinned, set_range,
 };
 pub use lookups::{
-    BookingHit, LookedUp, Step, booking_hits, contains_all, lookup, lookup_knowing, words,
+    BookingHit, FoundRow, LookedUp, ROWS_KEPT, Step, booking_hits, contains_all, lookup,
+    lookup_knowing, words,
 };
 
 /// The answer when every lookup found nothing.
@@ -100,13 +101,16 @@ impl TryFrom<(String, i64)> for Source {
     }
 }
 
-/// One lookup as it ran, for the line of steps above an answer.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+/// One lookup as it ran, for the way to an answer. A step kept before it had rows, chips or thinking has them empty.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct StepRun {
     /// The lookup in words, such as "Kategorie".
     pub tool: String,
     /// What it was asked, such as "Lebensmittel, 2026".
     pub asked: String,
+    /// What it was asked, each part apart, a month by its name: "Lebensmittel", "2026", "März".
+    #[serde(default)]
+    pub chips: Vec<String>,
     /// What it found in one line, or "nichts".
     pub found: String,
     /// How long the lookup took.
@@ -114,6 +118,40 @@ pub struct StepRun {
     /// How long the model took to write the call before it, none for a later call of the same message.
     #[serde(default)]
     pub model_ms: u64,
+    /// What the model thought before it wrote the call, empty for a later call of the same message.
+    #[serde(default)]
+    pub thinking: String,
+    /// The first of what it found, a booking, a month, a document, as the window shows them under the step.
+    #[serde(default)]
+    pub rows: Vec<FoundRow>,
+    /// How many it found of the kind of its rows.
+    #[serde(default)]
+    pub count: usize,
+    /// Every booking it found.
+    #[serde(default)]
+    pub bookings: Vec<i64>,
+}
+
+/// What the way to an answer holds beyond its steps, kept with the answer so the chat opened again shows it as it
+/// stood. An answer kept before has none of it.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Way {
+    /// How long the question took from its asking to its answer.
+    #[serde(default)]
+    pub ms: u64,
+    /// How long the model took to load, none where it was loaded.
+    #[serde(default)]
+    pub loaded_ms: Option<u64>,
+    /// The amounts of a text the model was asked to write again, since no lookup returned them.
+    #[serde(default)]
+    pub corrected: Vec<String>,
+    /// The amounts code took out of the answer, or for which it said the sentence without numbers.
+    #[serde(default)]
+    pub replaced: Vec<String>,
+    /// What the model thought after its last call, before it wrote its text. None for an answer kept before the
+    /// thinking was kept with each step.
+    #[serde(default)]
+    pub closing: Option<String>,
 }
 
 /// What a lookup over bookings was asked, from which its "Aufstellung" is made anew whenever it is opened.
@@ -164,6 +202,7 @@ pub struct Answer {
     pub model: String,
     /// The chat's own model, where the reader's answered in its place while the archive read (`ollama::ChatModels`).
     pub in_place_of: Option<String>,
+    pub way: Way,
 }
 
 /// A lookup of an answer as the model called it and what it returned, kept for the turns after it.
@@ -211,6 +250,12 @@ pub struct Asking<'a> {
 /// What the chat tells while a question is answered, in the order it happens.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Told<'a> {
+    /// The model is not in memory and is loaded for the question.
+    Loading,
+    /// The model gave its first sign after it was loaded, so long after `Loading`.
+    Loaded {
+        ms: u64,
+    },
     Thinking(&'a str),
     /// A piece of the text the model writes. The answer kept may differ: code judges it first.
     Writing(&'a str),
@@ -218,8 +263,14 @@ pub enum Told<'a> {
     CallBegun {
         tool: &'a str,
         asked: &'a str,
+        chips: &'a [String],
     },
     StepDone(&'a StepRun),
+    /// The model is asked to write again: what it wrote so far goes. `amounts` are those no lookup returned, empty
+    /// where it is asked again for another reason.
+    Again {
+        amounts: &'a [String],
+    },
     /// The question ended, answered, failed or stopped.
     End {
         stopped: bool,
@@ -296,6 +347,7 @@ fn talk(
     heed: &Heed<'_>,
 ) -> Result<Answer, ChatError> {
     let mut underway = underway::Underway::begin(instructions::on(asking.today), asking);
+    let mut loading = Loading::begun(model, heed);
     loop {
         heed.stopped()?;
         let tools = if underway.may_look_up() {
@@ -320,33 +372,88 @@ fn talk(
                 context: room::CONTEXT,
                 stop: heed.stop,
             },
-            &mut |heard| match heard {
-                Heard::Thinking(text) => (heed.on)(Told::Thinking(&text)),
-                Heard::Text(text) => (heed.on)(Told::Writing(&text)),
-                Heard::Call(_) => {}
+            &mut |heard| {
+                loading.ended(heed);
+                match heard {
+                    Heard::Thinking(text) => (heed.on)(Told::Thinking(&text)),
+                    Heard::Text(text) => (heed.on)(Told::Writing(&text)),
+                    Heard::Call(_) => {}
+                }
             },
         )?;
-        // A time too long for its type is the longest.
-        let model_ms = u64::try_from(started.elapsed().as_millis()).unwrap_or(u64::MAX);
-        underway.thinking.push_str(&reply.thinking);
+        // A turn that told no piece still ends the loading.
+        loading.ended(heed);
+        underway.way.loaded_ms = loading.ms;
+        underway.thought(&reply.thinking);
         if !reply.calls.is_empty() && !tools.is_empty() {
             let around = underway::Around { conn, asking, heed };
-            if let Some(ending) = underway.call(&around, reply.calls, model_ms)? {
+            if let Some(ending) = underway.call(&around, reply.calls, millis_since(started))? {
                 return Ok(underway.end(ending));
             }
             continue;
         }
-        match calls::written_ending(&reply.text) {
-            Some(Ok(ending)) => return Ok(underway.end(ending)),
-            Some(Err(reason)) => {
-                underway.unreadable_text(reply.text, reason)?;
-                continue;
-            }
-            None => {}
+        if let Some(closing) = written(&mut underway, reply.text, heed)? {
+            return Ok(underway.close(closing));
         }
-        match underway.judge(reply.text.trim().to_owned()) {
-            underway::Judged::AskAgain(hint) => underway.ask_again(reply.text, hint),
-            underway::Judged::Answered(text) => return Ok(underway.finish(text)),
+    }
+}
+
+/// What a text the model wrote leads to: how the question closes, or none where the model is asked again.
+fn written(
+    underway: &mut underway::Underway,
+    text: String,
+    heed: &Heed<'_>,
+) -> Result<Option<underway::Closing>, ChatError> {
+    let (hint, amounts) = match calls::written_ending(&text) {
+        Some(Ok(ending)) => return Ok(Some(underway::Closing::Ended(ending))),
+        Some(Err(reason)) => {
+            underway.unreadable()?;
+            (reason, Vec::new())
+        }
+        None => match underway.judge(text.trim().to_owned()) {
+            underway::Judged::AskAgain { hint, amounts } => (hint, amounts),
+            underway::Judged::Answered(answer) => {
+                return Ok(Some(underway::Closing::Text(answer)));
+            }
+        },
+    };
+    (heed.on)(Told::Again { amounts: &amounts });
+    underway.ask_again(text, hint);
+    Ok(None)
+}
+
+/// A time in milliseconds, a time too long for its type the longest.
+fn millis_since(started: Instant) -> u64 {
+    u64::try_from(started.elapsed().as_millis()).unwrap_or(u64::MAX)
+}
+
+/// The loading of a model that is not in memory when the question is asked, ended by its first sign.
+struct Loading {
+    since: Option<Instant>,
+    /// How long it took, once it ended.
+    ms: Option<u64>,
+}
+
+impl Loading {
+    fn begun(model: &dyn LocalModel, heed: &Heed<'_>) -> Self {
+        if model.loaded() {
+            return Self {
+                since: None,
+                ms: None,
+            };
+        }
+        (heed.on)(Told::Loading);
+        Self {
+            since: Some(Instant::now()),
+            ms: None,
+        }
+    }
+
+    fn ended(&mut self, heed: &Heed<'_>) {
+        if let Some(since) = self.since.take() {
+            let ms = millis_since(since);
+            self.ms = Some(ms);
+            (heed.on)(Told::Loaded { ms });
         }
     }
 }

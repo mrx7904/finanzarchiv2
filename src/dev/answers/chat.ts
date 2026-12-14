@@ -1,4 +1,5 @@
 import { type Args } from "../mockArchive";
+import { askChat, playedIn, stopChat } from "./chatPlay";
 
 export const chatAnswers: Record<string, (args: Args) => unknown> = {
   // A chat of five questions, two of which made an "Aufstellung", one answered by a list, one by a table and one asked
@@ -8,11 +9,14 @@ export const chatAnswers: Record<string, (args: Args) => unknown> = {
     { id: 2, title: "Wohin ging die Miete?", createdAt: "2026-02-01T10:00:00Z", pinned: true, range: null, lastAsked: "2026-02-01T10:00:00Z" },
     { id: 3, title: "Gitarrensaiten", createdAt: "2026-01-10T10:00:00Z", pinned: false, range: null, lastAsked: "2026-01-10T10:00:00Z" },
   ],
-  chat_messages: () => {
-    const steps = (tool: string, asked: string, found: string) => [{ tool, asked, found, ms: 40, modelMs: 3160 }];
+  ask_chat: askChat,
+  stop_chat: stopChat,
+  chat_messages: (args) => {
+    // Steps kept before their rows were kept: what they asked and found, without the parts, rows or thinking.
+    const steps = (tool: string, asked: string, found: string) => [{ tool, asked, chips: [], found, ms: 40, modelMs: 3160, thinking: "", rows: [], count: 0, bookings: [] }];
     const said = (text: string) => ({ text, parts: [{ kind: "text", text }], choices: [] });
-    const wrote = { model: "gemma4:12b-it-qat", inPlaceOf: null };
-    const asked = (id: number, text: string, askedAt: string) => ({ id, role: "owner", ...said(text), sources: [], askedAt, steps: [], proofs: [], checked: 0, breakdowns: 0, thinking: "", model: "", inPlaceOf: null });
+    const wrote = { model: "gemma4:12b-it-qat", inPlaceOf: null, way: { ms: 0, loadedMs: null, corrected: [], replaced: [] } };
+    const asked = (id: number, text: string, askedAt: string) => ({ id, role: "owner", ...said(text), sources: [], askedAt, steps: [], proofs: [], checked: 0, breakdowns: 0, thinking: "", model: "", inPlaceOf: null, way: wrote.way });
     const spent = ["Miete und Wohnen, 780,00 €", "Lebensmittel, 412,30 €"];
     const open = [["Stadtwerke Musterstadt", "18.02.2026", "85,00 €"], ["Beispiel Reisen", "02.04.2026", "312,00 €"]];
     return [
@@ -26,6 +30,7 @@ export const chatAnswers: Record<string, (args: Args) => unknown> = {
       { id: 8, role: "archive", text: `Offen sind zwei Rechnungen.\n${open.map((row) => row.join(" · ")).join("\n")}`, parts: [{ kind: "text", text: "Offen sind zwei Rechnungen." }, { kind: "table", columns: ["Rechnung", "Datum", "Betrag"], rows: open }], choices: [], sources: [{ document: 4, booking: null, label: "Rechnung Stadtwerke Musterstadt 2026-02" }, { document: 8, booking: null, label: "Rechnung Beispiel Reisen 2026-03" }], askedAt: "2026-03-30T10:03:04Z", steps: steps("Offene Rechnungen", "2026", "Stadtwerke Musterstadt: 85,00 €, überfällig. Beispiel Reisen: 312,00 €"), proofs: [{ amount: "85,00€", step: 0, sources: [0] }, { amount: "312,00€", step: 0, sources: [1] }], checked: 2, breakdowns: 0, thinking: "", ...wrote },
       asked(9, "Was habe ich für das Auto ausgegeben?", "2026-03-30T10:04:00Z"),
       { id: 10, role: "archive", ...said("Meinst du die Kategorie Auto oder alles, worin das Wort Auto steht?"), choices: ["Die Kategorie Auto", "Alles mit dem Wort Auto"], sources: [], askedAt: "2026-03-30T10:04:03Z", steps: [], proofs: [], checked: 0, breakdowns: 0, thinking: "", ...wrote },
+      ...(playedIn[Number(args?.chat)] ?? []),
     ];
   },
   search_chats: (args) => (String(args?.text ?? "").toLowerCase().includes("miete") ? [1, 2] : []),
