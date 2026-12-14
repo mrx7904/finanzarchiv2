@@ -306,6 +306,19 @@ const DEPOT = { view: "mock&view=accounts&account=6", size: [1440, 900], waitMs:
 const typeScript = (value) => `(() => { const input = document.querySelector("dialog[open] input[inputmode=decimal]"); Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").set.call(input, ${JSON.stringify(value)}); input.dispatchEvent(new Event("input", { bubbles: true })); })()`;
 const dialogButtonScript = (text) => `[...document.querySelectorAll("dialog[open] button")].find((b) => b.textContent.trim() === ${JSON.stringify(text)})?.click()`;
 
+/** A "Nein" to a proposed deposit takes it from the list, and its "Rückgängig" puts it back. */
+async function neinTakenBack(evaluate, act) {
+  const asked = () => evaluate(`document.querySelectorAll("[data-deposit]").length`);
+  const press = (within, text) => `[...document.querySelectorAll("${within} button")].find((b) => b.textContent.trim() === "${text}")?.click()`;
+  const before = await asked();
+  await act(press("[data-deposit]", "Nein"));
+  const declined = await asked();
+  await act(press("[data-answered]", "Rückgängig"));
+  const after = await asked();
+  console.log(`depot: ${before} deposits asked, after a Nein ${declined}, after its Rückgängig ${after}`);
+  return before > 0 && declined === before - 1 && after === before ? [] : [`depot: ${before} deposits asked, after a Nein ${declined} and after its Rückgängig ${after}`];
+}
+
 /**
  * The window test of a depot's values: three values stand with their days, newest first; the middle one changed to
  * another amount stands changed, and once the newest is removed the balance of the depot's row is the changed one.
@@ -320,6 +333,7 @@ export async function depotValues({ open, evaluate }, plant) {
     await sleep(DEPOT.waitMs);
   };
   const found = [];
+  found.push(...(await neinTakenBack(evaluate, act)));
   const listed = await rows();
   if (listed.length !== 3 || [...listed].sort().reverse().join() !== listed.join()) found.push(`depot: ${listed.length} values, not three newest first: ${listed.join(", ")}`);
   const [newest, middle] = listed.map((row) => row.split(" ")[0]);

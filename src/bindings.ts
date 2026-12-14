@@ -117,6 +117,8 @@ export const commands = {
 	changeDepotValue: (account: number, change: DepotValueChange, options?: InvokeOptions) => typedError<null, CommandError>(__TAURI_INVOKE("change_depot_value", { account, change }, options)),
 	/**  "Nein" to a proposed deposit: the booking is not proposed to this depot again. */
 	declineDepotDeposit: (account: number, booking: number, options?: InvokeOptions) => typedError<null, CommandError>(__TAURI_INVOKE("decline_depot_deposit", { account, booking }, options)),
+	/**  "Rückgängig" of a "Nein" to a proposed deposit: the booking is proposed to this depot again. */
+	askDepotDepositAgain: (account: number, booking: number, options?: InvokeOptions) => typedError<null, CommandError>(__TAURI_INVOKE("ask_depot_deposit_again", { account, booking }, options)),
 	evaluationYears: (options?: InvokeOptions) => typedError<number[], CommandError>(__TAURI_INVOKE("evaluation_years", undefined, options)),
 	evaluationPeriod: (from: string, to: string, options?: InvokeOptions) => typedError<PeriodRow_Serialize, CommandError>(__TAURI_INVOKE("evaluation_period", { from, to }, options)),
 	evaluationSteps: (from: string, to: string, options?: InvokeOptions) => typedError<StepsRow_Serialize, CommandError>(__TAURI_INVOKE("evaluation_steps", { from, to }, options)),

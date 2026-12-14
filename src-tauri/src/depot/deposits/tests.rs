@@ -184,6 +184,22 @@ fn nein_is_kept_and_not_asked_again() {
 }
 
 #[test]
+fn a_nein_taken_back_is_asked_again() {
+    let dir = tempfile::tempdir().unwrap();
+    let ready = ready(dir.path());
+    let conn = ready.connection();
+    let saved = saved(conn);
+    decline(conn, saved.depot, saved.plan, testing::t0()).unwrap();
+    ask_again(conn, saved.depot, saved.plan).unwrap();
+    ask_again(conn, saved.depot, saved.plan).unwrap();
+    assert_eq!(proposed_ids(conn, saved.depot), vec![saved.plan]);
+    assert!(matches!(
+        ask_again(conn, saved.giro.0, saved.plan),
+        Err(DepotError::NotADepot)
+    ));
+}
+
+#[test]
 fn rueckgaengig_gives_the_booking_back_as_spending_and_it_is_not_proposed_again() {
     let dir = tempfile::tempdir().unwrap();
     let ready = ready(dir.path());

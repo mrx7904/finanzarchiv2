@@ -21,6 +21,7 @@ export function useAccountMenu(account: { id: number } | null) {
   const [opening, setOpening] = useState(false);
   const [adding, setAdding] = useState(false);
   const [kindOpen, setKindOpen] = useState(false);
+  const [valuing, setValuing] = useState(false);
   useEffect(() => {
     if (!account) {
       setAccountRow(null);
@@ -28,8 +29,8 @@ export function useAccountMenu(account: { id: number } | null) {
     }
     // failure: the menu offers only what every account has; the list itself says what failed.
     void commands.listAccounts().then((result) => setAccountRow(result.status === "ok" ? (result.data.find((row) => row.id === account.id) ?? null) : null));
-  }, [account, opening, kindOpen]);
-  return { renaming, setRenaming, removing, setRemoving, accountRow, opening, setOpening, adding, setAdding, kindOpen, setKindOpen };
+  }, [account, opening, kindOpen, valuing]);
+  return { renaming, setRenaming, removing, setRemoving, accountRow, opening, setOpening, adding, setAdding, kindOpen, setKindOpen, valuing, setValuing };
 }
 
 export function useBookingFilters(account: { id: number } | null, jumped: string, jump: BookingJump | undefined, onClearText?: () => void) {
