@@ -4,6 +4,8 @@ import { ConfirmRemove, EmptyPanel, LoadFailure, LoadingPanel, Page, Panel, Prob
 import { firstProblem, folderState } from "../settings/steps";
 import { Button, Dialog, Failure, Menu, Switch, type MenuEntry } from "../ui";
 
+const CLOUD_LOOK_MS = 5000;
+
 // "Ordner" of Einstellungen: the watched folders with the inbox first. A file saved into one of them comes into the
 // archive by itself, nothing in them is moved or deleted. A file the archive does not read makes no job, and a folder
 // of more than 1,000 files is counted before it is watched. A folder is one row: its path, "wird beobachtet" as a gray
@@ -63,6 +65,16 @@ export function FoldersPage() {
 
 type Watched = ReturnType<typeof useFolders>;
 
+/** Reads the list again while files come from a cloud, so their count goes as they arrive. */
+function useCloudLook(loading: boolean, load: () => void) {
+  useEffect(() => {
+    if (!loading) return;
+    const timer = window.setInterval(load, CLOUD_LOOK_MS);
+    return () => window.clearInterval(timer);
+    // `load` is made anew with each drawing and only sets states: named here, it would start the wait again each time.
+  }, [loading]);
+}
+
 function useFolders() {
   const [folders, setFolders] = useState<FolderRow[] | null>(null);
   /** The list could not be read: said where it would stand, with "Erneut versuchen". */
@@ -86,6 +98,7 @@ function useFolders() {
     });
   };
   useEffect(load, []);
+  useCloudLook(folders?.some((folder) => folder.inCloud > 0) ?? false, load);
   const add = async () => {
     const result = await commands.addFolder();
     if (result.status === "error") {

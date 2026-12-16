@@ -5,10 +5,10 @@ export const settingsAnswers: Record<string, (args: Args) => unknown> = {
   background_settings: () => ({ startWithComputer: false, keepRunning: false }),
   set_start_with_computer: () => null,
   set_keep_running: () => null,
-  list_folders: () => [{ id: 1, path: "D:\\Beispiel\\Eingang", isInbox: true, problem: null, taken: 12, leftOut: 3 }],
+  list_folders: () => [{ id: 1, path: "D:\\Beispiel\\Eingang", isInbox: true, problem: null, taken: 12, leftOut: 3, inCloud: 0 }],
   folder_left_out: () => [{ name: "Tabelle.xlsx", reason: "andere Art" }, { name: "Foto.heic", reason: "andere Art" }, { name: "Notizen.txt", reason: "andere Art" }],
-  add_folder: () => ({ folders: [{ id: 1, path: "D:\\Beispiel\\Eingang", isInbox: true, problem: null, taken: 12, leftOut: 3 }], ask: { files: 10000, readable: 500 } }),
-  add_folder_anyway: () => [{ id: 1, path: "D:\\Beispiel\\Eingang", isInbox: true, problem: null, taken: 12, leftOut: 3 }],
+  add_folder: () => ({ folders: [{ id: 1, path: "D:\\Beispiel\\Eingang", isInbox: true, problem: null, taken: 12, leftOut: 3, inCloud: 0 }], ask: { files: 10000, readable: 500 } }),
+  add_folder_anyway: () => [{ id: 1, path: "D:\\Beispiel\\Eingang", isInbox: true, problem: null, taken: 12, leftOut: 3, inCloud: 0 }],
   downloads_state: () => ({ on: false, taken: 0, leftOut: 0, lying: 0 }),
   list_mailboxes: () => [],
   list_parties: () => [
@@ -62,9 +62,9 @@ const SETTINGS_PARTIES = ["Beispiel Markt", "Bäckerei Muster", "Stadtwerke Must
  */
 export const SETTINGS_ANSWERS: Record<string, (args: Args) => unknown> = {
   list_folders: () => [
-    { id: 1, path: "D:\\Beispiel\\Eingang", isInbox: true, problem: null, taken: 12, leftOut: 3 },
-    { id: 2, path: "D:\\Beispiel\\Belege", isInbox: false, problem: null, taken: 40, leftOut: 0 },
-    { id: 3, path: "E:\\Beispiel\\Scans aus dem Arbeitszimmer\\Belege und Quittungen des laufenden Jahres", isInbox: false, problem: "Der Ordner ist nicht erreichbar.", taken: 1200, leftOut: 0 },
+    { id: 1, path: "D:\\Beispiel\\Eingang", isInbox: true, problem: null, taken: 12, leftOut: 3, inCloud: 0 },
+    { id: 2, path: "D:\\Beispiel\\Belege", isInbox: false, problem: null, taken: 40, leftOut: 0, inCloud: 3 },
+    { id: 3, path: "E:\\Beispiel\\Scans aus dem Arbeitszimmer\\Belege und Quittungen des laufenden Jahres", isInbox: false, problem: "Der Ordner ist nicht erreichbar.", taken: 1200, leftOut: 0, inCloud: 0 },
   ],
   recheck_folders: () => SETTINGS_ANSWERS.list_folders?.({}),
   downloads_state: () => ({ on: true, taken: 6, leftOut: 20, lying: 4 }),

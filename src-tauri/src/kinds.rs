@@ -125,7 +125,12 @@ const RECEIPT_SIGNALS: &[&str] = &[
     "überweisungsinformationen",
 ];
 
+/// "Rechnung" as a title sets it, letter by letter. The word itself is no signal, it stands in reminders and
+/// letters too, but nobody spaces it out inside a sentence.
+pub const SPACED_INVOICE_TITLE: &str = "r e c h n u n g";
+
 const INVOICE_SIGNALS: &[&str] = &[
+    SPACED_INVOICE_TITLE,
     "rechnung nr",
     "rechnungs-nr",
     "rechnungsnummer",
@@ -135,6 +140,7 @@ const INVOICE_SIGNALS: &[&str] = &[
     "mehrwertsteuer",
     "mwst",
     "ust-idnr",
+    "ust-id-nr",
     "nettobetrag",
     "zahlbar bis",
     "zahlungsziel",
@@ -402,6 +408,17 @@ mod tests {
         ]);
         assert_eq!(found.kind, Kind::Receipt);
         assert_eq!(found.signals, ["date paid", "amount paid"]);
+    }
+
+    #[test]
+    fn a_title_spaced_letter_by_letter_and_a_hyphened_tax_id_are_signals_of_an_invoice() {
+        let found = classify([
+            "USt-ID-Nr.: 000",
+            "R E C H N U N G: 100200 Debitorennummer: 20001",
+            "Studiengebühren pro Monat 495,00",
+        ]);
+        assert_eq!(found.kind, Kind::Invoice);
+        assert_eq!(found.signals, [SPACED_INVOICE_TITLE, "ust-id-nr"]);
     }
 
     #[test]

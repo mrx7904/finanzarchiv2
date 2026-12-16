@@ -100,7 +100,9 @@ describe("the sections of a page", () => {
 
 describe("the state of a setting in its row", () => {
   it("is a gray word while it is fine", () => {
-    expect(folderState({ problem: null })).toEqual({ problem: false, word: "wird beobachtet" });
+    expect(folderState({ problem: null, inCloud: 0 })).toEqual({ problem: false, word: "wird beobachtet" });
+    expect(folderState({ problem: null, inCloud: 1 }).word).toBe("1 Datei lädt aus der Cloud");
+    expect(folderState({ problem: null, inCloud: 3 }).word).toBe("3 Dateien laden aus der Cloud");
     expect(mailboxState({ problem: null, checkedAt: "2026-11-30T08:00:00Z" })).toEqual({ problem: false, word: "verbunden" });
     expect(mailboxState({ problem: null, checkedAt: null })).toEqual({ problem: false, word: "noch nicht geprüft" });
     expect(modelState({ installed: true, problem: null })).toEqual({ problem: false, word: "bereit" });
@@ -108,7 +110,7 @@ describe("the state of a setting in its row", () => {
   });
 
   it("is a problem with the reason of the core where something is wrong", () => {
-    expect(folderState({ problem: "Der Ordner ist nicht erreichbar." })).toEqual({ problem: true, word: "nicht beobachtet", why: "Der Ordner ist nicht erreichbar." });
+    expect(folderState({ problem: "Der Ordner ist nicht erreichbar.", inCloud: 2 })).toEqual({ problem: true, word: "nicht beobachtet", why: "Der Ordner ist nicht erreichbar." });
     expect(mailboxState({ problem: "Gmail hat die Anmeldung abgelehnt.", checkedAt: "2026-11-30T08:00:00Z" })).toEqual({ problem: true, word: "nicht verbunden", why: "Gmail hat die Anmeldung abgelehnt." });
     expect(modelState({ installed: false, problem: "Ollama antwortet nicht." })).toEqual({ problem: true, word: "nicht bereit", why: "Ollama antwortet nicht." });
     expect(modelState({ installed: false }).why).toBe("Das lokale Modell antwortet nicht.");

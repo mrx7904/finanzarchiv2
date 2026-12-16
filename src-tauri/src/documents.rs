@@ -25,6 +25,8 @@ pub use trash::{
 };
 
 pub const ARCHIVE_FOLDER: &str = "Archiv";
+/// The endings of the files the archive reads.
+pub const EXTENSIONS: &[&str] = &["pdf", "png", "jpg", "jpeg", "webp", "csv"];
 /// The first line of the text of a mail, so the file says what it is.
 pub const MAIL_MARK: &str = "FINANZARCHIV-MAIL 1";
 /// A PDF may begin with other bytes, its mark stands within this many.

@@ -7,6 +7,7 @@ mod sender;
 
 use super::parse::{after_label, first_date, has_label, iban};
 use super::{Input, Line, Normalized, Reader, Value};
+use crate::kinds::SPACED_INVOICE_TITLE;
 
 pub(crate) use amounts::names_gross;
 pub use order::{ORDER_DATE, order_date, order_number};
@@ -19,6 +20,7 @@ const NUMBER: &[&str] = &[
     "rechnungs-nr",
     "invoice number",
     "invoice no",
+    SPACED_INVOICE_TITLE,
 ];
 /// "Datum" comes last and only at the start of a word, so the "Geburtsdatum" of a dental invoice
 /// is never read as its date.
@@ -65,7 +67,7 @@ impl Reader for InvoiceCode {
         let gross = amounts::gross(lines, tax_cents).or(table_gross);
         let mut values: Vec<Value> = [
             invoice_number(lines),
-            date_on(lines, DATE, "invoice_date"),
+            date_on(lines, DATE, "invoice_date").or_else(|| date_above_title(lines)),
             date_on(lines, DUE, "due_date"),
             net,
             gross,
@@ -122,6 +124,22 @@ pub(super) fn date_on(lines: &[Line], labels: &[&str], field: &'static str) -> O
                 })
             })
         })
+    })
+}
+
+/// The date of a letter: alone on the line above the title that is spaced letter by letter.
+fn date_above_title(lines: &[Line]) -> Option<Value> {
+    lines.windows(2).find_map(|pair| {
+        let [above, title] = pair else { return None };
+        if above.page != title.page || !title.text.to_lowercase().starts_with(SPACED_INVOICE_TITLE)
+        {
+            return None;
+        }
+        first_date(&above.text)
+            .filter(|(printed, _)| printed.len() == above.text.trim().len())
+            .map(|(printed, date)| {
+                Value::on("invoice_date", printed, Normalized::Date(date), above)
+            })
     })
 }
 

@@ -6,7 +6,7 @@ Gebaut mit **Rust** und **Tauri 2** für **Windows und macOS**. Der Vorgänger w
 
 ## Stand
 
-Version 0.10.0. Unter Windows gebaut, auf dem Mac steht der Bau dieser Version noch aus. Den Stand jedes Punkts nennt [`issues/README.md`](issues/README.md).
+Version 0.10.1. Auf dem Mac gebaut, unter Windows steht der Bau dieser Version noch aus. Den Stand jedes Punkts nennt [`issues/README.md`](issues/README.md).
 
 | Ansicht | Wofür |
 |---|---|
@@ -19,7 +19,7 @@ Version 0.10.0. Unter Windows gebaut, auf dem Mac steht der Bau dieser Version n
 | **Chat** | Fragen an das Archiv, beantwortet von einem lokalen Modell: einzelne Zahlen, zwei Zeiträume im Vergleich, der Verlauf über die Monate, das Größte eines Jahres, ein Dokument mit seinen Werten und seinem Text, Sparhinweise, Umbuchungen und Depot. Nachfragen bauen auf dem auf, was die Frage davor gefunden hat; mehrere Werte stehen als Liste oder Tabelle, und um Rat Gefragtes lehnt der Chat in einem Satz ab. Mit Quellen und einer nachgerechneten Aufstellung. Während das Modell arbeitet, zeigt der Chat seinen Weg zur Antwort: ob das Modell lädt, was es denkt, jede Abfrage mit dem, was sie fand, bis zu den einzelnen Buchungen, und die Antwort, während sie entsteht. Ein Betrag sieht erst geprüft aus, wenn er geprüft ist. Der Weg bleibt bei der Antwort und steht beim Wiederöffnen des Chats gleich da. Eine laufende Frage hält der Knopf des Feldes oder Esc an. Der Chat kann unter „Modell“ ein eigenes Modell bekommen, sonst fragt er das Modell zum Lesen. Jede Antwort nennt das Modell, das sie schrieb. Passt ein Wort zu einer Kategorie und zu einem Empfänger, nennt der Chat beides. Ein fester Satz von Fragen misst ihn: auf dem Testkorpus beantwortet er 53 von 53 richtig, auf dem eigenen Archiv 58 von 59, vor diesem Ausbau waren es 18 und 20. Jede spätere Änderung am Chat muss diesen Satz wieder bestehen |
 | **Einstellungen** | Ordner, Postfächer, Modell, Namen, Kategorien, Partner, Archiv und Sicherungen, Hintergrund, Darstellung |
 
-Dokumente kommen per Dialog, durch Ziehen ins Fenster, aus beobachteten Ordnern und aus Gmail (nur lesend). Die App kann im Hintergrund weiterlaufen und sichert das Archiv täglich.
+Dokumente kommen per Dialog, durch Ziehen ins Fenster, aus beobachteten Ordnern und aus Gmail (nur lesend). Liegt eine Datei eines beobachteten Ordners nur in iCloud, lädt die App sie selbst und zeigt in **Einstellungen**, wie viele noch fehlen. Die App kann im Hintergrund weiterlaufen und sichert das Archiv täglich.
 
 Mehr dazu:
 

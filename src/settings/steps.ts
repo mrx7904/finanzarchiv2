@@ -105,8 +105,10 @@ export function listFrame(page: ListPage, step: Step): ListFrame {
 /** What a row says of its setting: a gray word while it is fine, the danger dot with the word of a problem, and the reason of the core for the hover. */
 export type RowState = { problem: boolean; word: string; why?: string };
 
-export function folderState(folder: { problem?: string | null }): RowState {
-  return folder.problem ? { problem: true, word: "nicht beobachtet", why: folder.problem } : { problem: false, word: "wird beobachtet" };
+export function folderState(folder: { problem?: string | null; inCloud: number }): RowState {
+  if (folder.problem) return { problem: true, word: "nicht beobachtet", why: folder.problem };
+  if (folder.inCloud > 0) return { problem: false, word: folder.inCloud === 1 ? "1 Datei lädt aus der Cloud" : `${folder.inCloud.toLocaleString("de-DE")} Dateien laden aus der Cloud` };
+  return { problem: false, word: "wird beobachtet" };
 }
 
 export function mailboxState(mailbox: { problem?: string | null; checkedAt?: string | null }): RowState {

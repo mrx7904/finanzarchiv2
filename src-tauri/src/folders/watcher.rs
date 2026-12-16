@@ -1,7 +1,7 @@
 //! The watcher of the running app: the system's notifications of the folders, a list of files
 //! waiting for their size to stand still, and a round that hands the settled ones to the intake.
 
-use std::collections::HashMap;
+use std::collections::{BTreeSet, HashMap};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
@@ -9,6 +9,7 @@ use std::time::{Duration, Instant};
 use jiff::Timestamp;
 use rusqlite::Connection;
 
+use super::cloud::{Cloud, SystemCloud, worth_fetching};
 use super::{
     Folder, GONE, Noted, OTHER_KIND, PORTION, SETTLE, Stamp, access_problem, folder_of,
     is_new_or_changed, list, mark_seen, note_verdict, readable, seen_of, set_problem, stamp,
@@ -20,6 +21,8 @@ use crate::downloads::Verdict;
 use crate::intake::Intake;
 
 const ROUND_EVERY: Duration = Duration::from_millis(700);
+/// How often the cloud is asked for the files it still keeps: a connection that was away is there again by itself.
+const ASK_CLOUD_EVERY: Duration = Duration::from_secs(5);
 /// The lock is not fair: taken again at once, a command that waits for it would lose every time. So a round lets
 /// go of the archive for this long between two portions.
 const BETWEEN_PORTIONS: Duration = Duration::from_millis(2);
@@ -50,6 +53,9 @@ pub struct Watcher {
     archive: Arc<Mutex<Opened>>,
     intake: Arc<Intake>,
     pending: Mutex<HashMap<PathBuf, Waiting>>,
+    cloud: Box<dyn Cloud>,
+    /// The files whose content a cloud still keeps.
+    in_cloud: Mutex<BTreeSet<PathBuf>>,
     pdfium: Option<&'static crate::pdf::Pdfium>,
     model: Option<Arc<dyn crate::ollama::LocalModel>>,
     system: Mutex<Option<notify::RecommendedWatcher>>,
@@ -95,6 +101,19 @@ impl Watcher {
         Arc::new(Self::unheard(archive, intake, pdfium, model))
     }
 
+    /// A seam for the tests: a watcher without the system's reports whose cloud is played.
+    #[cfg(test)]
+    pub(super) fn with_cloud(
+        archive: Arc<Mutex<Opened>>,
+        intake: Arc<Intake>,
+        cloud: Box<dyn Cloud>,
+    ) -> Arc<Self> {
+        Arc::new(Self {
+            cloud,
+            ..Self::unheard(archive, intake, None, None)
+        })
+    }
+
     fn unheard(
         archive: Arc<Mutex<Opened>>,
         intake: Arc<Intake>,
@@ -105,6 +124,8 @@ impl Watcher {
             archive,
             intake,
             pending: Mutex::new(HashMap::new()),
+            cloud: Box::new(SystemCloud),
+            in_cloud: Mutex::new(BTreeSet::new()),
             pdfium,
             model,
             system: Mutex::new(None),
@@ -122,6 +143,14 @@ impl Watcher {
             loop {
                 std::thread::sleep(ROUND_EVERY);
                 me.tick();
+            }
+        });
+        let me = Arc::clone(self);
+        // A thread of its own: where asking means reading, it waits for the download.
+        std::thread::spawn(move || {
+            loop {
+                std::thread::sleep(ASK_CLOUD_EVERY);
+                me.ask_the_cloud();
             }
         });
     }
@@ -142,15 +171,53 @@ impl Watcher {
         );
     }
 
+    /// A file on the disk waits for its size to stand still, one a cloud keeps waits for its content.
     fn await_settling(&self, paths: impl IntoIterator<Item = PathBuf>) {
+        let (away, here): (Vec<_>, Vec<_>) =
+            paths.into_iter().partition(|path| self.cloud.holds(path));
+        if let Ok(mut in_cloud) = self.in_cloud.lock() {
+            in_cloud.extend(away.into_iter().filter(|path| worth_fetching(path)));
+        }
         if let Ok(mut pending) = self.pending.lock() {
-            for path in paths {
+            for path in here {
                 pending.entry(path).or_insert(Waiting {
                     last: None,
                     since: Instant::now(),
                 });
             }
         }
+    }
+
+    /// Asks the cloud for each file it still keeps and hands on those whose content came. What cannot be asked for now
+    /// stays counted in "Ordner" and is asked for again.
+    pub(super) fn ask_the_cloud(&self) {
+        let waiting = self
+            .in_cloud
+            .lock()
+            .map(|in_cloud| in_cloud.clone())
+            .unwrap_or_default();
+        for path in waiting {
+            if self.cloud.holds(&path) {
+                let _ = self.cloud.ask_for(&path);
+            }
+            if self.cloud.holds(&path) {
+                continue;
+            }
+            if let Ok(mut in_cloud) = self.in_cloud.lock() {
+                in_cloud.remove(&path);
+            }
+            self.await_settling([path]);
+        }
+    }
+
+    /// How many files of a folder still wait for their content from a cloud.
+    pub fn in_cloud(&self, folder: &Path) -> usize {
+        self.in_cloud.lock().map_or(0, |in_cloud| {
+            in_cloud
+                .iter()
+                .filter(|path| path.starts_with(folder))
+                .count()
+        })
     }
 
     /// An archive that is closed or cannot be read has no folder to watch for now.
@@ -170,6 +237,10 @@ impl Watcher {
             return;
         };
         self.keep_roots(&folders);
+        // Found anew below, without those of a folder no longer watched.
+        if let Ok(mut in_cloud) = self.in_cloud.lock() {
+            in_cloud.clear();
+        }
         let mut system = self.system_watcher();
         let mut problems = Vec::new();
         for folder in &folders {
@@ -283,8 +354,18 @@ impl Watcher {
         self.await_settling(portion.iter().map(|looked| looked.path.clone()));
     }
 
-    /// Takes the files that stood still for `SETTLE` out of the waiting ones, and those that are gone with them.
+    /// Takes the files that stood still for `SETTLE` out of the waiting ones, and those that are gone with them. One
+    /// the cloud took back from the disk meanwhile waits for its content again.
     fn settled(&self) -> Vec<PathBuf> {
+        let (away, settled): (Vec<_>, Vec<_>) = self
+            .standing_still()
+            .into_iter()
+            .partition(|path| self.cloud.holds(path));
+        self.await_settling(away);
+        settled
+    }
+
+    fn standing_still(&self) -> Vec<PathBuf> {
         let Ok(mut pending) = self.pending.lock() else {
             return Vec::new();
         };

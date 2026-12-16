@@ -23,6 +23,8 @@ pub struct FolderRow {
     /// The files handed to the intake and those left out.
     pub taken: u32,
     pub left_out: u32,
+    /// The files whose content still comes from a cloud.
+    pub in_cloud: u32,
 }
 
 /// A file a watched folder holds that made no job, with its reason.
@@ -57,8 +59,9 @@ pub struct PendingFolder(pub Mutex<Option<PathBuf>>);
 #[specta::specta]
 pub fn list_folders(
     archive: State<'_, Arc<Mutex<Opened>>>,
+    watcher: State<'_, Arc<Watcher>>,
 ) -> Result<Vec<FolderRow>, CommandError> {
-    rows(&archive)
+    rows(&archive, &watcher)
 }
 
 /// Asks for a folder and watches it. A folder of more than 1,000 files is counted first and the owner asked.
@@ -72,7 +75,7 @@ pub async fn add_folder(
 ) -> Result<AddedFolder, CommandError> {
     let Some(path) = pick(&app, "Ordner beobachten")? else {
         return Ok(AddedFolder {
-            folders: rows(&archive)?,
+            folders: rows(&archive, &watcher)?,
             ask: None,
         });
     };
@@ -83,7 +86,7 @@ pub async fn add_folder(
             *waiting = Some(path);
         }
         return Ok(AddedFolder {
-            folders: rows(&archive)?,
+            folders: rows(&archive, &watcher)?,
             ask: Some(FolderCount {
                 // More files than the type holds show as the largest count.
                 files: u32::try_from(files).unwrap_or(u32::MAX),
@@ -152,7 +155,7 @@ pub async fn move_inbox(
     watcher: State<'_, Arc<Watcher>>,
 ) -> Result<Vec<FolderRow>, CommandError> {
     let Some(path) = pick(&app, "Anderen Ort für den Eingang wählen")? else {
-        return rows(&archive);
+        return rows(&archive, &watcher);
     };
     change(&archive, &watcher, |conn, archive_dir| {
         folders::move_inbox(conn, archive_dir, &path)
@@ -165,9 +168,10 @@ pub async fn move_inbox(
 #[specta::specta]
 pub fn open_folder(
     archive: State<'_, Arc<Mutex<Opened>>>,
+    watcher: State<'_, Arc<Watcher>>,
     folder: u32,
 ) -> Result<(), CommandError> {
-    let path = rows(&archive)?
+    let path = rows(&archive, &watcher)?
         .into_iter()
         .find(|row| row.id == folder)
         .map(|row| PathBuf::from(row.path))
@@ -233,7 +237,7 @@ pub fn recheck_folders(
     watcher: State<'_, Arc<Watcher>>,
 ) -> Result<Vec<FolderRow>, CommandError> {
     watcher.refresh();
-    rows(&archive)
+    rows(&archive, &watcher)
 }
 
 /// "Vorhandene prüfen": the files that lay in the downloads are looked at with the same rule.
@@ -250,12 +254,14 @@ pub fn recheck_downloads(
     downloads_state_of(&archive)
 }
 
-fn rows(archive: &Mutex<Opened>) -> Result<Vec<FolderRow>, CommandError> {
+fn rows(archive: &Mutex<Opened>, watcher: &Watcher) -> Result<Vec<FolderRow>, CommandError> {
     with_ready(archive, |conn| {
         folders::list(conn)
             .map_err(|_| CommandError::internal())?
             .into_iter()
             .map(|folder| {
+                // More files than the type holds show as the largest count.
+                let in_cloud = u32::try_from(watcher.in_cloud(&folder.path)).unwrap_or(u32::MAX);
                 Ok(FolderRow {
                     id: u32::try_from(folder.id).map_err(|_| CommandError::internal())?,
                     path: folder.path.to_string_lossy().into_owned(),
@@ -263,6 +269,7 @@ fn rows(archive: &Mutex<Opened>) -> Result<Vec<FolderRow>, CommandError> {
                     problem: folder.problem,
                     taken: folder.taken,
                     left_out: folder.left_out,
+                    in_cloud,
                 })
             })
             .collect()
@@ -290,7 +297,7 @@ fn change(
         run(ready.connection(), &archive_dir).map_err(refused)
     })?;
     watcher.refresh();
-    rows(archive)
+    rows(archive, watcher)
 }
 
 fn pick(app: &AppHandle, title: &str) -> Result<Option<PathBuf>, CommandError> {

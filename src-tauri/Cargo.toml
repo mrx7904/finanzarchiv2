@@ -47,6 +47,10 @@ tauri-plugin-single-instance = "=2.5.5"
 # Starting with the computer, off until the owner switches it on (knowledge/decision-background.md).
 tauri-plugin-autostart = "=2.7.0"
 
+# Asking iCloud for the content of a file it keeps away from the disk (knowledge/decision-folders.md).
+[target.'cfg(target_os = "macos")'.dependencies]
+objc2-foundation = { version = "=0.3.2", default-features = false, features = ["std", "NSError", "NSFileManager", "NSURL"] }
+
 [dev-dependencies]
 lopdf = "=0.47.0"
 proptest = "=1.12.0"
