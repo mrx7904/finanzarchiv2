@@ -1403,6 +1403,7 @@ dependencies = [
  "lopdf",
  "mail-parser",
  "notify",
+ "objc2-foundation",
  "pdfium-render",
  "proptest",
  "quick-xml",

@@ -2,6 +2,7 @@
 //! the intake as if it was dropped, once its size has stood still. Nothing in a folder is moved,
 //! renamed or deleted (knowledge/decision-folders.md).
 
+mod cloud;
 mod watcher;
 
 use std::collections::HashMap;
@@ -355,7 +356,7 @@ fn unseen(folder: &Folder, seen: &HashMap<String, Stamp>) -> Vec<PathBuf> {
         .collect()
 }
 
-/// Notes a file as seen in the version it has now. A file that is gone or not on the disk is not noted.
+/// Notes a file as seen in the version it has now. A file that is gone is not noted.
 pub fn mark_seen(
     conn: &Connection,
     folder: i64,
@@ -461,7 +462,7 @@ fn walk(dir: &Path, recursive: bool, found: &mut Vec<PathBuf>) {
 /// `None` for what is no file, is gone or does not lie on the disk.
 fn stamp(path: &Path) -> Option<Stamp> {
     let meta = std::fs::metadata(path).ok()?;
-    if !meta.is_file() || !on_disk(&meta) {
+    if !meta.is_file() {
         return None;
     }
     let modified = meta
@@ -474,30 +475,6 @@ fn stamp(path: &Path) -> Option<Stamp> {
         size_bytes: i64::try_from(meta.len()).unwrap_or(i64::MAX),
         modified: modified.to_string(),
     })
-}
-
-/// Whether the content of a file lies on the disk. A placeholder of a cloud (iCloud Drive keeps a file "dataless",
-/// OneDrive "recall on data access") is not read, since reading it would wait for the download.
-fn on_disk(meta: &std::fs::Metadata) -> bool {
-    #[cfg(target_os = "macos")]
-    {
-        use std::os::macos::fs::MetadataExt as _;
-        const SF_DATALESS: u32 = 0x4000_0000;
-        meta.st_flags() & SF_DATALESS == 0
-    }
-    #[cfg(windows)]
-    {
-        use std::os::windows::fs::MetadataExt as _;
-        const OFFLINE: u32 = 0x1000;
-        const RECALL_ON_OPEN: u32 = 0x4_0000;
-        const RECALL_ON_DATA_ACCESS: u32 = 0x40_0000;
-        meta.file_attributes() & (OFFLINE | RECALL_ON_OPEN | RECALL_ON_DATA_ACCESS) == 0
-    }
-    #[cfg(not(any(target_os = "macos", windows)))]
-    {
-        let _ = meta;
-        true
-    }
 }
 
 #[cfg(test)]

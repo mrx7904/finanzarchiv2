@@ -28,7 +28,7 @@ pub(crate) use head::{
 pub use run::{E_INVOICE_CHECK, for_kind, known_names, own_names, read_document, read_outdated};
 
 /// Raised when a reader reads differently, so older documents are read again at the next start.
-pub const READERS_VERSION: i64 = 19;
+pub const READERS_VERSION: i64 = 20;
 
 /// A line of a page with its place, as the stage `text` stored it.
 #[derive(Debug, Clone, PartialEq)]

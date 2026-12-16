@@ -772,3 +772,69 @@ fn factura_is_a_title_and_no_sender() {
         Some(&Normalized::Text("Factura".into()))
     );
 }
+
+#[test]
+fn a_letter_with_a_spaced_title_gives_its_number_date_gross_and_the_firm_that_signs() {
+    let values = InvoiceCode.read(&input(&[
+        "Erika Beispiel",
+        "Beispielweg 1",
+        "12345 Musterstadt",
+        "USt-ID-Nr.: 000",
+        "27.10.2026",
+        "R E C H N U N G: 100200 Debitorennummer: 20001  Studiengruppe:",
+        "AB12C",
+        "Vereinbarungsgemäß berechnen wir Ihnen die Studiengebühren für das",
+        "Studium an der Beispielhochschule in Musterstadt.",
+        "Kontakt bei Rückfragen: buchhaltung@example.com",
+        "Abrechnungszeitraum  Einzelpreis  Gesamtpreis",
+        "Rechnung für:  Erika Beispiel",
+        "Studiengebühren pro Monat  November 2026  495,00  1  MO  495,00",
+        "Endbetrag  EUR 495,00",
+        "Umsatzsteuerbefreiung gem. §4 Nr. 21 a), bb), UStG",
+        "Mit freundlichen Grüßen",
+        "Beispielhochschule Musterland gGmbH",
+        "i.A.",
+    ]));
+    let text = |text: &str| Some(Normalized::Text(text.into()));
+    assert_eq!(value(&values, "invoice_number").cloned(), text("100200"));
+    assert_eq!(
+        value(&values, "invoice_date"),
+        Some(&Normalized::Date(date(2026, 10, 27)))
+    );
+    assert_eq!(cents(&values, "gross"), Some(49_500));
+    assert_eq!(
+        value(&values, "sender").cloned(),
+        text("Beispielhochschule Musterland gGmbH")
+    );
+    assert_eq!(value(&values, "vat"), None, "an exemption is no tax");
+}
+
+#[test]
+fn a_person_who_signs_is_not_the_sender() {
+    let values = InvoiceCode.read(&input(&[
+        "Beispiel Werkstatt",
+        "Rechnungsnummer R-1",
+        "Mit freundlichen Grüßen",
+        "Erika Beispiel",
+    ]));
+    assert_eq!(
+        value(&values, "sender"),
+        Some(&Normalized::Text("Beispiel Werkstatt".into()))
+    );
+}
+
+#[test]
+fn a_mail_keeps_the_sender_of_its_head_over_the_firm_that_signs() {
+    let values = InvoiceCode.read(&input(&[
+        "Von: Beispiel Service <service@example.com>",
+        "An: erika@example.com",
+        "Datum: 15.04.2026 14:10",
+        "Betreff: Ihre Rechnung",
+        "Mit freundlichen Grüßen",
+        "Ihre Muster AG",
+    ]));
+    assert_eq!(
+        value(&values, "sender"),
+        Some(&Normalized::Text("Beispiel Service".into()))
+    );
+}

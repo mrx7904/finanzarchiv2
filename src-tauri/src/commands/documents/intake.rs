@@ -16,8 +16,6 @@ use crate::documents::Source;
 use crate::intake::jobs::{self, Stage};
 use crate::intake::{Intake, IntakeError};
 
-/// What the dialog offers. A CSV is taken only when it reads as a statement.
-const EXTENSIONS: &[&str] = &["pdf", "png", "jpg", "jpeg", "webp", "csv"];
 const QUEUE_NOT_WRITTEN: &str =
     "Die Dateien ließen sich nicht in den Eingang legen. Bitte starte Finanzarchiv neu.";
 
@@ -84,7 +82,7 @@ pub async fn import_files(
         .dialog()
         .file()
         .set_title("Dokumente importieren")
-        .add_filter("Dokumente", EXTENSIONS)
+        .add_filter("Dokumente", crate::documents::EXTENSIONS)
         .blocking_pick_files();
     let paths: Vec<PathBuf> = picked
         .unwrap_or_default()

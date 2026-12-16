@@ -420,6 +420,14 @@ Order of work: #198 first, since better can only be said against its baseline. T
 
 #207 was built on 2026-12-09 while the owner was away, its open choices decided on the owner's behalf and listed in the issue. A rule by party takes the filed invoices and receipts of the sender dated in the period ("von", "bis", each optional), with the refund as a share of each ("2/3"), and on request the bookings to the party without a document. A document filed later is assigned by itself, with "Warum?" and "Rückgängig" at its entry in Steuern. A document finds its party by `documents.party_id`, set from its sender folded as every spelling, so every spelling of the sender is taken. **The owner's look is open:** the rule of the master's fees on the owner's archive.
 
+## Asked by the owner on 2026-12-16
+
+| # | Title | Requirements | Depends on | Status |
+|---|---|---|---|---|
+| [#208](208-letter-invoices-and-cloud-files.md) | An invoice written as a letter is read, and a file in the cloud is fetched | FA-14, FA-16, FA-32 | #27, #78 | built, the owner looks |
+
+**Status:** Found and built on 2026-12-16 at the owner's word, on the Mac. Open: fetching a placeholder of OneDrive on Windows was not run.
+
 ## Later stages
 
 Stage 6 of `spec/concept.md` is cut into issues when its turn comes.

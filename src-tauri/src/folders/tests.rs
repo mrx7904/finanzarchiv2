@@ -588,3 +588,88 @@ fn a_poisoned_lock_does_not_stop_a_watched_folder() {
     archive.clear_poison();
     assert_eq!(jobs(&archive), ["a.pdf"]);
 }
+
+/// A cloud that keeps one file until its content is asked for while the connection is there.
+#[derive(Default)]
+struct PlayedCloud {
+    kept: Mutex<Option<PathBuf>>,
+    connected: std::sync::atomic::AtomicBool,
+}
+
+impl cloud::Cloud for Arc<PlayedCloud> {
+    fn holds(&self, path: &Path) -> bool {
+        self.kept.lock().unwrap().as_deref() == Some(path)
+    }
+
+    fn ask_for(&self, _: &Path) -> std::io::Result<()> {
+        if !self.connected.load(std::sync::atomic::Ordering::Relaxed) {
+            return Err(std::io::ErrorKind::NotConnected.into());
+        }
+        *self.kept.lock().unwrap() = None;
+        Ok(())
+    }
+}
+
+/// A watched folder with one file of the given name that the cloud keeps.
+fn watched_file_in_the_cloud(
+    dir: &Path,
+    name: &str,
+) -> (Arc<Mutex<Opened>>, Arc<Watcher>, Arc<PlayedCloud>) {
+    let archive = opened(&dir.join("archiv"));
+    let folder = dir.join("Belege");
+    std::fs::create_dir_all(&folder).unwrap();
+    let file = folder.join(name);
+    std::fs::write(&file, testing::pdf(&["Rechnung R-3"])).unwrap();
+    with(&archive, |conn| {
+        add(conn, &dir.join("archiv"), &folder, testing::t0()).unwrap()
+    });
+    let played = Arc::new(PlayedCloud::default());
+    *played.kept.lock().unwrap() = Some(file);
+    let intake = Intake::new(Arc::clone(&archive), Box::new(|| {}));
+    let watcher = Watcher::with_cloud(Arc::clone(&archive), intake, Box::new(Arc::clone(&played)));
+    watcher.refresh();
+    (archive, watcher, played)
+}
+
+#[test]
+fn a_file_in_the_cloud_is_counted_fetched_once_the_connection_is_there_and_then_taken() {
+    let dir = tempfile::tempdir().unwrap();
+    let (archive, watcher, played) = watched_file_in_the_cloud(dir.path(), "a.pdf");
+    let folder = dir.path().join("Belege");
+    watcher.ask_the_cloud();
+    assert_eq!(
+        watcher.in_cloud(&folder),
+        1,
+        "no connection, it still waits"
+    );
+    assert!(jobs(&archive).is_empty());
+    played
+        .connected
+        .store(true, std::sync::atomic::Ordering::Relaxed);
+    watcher.ask_the_cloud();
+    assert_eq!(watcher.in_cloud(&folder), 0);
+    watcher.tick();
+    std::thread::sleep(SETTLE + Duration::from_millis(300));
+    watcher.tick();
+    assert_eq!(jobs(&archive), ["a.pdf"]);
+}
+
+#[test]
+fn a_file_the_archive_does_not_read_stays_in_the_cloud() {
+    let dir = tempfile::tempdir().unwrap();
+    let (_archive, watcher, _played) = watched_file_in_the_cloud(dir.path(), "film.mov");
+    assert_eq!(watcher.in_cloud(&dir.path().join("Belege")), 0);
+}
+
+#[test]
+fn a_seen_file_the_cloud_took_back_from_the_disk_is_not_fetched_again() {
+    let dir = tempfile::tempdir().unwrap();
+    let (archive, watcher, _played) = watched_file_in_the_cloud(dir.path(), "a.pdf");
+    let folder = dir.path().join("Belege");
+    with(&archive, |conn| {
+        let id = list(conn).unwrap()[0].id;
+        mark_seen(conn, id, &folder.join("a.pdf"), testing::t0()).unwrap();
+    });
+    watcher.refresh();
+    assert_eq!(watcher.in_cloud(&folder), 0);
+}

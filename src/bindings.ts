@@ -1927,6 +1927,8 @@ export type FolderRow_Deserialize = {
 	/**  The files handed to the intake and those left out. */
 	taken: number,
 	leftOut: number,
+	/**  The files whose content still comes from a cloud. */
+	inCloud: number,
 };
 
 export type FolderRow_Serialize = {
@@ -1938,6 +1940,8 @@ export type FolderRow_Serialize = {
 	/**  The files handed to the intake and those left out. */
 	taken: number,
 	leftOut: number,
+	/**  The files whose content still comes from a cloud. */
+	inCloud: number,
 };
 
 /**  A category of spending with its months, the one without a category with `id` null. */

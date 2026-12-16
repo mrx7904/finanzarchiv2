@@ -88,7 +88,7 @@ Issue: #09, #197
 
 Code decides from the printed signals of the text whether a document is an invoice, a payslip, a receipt (Zahlungsbeleg), a bank statement or something else, and says "unknown" when the signals of two kinds are equally strong. The kind is stored with the signals it rests on. Terms of business that name themselves in their title are a paper of the contract, whatever words of an invoice their text uses.
 
-Issue: #10
+Issue: #10, #208
 
 ### FA-15 Every value with its source
 
@@ -100,7 +100,7 @@ Issue: #11, #186
 
 Code reads the invoice number, the invoice date, the net, the rate and amount of VAT, the gross, the due date, the IBAN and the sender of an invoice from its labelled lines, as printed, and turns amounts and dates into `Cents` and dates in code. A till receipt gives net, tax and gross from the total row of its table of taxes. An amount in English print counts on a document when the euro stands beside it.
 
-Issue: #11, #169
+Issue: #11, #169, #208
 
 ### FA-17 E-invoices from their XML
 
@@ -198,9 +198,9 @@ Issue: #26, #191
 
 ### FA-32 Watched folders and the inbox folder
 
-Folders the owner chooses are watched, and a new file in one of them goes through the intake as if it was dropped. An inbox folder is there from the start. Nothing in a watched folder is moved, renamed or deleted.
+Folders the owner chooses are watched, and a new file in one of them goes through the intake as if it was dropped. An inbox folder is there from the start. Nothing in a watched folder is moved, renamed or deleted. A file a cloud keeps away from the disk is fetched first, and the list of the folders says how many still come.
 
-Issue: #27, #187
+Issue: #27, #187, #208
 
 ### FA-33 The downloads folder
 

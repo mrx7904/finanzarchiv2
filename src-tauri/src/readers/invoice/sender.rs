@@ -10,6 +10,9 @@ const SELLER: &[&str] = &["verkauft von", "sold by"];
 /// name with a legal form, never the owner's.
 const PAYEE: &[&str] = &["empfänger:", "zahlungsempfänger:", "kontoinhaber:"];
 
+/// The close of a letter: the firm that signs stands in the next line.
+const CLOSINGS: &[&str] = &["mit freundlichen grüßen", "freundliche grüße"];
+
 /// Who declares the tax invoices, when no seller is named.
 const INVOICER: &[&str] = &["umsatzsteuer erklärt durch"];
 
@@ -46,6 +49,26 @@ fn billed_by(lines: &[Line]) -> Option<(&str, &Line)> {
     })
 }
 
+/// The firm under the close of a letter, only with its legal form: a person may sign there too. A mail names its
+/// sender itself, and its close may greet with "Ihre Beispiel AG".
+fn signed_by(lines: &[Line]) -> Option<(&str, &Line)> {
+    lines.windows(2).find_map(|pair| {
+        let [close, signature] = pair else {
+            return None;
+        };
+        let closes = CLOSINGS.contains(
+            &close
+                .text
+                .trim()
+                .trim_end_matches(',')
+                .to_lowercase()
+                .as_str(),
+        );
+        (closes && close.page == signature.page && name::has_legal_form(&signature.text))
+            .then_some((signature.text.trim(), signature))
+    })
+}
+
 /// The seller of "Verkauft von", else who declares the tax, else the first line of the first page
 /// that is no label, no date and no amount: on a letter the name of the sender stands at the top.
 /// The model reads it where this guess is wrong.
@@ -64,7 +87,8 @@ pub(super) fn sender(lines: &[Line], own: &[String]) -> Option<Value> {
         .or_else(|| named_after(lines, INVOICER))
         .or_else(|| billed_by(lines))
         .or(firm_at_head)
-        .or_else(|| named_after(lines, PAYEE).filter(|(name, _)| name::has_legal_form(name)));
+        .or_else(|| named_after(lines, PAYEE).filter(|(name, _)| name::has_legal_form(name)))
+        .or_else(|| signed_by(lines).filter(|_| from.is_none()));
     if named.is_none()
         && from.is_none()
         && let Some(value) = firm_of_addresses(lines, head.map(|(name, _)| name), own)

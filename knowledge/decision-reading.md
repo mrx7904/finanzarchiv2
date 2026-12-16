@@ -193,3 +193,12 @@ Readers' version 14.
 ### A head line with its values under it (#168, 2026-12-02)
 
 Some shops print a table of one line: "Rechnungsdatum Bestellnummer Bestelldatum Zahlungsmittel", the values on the next line. `readers::invoice::under_head` gives the word under a label when the head is at most six capitalised words without a digit (a sentence that names the label is none) and the next line of the page has as many words as the head. Lines of another length say nothing, no value is guessed. Two values are read so: `order_number`, when no token with a digit follows the label on its own line, and the new `order_date` ("Bestelldatum", "bestellt am", "order date", the date beside the label first). `order_date` is read by code only, is no field the model is asked for and has no row among the values of a document, as the three values of #167. The rules that use both stand in `decision-payments.md`, "The last open invoices". `READERS_VERSION` is 17, so every document is read again once at the next start. Not done: the date of the invoice itself is not read from such a head line.
+
+## An invoice written as a letter (#208)
+
+**Decided:** 2026-12-16, from three invoices of the owner that waited as "other" · applies to `kinds::SPACED_INVOICE_TITLE`, `readers::invoice` · `READERS_VERSION` 20
+
+- **The title set letter by letter** ("R E C H N U N G: 100200") is a signal of an invoice, and so is "USt-ID-Nr.". The plain word "Rechnung" stays none: it stands in sentences, the spaced one only in a title.
+- **The title is the label** of the number after it, and a date alone on the line above it is the date of the invoice.
+- **The firm that signs** is the sender when neither the head, a seller nor the bank details name a firm: the line under "Mit freundlichen Grüßen", only with a legal form. Never in a mail, whose "Von:" line names the sender: tried on a copy of the owner's archive, two mails closed with "Ihre … AG" and would have taken that for the name.
+- On that copy, counts only: the 3 invoices got kind, number, date, gross and sender, and no other document changed a kind, a value, a name or a party.

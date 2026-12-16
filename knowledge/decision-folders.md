@@ -27,7 +27,18 @@
 - **Counted per folder:** taken and left out, the ones left out listed with their reason in "Ordner".
 - **A large folder is asked about:** above 1,000 files "Ordner hinzufügen …" says how many there are and how many the archive reads before it watches.
 - **The lock of the archive is held briefly:** the first reading runs on the watcher's thread, walks the disk without the lock and notes the files in portions of 100, one transaction each, with a pause between portions (measured: 31.8 ms the longest wait with 10,000 files).
-- **A cloud placeholder is not read** (OneDrive's recall attributes on Windows, `SF_DATALESS` on the Mac) until it is on the disk.
+- **A cloud placeholder is not read** (OneDrive's recall attributes on Windows, `SF_DATALESS` on the Mac) until it is on the disk. Since #208 the app asks for it, see "A file in the cloud is fetched".
+
+## A file in the cloud is fetched (#208)
+
+**Decided:** 2026-12-16 with the owner, whose invoices in a watched folder never came: iCloud kept them as placeholders and the watcher left them out without a word · applies to `folders/cloud.rs`, `folders::Watcher::ask_the_cloud`, `FolderRow.inCloud`
+
+- **The app asks the cloud for the content** of a new file in a watched folder. A thread of its own asks every 5 s for what is still away, so a connection that was gone needs no start of the app.
+- **On the Mac by `NSFileManager.startDownloadingUbiquitousItem`** (`objc2-foundation` 0.3.2, in the lock file already through Tauri, the newest on crates.io on 2026-12-16), not by reading the file. It answers at once. A read waits for the download, and on 2026-12-16 one that a change of the network cut off hung for 38 minutes while the other files came. Elsewhere the file is read, which makes the system fetch it; that was not run on Windows.
+- **Only by its ending** (`documents::EXTENSIONS`): the type by the first bytes cannot be told of a placeholder, and a film is not downloaded to find out.
+- **Seen stays seen.** A placeholder carries the size and the time of change of its file, so one handed in before is not fetched again when the cloud takes its content back from the disk. What lay in the downloads when they were switched on is noted and left there too.
+- **"Ordner" says it:** "3 Dateien laden aus der Cloud" stands in place of "wird beobachtet" until they are there, read again every 5 s meanwhile. Without a connection the words stay.
+- Measured on the Mac: a real placeholder asked for in 47 ms, on the disk after 1.2 s.
 
 ## The downloads folder (#28)
 
