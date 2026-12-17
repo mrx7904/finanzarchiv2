@@ -3,7 +3,7 @@
 use serde::{Deserialize, Serialize};
 use specta::Type;
 
-use crate::chat::{self, FoundRow, Message, Source, StepRun, Way};
+use crate::chat::{self, Choice, Chosen, FoundRow, Message, Source, StepRun, Way};
 use crate::commands::{CommandError, id32};
 
 /// A lookup of an answer as the way to it shows it: what it asked, what it found in one line and as rows, its times,
@@ -124,8 +124,18 @@ pub struct ChatMessageRow {
     pub thinking: String,
     /// The text in its parts, as the window draws it.
     pub parts: Vec<ChatPart>,
-    /// The choices of an answer that asks back, each asked as the next question when clicked.
-    pub choices: Vec<String>,
+    /// The choices of an answer that asks back, empty for any other message.
+    pub choices: Vec<ChatChoice>,
+    /// Whether one of its choices may be taken or several, none for a message that asks nothing back.
+    pub choosing: Option<chat::Choosing>,
+    /// What the owner sent to a question back, none while it is open. A question back an owner message followed
+    /// before its choice was kept is sent with nothing picked and no text.
+    pub chosen: Option<ChatChosen>,
+    /// The question back an owner's reply answers, none for any other message. A reply of choices alone has no
+    /// sentence of the owner's own to show.
+    pub reply_to: Option<u32>,
+    /// The usual reading an answer took, with the others it offers as questions to ask.
+    pub reading: Option<chat::Reading>,
     /// The model that wrote the answer, empty for a question and for an answer kept before the model was kept with it.
     pub model: String,
     /// The chat's own model the reader's answered in place of while the archive read.
@@ -172,11 +182,12 @@ pub(super) fn message_row(
             .into_iter()
             .map(ChatPart::from)
             .collect(),
-        choices: message
-            .choices
-            .iter()
-            .map(|choice| choice.label.clone())
-            .collect(),
+        choices: message.choices.iter().map(choice_row).collect(),
+        choosing: message.choosing,
+        chosen: message.chosen.as_ref().map(chosen_row),
+        // An id beyond the window's type names no message the window has.
+        reply_to: message.reply_to.and_then(|id| u32::try_from(id).ok()),
+        reading: message.reading.clone(),
         model: message.model.clone(),
         in_place_of: message.in_place_of.clone(),
         way: way_row(&message.way),
@@ -186,6 +197,50 @@ pub(super) fn message_row(
             .clone()
             .unwrap_or_else(|| message.thinking.clone()),
     })
+}
+
+/// A choice of a question back as the window draws it: its label, what tells it apart, what it holds and who wrote it.
+#[derive(Debug, Clone, Serialize, Type, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct ChatChoice {
+    pub label: String,
+    /// The category of a party, the IBAN of an account, empty where nothing tells it apart.
+    pub detail: String,
+    /// How many bookings it holds in its period, none where it is no thing of the archive.
+    pub count: Option<u32>,
+    /// Its sum in its period as code writes it, "240,00 €", none where it is no thing of the archive.
+    pub amount: Option<String>,
+    pub by: chat::By,
+    /// Ticked before the owner chooses.
+    pub preselected: bool,
+}
+
+/// What the owner sent to a question back: the indices of the choices picked and the text of "Andere".
+#[derive(Debug, Clone, Serialize, Type, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct ChatChosen {
+    pub picked: Vec<u32>,
+    pub other: String,
+}
+
+fn choice_row(choice: &Choice) -> ChatChoice {
+    ChatChoice {
+        label: choice.label.clone(),
+        detail: choice.detail.clone(),
+        count: choice.count,
+        amount: choice
+            .cents
+            .map(|cents| crate::money::Cents::new(cents.abs()).to_string()),
+        by: choice.by,
+        preselected: choice.preselected,
+    }
+}
+
+fn chosen_row(chosen: &Chosen) -> ChatChosen {
+    ChatChosen {
+        picked: chosen.picked.iter().map(|at| clamped(*at)).collect(),
+        other: chosen.other.clone(),
+    }
 }
 
 fn way_row(way: &Way) -> ChatWay {

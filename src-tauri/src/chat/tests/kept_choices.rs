@@ -180,3 +180,71 @@ fn a_reply_to_a_question_back_that_is_gone_is_not_kept() {
     assert!(matches!(refused, Err(rusqlite::Error::QueryReturnedNoRows)));
     assert_eq!(messages(conn, chat).unwrap().len(), 2);
 }
+
+#[test]
+fn a_question_back_an_owner_message_followed_is_sent_and_takes_no_choice() {
+    let dir = tempfile::tempdir().unwrap();
+    let ready = testing::ready_at(dir.path());
+    let conn = ready.connection();
+    let (chat, back) = kept_asking_back(conn);
+    add_question(conn, chat, "Beispiel Laden", testing::t0()).unwrap();
+    assert_eq!(
+        messages(conn, chat).unwrap()[1].chosen,
+        Some(Chosen::default())
+    );
+    assert!(!choose(conn, back, &Chosen::default()).unwrap());
+    let refused = checked_reply(
+        conn,
+        chat,
+        back,
+        Chosen {
+            picked: vec![0],
+            other: String::new(),
+        },
+    )
+    .unwrap();
+    assert_eq!(refused, Err(Unfit::Sent));
+}
+
+#[test]
+fn a_reply_is_kept_only_to_an_open_question_back() {
+    let dir = tempfile::tempdir().unwrap();
+    let ready = testing::ready_at(dir.path());
+    let conn = ready.connection();
+    let (chat, back) = kept_asking_back(conn);
+    let plain = add_answer(conn, chat, &answered("780,00 €.", &[]), testing::t0()).unwrap();
+    let reply = add_reply(conn, back, "Gemeint: Beispiel Laden", testing::t0()).unwrap();
+    for refused in [back - 1, plain, reply, back] {
+        let added = add_reply(conn, refused, "Noch einmal", testing::t0());
+        assert!(
+            matches!(added, Err(rusqlite::Error::QueryReturnedNoRows)),
+            "{refused}"
+        );
+    }
+    assert_eq!(messages(conn, chat).unwrap().len(), 4);
+}
+
+/// The reply sent to the question back of `kept_asking_back`.
+fn reply_of(chosen: &[usize], other: &str) -> CheckedReply {
+    CheckedReply {
+        card: 2,
+        choices: asking_back().choices,
+        chosen: Chosen {
+            picked: chosen.to_vec(),
+            other: other.into(),
+        },
+    }
+}
+
+#[test]
+fn a_reply_is_asked_as_what_was_meant_told_apart_where_two_choices_share_a_label() {
+    assert_eq!(
+        reply_of(&[0], "").sentence(),
+        "Gemeint: Beispiel Laden (Lebensmittel)"
+    );
+    assert_eq!(reply_of(&[], "der am Markt").sentence(), "der am Markt");
+    assert_eq!(
+        reply_of(&[1], "nur 2026").sentence(),
+        "Gemeint: Beispiel Laden. nur 2026"
+    );
+}

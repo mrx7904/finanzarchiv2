@@ -16,7 +16,10 @@ use crate::commands::id32;
 use crate::evaluations::{Part, Side};
 use crate::intake::Intake;
 use crate::ollama::LocalModel;
-pub use rows::{ChatFoundRow, ChatMessageRow, ChatPart, ChatProof, ChatSource, ChatStep, ChatWay};
+pub use rows::{
+    ChatChoice, ChatChosen, ChatFoundRow, ChatMessageRow, ChatPart, ChatProof, ChatSource,
+    ChatStep, ChatWay,
+};
 use rows::{clamped, message_row, step_row};
 
 mod rows;
@@ -144,8 +147,9 @@ pub fn delete_chat(archive: State<'_, Arc<Mutex<Opened>>>, chat: u32) -> Result<
     })
 }
 
-/// Asks the archive, in a new chat or one that exists. The answer is checked before it is kept. Refused for an empty
-/// question and while the model is not ready.
+/// Asks the archive, in a new chat or one that exists, or sends the owner's reply to a question back of the chat. The
+/// answer is checked before it is kept, a reply with it and with what it chose, or nothing of them. Refused for an
+/// empty question, a reply that does not fit its question back, and while the model is not ready.
 #[tauri::command]
 #[specta::specta]
 pub async fn ask_chat(
@@ -159,15 +163,16 @@ pub async fn ask_chat(
         question,
         range,
         depth,
+        reply,
     } = asked;
     let question = question.trim().to_owned();
-    if question.is_empty() {
+    if question.is_empty() && reply.is_none() {
         return Err(CommandError::refused("Die Frage ist leer.".into()));
     }
     let reader = intake.model().ok_or_else(|| {
         CommandError::refused("Das Modell ist nicht bereit. Läuft Ollama?".into())
     })?;
-    let (path, history, own) = with_archive(&archive, |ready| {
+    let (path, history, own, reply) = with_archive(&archive, |ready| {
         let conn = ready.connection();
         let history = match chat {
             Some(chat) => {
@@ -175,18 +180,22 @@ pub async fn ask_chat(
             }
             None => Vec::new(),
         };
+        let reply = reply_of(conn, chat, reply)?;
         let own = crate::readers::model::chat_own(conn).map_err(|_| CommandError::internal())?;
-        Ok((ready.path().to_path_buf(), history, own))
+        Ok((ready.path().to_path_buf(), history, own, reply))
     })?;
     // A chat model chosen is read at each question, so a new choice counts from the next.
     let own =
         crate::ollama::own_model(own).map_err(|error| CommandError::refused(error.to_string()))?;
     let asking = ToAsk {
         path,
-        question,
+        question: reply
+            .as_ref()
+            .map_or(question, chat::CheckedReply::sentence),
         history,
         range,
         depth,
+        reply,
     };
     STOP.store(false, Ordering::SeqCst);
     let (asked, answer) = tauri::async_runtime::spawn_blocking(move || {
@@ -304,13 +313,24 @@ fn largest(parts: &[Part], side: Side) -> Option<String> {
 }
 
 /// A question as the window asks it: in the chat `chat`, a new one where none, within the year `range` where one is
-/// named, answered at the depth chosen for the chat.
+/// named, answered at the depth chosen for the chat. With `reply` it is the owner's reply to a question back of the
+/// chat, and `question` is not read: the reply is asked and kept as the sentence the core makes of it.
 #[derive(Debug, Clone, Deserialize, Type)]
 pub struct ChatQuestion {
     pub chat: Option<u32>,
     pub question: String,
     pub range: Option<i32>,
     pub depth: chat::DepthChosen,
+    pub reply: Option<ChatReply>,
+}
+
+/// What the owner sends to a question back: its message, the indices of the choices picked and the text of
+/// "Andere", empty where none was written.
+#[derive(Debug, Clone, Deserialize, Type)]
+pub struct ChatReply {
+    pub message: u32,
+    pub chosen: Vec<u32>,
+    pub other: String,
 }
 
 /// What a question is asked with, away from the archive.
@@ -320,6 +340,42 @@ struct ToAsk {
     history: Vec<chat::Turn>,
     range: Option<i32>,
     depth: chat::DepthChosen,
+    /// The reply checked against its question back, none for a question of the owner's own.
+    reply: Option<chat::CheckedReply>,
+}
+
+/// The reply checked against the question back it answers in `chat`, or refused with why. None where none was sent.
+fn reply_of(
+    conn: &rusqlite::Connection,
+    chat: Option<u32>,
+    reply: Option<ChatReply>,
+) -> Result<Option<chat::CheckedReply>, CommandError> {
+    let Some(reply) = reply else {
+        return Ok(None);
+    };
+    let Some(chat) = chat else {
+        return Err(CommandError::refused(
+            chat::Unfit::NoQuestionBack.to_string(),
+        ));
+    };
+    // An index beyond the core's type names no choice, as one beyond the choices does.
+    let picked: Vec<usize> = reply
+        .chosen
+        .iter()
+        .map(|at| usize::try_from(*at).unwrap_or(usize::MAX))
+        .collect();
+    chat::checked_reply(
+        conn,
+        i64::from(chat),
+        i64::from(reply.message),
+        chat::Chosen {
+            picked,
+            other: reply.other,
+        },
+    )
+    .map_err(|_| CommandError::internal())?
+    .map(Some)
+    .map_err(|unfit| CommandError::refused(unfit.to_string()))
 }
 
 fn answer_of(
@@ -336,7 +392,7 @@ fn answer_of(
         range: asking.range,
         depth: asking.depth.resolved(&asking.question, &asking.history),
         think: None,
-        reply: None,
+        reply: asking.reply.as_ref().map(chat::CheckedReply::asking),
     };
     chat::answer_watched(
         &conn,
@@ -400,6 +456,28 @@ fn keep(
     Ok(kept)
 }
 
+/// Keeps the owner's question, or the reply with what it chose on its question back. A question back that was sent
+/// since the reply was checked, by a second click, refuses the reply.
+fn keep_question(
+    conn: &rusqlite::Connection,
+    chat: i64,
+    asked: &ToAsk,
+    now: jiff::Timestamp,
+) -> Result<(), CommandError> {
+    let internal = |_| CommandError::internal();
+    let Some(reply) = &asked.reply else {
+        return chat::add_question(conn, chat, &asked.question, now)
+            .map(|_| ())
+            .map_err(internal);
+    };
+    if !chat::choose(conn, reply.card, &reply.chosen).map_err(internal)? {
+        return Err(CommandError::refused(chat::Unfit::Sent.to_string()));
+    }
+    chat::add_reply(conn, reply.card, &asked.question, now)
+        .map(|_| ())
+        .map_err(internal)
+}
+
 fn keep_in(
     conn: &rusqlite::Connection,
     chat: Option<i64>,
@@ -414,7 +492,7 @@ fn keep_in(
     };
     chat::set_range(conn, kept_in, asked.range).map_err(|_| CommandError::internal())?;
     chat::set_depth(conn, kept_in, asked.depth).map_err(|_| CommandError::internal())?;
-    chat::add_question(conn, kept_in, question, now).map_err(|_| CommandError::internal())?;
+    keep_question(conn, kept_in, asked, now)?;
     // Each "Aufstellung" keeps the day it was made and its sum then, so a changed archive is told later.
     for lookup in &mut answer.asked {
         lookup.made_at = now.to_string();
@@ -432,5 +510,7 @@ fn keep_in(
     })
 }
 
+#[cfg(test)]
+mod replies;
 #[cfg(test)]
 mod tests;

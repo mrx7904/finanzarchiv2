@@ -1,5 +1,5 @@
 import { Fragment, type ReactNode, useEffect, useState } from "react";
-import type { ChatMessageRow, ChatPart, Depth } from "../bindings";
+import type { ChatChoice, ChatMessageRow, ChatPart, Depth } from "../bindings";
 import type { BookingJump } from "../navigation";
 import { AnimatePresence, Button, Icon, PlainList, PlainTable, type Step, cn, m, quick } from "../ui";
 import { BreakdownCard, openSource, useBreakdown } from "./Breakdown";
@@ -130,12 +130,12 @@ function partView(part: MarkedPart, at: number, marksOf: (marks: number[]) => Re
 }
 
 /** The choices of an answer that asks back, each asked as the next question by a click. */
-function choiceButtons(choices: string[], onChoose: (choice: string) => void) {
+function choiceButtons(choices: ChatChoice[], onChoose: (choice: string) => void) {
   return (
     <div role="group" aria-label="Zur Auswahl" className="flex flex-col gap-2">
-      {choices.map((choice) => (
-        <button key={choice} type="button" onClick={() => onChoose(choice)} className={OFFERED_CLASS}>
-          {choice}
+      {choices.map((choice, at) => (
+        <button key={at} type="button" onClick={() => onChoose(choice.label)} className={OFFERED_CLASS}>
+          {choice.label}
         </button>
       ))}
     </div>

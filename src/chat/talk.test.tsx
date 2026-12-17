@@ -98,8 +98,10 @@ describe("an answer in parts", () => {
     expect(reisen).toContain("Rechnung Beispiel Reisen 2026-03");
   });
 
+  /** A choice the model wrote: its label alone. */
+  const byTheModel = (label: string) => ({ label, detail: "", count: null, amount: null, by: "model" as const, preselected: false });
   it("offers each choice of an answer that asks back as a button", () => {
-    const html = talk({ messages: [question, answer({ ...partsOf("Meinst du die Kategorie Auto oder das Wort?"), choices: ["Die Kategorie Auto", "Das Wort Auto"] })] });
+    const html = talk({ messages: [question, answer({ ...partsOf("Meinst du die Kategorie Auto oder das Wort?"), choices: ["Die Kategorie Auto", "Das Wort Auto"].map(byTheModel) })] });
     expect(html).toMatch(/<button[^>]*>Die Kategorie Auto<\/button>/);
     expect(html).toMatch(/<button[^>]*>Das Wort Auto<\/button>/);
   });

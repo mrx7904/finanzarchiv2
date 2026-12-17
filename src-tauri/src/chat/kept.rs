@@ -83,7 +83,8 @@ pub struct Message {
     pub choices: Vec<Choice>,
     /// Whether one of its choices may be taken or several, none for any other message.
     pub choosing: Option<Choosing>,
-    /// What the owner sent to a question back, none until it was sent.
+    /// What the owner sent to a question back, none while it is open. A question back an owner message followed before
+    /// its choice was kept is sent with nothing picked and no text.
     pub chosen: Option<Chosen>,
     /// The question back an owner's reply answers, none for any other message.
     pub reply_to: Option<i64>,
@@ -124,7 +125,8 @@ pub fn add_question(
 }
 
 /// Keeps the owner's reply to the question back `reply_to` in its chat, as a question of its own that `history` tells
-/// as any other. Its text is what the answer after it reads. A question back that is gone is `QueryReturnedNoRows`.
+/// as any other. Its text is what the answer after it reads. A question back that is gone, a message that asks nothing
+/// back and a question back an owner message followed already, its reply too, are `QueryReturnedNoRows`.
 pub fn add_reply(
     conn: &Connection,
     reply_to: i64,
@@ -132,8 +134,10 @@ pub fn add_reply(
     now: Timestamp,
 ) -> rusqlite::Result<i64> {
     let added = conn.execute(
-        "INSERT INTO chat_messages (chat_id, role, text, sources, asked_at, reply_to)
-         SELECT chat_id, ?2, ?3, ?4, ?5, id FROM chat_messages WHERE id = ?1",
+        &format!(
+            "INSERT INTO chat_messages (chat_id, role, text, sources, asked_at, reply_to)
+         SELECT chat_id, ?2, ?3, ?4, ?5, id FROM chat_messages card WHERE card.id = ?1 AND {OPEN}",
+        ),
         params![
             reply_to,
             ChatRole::Owner,
@@ -148,16 +152,21 @@ pub fn add_reply(
     Ok(conn.last_insert_rowid())
 }
 
-/// Keeps what the owner sent to the question back `message`, once: false where the message asks nothing back or
-/// was answered already, and nothing is kept then. Whether `chosen` fits its choices is for the caller to check.
+/// Keeps what the owner sent to the question back `message`, once: false where the message asks nothing back, was
+/// answered already or an owner message followed it, and nothing is kept then. Whether `chosen` fits its choices is
+/// for the caller to check.
 pub fn choose(conn: &Connection, message: i64, chosen: &Chosen) -> rusqlite::Result<bool> {
     let changed = conn.execute(
-        "UPDATE chat_messages SET chosen = ?2
-         WHERE id = ?1 AND role = 'archive' AND choosing IS NOT NULL AND chosen IS NULL",
+        &format!("UPDATE chat_messages AS card SET chosen = ?2 WHERE card.id = ?1 AND {OPEN} AND card.chosen IS NULL"),
         params![message, json_of(chosen)],
     )?;
     Ok(changed == 1)
 }
+
+/// A question back `card` is open while no owner message follows it in its chat: the next question or a reply closes
+/// it.
+const OPEN: &str = "card.role = 'archive' AND card.choosing IS NOT NULL AND NOT EXISTS (SELECT 1 FROM chat_messages later
+     WHERE later.chat_id = card.chat_id AND later.id > card.id AND later.role = 'owner')";
 
 /// Keeps an answer with what proves it, in one row, so none is kept without it.
 pub fn add_answer(
@@ -273,7 +282,11 @@ pub fn chats(conn: &Connection) -> rusqlite::Result<Vec<Chat>> {
 }
 
 pub fn messages(conn: &Connection, chat: i64) -> rusqlite::Result<Vec<Message>> {
-    conn.prepare("SELECT id, role, text, sources, asked_at, steps, proofs, checked, asked, thinking, looked_up, choices, model, in_place_of, way, choosing, chosen, reply_to, reading FROM chat_messages WHERE chat_id = ?1 ORDER BY id")?
+    // A question back an owner message followed before its choice was kept, by a click that asked a choice as the next
+    // question or by a question of its own, is sent with nothing known of what.
+    conn.prepare(&format!("SELECT id, role, text, sources, asked_at, steps, proofs, checked, asked, thinking, looked_up, choices, model, in_place_of, way, choosing,
+            CASE WHEN chosen IS NULL AND choosing IS NOT NULL AND NOT ({OPEN}) THEN '{{}}' ELSE chosen END, reply_to, reading
+         FROM chat_messages card WHERE chat_id = ?1 ORDER BY id"))?
         .query_map([chat], |row| {
             Ok(Message {
                 id: row.get(0)?,

@@ -42,7 +42,7 @@ pub use lookups::{
     BookingHit, BookingsWanted, FoundRow, LookedUp, ROWS_KEPT, Step, contains_all, lookup,
     lookup_knowing, words,
 };
-pub use replies::CardReply;
+pub use replies::{CardReply, CheckedReply, Unfit, checked_reply};
 
 /// The answer when every lookup found nothing.
 pub const NOTHING_FOUND: &str = "Dazu habe ich im Archiv nichts gefunden.";

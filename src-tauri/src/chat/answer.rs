@@ -146,7 +146,7 @@ pub struct Found {
 
 /// Who wrote a choice of a question back: the app, where it is a thing of the archive, or the model, for the meaning
 /// of a word. A choice of the model never leads to a change.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, specta::Type)]
 #[serde(rename_all = "lowercase")]
 pub enum By {
     App,
@@ -210,7 +210,7 @@ impl Choice {
 }
 
 /// Whether a question back takes one choice or several, stored as "one" or "several".
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, specta::Type)]
 #[serde(rename_all = "lowercase")]
 pub enum Choosing {
     One,
@@ -245,7 +245,7 @@ pub struct Chosen {
 }
 
 /// The usual reading an answer took of a word with several, named under it, and the others it offers.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, specta::Type)]
 pub struct Reading {
     /// The reading taken in words, such as "Sommer als Juni bis August 2026".
     pub taken: String,
@@ -254,7 +254,7 @@ pub struct Reading {
 }
 
 /// Another reading an answer offers: its label on the button and the question a click asks anew.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, specta::Type)]
 pub struct Offer {
     pub label: String,
     pub question: String,

@@ -184,8 +184,9 @@ export const commands = {
 	/**  Three questions the archive can answer, taken from what it holds, for an empty chat. */
 	chatStarters: (options?: InvokeOptions) => typedError<string[], CommandError>(__TAURI_INVOKE("chat_starters", undefined, options)),
 	/**
-	 *  Asks the archive, in a new chat or one that exists. The answer is checked before it is kept. Refused for an empty
-	 *  question and while the model is not ready.
+	 *  Asks the archive, in a new chat or one that exists, or sends the owner's reply to a question back of the chat. The
+	 *  answer is checked before it is kept, a reply with it and with what it chose, or nothing of them. Refused for an
+	 *  empty question, a reply that does not fit its question back, and while the model is not ready.
 	 */
 	askChat: (asked: ChatQuestion_Deserialize, options?: InvokeOptions) => typedError<ChatAnswer_Serialize, CommandError>(__TAURI_INVOKE("ask_chat", { asked }, options)),
 	/**  Stops the question that runs: the model's work is cut and nothing of it is kept. */
@@ -1024,6 +1025,12 @@ export type BridgeStep_Serialize = {
 	category: number | null,
 };
 
+/**
+ *  Who wrote a choice of a question back: the app, where it is a thing of the archive, or the model, for the meaning
+ *  of a word. A choice of the model never leads to a change.
+ */
+export type By = "app" | "model";
+
 export type CameInRow = {
 	document: number,
 	name: string,
@@ -1104,6 +1111,43 @@ export type ChatCallBegun = {
 	chips: string[],
 };
 
+/**  A choice of a question back as the window draws it: its label, what tells it apart, what it holds and who wrote it. */
+export type ChatChoice = ChatChoice_Serialize | ChatChoice_Deserialize;
+
+/**  A choice of a question back as the window draws it: its label, what tells it apart, what it holds and who wrote it. */
+export type ChatChoice_Deserialize = {
+	label: string,
+	/**  The category of a party, the IBAN of an account, empty where nothing tells it apart. */
+	detail: string,
+	/**  How many bookings it holds in its period, none where it is no thing of the archive. */
+	count?: number | null,
+	/**  Its sum in its period as code writes it, "240,00 €", none where it is no thing of the archive. */
+	amount?: string | null,
+	by: By,
+	/**  Ticked before the owner chooses. */
+	preselected: boolean,
+};
+
+/**  A choice of a question back as the window draws it: its label, what tells it apart, what it holds and who wrote it. */
+export type ChatChoice_Serialize = {
+	label: string,
+	/**  The category of a party, the IBAN of an account, empty where nothing tells it apart. */
+	detail: string,
+	/**  How many bookings it holds in its period, none where it is no thing of the archive. */
+	count: number | null,
+	/**  Its sum in its period as code writes it, "240,00 €", none where it is no thing of the archive. */
+	amount: string | null,
+	by: By,
+	/**  Ticked before the owner chooses. */
+	preselected: boolean,
+};
+
+/**  What the owner sent to a question back: the indices of the choices picked and the text of "Andere". */
+export type ChatChosen = {
+	picked: number[],
+	other: string,
+};
+
 /**  The question ended: answered, failed, or stopped by `stop_chat`. */
 export type ChatEnded = {
 	stopped: boolean,
@@ -1166,8 +1210,22 @@ export type ChatMessageRow_Deserialize = {
 	thinking: string,
 	/**  The text in its parts, as the window draws it. */
 	parts: ChatPart[],
-	/**  The choices of an answer that asks back, each asked as the next question when clicked. */
-	choices: string[],
+	/**  The choices of an answer that asks back, empty for any other message. */
+	choices: ChatChoice_Deserialize[],
+	/**  Whether one of its choices may be taken or several, none for a message that asks nothing back. */
+	choosing?: Choosing | null,
+	/**
+	 *  What the owner sent to a question back, none while it is open. A question back an owner message followed
+	 *  before its choice was kept is sent with nothing picked and no text.
+	 */
+	chosen?: ChatChosen | null,
+	/**
+	 *  The question back an owner's reply answers, none for any other message. A reply of choices alone has no
+	 *  sentence of the owner's own to show.
+	 */
+	replyTo?: number | null,
+	/**  The usual reading an answer took, with the others it offers as questions to ask. */
+	reading?: Reading_Deserialize | null,
 	/**  The model that wrote the answer, empty for a question and for an answer kept before the model was kept with it. */
 	model: string,
 	/**  The chat's own model the reader's answered in place of while the archive read. */
@@ -1193,8 +1251,22 @@ export type ChatMessageRow_Serialize = {
 	thinking: string,
 	/**  The text in its parts, as the window draws it. */
 	parts: ChatPart[],
-	/**  The choices of an answer that asks back, each asked as the next question when clicked. */
-	choices: string[],
+	/**  The choices of an answer that asks back, empty for any other message. */
+	choices: ChatChoice_Serialize[],
+	/**  Whether one of its choices may be taken or several, none for a message that asks nothing back. */
+	choosing: Choosing | null,
+	/**
+	 *  What the owner sent to a question back, none while it is open. A question back an owner message followed
+	 *  before its choice was kept is sent with nothing picked and no text.
+	 */
+	chosen: ChatChosen | null,
+	/**
+	 *  The question back an owner's reply answers, none for any other message. A reply of choices alone has no
+	 *  sentence of the owner's own to show.
+	 */
+	replyTo: number | null,
+	/**  The usual reading an answer took, with the others it offers as questions to ask. */
+	reading: Reading_Serialize | null,
 	/**  The model that wrote the answer, empty for a question and for an answer kept before the model was kept with it. */
 	model: string,
 	/**  The chat's own model the reader's answered in place of while the archive read. */
@@ -1233,30 +1305,45 @@ export type ChatProof_Serialize = {
 
 /**
  *  A question as the window asks it: in the chat `chat`, a new one where none, within the year `range` where one is
- *  named, answered at the depth chosen for the chat.
+ *  named, answered at the depth chosen for the chat. With `reply` it is the owner's reply to a question back of the
+ *  chat, and `question` is not read: the reply is asked and kept as the sentence the core makes of it.
  */
 export type ChatQuestion = ChatQuestion_Serialize | ChatQuestion_Deserialize;
 
 /**
  *  A question as the window asks it: in the chat `chat`, a new one where none, within the year `range` where one is
- *  named, answered at the depth chosen for the chat.
+ *  named, answered at the depth chosen for the chat. With `reply` it is the owner's reply to a question back of the
+ *  chat, and `question` is not read: the reply is asked and kept as the sentence the core makes of it.
  */
 export type ChatQuestion_Deserialize = {
 	chat?: number | null,
 	question: string,
 	range?: number | null,
 	depth: DepthChosen,
+	reply?: ChatReply | null,
 };
 
 /**
  *  A question as the window asks it: in the chat `chat`, a new one where none, within the year `range` where one is
- *  named, answered at the depth chosen for the chat.
+ *  named, answered at the depth chosen for the chat. With `reply` it is the owner's reply to a question back of the
+ *  chat, and `question` is not read: the reply is asked and kept as the sentence the core makes of it.
  */
 export type ChatQuestion_Serialize = {
 	chat: number | null,
 	question: string,
 	range: number | null,
 	depth: DepthChosen,
+	reply: ChatReply | null,
+};
+
+/**
+ *  What the owner sends to a question back: its message, the indices of the choices picked and the text of
+ *  "Andere", empty where none was written.
+ */
+export type ChatReply = {
+	message: number,
+	chosen: number[],
+	other: string,
 };
 
 /**  Who wrote a message of a chat, spelled as `chat_messages.role` stores it and as the window gets it. */
@@ -1438,6 +1525,9 @@ export type CheckRow_Serialize = {
 	passed: boolean,
 	detail: string | null,
 };
+
+/**  Whether a question back takes one choice or several, stored as "one" or "several". */
+export type Choosing = "one" | "several";
 
 /**  It never carries the text of a library, which could quote a document. */
 export type CommandError = {
@@ -2503,6 +2593,12 @@ export type NotRecurring = {
 	since: string,
 };
 
+/**  Another reading an answer offers: its label on the button and the question a click asks anew. */
+export type Offer = {
+	label: string,
+	question: string,
+};
+
 export type OrderRow = OrderRow_Serialize | OrderRow_Deserialize;
 
 export type OrderRow_Deserialize = {
@@ -2818,6 +2914,23 @@ export type QuickHits_Serialize = {
 	accounts: QuickHit_Serialize[],
 	parties: QuickHit_Serialize[],
 	bookings: QuickHit_Serialize[],
+};
+
+/**  The usual reading an answer took of a word with several, named under it, and the others it offers. */
+export type Reading = Reading_Serialize | Reading_Deserialize;
+
+/**  The usual reading an answer took of a word with several, named under it, and the others it offers. */
+export type Reading_Deserialize = {
+	/**  The reading taken in words, such as "Sommer als Juni bis August 2026". */
+	taken: string,
+	offers?: Offer[],
+};
+
+/**  The usual reading an answer took of a word with several, named under it, and the others it offers. */
+export type Reading_Serialize = {
+	/**  The reading taken in words, such as "Sommer als Juni bis August 2026". */
+	taken: string,
+	offers: Offer[],
 };
 
 /**  The recurring payments, the running first, and what the running payments out cost. */
