@@ -338,6 +338,10 @@ pub fn read_only(path: &Path) -> rusqlite::Result<Connection> {
     )
 }
 
+/// What the model is told where Ollama could not read its call.
+const UNREADABLE_CALL: &str =
+    "Dein Aufruf war nicht lesbar. Rufe die Werkzeuge noch einmal auf, eines nach dem anderen.";
+
 /// The talk with the model until it answers: each turn it may call lookups, whose results go back to it, or write
 /// its text, which code judges.
 fn talk(
@@ -364,7 +368,7 @@ fn talk(
             return Err(ChatError::TooLong);
         }
         let started = Instant::now();
-        let reply = model.talk(
+        let replied = model.talk(
             &Talk {
                 messages: &underway.messages,
                 tools: &tools,
@@ -374,13 +378,18 @@ fn talk(
             },
             &mut |heard| {
                 loading.ended(heed);
-                match heard {
-                    Heard::Thinking(text) => (heed.on)(Told::Thinking(&text)),
-                    Heard::Text(text) => (heed.on)(Told::Writing(&text)),
-                    Heard::Call(_) => {}
-                }
+                tell(heed, &heard);
             },
-        )?;
+        );
+        let reply = match replied {
+            // Ollama could not read the call the model wrote. Asked the same again it would write the same.
+            Err(ModelError::BadAnswer(_)) if underway.unreadable().is_ok() => {
+                (heed.on)(Told::Again { amounts: &[] });
+                underway.ask_again(String::new(), UNREADABLE_CALL.to_owned());
+                continue;
+            }
+            replied => replied?,
+        };
         // A turn that told no piece still ends the loading.
         loading.ended(heed);
         underway.way.loaded_ms = loading.ms;
@@ -392,9 +401,18 @@ fn talk(
             }
             continue;
         }
-        if let Some(closing) = written(&mut underway, reply.text, heed)? {
+        if let Some(closing) = written(&mut underway, reply.text, asking.today, heed)? {
             return Ok(underway.close(closing));
         }
+    }
+}
+
+/// Tells what the model thinks and writes as it comes. A call is told when it runs.
+fn tell(heed: &Heed<'_>, heard: &Heard) {
+    match heard {
+        Heard::Thinking(text) => (heed.on)(Told::Thinking(text)),
+        Heard::Text(text) => (heed.on)(Told::Writing(text)),
+        Heard::Call(_) => {}
     }
 }
 
@@ -402,6 +420,7 @@ fn talk(
 fn written(
     underway: &mut underway::Underway,
     text: String,
+    today: Date,
     heed: &Heed<'_>,
 ) -> Result<Option<underway::Closing>, ChatError> {
     let (hint, amounts) = match calls::written_ending(&text) {
@@ -412,6 +431,11 @@ fn written(
         }
         None => match underway.judge(text.trim().to_owned()) {
             underway::Judged::AskAgain { hint, amounts } => (hint, amounts),
+            underway::Judged::LookUpFirst => {
+                (heed.on)(Told::Again { amounts: &[] });
+                underway.only_look_up(instructions::to_look_up(today));
+                return Ok(None);
+            }
             underway::Judged::Answered(answer) => {
                 return Ok(Some(underway::Closing::Text(answer)));
             }

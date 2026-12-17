@@ -81,11 +81,16 @@ fn a_question_stopped_keeps_nothing_and_gives_the_model_its_short_time_again() {
     assert_eq!(told.last().unwrap(), "Ende, angehalten: true");
 }
 
+/// A model with nothing to look up is asked a second time.
+fn greeting_twice() -> [serde_json::Value; 2] {
+    std::array::from_fn(|_| json!({ "action": "answer", "text": "Hallo." }))
+}
+
 #[test]
 fn a_model_not_in_memory_is_told_as_loading_until_its_first_sign_and_kept_so() {
     let dir = tempfile::tempdir().unwrap();
     let (_ready, conn) = archive_with_bookings(dir.path());
-    let model = Scripted::new(&[json!({ "action": "answer", "text": "Hallo." })]);
+    let model = Scripted::new(&greeting_twice());
     model.cold.store(true, Ordering::SeqCst);
     let (answered, told) = told_of(&conn, &model, &asked("Hallo?"), None);
     assert_eq!(told[..3], ["lädt", "geladen", "schreibt: Hallo."]);
@@ -96,7 +101,7 @@ fn a_model_not_in_memory_is_told_as_loading_until_its_first_sign_and_kept_so() {
 fn a_model_in_memory_is_not_told_as_loading() {
     let dir = tempfile::tempdir().unwrap();
     let (_ready, conn) = archive_with_bookings(dir.path());
-    let model = Scripted::new(&[json!({ "action": "answer", "text": "Hallo." })]);
+    let model = Scripted::new(&greeting_twice());
     let (answered, told) = told_of(&conn, &model, &asked("Hallo?"), None);
     assert!(!told.iter().any(|said| said == "lädt"));
     assert_eq!(answered.unwrap().way.loaded_ms, None);

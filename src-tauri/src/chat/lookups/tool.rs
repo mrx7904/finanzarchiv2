@@ -129,7 +129,7 @@ impl Tool {
                 "Dokumente mit Wörtern (query) im Namen, Absender oder Text, mit ihren Werten, den passenden Zeilen des Texts und wer eine Rechnung bezahlt hat"
             }
             Tool::Salary => {
-                "Brutto, Netto und Abzüge der Lohnabrechnungen eines Jahres (year), oder die Gehaltsabrechnung eines Monats (year, month)"
+                "Brutto, Netto, Abzüge und Erstattungen des Arbeitgebers aus den Lohnabrechnungen eines Jahres (year), oder die Gehaltsabrechnung eines Monats (year, month)"
             }
             Tool::Recurring => "Laufende regelmäßige Zahlungen wie Abos, Verträge, Miete",
             Tool::Taxes => "Was für die Steuererklärung eines Jahres (year) gesammelt ist",

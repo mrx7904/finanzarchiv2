@@ -68,6 +68,16 @@ A new connection gets its row here, with host and purpose, in the change that ad
 - Schema changes are numbered SQL files, embedded into the binary, applied in order and never edited after they were committed.
 - Tables are `STRICT` with foreign keys on.
 
+## Breadth before scores
+
+**Decided by the owner on 2026-12-17:** "Bitte vermeide Benchmaxing, das Modell sollte so breit wie möglich sein und das Toolkit nicht die Testdaten auswendig können." It holds for the chat, its lookups and instructions, the readers, and every other part that is measured by a set.
+
+- A change is right on its own, for any archive and any owner. The test of it: could the sentence, the rule or the example be explained to someone who does not know the set? If not, it goes.
+- No question, name, amount or wording of a test set or of the corpus stands in an instruction, a description of a tool, an example or a rule of the code. No rule recognises a question by its words to pass it.
+- A failed question is a hint where to look, never the thing to fix. Fixed is the cause that also meets other questions.
+- A choice between models, and the claim that a change made the chat better, rests on questions nobody saw while building: written by someone who knows neither the set nor the change, asked once when the code stands. After they were seen they count as known, and nothing is tuned to them.
+- A lower score is accepted where the toolkit becomes broader for it. The commit says so.
+
 ## Formatting and linting
 
 `cargo fmt --check`, `cargo clippy --all-targets -- -D warnings`, `npm run typecheck` and `npm run lint` (oxlint). All of them run in the check below. There is no CI, see [`decision-local-builds.md`](decision-local-builds.md).

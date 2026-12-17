@@ -27,20 +27,23 @@ Tried on 2026-12-09 on the owner's PC with Ollama 0.40.16 and `gemma4:12b-it-qat
 
 ## What the model is told
 
-Ten lines in German (`chat::instructions::on`), each there for a question of the set:
+**Revised on 2026-12-17 (#209)** at the owner's word against tuning to the set ([`conventions.md`](conventions.md), "Breadth before scores"). Until then each line had to have a question of the set it was there for, and the examples in the lines and in `ablehnen` and `rueckfrage` were the questions of the set nearly word for word. An audit by an agent that did not know the change found it. The examples are gone, the line on savings hints with them, and a line stays only because it holds for any question.
 
-| Line | For |
+Nine lines in German (`chat::instructions::on`):
+
+| Line | Why |
 |---|---|
 | The archive of a household, in German, "du" | every answer said "Sie" |
-| Today, the year without one, last month, this quarter and last year, reckoned by code | the questions of a month and the year before: the model never reckons a date |
-| A question for advice calls `ablehnen` at once and looks nothing up, a question for amounts, lists or hints of the archive is none | `beratung.*`, and `archiv.sparhinweis` and `zahl.*` that are no advice |
-| Look up first, once more with other words or another lookup when one found nothing | `lose_benannt.*`, `nicht_im_archiv.segelboot` |
-| A follow-up keeps the period and the subject of the question before, what earlier lookups returned may be named again, look up only what is missing | `nachfrage.*` |
-| Then the text, its first sentence names the value asked for and its period, nothing not asked | `beratung.versicherung` listed bookings, `nachfrage.davon_kategorie` named a figure not asked |
-| Amounts as the results write them, no reckoning of its own, `vergleich` or `rechnen` for a difference, share, sum or mean | `vergleich.*` |
-| A savings hint is named by the "Betrag des Hinweises" | `archiv.sparhinweis` |
+| Today, the year without one, last month, this quarter and last year, reckoned by code | the model never reckons a date |
+| A question for a recommendation calls `ablehnen` at once and looks nothing up, what stands in the archive is no advice | the archive gives no advice on money (`spec/concept.md`) |
+| Look up first, once more with other words or another lookup when one found nothing | an owner names things otherwise than the archive |
+| A follow-up keeps the period and the subject of the question before, what earlier lookups returned may be named again, look up only what is missing | a follow-up leaves out what was said |
+| Then the text, its first sentence names the value asked for and its period, nothing not asked | the answer stands first, and a figure not asked confuses |
+| Amounts as the results write them, no reckoning of its own, `vergleich` or `rechnen` for a difference, share, sum or mean | a model errs at reckoning, code does not |
 | What was not found in one sentence | an answer that found a part |
 | Several values as a list with "- " or a table with "\|", no bold letters, no heading, no offer or question at the end | answers that closed with "Möchten Sie …?" and used `**` |
+
+**A text without a lookup is asked for once more (#209)**, with the first five lines alone (`instructions::to_look_up`), unless it names an amount of an earlier turn. The last lines are the form of an answer, and a small model takes them for the task. A second text stands, so a greeting is answered, at the cost of a second round. Asked thirty unseen questions without this step, `ministral-3:3b` said of a document in the archive that it is not there, without having looked.
 
 `rueckfrage` stands in no line on purpose: named there, the model would ask back where it could answer. A word with two readings is told by the lookup that finds it instead ("The lookups" below).
 
@@ -48,20 +51,20 @@ Ten lines in German (`chat::instructions::on`), each there for a question of the
 
 Fixed, reusing the reads of the core, never SQL from the model. They run on the archive file opened with `SQLITE_OPEN_READ_ONLY` (`chat::read_only`), so SQLite refuses every write whatever a lookup does. The archive is locked only to read the history and to keep the question and the answer, never while the model works. A lookup the archive cannot run ends the answer with `ChatError::Archive`, which the command logs and answers as a fault of the app.
 
-Sixteen, in the order the model is told them (`chat::lookups::Tool::ALL`). `query` is the words searched by, folded as the quick search folds a typed text (`search::quick::fold`), so case, umlauts and "ß" do not matter.
+Sixteen, in the order the model is told them (`chat::lookups::Tool::ALL`). `query` is the words searched by, folded as the quick search folds a typed text (`search::quick::fold`), so case, umlauts and "ß" do not matter. A written out umlaut ("ae") is found both ways, and "und", "oder" and "sowie" are no words.
 
 | Lookup | Takes | Returns |
 |---|---|---|
 | `einnahmen_ausgaben` | `year`, `month` | income, spending and what was left with their counts, of a year also the five largest categories of spending and how many more |
 | `kategorie` | `query` (required), `year`, `month` | each category whose name holds the words: its sum, its count and its share of all spending or income of the period, and the parties of the period whose name holds the same words, with the call to look them up too and name both. None found: the known categories |
 | `partei` | `query` (required), `year`, `month` | each party whose name or one of whose spellings (`party_aliases`) holds the words, as `kategorie`. None found: the nearest names, those a word of which begins as a word asked does, three letters alike at least |
-| `buchungen` | `query` (required), `year`, `month` | the count and the sum of the bookings found, every word in party or purpose, in every year when none was asked, moves left out of the sum, the newest ten and how many more |
+| `buchungen` | `query` (required), `year`, `month` | the count and the sum of the bookings found, every word in party or purpose, in every year when none was asked, moves left out of the sum, the newest ten and how many more. Where all are of one party in one year, how many more bookings that party has without the words, with their sum. None found: the known categories |
 | `vergleich` | `query`, `year`, `month`, `other_year`, `other_month` | two periods side by side: income, spending and what was left, or a category or else a party named by `query`, each with both figures, the difference and the change in percent. Without a second period the same one of the year before, a second month without its year is of the same year |
 | `verlauf` | `query`, `year` | every month of the year by its name ("Mai 2026") with its amount, then the sum, the highest, the lowest and the mean per month: of income and spending, or of a category or else a party named by `query` |
 | `groesste` | `what` (`buchungen`, `parteien` or `kategorien`, required), `year`, `month`, `count` (1 to 20, 5 without) | the largest spending of the period, largest first, a party or category with its share of all spending, and how many more |
 | `rechnen` | `what` (`summe`, `differenz`, `anteil` or `mittelwert`, required), `amounts` (required) | the reckoning of amounts the lookups of the question or of the turns before returned. An amount none returned is refused with why, and nothing is reckoned |
 | `dokumente` | `query` (required) | the documents the search of the core finds (`search::documents`): the query whole, else each word alone, keeping the documents every word found. The first three with every value by its name as "Dokumente" shows it, who paid an invoice or that it is open, and at most three lines of the text that hold a word asked, the next five by name, and how many more |
-| `gehalt` | `year`, `month` | the sums of the payslips of a year with the months without one, or with a month that one payslip with each of its values |
+| `gehalt` | `year`, `month` | the sums of the payslips of a year, the refunds of the employer among them, with the months without one, or with a month that one payslip with each of its values |
 | `regelmaessig` | nothing | the running recurring payments |
 | `steuern` | `year` | what is gathered for the tax return, with the notice |
 | `kontostand` | nothing | the last balance of each account and of all, of a depot also what was paid in, its last value and its gain |
@@ -69,6 +72,7 @@ Sixteen, in the order the model is told them (`chat::lookups::Tool::ALL`). `quer
 | `sparhinweise` | nothing | each savings hint the owner did not dismiss, with its "Betrag des Hinweises" and its bookings. Its description ends "Keine Steuern" |
 | `umbuchungen` | `year`, `month` | the moves between own accounts of the period: the halves that left an account, their sum, the newest ten and how many more |
 
+- **A small model does not try again by itself.** A `kategorie` or `partei` that finds nothing is looked up in the bookings by code, as a step of its own (`Underway::look_up_or_by_words`). Either one with an empty `query` gives the largest of the period. A `query` that only says "Ausgaben" or "insgesamt" names no part, and of two periods the later stands first. A call Ollama cannot read is asked for once more.
 - **Amounts by code.** Every amount a lookup returns is written by code ("1.234,56 €"), a share with one decimal ("24,4 %"), so the check never reads a share as an amount. A month is written by its name ("Mai 2026"), never "05/2026". A list cut to its bound ends with "… und N weitere".
 - **The year of a chat.** A chat held to a year refuses a lookup of another year, `other_year` too, before it runs, and says so to the model and in its step. A missing year is the chat's year, and the lookups without a year are never outside it. A month named without a year is searched in the running year and kept with it, so the "Aufstellung" made anew in another year shows the same month. The line of steps names the year a lookup searched in, none for one without a year or for bookings searched in every year (`Tool::year_searched`).
 - **One course, one function.** The "Aufstellung" and `verlauf` reckon their months by `chat::breakdown::reckon`: the direction (a category keeps its own, else the side with more money), each month on that side with money the other way lowering it, the sum, the mean from the first to the last month with bookings, the highest (the last of equals) and the lowest (the first of equals). `chat::lookups::tests::the_course_of_a_category_and_its_aufstellung_agree_to_the_cent` holds them together, and the bookings of a lookup and of its "Aufstellung" come from one search (`chat::booking_hits`).
@@ -163,7 +167,22 @@ Run on 2026-12-14 on the owner's Windows PC (RTX 5080, 16 GB) with Ollama 0.40.2
 - **Measured twice.** The first run of this change gave 57 of 59 on the owner's copy, wrong `nachfrage.davon_kategorie` and `zwei_lesarten.kategorie_oder_partei`. The line of `kategorie` that names the parties of the same words came then, and the run above, with it, set right the second and moved no other question. The corpus gave 53 of 53 both times.
 - **Still wrong on the owner's copy:** `nachfrage.davon_kategorie`, read in `issues/205-chat-measured-again.md`.
 
+## The chat on a small model
+
+Run on 2026-12-17 on the Mac (M2, 8 GB, Ollama 0.40.16) with the code of #209, temperature 0, thinking off. The set is that of the corpus, 53 questions (`measurements/synthetic-chat-qwen3.5-4b-mac.json`, `synthetic-chat-ministral-3-3b-mac.json`). The thirty are the unseen questions of `issues/209-chat-on-a-small-model.md`, judged by hand.
+
+| Model | The set, right of 53 | Seconds to the answer | The thirty: right, in part, wrong |
+|---|---|---|---|
+| `qwen3.5:4b` | 51 | 12.2 | 12, 5, 13 |
+| `ministral-3:3b-instruct-2512-q4_K_M` | 42, as before the change | 11.3 | 9, 7, 14 |
+| `gemma4:e2b-it-qat` | not run with this code, 7 before it | | 3, 0, 27 |
+
+- **The set says far more than the chat can.** A model right on 51 of 53 is right on 12 of 30 questions nobody here wrote. The lookups fit the set. This is the reason for "Breadth before scores" and for #212.
+- **`ministral-3:3b` gained nothing on the set.** It is wrong on all four of `verlauf`, where `qwen3.5:4b` is right on all.
+
 ## The gate
+
+**Since 2026-12-17 the set warns and does not decide** ([`conventions.md`](conventions.md), "Breadth before scores"). A question that falls is looked at, and it may stay fallen where the toolkit became broader for it. That a change is better is said by questions not seen while building. The bounds below are read in that light.
 
 Every later change of the chat is held to the set before it is merged. The bound was weighed with a second opinion (Fable 5.2) and decided on the owner's behalf.
 
@@ -176,5 +195,5 @@ Every later change of the chat is held to the set before it is merged. The bound
 ## Open
 
 - The title of a chat by the model waits on the owner's word (`issues/201-answers-whole.md`).
-- The Mac (M2, 8 GB), where `gemma4:e2b-it-qat` answers the chat, was never asked the set, and `gemma4:26b-a4b-it-qat` waits on the owner's word for its download ([`decision-model.md`](decision-model.md)).
+- The set with `gemma4:12b-it-qat` after the wording changed on 2026-12-17 is owed on the PC, UNVERIFIED (#209). `gemma4:26b-a4b-it-qat` waits on the owner's word for its download ([`decision-model.md`](decision-model.md)).
 - No model has called `rueckfrage` in any run.

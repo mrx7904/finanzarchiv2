@@ -8,6 +8,9 @@ use crate::evaluations::{self, Side};
 use crate::testing;
 use crate::testing::ready_at;
 
+/// What a model asks in other words than the archive has.
+mod loosely;
+
 const GIRO: &str = "DE89370400440532013000";
 const STROM: &str = "Testkategorie Strom";
 

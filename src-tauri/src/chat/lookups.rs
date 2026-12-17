@@ -25,6 +25,8 @@ pub(super) use tool::{Param, Tool};
 
 const MIN_LETTERS_OF_A_WORD: usize = 2;
 const MAX_WORDS_OF_A_QUERY: usize = 3;
+/// The words that only join others: a model asks for "Strom oder Heizung" where the category is "Strom und Heizung".
+const JOINING: [&str; 3] = ["und", "oder", "sowie"];
 
 /// A lookup the model asked for, as its call was read.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
@@ -209,16 +211,25 @@ fn month_name(year: i32, month: i8) -> String {
     )
 }
 
+/// A folded text with an umlaut written out as its letter: a bank writes "Gebuehren", the owner asks for "Gebühren".
+fn without_written_umlauts(folded: &str) -> String {
+    folded
+        .replace("ae", "a")
+        .replace("oe", "o")
+        .replace("ue", "u")
+}
+
 pub struct BookingHit {
     pub id: i64,
     pub day: String,
     pub cents: i64,
     pub party: String,
+    pub party_id: Option<i64>,
     /// A half of a move between own accounts.
     pub moved: bool,
 }
 
-/// The words a query is searched by: folded as the quick search folds a typed text, without the signs around them,
+/// The words a query is searched by: folded as the quick search folds, without the signs around them,
 /// the first three of two letters or more.
 pub fn words(query: Option<&str>) -> Vec<String> {
     query
@@ -226,6 +237,7 @@ pub fn words(query: Option<&str>) -> Vec<String> {
         .split_whitespace()
         .map(|word| fold(word.trim_matches(|c: char| !c.is_alphanumeric())))
         .filter(|word| word.chars().count() >= MIN_LETTERS_OF_A_WORD)
+        .filter(|word| !JOINING.contains(&word.as_str()))
         .take(MAX_WORDS_OF_A_QUERY)
         .collect()
 }
@@ -233,7 +245,11 @@ pub fn words(query: Option<&str>) -> Vec<String> {
 /// Whether the text holds every word, both folded: "muller" is found in "Müller".
 pub fn contains_all(text: &str, words: &[String]) -> bool {
     let text = fold(text);
-    words.iter().all(|word| text.contains(word.as_str()))
+    let written = without_written_umlauts(&text);
+    // Both ways, since "Autoersatzteile" holds an "oe" that is no umlaut.
+    words.iter().all(|word| {
+        text.contains(word.as_str()) || written.contains(&without_written_umlauts(word))
+    })
 }
 
 /// The bookings a search "buchungen" finds: every word of the query in party or purpose, in a year,
@@ -257,7 +273,8 @@ pub fn booking_hits(
     };
     let mut statement = conn.prepare(
         "SELECT b.id, b.day, b.amount_cents, coalesce(p.name, b.other_side, ''), b.purpose,
-                EXISTS (SELECT 1 FROM booking_pairs m WHERE (m.out_booking = b.id OR m.in_booking = b.id) AND m.undone_at IS NULL)
+                EXISTS (SELECT 1 FROM booking_pairs m WHERE (m.out_booking = b.id OR m.in_booking = b.id) AND m.undone_at IS NULL),
+                b.party_id
              FROM bookings b LEFT JOIN parties p ON p.id = b.party_id
              WHERE b.replaced_by IS NULL AND b.day LIKE ?1 || '%' ORDER BY b.day DESC, b.id DESC",
     )?;
@@ -270,6 +287,7 @@ pub fn booking_hits(
             cents: row.get(2)?,
             party: row.get(3)?,
             moved: row.get(5)?,
+            party_id: row.get(6)?,
         };
         let purpose: String = row.get(4)?;
         if contains_all(&format!("{} {purpose}", hit.party), &wanted) {
