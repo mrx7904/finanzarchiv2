@@ -428,6 +428,14 @@ Order of work: #198 first, since better can only be said against its baseline. T
 
 **Status:** Found and built on 2026-12-16 at the owner's word, on the Mac. Open: fetching a placeholder of OneDrive on Windows was not run.
 
+## Asked by the owner on 2026-12-17
+
+| # | Title | Requirements | Depends on | Status |
+|---|---|---|---|---|
+| [#210](210-models-downloaded-in-the-app.md) | A model is downloaded in the app, suggested by the graphics memory | FA-108 | #67, #76, #202 | open |
+
+**Status:** #210 was cut on 2026-12-17 at the owner's word. Nothing of it is built.
+
 ## Later stages
 
 Stage 6 of `spec/concept.md` is cut into issues when its turn comes.

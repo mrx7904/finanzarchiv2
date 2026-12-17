@@ -681,3 +681,11 @@ Issue: #203, #204
 The owner assigns every document of one sender to a tax category in one step, bounded by a period from a day to a day by the date of the document. What is refunded can be a share of each document. The assignment is kept as a rule: a later document of that sender inside the period is assigned by itself, as a decision the owner can read and take back, and an assignment the owner made by hand always wins. The rules of FA-44 hold.
 
 Issue: #207
+
+## Asked by the owner on 2026-12-17
+
+### FA-108 A model is downloaded in the app
+
+The page "Modell" suggests the models that fit the graphics memory of the machine, from a list of measured models, with the best one first and why in one line. The owner downloads one with a click, sees its progress, can stop it and then chooses what it is for. Nothing is downloaded without that click, and the default of the machine follows the same rule.
+
+Issue: #210
