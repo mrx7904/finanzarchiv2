@@ -265,6 +265,11 @@ fn a_side_whose_refunds_outweigh_it_is_told_as_refunds() {
         }),
         ..of_a_party("Beispiel Laden", "", -200_000, 2)
     };
+    assert_eq!(
+        refunded.amount().as_deref(),
+        Some("Erstattungen überwiegen um 2.000,00 €"),
+        "the card writes the net as what it is"
+    );
     let told = Turn::of(
         "Was?",
         &Answer {
@@ -274,7 +279,7 @@ fn a_side_whose_refunds_outweigh_it_is_told_as_refunds() {
     );
     assert_eq!(
         told.answer,
-        "Welche?\n\n- Beispiel Laden: Erstattungen 2.000,00 € in 2 Buchungen"
+        "Welche?\n\n- Beispiel Laden: Erstattungen überwiegen um 2.000,00 € in 2 Buchungen"
     );
 }
 

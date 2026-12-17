@@ -243,11 +243,11 @@ pub struct ChoiceSides {
 
 impl ChoiceSides {
     /// Each side with a booking by its word, the spending first. A side whose refunds or reversals outweigh it is
-    /// named by them, never with a minus a reader may miss: "Erstattungen 2.000,00 €", "Rückbuchungen 50,00 €".
+    /// told as what it is, never with a minus a reader may miss: "Erstattungen überwiegen um 2.000,00 €".
     fn in_words(self) -> String {
         [
-            ("Ausgaben", "Erstattungen", self.spending),
-            ("Einnahmen", "Rückbuchungen", self.income),
+            ("Ausgaben", "Erstattungen überwiegen um", self.spending),
+            ("Einnahmen", "Rückbuchungen überwiegen um", self.income),
         ]
         .into_iter()
         .filter_map(|(word, outweighed, cents)| {
