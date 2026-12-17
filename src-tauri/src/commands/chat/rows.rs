@@ -1,8 +1,137 @@
 //! The rows the window gets of what the chat kept: a message with its sources, its steps, their rows and its way.
 
-use super::{ChatFoundRow, ChatMessageRow, ChatPart, ChatProof, ChatSource, ChatStep, ChatWay};
+use serde::{Deserialize, Serialize};
+use specta::Type;
+
 use crate::chat::{self, FoundRow, Message, Source, StepRun, Way};
 use crate::commands::{CommandError, id32};
+
+/// A lookup of an answer as the way to it shows it: what it asked, what it found in one line and as rows, its times,
+/// and what the model thought before it called it.
+#[derive(Debug, Clone, Serialize, Deserialize, Type, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct ChatStep {
+    pub tool: String,
+    pub asked: String,
+    /// What it asked, each part apart.
+    pub chips: Vec<String>,
+    pub found: String,
+    /// How long the lookup took.
+    pub ms: u32,
+    /// How long the model took to write the call before it.
+    pub model_ms: u32,
+    /// Empty for a later call of the same turn of the model and where the model did not think.
+    pub thinking: String,
+    /// The first of what it found, empty for a step kept before rows were kept.
+    pub rows: Vec<ChatFoundRow>,
+    /// How many it found of the kind of its rows.
+    pub count: u32,
+    /// Every booking it found, which "Alle in „Umsätze“" opens.
+    pub bookings: Vec<u32>,
+}
+
+/// A thing a step found: a booking, a month, a document, an account, a category or a party. Empty where it has none.
+#[derive(Debug, Clone, Serialize, Deserialize, Type, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct ChatFoundRow {
+    pub day: String,
+    pub label: String,
+    pub category: String,
+    pub account: String,
+    pub amount: String,
+    /// The amount against the largest of the rows in percent, for a bar.
+    pub share: Option<u32>,
+    pub booking: Option<u32>,
+    pub document: Option<u32>,
+}
+
+/// What the way to an answer held beyond its steps.
+#[derive(Debug, Clone, Serialize, Type, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct ChatWay {
+    /// How long the question took, 0 for an answer kept before.
+    pub ms: u32,
+    /// How long the model took to load, none where it was loaded or for an answer kept before.
+    pub loaded_ms: Option<u32>,
+    /// The amounts the model was asked to write again, since no lookup returned them.
+    pub corrected: Vec<String>,
+    /// The amounts code took out of the answer.
+    pub replaced: Vec<String>,
+    /// The depth the question was answered at, none for an answer kept before an answer had one.
+    pub depth: Option<chat::Depth>,
+}
+
+/// An amount of an answer, the step that returned it and the sources that prove it, as indexes into `sources`. The
+/// step is none for an amount a lookup of an earlier question returned.
+#[derive(Debug, Clone, Serialize, Type, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct ChatProof {
+    pub amount: String,
+    pub step: Option<u32>,
+    pub sources: Vec<u32>,
+}
+
+/// A part of an answer as the window draws it: text, a list, or a table with named columns.
+#[derive(Debug, Clone, Serialize, Type, PartialEq, Eq)]
+#[serde(tag = "kind", rename_all = "camelCase")]
+pub enum ChatPart {
+    Text {
+        text: String,
+    },
+    List {
+        items: Vec<String>,
+    },
+    Table {
+        columns: Vec<String>,
+        rows: Vec<Vec<String>>,
+    },
+}
+
+impl From<chat::parts::Part> for ChatPart {
+    fn from(part: chat::parts::Part) -> Self {
+        match part {
+            chat::parts::Part::Text(text) => Self::Text { text },
+            chat::parts::Part::List(items) => Self::List { items },
+            chat::parts::Part::Table { columns, rows } => Self::Table { columns, rows },
+        }
+    }
+}
+
+#[derive(Debug, Clone, Serialize, Type, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct ChatSource {
+    pub document: Option<u32>,
+    pub booking: Option<u32>,
+    /// What it is: the name of the document, or the party and the day of the booking.
+    pub label: String,
+}
+
+#[derive(Debug, Clone, Serialize, Type, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct ChatMessageRow {
+    pub id: u32,
+    pub role: chat::ChatRole,
+    pub text: String,
+    pub sources: Vec<ChatSource>,
+    pub asked_at: String,
+    pub steps: Vec<ChatStep>,
+    pub proofs: Vec<ChatProof>,
+    pub checked: u32,
+    /// How many "Aufstellungen" the answer can open, each by its index.
+    pub breakdowns: u32,
+    /// What the model thought after its last call, before it wrote the answer, empty where it did not think. The
+    /// thinking before each call stands with its step. An answer kept before that has all of its thinking here.
+    pub thinking: String,
+    /// The text in its parts, as the window draws it.
+    pub parts: Vec<ChatPart>,
+    /// The choices of an answer that asks back, each asked as the next question when clicked.
+    pub choices: Vec<String>,
+    /// The model that wrote the answer, empty for a question and for an answer kept before the model was kept with it.
+    pub model: String,
+    /// The chat's own model the reader's answered in place of while the archive read.
+    pub in_place_of: Option<String>,
+    pub way: ChatWay,
+}
 
 pub(super) fn message_row(
     conn: &rusqlite::Connection,

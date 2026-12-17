@@ -6,12 +6,11 @@ use std::time::Instant;
 
 use rusqlite::Connection;
 
-use super::amounts;
 use super::calls::Ending;
 use super::lookups::{LookedUp, Span, Step, Tool, lookup_knowing};
 use super::{
-    Answer, Asked, Asking, ChatError, Depth, Found, Heed, MAX_LOOKUPS, MAX_TURNS, NO_SURE_NUMBERS,
-    Proof, Source, StepRun, Told, Turn, Way, calls, parts,
+    Answer, Asked, Asking, ChatError, Depth, Found, Heed, MAX_LOOKUPS, MAX_TURNS, Source, StepRun,
+    Told, Turn, Way, calls,
 };
 use crate::ollama::{Call, Role, Said, Sampling};
 use asked::{Pinned, asked_in_chips, asked_in_words};
@@ -20,6 +19,7 @@ use lines::{found_in_a_line, lookup_line};
 use turns::told_again;
 
 mod asked;
+mod ending;
 mod judging;
 mod known;
 mod lines;
@@ -252,29 +252,6 @@ impl Underway {
         });
     }
 
-    /// The answer a refusal or a question back gives. A question back that names an amount no lookup returned is
-    /// refused as any text would be, and a refusal after a lookup of taxes carries the notice.
-    pub(super) fn end(mut self, ending: Ending) -> Answer {
-        self.sources.clear();
-        match ending {
-            Ending::Refused(sentence) => {
-                let text = self.with_notice(sentence.to_owned());
-                self.finish(text)
-            }
-            Ending::AskBack { question, choices } => {
-                let said = format!("{question} {}", choices.join(" "));
-                let wrong = self.known.wrong_in(&said);
-                if !wrong.is_empty() {
-                    self.way.replaced = wrong;
-                    return self.finish(NO_SURE_NUMBERS.to_owned());
-                }
-                let mut answer = self.finish(question);
-                answer.choices = choices;
-                answer
-            }
-        }
-    }
-
     /// Runs the lookup of a step. A category or a party the archive does not have may still be the words of bookings, so
     /// these are looked up by code as a step of its own, over the same months: a small model does not try again by
     /// itself.
@@ -431,78 +408,5 @@ impl Underway {
             self.messages.push(Said::by(Role::Assistant, written));
         }
         self.messages.push(Said::by(Role::User, hint));
-    }
-
-    /// The answer with what proves it, its text kept in its parts as code writes them.
-    pub(super) fn finish(mut self, text: String) -> Answer {
-        let text = parts::written(&parts::of(&text));
-        self.way.closing = Some(std::mem::take(&mut self.pending_thinking));
-        self.way.ms = super::millis_since(self.begun);
-        let proofs = self.proofs_of(&text);
-        for proof in &proofs {
-            for source in &proof.sources {
-                if !self.sources.contains(source) {
-                    self.sources.push(*source);
-                }
-            }
-        }
-        Answer {
-            text,
-            // A count too large for its type is the largest.
-            checked: u32::try_from(proofs.len()).unwrap_or(u32::MAX),
-            sources: self.sources,
-            lookups: self.lookups,
-            steps: self.steps,
-            proofs,
-            asked: self.asked,
-            thinking: self.thinking,
-            found: self.found,
-            choices: Vec::new(),
-            model: String::new(),
-            in_place_of: None,
-            way: self.way,
-        }
-    }
-
-    /// Each amount the text names, once, with the lookup that returned it and the sources of that lookup the answer
-    /// shows. An amount only an earlier turn returned is proved by that lookup's sources.
-    fn proofs_of(&self, text: &str) -> Vec<Proof> {
-        let mut proofs: Vec<Proof> = Vec::new();
-        for named in amounts::written_in(text) {
-            if proofs.iter().any(|proof| proof.amount == named) {
-                continue;
-            }
-            let returning = self
-                .returned
-                .iter()
-                .enumerate()
-                .find(|(_, returned)| returned.amounts.contains(&named));
-            let proof = match returning {
-                Some((step, returned)) => Proof {
-                    amount: named,
-                    step: Some(step),
-                    sources: returned
-                        .sources
-                        .iter()
-                        .filter(|source| self.sources.contains(source))
-                        .copied()
-                        .collect(),
-                },
-                None => match self
-                    .earlier
-                    .iter()
-                    .find(|returned| returned.amounts.contains(&named))
-                {
-                    Some(returned) => Proof {
-                        amount: named,
-                        step: None,
-                        sources: returned.sources.clone(),
-                    },
-                    None => continue,
-                },
-            };
-            proofs.push(proof);
-        }
-        proofs
     }
 }
