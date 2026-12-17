@@ -186,7 +186,7 @@ export function talkOf(of: TalkOf) {
   };
   return (
     <section aria-label="Unterhaltung" className="flex min-h-0 min-w-0 flex-1 flex-col">
-      <div ref={of.scroller} className="min-h-0 flex-1 overflow-y-auto">
+      <div ref={of.scroller} className="relative min-h-0 flex-1 overflow-y-auto">
         {/* The one column of the app that stands in the middle: a talk is read like a letter (decision-views.md). */}
         <div className={cn("mx-auto flex w-full", TALK_WIDTH, "flex-col gap-6 px-6 py-6")}>
           {of.messages?.length === 0 && !liveHere && starters(of)}

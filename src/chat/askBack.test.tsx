@@ -1,14 +1,14 @@
 import { describe, expect, it } from "vitest";
 import type { ChatChoice, ChatMessageRow } from "../bindings";
-import { chosenLine, countLine, firstPicking, otherToggled, ownTextOf, replyOf, sendable, toggled, withOther } from "./askBackLogic";
+import { chosenLine, countLine, firstPicking, otherToggled, ownTextOf, replyOf, sendable, sidesOf, toggled, withOther } from "./askBackLogic";
 import { talkHtml } from "./talkHtml";
 
 const owner = (id: number, text: string, of: Partial<ChatMessageRow> = {}): ChatMessageRow => ({ id, role: "owner", text, sources: [], askedAt: "2026-12-17T10:00:00Z", steps: [], proofs: [], checked: 0, breakdowns: 0, thinking: "", parts: [{ kind: "text", text }], choices: [], choosing: null, chosen: null, replyTo: null, reading: null, model: "", inPlaceOf: null, way: { ms: 0, loadedMs: null, corrected: [], replaced: [], depth: null }, ...of });
 const archive = (id: number, text: string, of: Partial<ChatMessageRow> = {}): ChatMessageRow => owner(id, text, { role: "archive", ...of });
 const choice = (label: string, of: Partial<ChatChoice> = {}): ChatChoice => ({ label, detail: "", count: null, amount: null, by: "app", preselected: false, ...of });
 
-const parties = [choice("Beispiel Energie GmbH", { detail: "Strom", count: 24, amount: "1.152,00 €", preselected: true }), choice("Beispiel Energie Netz", { detail: "Netzentgelt", count: 2, amount: "96,00 €" })];
-const subjects = [choice("Kategorie Auto und Tanken", { count: 31, amount: "1.420,80 €", preselected: true }), choice("Muster Kfz-Versicherung", { detail: "in Versicherungen", count: 1, amount: "486,00 €" }), choice("Werkstatt Beispiel", { detail: "in Sonstige Ausgaben", count: 2, amount: "312,40 €" })];
+const parties = [choice("Beispiel Energie GmbH", { detail: "Strom", count: 26, amount: "Ausgaben 1.152,00 €, Einnahmen 84,00 €", preselected: true }), choice("Beispiel Energie Netz", { detail: "Netzentgelt", count: 2, amount: "Ausgaben 96,00 €" })];
+const subjects = [choice("Kategorie Auto und Tanken", { count: 31, amount: "Ausgaben 1.420,80 €", preselected: true }), choice("Muster Kfz-Versicherung", { detail: "in Versicherungen", count: 1, amount: "Ausgaben 486,00 €" }), choice("Werkstatt Beispiel", { detail: "in Sonstige Ausgaben", count: 2, amount: "Ausgaben 312,40 €" })];
 const asked = owner(1, "Was ging an Beispiel Energie?");
 const oneCard = (of: Partial<ChatMessageRow> = {}) => archive(2, "„Beispiel Energie“ passt auf zwei Partner. Welchen Partner meinst du?", { choices: parties, choosing: "one", ...of });
 const severalCard = archive(2, "Für das Auto gibt es keine eigene Kategorie.", { choices: subjects, choosing: "several" });
@@ -31,8 +31,9 @@ describe("a question back with one choice", () => {
     expect(card).toContain("Eine wählen");
     expect(card.match(/type="radio"/g)).toHaveLength(3);
     expect(card).toMatch(/type="radio"[^>]*checked=""/);
-    expect(card).toContain("24 Buchungen");
-    expect(card).toContain("1.152,00 €");
+    expect(card).toContain("26 Buchungen");
+    expect(card).toContain(">Einnahmen</span>");
+    expect(card).toContain(">84,00 €</span>");
     expect(card).toContain("Netzentgelt");
     expect(card).toContain("Andere");
     expect(card).toContain('placeholder="Was meinst du?"');
@@ -65,6 +66,13 @@ describe("a question back with several choices", () => {
     expect(card).toContain("1 von 3 gewählt");
     expect(card).toContain("1 Buchung<");
     expect(card).toContain('placeholder="Was gehört noch dazu?"');
+  });
+});
+
+describe("what a choice holds", () => {
+  it("stands as a line for each side, and an amount without a side alone", () => {
+    expect(sidesOf("Ausgaben 2.900,00 €, Einnahmen 3.000,00 €")).toEqual([{ side: "Ausgaben", amount: "2.900,00 €" }, { side: "Einnahmen", amount: "3.000,00 €" }]);
+    expect(sidesOf("119,00 €")).toEqual([{ side: "", amount: "119,00 €" }]);
   });
 });
 

@@ -36,6 +36,20 @@ export function withOther(state: Picking, text: string, choosing: Choosing): Pic
   return { picked: choosing === "one" ? [] : state.picked, otherOn: true, other: text };
 }
 
+/** A side and its amount as the core writes them, "Ausgaben 240,00 €". */
+const SIDE_AND_AMOUNT = /^(\D+?) (-?[\d.]+,\d{2} €)$/;
+
+/**
+ * The amount of a choice as the core writes it, "Ausgaben 2.900,00 €, Einnahmen 3.000,00 €", split into its sides.
+ * An amount without a side, as of a document, stands alone.
+ */
+export function sidesOf(amount: string): { side: string; amount: string }[] {
+  return amount.split(", ").map((part) => {
+    const held = SIDE_AND_AMOUNT.exec(part);
+    return held ? { side: held[1] ?? "", amount: held[2] ?? part } : { side: "", amount: part };
+  });
+}
+
 /** A card may be sent with a choice ticked or a text in a ticked "Andere". */
 export function sendable(state: Picking): boolean {
   return state.picked.length > 0 || (state.otherOn && state.other.trim() !== "");

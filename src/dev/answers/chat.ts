@@ -3,12 +3,12 @@ import { askChat, chosenIn, playedIn, stopChat } from "./chatPlay";
 
 type Row = { id: number; choices: unknown[]; chosen?: unknown };
 /** A choice of a question back the app wrote, with what it holds. */
-const choice = (label: string, detail: string, held: { count: number; amount: string }, preselected = false) => ({ label, detail, ...held, by: "app", preselected });
+const choice = (label: string, detail: string, held: { count: number; amount: string }) => ({ label, detail, ...held, by: "app", preselected: false });
 
 export const chatAnswers: Record<string, (args: Args) => unknown> = {
   // A chat of seven questions, two of which made an "Aufstellung", one answered by a list, one by a table, one named
   // the reading it took, one was asked back and answered, and the last is asked back with several choices; an older
-  // one pinned, and one asked back with one choice.
+  // one pinned, and one asked back with one choice, a choice holding both sides.
   list_chats: () => [
     { id: 1, title: "Was habe ich im März ausgegeben?", createdAt: "2026-03-30T10:00:00Z", pinned: false, range: 2026, depth: "detailed", lastAsked: new Date().toISOString() },
     { id: 2, title: "Wohin ging die Miete?", createdAt: "2026-02-01T10:00:00Z", pinned: true, range: null, depth: "fitting", lastAsked: "2026-02-01T10:00:00Z" },
@@ -36,16 +36,16 @@ export const chatAnswers: Record<string, (args: Args) => unknown> = {
       asked(9, "Wie viel habe ich im Sommer ausgegeben?", "2026-09-02T10:00:00Z"),
       { id: 10, role: "archive", ...said("Von Juni bis August 2026 hast du 4.812,30 € ausgegeben, am meisten im Juli mit 1.906,40 €."), reading: { taken: "Sommer als Juni bis August 2026", offers: [{ label: "Juli bis September", question: "Und für Juli bis September 2026?" }, { label: "Sommer 2025", question: "Und für Juni bis August 2025?" }] }, sources: [], askedAt: "2026-09-02T10:00:04Z", steps: steps("Vergleich", "Sommer 2026", "06–08/2026: Ausgaben 4.812,30 €"), proofs: [{ amount: "4.812,30€", step: 0, sources: [] }, { amount: "1.906,40€", step: 0, sources: [] }], checked: 2, breakdowns: 0, thinking: "", ...wrote },
       asked(11, "Was ging an Beispiel Laden?", "2026-09-02T10:01:00Z"),
-      { id: 12, role: "archive", ...said("„Beispiel Laden“ passt auf zwei Partner. Welchen Partner meinst du?"), choices: [choice("Beispiel Laden", "Lebensmittel", { count: 18, amount: "412,30 €" }), choice("Beispiel Laden", "Drogerie", { count: 4, amount: "61,20 €" })], choosing: "one", chosen: { picked: [0], other: "" }, sources: [], askedAt: "2026-09-02T10:01:02Z", steps: [], proofs: [], checked: 0, breakdowns: 0, thinking: "", ...wrote },
+      { id: 12, role: "archive", ...said("„Beispiel Laden“ passt auf zwei Partner. Welchen Partner meinst du?"), choices: [choice("Beispiel Laden", "Lebensmittel", { count: 18, amount: "Ausgaben 412,30 €" }), choice("Beispiel Laden", "Drogerie", { count: 4, amount: "Ausgaben 61,20 €" })], choosing: "one", chosen: { picked: [0], other: "" }, sources: [], askedAt: "2026-09-02T10:01:02Z", steps: [], proofs: [], checked: 0, breakdowns: 0, thinking: "", ...wrote },
       { ...asked(13, "Gemeint: Beispiel Laden (Lebensmittel)", "2026-09-02T10:01:20Z"), replyTo: 12 },
       { id: 14, role: "archive", ...said("An Beispiel Laden (Lebensmittel) gingen 2026 bisher 412,30 € in 18 Buchungen."), sources: [], askedAt: "2026-09-02T10:01:25Z", steps: steps("Auswahl", "Beispiel Laden, 2026", "Beispiel Laden: 412,30 € in 18 Buchungen"), proofs: [{ amount: "412,30€", step: 0, sources: [] }], checked: 1, breakdowns: 0, thinking: "", ...wrote },
       asked(15, "Was hat mich das Auto letztes Jahr gekostet?", "2026-09-02T10:02:00Z"),
-      { id: 16, role: "archive", ...said("Für das Auto gibt es keine eigene Kategorie. Was gehört dazu?"), choices: [choice("Kategorie Auto und Tanken", "", { count: 31, amount: "1.420,80 €" }, true), choice("Muster Kfz-Versicherung", "in Versicherungen", { count: 1, amount: "486,00 €" }, true), choice("Werkstatt Beispiel", "in Sonstige Ausgaben", { count: 2, amount: "312,40 €" }, true), choice("Autohaus Muster, Kredit", "in Kredite", { count: 12, amount: "2.880,00 €" })], choosing: "several", chosen: null, sources: [], askedAt: "2026-09-02T10:02:03Z", steps: [], proofs: [], checked: 0, breakdowns: 0, thinking: "", ...wrote },
+      { id: 16, role: "archive", ...said("Für das Auto gibt es keine eigene Kategorie. Was gehört dazu?"), choices: [choice("Kategorie Auto und Tanken", "", { count: 31, amount: "Ausgaben 1.420,80 €" }), choice("Muster Kfz-Versicherung", "in Versicherungen", { count: 1, amount: "Ausgaben 486,00 €" }), choice("Werkstatt Beispiel", "in Sonstige Ausgaben", { count: 2, amount: "Ausgaben 312,40 €" }), choice("Autohaus Muster, Kredit", "in Kredite", { count: 12, amount: "Ausgaben 2.880,00 €" })], choosing: "several", chosen: null, sources: [], askedAt: "2026-09-02T10:02:03Z", steps: [], proofs: [], checked: 0, breakdowns: 0, thinking: "", ...wrote },
     ];
     // A question back with one choice that the app wrote, still open.
     const energy = [
       asked(1, "Was ging an Beispiel Energie?", "2026-01-10T10:00:00Z"),
-      { id: 2, role: "archive", ...said("„Beispiel Energie“ passt auf zwei Partner. Welchen Partner meinst du?"), choices: [choice("Beispiel Energie GmbH", "Strom", { count: 24, amount: "1.152,00 €" }, true), choice("Beispiel Energie Netz", "Netzentgelt", { count: 2, amount: "96,00 €" })], choosing: "one", chosen: null, sources: [], askedAt: "2026-01-10T10:00:03Z", steps: [], proofs: [], checked: 0, breakdowns: 0, thinking: "", ...wrote },
+      { id: 2, role: "archive", ...said("„Beispiel Energie“ passt auf zwei Partner. Welchen Partner meinst du?"), choices: [choice("Beispiel Energie GmbH", "Strom", { count: 26, amount: "Ausgaben 1.152,00 €, Einnahmen 84,00 €" }), choice("Beispiel Energie Netz", "Netzentgelt", { count: 2, amount: "Ausgaben 96,00 €" })], choosing: "one", chosen: null, sources: [], askedAt: "2026-01-10T10:00:03Z", steps: [], proofs: [], checked: 0, breakdowns: 0, thinking: "", ...wrote },
     ];
     const chat = Number(args?.chat);
     const kept: Row[] = [...(chat === 3 ? energy : talk), ...((playedIn[chat] ?? []) as Row[])];

@@ -4,7 +4,7 @@
 import { useId, useState } from "react";
 import type { ChatChoice, ChatMessageRow, ChatReply, Choosing } from "../bindings";
 import { Button, Failure, Icon, TextField, cn } from "../ui";
-import { type Picking, choosingOf, chosenLine, countLine, firstPicking, otherToggled, pickingOf, replyOf, sendable, toggled, withOther } from "./askBackLogic";
+import { type Picking, choosingOf, chosenLine, countLine, firstPicking, otherToggled, pickingOf, replyOf, sendable, sidesOf, toggled, withOther } from "./askBackLogic";
 
 const ROW_CLASS = "flex min-h-10 items-center gap-3 border-t border-line px-4 py-2";
 const TICK_CLASS = "size-4 shrink-0 accent-(--accent)";
@@ -71,8 +71,22 @@ function choiceRow(of: RowsOf, choice: ChatChoice, at: number) {
         {choice.detail && <span className="ml-2 text-small text-fg-muted">{choice.detail}</span>}
       </span>
       {typeof choice.count === "number" && <span className="shrink-0 text-small text-fg-muted tabular-nums">{choice.count === 1 ? "1 Buchung" : `${choice.count} Buchungen`}</span>}
-      {choice.amount && <span className="w-28 shrink-0 text-right font-medium tabular-nums">{choice.amount}</span>}
+      {choice.amount && heldAmounts(choice.amount)}
     </label>
+  );
+}
+
+/** What a choice holds, a line for each side: "Ausgaben" muted before its amount. */
+function heldAmounts(amount: string) {
+  return (
+    <span className="flex min-w-28 shrink-0 flex-col items-end tabular-nums">
+      {sidesOf(amount).map((held) => (
+        <span key={held.side + held.amount} className="whitespace-nowrap">
+          {held.side && <span className="mr-1.5 text-small text-fg-muted">{held.side}</span>}
+          <span className="font-medium">{held.amount}</span>
+        </span>
+      ))}
+    </span>
   );
 }
 
