@@ -67,7 +67,7 @@ pub fn reply_to(question: &Question, record: &Record) -> Option<Replying> {
 }
 
 /// The reply `text` to the card of `choices` as the owner would send it: the choices it names by every word of their
-/// label, as the chat finds them in a question (`chat::named_in`), each choice of a named label ticked. A card of one
+/// label, folded as the search folds (`chat::named_in`), each choice of a named label ticked. A card of one
 /// choice that would be ticked twice ticks none. Where none is ticked the text goes under "Andere". No message is
 /// kept here, so the card has no id.
 pub fn through_card(choices: &[Choice], choosing: Choosing, text: &str) -> CheckedReply {
