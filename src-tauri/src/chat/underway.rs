@@ -15,6 +15,7 @@ use super::{
 };
 use crate::ollama::{Call, Role, Said, Sampling};
 use asked::{Pinned, asked_in_chips, asked_in_words};
+pub use asking_back::named_in;
 use known::Known;
 use lines::{found_in_a_line, lookup_line};
 use turns::told_again;

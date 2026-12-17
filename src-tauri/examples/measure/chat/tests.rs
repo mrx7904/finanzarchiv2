@@ -3,6 +3,7 @@ mod depth;
 mod full_archive;
 mod held_out;
 mod judge;
+mod replied;
 mod unseen;
 
 use std::collections::VecDeque;

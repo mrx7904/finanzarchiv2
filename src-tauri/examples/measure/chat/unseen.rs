@@ -11,6 +11,7 @@ use finanzarchiv2_lib::chat::parts::{self, Part};
 use serde_json::{Value, json};
 
 use super::judge::{Expected, Wrong};
+use super::replied::{self, Sent};
 use super::set::{Chain, Question};
 use super::{Record, mean};
 
@@ -112,7 +113,8 @@ pub fn refusal_of_places(questions: &Path, out: &Path, repository: &Path) -> Opt
 }
 
 /// The result of the unseen questions: the counts, and each question with its answer to be judged by hand. A reply
-/// sent after a question back stands with its question and is counted in `replied` alone.
+/// sent after a question back stands with its question and is counted in the counts of asking back alone
+/// (`replied::with_counts`).
 pub fn result(records: &[Record], made: usize, context: Option<u64>) -> Value {
     let mut by_depth: BTreeMap<String, usize> = BTreeMap::new();
     for record in records {
@@ -126,7 +128,7 @@ pub fn result(records: &[Record], made: usize, context: Option<u64>) -> Value {
     let way_holds = |record: &Record, holds: &dyn Fn(&finanzarchiv2_lib::chat::Way) -> bool| {
         record.way.as_ref().is_some_and(holds)
     };
-    json!({
+    let result = json!({
         "reader": "chat",
         "set": KIND,
         "made": made,
@@ -136,15 +138,14 @@ pub fn result(records: &[Record], made: usize, context: Option<u64>) -> Value {
         "corrected": counted(&|record| way_holds(record, &|way| !way.corrected.is_empty())),
         "replaced": counted(&|record| way_holds(record, &|way| !way.replaced.is_empty())),
         "first_sentence_lost": counted(&|record| !first_sentence_kept(record)),
-        "asked_back": counted(&|record| !record.choices.is_empty()),
-        "replied": counted(&|record| record.reply.is_some()),
         "mean_seconds": mean(records.iter().map(|record| record.answered.as_secs_f64())),
         "mean_seconds_to_first_sign": mean(records.iter().map(|record| record.first_sign.as_secs_f64())),
         "mean_rounds": mean(records.iter().map(|record| record.rounds.len() as f64)),
         "largest_prompt_tokens": records.iter().flat_map(|record| record.rounds.iter().map(|round| round.tokens.prompt)).max(),
         "context_length": context,
         "questions": records.iter().map(question_json).collect::<Vec<_>>(),
-    })
+    });
+    replied::with_counts(result, records)
 }
 
 /// The counts of the unseen questions, in German as the other runs tell theirs.
@@ -158,19 +159,24 @@ pub fn print_summary(result: &Value) {
         result["by_depth"]
     );
     println!(
-        "  korrigiert {}, Beträge weggelassen in {}, erster Satz verloren in {}, nachgefragt {}, darauf geantwortet {}, im Schnitt {} s",
+        "  korrigiert {}, Beträge weggelassen in {}, erster Satz verloren in {}, nachgefragt {}, darauf geantwortet {} \
+         (gewählt {}, unter „Andere“ {}), im Schnitt {} s",
         result["corrected"],
         result["replaced"],
         result["first_sentence_lost"],
         result["asked_back"],
         result["replied"],
+        result["replied_picked"],
+        result["replied_other"],
         result["mean_seconds"]
     );
 }
 
-/// A question as the result keeps it: its text, the answer, whether it asked back and with which choices, the depth
-/// it was given at and what code did to it. The owner's reply after a question back is kept the same way under
-/// `reply`, its `question` the reply sent and its `answer` the answer after it, none where no reply was sent.
+/// A question as the result keeps it: its text, the answer, whether it asked back and with which choices, the reading
+/// it named, the depth it was given at and what code did to it. The owner's reply after a question back is kept the
+/// same way under `reply`, its `question` the sentence sent through the card, its `card` who asked the card, how many
+/// choices it ticked and whether its text went under "Andere", and its `answer` the answer after it, none where no
+/// reply was sent.
 fn question_json(record: &Record) -> Value {
     let way = record.way.clone().unwrap_or_default();
     json!({
@@ -178,7 +184,9 @@ fn question_json(record: &Record) -> Value {
         "question": record.question,
         "answer": record.answer,
         "asked_back": !record.choices.is_empty(),
-        "choices": record.choices,
+        "choices": record.labels(),
+        "reading": record.reading,
+        "card": record.sent.map(Sent::json),
         "reply": record.reply.as_deref().map(question_json),
         "depth": way.depth,
         "failed": record.wrong.map(Wrong::code),

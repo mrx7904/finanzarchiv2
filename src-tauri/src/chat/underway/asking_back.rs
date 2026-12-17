@@ -25,8 +25,9 @@ fn picked_by_things(choices: &[Choice], things: &[Thing]) -> Vec<String> {
 }
 
 /// The labels of the choices the question names by every word of their name, folded as the search folds. Of two
-/// named where one name holds the other, as "Beispiel Laden" and "Beispiel Laden Nord", the longer is meant.
-fn named_in(question: &str, choices: &[Choice]) -> Vec<String> {
+/// named where one name holds the other, as "Beispiel Laden" and "Beispiel Laden Nord", the longer is meant. The
+/// measurement ticks by it the choices an owner's reply names, as the owner would.
+pub fn named_in(question: &str, choices: &[Choice]) -> Vec<String> {
     let asked = words_of(question);
     let named: Vec<(&Choice, Vec<String>)> = choices
         .iter()

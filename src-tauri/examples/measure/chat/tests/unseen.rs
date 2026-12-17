@@ -165,29 +165,75 @@ fn a_reply_is_sent_after_a_question_back_and_the_answer_after_it_is_kept() {
     let record = &records[0];
     assert_eq!(record.answer, "Meinst du die Ausgaben oder alles?");
     assert_eq!(
-        record.choices,
+        record.labels(),
         ["Nur die Ausgaben", "Ausgaben und Einnahmen"]
     );
     let reply = record.reply.as_deref().unwrap();
     assert_eq!(reply.id, "test.ausgaben.antwort");
-    assert_eq!(reply.question, "Nur die Ausgaben");
+    assert_eq!(reply.question, "Gemeint: Nur die Ausgaben");
     assert_eq!(reply.answer, "Gemeint waren die Ausgaben.");
     assert!(
         prompts[1].contains("Meinst du die Ausgaben oder alles?"),
         "{}",
         prompts[1]
     );
-    assert!(prompts[1].ends_with("Nur die Ausgaben"), "{}", prompts[1]);
+    assert!(
+        prompts[1].ends_with("Gemeint: Nur die Ausgaben"),
+        "{}",
+        prompts[1]
+    );
 
     let result = unseen::result(&records, 1, None);
     assert_eq!(result["asked"], 1);
-    assert_eq!(result["asked_back"], 1);
-    assert_eq!(result["replied"], 1);
+    assert_eq!(
+        [
+            &result["asked_back"],
+            &result["asked_back_by_app"],
+            &result["asked_back_by_model"],
+            &result["replied"],
+            &result["replied_picked"],
+            &result["replied_other"],
+            &result["readings_named"],
+        ],
+        [1, 0, 1, 1, 1, 0, 0]
+    );
     let kept = &result["questions"][0];
     assert_eq!(kept["asked_back"], true);
     assert_eq!(kept["choices"][1], "Ausgaben und Einnahmen");
-    assert_eq!(kept["reply"]["question"], "Nur die Ausgaben");
+    assert_eq!(kept["reply"]["question"], "Gemeint: Nur die Ausgaben");
+    assert_eq!(
+        kept["reply"]["card"],
+        serde_json::json!({ "by": "model", "picked": 1, "other": false })
+    );
     assert_eq!(kept["reply"]["answer"], "Gemeint waren die Ausgaben.");
+}
+
+#[test]
+fn a_reply_that_names_no_choice_goes_under_andere_as_written() {
+    let (_dir, path) = archive_of_bookings();
+    let played = Played::new(&[
+        &asking_back(),
+        LOOKUP_OF_2026,
+        &answer_saying("Alles zusammen."),
+    ]);
+    let counted = Counted::new(|talk, _| played.answer(talk));
+    let conn = chat::read_only(&path).unwrap();
+    let question = Question {
+        reply: Some("  beides zusammen ".into()),
+        ..spending_of_2026()
+    };
+    let (records, _) = ask_all(&conn, &counted, &[vec![question]], &run(MODEL_BUDGET));
+    let reply = records[0].reply.as_deref().unwrap();
+    assert_eq!(reply.question, "beides zusammen");
+    let result = unseen::result(&records, 1, None);
+    assert_eq!(
+        (&result["replied_picked"], &result["replied_other"]),
+        (&0.into(), &1.into())
+    );
+    assert_eq!(
+        result["questions"][0]["reply"]["card"],
+        serde_json::json!({ "by": "model", "picked": 0, "other": true })
+    );
 }
 
 #[test]

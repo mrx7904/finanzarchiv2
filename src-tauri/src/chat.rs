@@ -45,6 +45,7 @@ pub use lookups::{
     lookup_knowing, words,
 };
 pub use replies::{CardReply, CheckedReply, Unfit, checked_reply};
+pub use underway::named_in;
 
 /// The answer when every lookup found nothing.
 pub const NOTHING_FOUND: &str = "Dazu habe ich im Archiv nichts gefunden.";
