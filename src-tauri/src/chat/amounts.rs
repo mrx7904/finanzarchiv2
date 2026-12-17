@@ -24,6 +24,35 @@ pub fn unchecked(answer: &str, amounts: &BTreeSet<String>) -> Vec<String> {
         .collect()
 }
 
+/// The amounts an answer names that no lookup returned, and those it writes with a minus where no lookup wrote that
+/// amount with one, each as "-1.234,56€". `signed` holds the amounts the lookups wrote with a minus.
+pub(super) fn wrong_amounts(
+    answer: &str,
+    amounts: &BTreeSet<String>,
+    signed: &BTreeSet<String>,
+) -> Vec<String> {
+    let mut wrong = unchecked(answer, amounts);
+    wrong.extend(
+        negative_in(answer)
+            .filter(|amount| amounts.contains(amount) && !signed.contains(amount))
+            .map(|amount| format!("-{amount}")),
+    );
+    wrong
+}
+
+/// The amounts a text writes with a minus directly before them, each as the lookups write theirs. A minus after a
+/// digit joins two amounts and is none.
+pub(super) fn negative_in(text: &str) -> impl Iterator<Item = String> + '_ {
+    AMOUNT
+        .find_iter(text)
+        .filter(|found| {
+            let mut before = text[..found.start()].chars().rev();
+            matches!(before.next(), Some('-' | '−'))
+                && !before.next().is_some_and(|joined| joined.is_ascii_digit())
+        })
+        .map(|found| canonical(found.as_str()))
+}
+
 /// The amounts a text names, each as the lookups write theirs.
 pub(super) fn written_in(text: &str) -> impl Iterator<Item = String> + '_ {
     AMOUNT

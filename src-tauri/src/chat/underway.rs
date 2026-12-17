@@ -6,7 +6,7 @@ use std::time::Instant;
 
 use rusqlite::Connection;
 
-use super::amounts::{self, unchecked};
+use super::amounts;
 use super::calls::Ending;
 use super::lookups::{LookedUp, Span, Step, Tool, lookup_knowing};
 use super::{
@@ -15,10 +15,12 @@ use super::{
 };
 use crate::ollama::{Call, Role, Said};
 use asked::{Pinned, asked_in_chips, asked_in_words};
+use known::Known;
 use lines::{found_in_a_line, lookup_line, once};
 use turns::told_again;
 
 mod asked;
+mod known;
 mod lines;
 mod turns;
 
@@ -29,6 +31,7 @@ const SOME_LOOKUP: &str = "Nachschlagen";
 struct Returned {
     amounts: BTreeSet<String>,
     sources: Vec<Source>,
+    counts: BTreeSet<u64>,
 }
 
 impl Returned {
@@ -73,7 +76,8 @@ pub(super) struct Underway {
     /// What the model thought since its last call, for the next step or the end.
     pending_thinking: String,
     pub(super) way: Way,
-    amounts: BTreeSet<String>,
+    /// What the answer may name.
+    known: Known,
     sources: Vec<Source>,
     lookups: Vec<String>,
     steps: Vec<StepRun>,
@@ -110,8 +114,10 @@ impl Underway {
             .map(|found| Returned {
                 amounts: found.amounts.iter().cloned().collect(),
                 sources: found.sources.clone(),
+                counts: found.counts.iter().copied().collect(),
             })
             .collect();
+        let known = Known::of(asking.question, turns.iter().flat_map(|turn| &turn.found));
         let question_at = messages.len();
         messages.push(Said::by(Role::User, asking.question));
         Self {
@@ -121,10 +127,7 @@ impl Underway {
             pending_thinking: String::new(),
             way: Way::default(),
             begun: Instant::now(),
-            amounts: earlier
-                .iter()
-                .flat_map(|returned| returned.amounts.iter().cloned())
-                .collect(),
+            known,
             sources: Vec::new(),
             lookups: Vec::new(),
             steps: Vec::new(),
@@ -221,6 +224,7 @@ impl Underway {
             result: result.to_owned(),
             amounts: returned.amounts.iter().cloned().collect(),
             sources: returned.sources.clone(),
+            counts: returned.counts.iter().copied().collect(),
         });
     }
 
@@ -235,7 +239,7 @@ impl Underway {
             }
             Ending::AskBack { question, choices } => {
                 let said = format!("{question} {}", choices.join(" "));
-                let wrong = unchecked(&said, &self.amounts);
+                let wrong = self.known.wrong_in(&said);
                 if !wrong.is_empty() {
                     self.way.replaced = wrong;
                     return self.finish(NO_SURE_NUMBERS.to_owned());
@@ -308,7 +312,7 @@ impl Underway {
                 empty: true,
                 ..LookedUp::default()
             },
-            None => lookup_knowing(conn, &step, asking.today, &self.amounts)?,
+            None => lookup_knowing(conn, &step, asking.today, &self.known.amounts)?,
         };
         if let Some(held) = narrowed {
             found.lines.push(format!(
@@ -360,10 +364,11 @@ impl Underway {
         self.returned.push(Returned {
             amounts: found.amounts.clone(),
             sources: found.sources.clone(),
+            counts: found.counts.clone(),
         });
         self.all_empty &= found.empty && !found.none;
         self.taxes |= found.taxes;
-        self.amounts.extend(found.amounts);
+        self.known.add(&found);
         for source in found.sources {
             if !self.sources.contains(&source) {
                 self.sources.push(source);
@@ -433,7 +438,7 @@ impl Underway {
     /// they were left out. None left: the sentence without numbers.
     fn without_wrong(&self, text: &str) -> String {
         let kept = parts::without(parts::of(text), &|said| {
-            !unchecked(said, &self.amounts).is_empty()
+            !self.known.wrong_in(said).is_empty()
         });
         if kept.is_empty() {
             return NO_SURE_NUMBERS.to_owned();
@@ -449,7 +454,7 @@ impl Underway {
                 NO_TEXT,
             );
         }
-        let wrong = unchecked(&text, &self.amounts);
+        let wrong = self.known.wrong_in(&text);
         if self.lookups.is_empty() {
             // A number without a lookup is refused.
             if wrong.is_empty() {
@@ -492,7 +497,7 @@ impl Underway {
             self.way.corrected.clone_from(&wrong);
             return Judged::AskAgain {
                 hint: format!(
-                    "Hinweis: Diese Beträge stehen in keinem Ergebnis: {}. Antworte noch einmal und übernimm die Beträge genau.",
+                    "Hinweis: Diese Zahlen stehen so in keinem Ergebnis: {}. Antworte noch einmal und übernimm Beträge, Vorzeichen und Anzahlen genau.",
                     wrong.join(", ")
                 ),
                 amounts: wrong,

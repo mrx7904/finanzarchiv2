@@ -180,6 +180,11 @@ impl Span {
         self.first.year == year && self.last.year == year
     }
 
+    /// Whether every month of the span lies in the years from `first` to `last`, both included.
+    pub(in crate::chat) fn between(self, first: i32, last: i32) -> bool {
+        first <= self.first.year && self.last.year <= last
+    }
+
     pub(in crate::chat) fn is_one_month(self) -> bool {
         self.first == self.last
     }

@@ -38,11 +38,13 @@ pub(in crate::chat) fn periods_of(
     let running = i32::from(today.year());
     if !tool.takes_period() {
         let year = step.year.or(held).unwrap_or(running);
-        let span = tool.takes_param(Param::Year).then(|| {
-            step.month
-                .and_then(|month| Span::month(year, month))
-                .unwrap_or_else(|| Span::year(year))
-        });
+        let last_known = step.year.or(held).is_none() && step.month.is_none() && step.day.is_none();
+        let span =
+            (tool.takes_param(Param::Year) && !(tool == Tool::Balances && last_known)).then(|| {
+                step.month
+                    .and_then(|month| Span::month(year, month))
+                    .unwrap_or_else(|| Span::year(year))
+            });
         return Ok(Ok(Periods { span, other: None }));
     }
     if tool == Tool::Bookings && held.is_none() && !names_a_period(step) {

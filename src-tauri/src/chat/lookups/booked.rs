@@ -6,7 +6,7 @@
 use rusqlite::Connection;
 use serde::{Deserialize, Serialize};
 
-use super::money::{direction_of, known_categories, name_of, side_word};
+use super::money::{Figure, direction_of, known_categories, name_of, side_in_words};
 use super::{EVERY_DAY, LookedUp, Span, Step, contains_all, names, words};
 use crate::bookings::filter::{CONDITION, JOINED, values};
 use crate::bookings::{Filter, MOVED, page};
@@ -368,7 +368,7 @@ fn none_found(
 
 /// "{n} Buchungen {asked}: Ausgaben X in k Buchungen, Einnahmen Y in j Buchungen, m Umbuchungen nicht mitgezählt,
 /// erste am D1, letzte am D2". A side without a booking is left out. Each side is named as a positive sum, as
-/// "Auswertungen" names it.
+/// "Auswertungen" names it, and a side its refunds outweigh says so in words.
 fn headline(found: &mut LookedUp, hits: &[BookingHit], asked: &str) {
     let mut parts = Vec::new();
     for side in [Side::Spending, Side::Income] {
@@ -379,11 +379,12 @@ fn headline(found: &mut LookedUp, hits: &[BookingHit], asked: &str) {
             .filter(|(of, _)| *of == side)
             .fold((0, 0), |(count, sum), (_, cents)| (count + 1, sum + cents));
         if count > 0 {
-            let sum = found.noted(cents);
-            parts.push(format!("{} {sum} in {count} Buchungen", side_word(side)));
+            let sum = side_in_words(found, Figure::Side(side), cents);
+            let count = found.counted(count);
+            parts.push(format!("{sum} in {count} Buchungen"));
         }
     }
-    let moves = hits.iter().filter(|hit| hit.moved).count();
+    let moves = found.counted(hits.iter().filter(|hit| hit.moved).count());
     if moves > 0 {
         parts.push(format!(
             "{moves} Umbuchungen zwischen eigenen Konten nicht mitgezählt"
@@ -397,11 +398,8 @@ fn headline(found: &mut LookedUp, hits: &[BookingHit], asked: &str) {
             crate::days::german_or_stored(&newest.day)
         ));
     }
-    found.line(format!(
-        "{} Buchungen {asked}: {}",
-        hits.len(),
-        parts.join(", ")
-    ));
+    let all = found.counted(hits.len());
+    found.line(format!("{all} Buchungen {asked}: {}", parts.join(", ")));
 }
 
 /// Keeps for the window the bookings found, the first as "Umsätze" lists them.
@@ -458,6 +456,7 @@ fn others_of_the_one_party(
     let shown = u32::try_from(hits.len()).unwrap_or(u32::MAX);
     let others = part.sum.count.saturating_sub(shown);
     if others > 0 {
+        let others = found.counted(others);
         let (rest, whole) = (
             found.noted(part.sum.cents - of_the_words.abs()),
             found.noted(part.sum.cents),

@@ -4,9 +4,10 @@
 use std::sync::LazyLock;
 
 use regex::Regex;
-use serde_json::{Map, Value};
+use serde_json::{Map, Value, json};
 
 use super::{MONTHS, YEARS, number};
+use crate::chat::lookups::Param;
 use crate::chat::lookups::span::QUARTERS;
 use crate::fixed;
 use crate::search::quick::fold;
@@ -32,6 +33,48 @@ pub(super) fn quarter(arguments: &Map<String, Value>, name: &str) -> Result<Opti
         .filter(|quarter| QUARTERS.contains(quarter))
         .map(Some)
         .ok_or_else(|| format!("{quarter} ist kein Quartal. Gib {name} als Zahl von 1 bis 4 an."))
+}
+
+/// The name of a parameter of a period and its schema, described in German: `param` is the day, the quarter, the
+/// first or the last month, else the flag of every year.
+pub(super) fn described(param: Param) -> (&'static str, Value) {
+    match param {
+        Param::Day => (
+            "day",
+            json!({ "type": "integer", "description": "Der Tag im Monat, 1 bis 31" }),
+        ),
+        Param::Quarter => (
+            "quarter",
+            json!({ "type": "integer", "description": "Quartal 1 bis 4 im Jahr, geht month vor" }),
+        ),
+        Param::From => (
+            "from",
+            json!({ "type": "string", "description": "Erster Monat des Zeitraums, etwa 2026-03. Ohne to bis heute. from und to gehen year, quarter und month vor" }),
+        ),
+        Param::To => (
+            "to",
+            json!({ "type": "string", "description": "Letzter Monat des Zeitraums" }),
+        ),
+        _ => (
+            "all",
+            json!({ "type": "boolean", "description": "true für alle Jahre des Archivs, geht allem anderen vor" }),
+        ),
+    }
+}
+
+/// The days a month can have.
+const DAYS: std::ops::RangeInclusive<i64> = 1..=31;
+
+/// A day of a month, 1 to 31. Whether the month has it is the lookup's to say.
+pub(super) fn day(arguments: &Map<String, Value>, name: &str) -> Result<Option<i8>, String> {
+    let Some(day) = number(arguments, name)? else {
+        return Ok(None);
+    };
+    i8::try_from(day)
+        .ok()
+        .filter(|_| DAYS.contains(&day))
+        .map(Some)
+        .ok_or_else(|| format!("{day} ist kein Tag. Gib {name} als Zahl von 1 bis 31 an."))
 }
 
 /// A first or a last month, kept as `YYYY-MM`, as `MM` without its year, or as `YYYY` for a whole year.

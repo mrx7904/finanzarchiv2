@@ -4,7 +4,7 @@
 use rusqlite::Connection;
 
 use crate::chat::Asking;
-use crate::chat::lookups::{Periods, Step, Tool, span};
+use crate::chat::lookups::{Param, Periods, Step, Tool, span};
 use crate::evaluations::Side;
 use crate::money::Cents;
 
@@ -44,6 +44,9 @@ pub(super) fn pinned(
             if pinned.refusal.is_none() && tool.takes_period() {
                 pinned.narrowed = asking.range.filter(|_| pinned.step.all);
                 pinned.step.pin(periods);
+            } else if pinned.refusal.is_none() && tool.takes_param(Param::Year) {
+                // A lookup of a year alone reads the year of the chat where the step names none, as it was checked.
+                pinned.step.year = pinned.step.year.or(asking.range);
             }
         }
     }

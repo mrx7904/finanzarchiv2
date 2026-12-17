@@ -41,6 +41,8 @@ pub struct Step {
     pub tool: Option<String>,
     pub year: Option<i32>,
     pub month: Option<i8>,
+    /// A day of the month, for the balance at its end.
+    pub day: Option<i8>,
     pub query: Option<String>,
     /// A quarter from 1 to 4.
     pub quarter: Option<u8>,
@@ -120,6 +122,8 @@ pub struct LookedUp {
     /// The archive answers "none": what was asked by no words holds no booking or no paper. A fact, not a search
     /// that found nothing.
     pub none: bool,
+    /// Every count its lines wrote, of bookings, months, invoices, payments or moves, the only ones an answer may name.
+    pub counts: BTreeSet<u64>,
     /// The lookup touched taxes: the answer gets the notice.
     pub taxes: bool,
     /// What it looked up over bookings beyond its own step, each an "Aufstellung" of its own.
@@ -141,6 +145,14 @@ impl LookedUp {
         text
     }
 
+    /// The count as a line writes it, noted as one the answer may name.
+    fn counted<N: TryInto<u64> + Copy>(&mut self, count: N) -> N {
+        if let Ok(noted) = count.try_into() {
+            self.counts.insert(noted);
+        }
+        count
+    }
+
     fn line(&mut self, line: String) {
         self.lines.push(line);
     }
@@ -148,7 +160,8 @@ impl LookedUp {
     /// The last line of a list cut to `shown` of `all`, so the model never takes the part for the whole.
     fn cut(&mut self, all: usize, shown: usize) {
         if all > shown {
-            self.line(format!("… und {} weitere", all - shown));
+            let more = self.counted(all - shown);
+            self.line(format!("… und {more} weitere"));
         }
     }
 
@@ -226,9 +239,13 @@ fn ids_of(listed: &[Listed]) -> Vec<i64> {
 /// A share in tenths of a percent as a line writes it, "24,4 %": one decimal, so the check of amounts never reads it
 /// as an amount.
 fn percent(part: i64, whole: i64) -> Option<String> {
-    let tenths = (part * 1000 + whole / 2).checked_div(whole)?;
-    let sign = if tenths < 0 { "-" } else { "" };
-    let tenths = tenths.abs();
+    // Rounded half away from nought on both sides, so a fall is as exact as a rise.
+    let tenths = (part.abs() * 1000 + whole.abs() / 2).checked_div(whole.abs())?;
+    let sign = if tenths > 0 && part.signum() * whole.signum() < 0 {
+        "-"
+    } else {
+        ""
+    };
     Some(format!("{sign}{},{} %", tenths / 10, tenths % 10))
 }
 
@@ -321,7 +338,7 @@ pub fn lookup_knowing(
         Tool::Taxes => papers::taxes(conn, year),
         Tool::OpenInvoices => papers::open_invoices(conn, today),
         Tool::Recurring => held::recurring(conn, today),
-        Tool::Balances => held::balances(conn, today),
+        Tool::Balances => held::balances(conn, step, today),
         Tool::Hints => held::hints(conn, today),
         Tool::Moves => held::moves(conn, span),
     }

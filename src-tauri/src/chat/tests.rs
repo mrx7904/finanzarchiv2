@@ -470,16 +470,6 @@ fn chats_keep_their_history_and_are_deleted_whole() {
 }
 
 #[test]
-fn the_amount_check_compares_without_sign() {
-    let amounts: BTreeSet<String> = ["1.234,56€".to_owned()].into();
-    assert!(unchecked("Es waren 1.234,56 € und -1.234,56 €.", &amounts).is_empty());
-    assert_eq!(
-        unchecked("Es waren 1.234,50 €.", &amounts),
-        vec!["1.234,50€".to_owned()]
-    );
-}
-
-#[test]
 fn every_amount_of_an_answer_has_its_lookup_and_no_mark_stands_for_a_source_not_returned() {
     let dir = tempfile::tempdir().unwrap();
     let (_ready, conn) = archive_with_bookings(dir.path());
@@ -862,8 +852,10 @@ fn a_call_is_read_with_its_arguments_where_its_lookup_takes_them() {
         (read.query.as_deref(), read.year, read.month),
         (Some("Miete"), Some(2026), Some(3))
     );
-    let balance = calls::read(&call("kontostand", json!({ "year": 2026, "month": 3 }))).unwrap();
-    assert_eq!((balance.year, balance.month), (None, None));
+    let balance = calls::read(&call("kontostand", json!({ "year": 2026, "day": 3 }))).unwrap();
+    assert_eq!((balance.year, balance.day), (Some(2026), Some(3)));
+    let open = calls::read(&call("offene_rechnungen", json!({ "year": 2026 }))).unwrap();
+    assert_eq!(open.year, None);
     let text = calls::read(&call("gehalt", json!("{\"year\": 2025}"))).unwrap();
     assert_eq!(text.year, Some(2025));
     for (name, arguments, why) in [
@@ -948,6 +940,9 @@ fn the_thinking_is_kept_with_its_answer() {
 }
 
 mod answers;
+mod counts;
+mod none;
 mod periods;
 mod tools;
 mod way;
+mod written;

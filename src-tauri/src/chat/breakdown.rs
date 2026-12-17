@@ -2,7 +2,7 @@
 //! named, found again by the words it asked, and the course over its months, which the lookup "verlauf" reckons by
 //! the same function.
 
-use rusqlite::Connection;
+use rusqlite::{Connection, OptionalExtension};
 
 use super::lookups::names::{self, Spellings};
 use super::lookups::{BookingsWanted, Span, bookings_found};
@@ -160,10 +160,71 @@ impl Named {
 /// What a lookup over bookings named, found again by what it asked. None where it names nothing the archive holds.
 pub fn named(conn: &Connection, asked: &Asked, range: &Range) -> rusqlite::Result<Option<Named>> {
     Ok(match asked.tool.as_str() {
-        "kategorie" => category_named(conn, asked, range)?.map(Named::Category),
-        "partei" => party_named(conn, asked, range)?.map(Named::Party),
+        "kategorie" => match chosen_category(conn, asked.id)? {
+            Some(category) => Some(Named::Category(category)),
+            None => category_named(conn, asked, range)?.map(Named::Category),
+        },
+        "partei" => match chosen_party(conn, asked.id)? {
+            Some(party) => Some(Named::Party(party)),
+            None => party_named(conn, asked, range)?.map(Named::Party),
+        },
         "buchungen" => searched(conn, asked)?.map(Named::Bookings),
         _ => None,
+    })
+}
+
+/// The category a lookup chose, where it chose one the archive still holds.
+fn chosen_category(conn: &Connection, id: Option<i64>) -> rusqlite::Result<Option<Category>> {
+    let Some(id) = id else {
+        return Ok(None);
+    };
+    conn.query_row(
+        "SELECT id, name, direction FROM categories WHERE id = ?1",
+        [id],
+        |row| {
+            Ok(Category {
+                id: row.get(0)?,
+                name: row.get(1)?,
+                direction: Direction::from_code(&row.get::<_, String>(2)?),
+            })
+        },
+    )
+    .optional()
+}
+
+/// The party a lookup chose, where it chose one the archive still holds.
+fn chosen_party(conn: &Connection, id: Option<i64>) -> rusqlite::Result<Option<Party>> {
+    let Some(id) = id else {
+        return Ok(None);
+    };
+    conn.query_row("SELECT id, name FROM parties WHERE id = ?1", [id], |row| {
+        Ok(Party {
+            id: row.get(0)?,
+            name: row.get(1)?,
+        })
+    })
+    .optional()
+}
+
+/// Of the categories with these ids, the one with the most bookings in the range, as an "Aufstellung" chooses.
+pub fn most_booked_category(
+    conn: &Connection,
+    ids: &[i64],
+    range: &Range,
+) -> rusqlite::Result<Option<i64>> {
+    most_booked(ids.iter().copied(), |id| {
+        booked(conn, crate::evaluations::CATEGORY, *id, range)
+    })
+}
+
+/// Of the parties with these ids, the one with the most bookings in the range, as an "Aufstellung" chooses.
+pub fn most_booked_party(
+    conn: &Connection,
+    ids: &[i64],
+    range: &Range,
+) -> rusqlite::Result<Option<i64>> {
+    most_booked(ids.iter().copied(), |id| {
+        booked(conn, "b.party_id", *id, range)
     })
 }
 

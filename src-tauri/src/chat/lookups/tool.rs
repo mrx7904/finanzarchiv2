@@ -14,6 +14,8 @@ pub(in crate::chat) enum Param {
     },
     Year,
     Month,
+    /// A day of a month, 1 to 31.
+    Day,
     Quarter,
     /// The first and the last month of a period.
     From,
@@ -147,7 +149,7 @@ impl Tool {
                 "Der Verlauf über die Monate eines Zeitraums für Einnahmen und Ausgaben, eine Kategorie oder einen Partner (query): jeder Monat mit Namen, der höchste, der niedrigste und der Mittelwert je Monat"
             }
             Tool::Largest => {
-                "Die größten Ausgaben eines Zeitraums: what ist buchungen, parteien oder kategorien, count wie viele"
+                "Die größten Ausgaben oder Einnahmen (direction) eines Zeitraums: what ist buchungen, parteien oder kategorien, count wie viele"
             }
             Tool::Reckoning => {
                 "Rechnet mit Beträgen, die eine Abfrage vorher geliefert hat: what ist summe, differenz, anteil oder mittelwert, amounts sind die Beträge genau wie im Ergebnis"
@@ -158,13 +160,15 @@ impl Tool {
             Tool::Salary => {
                 "Brutto, Netto, Abzüge und Erstattungen des Arbeitgebers aus den Lohnabrechnungen eines Jahres (year), oder die Gehaltsabrechnung eines Monats (year, month)"
             }
-            Tool::Recurring => "Laufende regelmäßige Zahlungen wie Abos, Verträge, Miete",
+            Tool::Recurring => {
+                "Laufende regelmäßige Zahlungen wie Abos, Verträge, Miete, jede als Eingang oder Ausgang, und was die laufenden Ausgaben und Eingänge zusammen im Monat und im Jahr ausmachen"
+            }
             Tool::Taxes => "Was für die Steuererklärung eines Jahres (year) gesammelt ist",
             Tool::Balances => {
-                "Der letzte bekannte Kontostand jedes Kontos und aller zusammen, bei einem Depot auch sein Wert und was eingezahlt ist"
+                "Der Kontostand jedes Kontos und aller zusammen am Ende eines Tages (year, month, day), ohne sie der letzte bekannte. Bei einem Depot auch sein Wert und was eingezahlt ist"
             }
             Tool::OpenInvoices => {
-                "Rechnungen, die noch nicht bezahlt sind, offen oder überfällig, mit Betrag und Fälligkeit"
+                "Rechnungen, die noch nicht bezahlt sind, offen oder überfällig, mit Betrag und Fälligkeit, ihrer Zahl und ihrer Summe"
             }
             Tool::Hints => {
                 "Hinweise des Archivs zu laufenden Kosten: gestiegene Abos, doppelte Verträge, Bankgebühren, Kategorien über dem Vorjahr. Keine Steuern"
@@ -199,7 +203,7 @@ impl Tool {
 
     /// What it takes besides its name, in the order the model is told.
     pub(in crate::chat) fn params(self) -> &'static [Param] {
-        use Param::{All, Amounts, Count, From, Month, OtherMonth, OtherQuarter, OtherYear};
+        use Param::{All, Amounts, Count, Day, From, Month, OtherMonth, OtherQuarter, OtherYear};
         use Param::{Quarter, To, What, Year};
         match self {
             Tool::IncomeAndSpending | Tool::Moves => &SPAN,
@@ -232,12 +236,23 @@ impl Tool {
                 OtherQuarter,
             ],
             Tool::Course => &[MAYBE_QUERY, Year, Month, Quarter, From, To, All],
-            Tool::Largest => &[What(&LARGEST), Year, Month, Quarter, From, To, All, Count],
+            Tool::Largest => &[
+                What(&LARGEST),
+                Year,
+                Month,
+                Quarter,
+                From,
+                To,
+                All,
+                Param::Narrow(Narrow::Direction),
+                Count,
+            ],
             Tool::Reckoning => &[What(&RECKONINGS), Amounts],
             Tool::Documents => &[QUERY],
             Tool::Salary => &[Year, Month],
             Tool::Taxes => &[Year],
-            Tool::Recurring | Tool::Balances | Tool::OpenInvoices | Tool::Hints => &[],
+            Tool::Balances => &[Year, Month, Day],
+            Tool::Recurring | Tool::OpenInvoices | Tool::Hints => &[],
         }
     }
 

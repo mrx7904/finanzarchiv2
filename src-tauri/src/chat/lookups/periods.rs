@@ -3,6 +3,7 @@
 
 use rusqlite::Connection;
 
+use super::money::{Figure, figure_in_words, name_of, side_in_words, side_word};
 use super::names::{self, Spellings};
 use super::{FoundRow, LookedUp, Span, Step, amount_row, month_name, percent, words};
 use crate::chat::Asked;
@@ -43,59 +44,106 @@ pub(super) fn comparison(
     if wanted.is_empty() {
         return Ok(both_sides(first, other, &this, &that));
     }
-    let Some((tool, part)) = named_part(conn, &wanted, &this, &that)? else {
+    let ((from, to), (other_from, other_to)) = (first.days(), other.days());
+    let over_both = Range {
+        from: from.min(other_from),
+        to: to.max(other_to),
+    };
+    let Some(chosen) = named_part(conn, &wanted, [&this, &that], &over_both)? else {
         return Ok(nothing_named());
     };
+    let Chosen { tool, part, others } = chosen;
     let name = part.name.clone().unwrap_or_default();
     let mut found = LookedUp::nothing();
-    let side = side_word(part.side);
+    let figure = Figure::Side(part.side);
     let (of_first, of_other) = (
         (first, sum_of(&this, tool, &part)),
         (other, sum_of(&that, tool, &part)),
     );
-    side_by_side(&mut found, &format!("{side} {name}"), of_first, of_other);
+    let what = format!("{} {name}", side_word(part.side));
+    side_by_side(&mut found, figure, &what, [of_first, of_other]);
     keep_compared(&mut found, of_first, of_other);
+    if !others.is_empty() {
+        found.line(format!(
+            "Auch passend: {}. Nenne genauer, welcher gemeint ist.",
+            others.join(", ")
+        ));
+    }
     for span in [first, other] {
-        found.over_bookings.push(asked_of(tool, &name, span));
+        let mut asked = asked_of(tool, &name, span);
+        asked.id = part.id;
+        found.over_bookings.push(asked);
     }
     Ok(found)
 }
 
-/// The category the words name in either span, else the party, with the lookup that names it so.
+/// The category or the party a comparison compares, with the lookup that names it so, and what else the words name.
+struct Chosen {
+    tool: &'static str,
+    part: Part,
+    /// Each other category or party of the words, with its kind: "Testhaus Süd (Partner)".
+    others: Vec<String>,
+}
+
+/// Of every category the words name in either span, else of every party, the one with the most bookings over both
+/// spans, as the "Aufstellung" chooses.
 fn named_part(
     conn: &Connection,
     wanted: &[String],
-    this: &Totals,
-    that: &Totals,
-) -> rusqlite::Result<Option<(&'static str, Part)>> {
+    both: [&Totals; 2],
+    range: &Range,
+) -> rusqlite::Result<Option<Chosen>> {
     let spellings = Spellings::of(conn)?;
-    let by_category = |totals: &Totals| -> Option<Part> {
-        totals
-            .categories
-            .iter()
-            .find(|part| {
-                part.name
-                    .as_deref()
-                    .is_some_and(|name| names::named(name, wanted))
-            })
-            .cloned()
+    let categories = each_once(both.iter().flat_map(|totals| &totals.categories), |part| {
+        part.name
+            .as_deref()
+            .is_some_and(|name| names::named(name, wanted))
+    });
+    let parties = each_once(
+        both.iter().flat_map(|totals| &totals.parties),
+        |part| match (part.id, part.name.as_deref()) {
+            (Some(id), Some(name)) => spellings.names(id, name, wanted),
+            _ => false,
+        },
+    );
+    let (tool, pool) = if categories.is_empty() {
+        ("partei", &parties)
+    } else {
+        ("kategorie", &categories)
     };
-    let by_party = |totals: &Totals| -> Option<Part> {
-        totals
-            .parties
-            .iter()
-            .find(|part| match (part.id, part.name.as_deref()) {
-                (Some(id), Some(name)) => spellings.names(id, name, wanted),
-                _ => false,
-            })
-            .cloned()
+    let ids: Vec<i64> = pool.iter().filter_map(|part| part.id).collect();
+    let id = if categories.is_empty() {
+        breakdown::most_booked_party(conn, &ids, range)?
+    } else {
+        breakdown::most_booked_category(conn, &ids, range)?
     };
-    Ok(match by_category(this).or_else(|| by_category(that)) {
-        Some(part) => Some(("kategorie", part)),
-        None => by_party(this)
-            .or_else(|| by_party(that))
-            .map(|part| ("partei", part)),
-    })
+    let Some(part) = id.and_then(|id| pool.iter().find(|part| part.id == Some(id))) else {
+        return Ok(None);
+    };
+    let others = categories
+        .iter()
+        .map(|other| (other, "Kategorie"))
+        .chain(parties.iter().map(|other| (other, "Partner")))
+        .filter(|(other, _)| !std::ptr::eq(**other, *part))
+        .map(|(other, kind)| format!("{} ({kind})", name_of(other)))
+        .collect();
+    let part = (*part).clone();
+    Ok(Some(Chosen { tool, part, others }))
+}
+
+/// The parts that match, each category or party once: the first of the later span, so its side is the one it had
+/// there.
+fn each_once<'a>(
+    parts: impl Iterator<Item = &'a Part>,
+    matches: impl Fn(&Part) -> bool,
+) -> Vec<&'a Part> {
+    let mut once: Vec<&Part> = Vec::new();
+    for part in parts.filter(|part| matches(part)) {
+        if !once.iter().any(|kept| kept.id == part.id) {
+            once.push(part);
+        }
+    }
+    once
 }
 
 /// The sum of one category or party in the totals of a span, nothing where the span has none of it.
@@ -118,13 +166,6 @@ fn nothing_named() -> LookedUp {
     }
 }
 
-fn side_word(side: Side) -> &'static str {
-    match side {
-        Side::Income => "Einnahmen",
-        Side::Spending => "Ausgaben",
-    }
-}
-
 fn asked_of(tool: &str, query: &str, span: Span) -> Asked {
     Span::asked_over_bookings(Some(span), tool, query)
 }
@@ -135,9 +176,9 @@ fn both_sides(first: Span, other: Span, this: &Totals, that: &Totals) -> LookedU
     for side in [Side::Income, Side::Spending] {
         side_by_side(
             &mut found,
+            Figure::Side(side),
             side_word(side),
-            (first, this.total(side)),
-            (other, that.total(side)),
+            [(first, this.total(side)), (other, that.total(side))],
         );
     }
     let left = |totals: &Totals| Sum {
@@ -146,9 +187,9 @@ fn both_sides(first: Span, other: Span, this: &Totals, that: &Totals) -> LookedU
     };
     side_by_side(
         &mut found,
+        Figure::Balance,
         "Saldo",
-        (first, left(this)),
-        (other, left(that)),
+        [(first, left(this)), (other, left(that))],
     );
     keep_compared(
         &mut found,
@@ -172,9 +213,10 @@ fn keep_compared(found: &mut LookedUp, first: (Span, Sum), other: (Span, Sum)) {
     found.keep_rows(rows, count);
 }
 
-/// One line of two spans: both amounts, the difference of the first to the other and its change in percent.
-fn side_by_side(found: &mut LookedUp, what: &str, first: (Span, Sum), other: (Span, Sum)) {
-    let ((first, this), (other, that)) = (first, other);
+/// One line of two spans, the later first: both figures, the difference of the first to the other and its change in
+/// percent.
+fn side_by_side(found: &mut LookedUp, figure: Figure, what: &str, both: [(Span, Sum); 2]) {
+    let [(first, this), (other, that)] = both;
     if this.count + that.count == 0 {
         found.line(format!(
             "{what}: keine Buchungen in {} und {}",
@@ -185,11 +227,9 @@ fn side_by_side(found: &mut LookedUp, what: &str, first: (Span, Sum), other: (Sp
     }
     found.empty = false;
     let difference = this.cents - that.cents;
-    let (now, before, apart) = (
-        found.noted(this.cents),
-        found.noted(that.cents),
-        found.noted(difference.abs()),
-    );
+    let now = figure_in_words(found, figure, this.cents);
+    let before = figure_in_words(found, figure, that.cents);
+    let apart = found.noted(difference.abs());
     let more = if difference >= 0 { "mehr" } else { "weniger" };
     let mut line = format!(
         "{what}: {} {now}, {} {before}, Unterschied {apart} ({} {more})",
@@ -238,11 +278,9 @@ fn course_of(totals: &Totals, span: Span) -> LookedUp {
         if income.count + spending.count == 0 {
             continue;
         }
-        let (earned, spent) = (found.noted(income.cents), found.noted(spending.cents));
-        found.line(format!(
-            "{}: Einnahmen {earned}, Ausgaben {spent}",
-            label(&span.month_at(at))
-        ));
+        let earned = side_in_words(&mut found, Figure::Side(Side::Income), income.cents);
+        let spent = side_in_words(&mut found, Figure::Side(Side::Spending), spending.cents);
+        found.line(format!("{}: {earned}, {spent}", label(&span.month_at(at))));
     }
     found.keep_months(month_rows(&spending_by_month(totals, span)));
     for (side, direction) in [
@@ -293,12 +331,13 @@ fn spending_by_month(totals: &Totals, span: Span) -> Vec<MonthAmount> {
 
 /// Each month of a course with its amount, then its summary.
 fn course_lines(found: &mut LookedUp, title: &str, course: &Course) {
+    let figure = figure_of(course);
     for month in &course.months {
-        let cents = found.noted(month.cents);
+        let cents = figure_in_words(found, figure, month.cents);
+        let count = found.counted(month.count);
         found.line(format!(
-            "{}: {cents} ({} Buchungen)",
-            label(&month.month),
-            month.count
+            "{}: {cents} ({count} Buchungen)",
+            label(&month.month)
         ));
     }
     found.keep_months(month_rows(&course.months));
@@ -337,19 +376,26 @@ fn summary(found: &mut LookedUp, title: &str, course: &Course) {
     let (Some(highest), Some(lowest)) = (at(course.highest), at(course.lowest)) else {
         return;
     };
-    let sum = found.noted(course.sum);
-    let mean = found.noted(course.mean);
-    let (most, least) = (found.noted(highest.cents), found.noted(lowest.cents));
-    let side = if course.direction == Direction::In {
-        "Einnahmen"
-    } else {
-        "Ausgaben"
-    };
+    let figure = figure_of(course);
+    let sum = figure_in_words(found, figure, course.sum);
+    let mean = figure_in_words(found, figure, course.mean);
+    let most = figure_in_words(found, figure, highest.cents);
+    let least = figure_in_words(found, figure, lowest.cents);
+    let side = figure.word();
     found.line(format!(
         "{title}: zusammen {sum}, am meisten {} mit {most}, am wenigsten {} mit {least}, im Mittel {mean} je Monat ({side})",
         label(&highest.month),
         label(&lowest.month)
     ));
+}
+
+/// The side a course counts on.
+fn figure_of(course: &Course) -> Figure {
+    if course.direction == Direction::In {
+        Figure::Side(Side::Income)
+    } else {
+        Figure::Side(Side::Spending)
+    }
 }
 
 /// "Mai 2026" of `YYYY-MM`.

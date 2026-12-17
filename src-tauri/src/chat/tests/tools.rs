@@ -58,7 +58,8 @@ fn each_lookup_is_a_tool_with_a_year_only_where_it_takes_one() {
     assert_eq!(parameters("verlauf"), with(&["query"]));
     assert_eq!(parameters("gehalt"), ["month", "year"]);
     assert_eq!(parameters("rechnen"), ["amounts", "what"]);
-    assert!(parameters("kontostand").is_empty());
+    assert_eq!(parameters("kontostand"), ["day", "month", "year"]);
+    assert!(parameters("offene_rechnungen").is_empty());
 }
 
 #[test]
