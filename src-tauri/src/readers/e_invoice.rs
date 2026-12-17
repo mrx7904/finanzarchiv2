@@ -462,7 +462,7 @@ pub fn extract_missing(
         .prepare("SELECT id FROM documents WHERE attachments_read = 0 AND file_type = 'pdf' AND text_state IS NOT NULL")?
         .query_map([], |row| row.get(0))?
         .collect::<rusqlite::Result<_>>()?;
-    let tx = conn.unchecked_transaction()?;
+    let tx = crate::archive::atomic(conn)?;
     for id in &documents {
         let found = crate::documents::stored_of(&tx, root, *id)?
             .and_then(|(path, _)| std::fs::read(path).ok())

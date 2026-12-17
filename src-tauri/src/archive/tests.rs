@@ -378,3 +378,99 @@ fn a_migration_of_an_archive_with_data_takes_a_snapshot_first() {
         "{names:?}"
     );
 }
+
+fn settings_kept(conn: &Connection) -> Vec<String> {
+    let mut statement = conn
+        .prepare("SELECT key FROM settings WHERE key LIKE 'probe-%' ORDER BY key")
+        .unwrap();
+    statement
+        .query_map([], |row| row.get(0))
+        .unwrap()
+        .collect::<rusqlite::Result<_>>()
+        .unwrap()
+}
+
+fn put(conn: &Connection, key: &str) {
+    conn.execute("INSERT INTO settings (key, value) VALUES (?1, 'x')", [key])
+        .unwrap();
+}
+
+#[test]
+fn an_atomic_that_commits_keeps_its_rows() {
+    let dir = tempfile::tempdir().unwrap();
+    let archive = ready(&dir.path().join(FILE_NAME), t0());
+    let conn = archive.connection();
+    let change = atomic(conn).unwrap();
+    put(&change, "probe-a");
+    change.commit().unwrap();
+    assert!(
+        conn.is_autocommit(),
+        "the outermost guard ends its transaction"
+    );
+    assert_eq!(settings_kept(conn), ["probe-a"]);
+}
+
+#[test]
+fn a_dropped_atomic_keeps_nothing() {
+    let dir = tempfile::tempdir().unwrap();
+    let archive = ready(&dir.path().join(FILE_NAME), t0());
+    let conn = archive.connection();
+    {
+        let change = atomic(conn).unwrap();
+        put(&change, "probe-a");
+    }
+    assert!(conn.is_autocommit());
+    assert!(settings_kept(conn).is_empty());
+}
+
+#[test]
+fn an_inner_atomic_that_fails_leaves_the_outer_one_whole() {
+    let dir = tempfile::tempdir().unwrap();
+    let archive = ready(&dir.path().join(FILE_NAME), t0());
+    let conn = archive.connection();
+    let outer = atomic(conn).unwrap();
+    put(&outer, "probe-outer");
+    {
+        let inner = atomic(&outer).unwrap();
+        put(&inner, "probe-inner");
+    }
+    put(&outer, "probe-after");
+    outer.commit().unwrap();
+    assert!(conn.is_autocommit());
+    assert_eq!(settings_kept(conn), ["probe-after", "probe-outer"]);
+}
+
+#[test]
+fn an_atomic_nests_inside_another() {
+    let dir = tempfile::tempdir().unwrap();
+    let archive = ready(&dir.path().join(FILE_NAME), t0());
+    let conn = archive.connection();
+    conn.execute(
+        "INSERT INTO parties (name, created_at) VALUES ('Probe Laden', 'x')",
+        [],
+    )
+    .unwrap();
+    let party = conn.last_insert_rowid();
+    let corrections = |conn: &Connection| -> i64 {
+        conn.query_row("SELECT count(*) FROM corrections", [], |row| row.get(0))
+            .unwrap()
+    };
+    {
+        let outer = atomic(conn).unwrap();
+        crate::parties::overview::set_category(&outer, party, None, t0()).unwrap();
+        assert_eq!(
+            corrections(&outer),
+            1,
+            "the inner change commits into the outer one"
+        );
+    }
+    assert_eq!(
+        corrections(conn),
+        0,
+        "the outer one dropped takes the inner one back"
+    );
+    let outer = atomic(conn).unwrap();
+    crate::parties::overview::set_category(&outer, party, None, t0()).unwrap();
+    outer.commit().unwrap();
+    assert_eq!(corrections(conn), 1);
+}

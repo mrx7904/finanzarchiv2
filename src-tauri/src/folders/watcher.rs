@@ -418,7 +418,7 @@ impl Watcher {
         let Opened::Ready(ready) = &*guard else {
             return Portion::ArchiveAway;
         };
-        let Ok(tx) = ready.connection().unchecked_transaction() else {
+        let Ok(tx) = crate::archive::atomic(ready.connection()) else {
             return Portion::ArchiveAway;
         };
         let Ok(taken) = note_seen(&tx, portion, folders) else {

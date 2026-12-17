@@ -193,7 +193,7 @@ impl Answered<'_> {
 
     /// The answer to the question of a failed check: a value of the owner, then the checks decide again.
     fn check(&self, answer: &Answer) -> Result<String, AnswerError> {
-        let tx = self.conn.unchecked_transaction()?;
+        let tx = crate::archive::atomic(self.conn)?;
         let inside = Answered { conn: &tx, ..*self };
         let kind = kind_of(&tx, self.document)?;
         let check = check_of(self.key);

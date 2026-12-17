@@ -226,7 +226,7 @@ pub fn read_outdated(conn: &Connection, now: Timestamp) -> rusqlite::Result<usiz
             })
         })?
         .collect::<rusqlite::Result<_>>()?;
-    let tx = conn.unchecked_transaction()?;
+    let tx = crate::archive::atomic(conn)?;
     let mut senders_changed = false;
     for document in &documents {
         let mut kind = document.kind;

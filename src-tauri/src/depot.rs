@@ -81,7 +81,7 @@ pub fn change_value(
     now: Timestamp,
 ) -> Result<(), DepotError> {
     let Changed { from, to } = change;
-    let tx = conn.unchecked_transaction()?;
+    let tx = crate::archive::atomic(conn)?;
     remove_value(&tx, account, from)?;
     set_value(&tx, account, to, now)?;
     tx.commit()?;

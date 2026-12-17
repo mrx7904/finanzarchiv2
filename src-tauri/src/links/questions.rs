@@ -18,7 +18,7 @@ pub fn answer(
     booking: Option<i64>,
     now: Timestamp,
 ) -> rusqlite::Result<()> {
-    let tx = conn.unchecked_transaction()?;
+    let tx = crate::archive::atomic(conn)?;
     // A document linked meanwhile, or a booking that no longer counts, is linked no more: the question was a
     // snapshot, and a document would stand with two live links.
     let free: bool = tx.query_row(

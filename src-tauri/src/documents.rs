@@ -425,23 +425,10 @@ pub(crate) fn in_savepoint<T>(
     conn: &Connection,
     run: impl FnOnce() -> rusqlite::Result<T>,
 ) -> rusqlite::Result<T> {
-    // The first error is the one to tell: a roll back that fails after it changes nothing of the answer.
-    const UNDO: &str = "ROLLBACK TO whole; RELEASE whole";
-    conn.execute_batch("SAVEPOINT whole")?;
-    match run() {
-        Ok(value) => {
-            // A release that fails would leave the connection in a transaction for good.
-            if let Err(error) = conn.execute_batch("RELEASE whole") {
-                let _ = conn.execute_batch(UNDO);
-                return Err(error);
-            }
-            Ok(value)
-        }
-        Err(error) => {
-            let _ = conn.execute_batch(UNDO);
-            Err(error)
-        }
-    }
+    let whole = crate::archive::atomic(conn)?;
+    let value = run()?;
+    whole.commit()?;
+    Ok(value)
 }
 
 /// Where the original of a document lies and what it is, `None` for a document that is not there. A type this
@@ -547,7 +534,7 @@ pub fn classify_missing(conn: &Connection) -> rusqlite::Result<usize> {
         .prepare("SELECT id FROM documents WHERE text_state IS NOT NULL AND kind_signals IS NULL")?
         .query_map([], |row| row.get(0))?
         .collect::<rusqlite::Result<_>>()?;
-    let tx = conn.unchecked_transaction()?;
+    let tx = crate::archive::atomic(conn)?;
     for id in &ids {
         let lines = lines_of(&tx, *id)?;
         let found = crate::kinds::classify(lines.iter().map(String::as_str));

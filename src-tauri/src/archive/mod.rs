@@ -1,5 +1,6 @@
 //! The archive database: one SQLite file with strict tables, checked before the app works on it.
 
+mod atomic;
 pub mod counts;
 pub mod migrations;
 pub mod snapshots;
@@ -11,6 +12,7 @@ use std::time::{Duration, Instant};
 use jiff::Timestamp;
 use rusqlite::{Connection, ErrorCode, OpenFlags};
 
+pub(crate) use atomic::atomic;
 pub use snapshots::Snapshot;
 
 pub const FILE_NAME: &str = "finanzarchiv.db";

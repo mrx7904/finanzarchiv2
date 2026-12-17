@@ -61,7 +61,7 @@ pub fn apply_hints(conn: &Connection, now: Timestamp) -> rusqlite::Result<usize>
         let Some(kind) = hint_for(conn, Path::new(&path))? else {
             continue;
         };
-        let tx = conn.unchecked_transaction()?;
+        let tx = crate::archive::atomic(conn)?;
         crate::documents::set_kind(&tx, id, kind, &[HINT_SIGNAL])?;
         tx.execute(
             "INSERT INTO intake_jobs (source, path, name, stage, document_id, known, created_at, updated_at) VALUES ('mail', ?1, ?2, 'classified', ?3, 1, ?4, ?4)",

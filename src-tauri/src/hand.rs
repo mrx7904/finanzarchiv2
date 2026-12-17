@@ -117,7 +117,7 @@ pub fn create_account(
     } else {
         opening
     };
-    let tx = conn.unchecked_transaction()?;
+    let tx = crate::archive::atomic(conn)?;
     tx.execute(
         // No statement can ever reach it, so it expects none.
         "INSERT INTO accounts (iban, bank, name, kind, opening_cents, opening_day, opening_source, created_at, by_hand, expects)
@@ -198,7 +198,7 @@ pub fn add(
     }
     let day = validate(booking)?;
     after_opening(conn, account, day)?;
-    let tx = conn.unchecked_transaction()?;
+    let tx = crate::archive::atomic(conn)?;
     tx.execute(
         "INSERT INTO bookings (account_id, position, day, amount_cents, kind, purpose, made_by) VALUES (?1, 0, ?2, ?3, 'Von Hand', '', ?4)",
         params![account, day.to_string(), booking.cents, BY_OWNER],
@@ -227,7 +227,7 @@ pub fn change(
     if booking.day != stood.booking.day {
         after_opening(conn, account, day)?;
     }
-    let tx = conn.unchecked_transaction()?;
+    let tx = crate::archive::atomic(conn)?;
     write(&tx, id, booking, now)?;
     let change = stood.record(&tx, Became::Changed, now)?;
     tx.commit()?;
@@ -238,7 +238,7 @@ pub fn change(
 /// the app made does). Returns the change, which "Rückgängig" takes back.
 pub fn remove(conn: &Connection, id: i64, now: Timestamp) -> Result<i64, HandError> {
     let stood = Stood::of(conn, id)?;
-    let tx = conn.unchecked_transaction()?;
+    let tx = crate::archive::atomic(conn)?;
     tx.execute("UPDATE bookings SET replaced_by = id WHERE id = ?1", [id])?;
     let change = stood.record(&tx, Became::Removed, now)?;
     tx.commit()?;
@@ -325,7 +325,7 @@ pub fn undo(conn: &Connection, change: i64, now: Timestamp) -> Result<(), HandEr
         return Err(HandError::LaterChange);
     }
     let before: Booking = serde_json::from_str(&before).map_err(|_| HandError::UnreadableChange)?;
-    let tx = conn.unchecked_transaction()?;
+    let tx = crate::archive::atomic(conn)?;
     if removed == 1 {
         tx.execute("UPDATE bookings SET replaced_by = NULL WHERE id = ?1", [id])?;
     }
@@ -361,7 +361,7 @@ pub fn move_to(
     }
     let day = printed.day.parse().map_err(|_| HandError::UnreadableDay)?;
     after_opening(conn, account, day)?;
-    let tx = conn.unchecked_transaction()?;
+    let tx = crate::archive::atomic(conn)?;
     crate::moves::release_alone(&tx, booking)?;
     let half = printed.mirrored().store_on(&tx, account, MOVE_RULE)?;
     let (out, into) = if printed.cents < 0 {
@@ -450,7 +450,7 @@ pub fn removal_of(conn: &Connection, account: i64) -> Result<Removal, HandError>
 /// statements is refused, it goes only with them.
 pub fn remove_account(conn: &Connection, account: i64) -> Result<Removal, HandError> {
     let removal = removal_of(conn, account)?;
-    let tx = conn.unchecked_transaction()?;
+    let tx = crate::archive::atomic(conn)?;
     for sql in [
         "DELETE FROM booking_pairs WHERE out_booking IN {of} OR in_booking IN {of}",
         "DELETE FROM links WHERE booking_id IN {of}",

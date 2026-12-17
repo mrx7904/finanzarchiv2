@@ -213,7 +213,7 @@ pub fn mark(
         party,
         transfers_back: bookings,
     } = who;
-    let tx = conn.unchecked_transaction()?;
+    let tx = crate::archive::atomic(conn)?;
     let Some(invoice) = invoice_of(&tx, document)? else {
         return Err(Refused::Invoice.into());
     };
@@ -309,7 +309,7 @@ impl Decision<'_> {
 /// "Rückgängig": the transfers are free again and the invoice is open as before. The undone decision stays, so the
 /// archive does not ask about this invoice again. Returns whether there was one.
 pub fn undo(conn: &Connection, document: i64, now: Timestamp) -> rusqlite::Result<bool> {
-    let tx = conn.unchecked_transaction()?;
+    let tx = crate::archive::atomic(conn)?;
     let changed = tx.execute(
         "UPDATE paid_by SET undone_at = ?2 WHERE document_id = ?1 AND undone_at IS NULL",
         params![document, now.to_string()],

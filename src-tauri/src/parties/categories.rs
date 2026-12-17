@@ -179,7 +179,7 @@ pub fn rename_category(conn: &Connection, id: i64, name: &str) -> Result<(), Cat
 /// Removes a category. Parties and bookings that carried it carry none, the owner's choices for it
 /// stay in the corrections.
 pub fn remove_category(conn: &Connection, id: i64) -> Result<(), CategoryError> {
-    let tx = conn.unchecked_transaction()?;
+    let tx = crate::archive::atomic(conn)?;
     tx.execute(
         "UPDATE parties SET category_id = NULL WHERE category_id = ?1",
         [id],
@@ -248,7 +248,7 @@ pub fn choose_category(
 ) -> Result<(), CategoryError> {
     let Choice { category, scope } = choice;
     let for_party = scope == Scope::Party;
-    let tx = conn.unchecked_transaction()?;
+    let tx = crate::archive::atomic(conn)?;
     let party: Option<i64> = tx.query_row(
         "SELECT party_id FROM bookings WHERE id = ?1",
         [booking],

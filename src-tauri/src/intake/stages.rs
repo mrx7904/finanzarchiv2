@@ -204,10 +204,7 @@ impl Step<'_> {
         let Opened::Ready(ready) = &*guard else {
             return Err(Stopped::NotReady);
         };
-        let tx = ready
-            .connection()
-            .unchecked_transaction()
-            .map_err(|_| Stopped::Database)?;
+        let tx = crate::archive::atomic(ready.connection()).map_err(|_| Stopped::Database)?;
         let written = write(&tx, ready).map_err(|_| Stopped::Database)?;
         if kill(Point::BeforeCommit) {
             return Err(Stopped::Killed);

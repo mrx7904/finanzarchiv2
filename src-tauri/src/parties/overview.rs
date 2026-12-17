@@ -171,7 +171,7 @@ pub fn set_category(
     category: Option<i64>,
     now: Timestamp,
 ) -> rusqlite::Result<()> {
-    let tx = conn.unchecked_transaction()?;
+    let tx = crate::archive::atomic(conn)?;
     tx.execute(
         "UPDATE parties SET category_id = ?2, category_by = 'owner' WHERE id = ?1",
         params![party, category],

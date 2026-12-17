@@ -277,7 +277,7 @@ pub fn asked_of(conn: &Connection, message: i64) -> rusqlite::Result<Vec<Asked>>
 
 /// Deletes a chat with its messages, or nothing of it.
 pub fn delete(conn: &Connection, chat: i64) -> rusqlite::Result<()> {
-    let tx = conn.unchecked_transaction()?;
+    let tx = crate::archive::atomic(conn)?;
     tx.execute("DELETE FROM chat_messages WHERE chat_id = ?1", [chat])?;
     tx.execute("DELETE FROM chats WHERE id = ?1", [chat])?;
     tx.commit()
