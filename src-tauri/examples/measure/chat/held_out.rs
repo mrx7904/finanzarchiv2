@@ -98,6 +98,7 @@ fn question_of(written: WrittenQuestion) -> Question {
         text: written.text,
         expected: written.expected.into(),
         needs: Vec::new(),
+        reply: None,
     }
 }
 

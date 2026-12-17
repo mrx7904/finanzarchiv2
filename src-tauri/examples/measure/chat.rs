@@ -8,7 +8,8 @@
 //! `measurements/private/`, never a question or an answer, which name the owner's parties and amounts. The held-out
 //! set keeps no question and no answer either, so the measurements do not spread it. The one exception: the unseen
 //! questions of `--questions`, asked on the copy, keep their questions and answers in `measurements/private/`, which
-//! git ignores, since only a reader can judge them. Only their counts leave it.
+//! git ignores, since only a reader can judge them. Only their counts leave it. An answer that asks back is followed
+//! by the owner's reply where its question holds one, asked in the same chat as a click on a choice asks it.
 
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
@@ -40,6 +41,9 @@ use judge::{Wrong, judged};
 pub use part::Part;
 use set::{Chain, Kind, Question};
 use timed::timed;
+
+/// What the id of the owner's reply carries behind the id of its question.
+const REPLY_ID: &str = "antwort";
 
 /// One turn of the model while the chat asked it: the tokens it took, the lookups it called, as the model wrote
 /// them (its tool by `tool`, its arguments by `arguments`), the text it wrote before code judged it, and the
@@ -150,7 +154,12 @@ fn temperature_of(sampling: Sampling) -> f64 {
 /// varies its words only after a lookup returned, and "Passend" mixes the depths.
 fn rounds_by_temperature(records: &[Record]) -> BTreeMap<String, usize> {
     let mut by_temperature = BTreeMap::new();
-    for round in records.iter().flat_map(|record| &record.rounds) {
+    let replies = records.iter().filter_map(|record| record.reply.as_deref());
+    for round in records
+        .iter()
+        .chain(replies)
+        .flat_map(|record| &record.rounds)
+    {
         *by_temperature
             .entry(round.temperature.to_string())
             .or_default() += 1;
@@ -182,6 +191,9 @@ pub struct Record {
     /// The way of the answer, with the depth it was given at and the amounts code corrected or took out, none after an
     /// error.
     pub way: Option<chat::Way>,
+    /// The owner's reply to the question back, asked as the next question of the chat: its `question` is the reply
+    /// sent, its `answer` the answer after it. None where the answer did not ask back or the question holds no reply.
+    pub reply: Option<Box<Record>>,
 }
 
 /// How a run asks: within its budget, at a depth, with the thinking it measures or else the depth's, on a fixed day
@@ -209,8 +221,9 @@ pub struct Measured<'a> {
     pub questions: Option<PathBuf>,
 }
 
-/// Asks the chains of the set in order, each in a chat of its own, until the budget is spent. Gives back the
-/// records and whether the budget ended the run.
+/// Asks the chains of the set in order, each in a chat of its own, until the budget is spent. Where an answer asks
+/// back and its question holds the owner's reply, the reply is asked next in the same chat, as a click on a choice
+/// asks it, and kept with the record of the question. Gives back the records and whether the budget ended the run.
 pub fn ask_all(
     conn: &Connection,
     model: &Counted<'_>,
@@ -224,7 +237,7 @@ pub fn ask_all(
             return (records, true);
         }
         let mut history: Vec<Turn> = Vec::new();
-        for question in chain {
+        let mut ask = |question: &Question| {
             let asking = chat::Asking {
                 question: &question.text,
                 history: &history,
@@ -235,10 +248,33 @@ pub fn ask_all(
             };
             let record = ask_one(conn, model, question, &asking);
             history.extend(record.turn.clone());
+            record
+        };
+        for question in chain {
+            let mut record = ask(question);
+            if let Some(reply) = reply_to(question, &record) {
+                record.reply = Some(Box::new(ask(&reply)));
+            }
             records.push(record);
         }
     }
     (records, false)
+}
+
+/// The owner's reply to the question back of `record`, as a question of its own, judged only for an error. None where
+/// the answer did not ask back or `question` holds no reply.
+fn reply_to(question: &Question, record: &Record) -> Option<Question> {
+    if record.choices.is_empty() {
+        return None;
+    }
+    question.reply.as_ref().map(|reply| Question {
+        id: format!("{}.{REPLY_ID}", question.id),
+        kind: question.kind.clone(),
+        text: reply.clone(),
+        expected: judge::Expected::ByHand,
+        needs: Vec::new(),
+        reply: None,
+    })
 }
 
 /// One question of the set, asked in its chat as `asking` puts it, as the window asks it.
@@ -283,6 +319,7 @@ fn ask_one(
             .map(|answer| Turn::of(&question.text, answer)),
         way: answer.as_ref().ok().map(|answer| answer.way.clone()),
         choices,
+        reply: None,
     }
 }
 

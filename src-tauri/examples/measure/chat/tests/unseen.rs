@@ -44,6 +44,139 @@ fn a_file_of_questions_is_read_into_chains_with_their_follow_ups() {
 }
 
 #[test]
+fn a_reply_line_is_no_follow_up_and_stays_with_the_question_above_it() {
+    let text = "> vor jeder Frage\n\
+                Wie viel ging an den Markt?\n\
+                \x20 > den im Norden\n\
+                \x20 Und im Jahr davor?\n\
+                \x20 > erst der eine\n\
+                \x20 > dann beide\n\
+                Was kostete die Miete?\n\
+                > die Wohnung\n";
+    let read: Vec<Vec<(String, String, Option<String>)>> = unseen::chains(text)
+        .into_iter()
+        .map(|chain| {
+            chain
+                .into_iter()
+                .map(|question| (question.id, question.text, question.reply))
+                .collect()
+        })
+        .collect();
+    let asked = |id: &str, text: &str, reply: &str| (id.into(), text.into(), Some(reply.into()));
+    assert_eq!(
+        read,
+        [
+            vec![
+                asked(
+                    "ungesehen.1.1",
+                    "Wie viel ging an den Markt?",
+                    "den im Norden"
+                ),
+                asked("ungesehen.1.2", "Und im Jahr davor?", "dann beide"),
+            ],
+            vec![asked(
+                "ungesehen.2.1",
+                "Was kostete die Miete?",
+                "die Wohnung"
+            )],
+        ]
+    );
+}
+
+/// The question of the spending of 2026, with the owner's reply to a question back.
+fn spending_with_reply() -> Question {
+    Question {
+        reply: Some("Nur die Ausgaben".into()),
+        ..spending_of_2026()
+    }
+}
+
+/// A call of the question back with two choices, as the model writes it.
+fn asking_back() -> String {
+    serde_json::json!({
+        "action": "call",
+        "tool": "rueckfrage",
+        "arguments": {
+            "frage": "Meinst du die Ausgaben oder alles?",
+            "auswahl": ["Nur die Ausgaben", "Ausgaben und Einnahmen"],
+        },
+    })
+    .to_string()
+}
+
+/// The records of the question with a reply, the model playing `answers`, and the prompts the model was asked.
+fn asked_with_reply(answers: &[&str]) -> (Vec<Record>, Vec<String>) {
+    let (_dir, path) = archive_of_bookings();
+    let played = Played::new(answers);
+    let counted = Counted::new(|talk, _| played.answer(talk));
+    let conn = chat::read_only(&path).unwrap();
+    let (records, out_of_time) = ask_all(
+        &conn,
+        &counted,
+        &[vec![spending_with_reply()]],
+        &run(MODEL_BUDGET),
+    );
+    assert!(!out_of_time);
+    let prompts = played.prompts.lock().unwrap().clone();
+    (records, prompts)
+}
+
+#[test]
+fn a_reply_is_sent_after_a_question_back_and_the_answer_after_it_is_kept() {
+    let (records, prompts) = asked_with_reply(&[
+        &asking_back(),
+        LOOKUP_OF_2026,
+        &answer_saying("Gemeint waren die Ausgaben."),
+    ]);
+    assert_eq!(records.len(), 1);
+    let record = &records[0];
+    assert_eq!(record.answer, "Meinst du die Ausgaben oder alles?");
+    assert_eq!(
+        record.choices,
+        ["Nur die Ausgaben", "Ausgaben und Einnahmen"]
+    );
+    let reply = record.reply.as_deref().unwrap();
+    assert_eq!(reply.id, "test.ausgaben.antwort");
+    assert_eq!(reply.question, "Nur die Ausgaben");
+    assert_eq!(reply.answer, "Gemeint waren die Ausgaben.");
+    assert!(
+        prompts[1].contains("Meinst du die Ausgaben oder alles?"),
+        "{}",
+        prompts[1]
+    );
+    assert!(prompts[1].ends_with("Nur die Ausgaben"), "{}", prompts[1]);
+
+    let result = unseen::result(&records, 1, None);
+    assert_eq!(result["asked"], 1);
+    assert_eq!(result["asked_back"], 1);
+    assert_eq!(result["replied"], 1);
+    let kept = &result["questions"][0];
+    assert_eq!(kept["asked_back"], true);
+    assert_eq!(kept["choices"][1], "Ausgaben und Einnahmen");
+    assert_eq!(kept["reply"]["question"], "Nur die Ausgaben");
+    assert_eq!(kept["reply"]["answer"], "Gemeint waren die Ausgaben.");
+}
+
+#[test]
+fn a_question_answered_without_a_question_back_sends_no_reply() {
+    let (records, prompts) = asked_with_reply(&[LOOKUP_OF_2026, &answer_saying("Nichts.")]);
+    assert_eq!(records.len(), 1);
+    assert!(records[0].reply.is_none());
+    assert_eq!(prompts.len(), 2);
+    assert!(
+        prompts
+            .iter()
+            .all(|prompt| !prompt.contains("Nur die Ausgaben"))
+    );
+
+    let result = unseen::result(&records, 1, None);
+    assert_eq!(result["asked_back"], 0);
+    assert_eq!(result["replied"], 0);
+    assert_eq!(result["questions"][0]["asked_back"], false);
+    assert!(result["questions"][0]["reply"].is_null());
+}
+
+#[test]
 fn an_unseen_question_is_judged_by_hand_and_code_tells_only_an_error() {
     assert_eq!(judged(Some("Irgendeine Antwort."), &Expected::ByHand), None);
     assert_eq!(judged(None, &Expected::ByHand), Some(Wrong::Error));
