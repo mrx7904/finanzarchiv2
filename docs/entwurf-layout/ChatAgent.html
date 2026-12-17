@@ -12,7 +12,8 @@ body{margin:0;background:#0f0f11}
 .agent h1{font-size:22px;line-height:28px;font-weight:600;letter-spacing:-.02em;margin:0 0 8px}
 .agent h2{font-size:15px;line-height:20px;font-weight:600;margin:0 0 4px}
 .agent p{margin:0;max-width:68ch}
-.agent .talk{display:flex;flex-direction:column;gap:14px;margin-top:18px;padding:20px;border-radius:14px;background:var(--canvas);box-shadow:inset 0 0 0 1px var(--line)}
+.agent .talk{display:flex;flex-direction:column;gap:14px;margin-top:20px}
+.agent .a{display:flex;flex-direction:column;gap:10px;min-width:0}
 .agent .change{background:var(--surface);border-radius:12px;box-shadow:inset 0 0 0 1px var(--line-strong);overflow:hidden}
 .agent .change .head{display:flex;align-items:baseline;gap:12px;padding:14px 16px 10px}
 .agent .change .head b{font-weight:600}
@@ -28,10 +29,18 @@ body{margin:0;background:#0f0f11}
 .agent .btn:focus-visible,.agent summary:focus-visible,.agent input:focus-visible{outline:2px solid var(--fg);outline-offset:2px}
 .agent .done{display:flex;align-items:center;gap:10px}
 .agent .done .btn{margin-left:auto}
-.agent .picks{display:flex;flex-wrap:wrap;gap:8px}
+.agent .picks{display:flex;flex-wrap:wrap;align-items:center;gap:8px}
+.agent .picks .lead{margin-right:4px}
+.agent .change .head.info{flex-direction:row;align-items:center;gap:10px}
+.agent .change .head .dot{flex:none}
+.agent .change .body{padding:0 16px 14px;max-width:68ch}
+.agent .other{display:flex;align-items:center;gap:12px;padding:8px 16px;border-top:1px solid var(--line)}
+.agent .other input{margin:0}
+.agent .other .text{flex:1;min-width:0;height:34px;border-radius:8px;border:0;background:var(--field);box-shadow:inset 0 0 0 1px var(--line);color:var(--fg);padding:0 10px;font:inherit}
+.agent .other .text::placeholder{color:var(--muted)}
 .agent summary{cursor:pointer;padding:10px 16px;border-top:1px solid var(--line);color:var(--muted)}
 .agent input{accent-color:#f4f4f5;margin:3px 0 0}
-@media (max-width:560px){.agent .change .head{flex-direction:column;gap:2px}.agent .change .head .small{margin-left:0;text-align:left}}
+@media (max-width:560px){.agent .change .head{flex-direction:column;gap:2px}.agent td,.agent th{padding-left:8px;padding-right:8px}.agent .change .head .small{margin-left:0;text-align:left}}
 </style>
 </head>
 <body>
@@ -39,7 +48,7 @@ body{margin:0;background:#0f0f11}
 
 <header>
 <h1>Der Chat ändert etwas</h1>
-<p class="muted">Entwurf zum Besprechen, nichts davon ist gebaut. Alle Namen und Beträge sind erfunden. Die Karte schreibt immer der Code der App, nie das Modell.</p>
+<p class="muted">Entwurf zum Besprechen, nichts davon ist gebaut. Alle Namen und Beträge sind erfunden. Die Karte schreibt immer der Code der App, nie das Modell. Sie gehört zur Antwort des Chats und steht links unter seinem Satz, deine Nachricht rechts bleibt frei.</p>
 </header>
 
 <section>
@@ -47,10 +56,13 @@ body{margin:0;background:#0f0f11}
 <p class="muted">Die Karte zeigt bisher und neu und sagt, was daran hängt. Erst „Ändern“ ändert.</p>
 <div class="talk">
 <div class="q">Ordne Beispiel Markt unter Lebensmittel ein, auch künftig</div>
+<div class="a">
+<p class="ans">Das würde ich ändern:</p>
 <div class="change">
 <div class="head"><b>Kategorie von Beispiel Markt</b><span class="small">14 Buchungen, auch spätere</span></div>
 <table><tr><th>Bisher</th><th>Neu</th></tr><tr><td class="was">Einkäufe und Elektronik</td><td>Lebensmittel</td></tr></table>
 <div class="foot"><span class="small">Lässt sich rückgängig machen</span><button class="btn">Verwerfen</button><button class="btn pri">Ändern</button></div>
+</div>
 </div>
 </div>
 </section>
@@ -60,7 +72,9 @@ body{margin:0;background:#0f0f11}
 <p class="muted">Aus der Karte wird eine Zeile. „Rückgängig“ bleibt im Chat stehen, auch morgen.</p>
 <div class="talk">
 <div class="q">Ordne Beispiel Markt unter Lebensmittel ein, auch künftig</div>
+<div class="a">
 <div class="change"><div class="foot done" style="border-top:0"><span class="dot"></span><span>Beispiel Markt steht jetzt unter Lebensmittel, 14 Buchungen</span><button class="btn">Rückgängig</button></div></div>
+</div>
 </div>
 </section>
 
@@ -69,6 +83,8 @@ body{margin:0;background:#0f0f11}
 <p class="muted">Jede Zeile lässt sich abwählen. Ein „Ändern“ und ein „Rückgängig“ gelten für alle zusammen.</p>
 <div class="talk">
 <div class="q">Die Buchungen von der Reise nach Musterstadt gehören zu Reisen und Urlaub</div>
+<div class="a">
+<p class="ans">Zur Reise nach Musterstadt habe ich 7 Buchungen gefunden. Wähl ab, was nicht dazugehört:</p>
 <div class="change">
 <div class="head"><b>Kategorie von 7 Buchungen</b><span class="small">neu: Reisen und Urlaub</span></div>
 <table>
@@ -81,15 +97,27 @@ body{margin:0;background:#0f0f11}
 <div class="foot"><span class="small">6 von 7 gewählt</span><button class="btn">Verwerfen</button><button class="btn pri">6 ändern</button></div>
 </div>
 </div>
+</div>
 </section>
 
 <section>
 <h2>4. Nicht eindeutig</h2>
-<p class="muted">Passt ein Name auf mehrere, rät die App nicht. Die Auswahl kommt aus dem Archiv.</p>
+<p class="muted">Passt ein Name auf mehrere, rät die App nicht. Die Antworten kommen aus dem Archiv, deshalb sind Auswahl und Bestätigung eine einzige Karte.</p>
 <div class="talk">
 <div class="q">Nenn Beispiel Energie einfach Stromanbieter</div>
-<div class="ans">Welchen Partner meinst du?</div>
-<div class="picks"><button class="btn">Beispiel Energie GmbH, 24 Buchungen</button><button class="btn">Beispiel Energie Netz, 2 Buchungen</button></div>
+<div class="a">
+<p class="ans">Beispiel Energie passt auf zwei Partner.</p>
+<div class="change">
+<div class="head"><b>Welchen Partner umbenennen?</b><span class="small">Eine wählen</span></div>
+<table>
+<tr><th></th><th>Bisher</th><th>Neu</th><th class="num">Buchungen</th></tr>
+<tr><td><input type="radio" name="p4" checked aria-label="Beispiel Energie GmbH"></td><td class="was">Beispiel Energie GmbH</td><td>Stromanbieter</td><td class="num">24</td></tr>
+<tr><td><input type="radio" name="p4" aria-label="Beispiel Energie Netz"></td><td class="was">Beispiel Energie Netz</td><td>Stromanbieter</td><td class="num">2</td></tr>
+</table>
+<div class="other"><input type="radio" name="p4" aria-label="Andere"><span>Andere</span><input type="text" class="text" placeholder="Wen meinst du?" aria-label="Eigene Antwort"></div>
+<div class="foot"><span class="small">Lässt sich rückgängig machen</span><button class="btn">Verwerfen</button><button class="btn pri">Ändern</button></div>
+</div>
+</div>
 </div>
 </section>
 
@@ -98,17 +126,83 @@ body{margin:0;background:#0f0f11}
 <p class="muted">Was sich nicht zurücknehmen lässt, bleibt in der jeweiligen Ansicht. Der Chat führt nur hin.</p>
 <div class="talk">
 <div class="q">Lösch alle Rechnungen von 2019</div>
+<div class="a">
 <div class="ans">Löschen kann ich nicht. Die 31 Rechnungen von 2019 findest du in Dokumente.</div>
 <div class="picks"><button class="btn">In Dokumente ansehen</button></div>
+</div>
 </div>
 </section>
 
 <section>
 <h2>6. Die andere Möglichkeit: sofort ändern</h2>
-<p class="muted">Kleine Änderungen ohne Nachfrage, dafür mit „Rückgängig“. Schneller, aber ein Missverständnis des Modells steht dann erst einmal im Archiv.</p>
+<p class="muted">Kleine Änderungen ohne Nachfrage, dafür mit „Rückgängig“. Schneller, aber ein Missverständnis des Modells steht dann erst einmal im Archiv. Für den Anfang verworfen, siehe Frage 3 im Papier.</p>
 <div class="talk">
 <div class="q">Für den Bäcker Muster brauche ich nie einen Beleg</div>
+<div class="a">
 <div class="change"><div class="foot done" style="border-top:0"><span class="dot"></span><span>Bäcker Muster braucht keinen Beleg mehr, 9 Buchungen und spätere</span><button class="btn">Rückgängig</button></div></div>
+</div>
+</div>
+</section>
+
+<section>
+<h2>7. Eine übliche Lesart, keine Rückfrage</h2>
+<p class="muted">Gibt es eine übliche Lesart, nimmt der Chat sie und nennt sie. Die anderen stehen als kleine Knöpfe darunter, ein Klick fragt neu.</p>
+<div class="talk">
+<div class="q">Wie viel habe ich im Sommer ausgegeben?</div>
+<div class="a">
+<div class="ans">Von Juni bis August hast du 4.812,30 € ausgegeben, am meisten im Juli mit 1.906,40 €.</div>
+<div class="picks"><span class="small lead">Anders gemeint?</span><button class="btn">Juli und August</button><button class="btn">Juni bis heute</button></div>
+</div>
+</div>
+</section>
+
+<section>
+<h2>8. Rückfrage mit mehreren Antworten</h2>
+<p class="muted">Es gibt keine Kategorie für das Auto, Raten ginge hier leicht daneben. Die Antworten schreibt die App aus dem Archiv, mit dem Betrag daneben. Unter „Andere“ schreibst du selbst.</p>
+<div class="talk">
+<div class="q">Was hat mich das Auto letztes Jahr gekostet?</div>
+<div class="a">
+<p class="ans">Für das Auto gibt es keine eigene Kategorie.</p>
+<div class="change">
+<div class="head"><b>Was gehört zum Auto?</b><span class="small">Mehrere wählen</span></div>
+<table>
+<tr><th></th><th>Gefunden</th><th class="num">2025</th></tr>
+<tr><td><input type="checkbox" checked aria-label="Auto und Tanken"></td><td>Kategorie Auto und Tanken</td><td class="num">-1.420,80 €</td></tr>
+<tr><td><input type="checkbox" checked aria-label="Muster Kfz-Versicherung"></td><td>Muster Kfz-Versicherung <span class="small">in Versicherungen</span></td><td class="num">-486,00 €</td></tr>
+<tr><td><input type="checkbox" checked aria-label="Werkstatt Beispiel"></td><td>Werkstatt Beispiel <span class="small">in Sonstige Ausgaben</span></td><td class="num">-312,40 €</td></tr>
+<tr><td><input type="checkbox" aria-label="Autohaus Muster"></td><td>Autohaus Muster, Kredit <span class="small">in Kredite</span></td><td class="num">-2.880,00 €</td></tr>
+</table>
+<div class="other"><input type="checkbox" aria-label="Andere"><span>Andere</span><input type="text" class="text" placeholder="Was gehört noch dazu?" aria-label="Eigene Antwort"></div>
+<div class="foot"><span class="small">3 von 4 gewählt</span><button class="btn pri">Auswahl senden</button></div>
+</div>
+</div>
+</div>
+</section>
+
+<section>
+<h2>9. Nach der Wahl</h2>
+<p class="muted">Die Rückfrage bleibt im Verlauf stehen, zeigt die Wahl und lässt sich nicht noch einmal abschicken. Eine Wahl ändert nie etwas am Archiv, sie fragt nur.</p>
+<div class="talk">
+<div class="q">Was hat mich das Auto letztes Jahr gekostet?</div>
+<div class="a">
+<div class="change"><div class="foot done" style="border-top:0"><span class="small">Gewählt: Auto und Tanken, Muster Kfz-Versicherung, Werkstatt Beispiel</span></div></div>
+<div class="ans">2025 hat dich das Auto 2.219,20 € gekostet: 1.420,80 € für Auto und Tanken, 486,00 € für die Versicherung und 312,40 € für die Werkstatt.</div>
+</div>
+</div>
+</section>
+
+<section>
+<h2>10. Ein Modell, das noch nicht ändern darf</h2>
+<p class="muted">Statt hart zu trennen, fragt die App einmal je Modell. Nach „Ändern erlauben“ kommt sofort die Karte zu deinem Satz, du musst ihn nicht neu schreiben. Zurücknehmen lässt sich die Erlaubnis in Einstellungen › Modell.</p>
+<div class="talk">
+<div class="q">Ordne Beispiel Markt unter Lebensmittel ein, auch künftig</div>
+<div class="a">
+<div class="change">
+<div class="head info"><span class="dot warn"></span><b>Ändern ist für ministral-3:3b noch nicht erlaubt</b></div>
+<p class="body">In der Messung wählte dieses Modell bei 6 von 12 Wünschen die richtige Änderung. Eine Frage hat es nie in eine Änderung verwandelt. Jede Änderung kommt trotzdem erst als Karte zu dir, und nichts ändert sich ohne deinen Klick.</p>
+<div class="foot"><span class="small">Gilt für dieses Modell, bis du es zurücknimmst</span><button class="btn">Nicht jetzt</button><button class="btn pri">Ändern erlauben</button></div>
+</div>
+</div>
 </div>
 </section>
 
