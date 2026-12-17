@@ -15,14 +15,15 @@ use super::{
 };
 use crate::ollama::{Call, Role, Said};
 use asked::{asked_in_chips, asked_in_words, asked_over_bookings, outside_range};
+use lines::{found_in_a_line, lookup_line, once};
 use turns::told_again;
 
 mod asked;
+mod lines;
 mod turns;
 
 /// What a step says where it names no lookup the app has.
 const SOME_LOOKUP: &str = "Nachschlagen";
-const NOTHING: &str = "nichts";
 
 /// What one lookup returned that an answer may rest on.
 struct Returned {
@@ -343,15 +344,7 @@ impl Underway {
 
     /// Keeps what a lookup returned. Answers its lines for the model.
     fn keep(&mut self, step: &Step, found: LookedUp) -> String {
-        self.lookups.push(format!(
-            "{}({}, {}, {})",
-            step.tool.clone().unwrap_or_default(),
-            step.query.clone().unwrap_or_default(),
-            step.year.map(|year| year.to_string()).unwrap_or_default(),
-            step.month
-                .map(|month| month.to_string())
-                .unwrap_or_default()
-        ));
+        self.lookups.push(lookup_line(step));
         self.returned.push(Returned {
             amounts: found.amounts.clone(),
             sources: found.sources.clone(),
@@ -365,7 +358,7 @@ impl Underway {
             }
         }
         if found.lines.is_empty() {
-            NOTHING.to_owned()
+            lines::NOTHING.to_owned()
         } else {
             found.lines.join("\n")
         }
@@ -567,26 +560,5 @@ impl Underway {
             proofs.push(proof);
         }
         proofs
-    }
-}
-
-/// What a step found in one line: the refusal of a year outside the chat's, "nichts", or the first line of its lookup.
-fn found_in_a_line(outside: Option<String>, found: &LookedUp) -> String {
-    match outside {
-        Some(refusal) => refusal,
-        None if found.empty => NOTHING.to_owned(),
-        None => found.lines.first().cloned().unwrap_or_default(),
-    }
-}
-
-/// The hint the first time, then the answer that stands in for the model's.
-fn once(given: &mut bool, hint: String, instead: &str) -> Judged {
-    if *given {
-        return Judged::Answered(instead.to_owned());
-    }
-    *given = true;
-    Judged::AskAgain {
-        hint,
-        amounts: Vec::new(),
     }
 }
