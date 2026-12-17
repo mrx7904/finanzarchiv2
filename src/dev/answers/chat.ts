@@ -5,9 +5,9 @@ export const chatAnswers: Record<string, (args: Args) => unknown> = {
   // A chat of five questions, two of which made an "Aufstellung", one answered by a list, one by a table and one asked
   // back with its choices, and an older one pinned.
   list_chats: () => [
-    { id: 1, title: "Was habe ich im März ausgegeben?", createdAt: "2026-03-30T10:00:00Z", pinned: false, range: 2026, lastAsked: new Date().toISOString() },
-    { id: 2, title: "Wohin ging die Miete?", createdAt: "2026-02-01T10:00:00Z", pinned: true, range: null, lastAsked: "2026-02-01T10:00:00Z" },
-    { id: 3, title: "Gitarrensaiten", createdAt: "2026-01-10T10:00:00Z", pinned: false, range: null, lastAsked: "2026-01-10T10:00:00Z" },
+    { id: 1, title: "Was habe ich im März ausgegeben?", createdAt: "2026-03-30T10:00:00Z", pinned: false, range: 2026, depth: "detailed", lastAsked: new Date().toISOString() },
+    { id: 2, title: "Wohin ging die Miete?", createdAt: "2026-02-01T10:00:00Z", pinned: true, range: null, depth: "fitting", lastAsked: "2026-02-01T10:00:00Z" },
+    { id: 3, title: "Gitarrensaiten", createdAt: "2026-01-10T10:00:00Z", pinned: false, range: null, depth: "fitting", lastAsked: "2026-01-10T10:00:00Z" },
   ],
   ask_chat: askChat,
   stop_chat: stopChat,
@@ -15,13 +15,13 @@ export const chatAnswers: Record<string, (args: Args) => unknown> = {
     // Steps kept before their rows were kept: what they asked and found, without the parts, rows or thinking.
     const steps = (tool: string, asked: string, found: string) => [{ tool, asked, chips: [], found, ms: 40, modelMs: 3160, thinking: "", rows: [], count: 0, bookings: [] }];
     const said = (text: string) => ({ text, parts: [{ kind: "text", text }], choices: [] });
-    const wrote = { model: "gemma4:12b-it-qat", inPlaceOf: null, way: { ms: 0, loadedMs: null, corrected: [], replaced: [] } };
+    const wrote = { model: "gemma4:12b-it-qat", inPlaceOf: null, way: { ms: 0, loadedMs: null, corrected: [], replaced: [], depth: null } };
     const asked = (id: number, text: string, askedAt: string) => ({ id, role: "owner", ...said(text), sources: [], askedAt, steps: [], proofs: [], checked: 0, breakdowns: 0, thinking: "", model: "", inPlaceOf: null, way: wrote.way });
     const spent = ["Miete und Wohnen, 780,00 €", "Lebensmittel, 412,30 €"];
     const open = [["Stadtwerke Musterstadt", "18.02.2026", "85,00 €"], ["Beispiel Reisen", "02.04.2026", "312,00 €"]];
     return [
       asked(1, "Was habe ich im März ausgegeben?", "2026-03-30T10:00:00Z"),
-      { id: 2, role: "archive", text: `Im März 2026 hast du 1.689,00 € ausgegeben, am meisten für\n${spent.map((item) => `- ${item}`).join("\n")}`, parts: [{ kind: "text", text: "Im März 2026 hast du 1.689,00 € ausgegeben, am meisten für" }, { kind: "list", items: spent }], choices: [], sources: [{ document: 1, booking: null, label: "Rechnung Beispiel Musik 2026-03" }, { document: null, booking: 4, label: "Wohnbau Musterstadt eG · 03.03.2026" }], askedAt: "2026-03-30T10:00:05Z", steps: steps("Einnahmen und Ausgaben", "2026, 03", "03/2026: Einnahmen 2.594,40 €, Ausgaben 1.689,00 €"), proofs: [{ amount: "1.689,00€", step: 0, sources: [0] }, { amount: "780,00€", step: 0, sources: [1] }, { amount: "412,30€", step: 0, sources: [] }], checked: 3, breakdowns: 0, thinking: "", ...wrote },
+      { id: 2, role: "archive", text: `Im März 2026 hast du 1.689,00 € ausgegeben, am meisten für\n${spent.map((item) => `- ${item}`).join("\n")}`, parts: [{ kind: "text", text: "Im März 2026 hast du 1.689,00 € ausgegeben, am meisten für" }, { kind: "list", items: spent }], choices: [], sources: [{ document: 1, booking: null, label: "Rechnung Beispiel Musik 2026-03" }, { document: null, booking: 4, label: "Wohnbau Musterstadt eG · 03.03.2026" }], askedAt: "2026-03-30T10:00:05Z", steps: steps("Einnahmen und Ausgaben", "2026, 03", "03/2026: Einnahmen 2.594,40 €, Ausgaben 1.689,00 €"), proofs: [{ amount: "1.689,00€", step: 0, sources: [0] }, { amount: "780,00€", step: 0, sources: [1] }, { amount: "412,30€", step: 0, sources: [] }], checked: 3, breakdowns: 0, thinking: "", ...wrote, way: { ...wrote.way, depth: "detailed" } },
       asked(3, "Und für Lebensmittel im ganzen Jahr?", "2026-03-30T10:01:00Z"),
       { id: 4, role: "archive", ...said("Für Lebensmittel gingen 2026 bisher 3.412,20 € weg."), sources: [{ document: null, booking: 2, label: "Beispiel Markt · 25.03.2026" }], askedAt: "2026-03-30T10:01:06Z", steps: steps("Kategorie", "Lebensmittel, 2026", "2026 Ausgaben Lebensmittel: 3.412,20 € in 40 Buchungen"), proofs: [{ amount: "3.412,20€", step: 0, sources: [0] }], checked: 1, breakdowns: 1, thinking: "", ...wrote },
       asked(5, "Und die Miete?", "2026-03-30T10:02:00Z"),

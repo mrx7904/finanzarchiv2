@@ -1233,28 +1233,30 @@ export type ChatProof_Serialize = {
 
 /**
  *  A question as the window asks it: in the chat `chat`, a new one where none, within the year `range` where one is
- *  named.
+ *  named, answered at the depth chosen for the chat.
  */
 export type ChatQuestion = ChatQuestion_Serialize | ChatQuestion_Deserialize;
 
 /**
  *  A question as the window asks it: in the chat `chat`, a new one where none, within the year `range` where one is
- *  named.
+ *  named, answered at the depth chosen for the chat.
  */
 export type ChatQuestion_Deserialize = {
 	chat?: number | null,
 	question: string,
 	range?: number | null,
+	depth: DepthChosen,
 };
 
 /**
  *  A question as the window asks it: in the chat `chat`, a new one where none, within the year `range` where one is
- *  named.
+ *  named, answered at the depth chosen for the chat.
  */
 export type ChatQuestion_Serialize = {
 	chat: number | null,
 	question: string,
 	range: number | null,
+	depth: DepthChosen,
 };
 
 /**  Who wrote a message of a chat, spelled as `chat_messages.role` stores it and as the window gets it. */
@@ -1273,6 +1275,8 @@ export type ChatRow_Deserialize = {
 	pinned: boolean,
 	/**  The year its lookups are held to, none for the whole archive. */
 	range?: number | null,
+	/**  How much its answers say. */
+	depth: DepthChosen,
 	/**  When its last question was asked, which groups it under "Heute", "Letzte 7 Tage" or "Früher". */
 	lastAsked: string,
 };
@@ -1284,6 +1288,8 @@ export type ChatRow_Serialize = {
 	pinned: boolean,
 	/**  The year its lookups are held to, none for the whole archive. */
 	range: number | null,
+	/**  How much its answers say. */
+	depth: DepthChosen,
 	/**  When its last question was asked, which groups it under "Heute", "Letzte 7 Tage" or "Früher". */
 	lastAsked: string,
 };
@@ -1389,6 +1395,8 @@ export type ChatWay_Deserialize = {
 	corrected: string[],
 	/**  The amounts code took out of the answer. */
 	replaced: string[],
+	/**  The depth the question was answered at, none for an answer kept before an answer had one. */
+	depth?: Depth | null,
 };
 
 /**  What the way to an answer held beyond its steps. */
@@ -1401,6 +1409,8 @@ export type ChatWay_Serialize = {
 	corrected: string[],
 	/**  The amounts code took out of the answer. */
 	replaced: string[],
+	/**  The depth the question was answered at, none for an answer kept before an answer had one. */
+	depth: Depth | null,
 };
 
 /**
@@ -1523,6 +1533,15 @@ export type DepotValueRow = {
 	cents: number,
 	text: string,
 };
+
+/**
+ *  The depth a question is answered at: "Knapp" names the value, "Ausführlich" places it in a few sentences,
+ *  "Gründlich" does so after the model thought.
+ */
+export type Depth = "brief" | "detailed" | "thorough";
+
+/**  The depth chosen for a chat: one of the depths for every question, or "Passend", which takes one per question. */
+export type DepthChosen = "fitting" | "brief" | "detailed" | "thorough";
 
 /**  The direction of a category, stored as "in" or "out". */
 export type Direction = "in" | "out";

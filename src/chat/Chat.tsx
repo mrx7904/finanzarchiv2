@@ -2,14 +2,14 @@
 // fixed lookups, code checks every amount, and the "Aufstellung" is made by the core from the bookings.
 import { type FormEvent, type KeyboardEvent, type ReactNode, useEffect, useState } from "react";
 import { useModelMissing } from "../intake/useModelMissing";
-import { type ChatMessageRow, type ChatRow, commands } from "../bindings";
+import { type ChatMessageRow, type ChatRow, type DepthChosen, commands } from "../bindings";
 import type { BookingJump } from "../navigation";
 import { BarActions, Button, Dialog, EdgeHill, Failure, Menu, SelectField, type Step, TextField, cn, columnStyle, useColumn, useViewStep } from "../ui";
 import { Answer, type Jumps, OFFERED_CLASS, Question } from "./Answer";
 import { BreakdownWindow, SourcesWindow, useBreakdown } from "./Breakdown";
 import { LiveAnswer } from "./Live";
 import { type BreakdownShape, chatGroups, panesOf } from "./panes";
-import { type BreakdownAt, initialChat, sameAt, useAsk, useAskedByAddress, useBeside, useChatList, useChatSearch, useChosenNow, useFollowEnd, useLeaveEnded, useLive, useMessages, useRange } from "./useChat";
+import { type BreakdownAt, initialChat, sameAt, useAsk, useAskedByAddress, useBeside, useChatList, useChatSearch, useChosenNow, useFollowEnd, useLeaveEnded, useLive, useDepth, useMessages, useRange } from "./useChat";
 import { type Live, announced } from "./wayLines";
 
 const TALK_WIDTH = "max-w-[780px]";
@@ -17,6 +17,13 @@ const COLUMNS_ONE = "grid-cols-1";
 const COLUMNS_BESIDE = "grid-cols-[minmax(0,1fr)_minmax(380px,560px)]";
 const COLUMNS_SOURCES = "grid-cols-[minmax(0,1fr)_minmax(380px,560px)_minmax(280px,380px)]";
 const COLUMNS_PINNED = "grid-cols-[minmax(0,1fr)_minmax(360px,520px)_minmax(360px,520px)_minmax(280px,380px)]";
+/** The depths of an answer the owner chooses at the field (knowledge/decision-chat.md, "The depth of an answer"). */
+const DEPTHS: { value: DepthChosen; label: string }[] = [
+  { value: "fitting", label: "Passend" },
+  { value: "brief", label: "Knapp" },
+  { value: "detailed", label: "Ausführlich" },
+  { value: "thorough", label: "Gründlich (langsam)" },
+];
 
 export function Chat({ onOpenDocument, onOpenBooking, onBookings }: Jumps) {
   const [chosen, setChosen] = useState<number | null>(initialChat);
@@ -32,7 +39,8 @@ export function Chat({ onOpenDocument, onOpenBooking, onBookings }: Jumps) {
   const search = useChatSearch(list.setListFailed);
   const { messages, setTalk, error, setError, retry } = useMessages(chosen);
   const [range, setRange] = useRange(list.chats, chosen);
-  const ask = useAsk({ chosen, chosenNow, range, setChosen, setTalk, setError, live, follow: follow.follow, loadChats: list.loadChats });
+  const [depth, setDepth] = useDepth(list.chats, chosen);
+  const ask = useAsk({ chosen, chosenNow, range, depth, setChosen, setTalk, setError, live, follow: follow.follow, loadChats: list.loadChats });
   const [deleting, setDeleting] = useState(false);
   const [renaming, setRenaming] = useState<ChatRow | null>(null);
   useLeaveEnded(chosen, live.setLive);
@@ -41,7 +49,7 @@ export function Chat({ onOpenDocument, onOpenBooking, onBookings }: Jumps) {
   useOpenNewest(messages, panes.windows > 0, beside.setOpen);
   const jumps = { onOpenDocument, onOpenBooking, onBookings };
   const liveHere = live.live && live.live.chat === chosen ? live.live : null;
-  const talk = talkOf({ ...jumps, messages, chosen, starters: list.starters, live: liveHere, ask, error, onRetry: retry, modelMissing, scroller: follow.attach, range, setRange, years: list.years, open: beside.open, panes, step, onBreakdown: beside.setOpen });
+  const talk = talkOf({ ...jumps, messages, chosen, starters: list.starters, live: liveHere, ask, error, onRetry: retry, modelMissing, scroller: follow.attach, range, setRange, depth, setDepth, years: list.years, open: beside.open, panes, step, onBreakdown: beside.setOpen });
   const answered = messages?.find((message) => message.id === ask.fresh) ?? null;
   return (
     <>
@@ -156,6 +164,8 @@ export type TalkOf = Jumps & {
   step: Step;
   range: string;
   setRange: (range: string) => void;
+  depth: DepthChosen;
+  setDepth: (depth: DepthChosen) => void;
   years: number[];
   open: BreakdownAt | null;
   panes: ReturnType<typeof panesOf>;
@@ -268,6 +278,9 @@ function askForm(of: TalkOf) {
       <div className="flex items-center gap-3 text-small text-fg-muted">
         <div className="w-44">
           <SelectField label="Bereich" value={of.range} onChange={of.setRange} options={[{ value: "", label: "Ganzes Archiv" }, ...of.years.map((year) => ({ value: String(year), label: String(year) }))]} />
+        </div>
+        <div className="w-48">
+          <SelectField label="Antwort" value={of.depth} onChange={(value) => of.setDepth(value as DepthChosen)} options={DEPTHS} />
         </div>
         <span>Das Modell läuft auf diesem Rechner.</span>
       </div>

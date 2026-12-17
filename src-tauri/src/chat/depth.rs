@@ -2,6 +2,7 @@
 //! (knowledge/decision-chat.md, "The depth of an answer").
 
 use jiff::civil::Date;
+use rusqlite::types::{FromSql, FromSqlError, FromSqlResult, ToSql, ToSqlOutput, ValueRef};
 use serde::{Deserialize, Serialize};
 
 use super::lookups::without_written_umlauts;
@@ -47,6 +48,34 @@ impl DepthChosen {
             DepthChosen::Detailed => Depth::Detailed,
             DepthChosen::Thorough => Depth::Thorough,
             DepthChosen::Fitting => fitting(question, history),
+        }
+    }
+
+    /// The depth as `chats.depth` stores it.
+    fn code(self) -> &'static str {
+        match self {
+            DepthChosen::Fitting => "fitting",
+            DepthChosen::Brief => "brief",
+            DepthChosen::Detailed => "detailed",
+            DepthChosen::Thorough => "thorough",
+        }
+    }
+}
+
+impl ToSql for DepthChosen {
+    fn to_sql(&self) -> rusqlite::Result<ToSqlOutput<'_>> {
+        Ok(ToSqlOutput::from(self.code()))
+    }
+}
+
+impl FromSql for DepthChosen {
+    fn column_result(value: ValueRef<'_>) -> FromSqlResult<Self> {
+        match value.as_str()? {
+            "fitting" => Ok(DepthChosen::Fitting),
+            "brief" => Ok(DepthChosen::Brief),
+            "detailed" => Ok(DepthChosen::Detailed),
+            "thorough" => Ok(DepthChosen::Thorough),
+            _ => Err(FromSqlError::InvalidType),
         }
     }
 }

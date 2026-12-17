@@ -294,3 +294,29 @@ fn a_thorough_question_on_a_model_that_cannot_think_is_answered_in_detail() {
             .all(|turn| turn.think == Think::Off)
     );
 }
+
+#[test]
+fn a_chat_keeps_the_depth_chosen_for_it_and_a_new_one_takes_passend() {
+    let dir = tempfile::tempdir().unwrap();
+    let ready = testing::ready_at(dir.path());
+    let conn = ready.connection();
+    let chosen = new_chat(conn, "Wie lief der Oktober?", testing::t0()).unwrap();
+    let new = new_chat(conn, "Was kostete das Notenpult?", testing::t0()).unwrap();
+    set_depth(conn, chosen, DepthChosen::Thorough).unwrap();
+    let listed = chats(conn).unwrap();
+    let depth_of = |id: i64| listed.iter().find(|chat| chat.id == id).unwrap().depth;
+    assert_eq!(depth_of(chosen), DepthChosen::Thorough);
+    assert_eq!(depth_of(new), DepthChosen::Fitting);
+}
+
+#[test]
+fn a_depth_the_archive_does_not_know_is_refused() {
+    let dir = tempfile::tempdir().unwrap();
+    let ready = testing::ready_at(dir.path());
+    let conn = ready.connection();
+    let chat = new_chat(conn, "Wie lief der Oktober?", testing::t0()).unwrap();
+    assert!(
+        conn.execute("UPDATE chats SET depth = 'lang' WHERE id = ?1", [chat])
+            .is_err()
+    );
+}

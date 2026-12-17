@@ -96,6 +96,7 @@ pub const MIGRATIONS: &[(u32, &str)] = &[
     (47, include_str!("../../migrations/0047_chat_model.sql")),
     (48, include_str!("../../migrations/0048_chat_way.sql")),
     (49, include_str!("../../migrations/0049_changes.sql")),
+    (50, include_str!("../../migrations/0050_chat_depth.sql")),
 ];
 
 #[derive(Debug, thiserror::Error)]

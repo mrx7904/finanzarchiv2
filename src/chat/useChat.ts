@@ -1,5 +1,5 @@
 import { type RefObject, useCallback, useEffect, useRef, useState } from "react";
-import { type ChatMessageRow, type ChatRow, commands, events } from "../bindings";
+import { type ChatMessageRow, type ChatRow, type DepthChosen, commands, events } from "../bindings";
 import { type Live, type Told, asked, heard } from "./wayLines";
 
 const SEARCH_DELAY_MS = 200;
@@ -194,23 +194,31 @@ export function useMessages(chosen: number | null) {
   return { messages: messagesOf(talk, chosen), setTalk, error, setError, retry: () => setAsked((times) => times + 1) };
 }
 
-/**
- * The range of the field: "" for the whole archive, else a year. It takes the range kept with the chosen chat, also
- * when the chats load after the choice.
- */
-export function useRange(chats: ChatRow[], chosen: number | null) {
-  const [range, setRange] = useState("");
-  const keptRange = chats.find((chat) => chat.id === chosen)?.range ?? null;
+/** A choice of the field kept with the chosen chat: it takes the one kept, also when the chats load after the choice. */
+function useKeptChoice<T>(kept: T, chosen: number | null) {
+  const [choice, setChoice] = useState(kept);
   useEffect(() => {
-    setRange(keptRange ? String(keptRange) : "");
-  }, [chosen, keptRange]);
-  return [range, setRange] as const;
+    setChoice(kept);
+  }, [chosen, kept]);
+  return [choice, setChoice] as const;
+}
+
+/** The range of the field: "" for the whole archive, else a year, as kept with the chosen chat. */
+export function useRange(chats: ChatRow[], chosen: number | null) {
+  const keptRange = chats.find((chat) => chat.id === chosen)?.range ?? null;
+  return useKeptChoice(keptRange ? String(keptRange) : "", chosen);
+}
+
+/** The depth of the answers, as kept with the chosen chat: "Passend" for a new chat. */
+export function useDepth(chats: ChatRow[], chosen: number | null) {
+  return useKeptChoice<DepthChosen>(chats.find((chat) => chat.id === chosen)?.depth ?? "fitting", chosen);
 }
 
 type AskOf = {
   chosen: number | null;
   chosenNow: RefObject<number | null>;
   range: string;
+  depth: DepthChosen;
   setChosen: (chat: number) => void;
   setTalk: (talk: LoadedTalk) => void;
   setError: (error: string | null) => void;
@@ -239,7 +247,7 @@ export function useAsk(of: AskOf) {
     of.follow();
     setQuestion("");
     of.setError(null);
-    const result = await commands.askChat({ chat: askedIn, question: text, range: of.range ? Number(of.range) : null });
+    const result = await commands.askChat({ chat: askedIn, question: text, range: of.range ? Number(of.range) : null, depth: of.depth });
     setPending(null);
     // The owner chose another chat meanwhile: the answer stays in its own chat, nothing of it stands here.
     if (of.chosenNow.current !== askedIn) {

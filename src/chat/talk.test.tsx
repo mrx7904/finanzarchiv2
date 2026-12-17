@@ -6,7 +6,7 @@ import { panesOf } from "./panes";
 import { messagesOf } from "./useChat";
 
 const nothing = () => undefined;
-const question: ChatMessageRow = { id: 7, role: "owner", text: "Wohin ging die Miete?", sources: [], askedAt: "2026-02-01T10:00:00Z", steps: [], proofs: [], checked: 0, breakdowns: 0, thinking: "", parts: [{ kind: "text", text: "Wohin ging die Miete?" }], choices: [], model: "", inPlaceOf: null, way: { ms: 0, loadedMs: null, corrected: [], replaced: [] } };
+const question: ChatMessageRow = { id: 7, role: "owner", text: "Wohin ging die Miete?", sources: [], askedAt: "2026-02-01T10:00:00Z", steps: [], proofs: [], checked: 0, breakdowns: 0, thinking: "", parts: [{ kind: "text", text: "Wohin ging die Miete?" }], choices: [], model: "", inPlaceOf: null, way: { ms: 0, loadedMs: null, corrected: [], replaced: [], depth: null } };
 const answer = (of: Partial<ChatMessageRow>): ChatMessageRow => ({ ...question, id: 8, role: "archive", ...of });
 const rowsOf = (html: string) => html.match(/<tr[^>]*>.*?<\/tr>/g) ?? [];
 
@@ -24,6 +24,8 @@ const talk = (of: Partial<TalkOf>) =>
       scroller: nothing,
       range: "",
       setRange: nothing,
+      depth: "fitting",
+      setDepth: nothing,
       years: [],
       open: null,
       panes: panesOf("M"),
@@ -58,6 +60,13 @@ describe("the talk of a chat", () => {
     expect(html).toContain("Wohin ging die Miete?");
     expect(html).toContain("Das Modell antwortet nicht.");
     expect(html).not.toContain("Erneut versuchen");
+  });
+
+  it("offers the depth of an answer beside the range, as kept with the chat", () => {
+    // The label of a field, then the choice its closed field shows.
+    const shown = (html: string) => [...html.matchAll(/-label"[^>]*>([^<]+)<\/span><button[^>]*role="combobox"[^>]*><span[^>]*>([^<]*)</g)].map((field) => `${field[1]}: ${field[2]}`);
+    expect(shown(talk({ messages: [question], depth: "detailed" }))).toEqual(["Bereich: Ganzes Archiv", "Antwort: Ausführlich"]);
+    expect(shown(talk({ messages: [question] }))).toContain("Antwort: Passend");
   });
 });
 

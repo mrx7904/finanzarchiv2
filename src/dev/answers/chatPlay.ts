@@ -146,9 +146,9 @@ function playedAnswer(chat: number, question: string, replaced: boolean) {
     thinking: "",
     model: "gemma4:12b-it-qat",
     inPlaceOf: null,
-    way: { ms: 6400, loadedMs: 1300, corrected: replaced ? [WRONG + "€"] : [], replaced: replaced ? [WRONG + "€"] : [] },
+    way: { ms: 6400, loadedMs: 1300, corrected: replaced ? [WRONG + "€"] : [], replaced: replaced ? [WRONG + "€"] : [], depth: "brief" },
   };
-  const asking = { ...answer, id, role: "owner", text: question, parts: [{ kind: "text", text: question }], sources: [], steps: [], proofs: [], checked: 0, model: "", way: { ms: 0, loadedMs: null, corrected: [], replaced: [] } };
+  const asking = { ...answer, id, role: "owner", text: question, parts: [{ kind: "text", text: question }], sources: [], steps: [], proofs: [], checked: 0, model: "", way: { ms: 0, loadedMs: null, corrected: [], replaced: [], depth: null } };
   playedIn[chat] = [...(playedIn[chat] ?? []), asking, answer];
   return answer;
 }

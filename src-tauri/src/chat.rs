@@ -32,7 +32,7 @@ pub use amounts::unchecked;
 pub use depth::{DETAILED_TEMPERATURE, Depth, DepthChosen};
 pub use kept::{
     Chat, ChatRole, Message, add_answer, add_question, asked_of, chats, delete, history, messages,
-    new_chat, rename, search, set_pinned, set_range,
+    new_chat, rename, search, set_depth, set_pinned, set_range,
 };
 pub use lookups::{
     BookingHit, BookingsWanted, FoundRow, LookedUp, ROWS_KEPT, Step, contains_all, lookup,

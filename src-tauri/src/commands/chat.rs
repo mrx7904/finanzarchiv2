@@ -29,6 +29,8 @@ pub struct ChatRow {
     pub pinned: bool,
     /// The year its lookups are held to, none for the whole archive.
     pub range: Option<i32>,
+    /// How much its answers say.
+    pub depth: chat::DepthChosen,
     /// When its last question was asked, which groups it under "Heute", "Letzte 7 Tage" or "Früher".
     pub last_asked: String,
 }
@@ -84,6 +86,8 @@ pub struct ChatWay {
     pub corrected: Vec<String>,
     /// The amounts code took out of the answer.
     pub replaced: Vec<String>,
+    /// The depth the question was answered at, none for an answer kept before an answer had one.
+    pub depth: Option<chat::Depth>,
 }
 
 /// An amount of an answer, the step that returned it and the sources that prove it, as indexes into `sources`. The
@@ -235,6 +239,7 @@ pub fn list_chats(archive: State<'_, Arc<Mutex<Opened>>>) -> Result<Vec<ChatRow>
                     created_at: one.created_at,
                     pinned: one.pinned,
                     range: one.range,
+                    depth: one.depth,
                     last_asked: one.last_asked,
                 })
             })
@@ -279,6 +284,7 @@ pub async fn ask_chat(
         chat,
         question,
         range,
+        depth,
     } = asked;
     let question = question.trim().to_owned();
     if question.is_empty() {
@@ -306,6 +312,7 @@ pub async fn ask_chat(
         question,
         history,
         range,
+        depth,
     };
     STOP.store(false, Ordering::SeqCst);
     let (asked, answer) = tauri::async_runtime::spawn_blocking(move || {
@@ -423,12 +430,13 @@ fn largest(parts: &[Part], side: Side) -> Option<String> {
 }
 
 /// A question as the window asks it: in the chat `chat`, a new one where none, within the year `range` where one is
-/// named.
+/// named, answered at the depth chosen for the chat.
 #[derive(Debug, Clone, Deserialize, Type)]
 pub struct ChatQuestion {
     pub chat: Option<u32>,
     pub question: String,
     pub range: Option<i32>,
+    pub depth: chat::DepthChosen,
 }
 
 /// What a question is asked with, away from the archive.
@@ -437,6 +445,7 @@ struct ToAsk {
     question: String,
     history: Vec<chat::Turn>,
     range: Option<i32>,
+    depth: chat::DepthChosen,
 }
 
 fn answer_of(
@@ -451,7 +460,7 @@ fn answer_of(
         history: &asking.history,
         today: crate::days::local_today(),
         range: asking.range,
-        depth: chat::Depth::Brief,
+        depth: asking.depth.resolved(&asking.question, &asking.history),
         think: None,
     };
     chat::answer_watched(
@@ -529,6 +538,7 @@ fn keep_in(
         None => chat::new_chat(conn, question, now).map_err(|_| CommandError::internal())?,
     };
     chat::set_range(conn, kept_in, asked.range).map_err(|_| CommandError::internal())?;
+    chat::set_depth(conn, kept_in, asked.depth).map_err(|_| CommandError::internal())?;
     chat::add_question(conn, kept_in, question, now).map_err(|_| CommandError::internal())?;
     // Each "Aufstellung" keeps the day it was made and its sum then, so a changed archive is told later.
     for lookup in &mut answer.asked {
