@@ -692,6 +692,12 @@ Issue: #210
 
 ### FA-109 The chat acts on the archive (draft, to be discussed)
 
-The owner can tell the chat to change something in the app, sees the change and can take it back. What it may change, what needs a confirmation and what it may never do is not decided: the owner and a session discuss it before anything is built. Until then FA-45 holds and the chat only reads.
+The owner can tell the chat to change something in the app, sees the change and can take it back. What it may change, what needs a confirmation and what it may never do was decided in the talk of 2026-12-17 (`knowledge/decision-chat.md`, "The chat as an agent (#211)"). This requirement is written anew from it when the work is cut into issues. Until those are built FA-45 holds and the chat only reads.
 
 Issue: #211
+
+### FA-110 The owner chooses how much the chat says
+
+At the input of the chat the owner chooses the depth of an answer, from one value to a few sentences that place it, with thinking for questions over several steps. Every depth names the value asked for first, every amount in it is checked as in FA-45, and the shortest depth is the chat of today.
+
+Issue: #213
