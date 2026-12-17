@@ -7,6 +7,7 @@ use std::time::Instant;
 use rusqlite::Connection;
 
 use super::calls::{AskedBack, Ending};
+use super::depth::asks_one_value;
 use super::lookups::{LookedUp, Span, Step, Tool, lookup_knowing};
 use super::{
     Answer, Asked, Asking, ChatError, Depth, Found, Heed, MAX_LOOKUPS, MAX_TURNS, Source, StepRun,
@@ -41,6 +42,16 @@ fn with_lines(lines: String, after: Option<String>) -> String {
         Some(after) => format!("{lines}\n{after}"),
         None => lines,
     }
+}
+
+/// The question back a lookup of `tool` found for `question`. Documents of amounts far apart are asked back only where
+/// the question asks one value of them: "Zeige …" wants them all.
+fn asked_back_of(
+    tool: Option<Tool>,
+    question: &str,
+    found: Option<AskedBack>,
+) -> Option<AskedBack> {
+    found.filter(|_| tool != Some(Tool::Documents) || asks_one_value(question))
 }
 
 /// What one lookup returned that an answer may rest on.
@@ -390,7 +401,7 @@ impl Underway {
         if !found.empty {
             self.keep_asked(tool, &step, periods.span, &found);
         }
-        let asking_back = found.asking_back.take();
+        let asking_back = asked_back_of(tool, asking.question, found.asking_back.take());
         let lines = self.keep(lookup_line(&step, periods), found);
         let in_full = asking_back.and_then(|asked| self.ask_back(asked));
         Ok(with_lines(lines, in_full))

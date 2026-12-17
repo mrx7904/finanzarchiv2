@@ -6,8 +6,9 @@ use std::collections::{BTreeMap, HashMap};
 use jiff::civil::Date;
 use rusqlite::Connection;
 
+use super::choosing::{self, Among};
 use super::{FoundRow, LookedUp, Step, contains_all, month_name, words};
-use crate::chat::Source;
+use crate::chat::{By, Choice, Source, Thing};
 use crate::checks::{self, Seen};
 use crate::invoices::Payment;
 use crate::money::Cents;
@@ -57,8 +58,11 @@ pub(super) fn documents(conn: &Connection, step: &Step, today: Date) -> rusqlite
         ..LookedUp::default()
     };
     let mut rows = Vec::new();
+    let mut candidates = Vec::new();
     for (at, id) in found_ids.iter().take(MAX_DOCUMENTS_SHOWN).enumerate() {
-        rows.push(document_row(conn, *id)?);
+        let row = document_row(conn, *id)?;
+        candidates.extend(document_choice(&row));
+        rows.push(row.row);
         let head = head_of(conn, *id)?;
         if at < MAX_DOCUMENTS_IN_FULL {
             found.line(format!("Dokument {head}"));
@@ -76,12 +80,34 @@ pub(super) fn documents(conn: &Connection, step: &Step, today: Date) -> rusqlite
     }
     found.count_list(found_ids.len(), MAX_DOCUMENTS_SHOWN);
     found.keep_rows(rows, found_ids.len());
+    found.asking_back = choosing::asked_back(step.query.as_deref(), Among::Documents, &candidates);
     Ok(found)
+}
+
+/// A document shown as a choice of a question back, told apart by its day: none for one without an amount.
+fn document_choice(row: &DocumentRow) -> Option<Choice> {
+    Some(Choice {
+        label: row.row.label.clone(),
+        detail: row.row.day.clone(),
+        count: None,
+        cents: Some(row.cents?),
+        by: By::App,
+        thing: row.row.document.map(Thing::Document),
+        first_month: None,
+        last_month: None,
+        preselected: false,
+    })
+}
+
+/// A document as a row, with the amount of the row as a number.
+struct DocumentRow {
+    row: FoundRow,
+    cents: Option<i64>,
 }
 
 /// A document as a row: its name, and the first day and the first amount of its values in the order its lines name
 /// them.
-fn document_row(conn: &Connection, id: i64) -> rusqlite::Result<FoundRow> {
+fn document_row(conn: &Connection, id: i64) -> rusqlite::Result<DocumentRow> {
     let kind = crate::documents::kind_of(conn, id)?;
     let chosen = checks::chosen_of(conn, id)?;
     let values: Vec<(Form, &Seen)> = fields_of(kind)
@@ -96,12 +122,15 @@ fn document_row(conn: &Connection, id: i64) -> rusqlite::Result<FoundRow> {
         .iter()
         .filter(|(form, _)| *form == Form::Amount)
         .find_map(|(_, seen)| seen.value.parse::<i64>().ok());
-    Ok(FoundRow {
-        day: day.unwrap_or_default(),
-        label: name_of(conn, id)?,
-        amount: amount_text(cents),
-        document: Some(id),
-        ..FoundRow::default()
+    Ok(DocumentRow {
+        row: FoundRow {
+            day: day.unwrap_or_default(),
+            label: name_of(conn, id)?,
+            amount: amount_text(cents),
+            document: Some(id),
+            ..FoundRow::default()
+        },
+        cents,
     })
 }
 

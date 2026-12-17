@@ -406,62 +406,84 @@ fn a_list_of_bookings_cut_to_its_bound_says_how_many_more_there_are() {
     assert_eq!(found.sources.len(), 10);
 }
 
-/// A payslip of December 2026 and an invoice paid by another person.
-fn with_documents(conn: &Connection) -> (i64, i64) {
-    let document = |number: u8, kind: &str, name: &str, lines: &[&str], values: &[(&str, &str)]| {
-        conn.execute(
+/// A document a test files: its kind, its name, the lines of its one page and its values by field.
+pub(in crate::chat) struct Paper<'a> {
+    pub(in crate::chat) kind: &'a str,
+    pub(in crate::chat) name: &'a str,
+    pub(in crate::chat) lines: &'a [&'a str],
+    pub(in crate::chat) values: &'a [(&'a str, &'a str)],
+}
+
+/// Files `paper` as a document whose file `number` tells apart. The search finds it after `search::mend_all`.
+pub(in crate::chat) fn add_document(conn: &Connection, number: u8, paper: &Paper<'_>) -> i64 {
+    let Paper {
+        kind,
+        name,
+        lines,
+        values,
+    } = *paper;
+    conn.execute(
             "INSERT INTO documents (sha256, file_type, kind, original_name, name, size_bytes, source, imported_at, state)
              VALUES (?1, 'pdf', ?2, 'd.pdf', ?3, 1, 'dialog', 'x', 'filed')",
             params![format!("{number:064x}"), kind, name],
         )
         .unwrap();
-        let id = conn.last_insert_rowid();
+    let id = conn.last_insert_rowid();
+    conn.execute(
+        "INSERT INTO pages (document_id, number, width, height) VALUES (?1, 1, 595.0, 842.0)",
+        [id],
+    )
+    .unwrap();
+    for (at, text) in lines.iter().enumerate() {
         conn.execute(
-            "INSERT INTO pages (document_id, number, width, height) VALUES (?1, 1, 595.0, 842.0)",
-            [id],
-        )
-        .unwrap();
-        for (at, text) in lines.iter().enumerate() {
-            conn.execute(
                 "INSERT INTO page_lines (document_id, page, line, text, left, bottom, right, top) VALUES (?1, 1, ?2, ?3, 0, 0, 1, 1)",
                 params![id, i64::try_from(at).unwrap() + 1, text],
             )
             .unwrap();
-        }
-        for (field, value) in values {
-            conn.execute(
+    }
+    for (field, value) in values {
+        conn.execute(
                 "INSERT INTO field_values (document_id, field, printed, value, reader, page, top, read_at) VALUES (?1, ?2, ?3, ?3, 'code:5', 1, 700.0, 'x')",
                 params![id, field, value],
             )
             .unwrap();
-        }
-        id
-    };
-    let payslip = document(
+    }
+    id
+}
+
+/// A payslip of December 2026 and an invoice paid by another person.
+fn with_documents(conn: &Connection) -> (i64, i64) {
+    let payslip = add_document(
+        conn,
         1,
-        "payslip",
-        "2026-12_Beispiel Arbeitgeber_Gehaltsabrechnung",
-        &["Gehaltsabrechnung Dezember 2026"],
-        &[
-            ("period", "2026-12"),
-            ("brutto", "400000"),
-            ("netto", "260000"),
-        ],
+        &Paper {
+            kind: "payslip",
+            name: "2026-12_Beispiel Arbeitgeber_Gehaltsabrechnung",
+            lines: &["Gehaltsabrechnung Dezember 2026"],
+            values: &[
+                ("period", "2026-12"),
+                ("brutto", "400000"),
+                ("netto", "260000"),
+            ],
+        },
     );
-    let invoice = document(
+    let invoice = add_document(
+        conn,
         2,
-        "invoice",
-        "2026-05-04_Testwerkstatt_Rechnung",
-        &[
-            "Testwerkstatt Musterstadt",
-            "Kündigungsfrist drei Monate",
-            "Reparatur Fahrrad",
-        ],
-        &[
-            ("sender", "Testwerkstatt"),
-            ("gross", "11900"),
-            ("invoice_date", "2026-05-04"),
-        ],
+        &Paper {
+            kind: "invoice",
+            name: "2026-05-04_Testwerkstatt_Rechnung",
+            lines: &[
+                "Testwerkstatt Musterstadt",
+                "Kündigungsfrist drei Monate",
+                "Reparatur Fahrrad",
+            ],
+            values: &[
+                ("sender", "Testwerkstatt"),
+                ("gross", "11900"),
+                ("invoice_date", "2026-05-04"),
+            ],
+        },
     );
     crate::search::mend_all(conn).unwrap();
     (payslip, invoice)

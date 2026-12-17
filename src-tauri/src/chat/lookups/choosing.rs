@@ -62,12 +62,14 @@ pub(super) enum Among {
     CategoriesOfBookings,
     /// Bookings of the words of several parties, where no category holds them: one or several may be meant.
     PartiesOfBookings,
+    /// Several documents of the words whose amounts lie apart, for a question after one value: one is meant.
+    Documents,
 }
 
 impl Among {
     fn choosing(self) -> Choosing {
         match self {
-            Self::Parties | Self::Accounts => Choosing::One,
+            Self::Parties | Self::Accounts | Self::Documents => Choosing::One,
             Self::Categories | Self::CategoriesOfBookings | Self::PartiesOfBookings => {
                 Choosing::Several
             }
@@ -88,6 +90,7 @@ impl Among {
                 "Welche meinst du?",
             ),
             Self::PartiesOfBookings => ("steht in Buchungen mehrerer Partner", "Welche meinst du?"),
+            Self::Documents => ("passt auf mehrere Dokumente", "Welches Dokument meinst du?"),
         };
         format!("„{words}“ {sentence}. {question}")
     }

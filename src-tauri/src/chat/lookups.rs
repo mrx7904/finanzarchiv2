@@ -429,4 +429,4 @@ pub fn lookup_knowing(
 }
 
 #[cfg(test)]
-mod tests;
+pub(super) mod tests;
