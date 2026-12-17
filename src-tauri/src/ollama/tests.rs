@@ -285,6 +285,42 @@ fn a_call_and_its_result_go_back_to_the_model_by_role() {
 }
 
 #[test]
+fn a_talk_at_temperature_zero_sends_the_whole_body_it_always_sent() {
+    let messages = [
+        Said::by(Role::System, "Antworte kurz."),
+        Said::by(Role::User, "Wie viel ist auf dem Konto?"),
+    ];
+    let never = AtomicBool::new(false);
+    let body = talk::body(
+        "beispiel:1b",
+        &Talk {
+            messages: &messages,
+            tools: &[spec()],
+            think: &Think::Off,
+            context: 20_480,
+            stop: &never,
+        },
+        "5m",
+        20_480,
+    );
+    assert_eq!(
+        body,
+        json!({
+            "model": "beispiel:1b",
+            "messages": [
+                { "role": "system", "content": "Antworte kurz." },
+                { "role": "user", "content": "Wie viel ist auf dem Konto?" },
+            ],
+            "stream": true,
+            "think": false,
+            "keep_alive": "5m",
+            "options": { "temperature": 0, "seed": 1, "num_ctx": 20_480 },
+            "tools": [spec().json()],
+        })
+    );
+}
+
+#[test]
 fn a_talk_stopped_is_cut_at_the_next_chunk() {
     let (address, _requests) =
         crate::testing::fake_server(crate::testing::http_response("200 OK", "", STREAMED));
