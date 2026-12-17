@@ -15,6 +15,7 @@ use crate::money::Cents;
 use crate::search::quick::fold;
 
 mod booked;
+mod choosing;
 mod held;
 mod money;
 pub(super) mod names;
