@@ -23,6 +23,8 @@ fn answer(text: &str) -> Answer {
         thinking: String::new(),
         found: Vec::new(),
         choices: Vec::new(),
+        choosing: None,
+        reading: None,
         model: String::new(),
         in_place_of: None,
         way: Way::default(),

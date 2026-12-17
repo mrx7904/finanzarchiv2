@@ -1,8 +1,8 @@
 //! How a question ends: the answer a refusal or a question back gives, and the answer a text closes with, each with
 //! the amounts it names proved by the lookups that returned them.
 
-use super::super::calls::Ending;
-use super::super::{Answer, NO_SURE_NUMBERS, Proof, amounts, parts};
+use super::super::calls::{AskedBack, Ending};
+use super::super::{Answer, By, NO_SURE_NUMBERS, Proof, amounts, parts};
 use super::Underway;
 
 impl Underway {
@@ -15,15 +15,15 @@ impl Underway {
                 let text = self.with_notice(sentence.to_owned());
                 self.finish(text)
             }
-            Ending::AskBack { question, choices } => {
-                let said = format!("{question} {}", choices.join(" "));
-                let wrong = self.known.wrong_in(&said);
+            Ending::AskBack(asked) => {
+                let wrong = self.known.wrong_in(&said_by_the_model(&asked));
                 if !wrong.is_empty() {
                     self.way.replaced = wrong;
                     return self.finish(NO_SURE_NUMBERS.to_owned());
                 }
-                let mut answer = self.finish(question);
-                answer.choices = choices;
+                let mut answer = self.finish(asked.question);
+                answer.choices = asked.choices;
+                answer.choosing = Some(asked.choosing);
                 answer
             }
         }
@@ -54,6 +54,8 @@ impl Underway {
             thinking: self.thinking,
             found: self.found,
             choices: Vec::new(),
+            choosing: None,
+            reading: None,
             model: String::new(),
             in_place_of: None,
             way: self.way,
@@ -101,4 +103,16 @@ impl Underway {
         }
         proofs
     }
+}
+
+/// What the model wrote of a question back: its question and its choices. A question back of the app is written by
+/// code and is not held to the amounts.
+fn said_by_the_model(asked: &AskedBack) -> String {
+    if asked.choices.iter().any(|choice| choice.by == By::App) {
+        return String::new();
+    }
+    std::iter::once(asked.question.as_str())
+        .chain(asked.choices.iter().map(|choice| choice.label.as_str()))
+        .collect::<Vec<_>>()
+        .join(" ")
 }

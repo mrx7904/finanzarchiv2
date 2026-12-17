@@ -143,3 +143,119 @@ pub struct Found {
     #[serde(default)]
     pub signed: Vec<String>,
 }
+
+/// Who wrote a choice of a question back: the app, where it is a thing of the archive, or the model, for the meaning
+/// of a word. A choice of the model never leads to a change.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum By {
+    App,
+    Model,
+}
+
+/// The thing of the archive a choice stands for, by its id, kept as `{"kind": "party", "id": 3}`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "kind", content = "id", rename_all = "lowercase")]
+pub enum Thing {
+    Party(i64),
+    Category(i64),
+    Account(i64),
+    Document(i64),
+}
+
+/// One choice of a question back. A choice kept before it held more than its label has none of the rest.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Choice {
+    /// What it is called, such as the name of a party.
+    pub label: String,
+    /// What tells it apart from a choice of the same label, such as the category of a party or the IBAN of an
+    /// account, empty where nothing does.
+    #[serde(default)]
+    pub detail: String,
+    /// How many bookings it holds in its period, none where it is no thing of the archive.
+    #[serde(default)]
+    pub count: Option<u32>,
+    /// Its sum in its period on the side it counts on, as "Auswertungen" counts it, so above nought where that side
+    /// holds money. None where it is no thing of the archive.
+    #[serde(default)]
+    pub cents: Option<i64>,
+    pub by: By,
+    #[serde(default)]
+    pub thing: Option<Thing>,
+    /// The first and the last month of its period, `YYYY-MM`, none for every year or no thing of the archive.
+    #[serde(default)]
+    pub first_month: Option<String>,
+    #[serde(default)]
+    pub last_month: Option<String>,
+    /// Ticked before the owner chooses, as the likely meaning.
+    #[serde(default)]
+    pub preselected: bool,
+}
+
+impl Choice {
+    /// A choice the model wrote: its label alone.
+    pub fn by_the_model(label: String) -> Self {
+        Self {
+            label,
+            detail: String::new(),
+            count: None,
+            cents: None,
+            by: By::Model,
+            thing: None,
+            first_month: None,
+            last_month: None,
+            preselected: false,
+        }
+    }
+}
+
+/// Whether a question back takes one choice or several, stored as "one" or "several".
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Choosing {
+    One,
+    Several,
+}
+
+impl Choosing {
+    pub(super) fn code(self) -> &'static str {
+        match self {
+            Self::One => "one",
+            Self::Several => "several",
+        }
+    }
+
+    pub(super) fn of_code(code: &str) -> Option<Self> {
+        match code {
+            "one" => Some(Self::One),
+            "several" => Some(Self::Several),
+            _ => None,
+        }
+    }
+}
+
+/// What the owner sent to a question back: the indices of the choices picked, in `Answer::choices`, and the text of
+/// "Andere", empty where none was written.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Chosen {
+    #[serde(default)]
+    pub picked: Vec<usize>,
+    #[serde(default)]
+    pub other: String,
+}
+
+/// The usual reading an answer took of a word with several, named under it, and the others it offers.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Reading {
+    /// The reading taken in words, such as "Sommer als Juni bis August 2026".
+    pub taken: String,
+    #[serde(default)]
+    pub offers: Vec<Offer>,
+}
+
+/// Another reading an answer offers: its label on the button and the question a click asks anew.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Offer {
+    pub label: String,
+    pub question: String,
+}

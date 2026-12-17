@@ -29,11 +29,13 @@ pub mod room;
 mod underway;
 
 pub use amounts::unchecked;
-pub use answer::{Asked, Found, Proof, Source, StepRun, Way};
+pub use answer::{
+    Asked, By, Choice, Choosing, Chosen, Found, Offer, Proof, Reading, Source, StepRun, Thing, Way,
+};
 pub use depth::{DETAILED_TEMPERATURE, Depth, DepthChosen};
 pub use kept::{
-    Chat, ChatRole, Message, add_answer, add_question, asked_of, chats, delete, history, messages,
-    new_chat, rename, search, set_depth, set_pinned, set_range,
+    Chat, ChatRole, Message, add_answer, add_question, add_reply, asked_of, chats, choose, delete,
+    history, messages, new_chat, rename, search, set_depth, set_pinned, set_range,
 };
 pub use lookups::{
     BookingHit, BookingsWanted, FoundRow, LookedUp, ROWS_KEPT, Step, contains_all, lookup,
@@ -96,7 +98,11 @@ pub struct Answer {
     /// What each lookup returned, so a follow-up sees what the talk found.
     pub found: Vec<Found>,
     /// The choices of an answer that asks back, empty for any other.
-    pub choices: Vec<String>,
+    pub choices: Vec<Choice>,
+    /// Whether one of its choices may be taken or several, none for an answer that does not ask back.
+    pub choosing: Option<Choosing>,
+    /// The usual reading the answer took, with the others it offers, none where it took no reading.
+    pub reading: Option<Reading>,
     /// The model that wrote the answer.
     pub model: String,
     /// The chat's own model, where the reader's answered in its place while the archive read (`ollama::ChatModels`).

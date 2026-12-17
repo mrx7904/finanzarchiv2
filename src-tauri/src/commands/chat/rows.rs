@@ -172,7 +172,11 @@ pub(super) fn message_row(
             .into_iter()
             .map(ChatPart::from)
             .collect(),
-        choices: message.choices.clone(),
+        choices: message
+            .choices
+            .iter()
+            .map(|choice| choice.label.clone())
+            .collect(),
         model: message.model.clone(),
         in_place_of: message.in_place_of.clone(),
         way: way_row(&message.way),

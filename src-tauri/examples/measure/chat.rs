@@ -288,9 +288,15 @@ fn ask_one(
     let answer = timed.answer;
     let lookups: Vec<String> = timed.rounds.iter().flat_map(Round::tools).collect();
     let text = answer.as_ref().ok().map(|answer| answer.text.as_str());
-    let choices = answer
+    let choices: Vec<String> = answer
         .as_ref()
-        .map(|answer| answer.choices.clone())
+        .map(|answer| {
+            answer
+                .choices
+                .iter()
+                .map(|choice| choice.label.clone())
+                .collect()
+        })
         .unwrap_or_default();
     // A question with two readings is answered right by asking back.
     let asked_back_right =

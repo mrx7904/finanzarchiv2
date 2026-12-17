@@ -261,6 +261,8 @@ pub(super) fn answered(text: &str, sources: &[Source]) -> Answer {
         thinking: String::new(),
         found: Vec::new(),
         choices: Vec::new(),
+        choosing: None,
+        reading: None,
         model: String::new(),
         in_place_of: None,
         way: Way::default(),
@@ -285,6 +287,8 @@ fn proved_answer() -> Answer {
         thinking: String::new(),
         found: Vec::new(),
         choices: Vec::new(),
+        choosing: None,
+        reading: None,
         model: String::new(),
         in_place_of: None,
         way: Way::default(),
@@ -962,6 +966,7 @@ fn the_thinking_is_kept_with_its_answer() {
 mod answers;
 mod counts;
 mod depth;
+mod kept_choices;
 mod none;
 mod periods;
 mod tools;
