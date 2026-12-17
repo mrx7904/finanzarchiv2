@@ -147,11 +147,14 @@ function probeIban() {
   return "";
 }
 
+/** The corpora the generator writes, whose IBANs are invented with a valid check sum (knowledge/decision-public-repository.md). */
+const GENERATED_CORPORA = ["fixtures/synthetic/", "fixtures/chat/"];
+
 // The public senders of PayPal and Amazon are allowed (knowledge/decision-public-repository.md, "Enforcement").
 const ALLOWED_MAIL = /@(users\.noreply\.github\.com|example\.(com|org|net))$|^noreply@anthropic\.com$|@([a-z0-9-]+\.)*(paypal|amazon)\.(de|com|co\.uk)$/i;
 const IMAGE_NAME = /@\d+x\.(png|jpe?g|webp|gif|svg)$/i;
 const PATTERNS = [
-  { what: "an IBAN", regex: /\b[A-Z]{2}\d{2}(?: ?[A-Z0-9]{4}){3,7}(?: ?[A-Z0-9]{1,3})?\b/g, allowed: (file, hit) => file.startsWith("fixtures/synthetic/") || !ibanIsValid(hit) || PUBLIC_EXAMPLE_IBANS.has(hit.replace(/\s/g, "")) },
+  { what: "an IBAN", regex: /\b[A-Z]{2}\d{2}(?: ?[A-Z0-9]{4}){3,7}(?: ?[A-Z0-9]{1,3})?\b/g, allowed: (file, hit) => GENERATED_CORPORA.some((corpus) => file.startsWith(corpus)) || !ibanIsValid(hit) || PUBLIC_EXAMPLE_IBANS.has(hit.replace(/\s/g, "")) },
   // An image name such as "128x128@2x.png" has the shape of an address and is none.
   { what: "a mail address", regex: /[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/g, allowed: (_file, hit) => ALLOWED_MAIL.test(hit) || IMAGE_NAME.test(hit) },
   { what: "a path into a home folder", regex: /\b[A-Za-z]:[\\/]+Users[\\/]+[^\\/\s"'`]+|\/(?:Users|home)\/[A-Za-z0-9._-]+/g, allowed: () => false },
@@ -294,6 +297,7 @@ function selfTest() {
     write("issues/README.md", "| [#01](001-one.md) | One |\n");
     write("README.md", "[ok](spec/requirements.md)\n");
     write("fixtures/synthetic/statement.csv", probeIban() + "\n");
+    write("fixtures/chat/statement.csv", probeIban() + "\n");
     let files = walk(dir, dir);
     passes("links pass on a clean tree", checkLinks(dir, files));
     passes("traceability passes on a clean tree", checkTraceability(dir));

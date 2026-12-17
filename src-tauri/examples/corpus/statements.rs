@@ -1,8 +1,9 @@
 //! The statements of one invented account: the odd months in layout A, the table of the owner's bank
-//! (knowledge/decision-statements.md), the even months in a layout no reader knows, which must wait.
+//! (knowledge/decision-statements.md), the even months in a layout no reader knows, which must wait. Layout A and the
+//! truth beside it also serve the chat corpus.
 
 use jiff::civil::{Date, date};
-use serde_json::json;
+use serde_json::{Value, json};
 
 use crate::pdf::{Text, bytes, pages_pdf, text};
 use crate::{BANK, EMPLOYER, Rng, SENDERS, Writer, iban, printed, printed_day};
@@ -19,24 +20,27 @@ const BOOKING_KINDS: [(&str, bool); 5] = [
     ("Lohn/Gehalt", true),
 ];
 
-struct Booking {
-    on: Date,
-    party: &'static str,
+#[derive(Clone)]
+pub struct Booking {
+    pub on: Date,
+    pub party: &'static str,
     /// Negative for money out.
-    amount: i64,
-    kind: &'static str,
+    pub amount: i64,
+    pub kind: &'static str,
+    pub purpose: String,
 }
 
-struct Statement<'a> {
-    account: &'a str,
-    number: i8,
-    from: Date,
+pub struct Statement<'a> {
+    pub account: &'a str,
+    /// The number within its year, which is the year of `from`.
+    pub number: i8,
+    pub from: Date,
     /// The last day of the month before, the day the old balance stands on.
-    before: Date,
-    to: Date,
-    opening: i64,
-    closing: i64,
-    bookings: &'a [Booking],
+    pub before: Date,
+    pub to: Date,
+    pub opening: i64,
+    pub closing: i64,
+    pub bookings: &'a [Booking],
 }
 
 pub fn write_statements(rng: &mut Rng, writer: &Writer) {
@@ -59,25 +63,12 @@ pub fn write_statements(rng: &mut Rng, writer: &Writer) {
             bookings: &bookings,
         };
         let layout_a = number % 2 == 1;
-        // Layout A begins its period on the day of the old balance, the unknown layout prints "Zeitraum" from the first.
-        let (pages, period_from) = if layout_a {
-            (layout_a_pages(&statement), before)
+        let pages = if layout_a {
+            layout_a_pages(&statement)
         } else {
-            (vec![unknown_layout(&statement)], from)
+            vec![unknown_layout(&statement)]
         };
-        let truth = json!({
-            "kind": "statement",
-            "text_layer": true,
-            "layout": if layout_a { json!("A") } else { json!(null) },
-            "fields": {
-                "iban": account, "period_from": printed_day(period_from), "period_to": printed_day(statement.to),
-                "opening": printed(opening), "closing": printed(balance),
-            },
-            "bookings": bookings.iter().map(|booking| json!({
-                "date": printed_day(booking.on), "party": booking.party, "kind": booking.kind, "printed": printed(booking.amount.abs()), "cents": booking.amount,
-            })).collect::<Vec<_>>(),
-            "cents": { "opening": opening, "closing": balance },
-        });
+        let truth = truth_of(&statement, layout_a);
         writer.write(
             "kontoauszuege",
             &format!("kontoauszug-2026-{number:02}"),
@@ -85,6 +76,29 @@ pub fn write_statements(rng: &mut Rng, writer: &Writer) {
             truth,
         );
     }
+}
+
+/// What a statement holds as printed. Layout A begins its period on the day of the old balance, the unknown layout
+/// prints "Zeitraum" from the first.
+pub fn truth_of(statement: &Statement, layout_a: bool) -> Value {
+    let period_from = if layout_a {
+        statement.before
+    } else {
+        statement.from
+    };
+    json!({
+        "kind": "statement",
+        "text_layer": true,
+        "layout": if layout_a { json!("A") } else { json!(null) },
+        "fields": {
+            "iban": statement.account, "period_from": printed_day(period_from), "period_to": printed_day(statement.to),
+            "opening": printed(statement.opening), "closing": printed(statement.closing),
+        },
+        "bookings": statement.bookings.iter().map(|booking| json!({
+            "date": printed_day(booking.on), "party": booking.party, "kind": booking.kind, "printed": printed(booking.amount.abs()), "cents": booking.amount,
+        })).collect::<Vec<_>>(),
+        "cents": { "opening": statement.opening, "closing": statement.closing },
+    })
 }
 
 /// The bookings of a month in the order of their days. January carries one of the last day of December, whose year
@@ -97,6 +111,7 @@ fn draw_bookings(rng: &mut Rng, number: i8, before: Date) -> Vec<Booking> {
             party: "Testhaus Energie AG",
             amount: -rng.cents(500, 20_000),
             kind: "Basislastschrift",
+            purpose: String::new(),
         });
     }
     for _ in 0..(4 + rng.below(14)) {
@@ -117,9 +132,13 @@ fn draw_bookings(rng: &mut Rng, number: i8, before: Date) -> Vec<Booking> {
             party,
             amount,
             kind,
+            purpose: String::new(),
         });
     }
     bookings.sort_by_key(|booking| booking.on);
+    for booking in &mut bookings {
+        booking.purpose = rng_free_purpose(booking.amount);
+    }
     bookings
 }
 
@@ -133,7 +152,7 @@ fn soll_haben(cents: i64) -> String {
 }
 
 /// Layout A: the old balance, the bookings eight to a page, carried over between pages, the new balance.
-fn layout_a_pages(statement: &Statement) -> Vec<Vec<Text>> {
+pub fn layout_a_pages(statement: &Statement) -> Vec<Vec<Text>> {
     let chunks: Vec<&[Booking]> = statement.bookings.chunks(BOOKINGS_PER_PAGE).collect();
     let pages = chunks.len().max(1);
     let mut carried = statement.opening;
@@ -165,7 +184,11 @@ fn layout_a_head(statement: &Statement, page: usize, pages: usize) -> Vec<Text> 
             336,
             770,
             9,
-            format!("Kontoauszug Nr. {}/2026", statement.number),
+            format!(
+                "Kontoauszug Nr. {}/{}",
+                statement.number,
+                statement.from.year()
+            ),
         ),
         text(
             335,
@@ -240,7 +263,7 @@ fn booking_lines(texts: &mut Vec<Text>, booking: &Booking, y: i64) {
         116,
         y - 22,
         8,
-        format!("Verwendungszweck {}", rng_free_purpose(booking.amount)),
+        format!("Verwendungszweck {}", booking.purpose),
     ));
 }
 

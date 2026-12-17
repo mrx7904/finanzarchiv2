@@ -1,0 +1,21 @@
+{
+  "cents": {
+    "gross": 8644,
+    "net": 7264,
+    "vat": 1380
+  },
+  "e_invoice": false,
+  "fields": {
+    "due_date": "18.09.2023",
+    "gross": "86,44",
+    "iban": "DE41 4779 4442 4209 1659 08",
+    "invoice_date": "04.09.2023",
+    "invoice_number": "RE-2023-80114",
+    "net": "72,64",
+    "sender": "Kaminkehrer Ostviertel",
+    "vat": "13,80",
+    "vat_rate": "19"
+  },
+  "kind": "invoice",
+  "text_layer": true
+}

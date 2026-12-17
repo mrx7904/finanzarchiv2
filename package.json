@@ -12,7 +12,9 @@
     "tauri": "tauri",
     "bindings": "cargo test --manifest-path src-tauri/Cargo.toml --lib write_bindings -- --ignored",
     "corpus": "cargo run --manifest-path src-tauri/Cargo.toml --example corpus -- --seed 2026 --out fixtures/synthetic",
+    "corpus:chat": "cargo run --manifest-path src-tauri/Cargo.toml --example corpus -- --chat --seed 2025 --out fixtures/chat",
     "measure": "cargo run --release --manifest-path src-tauri/Cargo.toml --example measure -- --corpus fixtures/synthetic",
+    "measure:chat": "cargo run --release --manifest-path src-tauri/Cargo.toml --example measure -- --reader chat --corpus fixtures/chat",
     "check:views": "node scripts/check-views.mjs"
   },
   "dependencies": {

@@ -1,8 +1,9 @@
-//! The invoices of the corpus: one in six a scan, the last one a Factur-X.
+//! The invoices of the corpus: one in six a scan, the last one a Factur-X. The layout with a text layer and its truth
+//! also serve the chat corpus.
 
 use finanzarchiv2_lib::pdf::Pdfium;
 use jiff::civil::{Date, date};
-use serde_json::json;
+use serde_json::{Value, json};
 
 use crate::pdf::{Text, attach_factur_x, bytes, pages_pdf, scanned, text};
 use crate::{BANK, Rng, SENDERS, Writer, iban, printed, printed_day};
@@ -10,16 +11,16 @@ use crate::{BANK, Rng, SENDERS, Writer, iban, printed, printed_day};
 const INVOICES: u32 = 30;
 const PAYMENT_DAYS: i64 = 14;
 
-struct Invoice {
-    sender: &'static str,
-    number: String,
-    issued: Date,
-    due: Date,
-    account: String,
-    rate: i64,
-    net: i64,
-    vat: i64,
-    gross: i64,
+pub struct Invoice {
+    pub sender: &'static str,
+    pub number: String,
+    pub issued: Date,
+    pub due: Date,
+    pub account: String,
+    pub rate: i64,
+    pub net: i64,
+    pub vat: i64,
+    pub gross: i64,
 }
 
 pub fn write_invoices(rng: &mut Rng, pdfium: &Pdfium, writer: &Writer) {
@@ -30,19 +31,31 @@ pub fn write_invoices(rng: &mut Rng, pdfium: &Pdfium, writer: &Writer) {
         let pdf = bytes(doc);
         let scan = number % 6 == 5;
         let pdf = if scan { scanned(pdfium, &pdf) } else { pdf };
-        let truth = json!({
-            "kind": "invoice",
-            "text_layer": !scan,
-            "e_invoice": e_invoice,
-            "fields": {
-                "sender": invoice.sender, "invoice_number": invoice.number, "invoice_date": printed_day(invoice.issued),
-                "net": printed(invoice.net), "vat_rate": invoice.rate.to_string(), "vat": printed(invoice.vat), "gross": printed(invoice.gross),
-                "due_date": printed_day(invoice.due), "iban": invoice.account,
-            },
-            "cents": { "net": invoice.net, "vat": invoice.vat, "gross": invoice.gross },
-        });
+        let mut truth = truth_of(&invoice);
+        truth["text_layer"] = json!(!scan);
+        truth["e_invoice"] = json!(e_invoice);
         writer.write("rechnungen", &format!("rechnung-{number:02}"), &pdf, truth);
     }
+}
+
+/// What an invoice with a text layer and without an e-invoice holds, as printed.
+pub fn truth_of(invoice: &Invoice) -> Value {
+    json!({
+        "kind": "invoice",
+        "text_layer": true,
+        "e_invoice": false,
+        "fields": {
+            "sender": invoice.sender, "invoice_number": invoice.number, "invoice_date": printed_day(invoice.issued),
+            "net": printed(invoice.net), "vat_rate": invoice.rate.to_string(), "vat": printed(invoice.vat), "gross": printed(invoice.gross),
+            "due_date": printed_day(invoice.due), "iban": invoice.account,
+        },
+        "cents": { "net": invoice.net, "vat": invoice.vat, "gross": invoice.gross },
+    })
+}
+
+/// The invoice as a PDF with a text layer, in the layout the code reads whole.
+pub fn text_pdf(invoice: &Invoice) -> Vec<u8> {
+    bytes(pages_pdf(&[invoice_texts(invoice)]))
 }
 
 /// The values of one invoice, drawn in the order the seed fixes them.

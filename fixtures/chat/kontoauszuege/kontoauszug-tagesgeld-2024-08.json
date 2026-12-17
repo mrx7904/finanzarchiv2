@@ -1,0 +1,37 @@
+{
+  "account": "Tagesgeld",
+  "bookings": [
+    {
+      "cents": 20000,
+      "date": "02.08.2024",
+      "kind": "Gutschrift",
+      "move": true,
+      "party": "Eigenes Girokonto",
+      "printed": "200,00",
+      "purpose": "Sparrate IBAN DE74 5743 9084 2114 8170 08"
+    },
+    {
+      "cents": -100000,
+      "date": "12.08.2024",
+      "kind": "Dauerauftragsbelast",
+      "move": true,
+      "party": "Eigenes Girokonto",
+      "printed": "1.000,00",
+      "purpose": "Sparrate IBAN DE74 5743 9084 2114 8170 08"
+    }
+  ],
+  "cents": {
+    "closing": 899610,
+    "opening": 979610
+  },
+  "fields": {
+    "closing": "8.996,10",
+    "iban": "DE76 5257 6911 1972 3181 76",
+    "opening": "9.796,10",
+    "period_from": "31.07.2024",
+    "period_to": "31.08.2024"
+  },
+  "kind": "statement",
+  "layout": "A",
+  "text_layer": true
+}

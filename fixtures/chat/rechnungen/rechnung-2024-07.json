@@ -1,0 +1,21 @@
+{
+  "cents": {
+    "gross": 3995,
+    "net": 3357,
+    "vat": 638
+  },
+  "e_invoice": false,
+  "fields": {
+    "due_date": "20.02.2024",
+    "gross": "39,95",
+    "iban": "DE44 7984 0446 8762 3562 73",
+    "invoice_date": "06.02.2024",
+    "invoice_number": "RE-2024-32283",
+    "net": "33,57",
+    "sender": "Funkhaus Telekom",
+    "vat": "6,38",
+    "vat_rate": "19"
+  },
+  "kind": "invoice",
+  "text_layer": true
+}

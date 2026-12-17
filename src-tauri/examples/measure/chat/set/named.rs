@@ -95,7 +95,7 @@ pub(super) fn loose(facts: &Facts) -> Vec<Question> {
                 id,
                 Kind::Loose,
                 format!("Wie viel habe ich {year} bei {word} gelassen?"),
-                Expected::Amounts(vec![cents]),
+                Expected::amounts(vec![cents]),
             )
             .needing(&[OF_PARTY])
         })
@@ -112,7 +112,7 @@ pub(super) fn loose(facts: &Facts) -> Vec<Question> {
             .take(2)
             .zip(["lose.kategorie_1", "lose.kategorie_2"])
             .map(|((text, cents), id)| {
-                question(id, Kind::Loose, text, Expected::Amounts(vec![cents]))
+                question(id, Kind::Loose, text, Expected::amounts(vec![cents]))
                     .needing(&[OF_CATEGORY])
             }),
     );
@@ -164,7 +164,7 @@ pub(super) fn documents(conn: &Connection) -> rusqlite::Result<Vec<Question>> {
                     "Über welchen Betrag lautet die Rechnung von {}?",
                     invoice.sender
                 ),
-                Expected::Amounts(vec![invoice.gross]),
+                Expected::amounts(vec![invoice.gross]),
             )
             .needing(&[OF_DOCUMENT])
         })
@@ -194,7 +194,7 @@ pub(super) fn documents(conn: &Connection) -> rusqlite::Result<Vec<Question>> {
                 "dokument.lohnzettel",
                 Kind::Document,
                 format!("Wie viel Netto steht auf meiner Gehaltsabrechnung für {name} {year}?"),
-                Expected::Amounts(vec![netto]),
+                Expected::amounts(vec![netto]),
             )
             .needing(&[OF_PAYSLIP]),
         );
@@ -328,7 +328,7 @@ pub(super) fn long(facts: &Facts) -> Vec<Question> {
     ]
     .into_iter()
     .map(|(id, text)| {
-        question(id, Kind::Long, text, Expected::Amounts(vec![facts.spent()])).needing(&[OF_YEAR])
+        question(id, Kind::Long, text, Expected::amounts(vec![facts.spent()])).needing(&[OF_YEAR])
     })
     .collect()
 }

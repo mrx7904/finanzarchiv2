@@ -9,9 +9,9 @@ use crate::{EMPLOYER, MONTHS, Rng, Writer, printed};
 type Deduction = (&'static str, i64, &'static str);
 
 /// What the employer deducts from a gross, and the Netto left.
-struct Deductions {
+pub struct Deductions {
     rows: [Deduction; 6],
-    net: i64,
+    pub net: i64,
 }
 
 /// One month of the payslips with faults: the gross with its payment once a year, and what is deducted.
@@ -29,32 +29,45 @@ pub fn write_payslips(rng: &mut Rng, writer: &Writer) {
     for month in 1..=12_usize {
         let gross = base + if month == 11 { base / 2 } else { 0 };
         let deductions = deductions_of(gross, rng);
-        let label = MONTHS[month - 1];
-        let mut texts = payslip_head(format!("Verdienstabrechnung {label} 2026"));
-        let [wage_tax, church, health, pension, unemployment, care] = deductions.rows;
-        rows_at(
-            &mut texts,
-            &[
-                ("Gesamtbrutto", gross),
-                (wage_tax.0, wage_tax.1),
-                ("Solidaritätszuschlag", 0),
-                (church.0, church.1),
-                (health.0, health.1),
-                (pension.0, pension.1),
-                (unemployment.0, unemployment.1),
-                (care.0, care.1),
-                ("Auszahlungsbetrag", deductions.net),
-            ],
-            680,
-        );
-        let truth = payslip_truth(label, gross, &deductions);
-        writer.write(
-            "gehalt",
-            &format!("gehalt-2026-{month:02}"),
-            &bytes(pages_pdf(&[texts])),
-            truth,
-        );
+        write_payslip(writer, Month { year: 2026, month }, gross, &deductions);
     }
+}
+
+/// A month of a year, 1 for January.
+#[derive(Clone, Copy)]
+pub struct Month {
+    pub year: i16,
+    pub month: usize,
+}
+
+/// The payslip of `gross` in `of`, in the layout the code reads whole, with its truth.
+pub fn write_payslip(writer: &Writer, of: Month, gross: i64, deductions: &Deductions) {
+    let Month { year, month } = of;
+    let label = MONTHS[month - 1];
+    let mut texts = payslip_head(format!("Verdienstabrechnung {label} {year}"));
+    let [wage_tax, church, health, pension, unemployment, care] = deductions.rows;
+    rows_at(
+        &mut texts,
+        &[
+            ("Gesamtbrutto", gross),
+            (wage_tax.0, wage_tax.1),
+            ("Solidaritätszuschlag", 0),
+            (church.0, church.1),
+            (health.0, health.1),
+            (pension.0, pension.1),
+            (unemployment.0, unemployment.1),
+            (care.0, care.1),
+            ("Auszahlungsbetrag", deductions.net),
+        ],
+        680,
+    );
+    let truth = payslip_truth(&format!("{label} {year}"), gross, deductions);
+    writer.write(
+        "gehalt",
+        &format!("gehalt-{year}-{month:02}"),
+        &bytes(pages_pdf(&[texts])),
+        truth,
+    );
 }
 
 /// The payslips of the faults supposed in the reader, each layout in two months but the payment once a year, which
@@ -76,7 +89,7 @@ pub fn write_payslip_faults(rng: &mut Rng, writer: &Writer) {
             gross,
             deductions,
         };
-        let mut truth = payslip_truth(label, gross, &slip.deductions);
+        let mut truth = payslip_truth(&format!("{label} 2026"), gross, &slip.deductions);
         let (layout, texts) = match month {
             1 | 2 => ("tabelle", table_layout(&slip)),
             3 | 4 => ("zwei-zeilen", two_lines_layout(&slip)),
@@ -99,7 +112,7 @@ pub fn write_payslip_faults(rng: &mut Rng, writer: &Writer) {
 }
 
 /// The deductions of a gross. Draws the rate of the wage tax from the seed.
-fn deductions_of(gross: i64, rng: &mut Rng) -> Deductions {
+pub fn deductions_of(gross: i64, rng: &mut Rng) -> Deductions {
     let share = |tenths: i64| (gross * tenths + 500) / 1000;
     let wage_tax = (gross * i64::try_from(120 + rng.below(40)).unwrap_or(140) + 500) / 1000;
     let church = (wage_tax * 8 + 50) / 100;
@@ -119,8 +132,9 @@ fn deductions_of(gross: i64, rng: &mut Rng) -> Deductions {
     Deductions { rows, net }
 }
 
-fn payslip_truth(label: &str, gross: i64, deductions: &Deductions) -> Value {
-    let mut fields = json!({ "employer": EMPLOYER, "period": format!("{label} 2026"), "brutto": printed(gross), "netto": printed(deductions.net) });
+/// The truth of a payslip of `period`, such as "März 2026".
+fn payslip_truth(period: &str, gross: i64, deductions: &Deductions) -> Value {
+    let mut fields = json!({ "employer": EMPLOYER, "period": period, "brutto": printed(gross), "netto": printed(deductions.net) });
     for (_, cents, key) in &deductions.rows {
         fields[*key] = json!(printed(*cents));
     }

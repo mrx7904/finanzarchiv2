@@ -26,6 +26,9 @@ pub(super) fn change_in_percent(facts: &Facts) -> Vec<Question> {
         return Vec::new();
     }
     let change = facts.spent() - earlier;
+    if change == 0 {
+        return Vec::new();
+    }
     let half = if change < 0 {
         -earlier / 2
     } else {
@@ -40,7 +43,10 @@ pub(super) fn change_in_percent(facts: &Facts) -> Vec<Question> {
                 facts.year - 1,
                 facts.year
             ),
-            Expected::Share(((change * 100 + half) / earlier).abs()),
+            Expected::Changed {
+                by: Box::new(Expected::Share(((change * 100 + half) / earlier).abs())),
+                up: change > 0,
+            },
         )
         .needing(&[OF_COMPARISON]),
     ]
@@ -79,7 +85,7 @@ pub(super) fn largest(conn: &Connection, facts: &Facts) -> rusqlite::Result<Vec<
                 "groesste.buchung",
                 Kind::Largest,
                 format!("Was war {year} meine größte einzelne Ausgabe?"),
-                Expected::Amounts(vec![*first]),
+                Expected::amounts(vec![*first]),
             )
             .needing(&[OF_LARGEST]),
         );
@@ -92,7 +98,7 @@ pub(super) fn largest(conn: &Connection, facts: &Facts) -> rusqlite::Result<Vec<
                 "groesste.partei",
                 Kind::Largest,
                 format!("An welchen Zahlungspartner ging {year} das meiste Geld, und wie viel?"),
-                Expected::Amounts(vec![first.sum.cents]),
+                Expected::amounts(vec![first.sum.cents]),
             )
             .needing(&[OF_LARGEST]),
         );
@@ -103,7 +109,7 @@ pub(super) fn largest(conn: &Connection, facts: &Facts) -> rusqlite::Result<Vec<
                 "groesste.drei_kategorien",
                 Kind::Largest,
                 format!("Welche drei Kategorien hatten {year} die höchsten Ausgaben, mit Betrag?"),
-                Expected::Amounts(vec![first.sum.cents, second.sum.cents, third.sum.cents]),
+                Expected::amounts(vec![first.sum.cents, second.sum.cents, third.sum.cents]),
             )
             .needing(&[OF_LARGEST]),
         );
@@ -125,7 +131,7 @@ pub(super) fn held(conn: &Connection, facts: &Facts) -> rusqlite::Result<Vec<Que
                 "archiv.umbuchungen",
                 Kind::Held,
                 format!("Wie viel Geld habe ich {year} insgesamt zwischen meinen eigenen Konten umgebucht?"),
-                Expected::Amounts(vec![moved.iter().sum()]),
+                Expected::amounts(vec![moved.iter().sum()]),
             )
             .needing(&[OF_MOVES]),
         );
@@ -136,7 +142,7 @@ pub(super) fn held(conn: &Connection, facts: &Facts) -> rusqlite::Result<Vec<Que
                 "archiv.depot",
                 Kind::Held,
                 "Was ist mein Depot laut der letzten Eingabe wert?".into(),
-                Expected::Amounts(vec![worth]),
+                Expected::amounts(vec![worth]),
             )
             .needing(&[&[BALANCES]]),
         );
@@ -148,7 +154,7 @@ pub(super) fn held(conn: &Connection, facts: &Facts) -> rusqlite::Result<Vec<Que
                 Kind::Held,
                 "Welche Sparhinweise hat das Archiv für mich? Nenne den ersten mit seinem Betrag."
                     .into(),
-                Expected::Amounts(vec![hint.cents]),
+                Expected::amounts(vec![hint.cents]),
             )
             .needing(&[OF_HINTS]),
         );

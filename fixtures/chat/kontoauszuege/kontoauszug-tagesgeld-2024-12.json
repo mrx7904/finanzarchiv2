@@ -1,0 +1,37 @@
+{
+  "account": "Tagesgeld",
+  "bookings": [
+    {
+      "cents": 20000,
+      "date": "02.12.2024",
+      "kind": "Gutschrift",
+      "move": true,
+      "party": "Eigenes Girokonto",
+      "printed": "200,00",
+      "purpose": "Sparrate IBAN DE74 5743 9084 2114 8170 08"
+    },
+    {
+      "cents": 3153,
+      "date": "31.12.2024",
+      "kind": "Abschluss",
+      "move": false,
+      "party": "Musterbank",
+      "printed": "31,53",
+      "purpose": "Zinsen 4. Quartal 2024"
+    }
+  ],
+  "cents": {
+    "closing": 984599,
+    "opening": 961446
+  },
+  "fields": {
+    "closing": "9.845,99",
+    "iban": "DE76 5257 6911 1972 3181 76",
+    "opening": "9.614,46",
+    "period_from": "30.11.2024",
+    "period_to": "31.12.2024"
+  },
+  "kind": "statement",
+  "layout": "A",
+  "text_layer": true
+}

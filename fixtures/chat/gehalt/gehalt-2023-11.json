@@ -1,0 +1,20 @@
+{
+  "cents": {
+    "brutto": 638688,
+    "netto": 421151
+  },
+  "fields": {
+    "arbeitslosenversicherung": "83,03",
+    "brutto": "6.386,88",
+    "employer": "Beispiel Arbeitgeber GmbH",
+    "kirchensteuer": "61,31",
+    "krankenversicherung": "555,66",
+    "lohnsteuer": "766,43",
+    "netto": "4.211,51",
+    "period": "November 2023",
+    "pflegeversicherung": "114,96",
+    "rentenversicherung": "593,98"
+  },
+  "kind": "payslip",
+  "text_layer": true
+}

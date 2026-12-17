@@ -1,0 +1,28 @@
+{
+  "account": "Tagesgeld",
+  "bookings": [
+    {
+      "cents": 20000,
+      "date": "02.01.2025",
+      "kind": "Gutschrift",
+      "move": true,
+      "party": "Eigenes Girokonto",
+      "printed": "200,00",
+      "purpose": "Sparrate IBAN DE74 5743 9084 2114 8170 08"
+    }
+  ],
+  "cents": {
+    "closing": 1004599,
+    "opening": 984599
+  },
+  "fields": {
+    "closing": "10.045,99",
+    "iban": "DE76 5257 6911 1972 3181 76",
+    "opening": "9.845,99",
+    "period_from": "31.12.2024",
+    "period_to": "31.01.2025"
+  },
+  "kind": "statement",
+  "layout": "A",
+  "text_layer": true
+}

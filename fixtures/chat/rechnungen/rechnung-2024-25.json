@@ -1,0 +1,21 @@
+{
+  "cents": {
+    "gross": 115000,
+    "net": 96639,
+    "vat": 18361
+  },
+  "e_invoice": false,
+  "fields": {
+    "due_date": "26.04.2024",
+    "gross": "1.150,00",
+    "iban": "DE75 8685 5927 7529 2210 24",
+    "invoice_date": "12.04.2024",
+    "invoice_number": "RE-2024-44379",
+    "net": "966,39",
+    "sender": "Malerbetrieb Farbklecks",
+    "vat": "183,61",
+    "vat_rate": "19"
+  },
+  "kind": "invoice",
+  "text_layer": true
+}

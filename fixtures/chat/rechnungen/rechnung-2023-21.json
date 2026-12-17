@@ -1,0 +1,21 @@
+{
+  "cents": {
+    "gross": 128450,
+    "net": 107941,
+    "vat": 20509
+  },
+  "e_invoice": false,
+  "fields": {
+    "due_date": "23.10.2023",
+    "gross": "1.284,50",
+    "iban": "DE97 2877 1557 8244 6968 93",
+    "invoice_date": "09.10.2023",
+    "invoice_number": "RE-2023-57442",
+    "net": "1.079,41",
+    "sender": "Werkstatt Ahornweg",
+    "vat": "205,09",
+    "vat_rate": "19"
+  },
+  "kind": "invoice",
+  "text_layer": true
+}

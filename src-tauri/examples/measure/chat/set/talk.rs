@@ -6,8 +6,8 @@ use finanzarchiv2_lib::salary;
 use rusqlite::Connection;
 
 use super::{
-    Chain, Facts, Kind, OF_CATEGORY, OF_COMPARISON, OF_YEAR, Question, name_of, named_spending,
-    question,
+    Chain, Facts, Kind, OF_CATEGORY, OF_COMPARISON, OF_YEAR, Question, apart_from, name_of,
+    named_spending, question,
 };
 use crate::chat::judge::Expected;
 
@@ -18,7 +18,8 @@ const MIN_LETTERS_OF_A_SHARED_WORD: usize = 5;
 pub(super) fn years_and_their_difference(facts: &Facts) -> Option<Chain> {
     let before = facts.before.as_ref()?.total(Side::Spending).cents;
     let difference = (facts.spent() - before).abs();
-    if before == 0 || difference == 0 {
+    // A difference as large as one of the years would pass an answer that named the year alone.
+    if before == 0 || [0, before, facts.spent()].contains(&difference) {
         return None;
     }
     let year = facts.year;
@@ -27,21 +28,27 @@ pub(super) fn years_and_their_difference(facts: &Facts) -> Option<Chain> {
             "zahl.ausgaben_jahr_kette",
             Kind::Figure,
             format!("Wie viel habe ich {year} ausgegeben?"),
-            Expected::Amounts(vec![facts.spent()]),
+            Expected::amounts(vec![facts.spent()]),
         )
         .needing(&[OF_YEAR]),
         question(
             "nachfrage.kette_jahr_davor",
             Kind::FollowUp,
             format!("Und {}?", year - 1),
-            Expected::Amounts(vec![before]),
+            Expected::Amounts {
+                right: vec![before],
+                others: vec![facts.spent()],
+            },
         )
         .needing(&[OF_YEAR]),
         question(
             "nachfrage.kette_unterschied",
             Kind::FollowUp,
             "Wie groß ist der Unterschied zwischen den beiden Jahren?".into(),
-            Expected::Amounts(vec![difference]),
+            Expected::Amounts {
+                right: vec![difference],
+                others: vec![facts.spent(), before],
+            },
         )
         .needing(&[OF_COMPARISON]),
     ])
@@ -70,26 +77,34 @@ pub(super) fn month_category_and_the_month_before(
     if before == 0 {
         return Ok(None);
     }
+    let spent = |at: usize| facts.this.spending[at].cents;
+    // Lost, the category gives the whole spending of its month, and the month the category of the month before.
+    let (Some(of_latest), Some(of_earlier)) = (
+        apart_from(largest.sum.cents, &[spent(latest)]),
+        apart_from(before, &[largest.sum.cents, spent(earlier)]),
+    ) else {
+        return Ok(None);
+    };
     Ok(Some(vec![
         question(
             "zahl.ausgaben_monat_kette",
             Kind::Figure,
             format!("Was habe ich im {} ausgegeben?", facts.month(latest)),
-            Expected::Amounts(vec![facts.this.spending[latest].cents]),
+            Expected::amounts(vec![spent(latest)]),
         )
         .needing(&[OF_YEAR]),
         question(
             "nachfrage.kette_kategorie",
             Kind::FollowUp,
             format!("Wie viel davon ging für {name} weg?"),
-            Expected::Amounts(vec![largest.sum.cents]),
+            of_latest,
         )
         .needing(&[OF_CATEGORY]),
         question(
             "nachfrage.kette_monat_davor",
             Kind::FollowUp,
             format!("Und im {}?", facts.month(earlier)),
-            Expected::Amounts(vec![before]),
+            of_earlier,
         )
         .needing(&[OF_CATEGORY]),
     ]))
@@ -126,7 +141,10 @@ pub(super) fn category_or_party(facts: &Facts) -> Option<Chain> {
             "nachfrage.gewaehlte_lesart",
             Kind::FollowUp,
             format!("Ich meine die Kategorie {}.", name_of(&category)),
-            Expected::Amounts(vec![category.sum.cents]),
+            Expected::Amounts {
+                right: vec![category.sum.cents],
+                others: vec![party.sum.cents],
+            },
         )
         .needing(&[OF_CATEGORY]),
     ])

@@ -3,6 +3,7 @@
 //!
 //!   cargo run --example corpus -- --seed 2026 --out ../fixtures/synthetic
 //!   cargo run --example corpus -- --payslip-faults --out ../fixtures/payslip-faults
+//!   cargo run --example corpus -- --chat --seed 2025 --out ../fixtures/chat
 //!
 //! The same seed gives the same bytes, so the corpus in the repository can be checked against a
 //! fresh run. Nothing here is real: every name is made up and every IBAN has a valid check sum
@@ -13,6 +14,7 @@
     reason = "an example speaks on the console, the app does not"
 )]
 
+mod chat;
 mod invoices;
 mod payslips;
 mod pdf;
@@ -76,6 +78,16 @@ fn main() {
         payslips::write_payslip_faults(&mut Rng(seed.max(1)), &Writer { root: out.clone() });
         println!(
             "Gehaltsabrechnungen der Fehlerbilder von #85 geschrieben nach {}",
+            out.display()
+        );
+        return;
+    }
+    if args.iter().any(|arg| arg == "--chat") {
+        let out = value("--out").map_or_else(|| PathBuf::from("fixtures/chat"), PathBuf::from);
+        chat::generate(seed, &out);
+        println!(
+            "Korpus des Chats mit Startwert {seed} für den {} geschrieben nach {}",
+            chat::CHAT_DAY,
             out.display()
         );
         return;

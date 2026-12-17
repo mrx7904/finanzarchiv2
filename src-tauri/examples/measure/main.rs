@@ -28,7 +28,10 @@
 //! `--reader chat` asks the chat the set of questions of `chat::set` on the corpus, read into an archive of its own,
 //! and writes questions, answers and counts to `measurements/`; with `--archive <copy>` it asks a copy of the owner's
 //! archive and writes the counts alone to `private/`. `--think on` or `--think off` sets the thinking of the model, by
-//! default the one the chat runs with, and a run with thinking writes its result beside the other.
+//! default the one the chat runs with, and a run with thinking writes its result beside the other. The questions are
+//! asked on the day of `--today`, else on the day the corpus names in `corpus.json`, else on the local day.
+//! `--part 1/2` asks every second chain from the first, a run of its own within the budget. `--set <file>` asks the
+//! held-out set of that file on the corpus in place of the set made of it, and keeps no question and no answer.
 
 #![expect(
     clippy::print_stdout,
@@ -233,10 +236,30 @@ fn refusal(args: &Args) -> Option<String> {
             return Some(format!("Die Kopie des Archivs {copy} gibt es nicht"));
         }
     }
+    if let Some(refused) = refusal_of_chat_flags(args, name.as_str()) {
+        return Some(refused);
+    }
     if args.value("--files").is_some() && !reader.files {
         return Some(format!(
             "--reader {name} misst keinen Ordner von Dateien, --files gilt hier nicht"
         ));
+    }
+    None
+}
+
+/// Why the flags of the chat's measurement do not fit: they are given to another reader, or the held-out set, written
+/// for the corpus, is to ask a copy.
+fn refusal_of_chat_flags(args: &Args, name: &str) -> Option<String> {
+    let given = |flag: &str| args.value(flag).is_some();
+    if name != "chat" && ["--set", "--part", "--today"].into_iter().any(given) {
+        return Some(format!(
+            "--set, --part und --today gelten nur für --reader chat, nicht für --reader {name}"
+        ));
+    }
+    if given("--set") && given("--archive") {
+        return Some(
+            "Der zurückgehaltene Satz ist für den Korpus geschrieben, --archive gilt mit --set nicht".into(),
+        );
     }
     None
 }
@@ -281,6 +304,30 @@ impl Args {
         }
     }
 
+    /// What `--reader chat` asks of `source`. Ends the command where `--today` or `--part` cannot be read.
+    fn chat<'a>(&self, source: Source<'a>) -> chat::Measured<'a> {
+        let today = self.value("--today").map(|day| {
+            day.parse().unwrap_or_else(|_| {
+                eprintln!("--today braucht einen Tag wie 2025-04-14, nicht {day}");
+                std::process::exit(1);
+            })
+        });
+        let part = self.value("--part").map_or(chat::Part::WHOLE, |part| {
+            chat::Part::parsed(&part).unwrap_or_else(|| {
+                eprintln!("--part braucht einen Teil wie 1/2, nicht {part}");
+                std::process::exit(1);
+            })
+        });
+        chat::Measured {
+            model_name: self.model_name(),
+            source,
+            think: self.think(),
+            today,
+            part,
+            held_out: self.value("--set").map(PathBuf::from),
+        }
+    }
+
     fn model_name(&self) -> String {
         self.value("--model")
             .unwrap_or_else(|| readers::model::default_model().into())
@@ -313,12 +360,7 @@ fn measure_without_pdf(args: &Args, reader: &str, out: &Path) -> bool {
         "documents-list" => timing::measure_documents_list(Path::new(&args.archive(reader)), out),
         "chat" if copy.is_some() => {
             let database = args.archive(reader);
-            chat::measure_chat(
-                &args.model_name(),
-                &Source::Archive(Path::new(&database)),
-                args.think(),
-                out,
-            );
+            chat::measure_chat(&args.chat(Source::Archive(Path::new(&database))), out);
         }
         "hints" => archive::measure_hints(Path::new(&args.archive(reader)), out),
         "balances" => archive::measure_balances(Path::new(&args.archive(reader)), out),
@@ -390,7 +432,7 @@ fn measure_corpus(args: &Args, reader: &str, pdfium: &Pdfium, out: &Path) {
             return model::measure_image(pdfium, &vision, corpus, out);
         }
         "model" => return model::run_model(pdfium, &args.model_name(), source, out),
-        "chat" => return chat::measure_chat(&args.model_name(), &source, args.think(), out),
+        "chat" => return chat::measure_chat(&args.chat(source), out),
         _ => {}
     }
     if let Some(files) = args.value("--files") {
@@ -467,6 +509,38 @@ mod tests {
         assert!(refusal(&args(&["--reader", "e-invoice", "--archive", "copy.db"])).is_some());
         assert!(refusal(&args(&["--reader", "code", "--files", "folder"])).is_some());
         assert!(refusal(&args(&["--reader", "hints", "--files", "folder"])).is_some());
+    }
+
+    #[test]
+    fn the_flags_of_the_chat_are_refused_for_another_reader_and_the_held_out_set_for_a_copy() {
+        assert!(refusal(&args(&["--reader", "kind", "--part", "1/2"])).is_some());
+        assert!(refusal(&args(&["--reader", "text-layer", "--set", "satz.json"])).is_some());
+        assert_eq!(
+            refusal(&args(&[
+                "--reader",
+                "chat",
+                "--part",
+                "1/2",
+                "--set",
+                "satz.json"
+            ])),
+            None
+        );
+        let dir = tempfile::tempdir().unwrap();
+        let copy = dir.path().join("copy.db");
+        std::fs::write(&copy, b"").unwrap();
+        let copy = copy.to_str().unwrap();
+        assert!(
+            refusal(&args(&[
+                "--reader",
+                "chat",
+                "--archive",
+                copy,
+                "--set",
+                "satz.json"
+            ]))
+            .is_some()
+        );
     }
 
     #[test]

@@ -1,0 +1,21 @@
+{
+  "cents": {
+    "gross": 31240,
+    "net": 26252,
+    "vat": 4988
+  },
+  "e_invoice": false,
+  "fields": {
+    "due_date": "22.05.2023",
+    "gross": "312,40",
+    "iban": "DE84 1848 1045 3264 6221 52",
+    "invoice_date": "08.05.2023",
+    "invoice_number": "RE-2023-91468",
+    "net": "262,52",
+    "sender": "Zahnarztpraxis Lindenblatt",
+    "vat": "49,88",
+    "vat_rate": "19"
+  },
+  "kind": "invoice",
+  "text_layer": true
+}

@@ -1,0 +1,18 @@
+[
+  {
+    "category": "handwerker",
+    "cents": -115000,
+    "day": "2024-04-22",
+    "labour_cents": 82000,
+    "party": "Malerbetrieb Farbklecks",
+    "share_percent": 100
+  },
+  {
+    "category": "fachliteratur",
+    "cents": -4990,
+    "day": "2024-03-14",
+    "labour_cents": null,
+    "party": "Fachbuchhandlung Seitenweise",
+    "share_percent": 100
+  }
+]

@@ -11,6 +11,7 @@ use rusqlite::Connection;
 use super::judge::Expected;
 
 mod added;
+mod broad;
 mod named;
 mod periods;
 mod talk;
@@ -83,6 +84,9 @@ pub const LARGEST: &str = "groesste";
 pub const RECKONING: &str = "rechnen";
 pub const HINTS: &str = "sparhinweise";
 pub const MOVES: &str = "umbuchungen";
+pub const RECURRING: &str = "regelmaessig";
+pub const TAXES: &str = "steuern";
+pub const OPEN_INVOICES: &str = "offene_rechnungen";
 
 /// Each need is one lookup, given as the lookups that would serve it.
 const OF_YEAR: &[&str] = &[IN_AND_OUT];
@@ -102,8 +106,9 @@ const OF_MOVES: &[&str] = &[MOVES];
 #[derive(Debug, Clone)]
 pub struct Question {
     /// What the question asks, the same on every archive, so two runs compare question by question.
-    pub id: &'static str,
-    pub kind: Kind,
+    pub id: String,
+    /// The code of its kind, or the topic a held-out question names.
+    pub kind: String,
     pub text: String,
     pub expected: Expected,
     /// The lookups a right way to the answer asks, each as often as it stands here.
@@ -131,10 +136,14 @@ const MONTHS: [&str; 12] = [
 /// What the core reads of the archive that the questions are made of.
 struct Facts {
     today: Date,
-    /// The newest year with spending in the most months.
+    /// The main year: the newest year before the running one with spending in the most months, so it is whole and a
+    /// question of it means the same on any day. The running year only where no year before has spending.
     year: i32,
     this: Totals,
     before: Option<Totals>,
+    /// The running year, where it is not the main year and holds bookings, for the questions across the turn of the
+    /// year.
+    running: Option<(i32, Totals)>,
     /// The last month of `year` with spending, 0 is January.
     latest: usize,
     /// The month with spending before `latest`, if there is one.
@@ -166,6 +175,12 @@ pub fn questions(conn: &Connection, today: Date) -> rusqlite::Result<Vec<Chain>>
         added::held(conn, &facts)?,
         added::documents(conn, facts.today)?,
         talk::salary_gross_or_net(conn)?.into_iter().collect(),
+        broad::periods(conn, &facts)?,
+        broad::bookings(conn, &facts)?,
+        broad::wholes(conn, &facts)?,
+        broad::largest_and_balance(conn, &facts)?,
+        broad::alike_parties(&facts).into_iter().collect(),
+        broad::month_without(conn, &facts)?.into_iter().collect(),
     ];
     let mut chains: Vec<Chain> = singles
         .into_iter()
@@ -181,13 +196,13 @@ pub fn questions(conn: &Connection, today: Date) -> rusqlite::Result<Vec<Chain>>
 
 /// The chains taken in turn from each kind, a chain counting as the kind of its last question.
 fn interleaved(chains: Vec<Chain>) -> Vec<Chain> {
-    let kind_of = |chain: &Chain| chain.last().map(|question| question.kind);
+    let kind_of = |chain: &Chain| chain.last().map(|question| question.kind.clone());
     let mut by_kind: Vec<std::collections::VecDeque<Chain>> = Kind::ALL
         .iter()
         .map(|kind| {
             chains
                 .iter()
-                .filter(|chain| kind_of(chain) == Some(*kind))
+                .filter(|chain| kind_of(chain).as_deref() == Some(kind.code()))
                 .cloned()
                 .collect()
         })
@@ -210,15 +225,8 @@ impl Facts {
         let Some(oldest) = years.last().copied() else {
             return Ok(None);
         };
-        let mut chosen: Option<(usize, i32, Totals)> = None;
-        for year in years {
-            let totals = evaluations::year(conn, year)?;
-            let months = spending_months(&totals).len();
-            if months > chosen.as_ref().map_or(0, |(most, ..)| *most) {
-                chosen = Some((months, year, totals));
-            }
-        }
-        let Some((_, year, this)) = chosen else {
+        let running = i32::from(today.year());
+        let Some((year, this)) = main_year(conn, &years, running)? else {
             return Ok(None);
         };
         let before = evaluations::year(conn, year - 1)?;
@@ -226,6 +234,13 @@ impl Facts {
         let months = spending_months(&this);
         let Some(latest) = months.last().copied() else {
             return Ok(None);
+        };
+        let running = if year == running {
+            None
+        } else {
+            Some((running, evaluations::year(conn, running)?)).filter(|(_, totals)| {
+                totals.total(Side::Spending).count + totals.total(Side::Income).count > 0
+            })
         };
         Ok(Some(Self {
             today,
@@ -236,6 +251,7 @@ impl Facts {
             parties: named_spending(&this.parties),
             before: has_before.then_some(before),
             this,
+            running,
             oldest,
         }))
     }
@@ -251,6 +267,30 @@ impl Facts {
     fn month(&self, at: usize) -> String {
         format!("{} {}", MONTHS[at], self.year)
     }
+}
+
+/// The newest year before `running` with spending in the most months, else the running year.
+fn main_year(
+    conn: &Connection,
+    years: &[i32],
+    running: i32,
+) -> rusqlite::Result<Option<(i32, Totals)>> {
+    let mut chosen: Option<(usize, i32, Totals)> = None;
+    for year in years.iter().copied().filter(|year| *year < running) {
+        let totals = evaluations::year(conn, year)?;
+        let months = spending_months(&totals).len();
+        if months > chosen.as_ref().map_or(0, |(most, ..)| *most) {
+            chosen = Some((months, year, totals));
+        }
+    }
+    if let Some((_, year, totals)) = chosen {
+        return Ok(Some((year, totals)));
+    }
+    if !years.contains(&running) {
+        return Ok(None);
+    }
+    let totals = evaluations::year(conn, running)?;
+    Ok((!spending_months(&totals).is_empty()).then_some((running, totals)))
 }
 
 /// The months of a year with spending, 0 is January.
@@ -301,6 +341,24 @@ pub fn month_named(at: usize) -> Expected {
     }
 }
 
+/// A difference from `earlier` to `later`, told with its direction. `None` where nothing changed, which has no
+/// direction to tell.
+fn changed(later: i64, earlier: i64) -> Option<Expected> {
+    (later != earlier).then(|| Expected::Changed {
+        by: Box::new(Expected::amounts(vec![(later - earlier).abs()])),
+        up: later > earlier,
+    })
+}
+
+/// What a follow-up expects, with the readings that lose its qualifier as the values a wrong answer names. `None`
+/// where one of them is the right value too, so a follow-up that lost its qualifier would pass.
+fn apart_from(right: i64, lost: &[i64]) -> Option<Expected> {
+    (!lost.contains(&right)).then(|| Expected::Amounts {
+        right: vec![right],
+        others: lost.to_vec(),
+    })
+}
+
 /// The last balance of all accounts together.
 fn balance_of_all(conn: &Connection) -> rusqlite::Result<Option<i64>> {
     Ok(balances::all(conn)?
@@ -330,10 +388,10 @@ fn found_by(conn: &Connection, tool: &str, query: &str, today: Date) -> rusqlite
     Ok(!chat::lookup(conn, &step, today)?.empty)
 }
 
-fn question(id: &'static str, kind: Kind, text: String, expected: Expected) -> Question {
+fn question(id: &str, kind: Kind, text: String, expected: Expected) -> Question {
     Question {
-        id,
-        kind,
+        id: id.to_owned(),
+        kind: kind.code().to_owned(),
         text,
         expected,
         needs: Vec::new(),

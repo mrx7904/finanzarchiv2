@@ -1,0 +1,199 @@
+{
+  "account": "Girokonto",
+  "bookings": [
+    {
+      "cents": -84500,
+      "date": "01.03.2023",
+      "kind": "Dauerauftragsbelast",
+      "move": false,
+      "party": "Wohnbau Lindenhof",
+      "printed": "845,00",
+      "purpose": "Vorgang 230301084500"
+    },
+    {
+      "cents": -5750,
+      "date": "01.03.2023",
+      "kind": "Kartenzahlung girocard",
+      "move": false,
+      "party": "Tankstelle Wegwarte",
+      "printed": "57,50",
+      "purpose": "Vorgang 230301005750"
+    },
+    {
+      "cents": -18000,
+      "date": "02.03.2023",
+      "kind": "Basislastschrift",
+      "move": false,
+      "party": "Sonnenhof Kita",
+      "printed": "180,00",
+      "purpose": "Vorgang 230302018000"
+    },
+    {
+      "cents": -3483,
+      "date": "02.03.2023",
+      "kind": "Kartenzahlung girocard",
+      "move": false,
+      "party": "Drogerie Federleicht",
+      "printed": "34,83",
+      "purpose": "Vorgang 230302003483"
+    },
+    {
+      "cents": -20000,
+      "date": "02.03.2023",
+      "kind": "Dauerauftragsbelast",
+      "move": true,
+      "party": "Eigenes Tagesgeld",
+      "printed": "200,00",
+      "purpose": "Sparrate IBAN DE76 5257 6911 1972 3181 76"
+    },
+    {
+      "cents": -2990,
+      "date": "03.03.2023",
+      "kind": "Basislastschrift",
+      "move": false,
+      "party": "Fitnesspark Ahornweg",
+      "printed": "29,90",
+      "purpose": "Vorgang 230303002990"
+    },
+    {
+      "cents": -9600,
+      "date": "05.03.2023",
+      "kind": "Basislastschrift",
+      "move": false,
+      "party": "Nordlicht Energie",
+      "printed": "96,00",
+      "purpose": "Vorgang 230305009600"
+    },
+    {
+      "cents": -8020,
+      "date": "06.03.2023",
+      "kind": "Kartenzahlung girocard",
+      "move": false,
+      "party": "Modehaus Kranich",
+      "printed": "80,20",
+      "purpose": "Vorgang 230306008020"
+    },
+    {
+      "cents": -2558,
+      "date": "08.03.2023",
+      "kind": "Kartenzahlung girocard",
+      "move": false,
+      "party": "Kolbe Frischmarkt",
+      "printed": "25,58",
+      "purpose": "Vorgang 230308002558"
+    },
+    {
+      "cents": -692,
+      "date": "10.03.2023",
+      "kind": "Kartenzahlung girocard",
+      "move": false,
+      "party": "Café Morgenrot",
+      "printed": "6,92",
+      "purpose": "Vorgang 230310000692"
+    },
+    {
+      "cents": -4940,
+      "date": "13.03.2023",
+      "kind": "Kartenzahlung girocard",
+      "move": false,
+      "party": "Tankstelle Wegwarte",
+      "printed": "49,40",
+      "purpose": "Vorgang 230313004940"
+    },
+    {
+      "cents": -1299,
+      "date": "15.03.2023",
+      "kind": "Basislastschrift",
+      "move": false,
+      "party": "Streamwelt Medien",
+      "printed": "12,99",
+      "purpose": "Vorgang 230315001299"
+    },
+    {
+      "cents": -7212,
+      "date": "16.03.2023",
+      "kind": "Kartenzahlung girocard",
+      "move": false,
+      "party": "Kolbe Frischmarkt",
+      "printed": "72,12",
+      "purpose": "Vorgang 230316007212"
+    },
+    {
+      "cents": -3995,
+      "date": "20.03.2023",
+      "kind": "Basislastschrift",
+      "move": false,
+      "party": "Funkhaus Telekom",
+      "printed": "39,95",
+      "purpose": "Vorgang 230320003995"
+    },
+    {
+      "cents": -2340,
+      "date": "20.03.2023",
+      "kind": "Kartenzahlung girocard",
+      "move": false,
+      "party": "Café Morgenrot",
+      "printed": "23,40",
+      "purpose": "Vorgang 230320002340"
+    },
+    {
+      "cents": -7146,
+      "date": "20.03.2023",
+      "kind": "Kartenzahlung girocard",
+      "move": false,
+      "party": "Tankstelle Wegwarte",
+      "printed": "71,46",
+      "purpose": "Vorgang 230320007146"
+    },
+    {
+      "cents": -3079,
+      "date": "21.03.2023",
+      "kind": "Kartenzahlung girocard",
+      "move": false,
+      "party": "Drogerie Federleicht",
+      "printed": "30,79",
+      "purpose": "Vorgang 230321003079"
+    },
+    {
+      "cents": -4236,
+      "date": "24.03.2023",
+      "kind": "Kartenzahlung girocard",
+      "move": false,
+      "party": "Café Morgenrot",
+      "printed": "42,36",
+      "purpose": "Vorgang 230324004236"
+    },
+    {
+      "cents": -5805,
+      "date": "27.03.2023",
+      "kind": "Kartenzahlung girocard",
+      "move": false,
+      "party": "Kolbe Frischmarkt",
+      "printed": "58,05",
+      "purpose": "Vorgang 230327005805"
+    },
+    {
+      "cents": 268352,
+      "date": "28.03.2023",
+      "kind": "Lohn/Gehalt",
+      "move": false,
+      "party": "Beispiel Arbeitgeber",
+      "printed": "2.683,52",
+      "purpose": "Lohn März 2023"
+    }
+  ],
+  "cents": {
+    "closing": 404362,
+    "opening": 331655
+  },
+  "fields": {
+    "closing": "4.043,62",
+    "iban": "DE74 5743 9084 2114 8170 08",
+    "opening": "3.316,55",
+    "period_from": "28.02.2023",
+    "period_to": "31.03.2023"
+  },
+  "kind": "statement",
+  "layout": "A",
+  "text_layer": true
+}

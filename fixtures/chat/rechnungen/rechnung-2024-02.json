@@ -1,0 +1,21 @@
+{
+  "cents": {
+    "gross": 41280,
+    "net": 34689,
+    "vat": 6591
+  },
+  "e_invoice": false,
+  "fields": {
+    "due_date": "16.01.2024",
+    "gross": "412,80",
+    "iban": "DE69 9919 8792 8919 2897 67",
+    "invoice_date": "02.01.2024",
+    "invoice_number": "RE-2024-53997",
+    "net": "346,89",
+    "sender": "Nordlicht Versicherung",
+    "vat": "65,91",
+    "vat_rate": "19"
+  },
+  "kind": "invoice",
+  "text_layer": true
+}
