@@ -10,10 +10,10 @@ use super::amounts;
 use super::calls::Ending;
 use super::lookups::{LookedUp, Span, Step, Tool, lookup_knowing};
 use super::{
-    Answer, Asked, Asking, ChatError, Found, Heed, MAX_LOOKUPS, MAX_TURNS, NO_SURE_NUMBERS, Proof,
-    Source, StepRun, Told, Turn, Way, calls, parts,
+    Answer, Asked, Asking, ChatError, Depth, Found, Heed, MAX_LOOKUPS, MAX_TURNS, NO_SURE_NUMBERS,
+    Proof, Source, StepRun, Told, Turn, Way, calls, parts,
 };
-use crate::ollama::{Call, Role, Said};
+use crate::ollama::{Call, Role, Said, Sampling};
 use asked::{Pinned, asked_in_chips, asked_in_words};
 use known::Known;
 use lines::{found_in_a_line, lookup_line};
@@ -133,7 +133,10 @@ impl Underway {
             question_at,
             thinking: String::new(),
             pending_thinking: String::new(),
-            way: Way::default(),
+            way: Way {
+                depth: Some(asking.depth),
+                ..Way::default()
+            },
             begun: Instant::now(),
             known,
             sources: Vec::new(),
@@ -164,6 +167,16 @@ impl Underway {
         match closing {
             Closing::Ended(ending) => self.end(ending),
             Closing::Text(text) => self.finish(text),
+        }
+    }
+
+    /// How the model picks its words in the next turn: as at "Knapp" until a lookup returned, so the first lookup is
+    /// chosen alike at every depth, then as the depth says.
+    pub(super) fn sampling(&self, depth: Depth) -> Sampling {
+        if self.lookups.is_empty() {
+            Sampling::Repeatable
+        } else {
+            depth.sampling()
         }
     }
 

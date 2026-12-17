@@ -7,15 +7,32 @@ use crate::recurring::MONTHS;
 
 const MONTHS_OF_A_QUARTER: i8 = 3;
 
-/// How an answer is written, once the lookups returned.
-const FORM: &str = "Dann antworte mit Text. Der erste Satz nennt den gefragten Wert und seinen Zeitraum. Nenne nichts, wonach nicht gefragt ist.
-Schreibe Beträge genau so, wie sie im Ergebnis stehen, und rechne nicht selbst: für einen Unterschied, einen Anteil, eine Summe oder einen Mittelwert nimm vergleich oder rechnen.
-Was du nicht gefunden hast, sagst du in einem Satz.
+/// How an answer that names the value asked for is written, once the lookups returned.
+const FORM_BRIEF: &str = "Dann antworte mit Text. Der erste Satz nennt den gefragten Wert und seinen Zeitraum. Nenne nichts, wonach nicht gefragt ist.
+Schreibe Beträge genau so, wie sie im Ergebnis stehen, und rechne nicht selbst: für einen Unterschied, einen Anteil, eine Summe oder einen Mittelwert nimm vergleich oder rechnen.";
+
+/// How an answer that places the value asked for is written, once the lookups returned: its first sentence is the one
+/// of `FORM_BRIEF`, so the check of the amounts holds it as it holds a brief answer.
+const FORM_DETAILED: &str = "Dann antworte mit Text. Der erste Satz nennt den gefragten Wert und seinen Zeitraum.
+Danach ordne ihn in bis zu vier Sätzen oder einer kurzen Liste ein: im Vergleich zum Zeitraum davor oder zum Jahr davor, die größten Posten, was auffällt. Was dir dafür fehlt, schlägst du vorher nach.
+Schreibe Beträge und Anteile genau so, wie sie im Ergebnis stehen, und rechne nicht selbst: für einen Unterschied, einen Anteil, eine Summe oder einen Mittelwert nimm vergleich oder rechnen.
+Nenne keinen Grund für eine Änderung, den kein Ergebnis zeigt, gib keinen Rat und erkläre nicht die App.";
+
+/// How every answer says what was not found and writes several values.
+const FORM_OF_EVERY_DEPTH: &str = "Was du nicht gefunden hast, sagst du in einem Satz.
 Mehrere Werte schreibst du als Liste mit „- “ oder als Tabelle mit „|“. Schreibe ohne Fettdruck, ohne Überschrift und ohne Angebot oder Frage am Schluss.";
 
-/// The instructions of the chat on `today`.
+/// The instructions of the chat on `today`, for an answer that names the value asked for.
 pub(super) fn on(today: Date) -> String {
-    format!("{}\n{FORM}", to_look_up(today))
+    format!("{}\n{FORM_BRIEF}\n{FORM_OF_EVERY_DEPTH}", to_look_up(today))
+}
+
+/// The instructions of the chat on `today`, for an answer that places the value asked for.
+pub(super) fn detailed(today: Date) -> String {
+    format!(
+        "{}\n{FORM_DETAILED}\n{FORM_OF_EVERY_DEPTH}",
+        to_look_up(today)
+    )
 }
 
 /// The instructions without the form of an answer, for a model that wrote a text in place of looking up: a small one

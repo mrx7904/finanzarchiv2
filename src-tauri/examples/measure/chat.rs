@@ -217,7 +217,8 @@ pub fn ask_all(
                 history: &history,
                 today: asked.today,
                 range: None,
-                think: &asked.think,
+                depth: chat::Depth::Brief,
+                think: Some(&asked.think),
             };
             let record = ask_one(conn, model, question, &asking);
             history.extend(record.turn.clone());

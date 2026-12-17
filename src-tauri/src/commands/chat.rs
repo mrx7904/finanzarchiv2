@@ -451,7 +451,8 @@ fn answer_of(
         history: &asking.history,
         today: crate::days::local_today(),
         range: asking.range,
-        think: &chat::THINKING,
+        depth: chat::Depth::Brief,
+        think: None,
     };
     chat::answer_watched(
         &conn,

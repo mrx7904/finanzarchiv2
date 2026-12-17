@@ -247,6 +247,7 @@ pub fn history(conn: &Connection, chat: i64) -> rusqlite::Result<Vec<super::Turn
             question: pair[0].text.clone(),
             answer: with_choices(&pair[1].text, &pair[1].choices),
             found: pair[1].found.clone(),
+            depth: pair[1].way.depth,
         })
         .collect())
 }

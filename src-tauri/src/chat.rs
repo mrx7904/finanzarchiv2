@@ -13,12 +13,13 @@ use rusqlite::params;
 use rusqlite::{Connection, OpenFlags};
 use serde::{Deserialize, Serialize};
 
-use crate::ollama::{Heard, LocalModel, ModelError, Sampling, Talk, Think};
+use crate::ollama::{Heard, LocalModel, ModelError, Talk, Think};
 
 mod amounts;
 pub mod breakdown;
 mod calls;
 mod counts;
+mod depth;
 mod instructions;
 mod kept;
 mod lookups;
@@ -27,6 +28,7 @@ pub mod room;
 mod underway;
 
 pub use amounts::unchecked;
+pub use depth::{DETAILED_TEMPERATURE, Depth, DepthChosen};
 pub use kept::{
     Chat, ChatRole, Message, add_answer, add_question, asked_of, chats, delete, history, messages,
     new_chat, rename, search, set_pinned, set_range,
@@ -153,6 +155,9 @@ pub struct Way {
     /// thinking was kept with each step.
     #[serde(default)]
     pub closing: Option<String>,
+    /// The depth the question was answered at, none for an answer kept before an answer had one.
+    #[serde(default)]
+    pub depth: Option<Depth>,
 }
 
 /// What a lookup over bookings was asked, from which its "Aufstellung" is made anew whenever it is opened.
@@ -242,6 +247,8 @@ pub struct Turn {
     pub answer: String,
     /// What the lookups of the answer returned.
     pub found: Vec<Found>,
+    /// The depth the answer was given at, none for an answer kept before an answer had one.
+    pub depth: Option<Depth>,
 }
 
 impl Turn {
@@ -251,19 +258,22 @@ impl Turn {
             question: question.to_owned(),
             answer: kept::with_choices(&answer.text, &answer.choices),
             found: answer.found.clone(),
+            depth: answer.way.depth,
         }
     }
 }
 
-/// A question as the owner asks it: on a day, after the turns of its chat so far, and within a year where `range`
-/// names one, so a lookup of another year is refused before it runs.
+/// A question as the owner asks it: on a day, after the turns of its chat so far, within a year where `range`
+/// names one, so a lookup of another year is refused before it runs, and at a depth.
 #[derive(Debug, Clone, Copy)]
 pub struct Asking<'a> {
     pub question: &'a str,
     pub history: &'a [Turn],
     pub today: Date,
     pub range: Option<i32>,
-    pub think: &'a Think,
+    pub depth: Depth,
+    /// The thinking a measurement sets in place of the depth's, none in the app.
+    pub think: Option<&'a Think>,
 }
 
 /// What the chat tells while a question is answered, in the order it happens.
@@ -369,7 +379,7 @@ fn talk(
     asking: &Asking<'_>,
     heed: &Heed<'_>,
 ) -> Result<Answer, ChatError> {
-    let mut underway = underway::Underway::begin(instructions::on(asking.today), asking);
+    let mut underway = underway::Underway::begin(asking.depth.instructions(asking.today), asking);
     let mut loading = Loading::begun(model, heed);
     loop {
         heed.stopped()?;
@@ -379,8 +389,8 @@ fn talk(
             &Talk {
                 messages: &underway.messages,
                 tools: &tools,
-                think: asking.think,
-                sampling: Sampling::Repeatable,
+                think: asking.think.unwrap_or(asking.depth.think()),
+                sampling: underway.sampling(asking.depth),
                 context: room::CONTEXT,
                 stop: heed.stop,
             },
