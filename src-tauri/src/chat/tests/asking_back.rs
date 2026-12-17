@@ -9,10 +9,17 @@ const SAVINGS: &str = "GB82WEST12345698765432";
 /// Books each of day, cents, other side and category on `account`, with the other side as its party.
 fn book(conn: &Connection, account: i64, bookings: &[(&str, i64, &str, Option<i64>)]) {
     for (day, cents, other, category) in bookings {
+        book_for(conn, account, &[(day, *cents, other, "Test", *category)]);
+    }
+}
+
+/// Books each of day, cents, other side, purpose and category on `account`, with the other side as its party.
+fn book_for(conn: &Connection, account: i64, bookings: &[(&str, i64, &str, &str, Option<i64>)]) {
+    for (day, cents, other, purpose, category) in bookings {
         let party = crate::parties::party_of(conn, other, None, testing::t0()).unwrap();
         conn.execute(
-            "INSERT INTO bookings (account_id, position, day, amount_cents, kind, other_side, purpose, party_id, category_id) VALUES (?1, 0, ?2, ?3, 'Buchung', ?4, 'Test', ?5, ?6)",
-            params![account, day, cents, other, party, category],
+            "INSERT INTO bookings (account_id, position, day, amount_cents, kind, other_side, purpose, party_id, category_id) VALUES (?1, 0, ?2, ?3, 'Buchung', ?4, ?5, ?6, ?7)",
+            params![account, day, cents, other, purpose, party, category],
         )
         .unwrap();
     }
@@ -316,4 +323,196 @@ fn a_course_of_two_parties_of_one_word_is_asked_back() {
         .collect();
     assert_eq!(labels, ["Beispiel Bäckerei Nord", "Beispiel Bäckerei Süd"]);
     assert_eq!(back.choosing, Some(Choosing::One));
+}
+
+/// A booking of day, cents, other side, purpose and the index of its category among those named.
+type Booked = (&'static str, i64, &'static str, &'static str, Option<usize>);
+
+/// The archive of `bookings` on one account with the categories named, and their ids in their order.
+fn with_categories(
+    dir: &std::path::Path,
+    categories: &[&str],
+    bookings: &[Booked],
+) -> (archive::Archive, Connection, Vec<i64>) {
+    let ready = testing::ready_at(dir);
+    let archive = ready.connection();
+    let ids: Vec<i64> = categories
+        .iter()
+        .map(|name| category(archive, name))
+        .collect();
+    let giro = account(archive, GIRO, "Testkonto Giro");
+    let booked: Vec<_> = bookings
+        .iter()
+        .map(|(day, cents, other, purpose, at)| {
+            (*day, *cents, *other, *purpose, at.map(|at| ids[at]))
+        })
+        .collect();
+    book_for(archive, giro, &booked);
+    let conn = read_only(ready.path()).unwrap();
+    (ready, conn, ids)
+}
+
+/// A category of the bookings of a subject as a choice of 2026.
+fn of_2026(label: &str, id: i64, count: u32, cents: i64) -> Choice {
+    Choice {
+        label: label.into(),
+        detail: String::new(),
+        count: Some(count),
+        cents: Some(cents),
+        by: By::App,
+        thing: Some(Thing::Category(id)),
+        first_month: Some("2026-01".into()),
+        last_month: Some("2026-12".into()),
+        preselected: false,
+    }
+}
+
+#[test]
+fn a_word_in_bookings_of_three_categories_gives_a_choice_of_several_with_their_sums() {
+    let dir = tempfile::tempdir().unwrap();
+    let (insurer, garage, fuel) = (
+        "Beispiel Auto Versicherer",
+        "Beispiel Autohaus",
+        "Beispiel Autotankstelle",
+    );
+    let (_ready, conn, ids) = with_categories(
+        dir.path(),
+        &[
+            "Testkategorie Versicherung",
+            "Testkategorie Werkstatt",
+            "Testkategorie Tanken",
+        ],
+        &[
+            ("2026-01-10", -20_000, insurer, "Test", Some(0)),
+            ("2026-07-10", -20_000, insurer, "Test", Some(0)),
+            ("2026-03-11", -15_000, garage, "Test", Some(1)),
+            ("2026-02-12", -2_000, fuel, "Test", Some(2)),
+            ("2026-04-12", -2_000, fuel, "Test", Some(2)),
+            ("2026-06-12", -2_000, fuel, "Test", Some(2)),
+        ],
+    );
+    let model = the_model_looks_up(
+        json!({ "action": "lookup", "tool": "kategorie", "query": "Auto", "year": 2026 }),
+    );
+    let back = answer(&conn, &model, &asked("Was kostet mich das Auto?")).unwrap();
+    assert_eq!(model.prompts().len(), 1);
+    assert_eq!(
+        back.text,
+        "„Auto“ steht in Buchungen mehrerer Kategorien. Welche meinst du?"
+    );
+    assert_eq!(back.choosing, Some(Choosing::Several));
+    assert_eq!(
+        back.choices,
+        [
+            of_2026("Testkategorie Versicherung", ids[0], 2, 40_000),
+            of_2026("Testkategorie Werkstatt", ids[1], 1, 15_000),
+            of_2026("Testkategorie Tanken", ids[2], 3, 6_000),
+        ]
+    );
+    assert_eq!(back.steps.len(), 2, "the lookup and the search by words");
+}
+
+#[test]
+fn a_category_whose_own_name_holds_the_words_is_ticked() {
+    let dir = tempfile::tempdir().unwrap();
+    let (_ready, conn, _) = with_categories(
+        dir.path(),
+        &["Testkategorie Garten", "Testkategorie Baumarkt"],
+        &[
+            (
+                "2026-04-10",
+                -12_000,
+                "Beispiel Pflanzenhof",
+                "Gartenpflanzen",
+                Some(0),
+            ),
+            (
+                "2026-05-10",
+                -8_000,
+                "Beispiel Baumarkt",
+                "Gartenschlauch",
+                Some(1),
+            ),
+        ],
+    );
+    let model = the_model_looks_up(
+        json!({ "action": "lookup", "tool": "partei", "query": "Garten", "year": 2026 }),
+    );
+    let back = answer(&conn, &model, &asked("Was ging für den Garten weg?")).unwrap();
+    let ticked: Vec<(&str, bool)> = back
+        .choices
+        .iter()
+        .map(|choice| (choice.label.as_str(), choice.preselected))
+        .collect();
+    assert_eq!(
+        ticked,
+        [
+            ("Testkategorie Garten", true),
+            ("Testkategorie Baumarkt", false)
+        ]
+    );
+}
+
+#[test]
+fn a_word_in_bookings_of_several_parties_without_a_category_gives_a_choice_of_the_parties() {
+    let dir = tempfile::tempdir().unwrap();
+    let (_ready, conn, _) = with_categories(
+        dir.path(),
+        &[],
+        &[
+            (
+                "2026-04-10",
+                -10_000,
+                "Beispiel Laden Nord",
+                "Geschenk",
+                None,
+            ),
+            ("2026-05-10", -5_000, "Beispiel Laden Süd", "Geschenk", None),
+        ],
+    );
+    let model = the_model_looks_up(
+        json!({ "action": "lookup", "tool": "kategorie", "query": "Geschenk", "year": 2026 }),
+    );
+    let back = answer(&conn, &model, &asked("Was gab ich für Geschenke aus?")).unwrap();
+    assert_eq!(
+        back.text,
+        "„Geschenk“ steht in Buchungen mehrerer Partner. Welche meinst du?"
+    );
+    let labels: Vec<&str> = back
+        .choices
+        .iter()
+        .map(|choice| choice.label.as_str())
+        .collect();
+    assert_eq!(labels, ["Beispiel Laden Nord", "Beispiel Laden Süd"]);
+}
+
+#[test]
+fn a_word_in_bookings_of_one_category_is_answered_without_a_question_back_of_its_parties() {
+    let dir = tempfile::tempdir().unwrap();
+    let (_ready, conn, _) = with_categories(
+        dir.path(),
+        &["Testkategorie Garten"],
+        &[
+            (
+                "2026-04-10",
+                -12_000,
+                "Beispiel Pflanzenhof",
+                "Blumen",
+                Some(0),
+            ),
+            (
+                "2026-05-10",
+                -8_000,
+                "Beispiel Gärtnerei",
+                "Blumen",
+                Some(0),
+            ),
+        ],
+    );
+    let model = the_model_looks_up(
+        json!({ "action": "lookup", "tool": "kategorie", "query": "Blumen", "year": 2026 }),
+    );
+    let answered = answer(&conn, &model, &asked("Was kosteten die Blumen?")).unwrap();
+    assert!(answered.choices.is_empty());
+    assert_eq!(answered.text, "Das habe ich gefunden.");
 }

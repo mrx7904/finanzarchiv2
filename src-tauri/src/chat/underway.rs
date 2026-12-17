@@ -282,13 +282,15 @@ impl Underway {
             return Ok(content);
         }
         let by_words = asked::pinned(around.conn, around.asking, by_words)?;
+        let (query, span) = (by_words.step.query.clone(), by_words.periods.span);
         let bookings = self.look_up(around, by_words, 0)?;
-        let none = self.returned.last().is_none_or(Returned::is_nothing);
-        Ok(if none {
-            content
-        } else {
-            format!("{content}\nBuchungen mit diesen Wörtern: {bookings}")
-        })
+        if self.returned.last().is_none_or(Returned::is_nothing) {
+            return Ok(content);
+        }
+        self.ask_back_where_spread(around.conn, query.as_deref(), span)?;
+        Ok(format!(
+            "{content}\nBuchungen mit diesen Wörtern: {bookings}"
+        ))
     }
 
     /// Runs the lookup of a pinned step and keeps what it returned. Answers its lines for the model.

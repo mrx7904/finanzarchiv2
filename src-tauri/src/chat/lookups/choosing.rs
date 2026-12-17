@@ -7,7 +7,7 @@ use std::collections::HashMap;
 use rusqlite::Connection;
 
 use super::money::name_of;
-use super::{BookingHit, Span};
+use super::{BookingHit, BookingsWanted, Span, bookings_found, names, words};
 use crate::chat::calls::AskedBack;
 use crate::chat::{By, Choice, Choosing, Thing};
 use crate::evaluations::{Part, Side, Sum, side_of};
@@ -57,13 +57,20 @@ pub(super) enum Among {
     Categories,
     /// Several accounts of one name: one is meant.
     Accounts,
+    /// Bookings of the words in several categories, where no category or party is named so: one or several may be
+    /// meant.
+    CategoriesOfBookings,
+    /// Bookings of the words of several parties, where no category holds them: one or several may be meant.
+    PartiesOfBookings,
 }
 
 impl Among {
     fn choosing(self) -> Choosing {
         match self {
             Self::Parties | Self::Accounts => Choosing::One,
-            Self::Categories => Choosing::Several,
+            Self::Categories | Self::CategoriesOfBookings | Self::PartiesOfBookings => {
+                Choosing::Several
+            }
         }
     }
 
@@ -76,6 +83,11 @@ impl Among {
                 "Welche Kategorien meinst du?",
             ),
             Self::Accounts => ("passt auf mehrere Konten", "Welches Konto meinst du?"),
+            Self::CategoriesOfBookings => (
+                "steht in Buchungen mehrerer Kategorien",
+                "Welche meinst du?",
+            ),
+            Self::PartiesOfBookings => ("steht in Buchungen mehrerer Partner", "Welche meinst du?"),
         };
         format!("„{words}“ {sentence}. {question}")
     }
@@ -154,6 +166,60 @@ pub(super) fn sums_by(
         }
     }
     each_once(sums.into_iter().map(|((id, _), sum)| (id, sum)).collect())
+}
+
+/// One way to group the bookings of a subject: by what, as which thing, with the names of its rows.
+struct Grouping {
+    among: Among,
+    key: fn(&BookingHit) -> Option<i64>,
+    thing: fn(i64) -> Thing,
+    names: &'static str,
+}
+
+/// The categories first: a subject the owner files under categories is asked by them, by its parties only where none
+/// of its bookings has a category.
+const GROUPINGS: [Grouping; 2] = [
+    Grouping {
+        among: Among::CategoriesOfBookings,
+        key: |hit| hit.category,
+        thing: Thing::Category,
+        names: "SELECT id, name FROM categories",
+    },
+    Grouping {
+        among: Among::PartiesOfBookings,
+        key: |hit| hit.party_id,
+        thing: Thing::Party,
+        names: "SELECT id, name FROM parties",
+    },
+];
+
+/// The question back where the words of a category or a party the archive does not have stand in bookings that
+/// several categories hold, or, where none of them has a category, several parties: each as a choice with its sum,
+/// ticked where its own name holds the words. Bookings one category holds alone, or nearly so, ask nothing back.
+pub(in crate::chat) fn spread(
+    conn: &Connection,
+    query: &str,
+    span: Option<Span>,
+) -> rusqlite::Result<Option<AskedBack>> {
+    let hits = bookings_found(conn, &BookingsWanted::of_words(query, span))?;
+    let wanted = words(Some(query));
+    for grouping in &GROUPINGS {
+        let named = names_by_id(conn, grouping.names)?;
+        let candidates: Vec<Choice> = sums_by(&hits, grouping.key)
+            .into_iter()
+            .map(|(id, sum)| {
+                let label = named.get(&id).cloned().unwrap_or_default();
+                Choice {
+                    preselected: names::named(&label, &wanted),
+                    ..choice_of((grouping.thing)(id), label, sum, span)
+                }
+            })
+            .collect();
+        if !candidates.is_empty() {
+            return Ok(asked_back(Some(query), grouping.among, &candidates));
+        }
+    }
+    Ok(None)
 }
 
 /// The names of the rows a query of an id and a name reads, by their id.

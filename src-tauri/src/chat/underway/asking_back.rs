@@ -2,8 +2,11 @@
 //! answers lie clearly apart, the question ends with its choices in place of a guess, and the model is not asked
 //! again (knowledge/decision-chat.md, "Asking back").
 
+use rusqlite::Connection;
+
 use super::super::amounts::without_sign;
 use super::super::calls::{AskedBack, Ending};
+use super::super::lookups::{Span, spread};
 use super::Underway;
 use crate::money::Cents;
 
@@ -22,6 +25,23 @@ impl Underway {
             }
         }
         self.asking_back.get_or_insert(asked);
+    }
+
+    /// Asks back where the words of a category or a party the archive does not have stand in bookings of several
+    /// categories, else several parties, whose sums lie clearly apart: a subject the archive keeps under no one name.
+    pub(super) fn ask_back_where_spread(
+        &mut self,
+        conn: &Connection,
+        query: Option<&str>,
+        span: Option<Span>,
+    ) -> rusqlite::Result<()> {
+        let Some(query) = query else {
+            return Ok(());
+        };
+        if let Some(asked) = spread(conn, query, span)? {
+            self.ask_back(asked);
+        }
+        Ok(())
     }
 
     /// How the question ends where a lookup found a question back: with it, before the model is asked again.
