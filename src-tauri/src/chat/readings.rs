@@ -18,36 +18,65 @@ const SEASONS: [(&str, i8, i8); 5] = [
     ("Winter", 12, 2),
 ];
 
+/// The words before a season that make it a time, "im Sommer", "über den Winter", besides the adjectives the
+/// instructions reckon. Elsewhere a season's word may be a name, "Elektro Winter".
+const BEFORE_A_TIME: [&str; 5] = ["im", "in", "den", "dem", "jeden"];
+
+/// The words after a number that make it an amount.
+const OF_MONEY: [&str; 3] = ["€", "eur", "euro"];
+
 /// The years a number of the question may name.
 const YEARS: std::ops::RangeInclusive<i32> = 1900..=2999;
 
 /// The reading the answer took of `spans`, the months its lookups read in their order: of a season the question
-/// names, else of a year it leaves out where the first span lies in the year a missing one is. None where neither is.
+/// names, else of a year it leaves out where the first span lies in the year a missing one is. None where neither is,
+/// and in a reply to a question back, whose sentence is the owner's choice and not the question that named the time.
 pub(super) fn named(asking: &Asking<'_>, spans: &[Span]) -> Option<Reading> {
+    if asking.reply.is_some() {
+        return None;
+    }
     let taken = *spans.first()?;
-    season_of(asking.question, taken).or_else(|| without_a_year(asking, taken))
+    season_of(asking.question, taken, asking.range).or_else(|| without_a_year(asking, taken))
 }
 
-/// The season the question names read as `taken`: offered are its usual months where others were taken, its other
-/// reading a month later, and the months taken a year before.
-fn season_of(question: &str, taken: Span) -> Option<Reading> {
+/// The season the question names as a time, read as `taken`: offered are its usual months where others were taken,
+/// its other reading a month later, and the months taken a year before, each only within the year the chat is held
+/// to. A winter whose months taken end in a December begins in that December.
+fn season_of(question: &str, taken: Span, range: Option<i32>) -> Option<Reading> {
     let (word, first, last) = SEASONS
         .into_iter()
-        .find(|(word, _, _)| words_of(question).contains(&compared(word)))?;
-    let begins_in = taken.last_year() - i32::from(first > last);
+        .find(|(word, _, _)| names_a_time(question, word))?;
+    let crosses_a_year = i32::from(first > last);
+    let begins_in = taken.last_year() - crosses_a_year * i32::from(!taken.ends_in_december());
     let usual = Span::months(
         Month::new(begins_in, first)?,
-        Month::new(taken.last_year(), last)?,
+        Month::new(begins_in + crosses_a_year, last)?,
     )?;
     let mut offered: Vec<Span> = Vec::new();
     for other in [usual, usual.a_month_later(), taken.a_year_before()] {
-        if other != taken && !offered.contains(&other) {
+        let allowed = range.is_none_or(|year| other.within(year));
+        if allowed && other != taken && !offered.contains(&other) {
             offered.push(other);
         }
     }
     Some(Reading {
         taken: format!("{word} als {}", taken.label()),
         offers: offered.into_iter().map(offer).collect(),
+    })
+}
+
+/// Whether the question names `season` as a time: after a word of time, after an adjective the instructions reckon
+/// ("diesen Sommer", "letzten Winter"), or before a year ("Sommer 2025").
+fn names_a_time(question: &str, season: &str) -> bool {
+    let words = words_of(question);
+    let season = compared(season);
+    words.iter().enumerate().any(|(at, word)| {
+        let before = at.checked_sub(1).and_then(|at| words.get(at));
+        let after = words.get(at + 1);
+        *word == season
+            && (before.is_some_and(|before| {
+                BEFORE_A_TIME.contains(&before.as_str()) || is_a_reckoned_adjective(before)
+            }) || after.is_some_and(|after| is_a_year(after)))
     })
 }
 
@@ -77,12 +106,30 @@ fn offer(span: Span) -> Offer {
     }
 }
 
-/// Whether a number of the question is a year.
+/// Whether a word of the question is a year: four digits of a year, written apart, and no amount ("2000 €",
+/// "2000€").
 fn names_a_year(question: &str) -> bool {
-    question
-        .split(|letter: char| !letter.is_ascii_digit())
-        .filter_map(|number| number.parse::<i32>().ok())
-        .any(|number| YEARS.contains(&number))
+    let words: Vec<String> = fold(question)
+        .split(|letter: char| letter.is_whitespace() || letter == '/')
+        .map(|word| {
+            word.trim_matches(|letter: char| {
+                letter.is_ascii_punctuation() || "„“”".contains(letter)
+            })
+            .to_owned()
+        })
+        .collect();
+    words.iter().enumerate().any(|(at, word)| {
+        is_a_year(word)
+            && words
+                .get(at + 1)
+                .is_none_or(|next| !OF_MONEY.contains(&next.as_str()))
+    })
+}
+
+fn is_a_year(word: &str) -> bool {
+    word.len() == 4
+        && word.chars().all(|letter| letter.is_ascii_digit())
+        && word.parse().is_ok_and(|number| YEARS.contains(&number))
 }
 
 /// Whether the question names its time by the words the instructions reckon for the model: the day itself, or one of
@@ -92,13 +139,18 @@ fn names_a_reckoned_span(question: &str) -> bool {
     let words = words_of(question);
     words.contains(&compared(TODAY))
         || words.windows(2).any(|pair| {
-            RECKONED_SPANS.iter().any(|[adjective, _]| {
-                stem_of(&pair[0]) == stem_of(&compared(adjective))
-                    && RECKONED_SPANS
-                        .iter()
-                        .any(|[_, noun]| is_inflected(&pair[1], &compared(noun)))
-            })
+            is_a_reckoned_adjective(&pair[0])
+                && RECKONED_SPANS
+                    .iter()
+                    .any(|[_, noun]| is_inflected(&pair[1], &compared(noun)))
         })
+}
+
+/// Whether `word` is an adjective of the spans the instructions reckon, in any ending: "letzten", "diesem".
+fn is_a_reckoned_adjective(word: &str) -> bool {
+    RECKONED_SPANS
+        .iter()
+        .any(|[adjective, _]| stem_of(word) == stem_of(&compared(adjective)))
 }
 
 /// An adjective without its ending: "letzt" of "letzten", "dies" of "dieses".

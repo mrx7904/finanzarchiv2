@@ -178,3 +178,76 @@ fn a_season_of_this_year_is_still_named_with_its_reading() {
     );
     assert_eq!(taken(&answered), Some("Sommer als Juni bis August 2026"));
 }
+
+#[test]
+fn a_winter_whose_months_taken_hold_a_december_begins_in_that_december() {
+    let answered = read_as(
+        json!({ "from": "2026-10", "to": "2026-12" }),
+        asked("Was ging diesen Winter an die Bäckerei?"),
+    );
+    assert_eq!(
+        offered(&answered)[0],
+        (
+            "Dezember 2026 bis Februar 2027",
+            "Und für Dezember 2026 bis Februar 2027?"
+        )
+    );
+}
+
+#[test]
+fn a_chat_held_to_a_year_offers_only_readings_within_it() {
+    let answered = read_as(
+        json!({ "from": "2026-06", "to": "2026-08" }),
+        Asking {
+            range: Some(2026),
+            ..asked("Was ging im Sommer an die Bäckerei?")
+        },
+    );
+    assert_eq!(
+        offered(&answered),
+        [("3. Quartal 2026", "Und für 3. Quartal 2026?")]
+    );
+}
+
+#[test]
+fn a_reply_to_a_question_back_names_no_reading() {
+    let chosen = Chosen {
+        picked: Vec::new(),
+        other: "die im Norden".into(),
+    };
+    let answered = read_as(
+        json!({ "month": 3 }),
+        Asking {
+            reply: Some(CardReply {
+                choices: &[],
+                chosen: &chosen,
+            }),
+            ..asked("Gemeint: die im Norden")
+        },
+    );
+    assert_eq!(answered.reading, None);
+}
+
+#[test]
+fn a_season_word_that_is_a_name_and_no_period_names_no_season() {
+    let answered = read_as(
+        json!({ "month": 3 }),
+        asked("Was ging im März an Elektro Winter?"),
+    );
+    assert_eq!(taken(&answered), Some("ohne Jahr als März 2026"));
+}
+
+#[test]
+fn an_amount_is_no_year() {
+    for question in [
+        "Was kostete im März der Fernseher für 2000€?",
+        "Was kostete im März der Fernseher für 2000 Euro?",
+    ] {
+        let answered = read_as(json!({ "month": 3 }), asked(question));
+        assert_eq!(
+            taken(&answered),
+            Some("ohne Jahr als März 2026"),
+            "{question}"
+        );
+    }
+}

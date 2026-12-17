@@ -173,6 +173,10 @@ impl Span {
         self.last.year
     }
 
+    pub(in crate::chat) fn ends_in_december(self) -> bool {
+        self.last.month == 12
+    }
+
     /// The same months, beginning in another year.
     pub(in crate::chat) fn begun_in(self, year: i32) -> Self {
         self.shifted((year - self.first.year) * MONTHS_OF_A_YEAR)
