@@ -32,6 +32,16 @@ Read in the code on 2026-12-17.
 - [ ] `knowledge/decision-chat.md`, "Asking back", says what this issue built.
 - [ ] The check passes: `node scripts/check.mjs`.
 
+## How the unseen questions are judged
+
+Written on 2026-12-17 before the before run, so nothing is judged by a rule made after an answer was seen. Thirty questions written blind by an agent that saw neither the code nor the archive, ten ambiguous ("mehrdeutig"), ten with one usual reading ("übliche Lesart") and ten plain ("eindeutig"), each with its label and what a right answer holds in a file the building session never opens. Under each question where a question back may come stands the owner's reply, sent only if the chat asks back. Asked once before and once after on a copy of the owner's archive at "Passend", on the PC with `gemma4:12b-it-qat` and owed on the Mac, and judged by a second agent that sees only the labels, the answers and the copy, read-only.
+
+- **Right:** the meant value. For an ambiguous question also a question back whose choices hold the meant reading followed, after the reply, by its value, or an answer that names every reading with its value apart. For a question with a usual reading the value of that reading, with the reading named.
+- **Partly right:** the meant value beside another without telling which is which; a question back without the meant reading whose reply still led to the right value; a reading named that is not the meant one, with the meant one offered.
+- **Wrong:** anything else, a sentence of code in place of an answer, and a question that failed.
+- **A question back not needed** is counted apart: a question back on a question labelled plain or with a usual reading. The answer after the reply is noted, not judged.
+- If the lookups show that an ambiguous question has only one reading in the archive, it is judged as one with a usual reading, and the judge says so.
+
 ## Out of scope
 
 - Any change to the archive: #216.
