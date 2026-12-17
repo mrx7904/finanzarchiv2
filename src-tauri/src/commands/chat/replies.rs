@@ -3,7 +3,7 @@
 
 use super::tests::{answer, asking};
 use super::*;
-use crate::chat::{By, Choice, Choosing, Thing};
+use crate::chat::{By, Choice, ChoiceSides, Choosing, Thing};
 use crate::commands::ErrorKind;
 
 /// A choice of the app for the party `id`.
@@ -13,6 +13,11 @@ fn of_a_party(label: &str, id: i64, cents: i64) -> Choice {
         detail: String::new(),
         count: Some(2),
         cents: Some(cents),
+        sides: Some(ChoiceSides {
+            spending: Some(cents),
+            income: None,
+        }),
+        within: None,
         by: By::App,
         thing: Some(Thing::Party(id)),
         first_month: Some("2026-01".into()),
@@ -111,7 +116,7 @@ fn a_question_back_is_sent_to_the_window_with_its_typed_choices() {
             label: "Beispiel Laden Nord".into(),
             detail: String::new(),
             count: Some(2),
-            amount: Some("240,00 €".into()),
+            amount: Some("Ausgaben 240,00 €".into()),
             by: By::App,
             preselected: false,
         }

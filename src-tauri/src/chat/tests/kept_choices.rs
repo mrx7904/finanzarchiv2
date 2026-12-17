@@ -9,6 +9,11 @@ fn of_a_party(label: &str, detail: &str, cents: i64, count: u32) -> Choice {
         detail: detail.into(),
         count: Some(count),
         cents: Some(cents),
+        sides: Some(ChoiceSides {
+            spending: Some(cents),
+            income: None,
+        }),
+        within: None,
         by: By::App,
         thing: Some(Thing::Party(7)),
         first_month: Some("2026-01".into()),
@@ -121,8 +126,8 @@ fn a_question_back_is_told_again_with_what_each_choice_holds() {
     assert_eq!(
         turns[0].answer,
         "„Beispiel Laden“ passt auf zwei Partner. Welchen Partner meinst du?\n\n\
-         - Beispiel Laden (Lebensmittel): 240,00 € in 3 Buchungen\n\
-         - Beispiel Laden: 60,00 € in 1 Buchung"
+         - Beispiel Laden (Lebensmittel): Ausgaben 240,00 € in 3 Buchungen\n\
+         - Beispiel Laden: Ausgaben 60,00 € in 1 Buchung"
     );
 }
 
@@ -130,10 +135,12 @@ fn a_question_back_is_told_again_with_what_each_choice_holds() {
 fn a_choice_is_told_with_as_much_as_it_holds() {
     let only_cents = Choice {
         count: None,
+        sides: None,
         ..of_a_party("Testkategorie Auto", "", -1_250, 0)
     };
     let only_count = Choice {
         cents: None,
+        sides: None,
         ..of_a_party("Testkonto", "", 0, 2)
     };
     let told = Turn::of(

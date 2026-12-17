@@ -6,10 +6,10 @@ use std::collections::HashMap;
 
 use rusqlite::Connection;
 
-use super::money::name_of;
-use super::{BookingHit, BookingsWanted, Span, bookings_found, names, words};
+use super::money::{Figure, name_of, side_in_words};
+use super::{BookingHit, BookingsWanted, LookedUp, Span, bookings_found};
 use crate::chat::calls::AskedBack;
-use crate::chat::{By, Choice, Choosing, Thing};
+use crate::chat::{By, Choice, ChoiceSides, Choosing, Thing};
 use crate::evaluations::{Part, Side, Sum, side_of};
 
 /// The smaller of two sums must be at least this share of the larger, in percent.
@@ -132,14 +132,17 @@ pub(super) fn asked_back(
     })
 }
 
-/// A thing of the archive as a choice of the app, with its sum in the span, none for every year.
-pub(super) fn choice_of(thing: Thing, label: String, sum: Sum, span: Option<Span>) -> Choice {
+/// A thing of the archive as a choice of the app, with what it holds in the span, none for every year. Its sum is
+/// that of the side holding more of its money, its count that of both sides.
+pub(super) fn choice_of(thing: Thing, label: String, sides: Sides, span: Option<Span>) -> Choice {
     let (first_month, last_month) = span.map(Span::to_asked).unzip();
     Choice {
         label,
         detail: String::new(),
-        count: Some(sum.count),
-        cents: Some(sum.cents),
+        count: Some(sides.count()),
+        cents: Some(sides.larger().cents),
+        sides: Some(sides.of_a_choice()),
+        within: None,
         by: By::App,
         thing: Some(thing),
         first_month,
@@ -148,40 +151,107 @@ pub(super) fn choice_of(thing: Thing, label: String, sum: Sum, span: Option<Span
     }
 }
 
-/// Each thing once, on the side that holds more of its money: a party paid and paying back is one choice.
-pub(super) fn each_once(sums: Vec<(i64, Sum)>) -> Vec<(i64, Sum)> {
-    let mut once: Vec<(i64, Sum)> = Vec::new();
-    for (id, sum) in sums {
-        match once.iter_mut().find(|(kept, _)| *kept == id) {
-            Some(kept) if kept.1.cents.abs() < sum.cents.abs() => kept.1 = sum,
-            Some(_) => {}
-            None => once.push((id, sum)),
-        }
-    }
-    once
+/// What a thing holds on each side, as "Auswertungen" counts it.
+#[derive(Debug, Default, Clone, Copy)]
+pub(in crate::chat) struct Sides {
+    spending: Sum,
+    income: Sum,
 }
 
-/// The sum of the bookings on each side, keyed by `key`, as "Auswertungen" counts them. Moves and bookings without a
-/// key are left out.
-pub(super) fn sums_by(
-    hits: &[BookingHit],
-    key: impl Fn(&BookingHit) -> Option<i64>,
-) -> Vec<(i64, Sum)> {
-    let mut sums: Vec<((i64, Side), Sum)> = Vec::new();
-    for hit in hits.iter().filter(|hit| !hit.moved) {
-        let Some(id) = key(hit) else {
-            continue;
+impl Sides {
+    pub(in crate::chat) fn add(&mut self, side: Side, sum: Sum) {
+        let kept = match side {
+            Side::Spending => &mut self.spending,
+            Side::Income => &mut self.income,
         };
+        kept.cents += sum.cents;
+        kept.count += sum.count;
+    }
+
+    pub(in crate::chat) fn add_hit(&mut self, hit: &BookingHit) {
         let (side, cents) = side_of(hit.cents, hit.direction.as_deref());
-        match sums.iter_mut().find(|(kept, _)| *kept == (id, side)) {
-            Some((_, sum)) => {
-                sum.cents += cents;
-                sum.count += 1;
-            }
-            None => sums.push(((id, side), Sum { cents, count: 1 })),
+        self.add(side, Sum { cents, count: 1 });
+    }
+
+    pub(in crate::chat) fn plus(mut self, other: Self) -> Self {
+        self.add(Side::Spending, other.spending);
+        self.add(Side::Income, other.income);
+        self
+    }
+
+    /// The side that holds more money.
+    pub(in crate::chat) fn larger(&self) -> Sum {
+        if self.income.cents.abs() > self.spending.cents.abs() {
+            self.income
+        } else {
+            self.spending
         }
     }
-    each_once(sums.into_iter().map(|((id, _), sum)| (id, sum)).collect())
+
+    fn count(&self) -> u32 {
+        self.spending.count + self.income.count
+    }
+
+    fn of_a_choice(&self) -> ChoiceSides {
+        let held = |sum: Sum| (sum.count > 0).then_some(sum.cents);
+        ChoiceSides {
+            spending: held(self.spending),
+            income: held(self.income),
+        }
+    }
+
+    /// "Ausgaben 240,00 € in 3 Buchungen, Einnahmen 20,00 € in 1 Buchung", a side without a booking left out, its
+    /// amounts and counts noted as ones the answer may name. "keine Buchung" where neither has one.
+    pub(in crate::chat) fn in_words(&self, found: &mut LookedUp) -> String {
+        let mut said = Vec::new();
+        for (side, sum) in [(Side::Spending, self.spending), (Side::Income, self.income)] {
+            if sum.count > 0 {
+                let amount = side_in_words(found, Figure::Side(side), sum.cents);
+                let count = found.counted_as(sum.count, "Buchung", "Buchungen");
+                said.push(format!("{amount} in {count}"));
+            }
+        }
+        if said.is_empty() {
+            return "keine Buchung".to_owned();
+        }
+        said.join(", ")
+    }
+}
+
+/// Whether a booking found counts for `thing`. An account holds every booking on it, moves between own accounts
+/// included: an account filled only by moves, such as a savings account, is told apart from another by them. A party
+/// and a category leave the moves out, as "Auswertungen" does.
+pub(in crate::chat) fn holds(thing: Thing, hit: &BookingHit) -> bool {
+    match thing {
+        Thing::Party(id) => !hit.moved && hit.party_id == Some(id),
+        Thing::Category(id) => !hit.moved && hit.category == Some(id),
+        Thing::Account(id) => hit.account == id,
+        Thing::Document(_) => false,
+    }
+}
+
+/// What the bookings found hold on each side, by the id `key` gives, of the things `thing` makes of it, each once in
+/// the order first found. A booking its thing does not hold, and one without a key, is left out.
+pub(super) fn sides_by(
+    hits: &[BookingHit],
+    key: impl Fn(&BookingHit) -> Option<i64>,
+    thing: fn(i64) -> Thing,
+) -> Vec<(i64, Sides)> {
+    let mut by_id: Vec<(i64, Sides)> = Vec::new();
+    for hit in hits {
+        let Some(id) = key(hit).filter(|id| holds(thing(*id), hit)) else {
+            continue;
+        };
+        match by_id.iter_mut().find(|(kept, _)| *kept == id) {
+            Some((_, sides)) => sides.add_hit(hit),
+            None => {
+                let mut sides = Sides::default();
+                sides.add_hit(hit);
+                by_id.push((id, sides));
+            }
+        }
+    }
+    by_id
 }
 
 /// One way to group the bookings of a subject: by what, as which thing, with the names of its rows.
@@ -210,24 +280,25 @@ const GROUPINGS: [Grouping; 2] = [
 ];
 
 /// The question back where the words of a category or a party the archive does not have stand in bookings that
-/// several categories hold, or, where none of them has a category, several parties: each as a choice with its sum,
-/// ticked where its own name holds the words. Bookings one category holds alone, or nearly so, ask nothing back.
+/// several categories hold, or, where none of them has a category, several parties: each as a choice with its sum
+/// over the bookings of the words. Bookings one category holds alone, or nearly so, ask nothing back. No choice is
+/// ticked: a category or a party whose own name holds the words is looked up as itself before.
 pub(in crate::chat) fn spread(
     conn: &Connection,
     query: &str,
     span: Option<Span>,
 ) -> rusqlite::Result<Option<AskedBack>> {
-    let hits = bookings_found(conn, &BookingsWanted::of_words(query, span))?;
-    let wanted = words(Some(query));
+    let within = BookingsWanted::of_words(query, span);
+    let hits = bookings_found(conn, &within)?;
     for grouping in &GROUPINGS {
         let named = names_by_id(conn, grouping.names)?;
-        let candidates: Vec<Choice> = sums_by(&hits, grouping.key)
+        let candidates: Vec<Choice> = sides_by(&hits, grouping.key, grouping.thing)
             .into_iter()
-            .map(|(id, sum)| {
+            .map(|(id, sides)| {
                 let label = named.get(&id).cloned().unwrap_or_default();
                 Choice {
-                    preselected: names::named(&label, &wanted),
-                    ..choice_of((grouping.thing)(id), label, sum, span)
+                    within: Some(within.clone()),
+                    ..choice_of((grouping.thing)(id), label, sides, span)
                 }
             })
             .collect();
@@ -245,22 +316,26 @@ fn names_by_id(conn: &Connection, query: &str) -> rusqlite::Result<HashMap<i64, 
         .collect()
 }
 
-/// The categories or the parties of a span as choices, each once.
+/// The categories or the parties of a span as choices, each once with what it holds on both sides, as "Auswertungen"
+/// counts it.
 pub(super) fn of_parts(parts: &[&Part], thing: fn(i64) -> Thing, span: Span) -> Vec<Choice> {
-    let sums = parts
-        .iter()
-        .filter_map(|part| part.id.map(|id| (id, part.sum)))
-        .collect();
-    each_once(sums)
+    let mut by_id: Vec<(i64, String, Sides)> = Vec::new();
+    for part in parts {
+        let Some(id) = part.id else {
+            continue;
+        };
+        match by_id.iter_mut().find(|(kept, _, _)| *kept == id) {
+            Some((_, _, sides)) => sides.add(part.side, part.sum),
+            None => {
+                let mut sides = Sides::default();
+                sides.add(part.side, part.sum);
+                by_id.push((id, name_of(part), sides));
+            }
+        }
+    }
+    by_id
         .into_iter()
-        .map(|(id, sum)| {
-            let label = parts
-                .iter()
-                .find(|part| part.id == Some(id))
-                .map(|part| name_of(part))
-                .unwrap_or_default();
-            choice_of(thing(id), label, sum, Some(span))
-        })
+        .map(|(id, label, sides)| choice_of(thing(id), label, sides, Some(span)))
         .collect()
 }
 

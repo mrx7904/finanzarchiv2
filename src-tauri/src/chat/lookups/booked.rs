@@ -227,7 +227,12 @@ pub(super) fn bookings(
         others_of_the_one_party(conn, span, &hits, &mut found)?;
     }
     if wanted.accounts.len() > 1 {
-        found.asking_back = accounts_asked_back(conn, step, &hits, span)?;
+        let searched = Searched {
+            wanted: &wanted,
+            hits: &hits,
+            span,
+        };
+        found.asking_back = accounts_asked_back(conn, step, &searched)?;
     }
     keep_found(conn, &hits, &mut found)?;
     let mut over = Span::asked_over_bookings(
@@ -240,28 +245,36 @@ pub(super) fn bookings(
     Ok(found)
 }
 
+/// A search of bookings with what it found, over the months it read, none for every year.
+struct Searched<'a> {
+    wanted: &'a BookingsWanted,
+    hits: &'a [BookingHit],
+    span: Option<Span>,
+}
+
 /// The question back where the words of an account name several whose bookings lie clearly apart, each told apart by
-/// its IBAN.
+/// its IBAN and summed over the bookings the search found.
 fn accounts_asked_back(
     conn: &Connection,
     step: &Step,
-    hits: &[BookingHit],
-    span: Option<Span>,
+    searched: &Searched<'_>,
 ) -> rusqlite::Result<Option<AskedBack>> {
     let accounts: HashMap<i64, (String, String)> = conn
         .prepare(ACCOUNTS)?
         .query_map([], |row| Ok((row.get(0)?, (row.get(1)?, row.get(2)?))))?
         .collect::<rusqlite::Result<_>>()?;
-    let choices: Vec<Choice> = choosing::sums_by(hits, |hit| Some(hit.account))
-        .into_iter()
-        .map(|(id, sum)| {
-            let (name, iban) = accounts.get(&id).cloned().unwrap_or_default();
-            Choice {
-                detail: iban,
-                ..choosing::choice_of(Thing::Account(id), name, sum, span)
-            }
-        })
-        .collect();
+    let choices: Vec<Choice> =
+        choosing::sides_by(searched.hits, |hit| Some(hit.account), Thing::Account)
+            .into_iter()
+            .map(|(id, sides)| {
+                let (name, iban) = accounts.get(&id).cloned().unwrap_or_default();
+                Choice {
+                    detail: iban,
+                    within: Some(searched.wanted.clone()),
+                    ..choosing::choice_of(Thing::Account(id), name, sides, searched.span)
+                }
+            })
+            .collect();
     Ok(choosing::asked_back(
         step.account.as_deref(),
         Among::Accounts,

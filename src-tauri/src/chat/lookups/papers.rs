@@ -91,6 +91,8 @@ fn document_choice(row: &DocumentRow) -> Option<Choice> {
         detail: row.row.day.clone(),
         count: None,
         cents: Some(row.cents?),
+        sides: None,
+        within: None,
         by: By::App,
         thing: row.row.document.map(Thing::Document),
         first_month: None,

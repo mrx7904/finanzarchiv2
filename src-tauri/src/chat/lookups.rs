@@ -28,6 +28,7 @@ mod tool;
 
 pub use booked::{BookingHit, BookingsWanted, bookings_found};
 pub(super) use choosing::spread;
+pub(super) use money::the_other_kind;
 pub(super) use span::{Periods, Span};
 pub(super) use tool::{Narrow, Param, Tool, When};
 

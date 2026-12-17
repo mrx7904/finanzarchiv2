@@ -2,6 +2,7 @@
 //! clearly apart, the question ends with them as choices, each with what it holds, and the model is asked once.
 
 use super::*;
+use crate::chat::lookups::Span;
 
 pub(super) const GIRO: &str = "DE89370400440532013000";
 const SAVINGS: &str = "GB82WEST12345698765432";
@@ -136,7 +137,7 @@ fn a_question_back_of_the_app_is_told_to_the_next_turn_with_its_sums() {
         ..asked("Gemeint: Beispiel Bäckerei Süd")
     };
     let answered = answer(&conn, &next, &asking).unwrap();
-    assert!(next.prompts()[0].contains("- Beispiel Bäckerei Süd: 60,00 € in 1 Buchung"));
+    assert!(next.prompts()[0].contains("- Beispiel Bäckerei Süd: Ausgaben 60,00 € in 1 Buchung"));
     assert_eq!(answered.text, "An Süd gingen 60,00 €.");
 }
 
@@ -214,28 +215,45 @@ fn two_categories_of_one_word_may_both_be_chosen() {
 #[test]
 fn a_category_and_a_party_of_the_same_words_are_both_named_and_not_asked_back() {
     let dir = tempfile::tempdir().unwrap();
-    let ready = testing::ready_at(dir.path());
-    let archive = ready.connection();
-    let bread = category(archive, "Testkategorie Bäckerei");
-    let giro = account(archive, GIRO, "Testkonto Giro");
-    book(
-        archive,
-        giro,
+    let (_ready, conn, _) = with_categories(
+        dir.path(),
         &[
-            ("2026-02-03", -24_000, "Beispiel Bäckerei Nord", None),
-            ("2026-05-09", -6_000, "Beispiel Bäckerei Süd", None),
-            ("2026-06-09", -3_000, "Beispiel Laden", Some(bread)),
+            "Testkategorie Bäckerei Brot",
+            "Testkategorie Bäckerei Kuchen",
+        ],
+        &[
+            (
+                "2026-02-03",
+                -24_000,
+                "Beispiel Bäckerei Nord",
+                "Test",
+                Some(0),
+            ),
+            (
+                "2026-05-09",
+                -6_000,
+                "Beispiel Bäckerei Süd",
+                "Test",
+                Some(1),
+            ),
         ],
     );
-    let conn = read_only(ready.path()).unwrap();
-    for tool in ["partei", "kategorie"] {
-        let model = the_model_looks_up(
-            json!({ "action": "lookup", "tool": tool, "query": "Bäckerei", "year": 2026 }),
-        );
+    let calls = [
+        json!({ "tool": "partei" }),
+        json!({ "tool": "kategorie" }),
+        json!({ "tool": "vergleich", "other_year": 2025 }),
+        json!({ "tool": "verlauf" }),
+    ];
+    for mut call in calls {
+        let tool = call["tool"].clone();
+        call["action"] = json!("lookup");
+        call["query"] = json!("Bäckerei");
+        call["year"] = json!(2026);
+        let model = the_model_looks_up(call);
         let answered = answer(&conn, &model, &asked("Was ging an die Bäckerei?")).unwrap();
         assert!(
             answered.choices.is_empty(),
-            "{tool}: {:?}",
+            "{tool}: two categories and two parties of the words, {:?}",
             answered.choices
         );
     }
@@ -308,8 +326,17 @@ fn a_comparison_of_two_parties_of_one_word_is_asked_back_and_not_given_for_the_m
         .iter()
         .map(|choice| (choice.count, choice.cents))
         .collect();
-    assert_eq!(held, [(Some(3), Some(24_000)), (Some(2), Some(9_000))]);
-    assert_eq!(back.choices[0].first_month.as_deref(), Some("2026-01"));
+    assert_eq!(
+        held,
+        [(Some(2), Some(16_000)), (Some(1), Some(6_000))],
+        "the sums of the later year, whose months the choices carry"
+    );
+    let months: Vec<(Option<&str>, Option<&str>)> = back
+        .choices
+        .iter()
+        .map(|choice| (choice.first_month.as_deref(), choice.last_month.as_deref()))
+        .collect();
+    assert_eq!(months, [(Some("2026-01"), Some("2026-12")); 2]);
 }
 
 #[test]
@@ -356,13 +383,18 @@ pub(super) fn with_categories(
     (ready, conn, ids)
 }
 
-/// A category of the bookings of a subject as a choice of 2026.
+/// A category of the bookings of a subject as a choice of 2026, summed over the bookings of "Auto".
 fn of_2026(label: &str, id: i64, count: u32, cents: i64) -> Choice {
     Choice {
         label: label.into(),
         detail: String::new(),
         count: Some(count),
         cents: Some(cents),
+        sides: Some(ChoiceSides {
+            spending: Some(cents),
+            income: None,
+        }),
+        within: Some(BookingsWanted::of_words("Auto", Some(Span::year(2026)))),
         by: By::App,
         thing: Some(Thing::Category(id)),
         first_month: Some("2026-01".into()),
@@ -375,9 +407,9 @@ fn of_2026(label: &str, id: i64, count: u32, cents: i64) -> Choice {
 fn a_word_in_bookings_of_three_categories_gives_a_choice_of_several_with_their_sums() {
     let dir = tempfile::tempdir().unwrap();
     let (insurer, garage, fuel) = (
-        "Beispiel Auto Versicherer",
-        "Beispiel Autohaus",
-        "Beispiel Autotankstelle",
+        "Beispiel Versicherer",
+        "Beispiel Werkstatt",
+        "Beispiel Tankstelle",
     );
     let (_ready, conn, ids) = with_categories(
         dir.path(),
@@ -387,12 +419,12 @@ fn a_word_in_bookings_of_three_categories_gives_a_choice_of_several_with_their_s
             "Testkategorie Tanken",
         ],
         &[
-            ("2026-01-10", -20_000, insurer, "Test", Some(0)),
-            ("2026-07-10", -20_000, insurer, "Test", Some(0)),
-            ("2026-03-11", -15_000, garage, "Test", Some(1)),
-            ("2026-02-12", -2_000, fuel, "Test", Some(2)),
-            ("2026-04-12", -2_000, fuel, "Test", Some(2)),
-            ("2026-06-12", -2_000, fuel, "Test", Some(2)),
+            ("2026-01-10", -20_000, insurer, "Auto Versicherung", Some(0)),
+            ("2026-07-10", -20_000, insurer, "Auto Versicherung", Some(0)),
+            ("2026-03-11", -15_000, garage, "Auto Inspektion", Some(1)),
+            ("2026-02-12", -2_000, fuel, "Auto Tanken", Some(2)),
+            ("2026-04-12", -2_000, fuel, "Auto Tanken", Some(2)),
+            ("2026-06-12", -2_000, fuel, "Auto Tanken", Some(2)),
         ],
     );
     let model = the_model_looks_up(
@@ -417,7 +449,8 @@ fn a_word_in_bookings_of_three_categories_gives_a_choice_of_several_with_their_s
 }
 
 #[test]
-fn a_category_whose_own_name_holds_the_words_is_ticked() {
+fn a_party_asked_by_the_words_of_a_category_is_looked_up_as_that_category_without_a_question_back()
+{
     let dir = tempfile::tempdir().unwrap();
     let (_ready, conn, _) = with_categories(
         dir.path(),
@@ -442,19 +475,59 @@ fn a_category_whose_own_name_holds_the_words_is_ticked() {
     let model = the_model_looks_up(
         json!({ "action": "lookup", "tool": "partei", "query": "Garten", "year": 2026 }),
     );
-    let back = answer(&conn, &model, &asked("Was ging für den Garten weg?")).unwrap();
-    let ticked: Vec<(&str, bool)> = back
-        .choices
+    let answered = answer(&conn, &model, &asked("Was ging für den Garten weg?")).unwrap();
+    assert!(answered.choices.is_empty(), "{:?}", answered.choices);
+    let tools: Vec<&str> = answered
+        .steps
         .iter()
-        .map(|choice| (choice.label.as_str(), choice.preselected))
+        .map(|step| step.tool.as_str())
         .collect();
-    assert_eq!(
-        ticked,
-        [
-            ("Testkategorie Garten", true),
-            ("Testkategorie Baumarkt", false)
-        ]
+    assert_eq!(tools, ["Partner", "Kategorie"]);
+    assert_eq!(answered.text, "Das habe ich gefunden.");
+}
+
+#[test]
+fn a_category_asked_by_the_words_of_a_party_is_looked_up_as_that_party_without_a_question_back() {
+    let dir = tempfile::tempdir().unwrap();
+    let (_ready, conn, _) = with_categories(
+        dir.path(),
+        &["Testkategorie Lebensmittel", "Testkategorie Haushalt"],
+        &[
+            ("2026-02-10", -54_000, "Beispiel Markt", "Einkauf", Some(0)),
+            ("2026-03-10", -6_000, "Beispiel Markt", "Einkauf", Some(1)),
+        ],
     );
+    let model = the_model_looks_up(
+        json!({ "action": "lookup", "tool": "kategorie", "query": "Markt", "year": 2026 }),
+    );
+    let answered = answer(&conn, &model, &asked("Was ging an den Markt?")).unwrap();
+    assert!(answered.choices.is_empty(), "{:?}", answered.choices);
+    let tools: Vec<&str> = answered
+        .steps
+        .iter()
+        .map(|step| step.tool.as_str())
+        .collect();
+    assert_eq!(tools, ["Kategorie", "Partner"]);
+    assert!(model.prompts()[1].contains("Als Partner:"));
+}
+
+#[test]
+fn a_question_that_names_a_choice_by_its_whole_name_takes_it_without_a_question_back() {
+    let dir = tempfile::tempdir().unwrap();
+    let (_ready, conn) = archive_of(dir.path(), &BAKERIES);
+    let model = the_model_looks_up(
+        json!({ "action": "lookup", "tool": "partei", "query": "Bäckerei", "year": 2026 }),
+    );
+    let question = "Was ging an die beispiel baeckerei süd?";
+    let answered = answer(
+        &conn,
+        &model,
+        &asked(&question.replace("baeckerei", "Bäckerei")),
+    )
+    .unwrap();
+    assert!(answered.choices.is_empty(), "{:?}", answered.choices);
+    assert!(model.prompts()[1].contains("Gemeint ist: Beispiel Bäckerei Süd"));
+    assert_eq!(answered.text, "Das habe ich gefunden.");
 }
 
 #[test]
@@ -519,4 +592,69 @@ fn a_word_in_bookings_of_one_category_is_answered_without_a_question_back_of_its
     let answered = answer(&conn, &model, &asked("Was kosteten die Blumen?")).unwrap();
     assert!(answered.choices.is_empty());
     assert_eq!(answered.text, "Das habe ich gefunden.");
+}
+
+#[test]
+fn a_choice_counts_the_bookings_of_both_sides_and_names_each_side() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut bakeries = BAKERIES.to_vec();
+    bakeries.push(("2026-06-01", 2_000, "Beispiel Bäckerei Nord", None));
+    let (_ready, conn) = archive_of(dir.path(), &bakeries);
+    let model = the_model_looks_up(
+        json!({ "action": "lookup", "tool": "partei", "query": "Bäckerei", "year": 2026 }),
+    );
+    let back = answer(&conn, &model, &asked("Was ging an die Bäckerei?")).unwrap();
+    let told = Turn::of("Was ging an die Bäckerei?", &back).answer;
+    assert!(
+        told.contains(
+            "- Beispiel Bäckerei Nord: Ausgaben 240,00 €, Einnahmen 20,00 € in 4 Buchungen"
+        ),
+        "{told}"
+    );
+}
+
+#[test]
+fn an_account_filled_only_by_moves_is_a_choice_by_them() {
+    let dir = tempfile::tempdir().unwrap();
+    let ready = testing::ready_at(dir.path());
+    let archive = ready.connection();
+    let giro = account(archive, GIRO, "Testkonto Giro");
+    let savings = account(archive, SAVINGS, "Testkonto Tagesgeld");
+    book(
+        archive,
+        giro,
+        &[
+            ("2026-03-03", -20_000, "Beispiel Laden", None),
+            ("2026-03-05", -50_000, "Testkonto Tagesgeld", None),
+        ],
+    );
+    let moved_out = archive.last_insert_rowid();
+    book(
+        archive,
+        savings,
+        &[("2026-03-05", 50_000, "Testkonto Giro", None)],
+    );
+    archive
+        .execute(
+            "INSERT INTO booking_pairs (out_booking, in_booking, rule, inputs, decided_at) VALUES (?1, ?2, 'move.test:1', '{}', 'x')",
+            params![moved_out, archive.last_insert_rowid()],
+        )
+        .unwrap();
+    let conn = read_only(ready.path()).unwrap();
+    let model = the_model_looks_up(
+        json!({ "action": "lookup", "tool": "buchungen", "account": "Testkonto", "year": 2026 }),
+    );
+    let back = answer(&conn, &model, &asked("Was lief über das Testkonto?")).unwrap();
+    let held: Vec<(Option<Thing>, Option<u32>)> = back
+        .choices
+        .iter()
+        .map(|choice| (choice.thing, choice.count))
+        .collect();
+    assert_eq!(
+        held,
+        [
+            (Some(Thing::Account(giro)), Some(2)),
+            (Some(Thing::Account(savings)), Some(1))
+        ]
+    );
 }

@@ -134,7 +134,9 @@ fn words_found_again_that_the_reply_did_not_settle_end_the_answer_with_what_stay
     );
     let answered = replied(&conn, &model, &card, &other("die am Markt"), "die am Markt");
     assert!(answered.choices.is_empty());
-    assert!(model.prompts()[1].contains("- Beispiel Bäckerei Nord: 240,00 € in 3 Buchungen"));
+    assert!(
+        model.prompts()[1].contains("- Beispiel Bäckerei Nord: Ausgaben 240,00 € in 3 Buchungen")
+    );
     assert_eq!(
         answered.text,
         format!("Das habe ich gefunden.\n\n{}", still_unclear("Bäckerei"))
@@ -183,11 +185,17 @@ fn two_categories_picked_are_looked_up_each_and_together() {
             (
                 "2026-01-10",
                 -40_000,
-                "Beispiel Auto Versicherer",
-                "Test",
+                "Beispiel Versicherer",
+                "Auto Versicherung",
                 Some(0),
             ),
-            ("2026-03-11", -15_000, "Beispiel Autohaus", "Test", Some(1)),
+            (
+                "2026-03-11",
+                -15_000,
+                "Beispiel Werkstatt",
+                "Auto Inspektion",
+                Some(1),
+            ),
         ],
     );
     let model = the_model_looks_up(

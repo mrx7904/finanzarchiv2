@@ -208,7 +208,8 @@ pub struct ChatChoice {
     pub detail: String,
     /// How many bookings it holds in its period, none where it is no thing of the archive.
     pub count: Option<u32>,
-    /// Its sum in its period as code writes it, "240,00 €", none where it is no thing of the archive.
+    /// What it holds in its period as code writes it, "Ausgaben 240,00 €", the amount alone for a document, none where
+    /// it is no thing of the archive.
     pub amount: Option<String>,
     pub by: chat::By,
     /// Ticked before the owner chooses.
@@ -228,9 +229,7 @@ fn choice_row(choice: &Choice) -> ChatChoice {
         label: choice.label.clone(),
         detail: choice.detail.clone(),
         count: choice.count,
-        amount: choice
-            .cents
-            .map(|cents| crate::money::Cents::new(cents.abs()).to_string()),
+        amount: choice.amount(),
         by: choice.by,
         preselected: choice.preselected,
     }

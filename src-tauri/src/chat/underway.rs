@@ -8,7 +8,7 @@ use rusqlite::Connection;
 
 use super::calls::{AskedBack, Ending};
 use super::depth::asks_one_value;
-use super::lookups::{LookedUp, Span, Step, Tool, lookup_knowing};
+use super::lookups::{LookedUp, Span, Step, Tool, lookup_knowing, the_other_kind};
 use super::{
     Answer, Asked, Asking, ChatError, Depth, Found, Heed, MAX_LOOKUPS, MAX_TURNS, Source, StepRun,
     Thing, Told, Turn, Way, calls,
@@ -311,9 +311,9 @@ impl Underway {
         });
     }
 
-    /// Runs the lookup of a step. A category or a party the archive does not have may still be the words of bookings, so
-    /// these are looked up by code as a step of its own, over the same months: a small model does not try again by
-    /// itself.
+    /// Runs the lookup of a step. A category or a party the archive does not have may be a thing of the other kind, so
+    /// it is looked up as that, else it may still be the words of bookings, so these are looked up: by code as a step
+    /// of its own, over the same months, as a small model does not try again by itself.
     fn look_up_or_by_words(
         &mut self,
         around: &Around<'_>,
@@ -321,17 +321,29 @@ impl Underway {
         model_ms: u64,
     ) -> rusqlite::Result<String> {
         let pinned = asked::pinned(around.conn, around.asking, step)?;
-        let may_be_words =
-            matches!(pinned.tool, Some(Tool::Category | Tool::Party)) && pinned.refusal.is_none();
-        let by_words = Step {
-            tool: Some(Tool::Bookings.code().to_owned()),
-            ..pinned.step.clone()
-        };
+        let kind = pinned.tool.filter(|tool| {
+            matches!(tool, Tool::Category | Tool::Party) && pinned.refusal.is_none()
+        });
+        let step = pinned.step.clone();
         let content = self.look_up(around, pinned, model_ms)?;
         let found_none = self.returned.last().is_some_and(Returned::is_nothing);
-        if !may_be_words || !found_none || !self.may_look_up() {
+        let Some(kind) = kind.filter(|_| found_none && self.may_look_up()) else {
             return Ok(content);
+        };
+        let query = step.query.clone().unwrap_or_default();
+        if let Some(other) = the_other_kind(around.conn, kind, &query)? {
+            let as_other = Step {
+                tool: Some(other.code().to_owned()),
+                ..step
+            };
+            let as_other = asked::pinned(around.conn, around.asking, as_other)?;
+            let lines = self.look_up(around, as_other, 0)?;
+            return Ok(format!("{content}\nAls {}: {lines}", other.word()));
         }
+        let by_words = Step {
+            tool: Some(Tool::Bookings.code().to_owned()),
+            ..step
+        };
         let by_words = asked::pinned(around.conn, around.asking, by_words)?;
         let (query, span) = (by_words.step.query.clone(), by_words.periods.span);
         let bookings = self.look_up(around, by_words, 0)?;

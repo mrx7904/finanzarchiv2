@@ -172,13 +172,22 @@ pub struct Choice {
     /// account, empty where nothing does.
     #[serde(default)]
     pub detail: String,
-    /// How many bookings it holds in its period, none where it is no thing of the archive.
+    /// How many bookings it holds in its period on both sides, none for a document or no thing of the archive.
     #[serde(default)]
     pub count: Option<u32>,
-    /// Its sum in its period on the side it counts on, as "Auswertungen" counts it, so above nought where that side
-    /// holds money. None where it is no thing of the archive.
+    /// The amount of a document, or of bookings the sum of the side that holds more of its money, as "Auswertungen"
+    /// counts it, so above nought where that side holds money. The question back is bound by it. None where it is no
+    /// thing of the archive.
     #[serde(default)]
     pub cents: Option<i64>,
+    /// What its bookings hold on each side, none for a document or no thing of the archive.
+    #[serde(default)]
+    pub sides: Option<ChoiceSides>,
+    /// The search its bookings were summed over where only some bookings of its thing were, those of words, of a
+    /// direction or of an amount: "Auswahl" counts the thing picked over the same. None where its thing was counted
+    /// over its months as "Auswertungen" counts it.
+    #[serde(default)]
+    pub within: Option<BookingsWanted>,
     pub by: By,
     #[serde(default)]
     pub thing: Option<Thing>,
@@ -200,12 +209,49 @@ impl Choice {
             detail: String::new(),
             count: None,
             cents: None,
+            sides: None,
+            within: None,
             by: By::Model,
             thing: None,
             first_month: None,
             last_month: None,
             preselected: false,
         }
+    }
+
+    /// What it holds as the window and the model read it: "Ausgaben 240,00 €", "Ausgaben 2.900,00 €, Einnahmen
+    /// 3.000,00 €", the amount alone for a document. None where it is no thing of the archive.
+    pub fn amount(&self) -> Option<String> {
+        match self.sides {
+            Some(sides) => Some(sides.in_words()),
+            None => self
+                .cents
+                .map(|cents| crate::money::Cents::new(cents.abs()).to_string()),
+        }
+    }
+}
+
+/// What the bookings of a choice hold on each side in its period, as "Auswertungen" counts them: none on a side
+/// without a booking.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ChoiceSides {
+    #[serde(default)]
+    pub spending: Option<i64>,
+    #[serde(default)]
+    pub income: Option<i64>,
+}
+
+impl ChoiceSides {
+    /// Each side with a booking by its word, the spending first. A side whose refunds outweigh it is written without
+    /// its minus, as a choice has room for no sentence.
+    fn in_words(self) -> String {
+        [("Ausgaben", self.spending), ("Einnahmen", self.income)]
+            .into_iter()
+            .filter_map(|(word, cents)| {
+                cents.map(|cents| format!("{word} {}", crate::money::Cents::new(cents.abs())))
+            })
+            .collect::<Vec<_>>()
+            .join(", ")
     }
 }
 

@@ -32,7 +32,8 @@ mod underway;
 
 pub use amounts::unchecked;
 pub use answer::{
-    Asked, By, Choice, Choosing, Chosen, Found, Offer, Proof, Reading, Source, StepRun, Thing, Way,
+    Asked, By, Choice, ChoiceSides, Choosing, Chosen, Found, Offer, Proof, Reading, Source,
+    StepRun, Thing, Way,
 };
 pub use depth::{DETAILED_TEMPERATURE, Depth, DepthChosen};
 pub use kept::{

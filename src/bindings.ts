@@ -1121,7 +1121,10 @@ export type ChatChoice_Deserialize = {
 	detail: string,
 	/**  How many bookings it holds in its period, none where it is no thing of the archive. */
 	count?: number | null,
-	/**  Its sum in its period as code writes it, "240,00 €", none where it is no thing of the archive. */
+	/**
+	 *  What it holds in its period as code writes it, "Ausgaben 240,00 €", the amount alone for a document, none where
+	 *  it is no thing of the archive.
+	 */
 	amount?: string | null,
 	by: By,
 	/**  Ticked before the owner chooses. */
@@ -1135,7 +1138,10 @@ export type ChatChoice_Serialize = {
 	detail: string,
 	/**  How many bookings it holds in its period, none where it is no thing of the archive. */
 	count: number | null,
-	/**  Its sum in its period as code writes it, "240,00 €", none where it is no thing of the archive. */
+	/**
+	 *  What it holds in its period as code writes it, "Ausgaben 240,00 €", the amount alone for a document, none where
+	 *  it is no thing of the archive.
+	 */
 	amount: string | null,
 	by: By,
 	/**  Ticked before the owner chooses. */

@@ -3,7 +3,7 @@
 
 use rusqlite::Connection;
 
-use super::choosing::{self, Among};
+use super::choosing::{self, Among, Sides};
 use super::money::{Figure, figure_in_words, name_of, side_in_words, side_word};
 use super::names::{self, Spellings};
 use super::{FoundRow, LookedUp, Span, Step, amount_row, month_name, percent, words};
@@ -78,7 +78,7 @@ pub(super) fn comparison(
         found.over_bookings.push(asked);
     }
     let query = step.query.as_deref();
-    found.asking_back = namesakes.asked_back(conn, query, &[&this, &that], first)?;
+    found.asking_back = namesakes.asked_back(conn, query, &this, first)?;
     Ok(found)
 }
 
@@ -120,13 +120,14 @@ impl<'a> Namesakes<'a> {
         })
     }
 
-    /// The question back over the categories, else the parties, of the words, each with its sum over `totals` and
-    /// the months of `span`. None where a category and a party both hold the words: then both are named.
+    /// The question back over the categories, else the parties, of the words, each with what it holds in `totals`,
+    /// those of `span`. A comparison asks by its later span alone, so the sums of a choice and the months "Auswahl"
+    /// reads after a pick are one span. None where a category and a party both hold the words: then both are named.
     fn asked_back(
         &self,
         conn: &Connection,
         query: Option<&str>,
-        totals: &[&Totals],
+        totals: &Totals,
         span: Span,
     ) -> rusqlite::Result<Option<AskedBack>> {
         let (tool, pool, among) = match (self.categories.is_empty(), self.parties.is_empty()) {
@@ -141,8 +142,8 @@ impl<'a> Namesakes<'a> {
                     Among::Categories => Thing::Category(part.id?),
                     _ => Thing::Party(part.id?),
                 };
-                let sum = summed(totals.iter().map(|of| sum_of(of, tool, part)));
-                Some(choosing::choice_of(thing, name_of(part), sum, Some(span)))
+                let sides = sides_of(totals, tool, part.id);
+                Some(choosing::choice_of(thing, name_of(part), sides, Some(span)))
             })
             .collect();
         let candidates = choosing::with_their_categories(conn, candidates)?;
@@ -150,12 +151,15 @@ impl<'a> Namesakes<'a> {
     }
 }
 
-/// The sums together, with how many bookings they hold.
-fn summed(sums: impl Iterator<Item = Sum>) -> Sum {
-    sums.fold(Sum::default(), |all, one| Sum {
-        cents: all.cents + one.cents,
-        count: all.count + one.count,
-    })
+/// What one category or party holds on both sides in the totals of a span.
+fn sides_of(totals: &Totals, tool: &str, id: Option<i64>) -> Sides {
+    parts_of(totals, tool)
+        .iter()
+        .filter(|part| part.id == id)
+        .fold(Sides::default(), |mut sides, part| {
+            sides.add(part.side, part.sum);
+            sides
+        })
 }
 
 /// Of every category the words name in either span, else of every party, the one with the most bookings over both
@@ -211,15 +215,19 @@ fn each_once<'a>(
 
 /// The sum of one category or party in the totals of a span, nothing where the span has none of it.
 fn sum_of(totals: &Totals, tool: &str, part: &Part) -> Sum {
-    let parts = if tool == "kategorie" {
-        &totals.categories
-    } else {
-        &totals.parties
-    };
-    parts
+    parts_of(totals, tool)
         .iter()
         .find(|one| one.side == part.side && one.id == part.id)
         .map_or_else(Sum::default, |one| one.sum)
+}
+
+/// The categories or the parties of the totals of a span, as the lookup `tool` names them.
+fn parts_of<'a>(totals: &'a Totals, tool: &str) -> &'a [Part] {
+    if tool == "kategorie" {
+        &totals.categories
+    } else {
+        &totals.parties
+    }
 }
 
 fn nothing_named() -> LookedUp {
@@ -318,7 +326,7 @@ pub(super) fn course(conn: &Connection, step: &Step, span: Span) -> rusqlite::Re
         return Ok(course_of(&totals, span));
     }
     let namesakes = Namesakes::of(conn, &wanted, [&totals])?;
-    let asking_back = namesakes.asked_back(conn, step.query.as_deref(), &[&totals], span)?;
+    let asking_back = namesakes.asked_back(conn, step.query.as_deref(), &totals, span)?;
     let query = step.query.clone().unwrap_or_default();
     for tool in ["kategorie", "partei"] {
         let asked = asked_of(tool, &query, span);

@@ -5,7 +5,7 @@ use rusqlite::Connection;
 
 use super::choosing::{self, Among};
 use super::names::{self, Spellings};
-use super::{LookedUp, Span, Step, amount_row, ids_of, none_within, percent, words};
+use super::{LookedUp, Span, Step, Tool, amount_row, ids_of, none_within, percent, words};
 use crate::bookings::page::Listed;
 use crate::bookings::{Filter, PartyFilter, page};
 use crate::chat::{Source, Thing};
@@ -259,6 +259,31 @@ fn a_category_holds(totals: &Totals, wanted: &[String]) -> bool {
             .as_deref()
             .is_some_and(|name| names::named(name, wanted))
     })
+}
+
+/// The other lookup of a category or a party, where the archive has a thing of that other kind whose name holds the
+/// words of `query`: a party for words no category bears, a category for words no party bears. The model may take
+/// one kind for the other.
+pub(in crate::chat) fn the_other_kind(
+    conn: &Connection,
+    tool: Tool,
+    query: &str,
+) -> rusqlite::Result<Option<Tool>> {
+    let wanted = words(Some(query));
+    let (other, held) = match tool {
+        Tool::Category => (
+            Tool::Party,
+            !party_names(conn, &Spellings::of(conn)?, &wanted)?.is_empty(),
+        ),
+        Tool::Party => (
+            Tool::Category,
+            category_names(conn)?
+                .iter()
+                .any(|name| names::named(name, &wanted)),
+        ),
+        _ => return Ok(None),
+    };
+    Ok(held.then_some(other))
 }
 
 /// The parties of the archive the words name, in a name or a spelling.

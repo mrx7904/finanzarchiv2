@@ -349,9 +349,7 @@ pub(super) fn choice_in_words(choice: &Choice) -> String {
     if !choice.detail.is_empty() {
         said.push_str(&format!(" ({})", choice.detail));
     }
-    let amount = choice
-        .cents
-        .map(|cents| crate::money::Cents::new(cents.abs()).to_string());
+    let amount = choice.amount();
     let count = choice.count.map(|count| match count {
         1 => "1 Buchung".to_owned(),
         _ => format!("{count} Buchungen"),
