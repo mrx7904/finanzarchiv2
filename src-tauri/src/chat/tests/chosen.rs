@@ -1,7 +1,7 @@
 //! The lookup "Auswahl" after a pick counts the things picked as their question back counted them: over the same
 //! bookings, in the same months and by the same pieces as "Auswertungen".
 
-use super::asking_back::{GIRO, account, book, the_model_looks_up, with_categories};
+use super::asking_back::{GIRO, account, book, category, the_model_looks_up, with_categories};
 use super::*;
 use crate::chat::lookups::tests::{Paper, add_document};
 
@@ -137,6 +137,63 @@ fn a_party_picked_is_counted_by_the_pieces_its_card_was_counted_by() {
     let (_, prompt) = picked(&conn, question, &card, &[0]);
     assert!(
         prompt.contains("Beispiel Werkstatt Nord, 2026: Ausgaben 500,00 € in 2 Buchungen"),
+        "{prompt}"
+    );
+}
+
+#[test]
+fn a_category_held_only_by_an_invoice_paid_outside_counts_together_with_the_others() {
+    let dir = tempfile::tempdir().unwrap();
+    let ready = testing::ready_at(dir.path());
+    let archive = ready.connection();
+    let insurance = category(archive, "Testkategorie Auto Versicherung");
+    let repair = category(archive, "Testkategorie Auto Werkstatt");
+    let insurer =
+        crate::parties::party_of(archive, "Beispiel Versicherer", None, testing::t0()).unwrap();
+    archive
+        .execute(
+            "UPDATE parties SET category_id = ?2 WHERE id = ?1",
+            params![insurer, insurance],
+        )
+        .unwrap();
+    let giro = account(archive, GIRO, "Testkonto Giro");
+    book(
+        archive,
+        giro,
+        &[("2026-03-11", -15_000, "Beispiel Werkstatt", Some(repair))],
+    );
+    let invoice = add_document(
+        archive,
+        1,
+        &Paper {
+            kind: "invoice",
+            name: "2026-01-15_Versicherung_Rechnung",
+            lines: &[],
+            values: &[],
+        },
+    );
+    archive
+        .execute(
+            "UPDATE documents SET party_id = ?2 WHERE id = ?1",
+            params![invoice, insurer],
+        )
+        .unwrap();
+    archive
+        .execute(
+            "INSERT INTO paid_outside (document_id, cents, day, rule, inputs, decided_at) VALUES (?1, 40000, '2026-01-15', 'owner', '{}', 'x')",
+            [invoice],
+        )
+        .unwrap();
+    let conn = read_only(ready.path()).unwrap();
+    let question = "Was kostet das Auto?";
+    let model = the_model_looks_up(
+        json!({ "action": "lookup", "tool": "kategorie", "query": "Testkategorie Auto", "year": 2026 }),
+    );
+    let card = answer(&conn, &model, &asked(question)).unwrap();
+    assert_eq!(card.choices.len(), 2, "both categories are asked back");
+    let (_, prompt) = picked(&conn, question, &card, &[0, 1]);
+    assert!(
+        prompt.contains("Zusammen: Ausgaben 550,00 € in 2 Buchungen"),
         "{prompt}"
     );
 }

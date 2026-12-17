@@ -26,7 +26,7 @@ pub(in crate::chat) fn period_of(choice: &Choice) -> String {
     span_of(choice).map_or_else(|| "in allen Jahren".to_owned(), Span::label)
 }
 
-/// What the things picked hold: a line for each, a document with its values, and for several things with bookings a
+/// What the things picked hold: a line for each, a document with its values, and for several things that hold any a
 /// line "Zusammen". The things of one question back never share a booking, as a booking has one party, one category
 /// and one account, so together is the sum of each. A choice that is no thing of the archive is passed over, a thing
 /// gone from the archive since is said to be.
@@ -35,7 +35,7 @@ pub(in crate::chat) fn of(conn: &Connection, picked: &[&Choice]) -> rusqlite::Re
     let mut together = Sides::default();
     let mut bookings: Vec<i64> = Vec::new();
     let mut rows = Vec::new();
-    let mut with_bookings = 0;
+    let mut holding = 0;
     for choice in picked {
         let Some(thing) = choice.thing else {
             continue;
@@ -46,14 +46,14 @@ pub(in crate::chat) fn of(conn: &Connection, picked: &[&Choice]) -> rusqlite::Re
         }
         let Held { sides, ids } = held(conn, choice, thing)?;
         together = together.plus(sides);
-        with_bookings += usize::from(!ids.is_empty());
+        holding += usize::from(sides.count() > 0);
         bookings.extend(ids);
         let label = labelled(choice);
         let said = sides.in_words(&mut found);
         found.line(format!("{label}, {}: {said}", period_of(choice)));
         rows.push(amount_row(label, sides.larger().cents));
     }
-    if with_bookings > 1 {
+    if holding > 1 {
         let said = together.in_words(&mut found);
         found.line(format!("Zusammen: {said}"));
         rows.push(amount_row("Zusammen".to_owned(), together.larger().cents));
@@ -67,7 +67,7 @@ pub(in crate::chat) fn of(conn: &Connection, picked: &[&Choice]) -> rusqlite::Re
             .map(|id| Source::Booking(*id)),
     );
     found.bookings = bookings;
-    found.none = found.bookings.is_empty() && found.sources.is_empty();
+    found.none = together.count() == 0 && found.sources.is_empty();
     found.empty = found.none;
     Ok(found)
 }

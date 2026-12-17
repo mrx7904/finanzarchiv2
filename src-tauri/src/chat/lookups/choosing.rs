@@ -191,7 +191,8 @@ impl Sides {
         }
     }
 
-    fn count(&self) -> u32 {
+    /// How many bookings, or pieces of "Auswertungen", it holds on both sides.
+    pub(in crate::chat) fn count(&self) -> u32 {
         self.spending.count + self.income.count
     }
 
