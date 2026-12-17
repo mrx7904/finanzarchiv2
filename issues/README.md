@@ -434,9 +434,13 @@ Order of work: #198 first, since better can only be said against its baseline. T
 |---|---|---|---|---|
 | [#209](209-chat-on-a-small-model.md) | The chat answers on a machine with little memory | FA-103, FA-105 | #199, #200, #201, #202 | built, the owner chooses the model, the run on the PC UNVERIFIED |
 | [#210](210-models-downloaded-in-the-app.md) | A model is downloaded in the app, suggested by the graphics memory | FA-108 | #67, #76, #202 | open |
-| [#211](211-chat-as-an-agent.md) | The chat acts as an agent for the archive | FA-109 | #209 | decided in the talk with the owner, to be cut into issues, nothing built |
+| [#211](211-chat-as-an-agent.md) | The chat acts as an agent for the archive | FA-109 | #209 | decided in the talk with the owner, cut into #214 to #217, nothing built |
 | [#212](212-a-broader-toolkit.md) | The chat's toolkit becomes broader, and its set can tell | FA-101, FA-103 | #200, #209 | open |
 | [#213](213-answer-depth.md) | The chat answers at a depth the owner chooses | FA-110 | #209 | open, the control waits on the owner's choice on a drawing |
+| [#214](214-questions-back.md) | The chat asks back where a guess matters, and names the reading it took | FA-111 | #209, #212 | open |
+| [#215](215-every-change-kept.md) | Every change is kept and can be taken back whole | FA-112 | none | open |
+| [#216](216-changes-by-card.md) | The chat changes the archive by card, the whole first stage | FA-109 | #214, #215 | open |
+| [#217](217-measured-leave-and-what-the-chat-changed.md) | The actions are measured, the chat proposes and opens views, and the owner sees what it changed | FA-109, FA-101 | #216 | open |
 
 **Status:** #210 was cut on 2026-12-17 at the owner's word. Nothing of it is built.
 
@@ -444,7 +448,7 @@ Order of work: #198 first, since better can only be said against its baseline. T
 
 #212 holds what the audit of the toolkit found and #209 did not change.
 
-**#211 was talked through with the owner** on the same day. All eight questions are answered in `knowledge/decision-chat.md`. The work is cut into issues of its own before any code.
+**#211 was talked through with the owner** on the same day. All eight questions are answered in `knowledge/decision-chat.md`, and the work is cut into four larger issues at the owner's word ("mach gerne weniger aber dafür größere Issues"): #214 and #215 can begin at once and apart, #215 pays off without the agent too, #216 is the first stage with its cards, #217 its measurement, the proposals and the list "Vom Chat geändert". Changing at once without a card has no issue yet: a later stage.
 
 #213 was cut in the same talk at the owner's word ("Nur das Issue"). Nothing of it is built or tried.
 

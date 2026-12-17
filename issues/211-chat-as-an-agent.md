@@ -1,6 +1,8 @@
 # #211 The chat acts as an agent for the archive
 
-> **To be discussed with the owner first. Nothing of this issue is implemented before that talk.** The owner on 2026-12-17: "Bitte erstelle ein Issue dafür, noch nichts implementieren. Halte in diesem Issue ausdrücklich fest, dass wir das noch diskutieren müssen." What stands below is a basis for the talk and no decision. A session that picks this issue up begins with the questions, not with code.
+> **Talked through on 2026-12-17 and cut into #214 to #217.** This issue builds nothing; the work stands there. What follows is kept as the record of the talk.
+>
+> **Before the talk:** to be discussed with the owner first. Nothing of this issue is implemented before that talk. The owner on 2026-12-17: "Bitte erstelle ein Issue dafür, noch nichts implementieren. Halte in diesem Issue ausdrücklich fest, dass wir das noch diskutieren müssen." What stands below is a basis for the talk and no decision. A session that picks this issue up begins with the questions, not with code.
 
 **Attachment for the talk:** [`docs/agent-im-chat.md`](../docs/agent-im-chat.md) (German), with the cards drawn in [`docs/entwurf-layout/ChatAgent.html`](../docs/entwurf-layout/ChatAgent.html). It holds the inventory of the actions, a proposal to each question below, the first trial of small models and the steps. Every proposal in it is open.
 
@@ -52,8 +54,8 @@ All eight questions are answered. The decisions stand in `knowledge/decision-cha
 ## Done when
 
 - [x] The eight questions are answered by the owner, with the date, in `knowledge/decision-chat.md` (2026-12-17).
-- [ ] FA-109 is written anew from the answers and no longer a draft, FA-45 says what still reads only, and `spec/concept.md` follows.
-- [ ] The work is cut into issues of its own, each with its tests and measurement. This issue builds nothing.
+- [x] FA-109 is written anew from the answers and no longer a draft, FA-45 says what still reads only, and `spec/concept.md` follows (2026-12-17).
+- [x] The work is cut into issues of its own, each with its tests and measurement: #214 questions back, #215 the log and the ways back, #216 changing by card, #217 the measurement, proposals, views and the list. This issue builds nothing.
 
 ## Out of scope
 
