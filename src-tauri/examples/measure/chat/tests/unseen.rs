@@ -89,6 +89,7 @@ fn record_with(written: &str, replaced: &[&str], answer: &str) -> Record {
         tokens: Tokens::default(),
         calls: Vec::new(),
         text: written.into(),
+        temperature: 0.0,
     });
     record.way = Some(chat::Way {
         replaced: replaced.iter().map(|amount| (*amount).to_owned()).collect(),

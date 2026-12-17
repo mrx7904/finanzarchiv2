@@ -15,9 +15,15 @@ fn asking(id: &str, text: &str) -> Question {
     }
 }
 
-/// The records of `chain` asked at `depth` of a model that can think where `thinks`, and what each talk was told
-/// first and how it was to think.
-fn asked_at(depth: DepthChosen, chain: Chain, thinks: bool) -> (Vec<Record>, Vec<(String, Think)>) {
+/// Whether the model a run asks can think.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Model {
+    Thinking,
+    WithoutThinking,
+}
+
+/// The records of `chain` asked at `depth` of `model`, and what each talk was told first and how it was to think.
+fn asked_at(depth: DepthChosen, chain: Chain, model: Model) -> (Vec<Record>, Vec<(String, Think)>) {
     let (_dir, path) = archive_of_bookings();
     let answers: Vec<String> = chain
         .iter()
@@ -31,7 +37,7 @@ fn asked_at(depth: DepthChosen, chain: Chain, thinks: bool) -> (Vec<Record>, Vec
             .push((talk.messages[0].content.clone(), talk.think.clone()));
         played.answer(talk)
     })
-    .thinking(thinks);
+    .thinking(model == Model::Thinking);
     let conn = chat::read_only(&path).unwrap();
     let run = Run {
         depth,
@@ -52,15 +58,15 @@ fn depths(records: &[Record]) -> Vec<Option<Depth>> {
 #[test]
 fn a_run_at_a_depth_asks_each_question_at_the_depth_it_resolves_to() {
     let one = || vec![asking("test.eins", "Wie sah der Juni aus?")];
-    let (_, brief) = asked_at(DepthChosen::Brief, one(), true);
-    let (_, detailed) = asked_at(DepthChosen::Detailed, one(), true);
+    let (_, brief) = asked_at(DepthChosen::Brief, one(), Model::Thinking);
+    let (_, detailed) = asked_at(DepthChosen::Detailed, one(), Model::Thinking);
     assert_ne!(brief[0].0, detailed[0].0);
     let chain = vec![
         asking("test.ueberblick", "Wie sah der Juni aus?"),
         asking("test.nachfrage", "Und der Mai?"),
         asking("test.wert", "Wie viel ging im Mai an Miete weg?"),
     ];
-    let (records, told) = asked_at(DepthChosen::Fitting, chain, true);
+    let (records, told) = asked_at(DepthChosen::Fitting, chain, Model::Thinking);
     assert_eq!(
         depths(&records),
         [
@@ -76,22 +82,45 @@ fn a_run_at_a_depth_asks_each_question_at_the_depth_it_resolves_to() {
 #[test]
 fn a_thorough_run_thinks_and_on_a_model_that_cannot_is_asked_in_detail() {
     let one = || vec![asking("test.eins", "Wie sah der Juni aus?")];
-    let (records, told) = asked_at(DepthChosen::Thorough, one(), true);
+    let (records, told) = asked_at(DepthChosen::Thorough, one(), Model::Thinking);
     assert_eq!(depths(&records), [Some(Depth::Thorough)]);
     assert_eq!(told[0].1, Think::On);
-    let (records, told) = asked_at(DepthChosen::Thorough, one(), false);
+    let (records, told) = asked_at(DepthChosen::Thorough, one(), Model::WithoutThinking);
     assert_eq!(depths(&records), [Some(Depth::Detailed)]);
     assert_eq!(told[0].1, Think::Off);
 }
 
-/// The file a run on a copy where `copy`, else on the corpus, writes to, with `--set` where `held_out` and
-/// `--questions` where `questions`.
-fn file_of(copy: bool, run: &Run, held_out: bool, questions: bool) -> String {
-    let source = if copy {
-        Source::Archive(Path::new("kopie.db"))
-    } else {
-        Source::Corpus(Path::new("fixtures/chat"))
-    };
+#[test]
+fn a_run_records_the_temperature_each_round_was_sent_at() {
+    let one = || vec![asking("test.eins", "Wie sah der Juni aus?")];
+    let (brief, _) = asked_at(DepthChosen::Brief, one(), Model::Thinking);
+    let (detailed, _) = asked_at(DepthChosen::Detailed, one(), Model::Thinking);
+    assert_eq!(
+        rounds_by_temperature(&brief),
+        BTreeMap::from([("0".to_owned(), 2)])
+    );
+    assert_eq!(
+        rounds_by_temperature(&detailed),
+        BTreeMap::from([
+            ("0".to_owned(), 1),
+            (chat::DETAILED_TEMPERATURE.to_string(), 1)
+        ]),
+        "the first round goes out repeatable until a lookup returned"
+    );
+}
+
+/// Which questions a run asks: the set made of the archive, the held-out set of `--set` or the unseen questions of
+/// `--questions`.
+#[derive(Debug, Clone, Copy)]
+enum Questions {
+    Made,
+    HeldOut,
+    Unseen,
+}
+
+/// The file a run of `questions` on `source` writes to.
+fn file_of(source: Source<'_>, run: &Run, questions: Questions) -> String {
+    let private = matches!(source, Source::Archive(_));
     let measured = Measured {
         model_name: "qwen3.5:4b".into(),
         source,
@@ -99,16 +128,17 @@ fn file_of(copy: bool, run: &Run, held_out: bool, questions: bool) -> String {
         depth: run.depth,
         today: None,
         part: Part::parsed("1/2").unwrap(),
-        held_out: held_out.then(|| PathBuf::from("satz.json")),
-        questions: questions.then(|| PathBuf::from("fragen.txt")),
+        held_out: matches!(questions, Questions::HeldOut).then(|| PathBuf::from("satz.json")),
+        questions: matches!(questions, Questions::Unseen).then(|| PathBuf::from("fragen.txt")),
     };
-    let path = result_path(&measured, copy, Path::new("m"), run);
+    let path = result_path(&measured, private, Path::new("m"), run);
     path.to_string_lossy().replace('\\', "/")
 }
 
 #[test]
 fn the_file_of_a_run_names_a_depth_but_knapp_and_unseen_questions_go_to_private() {
-    let (corpus, copy) = (false, true);
+    let corpus = || Source::Corpus(Path::new("fixtures/chat"));
+    let copy = || Source::Archive(Path::new("kopie.db"));
     let at = |depth: DepthChosen, think: Option<Think>| Run {
         depth,
         think,
@@ -116,38 +146,36 @@ fn the_file_of_a_run_names_a_depth_but_knapp_and_unseen_questions_go_to_private(
     };
     let brief = at(DepthChosen::Brief, None);
     assert_eq!(
-        file_of(corpus, &brief, false, false),
+        file_of(corpus(), &brief, Questions::Made),
         "m/synthetic-chat-qwen3.5-4b-part1of2.json",
         "the gate keeps its file"
     );
     assert_eq!(
-        file_of(corpus, &brief, true, false),
+        file_of(corpus(), &brief, Questions::HeldOut),
         "m/synthetic-chat-held-out-qwen3.5-4b-part1of2.json"
     );
     assert_eq!(
         file_of(
-            corpus,
+            corpus(),
             &at(DepthChosen::Detailed, Some(Think::Off)),
-            false,
-            false
+            Questions::Made
         ),
         "m/synthetic-chat-qwen3.5-4b-detailed-part1of2.json"
     );
     assert_eq!(
         file_of(
-            copy,
+            copy(),
             &at(DepthChosen::Fitting, Some(Think::On)),
-            false,
-            false
+            Questions::Made
         ),
         "m/private/chat-qwen3.5-4b-think-fitting-part1of2.json"
     );
     assert_eq!(
-        file_of(copy, &brief, false, true),
+        file_of(copy(), &brief, Questions::Unseen),
         "m/private/chat-unseen-qwen3.5-4b-brief-part1of2.json"
     );
     assert_eq!(
-        file_of(copy, &at(DepthChosen::Thorough, None), false, true),
+        file_of(copy(), &at(DepthChosen::Thorough, None), Questions::Unseen),
         "m/private/chat-unseen-qwen3.5-4b-thorough-part1of2.json"
     );
 }

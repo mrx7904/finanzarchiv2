@@ -35,7 +35,8 @@
 //! `--part 1/2` asks every second chain from the first, a run of its own within the budget. `--set <file>` asks the
 //! held-out set of that file on the corpus in place of the set made of it, and keeps no question and no answer.
 //! `--questions <file>` asks the unseen questions of that file, one per line, on the copy of `--archive` alone, and
-//! keeps their answers in `private/` to be judged by hand.
+//! keeps their answers in the repository's `measurements/private/`, which git ignores, to be judged by hand. Another
+//! `--out` is refused with it, and so is a file of questions in the repository outside that folder.
 
 #![expect(
     clippy::print_stdout,
@@ -200,11 +201,11 @@ const READERS: [Reader; 23] = [
 
 fn main() {
     let args = Args(std::env::args().collect());
-    if let Some(refused) = refusal(&args) {
+    let out = PathBuf::from(args.value("--out").unwrap_or_else(|| "measurements".into()));
+    if let Some(refused) = refusal(&args).or_else(|| refusal_of_unseen_places(&args, &out)) {
         eprintln!("{refused}");
         std::process::exit(1);
     }
-    let out = PathBuf::from(args.value("--out").unwrap_or_else(|| "measurements".into()));
     let reader = args.reader();
     if measure_without_pdf(&args, &reader, &out) {
         return;
@@ -279,6 +280,13 @@ fn refusal_of_chat_flags(args: &Args, name: &str) -> Option<String> {
     None
 }
 
+/// Why the unseen questions of `--questions` may not be asked where the flags put them (`chat::unseen`).
+fn refusal_of_unseen_places(args: &Args, out: &Path) -> Option<String> {
+    let questions = args.value("--questions")?;
+    let repository = Path::new(env!("CARGO_MANIFEST_DIR")).parent()?;
+    chat::unseen::refusal_of_places(Path::new(&questions), out, repository)
+}
+
 struct Args(Vec<String>);
 
 impl Args {
@@ -318,8 +326,8 @@ impl Args {
         })
     }
 
-    /// The depth of `--depth`, "Knapp" without it, so the gate is asked as it always was. Ends the command for a
-    /// word that names no depth.
+    /// The depth of `--depth`, "Knapp" without it, so the gate runs at "Knapp". Ends the command for a word that
+    /// names no depth.
     fn depth(&self) -> DepthChosen {
         let Some(word) = self.value("--depth") else {
             return DepthChosen::Brief;

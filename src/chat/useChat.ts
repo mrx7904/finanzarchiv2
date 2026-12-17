@@ -194,24 +194,34 @@ export function useMessages(chosen: number | null) {
   return { messages: messagesOf(talk, chosen), setTalk, error, setError, retry: () => setAsked((times) => times + 1) };
 }
 
+/**
+ * The choice of the field once the chosen chat or the chats change: `fresh` for a new chat, the one `kept` with a
+ * listed chat, and the one `shown` while the chat a question just made is not listed yet, so the choice it was asked
+ * with stays and goes with the next question.
+ */
+export function keptChoice<T>(shown: T, kept: T | undefined, fresh: T, chosen: number | null): T {
+  if (chosen === null) return fresh;
+  return kept === undefined ? shown : kept;
+}
+
 /** A choice of the field kept with the chosen chat: it takes the one kept, also when the chats load after the choice. */
-function useKeptChoice<T>(kept: T, chosen: number | null) {
-  const [choice, setChoice] = useState(kept);
+function useKeptChoice<T>(kept: T | undefined, fresh: T, chosen: number | null) {
+  const [choice, setChoice] = useState(kept ?? fresh);
   useEffect(() => {
-    setChoice(kept);
-  }, [chosen, kept]);
+    setChoice((shown) => keptChoice(shown, kept, fresh, chosen));
+  }, [chosen, kept, fresh]);
   return [choice, setChoice] as const;
 }
 
 /** The range of the field: "" for the whole archive, else a year, as kept with the chosen chat. */
 export function useRange(chats: ChatRow[], chosen: number | null) {
-  const keptRange = chats.find((chat) => chat.id === chosen)?.range ?? null;
-  return useKeptChoice(keptRange ? String(keptRange) : "", chosen);
+  const chat = chats.find((listed) => listed.id === chosen);
+  return useKeptChoice(chat && (chat.range ? String(chat.range) : ""), "", chosen);
 }
 
 /** The depth of the answers, as kept with the chosen chat: "Passend" for a new chat. */
 export function useDepth(chats: ChatRow[], chosen: number | null) {
-  return useKeptChoice<DepthChosen>(chats.find((chat) => chat.id === chosen)?.depth ?? "fitting", chosen);
+  return useKeptChoice<DepthChosen>(chats.find((chat) => chat.id === chosen)?.depth, "fitting", chosen);
 }
 
 type AskOf = {

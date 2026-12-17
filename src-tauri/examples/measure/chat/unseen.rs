@@ -1,7 +1,7 @@
 //! The unseen questions: written for a run and seen by nobody while the chat was built (knowledge/conventions.md,
 //! "Breadth before scores"), asked on a copy of the owner's archive. The core computes no right answer for them, so
-//! they are judged by hand from the answers, which the result keeps in `measurements/private/` by the owner's word.
-//! Only counts leave it (knowledge/decision-chat.md, "The depth of an answer").
+//! they are judged by hand from the answers, which the result keeps in `measurements/private/`. Only counts leave it
+//! (knowledge/decision-chat.md, "The depth of an answer").
 
 use std::collections::BTreeMap;
 use std::path::Path;
@@ -57,6 +57,44 @@ pub fn chains_or_exit(file: &Path) -> Vec<Chain> {
     chains
 }
 
+/// Why the unseen questions may not be asked with these places. Their answers name the owner's parties and amounts
+/// and go under `<out>/private/`, which git ignores only as `measurements/private/` of `repository`, the root of the
+/// checkout, so `out` must be its `measurements/`. A file of questions in the repository outside that folder would be
+/// committed, and seen by the sessions after.
+pub fn refusal_of_places(questions: &Path, out: &Path, repository: &Path) -> Option<String> {
+    let Ok(questions) = questions.canonicalize() else {
+        return Some(format!(
+            "Die Datei der Fragen {} gibt es nicht",
+            questions.display()
+        ));
+    };
+    let measurements = repository.join("measurements");
+    let ignored = matches!(
+        (out.canonicalize(), measurements.canonicalize()),
+        (Ok(out), Ok(measurements)) if out == measurements
+    );
+    if !ignored {
+        return Some(format!(
+            "Die Antworten der ungesehenen Fragen gehen nur nach {}, das git übergeht: --out muss dorthin zeigen",
+            measurements.join("private").display()
+        ));
+    }
+    let in_repository = repository
+        .canonicalize()
+        .is_ok_and(|root| questions.starts_with(root));
+    let kept_private = measurements
+        .join("private")
+        .canonicalize()
+        .is_ok_and(|private| questions.starts_with(private));
+    (in_repository && !kept_private).then(|| {
+        format!(
+            "Die Datei der Fragen {} läge im Repository und würde gesehen: sie gehört nach measurements/private/ oder \
+             außerhalb des Repositorys",
+            questions.display()
+        )
+    })
+}
+
 /// The result of the unseen questions: the counts, and each question with its answer to be judged by hand.
 pub fn result(records: &[Record], made: usize, context: Option<u64>) -> Value {
     let mut by_depth: BTreeMap<String, usize> = BTreeMap::new();
@@ -89,6 +127,26 @@ pub fn result(records: &[Record], made: usize, context: Option<u64>) -> Value {
         "context_length": context,
         "questions": records.iter().map(question_json).collect::<Vec<_>>(),
     })
+}
+
+/// The counts of the unseen questions, in German as the other runs tell theirs.
+pub fn print_summary(result: &Value) {
+    println!(
+        "  {} Fragen gemacht, {} gefragt, {} gescheitert, {} gleich beginnend, nach Tiefe {}",
+        result["made"],
+        result["asked"],
+        result["failed"],
+        result["same_start"]["sharing"],
+        result["by_depth"]
+    );
+    println!(
+        "  korrigiert {}, Beträge weggelassen in {}, erster Satz verloren in {}, nachgefragt {}, im Schnitt {} s",
+        result["corrected"],
+        result["replaced"],
+        result["first_sentence_lost"],
+        result["asked_back"],
+        result["mean_seconds"]
+    );
 }
 
 /// A question as the result keeps it: its text, the answer, the depth it was given at and what code did to it.

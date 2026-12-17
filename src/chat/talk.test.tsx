@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import type { ChatMessageRow } from "../bindings";
 import { type TalkOf, talkOf } from "./Chat";
 import { panesOf } from "./panes";
-import { messagesOf } from "./useChat";
+import { keptChoice, messagesOf } from "./useChat";
 
 const nothing = () => undefined;
 const question: ChatMessageRow = { id: 7, role: "owner", text: "Wohin ging die Miete?", sources: [], askedAt: "2026-02-01T10:00:00Z", steps: [], proofs: [], checked: 0, breakdowns: 0, thinking: "", parts: [{ kind: "text", text: "Wohin ging die Miete?" }], choices: [], model: "", inPlaceOf: null, way: { ms: 0, loadedMs: null, corrected: [], replaced: [], depth: null } };
@@ -120,5 +120,17 @@ describe("the model that wrote an answer", () => {
   it("stands alone only where the reader's answered in place of the chat's without a step", () => {
     expect(talk({ messages: [question, answer({ model: "liest:12b" })] })).not.toContain("liest:12b");
     expect(talk({ messages: [question, answer({ model: "liest:12b", inPlaceOf: "fragt:9b" })] })).toContain("liest:12b statt fragt:9b");
+  });
+});
+
+describe("a choice of the field kept with its chat", () => {
+  it("takes the first for a new chat and the one kept with a listed chat", () => {
+    expect(keptChoice("brief", "detailed", "fitting", null)).toBe("fitting");
+    expect(keptChoice("brief", "detailed", "fitting", 4)).toBe("detailed");
+  });
+
+  it("keeps the one shown while the chat a question just made is not listed yet", () => {
+    expect(keptChoice("brief", undefined, "fitting", 4)).toBe("brief");
+    expect(keptChoice("2025", undefined, "", 4)).toBe("2025");
   });
 });

@@ -6,9 +6,9 @@
 //! On the generated corpus, read into an archive of its own, the result goes to `measurements/` with the questions
 //! and the answers, which are all invented. On a copy of the owner's archive only the counts go to
 //! `measurements/private/`, never a question or an answer, which name the owner's parties and amounts. The held-out
-//! set keeps no question and no answer either, so the measurements do not spread it. The one exception, by the
-//! owner's word: the unseen questions of `--questions`, asked on the copy, keep their questions and answers in
-//! `measurements/private/`, which git ignores, since only a reader can judge them. Only their counts leave it.
+//! set keeps no question and no answer either, so the measurements do not spread it. The one exception: the unseen
+//! questions of `--questions`, asked on the copy, keep their questions and answers in `measurements/private/`, which
+//! git ignores, since only a reader can judge them. Only their counts leave it.
 
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
@@ -17,7 +17,7 @@ use std::time::{Duration, Instant};
 
 use finanzarchiv2_lib::chat::{self, DepthChosen, Turn};
 use finanzarchiv2_lib::ollama::{
-    self, Heard, LocalModel, ModelError, Question as Asked, Reply, Talk, Think, Tokens,
+    self, Heard, LocalModel, ModelError, Question as Asked, Reply, Sampling, Talk, Think, Tokens,
 };
 use jiff::civil::Date;
 use rusqlite::Connection;
@@ -33,19 +33,21 @@ pub mod judge;
 pub mod set;
 mod starts;
 mod timed;
-mod unseen;
+pub mod unseen;
 
 use judge::{Wrong, judged};
 use set::{Chain, Kind, Question};
 use timed::timed;
 
 /// One turn of the model while the chat asked it: the tokens it took, the lookups it called, as the model wrote
-/// them (its tool by `tool`, its arguments by `arguments`), and the text it wrote before code judged it.
+/// them (its tool by `tool`, its arguments by `arguments`), the text it wrote before code judged it, and the
+/// temperature it was sent at.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Round {
     pub tokens: Tokens,
     pub calls: Vec<Value>,
     pub text: String,
+    pub temperature: f64,
 }
 
 impl Round {
@@ -110,6 +112,7 @@ impl LocalModel for Counted<'_> {
     fn talk(&self, talk: &Talk, on: &mut dyn FnMut(Heard)) -> Talked {
         let reply = (self.talk)(talk, on);
         let round = Round {
+            temperature: temperature_of(talk.sampling),
             text: reply
                 .as_ref()
                 .map(|reply| reply.text.clone())
@@ -131,6 +134,26 @@ impl LocalModel for Counted<'_> {
         }
         reply
     }
+}
+
+/// The temperature a talk is sent at: 0 where it is repeatable.
+fn temperature_of(sampling: Sampling) -> f64 {
+    match sampling {
+        Sampling::Repeatable => 0.0,
+        Sampling::Varied(temperature) => temperature,
+    }
+}
+
+/// The rounds of a run by the temperature each was sent at, written as "0" or "0.5": a depth that places its value
+/// varies its words only after a lookup returned, and "Passend" mixes the depths.
+fn rounds_by_temperature(records: &[Record]) -> BTreeMap<String, usize> {
+    let mut by_temperature = BTreeMap::new();
+    for round in records.iter().flat_map(|record| &record.rounds) {
+        *by_temperature
+            .entry(round.temperature.to_string())
+            .or_default() += 1;
+    }
+    by_temperature
 }
 
 /// What one question brought.
@@ -351,11 +374,15 @@ pub fn measure_chat(measured: &Measured<'_>, out: &Path) {
     result["memory_bytes"] = json!(memory);
     result["think"] = json!(run.think.as_ref().map(|think| format!("{think:?}")));
     result["depth"] = json!(run.depth);
-    result["temperature"] = json!(chat::DETAILED_TEMPERATURE);
+    result["rounds_by_temperature"] = json!(rounds_by_temperature(&records));
     result["same_start"] = json!(starts::same_starts(&answers_of(&records)));
     result["day"] = json!(today.to_string());
     result["stopped"] = json!(out_of_time.then_some(OUT_OF_TIME));
-    print_summary(&result);
+    if measured.questions.is_some() {
+        unseen::print_summary(&result);
+    } else {
+        print_summary(&result);
+    }
     write(&result_path(measured, private, out, &run), &result);
 }
 

@@ -163,6 +163,43 @@ fn fitting_takes_brief_for_one_value() {
 }
 
 #[test]
+fn fitting_takes_brief_for_one_value_after_a_detailed_turn() {
+    let detailed = [turn_at(Some(Depth::Detailed))];
+    for question in [
+        "Wie teuer war das Brennholz?",
+        "Wie viel Erstattung brachte die Erklärung 2024?",
+        "Wann wurde die Buchung mit der Beschreibung Strom abgebucht?",
+    ] {
+        assert_eq!(
+            DepthChosen::Fitting.resolved(question, &detailed),
+            Depth::Brief,
+            "{question}"
+        );
+    }
+}
+
+#[test]
+fn fitting_reads_a_verb_of_explaining_as_a_verb_and_a_course_as_an_overview() {
+    for question in [
+        "Erkläre mir die Ausgaben für das Fahrrad",
+        "Kannst du die Nebenkosten erklären?",
+        "Beschreib den Mai",
+        "Wie ist die Entwicklung meiner Ausgaben?",
+        "Was ist im März aufgefallen?",
+    ] {
+        assert_eq!(
+            DepthChosen::Fitting.resolved(question, &[]),
+            Depth::Detailed,
+            "{question}"
+        );
+    }
+    assert_eq!(
+        DepthChosen::Fitting.resolved("Kam die Erklärung schon zurück?", &[]),
+        Depth::Brief
+    );
+}
+
+#[test]
 fn fitting_keeps_the_depth_of_the_turn_before_for_a_follow_up_without_a_sign() {
     let detailed = [turn_at(Some(Depth::Detailed))];
     assert_eq!(
@@ -252,6 +289,30 @@ fn a_percent_is_read_with_its_decimals_and_without_its_sign() {
     )
     .collect();
     assert_eq!(read, [2440, 830, 2440, 10_000, 123_450]);
+}
+
+#[test]
+fn a_percent_with_two_decimals_is_no_amount() {
+    let read: Vec<String> = crate::chat::amounts::written_in(
+        "24,40 % von 1.234,56 € und 8,30 Prozent, aber 12,50 Prozentpunkte",
+    )
+    .collect();
+    assert_eq!(read, ["1.234,56€", "12,50€"]);
+}
+
+#[test]
+fn a_detailed_answer_keeps_a_percent_a_lookup_wrote_with_a_second_decimal() {
+    let dir = tempfile::tempdir().unwrap();
+    let (_ready, conn) = archive_with_bookings(dir.path());
+    let placed = "Die Miete im März 2026 war 780,00 €. Das sind 94,00 % aller Ausgaben.";
+    let model = placing_the_rent(placed);
+    let asking = Asking {
+        depth: Depth::Detailed,
+        ..asked("Wie viel ging im März an die Wohnbau Musterstadt eG?")
+    };
+    let answer = answer(&conn, &model, &asking).unwrap();
+    assert_eq!(answer.text, placed);
+    assert!(answer.way.corrected.is_empty());
 }
 
 /// A played model that cannot think.
