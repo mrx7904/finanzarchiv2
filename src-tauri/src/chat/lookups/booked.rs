@@ -3,14 +3,18 @@
 //! says how many it found, their sum on each side, and their first and last day (knowledge/decision-chat.md, "The
 //! lookups").
 
+use std::collections::HashMap;
+
 use rusqlite::Connection;
 use serde::{Deserialize, Serialize};
 
+use super::choosing::{self, Among};
 use super::money::{Figure, direction_of, known_categories, name_of, side_in_words};
 use super::{LookedUp, Span, Step, contains_all, days_of, names, none_within, words};
 use crate::bookings::filter::{CONDITION, JOINED, values};
 use crate::bookings::{Filter, MOVED, page};
-use crate::chat::Source;
+use crate::chat::calls::AskedBack;
+use crate::chat::{Choice, Source, Thing};
 use crate::directions::BookingDirection;
 use crate::evaluations::{Side, side_of};
 use crate::money::Cents;
@@ -222,6 +226,9 @@ pub(super) fn bookings(
     if wanted.only_words() {
         others_of_the_one_party(conn, span, &hits, &mut found)?;
     }
+    if wanted.accounts.len() > 1 {
+        found.asking_back = accounts_asked_back(conn, step, &hits, span)?;
+    }
     keep_found(conn, &hits, &mut found)?;
     let mut over = Span::asked_over_bookings(
         span,
@@ -231,6 +238,35 @@ pub(super) fn bookings(
     over.wanted = Some(wanted);
     found.over_bookings.push(over);
     Ok(found)
+}
+
+/// The question back where the words of an account name several whose bookings lie clearly apart, each told apart by
+/// its IBAN.
+fn accounts_asked_back(
+    conn: &Connection,
+    step: &Step,
+    hits: &[BookingHit],
+    span: Option<Span>,
+) -> rusqlite::Result<Option<AskedBack>> {
+    let accounts: HashMap<i64, (String, String)> = conn
+        .prepare(ACCOUNTS)?
+        .query_map([], |row| Ok((row.get(0)?, (row.get(1)?, row.get(2)?))))?
+        .collect::<rusqlite::Result<_>>()?;
+    let choices: Vec<Choice> = choosing::sums_by(hits, |hit| Some(hit.account))
+        .into_iter()
+        .map(|(id, sum)| {
+            let (name, iban) = accounts.get(&id).cloned().unwrap_or_default();
+            Choice {
+                detail: iban,
+                ..choosing::choice_of(Thing::Account(id), name, sum, span)
+            }
+        })
+        .collect();
+    Ok(choosing::asked_back(
+        step.account.as_deref(),
+        Among::Accounts,
+        &choices,
+    ))
 }
 
 /// The search as the step asks it, its words of an account and of categories found in the archive, or why it cannot

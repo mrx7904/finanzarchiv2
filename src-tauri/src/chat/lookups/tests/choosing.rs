@@ -36,10 +36,7 @@ fn the_signs_are_ignored() {
 
 #[test]
 fn the_choices_are_those_clearly_other_against_the_largest_the_largest_first() {
-    assert_eq!(
-        among(&[euros(100, 0), euros(400, 0), euros(20, 0)]),
-        [1, 0]
-    );
+    assert_eq!(among(&[euros(100, 0), euros(400, 0), euros(20, 0)]), [1, 0]);
     assert_eq!(
         among(&[-euros(60, 0), euros(500, 0)]),
         [1, 0],

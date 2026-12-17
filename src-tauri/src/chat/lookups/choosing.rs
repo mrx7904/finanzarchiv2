@@ -1,10 +1,16 @@
-//! The bound for a question back: of the things the words of a question name, which give answers so far apart that
-//! a guess between them matters (knowledge/decision-chat.md, "Asking back"). Below it the lookup names them all and
-//! the chat answers.
-#![cfg_attr(
-    not(test),
-    expect(dead_code, reason = "the lookups that ask back take it in the change after this one")
-)]
+//! The question back of the lookups: of the things the words of a question name, those whose answers lie so far apart
+//! that a guess between them matters, offered as the choices of a question back the app writes
+//! (knowledge/decision-chat.md, "Asking back"). Below the bound the lookup names them all and the chat answers.
+
+use std::collections::HashMap;
+
+use rusqlite::Connection;
+
+use super::money::name_of;
+use super::{BookingHit, Span};
+use crate::chat::calls::AskedBack;
+use crate::chat::{By, Choice, Choosing, Thing};
+use crate::evaluations::{Part, Side, Sum, side_of};
 
 /// The smaller of two sums must be at least this share of the larger, in percent.
 pub(super) const CLEARLY_SHARE_PERCENT: i64 = 10;
@@ -39,4 +45,160 @@ pub(super) fn among(sums: &[i64]) -> Vec<usize> {
         return Vec::new();
     }
     chosen
+}
+
+/// What the words of a question named that a question back offers, which decides its sentence and whether one or
+/// several may be taken.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) enum Among {
+    /// Several parties of one name: one is meant.
+    Parties,
+    /// Several categories: one or several may be meant.
+    Categories,
+    /// Several accounts of one name: one is meant.
+    Accounts,
+}
+
+impl Among {
+    fn choosing(self) -> Choosing {
+        match self {
+            Self::Parties | Self::Accounts => Choosing::One,
+            Self::Categories => Choosing::Several,
+        }
+    }
+
+    /// The sentence that names the words, then the question.
+    fn question(self, words: &str) -> String {
+        let (sentence, question) = match self {
+            Self::Parties => ("passt auf mehrere Partner", "Welchen Partner meinst du?"),
+            Self::Categories => (
+                "passt auf mehrere Kategorien",
+                "Welche Kategorien meinst du?",
+            ),
+            Self::Accounts => ("passt auf mehrere Konten", "Welches Konto meinst du?"),
+        };
+        format!("„{words}“ {sentence}. {question}")
+    }
+}
+
+/// The question back of the app over `candidates`, each with its sum: those clearly other against the largest. None
+/// where fewer than two are, or no words were asked.
+pub(super) fn asked_back(
+    query: Option<&str>,
+    among: Among,
+    candidates: &[Choice],
+) -> Option<AskedBack> {
+    let asked = query.map(str::trim).filter(|asked| !asked.is_empty())?;
+    let sums: Vec<i64> = candidates
+        .iter()
+        .map(|choice| choice.cents.unwrap_or_default())
+        .collect();
+    let choices: Vec<Choice> = self::among(&sums)
+        .into_iter()
+        .map(|at| candidates[at].clone())
+        .collect();
+    (!choices.is_empty()).then(|| AskedBack {
+        question: among.question(asked),
+        choosing: among.choosing(),
+        choices,
+    })
+}
+
+/// A thing of the archive as a choice of the app, with its sum in the span, none for every year.
+pub(super) fn choice_of(thing: Thing, label: String, sum: Sum, span: Option<Span>) -> Choice {
+    let (first_month, last_month) = span.map(Span::to_asked).unzip();
+    Choice {
+        label,
+        detail: String::new(),
+        count: Some(sum.count),
+        cents: Some(sum.cents),
+        by: By::App,
+        thing: Some(thing),
+        first_month,
+        last_month,
+        preselected: false,
+    }
+}
+
+/// Each thing once, on the side that holds more of its money: a party paid and paying back is one choice.
+pub(super) fn each_once(sums: Vec<(i64, Sum)>) -> Vec<(i64, Sum)> {
+    let mut once: Vec<(i64, Sum)> = Vec::new();
+    for (id, sum) in sums {
+        match once.iter_mut().find(|(kept, _)| *kept == id) {
+            Some(kept) if kept.1.cents.abs() < sum.cents.abs() => kept.1 = sum,
+            Some(_) => {}
+            None => once.push((id, sum)),
+        }
+    }
+    once
+}
+
+/// The sum of the bookings on each side, keyed by `key`, as "Auswertungen" counts them. Moves and bookings without a
+/// key are left out.
+pub(super) fn sums_by(
+    hits: &[BookingHit],
+    key: impl Fn(&BookingHit) -> Option<i64>,
+) -> Vec<(i64, Sum)> {
+    let mut sums: Vec<((i64, Side), Sum)> = Vec::new();
+    for hit in hits.iter().filter(|hit| !hit.moved) {
+        let Some(id) = key(hit) else {
+            continue;
+        };
+        let (side, cents) = side_of(hit.cents, hit.direction.as_deref());
+        match sums.iter_mut().find(|(kept, _)| *kept == (id, side)) {
+            Some((_, sum)) => {
+                sum.cents += cents;
+                sum.count += 1;
+            }
+            None => sums.push(((id, side), Sum { cents, count: 1 })),
+        }
+    }
+    each_once(sums.into_iter().map(|((id, _), sum)| (id, sum)).collect())
+}
+
+/// The names of the rows a query of an id and a name reads, by their id.
+fn names_by_id(conn: &Connection, query: &str) -> rusqlite::Result<HashMap<i64, String>> {
+    conn.prepare(query)?
+        .query_map([], |row| Ok((row.get(0)?, row.get(1)?)))?
+        .collect()
+}
+
+/// The categories or the parties of a span as choices, each once.
+pub(super) fn of_parts(parts: &[&Part], thing: fn(i64) -> Thing, span: Span) -> Vec<Choice> {
+    let sums = parts
+        .iter()
+        .filter_map(|part| part.id.map(|id| (id, part.sum)))
+        .collect();
+    each_once(sums)
+        .into_iter()
+        .map(|(id, sum)| {
+            let label = parts
+                .iter()
+                .find(|part| part.id == Some(id))
+                .map(|part| name_of(part))
+                .unwrap_or_default();
+            choice_of(thing(id), label, sum, Some(span))
+        })
+        .collect()
+}
+
+/// The choices of parties, each told apart by its category where it has one: two parties may bear one name.
+pub(super) fn with_their_categories(
+    conn: &Connection,
+    choices: Vec<Choice>,
+) -> rusqlite::Result<Vec<Choice>> {
+    let categories = names_by_id(
+        conn,
+        "SELECT p.id, c.name FROM parties p JOIN categories c ON c.id = p.category_id",
+    )?;
+    Ok(choices
+        .into_iter()
+        .map(|choice| match choice.thing {
+            Some(Thing::Party(id)) => Choice {
+                detail: categories.get(&id).cloned().unwrap_or_default(),
+                ..choice
+            },
+            _ => choice,
+        })
+        .collect())
 }

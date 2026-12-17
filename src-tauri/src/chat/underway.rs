@@ -6,7 +6,7 @@ use std::time::Instant;
 
 use rusqlite::Connection;
 
-use super::calls::Ending;
+use super::calls::{AskedBack, Ending};
 use super::lookups::{LookedUp, Span, Step, Tool, lookup_knowing};
 use super::{
     Answer, Asked, Asking, ChatError, Depth, Found, Heed, MAX_LOOKUPS, MAX_TURNS, Source, StepRun,
@@ -19,6 +19,7 @@ use lines::{found_in_a_line, lookup_line};
 use turns::told_again;
 
 mod asked;
+mod asking_back;
 mod ending;
 mod judging;
 mod known;
@@ -106,6 +107,8 @@ pub(super) struct Underway {
     sent_to_look_up: bool,
     /// The whole instructions, while the talk holds those for looking up alone.
     put_aside: Option<String>,
+    /// The question back a lookup found, which ends the question.
+    asking_back: Option<AskedBack>,
 }
 
 impl Underway {
@@ -158,6 +161,7 @@ impl Underway {
             unreadable: false,
             sent_to_look_up: false,
             put_aside: None,
+            asking_back: None,
         }
     }
 
@@ -190,7 +194,8 @@ impl Underway {
 
     /// Runs the calls of one message of the model in their order, each answered by its result. The first step
     /// keeps the time the model took to write them. A second call that cannot be read ends the question. A refusal
-    /// or a question back ends it at once, and the lookups of the same message are not run.
+    /// or a question back of the model ends it at once, and the lookups of the same message are not run. A question back
+    /// a lookup found ends it after that lookup.
     pub(super) fn call(
         &mut self,
         around: &Around<'_>,
@@ -232,6 +237,9 @@ impl Underway {
                 no_more_lookups()
             };
             self.messages.push(Said::result(&call.name, result));
+            if let Some(ending) = self.asked_back() {
+                return Ok(Some(ending));
+            }
         }
         Ok(None)
     }
@@ -336,7 +344,12 @@ impl Underway {
         if !found.empty {
             self.keep_asked(tool, &step, periods.span, &found);
         }
-        Ok(self.keep(lookup_line(&step, periods), found))
+        let asking_back = found.asking_back.take();
+        let lines = self.keep(lookup_line(&step, periods), found);
+        if let Some(asked) = asking_back {
+            self.ask_back(asked);
+        }
+        Ok(lines)
     }
 
     /// Keeps what a lookup that found something asked over bookings, its own step and beyond it, each an

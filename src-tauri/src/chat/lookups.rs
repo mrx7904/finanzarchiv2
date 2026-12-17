@@ -132,6 +132,8 @@ pub struct LookedUp {
     pub taxes: bool,
     /// What it looked up over bookings beyond its own step, each an "Aufstellung" of its own.
     pub over_bookings: Vec<Asked>,
+    /// The question back where its words name several things whose answers lie clearly apart.
+    pub(super) asking_back: Option<super::calls::AskedBack>,
 }
 
 impl LookedUp {

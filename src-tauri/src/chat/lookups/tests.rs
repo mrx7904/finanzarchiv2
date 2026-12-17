@@ -10,10 +10,10 @@ use crate::testing::ready_at;
 
 /// Bookings by amount, account, category and direction, with words or without.
 mod booked;
-/// Two periods of a category or a party named alike.
-mod compared;
 /// The bound for a question back.
 mod choosing;
+/// Two periods of a category or a party named alike.
+mod compared;
 /// The recurring payments, the balances with the depots, the savings hints and the moves.
 mod held;
 /// What a model asks in other words than the archive has.
