@@ -32,7 +32,7 @@ pub enum Depth {
 
 /// The temperature an answer that places its value writes its words at, so like questions get unlike sentences
 /// (knowledge/decision-chat.md, "The depth of an answer").
-pub const DETAILED_TEMPERATURE: f64 = 0.5;
+pub const DETAILED_TEMPERATURE: f64 = 0.3;
 
 static THOROUGH_THINKING: Think = Think::On;
 
