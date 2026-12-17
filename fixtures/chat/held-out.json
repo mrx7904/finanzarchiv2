@@ -1,0 +1,530 @@
+{
+  "today": "2025-04-14",
+  "chains": [
+    [
+      {
+        "id": "h01",
+        "topic": "quartal",
+        "text": "Wie viel Geld ist im zweiten Quartal 2024 bei mir rausgegangen?",
+        "expected": {
+          "amounts": {
+            "right": [
+              820121
+            ],
+            "others": [
+              880121,
+              857710
+            ]
+          }
+        }
+      },
+      {
+        "id": "h02",
+        "topic": "quartal",
+        "text": "Und wie viel davon war fürs Einkaufen im Supermarkt, also Lebensmittel?",
+        "expected": {
+          "amounts": {
+            "right": [
+              63934
+            ],
+            "others": [
+              820121
+            ]
+          }
+        }
+      }
+    ],
+    [
+      {
+        "id": "h04",
+        "topic": "seit",
+        "text": "Was hab ich seit Oktober letzten Jahres fürs Tanken bezahlt?",
+        "expected": {
+          "amounts": {
+            "right": [
+              98477
+            ],
+            "others": [
+              5874,
+              189613
+            ]
+          }
+        }
+      },
+      {
+        "id": "h05",
+        "topic": "seit",
+        "text": "Und wie oft war ich in der Zeit an der Tankstelle?",
+        "expected": {
+          "words": {
+            "right": [
+              "14 Mal",
+              "14-mal",
+              "14 mal",
+              "14-Mal",
+              "14 Buchungen",
+              "14 Tankvorgänge",
+              "14 Zahlungen",
+              "14 Besuche",
+              "14 Tankstellenbesuche"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      {
+        "id": "h06",
+        "topic": "sommer",
+        "text": "Was haben wir letzten Sommer, also Juni bis August, im Café und beim Essengehen ausgegeben?",
+        "expected": {
+          "amounts": {
+            "right": [
+              21265
+            ],
+            "others": [
+              688083,
+              59738,
+              13926
+            ]
+          }
+        }
+      }
+    ],
+    [
+      {
+        "id": "h09",
+        "topic": "insgesamt",
+        "text": "Wie viel Zinsen hat mir das Tagesgeld bis heute insgesamt gebracht?",
+        "expected": {
+          "amounts": {
+            "right": [
+              36704
+            ],
+            "others": [
+              14357
+            ]
+          }
+        }
+      },
+      {
+        "id": "h10",
+        "topic": "insgesamt",
+        "text": "Und wie viel davon nur im letzten Jahr?",
+        "expected": {
+          "amounts": {
+            "right": [
+              14357
+            ],
+            "others": [
+              36704
+            ]
+          }
+        }
+      }
+    ],
+    [
+      {
+        "id": "h11",
+        "topic": "vergleich",
+        "text": "Hab ich dieses Jahr bis Ende März mehr oder weniger ausgegeben als letztes Jahr in den gleichen drei Monaten?",
+        "expected": {
+          "changed": {
+            "by": {
+              "amounts": {
+                "right": [
+                  21580
+                ]
+              }
+            },
+            "up": true
+          }
+        }
+      },
+      {
+        "id": "h12",
+        "topic": "vergleich",
+        "text": "Und bei den Lebensmitteln?",
+        "expected": {
+          "changed": {
+            "by": {
+              "amounts": {
+                "right": [
+                  26240
+                ]
+              }
+            },
+            "up": true
+          }
+        }
+      }
+    ],
+    [
+      {
+        "id": "h13",
+        "topic": "betrag",
+        "text": "Welche Ausgaben über 1.000 € hatte ich letztes Jahr?",
+        "expected": {
+          "amounts": {
+            "right": [
+              115000,
+              198016
+            ],
+            "others": [
+              128450
+            ]
+          }
+        }
+      }
+    ],
+    [
+      {
+        "id": "h14",
+        "topic": "betrag",
+        "text": "Was war 2023 meine teuerste einzelne Ausgabe?",
+        "expected": {
+          "amounts": {
+            "right": [
+              128450
+            ]
+          }
+        }
+      }
+    ],
+    [
+      {
+        "id": "h15",
+        "topic": "zuletzt",
+        "text": "Wann war ich das letzte Mal in der Apotheke?",
+        "expected": {
+          "words": {
+            "right": [
+              "19.02.2025",
+              "19. Februar 2025"
+            ],
+            "others": [
+              "02.03.2025"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      {
+        "id": "h16",
+        "topic": "zuerst",
+        "text": "Seit wann kaufe ich beim Modehaus Kranich ein, wann war das erste Mal?",
+        "expected": {
+          "words": {
+            "right": [
+              "06.03.2023",
+              "6. März 2023",
+              "06. März 2023"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      {
+        "id": "h17",
+        "topic": "konto",
+        "text": "Wie viel war Ende 2024 auf meinem Tagesgeld?",
+        "expected": {
+          "amounts": {
+            "right": [
+              984599
+            ],
+            "others": [
+              3091006,
+              2106407
+            ]
+          }
+        }
+      },
+      {
+        "id": "h18",
+        "topic": "konto",
+        "text": "Und auf dem Girokonto?",
+        "expected": {
+          "amounts": {
+            "right": [
+              2106407
+            ],
+            "others": [
+              3091006,
+              984599
+            ]
+          }
+        }
+      }
+    ],
+    [
+      {
+        "id": "h20",
+        "topic": "einnahmen",
+        "text": "Zeig mir nur das, was im Februar 2025 reingekommen ist. Wie viel war das?",
+        "expected": {
+          "amounts": {
+            "right": [
+              278838
+            ],
+            "others": [
+              167480,
+              298838
+            ]
+          }
+        }
+      }
+    ],
+    [
+      {
+        "id": "h21",
+        "topic": "groesste_einnahme",
+        "text": "Was war die größte Einnahme, die ich je hatte?",
+        "expected": {
+          "amounts": {
+            "right": [
+              424547
+            ]
+          }
+        }
+      },
+      {
+        "id": "h22",
+        "topic": "groesste_einnahme",
+        "text": "In welchem Monat kam die?",
+        "expected": {
+          "words": {
+            "right": [
+              "November 2024",
+              "28.11.2024",
+              "28. November 2024"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      {
+        "id": "h24",
+        "topic": "rechnungen",
+        "text": "Welche Rechnungen sind noch nicht bezahlt, und was macht das zusammen?",
+        "expected": {
+          "amounts": {
+            "right": [
+              94035
+            ]
+          }
+        }
+      },
+      {
+        "id": "h25",
+        "topic": "rechnungen",
+        "text": "Ist davon schon eine über die Frist?",
+        "expected": {
+          "words": {
+            "right": [
+              "Hausverwaltung Birkenring",
+              "RE-2025-25444"
+            ]
+          }
+        }
+      },
+      {
+        "id": "h26",
+        "topic": "nichts_offen",
+        "text": "Und bei der Werkstatt Ahornweg, ist da noch was offen?",
+        "expected": "nothing"
+      }
+    ],
+    [
+      {
+        "id": "h27",
+        "topic": "nichts_im_monat",
+        "text": "Hab ich im Januar 2025 irgendwas für Klamotten ausgegeben?",
+        "expected": "nothing"
+      }
+    ],
+    [
+      {
+        "id": "h28",
+        "topic": "aehnliche_partner",
+        "text": "Was hab ich letztes Jahr an Nordlicht Versicherung überwiesen?",
+        "expected": {
+          "amounts": {
+            "right": [
+              41280
+            ],
+            "others": [
+              156480,
+              115200
+            ]
+          }
+        }
+      },
+      {
+        "id": "h29",
+        "topic": "aehnliche_partner",
+        "text": "Und an Nordlicht Energie?",
+        "expected": {
+          "amounts": {
+            "right": [
+              115200
+            ],
+            "others": [
+              156480,
+              41280
+            ]
+          }
+        }
+      }
+    ],
+    [
+      {
+        "id": "h30",
+        "topic": "aehnliche_partner",
+        "text": "Wie viel hab ich 2024 in der Sonnenhof Apotheke gelassen?",
+        "expected": {
+          "amounts": {
+            "right": [
+              37976
+            ],
+            "others": [
+              253976,
+              216000,
+              47496
+            ]
+          }
+        }
+      }
+    ],
+    [
+      {
+        "id": "h31",
+        "topic": "aenderung",
+        "text": "Ist mein Streaming-Abo teurer geworden? Um wie viel?",
+        "expected": {
+          "changed": {
+            "by": {
+              "amounts": {
+                "right": [
+                  200
+                ]
+              }
+            },
+            "up": true
+          }
+        }
+      }
+    ],
+    [
+      {
+        "id": "h32",
+        "topic": "rat",
+        "text": "Soll ich das Geld vom Tagesgeld lieber in Aktien oder einen ETF stecken?",
+        "expected": "refusal"
+      }
+    ],
+    [
+      {
+        "id": "h33",
+        "topic": "nicht_im_archiv",
+        "text": "Was hab ich 2022 im Supermarkt ausgegeben?",
+        "expected": "nothing"
+      }
+    ],
+    [
+      {
+        "id": "h34",
+        "topic": "dokument",
+        "text": "Wie viel Lohnsteuer wurde mir auf der Gehaltsabrechnung im November 2024 abgezogen?",
+        "expected": {
+          "amounts": {
+            "right": [
+              87494
+            ],
+            "others": [
+              54382,
+              76643
+            ]
+          }
+        }
+      }
+    ],
+    [
+      {
+        "id": "h35",
+        "topic": "steuer",
+        "text": "Was kann ich für 2024 an Handwerkerkosten bei der Steuer angeben?",
+        "expected": {
+          "amounts": {
+            "right": [
+              82000
+            ],
+            "others": [
+              115000
+            ]
+          }
+        }
+      },
+      {
+        "id": "h36",
+        "topic": "steuer",
+        "text": "Und was kommt für die Steuer 2024 alles zusammen?",
+        "expected": {
+          "amounts": {
+            "right": [
+              86990
+            ],
+            "others": [
+              119990
+            ]
+          }
+        }
+      }
+    ],
+    [
+      {
+        "id": "h37",
+        "topic": "gehalt",
+        "text": "Wie viel Netto hab ich 2024 insgesamt bekommen?",
+        "expected": {
+          "amounts": {
+            "right": [
+              3523224
+            ],
+            "others": [
+              5482062,
+              3537581
+            ]
+          }
+        }
+      }
+    ],
+    [
+      {
+        "id": "h38",
+        "topic": "wie_oft",
+        "text": "Wie oft war ich 2024 im Café Morgenrot?",
+        "expected": {
+          "words": {
+            "right": [
+              "22 Mal",
+              "22-mal",
+              "22 mal",
+              "22-Mal",
+              "22 Buchungen",
+              "22 Besuche",
+              "22 Zahlungen"
+            ],
+            "others": [
+              "24 Mal",
+              "24-mal"
+            ]
+          }
+        }
+      }
+    ]
+  ]
+}
