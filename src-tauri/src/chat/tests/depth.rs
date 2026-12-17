@@ -253,3 +253,44 @@ fn a_percent_is_read_with_its_decimals_and_without_its_sign() {
     .collect();
     assert_eq!(read, [2440, 830, 2440, 10_000, 123_450]);
 }
+
+/// A played model that cannot think.
+struct WithoutThinking(Scripted);
+
+impl LocalModel for WithoutThinking {
+    fn name(&self) -> String {
+        self.0.name()
+    }
+
+    fn ask(&self, question: &crate::ollama::Question) -> Result<String, ModelError> {
+        self.0.ask(question)
+    }
+
+    fn talk(&self, talk: &Talk, on: &mut dyn FnMut(Heard)) -> Result<Reply, ModelError> {
+        self.0.talk(talk, on)
+    }
+
+    fn thinks(&self) -> bool {
+        false
+    }
+}
+
+#[test]
+fn a_thorough_question_on_a_model_that_cannot_think_is_answered_in_detail() {
+    let dir = tempfile::tempdir().unwrap();
+    let (_ready, conn) = archive_with_bookings(dir.path());
+    let model = WithoutThinking(looking_up_once());
+    let asking = Asking {
+        depth: Depth::Thorough,
+        ..asked("Was kosteten die Gitarrensaiten?")
+    };
+    let answer = answer(&conn, &model, &asking).unwrap();
+    assert_eq!(answer.way.depth, Some(Depth::Detailed));
+    assert!(
+        model
+            .0
+            .asked_with()
+            .iter()
+            .all(|turn| turn.think == Think::Off)
+    );
+}

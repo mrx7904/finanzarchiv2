@@ -99,6 +99,11 @@ pub trait LocalModel: Send + Sync {
     fn loaded(&self) -> bool {
         false
     }
+    /// Whether the model can think before it answers. A runtime that cannot tell says yes, so a refusal of the
+    /// thinking still speaks.
+    fn thinks(&self) -> bool {
+        true
+    }
 }
 
 /// Work that asks the model again and again: a round through the mailboxes, the intake while its queue has jobs.
@@ -248,6 +253,10 @@ impl LocalModel for Chosen {
     fn loaded(&self) -> bool {
         self.current()
             .is_some_and(|model| model.loaded_bytes().is_some())
+    }
+
+    fn thinks(&self) -> bool {
+        self.current().is_none_or(|model| model.thinks())
     }
 }
 
@@ -446,6 +455,21 @@ impl Ollama {
         self.running()?["context_length"].as_u64()
     }
 
+    /// Whether the model can think, as "thinking" in `capabilities` of `/api/show` says: Ollama refuses `think` for a
+    /// model without it ("does not support thinking", status 400). Yes where Ollama does not say, so the talk tells why.
+    pub fn thinks(&self) -> bool {
+        self.post("/api/show", &json!({ "model": self.model }))
+            .ok()
+            .filter(|shown| shown.status == STATUS_OK)
+            .and_then(|shown| serde_json::from_str::<Value>(&shown.body).ok())
+            .and_then(|shown| shown["capabilities"].as_array().cloned())
+            .is_none_or(|capabilities| {
+                capabilities
+                    .iter()
+                    .any(|capability| capability == "thinking")
+            })
+    }
+
     /// What `/api/ps` says of this model while it is loaded.
     fn running(&self) -> Option<Value> {
         let mut response = self
@@ -541,6 +565,10 @@ impl LocalModel for Ollama {
 
     fn loaded(&self) -> bool {
         self.loaded_bytes().is_some()
+    }
+
+    fn thinks(&self) -> bool {
+        Ollama::thinks(self)
     }
 }
 

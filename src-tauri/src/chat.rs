@@ -341,13 +341,15 @@ pub fn answer(
 }
 
 /// `answer`, telling what happens as it happens: the thinking, each call and its step, the text and the end. A
-/// question stopped keeps nothing and gives the model its short time again.
+/// question stopped keeps nothing and gives the model its short time again. On a model that cannot think, a question
+/// at "Gründlich" is answered "Ausführlich", which its way then names.
 pub fn answer_watched(
     conn: &Connection,
     model: &dyn LocalModel,
     asking: &Asking<'_>,
     heed: &Heed<'_>,
 ) -> Result<Answer, ChatError> {
+    let asking = &as_the_model_can(asking, model);
     let answered = talk(conn, model, asking, heed).map(|mut answer| {
         answer.model = model.name();
         answer
@@ -358,6 +360,18 @@ pub fn answer_watched(
     }
     (heed.on)(Told::End { stopped });
     answered
+}
+
+/// The question as the model can answer it: a model that cannot think answers "Gründlich" as "Ausführlich", since
+/// Ollama refuses thinking to it. A thinking a measurement set is sent as set.
+fn as_the_model_can<'a>(asking: &Asking<'a>, model: &dyn LocalModel) -> Asking<'a> {
+    if asking.depth == Depth::Thorough && asking.think.is_none() && !model.thinks() {
+        return Asking {
+            depth: Depth::Detailed,
+            ..*asking
+        };
+    }
+    *asking
 }
 
 /// The archive opened read-only for the lookups: SQLite refuses every write on it.

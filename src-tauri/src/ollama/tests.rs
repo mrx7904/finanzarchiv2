@@ -347,6 +347,43 @@ fn a_varied_talk_sends_its_temperature_and_keeps_the_seed() {
 }
 
 #[test]
+fn a_model_whose_capabilities_lack_thinking_does_not_think() {
+    let (address, requests) = crate::testing::fake_server(crate::testing::http_response(
+        "200 OK",
+        "",
+        r#"{"capabilities":["completion","vision","tools"]}"#,
+    ));
+    let model = Ollama::new(&address, "beispiel:3b", Duration::from_secs(5)).unwrap();
+    assert!(!model.thinks());
+    let request = requests.recv().unwrap();
+    assert!(request.starts_with("POST /api/show "), "{request}");
+    let body: Value = serde_json::from_str(request.split("\r\n\r\n").nth(1).unwrap()).unwrap();
+    assert_eq!(body, json!({ "model": "beispiel:3b" }));
+}
+
+#[test]
+fn a_model_with_thinking_in_its_capabilities_thinks() {
+    let (address, _requests) = crate::testing::fake_server(crate::testing::http_response(
+        "200 OK",
+        "",
+        r#"{"capabilities":["completion","tools","thinking"]}"#,
+    ));
+    let model = Ollama::new(&address, "beispiel:4b", Duration::from_secs(5)).unwrap();
+    assert!(model.thinks());
+}
+
+#[test]
+fn a_model_ollama_says_nothing_of_is_taken_to_think_so_the_talk_tells_why() {
+    let (address, _requests) = crate::testing::fake_server(crate::testing::http_response(
+        "404 Not Found",
+        "",
+        r#"{"error":"model not found"}"#,
+    ));
+    let model = Ollama::new(&address, "beispiel:4b", Duration::from_secs(5)).unwrap();
+    assert!(model.thinks());
+}
+
+#[test]
 fn a_talk_stopped_is_cut_at_the_next_chunk() {
     let (address, _requests) =
         crate::testing::fake_server(crate::testing::http_response("200 OK", "", STREAMED));
