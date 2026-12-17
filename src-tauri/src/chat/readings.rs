@@ -2,6 +2,7 @@
 //! other readings offered as questions to ask anew, never as a question back: a season, and a missing year
 //! (knowledge/decision-chat.md, "Asking back").
 
+use super::instructions::{RECKONED_SPANS, TODAY};
 use super::lookups::span::{Month, Span};
 use super::lookups::without_written_umlauts;
 use super::{Asking, Offer, Reading};
@@ -54,7 +55,11 @@ fn season_of(question: &str, taken: Span) -> Option<Reading> {
 /// in the running year, with the same months a year before offered.
 fn without_a_year(asking: &Asking<'_>, taken: Span) -> Option<Reading> {
     let running = i32::from(asking.today.year());
-    if asking.range.is_some() || names_a_year(asking.question) || !taken.within(running) {
+    if asking.range.is_some()
+        || names_a_year(asking.question)
+        || names_a_reckoned_span(asking.question)
+        || !taken.within(running)
+    {
         return None;
     }
     Some(Reading {
@@ -78,6 +83,36 @@ fn names_a_year(question: &str) -> bool {
         .split(|letter: char| !letter.is_ascii_digit())
         .filter_map(|number| number.parse::<i32>().ok())
         .any(|number| YEARS.contains(&number))
+}
+
+/// Whether the question names its time by the words the instructions reckon for the model: the day itself, or one of
+/// their adjectives in any ending before one of their nouns, as "im letzten Monat" or "dieses Jahres". Such a span
+/// leaves no year out.
+fn names_a_reckoned_span(question: &str) -> bool {
+    let words = words_of(question);
+    words.contains(&compared(TODAY))
+        || words.windows(2).any(|pair| {
+            RECKONED_SPANS.iter().any(|[adjective, _]| {
+                stem_of(&pair[0]) == stem_of(&compared(adjective))
+                    && RECKONED_SPANS
+                        .iter()
+                        .any(|[_, noun]| is_inflected(&pair[1], &compared(noun)))
+            })
+        })
+}
+
+/// An adjective without its ending: "letzt" of "letzten", "dies" of "dieses".
+fn stem_of(adjective: &str) -> &str {
+    ["er", "es", "en", "em", "e"]
+        .into_iter()
+        .find_map(|ending| adjective.strip_suffix(ending))
+        .unwrap_or(adjective)
+}
+
+/// Whether `word` is `noun` or its genitive: "jahr", "jahres", "monats".
+fn is_inflected(word: &str, noun: &str) -> bool {
+    word.strip_prefix(noun)
+        .is_some_and(|ending| ["", "s", "es"].contains(&ending))
 }
 
 /// The words of a text as they are compared: folded, without written umlauts.

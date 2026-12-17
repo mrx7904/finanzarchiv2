@@ -135,3 +135,46 @@ fn a_period_outside_the_running_year_names_no_missing_year() {
     );
     assert_eq!(answered.reading, None);
 }
+
+#[test]
+fn a_period_named_by_a_word_the_instructions_reckon_names_no_missing_year() {
+    let reckoned = [
+        (
+            json!({ "month": 11 }),
+            "Was ging diesen Monat an die Bäckerei?",
+        ),
+        (
+            json!({ "month": 10 }),
+            "Was ging im letzten Monat an die Bäckerei?",
+        ),
+        (
+            json!({ "quarter": 4 }),
+            "Was ging dieses Quartal an die Bäckerei?",
+        ),
+        (
+            json!({ "quarter": 3 }),
+            "Was ging letztes Quartal an die Bäckerei?",
+        ),
+        (
+            json!({ "year": 2026 }),
+            "Was ging dieses Jahr an die Bäckerei?",
+        ),
+        (
+            json!({ "month": 11 }),
+            "Was ging bis heute an die Bäckerei?",
+        ),
+    ];
+    for (period, question) in reckoned {
+        let answered = read_as(period, asked(question));
+        assert_eq!(answered.reading, None, "{question}");
+    }
+}
+
+#[test]
+fn a_season_of_this_year_is_still_named_with_its_reading() {
+    let answered = read_as(
+        json!({ "from": "2026-06", "to": "2026-08" }),
+        asked("Was ging im Sommer dieses Jahres an die Bäckerei?"),
+    );
+    assert_eq!(taken(&answered), Some("Sommer als Juni bis August 2026"));
+}
