@@ -1,5 +1,5 @@
 import { type RefObject, useCallback, useEffect, useRef, useState } from "react";
-import { type ChatMessageRow, type ChatRow, type DepthChosen, commands, events } from "../bindings";
+import { type ChatAnswer, type ChatMessageRow, type ChatReply, type ChatRow, type DepthChosen, commands, events } from "../bindings";
 import { type Live, type Told, asked, heard } from "./wayLines";
 
 const SEARCH_DELAY_MS = 200;
@@ -239,7 +239,9 @@ type AskOf = {
 
 /**
  * The question typed, the one pending with the chat it was asked in, so its way stands only there, and the answer that
- * just took the place of its way. A question stopped or failed keeps its way and goes back into the field.
+ * just took the place of its way. A question stopped or failed keeps its way and goes back into the field. A reply to
+ * a question back runs the same way, with the owner's own text as its question, and what the core refused goes back
+ * to its card.
  */
 export function useAsk(of: AskOf) {
   const [question, setQuestion] = useState("");
@@ -247,45 +249,55 @@ export function useAsk(of: AskOf) {
   const [pendingIn, setPendingIn] = useState<number | null>(null);
   const [fresh, setFresh] = useState<number | null>(null);
   const stopping = useRef(false);
-  const askText = async (text: string) => {
-    if (!text || pending) return;
+  const run = async (text: string, reply: ChatReply | null): Promise<string | null> => {
     const askedIn = of.chosen;
     setPending(text);
     setPendingIn(askedIn);
     stopping.current = false;
-    of.live.setLive(asked(text, askedIn, Date.now()));
+    of.live.setLive({ ...asked(text, askedIn, Date.now()), reply });
     of.follow();
-    setQuestion("");
+    if (!reply) setQuestion("");
     of.setError(null);
-    const result = await commands.askChat({ chat: askedIn, question: text, range: of.range ? Number(of.range) : null, depth: of.depth });
+    const result = await commands.askChat({ chat: askedIn, question: reply ? "" : text, range: of.range ? Number(of.range) : null, depth: of.depth, reply });
     setPending(null);
     // The owner chose another chat meanwhile: the answer stays in its own chat, nothing of it stands here.
     if (of.chosenNow.current !== askedIn) {
       of.live.setLive(null);
       void of.loadChats();
-      return;
+      return null;
     }
-    if (result.status !== "ok") {
-      // The failure of a stopped question may come before the core told the stop.
-      of.live.hear(stopping.current ? { kind: "stopped" } : { kind: "failed", failure: result.error.message });
-      setQuestion(text);
-      return;
+    if (result.status === "ok") {
+      await showAnswer(of, result.data, askedIn);
+      setFresh(result.data.answer.id);
+      return null;
     }
-    // The kept answer is loaded before the way gives way to it, so nothing stands empty between.
-    const listed = await commands.chatMessages(result.data.chat);
-    if (listed.status === "ok") of.setTalk({ chat: result.data.chat, rows: listed.data });
-    else of.setError(listed.error.message);
-    if (askedIn !== result.data.chat) of.setChosen(result.data.chat);
-    setFresh(result.data.answer.id);
-    of.live.setLive(null);
-    void of.loadChats();
+    // The failure of a stopped question may come before the core told the stop.
+    if (stopping.current) of.live.hear({ kind: "stopped" });
+    else if (reply) of.live.setLive(null);
+    else of.live.hear({ kind: "failed", failure: result.error.message });
+    if (!reply) setQuestion(text);
+    return reply && !stopping.current ? result.error.message : null;
   };
+  const askText = async (text: string) => {
+    if (text && pending === null) await run(text, null);
+  };
+  const askReply = async (reply: ChatReply): Promise<string | null> => (pending === null ? run(reply.other, reply) : null);
   const stop = () => {
     stopping.current = true;
     // failure: none, stopping a question that no longer runs changes nothing.
     void commands.stopChat();
   };
-  return { question, setQuestion, pending, pendingIn, askText, stop, fresh };
+  return { question, setQuestion, pending, pendingIn, askText, askReply, stop, fresh };
+}
+
+/** The kept answer is loaded before the way gives way to it, so nothing stands empty between. */
+async function showAnswer(of: AskOf, answered: ChatAnswer, askedIn: number | null) {
+  const listed = await commands.chatMessages(answered.chat);
+  if (listed.status === "ok") of.setTalk({ chat: answered.chat, rows: listed.data });
+  else of.setError(listed.error.message);
+  if (askedIn !== answered.chat) of.setChosen(answered.chat);
+  of.live.setLive(null);
+  void of.loadChats();
 }
 
 /** "Kopieren" of a text, and whether it was copied. */
