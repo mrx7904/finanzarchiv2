@@ -28,8 +28,19 @@ pub(super) fn clearly_other(one: i64, other: i64) -> bool {
         && smaller * 100 >= larger * CLEARLY_SHARE_PERCENT.unsigned_abs()
 }
 
+/// Whether two sums lie so far apart that a guess between them gives a clearly other value: their difference, signs
+/// ignored, is at least `CLEARLY_CENTS` and at least `CLEARLY_SHARE_PERCENT` of the larger.
+fn clearly_apart(one: i64, other: i64) -> bool {
+    let (one, other) = (one.unsigned_abs(), other.unsigned_abs());
+    let difference = one.abs_diff(other);
+    difference >= CLEARLY_CENTS.unsigned_abs()
+        && difference * 100 >= one.max(other) * CLEARLY_SHARE_PERCENT.unsigned_abs()
+}
+
 /// The indices of the sums that are clearly other against the largest, the largest first and equal sums in their
-/// order, at most `MAX_CHOICES`. None where fewer than two are.
+/// order, at most `MAX_CHOICES`. None where fewer than two are, or where no two of them lie clearly apart: things of
+/// one word that hold alike, such as monthly invoices of one amount, give the same value whichever is meant, and are
+/// all named instead, for every kind of thing alike.
 pub(super) fn among(sums: &[i64]) -> Vec<usize> {
     let mut order: Vec<usize> = (0..sums.len()).collect();
     order.sort_by_key(|at| std::cmp::Reverse(sums[*at].unsigned_abs()));
@@ -41,7 +52,8 @@ pub(super) fn among(sums: &[i64]) -> Vec<usize> {
         .filter(|at| clearly_other(largest, sums[*at]))
         .take(MAX_CHOICES)
         .collect();
-    if chosen.len() < 2 {
+    let smallest = chosen.last().map(|at| sums[*at]);
+    if chosen.len() < 2 || !smallest.is_some_and(|smallest| clearly_apart(largest, smallest)) {
         return Vec::new();
     }
     chosen

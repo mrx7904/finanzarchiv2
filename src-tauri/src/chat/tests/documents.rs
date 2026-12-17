@@ -106,6 +106,20 @@ fn documents_whose_amounts_lie_under_the_bound_are_answered_without_a_question_b
 }
 
 #[test]
+fn documents_of_equal_amounts_are_answered_without_a_question_back() {
+    let dir = tempfile::tempdir().unwrap();
+    let (_ready, conn, _) = two_invoices(dir.path(), "11900");
+    let model = the_model_looks_for_the_invoices();
+    let answered = answer(
+        &conn,
+        &model,
+        &asked("Wie hoch war die Rechnung der Testwerkstatt?"),
+    )
+    .unwrap();
+    assert!(answered.choices.is_empty());
+}
+
+#[test]
 fn the_document_picked_is_looked_up_with_its_values_before_the_model_answers() {
     let dir = tempfile::tempdir().unwrap();
     let (_ready, conn, ids) = two_invoices(dir.path(), "45000");

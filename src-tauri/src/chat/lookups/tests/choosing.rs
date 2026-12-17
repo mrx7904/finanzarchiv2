@@ -46,7 +46,18 @@ fn the_choices_are_those_clearly_other_against_the_largest_the_largest_first() {
 
 #[test]
 fn equal_sums_keep_their_order() {
-    assert_eq!(among(&[euros(240, 0), euros(240, 0)]), [0, 1]);
+    assert_eq!(
+        among(&[euros(400, 0), euros(240, 0), euros(240, 0)]),
+        [0, 1, 2]
+    );
+}
+
+#[test]
+fn sums_that_do_not_differ_clearly_from_each_other_give_no_choice() {
+    assert!(among(&[euros(240, 0), euros(240, 0)]).is_empty());
+    assert!(among(&[euros(39, 99); 8]).is_empty());
+    assert!(among(&[euros(240, 0), euros(235, 0)]).is_empty());
+    assert_eq!(among(&[euros(240, 0), euros(200, 0)]), [0, 1]);
 }
 
 #[test]
@@ -59,7 +70,7 @@ fn fewer_than_two_give_no_choice() {
 
 #[test]
 fn more_than_the_choices_a_question_back_holds_keep_the_largest() {
-    let sums: Vec<i64> = (1..=12).map(|at| euros(100 + at, 0)).collect();
+    let sums: Vec<i64> = (1..=12).map(|at| euros(100 * at, 0)).collect();
     let chosen = among(&sums);
     assert_eq!(chosen.len(), MAX_CHOICES);
     assert_eq!(chosen.first(), Some(&11));
