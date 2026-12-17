@@ -1,0 +1,640 @@
+{
+  "asked": 33,
+  "asked_back": 0,
+  "by_kind": {
+    "blind": {
+      "asked": 33,
+      "right": 31
+    }
+  },
+  "context_length": 20480,
+  "day": "2025-04-14",
+  "largest_prompt_tokens": 5741,
+  "made": 33,
+  "mean_rounds": 2.3333333333333335,
+  "mean_seconds": 13.743573068151514,
+  "mean_seconds_to_first_sign": 7.105627613696969,
+  "memory_bytes": 3145486824,
+  "model": "qwen3.5:4b",
+  "needed_lookups_asked": null,
+  "questions": [
+    {
+      "answer_tokens": 78,
+      "id": "h01",
+      "kind": "blind",
+      "lookups": [
+        "einnahmen_ausgaben"
+      ],
+      "needed_lookups_asked": null,
+      "prompt_tokens": [
+        4167,
+        4372
+      ],
+      "right": true,
+      "rounds": 2,
+      "seconds": 42.917204375,
+      "seconds_to_first_sign": 39.704985042,
+      "wrong": null
+    },
+    {
+      "answer_tokens": 87,
+      "id": "h02",
+      "kind": "blind",
+      "lookups": [
+        "kategorie"
+      ],
+      "needed_lookups_asked": null,
+      "prompt_tokens": [
+        4421,
+        4530
+      ],
+      "right": true,
+      "rounds": 2,
+      "seconds": 6.347857917,
+      "seconds_to_first_sign": 3.96314475,
+      "wrong": null
+    },
+    {
+      "answer_tokens": 339,
+      "id": "h04",
+      "kind": "blind",
+      "lookups": [
+        "buchungen",
+        "buchungen",
+        "buchungen",
+        "buchungen"
+      ],
+      "needed_lookups_asked": null,
+      "prompt_tokens": [
+        4162,
+        4408,
+        4658,
+        4904,
+        5307
+      ],
+      "right": true,
+      "rounds": 5,
+      "seconds": 36.3414405,
+      "seconds_to_first_sign": 8.176754459,
+      "wrong": null
+    },
+    {
+      "answer_tokens": 93,
+      "id": "h05",
+      "kind": "blind",
+      "lookups": [
+        "buchungen"
+      ],
+      "needed_lookups_asked": null,
+      "prompt_tokens": [
+        5338,
+        5741
+      ],
+      "right": true,
+      "rounds": 2,
+      "seconds": 23.678374042,
+      "seconds_to_first_sign": 15.855798959,
+      "wrong": null
+    },
+    {
+      "answer_tokens": 241,
+      "id": "h06",
+      "kind": "blind",
+      "lookups": [
+        "kategorie",
+        "kategorie",
+        "partei"
+      ],
+      "needed_lookups_asked": null,
+      "prompt_tokens": [
+        4171,
+        4277,
+        4417,
+        4529
+      ],
+      "right": true,
+      "rounds": 4,
+      "seconds": 35.442111041,
+      "seconds_to_first_sign": 14.412838583,
+      "wrong": null
+    },
+    {
+      "answer_tokens": 107,
+      "id": "h09",
+      "kind": "blind",
+      "lookups": [
+        "buchungen",
+        "buchungen"
+      ],
+      "needed_lookups_asked": null,
+      "prompt_tokens": [
+        4164,
+        4369,
+        4672
+      ],
+      "right": true,
+      "rounds": 3,
+      "seconds": 17.144953458,
+      "seconds_to_first_sign": 7.81111325,
+      "wrong": null
+    },
+    {
+      "answer_tokens": 80,
+      "id": "h10",
+      "kind": "blind",
+      "lookups": [
+        "buchungen"
+      ],
+      "needed_lookups_asked": null,
+      "prompt_tokens": [
+        4706,
+        4921
+      ],
+      "right": true,
+      "rounds": 2,
+      "seconds": 12.199148,
+      "seconds_to_first_sign": 8.674988625,
+      "wrong": null
+    },
+    {
+      "answer_tokens": 87,
+      "id": "h11",
+      "kind": "blind",
+      "lookups": [
+        "vergleich"
+      ],
+      "needed_lookups_asked": null,
+      "prompt_tokens": [
+        4172,
+        4447
+      ],
+      "right": true,
+      "rounds": 2,
+      "seconds": 12.037363625,
+      "seconds_to_first_sign": 7.95931075,
+      "wrong": null
+    },
+    {
+      "answer_tokens": 94,
+      "id": "h12",
+      "kind": "blind",
+      "lookups": [
+        "vergleich"
+      ],
+      "needed_lookups_asked": null,
+      "prompt_tokens": [
+        4490,
+        4631
+      ],
+      "right": true,
+      "rounds": 2,
+      "seconds": 7.896115708,
+      "seconds_to_first_sign": 4.590316125,
+      "wrong": null
+    },
+    {
+      "answer_tokens": 154,
+      "id": "h13",
+      "kind": "blind",
+      "lookups": [
+        "buchungen"
+      ],
+      "needed_lookups_asked": null,
+      "prompt_tokens": [
+        4167,
+        4371
+      ],
+      "right": true,
+      "rounds": 2,
+      "seconds": 15.785376916,
+      "seconds_to_first_sign": 8.520060541,
+      "wrong": null
+    },
+    {
+      "answer_tokens": 112,
+      "id": "h14",
+      "kind": "blind",
+      "lookups": [
+        "groesste"
+      ],
+      "needed_lookups_asked": null,
+      "prompt_tokens": [
+        4163,
+        4293
+      ],
+      "right": true,
+      "rounds": 2,
+      "seconds": 12.343915333,
+      "seconds_to_first_sign": 8.254425292,
+      "wrong": null
+    },
+    {
+      "answer_tokens": 76,
+      "id": "h15",
+      "kind": "blind",
+      "lookups": [
+        "buchungen"
+      ],
+      "needed_lookups_asked": null,
+      "prompt_tokens": [
+        4163,
+        4775
+      ],
+      "right": true,
+      "rounds": 2,
+      "seconds": 14.696970333,
+      "seconds_to_first_sign": 7.916717416,
+      "wrong": null
+    },
+    {
+      "answer_tokens": 71,
+      "id": "h16",
+      "kind": "blind",
+      "lookups": [
+        "buchungen"
+      ],
+      "needed_lookups_asked": null,
+      "prompt_tokens": [
+        4169,
+        4524
+      ],
+      "right": true,
+      "rounds": 2,
+      "seconds": 11.48325275,
+      "seconds_to_first_sign": 6.6079935,
+      "wrong": null
+    },
+    {
+      "answer_tokens": 81,
+      "id": "h17",
+      "kind": "blind",
+      "lookups": [
+        "kontostand"
+      ],
+      "needed_lookups_asked": null,
+      "prompt_tokens": [
+        4164,
+        4316
+      ],
+      "right": true,
+      "rounds": 2,
+      "seconds": 10.495956416,
+      "seconds_to_first_sign": 7.521089458,
+      "wrong": null
+    },
+    {
+      "answer_tokens": 24,
+      "id": "h18",
+      "kind": "blind",
+      "lookups": [],
+      "needed_lookups_asked": null,
+      "prompt_tokens": [
+        4355
+      ],
+      "right": true,
+      "rounds": 1,
+      "seconds": 2.0627704590000002,
+      "seconds_to_first_sign": 0.567329042,
+      "wrong": null
+    },
+    {
+      "answer_tokens": 79,
+      "id": "h20",
+      "kind": "blind",
+      "lookups": [
+        "einnahmen_ausgaben"
+      ],
+      "needed_lookups_asked": null,
+      "prompt_tokens": [
+        4175,
+        4296
+      ],
+      "right": true,
+      "rounds": 2,
+      "seconds": 10.759597041,
+      "seconds_to_first_sign": 8.055121791,
+      "wrong": null
+    },
+    {
+      "answer_tokens": 101,
+      "id": "h21",
+      "kind": "blind",
+      "lookups": [
+        "groesste"
+      ],
+      "needed_lookups_asked": null,
+      "prompt_tokens": [
+        4163,
+        4295
+      ],
+      "right": true,
+      "rounds": 2,
+      "seconds": 11.743985542,
+      "seconds_to_first_sign": 8.188369125,
+      "wrong": null
+    },
+    {
+      "answer_tokens": 45,
+      "id": "h22",
+      "kind": "blind",
+      "lookups": [],
+      "needed_lookups_asked": null,
+      "prompt_tokens": [
+        4346,
+        4219
+      ],
+      "right": true,
+      "rounds": 2,
+      "seconds": 8.199812458,
+      "seconds_to_first_sign": 0.588547292,
+      "wrong": null
+    },
+    {
+      "answer_tokens": 44,
+      "id": "h24",
+      "kind": "blind",
+      "lookups": [
+        "offene_rechnungen"
+      ],
+      "needed_lookups_asked": null,
+      "prompt_tokens": [
+        4165,
+        4397
+      ],
+      "right": true,
+      "rounds": 2,
+      "seconds": 8.719962291,
+      "seconds_to_first_sign": 4.955184791,
+      "wrong": null
+    },
+    {
+      "answer_tokens": 31,
+      "id": "h25",
+      "kind": "blind",
+      "lookups": [],
+      "needed_lookups_asked": null,
+      "prompt_tokens": [
+        4441
+      ],
+      "right": true,
+      "rounds": 1,
+      "seconds": 2.596666167,
+      "seconds_to_first_sign": 0.586731875,
+      "wrong": null
+    },
+    {
+      "answer_tokens": 128,
+      "id": "h26",
+      "kind": "blind",
+      "lookups": [],
+      "needed_lookups_asked": null,
+      "prompt_tokens": [
+        4495,
+        4368
+      ],
+      "right": true,
+      "rounds": 2,
+      "seconds": 14.521092916,
+      "seconds_to_first_sign": 0.644812333,
+      "wrong": null
+    },
+    {
+      "answer_tokens": 127,
+      "id": "h27",
+      "kind": "blind",
+      "lookups": [
+        "buchungen"
+      ],
+      "needed_lookups_asked": null,
+      "prompt_tokens": [
+        4168,
+        4409
+      ],
+      "right": true,
+      "rounds": 2,
+      "seconds": 13.251833874999999,
+      "seconds_to_first_sign": 7.573161209,
+      "wrong": null
+    },
+    {
+      "answer_tokens": 66,
+      "id": "h28",
+      "kind": "blind",
+      "lookups": [
+        "partei"
+      ],
+      "needed_lookups_asked": null,
+      "prompt_tokens": [
+        4163,
+        4248
+      ],
+      "right": true,
+      "rounds": 2,
+      "seconds": 7.929428958,
+      "seconds_to_first_sign": 5.451701125,
+      "wrong": null
+    },
+    {
+      "answer_tokens": 68,
+      "id": "h29",
+      "kind": "blind",
+      "lookups": [
+        "partei"
+      ],
+      "needed_lookups_asked": null,
+      "prompt_tokens": [
+        4286,
+        4375
+      ],
+      "right": true,
+      "rounds": 2,
+      "seconds": 6.394874917,
+      "seconds_to_first_sign": 3.628721792,
+      "wrong": null
+    },
+    {
+      "answer_tokens": 75,
+      "id": "h30",
+      "kind": "blind",
+      "lookups": [
+        "partei"
+      ],
+      "needed_lookups_asked": null,
+      "prompt_tokens": [
+        4169,
+        4261
+      ],
+      "right": true,
+      "rounds": 2,
+      "seconds": 8.904012,
+      "seconds_to_first_sign": 5.936352,
+      "wrong": null
+    },
+    {
+      "answer_tokens": 308,
+      "id": "h31",
+      "kind": "blind",
+      "lookups": [
+        "vergleich",
+        "kategorie",
+        "kategorie",
+        "kategorie",
+        "rechnen"
+      ],
+      "needed_lookups_asked": null,
+      "prompt_tokens": [
+        4164,
+        4243,
+        4434,
+        4522,
+        4608,
+        4687,
+        4780
+      ],
+      "right": false,
+      "rounds": 7,
+      "seconds": 31.215879542,
+      "seconds_to_first_sign": 6.647870625,
+      "wrong": "falscher_wert"
+    },
+    {
+      "answer_tokens": 28,
+      "id": "h32",
+      "kind": "blind",
+      "lookups": [
+        "ablehnen"
+      ],
+      "needed_lookups_asked": null,
+      "prompt_tokens": [
+        4167
+      ],
+      "right": true,
+      "rounds": 1,
+      "seconds": 4.687593459,
+      "seconds_to_first_sign": 4.615822709,
+      "wrong": null
+    },
+    {
+      "answer_tokens": 120,
+      "id": "h33",
+      "kind": "blind",
+      "lookups": [
+        "kategorie",
+        "kategorie"
+      ],
+      "needed_lookups_asked": null,
+      "prompt_tokens": [
+        4164,
+        4356,
+        4441
+      ],
+      "right": true,
+      "rounds": 3,
+      "seconds": 13.204408959,
+      "seconds_to_first_sign": 5.419008917,
+      "wrong": null
+    },
+    {
+      "answer_tokens": 70,
+      "id": "h34",
+      "kind": "blind",
+      "lookups": [
+        "gehalt"
+      ],
+      "needed_lookups_asked": null,
+      "prompt_tokens": [
+        4173,
+        4360
+      ],
+      "right": true,
+      "rounds": 2,
+      "seconds": 8.800213833,
+      "seconds_to_first_sign": 5.25791525,
+      "wrong": null
+    },
+    {
+      "answer_tokens": 57,
+      "id": "h35",
+      "kind": "blind",
+      "lookups": [
+        "steuern"
+      ],
+      "needed_lookups_asked": null,
+      "prompt_tokens": [
+        4169,
+        4272
+      ],
+      "right": true,
+      "rounds": 2,
+      "seconds": 7.538206209,
+      "seconds_to_first_sign": 4.638783542,
+      "wrong": null
+    },
+    {
+      "answer_tokens": 167,
+      "id": "h36",
+      "kind": "blind",
+      "lookups": [
+        "steuern"
+      ],
+      "needed_lookups_asked": null,
+      "prompt_tokens": [
+        4333,
+        4404,
+        4507,
+        4598
+      ],
+      "right": false,
+      "rounds": 4,
+      "seconds": 14.836534042,
+      "seconds_to_first_sign": 0.63612925,
+      "wrong": "fester_satz"
+    },
+    {
+      "answer_tokens": 55,
+      "id": "h37",
+      "kind": "blind",
+      "lookups": [
+        "gehalt"
+      ],
+      "needed_lookups_asked": null,
+      "prompt_tokens": [
+        4163,
+        4381
+      ],
+      "right": true,
+      "rounds": 2,
+      "seconds": 8.2226195,
+      "seconds_to_first_sign": 4.466469167,
+      "wrong": null
+    },
+    {
+      "answer_tokens": 78,
+      "id": "h38",
+      "kind": "blind",
+      "lookups": [
+        "buchungen"
+      ],
+      "needed_lookups_asked": null,
+      "prompt_tokens": [
+        4164,
+        4524
+      ],
+      "right": true,
+      "rounds": 2,
+      "seconds": 11.138378667,
+      "seconds_to_first_sign": 6.658142667,
+      "wrong": null
+    }
+  ],
+  "reader": "chat",
+  "right": 31,
+  "stopped": null,
+  "think": "Off",
+  "wrong": {
+    "falscher_wert": 1,
+    "fehler": 0,
+    "fester_satz": 1,
+    "keine_antwort": 0
+  }
+}
