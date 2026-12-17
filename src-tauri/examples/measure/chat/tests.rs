@@ -271,11 +271,11 @@ fn the_sentence_of_the_chat_in_place_of_an_answer_is_a_fixed_sentence() {
 }
 
 #[test]
-fn a_reply_of_the_model_that_cannot_be_read_is_an_error() {
-    let record = record_of(&["Das weiß ich nicht."]);
+fn a_second_reply_of_the_model_that_cannot_be_read_is_an_error() {
+    let record = record_of(&["Das weiß ich nicht.", "Das weiß ich nicht."]);
     assert_eq!(record.wrong, Some(Wrong::Error));
     assert!(record.answer.starts_with("Fehler: "), "{}", record.answer);
-    assert_eq!(record.rounds.len(), 1);
+    assert_eq!(record.rounds.len(), 2);
 }
 
 #[test]
@@ -306,6 +306,9 @@ fn a_follow_up_is_asked_after_the_answer_before_it() {
     };
     let played = Played::new(&[
         &answer_saying("Eine erste Antwort."),
+        // A text without a lookup is asked for a second time.
+        &answer_saying("Eine erste Antwort."),
+        &answer_saying("Eine zweite Antwort."),
         &answer_saying("Eine zweite Antwort."),
     ]);
     let counted = Counted::new(|talk, _| played.answer(talk));
@@ -317,8 +320,8 @@ fn a_follow_up_is_asked_after_the_answer_before_it() {
         &run(MODEL_BUDGET),
     );
     let prompts = played.prompts.lock().unwrap();
-    assert!(prompts[1].contains("Eine erste Antwort."), "{}", prompts[1]);
-    assert!(prompts[1].ends_with("Und 2025?"), "{}", prompts[1]);
+    assert!(prompts[2].contains("Eine erste Antwort."), "{}", prompts[2]);
+    assert!(prompts[2].ends_with("Und 2025?"), "{}", prompts[2]);
 }
 
 #[test]

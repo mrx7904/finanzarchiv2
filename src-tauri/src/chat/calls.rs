@@ -40,12 +40,12 @@ pub(super) fn specs() -> Vec<ToolSpec> {
     let mut specs: Vec<ToolSpec> = Tool::ALL.into_iter().map(spec).collect();
     specs.push(ToolSpec {
         name: REFUSE,
-        description: "Lehnt ab, ohne nachzuschlagen. grund beratung: die Frage will einen Rat oder eine Empfehlung zu Steuern, Geldanlage, Versicherungen, Verträgen oder Käufen (was soll ich tun, was lohnt sich, wie spare ich). grund fremd: die Frage hat nichts mit dem Archiv zu tun oder fragt nach der Zukunft, etwa nach der Rente oder nach künftigen Ausgaben. Nicht für Fragen nach Zahlen aus dem Archiv: Wie viel zahle ich für Versicherungen ist eine Frage an kategorie.",
+        description: "Lehnt ab, ohne nachzuschlagen. grund beratung: die Frage will eine Empfehlung, was der Besitzer tun soll. grund fremd: die Frage hat nichts mit seinen Finanzen und Dokumenten zu tun oder will eine Vorhersage. Nicht für Fragen, deren Antwort im Archiv stehen kann.",
         parameters: json!({ "type": "object", "properties": { "grund": { "type": "string", "enum": ["beratung", "fremd"] } }, "required": ["grund"] }),
     });
     specs.push(ToolSpec {
         name: ASK_BACK,
-        description: "Stellt dem Besitzer eine Frage mit 2 bis 4 Antworten zur Auswahl, statt zu antworten. Nur wenn die Frage zwei Dinge im Archiv meinen kann, die zu verschiedenen Beträgen führen, etwa eine Kategorie und einen Empfänger gleichen Namens oder Brutto und Netto. Nicht für einen fehlenden Zeitraum: ohne Zeitraum gilt das laufende Jahr.",
+        description: "Stellt dem Besitzer eine Frage mit 2 bis 4 Antworten zur Auswahl, statt zu antworten. Nur wenn die Frage zwei Dinge im Archiv meinen kann, die zu verschiedenen Antworten führen. Nicht für einen fehlenden Zeitraum: ohne Zeitraum gilt das laufende Jahr.",
         parameters: json!({ "type": "object", "properties": {
             "frage": { "type": "string", "description": "Die Frage an den Besitzer" },
             "auswahl": { "type": "array", "items": { "type": "string" }, "description": "2 bis 4 kurze Antworten, aus denen er wählt" },
@@ -169,7 +169,7 @@ fn described(param: Param) -> (&'static str, Value) {
         ),
         Param::Year => (
             "year",
-            json!({ "type": "integer", "description": "Das Jahr, vierstellig, etwa 2026. Ohne Jahr das laufende" }),
+            json!({ "type": "integer", "description": "Das Jahr, vierstellig. Ohne Jahr das laufende" }),
         ),
         Param::Month => (
             "month",
@@ -213,10 +213,31 @@ pub(super) fn read(call: &Call) -> Result<Step, String> {
         tool: Some(tool.code().to_owned()),
         ..Step::default()
     };
+    if let Some(largest) = largest_of_unnamed(tool, &arguments) {
+        step.tool = Some(Tool::Largest.code().to_owned());
+        step.what = Some(largest.to_owned());
+        step.year = year(&arguments, "year")?;
+        step.month = month(&arguments, "month")?;
+        return Ok(step);
+    }
     for param in tool.params() {
         read_param(&mut step, tool, *param, &arguments)?;
     }
     Ok(step)
+}
+
+/// What the largest are asked of where a category or a party is asked for with empty words: which one it is, is the
+/// question itself, as in "An wen ging am meisten?".
+fn largest_of_unnamed(tool: Tool, arguments: &Map<String, Value>) -> Option<&'static str> {
+    let empty = arguments
+        .get("query")
+        .and_then(Value::as_str)
+        .is_some_and(|query| query.trim().is_empty());
+    match tool {
+        Tool::Category if empty => Some("kategorien"),
+        Tool::Party if empty => Some("parteien"),
+        _ => None,
+    }
 }
 
 /// Reads one parameter of the call into the step, or says why it cannot be read.

@@ -159,4 +159,14 @@ None is downloaded. Worth a download, on the owner's word, would be `gemma4:26b-
 
 ### Not settled here
 
-- The Mac (M2, 8 GB): `gemma4:e2b-it-qat` answers the chat there and was not asked a question. It stays open in `issues/README.md`.
+- Which model answers the chat on the Mac: the owner chooses between the two below.
+
+## The chat on a machine with little memory (#209)
+
+**Measured:** 2026-12-17 on the Mac (M2, 8 GB, Ollama 0.40.16) · **Proposed, the owner decides**
+
+- **`gemma4:e2b-it-qat` reads and does not chat.** On 73 of the owner's documents it gave the value `gemma4:12b-it-qat` had read on 155 of 175 fields at 3.1 seconds a document. `ministral-3:3b` gave 104 at 9.0, mostly by finding no net and no number. In the chat `gemma4:e2b-it-qat` called a lookup on one of thirty questions in an owner's words.
+- **So the chat needs a model of its own there**, by the setting `chat.model`, which exists since #202. On the thirty questions `qwen3.5:4b` was right on 12 and in part on 5, `ministral-3:3b` on 9 and 7 (`issues/209-chat-on-a-small-model.md`). `qwen3.5:4b` is the proposal. The owner leaned to `ministral-3:3b` before `qwen3.5:4b` was asked these.
+- **Neither is good.** More than half of the answers are wrong or in part, most of them for a period the lookups do not know (#212).
+- **The default in the code stays** until #210 sets it by the graphics memory. A machine below 14 GB that chose nothing still chats with the reader's model, badly.
+- **Newer small models of Mistral:** none. `ministral-3` of December 2025 is the newest that chats and fits (ollama.com and docs.mistral.ai, read on 2026-12-17).

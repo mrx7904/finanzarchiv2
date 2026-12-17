@@ -121,6 +121,9 @@ impl LocalModel for Scripted {
             .unwrap()
             .pop()
             .ok_or_else(|| ModelError::BadAnswer("no step left".into()))?;
+        if step["action"] == "unreadable" {
+            return Err(ModelError::BadAnswer("invalid character".into()));
+        }
         let reply = reply_of(&step);
         if !reply.thinking.is_empty() {
             on(Heard::Thinking(reply.thinking.clone()));
@@ -370,7 +373,12 @@ fn each_lookup_is_told_as_it_finishes_in_the_order_it_ran() {
     };
     let answer = answer_watched(&conn, &model, &asked("Wohin ging die Miete?"), &heed).unwrap();
     let told = told.into_inner();
-    assert_eq!(told.len(), 2);
+    let tools: Vec<&str> = told.iter().map(|step| step.tool.as_str()).collect();
+    assert_eq!(
+        tools,
+        ["Partner", "Partner", "Buchungen"],
+        "the words of a party not found are looked up in the bookings"
+    );
     assert_eq!(
         told, answer.steps,
         "the steps told are the steps kept, in their order"
@@ -775,6 +783,44 @@ fn a_call_that_cannot_be_read_is_answered_with_why_and_asked_again() {
     assert!(model.prompts()[1].contains("202603 ist kein Jahr"));
     assert_eq!(answer.steps.len(), 1);
     assert_eq!(answer.text, "Im März kamen 2.594,40 € herein.");
+}
+
+#[test]
+fn a_call_ollama_cannot_read_is_asked_for_once_more() {
+    let dir = tempfile::tempdir().unwrap();
+    let (_ready, conn) = archive_with_bookings(dir.path());
+    let model = Scripted::new(&[
+        json!({ "action": "unreadable" }),
+        json!({ "action": "lookup", "tool": "partei", "query": "Wohnbau", "year": 2026 }),
+        json!({ "action": "answer", "text": "Die Miete war 780,00 €." }),
+    ]);
+    let answered = answer(&conn, &model, &asked("Wie hoch war die Miete?")).unwrap();
+    assert_eq!(answered.text, "Die Miete war 780,00 €.");
+    let twice = Scripted::new(&[
+        json!({ "action": "unreadable" }),
+        json!({ "action": "unreadable" }),
+    ]);
+    let refused = answer(&conn, &twice, &asked("Wie hoch war die Miete?"));
+    assert!(matches!(
+        refused,
+        Err(ChatError::Model(ModelError::BadAnswer(_)))
+    ));
+}
+
+#[test]
+fn an_empty_name_asks_for_the_largest() {
+    let dir = tempfile::tempdir().unwrap();
+    let (_ready, conn) = archive_with_bookings(dir.path());
+    let model = Scripted::new(&[
+        json!({ "action": "lookup", "tool": "partei", "query": "", "year": 2026 }),
+        json!({ "action": "answer", "text": "Am meisten ging an Wohnbau Musterstadt, 780,00 €." }),
+    ]);
+    let answered = answer(&conn, &model, &asked("An wen ging am meisten?")).unwrap();
+    assert!(
+        answered.text.starts_with("Am meisten ging an"),
+        "{}",
+        answered.text
+    );
 }
 
 #[test]

@@ -640,7 +640,7 @@ Asked by the owner on 2026-12-08. The rules of FA-45 hold in every one of them: 
 
 A fixed set of questions, each with a right answer the core computes on the same archive, is asked of the chat by one command, on the generated corpus and on a copy of the owner's archive. It counts per kind of question how many answers are right, which lookups were asked and how long the owner waits. Its first run is the baseline, and a change to the chat, its lookups or its model is held against it.
 
-Issue: #198, #205
+Issue: #198, #205, #212
 
 ### FA-102 The model thinks and calls its lookups itself
 
@@ -652,7 +652,7 @@ Issue: #199
 
 The lookups return what the questions of an owner need: two periods side by side with their difference, a course over months, the largest of a period, one document with its values and the lines of its text, and a sum, a difference, a share or a mean reckoned by code from amounts a lookup returned. A name is found as a person would write it. The model writes no number of its own.
 
-Issue: #200
+Issue: #200, #209, #212
 
 ### FA-104 An answer that is whole
 
@@ -664,7 +664,7 @@ Issue: #201
 
 The model that answers the chat is chosen by the measurement of FA-101, apart from the model that reads the documents, and the owner can choose another from the models of this machine. How the two share the memory of the machine is a written rule, and an answer names the model that wrote it. A model is downloaded only on the owner's word.
 
-Issue: #202
+Issue: #202, #209
 
 ### FA-106 The way to an answer is shown
 
@@ -681,3 +681,17 @@ Issue: #203, #204
 The owner assigns every document of one sender to a tax category in one step, bounded by a period from a day to a day by the date of the document. What is refunded can be a share of each document. The assignment is kept as a rule: a later document of that sender inside the period is assigned by itself, as a decision the owner can read and take back, and an assignment the owner made by hand always wins. The rules of FA-44 hold.
 
 Issue: #207
+
+## Asked by the owner on 2026-12-17
+
+### FA-108 A model is downloaded in the app
+
+The page "Modell" suggests the models that fit the graphics memory of the machine, from a list of measured models, with the best one first and why in one line. The owner downloads one with a click, sees its progress, can stop it and then chooses what it is for. Nothing is downloaded without that click, and the default of the machine follows the same rule.
+
+Issue: #210
+
+### FA-109 The chat acts on the archive (draft, to be discussed)
+
+The owner can tell the chat to change something in the app, sees the change and can take it back. What it may change, what needs a confirmation and what it may never do is not decided: the owner and a session discuss it before anything is built. Until then FA-45 holds and the chat only reads.
+
+Issue: #211

@@ -343,3 +343,36 @@ fn the_role_of_a_message_crosses_the_border_as_the_word_it_is_stored_as() {
         json!(["owner", "archive"])
     );
 }
+
+#[test]
+fn a_text_without_a_lookup_is_asked_again_with_the_instructions_for_looking_up_alone() {
+    let dir = tempfile::tempdir().unwrap();
+    let (_ready, conn) = archive_with_bookings(dir.path());
+    let model = Scripted::new(&[
+        json!({ "action": "answer", "text": "Ich kann dir sagen, wie hoch die Miete war." }),
+        json!({ "action": "lookup", "tool": "partei", "query": "Wohnbau", "year": 2026 }),
+        json!({ "action": "answer", "text": "Die Miete war 2026 bisher 780,00 €." }),
+    ]);
+    let answer = answer(&conn, &model, &asked("Wie hoch war die Miete?")).unwrap();
+    assert_eq!(answer.text, "Die Miete war 2026 bisher 780,00 €.");
+    let prompts = model.prompts();
+    let told_the_form = |prompt: &String| prompt.contains("Dann antworte mit Text");
+    assert_eq!(
+        prompts.iter().map(told_the_form).collect::<Vec<_>>(),
+        [true, false, true]
+    );
+    assert!(!prompts[1].contains("Ich kann dir sagen"));
+}
+
+#[test]
+fn a_text_without_a_lookup_stands_when_the_model_has_nothing_to_look_up_a_second_time() {
+    let dir = tempfile::tempdir().unwrap();
+    let (_ready, conn) = archive_with_bookings(dir.path());
+    let model = Scripted::new(&[
+        json!({ "action": "answer", "text": "Gern." }),
+        json!({ "action": "answer", "text": "Gern geschehen." }),
+    ]);
+    let answer = answer(&conn, &model, &asked("Danke!")).unwrap();
+    assert_eq!(answer.text, "Gern geschehen.");
+    assert_eq!(model.prompts().len(), 2);
+}

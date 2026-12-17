@@ -74,6 +74,8 @@ impl PayslipField {
 /// What a payslip paid out, kept beside the amounts the window shows.
 const PAID_OUT: &str = "auszahlung";
 const NETTO: &str = "netto";
+/// What the employer gave back with the pay, such as the fees of a course, kept beside the amounts the window shows.
+pub const REFUND: &str = "erstattung";
 /// The month of a payslip, `YYYY-MM` as the reader stores it.
 const PERIOD: &str = "period";
 
@@ -260,7 +262,7 @@ impl Month {
         for field in PayslipField::ALL
             .iter()
             .map(|field| field.code())
-            .chain([PAID_OUT])
+            .chain([PAID_OUT, REFUND])
         {
             if let Some(cents) = cents_of(field) {
                 *self.amounts.entry(field).or_default() += cents;

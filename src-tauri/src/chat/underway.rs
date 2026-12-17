@@ -15,8 +15,10 @@ use super::{
 };
 use crate::ollama::{Call, Role, Said};
 use asked::{asked_in_chips, asked_in_words, asked_over_bookings, outside_range};
+use turns::told_again;
 
 mod asked;
+mod turns;
 
 /// What a step says where it names no lookup the app has.
 const SOME_LOOKUP: &str = "Nachschlagen";
@@ -26,6 +28,12 @@ const NOTHING: &str = "nichts";
 struct Returned {
     amounts: BTreeSet<String>,
     sources: Vec<Source>,
+}
+
+impl Returned {
+    fn is_nothing(&self) -> bool {
+        self.amounts.is_empty()
+    }
 }
 
 /// What the calls of the model run in: the archive, the question and who hears the chat.
@@ -42,6 +50,9 @@ pub(super) enum Judged {
         hint: String,
         amounts: Vec<String>,
     },
+    /// A text without a lookup and without an amount an earlier turn returned: it can only say what could be looked
+    /// up, so the question is asked again with the instructions for looking up alone.
+    LookUpFirst,
     Answered(String),
 }
 
@@ -80,6 +91,9 @@ pub(super) struct Underway {
     reminded_to_look_up: bool,
     corrected: bool,
     unreadable: bool,
+    sent_to_look_up: bool,
+    /// The whole instructions, while the talk holds those for looking up alone.
+    put_aside: Option<String>,
 }
 
 impl Underway {
@@ -123,6 +137,8 @@ impl Underway {
             reminded_to_look_up: false,
             corrected: false,
             unreadable: false,
+            sent_to_look_up: false,
+            put_aside: None,
         }
     }
 
@@ -156,6 +172,9 @@ impl Underway {
         if let Some(ending) = endings.iter().find_map(|ending| ending.as_ref().ok()) {
             return Ok(Some(ending.clone()));
         }
+        if let Some(whole) = self.put_aside.take() {
+            self.messages[0].content = whole;
+        }
         self.messages.push(Said::calls(calls.clone()));
         let mut model_ms = model_ms;
         for call in calls {
@@ -169,7 +188,7 @@ impl Underway {
             } else if self.may_look_up() {
                 match calls::read(&call) {
                     Ok(step) => {
-                        let content = self.look_up(around, step, model_ms)?;
+                        let content = self.look_up_or_by_words(around, step, model_ms)?;
                         model_ms = 0;
                         self.keep_found(&call, &content);
                         content
@@ -225,6 +244,41 @@ impl Underway {
                 answer
             }
         }
+    }
+
+    /// Runs the lookup of a step. A category or a party the archive does not have may still be the words of bookings, so
+    /// these are looked up by code as a step of its own: a small model does not try again by itself.
+    fn look_up_or_by_words(
+        &mut self,
+        around: &Around<'_>,
+        step: Step,
+        model_ms: u64,
+    ) -> rusqlite::Result<String> {
+        let Asking { today, range, .. } = *around.asking;
+        let tool = step.tool.as_deref().and_then(Tool::of);
+        let year = step
+            .year
+            .or(range)
+            .unwrap_or_else(|| i32::from(today.year()));
+        let by_words = Step {
+            tool: Some(Tool::Bookings.code().to_owned()),
+            year: Some(year),
+            ..step.clone()
+        };
+        let may_be_words = matches!(tool, Some(Tool::Category | Tool::Party))
+            && outside_range(range, tool, year, &step).is_none();
+        let content = self.look_up(around, step, model_ms)?;
+        let found_none = self.returned.last().is_some_and(Returned::is_nothing);
+        if !may_be_words || !found_none || !self.may_look_up() {
+            return Ok(content);
+        }
+        let bookings = self.look_up(around, by_words, 0)?;
+        let none = self.returned.last().is_none_or(Returned::is_nothing);
+        Ok(if none {
+            content
+        } else {
+            format!("{content}\nBuchungen mit diesen Wörtern: {bookings}")
+        })
     }
 
     /// Runs the lookup of a step and keeps what it returned. Answers its lines for the model.
@@ -327,6 +381,15 @@ impl Underway {
         Ok(())
     }
 
+    /// The question is asked again with the instructions for looking up alone until the model calls a lookup. What it
+    /// wrote goes: read again, it would be taken for an answer.
+    pub(super) fn only_look_up(&mut self, instructions: String) {
+        self.put_aside = Some(std::mem::replace(
+            &mut self.messages[0].content,
+            instructions,
+        ));
+    }
+
     /// The model is asked again: what it wrote stays in the talk, the hint follows it.
     pub(super) fn ask_again(&mut self, written: String, hint: String) {
         if !written.trim().is_empty() {
@@ -385,7 +448,11 @@ impl Underway {
         if self.lookups.is_empty() {
             // A number without a lookup is refused.
             if wrong.is_empty() {
-                return Judged::Answered(text);
+                if self.sent_to_look_up || self.unreadable || self.names_earlier(&text) {
+                    return Judged::Answered(text);
+                }
+                self.sent_to_look_up = true;
+                return Judged::LookUpFirst;
             }
             let judged = once(
                 &mut self.reminded_to_look_up,
@@ -501,27 +568,6 @@ impl Underway {
         }
         proofs
     }
-}
-
-/// A turn of the chat as the model is told it again: the question, the lookups its answer called with what they
-/// returned, and the answer.
-fn told_again(messages: &mut Vec<Said>, turn: &Turn) {
-    messages.push(Said::by(Role::User, turn.question.clone()));
-    if !turn.found.is_empty() {
-        messages.push(Said::calls(
-            turn.found
-                .iter()
-                .map(|found| Call {
-                    name: found.tool.clone(),
-                    arguments: found.arguments.clone(),
-                })
-                .collect(),
-        ));
-        for found in &turn.found {
-            messages.push(Said::result(&found.tool, found.result.clone()));
-        }
-    }
-    messages.push(Said::by(Role::Assistant, turn.answer.clone()));
 }
 
 /// What a step found in one line: the refusal of a year outside the chat's, "nichts", or the first line of its lookup.

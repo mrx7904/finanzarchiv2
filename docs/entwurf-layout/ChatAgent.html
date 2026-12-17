@@ -1,0 +1,117 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Der Chat ändert etwas (Entwurf zu #211)</title>
+<link rel="stylesheet" href="./mock.css">
+<style>
+body{margin:0;background:#0f0f11}
+.win.agent{display:block;overflow:visible;min-height:100vh;padding:40px 24px 80px}
+.agent .page{max-width:760px;margin:0 auto;display:flex;flex-direction:column;gap:56px}
+.agent h1{font-size:22px;line-height:28px;font-weight:600;letter-spacing:-.02em;margin:0 0 8px}
+.agent h2{font-size:15px;line-height:20px;font-weight:600;margin:0 0 4px}
+.agent p{margin:0;max-width:68ch}
+.agent .talk{display:flex;flex-direction:column;gap:14px;margin-top:18px;padding:20px;border-radius:14px;background:var(--canvas);box-shadow:inset 0 0 0 1px var(--line)}
+.agent .change{background:var(--surface);border-radius:12px;box-shadow:inset 0 0 0 1px var(--line-strong);overflow:hidden}
+.agent .change .head{display:flex;align-items:baseline;gap:12px;padding:14px 16px 10px}
+.agent .change .head b{font-weight:600}
+.agent .change .head .small{margin-left:auto;text-align:right}
+.agent table{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums}
+.agent th{font-weight:400;font-size:12px;line-height:16px;color:var(--muted);text-align:left;padding:4px 16px}
+.agent td{padding:8px 16px;border-top:1px solid var(--line);vertical-align:top}
+.agent td.was{color:var(--muted)}
+.agent td.num,.agent th.num{text-align:right;white-space:nowrap}
+.agent .foot{display:flex;flex-wrap:wrap;align-items:center;gap:8px;padding:12px 16px;border-top:1px solid var(--line)}
+.agent .foot .small{margin-right:auto}
+.agent .btn{font-family:inherit;cursor:pointer}
+.agent .btn:focus-visible,.agent summary:focus-visible,.agent input:focus-visible{outline:2px solid var(--fg);outline-offset:2px}
+.agent .done{display:flex;align-items:center;gap:10px}
+.agent .done .btn{margin-left:auto}
+.agent .picks{display:flex;flex-wrap:wrap;gap:8px}
+.agent summary{cursor:pointer;padding:10px 16px;border-top:1px solid var(--line);color:var(--muted)}
+.agent input{accent-color:#f4f4f5;margin:3px 0 0}
+@media (max-width:560px){.agent .change .head{flex-direction:column;gap:2px}.agent .change .head .small{margin-left:0;text-align:left}}
+</style>
+</head>
+<body>
+<div class="win agent"><main class="page">
+
+<header>
+<h1>Der Chat ändert etwas</h1>
+<p class="muted">Entwurf zum Besprechen, nichts davon ist gebaut. Alle Namen und Beträge sind erfunden. Die Karte schreibt immer der Code der App, nie das Modell.</p>
+</header>
+
+<section>
+<h2>1. Eine Änderung</h2>
+<p class="muted">Die Karte zeigt bisher und neu und sagt, was daran hängt. Erst „Ändern“ ändert.</p>
+<div class="talk">
+<div class="q">Ordne Beispiel Markt unter Lebensmittel ein, auch künftig</div>
+<div class="change">
+<div class="head"><b>Kategorie von Beispiel Markt</b><span class="small">14 Buchungen, auch spätere</span></div>
+<table><tr><th>Bisher</th><th>Neu</th></tr><tr><td class="was">Einkäufe und Elektronik</td><td>Lebensmittel</td></tr></table>
+<div class="foot"><span class="small">Lässt sich rückgängig machen</span><button class="btn">Verwerfen</button><button class="btn pri">Ändern</button></div>
+</div>
+</div>
+</section>
+
+<section>
+<h2>2. Danach</h2>
+<p class="muted">Aus der Karte wird eine Zeile. „Rückgängig“ bleibt im Chat stehen, auch morgen.</p>
+<div class="talk">
+<div class="q">Ordne Beispiel Markt unter Lebensmittel ein, auch künftig</div>
+<div class="change"><div class="foot done" style="border-top:0"><span class="dot"></span><span>Beispiel Markt steht jetzt unter Lebensmittel, 14 Buchungen</span><button class="btn">Rückgängig</button></div></div>
+</div>
+</section>
+
+<section>
+<h2>3. Viele auf einmal</h2>
+<p class="muted">Jede Zeile lässt sich abwählen. Ein „Ändern“ und ein „Rückgängig“ gelten für alle zusammen.</p>
+<div class="talk">
+<div class="q">Die Buchungen von der Reise nach Musterstadt gehören zu Reisen und Urlaub</div>
+<div class="change">
+<div class="head"><b>Kategorie von 7 Buchungen</b><span class="small">neu: Reisen und Urlaub</span></div>
+<table>
+<tr><th></th><th>Buchung</th><th>Bisher</th><th class="num">Betrag</th></tr>
+<tr><td><input type="checkbox" checked aria-label="Beispiel Hotel"></td><td>12.08. Beispiel Hotel</td><td class="was">Sonstige Ausgaben</td><td class="num">-312,00 €</td></tr>
+<tr><td><input type="checkbox" checked aria-label="Musterstadt Parkhaus"></td><td>12.08. Musterstadt Parkhaus</td><td class="was">Auto und Tanken</td><td class="num">-18,50 €</td></tr>
+<tr><td><input type="checkbox" aria-label="Musterstadt Versand"></td><td>14.08. Musterstadt Versand</td><td class="was">Einkäufe und Elektronik</td><td class="num">-24,99 €</td></tr>
+</table>
+<details><summary>4 weitere ansehen</summary><table><tr><td>13.08. Gasthaus Muster</td><td class="was">Restaurant und Café</td><td class="num">-46,20 €</td></tr><tr><td>13.08. Museum Musterstadt</td><td class="was">Freizeit und Hobby</td><td class="num">-22,00 €</td></tr><tr><td>14.08. Beispiel Bahn</td><td class="was">Bus und Bahn</td><td class="num">-39,90 €</td></tr><tr><td>15.08. Café Beispiel</td><td class="was">Restaurant und Café</td><td class="num">-11,80 €</td></tr></table></details>
+<div class="foot"><span class="small">6 von 7 gewählt</span><button class="btn">Verwerfen</button><button class="btn pri">6 ändern</button></div>
+</div>
+</div>
+</section>
+
+<section>
+<h2>4. Nicht eindeutig</h2>
+<p class="muted">Passt ein Name auf mehrere, rät die App nicht. Die Auswahl kommt aus dem Archiv.</p>
+<div class="talk">
+<div class="q">Nenn Beispiel Energie einfach Stromanbieter</div>
+<div class="ans">Welchen Partner meinst du?</div>
+<div class="picks"><button class="btn">Beispiel Energie GmbH, 24 Buchungen</button><button class="btn">Beispiel Energie Netz, 2 Buchungen</button></div>
+</div>
+</section>
+
+<section>
+<h2>5. Nicht über den Chat</h2>
+<p class="muted">Was sich nicht zurücknehmen lässt, bleibt in der jeweiligen Ansicht. Der Chat führt nur hin.</p>
+<div class="talk">
+<div class="q">Lösch alle Rechnungen von 2019</div>
+<div class="ans">Löschen kann ich nicht. Die 31 Rechnungen von 2019 findest du in Dokumente.</div>
+<div class="picks"><button class="btn">In Dokumente ansehen</button></div>
+</div>
+</section>
+
+<section>
+<h2>6. Die andere Möglichkeit: sofort ändern</h2>
+<p class="muted">Kleine Änderungen ohne Nachfrage, dafür mit „Rückgängig“. Schneller, aber ein Missverständnis des Modells steht dann erst einmal im Archiv.</p>
+<div class="talk">
+<div class="q">Für den Bäcker Muster brauche ich nie einen Beleg</div>
+<div class="change"><div class="foot done" style="border-top:0"><span class="dot"></span><span>Bäcker Muster braucht keinen Beleg mehr, 9 Buchungen und spätere</span><button class="btn">Rückgängig</button></div></div>
+</div>
+</section>
+
+</main></div>
+</body>
+</html>

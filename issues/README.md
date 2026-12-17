@@ -403,7 +403,7 @@ Order of work: #198 first, since better can only be said against its baseline. T
 
 **The owner's ten questions in the installed app:** open. No release with the block was built or installed by a session.
 
-**Open for the owner:** the ten questions in the installed app, a download of `gemma4:26b-a4b-it-qat`, which #202 names as worth a measurement, and the Mac, where `gemma4:e2b-it-qat` answers the chat and was not asked.
+**Open for the owner:** the ten questions in the installed app, a download of `gemma4:26b-a4b-it-qat`, which #202 names as worth a measurement. The Mac was asked in #209.
 
 ## Asked by the owner on 2026-12-08
 
@@ -427,6 +427,23 @@ Order of work: #198 first, since better can only be said against its baseline. T
 | [#208](208-letter-invoices-and-cloud-files.md) | An invoice written as a letter is read, and a file in the cloud is fetched | FA-14, FA-16, FA-32 | #27, #78 | built, the owner looks |
 
 **Status:** Found and built on 2026-12-16 at the owner's word, on the Mac. Open: fetching a placeholder of OneDrive on Windows was not run.
+
+## Asked by the owner on 2026-12-17
+
+| # | Title | Requirements | Depends on | Status |
+|---|---|---|---|---|
+| [#209](209-chat-on-a-small-model.md) | The chat answers on a machine with little memory | FA-103, FA-105 | #199, #200, #201, #202 | built, the owner chooses the model, the run on the PC UNVERIFIED |
+| [#210](210-models-downloaded-in-the-app.md) | A model is downloaded in the app, suggested by the graphics memory | FA-108 | #67, #76, #202 | open |
+| [#211](211-chat-as-an-agent.md) | The chat acts as an agent for the archive | FA-109 | #209 | open, **to be discussed with the owner before anything is built** |
+| [#212](212-a-broader-toolkit.md) | The chat's toolkit becomes broader, and its set can tell | FA-101, FA-103 | #200, #209 | open |
+
+**Status:** #210 was cut on 2026-12-17 at the owner's word. Nothing of it is built.
+
+#209 was built on the same day on the Mac. The full check did not run at the owner's word, and the set with `gemma4:12b-it-qat` on the PC is owed, since the wording the model is told changed.
+
+#212 holds what the audit of the toolkit found and #209 did not change.
+
+**#211 waits for a talk with the owner**, at the owner's word of the same day. It holds the open questions and no decision. No session begins with code.
 
 ## Later stages
 

@@ -160,17 +160,21 @@ pub(super) fn category(conn: &Connection, step: &Step, year: i32) -> rusqlite::R
         ));
     }
     if found.empty {
-        // The names the owner sees and the lookup matches, not the keys of the rules.
-        let known: Vec<String> = conn
-            .prepare("SELECT name FROM categories ORDER BY direction, position, id")?
-            .query_map([], |row| row.get(0))?
-            .collect::<rusqlite::Result<_>>()?;
         found.line(format!(
-            "Keine passende Kategorie. Bekannte Kategorien: {}",
-            known.join(", ")
+            "Keine passende Kategorie. {}",
+            known_categories(conn)?
         ));
     }
     Ok(found)
+}
+
+/// The names the owner sees and the lookup matches, not the keys of the rules.
+fn known_categories(conn: &Connection) -> rusqlite::Result<String> {
+    let known: Vec<String> = conn
+        .prepare("SELECT name FROM categories ORDER BY direction, position, id")?
+        .query_map([], |row| row.get(0))?
+        .collect::<rusqlite::Result<_>>()?;
+    Ok(format!("Bekannte Kategorien: {}", known.join(", ")))
 }
 
 /// The parties of the period whose name or spelling holds the words a category was asked by, so a word with two
@@ -305,6 +309,11 @@ pub(super) fn bookings(conn: &Connection, step: &Step) -> rusqlite::Result<Looke
     if !hits.is_empty() {
         let total = found.noted(sum);
         found.line(format!("{} Buchungen, zusammen {total}", hits.len()));
+    } else {
+        found.line(format!(
+            "Keine Buchung mit diesen Wörtern. {}",
+            known_categories(conn)?
+        ));
     }
     for hit in hits.iter().take(MAX_BOOKINGS_SHOWN) {
         let amount = found.noted(hit.cents);
@@ -312,6 +321,7 @@ pub(super) fn bookings(conn: &Connection, step: &Step) -> rusqlite::Result<Looke
         found.sources.push(Source::Booking(hit.id));
     }
     found.cut(hits.len(), MAX_BOOKINGS_SHOWN);
+    others_of_the_one_party(conn, step, &hits, &mut found)?;
     // The hits stand newest first, as "Umsätze" lists them.
     let shown = Filter {
         bookings: Some(hits.iter().take(ROWS_KEPT).map(|hit| hit.id).collect()),
@@ -320,6 +330,57 @@ pub(super) fn bookings(conn: &Connection, step: &Step) -> rusqlite::Result<Looke
     let listed = page::listed(conn, &shown, u32::MAX, 0)?;
     found.keep_bookings(conn, &listed, hits.iter().map(|hit| hit.id).collect())?;
     Ok(found)
+}
+
+/// The other bookings of the one party the bookings found belong to, in their period: the words may stand on some
+/// bookings of a matter and not on the others. None for bookings of every year or of several parties.
+fn others_of_the_one_party(
+    conn: &Connection,
+    step: &Step,
+    hits: &[super::BookingHit],
+    found: &mut LookedUp,
+) -> rusqlite::Result<()> {
+    let (Some(year), Some(party)) = (step.year, hits.first().and_then(|hit| hit.party_id)) else {
+        return Ok(());
+    };
+    let of_the_words: i64 = hits.iter().map(|hit| hit.cents).sum();
+    let side = if of_the_words > 0 {
+        Side::Income
+    } else {
+        Side::Spending
+    };
+    if hits
+        .iter()
+        .any(|hit| hit.party_id != Some(party) || hit.moved)
+    {
+        return Ok(());
+    }
+    let totals = Span {
+        year,
+        month: step.month,
+    }
+    .totals(conn)?;
+    let Some(part) = totals
+        .parties
+        .iter()
+        .find(|part| part.id == Some(party) && part.side == side)
+    else {
+        return Ok(());
+    };
+    // More bookings than the type counts are more than any party has.
+    let shown = u32::try_from(hits.len()).unwrap_or(u32::MAX);
+    let others = part.sum.count.saturating_sub(shown);
+    if others > 0 {
+        let (rest, whole) = (
+            found.noted(part.sum.cents - of_the_words.abs()),
+            found.noted(part.sum.cents),
+        );
+        found.line(format!(
+            "Dazu {others} Buchungen von {} ohne diese Wörter: {rest}, alle zusammen {whole}",
+            name_of(part)
+        ));
+    }
+    Ok(())
 }
 
 /// The largest spending of a span: its bookings, its parties or its categories, as many as asked.

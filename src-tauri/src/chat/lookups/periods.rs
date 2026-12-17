@@ -29,10 +29,35 @@ fn spans_of(step: &Step, year: i32) -> (Span, Span) {
     (first, other)
 }
 
+/// The words that name the whole of a side and no category or party.
+const THE_WHOLE: [&str; 6] = [
+    "ausgaben",
+    "einnahmen",
+    "saldo",
+    "gesamt",
+    "insgesamt",
+    "alle",
+];
+
+/// The words of a category or a party, none where the query only names the whole, such as "Ausgaben".
+fn words_of_a_part(query: Option<&str>) -> Vec<String> {
+    let wanted = words(query);
+    if wanted.iter().all(|word| THE_WHOLE.contains(&word.as_str())) {
+        return Vec::new();
+    }
+    wanted
+}
+
 pub(super) fn comparison(conn: &Connection, step: &Step, year: i32) -> rusqlite::Result<LookedUp> {
-    let (first, other) = spans_of(step, year);
+    let (one, two) = spans_of(step, year);
+    // The later span stands first whichever way it was asked, so a change reads forward in time.
+    let (first, other) = if (one.year, one.month) < (two.year, two.month) {
+        (two, one)
+    } else {
+        (one, two)
+    };
     let (this, that) = (first.totals(conn)?, other.totals(conn)?);
-    let wanted = words(step.query.as_deref());
+    let wanted = words_of_a_part(step.query.as_deref());
     if wanted.is_empty() {
         return Ok(both_sides(first, other, &this, &that));
     }
@@ -205,7 +230,7 @@ fn side_by_side(found: &mut LookedUp, what: &str, first: (Span, Sum), other: (Sp
 }
 
 pub(super) fn course(conn: &Connection, step: &Step, year: i32) -> rusqlite::Result<LookedUp> {
-    if words(step.query.as_deref()).is_empty() {
+    if words_of_a_part(step.query.as_deref()).is_empty() {
         return Ok(course_of_the_year(
             &Span { year, month: None }.totals(conn)?,
             year,

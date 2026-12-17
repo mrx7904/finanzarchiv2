@@ -12,12 +12,13 @@ use crate::checks::{self, Seen};
 use crate::invoices::Payment;
 use crate::money::Cents;
 use crate::readers::model::{Form, fields_of};
-use crate::salary::PayslipField;
+use crate::salary::{PayslipField, REFUND};
 
 /// The documents shown with their values and lines, and those named after them.
 const MAX_DOCUMENTS_IN_FULL: usize = 3;
 const MAX_DOCUMENTS_SHOWN: usize = 8;
 const MAX_LINES_OF_A_DOCUMENT: usize = 3;
+const REFUNDED: &str = "Erstattung des Arbeitgebers (mit dem Gehalt ausgezahlt)";
 
 /// The documents every word of the query finds by the search of the core, in its order (knowledge/decision-search.md):
 /// the query whole first, else each word alone, keeping the documents each word found.
@@ -224,6 +225,17 @@ fn salary_of_a_year(conn: &Connection, year: i32) -> rusqlite::Result<LookedUp> 
             found.line(format!("{year} {} zusammen: {amount}", field.label()));
         }
     }
+    if let Some(cents) = this.totals.get(REFUND) {
+        let amount = found.noted(*cents);
+        let count = this
+            .months
+            .iter()
+            .filter(|month| month.amounts.contains_key(REFUND))
+            .count();
+        found.line(format!(
+            "{year} {REFUNDED} zusammen, Zahl der Monate {count}: {amount}"
+        ));
+    }
     found.line(format!(
         "{} Monate, davon {} ohne Abrechnung",
         this.months.len(),
@@ -277,6 +289,10 @@ fn payslip_of_a_month(conn: &Connection, year: i32, month: i8) -> rusqlite::Resu
             let amount = found.noted(*cents);
             found.line(format!("  {}: {amount}", field.label()));
         }
+    }
+    if let Some(cents) = this.amounts.get(REFUND) {
+        let amount = found.noted(*cents);
+        found.line(format!("  {REFUNDED}: {amount}"));
     }
     found
         .sources
