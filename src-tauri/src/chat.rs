@@ -25,6 +25,7 @@ mod kept;
 mod lookups;
 pub mod parts;
 mod percents;
+mod readings;
 mod replies;
 pub mod room;
 mod underway;
@@ -317,7 +318,7 @@ fn talk(
             continue;
         }
         if let Some(closing) = written(&mut underway, reply.text, &around, model_ms)? {
-            return Ok(underway.close(closing));
+            return Ok(underway.close(closing, asking));
         }
     }
 }

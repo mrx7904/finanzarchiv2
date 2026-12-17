@@ -122,6 +122,8 @@ pub(super) struct Underway {
     replied: Option<Replied>,
     /// The words of a question back a lookup found again in a reply, which the reply did not settle.
     unclear: Option<String>,
+    /// The months each lookup that read a period read, in their order, for the reading the answer names.
+    spans: Vec<Span>,
 }
 
 /// What a reply to a question back settled: what the owner meant in words, and the things picked.
@@ -186,6 +188,7 @@ impl Underway {
                 things: reply.picked().filter_map(|choice| choice.thing).collect(),
             }),
             unclear: None,
+            spans: Vec::new(),
         }
     }
 
@@ -195,10 +198,18 @@ impl Underway {
         self.pending_thinking.push_str(thinking);
     }
 
-    pub(super) fn close(self, closing: Closing) -> Answer {
+    /// The answer a question closes with. A text names the reading it took where a word of the question has a usual
+    /// one, a refusal and a question back name none.
+    pub(super) fn close(self, closing: Closing, asking: &Asking<'_>) -> Answer {
         match closing {
             Closing::Ended(ending) => self.end(ending),
-            Closing::Text(text) => self.finish(text),
+            Closing::Text(text) => {
+                let reading = super::readings::named(asking, &self.spans);
+                Answer {
+                    reading,
+                    ..self.finish(text)
+                }
+            }
         }
     }
 
@@ -346,6 +357,9 @@ impl Underway {
             asked: &asked,
             chips: &chips,
         });
+        if let (None, Some(span)) = (&refusal, periods.span) {
+            self.spans.push(span);
+        }
         let started = Instant::now();
         let mut found = match &refusal {
             Some(refusal) => LookedUp {
