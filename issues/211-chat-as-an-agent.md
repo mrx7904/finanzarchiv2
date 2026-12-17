@@ -19,6 +19,8 @@ The owner on 2026-12-17: "Der Chat soll wie so eine Art Agent für das Finanzarc
 
 - **2026-12-17, questions 1, 2, 4, 6, 7 and 8.** The owner on the proposals: "kann ruhig schon etwas tiefer gehen", and on the deeper proposal: "Ja, festhalten". The first stage holds far more than the five actions first proposed, many bookings at once already in it, proposals found by code, views opened with a filter, and the list "Vom Chat geändert". New rule: an amount on a card stands in the owner's sentence.
 
+- **2026-12-17, the depth of an answer.** Asked in the same talk: answers longer than one or two lines where it makes sense, "eine Art Aufwandsregler", since they sound monotonous. Not part of the agent, cut as its own issue [#213](213-answer-depth.md). A card, an info card and a question back must work at every depth #213 brings: they are written by code and do not grow with it.
+
 All eight questions are answered. The decisions stand in `knowledge/decision-chat.md`, section "The chat as an agent (#211)", and with their reasons in the attachment. What the owner would tell the chat first stayed open.
 
 ## What stands today
@@ -58,3 +60,4 @@ All eight questions are answered. The decisions stand in `knowledge/decision-cha
 - Any code. It belongs to the issues cut after the talk.
 - Payments, transfers or orders at a bank or a shop. The archive looks at money and moves none.
 - Advice on money, refused as today (`spec/concept.md`).
+- How long and in what words the chat answers: #213.
