@@ -122,7 +122,7 @@ fn amount_text(cents: Option<i64>) -> String {
 }
 
 /// "Name (Rechnung)", with a note while it waits for a check.
-fn head_of(conn: &Connection, id: i64) -> rusqlite::Result<String> {
+pub(super) fn head_of(conn: &Connection, id: i64) -> rusqlite::Result<String> {
     let (name, state): (String, String) = conn.query_row(
         "SELECT coalesce(name, original_name), state FROM documents WHERE id = ?1",
         [id],
@@ -138,7 +138,7 @@ fn head_of(conn: &Connection, id: i64) -> rusqlite::Result<String> {
 }
 
 /// Each value of the document with its name as "Dokumente" shows it, an amount written by code.
-fn values(conn: &Connection, id: i64, found: &mut LookedUp) -> rusqlite::Result<()> {
+pub(super) fn values(conn: &Connection, id: i64, found: &mut LookedUp) -> rusqlite::Result<()> {
     let kind = crate::documents::kind_of(conn, id)?;
     let chosen: BTreeMap<String, Seen> = checks::chosen_of(conn, id)?;
     for field in fields_of(kind) {

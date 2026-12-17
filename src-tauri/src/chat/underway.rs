@@ -10,7 +10,7 @@ use super::calls::{AskedBack, Ending};
 use super::lookups::{LookedUp, Span, Step, Tool, lookup_knowing};
 use super::{
     Answer, Asked, Asking, ChatError, Depth, Found, Heed, MAX_LOOKUPS, MAX_TURNS, Source, StepRun,
-    Told, Turn, Way, calls,
+    Thing, Told, Turn, Way, calls,
 };
 use crate::ollama::{Call, Role, Said, Sampling};
 use asked::{Pinned, asked_in_chips, asked_in_words};
@@ -24,6 +24,7 @@ mod ending;
 mod judging;
 mod known;
 mod lines;
+mod replying;
 mod turns;
 
 /// What a step says where it names no lookup the app has.
@@ -32,6 +33,14 @@ const SOME_LOOKUP: &str = "Nachschlagen";
 /// What a call past the last lookup of a question is answered with.
 pub(super) fn no_more_lookups() -> String {
     format!("Nicht ausgeführt: höchstens {MAX_LOOKUPS} Abfragen je Frage. Antworte jetzt.")
+}
+
+/// The lines of a lookup with the lines after them, where there are any.
+fn with_lines(lines: String, after: Option<String>) -> String {
+    match after {
+        Some(after) => format!("{lines}\n{after}"),
+        None => lines,
+    }
 }
 
 /// What one lookup returned that an answer may rest on.
@@ -109,6 +118,16 @@ pub(super) struct Underway {
     put_aside: Option<String>,
     /// The question back a lookup found, which ends the question.
     asking_back: Option<AskedBack>,
+    /// What the owner's reply settled where this question is one, none for a question of the owner's own.
+    replied: Option<Replied>,
+    /// The words of a question back a lookup found again in a reply, which the reply did not settle.
+    unclear: Option<String>,
+}
+
+/// What a reply to a question back settled: what the owner meant in words, and the things picked.
+struct Replied {
+    words: String,
+    things: Vec<Thing>,
 }
 
 impl Underway {
@@ -162,6 +181,11 @@ impl Underway {
             sent_to_look_up: false,
             put_aside: None,
             asking_back: None,
+            replied: asking.reply.map(|reply| Replied {
+                words: reply.words(),
+                things: reply.picked().filter_map(|choice| choice.thing).collect(),
+            }),
+            unclear: None,
         }
     }
 
@@ -190,6 +214,11 @@ impl Underway {
 
     pub(super) fn may_look_up(&self) -> bool {
         self.lookups.len() < MAX_LOOKUPS
+    }
+
+    /// Whether the question is the owner's reply to a question back, which is asked back no more.
+    pub(super) fn replies(&self) -> bool {
+        self.replied.is_some()
     }
 
     /// Runs the calls of one message of the model in their order, each answered by its result. The first step
@@ -287,9 +316,10 @@ impl Underway {
         if self.returned.last().is_none_or(Returned::is_nothing) {
             return Ok(content);
         }
-        self.ask_back_where_spread(around.conn, query.as_deref(), span)?;
-        Ok(format!(
-            "{content}\nBuchungen mit diesen Wörtern: {bookings}"
+        let in_full = self.ask_back_where_spread(around.conn, query.as_deref(), span)?;
+        Ok(with_lines(
+            format!("{content}\nBuchungen mit diesen Wörtern: {bookings}"),
+            in_full,
         ))
     }
 
@@ -330,7 +360,7 @@ impl Underway {
                 "Nur im Jahr {held}: der Chat ist auf dieses Jahr begrenzt."
             ));
         }
-        self.steps.push(StepRun {
+        let run = StepRun {
             tool: word.to_owned(),
             asked,
             chips,
@@ -341,17 +371,21 @@ impl Underway {
             rows: found.rows.clone(),
             count: found.count,
             bookings: found.bookings.clone(),
-        });
-        (heed.on)(Told::StepDone(&self.steps[self.steps.len() - 1]));
+        };
+        self.add_step(heed, run);
         if !found.empty {
             self.keep_asked(tool, &step, periods.span, &found);
         }
         let asking_back = found.asking_back.take();
         let lines = self.keep(lookup_line(&step, periods), found);
-        if let Some(asked) = asking_back {
-            self.ask_back(asked);
-        }
-        Ok(lines)
+        let in_full = asking_back.and_then(|asked| self.ask_back(asked));
+        Ok(with_lines(lines, in_full))
+    }
+
+    /// Keeps a step of the way and tells it.
+    fn add_step(&mut self, heed: &Heed<'_>, run: StepRun) {
+        self.steps.push(run);
+        (heed.on)(Told::StepDone(&self.steps[self.steps.len() - 1]));
     }
 
     /// Keeps what a lookup that found something asked over bookings, its own step and beyond it, each an

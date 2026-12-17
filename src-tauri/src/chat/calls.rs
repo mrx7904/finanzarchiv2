@@ -40,8 +40,18 @@ pub(super) struct AskedBack {
     /// What the owner reads above the choices: the question of the model, or the sentence of the app that names the
     /// words with its question.
     pub(super) question: String,
+    /// The words of the question that name the choices, none for a question back of the model.
+    pub(super) words: Option<String>,
     pub(super) choosing: Choosing,
     pub(super) choices: Vec<Choice>,
+}
+
+/// The tools of a reply to a question back: every one but the question back, since a sentence is asked back once.
+pub(super) fn specs_of_a_reply() -> Vec<ToolSpec> {
+    specs()
+        .into_iter()
+        .filter(|spec| spec.name != ASK_BACK)
+        .collect()
 }
 
 /// Every lookup as a tool of the model, in the order the model is told them, then the refusal and the question
@@ -55,7 +65,7 @@ pub(super) fn specs() -> Vec<ToolSpec> {
     });
     specs.push(ToolSpec {
         name: ASK_BACK,
-        description: "Stellt dem Besitzer eine Frage mit 2 bis 4 Antworten zur Auswahl, statt zu antworten. Nur wenn die Frage zwei Dinge im Archiv meinen kann, die zu verschiedenen Antworten führen. Nicht für einen fehlenden Zeitraum: ohne Zeitraum gilt das laufende Jahr.",
+        description: "Stellt dem Besitzer eine Frage mit 2 bis 4 Antworten zur Auswahl, statt zu antworten. Nur wenn ein Wort der Frage mehreres bedeuten kann und das Archiv nicht klärt, was gemeint ist. Nie für Partner, Kategorien, Konten oder Dokumente: die schlägst du nach. Nicht für einen fehlenden Zeitraum: ohne Zeitraum gilt das laufende Jahr.",
         parameters: json!({ "type": "object", "properties": {
             "frage": { "type": "string", "description": "Die Frage an den Besitzer" },
             "auswahl": { "type": "array", "items": { "type": "string" }, "description": "2 bis 4 kurze Antworten, aus denen er wählt" },
@@ -101,6 +111,7 @@ fn asked_back(arguments: &Map<String, Value>) -> Result<Ending, String> {
     match question {
         Some(question) if CHOICES.contains(&choices.len()) => Ok(Ending::AskBack(AskedBack {
             question,
+            words: None,
             choosing: Choosing::One,
             choices: choices.into_iter().map(Choice::by_the_model).collect(),
         })),

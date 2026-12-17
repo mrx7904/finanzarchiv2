@@ -16,6 +16,7 @@ use crate::search::quick::fold;
 
 mod booked;
 mod choosing;
+pub(super) mod chosen;
 mod held;
 mod money;
 pub(super) mod names;

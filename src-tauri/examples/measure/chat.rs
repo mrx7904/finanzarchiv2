@@ -245,6 +245,7 @@ pub fn ask_all(
                 range: None,
                 depth: asked.depth.resolved(&question.text, &history),
                 think: asked.think.as_ref(),
+                reply: None,
             };
             let record = ask_one(conn, model, question, &asking);
             history.extend(record.turn.clone());

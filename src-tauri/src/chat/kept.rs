@@ -330,7 +330,8 @@ pub(super) fn with_choices(text: &str, choices: &[Choice]) -> String {
     format!("{}\n\n{}", text, super::parts::written(&[list]))
 }
 
-fn choice_in_words(choice: &Choice) -> String {
+/// A choice as a turn and a lookup name it: its label, what tells it apart, and what it holds where that is known.
+pub(super) fn choice_in_words(choice: &Choice) -> String {
     let mut said = choice.label.clone();
     if !choice.detail.is_empty() {
         said.push_str(&format!(" ({})", choice.detail));

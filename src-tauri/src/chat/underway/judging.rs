@@ -1,16 +1,25 @@
 //! The judgement of a text the model wrote against what the lookups returned: answered, asked again, or cut down to
 //! the sentences whose amounts a lookup returned.
 
-use super::super::{LEFT_OUT, NO_SURE_NUMBERS, NO_TEXT, NOTHING_FOUND, amounts, parts};
+use super::super::{
+    LEFT_OUT, NO_SURE_NUMBERS, NO_TEXT, NOTHING_FOUND, amounts, parts, still_unclear,
+};
 use super::lines::once;
 use super::{Judged, Underway};
 
 impl Underway {
-    /// Holds the text of the model against what the lookups returned. Every answer after a lookup that touched
-    /// taxes carries the notice, whatever it says.
+    /// Holds the text of the model against what the lookups returned. An answer to a reply that found again words it
+    /// did not settle ends with the sentence that says so, and every answer after a lookup that touched taxes
+    /// carries the notice, whatever it says.
     pub(in crate::chat) fn judge(&mut self, text: String) -> Judged {
         match self.weigh(text) {
-            Judged::Answered(text) => Judged::Answered(self.with_notice(text)),
+            Judged::Answered(text) => {
+                let text = match &self.unclear {
+                    Some(words) => format!("{text}\n\n{}", still_unclear(words)),
+                    None => text,
+                };
+                Judged::Answered(self.with_notice(text))
+            }
             judged => judged,
         }
     }

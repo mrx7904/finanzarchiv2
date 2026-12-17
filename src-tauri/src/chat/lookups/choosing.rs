@@ -111,6 +111,7 @@ pub(super) fn asked_back(
         .collect();
     (!choices.is_empty()).then(|| AskedBack {
         question: among.question(asked),
+        words: Some(asked.to_owned()),
         choosing: among.choosing(),
         choices,
     })

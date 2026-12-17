@@ -336,6 +336,7 @@ fn answer_of(
         range: asking.range,
         depth: asking.depth.resolved(&asking.question, &asking.history),
         think: None,
+        reply: None,
     };
     chat::answer_watched(
         &conn,

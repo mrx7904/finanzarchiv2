@@ -3,18 +3,22 @@
 
 use super::*;
 
-const GIRO: &str = "DE89370400440532013000";
+pub(super) const GIRO: &str = "DE89370400440532013000";
 const SAVINGS: &str = "GB82WEST12345698765432";
 
 /// Books each of day, cents, other side and category on `account`, with the other side as its party.
-fn book(conn: &Connection, account: i64, bookings: &[(&str, i64, &str, Option<i64>)]) {
+pub(super) fn book(conn: &Connection, account: i64, bookings: &[(&str, i64, &str, Option<i64>)]) {
     for (day, cents, other, category) in bookings {
         book_for(conn, account, &[(day, *cents, other, "Test", *category)]);
     }
 }
 
 /// Books each of day, cents, other side, purpose and category on `account`, with the other side as its party.
-fn book_for(conn: &Connection, account: i64, bookings: &[(&str, i64, &str, &str, Option<i64>)]) {
+pub(super) fn book_for(
+    conn: &Connection,
+    account: i64,
+    bookings: &[(&str, i64, &str, &str, Option<i64>)],
+) {
     for (day, cents, other, purpose, category) in bookings {
         let party = crate::parties::party_of(conn, other, None, testing::t0()).unwrap();
         conn.execute(
@@ -25,7 +29,7 @@ fn book_for(conn: &Connection, account: i64, bookings: &[(&str, i64, &str, &str,
     }
 }
 
-fn category(conn: &Connection, name: &str) -> i64 {
+pub(super) fn category(conn: &Connection, name: &str) -> i64 {
     conn.execute(
         "INSERT INTO categories (name, direction, position) VALUES (?1, 'out', 99)",
         [name],
@@ -34,7 +38,7 @@ fn category(conn: &Connection, name: &str) -> i64 {
     conn.last_insert_rowid()
 }
 
-fn account(conn: &Connection, iban: &str, name: &str) -> i64 {
+pub(super) fn account(conn: &Connection, iban: &str, name: &str) -> i64 {
     let id = crate::statements::account_of(conn, iban, None, testing::t0()).unwrap();
     conn.execute(
         "UPDATE accounts SET name = ?2 WHERE id = ?1",
@@ -45,7 +49,7 @@ fn account(conn: &Connection, iban: &str, name: &str) -> i64 {
 }
 
 /// An archive of `bookings` on one account, and a connection to it that cannot write.
-fn archive_of(
+pub(super) fn archive_of(
     dir: &std::path::Path,
     bookings: &[(&str, i64, &str, Option<i64>)],
 ) -> (archive::Archive, Connection) {
@@ -57,21 +61,21 @@ fn archive_of(
 }
 
 /// Two bakeries of one word: 240,00 € in three bookings and 60,00 € in one.
-const BAKERIES: [(&str, i64, &str, Option<i64>); 4] = [
+pub(super) const BAKERIES: [(&str, i64, &str, Option<i64>); 4] = [
     ("2026-02-03", -8_000, "Beispiel Bäckerei Nord", None),
     ("2026-03-03", -8_000, "Beispiel Bäckerei Nord", None),
     ("2026-04-03", -8_000, "Beispiel Bäckerei Nord", None),
     ("2026-05-09", -6_000, "Beispiel Bäckerei Süd", None),
 ];
 
-fn the_model_looks_up(call: Value) -> Scripted {
+pub(super) fn the_model_looks_up(call: Value) -> Scripted {
     Scripted::new(&[
         call,
         json!({ "action": "answer", "text": "Das habe ich gefunden." }),
     ])
 }
 
-fn party_id(conn: &Connection, name: &str) -> i64 {
+pub(super) fn party_id(conn: &Connection, name: &str) -> i64 {
     conn.query_row("SELECT id FROM parties WHERE name = ?1", [name], |row| {
         row.get(0)
     })
@@ -326,10 +330,10 @@ fn a_course_of_two_parties_of_one_word_is_asked_back() {
 }
 
 /// A booking of day, cents, other side, purpose and the index of its category among those named.
-type Booked = (&'static str, i64, &'static str, &'static str, Option<usize>);
+pub(super) type Booked = (&'static str, i64, &'static str, &'static str, Option<usize>);
 
 /// The archive of `bookings` on one account with the categories named, and their ids in their order.
-fn with_categories(
+pub(super) fn with_categories(
     dir: &std::path::Path,
     categories: &[&str],
     bookings: &[Booked],

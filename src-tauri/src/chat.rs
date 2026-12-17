@@ -25,6 +25,7 @@ mod kept;
 mod lookups;
 pub mod parts;
 mod percents;
+mod replies;
 pub mod room;
 mod underway;
 
@@ -41,6 +42,7 @@ pub use lookups::{
     BookingHit, BookingsWanted, FoundRow, LookedUp, ROWS_KEPT, Step, contains_all, lookup,
     lookup_knowing, words,
 };
+pub use replies::CardReply;
 
 /// The answer when every lookup found nothing.
 pub const NOTHING_FOUND: &str = "Dazu habe ich im Archiv nichts gefunden.";
@@ -57,6 +59,11 @@ pub const LEFT_OUT: &str =
 /// The answer when the model wrote no text, also when asked again.
 pub const NO_TEXT: &str =
     "Darauf konnte ich keine Antwort schreiben. Frag gern noch einmal anders.";
+/// The answer that ends a reply where the chat still does not understand what the owner meant, by the words it does
+/// not understand: one question back per sentence, never a second.
+pub fn still_unclear(words: &str) -> String {
+    format!("Was genau du mit „{words}“ meinst, verstehe ich noch nicht.")
+}
 /// The lookups one question may run. Past them the model is offered no tool and must answer, so every question
 /// ends (knowledge/decision-chat.md, "How many lookups").
 pub const MAX_LOOKUPS: usize = 8;
@@ -144,6 +151,8 @@ pub struct Asking<'a> {
     pub depth: Depth,
     /// The thinking a measurement sets in place of the depth's, none in the app.
     pub think: Option<&'a Think>,
+    /// The question back this question replies to with what the owner chose, none for a question of the owner's own.
+    pub reply: Option<CardReply<'a>>,
 }
 
 /// What the chat tells while a question is answered, in the order it happens.
@@ -264,6 +273,7 @@ fn talk(
     heed: &Heed<'_>,
 ) -> Result<Answer, ChatError> {
     let mut underway = underway::Underway::begin(asking.depth.instructions(asking.today), asking);
+    underway.look_up_chosen(&underway::Around { conn, asking, heed })?;
     let mut loading = Loading::begun(model, heed);
     loop {
         heed.stopped()?;
@@ -312,12 +322,15 @@ fn talk(
     }
 }
 
-/// The tools the model is offered, none past the last lookup, with the talk cut to fit the context beside them.
+/// The tools the model is offered, none past the last lookup and no question back in a reply, with the talk cut to
+/// fit the context beside them.
 fn offered(underway: &mut underway::Underway) -> Result<Vec<crate::ollama::ToolSpec>, ChatError> {
-    let tools = if underway.may_look_up() {
-        calls::specs()
-    } else {
+    let tools = if !underway.may_look_up() {
         Vec::new()
+    } else if underway.replies() {
+        calls::specs_of_a_reply()
+    } else {
+        calls::specs()
     };
     if !room::fit(
         &mut underway.messages,

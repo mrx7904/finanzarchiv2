@@ -2,17 +2,27 @@
 //! the amounts it names proved by the lookups that returned them.
 
 use super::super::calls::{AskedBack, Ending};
-use super::super::{Answer, By, NO_SURE_NUMBERS, Proof, amounts, parts};
+use super::super::{Answer, By, NO_SURE_NUMBERS, Proof, amounts, parts, still_unclear};
 use super::Underway;
 
 impl Underway {
     /// The answer a refusal or a question back gives. A question back that names an amount no lookup returned is
-    /// refused as any text would be, and a refusal after a lookup of taxes carries the notice.
+    /// refused as any text would be, and a refusal after a lookup of taxes carries the notice. A question back of the
+    /// model in a reply, asked once already, is the sentence that says what stays unclear.
     pub(in crate::chat) fn end(mut self, ending: Ending) -> Answer {
         self.sources.clear();
         match ending {
             Ending::Refused(sentence) => {
                 let text = self.with_notice(sentence.to_owned());
+                self.finish(text)
+            }
+            Ending::AskBack(_) if self.replied.is_some() => {
+                let words = self
+                    .replied
+                    .as_ref()
+                    .map(|replied| replied.words.clone())
+                    .unwrap_or_default();
+                let text = self.with_notice(still_unclear(&words));
                 self.finish(text)
             }
             Ending::AskBack(asked) => {

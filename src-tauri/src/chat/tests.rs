@@ -38,7 +38,7 @@ impl Scripted {
         self.prompts.lock().unwrap().clone()
     }
 
-    fn offered(&self) -> Vec<usize> {
+    pub(super) fn offered(&self) -> Vec<usize> {
         self.offered.lock().unwrap().clone()
     }
 
@@ -178,6 +178,7 @@ pub(super) fn asked(question: &str) -> Asking<'_> {
         range: None,
         depth: Depth::Brief,
         think: None,
+        reply: None,
     }
 }
 
@@ -970,6 +971,7 @@ mod depth;
 mod kept_choices;
 mod none;
 mod periods;
+mod replies;
 mod tools;
 mod way;
 mod written;
