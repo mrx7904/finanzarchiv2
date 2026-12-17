@@ -118,3 +118,88 @@ fn an_answer_keeps_the_depth_it_was_answered_at_for_the_next_question() {
     add_answer(conn, chat, &answered, testing::t0()).unwrap();
     assert_eq!(history(conn, chat).unwrap()[0].depth, Some(Depth::Detailed));
 }
+
+/// A turn of a chat answered at `depth`.
+fn turn_at(depth: Option<Depth>) -> Turn {
+    Turn {
+        question: "Wie lief der Herbst?".into(),
+        answer: "Im Herbst ging wenig weg.".into(),
+        found: Vec::new(),
+        depth,
+    }
+}
+
+#[test]
+fn fitting_takes_detailed_for_an_overview_or_an_explanation() {
+    for question in [
+        "Wie lief das letzte Quartal?",
+        "Erklär mir meine Ausgaben im Frühjahr",
+        "Fass mein Jahr kurz zusammen",
+        "Was faellt bei den Ausgaben für das Fahrrad auf?",
+        "Weshalb ging im Herbst mehr weg?",
+    ] {
+        assert_eq!(
+            DepthChosen::Fitting.resolved(question, &[]),
+            Depth::Detailed,
+            "{question}"
+        );
+    }
+}
+
+#[test]
+fn fitting_takes_brief_for_one_value() {
+    for question in [
+        "Wie hoch war die Stromrechnung im Mai?",
+        "Wann kam das letzte Gehalt?",
+        "Wieviel ging für Bücher weg?",
+        "Wie teuer war das Brennholz?",
+    ] {
+        assert_eq!(
+            DepthChosen::Fitting.resolved(question, &[]),
+            Depth::Brief,
+            "{question}"
+        );
+    }
+}
+
+#[test]
+fn fitting_keeps_the_depth_of_the_turn_before_for_a_follow_up_without_a_sign() {
+    let detailed = [turn_at(Some(Depth::Detailed))];
+    assert_eq!(
+        DepthChosen::Fitting.resolved("Und im Juni?", &detailed),
+        Depth::Detailed
+    );
+    assert_eq!(
+        DepthChosen::Fitting.resolved("Und im Juni?", &[]),
+        Depth::Brief
+    );
+    assert_eq!(
+        DepthChosen::Fitting.resolved("Und im Juni?", &[turn_at(None)]),
+        Depth::Brief
+    );
+}
+
+#[test]
+fn fitting_never_takes_the_slow_depth_after_a_thorough_turn() {
+    let thorough = [turn_at(Some(Depth::Thorough))];
+    assert_eq!(
+        DepthChosen::Fitting.resolved("Und im Juni?", &thorough),
+        Depth::Detailed
+    );
+}
+
+#[test]
+fn a_chosen_depth_is_never_changed_by_the_question() {
+    assert_eq!(
+        DepthChosen::Brief.resolved("Weshalb ging im Herbst mehr weg?", &[]),
+        Depth::Brief
+    );
+    assert_eq!(
+        DepthChosen::Detailed.resolved("Wann kam das letzte Gehalt?", &[]),
+        Depth::Detailed
+    );
+    assert_eq!(
+        DepthChosen::Thorough.resolved("Und im Juni?", &[turn_at(Some(Depth::Brief))]),
+        Depth::Thorough
+    );
+}
