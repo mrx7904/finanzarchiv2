@@ -19,14 +19,18 @@ pub(super) mod names;
 mod papers;
 mod periods;
 mod reckon;
+pub(super) mod span;
 mod tool;
 
+pub(super) use span::{Periods, Span};
 pub(super) use tool::{Param, Tool};
 
 const MIN_LETTERS_OF_A_WORD: usize = 2;
 const MAX_WORDS_OF_A_QUERY: usize = 3;
 /// The words that only join others: a model asks for "Strom oder Heizung" where the category is "Strom und Heizung".
 const JOINING: [&str; 3] = ["und", "oder", "sowie"];
+/// The first and the last day the archive could hold, for a search in every year.
+const EVERY_DAY: (&str, &str) = ("0001-01-01", "9999-12-31");
 
 /// A lookup the model asked for, as its call was read.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
@@ -35,9 +39,20 @@ pub struct Step {
     pub year: Option<i32>,
     pub month: Option<i8>,
     pub query: Option<String>,
+    /// A quarter from 1 to 4.
+    pub quarter: Option<u8>,
+    /// The first and the last month of a period, `YYYY-MM`, or `MM` and `YYYY` as the model named them.
+    pub from: Option<String>,
+    pub to: Option<String>,
+    /// Every year of the archive.
+    pub all: bool,
     /// The second period of a comparison.
     pub other_year: Option<i32>,
     pub other_month: Option<i8>,
+    pub other_quarter: Option<u8>,
+    /// The second period as `Step::pin` writes it, `YYYY-MM`. The model never names it.
+    pub other_from: Option<String>,
+    pub other_to: Option<String>,
     /// What a lookup of the largest ranks, or the reckoning asked for.
     pub what: Option<String>,
     /// How many of the largest are wanted.
@@ -55,8 +70,9 @@ fn month_of_a_year(month: Option<i8>) -> Option<i8> {
 /// (knowledge/decision-views.md, "The way to an answer").
 pub const ROWS_KEPT: usize = 10;
 
-/// The rows a course keeps: every month of a year, so a course is never cut where `ROWS_KEPT` would cut it.
-const MONTHS_KEPT: usize = 12;
+/// The rows a course keeps: every month of three years, so a course is never cut where `ROWS_KEPT` would cut it. Its
+/// lines name every month whatever its length.
+const MONTHS_KEPT: usize = 36;
 
 /// A thing a lookup found, as the way to an answer shows it under its step: a booking, a month, a document, an
 /// account, a category or a party. What a row does not have stays empty.
@@ -252,33 +268,29 @@ pub fn contains_all(text: &str, words: &[String]) -> bool {
     })
 }
 
-/// The bookings a search "buchungen" finds: every word of the query in party or purpose, in a year,
-/// a month of it, or every year. One function for the answer and its "Aufstellung".
-pub fn booking_hits(
+/// The bookings a search "buchungen" finds: every word of the query in party or purpose, in a span, or in every year
+/// where it is none. One function for the answer and its "Aufstellung".
+pub(super) fn booking_hits(
     conn: &Connection,
     query: Option<&str>,
-    year: Option<i32>,
-    month: Option<i8>,
+    span: Option<Span>,
 ) -> rusqlite::Result<Vec<BookingHit>> {
     let wanted = words(query);
     if wanted.is_empty() {
         return Ok(Vec::new());
     }
-    // A month without a year is of the running year, as the lookups of the chat take it.
-    let year = year.or_else(|| month.map(|_| i32::from(crate::days::local_today().year())));
-    let days = match (year, month_of_a_year(month)) {
-        (Some(year), Some(month)) => format!("{year:04}-{month:02}"),
-        (Some(year), None) => format!("{year:04}"),
-        (None, _) => String::new(),
-    };
+    let (from, to) = span.map_or_else(
+        || (EVERY_DAY.0.to_owned(), EVERY_DAY.1.to_owned()),
+        Span::days,
+    );
     let mut statement = conn.prepare(
         "SELECT b.id, b.day, b.amount_cents, coalesce(p.name, b.other_side, ''), b.purpose,
                 EXISTS (SELECT 1 FROM booking_pairs m WHERE (m.out_booking = b.id OR m.in_booking = b.id) AND m.undone_at IS NULL),
                 b.party_id
              FROM bookings b LEFT JOIN parties p ON p.id = b.party_id
-             WHERE b.replaced_by IS NULL AND b.day LIKE ?1 || '%' ORDER BY b.day DESC, b.id DESC",
+             WHERE b.replaced_by IS NULL AND b.day >= ?1 AND b.day <= ?2 ORDER BY b.day DESC, b.id DESC",
     )?;
-    let mut rows = statement.query([days])?;
+    let mut rows = statement.query([from, to])?;
     let mut hits = Vec::new();
     while let Some(row) = rows.next()? {
         let hit = BookingHit {
@@ -297,21 +309,20 @@ pub fn booking_hits(
     Ok(hits)
 }
 
-/// Runs one lookup on the read-only connection, knowing no amount before it. A year the step does not name is the
-/// running one.
+/// Runs one lookup on the read-only connection, knowing no amount before it. A period the step does not name is the
+/// running year, and a month without a year is of it.
 pub fn lookup(conn: &Connection, step: &Step, today: Date) -> rusqlite::Result<LookedUp> {
     lookup_knowing(conn, step, today, &BTreeSet::new())
 }
 
 /// `lookup`, where `known` are the amounts the lookups before it in the same question returned, the only ones a
-/// reckoning takes.
+/// reckoning takes. A lookup run directly holds no year: a step of a chat held to one comes pinned.
 pub fn lookup_knowing(
     conn: &Connection,
     step: &Step,
     today: Date,
     known: &BTreeSet<String>,
 ) -> rusqlite::Result<LookedUp> {
-    let year = step.year.unwrap_or_else(|| i32::from(today.year()));
     let asked = step.tool.as_deref().unwrap_or("");
     let Some(tool) = Tool::of(asked) else {
         return Ok(LookedUp {
@@ -319,15 +330,28 @@ pub fn lookup_knowing(
             ..LookedUp::nothing()
         });
     };
+    let reckoned = match span::periods_of(conn, step, today, None)? {
+        Ok(reckoned) => reckoned,
+        Err(reason) => {
+            return Ok(LookedUp {
+                lines: vec![reason],
+                ..LookedUp::nothing()
+            });
+        }
+    };
+    let span = reckoned
+        .span
+        .unwrap_or_else(|| Span::year(i32::from(today.year())));
+    let year = step.year.unwrap_or_else(|| i32::from(today.year()));
     let month = month_of_a_year(step.month);
     match tool {
-        Tool::IncomeAndSpending => money::income_and_spending(conn, year, month),
-        Tool::Category => money::category(conn, step, year),
-        Tool::Party => money::party(conn, step, year),
-        Tool::Bookings => money::bookings(conn, step),
-        Tool::Largest => money::largest(conn, step, year),
-        Tool::Comparison => periods::comparison(conn, step, year),
-        Tool::Course => periods::course(conn, step, year),
+        Tool::IncomeAndSpending => money::income_and_spending(conn, span),
+        Tool::Category => money::category(conn, step, span),
+        Tool::Party => money::party(conn, step, span),
+        Tool::Bookings => money::bookings(conn, step, reckoned.span),
+        Tool::Largest => money::largest(conn, step, span),
+        Tool::Comparison => periods::comparison(conn, step, span, reckoned.other.unwrap_or(span)),
+        Tool::Course => periods::course(conn, step, span),
         Tool::Reckoning => Ok(reckon::reckoning(step, known)),
         Tool::Documents => papers::documents(conn, step, today),
         Tool::Salary => papers::salary(conn, year, month),
@@ -336,7 +360,7 @@ pub fn lookup_knowing(
         Tool::Recurring => held::recurring(conn, today),
         Tool::Balances => held::balances(conn, today),
         Tool::Hints => held::hints(conn, today),
-        Tool::Moves => held::moves(conn, year, month),
+        Tool::Moves => held::moves(conn, span),
     }
 }
 

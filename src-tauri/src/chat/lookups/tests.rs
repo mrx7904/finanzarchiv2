@@ -10,6 +10,8 @@ use crate::testing::ready_at;
 
 /// What a model asks in other words than the archive has.
 mod loosely;
+/// Periods from a month to a month.
+mod span;
 
 const GIRO: &str = "DE89370400440532013000";
 const STROM: &str = "Testkategorie Strom";
@@ -25,17 +27,27 @@ fn two_years(dir: &std::path::Path) -> (crate::archive::Archive, Connection) {
     )
     .unwrap();
     let strom = conn.last_insert_rowid();
+    book(
+        conn,
+        &[
+            ("2025-03-05", -10_000, "Testhaus Energie", Some(strom)),
+            ("2026-01-10", -20_000, "Testhaus Energie", Some(strom)),
+            ("2026-02-10", -25_000, "Testhaus Energie", Some(strom)),
+            ("2026-03-10", -5_000, "Beispiel Markt", None),
+            ("2026-03-12", -7_500, "Beispiel Markt", None),
+            ("2026-01-28", 300_000, "Beispiel Arbeitgeber", None),
+            ("2026-02-28", 300_000, "Beispiel Arbeitgeber", None),
+            ("2026-03-28", 310_000, "Beispiel Arbeitgeber", None),
+        ],
+    );
+    let path = ready.path().to_path_buf();
+    (ready, read_only(&path).unwrap())
+}
+
+/// Books each of day, cents, other side and category on the account `GIRO`, with the other side as its party.
+fn book(conn: &Connection, bookings: &[(&str, i64, &str, Option<i64>)]) {
     let account = crate::statements::account_of(conn, GIRO, None, testing::t0()).unwrap();
-    for (day, cents, other, category) in [
-        ("2025-03-05", -10_000, "Testhaus Energie", Some(strom)),
-        ("2026-01-10", -20_000, "Testhaus Energie", Some(strom)),
-        ("2026-02-10", -25_000, "Testhaus Energie", Some(strom)),
-        ("2026-03-10", -5_000, "Beispiel Markt", None),
-        ("2026-03-12", -7_500, "Beispiel Markt", None),
-        ("2026-01-28", 300_000, "Beispiel Arbeitgeber", None),
-        ("2026-02-28", 300_000, "Beispiel Arbeitgeber", None),
-        ("2026-03-28", 310_000, "Beispiel Arbeitgeber", None),
-    ] {
+    for (day, cents, other, category) in bookings {
         let party = crate::parties::party_of(conn, other, None, testing::t0()).unwrap();
         conn.execute(
             "INSERT INTO bookings (account_id, position, day, amount_cents, kind, other_side, purpose, party_id, category_id) VALUES (?1, 0, ?2, ?3, 'Buchung', ?4, 'Test', ?5, ?6)",
@@ -43,8 +55,6 @@ fn two_years(dir: &std::path::Path) -> (crate::archive::Archive, Connection) {
         )
         .unwrap();
     }
-    let path = ready.path().to_path_buf();
-    (ready, read_only(&path).unwrap())
 }
 
 fn step(tool: &str) -> Step {

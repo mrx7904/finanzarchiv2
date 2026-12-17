@@ -1,9 +1,5 @@
 //! Each lookup as the model is told it: its name, what it answers in one German sentence, and what it takes.
 
-use jiff::civil::Date;
-
-use super::{Step, month_of_a_year};
-
 /// What the largest are ranked of.
 pub(in crate::chat) const LARGEST: [&str; 3] = ["buchungen", "parteien", "kategorien"];
 /// The reckonings the lookup "rechnen" makes.
@@ -18,9 +14,16 @@ pub(in crate::chat) enum Param {
     },
     Year,
     Month,
+    Quarter,
+    /// The first and the last month of a period.
+    From,
+    To,
+    /// Every year of the archive.
+    All,
     /// The second period of a comparison.
     OtherYear,
     OtherMonth,
+    OtherQuarter,
     /// One of fixed words, which it cannot run without.
     What(&'static [&'static str]),
     Count,
@@ -30,6 +33,15 @@ pub(in crate::chat) enum Param {
 
 const QUERY: Param = Param::Query { required: true };
 const MAYBE_QUERY: Param = Param::Query { required: false };
+/// What a lookup over a period takes, `span::periods_of` reckons it.
+const SPAN: [Param; 6] = [
+    Param::Year,
+    Param::Month,
+    Param::Quarter,
+    Param::From,
+    Param::To,
+    Param::All,
+];
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(in crate::chat) enum Tool {
@@ -102,25 +114,25 @@ impl Tool {
     pub(in crate::chat) fn takes(self) -> &'static str {
         match self {
             Tool::IncomeAndSpending => {
-                "Einnahmen, Ausgaben und Saldo eines Jahres (year) oder eines Monats (year, month), mit den größten Kategorien"
+                "Einnahmen, Ausgaben und Saldo eines Zeitraums, mit den größten Kategorien, wenn er länger als ein Monat ist"
             }
             Tool::Category => {
-                "Ausgaben oder Einnahmen einer Kategorie (query) in einem Jahr (year) oder Monat (month), mit ihrem Anteil an allen Ausgaben"
+                "Ausgaben oder Einnahmen einer Kategorie (query) in einem Zeitraum, mit ihrem Anteil an allen Ausgaben"
             }
             Tool::Party => {
-                "Was an einen Zahlungspartner ging oder von ihm kam (query), in einem Jahr (year) oder Monat (month)"
+                "Was an einen Zahlungspartner ging oder von ihm kam (query), in einem Zeitraum"
             }
             Tool::Bookings => {
-                "Einzelne Buchungen mit Wörtern (query) in Partner oder Verwendungszweck, optional year und month"
+                "Einzelne Buchungen mit Wörtern (query) in Partner oder Verwendungszweck, in einem Zeitraum, ohne Zeitraum in allen Jahren"
             }
             Tool::Comparison => {
-                "Vergleicht zwei Zeiträume (year und month gegen other_year und other_month) für Einnahmen und Ausgaben, eine Kategorie oder einen Partner (query): beide Beträge, den Unterschied und die Veränderung in Prozent"
+                "Vergleicht zwei Zeiträume für Einnahmen und Ausgaben, eine Kategorie oder einen Partner (query): beide Beträge, den Unterschied und die Veränderung in Prozent. Der zweite ist other_year, other_month oder other_quarter, ohne sie dieselben Monate ein Jahr früher"
             }
             Tool::Course => {
-                "Der Verlauf über die Monate eines Jahres (year) für Einnahmen und Ausgaben, eine Kategorie oder einen Partner (query): jeder Monat mit Namen, der höchste, der niedrigste und der Mittelwert je Monat"
+                "Der Verlauf über die Monate eines Zeitraums für Einnahmen und Ausgaben, eine Kategorie oder einen Partner (query): jeder Monat mit Namen, der höchste, der niedrigste und der Mittelwert je Monat"
             }
             Tool::Largest => {
-                "Die größten Ausgaben eines Jahres (year) oder Monats (month): what ist buchungen, parteien oder kategorien, count wie viele"
+                "Die größten Ausgaben eines Zeitraums: what ist buchungen, parteien oder kategorien, count wie viele"
             }
             Tool::Reckoning => {
                 "Rechnet mit Beträgen, die eine Abfrage vorher geliefert hat: what ist summe, differenz, anteil oder mittelwert, amounts sind die Beträge genau wie im Ergebnis"
@@ -143,7 +155,7 @@ impl Tool {
                 "Hinweise des Archivs zu laufenden Kosten: gestiegene Abos, doppelte Verträge, Bankgebühren, Kategorien über dem Vorjahr. Keine Steuern"
             }
             Tool::Moves => {
-                "Umbuchungen zwischen eigenen Konten in einem Jahr (year) oder Monat (month), etwa aufs Sparkonto oder ins Depot"
+                "Umbuchungen zwischen eigenen Konten in einem Zeitraum, etwa aufs Sparkonto oder ins Depot"
             }
         }
     }
@@ -172,15 +184,30 @@ impl Tool {
 
     /// What it takes besides its name, in the order the model is told.
     pub(in crate::chat) fn params(self) -> &'static [Param] {
-        use Param::{Amounts, Count, Month, OtherMonth, OtherYear, What, Year};
+        use Param::{All, Amounts, Count, From, Month, OtherMonth, OtherQuarter, OtherYear};
+        use Param::{Quarter, To, What, Year};
         match self {
-            Tool::IncomeAndSpending | Tool::Salary | Tool::Moves => &[Year, Month],
-            Tool::Category | Tool::Party | Tool::Bookings => &[QUERY, Year, Month],
-            Tool::Comparison => &[MAYBE_QUERY, Year, Month, OtherYear, OtherMonth],
-            Tool::Course => &[MAYBE_QUERY, Year],
-            Tool::Largest => &[What(&LARGEST), Year, Month, Count],
+            Tool::IncomeAndSpending | Tool::Moves => &SPAN,
+            Tool::Category | Tool::Party | Tool::Bookings => {
+                &[QUERY, Year, Month, Quarter, From, To, All]
+            }
+            Tool::Comparison => &[
+                MAYBE_QUERY,
+                Year,
+                Month,
+                Quarter,
+                From,
+                To,
+                All,
+                OtherYear,
+                OtherMonth,
+                OtherQuarter,
+            ],
+            Tool::Course => &[MAYBE_QUERY, Year, Month, Quarter, From, To, All],
+            Tool::Largest => &[What(&LARGEST), Year, Month, Quarter, From, To, All, Count],
             Tool::Reckoning => &[What(&RECKONINGS), Amounts],
             Tool::Documents => &[QUERY],
+            Tool::Salary => &[Year, Month],
             Tool::Taxes => &[Year],
             Tool::Recurring | Tool::Balances | Tool::OpenInvoices | Tool::Hints => &[],
         }
@@ -191,21 +218,14 @@ impl Tool {
     }
 
     /// A lookup without a year is never outside the year a chat is held to.
-    pub(in crate::chat) fn has_no_year(self) -> bool {
+    pub(in crate::chat) fn has_no_period(self) -> bool {
         !self.takes_param(Param::Year)
     }
 
-    /// The year a lookup searches in: none for one without a year and for bookings searched in every year, else
-    /// the year the step names or the running one, which a month without a year is of.
-    pub(in crate::chat) fn year_searched(self, step: &Step, today: Date) -> Option<i32> {
-        let running = i32::from(today.year());
-        match self {
-            tool if tool.has_no_year() => None,
-            Tool::Bookings => step
-                .year
-                .or_else(|| month_of_a_year(step.month).map(|_| running)),
-            _ => Some(step.year.unwrap_or(running)),
-        }
+    /// Whether it reads the months from a first to a last that `span::periods_of` reckons, more than a year or a
+    /// month of it.
+    pub(in crate::chat) fn takes_period(self) -> bool {
+        self.takes_param(Param::From)
     }
 
     /// Whether an "Aufstellung" of bookings can be made from what it was asked.

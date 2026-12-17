@@ -11,6 +11,8 @@ use crate::fixed;
 use crate::money::Cents;
 use crate::ollama::{Call, ToolSpec};
 
+mod period;
+
 /// The years a lookup can be asked for: a month written into the year, such as 202605, is none of them.
 const YEARS: std::ops::RangeInclusive<i64> = 1900..=2999;
 const MONTHS: std::ops::RangeInclusive<i64> = 1..=12;
@@ -175,6 +177,22 @@ fn described(param: Param) -> (&'static str, Value) {
             "month",
             json!({ "type": "integer", "description": "Der Monat als Zahl von 1 bis 12, getrennt vom Jahr" }),
         ),
+        Param::Quarter => (
+            "quarter",
+            json!({ "type": "integer", "description": "Quartal 1 bis 4 im Jahr, geht month vor" }),
+        ),
+        Param::From => (
+            "from",
+            json!({ "type": "string", "description": "Erster Monat des Zeitraums, etwa 2026-03. Ohne to bis heute. from und to gehen year, quarter und month vor" }),
+        ),
+        Param::To => (
+            "to",
+            json!({ "type": "string", "description": "Letzter Monat des Zeitraums" }),
+        ),
+        Param::All => (
+            "all",
+            json!({ "type": "boolean", "description": "true für alle Jahre des Archivs, geht allem anderen vor" }),
+        ),
         Param::OtherYear => (
             "other_year",
             json!({ "type": "integer", "description": "Das Jahr des zweiten Zeitraums, vierstellig. Ohne: dasselbe Jahr bei einem anderen Monat, sonst das Vorjahr" }),
@@ -182,6 +200,10 @@ fn described(param: Param) -> (&'static str, Value) {
         Param::OtherMonth => (
             "other_month",
             json!({ "type": "integer", "description": "Der Monat des zweiten Zeitraums als Zahl von 1 bis 12" }),
+        ),
+        Param::OtherQuarter => (
+            "other_quarter",
+            json!({ "type": "integer", "description": "Das Quartal des zweiten Zeitraums, 1 bis 4" }),
         ),
         Param::What(words) => (
             "what",
@@ -216,8 +238,13 @@ pub(super) fn read(call: &Call) -> Result<Step, String> {
     if let Some(largest) = largest_of_unnamed(tool, &arguments) {
         step.tool = Some(Tool::Largest.code().to_owned());
         step.what = Some(largest.to_owned());
-        step.year = year(&arguments, "year")?;
-        step.month = month(&arguments, "month")?;
+        let of_the_period = Tool::Largest
+            .params()
+            .iter()
+            .filter(|param| !matches!(param, Param::What(_) | Param::Count));
+        for param in of_the_period {
+            read_param(&mut step, Tool::Largest, *param, &arguments)?;
+        }
         return Ok(step);
     }
     for param in tool.params() {
@@ -261,6 +288,11 @@ fn read_param(
         Param::OtherYear => step.other_year = year(arguments, "other_year")?,
         Param::Month => step.month = month(arguments, "month")?,
         Param::OtherMonth => step.other_month = month(arguments, "other_month")?,
+        Param::Quarter => step.quarter = period::quarter(arguments, "quarter")?,
+        Param::OtherQuarter => step.other_quarter = period::quarter(arguments, "other_quarter")?,
+        Param::From => step.from = period::month_text(arguments, "from")?,
+        Param::To => step.to = period::month_text(arguments, "to")?,
+        Param::All => step.all = period::flag(arguments, "all"),
         Param::What(words) => step.what = Some(one_of(tool, arguments, words)?),
         Param::Count => {
             step.count = number(arguments, "count")?

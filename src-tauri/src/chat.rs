@@ -14,6 +14,7 @@ use rusqlite::{Connection, OpenFlags};
 use serde::{Deserialize, Serialize};
 
 use crate::ollama::{Heard, LocalModel, ModelError, Talk, Think};
+use lookups::booking_hits;
 
 mod amounts;
 pub mod breakdown;
@@ -31,8 +32,7 @@ pub use kept::{
     new_chat, rename, search, set_pinned, set_range,
 };
 pub use lookups::{
-    BookingHit, FoundRow, LookedUp, ROWS_KEPT, Step, booking_hits, contains_all, lookup,
-    lookup_knowing, words,
+    BookingHit, FoundRow, LookedUp, ROWS_KEPT, Step, contains_all, lookup, lookup_knowing, words,
 };
 
 /// The answer when every lookup found nothing.
@@ -155,13 +155,22 @@ pub struct Way {
 }
 
 /// What a lookup over bookings was asked, from which its "Aufstellung" is made anew whenever it is opened.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Asked {
     pub tool: String,
     pub query: String,
-    /// None for bookings searched in every year.
+    /// None for bookings searched in every year, and for a period that is no year and no month.
     pub year: Option<i32>,
     pub month: Option<i8>,
+    /// The first and the last month, `YYYY-MM`, which an "Aufstellung" reads before the year and the month. An answer
+    /// kept before has none.
+    #[serde(default)]
+    pub from: Option<String>,
+    #[serde(default)]
+    pub to: Option<String>,
+    /// The category or the party the lookup chose, where it chose one.
+    #[serde(default)]
+    pub id: Option<i64>,
     /// When the "Aufstellung" was first made and the sum it had then, so a changed archive is told.
     #[serde(default)]
     pub made_at: String,
@@ -182,7 +191,7 @@ pub struct Proof {
 pub struct Answer {
     pub text: String,
     pub sources: Vec<Source>,
-    /// The lookups made, as "tool(query, year, month)".
+    /// The lookups made, as "tool(query, period)".
     pub lookups: Vec<String>,
     /// The lookups as they ran, in their order.
     pub steps: Vec<StepRun>,

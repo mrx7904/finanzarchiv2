@@ -4,8 +4,7 @@
 use jiff::civil::Date;
 use rusqlite::Connection;
 
-use super::money::Span;
-use super::{FoundRow, LookedUp, amount_row, ids_of, written_in};
+use super::{FoundRow, LookedUp, Span, amount_row, ids_of, written_in};
 use crate::bookings::{Filter, page};
 use crate::chat::Source;
 use crate::directions::BookingDirection;
@@ -133,8 +132,7 @@ pub(super) fn hints(conn: &Connection, today: Date) -> rusqlite::Result<LookedUp
 }
 
 /// The moves between own accounts of a span: the halves that left an account, each with where it went, and their sum.
-pub(super) fn moves(conn: &Connection, year: i32, month: Option<i8>) -> rusqlite::Result<LookedUp> {
-    let span = Span { year, month };
+pub(super) fn moves(conn: &Connection, span: Span) -> rusqlite::Result<LookedUp> {
     let (from, to) = span.days();
     let filter = Filter {
         from: Some(from),

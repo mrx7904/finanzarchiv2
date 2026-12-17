@@ -4,61 +4,17 @@
 use rusqlite::Connection;
 
 use super::names::{self, Spellings};
-use super::{LookedUp, ROWS_KEPT, Step, amount_row, ids_of, month_name, percent, words};
+use super::{LookedUp, ROWS_KEPT, Span, Step, amount_row, ids_of, percent, words};
 use crate::bookings::page::Listed;
 use crate::bookings::{Filter, PartyFilter, page};
 use crate::chat::Source;
 use crate::directions::BookingDirection;
-use crate::evaluations::{self, Part, Period, Side, Sum, Totals};
+use crate::evaluations::{Part, Side, Sum, Totals};
 
 const MAX_CATEGORIES_OF_A_YEAR: usize = 5;
 const MAX_BOOKINGS_SHOWN: usize = 10;
 /// How many of the largest a lookup gives when the model names no count.
 pub(super) const LARGEST_BY_DEFAULT: u8 = 5;
-
-/// A year, or a month of it, as a lookup reads it.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(super) struct Span {
-    pub(super) year: i32,
-    pub(super) month: Option<i8>,
-}
-
-impl Span {
-    /// "2026" or "Mai 2026".
-    pub(super) fn label(self) -> String {
-        match self.month {
-            Some(month) => month_name(self.year, month),
-            None => self.year.to_string(),
-        }
-    }
-
-    /// The totals of the span, nothing for a span the calendar does not hold.
-    pub(super) fn totals(self, conn: &Connection) -> rusqlite::Result<Totals> {
-        let Some(month) = self.month else {
-            return evaluations::year(conn, self.year);
-        };
-        let at = format!("{:04}-{month:02}", self.year);
-        match Period::of_months(&at, &at) {
-            Some(period) => evaluations::period(conn, period),
-            None => evaluations::year(conn, i32::MIN),
-        }
-    }
-
-    /// Its first and last day, as ISO days compared as text.
-    pub(super) fn days(self) -> (String, String) {
-        match self.month {
-            // No month has a later day than the 31st.
-            Some(month) => (
-                format!("{:04}-{month:02}-01", self.year),
-                format!("{:04}-{month:02}-31", self.year),
-            ),
-            None => (
-                format!("{:04}-01-01", self.year),
-                format!("{:04}-12-31", self.year),
-            ),
-        }
-    }
-}
 
 fn side_word(side: Side) -> &'static str {
     match side {
@@ -87,19 +43,14 @@ fn in_and_out(span: Span, income: Sum, spending: Sum) -> LookedUp {
     found
 }
 
-pub(super) fn income_and_spending(
-    conn: &Connection,
-    year: i32,
-    month: Option<i8>,
-) -> rusqlite::Result<LookedUp> {
-    let span = Span { year, month };
+pub(super) fn income_and_spending(conn: &Connection, span: Span) -> rusqlite::Result<LookedUp> {
     let totals = span.totals(conn)?;
     let mut found = in_and_out(
         span,
         totals.total(Side::Income),
         totals.total(Side::Spending),
     );
-    if month.is_none() {
+    if !span.is_one_month() {
         let spending = largest_first(&totals.categories, Side::Spending);
         for part in spending.iter().take(MAX_CATEGORIES_OF_A_YEAR) {
             let cents = found.noted(part.sum.cents);
@@ -130,11 +81,7 @@ fn largest_first(parts: &[Part], side: Side) -> Vec<&Part> {
     of_side
 }
 
-pub(super) fn category(conn: &Connection, step: &Step, year: i32) -> rusqlite::Result<LookedUp> {
-    let span = Span {
-        year,
-        month: step.month,
-    };
+pub(super) fn category(conn: &Connection, step: &Step, span: Span) -> rusqlite::Result<LookedUp> {
     let totals = span.totals(conn)?;
     let wanted = words(step.query.as_deref());
     let matching: Vec<&Part> = totals
@@ -195,11 +142,7 @@ fn parties_also_named(
         .collect())
 }
 
-pub(super) fn party(conn: &Connection, step: &Step, year: i32) -> rusqlite::Result<LookedUp> {
-    let span = Span {
-        year,
-        month: step.month,
-    };
+pub(super) fn party(conn: &Connection, step: &Step, span: Span) -> rusqlite::Result<LookedUp> {
     let totals = span.totals(conn)?;
     let wanted = words(step.query.as_deref());
     let spellings = Spellings::of(conn)?;
@@ -294,8 +237,13 @@ fn direction_of(side: Side) -> BookingDirection {
     }
 }
 
-pub(super) fn bookings(conn: &Connection, step: &Step) -> rusqlite::Result<LookedUp> {
-    let hits = super::booking_hits(conn, step.query.as_deref(), step.year, step.month)?;
+/// The bookings of the words of a step in a span, or in every year where it is none.
+pub(super) fn bookings(
+    conn: &Connection,
+    step: &Step,
+    span: Option<Span>,
+) -> rusqlite::Result<LookedUp> {
+    let hits = super::booking_hits(conn, step.query.as_deref(), span)?;
     let mut found = LookedUp {
         empty: hits.is_empty(),
         ..LookedUp::default()
@@ -321,7 +269,7 @@ pub(super) fn bookings(conn: &Connection, step: &Step) -> rusqlite::Result<Looke
         found.sources.push(Source::Booking(hit.id));
     }
     found.cut(hits.len(), MAX_BOOKINGS_SHOWN);
-    others_of_the_one_party(conn, step, &hits, &mut found)?;
+    others_of_the_one_party(conn, span, &hits, &mut found)?;
     // The hits stand newest first, as "Umsätze" lists them.
     let shown = Filter {
         bookings: Some(hits.iter().take(ROWS_KEPT).map(|hit| hit.id).collect()),
@@ -336,11 +284,11 @@ pub(super) fn bookings(conn: &Connection, step: &Step) -> rusqlite::Result<Looke
 /// bookings of a matter and not on the others. None for bookings of every year or of several parties.
 fn others_of_the_one_party(
     conn: &Connection,
-    step: &Step,
+    span: Option<Span>,
     hits: &[super::BookingHit],
     found: &mut LookedUp,
 ) -> rusqlite::Result<()> {
-    let (Some(year), Some(party)) = (step.year, hits.first().and_then(|hit| hit.party_id)) else {
+    let (Some(span), Some(party)) = (span, hits.first().and_then(|hit| hit.party_id)) else {
         return Ok(());
     };
     let of_the_words: i64 = hits.iter().map(|hit| hit.cents).sum();
@@ -355,11 +303,7 @@ fn others_of_the_one_party(
     {
         return Ok(());
     }
-    let totals = Span {
-        year,
-        month: step.month,
-    }
-    .totals(conn)?;
+    let totals = span.totals(conn)?;
     let Some(part) = totals
         .parties
         .iter()
@@ -384,11 +328,7 @@ fn others_of_the_one_party(
 }
 
 /// The largest spending of a span: its bookings, its parties or its categories, as many as asked.
-pub(super) fn largest(conn: &Connection, step: &Step, year: i32) -> rusqlite::Result<LookedUp> {
-    let span = Span {
-        year,
-        month: step.month,
-    };
+pub(super) fn largest(conn: &Connection, step: &Step, span: Span) -> rusqlite::Result<LookedUp> {
     let count = usize::from(step.count.unwrap_or(LARGEST_BY_DEFAULT));
     match step.what.as_deref() {
         Some("parteien") => Ok(largest_parts(

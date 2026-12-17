@@ -1,33 +1,14 @@
-//! Two periods side by side, and the course over the months of a year. A course over bookings is reckoned by the one
+//! Two periods side by side, and the course over the months of a period. A course over bookings is reckoned by the one
 //! function the "Aufstellung" uses (`chat::breakdown::reckon`), so both say the same to the cent.
 
 use rusqlite::Connection;
 
-use super::money::Span;
 use super::names::{self, Spellings};
-use super::{FoundRow, LookedUp, Step, amount_row, month_name, percent, words};
+use super::{FoundRow, LookedUp, Span, Step, amount_row, month_name, percent, words};
 use crate::chat::Asked;
 use crate::chat::breakdown::{self, Course, MonthAmount, MonthMoney, Range};
 use crate::directions::{BookingDirection, Direction};
 use crate::evaluations::{Part, Side, Sum, Totals};
-
-/// The two spans a comparison asks for. Without a second one it is the same span of the year before, a second month
-/// without its year is of the same year, and a second year without its month takes the first month.
-fn spans_of(step: &Step, year: i32) -> (Span, Span) {
-    let first = Span {
-        year,
-        month: step.month,
-    };
-    let other_year = step.other_year.unwrap_or(match step.other_month {
-        Some(_) => year,
-        None => year - 1,
-    });
-    let other = Span {
-        year: other_year,
-        month: step.other_month.or(step.month),
-    };
-    (first, other)
-}
 
 /// The words that name the whole of a side and no category or party.
 const THE_WHOLE: [&str; 6] = [
@@ -48,14 +29,15 @@ fn words_of_a_part(query: Option<&str>) -> Vec<String> {
     wanted
 }
 
-pub(super) fn comparison(conn: &Connection, step: &Step, year: i32) -> rusqlite::Result<LookedUp> {
-    let (one, two) = spans_of(step, year);
+/// Two spans side by side: `other` is the second `span::periods_of` reckoned.
+pub(super) fn comparison(
+    conn: &Connection,
+    step: &Step,
+    one: Span,
+    two: Span,
+) -> rusqlite::Result<LookedUp> {
     // The later span stands first whichever way it was asked, so a change reads forward in time.
-    let (first, other) = if (one.year, one.month) < (two.year, two.month) {
-        (two, one)
-    } else {
-        (one, two)
-    };
+    let (first, other) = if one < two { (two, one) } else { (one, two) };
     let (this, that) = (first.totals(conn)?, other.totals(conn)?);
     let wanted = words_of_a_part(step.query.as_deref());
     if wanted.is_empty() {
@@ -144,14 +126,7 @@ fn side_word(side: Side) -> &'static str {
 }
 
 fn asked_of(tool: &str, query: &str, span: Span) -> Asked {
-    Asked {
-        tool: tool.to_owned(),
-        query: query.to_owned(),
-        year: Some(span.year),
-        month: span.month,
-        made_at: String::new(),
-        sum_then: None,
-    }
+    Span::asked_over_bookings(Some(span), tool, query)
 }
 
 /// Income, spending and what was left of two spans side by side.
@@ -229,16 +204,13 @@ fn side_by_side(found: &mut LookedUp, what: &str, first: (Span, Sum), other: (Sp
     found.line(line);
 }
 
-pub(super) fn course(conn: &Connection, step: &Step, year: i32) -> rusqlite::Result<LookedUp> {
+pub(super) fn course(conn: &Connection, step: &Step, span: Span) -> rusqlite::Result<LookedUp> {
     if words_of_a_part(step.query.as_deref()).is_empty() {
-        return Ok(course_of_the_year(
-            &Span { year, month: None }.totals(conn)?,
-            year,
-        ));
+        return Ok(course_of(&span.totals(conn)?, span));
     }
     let query = step.query.clone().unwrap_or_default();
     for tool in ["kategorie", "partei"] {
-        let asked = asked_of(tool, &query, Span { year, month: None });
+        let asked = asked_of(tool, &query, span);
         let range = Range::of(&asked);
         if let Some(named) = breakdown::named(conn, &asked, &range)? {
             let months = breakdown::months_of(conn, &named.filter(&range))?;
@@ -247,7 +219,7 @@ pub(super) fn course(conn: &Connection, step: &Step, year: i32) -> rusqlite::Res
                 empty: course.months.is_empty(),
                 ..LookedUp::default()
             };
-            let title = format!("{} {year}", named.title(&asked));
+            let title = format!("{} {}", named.title(&asked), span.label());
             course_lines(&mut found, &title, &course);
             found.over_bookings.push(asked);
             return Ok(found);
@@ -256,8 +228,8 @@ pub(super) fn course(conn: &Connection, step: &Step, year: i32) -> rusqlite::Res
     Ok(nothing_named())
 }
 
-/// Each month of the year with its income and its spending, then the course of each side.
-fn course_of_the_year(totals: &Totals, year: i32) -> LookedUp {
+/// Each month of the span with its income and its spending, then the course of each side.
+fn course_of(totals: &Totals, span: Span) -> LookedUp {
     let mut found = LookedUp {
         empty: totals.total(Side::Income).count + totals.total(Side::Spending).count == 0,
         ..LookedUp::default()
@@ -269,10 +241,10 @@ fn course_of_the_year(totals: &Totals, year: i32) -> LookedUp {
         let (earned, spent) = (found.noted(income.cents), found.noted(spending.cents));
         found.line(format!(
             "{}: Einnahmen {earned}, Ausgaben {spent}",
-            label(&month_of(year, at))
+            label(&span.month_at(at))
         ));
     }
-    found.keep_months(month_rows(&spending_by_month(totals, year)));
+    found.keep_months(month_rows(&spending_by_month(totals, span)));
     for (side, direction) in [
         (Side::Spending, BookingDirection::Out),
         (Side::Income, BookingDirection::In),
@@ -287,25 +259,24 @@ fn course_of_the_year(totals: &Totals, year: i32) -> LookedUp {
             .enumerate()
             .filter(|(_, sum)| sum.count > 0)
             .map(|(at, sum)| MonthMoney {
-                month: month_of(year, at),
+                month: span.month_at(at),
                 count: sum.count,
                 income: if side == Side::Income { sum.cents } else { 0 },
                 spending: if side == Side::Spending { sum.cents } else { 0 },
             })
             .collect();
         let course = breakdown::reckon(&months, Some(direction));
-        summary(&mut found, &format!("{} {year}", side_word(side)), &course);
+        summary(
+            &mut found,
+            &format!("{} {}", side_word(side), span.label()),
+            &course,
+        );
     }
     found
 }
 
-/// `YYYY-MM` of the month at `at` of a year, 0 being January.
-fn month_of(year: i32, at: usize) -> String {
-    format!("{year:04}-{:02}", at + 1)
-}
-
-/// The months of the year its lines name, those with a booking, each with its spending: the course a row shows.
-fn spending_by_month(totals: &Totals, year: i32) -> Vec<MonthAmount> {
+/// The months of the span its lines name, those with a booking, each with its spending: the course a row shows.
+fn spending_by_month(totals: &Totals, span: Span) -> Vec<MonthAmount> {
     totals
         .income
         .iter()
@@ -313,7 +284,7 @@ fn spending_by_month(totals: &Totals, year: i32) -> Vec<MonthAmount> {
         .enumerate()
         .filter(|(_, (income, spending))| income.count + spending.count > 0)
         .map(|(at, (_, spending))| MonthAmount {
-            month: month_of(year, at),
+            month: span.month_at(at),
             count: spending.count,
             cents: spending.cents,
         })

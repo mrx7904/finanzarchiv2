@@ -2,11 +2,11 @@
 //! and a hint given once.
 
 use super::Judged;
-use crate::chat::lookups::{LookedUp, Step};
+use crate::chat::lookups::{LookedUp, Periods, Step};
 
 pub(super) const NOTHING: &str = "nichts";
 
-/// What a step found in one line: the refusal of a year outside the chat's, "nichts", or the first line of its lookup.
+/// What a step found in one line: why it did not run, "nichts", or the first line of its lookup.
 pub(super) fn found_in_a_line(outside: Option<String>, found: &LookedUp) -> String {
     match outside {
         Some(refusal) => refusal,
@@ -15,16 +15,13 @@ pub(super) fn found_in_a_line(outside: Option<String>, found: &LookedUp) -> Stri
     }
 }
 
-/// The lookup of a step as `Answer::lookups` keeps it: "tool(query, year, month)".
-pub(super) fn lookup_line(step: &Step) -> String {
+/// The lookup of a step as `Answer::lookups` keeps it: "tool(query, period)".
+pub(super) fn lookup_line(step: &Step, periods: Periods) -> String {
     format!(
-        "{}({}, {}, {})",
+        "{}({}, {})",
         step.tool.clone().unwrap_or_default(),
         step.query.clone().unwrap_or_default(),
-        step.year.map(|year| year.to_string()).unwrap_or_default(),
-        step.month
-            .map(|month| month.to_string())
-            .unwrap_or_default()
+        periods.span.map(|span| span.label()).unwrap_or_default()
     )
 }
 

@@ -131,7 +131,7 @@ fn a_step_keeps_what_it_asked_as_chips_and_the_bookings_it_found_as_rows() {
     ]);
     let (answered, told) = told_of(&conn, &model, &asked("Was kostet die Miete?"), None);
     let step = &answered.unwrap().steps[0];
-    assert_eq!(step.chips, ["Miete", "2026", "März"]);
+    assert_eq!(step.chips, ["Miete", "März 2026"]);
     assert_eq!(step.rows.len(), 1);
     assert_eq!(step.rows[0].label, "Wohnbau Musterstadt");
     assert_eq!(step.rows[0].amount, "-780,00 €");

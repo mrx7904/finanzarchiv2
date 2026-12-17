@@ -4,6 +4,7 @@
 
 use rusqlite::Connection;
 
+use super::lookups::Span;
 use super::lookups::names::{self, Spellings};
 use super::{Asked, booking_hits, words};
 use crate::bookings::{Filter, PartyFilter, months};
@@ -16,27 +17,19 @@ pub struct Range {
 }
 
 impl Range {
+    /// The months it was asked for, else its year or its month, else every day the archive could hold.
     pub fn of(asked: &Asked) -> Self {
-        match (
-            asked.year,
-            asked.month.filter(|month| (1..=12).contains(month)),
-        ) {
-            // No month has a later day than the 31st, and days are compared as text.
-            (Some(year), Some(month)) => Self {
-                from: format!("{year}-{month:02}-01"),
-                to: format!("{year}-{month:02}-31"),
-            },
-            (Some(year), None) => Self {
-                from: format!("{year}-01-01"),
-                to: format!("{year}-12-31"),
-            },
-            // A search in every year reaches from the first day the archive could hold to the last.
-            (None, _) => Self {
-                from: "0001-01-01".to_owned(),
-                to: "9999-12-31".to_owned(),
-            },
-        }
+        let (from, to) = Span::of_asked(asked).map_or_else(
+            || ("0001-01-01".to_owned(), "9999-12-31".to_owned()),
+            Span::days,
+        );
+        Self { from, to }
     }
+}
+
+/// The period an "Aufstellung" was asked for in words, "März bis August 2026", none for every year.
+pub fn span_label(asked: &Asked) -> Option<String> {
+    Span::of_asked(asked).map(Span::label)
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -162,7 +155,7 @@ pub fn named(conn: &Connection, asked: &Asked, range: &Range) -> rusqlite::Resul
         "partei" => party_named(conn, asked, range)?.map(Named::Party),
         "buchungen" if !asked.query.trim().is_empty() => {
             // Exactly the bookings the answer found: the whole query as one text would find others.
-            let hits = booking_hits(conn, Some(&asked.query), asked.year, asked.month)?;
+            let hits = booking_hits(conn, Some(&asked.query), Span::of_asked(asked))?;
             (!hits.is_empty()).then(|| Named::Bookings(hits.iter().map(|hit| hit.id).collect()))
         }
         _ => None,
@@ -322,9 +315,7 @@ mod tests {
             tool: tool.into(),
             query: query.into(),
             year,
-            month: None,
-            made_at: String::new(),
-            sum_then: None,
+            ..Asked::default()
         }
     }
 

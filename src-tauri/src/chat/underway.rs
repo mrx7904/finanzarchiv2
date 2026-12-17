@@ -8,13 +8,13 @@ use rusqlite::Connection;
 
 use super::amounts::{self, unchecked};
 use super::calls::Ending;
-use super::lookups::{LookedUp, Step, Tool, lookup_knowing};
+use super::lookups::{LookedUp, Span, Step, Tool, lookup_knowing};
 use super::{
     Answer, Asked, Asking, ChatError, Found, Heed, LEFT_OUT, MAX_LOOKUPS, MAX_TURNS,
     NO_SURE_NUMBERS, NO_TEXT, NOTHING_FOUND, Proof, Source, StepRun, Told, Turn, Way, calls, parts,
 };
 use crate::ollama::{Call, Role, Said};
-use asked::{asked_in_chips, asked_in_words, asked_over_bookings, outside_range};
+use asked::{Pinned, asked_in_chips, asked_in_words};
 use lines::{found_in_a_line, lookup_line, once};
 use turns::told_again;
 
@@ -248,31 +248,27 @@ impl Underway {
     }
 
     /// Runs the lookup of a step. A category or a party the archive does not have may still be the words of bookings, so
-    /// these are looked up by code as a step of its own: a small model does not try again by itself.
+    /// these are looked up by code as a step of its own, over the same months: a small model does not try again by
+    /// itself.
     fn look_up_or_by_words(
         &mut self,
         around: &Around<'_>,
         step: Step,
         model_ms: u64,
     ) -> rusqlite::Result<String> {
-        let Asking { today, range, .. } = *around.asking;
-        let tool = step.tool.as_deref().and_then(Tool::of);
-        let year = step
-            .year
-            .or(range)
-            .unwrap_or_else(|| i32::from(today.year()));
+        let pinned = asked::pinned(around.conn, around.asking, step)?;
+        let may_be_words =
+            matches!(pinned.tool, Some(Tool::Category | Tool::Party)) && pinned.refusal.is_none();
         let by_words = Step {
             tool: Some(Tool::Bookings.code().to_owned()),
-            year: Some(year),
-            ..step.clone()
+            ..pinned.step.clone()
         };
-        let may_be_words = matches!(tool, Some(Tool::Category | Tool::Party))
-            && outside_range(range, tool, year, &step).is_none();
-        let content = self.look_up(around, step, model_ms)?;
+        let content = self.look_up(around, pinned, model_ms)?;
         let found_none = self.returned.last().is_some_and(Returned::is_nothing);
         if !may_be_words || !found_none || !self.may_look_up() {
             return Ok(content);
         }
+        let by_words = asked::pinned(around.conn, around.asking, by_words)?;
         let bookings = self.look_up(around, by_words, 0)?;
         let none = self.returned.last().is_none_or(Returned::is_nothing);
         Ok(if none {
@@ -282,49 +278,48 @@ impl Underway {
         })
     }
 
-    /// Runs the lookup of a step and keeps what it returned. Answers its lines for the model.
+    /// Runs the lookup of a pinned step and keeps what it returned. Answers its lines for the model.
     fn look_up(
         &mut self,
         around: &Around<'_>,
-        mut step: Step,
+        pinned: Pinned,
         model_ms: u64,
     ) -> rusqlite::Result<String> {
         let Around { conn, asking, heed } = *around;
-        let (today, range) = (asking.today, asking.range);
-        // A chat held to a year asks in that year when the model names none.
-        if step.year.is_none() {
-            step.year = range;
-        }
-        let year = step.year.unwrap_or_else(|| i32::from(today.year()));
-        let tool = step.tool.as_deref().and_then(Tool::of);
-        let searched = tool.map_or(step.year, |tool| tool.year_searched(&step, today));
-        // Bookings of a month without a year are searched in the running year, and kept with it.
-        if tool == Some(Tool::Bookings) {
-            step.year = searched;
-        }
+        let Pinned {
+            step,
+            tool,
+            periods,
+            refusal,
+            narrowed,
+        } = pinned;
         let word = tool.map_or(SOME_LOOKUP, Tool::word);
-        let asked = asked_in_words(&step, searched);
-        let chips = asked_in_chips(&step, searched);
+        let asked = asked_in_words(&step, periods);
+        let chips = asked_in_chips(&step, periods);
         (heed.on)(Told::CallBegun {
             tool: word,
             asked: &asked,
             chips: &chips,
         });
         let started = Instant::now();
-        let outside = outside_range(range, tool, year, &step);
-        let found = match &outside {
+        let mut found = match &refusal {
             Some(refusal) => LookedUp {
                 lines: vec![refusal.clone()],
                 empty: true,
                 ..LookedUp::default()
             },
-            None => lookup_knowing(conn, &step, today, &self.amounts)?,
+            None => lookup_knowing(conn, &step, asking.today, &self.amounts)?,
         };
+        if let Some(held) = narrowed {
+            found.lines.push(format!(
+                "Nur im Jahr {held}: der Chat ist auf dieses Jahr begrenzt."
+            ));
+        }
         self.steps.push(StepRun {
             tool: word.to_owned(),
             asked,
             chips,
-            found: found_in_a_line(outside, &found),
+            found: found_in_a_line(refusal, &found),
             ms: super::millis_since(started),
             model_ms,
             thinking: std::mem::take(&mut self.pending_thinking),
@@ -333,18 +328,35 @@ impl Underway {
             bookings: found.bookings.clone(),
         });
         (heed.on)(Told::StepDone(&self.steps[self.steps.len() - 1]));
-        if !found.empty && tool.is_some_and(Tool::is_over_bookings) {
-            self.asked.push(asked_over_bookings(&step, searched));
-        }
         if !found.empty {
-            self.asked.extend(found.over_bookings.iter().cloned());
+            self.keep_asked(tool, &step, periods.span, &found);
         }
-        Ok(self.keep(&step, found))
+        Ok(self.keep(lookup_line(&step, periods), found))
     }
 
-    /// Keeps what a lookup returned. Answers its lines for the model.
-    fn keep(&mut self, step: &Step, found: LookedUp) -> String {
-        self.lookups.push(lookup_line(step));
+    /// Keeps what a lookup that found something asked over bookings, its own step and beyond it, each an
+    /// "Aufstellung".
+    fn keep_asked(
+        &mut self,
+        tool: Option<Tool>,
+        step: &Step,
+        span: Option<Span>,
+        found: &LookedUp,
+    ) {
+        if tool.is_some_and(Tool::is_over_bookings) {
+            self.asked.push(Span::asked_over_bookings(
+                span,
+                step.tool.as_deref().unwrap_or_default(),
+                step.query.as_deref().unwrap_or_default(),
+            ));
+        }
+        self.asked.extend(found.over_bookings.iter().cloned());
+    }
+
+    /// Keeps what a lookup returned, `line` being the lookup as `Answer::lookups` keeps it. Answers its lines for the
+    /// model.
+    fn keep(&mut self, line: String, found: LookedUp) -> String {
+        self.lookups.push(line);
         self.returned.push(Returned {
             amounts: found.amounts.clone(),
             sources: found.sources.clone(),

@@ -49,8 +49,13 @@ fn reply_of(step: &Value) -> Reply {
             "query",
             "year",
             "month",
+            "quarter",
+            "from",
+            "to",
+            "all",
             "other_year",
             "other_month",
+            "other_quarter",
             "what",
             "count",
             "amounts",
@@ -693,7 +698,7 @@ fn the_line_of_steps_names_no_year_for_a_lookup_that_has_none() {
         .iter()
         .map(|step| step.asked.as_str())
         .collect();
-    assert_eq!(asked, ["Miete", "", "Miete, 2026, 03"]);
+    assert_eq!(asked, ["Miete", "", "Miete, März 2026"]);
 }
 
 #[test]
@@ -896,15 +901,22 @@ fn each_lookup_is_a_tool_with_a_year_only_where_it_takes_one() {
         names.sort();
         names
     };
-    assert_eq!(parameters("einnahmen_ausgaben"), ["month", "year"]);
-    assert_eq!(parameters("buchungen"), ["month", "query", "year"]);
-    assert_eq!(parameters("kategorie"), ["month", "query", "year"]);
+    const PERIOD: [&str; 6] = ["all", "from", "month", "quarter", "to", "year"];
+    let with = |others: &[&'static str]| {
+        let mut names: Vec<&str> = PERIOD.iter().chain(others).copied().collect();
+        names.sort_unstable();
+        names
+    };
+    assert_eq!(parameters("einnahmen_ausgaben"), PERIOD);
+    assert_eq!(parameters("buchungen"), with(&["query"]));
+    assert_eq!(parameters("kategorie"), with(&["query"]));
     assert_eq!(parameters("dokumente"), ["query"]);
     assert_eq!(
         parameters("vergleich"),
-        ["month", "other_month", "other_year", "query", "year"]
+        with(&["other_month", "other_quarter", "other_year", "query"])
     );
-    assert_eq!(parameters("verlauf"), ["query", "year"]);
+    assert_eq!(parameters("verlauf"), with(&["query"]));
+    assert_eq!(parameters("gehalt"), ["month", "year"]);
     assert_eq!(parameters("rechnen"), ["amounts", "what"]);
     assert!(parameters("kontostand").is_empty());
 }
@@ -971,4 +983,5 @@ fn the_thinking_is_kept_with_its_answer() {
 }
 
 mod answers;
+mod periods;
 mod way;
