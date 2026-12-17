@@ -304,3 +304,15 @@ fn a_choice_of_both_sides_names_its_count_before_them() {
         "Welche?\n\n- Beispiel Laden: 4 Buchungen, Ausgaben 240,00 €, Einnahmen 20,00 €"
     );
 }
+
+#[test]
+fn a_choice_without_a_booking_in_its_period_says_so() {
+    let empty = Choice {
+        sides: Some(ChoiceSides::default()),
+        ..of_a_party("Beispiel Laden", "", 0, 0)
+    };
+    assert_eq!(
+        crate::chat::kept::choice_in_words(&empty),
+        "Beispiel Laden: keine Buchung"
+    );
+}

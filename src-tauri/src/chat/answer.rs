@@ -220,10 +220,10 @@ impl Choice {
     }
 
     /// What it holds as the window and the model read it: "Ausgaben 240,00 €", "Ausgaben 2.900,00 €, Einnahmen
-    /// 3.000,00 €", the amount alone for a document. None where it is no thing of the archive.
+    /// 3.000,00 €", the amount alone for a document. None where it is no thing of the archive or holds no booking.
     pub fn amount(&self) -> Option<String> {
         match self.sides {
-            Some(sides) => Some(sides.in_words()),
+            Some(sides) => Some(sides.in_words()).filter(|said| !said.is_empty()),
             None => self
                 .cents
                 .map(|cents| crate::money::Cents::new(cents.abs()).to_string()),

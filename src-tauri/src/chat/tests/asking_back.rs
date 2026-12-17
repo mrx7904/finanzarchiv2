@@ -792,3 +792,33 @@ fn categories_of_alike_sums_are_all_offered_where_several_may_be_chosen() {
         "the picks are summed, so none stands for another"
     );
 }
+
+#[test]
+fn a_comparison_or_course_takes_no_thing_by_its_name_as_its_figures_are_those_of_another() {
+    let dir = tempfile::tempdir().unwrap();
+    let (_ready, conn) = archive_of(
+        dir.path(),
+        &[
+            ("2025-02-03", -8_000, "Beispiel Bäckerei Nord", None),
+            ("2026-02-03", -8_000, "Beispiel Bäckerei Nord", None),
+            ("2026-03-03", -8_000, "Beispiel Bäckerei Nord", None),
+            ("2025-05-09", -3_000, "Beispiel Bäckerei Süd", None),
+            ("2026-05-09", -6_000, "Beispiel Bäckerei Süd", None),
+        ],
+    );
+    let calls = [
+        json!({ "tool": "vergleich", "other_year": 2025 }),
+        json!({ "tool": "verlauf" }),
+    ];
+    for mut call in calls {
+        let tool = call["tool"].clone();
+        call["action"] = json!("lookup");
+        call["query"] = json!("Bäckerei");
+        call["year"] = json!(2026);
+        let model = the_model_looks_up(call);
+        let question = "Wie lief die Beispiel Bäckerei Süd 2026 gegen 2025?";
+        let back = answer(&conn, &model, &asked(question)).unwrap();
+        assert_eq!(model.prompts().len(), 1, "{tool}: the card comes");
+        assert_eq!(back.choices.len(), 2, "{tool}");
+    }
+}

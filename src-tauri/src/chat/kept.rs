@@ -352,6 +352,7 @@ pub(super) fn choice_in_words(choice: &Choice) -> String {
     }
     let amount = choice.amount();
     let count = choice.count.map(|count| match count {
+        0 => "keine Buchung".to_owned(),
         1 => "1 Buchung".to_owned(),
         _ => format!("{count} Buchungen"),
     });

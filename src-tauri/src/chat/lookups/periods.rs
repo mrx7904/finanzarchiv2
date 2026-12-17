@@ -123,6 +123,8 @@ impl<'a> Namesakes<'a> {
     /// The question back over the categories, else the parties, of the words, each with what it holds in `totals`,
     /// those of `span`. A comparison asks by its later span alone, so the sums of a choice and the months "Auswahl"
     /// reads after a pick are one span. None where a category and a party both hold the words: then both are named.
+    /// It has no candidates, so a question that names one of them by its whole name still gets the card: the figures
+    /// of the comparison or the course are those of the most booked thing, never of the one the question names.
     fn asked_back(
         &self,
         conn: &Connection,
@@ -147,7 +149,11 @@ impl<'a> Namesakes<'a> {
             })
             .collect();
         let candidates = choosing::with_their_categories(conn, candidates)?;
-        Ok(choosing::asked_back(query, among, &candidates))
+        let asked = choosing::asked_back(query, among, &candidates);
+        Ok(asked.map(|asked| AskedBack {
+            candidates: Vec::new(),
+            ..asked
+        }))
     }
 }
 
