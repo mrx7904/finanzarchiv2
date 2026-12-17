@@ -183,7 +183,10 @@ fn a_season_of_this_year_is_still_named_with_its_reading() {
 fn a_winter_whose_months_taken_hold_a_december_begins_in_that_december() {
     let answered = read_as(
         json!({ "from": "2026-10", "to": "2026-12" }),
-        asked("Was ging diesen Winter an die Bäckerei?"),
+        Asking {
+            today: jiff::civil::date(2026, 12, 17),
+            ..asked("Was ging diesen Winter an die Bäckerei?")
+        },
     );
     assert_eq!(
         offered(&answered)[0],
@@ -247,6 +250,91 @@ fn an_amount_is_no_year() {
         assert_eq!(
             taken(&answered),
             Some("ohne Jahr als März 2026"),
+            "{question}"
+        );
+    }
+}
+
+#[test]
+fn a_winter_read_as_a_whole_year_offers_the_winter_the_year_holds_most_of() {
+    let answered = read_as(
+        json!({ "year": 2026 }),
+        asked("Was ging im Winter an die Bäckerei?"),
+    );
+    assert_eq!(
+        offered(&answered),
+        [
+            (
+                "Dezember 2025 bis Februar 2026",
+                "Und für Dezember 2025 bis Februar 2026?"
+            ),
+            ("1. Quartal 2026", "Und für 1. Quartal 2026?"),
+            ("2025", "Und für 2025?"),
+        ]
+    );
+}
+
+#[test]
+fn a_reading_that_begins_after_today_is_not_offered() {
+    let answered = read_as(
+        json!({ "from": "2026-10", "to": "2026-12" }),
+        asked("Was ging diesen Winter an die Bäckerei?"),
+    );
+    assert_eq!(
+        offered(&answered),
+        [
+            (
+                "Dezember 2025 bis Februar 2026",
+                "Und für Dezember 2025 bis Februar 2026?"
+            ),
+            ("1. Quartal 2026", "Und für 1. Quartal 2026?"),
+            ("4. Quartal 2025", "Und für 4. Quartal 2025?"),
+        ],
+        "the winter beginning in December 2026 lies after today"
+    );
+}
+
+#[test]
+fn only_a_month_a_quarter_or_a_season_without_a_year_names_a_missing_year() {
+    let unnamed = [
+        (
+            json!({ "from": "2026-09", "to": "2026-11" }),
+            "Was ging in den letzten drei Monaten an die Bäckerei?",
+        ),
+        (
+            json!({ "month": 10 }),
+            "Was ging vorigen Monat an die Bäckerei?",
+        ),
+        (
+            json!({ "month": 10 }),
+            "Was ging im Vormonat an die Bäckerei?",
+        ),
+        (json!({ "month": 11 }), "Was ging gestern an die Bäckerei?"),
+        (
+            json!({ "year": 2026 }),
+            "Was ging im laufenden Jahr an die Bäckerei?",
+        ),
+        (json!({ "year": 2026 }), "Was ging bisher an die Bäckerei?"),
+    ];
+    for (period, question) in unnamed {
+        assert_eq!(read_as(period, asked(question)).reading, None, "{question}");
+    }
+    let named = [
+        (
+            json!({ "quarter": 2 }),
+            "Was ging im 2. Quartal an die Bäckerei?",
+            "ohne Jahr als 2. Quartal 2026",
+        ),
+        (
+            json!({ "from": "2026-03", "to": "2026-11" }),
+            "Was ging seit März an die Bäckerei?",
+            "ohne Jahr als März bis November 2026",
+        ),
+    ];
+    for (period, question, reading) in named {
+        assert_eq!(
+            taken(&read_as(period, asked(question))),
+            Some(reading),
             "{question}"
         );
     }

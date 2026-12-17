@@ -173,8 +173,16 @@ impl Span {
         self.last.year
     }
 
-    pub(in crate::chat) fn ends_in_december(self) -> bool {
-        self.last.month == 12
+    /// How many months it shares with `other`.
+    pub(in crate::chat) fn months_shared(self, other: Self) -> usize {
+        let first = self.first.max(other.first).number();
+        let last = self.last.min(other.last).number();
+        usize::try_from(last - first + 1).unwrap_or(0)
+    }
+
+    /// Whether it begins after the month of `today`.
+    pub(in crate::chat) fn begins_after(self, today: jiff::civil::Date) -> bool {
+        self.first > Month::of_day(today)
     }
 
     /// The same months, beginning in another year.
