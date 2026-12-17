@@ -313,8 +313,8 @@ impl Underway {
     }
 
     /// Runs the lookup of a step. A category or a party the archive does not have may be a thing of the other kind, so
-    /// it is looked up as that; where that too finds nothing, the words may still stand in bookings, so these are looked
-    /// up: by code as a step of its own, over the same months, as a small model does not try again by itself.
+    /// it is looked up as that; where that too finds nothing, the words may still stand in bookings, so these are
+    /// looked up: by code as a step of its own, over the same months, as a small model does not try again by itself.
     fn look_up_or_by_words(
         &mut self,
         around: &Around<'_>,

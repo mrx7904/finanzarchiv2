@@ -62,8 +62,11 @@ pub fn named_in(question: &str, choices: &[Choice]) -> Vec<String> {
 /// them, "Sued" as "Süd". An occurrence does not take its thing where the question goes on into another name:
 /// - where it lies within that of a longer name the archive knows, "Beispiel Laden" in "Beispiel Laden Süd", be it a
 ///   party, a spelling of one, a category or an account, with bookings in the span or not;
-/// - where the word right after it is neither a word of the closed classes of German nor a number: "Beispiel Laden
-///   West" may name a branch the archive does not know, "Beispiel Laden im Mai" and "Beispiel Laden 2026" do not.
+/// - where the word right after it is written with a capital letter and is no word of the closed classes of German:
+///   German writes nouns and names so, "Beispiel Laden West" may name a branch the archive does not know, while a
+///   verb, a participle or an adjective after a name is written small ("Beispiel Laden ausgegeben"), and "Beispiel
+///   Laden im Mai" and "Beispiel Laden 2026" end the name too. A question written all in small letters therefore
+///   takes the name: "beispiel laden west" takes "Beispiel Laden".
 ///
 /// None where the question names none or several, as "Beispiel Laden mit Beispiel Laden Nord" does.
 fn taken_by_the_question<'a>(
@@ -71,6 +74,7 @@ fn taken_by_the_question<'a>(
     candidates: &'a [Choice],
     known: &[String],
 ) -> Option<&'a Choice> {
+    let written = written_words_of(question);
     let asked = compared_words_of(question);
     let labels: Vec<Vec<String>> = candidates
         .iter()
@@ -88,7 +92,9 @@ fn taken_by_the_question<'a>(
             let within_a_longer = longer.iter().any(|(other_first, other_end)| {
                 other_end - other_first > end - first && *other_first <= first && end <= *other_end
             });
-            let extended = asked.get(end).is_some_and(|next| !ends_a_name(next));
+            let extended = written
+                .get(end)
+                .is_some_and(|next| goes_on_a_name(next, &asked[end]));
             if !within_a_longer && !extended && !named.contains(&choice) {
                 named.push(choice);
             }
@@ -109,16 +115,24 @@ fn occurrences(asked: &[String], name: &[String]) -> Vec<(usize, usize)> {
         .collect()
 }
 
-/// Whether a word after a name ends it: a number, or a word of the closed classes, which no name goes on with.
-fn ends_a_name(word: &str) -> bool {
-    word.chars().all(|letter| letter.is_ascii_digit()) || CLOSED_CLASSES.contains(&word)
+/// Whether a word after a name, as written and as compared, may go on with it: written with a capital letter, as
+/// German writes a noun or a name, and no word of the closed classes, which no name goes on with.
+fn goes_on_a_name(written: &str, compared: &str) -> bool {
+    written.chars().next().is_some_and(char::is_uppercase) && !CLOSED_CLASSES.contains(&compared)
 }
 
-/// The words of a text as the lookup compares them: folded, without written umlauts.
+/// The words of a text as written, without the signs between them.
+fn written_words_of(text: &str) -> Vec<&str> {
+    text.split(|letter: char| !letter.is_alphanumeric())
+        .filter(|word| !word.is_empty())
+        .collect()
+}
+
+/// The words of a text as the lookup compares them, each word of it as written: folded, without written umlauts.
 fn compared_words_of(text: &str) -> Vec<String> {
-    words_of(text)
-        .iter()
-        .map(|word| without_written_umlauts(word))
+    written_words_of(text)
+        .into_iter()
+        .map(|word| without_written_umlauts(&fold(word)))
         .collect()
 }
 

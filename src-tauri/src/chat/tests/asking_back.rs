@@ -863,3 +863,29 @@ fn a_name_written_without_its_umlaut_is_taken_as_the_lookup_finds_it() {
         model.prompts()[1]
     );
 }
+
+#[test]
+fn a_name_followed_by_a_word_in_lower_case_is_taken() {
+    let dir = tempfile::tempdir().unwrap();
+    let (_ready, conn) = archive_of(dir.path(), &SHOPS);
+    for question in [
+        "Wie viel habe ich bei Beispiel Laden ausgegeben?",
+        "Was hat Beispiel Laden gekostet?",
+    ] {
+        let model = the_model_looks_up(
+            json!({ "action": "lookup", "tool": "partei", "query": "Beispiel Laden", "year": 2026 }),
+        );
+        let answered = answer(&conn, &model, &asked(question)).unwrap();
+        assert!(
+            answered.choices.is_empty(),
+            "{question}: {:?}",
+            answered.choices
+        );
+        assert!(
+            model.prompts()[1].contains("Gemeint ist: Beispiel Laden\n")
+                || model.prompts()[1].ends_with("Gemeint ist: Beispiel Laden"),
+            "{question}: {}",
+            model.prompts()[1]
+        );
+    }
+}
