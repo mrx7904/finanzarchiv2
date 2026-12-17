@@ -29,6 +29,11 @@ const OF_MONEY: [&str; 3] = ["€", "eur", "euro"];
 /// A quarter as the words of a question are compared.
 const QUARTER: &str = "quartal";
 
+/// The numbers of the quarters and their ordinals without an ending, the only words that name one quarter of some
+/// year.
+const QUARTER_NUMBERS: [&str; 4] = ["1", "2", "3", "4"];
+const QUARTER_ORDINALS: [&str; 4] = ["erst", "zweit", "dritt", "viert"];
+
 /// The years a number of the question may name.
 const YEARS: std::ops::RangeInclusive<i32> = 1900..=2999;
 
@@ -122,21 +127,27 @@ fn without_a_year(asking: &Asking<'_>, taken: Span) -> Option<Reading> {
     })
 }
 
-/// Whether the question names months that lie in some year: a month by its name, a quarter not reckoned by the
-/// instructions ("im 2. Quartal", "Q2", not "dieses Quartal"), or a season as a time.
+/// Whether the question names months that lie in some year: a month by its name, a quarter by its number ("im 2.
+/// Quartal", "Q2", "zweites Quartal", "Quartal 2"), never by an adjective such as "voriges" or "laufendes", or a
+/// season as a time.
 fn names_a_month_of_some_year(question: &str) -> bool {
     let words = words_of(question);
     let month = MONTHS.iter().any(|name| words.contains(&compared(name)));
     let quarter = words.iter().enumerate().any(|(at, word)| {
-        let reckoned = at
+        let numbered = |at: Option<usize>| {
+            at.and_then(|at| words.get(at))
+                .is_some_and(|word| QUARTER_NUMBERS.contains(&word.as_str()))
+        };
+        let ordinal = at
             .checked_sub(1)
             .and_then(|at| words.get(at))
-            .is_some_and(|before| is_a_reckoned_adjective(before));
-        let is_a_quarter = is_inflected(word, QUARTER)
-            || word
-                .strip_prefix('q')
-                .is_some_and(|number| ["1", "2", "3", "4"].contains(&number));
-        is_a_quarter && !reckoned
+            .is_some_and(|before| QUARTER_ORDINALS.contains(&stem_of(before)));
+        let named = is_inflected(word, QUARTER)
+            && (numbered(at.checked_sub(1)) || numbered(Some(at + 1)) || ordinal);
+        let short = word
+            .strip_prefix('q')
+            .is_some_and(|number| QUARTER_NUMBERS.contains(&number));
+        named || short
     });
     let season = SEASONS
         .iter()

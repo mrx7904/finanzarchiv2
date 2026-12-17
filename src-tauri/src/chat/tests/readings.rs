@@ -339,3 +339,32 @@ fn only_a_month_a_quarter_or_a_season_without_a_year_names_a_missing_year() {
         );
     }
 }
+
+#[test]
+fn a_quarter_names_a_missing_year_only_by_its_number() {
+    let by_an_adjective = [
+        (3, "Was ging im vorigen Quartal an die Bäckerei?"),
+        (3, "Was ging im vergangenen Quartal an die Bäckerei?"),
+        (4, "Was ging im laufenden Quartal an die Bäckerei?"),
+        (4, "Was ging im aktuellen Quartal an die Bäckerei?"),
+        (2, "Was ging im vorletzten Quartal an die Bäckerei?"),
+    ];
+    for (quarter, question) in by_an_adjective {
+        let answered = read_as(json!({ "quarter": quarter }), asked(question));
+        assert_eq!(answered.reading, None, "{question}");
+    }
+    let by_its_number = [
+        "Was ging im 2. Quartal an die Bäckerei?",
+        "Was ging in Q2 an die Bäckerei?",
+        "Was ging im zweiten Quartal an die Bäckerei?",
+        "Was ging im Quartal 2 an die Bäckerei?",
+    ];
+    for question in by_its_number {
+        let answered = read_as(json!({ "quarter": 2 }), asked(question));
+        assert_eq!(
+            taken(&answered),
+            Some("ohne Jahr als 2. Quartal 2026"),
+            "{question}"
+        );
+    }
+}
