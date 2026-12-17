@@ -278,7 +278,7 @@ Issue: #41, #190, #197, #207
 
 ### FA-45 The chat over the archive
 
-The owner asks the archive in words. The local model reaches data only through fixed tools on a connection that cannot write, code formats and checks every number of an answer, and the sources of an answer are the documents and bookings the tools returned. Taken over from 1.0 (`decision-chat.md` there).
+The owner asks the archive in words. The local model reaches data only through fixed tools on a connection that cannot write, code formats and checks every number of an answer, and the sources of an answer are the documents and bookings the tools returned. Taken over from 1.0 (`decision-chat.md` there). A change to the archive never goes through these tools: it runs only as a command of the app after the owner's click on a card (FA-109).
 
 Issue: #42, #190, #199, #200, #201
 
@@ -640,7 +640,7 @@ Asked by the owner on 2026-12-08. The rules of FA-45 hold in every one of them: 
 
 A fixed set of questions, each with a right answer the core computes on the same archive, is asked of the chat by one command, on the generated corpus and on a copy of the owner's archive. It counts per kind of question how many answers are right, which lookups were asked and how long the owner waits. Its first run is the baseline, and a change to the chat, its lookups or its model is held against it.
 
-Issue: #198, #205, #212
+Issue: #198, #205, #212, #217
 
 ### FA-102 The model thinks and calls its lookups itself
 
@@ -690,14 +690,26 @@ The page "Modell" suggests the models that fit the graphics memory of the machin
 
 Issue: #210
 
-### FA-109 The chat acts on the archive (draft, to be discussed)
+### FA-109 The chat acts on the archive
 
-The owner can tell the chat to change something in the app, sees the change and can take it back. What it may change, what needs a confirmation and what it may never do was decided in the talk of 2026-12-17 (`knowledge/decision-chat.md`, "The chat as an agent (#211)"). This requirement is written anew from it when the work is cut into issues. Until those are built FA-45 holds and the chat only reads.
+The owner tells the chat to change something in the app and sees the change on a card the app writes, with before, after and what hangs on it. Only the owner's click changes the archive, through the same command a click in the window runs, and every change can be taken back. A model changes only with leave, given by a measurement or by the owner. What the chat may change and what it never may stands in `knowledge/decision-chat.md`, "The chat as an agent (#211)", decided with the owner on 2026-12-17. The owner sees later what the chat changed, in the chat, in a list and at "Warum?".
 
-Issue: #211
+Issue: #211, #216, #217
 
 ### FA-110 The owner chooses how much the chat says
 
 At the input of the chat the owner chooses the depth of an answer, from one value to a few sentences that place it, with thinking for questions over several steps. Every depth names the value asked for first, every amount in it is checked as in FA-45, and the shortest depth is the chat of today.
 
 Issue: #213
+
+### FA-111 The chat asks back where a guess matters
+
+Where a guess could give a clearly other answer, the chat asks back with one or several choices and a field for the owner's own words. Everywhere else it names the reading it took and offers the others. At most one question back per sentence.
+
+Issue: #214
+
+### FA-112 Every change is kept and can be taken back
+
+Every change to the archive is kept with before, after, time and who made it, and the actions the chat may take can be taken back whole, from the window as well. A command says when it changed nothing.
+
+Issue: #215
