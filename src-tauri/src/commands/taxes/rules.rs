@@ -10,7 +10,8 @@ use tauri::State;
 
 use super::rows::{TaxAmount, amount};
 use crate::archive::Opened;
-use crate::commands::{CommandError, Reading, id32, read, with_ready};
+use crate::changes::{Action, Actor};
+use crate::commands::{CommandError, Reading, id32, read, with_change, with_ready};
 use crate::taxes::rules::{self, Period, Rule, RuleError, Share, StoredRule, Tally};
 
 #[derive(Debug, Clone, Serialize, Type, PartialEq, Eq)]
@@ -104,7 +105,7 @@ pub fn save_tax_rule(
     input: TaxRuleInput,
 ) -> Result<TaxRuleTally, CommandError> {
     let (own, rule) = rule_of(&input)?;
-    with_ready(&archive, |conn| {
+    with_change(&archive, Actor::Window, Action::SaveTaxRule, |conn| {
         let now = jiff::Timestamp::now();
         let tally = match own {
             Some(id) => rules::change(conn, id, &rule, now),
@@ -121,7 +122,7 @@ pub fn remove_tax_rule(
     archive: State<'_, Arc<Mutex<Opened>>>,
     rule: u32,
 ) -> Result<(), CommandError> {
-    with_ready(&archive, |conn| {
+    with_change(&archive, Actor::Window, Action::RemoveTaxRule, |conn| {
         rules::remove(conn, i64::from(rule))
             .map(|_| ())
             .map_err(rule_error)

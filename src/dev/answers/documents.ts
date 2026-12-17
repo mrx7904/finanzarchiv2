@@ -104,6 +104,7 @@ export const documentsAnswers: Record<string, (args: Args) => unknown> = {
     payer: paid.by[Number(args?.document)] ? { party: 21, name: paid.by[Number(args?.document)]?.name ?? "", share: paid.by[Number(args?.document)]?.share ?? "", why: "Du hast es am 02.12.2026 so entschieden." } : null,
     outside: paid.outside.includes(Number(args?.document)) ? { amount: "119,00 €", why: "Du hast es am 02.12.2026 so entschieden." } : null,
     deleting: deletingOne(Number(args?.document)),
+    lastChange: { change: 2, why: "Zuletzt geändert am 02.03.2026 von der App: Dokument gelesen und geprüft.", undoable: false },
   }),
   documents_by_month: () =>
     ["2025-11", "2025-12", "2026-01", "2026-02", "2026-03"].map((month, at) => ({ month, kinds: ["invoice", "receipt", "statement", "payslip", "other"].map((kind, k) => ({ kind, count: (at * 3 + k * 2) % 7 })) })),

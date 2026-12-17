@@ -37,7 +37,7 @@ export function partyListOf<P, C>(listed: Answer<P[]>, known: Answer<C[]>): { pa
   };
 }
 
-/** Whether "Rückgängig" goes after it was pressed: the change was taken back, or the core refused it, which a second press would meet again. */
+/** Whether "Rückgängig" goes after it was pressed: the change was taken back, or the core refused it or found nothing to take back, which a second press would meet again. */
 export function undoEnds(result: { status: "ok" } | { status: "error"; error: { kind: ErrorKind } }): boolean {
-  return result.status === "ok" || result.error.kind === "refused";
+  return result.status === "ok" || result.error.kind === "refused" || result.error.kind === "unchanged";
 }

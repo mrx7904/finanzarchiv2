@@ -8,8 +8,9 @@ use std::sync::{Arc, Mutex};
 
 use tauri::State;
 
-use super::{CommandError, ONE_OF_THE_TWO, with_ready};
+use super::{CommandError, ONE_OF_THE_TWO, with_change};
 use crate::archive::Opened;
+use crate::changes::{Action, Actor};
 use crate::taxes::{self, Assignment, On, Profile, TaxError};
 
 pub use rows::{
@@ -99,7 +100,7 @@ pub fn assign_tax(
         refunded_cents: i64::from(input.refunded_cents),
         labour_cents: input.labour_cents.map(i64::from),
     };
-    with_ready(&archive, |conn| {
+    with_change(&archive, Actor::Window, Action::AssignTax, |conn| {
         taxes::assign(conn, target, &assignment, jiff::Timestamp::now()).map_err(tax_error)
     })
 }
@@ -112,7 +113,7 @@ pub fn unassign_tax(
     booking: Option<u32>,
 ) -> Result<(), CommandError> {
     let target = on(document, booking)?;
-    with_ready(&archive, |conn| {
+    with_change(&archive, Actor::Window, Action::UnassignTax, |conn| {
         taxes::unassign(conn, target, jiff::Timestamp::now()).map_err(|_| CommandError::internal())
     })
 }
@@ -131,7 +132,7 @@ pub fn set_tax_profile(
         employer_commute_cents: i64::from(profile.employer_commute_cents),
         homeoffice_days: i64::from(profile.homeoffice_days),
     };
-    with_ready(&archive, |conn| {
+    with_change(&archive, Actor::Window, Action::SetTaxProfile, |conn| {
         taxes::set_profile(conn, year, &stored, jiff::Timestamp::now())
             .map_err(|_| CommandError::internal())
     })

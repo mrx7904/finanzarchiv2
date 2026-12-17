@@ -8,6 +8,7 @@ pub mod balances;
 pub mod bookings;
 mod catch_up;
 pub mod categorize;
+pub mod changes;
 pub mod chat;
 pub mod checks;
 pub mod commands;

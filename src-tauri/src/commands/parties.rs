@@ -7,8 +7,9 @@ use serde::Serialize;
 use specta::Type;
 use tauri::State;
 
-use super::{CommandError, with_ready};
+use super::{CommandError, with_change};
 use crate::archive::Opened;
+use crate::changes::{Action, Actor};
 use crate::commands::{OrInternal, id32};
 use crate::parties::{self, overview};
 
@@ -74,7 +75,7 @@ pub fn rename_party(
     party: u32,
     name: String,
 ) -> Result<(), CommandError> {
-    with_ready(&archive, |conn| {
+    with_change(&archive, Actor::Window, Action::RenameParty, |conn| {
         overview::rename(conn, i64::from(party), &name).map_err(|error| match error {
             overview::RenameError::Empty => CommandError::refused(error.to_string()),
             overview::RenameError::Database => CommandError::internal(),
@@ -89,7 +90,7 @@ pub fn set_party_category(
     party: u32,
     category: Option<u32>,
 ) -> Result<(), CommandError> {
-    with_ready(&archive, |conn| {
+    with_change(&archive, Actor::Window, Action::SetPartyCategory, |conn| {
         overview::set_category(
             conn,
             i64::from(party),
@@ -113,7 +114,7 @@ pub fn merge_parties(
             "Ein Partner lässt sich nicht mit sich selbst zusammenführen.".into(),
         ));
     }
-    with_ready(&archive, |conn| {
+    with_change(&archive, Actor::Window, Action::MergeParties, |conn| {
         id32(
             parties::merge(
                 conn,
@@ -133,7 +134,7 @@ pub fn split_spelling(
     archive: State<'_, Arc<Mutex<Opened>>>,
     spelling: u32,
 ) -> Result<u32, CommandError> {
-    with_ready(&archive, |conn| {
+    with_change(&archive, Actor::Window, Action::SplitSpelling, |conn| {
         id32(parties::split(conn, i64::from(spelling), jiff::Timestamp::now()).or_internal()?)
     })
 }
@@ -144,7 +145,9 @@ pub fn undo_party_change(
     archive: State<'_, Arc<Mutex<Opened>>>,
     change: u32,
 ) -> Result<(), CommandError> {
-    with_ready(&archive, |conn| undo_change(conn, i64::from(change)))
+    with_change(&archive, Actor::Window, Action::UndoPartyChange, |conn| {
+        undo_change(conn, i64::from(change))
+    })
 }
 
 fn undo_change(conn: &rusqlite::Connection, change: i64) -> Result<(), CommandError> {

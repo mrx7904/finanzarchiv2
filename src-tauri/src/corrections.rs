@@ -35,7 +35,7 @@ pub fn correct(
         .map(|known| known.form)
         .ok_or_else(|| Refused::Value("Diesen Wert hat ein Dokument dieser Art nicht.".into()))?;
     let (printed, value) = crate::review::typed(form, text)?;
-    let tx = conn.unchecked_transaction()?;
+    let tx = crate::archive::atomic(conn)?;
     let owners = crate::review::OwnersValue::said(field, &printed, &value);
     crate::review::store_owner(&tx, document, &owners, now)?;
     let state = Changed {
@@ -56,7 +56,7 @@ pub fn undo(
     now: Timestamp,
 ) -> Result<String, AnswerError> {
     let kind = kind_of(conn, document)?;
-    let tx = conn.unchecked_transaction()?;
+    let tx = crate::archive::atomic(conn)?;
     let gone = tx.execute(
         "DELETE FROM field_values WHERE document_id = ?1 AND field = ?2 AND reader = 'owner'",
         params![document, field],
@@ -167,7 +167,7 @@ pub fn change_kind(
     kind: Kind,
     now: Timestamp,
 ) -> Result<String, AnswerError> {
-    let tx = conn.unchecked_transaction()?;
+    let tx = crate::archive::atomic(conn)?;
     let state = change_kind_within(&tx, document, kind, now)?;
     tx.commit()?;
     Ok(state)
@@ -181,7 +181,7 @@ pub fn change_kinds(
     kind: Kind,
     now: Timestamp,
 ) -> Result<Vec<String>, AnswerError> {
-    let tx = conn.unchecked_transaction()?;
+    let tx = crate::archive::atomic(conn)?;
     let mut refused = Vec::new();
     for &document in documents {
         match change_kind_within(&tx, document, kind, now) {
@@ -216,7 +216,14 @@ fn change_kind_within(
 ) -> Result<String, AnswerError> {
     let before = kind_of(conn, document)?;
     if before == kind {
-        return state_after_checks(conn, document, now).map_err(Into::into);
+        // Nothing to read or check again, so nothing is written.
+        return conn
+            .query_row(
+                "SELECT state FROM documents WHERE id = ?1",
+                [document],
+                |row| row.get(0),
+            )
+            .map_err(Into::into);
     }
     if before == Kind::Statement && has_bookings(conn, document)? {
         return Err(Refused::Value(

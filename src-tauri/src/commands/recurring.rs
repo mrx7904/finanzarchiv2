@@ -8,8 +8,9 @@ use serde::{Deserialize, Serialize};
 use specta::Type;
 use tauri::State;
 
-use super::{CommandError, with_ready};
+use super::{CommandError, with_change, with_ready};
 use crate::archive::Opened;
+use crate::changes::{Action, Actor};
 use crate::commands::{cents32, id32};
 use crate::money::Cents;
 use crate::recurring::{self, Recurring, Rhythm};
@@ -108,7 +109,7 @@ pub fn not_recurring(
             .parse::<jiff::civil::Date>()
             .map_err(|_| CommandError::refused("Dieser Tag ist kein Tag.".into()))?,
     };
-    with_ready(&archive, |conn| {
+    with_change(&archive, Actor::Window, Action::NotRecurring, |conn| {
         recurring::reject(conn, &key, jiff::Timestamp::now()).map_err(|_| CommandError::internal())
     })
 }

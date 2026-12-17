@@ -5,6 +5,8 @@
 
 Cut from #211 on 2026-12-17. The owner: "Der Chat soll wie so eine Art Agent für das Finanzarchiv sein, sprich auch Dinge in der App verändern und anpassen können", and on the first stage: "kann ruhig schon etwas tiefer gehen". The decision stands in `knowledge/decision-chat.md`, "The chat as an agent (#211)", the reasons in `docs/agent-im-chat.md`, the cards in pictures 1 to 5 and 10 of `docs/entwurf-layout/ChatAgent.html`.
 
+The preview of a change in the core was built with #215 and left out of it unused, since nothing called it yet: `changes::preview` runs a change as `changes::keep` would, answers the rows it would write and rolls all of it back, and `Action::previewable` says which actions it may run. Code and tests stand in commit `115ba68` (`src-tauri/src/changes.rs`, `changes/action.rs`, `changes/tests.rs`).
+
 ## Required
 
 1. **A change is a proposal in the core.** For each action the core resolves the values in the archive, writes the preview (before, after, how many bookings or documents, what hangs on it: links, name, tax), and runs exactly what the preview showed. A preview that no longer fits the archive is shown anew, never run. The questions the window asks today before a change are asked by the core, so the chat cannot pass them by.

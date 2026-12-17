@@ -114,7 +114,8 @@ pub fn dismiss(
 ) -> rusqlite::Result<()> {
     conn.execute(
         "INSERT INTO hints_dismissed (key, numbers, dismissed_at) VALUES (?1, ?2, ?3)
-         ON CONFLICT (key) DO UPDATE SET numbers = excluded.numbers, dismissed_at = excluded.dismissed_at",
+         ON CONFLICT (key) DO UPDATE SET numbers = excluded.numbers, dismissed_at = excluded.dismissed_at
+         WHERE hints_dismissed.numbers IS NOT excluded.numbers",
         params![key, numbers, now.to_string()],
     )?;
     Ok(())

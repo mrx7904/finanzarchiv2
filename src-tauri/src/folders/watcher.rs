@@ -16,6 +16,7 @@ use super::{
     unseen, wanted,
 };
 use crate::archive::Opened;
+use crate::changes::Action;
 use crate::documents::Source;
 use crate::downloads::Verdict;
 use crate::intake::Intake;
@@ -418,10 +419,13 @@ impl Watcher {
         let Opened::Ready(ready) = &*guard else {
             return Portion::ArchiveAway;
         };
-        let Ok(tx) = ready.connection().unchecked_transaction() else {
+        let Ok(tx) = crate::archive::atomic(ready.connection()) else {
             return Portion::ArchiveAway;
         };
-        let Ok(taken) = note_seen(&tx, portion, folders) else {
+        let noted = crate::changes::by_rule(&tx, Action::NoteFiles, "folder.seen", |tx| {
+            note_seen(tx, portion, folders)
+        });
+        let Ok(taken) = noted else {
             crate::log::problem("Die gesehenen Dateien eines Ordners ließen sich nicht merken");
             return Portion::Lost;
         };

@@ -50,7 +50,7 @@ export function AssignTax({ open, document, documents, booking, onClose }: Assig
           <TextField label="Erstattet in €" inputMode="decimal" value={refunded} onChange={setRefunded} />
           {chosen?.key === "handwerker" && <TextField label="Lohnanteil in €" inputMode="decimal" value={labour} onChange={setLabour} />}
         </div>
-        {failure && <p className="text-small text-danger">{failure}</p>}
+        <Failure text={failure} />
         <p className="text-small text-fg-muted">Keine Steuerberatung, bitte selbst prüfen.</p>
       </div>
     </Dialog>

@@ -1,4 +1,4 @@
-use rusqlite::params;
+use rusqlite::{Connection, params};
 
 use super::*;
 use crate::checks;
@@ -297,12 +297,9 @@ fn an_unclear_kind_and_a_possible_duplicate_are_answered_too() {
     );
 }
 
-#[test]
-fn no_to_a_duplicate_deletes_it_into_the_trash_and_its_twin_is_filed() {
-    let dir = tempfile::tempdir().unwrap();
-    let ready = ready(dir.path());
-    let conn = ready.connection();
-    let root = dir.path().join("Archiv");
+/// Two documents of one number, both agreed, so the second waits as a duplicate of the first, its original stored.
+/// Gives the first, the second and the stored original of the second.
+fn a_duplicate(conn: &Connection, root: &std::path::Path) -> (i64, i64, std::path::PathBuf) {
     let first = disputed(conn, 1, "R-7");
     let second = disputed(conn, 2, "R-7");
     answer(
@@ -328,11 +325,22 @@ fn no_to_a_duplicate_deletes_it_into_the_trash_and_its_twin_is_filed() {
             |row| Ok((row.get(0)?,)),
         )
         .unwrap();
-    let stored = crate::documents::stored_path(&root, &sha256, crate::documents::FileType::Pdf);
+    let stored = crate::documents::stored_path(root, &sha256, crate::documents::FileType::Pdf);
     std::fs::create_dir_all(stored.parent().unwrap()).unwrap();
     std::fs::write(&stored, b"%PDF").unwrap();
+    (first, second, stored)
+}
+
+#[test]
+fn no_to_a_duplicate_deletes_it_into_the_trash_and_its_twin_is_filed() {
+    let dir = tempfile::tempdir().unwrap();
+    let ready = ready(dir.path());
+    let conn = ready.connection();
+    let root = dir.path().join("Archiv");
+    let (first, second, stored) = a_duplicate(conn, &root);
     let moved = delete_duplicate(conn, &root, second, testing::t0())
         .unwrap()
+        .to_trash(&root)
         .unwrap();
     assert!(moved.starts_with(dir.path().join(crate::documents::TRASH_FOLDER)));
     assert!(moved.to_string_lossy().ends_with("_d2.pdf"));
@@ -359,6 +367,20 @@ fn no_to_a_duplicate_deletes_it_into_the_trash_and_its_twin_is_filed() {
             Err(AnswerError::Refused(Refused::Mismatch))
         ),
         "only a document that waits as a duplicate is deleted this way"
+    );
+}
+
+#[test]
+fn a_deleted_duplicate_keeps_its_original_until_the_caller_moves_it() {
+    let dir = tempfile::tempdir().unwrap();
+    let ready = ready(dir.path());
+    let conn = ready.connection();
+    let root = dir.path().join("Archiv");
+    let (_, second, stored) = a_duplicate(conn, &root);
+    delete_duplicate(conn, &root, second, testing::t0()).unwrap();
+    assert!(
+        stored.exists(),
+        "a change taken back finds its file in place"
     );
 }
 

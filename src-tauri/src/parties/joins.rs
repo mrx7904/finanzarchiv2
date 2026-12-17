@@ -17,7 +17,7 @@ const MARK: char = '#';
 /// it paid, the rules of "Künftig immer" to it, its rules for the taxes, "Braucht keinen Beleg" and "ist keine". The
 /// change is a correction that `undo` takes back. Returns the id of the correction.
 pub fn merge(conn: &Connection, from: i64, into: i64, now: Timestamp) -> rusqlite::Result<i64> {
-    let tx = conn.unchecked_transaction()?;
+    let tx = crate::archive::atomic(conn)?;
     let moved = Moved::by_merge(&tx, from, into)?;
     for table in [
         "party_aliases",
@@ -178,7 +178,7 @@ fn not_recurring_taken(
 
 /// Splits one spelling off its party into a party of its own, with the bookings of that spelling.
 pub fn split(conn: &Connection, alias: i64, now: Timestamp) -> rusqlite::Result<i64> {
-    let tx = conn.unchecked_transaction()?;
+    let tx = crate::archive::atomic(conn)?;
     let (from, spelling, folded): (i64, String, String) = tx.query_row(
         "SELECT party_id, spelling, folded FROM party_aliases WHERE id = ?1",
         [alias],
@@ -240,7 +240,7 @@ pub enum UndoError {
 /// correction that is none or was taken back already. A correction whose record cannot be read
 /// is refused and stays, since nothing of it could move back.
 pub fn undo(conn: &Connection, correction: i64, now: Timestamp) -> Result<bool, UndoError> {
-    let tx = conn.unchecked_transaction()?;
+    let tx = crate::archive::atomic(conn)?;
     let detail: Option<Option<String>> = tx
         .query_row(
             "SELECT detail FROM corrections WHERE id = ?1 AND undone_at IS NULL AND kind IN ('merge', 'split')",

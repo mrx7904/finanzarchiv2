@@ -13,6 +13,7 @@ use rusqlite::Connection;
 
 use super::jobs::{self, Job, Stage};
 use crate::archive::{Archive, Opened};
+use crate::changes::{self, Action};
 use crate::documents::{self, FileType, Incoming, Outcome, Refusal, Source};
 use crate::kinds::{self, Classified, Kind};
 use crate::ollama::{LocalModel, ModelError};
@@ -194,9 +195,11 @@ impl Step<'_> {
         run(ready).map_err(|_| Stopped::Database)
     }
 
-    /// Runs `write` in one transaction and commits it, unless `kill` stops the worker before the commit.
+    /// Runs `write` in one transaction and commits it, unless `kill` stops the worker before the commit. What it
+    /// writes is a change of the log made by the rule `rule`.
     fn in_transaction<T>(
         &self,
+        rule: &'static str,
         kill: Kill<'_>,
         write: impl FnOnce(&Connection, &Archive) -> rusqlite::Result<T>,
     ) -> Result<T, Stopped> {
@@ -204,11 +207,9 @@ impl Step<'_> {
         let Opened::Ready(ready) = &*guard else {
             return Err(Stopped::NotReady);
         };
-        let tx = ready
-            .connection()
-            .unchecked_transaction()
+        let tx = crate::archive::atomic(ready.connection()).map_err(|_| Stopped::Database)?;
+        let written = changes::by_rule(&tx, Action::ReadDocument, rule, |tx| write(tx, ready))
             .map_err(|_| Stopped::Database)?;
-        let written = write(&tx, ready).map_err(|_| Stopped::Database)?;
         if kill(Point::BeforeCommit) {
             return Err(Stopped::Killed);
         }
@@ -226,7 +227,7 @@ impl Step<'_> {
         if kill(Point::Prepared) {
             return Err(Stopped::Killed);
         }
-        let stage = self.in_transaction(kill, |tx, ready| {
+        let stage = self.in_transaction("intake.store", kill, |tx, ready| {
             let now = Timestamp::now();
             let outcome = match &prepared {
                 Ok((prepared, bytes)) => {
@@ -259,7 +260,7 @@ impl Step<'_> {
         if kill(Point::Prepared) {
             return Err(Stopped::Killed);
         }
-        self.in_transaction(kill, |tx, _| {
+        self.in_transaction("intake.text", kill, |tx, _| {
             if let Some(text) = &text {
                 documents::save_pages(tx, located.id, &text.pages, text.state)?;
                 readers::e_invoice::save_attachment(tx, located.id, text.attachment.as_ref())?;
@@ -324,7 +325,7 @@ impl Step<'_> {
     /// The stage `classified`: the kind of the document from the lines the stage `text` stored, with
     /// the signals it rests on.
     fn classify(&self, kill: Kill<'_>) -> Result<Stage, Stopped> {
-        self.in_transaction(kill, |tx, _| {
+        self.in_transaction("intake.classify", kill, |tx, _| {
             if let Some(id) = jobs::document_of(tx, self.job.id)? {
                 let found = self.kind_of(tx, id)?;
                 documents::set_kind(tx, id, found.kind, &found.signals)?;
@@ -367,7 +368,7 @@ impl Step<'_> {
 
     /// The stage `read`: the readers that fit the kind fill `field_values`.
     fn read_values(&self, kill: Kill<'_>) -> Result<Stage, Stopped> {
-        self.in_transaction(kill, |tx, _| {
+        self.in_transaction("intake.read", kill, |tx, _| {
             if let Some(id) = jobs::document_of(tx, self.job.id)? {
                 let kind = documents::kind_of(tx, id)?;
                 readers::read_document(tx, id, kind, Timestamp::now())?;
@@ -410,7 +411,7 @@ impl Step<'_> {
         if kill(Point::Prepared) {
             return Err(Stopped::Killed);
         }
-        self.in_transaction(kill, |tx, _| {
+        self.in_transaction("intake.model", kill, |tx, _| {
             let now = Timestamp::now();
             let name = model.name();
             if let Some(read) = &from_text {
@@ -499,7 +500,7 @@ impl Step<'_> {
     /// The stage `checked`: the checks decide whether the document is filed by itself or waits for the owner with
     /// its reasons.
     fn check(&self, kill: Kill<'_>) -> Result<Stage, Stopped> {
-        let next = self.in_transaction(kill, |tx, _| {
+        let next = self.in_transaction("intake.check", kill, |tx, _| {
             let next = match jobs::document_of(tx, self.job.id)? {
                 Some(id) if !crate::checks::decide(tx, id, Timestamp::now())?.filed() => {
                     Stage::Waiting

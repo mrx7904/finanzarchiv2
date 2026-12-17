@@ -8,9 +8,11 @@ use serde::{Deserialize, Serialize};
 use specta::Type;
 use tauri::State;
 
-use super::{CommandError, with_ready};
+use super::{CommandError, with_change, with_ready};
 use crate::archive::Opened;
+use crate::changes::{Action, Actor};
 use crate::commands::id32;
+use crate::depot::Moving;
 use crate::hand::{self, HandError, HandKind};
 use crate::money::Cents;
 
@@ -74,7 +76,7 @@ pub fn create_hand_account(
     archive: State<'_, Arc<Mutex<Opened>>>,
     account: HandAccount,
 ) -> Result<u32, CommandError> {
-    with_ready(&archive, |conn| {
+    with_change(&archive, Actor::Window, Action::CreateHandAccount, |conn| {
         let made = hand::NewAccount {
             name: &account.name,
             kind: account.kind,
@@ -96,16 +98,13 @@ pub fn set_opening_balance(
     cents: i32,
     on: String,
 ) -> Result<(), CommandError> {
-    with_ready(&archive, |conn| {
-        let id = i64::from(account);
-        let opening = crate::accounts::opening(conn, id).map_err(|_| CommandError::internal())?;
-        if opening.is_some_and(|opening| !opening.by_owner) {
-            return Err(CommandError::refused(
-                "Der Startsaldo kommt vom ersten Kontoauszug.".to_owned(),
-            ));
-        }
-        crate::accounts::set_opening(conn, id, day_of(&on)?, Cents::new(i64::from(cents)))
-            .map_err(|_| CommandError::internal())
+    with_change(&archive, Actor::Window, Action::SetOpeningBalance, |conn| {
+        let opening = Cents::new(i64::from(cents));
+        crate::accounts::set_owners_opening(conn, i64::from(account), day_of(&on)?, opening)
+            .map_err(|error| match error {
+                crate::accounts::OpeningError::Database(_) => CommandError::internal(),
+                other => CommandError::refused(other.to_string()),
+            })
     })
 }
 
@@ -116,7 +115,7 @@ pub fn add_hand_booking(
     account: u32,
     booking: HandBookingInput,
 ) -> Result<u32, CommandError> {
-    with_ready(&archive, |conn| {
+    with_change(&archive, Actor::Window, Action::AddHandBooking, |conn| {
         hand::add(
             conn,
             i64::from(account),
@@ -136,7 +135,7 @@ pub fn change_hand_booking(
     id: u32,
     booking: HandBookingInput,
 ) -> Result<u32, CommandError> {
-    with_ready(&archive, |conn| {
+    with_change(&archive, Actor::Window, Action::ChangeHandBooking, |conn| {
         hand::change(
             conn,
             i64::from(id),
@@ -169,7 +168,7 @@ pub fn remove_hand_account(
     archive: State<'_, Arc<Mutex<Opened>>>,
     account: u32,
 ) -> Result<AccountRemoval, CommandError> {
-    with_ready(&archive, |conn| {
+    with_change(&archive, Actor::Window, Action::RemoveHandAccount, |conn| {
         let removal = hand::remove_account(conn, i64::from(account)).map_err(refused)?;
         // A document linked to a booking that went looks for its booking again.
         crate::links::find(conn, jiff::Timestamp::now()).map_err(|_| CommandError::internal())?;
@@ -184,7 +183,7 @@ pub fn remove_hand_booking(
     archive: State<'_, Arc<Mutex<Opened>>>,
     id: u32,
 ) -> Result<u32, CommandError> {
-    with_ready(&archive, |conn| {
+    with_change(&archive, Actor::Window, Action::RemoveHandBooking, |conn| {
         hand::remove(conn, i64::from(id), jiff::Timestamp::now())
             .map_err(refused)
             .and_then(|id| id32(id))
@@ -197,17 +196,9 @@ pub fn undo_hand_change(
     archive: State<'_, Arc<Mutex<Opened>>>,
     change: u32,
 ) -> Result<(), CommandError> {
-    with_ready(&archive, |conn| {
+    with_change(&archive, Actor::Window, Action::UndoHandChange, |conn| {
         hand::undo(conn, i64::from(change), jiff::Timestamp::now()).map_err(refused)
     })
-}
-
-/// Whether a move holds for this booking alone or also for the later bookings to its payee.
-#[derive(Debug, Clone, Copy, serde::Deserialize, specta::Type, PartialEq, Eq)]
-#[serde(rename_all = "camelCase")]
-pub enum Moving {
-    Once,
-    Always,
 }
 
 /// "Umbuchung nach …": a booking of a statement moved money into an account without statements. Returns the pair,
@@ -221,26 +212,19 @@ pub fn move_to_hand_account(
     account: u32,
     moving: Moving,
 ) -> Result<u32, CommandError> {
-    with_ready(&archive, |conn| {
-        let (from, to, now) = (
-            i64::from(booking),
-            i64::from(account),
-            jiff::Timestamp::now(),
-        );
-        if moving == Moving::Always {
-            // Asked first, so a booking without a payee is not moved without its rule.
-            crate::depot::can_always(conn, from).map_err(depot_refused)?;
-        }
-        let pair = hand::move_to(conn, from, to, now).map_err(refused)?;
-        if moving == Moving::Always {
-            let made = crate::depot::OwnersMove {
-                booking: from,
-                account: to,
-                pair,
-            };
-            crate::depot::always(conn, made, now).map_err(depot_refused)?;
-            crate::depot::apply_rules(conn, now).map_err(|_| CommandError::internal())?;
-        }
+    with_change(&archive, Actor::Window, Action::MoveToHandAccount, |conn| {
+        let asked = crate::depot::MoveAsked {
+            booking: i64::from(booking),
+            account: i64::from(account),
+            moving,
+        };
+        let pair =
+            crate::depot::move_by_owner(conn, asked, jiff::Timestamp::now()).map_err(|error| {
+                match error {
+                    crate::depot::MoveError::Hand(error) => refused(error),
+                    crate::depot::MoveError::Depot(error) => depot_refused(error),
+                }
+            })?;
         id32(pair)
     })
 }
@@ -254,7 +238,7 @@ pub fn set_depot_value(
     cents: i32,
     on: String,
 ) -> Result<(), CommandError> {
-    with_ready(&archive, |conn| {
+    with_change(&archive, Actor::Window, Action::SetDepotValue, |conn| {
         let value = crate::depot::Valued {
             day: day_of(&on)?,
             worth: Cents::new(i64::from(cents)),
@@ -281,7 +265,7 @@ pub fn change_depot_value(
     account: u32,
     change: DepotValueChange,
 ) -> Result<(), CommandError> {
-    with_ready(&archive, |conn| {
+    with_change(&archive, Actor::Window, Action::ChangeDepotValue, |conn| {
         let changed = crate::depot::Changed {
             from: day_of(&change.from)?,
             to: crate::depot::Valued {
@@ -302,11 +286,16 @@ pub fn decline_depot_deposit(
     account: u32,
     booking: u32,
 ) -> Result<(), CommandError> {
-    with_ready(&archive, |conn| {
-        let now = jiff::Timestamp::now();
-        crate::depot::deposits::decline(conn, i64::from(account), i64::from(booking), now)
-            .map_err(depot_refused)
-    })
+    with_change(
+        &archive,
+        Actor::Window,
+        Action::DeclineDepotDeposit,
+        |conn| {
+            let now = jiff::Timestamp::now();
+            crate::depot::deposits::decline(conn, i64::from(account), i64::from(booking), now)
+                .map_err(depot_refused)
+        },
+    )
 }
 
 /// "Rückgängig" of a "Nein" to a proposed deposit: the booking is proposed to this depot again.
@@ -317,10 +306,15 @@ pub fn ask_depot_deposit_again(
     account: u32,
     booking: u32,
 ) -> Result<(), CommandError> {
-    with_ready(&archive, |conn| {
-        crate::depot::deposits::ask_again(conn, i64::from(account), i64::from(booking))
-            .map_err(depot_refused)
-    })
+    with_change(
+        &archive,
+        Actor::Window,
+        Action::AskDepotDepositAgain,
+        |conn| {
+            crate::depot::deposits::ask_again(conn, i64::from(account), i64::from(booking))
+                .map_err(depot_refused)
+        },
+    )
 }
 
 #[tauri::command(async)]
@@ -330,7 +324,7 @@ pub fn remove_depot_value(
     account: u32,
     on: String,
 ) -> Result<(), CommandError> {
-    with_ready(&archive, |conn| {
+    with_change(&archive, Actor::Window, Action::RemoveDepotValue, |conn| {
         crate::depot::remove_value(conn, i64::from(account), day_of(&on)?).map_err(depot_refused)
     })
 }

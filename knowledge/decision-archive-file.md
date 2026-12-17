@@ -47,6 +47,10 @@ The commands that use it: `list_documents`, `filed_summary`, `list_bookings`, `b
 - `archive::checkpoint` reads the row of `wal_checkpoint(TRUNCATE)`: a reader that holds an older state keeps the checkpoint from its end, SQLite says so in the first column and not by an error. That is `ArchiveError::CheckpointBusy`, so `close` no longer says the file is whole when it is not, and the log says "Das Archiv ließ sich beim Ende nicht abschließen".
 - What a migration needs done in the code runs in the transaction of the migration (`migrations::apply_then`): the lines of the search are mended in the one of migration 41, so an app that ends in between leaves the archive before 41, and the next start does both.
 
+## Changes nest, and the writing connection carries the log (#215)
+
+**Decided:** 2026-12-17. The core opens every transaction of its own with `archive::atomic`, a `SAVEPOINT` that acts as `BEGIN` outside a transaction and nests inside one, so a function of the core can run inside a change the command opened and is taken back with it; a guard dropped without `commit` takes its writes back. `archive::open_with` ends with `changes::watch`, which builds the temporary triggers of the log of changes from the schema on the writing connection (`decision-data-model.md`, "The log of changes"). The reading connection of #60 has none and only reads the log; a connection without them refuses to keep a change, so a missed `watch` fails loudly instead of writing unlogged.
+
 ## The search of Dokumente (#62)
 
 **Read:** 2026-11-29 in `libsqlite3-sys` 0.40.0, the bundled SQLite of `rusqlite` 0.43.0 with the feature `bundled`: its `build.rs` compiles with `-DSQLITE_ENABLE_FTS5`.

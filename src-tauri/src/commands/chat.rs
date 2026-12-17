@@ -511,9 +511,7 @@ fn keep(
     asked: &ToAsk,
     answer: Answer,
 ) -> Result<ChatAnswer, CommandError> {
-    let tx = conn
-        .unchecked_transaction()
-        .map_err(|_| CommandError::internal())?;
+    let tx = crate::archive::atomic(conn).map_err(|_| CommandError::internal())?;
     let kept = keep_in(&tx, chat, asked, answer)?;
     tx.commit().map_err(|_| CommandError::internal())?;
     Ok(kept)

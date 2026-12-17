@@ -70,6 +70,7 @@ function chosen({ choice, selected, categories, step, rows, onChanged, onCategor
       <BookingDetail
         key={selected.id}
         booking={selected.id}
+        listed={selected}
         categories={categories}
         category={selected.category ?? null}
         categoryByParty={selected.categoryByParty}

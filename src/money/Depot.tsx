@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { type AccountRow, type DepositRow, type DepotValueRow, commands } from "../bindings";
+import { LastChange } from "../changes/LastChange";
 import { Button, Failure, cn } from "../ui";
 import { formatIsoDay } from "./describe";
 import { DepotValue } from "./HandDialogs";
@@ -20,6 +21,7 @@ export function Depot({ account, depot, onSaved }: { account: AccountRow; depot:
       <Figures depot={depot} onAdd={() => setEditing("new")} />
       <Deposits account={account} deposits={depot.deposits} onAnswered={onSaved} />
       <Values values={depot.values} onChoose={setEditing} />
+      <LastChange key={depot.lastChange?.change ?? 0} last={depot.lastChange ?? null} onUndone={onSaved} />
       <DepotValue open={editing !== null} account={account} start={editing === "new" ? null : editing} last={newest} onClose={() => setEditing(null)} onSaved={onSaved} />
     </div>
   );

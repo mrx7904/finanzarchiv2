@@ -11,7 +11,9 @@ use super::page::MoveOf;
 use super::why_of;
 use crate::archive::Opened;
 use crate::bookings::detail;
-use crate::commands::{CommandError, Reading, read, with_ready};
+use crate::changes::{Action, Actor, Subject};
+use crate::commands::change::{LastChangeRow, last_change_of};
+use crate::commands::{CommandError, Reading, read, with_change};
 use crate::commands::{OrInternal, id32};
 use crate::documents::FileType;
 use crate::kinds::Kind;
@@ -104,6 +106,8 @@ pub struct BookingDetail {
     pub by_hand: bool,
     pub cents: i32,
     pub category: Option<u32>,
+    /// "Warum?": the last change of the booking or of its party.
+    pub last_change: Option<LastChangeRow>,
 }
 
 const LATEST_OF_A_PARTY: u32 = 6;
@@ -128,7 +132,7 @@ pub fn link_to_booking(
     booking: u32,
     document: u32,
 ) -> Result<BookingDetail, CommandError> {
-    with_ready(&archive, |conn| {
+    with_change(&archive, Actor::Window, Action::LinkToBooking, |conn| {
         crate::links::answer(
             conn,
             i64::from(document),
@@ -150,14 +154,19 @@ pub fn set_needs_no_document(
     scope: Scope,
     needs: bool,
 ) -> Result<BookingDetail, CommandError> {
-    with_ready(&archive, |conn| {
-        let id = i64::from(booking);
-        match scope {
-            Scope::Booking => mark_needs_no_document(conn, id, needs)?,
-            Scope::Party => mark_party_needs_no_document(conn, id, needs)?,
-        }
-        detail_of(conn, id)
-    })
+    with_change(
+        &archive,
+        Actor::Window,
+        Action::SetNeedsNoDocument,
+        |conn| {
+            let id = i64::from(booking);
+            match scope {
+                Scope::Booking => mark_needs_no_document(conn, id, needs)?,
+                Scope::Party => mark_party_needs_no_document(conn, id, needs)?,
+            }
+            detail_of(conn, id)
+        },
+    )
 }
 
 pub fn detail_of(conn: &rusqlite::Connection, booking: i64) -> Result<BookingDetail, CommandError> {
@@ -215,6 +224,7 @@ pub fn detail_of(conn: &rusqlite::Connection, booking: i64) -> Result<BookingDet
         movement,
         counterpart,
         statement,
+        last_change: last_change_of(conn, Subject::Booking(booking))?,
     })
 }
 

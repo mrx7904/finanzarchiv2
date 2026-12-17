@@ -68,6 +68,54 @@ pub fn account_by_hand(
     crate::hand::create_account(conn, &account, t0()).unwrap()
 }
 
+/// Every row of every strict table but the log, by table and in the order of the primary key, each row as the
+/// SQL literals of its values. A REAL is written to its last bit and a BLOB in hex, so two archives compare row by
+/// row. `sqlite_sequence` is left out: a counter of AUTOINCREMENT never goes back.
+pub fn every_row(conn: &rusqlite::Connection) -> std::collections::BTreeMap<String, Vec<String>> {
+    let mut statement = conn
+        .prepare(
+            "SELECT name FROM pragma_table_list WHERE schema = 'main' AND type = 'table' AND strict = 1
+             AND name NOT IN ('changes', 'change_rows', 'change_subjects') ORDER BY name",
+        )
+        .unwrap();
+    let tables: Vec<String> = statement
+        .query_map([], |row| row.get(0))
+        .unwrap()
+        .collect::<rusqlite::Result<_>>()
+        .unwrap();
+    tables
+        .into_iter()
+        .map(|table| {
+            let rows = rows_of_table(conn, &table);
+            (table, rows)
+        })
+        .collect()
+}
+
+fn rows_of_table(conn: &rusqlite::Connection, table: &str) -> Vec<String> {
+    let columns = crate::changes::columns_of(conn, table).unwrap();
+    let values: Vec<String> = columns
+        .iter()
+        .map(|column| format!("quote({})", crate::changes::quoted(&column.name)))
+        .collect();
+    let order: Vec<String> = crate::changes::key_of(&columns)
+        .iter()
+        .map(|column| crate::changes::quoted(&column.name))
+        .collect();
+    let sql = format!(
+        "SELECT {} FROM {} ORDER BY {}",
+        values.join(" || ', ' || "),
+        crate::changes::quoted(table),
+        order.join(", ")
+    );
+    let mut statement = conn.prepare(&sql).unwrap();
+    statement
+        .query_map([], |row| row.get(0))
+        .unwrap()
+        .collect::<rusqlite::Result<_>>()
+        .unwrap()
+}
+
 /// PDFium as `node scripts/fetch-pdfium.mjs` unpacks it. The check fetches it before the tests.
 pub fn pdfium() -> &'static Pdfium {
     let root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("pdfium");

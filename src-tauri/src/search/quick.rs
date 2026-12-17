@@ -56,7 +56,7 @@ pub fn fill(conn: &Connection) -> rusqlite::Result<usize> {
     if unfolded.is_empty() {
         return Ok(0);
     }
-    let tx = conn.unchecked_transaction()?;
+    let tx = crate::archive::atomic(conn)?;
     {
         let mut update = tx.prepare("UPDATE bookings SET search_text = ?2 WHERE id = ?1")?;
         for one in &unfolded {

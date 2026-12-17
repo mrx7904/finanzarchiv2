@@ -18,7 +18,15 @@ pub fn answer(
     booking: Option<i64>,
     now: Timestamp,
 ) -> rusqlite::Result<()> {
-    let tx = conn.unchecked_transaction()?;
+    let tx = crate::archive::atomic(conn)?;
+    let linked_so: bool = tx.query_row(
+        "SELECT EXISTS (SELECT 1 FROM links WHERE document_id = ?1 AND booking_id IS ?2 AND undone_at IS NULL)",
+        params![document, booking],
+        |row| row.get(0),
+    )?;
+    if linked_so {
+        return Ok(());
+    }
     // A document linked meanwhile, or a booking that no longer counts, is linked no more: the question was a
     // snapshot, and a document would stand with two live links.
     let free: bool = tx.query_row(

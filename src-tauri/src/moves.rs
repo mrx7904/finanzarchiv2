@@ -64,8 +64,6 @@ const FOUND_ANEW: [&str; 6] = [
     RULE_WALLET,
 ];
 
-const SAVEPOINT: &str = "moves_find";
-
 /// A move as it is recorded: the booking that went out, the one that came in where the archive
 /// holds it, the rule that found it and what the rule saw.
 pub(crate) struct Pair {
@@ -94,20 +92,12 @@ impl Pair {
 /// all free bookings, the surest first: an own IBAN, the owner's full name, the bank's mark, the
 /// same amount on the same day, then "Künftig immer" and last the halves alone.
 pub fn find(conn: &Connection, now: Timestamp) -> rusqlite::Result<usize> {
-    // A savepoint, as the search runs inside the transaction of a stage and also on its own:
-    // either way no search leaves the pairs half taken back.
-    conn.execute_batch(&format!("SAVEPOINT {SAVEPOINT}"))?;
-    match find_whole(conn, now) {
-        Ok(made) => {
-            conn.execute_batch(&format!("RELEASE {SAVEPOINT}"))?;
-            Ok(made)
-        }
-        Err(error) => {
-            // The error of the search is the one to tell, not one of taking it back.
-            let _ = conn.execute_batch(&format!("ROLLBACK TO {SAVEPOINT}; RELEASE {SAVEPOINT}"));
-            Err(error)
-        }
-    }
+    // The search runs inside the transaction of a stage and also on its own: either way no search leaves the pairs
+    // half taken back.
+    let whole = crate::archive::atomic(conn)?;
+    let made = find_whole(&whole, now)?;
+    whole.commit()?;
+    Ok(made)
 }
 
 fn find_whole(conn: &Connection, now: Timestamp) -> rusqlite::Result<usize> {
@@ -181,7 +171,7 @@ fn keep_identity(conn: &Connection, before: &[Before]) -> rusqlite::Result<usize
 /// "Rückgängig": the pair is no move any more, and the rules do not pair those bookings again. A
 /// half the app made stays for the record but counts no more (`replaced_by` itself).
 pub fn undo(conn: &Connection, pair: i64, now: Timestamp) -> rusqlite::Result<bool> {
-    let tx = conn.unchecked_transaction()?;
+    let tx = crate::archive::atomic(conn)?;
     let row: Option<(i64, Option<i64>)> = tx
         .query_row(
             "SELECT out_booking, in_booking FROM booking_pairs WHERE id = ?1 AND undone_at IS NULL",

@@ -205,7 +205,7 @@ pub fn move_inbox(conn: &Connection, archive_dir: &Path, path: &Path) -> Result<
     if path.starts_with(archive_dir) {
         return Err(FolderError::InsideArchive);
     }
-    let tx = conn.unchecked_transaction()?;
+    let tx = crate::archive::atomic(conn)?;
     let inbox = path.to_string_lossy();
     tx.execute("DELETE FROM seen_files WHERE folder_id IN (SELECT id FROM watched_folders WHERE is_inbox = 1 AND path <> ?1)", [&inbox])?;
     tx.execute(
@@ -226,7 +226,7 @@ pub fn move_inbox(conn: &Connection, archive_dir: &Path, path: &Path) -> Result<
 /// it takes them again. Their failed jobs go with them. Returns how many.
 pub fn forget_refused_without_pdf(conn: &Connection) -> rusqlite::Result<usize> {
     let reason = crate::documents::Refusal::PdfEngineMissing.to_string();
-    let tx = conn.unchecked_transaction()?;
+    let tx = crate::archive::atomic(conn)?;
     let forgotten = tx.execute(
         "DELETE FROM seen_files WHERE path IN (SELECT path FROM intake_jobs WHERE source = 'folder' AND stage = 'failed' AND error = ?1)",
         [&reason],

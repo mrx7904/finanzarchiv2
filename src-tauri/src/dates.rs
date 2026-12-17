@@ -306,7 +306,7 @@ pub fn set(
         return crate::corrections::correct(conn, document, field, text, now);
     }
     let (printed, value) = crate::review::typed(Form::Date, text)?;
-    let tx = conn.unchecked_transaction()?;
+    let tx = crate::archive::atomic(conn)?;
     let owners = crate::review::OwnersValue::said(field, &printed, &value);
     crate::review::store_owner(&tx, document, &owners, now)?;
     let verdict = checks::decide(&tx, document, now)?;
@@ -343,7 +343,7 @@ pub fn recheck_once(conn: &Connection, now: Timestamp) -> rusqlite::Result<usize
         )?
         .query_map([], |row| Ok((row.get(0)?, row.get(1)?)))?
         .collect::<rusqlite::Result<_>>()?;
-    let tx = conn.unchecked_transaction()?;
+    let tx = crate::archive::atomic(conn)?;
     let mut decided = 0;
     for (document, kind) in documents {
         let chosen = checks::chosen(&checks::values(&tx, document)?);

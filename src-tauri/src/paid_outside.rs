@@ -32,7 +32,7 @@ pub enum MarkError {
 /// It must be a filed invoice with a gross that nothing paid yet, neither a booking, a receipt, another person nor this decision, and no credit note. The
 /// row keeps the gross and the day of the invoice as they stand now, which the evaluations count. Returns the gross.
 pub fn mark(conn: &Connection, document: i64, now: Timestamp) -> Result<i64, MarkError> {
-    let tx = conn.unchecked_transaction()?;
+    let tx = crate::archive::atomic(conn)?;
     let imported: Option<String> = tx
         .query_row(
             "SELECT imported_at FROM documents d WHERE d.id = ?1 AND d.kind = 'invoice' AND d.state = 'filed'

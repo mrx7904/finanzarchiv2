@@ -1,5 +1,6 @@
 //! The archive database: one SQLite file with strict tables, checked before the app works on it.
 
+mod atomic;
 pub mod counts;
 pub mod migrations;
 pub mod snapshots;
@@ -11,6 +12,7 @@ use std::time::{Duration, Instant};
 use jiff::Timestamp;
 use rusqlite::{Connection, ErrorCode, OpenFlags};
 
+pub(crate) use atomic::{Atomic, atomic};
 pub use snapshots::Snapshot;
 
 pub const FILE_NAME: &str = "finanzarchiv.db";
@@ -103,6 +105,7 @@ fn open_with(
     migrate(&mut conn, &file, all_migrations, now)?;
     crate::parties::seed_categories(&conn)?;
     crate::parties::add_shopping_once(&conn)?;
+    crate::changes::watch(&conn)?;
     if existed && snapshots::daily_due(&snapshots::list(path)?, now) {
         snapshots::take(&conn, path, snapshots::Reason::Daily, now)?;
     }

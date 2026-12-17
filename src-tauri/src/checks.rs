@@ -448,7 +448,7 @@ impl Verdict {
 /// Undoes the automatic filing of a document: it waits for the owner and is not filed by itself again. Returns
 /// whether there was a decision to undo.
 pub fn undo(conn: &Connection, document: i64, now: Timestamp) -> rusqlite::Result<bool> {
-    let tx = conn.unchecked_transaction()?;
+    let tx = crate::archive::atomic(conn)?;
     let changed = tx.execute(
         "UPDATE decisions SET undone_at = ?2 WHERE id = (SELECT max(id) FROM decisions WHERE document_id = ?1 AND undone_at IS NULL)",
         params![document, now.to_string()],

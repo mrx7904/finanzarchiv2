@@ -171,7 +171,7 @@ pub fn preview(
     own: Option<i64>,
     now: Timestamp,
 ) -> Result<Tally, RuleError> {
-    let tx = conn.unchecked_transaction()?;
+    let tx = crate::archive::atomic(conn)?;
     let tally = match own {
         Some(id) => change_in(&tx, id, rule, now)?,
         None => add_in(&tx, rule, now)?.1,
@@ -182,7 +182,7 @@ pub fn preview(
 
 /// Keeps a new rule and assigns what it takes, in one transaction. Returns its id and what it took.
 pub fn add(conn: &Connection, rule: &Rule, now: Timestamp) -> Result<(i64, Tally), RuleError> {
-    let tx = conn.unchecked_transaction()?;
+    let tx = crate::archive::atomic(conn)?;
     let added = add_in(&tx, rule, now)?;
     tx.commit()?;
     Ok(added)
@@ -211,7 +211,7 @@ fn add_in(conn: &Connection, rule: &Rule, now: Timestamp) -> Result<(i64, Tally)
 
 /// Changes a rule: the assignments it made are set anew, what the owner changed by hand since stays. One transaction.
 pub fn change(conn: &Connection, id: i64, rule: &Rule, now: Timestamp) -> Result<Tally, RuleError> {
-    let tx = conn.unchecked_transaction()?;
+    let tx = crate::archive::atomic(conn)?;
     let tally = change_in(&tx, id, rule, now)?;
     tx.commit()?;
     Ok(tally)
@@ -244,7 +244,7 @@ fn change_in(conn: &Connection, id: i64, rule: &Rule, now: Timestamp) -> Result<
 /// Ends a rule: the assignments it made go, each the owner changed by hand since stays. One transaction. Returns how
 /// many went.
 pub fn remove(conn: &Connection, id: i64) -> Result<usize, RuleError> {
-    let tx = conn.unchecked_transaction()?;
+    let tx = crate::archive::atomic(conn)?;
     let gone = tx.execute("DELETE FROM tax_assignments WHERE rule_id = ?1", [id])?;
     tx.execute("DELETE FROM tax_rule_declined WHERE rule_id = ?1", [id])?;
     if tx.execute("DELETE FROM tax_rules WHERE id = ?1", [id])? == 0 {
@@ -280,7 +280,7 @@ pub fn on_filed(conn: &Connection, document: i64, now: Timestamp) -> rusqlite::R
 /// Every rule once more, at each start: a document whose party or date came since is taken, one that left the party
 /// or the period goes. Returns how many entries the rules hold.
 pub fn apply_all(conn: &Connection, now: Timestamp) -> rusqlite::Result<u32> {
-    let tx = conn.unchecked_transaction()?;
+    let tx = crate::archive::atomic(conn)?;
     let mut taken = 0;
     for stored in rules(&tx)? {
         taken += apply(&tx, stored.id, &stored.rule, now)?.taken;

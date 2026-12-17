@@ -16,6 +16,7 @@ use super::round::{self, Looked, Place};
 use super::secrets::Secrets;
 use super::{MailError, MailboxError};
 use crate::archive::Opened;
+use crate::changes::Action;
 use crate::documents::Source;
 use crate::intake::Intake;
 use crate::kinds::Kind;
@@ -380,9 +381,9 @@ pub enum KeepError {
 }
 
 /// Writes the files of a mail to the staging folder and keeps the mail with its orders and the jobs of its files, in
-/// one change. Returns their paths. The files go to the intake at once: a mail kept is known and never looked at
-/// again, so it must not be kept without them. A mail not kept is looked at again by the next round, and `tidy`
-/// removes what was staged of it.
+/// one change of the rule `mail.kept`. Returns their paths. The files go to the intake at once: a mail kept is known
+/// and never looked at again, so it must not be kept without them. A mail not kept is looked at again by the next
+/// round, and `tidy` removes what was staged of it.
 pub fn keep(
     conn: &Connection,
     staging: &Path,
@@ -391,23 +392,25 @@ pub fn keep(
     now: Timestamp,
 ) -> Result<Vec<PathBuf>, KeepError> {
     let paths = stage_files(staging, looked)?;
-    crate::documents::in_savepoint(conn, || {
-        conn.execute(
-            "INSERT INTO mail_messages (mailbox_id, message_hash, received_at, looked_at, verdict, taken, kind, paypal_code)
-             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8) ON CONFLICT (message_hash) DO NOTHING",
-            params![
-                mailbox,
-                looked.hash,
-                looked.received_at,
-                now.to_string(),
-                looked.verdict,
-                i64::try_from(paths.len()).unwrap_or(0),
-                looked.kind.map(Kind::code),
-                looked.paypal_code
-            ],
-        )?;
-        crate::orders::note(conn, &looked.hash, &looked.orders, now)?;
-        crate::intake::jobs::enqueue(conn, &paths, Source::Mail, now)
+    crate::changes::by_rule(conn, Action::NoteMail, Action::NoteMail.code(), |conn| {
+        crate::documents::in_savepoint(conn, || {
+            conn.execute(
+                "INSERT INTO mail_messages (mailbox_id, message_hash, received_at, looked_at, verdict, taken, kind, paypal_code)
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8) ON CONFLICT (message_hash) DO NOTHING",
+                params![
+                    mailbox,
+                    looked.hash,
+                    looked.received_at,
+                    now.to_string(),
+                    looked.verdict,
+                    i64::try_from(paths.len()).unwrap_or(0),
+                    looked.kind.map(Kind::code),
+                    looked.paypal_code
+                ],
+            )?;
+            crate::orders::note(conn, &looked.hash, &looked.orders, now)?;
+            crate::intake::jobs::enqueue(conn, &paths, Source::Mail, now)
+        })
     })?;
     Ok(paths)
 }

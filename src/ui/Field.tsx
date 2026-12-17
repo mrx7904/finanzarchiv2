@@ -4,6 +4,7 @@
 // (github.com/slev12397/beautiful-ui, components/primitives/SearchList.tsx, MIT, Copyright (c) 2026 Shane Levine):
 // its input row and the round clear button, rewritten to the tokens, a label and German texts.
 import { useId, type InputHTMLAttributes, type ReactNode } from "react";
+import { NOTHING_CHANGED } from "../bindings";
 import { ChooseField } from "./Choose";
 import type { ChoiceOption } from "./chooseLogic";
 import { Icon, type IconName } from "./icons";
@@ -15,6 +16,11 @@ const box =
 
 type FrameProps = { id: string; label: string; hint?: string; error?: string; children: ReactNode; className?: string; hideLabel?: boolean };
 
+/** That nothing changed is no fault of the value: it stands under the field as a quiet notice, as `Failure` shows it. */
+function isNotice(error: string | undefined) {
+  return error === NOTHING_CHANGED;
+}
+
 function FieldFrame({ id, label, hint, error, children, className, hideLabel = false }: FrameProps) {
   return (
     <div className={cn("flex min-w-0 flex-col gap-1", className)}>
@@ -23,7 +29,7 @@ function FieldFrame({ id, label, hint, error, children, className, hideLabel = f
       </label>
       {children}
       {error ? (
-        <p id={`${id}-note`} className="text-small text-danger">
+        <p id={`${id}-note`} role={isNotice(error) ? "status" : undefined} className={cn("text-small", isNotice(error) ? "text-fg-muted" : "text-danger")}>
           {error}
         </p>
       ) : (
@@ -53,15 +59,16 @@ type TextFieldProps = Omit<InputHTMLAttributes<HTMLInputElement>, "id" | "onChan
 
 export function TextField({ label, value, onChange, hint, error, icon, clearable = false, suffix, hideLabel = false, className, ...props }: TextFieldProps) {
   const id = useId();
+  const invalid = Boolean(error) && !isNotice(error);
   return (
     <FieldFrame id={id} label={label} hint={hint} error={error} className={className} hideLabel={hideLabel}>
-      <div className={cn(box, error && "shadow-[inset_0_0_0_1px_var(--danger)]")}>
+      <div className={cn(box, invalid && "shadow-[inset_0_0_0_1px_var(--danger)]")}>
         {icon && <Icon name={icon} size={15} className="shrink-0 text-fg-muted" />}
         <input
           id={id}
           value={value}
           onChange={(event) => onChange(event.target.value)}
-          aria-invalid={error ? true : undefined}
+          aria-invalid={invalid ? true : undefined}
           aria-describedby={error || hint ? `${id}-note` : undefined}
           className="min-w-0 flex-1 bg-transparent text-body text-fg outline-none placeholder:text-fg-muted"
           {...props}

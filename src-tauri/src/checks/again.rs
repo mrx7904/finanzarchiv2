@@ -63,7 +63,7 @@ fn drop_guessed_deductions(conn: &Connection, payslip: i64) -> rusqlite::Result<
 /// old decision is marked undone, which the check `check:undone` does not count, and the document waits for a job
 /// at the stage `read`. Returns how many.
 pub fn supersede_statement_rule(conn: &Connection, now: Timestamp) -> rusqlite::Result<usize> {
-    let tx = conn.unchecked_transaction()?;
+    let tx = crate::archive::atomic(conn)?;
     let documents: Vec<i64> = tx
         .prepare(
             "SELECT DISTINCT document_id FROM decisions WHERE rule = ?1 AND undone_at IS NULL",
@@ -114,7 +114,7 @@ pub fn requeue_unchecked(
 ) -> rusqlite::Result<usize> {
     // Read inside the change, so every document read still has its row when its job is written: the foreign key of
     // the job refuses one that is gone.
-    let tx = conn.unchecked_transaction()?;
+    let tx = crate::archive::atomic(conn)?;
     let documents: Vec<(i64, String)> = tx
         .prepare(
             "SELECT id, original_name FROM documents d WHERE state = 'open' AND text_state IS NOT NULL

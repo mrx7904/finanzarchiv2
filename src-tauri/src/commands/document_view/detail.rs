@@ -7,7 +7,9 @@ use specta::Type;
 use tauri::State;
 
 use crate::archive::Opened;
+use crate::changes::Subject;
 use crate::checks;
+use crate::commands::change::{LastChangeRow, last_change_of};
 use crate::commands::{CommandError, mark_on_page, with_ready};
 use crate::commands::{OrInternal, id32};
 use crate::documents::FileType;
@@ -60,6 +62,8 @@ pub struct DocumentDetail {
     pub outside: Option<PaidOutside>,
     /// What goes and what stays when it is deleted.
     pub deleting: crate::documents::deleting::Consequences,
+    /// "Warum?": the last change of the document.
+    pub last_change: Option<LastChangeRow>,
 }
 
 /// An invoice paid from an account without statements: the decision with its "Warum?", undone by
@@ -119,6 +123,7 @@ pub fn detail(conn: &rusqlite::Connection, document: i64) -> Result<DocumentDeta
         paid_by,
         payer,
         outside,
+        last_change: last_change_of(conn, Subject::Document(document))?,
     })
 }
 

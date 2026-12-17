@@ -7,7 +7,8 @@ use specta::Type;
 use tauri::State;
 
 use crate::archive::Opened;
-use crate::commands::{CommandError, with_ready};
+use crate::changes::{Action, Actor};
+use crate::commands::{CommandError, with_change, with_ready};
 use crate::commands::{OrInternal, id32};
 
 #[derive(Debug, Clone, Serialize, Type, PartialEq, Eq)]
@@ -28,12 +29,17 @@ pub fn set_order_needs_invoice(
     order: u32,
     needs: bool,
 ) -> Result<(), CommandError> {
-    with_ready(&archive, |conn| {
-        crate::orders::set_needs_invoice(conn, i64::from(order), needs, jiff::Timestamp::now())
-            .or_internal()?
-            .then_some(())
-            .ok_or_else(|| CommandError::not_found("Die Bestellung gibt es nicht."))
-    })
+    with_change(
+        &archive,
+        Actor::Window,
+        Action::SetOrderNeedsInvoice,
+        |conn| {
+            crate::orders::set_needs_invoice(conn, i64::from(order), needs, jiff::Timestamp::now())
+                .or_internal()?
+                .then_some(())
+                .ok_or_else(|| CommandError::not_found("Die Bestellung gibt es nicht."))
+        },
+    )
 }
 
 /// The invoices no order holds, the likeliest for this order first.
@@ -66,12 +72,17 @@ pub fn assign_order_invoice(
     order: u32,
     document: u32,
 ) -> Result<(), CommandError> {
-    with_ready(&archive, |conn| {
-        crate::orders::assign(conn, i64::from(order), i64::from(document))
-            .or_internal()?
-            .then_some(())
-            .ok_or_else(|| {
-                CommandError::not_found("Die Bestellung oder die Rechnung gibt es nicht.")
-            })
-    })
+    with_change(
+        &archive,
+        Actor::Window,
+        Action::AssignOrderInvoice,
+        |conn| {
+            crate::orders::assign(conn, i64::from(order), i64::from(document))
+                .or_internal()?
+                .then_some(())
+                .ok_or_else(|| {
+                    CommandError::not_found("Die Bestellung oder die Rechnung gibt es nicht.")
+                })
+        },
+    )
 }

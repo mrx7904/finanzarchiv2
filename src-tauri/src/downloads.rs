@@ -166,7 +166,7 @@ pub fn switch_on(conn: &Connection, dir: &Path, now: Timestamp) -> rusqlite::Res
     if is_on(conn)? {
         return Ok(SwitchedOn::Already);
     }
-    let tx = conn.unchecked_transaction()?;
+    let tx = crate::archive::atomic(conn)?;
     if watched_already(&tx, dir)? {
         return Ok(SwitchedOn::FolderOfOwner);
     }
@@ -213,7 +213,7 @@ pub fn watched_already(conn: &Connection, dir: &Path) -> rusqlite::Result<bool> 
 
 /// Both deletes or neither, so no folder of the downloads stays without what it had seen.
 pub fn switch_off(conn: &Connection) -> rusqlite::Result<()> {
-    let tx = conn.unchecked_transaction()?;
+    let tx = crate::archive::atomic(conn)?;
     tx.execute("DELETE FROM seen_files WHERE folder_id IN (SELECT id FROM watched_folders WHERE is_downloads = 1)", [])?;
     tx.execute("DELETE FROM watched_folders WHERE is_downloads = 1", [])?;
     tx.commit()

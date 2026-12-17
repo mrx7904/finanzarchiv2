@@ -5,6 +5,7 @@ use std::path::Path;
 use jiff::Timestamp;
 use rusqlite::Connection;
 
+use crate::changes::{self, Action};
 use crate::{
     archive, categorize, checks, dates, documents, folders, links, log, mail, moves, orders,
     parties, payments, pdf, readers, statements,
@@ -20,120 +21,246 @@ pub(crate) fn catch_up(ready: &archive::Archive, pdfium: Option<&'static pdf::Pd
     catch_up_checks(conn, &root);
     catch_up_mail(conn, &root);
     catch_up_parties(conn);
+    catch_up_categories(conn);
     catch_up_payments(conn, &root);
 }
 
 fn catch_up_reading(conn: &Connection, root: &Path, pdfium: Option<&'static pdf::Pdfium>) {
-    if documents::classify_missing(conn).is_err() {
+    if by_rule(
+        conn,
+        "documents.classify-missing",
+        documents::classify_missing,
+    )
+    .is_err()
+    {
         log::problem("Die Art älterer Dokumente ließ sich nicht bestimmen");
     }
     if let Some(pdfium) = pdfium {
         // Files of a watched folder refused while PDFium was missing are taken now.
-        if folders::forget_refused_without_pdf(conn).is_err() {
+        if by_rule(
+            conn,
+            "folders.forget-refused-without-pdf",
+            folders::forget_refused_without_pdf,
+        )
+        .is_err()
+        {
             log::problem("Ohne PDFium abgelehnte Dateien ließen sich nicht erneut vormerken");
         }
-        if readers::e_invoice::extract_missing(conn, root, pdfium).is_err() {
+        if by_rule(conn, "e-invoice.extract-missing", |conn| {
+            readers::e_invoice::extract_missing(conn, root, pdfium)
+        })
+        .is_err()
+        {
             log::problem("E-Rechnungen älterer Dokumente ließen sich nicht suchen");
         }
     }
-    if readers::read_outdated(conn, Timestamp::now()).is_err() {
+    if by_rule(conn, "readers.read-outdated", |conn| {
+        readers::read_outdated(conn, Timestamp::now())
+    })
+    .is_err()
+    {
         log::problem("Ältere Dokumente ließen sich nicht neu lesen");
     }
 }
 
 fn catch_up_checks(conn: &Connection, root: &Path) {
-    if parties::refold(conn, Timestamp::now()).is_err() {
+    if by_rule(conn, "parties.refold", |conn| {
+        parties::refold(conn, Timestamp::now())
+    })
+    .is_err()
+    {
         log::problem("Die Partner ließen sich nicht neu zusammenfassen");
     }
-    if statements::overlap::join_all(conn).is_err() {
+    if by_rule(conn, "statements.overlap", statements::overlap::join_all).is_err() {
         log::problem("Überlappende Kontoauszüge ließen sich nicht abgleichen");
     }
-    if moves::find(conn, Timestamp::now()).is_err() {
+    if by_rule(conn, "moves.find", |conn| {
+        moves::find(conn, Timestamp::now())
+    })
+    .is_err()
+    {
         log::problem("Umbuchungen zwischen eigenen Konten ließen sich nicht suchen");
     }
-    if checks::supersede_statement_rule(conn, Timestamp::now()).is_err() {
+    if by_rule(conn, "checks.supersede-statement-rule", |conn| {
+        checks::supersede_statement_rule(conn, Timestamp::now())
+    })
+    .is_err()
+    {
         log::problem("Die Kontoauszüge ließen sich nicht neu prüfen");
     }
-    if checks::recheck_payslips_once(conn).is_err() {
+    if by_rule(
+        conn,
+        "checks.recheck-payslips-once",
+        checks::recheck_payslips_once,
+    )
+    .is_err()
+    {
         log::problem("Die Gehaltsabrechnungen ließen sich nicht neu prüfen");
     }
-    if dates::recheck_once(conn, Timestamp::now()).is_err() {
+    if by_rule(conn, "dates.recheck-once", |conn| {
+        dates::recheck_once(conn, Timestamp::now())
+    })
+    .is_err()
+    {
         log::problem("Die Daten der Dokumente ließen sich nicht prüfen");
     }
-    if checks::requeue_unchecked(conn, root, Timestamp::now()).is_err() {
+    if by_rule(conn, "checks.requeue-unchecked", |conn| {
+        checks::requeue_unchecked(conn, root, Timestamp::now())
+    })
+    .is_err()
+    {
         log::problem("Ungeprüfte Dokumente ließen sich nicht in den Eingang legen");
     }
 }
 
 fn catch_up_mail(conn: &Connection, root: &Path) {
-    if mail::reader::replace_mail_pdfs(conn, root).is_err() {
+    if by_rule(conn, "mail.replace-pdfs", |conn| {
+        mail::reader::replace_mail_pdfs(conn, root)
+    })
+    .is_err()
+    {
         log::problem("Die PDFs von Mails ließen sich nicht ersetzen");
     }
-    if mail::reader::apply_hints(conn, Timestamp::now()).is_err() {
+    if by_rule(conn, "mail.kind-hints", |conn| {
+        mail::reader::apply_hints(conn, Timestamp::now())
+    })
+    .is_err()
+    {
         log::problem("Dokumente aus Mails ließen sich nicht neu einordnen");
     }
-    if checks::recheck_missing_tax(conn, Timestamp::now()).is_err() {
+    if by_rule(conn, "checks.recheck-missing-tax", |conn| {
+        checks::recheck_missing_tax(conn, Timestamp::now())
+    })
+    .is_err()
+    {
         log::problem("Wartende Belege ließen sich nicht neu prüfen");
     }
 }
 
 fn catch_up_parties(conn: &Connection) {
-    if parties::payees(conn, Timestamp::now()).is_err() {
+    if by_rule(conn, "parties.payees", |conn| {
+        parties::payees(conn, Timestamp::now())
+    })
+    .is_err()
+    {
         log::problem("Die Empfänger von PayPal-Buchungen ließen sich nicht zuordnen");
     }
     // A document belongs to its sender as read now, before the payees follow the documents: the other way round a
     // booking would go to the party of a stale sender.
-    if parties::follow_senders(conn, Timestamp::now()).is_err() {
+    if by_rule(conn, "parties.follow-senders", |conn| {
+        parties::follow_senders(conn, Timestamp::now())
+    })
+    .is_err()
+    {
         log::problem("Die Dokumente ließen sich nicht ihren Absendern nachführen");
     }
-    if parties::payees_by_documents(conn).is_err() {
+    if by_rule(
+        conn,
+        "parties.payees-by-documents",
+        parties::payees_by_documents,
+    )
+    .is_err()
+    {
         log::problem("Die Empfänger aus verknüpften Belegen ließen sich nicht zuordnen");
     }
-    if parties::near::name_by_use(conn).is_err() {
+    if by_rule(conn, "parties.name-by-use", parties::near::name_by_use).is_err() {
         log::problem("Partner ließen sich nicht nach ihren Schreibweisen benennen");
     }
-    if parties::near::name_chains(conn).is_err() {
+    if by_rule(conn, "parties.name-chains", parties::near::name_chains).is_err() {
         log::problem("Ketten von Partnern ließen sich nicht benennen");
     }
-    if parties::near::merge_alike(conn, Timestamp::now()).is_err() {
+    if by_rule(conn, "parties.merge-alike", |conn| {
+        parties::near::merge_alike(conn, Timestamp::now())
+    })
+    .is_err()
+    {
         log::problem("Doppelte Partner ließen sich nicht zusammenführen");
     }
+}
+
+/// The categories and the tax rules, after the parties are settled.
+fn catch_up_categories(conn: &Connection) {
     // After the payees, so a fee moved to its own party does not look like the shop's.
-    if categorize::rules_over_model(conn).is_err() {
+    if by_rule(
+        conn,
+        "categorize.rules-over-model",
+        categorize::rules_over_model,
+    )
+    .is_err()
+    {
         log::problem("Die Kategorien nach Regeln ließen sich nicht setzen");
     }
-    if categorize::ask_again_once(conn).is_err() {
+    if by_rule(
+        conn,
+        "categorize.ask-again-once",
+        categorize::ask_again_once,
+    )
+    .is_err()
+    {
         log::problem("Partner ohne Kategorie ließen sich nicht erneut vormerken");
     }
-    if categorize::ask_other_again_once(conn).is_err() {
+    if by_rule(
+        conn,
+        "categorize.ask-other-again-once",
+        categorize::ask_other_again_once,
+    )
+    .is_err()
+    {
         log::problem("Partner unter Sonstige Ausgaben ließen sich nicht erneut vormerken");
     }
     // After the documents followed their senders and the parties were merged, so each rule sees its party as it is.
-    if crate::taxes::rules::apply_all(conn, Timestamp::now()).is_err() {
+    if by_rule(conn, "taxes.rules", |conn| {
+        crate::taxes::rules::apply_all(conn, Timestamp::now())
+    })
+    .is_err()
+    {
         log::problem("Die Steuerregeln nach Absender ließen sich nicht anwenden");
     }
 }
 
 fn catch_up_payments(conn: &Connection, root: &Path) {
-    match payments::merge_twins(conn, root, Timestamp::now()) {
+    match by_rule(conn, "payments.merge-twins", |conn| {
+        payments::merge_twins(conn, root, Timestamp::now())
+    }) {
         Ok(merged) if merged.failed > 0 => {
             log::problem("Doppelte PayPal-Mails ließen sich nicht in den Papierkorb legen");
         }
         Ok(_) => {}
         Err(_) => log::problem("Doppelte PayPal-Mails ließen sich nicht zusammenführen"),
     }
-    if payments::recheck(conn, Timestamp::now()).is_err() {
+    if by_rule(conn, "payments.recheck", |conn| {
+        payments::recheck(conn, Timestamp::now())
+    })
+    .is_err()
+    {
         log::problem("PayPal-Zahlungen ließen sich nicht neu prüfen");
     }
-    if payments::pair(conn, Timestamp::now()).is_err() {
+    if by_rule(conn, "payments.pair", |conn| {
+        payments::pair(conn, Timestamp::now())
+    })
+    .is_err()
+    {
         log::problem("PayPal-Belege ließen sich nicht mit ihren Rechnungen paaren");
     }
-    if orders::match_invoices(conn).is_err() {
+    if by_rule(conn, "orders.match-invoices", orders::match_invoices).is_err() {
         log::problem("Bestellungen ließen sich nicht ihren Rechnungen zuordnen");
     }
-    if links::find(conn, Timestamp::now()).is_err() {
+    if by_rule(conn, "links.find", |conn| {
+        links::find(conn, Timestamp::now())
+    })
+    .is_err()
+    {
         log::problem("Dokumente ließen sich nicht ihren Buchungen zuordnen");
     }
+}
+
+/// Runs one step as a change of the log by the rule `rule`, so "Warum?" names it.
+fn by_rule<T>(
+    conn: &Connection,
+    rule: &'static str,
+    step: impl FnOnce(&Connection) -> rusqlite::Result<T>,
+) -> rusqlite::Result<T> {
+    changes::by_rule(conn, Action::CatchUp, rule, step)
 }
 
 #[cfg(test)]

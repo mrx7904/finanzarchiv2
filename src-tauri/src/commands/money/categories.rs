@@ -7,7 +7,8 @@ use specta::Type;
 use tauri::State;
 
 use crate::archive::Opened;
-use crate::commands::{CommandError, with_ready};
+use crate::changes::{Action, Actor};
+use crate::commands::{CommandError, with_change, with_ready};
 use crate::commands::{OrInternal, id32};
 use crate::directions::Direction;
 use crate::parties::CategoryError;
@@ -36,7 +37,7 @@ pub fn add_category(
     name: String,
     direction: Direction,
 ) -> Result<Vec<CategoryRow>, CommandError> {
-    with_ready(&archive, |conn| {
+    with_change(&archive, Actor::Window, Action::AddCategory, |conn| {
         crate::parties::add_category(conn, &name, direction.code()).map_err(refused)?;
         categories_of(conn)
     })
@@ -49,7 +50,7 @@ pub fn rename_category(
     category: u32,
     name: String,
 ) -> Result<Vec<CategoryRow>, CommandError> {
-    with_ready(&archive, |conn| {
+    with_change(&archive, Actor::Window, Action::RenameCategory, |conn| {
         crate::parties::rename_category(conn, i64::from(category), &name).map_err(refused)?;
         categories_of(conn)
     })
@@ -61,7 +62,7 @@ pub fn remove_category(
     archive: State<'_, Arc<Mutex<Opened>>>,
     category: u32,
 ) -> Result<Vec<CategoryRow>, CommandError> {
-    with_ready(&archive, |conn| {
+    with_change(&archive, Actor::Window, Action::RemoveCategory, |conn| {
         crate::parties::remove_category(conn, i64::from(category)).map_err(refused)?;
         categories_of(conn)
     })
@@ -76,7 +77,7 @@ pub fn choose_category(
     category: Option<u32>,
     scope: Scope,
 ) -> Result<(), CommandError> {
-    with_ready(&archive, |conn| {
+    with_change(&archive, Actor::Window, Action::ChooseCategory, |conn| {
         let choice = crate::parties::Choice {
             category: category.map(i64::from),
             scope,

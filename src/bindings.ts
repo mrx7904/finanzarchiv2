@@ -7,6 +7,10 @@ import * as __TAURI_EVENT from "@tauri-apps/api/event";
 /** Commands */
 export const commands = {
 	appStatus: (options?: InvokeOptions) => typedError<AppStatus, CommandError>(__TAURI_INVOKE("app_status", undefined, options)),
+	/**  "Rückgängig" of any change the log holds: every row it touched comes back as it stood, or nothing does. */
+	undoChange: (change: number, options?: InvokeOptions) => typedError<null, CommandError>(__TAURI_INVOKE("undo_change", { change }, options)),
+	/**  "Wie der Partner": the booking takes the category of its party again. */
+	bookingFollowsParty: (booking: number, options?: InvokeOptions) => typedError<null, CommandError>(__TAURI_INVOKE("booking_follows_party", { booking }, options)),
 	importFiles: (options?: InvokeOptions) => typedError<Queued, CommandError>(__TAURI_INVOKE("import_files", undefined, options)),
 	/**  Everything in the folder the owner picks goes into the queue. */
 	importFolder: (options?: InvokeOptions) => typedError<Queued, CommandError>(__TAURI_INVOKE("import_folder", undefined, options)),
@@ -334,6 +338,8 @@ export const events = {
 };
 
 /* Constants */
+export const NOTHING_CHANGED = "Es hat sich nichts geändert, es stand schon so." as const;
+
 export const PAGE_WIDTHS = [160,640,1280,1920,2560] as const;
 
 /* Types */
@@ -709,6 +715,8 @@ export type BookingDetail_Deserialize = {
 	byHand: boolean,
 	cents: number,
 	category?: number | null,
+	/**  "Warum?": the last change of the booking or of its party. */
+	lastChange?: LastChangeRow | null,
 };
 
 export type BookingDetail_Serialize = {
@@ -740,6 +748,8 @@ export type BookingDetail_Serialize = {
 	byHand: boolean,
 	cents: number,
 	category: number | null,
+	/**  "Warum?": the last change of the booking or of its party. */
+	lastChange: LastChangeRow | null,
 };
 
 /**
@@ -1475,6 +1485,8 @@ export type DepotRow_Deserialize = {
 	 */
 	gain?: string | null,
 	gainSince?: string | null,
+	/**  "Warum?" of its values: the last change of one of them, with "Rückgängig" where the log takes it back. */
+	lastChange?: LastChangeRow | null,
 };
 
 /**
@@ -1494,6 +1506,8 @@ export type DepotRow_Serialize = {
 	 */
 	gain: string | null,
 	gainSince: string | null,
+	/**  "Warum?" of its values: the last change of one of them, with "Rückgängig" where the log takes it back. */
+	lastChange: LastChangeRow | null,
 };
 
 /**  The value of a depot of the day `from` becomes `cents` on the day `on`, both ISO days. */
@@ -1591,6 +1605,8 @@ export type DocumentDetail_Deserialize = {
 	outside?: PaidOutside | null,
 	/**  What goes and what stays when it is deleted. */
 	deleting: Consequences,
+	/**  "Warum?": the last change of the document. */
+	lastChange?: LastChangeRow | null,
 };
 
 export type DocumentDetail_Serialize = {
@@ -1607,6 +1623,8 @@ export type DocumentDetail_Serialize = {
 	outside: PaidOutside | null,
 	/**  What goes and what stays when it is deleted. */
 	deleting: Consequences,
+	/**  "Warum?": the last change of the document. */
+	lastChange: LastChangeRow | null,
 };
 
 /**
@@ -1800,7 +1818,9 @@ export type ErrorKind =
 /**  A fault of the app itself. Restarting it is the owner's way out. */
 "internal" | "archiveNotReady" | "notFound" | 
 /**  The owner's answer was not taken, the message says why. */
-"refused";
+"refused" | 
+/**  Nothing was changed: it already stood so. */
+"unchanged";
 
 /**  A day after the last known one: the balance expected at its end and the span it lies in. */
 export type ExpectedDayRow = {
@@ -2205,6 +2225,17 @@ export type KindOptions = {
 	rhythms: RhythmChoice[],
 };
 
+/**
+ *  "Warum?" at a booking or a document: its last change that still stands, and whether "Rückgängig" takes it back
+ *  with `undo_change`.
+ */
+export type LastChangeRow = {
+	change: number,
+	/**  "Zuletzt geändert am 03.03.2026 von dir: Kategorie des Partners." */
+	why: string,
+	undoable: boolean,
+};
+
 /**  A file a watched folder holds that made no job, with its reason. */
 export type LeftOutRow = {
 	name: string,
@@ -2431,7 +2462,7 @@ export type MoveOf_Serialize = {
 	made: boolean,
 };
 
-/**  Whether a move holds for this booking alone or also for the later bookings to its payee. */
+/**  Whether a move holds for this booking alone or also for the later bookings to its payee ("Künftig immer"). */
 export type Moving = "once" | "always";
 
 export type NameTemplate = {

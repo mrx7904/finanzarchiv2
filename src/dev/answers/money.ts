@@ -65,7 +65,7 @@ export const moneyAnswers: Record<string, (args: Args) => unknown> = {
     const row = bookings.find((booking) => booking.id === args?.booking) ?? bookings[0];
     // The bookings of January come from the CSV export, the others from the PDF of February.
     const statement = row?.day.startsWith("2026-01") ? { document: 7, name: "Kontoauszug Girokonto 2026-01", page: 1, fileType: "csv" } : { document: 3, name: "Kontoauszug Girokonto 2026-02", page: 1, fileType: "pdf" };
-    const detail = { ...row, byHand: false, cents: 0, category: null, valueDay: null, candidates: [], partyYear: { party: row?.party ?? "", year: 2026, count: 3, sum: row?.amount ?? "", incoming: row?.incoming ?? false, latest: [] }, counterpart: null, statement, needsNoDocument: false, partyNeedsNoDocument: false };
+    const detail = { ...row, byHand: false, cents: 0, category: null, valueDay: null, candidates: [], partyYear: { party: row?.party ?? "", year: 2026, count: 3, sum: row?.amount ?? "", incoming: row?.incoming ?? false, latest: [] }, counterpart: null, statement, needsNoDocument: false, partyNeedsNoDocument: false, lastChange: { change: 1, why: "Zuletzt geändert am 03.03.2026 von dir: Kategorie des Partners.", undoable: true } };
     // When a booking is spending and offers a move, as the core judges it.
     const movement = (detail as { movement?: { other: string | null } | null }).movement ?? null;
     return { ...detail, spending: !detail.incoming && movement === null, offersMove: movement === null || movement.other === null };
@@ -103,6 +103,8 @@ export const moneyAnswers: Record<string, (args: Args) => unknown> = {
   },
   undo_link: () => null,
   undo_move: () => null,
+  undo_change: () => null,
+  booking_follows_party: () => null,
   balances_by_month: () => ({ accounts: [], total: ["2026-01-31", "2026-02-28", "2026-03-31", "2026-04-30", "2026-05-31", "2026-06-30", "2026-07-31", "2026-08-31", "2026-09-30", "2026-10-31"].map((day, at) => ({ day, cents: 412300 + at * 91000, text: `${(4123 + at * 910).toLocaleString("de-DE")},00 €`, byBank: false, differenceText: null })) }),
   account_months: (args) => {
     const count = Number(args?.count ?? 12);

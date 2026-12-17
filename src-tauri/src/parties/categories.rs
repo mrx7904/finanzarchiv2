@@ -179,7 +179,7 @@ pub fn rename_category(conn: &Connection, id: i64, name: &str) -> Result<(), Cat
 /// Removes a category. Parties and bookings that carried it carry none, the owner's choices for it
 /// stay in the corrections.
 pub fn remove_category(conn: &Connection, id: i64) -> Result<(), CategoryError> {
-    let tx = conn.unchecked_transaction()?;
+    let tx = crate::archive::atomic(conn)?;
     tx.execute(
         "UPDATE parties SET category_id = NULL WHERE category_id = ?1",
         [id],
@@ -248,12 +248,15 @@ pub fn choose_category(
 ) -> Result<(), CategoryError> {
     let Choice { category, scope } = choice;
     let for_party = scope == Scope::Party;
-    let tx = conn.unchecked_transaction()?;
+    let tx = crate::archive::atomic(conn)?;
     let party: Option<i64> = tx.query_row(
         "SELECT party_id FROM bookings WHERE id = ?1",
         [booking],
         |row| row.get(0),
     )?;
+    if already_chosen(&tx, booking, choice)? {
+        return Ok(());
+    }
     match (for_party, party) {
         (true, Some(party)) => {
             tx.execute(
@@ -287,6 +290,50 @@ pub fn choose_category(
     Ok(())
 }
 
+/// Whether the choice stands already, so choosing it again writes no correction of its own.
+fn already_chosen(conn: &Connection, booking: i64, choice: Choice) -> rusqlite::Result<bool> {
+    let sql = match choice.scope {
+        Scope::Party => {
+            "SELECT EXISTS (SELECT 1 FROM bookings b JOIN parties p ON p.id = b.party_id
+                 WHERE b.id = ?1 AND b.category_id IS NULL AND NOT b.no_category
+                   AND p.category_id IS ?2 AND p.category_by = 'owner')"
+        }
+        Scope::Booking => {
+            "SELECT EXISTS (SELECT 1 FROM bookings
+                 WHERE id = ?1 AND category_id IS ?2 AND no_category = (?2 IS NULL))"
+        }
+    };
+    conn.query_row(sql, params![booking, choice.category], |row| row.get(0))
+}
+
+/// The booking takes the category of its party again: its own choice, also "Keine", goes, and the owner's choices
+/// for it alone count as taken back.
+pub fn follow_party(conn: &Connection, booking: i64, now: Timestamp) -> Result<(), CategoryError> {
+    let tx = crate::archive::atomic(conn)?;
+    let party: Option<i64> = tx
+        .query_row(
+            "SELECT party_id FROM bookings WHERE id = ?1",
+            [booking],
+            |row| row.get(0),
+        )
+        .optional()?
+        .flatten();
+    if party.is_none() {
+        return Err(CategoryError::NothingToFollow);
+    }
+    tx.execute(
+        "UPDATE bookings SET category_id = NULL, no_category = 0 WHERE id = ?1",
+        [booking],
+    )?;
+    tx.execute(
+        "UPDATE corrections SET undone_at = ?2
+         WHERE booking_id = ?1 AND kind = 'booking-category' AND undone_at IS NULL",
+        params![booking, now.to_string()],
+    )?;
+    tx.commit()?;
+    Ok(())
+}
+
 /// Why a change of the categories was not taken. German, for the owner.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 pub enum CategoryError {
@@ -296,6 +343,8 @@ pub enum CategoryError {
     Taken(String),
     #[error("Diese Buchung hat keinen Partner, die Kategorie lässt sich nur für sie wählen.")]
     NoParty,
+    #[error("Diese Buchung hat keinen Partner, dessen Kategorie sie übernehmen könnte.")]
+    NothingToFollow,
     #[error(transparent)]
     Database(#[from] DatabaseError),
 }

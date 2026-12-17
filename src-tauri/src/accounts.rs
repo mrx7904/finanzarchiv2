@@ -71,6 +71,28 @@ pub fn refresh_opening(conn: &Connection, account: i64) -> rusqlite::Result<()> 
     Ok(())
 }
 
+#[derive(Debug, thiserror::Error)]
+pub enum OpeningError {
+    #[error("Der Startsaldo kommt vom ersten Kontoauszug.")]
+    FromStatement,
+    #[error(transparent)]
+    Database(#[from] rusqlite::Error),
+}
+
+/// "Startsaldo …": the balance an account started with, by the owner. Refused where its statements give one.
+pub fn set_owners_opening(
+    conn: &Connection,
+    account: i64,
+    day: Date,
+    balance: Cents,
+) -> Result<(), OpeningError> {
+    if opening(conn, account)?.is_some_and(|opening| !opening.by_owner) {
+        return Err(OpeningError::FromStatement);
+    }
+    set_opening(conn, account, day, balance)?;
+    Ok(())
+}
+
 /// The owner's opening balance of an account, kept over every statement.
 pub fn set_opening(
     conn: &Connection,

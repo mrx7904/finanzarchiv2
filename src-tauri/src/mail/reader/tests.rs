@@ -538,3 +538,29 @@ fn a_first_round_reaches_back_from_the_owners_day_not_the_day_of_utc() {
 
     assert_eq!(since_at(now, &ahead), jiff::civil::date(2025, 12, 15));
 }
+
+#[test]
+fn a_kept_mail_is_a_change_of_its_rule() {
+    let dir = tempfile::tempdir().unwrap();
+    let archive = open(dir.path());
+    let staging = dir.path().join(STAGING);
+    with(&archive, |conn| {
+        let id = mailbox(conn);
+        keep(
+            conn,
+            &staging,
+            id,
+            &looked('g', "Nicht übernommen: keine Rechnung.", None, Vec::new()),
+            testing::t0(),
+        )
+        .unwrap();
+        let ruled: i64 = conn
+            .query_row(
+                "SELECT count(*) FROM changes WHERE actor = 'rule' AND rule = 'mail.kept' AND action = 'mail.kept'",
+                [],
+                |row| row.get(0),
+            )
+            .unwrap();
+        assert_eq!(ruled, 1);
+    });
+}

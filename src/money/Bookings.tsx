@@ -7,7 +7,7 @@ import { BarActions, Button, EdgeHill, Menu, atLeast, cn, columnStyle, readFlag,
 import { FilterHead, filterMarks } from "./BookingFilters";
 import { MonthDays, MonthList, MonthRows } from "./BookingMonths";
 import { BookingSide, DETAIL_SMALL, DETAIL_WITH_PAGE } from "./BookingSide";
-import { monthCount } from "./describe";
+import { FOLLOW_PARTY, monthCount, severalAnswer } from "./describe";
 import { ADD_VALUE } from "./Depot";
 import { DepotValue, HandBooking, OpeningBalance, RemoveAccount } from "./HandDialogs";
 import { AccountKind } from "./KindDialog";
@@ -124,20 +124,22 @@ function neighborMonths({ loaded }: LoadedMonths) {
 /** The category of one booking, of every booking of its party, or of the several chosen. */
 function categoryActions(choice: BookingChoice, reloadLoaded: () => void) {
   const choose = async (row: BookingRow, value: string, scope: Scope) => {
-    const result = await commands.chooseCategory(row.id, value === "" ? null : Number(value), scope);
+    const result = value === FOLLOW_PARTY ? await commands.bookingFollowsParty(row.id) : await commands.chooseCategory(row.id, value === "" ? null : Number(value), scope);
     choice.setCategoryFailure(result.status === "error" ? result.error.message : null);
     if (result.status === "error") return;
     reloadLoaded();
   };
-  /** A booking that refuses is named by its count. */
+  /** A booking that refuses is named by its count. One that had the category already is no refusal. */
   const chooseForSeveral = async (value: string) => {
     if (value === "") return;
     let refused = 0;
+    let unchanged = 0;
     for (const id of choice.picked) {
       const result = await commands.chooseCategory(id, value === "none" ? null : Number(value), "booking");
-      if (result.status === "error") refused += 1;
+      if (result.status === "error" && result.error.kind === "unchanged") unchanged += 1;
+      else if (result.status === "error") refused += 1;
     }
-    choice.setCategoryFailure(refused > 0 ? `${refused} von ${choice.picked.length} Buchungen blieben, wie sie waren` : null);
+    choice.setCategoryFailure(severalAnswer(refused, unchanged, choice.picked.length));
     choice.setForSeveral("");
     reloadLoaded();
   };

@@ -33,6 +33,7 @@ describe("the page Partner", () => {
   it("takes Rückgängig away when the core refuses it, and keeps it after a fault of the app", () => {
     expect(undoEnds({ status: "ok" })).toBe(true);
     expect(undoEnds({ status: "error", error: { kind: "refused" } })).toBe(true);
+    expect(undoEnds({ status: "error", error: { kind: "unchanged" } })).toBe(true);
     expect(undoEnds({ status: "error", error: { kind: "internal" } })).toBe(false);
   });
 });

@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
-import { periodChoices, periodLabel, periodRange, amountText, bankLine, bookingFilter, bookingWho, cardLine, formatIsoDay, monthCount, monthsLine, moneyPath, partyYearLine } from "./describe";
+import { NOTHING_CHANGED } from "../bindings";
+import { periodChoices, periodLabel, periodRange, amountText, bankLine, bookingFilter, bookingWho, cardLine, formatIsoDay, monthCount, monthsLine, moneyPath, partyYearLine, severalAnswer } from "./describe";
 
 describe("Konten and Umsätze", () => {
   it("says the bank's last balance with its day", () => {
@@ -83,5 +84,13 @@ describe("the filters of Umsätze", () => {
   it("count how many show of how many were found", () => {
     expect(monthsLine(2331, 13)).toBe("2.331 Buchungen in 13 Monaten");
     expect(monthsLine(1, 1)).toBe("1 Buchung in 1 Monat");
+  });
+});
+
+describe("a category chosen for several bookings", () => {
+  it("names the refusals, and says quietly when every booking had the category already", () => {
+    expect(severalAnswer(2, 1, 5)).toBe("2 von 5 Buchungen blieben, wie sie waren");
+    expect(severalAnswer(0, 3, 5)).toBeNull();
+    expect(severalAnswer(0, 5, 5)).toBe(NOTHING_CHANGED);
   });
 });

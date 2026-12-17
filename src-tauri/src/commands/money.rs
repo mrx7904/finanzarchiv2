@@ -14,8 +14,9 @@ use serde::Serialize;
 use specta::Type;
 use tauri::State;
 
-use super::{CommandError, with_ready};
+use super::{CommandError, with_change, with_ready};
 use crate::archive::Opened;
+use crate::changes::{Action, Actor};
 
 use crate::commands::{OrInternal, id32};
 pub use detail::detail_of;
@@ -77,7 +78,7 @@ pub fn list_orders(archive: State<'_, Arc<Mutex<Opened>>>) -> Result<Vec<OrderRo
 #[tauri::command(async)]
 #[specta::specta]
 pub fn undo_link(archive: State<'_, Arc<Mutex<Opened>>>, link: u32) -> Result<(), CommandError> {
-    with_ready(&archive, |conn| {
+    with_change(&archive, Actor::Window, Action::UndoLink, |conn| {
         crate::links::undo(conn, i64::from(link), jiff::Timestamp::now())
             .map(|_| ())
             .or_internal()
@@ -87,7 +88,7 @@ pub fn undo_link(archive: State<'_, Arc<Mutex<Opened>>>, link: u32) -> Result<()
 #[tauri::command(async)]
 #[specta::specta]
 pub fn undo_move(archive: State<'_, Arc<Mutex<Opened>>>, pair: u32) -> Result<(), CommandError> {
-    with_ready(&archive, |conn| {
+    with_change(&archive, Actor::Window, Action::UndoMove, |conn| {
         crate::moves::undo(conn, i64::from(pair), jiff::Timestamp::now())
             .map(|_| ())
             .or_internal()

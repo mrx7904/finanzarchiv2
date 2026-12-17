@@ -8,8 +8,9 @@ use specta::Type;
 use tauri::{AppHandle, State};
 use tauri_plugin_dialog::DialogExt;
 
-use super::{CommandError, with_archive, with_ready};
+use super::{CommandError, change_on, with_archive, with_change, with_ready};
 use crate::archive::Opened;
+use crate::changes::{Action, Actor};
 use crate::folders::{self, FolderError, Watcher};
 
 #[derive(Debug, Clone, Serialize, Type, PartialEq, Eq)]
@@ -141,7 +142,7 @@ pub fn remove_folder(
     watcher: State<'_, Arc<Watcher>>,
     folder: u32,
 ) -> Result<Vec<FolderRow>, CommandError> {
-    change(&archive, &watcher, |conn, _| {
+    change(&archive, &watcher, Action::RemoveFolder, |conn, _| {
         folders::remove(conn, i64::from(folder))
     })
 }
@@ -157,9 +158,12 @@ pub async fn move_inbox(
     let Some(path) = pick(&app, "Anderen Ort für den Eingang wählen")? else {
         return rows(&archive, &watcher);
     };
-    change(&archive, &watcher, |conn, archive_dir| {
-        folders::move_inbox(conn, archive_dir, &path)
-    })
+    change(
+        &archive,
+        &watcher,
+        Action::MoveInbox,
+        |conn, archive_dir| folders::move_inbox(conn, archive_dir, &path),
+    )
 }
 
 /// Opens a watched folder in the file manager of the system. It takes the id, so the window can
@@ -209,7 +213,7 @@ pub fn set_downloads(
     on: bool,
 ) -> Result<DownloadsState, CommandError> {
     use tauri::Manager;
-    with_ready(&archive, |conn| {
+    with_change(&archive, Actor::Window, Action::SetDownloads, |conn| {
         if !on {
             return crate::downloads::switch_off(conn).map_err(|_| CommandError::internal());
         }
@@ -247,7 +251,7 @@ pub fn recheck_downloads(
     archive: State<'_, Arc<Mutex<Opened>>>,
     watcher: State<'_, Arc<Watcher>>,
 ) -> Result<DownloadsState, CommandError> {
-    with_ready(&archive, |conn| {
+    with_change(&archive, Actor::Window, Action::RecheckDownloads, |conn| {
         crate::downloads::recheck(conn).map_err(|_| CommandError::internal())
     })?;
     watcher.refresh();
@@ -281,7 +285,7 @@ fn watch(
     watcher: &Arc<Watcher>,
     path: &std::path::Path,
 ) -> Result<Vec<FolderRow>, CommandError> {
-    change(archive, watcher, |conn, archive_dir| {
+    change(archive, watcher, Action::AddFolder, |conn, archive_dir| {
         folders::add(conn, archive_dir, path, jiff::Timestamp::now()).map(|_| ())
     })
 }
@@ -289,12 +293,15 @@ fn watch(
 fn change(
     archive: &Mutex<Opened>,
     watcher: &Arc<Watcher>,
+    action: Action,
     run: impl FnOnce(&rusqlite::Connection, &std::path::Path) -> Result<(), FolderError>,
 ) -> Result<Vec<FolderRow>, CommandError> {
     with_archive(archive, |ready| {
         // The archive is a file, so it lies in a folder.
         let archive_dir = ready.path().parent().map(PathBuf::from).unwrap_or_default();
-        run(ready.connection(), &archive_dir).map_err(refused)
+        change_on(ready.connection(), Actor::Window, action, |conn| {
+            run(conn, &archive_dir).map_err(refused)
+        })
     })?;
     watcher.refresh();
     rows(archive, watcher)
