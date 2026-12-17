@@ -24,6 +24,7 @@ mod instructions;
 mod kept;
 mod lookups;
 pub mod parts;
+mod percents;
 pub mod room;
 mod underway;
 

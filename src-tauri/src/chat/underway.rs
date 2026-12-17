@@ -125,7 +125,11 @@ impl Underway {
                 signed: found.signed.iter().cloned().collect(),
             })
             .collect();
-        let known = Known::of(asking.question, turns.iter().flat_map(|turn| &turn.found));
+        let known = Known::of(
+            asking.question,
+            turns.iter().flat_map(|turn| &turn.found),
+            asking.depth,
+        );
         let question_at = messages.len();
         messages.push(Said::by(Role::User, asking.question));
         Self {

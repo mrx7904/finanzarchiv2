@@ -67,6 +67,12 @@ impl Depth {
         }
     }
 
+    /// Whether an answer at this depth may name only the percents a lookup wrote. A brief answer is held as it
+    /// always was. A placing one compares, where an invented share passes most easily.
+    pub(super) fn checks_percents(self) -> bool {
+        self != Depth::Brief
+    }
+
     /// How the model picks the words it writes over what the lookups returned.
     pub(super) fn sampling(self) -> Sampling {
         match self {

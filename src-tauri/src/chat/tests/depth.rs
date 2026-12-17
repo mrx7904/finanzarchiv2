@@ -203,3 +203,53 @@ fn a_chosen_depth_is_never_changed_by_the_question() {
         Depth::Thorough
     );
 }
+
+/// A model that looks up the rent of March by its party, then writes `placed` whenever it is asked.
+fn placing_the_rent(placed: &str) -> Scripted {
+    Scripted::new(&[
+        json!({ "action": "lookup", "tool": "partei", "query": "Wohnbau Musterstadt eG", "year": 2026, "month": 3 }),
+        json!({ "action": "answer", "text": placed }),
+        json!({ "action": "answer", "text": placed }),
+    ])
+}
+
+const RENT_PLACED: &str = "Die Miete im März 2026 war 780,00 €. Das sind 94,0 % aller Ausgaben. Im Februar waren es 12,5 % weniger.";
+
+#[test]
+fn a_detailed_answer_loses_the_sentence_with_a_percent_no_lookup_wrote() {
+    let dir = tempfile::tempdir().unwrap();
+    let (_ready, conn) = archive_with_bookings(dir.path());
+    let model = placing_the_rent(RENT_PLACED);
+    let asking = Asking {
+        depth: Depth::Detailed,
+        ..asked("Wie viel ging im März an die Wohnbau Musterstadt eG?")
+    };
+    let answer = answer(&conn, &model, &asking).unwrap();
+    assert_eq!(
+        answer.text,
+        format!(
+            "Die Miete im März 2026 war 780,00 €. Das sind 94,0 % aller Ausgaben.\n\n{LEFT_OUT}"
+        )
+    );
+    assert_eq!(answer.way.corrected, ["12,5 %"]);
+}
+
+#[test]
+fn a_brief_answer_is_judged_as_before_whatever_percent_it_names() {
+    let dir = tempfile::tempdir().unwrap();
+    let (_ready, conn) = archive_with_bookings(dir.path());
+    let model = placing_the_rent(RENT_PLACED);
+    let asking = asked("Wie viel ging im März an die Wohnbau Musterstadt eG?");
+    let answer = answer(&conn, &model, &asking).unwrap();
+    assert_eq!(answer.text, RENT_PLACED);
+    assert!(answer.way.corrected.is_empty());
+}
+
+#[test]
+fn a_percent_is_read_with_its_decimals_and_without_its_sign() {
+    let read: Vec<u64> = crate::chat::percents::percents_in(
+        "24,4 % und +8,3 % und 24,40 % und 100 Prozent und 1.234,5 %",
+    )
+    .collect();
+    assert_eq!(read, [2440, 830, 2440, 10_000, 123_450]);
+}
