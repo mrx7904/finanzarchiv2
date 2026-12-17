@@ -9,11 +9,24 @@ use rusqlite::Connection;
 use super::super::amounts::without_sign;
 use super::super::calls::{AskedBack, Ending};
 use super::super::kept::choice_in_words;
-use super::super::lookups::{Span, spread};
+use super::super::lookups::{Span, spread, without_written_umlauts};
 use super::super::{Choice, Thing};
 use super::Underway;
 use crate::money::Cents;
 use crate::search::quick::fold;
+
+/// The words of the closed classes of German as the lookup compares them: articles, pronouns, prepositions,
+/// conjunctions, auxiliary verbs and the negation. A name may end before any of them.
+const CLOSED_CLASSES: [&str; 89] = [
+    "der", "die", "das", "den", "dem", "des", "ein", "eine", "einen", "einem", "einer", "eines",
+    "ich", "mir", "mich", "mein", "meine", "du", "dir", "wir", "uns", "unser", "unsere", "es",
+    "er", "sie", "ihr", "ihm", "ihn", "was", "wer", "wem", "wen", "wo", "ab", "an", "am", "auf",
+    "aus", "bei", "beim", "bis", "durch", "fur", "gegen", "im", "in", "ins", "mit", "nach",
+    "neben", "ohne", "pro", "seit", "statt", "uber", "um", "unter", "vom", "von", "vor", "wahrend",
+    "wegen", "zu", "zum", "zur", "zwischen", "und", "oder", "sowie", "aber", "als", "wie", "wenn",
+    "ob", "dass", "denn", "weil", "bzw", "ist", "sind", "war", "waren", "hat", "hatte", "haben",
+    "wird", "wurde", "nicht",
+];
 
 /// The labels of the choices whose thing a reply picked.
 fn picked_by_things(choices: &[Choice], things: &[Thing]) -> Vec<String> {
@@ -45,37 +58,78 @@ pub fn named_in(question: &str, choices: &[Choice]) -> Vec<String> {
         .collect()
 }
 
-/// The one thing the question names by its whole name, its words in their order: an occurrence of a name within that
-/// of a longer one, "Beispiel Laden" in "Beispiel Laden Süd", is the longer one's. None where the question names none
-/// or several, as "Beispiel Laden mit Beispiel Laden Nord" does.
-fn taken_by_the_question<'a>(question: &str, candidates: &'a [Choice]) -> Option<&'a Choice> {
-    let asked = words_of(question);
-    let found: Vec<(usize, usize, &Choice)> = candidates
+/// The one thing the question names by its whole name, its words in their order and compared as the lookup compares
+/// them, "Sued" as "Süd". An occurrence does not take its thing where the question goes on into another name:
+/// - where it lies within that of a longer name the archive knows, "Beispiel Laden" in "Beispiel Laden Süd", be it a
+///   party, a spelling of one, a category or an account, with bookings in the span or not;
+/// - where the word right after it is neither a word of the closed classes of German nor a number: "Beispiel Laden
+///   West" may name a branch the archive does not know, "Beispiel Laden im Mai" and "Beispiel Laden 2026" do not.
+///
+/// None where the question names none or several, as "Beispiel Laden mit Beispiel Laden Nord" does.
+fn taken_by_the_question<'a>(
+    question: &str,
+    candidates: &'a [Choice],
+    known: &[String],
+) -> Option<&'a Choice> {
+    let asked = compared_words_of(question);
+    let labels: Vec<Vec<String>> = candidates
         .iter()
-        .flat_map(|choice| {
-            let label = words_of(&choice.label);
-            let length = label.len();
-            let asked = &asked;
-            (0..asked.len())
-                .filter(move |at| {
-                    length > 0 && asked.get(*at..at + length) == Some(label.as_slice())
-                })
-                .map(move |at| (at, at + length, choice))
-        })
+        .map(|choice| compared_words_of(&choice.label))
+        .collect();
+    let names: Vec<Vec<String>> = known.iter().map(|name| compared_words_of(name)).collect();
+    let longer: Vec<(usize, usize)> = names
+        .iter()
+        .chain(&labels)
+        .flat_map(|name| occurrences(&asked, name))
         .collect();
     let mut named: Vec<&Choice> = Vec::new();
-    for (first, end, choice) in &found {
-        let within_a_longer = found.iter().any(|(other_first, other_end, _)| {
-            other_end - other_first > end - first && other_first <= first && end <= other_end
-        });
-        if !within_a_longer && !named.contains(choice) {
-            named.push(choice);
+    for (choice, label) in candidates.iter().zip(&labels) {
+        for (first, end) in occurrences(&asked, label) {
+            let within_a_longer = longer.iter().any(|(other_first, other_end)| {
+                other_end - other_first > end - first && *other_first <= first && end <= *other_end
+            });
+            let extended = asked.get(end).is_some_and(|next| !ends_a_name(next));
+            if !within_a_longer && !extended && !named.contains(&choice) {
+                named.push(choice);
+            }
         }
     }
     match named.as_slice() {
         [one] => Some(*one),
         _ => None,
     }
+}
+
+/// Where the words of `name` stand in those asked, in their order: the first word and the one after the last.
+fn occurrences(asked: &[String], name: &[String]) -> Vec<(usize, usize)> {
+    let length = name.len();
+    (0..asked.len())
+        .filter(|at| length > 0 && asked.get(*at..at + length) == Some(name))
+        .map(|at| (at, at + length))
+        .collect()
+}
+
+/// Whether a word after a name ends it: a number, or a word of the closed classes, which no name goes on with.
+fn ends_a_name(word: &str) -> bool {
+    word.chars().all(|letter| letter.is_ascii_digit()) || CLOSED_CLASSES.contains(&word)
+}
+
+/// The words of a text as the lookup compares them: folded, without written umlauts.
+fn compared_words_of(text: &str) -> Vec<String> {
+    words_of(text)
+        .iter()
+        .map(|word| without_written_umlauts(word))
+        .collect()
+}
+
+/// Every name the archive knows a thing by: the parties and their spellings, the categories and the accounts.
+fn known_names(conn: &Connection) -> rusqlite::Result<Vec<String>> {
+    conn.prepare(
+        "SELECT name FROM parties UNION SELECT spelling FROM party_aliases \
+         UNION SELECT name FROM categories UNION SELECT name FROM accounts",
+    )?
+    .query_map([], |row| row.get(0))?
+    .collect()
 }
 
 /// The words of a text, folded as the search folds them.
@@ -88,16 +142,28 @@ fn words_of(text: &str) -> Vec<String> {
 }
 
 impl Underway {
-    /// Keeps the question back a lookup found, the first of the question, and notes the sums and the count of each
-    /// choice as returned by that lookup, so the answer and a turn after it may name them. In a reply no question back
-    /// is kept, nor where the owner's question names a choice by its whole name: gives the lines that name its choices in
-    /// full for the model instead.
-    pub(super) fn ask_back(&mut self, mut asked: AskedBack) -> Option<String> {
+    /// Keeps the question back a lookup found, if any, the first of the question, and notes the sums and the count of
+    /// each choice as returned by that lookup, so the answer and a turn after it may name them. In a reply no question
+    /// back is kept, nor where the owner's question names a choice by its whole name: gives the lines that name its
+    /// choices in full for the model instead.
+    pub(super) fn ask_back(
+        &mut self,
+        conn: &Connection,
+        asked: Option<AskedBack>,
+    ) -> rusqlite::Result<Option<String>> {
+        let Some(mut asked) = asked else {
+            return Ok(None);
+        };
         let picked = match &self.replied {
             Some(replied) => picked_by_things(&asked.choices, &replied.things),
             None => {
                 let question = &self.messages[self.question_at].content;
-                let taken = taken_by_the_question(question, &asked.candidates).cloned();
+                let known = if asked.candidates.is_empty() {
+                    Vec::new()
+                } else {
+                    known_names(conn)?
+                };
+                let taken = taken_by_the_question(question, &asked.candidates, &known).cloned();
                 let picked = taken.iter().map(|choice| choice.label.clone()).collect();
                 asked
                     .choices
@@ -121,9 +187,9 @@ impl Underway {
         }
         if self.replied.is_none() && picked.is_empty() {
             self.asking_back.get_or_insert(asked);
-            return None;
+            return Ok(None);
         }
-        Some(self.named_in_full(asked, &picked))
+        Ok(Some(self.named_in_full(asked, &picked)))
     }
 
     /// The choices of a question back that is not asked, each with what it holds, and the labels of those `picked`.
@@ -162,7 +228,7 @@ impl Underway {
         let Some(query) = query else {
             return Ok(None);
         };
-        Ok(spread(conn, query, span)?.and_then(|asked| self.ask_back(asked)))
+        self.ask_back(conn, spread(conn, query, span)?)
     }
 
     /// How the question ends where a lookup found a question back: with it, before the model is asked again.

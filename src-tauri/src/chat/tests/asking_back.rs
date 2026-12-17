@@ -822,3 +822,44 @@ fn a_comparison_or_course_takes_no_thing_by_its_name_as_its_figures_are_those_of
         assert_eq!(back.choices.len(), 2, "{tool}");
     }
 }
+
+#[test]
+fn a_name_the_question_extends_into_another_the_archive_knows_is_not_taken() {
+    let dir = tempfile::tempdir().unwrap();
+    let (_ready, conn) = archive_of(
+        dir.path(),
+        &[
+            ("2026-02-03", -50_000, "Beispiel Laden", None),
+            ("2026-03-03", -30_000, "Beispiel Laden Nord", None),
+            ("2025-04-03", -2_000, "Beispiel Laden Süd", None),
+        ],
+    );
+    for question in [
+        "Was ging 2026 an Beispiel Laden Süd?",
+        "Was ging 2026 an Beispiel Laden Sued?",
+        "Was ging 2026 an Beispiel Laden West?",
+    ] {
+        let model = the_model_looks_up(
+            json!({ "action": "lookup", "tool": "partei", "query": "Beispiel Laden", "year": 2026 }),
+        );
+        let back = answer(&conn, &model, &asked(question)).unwrap();
+        assert_eq!(model.prompts().len(), 1, "{question}: the card comes");
+        assert_eq!(back.choices.len(), 2, "{question}");
+    }
+}
+
+#[test]
+fn a_name_written_without_its_umlaut_is_taken_as_the_lookup_finds_it() {
+    let dir = tempfile::tempdir().unwrap();
+    let (_ready, conn) = archive_of(dir.path(), &SHOPS);
+    let model = the_model_looks_up(
+        json!({ "action": "lookup", "tool": "partei", "query": "Beispiel Laden", "year": 2026 }),
+    );
+    let answered = answer(&conn, &model, &asked("Was ging an Beispiel Laden Sued?")).unwrap();
+    assert!(answered.choices.is_empty(), "{:?}", answered.choices);
+    assert!(
+        model.prompts()[1].contains("Gemeint ist: Beispiel Laden Süd"),
+        "{}",
+        model.prompts()[1]
+    );
+}

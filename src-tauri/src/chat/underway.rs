@@ -423,7 +423,7 @@ impl Underway {
         }
         let asking_back = asked_back_of(tool, asking.question, found.asking_back.take());
         let lines = self.keep(lookup_line(&step, periods), found);
-        let in_full = asking_back.and_then(|asked| self.ask_back(asked));
+        let in_full = self.ask_back(conn, asking_back)?;
         Ok(with_lines(lines, in_full))
     }
 
