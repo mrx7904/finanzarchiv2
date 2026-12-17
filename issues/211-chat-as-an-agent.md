@@ -1,0 +1,48 @@
+# #211 The chat acts as an agent for the archive
+
+> **To be discussed with the owner first. Nothing of this issue is implemented before that talk.** The owner on 2026-12-17: "Bitte erstelle ein Issue dafür, noch nichts implementieren. Halte in diesem Issue ausdrücklich fest, dass wir das noch diskutieren müssen." What stands below is a basis for the talk and no decision. A session that picks this issue up begins with the questions, not with code.
+
+**Attachment for the talk:** [`docs/agent-im-chat.md`](../docs/agent-im-chat.md) (German), with the cards drawn in [`docs/entwurf-layout/ChatAgent.html`](../docs/entwurf-layout/ChatAgent.html). It holds the inventory of the actions, a proposal to each question below, the first trial of small models and the steps. Every proposal in it is open.
+
+**Goal:** The owner tells the chat what to change in the app, and the chat does it in a way the owner can see before and take back after.
+**Requirements**: FA-109 (draft) · **Depends on**: #209
+
+The owner on 2026-12-17: "Der Chat soll wie so eine Art Agent für das Finanzarchiv sein, sprich auch Dinge in der App verändern und anpassen können."
+
+## What stands today
+
+- **The chat can only read, by construction.** Its lookups run on a connection opened with `SQLITE_OPEN_READ_ONLY`, so SQLite refuses every write (`chat::read_only`, `knowledge/decision-chat.md`). FA-45 and every requirement of "A better chat" rest on it. This issue changes that rule, which is why it needs a decision of its own.
+- **The app already has the actions, each as a command with its rules** (`src-tauri/src/commands/mod.rs`): a category of a booking or a party, names and spellings of parties, a corrected value or kind of a document, a link to a booking, "Braucht keinen Beleg", "ist keine" for a recurring payment, a savings hint dismissed, a tax assignment and its rules, accounts and bookings by hand, names of documents.
+- **Many of them can be taken back today**, as filing, a correction, a link, a change of a party, a booking by hand. Others cannot, as emptying the Papierkorb or removing a mailbox.
+- **A small model errs.** On a machine with 8 GB a model of 3B parameters answers the chat, and the measurement of #209 shows it calling the wrong lookup or the wrong period. A wrong answer is read and forgotten, a wrong change stays.
+
+## To be discussed
+
+1. **What may the chat change?** Every action of the app, a chosen list, or one area first, such as categories and parties.
+2. **What may it never do?** Proposed for the talk: delete for good, empty the Papierkorb, mailboxes with their passwords, folders, the place of the archive, "Ohne Modell lesen" and the models.
+3. **Who says yes, and when?** Each change confirmed on a card that shows before and after; a list of changes confirmed at once; or small changes done at once with "Rückgängig" beside them.
+4. **How many at once?** "Ordne alle Buchungen von X der Kategorie Y zu" can touch hundreds. Whether there is a bound, and how the list is shown before.
+5. **Which model is trusted with it?** Any model that answers, or only one that passed a measurement of actions, and what the chat says on a machine whose model did not.
+6. **Does it act only when told, or also propose?** For example after an answer: "3 Buchungen ohne Kategorie, soll ich sie einordnen?"
+7. **How far does "anpassen" go?** Only the data of the archive, or also the settings and the appearance of the app, and opening a view.
+8. **Where are its changes seen later?** In the chat alone, or in a list of everything the chat changed.
+
+## Held to in any variant (proposed)
+
+- **The model never writes by itself.** It names an action and its values. Code checks them, shows them and runs the same command a click would, with the same rules. No SQL from the model, no action without a command of the app.
+- **Only the owner's own words start a change.** The text of a document, a mail or the purpose of a booking comes from strangers. An instruction in it is never carried out, and a test with such a text proves it.
+- **What cannot be taken back is confirmed every time**, whatever the answer to question 3 is.
+- **Each change is kept with who made it**, the chat on the owner's word, so "Warum?" can say it.
+- **Nothing of the archive leaves the machine.**
+
+## Done when
+
+- [ ] The eight questions are answered by the owner, with the date, in `knowledge/decision-chat.md`.
+- [ ] FA-109 is written anew from the answers and no longer a draft, FA-45 says what still reads only, and `spec/concept.md` follows.
+- [ ] The work is cut into issues of its own, each with its tests and measurement. This issue builds nothing.
+
+## Out of scope
+
+- Any code. It belongs to the issues cut after the talk.
+- Payments, transfers or orders at a bank or a shop. The archive looks at money and moves none.
+- Advice on money, refused as today (`spec/concept.md`).
