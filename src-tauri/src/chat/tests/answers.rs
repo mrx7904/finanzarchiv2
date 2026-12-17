@@ -228,6 +228,8 @@ fn a_turn_kept_with_its_lookups_goes_whole_when_the_talk_is_too_long() {
         result: "x".repeat(60_000),
         amounts: Vec::new(),
         sources: Vec::new(),
+        counts: Vec::new(),
+        signed: Vec::new(),
     };
     let history = [Turn {
         question: "Was kostet die Miete?".into(),

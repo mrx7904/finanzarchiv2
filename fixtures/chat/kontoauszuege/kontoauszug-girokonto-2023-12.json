@@ -1,0 +1,163 @@
+{
+  "account": "Girokonto",
+  "bookings": [
+    {
+      "cents": -84500,
+      "date": "01.12.2023",
+      "kind": "Dauerauftragsbelast",
+      "move": false,
+      "party": "Wohnbau Lindenhof",
+      "printed": "845,00",
+      "purpose": "Vorgang 231201084500"
+    },
+    {
+      "cents": -18000,
+      "date": "02.12.2023",
+      "kind": "Basislastschrift",
+      "move": false,
+      "party": "Sonnenhof Kita",
+      "printed": "180,00",
+      "purpose": "Vorgang 231202018000"
+    },
+    {
+      "cents": -20000,
+      "date": "02.12.2023",
+      "kind": "Dauerauftragsbelast",
+      "move": true,
+      "party": "Eigenes Tagesgeld",
+      "printed": "200,00",
+      "purpose": "Sparrate IBAN DE76 5257 6911 1972 3181 76"
+    },
+    {
+      "cents": -2990,
+      "date": "03.12.2023",
+      "kind": "Basislastschrift",
+      "move": false,
+      "party": "Fitnesspark Ahornweg",
+      "printed": "29,90",
+      "purpose": "Vorgang 231203002990"
+    },
+    {
+      "cents": -9600,
+      "date": "05.12.2023",
+      "kind": "Basislastschrift",
+      "move": false,
+      "party": "Nordlicht Energie",
+      "printed": "96,00",
+      "purpose": "Vorgang 231205009600"
+    },
+    {
+      "cents": -7236,
+      "date": "09.12.2023",
+      "kind": "Kartenzahlung girocard",
+      "move": false,
+      "party": "Kolbe Frischmarkt",
+      "printed": "72,36",
+      "purpose": "Vorgang 231209007236"
+    },
+    {
+      "cents": -4276,
+      "date": "09.12.2023",
+      "kind": "Kartenzahlung girocard",
+      "move": false,
+      "party": "Drogerie Federleicht",
+      "printed": "42,76",
+      "purpose": "Vorgang 231209004276"
+    },
+    {
+      "cents": -2673,
+      "date": "11.12.2023",
+      "kind": "Kartenzahlung girocard",
+      "move": false,
+      "party": "Café Morgenrot",
+      "printed": "26,73",
+      "purpose": "Vorgang 231211002673"
+    },
+    {
+      "cents": -6705,
+      "date": "12.12.2023",
+      "kind": "Kartenzahlung girocard",
+      "move": false,
+      "party": "Kolbe Frischmarkt",
+      "printed": "67,05",
+      "purpose": "Vorgang 231212006705"
+    },
+    {
+      "cents": -7265,
+      "date": "13.12.2023",
+      "kind": "Kartenzahlung girocard",
+      "move": false,
+      "party": "Kolbe Frischmarkt",
+      "printed": "72,65",
+      "purpose": "Vorgang 231213007265"
+    },
+    {
+      "cents": -5144,
+      "date": "14.12.2023",
+      "kind": "Kartenzahlung girocard",
+      "move": false,
+      "party": "Tankstelle Wegwarte",
+      "printed": "51,44",
+      "purpose": "Vorgang 231214005144"
+    },
+    {
+      "cents": -1299,
+      "date": "15.12.2023",
+      "kind": "Basislastschrift",
+      "move": false,
+      "party": "Streamwelt Medien",
+      "printed": "12,99",
+      "purpose": "Vorgang 231215001299"
+    },
+    {
+      "cents": -3995,
+      "date": "20.12.2023",
+      "kind": "Basislastschrift",
+      "move": false,
+      "party": "Funkhaus Telekom",
+      "printed": "39,95",
+      "purpose": "Vorgang 231220003995"
+    },
+    {
+      "cents": -6344,
+      "date": "22.12.2023",
+      "kind": "Kartenzahlung girocard",
+      "move": false,
+      "party": "Tankstelle Wegwarte",
+      "printed": "63,44",
+      "purpose": "Vorgang 231222006344"
+    },
+    {
+      "cents": -3419,
+      "date": "26.12.2023",
+      "kind": "Kartenzahlung girocard",
+      "move": false,
+      "party": "Café Morgenrot",
+      "printed": "34,19",
+      "purpose": "Vorgang 231226003419"
+    },
+    {
+      "cents": 272030,
+      "date": "28.12.2023",
+      "kind": "Lohn/Gehalt",
+      "move": false,
+      "party": "Beispiel Arbeitgeber",
+      "printed": "2.720,30",
+      "purpose": "Lohn Dezember 2023"
+    }
+  ],
+  "cents": {
+    "closing": 1161279,
+    "opening": 1072695
+  },
+  "fields": {
+    "closing": "11.612,79",
+    "iban": "DE74 5743 9084 2114 8170 08",
+    "opening": "10.726,95",
+    "period_from": "30.11.2023",
+    "period_to": "31.12.2023"
+  },
+  "kind": "statement",
+  "layout": "A",
+  "text_layer": true
+}

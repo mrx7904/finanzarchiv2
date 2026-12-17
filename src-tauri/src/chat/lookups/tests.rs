@@ -8,8 +8,22 @@ use crate::evaluations::{self, Side};
 use crate::testing;
 use crate::testing::ready_at;
 
+/// Bookings by amount, account, category and direction, with words or without.
+mod booked;
+/// Two periods of a category or a party named alike.
+mod compared;
+/// The recurring payments, the balances with the depots, the savings hints and the moves.
+mod held;
 /// What a model asks in other words than the archive has.
 mod loosely;
+/// "None" as a fact of the archive within the days it holds bookings of, and nothing found outside them.
+mod none;
+/// No figure with a minus that says the other side.
+mod sign;
+/// Periods from a month to a month.
+mod span;
+/// The whole where the whole was asked: sums, the largest income, the balance of a day.
+mod wholes;
 
 const GIRO: &str = "DE89370400440532013000";
 const STROM: &str = "Testkategorie Strom";
@@ -25,17 +39,27 @@ fn two_years(dir: &std::path::Path) -> (crate::archive::Archive, Connection) {
     )
     .unwrap();
     let strom = conn.last_insert_rowid();
+    book(
+        conn,
+        &[
+            ("2025-03-05", -10_000, "Testhaus Energie", Some(strom)),
+            ("2026-01-10", -20_000, "Testhaus Energie", Some(strom)),
+            ("2026-02-10", -25_000, "Testhaus Energie", Some(strom)),
+            ("2026-03-10", -5_000, "Beispiel Markt", None),
+            ("2026-03-12", -7_500, "Beispiel Markt", None),
+            ("2026-01-28", 300_000, "Beispiel Arbeitgeber", None),
+            ("2026-02-28", 300_000, "Beispiel Arbeitgeber", None),
+            ("2026-03-28", 310_000, "Beispiel Arbeitgeber", None),
+        ],
+    );
+    let path = ready.path().to_path_buf();
+    (ready, read_only(&path).unwrap())
+}
+
+/// Books each of day, cents, other side and category on the account `GIRO`, with the other side as its party.
+fn book(conn: &Connection, bookings: &[(&str, i64, &str, Option<i64>)]) {
     let account = crate::statements::account_of(conn, GIRO, None, testing::t0()).unwrap();
-    for (day, cents, other, category) in [
-        ("2025-03-05", -10_000, "Testhaus Energie", Some(strom)),
-        ("2026-01-10", -20_000, "Testhaus Energie", Some(strom)),
-        ("2026-02-10", -25_000, "Testhaus Energie", Some(strom)),
-        ("2026-03-10", -5_000, "Beispiel Markt", None),
-        ("2026-03-12", -7_500, "Beispiel Markt", None),
-        ("2026-01-28", 300_000, "Beispiel Arbeitgeber", None),
-        ("2026-02-28", 300_000, "Beispiel Arbeitgeber", None),
-        ("2026-03-28", 310_000, "Beispiel Arbeitgeber", None),
-    ] {
+    for (day, cents, other, category) in bookings {
         let party = crate::parties::party_of(conn, other, None, testing::t0()).unwrap();
         conn.execute(
             "INSERT INTO bookings (account_id, position, day, amount_cents, kind, other_side, purpose, party_id, category_id) VALUES (?1, 0, ?2, ?3, 'Buchung', ?4, 'Test', ?5, ?6)",
@@ -43,8 +67,6 @@ fn two_years(dir: &std::path::Path) -> (crate::archive::Archive, Connection) {
         )
         .unwrap();
     }
-    let path = ready.path().to_path_buf();
-    (ready, read_only(&path).unwrap())
 }
 
 fn step(tool: &str) -> Step {
@@ -297,7 +319,7 @@ fn a_category_of_one_month_names_its_share_of_the_month() {
     assert_eq!(
         found.lines,
         [format!(
-            "Februar 2026 Ausgaben {STROM}: 250,00 € in 1 Buchungen, 100,0 % aller Ausgaben"
+            "Februar 2026 Ausgaben {STROM}: 250,00 € in 1 Buchung, 100,0 % aller Ausgaben"
         )]
     );
 }
@@ -376,7 +398,7 @@ fn a_list_of_bookings_cut_to_its_bound_says_how_many_more_there_are() {
     .unwrap();
     assert_eq!(
         found.lines.first().unwrap(),
-        "12 Buchungen, zusammen -12,00 €"
+        "12 Buchungen 2026 mit „Zeitung“: Ausgaben 12,00 € in 12 Buchungen, erste am 01.04.2026, letzte am 12.04.2026"
     );
     assert_eq!(found.lines.last().unwrap(), "… und 2 weitere");
     assert_eq!(found.sources.len(), 10);
@@ -510,114 +532,6 @@ fn the_payslip_of_one_month_gives_its_own_values_and_not_the_year() {
     )
     .unwrap();
     assert!(none.empty);
-}
-
-#[test]
-fn the_moves_between_own_accounts_are_listed_with_their_sum() {
-    let dir = tempfile::tempdir().unwrap();
-    let (ready, conn) = two_years(dir.path());
-    let writing = ready.connection();
-    let giro = crate::statements::account_of(writing, GIRO, None, testing::t0()).unwrap();
-    let savings =
-        crate::statements::account_of(writing, "GB82WEST12345698765432", None, testing::t0())
-            .unwrap();
-    let mut halves = Vec::new();
-    for (account, cents) in [(giro, -50_000), (savings, 50_000)] {
-        writing
-            .execute(
-                "INSERT INTO bookings (account_id, position, day, amount_cents, kind, other_side, purpose) VALUES (?1, 0, '2026-04-01', ?2, 'Umbuchung', 'Sparkonto', 'Sparen')",
-                params![account, cents],
-            )
-            .unwrap();
-        halves.push(writing.last_insert_rowid());
-    }
-    writing
-        .execute(
-            "INSERT INTO booking_pairs (out_booking, in_booking, rule, inputs, decided_at) VALUES (?1, ?2, 'test', '{}', 'x')",
-            params![halves[0], halves[1]],
-        )
-        .unwrap();
-    let found = lookup(
-        &conn,
-        &Step {
-            year: Some(2026),
-            ..step("umbuchungen")
-        },
-        today(),
-    )
-    .unwrap();
-    assert_eq!(found.lines[0], "2026: 1 Umbuchungen, zusammen -500,00 €");
-    assert_eq!(found.sources, [Source::Booking(halves[0])]);
-    let spent = evaluations::year(&conn, 2026)
-        .unwrap()
-        .total(Side::Spending)
-        .cents;
-    assert_eq!(spent, 57_500, "a move is no spending");
-}
-
-#[test]
-fn a_depot_is_told_with_its_value_and_what_was_paid_in() {
-    let dir = tempfile::tempdir().unwrap();
-    let (ready, conn) = two_years(dir.path());
-    let depot = crate::hand::create_account(
-        ready.connection(),
-        &crate::hand::account(
-            "Fondsdepot",
-            crate::hand::HandKind::Depot,
-            Cents::new(100_000),
-            jiff::civil::date(2026, 1, 1),
-        ),
-        testing::t0(),
-    )
-    .unwrap();
-    crate::depot::set_value(
-        ready.connection(),
-        depot,
-        crate::depot::Valued {
-            day: jiff::civil::date(2026, 6, 30),
-            worth: Cents::new(112_345),
-        },
-        testing::t0(),
-    )
-    .unwrap();
-    let found = lookup(&conn, &step("kontostand"), today()).unwrap();
-    let line = found
-        .lines
-        .iter()
-        .find(|line| line.starts_with("Depot"))
-        .unwrap();
-    let held = crate::depot::of(&conn, depot, today()).unwrap().unwrap();
-    assert_eq!(
-        line,
-        &format!(
-            "Depot Fondsdepot: eingezahlt {}, Wert 1.123,45 € am 30.06.2026, Gewinn 123,45 € seit 01.01.2026",
-            held.paid_in
-        )
-    );
-    assert!(holds(&found, 112_345));
-}
-
-#[test]
-fn the_savings_hints_are_told_with_their_figures_and_bookings() {
-    let dir = tempfile::tempdir().unwrap();
-    let (ready, conn) = two_years(dir.path());
-    let writing = ready.connection();
-    let account = crate::statements::account_of(writing, GIRO, None, testing::t0()).unwrap();
-    writing
-        .execute(
-            "INSERT INTO bookings (account_id, position, day, amount_cents, kind, other_side, purpose, category_id) VALUES (?1, 0, '2026-03-31', -895, 'Entgelt', 'Beispielbank', 'Kontoführung', (SELECT id FROM categories WHERE name = 'Bankgebühren'))",
-            [account],
-        )
-        .unwrap();
-    let fee = writing.last_insert_rowid();
-    let found = lookup(&conn, &step("sparhinweise"), today()).unwrap();
-    assert!(
-        found.lines.iter().any(|line| line.contains("8,95 €")),
-        "{:?}",
-        found.lines
-    );
-    assert!(holds(&found, 895));
-    assert!(found.sources.contains(&Source::Booking(fee)));
 }
 
 /// What the model is played to ask: two lookups of a year, then the reckoning of `what` of their amounts, then the

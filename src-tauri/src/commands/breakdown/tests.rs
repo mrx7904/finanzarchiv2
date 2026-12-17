@@ -4,6 +4,8 @@ use super::*;
 use crate::archive;
 use crate::testing;
 
+mod periods;
+
 #[test]
 fn an_aufstellung_sums_its_months_to_the_cent_and_its_bookings_to_their_month() {
     let dir = tempfile::tempdir().unwrap();
@@ -49,9 +51,8 @@ fn an_aufstellung_sums_its_months_to_the_cent_and_its_bookings_to_their_month() 
         tool: "kategorie".into(),
         query: "Lebensmittel".into(),
         year: Some(2026),
-        month: None,
         made_at: "2026-11-03T10:00:00Z".into(),
-        sum_then: None,
+        ..Asked::default()
     };
     let made = of(conn, &asked).unwrap().expect("an Aufstellung");
     assert_eq!(made.direction, Direction::Out);
@@ -126,9 +127,8 @@ fn asked(tool: &str, query: &str) -> Asked {
         tool: tool.into(),
         query: query.into(),
         year: Some(2026),
-        month: None,
         made_at: "2026-11-03T10:00:00Z".into(),
-        sum_then: None,
+        ..Asked::default()
     }
 }
 

@@ -1,0 +1,21 @@
+{
+  "cents": {
+    "gross": 48500,
+    "net": 40756,
+    "vat": 7744
+  },
+  "e_invoice": false,
+  "fields": {
+    "due_date": "30.04.2025",
+    "gross": "485,00",
+    "iban": "DE95 3373 5262 4852 1690 12",
+    "invoice_date": "02.04.2025",
+    "invoice_number": "RE-2025-63171",
+    "net": "407,56",
+    "sender": "Gartenbau Immergrün",
+    "vat": "77,44",
+    "vat_rate": "19"
+  },
+  "kind": "invoice",
+  "text_layer": true
+}

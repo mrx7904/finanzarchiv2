@@ -1,0 +1,208 @@
+{
+  "account": "Girokonto",
+  "bookings": [
+    {
+      "cents": -84500,
+      "date": "01.11.2024",
+      "kind": "Dauerauftragsbelast",
+      "move": false,
+      "party": "Wohnbau Lindenhof",
+      "printed": "845,00",
+      "purpose": "Vorgang 241101084500"
+    },
+    {
+      "cents": -2812,
+      "date": "01.11.2024",
+      "kind": "Kartenzahlung girocard",
+      "move": false,
+      "party": "Café Morgenrot",
+      "printed": "28,12",
+      "purpose": "Vorgang 241101002812"
+    },
+    {
+      "cents": -18000,
+      "date": "02.11.2024",
+      "kind": "Basislastschrift",
+      "move": false,
+      "party": "Sonnenhof Kita",
+      "printed": "180,00",
+      "purpose": "Vorgang 241102018000"
+    },
+    {
+      "cents": -20000,
+      "date": "02.11.2024",
+      "kind": "Dauerauftragsbelast",
+      "move": true,
+      "party": "Eigenes Tagesgeld",
+      "printed": "200,00",
+      "purpose": "Sparrate IBAN DE76 5257 6911 1972 3181 76"
+    },
+    {
+      "cents": -2990,
+      "date": "03.11.2024",
+      "kind": "Basislastschrift",
+      "move": false,
+      "party": "Fitnesspark Ahornweg",
+      "printed": "29,90",
+      "purpose": "Vorgang 241103002990"
+    },
+    {
+      "cents": -3107,
+      "date": "03.11.2024",
+      "kind": "Kartenzahlung girocard",
+      "move": false,
+      "party": "Modehaus Kranich",
+      "printed": "31,07",
+      "purpose": "Vorgang 241103003107"
+    },
+    {
+      "cents": -9600,
+      "date": "05.11.2024",
+      "kind": "Basislastschrift",
+      "move": false,
+      "party": "Nordlicht Energie",
+      "printed": "96,00",
+      "purpose": "Vorgang 241105009600"
+    },
+    {
+      "cents": -2835,
+      "date": "05.11.2024",
+      "kind": "Kartenzahlung girocard",
+      "move": false,
+      "party": "Sonnenhof Apotheke",
+      "printed": "28,35",
+      "purpose": "Vorgang 241105002835"
+    },
+    {
+      "cents": -6415,
+      "date": "06.11.2024",
+      "kind": "Kartenzahlung girocard",
+      "move": false,
+      "party": "Tankstelle Wegwarte",
+      "printed": "64,15",
+      "purpose": "Vorgang 241106006415"
+    },
+    {
+      "cents": -1982,
+      "date": "09.11.2024",
+      "kind": "Kartenzahlung girocard",
+      "move": false,
+      "party": "Drogerie Federleicht",
+      "printed": "19,82",
+      "purpose": "Vorgang 241109001982"
+    },
+    {
+      "cents": -1048,
+      "date": "10.11.2024",
+      "kind": "Kartenzahlung girocard",
+      "move": false,
+      "party": "Drogerie Federleicht",
+      "printed": "10,48",
+      "purpose": "Vorgang 241110001048"
+    },
+    {
+      "cents": -8803,
+      "date": "12.11.2024",
+      "kind": "Kartenzahlung girocard",
+      "move": false,
+      "party": "Kolbe Frischmarkt",
+      "printed": "88,03",
+      "purpose": "Vorgang 241112008803"
+    },
+    {
+      "cents": -7548,
+      "date": "12.11.2024",
+      "kind": "Kartenzahlung girocard",
+      "move": false,
+      "party": "Tankstelle Wegwarte",
+      "printed": "75,48",
+      "purpose": "Vorgang 241112007548"
+    },
+    {
+      "cents": -1499,
+      "date": "15.11.2024",
+      "kind": "Basislastschrift",
+      "move": false,
+      "party": "Streamwelt Medien",
+      "printed": "14,99",
+      "purpose": "Vorgang 241115001499"
+    },
+    {
+      "cents": -3279,
+      "date": "16.11.2024",
+      "kind": "Kartenzahlung girocard",
+      "move": false,
+      "party": "Kolbe Frischmarkt",
+      "printed": "32,79",
+      "purpose": "Vorgang 241116003279"
+    },
+    {
+      "cents": -4580,
+      "date": "17.11.2024",
+      "kind": "Kartenzahlung girocard",
+      "move": false,
+      "party": "Sonnenhof Apotheke",
+      "printed": "45,80",
+      "purpose": "Vorgang 241117004580"
+    },
+    {
+      "cents": -4671,
+      "date": "18.11.2024",
+      "kind": "Kartenzahlung girocard",
+      "move": false,
+      "party": "Tankstelle Wegwarte",
+      "printed": "46,71",
+      "purpose": "Vorgang 241118004671"
+    },
+    {
+      "cents": -3995,
+      "date": "20.11.2024",
+      "kind": "Basislastschrift",
+      "move": false,
+      "party": "Funkhaus Telekom",
+      "printed": "39,95",
+      "purpose": "Rechnung RE-2024-88057"
+    },
+    {
+      "cents": -4125,
+      "date": "24.11.2024",
+      "kind": "Kartenzahlung girocard",
+      "move": false,
+      "party": "Kolbe Frischmarkt",
+      "printed": "41,25",
+      "purpose": "Vorgang 241124004125"
+    },
+    {
+      "cents": -64900,
+      "date": "25.11.2024",
+      "kind": "Überweisungsauftrag",
+      "move": false,
+      "party": "Elektro Blitzlicht",
+      "printed": "649,00",
+      "purpose": "Rechnung RE-2024-61293"
+    },
+    {
+      "cents": 424547,
+      "date": "28.11.2024",
+      "kind": "Lohn/Gehalt",
+      "move": false,
+      "party": "Beispiel Arbeitgeber",
+      "printed": "4.245,47",
+      "purpose": "Lohn November 2024"
+    }
+  ],
+  "cents": {
+    "closing": 2015589,
+    "opening": 1847731
+  },
+  "fields": {
+    "closing": "20.155,89",
+    "iban": "DE74 5743 9084 2114 8170 08",
+    "opening": "18.477,31",
+    "period_from": "31.10.2024",
+    "period_to": "30.11.2024"
+  },
+  "kind": "statement",
+  "layout": "A",
+  "text_layer": true
+}

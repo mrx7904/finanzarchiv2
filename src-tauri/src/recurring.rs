@@ -175,9 +175,18 @@ pub struct Sums {
 
 /// The sums of the payments out that did not end, which "Wiederkehrend" and Konten show.
 pub fn sums(found: &[Recurring]) -> Sums {
+    sums_of(found, |payment| !payment.incoming)
+}
+
+/// The sums of the payments in that did not end, as positive cents and rounded as `sums` rounds.
+pub fn incoming_sums(found: &[Recurring]) -> Sums {
+    sums_of(found, |payment| payment.incoming)
+}
+
+fn sums_of(found: &[Recurring], of_side: impl Fn(&Recurring) -> bool) -> Sums {
     let running: Vec<&Recurring> = found
         .iter()
-        .filter(|payment| !payment.ended && !payment.incoming)
+        .filter(|payment| !payment.ended && of_side(payment))
         .collect();
     let year: i64 = running.iter().map(|payment| payment.per_year.abs()).sum();
     Sums {

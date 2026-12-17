@@ -1,0 +1,21 @@
+{
+  "cents": {
+    "gross": 23675,
+    "net": 19895,
+    "vat": 3780
+  },
+  "e_invoice": false,
+  "fields": {
+    "due_date": "06.03.2025",
+    "gross": "236,75",
+    "iban": "DE92 5887 0463 8282 1037 72",
+    "invoice_date": "20.02.2025",
+    "invoice_number": "RE-2025-25444",
+    "net": "198,95",
+    "sender": "Hausverwaltung Birkenring",
+    "vat": "37,80",
+    "vat_rate": "19"
+  },
+  "kind": "invoice",
+  "text_layer": true
+}

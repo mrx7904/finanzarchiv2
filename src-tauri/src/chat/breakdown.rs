@@ -2,10 +2,11 @@
 //! named, found again by the words it asked, and the course over its months, which the lookup "verlauf" reckons by
 //! the same function.
 
-use rusqlite::Connection;
+use rusqlite::{Connection, OptionalExtension};
 
 use super::lookups::names::{self, Spellings};
-use super::{Asked, booking_hits, words};
+use super::lookups::{BookingsWanted, Span, bookings_found, days_of};
+use super::{Asked, words};
 use crate::bookings::{Filter, PartyFilter, months};
 use crate::directions::{BookingDirection, Direction};
 
@@ -16,27 +17,16 @@ pub struct Range {
 }
 
 impl Range {
+    /// The months it was asked for, else its year or its month, else every day the archive could hold.
     pub fn of(asked: &Asked) -> Self {
-        match (
-            asked.year,
-            asked.month.filter(|month| (1..=12).contains(month)),
-        ) {
-            // No month has a later day than the 31st, and days are compared as text.
-            (Some(year), Some(month)) => Self {
-                from: format!("{year}-{month:02}-01"),
-                to: format!("{year}-{month:02}-31"),
-            },
-            (Some(year), None) => Self {
-                from: format!("{year}-01-01"),
-                to: format!("{year}-12-31"),
-            },
-            // A search in every year reaches from the first day the archive could hold to the last.
-            (None, _) => Self {
-                from: "0001-01-01".to_owned(),
-                to: "9999-12-31".to_owned(),
-            },
-        }
+        let (from, to) = days_of(Span::of_asked(asked));
+        Self { from, to }
     }
+}
+
+/// The period an "Aufstellung" was asked for in words, "März bis August 2026", none for every year.
+pub fn span_label(asked: &Asked) -> Option<String> {
+    Span::of_asked(asked).map(Span::label)
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -108,25 +98,34 @@ pub fn party_named(
 pub enum Named {
     Category(Category),
     Party(Party),
-    Bookings(Vec<i64>),
+    Bookings(Found),
+}
+
+/// The bookings a search found, with its title and the side it was asked for, if any.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Found {
+    pub ids: Vec<i64>,
+    pub title: String,
+    pub direction: Option<BookingDirection>,
 }
 
 impl Named {
     /// What the "Aufstellung" is called.
-    pub fn title(&self, asked: &Asked) -> String {
+    pub fn title(&self) -> String {
         match self {
             Named::Category(category) => category.name.clone(),
             Named::Party(party) => party.name.clone(),
-            Named::Bookings(_) => format!("„{}“", asked.query.trim()),
+            Named::Bookings(found) => found.title.clone(),
         }
     }
 
-    /// The direction a category keeps, whatever its bookings hold. A party or a search counts on the side that holds
-    /// more money.
+    /// The direction a category keeps, whatever its bookings hold, and the one a search was asked for. A party or a
+    /// search of both sides counts on the side that holds more money.
     pub fn direction(&self) -> Option<BookingDirection> {
         match self {
             Named::Category(category) => Some(category.direction.into()),
-            Named::Party(_) | Named::Bookings(_) => None,
+            Named::Party(_) => None,
+            Named::Bookings(found) => found.direction,
         }
     }
 
@@ -147,8 +146,8 @@ impl Named {
                 party: Some(PartyFilter::Of(party.id)),
                 ..in_range
             },
-            Named::Bookings(ids) => Filter {
-                bookings: Some(ids.clone()),
+            Named::Bookings(found) => Filter {
+                bookings: Some(found.ids.clone()),
                 ..in_range
             },
         }
@@ -158,15 +157,94 @@ impl Named {
 /// What a lookup over bookings named, found again by what it asked. None where it names nothing the archive holds.
 pub fn named(conn: &Connection, asked: &Asked, range: &Range) -> rusqlite::Result<Option<Named>> {
     Ok(match asked.tool.as_str() {
-        "kategorie" => category_named(conn, asked, range)?.map(Named::Category),
-        "partei" => party_named(conn, asked, range)?.map(Named::Party),
-        "buchungen" if !asked.query.trim().is_empty() => {
-            // Exactly the bookings the answer found: the whole query as one text would find others.
-            let hits = booking_hits(conn, Some(&asked.query), asked.year, asked.month)?;
-            (!hits.is_empty()).then(|| Named::Bookings(hits.iter().map(|hit| hit.id).collect()))
-        }
+        "kategorie" => match chosen_category(conn, asked.chosen)? {
+            Some(category) => Some(Named::Category(category)),
+            None => category_named(conn, asked, range)?.map(Named::Category),
+        },
+        "partei" => match chosen_party(conn, asked.chosen)? {
+            Some(party) => Some(Named::Party(party)),
+            None => party_named(conn, asked, range)?.map(Named::Party),
+        },
+        "buchungen" => searched(conn, asked)?.map(Named::Bookings),
         _ => None,
     })
+}
+
+/// The category a lookup chose, where it chose one the archive still holds.
+fn chosen_category(conn: &Connection, id: Option<i64>) -> rusqlite::Result<Option<Category>> {
+    let Some(id) = id else {
+        return Ok(None);
+    };
+    conn.query_row(
+        "SELECT id, name, direction FROM categories WHERE id = ?1",
+        [id],
+        |row| {
+            Ok(Category {
+                id: row.get(0)?,
+                name: row.get(1)?,
+                direction: Direction::from_code(&row.get::<_, String>(2)?),
+            })
+        },
+    )
+    .optional()
+}
+
+/// The party a lookup chose, where it chose one the archive still holds.
+fn chosen_party(conn: &Connection, id: Option<i64>) -> rusqlite::Result<Option<Party>> {
+    let Some(id) = id else {
+        return Ok(None);
+    };
+    conn.query_row("SELECT id, name FROM parties WHERE id = ?1", [id], |row| {
+        Ok(Party {
+            id: row.get(0)?,
+            name: row.get(1)?,
+        })
+    })
+    .optional()
+}
+
+/// Of the categories with these ids, the one with the most bookings in the range, as an "Aufstellung" chooses.
+pub fn most_booked_category(
+    conn: &Connection,
+    ids: &[i64],
+    range: &Range,
+) -> rusqlite::Result<Option<i64>> {
+    most_booked(ids.iter().copied(), |id| {
+        booked(conn, crate::evaluations::CATEGORY, *id, range)
+    })
+}
+
+/// Of the parties with these ids, the one with the most bookings in the range, as an "Aufstellung" chooses.
+pub fn most_booked_party(
+    conn: &Connection,
+    ids: &[i64],
+    range: &Range,
+) -> rusqlite::Result<Option<i64>> {
+    most_booked(ids.iter().copied(), |id| {
+        booked(conn, "b.party_id", *id, range)
+    })
+}
+
+/// Exactly the bookings the answer found, the whole query as one text would find others. An answer kept before a
+/// search could go without words has only its words.
+fn searched(conn: &Connection, asked: &Asked) -> rusqlite::Result<Option<Found>> {
+    let wanted = match &asked.wanted {
+        Some(wanted) => wanted.clone(),
+        None if words(Some(&asked.query)).is_empty() => return Ok(None),
+        None => BookingsWanted::of_words(&asked.query, Span::of_asked(asked)),
+    };
+    let ids: Vec<i64> = bookings_found(conn, &wanted)?
+        .iter()
+        .map(|hit| hit.id)
+        .collect();
+    if ids.is_empty() {
+        return Ok(None);
+    }
+    Ok(Some(Found {
+        ids,
+        title: wanted.title(conn)?,
+        direction: wanted.direction,
+    }))
 }
 
 /// The money of one month under a filter, moves left out. Spending is a positive amount.
@@ -322,9 +400,7 @@ mod tests {
             tool: tool.into(),
             query: query.into(),
             year,
-            month: None,
-            made_at: String::new(),
-            sum_then: None,
+            ..Asked::default()
         }
     }
 

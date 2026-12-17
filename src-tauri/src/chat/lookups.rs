@@ -10,23 +10,30 @@ use serde::{Deserialize, Serialize};
 use super::amounts::{without_sign, written_in};
 use super::{Asked, Source};
 use crate::bookings::page::Listed;
+use crate::evaluations::Side;
 use crate::money::Cents;
 use crate::search::quick::fold;
 
+mod booked;
 mod held;
 mod money;
 pub(super) mod names;
 mod papers;
 mod periods;
 mod reckon;
+pub(super) mod span;
 mod tool;
 
-pub(super) use tool::{Param, Tool};
+pub use booked::{BookingHit, BookingsWanted, bookings_found};
+pub(super) use span::{Periods, Span};
+pub(super) use tool::{Narrow, Param, Tool, When};
 
 const MIN_LETTERS_OF_A_WORD: usize = 2;
 const MAX_WORDS_OF_A_QUERY: usize = 3;
 /// The words that only join others: a model asks for "Strom oder Heizung" where the category is "Strom und Heizung".
 const JOINING: [&str; 3] = ["und", "oder", "sowie"];
+/// The first and the last day the archive could hold, for a search in every year.
+const EVERY_DAY: (&str, &str) = ("0001-01-01", "9999-12-31");
 
 /// A lookup the model asked for, as its call was read.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
@@ -34,16 +41,37 @@ pub struct Step {
     pub tool: Option<String>,
     pub year: Option<i32>,
     pub month: Option<i8>,
+    /// A day of the month, for the balance at its end.
+    pub day: Option<i8>,
     pub query: Option<String>,
+    /// A quarter from 1 to 4.
+    pub quarter: Option<u8>,
+    /// The first and the last month of a period, `YYYY-MM`, or `MM` and `YYYY` as the model named them.
+    pub from: Option<String>,
+    pub to: Option<String>,
+    /// Every year of the archive.
+    pub all: bool,
     /// The second period of a comparison.
     pub other_year: Option<i32>,
     pub other_month: Option<i8>,
+    pub other_quarter: Option<u8>,
+    /// The second period as `Step::pin` writes it, `YYYY-MM`. The model never names it.
+    pub other_from: Option<String>,
+    pub other_to: Option<String>,
     /// What a lookup of the largest ranks, or the reckoning asked for.
     pub what: Option<String>,
     /// How many of the largest are wanted.
     pub count: Option<u8>,
     /// The amounts a reckoning is given, as the lookups wrote them.
     pub amounts: Vec<String>,
+    /// Bounds of the amount of a booking without its sign, both included.
+    pub min_cents: Option<i64>,
+    pub max_cents: Option<i64>,
+    /// The words of an account and of categories, as the model named them.
+    pub account: Option<String>,
+    pub category: Option<String>,
+    /// Only money in or only money out, as "Auswertungen" counts the sides.
+    pub direction: Option<Side>,
 }
 
 /// A month the model named that the calendar holds.
@@ -55,8 +83,9 @@ fn month_of_a_year(month: Option<i8>) -> Option<i8> {
 /// (knowledge/decision-views.md, "The way to an answer").
 pub const ROWS_KEPT: usize = 10;
 
-/// The rows a course keeps: every month of a year, so a course is never cut where `ROWS_KEPT` would cut it.
-const MONTHS_KEPT: usize = 12;
+/// The rows a course keeps: every month of three years, so a course is never cut where `ROWS_KEPT` would cut it. Its
+/// lines name every month whatever its length.
+const MONTHS_KEPT: usize = 36;
 
 /// A thing a lookup found, as the way to an answer shows it under its step: a booking, a month, a document, an
 /// account, a category or a party. What a row does not have stays empty.
@@ -90,6 +119,14 @@ pub struct LookedUp {
     /// Every booking it found, so "Alle in „Umsätze“" opens exactly these.
     pub bookings: Vec<i64>,
     pub empty: bool,
+    /// The archive answers "none": what was asked by no words holds no booking or no paper. A fact, not a search
+    /// that found nothing.
+    pub none: bool,
+    /// Every count its lines wrote, of bookings, months, invoices, payments or moves, the only ones an answer may name.
+    pub counts: BTreeSet<u64>,
+    /// The amounts its lines wrote without a minus for a figure below nought, said in words: a balance spent beyond
+    /// what came in, a side its refunds outweigh, a fall. An answer may write them with a minus.
+    pub signed: BTreeSet<String>,
     /// The lookup touched taxes: the answer gets the notice.
     pub taxes: bool,
     /// What it looked up over bookings beyond its own step, each an "Aufstellung" of its own.
@@ -104,6 +141,15 @@ impl LookedUp {
         }
     }
 
+    /// A lookup whose answer is that the archive holds none of what was asked, said in its one line.
+    fn none(line: String) -> Self {
+        Self {
+            lines: vec![line],
+            none: true,
+            ..Self::nothing()
+        }
+    }
+
     /// The amount as a line writes it, noted as one the answer may name.
     fn noted(&mut self, cents: i64) -> String {
         let text = Cents::new(cents).to_string();
@@ -111,14 +157,50 @@ impl LookedUp {
         text
     }
 
+    /// The amount of a figure below nought as a line writes it, without its minus, noted as one the answer may name
+    /// with its minus or without.
+    fn noted_below_nought(&mut self, cents: i64) -> String {
+        let text = self.noted(cents.abs());
+        self.signed.insert(without_sign(&text));
+        text
+    }
+
+    /// The count as a line writes it, noted as one the answer may name.
+    fn counted<N: TryInto<u64> + Copy>(&mut self, count: N) -> N {
+        if let Ok(noted) = count.try_into() {
+            self.counts.insert(noted);
+        }
+        count
+    }
+
     fn line(&mut self, line: String) {
         self.lines.push(line);
     }
 
-    /// The last line of a list cut to `shown` of `all`, so the model never takes the part for the whole.
-    fn cut(&mut self, all: usize, shown: usize) {
+    /// A count with its noun as a line writes it, "1 Buchung", "3 Buchungen", noted as one the answer may name.
+    fn counted_as<N: TryInto<u64> + Copy + std::fmt::Display>(
+        &mut self,
+        count: N,
+        one: &str,
+        many: &str,
+    ) -> String {
+        let noun = if count.try_into().ok() == Some(1) {
+            one
+        } else {
+            many
+        };
+        format!("{} {noun}", self.counted(count))
+    }
+
+    /// Notes how many a list found and how many it shows, counts an answer may name as plainly as it may count the
+    /// lines, and ends a list cut to `shown` of `all` with how many more, so the model never takes the part for the
+    /// whole.
+    fn count_list(&mut self, all: usize, shown: usize) {
+        self.counted(all);
+        self.counted(shown.min(all));
         if all > shown {
-            self.line(format!("… und {} weitere", all - shown));
+            let more = self.counted(all - shown);
+            self.line(format!("… und {more} weitere"));
         }
     }
 
@@ -128,10 +210,11 @@ impl LookedUp {
         self.count = count;
     }
 
-    /// Keeps for the window every month of a course as a row.
+    /// Keeps for the window the months of a course as rows, oldest first: the newest `MONTHS_KEPT` of a longer one.
     fn keep_months(&mut self, rows: Vec<FoundRow>) {
         self.count = rows.len();
-        self.rows = rows.into_iter().take(MONTHS_KEPT).collect();
+        let older = rows.len().saturating_sub(MONTHS_KEPT);
+        self.rows = rows.into_iter().skip(older).collect();
     }
 
     /// Keeps for the window the bookings found: the first `ROWS_KEPT` of `listed` as rows, and `all` for
@@ -152,6 +235,45 @@ impl LookedUp {
         self.bookings = all;
         Ok(())
     }
+}
+
+/// The first and the last day of a span as ISO days, of every day the archive could hold where there is none.
+pub(super) fn days_of(span: Option<Span>) -> (String, String) {
+    span.map_or_else(
+        || (EVERY_DAY.0.to_owned(), EVERY_DAY.1.to_owned()),
+        Span::days,
+    )
+}
+
+/// What the archive answers where it holds none of what was asked in `span`, `line` saying so: a fact where the span
+/// reaches into the days the archive holds bookings of, else nothing found, since of a time before its first or after
+/// its last booking it knows nothing. A span reaching beyond those days is told up to where the archive knows. No span
+/// is every year.
+fn none_within(conn: &Connection, span: Option<Span>, line: String) -> rusqlite::Result<LookedUp> {
+    let Some((first, last)) = crate::evaluations::days_held(conn)? else {
+        return Ok(LookedUp {
+            lines: vec!["Das Archiv hält noch keine Buchung.".to_owned()],
+            ..LookedUp::nothing()
+        });
+    };
+    let held = format!(
+        "Das Archiv hält Buchungen vom {} bis {}.",
+        crate::days::german_or_stored(&first),
+        crate::days::german_or_stored(&last)
+    );
+    let (asked_first, asked_last) = days_of(span);
+    if asked_last < first || last < asked_first {
+        return Ok(LookedUp {
+            lines: vec![held],
+            ..LookedUp::nothing()
+        });
+    }
+    let mut found = LookedUp::none(line);
+    let month = |day: &str| day.get(..7).unwrap_or(day).to_owned();
+    if month(&asked_first) < month(&first) || month(&last) < month(&asked_last) {
+        found.line(held);
+    }
+    Ok(found)
 }
 
 /// A row of a name and an amount, as code writes the amount.
@@ -196,9 +318,13 @@ fn ids_of(listed: &[Listed]) -> Vec<i64> {
 /// A share in tenths of a percent as a line writes it, "24,4 %": one decimal, so the check of amounts never reads it
 /// as an amount.
 fn percent(part: i64, whole: i64) -> Option<String> {
-    let tenths = (part * 1000 + whole / 2).checked_div(whole)?;
-    let sign = if tenths < 0 { "-" } else { "" };
-    let tenths = tenths.abs();
+    // Rounded half away from nought on both sides, so a fall is as exact as a rise.
+    let tenths = (part.abs() * 1000 + whole.abs() / 2).checked_div(whole.abs())?;
+    let sign = if tenths > 0 && part.signum() * whole.signum() < 0 {
+        "-"
+    } else {
+        ""
+    };
     Some(format!("{sign}{},{} %", tenths / 10, tenths % 10))
 }
 
@@ -217,16 +343,6 @@ fn without_written_umlauts(folded: &str) -> String {
         .replace("ae", "a")
         .replace("oe", "o")
         .replace("ue", "u")
-}
-
-pub struct BookingHit {
-    pub id: i64,
-    pub day: String,
-    pub cents: i64,
-    pub party: String,
-    pub party_id: Option<i64>,
-    /// A half of a move between own accounts.
-    pub moved: bool,
 }
 
 /// The words a query is searched by: folded as the quick search folds, without the signs around them,
@@ -252,66 +368,20 @@ pub fn contains_all(text: &str, words: &[String]) -> bool {
     })
 }
 
-/// The bookings a search "buchungen" finds: every word of the query in party or purpose, in a year,
-/// a month of it, or every year. One function for the answer and its "Aufstellung".
-pub fn booking_hits(
-    conn: &Connection,
-    query: Option<&str>,
-    year: Option<i32>,
-    month: Option<i8>,
-) -> rusqlite::Result<Vec<BookingHit>> {
-    let wanted = words(query);
-    if wanted.is_empty() {
-        return Ok(Vec::new());
-    }
-    // A month without a year is of the running year, as the lookups of the chat take it.
-    let year = year.or_else(|| month.map(|_| i32::from(crate::days::local_today().year())));
-    let days = match (year, month_of_a_year(month)) {
-        (Some(year), Some(month)) => format!("{year:04}-{month:02}"),
-        (Some(year), None) => format!("{year:04}"),
-        (None, _) => String::new(),
-    };
-    let mut statement = conn.prepare(
-        "SELECT b.id, b.day, b.amount_cents, coalesce(p.name, b.other_side, ''), b.purpose,
-                EXISTS (SELECT 1 FROM booking_pairs m WHERE (m.out_booking = b.id OR m.in_booking = b.id) AND m.undone_at IS NULL),
-                b.party_id
-             FROM bookings b LEFT JOIN parties p ON p.id = b.party_id
-             WHERE b.replaced_by IS NULL AND b.day LIKE ?1 || '%' ORDER BY b.day DESC, b.id DESC",
-    )?;
-    let mut rows = statement.query([days])?;
-    let mut hits = Vec::new();
-    while let Some(row) = rows.next()? {
-        let hit = BookingHit {
-            id: row.get(0)?,
-            day: row.get(1)?,
-            cents: row.get(2)?,
-            party: row.get(3)?,
-            moved: row.get(5)?,
-            party_id: row.get(6)?,
-        };
-        let purpose: String = row.get(4)?;
-        if contains_all(&format!("{} {purpose}", hit.party), &wanted) {
-            hits.push(hit);
-        }
-    }
-    Ok(hits)
-}
-
-/// Runs one lookup on the read-only connection, knowing no amount before it. A year the step does not name is the
-/// running one.
+/// Runs one lookup on the read-only connection, knowing no amount before it. A period the step does not name is the
+/// running year, and a month without a year is of it, or of the year before where it has not begun yet.
 pub fn lookup(conn: &Connection, step: &Step, today: Date) -> rusqlite::Result<LookedUp> {
     lookup_knowing(conn, step, today, &BTreeSet::new())
 }
 
 /// `lookup`, where `known` are the amounts the lookups before it in the same question returned, the only ones a
-/// reckoning takes.
+/// reckoning takes. A lookup run directly holds no year: a step of a chat held to one comes pinned.
 pub fn lookup_knowing(
     conn: &Connection,
     step: &Step,
     today: Date,
     known: &BTreeSet<String>,
 ) -> rusqlite::Result<LookedUp> {
-    let year = step.year.unwrap_or_else(|| i32::from(today.year()));
     let asked = step.tool.as_deref().unwrap_or("");
     let Some(tool) = Tool::of(asked) else {
         return Ok(LookedUp {
@@ -319,24 +389,37 @@ pub fn lookup_knowing(
             ..LookedUp::nothing()
         });
     };
+    let reckoned = match span::periods_of(conn, step, today, None)? {
+        Ok(reckoned) => reckoned,
+        Err(reason) => {
+            return Ok(LookedUp {
+                lines: vec![reason],
+                ..LookedUp::nothing()
+            });
+        }
+    };
+    let span = reckoned
+        .span
+        .unwrap_or_else(|| Span::year(i32::from(today.year())));
+    let year = step.year.unwrap_or_else(|| i32::from(today.year()));
     let month = month_of_a_year(step.month);
     match tool {
-        Tool::IncomeAndSpending => money::income_and_spending(conn, year, month),
-        Tool::Category => money::category(conn, step, year),
-        Tool::Party => money::party(conn, step, year),
-        Tool::Bookings => money::bookings(conn, step),
-        Tool::Largest => money::largest(conn, step, year),
-        Tool::Comparison => periods::comparison(conn, step, year),
-        Tool::Course => periods::course(conn, step, year),
+        Tool::IncomeAndSpending => money::income_and_spending(conn, span),
+        Tool::Category => money::category(conn, step, span),
+        Tool::Party => money::party(conn, step, span),
+        Tool::Bookings => booked::bookings(conn, step, reckoned.span),
+        Tool::Largest => money::largest(conn, step, span),
+        Tool::Comparison => periods::comparison(conn, step, span, reckoned.other.unwrap_or(span)),
+        Tool::Course => periods::course(conn, step, span),
         Tool::Reckoning => Ok(reckon::reckoning(step, known)),
         Tool::Documents => papers::documents(conn, step, today),
         Tool::Salary => papers::salary(conn, year, month),
         Tool::Taxes => papers::taxes(conn, year),
         Tool::OpenInvoices => papers::open_invoices(conn, today),
         Tool::Recurring => held::recurring(conn, today),
-        Tool::Balances => held::balances(conn, today),
+        Tool::Balances => held::balances(conn, step, today),
         Tool::Hints => held::hints(conn, today),
-        Tool::Moves => held::moves(conn, year, month),
+        Tool::Moves => held::moves(conn, span),
     }
 }
 

@@ -5,11 +5,12 @@
 //!
 //! On the generated corpus, read into an archive of its own, the result goes to `measurements/` with the questions
 //! and the answers, which are all invented. On a copy of the owner's archive only the counts go to
-//! `measurements/private/`, never a question or an answer, which name the owner's parties and amounts.
+//! `measurements/private/`, never a question or an answer, which name the owner's parties and amounts. The held-out
+//! set keeps no question and no answer either, so the measurements do not spread it.
 
 use std::cell::Cell;
 use std::collections::BTreeMap;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 use std::sync::atomic::AtomicBool;
 use std::time::{Duration, Instant};
@@ -18,6 +19,7 @@ use finanzarchiv2_lib::chat::{self, Turn};
 use finanzarchiv2_lib::ollama::{
     self, Heard, LocalModel, ModelError, Question as Asked, Reply, Talk, Think, Tokens,
 };
+use jiff::civil::Date;
 use rusqlite::Connection;
 use serde_json::{Value, json};
 
@@ -26,6 +28,7 @@ use crate::open::{MODEL_BUDGET, OUT_OF_TIME, model_or_exit, open_copy, unload};
 use crate::tally::write;
 
 mod corpus;
+mod held_out;
 pub mod judge;
 pub mod set;
 
@@ -112,8 +115,9 @@ impl LocalModel for Counted<'_> {
 /// What one question brought.
 #[derive(Debug, Clone)]
 pub struct Record {
-    pub id: &'static str,
-    pub kind: Kind,
+    pub id: String,
+    /// The code of the question's kind, or `held_out::BLIND`.
+    pub kind: String,
     pub wrong: Option<Wrong>,
     /// The lookups the model asked for, in their order.
     pub lookups: Vec<String>,
@@ -131,10 +135,65 @@ pub struct Record {
     pub turn: Option<Turn>,
 }
 
-/// How a run asks: within its budget, with the thinking it measures.
+/// How a run asks: within its budget, with the thinking it measures, on a fixed day so the same corpus measures the
+/// same in any year.
 pub struct Run {
     pub budget: Duration,
     pub think: Think,
+    pub today: Date,
+}
+
+/// Which of the chains a run asks: every `of`th, starting with the `index`th, counted from 1. A long set is asked in
+/// parts, each a run within its own budget, and each part holds every kind, since the chains are interleaved by kind.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Part {
+    pub index: usize,
+    pub of: usize,
+}
+
+impl Part {
+    pub const WHOLE: Part = Part { index: 1, of: 1 };
+
+    /// "2/3" as the second of three parts. `None` for anything else.
+    pub fn parsed(written: &str) -> Option<Part> {
+        let (index, of) = written.split_once('/')?;
+        let part = Part {
+            index: index.trim().parse().ok()?,
+            of: of.trim().parse().ok()?,
+        };
+        (1..=part.of).contains(&part.index).then_some(part)
+    }
+
+    /// The chains of this part, in their order.
+    pub fn of_chains(self, chains: Vec<Chain>) -> Vec<Chain> {
+        chains
+            .into_iter()
+            .enumerate()
+            .filter(|(at, _)| at % self.of == self.index - 1)
+            .map(|(_, chain)| chain)
+            .collect()
+    }
+
+    /// What the result file of the part carries behind its name, nothing for the whole set.
+    fn suffix(self) -> String {
+        if self.of == 1 {
+            String::new()
+        } else {
+            format!("-part{}of{}", self.index, self.of)
+        }
+    }
+}
+
+/// What a measurement of the chat asks, by the flags of the command.
+pub struct Measured<'a> {
+    pub model_name: String,
+    pub source: Source<'a>,
+    pub think: Think,
+    /// The day of `--today`. Without it the corpus names its day in `corpus.json`, else it is the local day.
+    pub today: Option<Date>,
+    pub part: Part,
+    /// The held-out set of `--set`, asked in place of the set made of the archive.
+    pub held_out: Option<PathBuf>,
 }
 
 /// Asks the chains of the set in order, each in a chat of its own, until the budget is spent. Gives back the
@@ -156,7 +215,7 @@ pub fn ask_all(
             let asking = chat::Asking {
                 question: &question.text,
                 history: &history,
-                today: finanzarchiv2_lib::days::local_today(),
+                today: asked.today,
                 range: None,
                 think: &asked.think,
             };
@@ -203,8 +262,8 @@ fn ask_one(
     let asked_back_right =
         matches!(question.expected, judge::Expected::Readings(_)) && choices.len() >= 2;
     Record {
-        id: question.id,
-        kind: question.kind,
+        id: question.id.clone(),
+        kind: question.kind.clone(),
         wrong: if asked_back_right {
             None
         } else {
@@ -241,12 +300,11 @@ fn holds_every_need(lookups: &[String], needs: &[&[&str]]) -> bool {
 }
 
 /// The chat on the corpus, read into an archive of its own, or on a copy of the owner's archive. Within the GPU
-/// budget, the model unloaded after.
-pub fn measure_chat(model_name: &str, source: &Source<'_>, think: Think, out: &Path) {
-    let model = model_or_exit(model_name);
+/// budget, counted from the first question, the model unloaded after.
+pub fn measure_chat(measured: &Measured<'_>, out: &Path) {
+    let model = model_or_exit(&measured.model_name);
     let scratch = tempfile::tempdir().unwrap_or_else(|_| std::process::exit(1));
-    let started = Instant::now();
-    let (database, private) = match source {
+    let (database, private) = match measured.source {
         Source::Archive(copy) => (open_copy(copy).path().to_path_buf(), true),
         Source::Corpus(corpus) => (corpus::read_into_archive(corpus, scratch.path()), false),
     };
@@ -254,56 +312,94 @@ pub fn measure_chat(model_name: &str, source: &Source<'_>, think: Think, out: &P
         eprintln!("Das Archiv ließ sich nicht lesend öffnen");
         std::process::exit(1);
     };
-    let chains = set::questions(&conn, finanzarchiv2_lib::days::local_today()).unwrap_or_default();
+    let today = day_of(measured);
+    let chains = measured.part.of_chains(chains_of(&conn, measured, today));
     let counted = Counted::new(|talk, on| model.talk_keeping(talk, ollama::KEEP_AT_WORK, on));
     let run = Run {
-        budget: MODEL_BUDGET.saturating_sub(started.elapsed()),
-        think,
+        budget: MODEL_BUDGET,
+        think: measured.think.clone(),
+        today,
     };
     let (records, out_of_time) = ask_all(&conn, &counted, &chains, &run);
     let context = model.context_length();
     let memory = model.loaded_bytes();
-    unload(&model, model_name);
+    unload(&model, &measured.model_name);
     let made = chains.iter().map(Vec::len).sum();
     let mut result = report(&records, made, context);
-    result["model"] = json!(model_name);
+    result["model"] = json!(measured.model_name);
     result["memory_bytes"] = json!(memory);
     result["think"] = json!(format!("{:?}", run.think));
-    result["day"] = json!(finanzarchiv2_lib::days::local_today().to_string());
+    result["day"] = json!(today.to_string());
     result["stopped"] = json!(out_of_time.then_some(OUT_OF_TIME));
+    let with_texts = !private && measured.held_out.is_none();
     result["questions"] = json!(
         records
             .iter()
-            .map(|record| record_json(record, !private))
+            .map(|record| record_json(record, with_texts))
             .collect::<Vec<_>>()
     );
+    if measured.held_out.is_some() {
+        held_out::without_needs(&mut result);
+    }
     print_summary(&result);
-    // A run with thinking is kept beside the one without, so both can be compared.
+    write(&result_path(measured, private, out, &run), &result);
+}
+
+/// The day the questions are asked on: `--today`, else the day the corpus names, else the local day.
+fn day_of(measured: &Measured<'_>) -> Date {
+    let named = match measured.source {
+        Source::Corpus(corpus) => corpus::day_of(corpus),
+        Source::Archive(_) => None,
+    };
+    measured
+        .today
+        .or(named)
+        .unwrap_or_else(finanzarchiv2_lib::days::local_today)
+}
+
+/// The held-out set where it is asked, which must be written for the day of the run, else the set made of the
+/// archive.
+fn chains_of(conn: &Connection, measured: &Measured<'_>, today: Date) -> Vec<Chain> {
+    match &measured.held_out {
+        Some(file) => held_out::chains_or_exit(file, today),
+        None => set::questions(conn, today).unwrap_or_default(),
+    }
+}
+
+/// Where the result goes: the counts alone under `private/` for the owner's copy, else beside the other runs, with
+/// thinking, the held-out set and a part each named in the file.
+fn result_path(measured: &Measured<'_>, private: bool, out: &Path, run: &Run) -> PathBuf {
     let thought = if run.think == Think::Off {
         ""
     } else {
         "-think"
     };
-    let model_part = crate::model::file_part(model_name);
-    let path = if private {
-        out.join("private")
-            .join(format!("chat-{model_part}{thought}.json"))
+    let model_part = crate::model::file_part(&measured.model_name);
+    let part = measured.part.suffix();
+    if private {
+        return out
+            .join("private")
+            .join(format!("chat-{model_part}{thought}{part}.json"));
+    }
+    let set = if measured.held_out.is_some() {
+        "-held-out"
     } else {
-        out.join(format!("synthetic-chat-{model_part}{thought}.json"))
+        ""
     };
-    write(&path, &result);
+    out.join(format!(
+        "synthetic-chat{set}-{model_part}{thought}{part}.json"
+    ))
 }
 
 /// The counts of a run: per kind asked and right, the wrong ones by why, the seconds, the rounds and the largest
 /// prompt beside the context length.
 pub fn report(records: &[Record], made: usize, context: Option<u64>) -> Value {
-    let mut by_kind: BTreeMap<&str, (u32, u32)> = BTreeMap::new();
-    for kind in Kind::ALL {
-        by_kind.insert(kind.code(), (0, 0));
-    }
+    // The kinds of the set stand with none asked too, so two runs list the same kinds.
+    let mut by_kind: BTreeMap<&str, (u32, u32)> =
+        Kind::ALL.iter().map(|kind| (kind.code(), (0, 0))).collect();
     let mut wrong: BTreeMap<&str, u32> = Wrong::ALL.iter().map(|why| (why.code(), 0)).collect();
     for record in records {
-        let counts = by_kind.entry(record.kind.code()).or_default();
+        let counts = by_kind.entry(record.kind.as_str()).or_default();
         counts.0 += 1;
         match record.wrong {
             None => counts.1 += 1,
@@ -343,7 +439,7 @@ fn mean(values: impl Iterator<Item = f64>) -> Option<f64> {
 fn record_json(record: &Record, with_texts: bool) -> Value {
     let mut kept = json!({
         "id": record.id,
-        "kind": record.kind.code(),
+        "kind": record.kind,
         "right": record.wrong.is_none(),
         "wrong": record.wrong.map(Wrong::code),
         "lookups": record.lookups,

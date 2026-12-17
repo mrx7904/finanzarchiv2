@@ -62,7 +62,7 @@ pub struct Breakdown {
 
 const MONTHS_OF_A_CALL: u32 = 12;
 
-/// A search over every year asks for the months before those of a call this often at most.
+/// An "Aufstellung" asks for the months before those of a call this often at most.
 const MAX_CALLS_BACK: u32 = 20;
 
 const TENTHS_OF_A_PERCENT_OF_THE_WHOLE: i64 = 1000;
@@ -77,7 +77,7 @@ pub fn of(conn: &Connection, asked: &Asked) -> Result<Option<Breakdown>, Command
         return Ok(None);
     };
     let filter = filter_of(&named, &range);
-    let found = months_found(conn, &filter, &range, asked.year.is_none())?;
+    let found = months_found(conn, &filter, &range)?;
     if found.is_empty() {
         return Ok(None);
     }
@@ -88,10 +88,10 @@ pub fn of(conn: &Connection, asked: &Asked) -> Result<Option<Breakdown>, Command
         .map(|month| breakdown_month(month, &found, course.sum))
         .collect::<Result<_, CommandError>>()?;
     let (first, last) = (month_at(months.first()), month_at(months.last()));
-    let title = named.title(asked);
+    let title = named.title();
     Ok(Some(Breakdown {
-        title: match asked.year {
-            Some(year) => format!("{title} {year}"),
+        title: match breakdown::span_label(asked) {
+            Some(label) => format!("{title} {label}"),
             None => title,
         },
         period: period_text(&first, &last),
@@ -163,25 +163,22 @@ fn money_of(found: &[MonthColumn]) -> Vec<MonthMoney> {
         .collect()
 }
 
-/// The months with bookings, the newest first. A search over every year holds more than the months a call gives: the
-/// older ones are fetched too, so the "Aufstellung" sums what the answer summed.
+/// The months with bookings, the newest first. A range can hold more than the months a call gives: the older ones are
+/// fetched too, up to the first month of the filter, so the "Aufstellung" sums what the answer summed.
 fn months_found(
     conn: &Connection,
     filter: &BookingFilter,
     range: &Range,
-    of_every_year: bool,
 ) -> Result<Vec<MonthColumn>, CommandError> {
     let last_month = range.to.get(0..7).map(str::to_owned);
     let newest = booking_months(conn, filter, last_month, MONTHS_OF_A_CALL)?;
     let mut months = newest.months;
-    if of_every_year {
-        let mut older = newest.older;
-        for _ in 0..MAX_CALLS_BACK {
-            let Some(anchor) = older.take() else { break };
-            let more = booking_months(conn, filter, Some(anchor), MONTHS_OF_A_CALL)?;
-            older = more.older;
-            months.extend(more.months);
-        }
+    let mut older = newest.older;
+    for _ in 0..MAX_CALLS_BACK {
+        let Some(anchor) = older.take() else { break };
+        let more = booking_months(conn, filter, Some(anchor), MONTHS_OF_A_CALL)?;
+        older = more.older;
+        months.extend(more.months);
     }
     Ok(months)
 }

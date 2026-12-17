@@ -1,0 +1,181 @@
+{
+  "account": "Girokonto",
+  "bookings": [
+    {
+      "cents": -84500,
+      "date": "01.08.2024",
+      "kind": "Dauerauftragsbelast",
+      "move": false,
+      "party": "Wohnbau Lindenhof",
+      "printed": "845,00",
+      "purpose": "Vorgang 240801084500"
+    },
+    {
+      "cents": -18000,
+      "date": "02.08.2024",
+      "kind": "Basislastschrift",
+      "move": false,
+      "party": "Sonnenhof Kita",
+      "printed": "180,00",
+      "purpose": "Vorgang 240802018000"
+    },
+    {
+      "cents": -4358,
+      "date": "02.08.2024",
+      "kind": "Kartenzahlung girocard",
+      "move": false,
+      "party": "Tankstelle Wegwarte",
+      "printed": "43,58",
+      "purpose": "Vorgang 240802004358"
+    },
+    {
+      "cents": -20000,
+      "date": "02.08.2024",
+      "kind": "Dauerauftragsbelast",
+      "move": true,
+      "party": "Eigenes Tagesgeld",
+      "printed": "200,00",
+      "purpose": "Sparrate IBAN DE76 5257 6911 1972 3181 76"
+    },
+    {
+      "cents": -2990,
+      "date": "03.08.2024",
+      "kind": "Basislastschrift",
+      "move": false,
+      "party": "Fitnesspark Ahornweg",
+      "printed": "29,90",
+      "purpose": "Vorgang 240803002990"
+    },
+    {
+      "cents": -9600,
+      "date": "05.08.2024",
+      "kind": "Basislastschrift",
+      "move": false,
+      "party": "Nordlicht Energie",
+      "printed": "96,00",
+      "purpose": "Vorgang 240805009600"
+    },
+    {
+      "cents": -4752,
+      "date": "06.08.2024",
+      "kind": "Kartenzahlung girocard",
+      "move": false,
+      "party": "Tankstelle Wegwarte",
+      "printed": "47,52",
+      "purpose": "Vorgang 240806004752"
+    },
+    {
+      "cents": -4519,
+      "date": "10.08.2024",
+      "kind": "Kartenzahlung girocard",
+      "move": false,
+      "party": "Kolbe Frischmarkt",
+      "printed": "45,19",
+      "purpose": "Vorgang 240810004519"
+    },
+    {
+      "cents": -1938,
+      "date": "10.08.2024",
+      "kind": "Kartenzahlung girocard",
+      "move": false,
+      "party": "Sonnenhof Apotheke",
+      "printed": "19,38",
+      "purpose": "Vorgang 240810001938"
+    },
+    {
+      "cents": -1311,
+      "date": "11.08.2024",
+      "kind": "Kartenzahlung girocard",
+      "move": false,
+      "party": "Café Morgenrot",
+      "printed": "13,11",
+      "purpose": "Vorgang 240811001311"
+    },
+    {
+      "cents": -2047,
+      "date": "12.08.2024",
+      "kind": "Kartenzahlung girocard",
+      "move": false,
+      "party": "Kolbe Frischmarkt",
+      "printed": "20,47",
+      "purpose": "Vorgang 240812002047"
+    },
+    {
+      "cents": 100000,
+      "date": "12.08.2024",
+      "kind": "Gutschrift",
+      "move": true,
+      "party": "Eigenes Tagesgeld",
+      "printed": "1.000,00",
+      "purpose": "Sparrate IBAN DE76 5257 6911 1972 3181 76"
+    },
+    {
+      "cents": -2975,
+      "date": "14.08.2024",
+      "kind": "Kartenzahlung girocard",
+      "move": false,
+      "party": "Drogerie Federleicht",
+      "printed": "29,75",
+      "purpose": "Vorgang 240814002975"
+    },
+    {
+      "cents": -1299,
+      "date": "15.08.2024",
+      "kind": "Basislastschrift",
+      "move": false,
+      "party": "Streamwelt Medien",
+      "printed": "12,99",
+      "purpose": "Vorgang 240815001299"
+    },
+    {
+      "cents": -3680,
+      "date": "19.08.2024",
+      "kind": "Kartenzahlung girocard",
+      "move": false,
+      "party": "Sonnenhof Apotheke",
+      "printed": "36,80",
+      "purpose": "Vorgang 240819003680"
+    },
+    {
+      "cents": -3995,
+      "date": "20.08.2024",
+      "kind": "Basislastschrift",
+      "move": false,
+      "party": "Funkhaus Telekom",
+      "printed": "39,95",
+      "purpose": "Rechnung RE-2024-54254"
+    },
+    {
+      "cents": -8248,
+      "date": "25.08.2024",
+      "kind": "Kartenzahlung girocard",
+      "move": false,
+      "party": "Tankstelle Wegwarte",
+      "printed": "82,48",
+      "purpose": "Vorgang 240825008248"
+    },
+    {
+      "cents": 277823,
+      "date": "28.08.2024",
+      "kind": "Lohn/Gehalt",
+      "move": false,
+      "party": "Beispiel Arbeitgeber",
+      "printed": "2.778,23",
+      "purpose": "Lohn August 2024"
+    }
+  ],
+  "cents": {
+    "closing": 1651384,
+    "opening": 1447773
+  },
+  "fields": {
+    "closing": "16.513,84",
+    "iban": "DE74 5743 9084 2114 8170 08",
+    "opening": "14.477,73",
+    "period_from": "31.07.2024",
+    "period_to": "31.08.2024"
+  },
+  "kind": "statement",
+  "layout": "A",
+  "text_layer": true
+}

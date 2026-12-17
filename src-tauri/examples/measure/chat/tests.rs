@@ -1,3 +1,8 @@
+mod corpus;
+mod full_archive;
+mod held_out;
+mod judge;
+
 use std::collections::VecDeque;
 use std::sync::Mutex;
 
@@ -155,11 +160,19 @@ impl Played {
     }
 }
 
+/// The day the set of the invented bookings is made on: in the year after them, so their newest year is whole and
+/// the main year of the set.
+const SET_DAY: jiff::civil::Date = date(2027, 1, 15);
+
+/// The fixed day the runs of the tests are asked on, after the invented bookings.
+const DAY: jiff::civil::Date = date(2026, 4, 14);
+
 /// A run within `budget`, the model not thinking.
 fn run(budget: Duration) -> Run {
     Run {
         budget,
         think: Think::Off,
+        today: DAY,
     }
 }
 
@@ -173,10 +186,10 @@ fn spent_in_2026(path: &Path) -> i64 {
 
 fn spending_of_2026() -> Question {
     Question {
-        id: "test.ausgaben",
-        kind: Kind::Figure,
+        id: "test.ausgaben".into(),
+        kind: Kind::Figure.code().into(),
         text: "Wie viel habe ich 2026 ausgegeben?".into(),
-        expected: Expected::Amounts(Vec::new()),
+        expected: Expected::amounts(Vec::new()),
         needs: vec![&[IN_AND_OUT]],
     }
 }
@@ -185,7 +198,7 @@ fn spending_of_2026() -> Question {
 fn record_of(answers: &[&str]) -> Record {
     let (_dir, path) = archive_of_bookings();
     let mut question = spending_of_2026();
-    question.expected = Expected::Amounts(vec![spent_in_2026(&path)]);
+    question.expected = Expected::amounts(vec![spent_in_2026(&path)]);
     let played = Played::new(answers);
     let counted = Counted::new(|talk, _| played.answer(talk));
     let conn = chat::read_only(&path).unwrap();
@@ -298,8 +311,8 @@ fn an_answer_without_a_lookup_misses_the_lookup_it_needs() {
 fn a_follow_up_is_asked_after_the_answer_before_it() {
     let (_dir, path) = archive_of_bookings();
     let follow_up = Question {
-        id: "test.und_2025",
-        kind: Kind::FollowUp,
+        id: "test.und_2025".into(),
+        kind: Kind::FollowUp.code().into(),
         text: "Und 2025?".into(),
         expected: Expected::Nothing,
         needs: Vec::new(),
@@ -322,6 +335,44 @@ fn a_follow_up_is_asked_after_the_answer_before_it() {
     let prompts = played.prompts.lock().unwrap();
     assert!(prompts[2].contains("Eine erste Antwort."), "{}", prompts[2]);
     assert!(prompts[2].ends_with("Und 2025?"), "{}", prompts[2]);
+}
+
+#[test]
+fn ask_all_tells_the_model_the_day_of_the_run() {
+    let (_dir, path) = archive_of_bookings();
+    let played = Played::new(&[LOOKUP_OF_2026, &answer_saying("Nichts.")]);
+    let counted = Counted::new(|talk, _| played.answer(talk));
+    let conn = chat::read_only(&path).unwrap();
+    ask_all(
+        &conn,
+        &counted,
+        &[vec![spending_of_2026()]],
+        &run(MODEL_BUDGET),
+    );
+    let prompts = played.prompts.lock().unwrap();
+    let day = finanzarchiv2_lib::days::german(DAY);
+    assert!(prompts[0].contains(&day), "{}", prompts[0]);
+}
+
+#[test]
+fn a_part_asks_every_nth_chain() {
+    let chain = |id: &str| {
+        let mut question = spending_of_2026();
+        question.id = id.into();
+        vec![question]
+    };
+    let chains: Vec<Chain> = ["a", "b", "c", "d", "e"].into_iter().map(chain).collect();
+    let ids = |part: Part| -> Vec<String> {
+        part.of_chains(chains.clone())
+            .iter()
+            .map(|chain| chain[0].id.clone())
+            .collect()
+    };
+    assert_eq!(ids(Part::parsed("1/2").unwrap()), ["a", "c", "e"]);
+    assert_eq!(ids(Part::parsed("2/2").unwrap()), ["b", "d"]);
+    assert_eq!(ids(Part::WHOLE), ["a", "b", "c", "d", "e"]);
+    assert_eq!(Part::parsed("3/2"), None);
+    assert_eq!(Part::parsed("0/2"), None);
 }
 
 #[test]
@@ -377,18 +428,19 @@ fn the_report_counts_per_kind_and_per_reason() {
 }
 
 #[test]
-fn the_set_on_an_archive_of_bookings_asks_every_kind_but_documents_and_what_it_keeps_beside_them() {
+fn the_set_on_an_archive_of_bookings_asks_every_kind_but_documents() {
     let (_dir, path) = archive_of_bookings();
     let conn = chat::read_only(&path).unwrap();
-    let chains = set::questions(&conn, date(2026, 12, 9)).unwrap();
-    let kinds: std::collections::BTreeSet<Kind> = chains
+    let chains = set::questions(&conn, SET_DAY).unwrap();
+    let kinds: std::collections::BTreeSet<&str> = chains
         .iter()
         .flatten()
-        .map(|question| question.kind)
+        .map(|question| question.kind.as_str())
         .collect();
-    let all_but_documents: std::collections::BTreeSet<Kind> = Kind::ALL
+    let all_but_documents: std::collections::BTreeSet<&str> = Kind::ALL
         .into_iter()
-        .filter(|kind| ![Kind::Document, Kind::Held].contains(kind))
+        .filter(|kind| *kind != Kind::Document)
+        .map(Kind::code)
         .collect();
     assert_eq!(kinds, all_but_documents);
 }
@@ -397,7 +449,7 @@ fn the_set_on_an_archive_of_bookings_asks_every_kind_but_documents_and_what_it_k
 fn every_amount_of_the_set_is_one_the_core_computed() {
     let (_dir, path) = archive_of_bookings();
     let conn = chat::read_only(&path).unwrap();
-    let chains = set::questions(&conn, date(2026, 12, 9)).unwrap();
+    let chains = set::questions(&conn, SET_DAY).unwrap();
     let year = evaluations::year(&conn, 2026).unwrap();
     let asked = |id: &str| {
         chains
@@ -408,20 +460,24 @@ fn every_amount_of_the_set_is_one_the_core_computed() {
     };
     assert_eq!(
         asked("zahl.ausgaben_jahr"),
-        Some(Expected::Amounts(vec![year.total(Side::Spending).cents]))
+        Some(Expected::amounts(vec![year.total(Side::Spending).cents]))
     );
     assert_eq!(
         asked("zahl.kategorie"),
-        Some(Expected::Amounts(vec![240_000]))
+        Some(Expected::amounts(vec![240_000]))
     );
     assert_eq!(
         asked("nachfrage.jahr_davor"),
-        Some(Expected::Amounts(vec![3_150]))
+        Some(Expected::Amounts {
+            right: vec![3_150],
+            others: vec![year.total(Side::Spending).cents]
+        }),
+        "lost, the year gives the spending of the year asked before"
     );
     assert_eq!(asked("verlauf.meiste_ausgaben"), Some(set::month_named(2)));
     assert_eq!(
         asked("groesste.partei"),
-        Some(Expected::Amounts(vec![240_000]))
+        Some(Expected::amounts(vec![240_000]))
     );
     assert_eq!(
         asked("groesste.buchung"),
@@ -439,7 +495,7 @@ fn every_amount_of_the_set_is_one_the_core_computed() {
 fn every_lookup_a_question_needs_is_one_the_chat_has() {
     let (_dir, path) = archive_of_bookings();
     let conn = chat::read_only(&path).unwrap();
-    let chains = set::questions(&conn, date(2026, 12, 9)).unwrap();
+    let chains = set::questions(&conn, SET_DAY).unwrap();
     for tool in chains
         .iter()
         .flatten()
@@ -449,7 +505,7 @@ fn every_lookup_a_question_needs_is_one_the_chat_has() {
             tool: Some((*tool).into()),
             ..chat::Step::default()
         };
-        let found = chat::lookup(&conn, &step, date(2026, 12, 9)).unwrap();
+        let found = chat::lookup(&conn, &step, SET_DAY).unwrap();
         assert!(
             !found
                 .lines

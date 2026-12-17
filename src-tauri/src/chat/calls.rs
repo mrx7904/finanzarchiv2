@@ -1,15 +1,17 @@
 //! The lookups named to the model as its tools, and a call of the model read into a step. A call that cannot be
 //! read gets the reason in German, which goes back to the model as the tool's answer (knowledge/decision-chat.md).
 
-use std::sync::LazyLock;
-
-use regex::Regex;
 use serde_json::{Map, Value, json};
 
 use super::lookups::{Param, Step, Tool};
-use crate::fixed;
 use crate::money::Cents;
 use crate::ollama::{Call, ToolSpec};
+
+mod filters;
+mod period;
+mod written;
+
+pub(super) use written::{Written, written};
 
 /// The years a lookup can be asked for: a month written into the year, such as 202605, is none of them.
 const YEARS: std::ops::RangeInclusive<i64> = 1900..=2999;
@@ -70,43 +72,6 @@ pub(super) fn ending(call: &Call) -> Option<Result<Ending, String>> {
         _ => None,
     }
 }
-
-/// A call of the refusal or of the question back that the model wrote as its text in place of calling the tool, as
-/// in `ablehnen(grund='beratung')`, read as the call it names. None for any other text.
-pub(super) fn written_ending(text: &str) -> Option<Result<Ending, String>> {
-    let found = WRITTEN_CALL.captures(text.trim())?;
-    let (name, inside) = (&found[1], &found[2]);
-    let mut arguments = Map::new();
-    for pair in WRITTEN_ARGUMENT.captures_iter(inside) {
-        let value = pair
-            .get(2)
-            .or_else(|| pair.get(3))
-            .map_or("", |at| at.as_str());
-        arguments.insert(pair[1].to_owned(), Value::String(value.to_owned()));
-    }
-    if let Some(list) = WRITTEN_CHOICES.captures(inside) {
-        let choices = QUOTED
-            .captures_iter(&list[1])
-            .filter_map(|quoted| quoted.get(1).or_else(|| quoted.get(2)))
-            .map(|choice| Value::String(choice.as_str().to_owned()))
-            .collect();
-        arguments.insert("auswahl".to_owned(), Value::Array(choices));
-    }
-    ending(&Call {
-        name: name.to_owned(),
-        arguments: Value::Object(arguments),
-    })
-}
-
-/// A whole text that is one call of the refusal or the question back, in back ticks or not.
-static WRITTEN_CALL: LazyLock<Regex> =
-    LazyLock::new(|| fixed::pattern(r"(?s)^`*\s*(ablehnen|rueckfrage)\s*\((.*)\)\s*`*$"));
-/// A named argument of a written call with its value in quotes.
-static WRITTEN_ARGUMENT: LazyLock<Regex> =
-    LazyLock::new(|| fixed::pattern(r#"(\w+)\s*[=:]\s*(?:'([^']*)'|"([^"]*)")"#));
-static WRITTEN_CHOICES: LazyLock<Regex> =
-    LazyLock::new(|| fixed::pattern(r"auswahl\s*[=:]\s*\[([^\]]*)\]"));
-static QUOTED: LazyLock<Regex> = LazyLock::new(|| fixed::pattern(r#"'([^']*)'|"([^"]*)""#));
 
 /// A question back with its choices: a question and two to four choices, more are cut.
 fn asked_back(arguments: &Map<String, Value>) -> Result<Ending, String> {
@@ -175,6 +140,7 @@ fn described(param: Param) -> (&'static str, Value) {
             "month",
             json!({ "type": "integer", "description": "Der Monat als Zahl von 1 bis 12, getrennt vom Jahr" }),
         ),
+        Param::When(when) => period::described(when),
         Param::OtherYear => (
             "other_year",
             json!({ "type": "integer", "description": "Das Jahr des zweiten Zeitraums, vierstellig. Ohne: dasselbe Jahr bei einem anderen Monat, sonst das Vorjahr" }),
@@ -182,6 +148,10 @@ fn described(param: Param) -> (&'static str, Value) {
         Param::OtherMonth => (
             "other_month",
             json!({ "type": "integer", "description": "Der Monat des zweiten Zeitraums als Zahl von 1 bis 12" }),
+        ),
+        Param::OtherQuarter => (
+            "other_quarter",
+            json!({ "type": "integer", "description": "Das Quartal des zweiten Zeitraums, 1 bis 4" }),
         ),
         Param::What(words) => (
             "what",
@@ -195,6 +165,7 @@ fn described(param: Param) -> (&'static str, Value) {
             "amounts",
             json!({ "type": "array", "items": { "type": "string" }, "description": "Die Beträge genau so, wie eine Abfrage sie geliefert hat, etwa \"1.234,56 €\"" }),
         ),
+        Param::Narrow(narrow) => filters::described(narrow),
     }
 }
 
@@ -216,8 +187,13 @@ pub(super) fn read(call: &Call) -> Result<Step, String> {
     if let Some(largest) = largest_of_unnamed(tool, &arguments) {
         step.tool = Some(Tool::Largest.code().to_owned());
         step.what = Some(largest.to_owned());
-        step.year = year(&arguments, "year")?;
-        step.month = month(&arguments, "month")?;
+        let of_the_period = Tool::Largest
+            .params()
+            .iter()
+            .filter(|param| !matches!(param, Param::What(_) | Param::Count));
+        for param in of_the_period {
+            read_param(&mut step, Tool::Largest, *param, &arguments)?;
+        }
         return Ok(step);
     }
     for param in tool.params() {
@@ -261,6 +237,8 @@ fn read_param(
         Param::OtherYear => step.other_year = year(arguments, "other_year")?,
         Param::Month => step.month = month(arguments, "month")?,
         Param::OtherMonth => step.other_month = month(arguments, "other_month")?,
+        Param::OtherQuarter => step.other_quarter = period::quarter(arguments, "other_quarter")?,
+        Param::When(when) => period::read(step, when, arguments)?,
         Param::What(words) => step.what = Some(one_of(tool, arguments, words)?),
         Param::Count => {
             step.count = number(arguments, "count")?
@@ -268,6 +246,7 @@ fn read_param(
                 .and_then(|count| u8::try_from(count).ok());
         }
         Param::Amounts => step.amounts = amounts(tool, arguments)?,
+        Param::Narrow(narrow) => filters::read(step, narrow, arguments)?,
     }
     Ok(())
 }

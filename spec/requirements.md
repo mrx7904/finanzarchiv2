@@ -638,7 +638,7 @@ Asked by the owner on 2026-12-08. The rules of FA-45 hold in every one of them: 
 
 ### FA-101 The chat is measured
 
-A fixed set of questions, each with a right answer the core computes on the same archive, is asked of the chat by one command, on the generated corpus and on a copy of the owner's archive. It counts per kind of question how many answers are right, which lookups were asked and how long the owner waits. Its first run is the baseline, and a change to the chat, its lookups or its model is held against it.
+A fixed set of questions, each with a right answer the core computes on the same archive, is asked of the chat by one command, on the generated corpus and on a copy of the owner's archive. It counts per kind of question how many answers are right, which lookups were asked and how long the owner waits. It is asked on a fixed day, so the same corpus measures the same on any day. A second set, written by someone who knows neither the toolkit nor the first set, from the corpus's truths alone, is asked once per change and never tuned to; its result keeps no question and no answer. Its first run is the baseline, and a change to the chat, its lookups or its model is held against it.
 
 Issue: #198, #205, #212, #217
 
@@ -650,7 +650,7 @@ Issue: #199
 
 ### FA-103 Lookups for what an owner asks
 
-The lookups return what the questions of an owner need: two periods side by side with their difference, a course over months, the largest of a period, one document with its values and the lines of its text, and a sum, a difference, a share or a mean reckoned by code from amounts a lookup returned. A name is found as a person would write it. The model writes no number of its own.
+The lookups return what the questions of an owner need, over any period from a month to a month, a quarter, "seit" a month or all time: two periods side by side with their difference, a course over months, the largest spending or income of a period, the bookings by words, amount, account, category and direction with their count, sum and first and last day, the whole of the running payments and of the open invoices, the balance at the end of a day, one document with its values and the lines of its text, and a sum, a difference, a share or a mean reckoned by code from amounts a lookup returned. A name is found as a person would write it. Where the archive holds none of what was asked, that is said as a fact. The model writes no number of its own, and a count or a minus no lookup wrote is refused like an amount.
 
 Issue: #200, #209, #212
 

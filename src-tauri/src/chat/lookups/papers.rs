@@ -74,7 +74,7 @@ pub(super) fn documents(conn: &Connection, step: &Step, today: Date) -> rusqlite
         }
         found.sources.push(Source::Document(*id));
     }
-    found.cut(found_ids.len(), MAX_DOCUMENTS_SHOWN);
+    found.count_list(found_ids.len(), MAX_DOCUMENTS_SHOWN);
     found.keep_rows(rows, found_ids.len());
     Ok(found)
 }
@@ -227,20 +227,19 @@ fn salary_of_a_year(conn: &Connection, year: i32) -> rusqlite::Result<LookedUp> 
     }
     if let Some(cents) = this.totals.get(REFUND) {
         let amount = found.noted(*cents);
-        let count = this
-            .months
-            .iter()
-            .filter(|month| month.amounts.contains_key(REFUND))
-            .count();
+        let count = found.counted(
+            this.months
+                .iter()
+                .filter(|month| month.amounts.contains_key(REFUND))
+                .count(),
+        );
         found.line(format!(
             "{year} {REFUNDED} zusammen, Zahl der Monate {count}: {amount}"
         ));
     }
-    found.line(format!(
-        "{} Monate, davon {} ohne Abrechnung",
-        this.months.len(),
-        this.missing()
-    ));
+    let months = found.counted_as(this.months.len(), "Monat", "Monate");
+    let missing = found.counted(this.missing());
+    found.line(format!("{months}, davon {missing} ohne Abrechnung"));
     for month in &this.months {
         found
             .sources
@@ -341,20 +340,25 @@ pub(super) fn open_invoices(conn: &Connection, today: Date) -> rusqlite::Result<
         .into_iter()
         .filter(|(_, payment)| payment.is_unpaid())
         .collect();
+    if open.is_empty() {
+        return Ok(LookedUp::none(
+            "Keine offene oder überfällige Rechnung.".to_owned(),
+        ));
+    }
     open.sort_by_key(|(document, payment)| (payment.day(), *document));
-    let mut found = LookedUp {
-        empty: open.is_empty(),
-        ..LookedUp::default()
-    };
+    let mut found = LookedUp::default();
     let count = open.len();
+    let mut lines = Vec::new();
     let mut rows = Vec::new();
+    let mut whole = Unpaid::default();
     for (document, payment) in open {
         let name = name_of(conn, document)?;
         let cents = gross_of(&checks::chosen_of(conn, document)?);
+        whole.add(cents, matches!(payment, Payment::Overdue { .. }));
         let gross = cents.map(|cents| found.noted(cents));
         let due = payment.day().map(crate::days::german).unwrap_or_default();
         let word = payment.word().unwrap_or_default();
-        found.line(match gross {
+        lines.push(match gross {
             Some(gross) => format!("{name}: {gross}, {word}, fällig am {due}"),
             None => format!("{name}: {word}, fällig am {due}"),
         });
@@ -367,6 +371,46 @@ pub(super) fn open_invoices(conn: &Connection, today: Date) -> rusqlite::Result<
             ..FoundRow::default()
         });
     }
+    let summary = whole.in_words(&mut found, count);
+    found.line(summary);
+    found.lines.extend(lines);
     found.keep_rows(rows, count);
     Ok(found)
+}
+
+/// What the unpaid invoices come to: all of them and the overdue among them, and how many lack their gross.
+#[derive(Default)]
+struct Unpaid {
+    cents: i64,
+    overdue: usize,
+    overdue_cents: i64,
+    without_gross: usize,
+}
+
+impl Unpaid {
+    fn add(&mut self, gross: Option<i64>, overdue: bool) {
+        let cents = gross.unwrap_or(0);
+        self.cents += cents;
+        self.without_gross += usize::from(gross.is_none());
+        if overdue {
+            self.overdue += 1;
+            self.overdue_cents += cents;
+        }
+    }
+
+    /// "3 offene Rechnungen, zusammen X, davon 1 überfällig mit Y, bei 1 fehlt der Betrag".
+    fn in_words(&self, found: &mut LookedUp, count: usize) -> String {
+        let count = found.counted_as(count, "offene Rechnung", "offene Rechnungen");
+        let sum = found.noted(self.cents);
+        let mut line = format!("{count}, zusammen {sum}");
+        if self.overdue > 0 {
+            let (overdue, cents) = (found.counted(self.overdue), found.noted(self.overdue_cents));
+            line.push_str(&format!(", davon {overdue} überfällig mit {cents}"));
+        }
+        if self.without_gross > 0 {
+            let missing = found.counted(self.without_gross);
+            line.push_str(&format!(", bei {missing} fehlt der Betrag"));
+        }
+        line
+    }
 }

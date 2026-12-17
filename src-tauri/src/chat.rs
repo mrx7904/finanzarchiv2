@@ -18,6 +18,7 @@ use crate::ollama::{Heard, LocalModel, ModelError, Talk, Think};
 mod amounts;
 pub mod breakdown;
 mod calls;
+mod counts;
 mod instructions;
 mod kept;
 mod lookups;
@@ -31,7 +32,7 @@ pub use kept::{
     new_chat, rename, search, set_pinned, set_range,
 };
 pub use lookups::{
-    BookingHit, FoundRow, LookedUp, ROWS_KEPT, Step, booking_hits, contains_all, lookup,
+    BookingHit, BookingsWanted, FoundRow, LookedUp, ROWS_KEPT, Step, contains_all, lookup,
     lookup_knowing, words,
 };
 
@@ -155,13 +156,25 @@ pub struct Way {
 }
 
 /// What a lookup over bookings was asked, from which its "Aufstellung" is made anew whenever it is opened.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Asked {
     pub tool: String,
     pub query: String,
-    /// None for bookings searched in every year.
+    /// None for bookings searched in every year, and for a period that is no year and no month.
     pub year: Option<i32>,
     pub month: Option<i8>,
+    /// The first and the last month, `YYYY-MM`, which an "Aufstellung" reads before the year and the month. An answer
+    /// kept before has none.
+    #[serde(default)]
+    pub first_month: Option<String>,
+    #[serde(default)]
+    pub last_month: Option<String>,
+    /// The id of the category or the party the lookup chose, where it chose one.
+    #[serde(default)]
+    pub chosen: Option<i64>,
+    /// What a search of bookings asked, so its "Aufstellung" finds them without words too.
+    #[serde(default)]
+    pub wanted: Option<BookingsWanted>,
     /// When the "Aufstellung" was first made and the sum it had then, so a changed archive is told.
     #[serde(default)]
     pub made_at: String,
@@ -182,7 +195,7 @@ pub struct Proof {
 pub struct Answer {
     pub text: String,
     pub sources: Vec<Source>,
-    /// The lookups made, as "tool(query, year, month)".
+    /// The lookups made, as "tool(query, period)".
     pub lookups: Vec<String>,
     /// The lookups as they ran, in their order.
     pub steps: Vec<StepRun>,
@@ -214,6 +227,12 @@ pub struct Found {
     pub result: String,
     pub amounts: Vec<String>,
     pub sources: Vec<Source>,
+    /// The counts its lines wrote. A lookup kept before they were has none.
+    #[serde(default)]
+    pub counts: Vec<u64>,
+    /// The amounts its lines wrote in words for a figure below nought, which an answer may write with a minus.
+    #[serde(default)]
+    pub signed: Vec<String>,
 }
 
 /// A turn of a chat: the owner's question and the archive's answer after it.
@@ -354,19 +373,7 @@ fn talk(
     let mut loading = Loading::begun(model, heed);
     loop {
         heed.stopped()?;
-        let tools = if underway.may_look_up() {
-            calls::specs()
-        } else {
-            Vec::new()
-        };
-        if !room::fit(
-            &mut underway.messages,
-            &tools,
-            room::CONTEXT,
-            &mut underway.question_at,
-        ) {
-            return Err(ChatError::TooLong);
-        }
+        let tools = offered(&mut underway)?;
         let started = Instant::now();
         let replied = model.talk(
             &Talk {
@@ -394,17 +401,38 @@ fn talk(
         loading.ended(heed);
         underway.way.loaded_ms = loading.ms;
         underway.thought(&reply.thinking);
+        let (around, model_ms) = (
+            underway::Around { conn, asking, heed },
+            millis_since(started),
+        );
         if !reply.calls.is_empty() && !tools.is_empty() {
-            let around = underway::Around { conn, asking, heed };
-            if let Some(ending) = underway.call(&around, reply.calls, millis_since(started))? {
+            if let Some(ending) = underway.call(&around, reply.calls, model_ms)? {
                 return Ok(underway.end(ending));
             }
             continue;
         }
-        if let Some(closing) = written(&mut underway, reply.text, asking.today, heed)? {
+        if let Some(closing) = written(&mut underway, reply.text, &around, model_ms)? {
             return Ok(underway.close(closing));
         }
     }
+}
+
+/// The tools the model is offered, none past the last lookup, with the talk cut to fit the context beside them.
+fn offered(underway: &mut underway::Underway) -> Result<Vec<crate::ollama::ToolSpec>, ChatError> {
+    let tools = if underway.may_look_up() {
+        calls::specs()
+    } else {
+        Vec::new()
+    };
+    if !room::fit(
+        &mut underway.messages,
+        &tools,
+        room::CONTEXT,
+        &mut underway.question_at,
+    ) {
+        return Err(ChatError::TooLong);
+    }
+    Ok(tools)
 }
 
 /// Tells what the model thinks and writes as it comes. A call is told when it runs.
@@ -416,24 +444,36 @@ fn tell(heed: &Heed<'_>, heard: &Heard) {
     }
 }
 
-/// What a text the model wrote leads to: how the question closes, or none where the model is asked again.
+/// What a text the model wrote leads to: how the question closes, or none where the model is asked again or the
+/// lookups it wrote as its text ran, as calls of their tools would.
 fn written(
     underway: &mut underway::Underway,
     text: String,
-    today: Date,
-    heed: &Heed<'_>,
+    around: &underway::Around<'_>,
+    model_ms: u64,
 ) -> Result<Option<underway::Closing>, ChatError> {
-    let (hint, amounts) = match calls::written_ending(&text) {
-        Some(Ok(ending)) => return Ok(Some(underway::Closing::Ended(ending))),
-        Some(Err(reason)) => {
+    let (hint, amounts) = match calls::written(&text) {
+        Some(calls::Written::Ending(Ok(ending))) => {
+            return Ok(Some(underway::Closing::Ended(ending)));
+        }
+        Some(calls::Written::Ending(Err(reason))) => {
             underway.unreadable()?;
             (reason, Vec::new())
         }
-        None => match underway.judge(text.trim().to_owned()) {
+        Some(calls::Written::Lookups(calls)) if underway.may_look_up() => {
+            let ending = underway.call(around, calls, model_ms)?;
+            return Ok(ending.map(underway::Closing::Ended));
+        }
+        // Past the last lookup a call is no answer either: the model is told so once, as a call would be.
+        Some(calls::Written::Lookups(_)) => {
+            underway.unreadable()?;
+            (underway::no_more_lookups(), Vec::new())
+        }
+        _ => match underway.judge(text.trim().to_owned()) {
             underway::Judged::AskAgain { hint, amounts } => (hint, amounts),
             underway::Judged::LookUpFirst => {
-                (heed.on)(Told::Again { amounts: &[] });
-                underway.only_look_up(instructions::to_look_up(today));
+                (around.heed.on)(Told::Again { amounts: &[] });
+                underway.only_look_up(instructions::to_look_up(around.asking.today));
                 return Ok(None);
             }
             underway::Judged::Answered(answer) => {
@@ -441,7 +481,7 @@ fn written(
             }
         },
     };
-    (heed.on)(Told::Again { amounts: &amounts });
+    (around.heed.on)(Told::Again { amounts: &amounts });
     underway.ask_again(text, hint);
     Ok(None)
 }

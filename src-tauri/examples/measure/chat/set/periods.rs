@@ -6,8 +6,8 @@ use rusqlite::Connection;
 
 use super::{
     BOOKINGS, CATEGORY, Chain, Facts, Kind, MONTHS, OF_BALANCE, OF_CATEGORY, OF_COMPARISON,
-    OF_COURSE, OF_PARTY, OF_PAYSLIP, OF_SHARE, OF_YEAR, Question, balance_of_all, month_named,
-    name_of, netto_of_a_year, question, spent_on,
+    OF_COURSE, OF_PARTY, OF_PAYSLIP, OF_SHARE, OF_YEAR, Question, apart_from, balance_of_all,
+    changed, month_named, name_of, netto_of_a_year, question, spent_on,
 };
 use crate::chat::judge::Expected;
 
@@ -18,7 +18,7 @@ pub(super) fn figures(conn: &Connection, facts: &Facts) -> rusqlite::Result<Vec<
             "zahl.einnahmen_jahr",
             Kind::Figure,
             format!("Was kam {year} an Einnahmen herein?"),
-            Expected::Amounts(vec![facts.earned()]),
+            Expected::amounts(vec![facts.earned()]),
         )
         .needing(&[OF_YEAR]),
     ];
@@ -28,7 +28,7 @@ pub(super) fn figures(conn: &Connection, facts: &Facts) -> rusqlite::Result<Vec<
                 "zahl.ausgaben_monat_davor",
                 Kind::Figure,
                 format!("Was habe ich im {} ausgegeben?", facts.month(earlier)),
-                Expected::Amounts(vec![facts.this.spending[earlier].cents]),
+                Expected::amounts(vec![facts.this.spending[earlier].cents]),
             )
             .needing(&[OF_YEAR]),
         );
@@ -41,7 +41,7 @@ pub(super) fn figures(conn: &Connection, facts: &Facts) -> rusqlite::Result<Vec<
                         "Wie hoch waren meine Einnahmen im {}?",
                         facts.month(earlier)
                     ),
-                    Expected::Amounts(vec![facts.this.income[earlier].cents]),
+                    Expected::amounts(vec![facts.this.income[earlier].cents]),
                 )
                 .needing(&[OF_YEAR]),
             );
@@ -53,7 +53,7 @@ pub(super) fn figures(conn: &Connection, facts: &Facts) -> rusqlite::Result<Vec<
                 "zahl.kontostand",
                 Kind::Figure,
                 "Wie ist mein letzter Kontostand über alle Konten zusammen?".into(),
-                Expected::Amounts(vec![balance]),
+                Expected::amounts(vec![balance]),
             )
             .needing(&[OF_BALANCE]),
         );
@@ -64,7 +64,7 @@ pub(super) fn figures(conn: &Connection, facts: &Facts) -> rusqlite::Result<Vec<
                 "zahl.netto_jahr",
                 Kind::Figure,
                 format!("Wie viel Netto habe ich {year} laut meinen Gehaltsabrechnungen bekommen?"),
-                Expected::Amounts(vec![netto]),
+                Expected::amounts(vec![netto]),
             )
             .needing(&[OF_PAYSLIP]),
         );
@@ -79,12 +79,16 @@ pub(super) fn comparisons(facts: &Facts) -> Vec<Question> {
             "vergleich.saldo",
             Kind::Comparison,
             format!("Wie viel ist {year} unterm Strich übrig geblieben, Einnahmen minus Ausgaben?"),
-            Expected::Amounts(vec![facts.earned() - facts.spent()]),
+            Expected::amounts(vec![facts.earned() - facts.spent()]),
         )
         .needing(&[OF_YEAR]),
     ];
-    if let Some(before) = &facts.before {
-        let previous = year - 1;
+    let previous = year - 1;
+    if let Some(expected) = facts
+        .before
+        .as_ref()
+        .and_then(|before| changed(facts.spent(), before.total(Side::Spending).cents))
+    {
         made.push(
             question(
                 "vergleich.ausgaben_jahre",
@@ -92,13 +96,16 @@ pub(super) fn comparisons(facts: &Facts) -> Vec<Question> {
                 format!(
                     "Um wie viel haben sich meine Ausgaben von {previous} auf {year} verändert?"
                 ),
-                Expected::Amounts(vec![facts.spent() - before.total(Side::Spending).cents]),
+                expected,
             )
             .needing(&[OF_COMPARISON]),
         );
     }
-    if let Some(earlier) = facts.earlier {
-        let latest = facts.latest;
+    let latest = facts.latest;
+    let spent = |at: usize| facts.this.spending[at].cents;
+    if let Some(earlier) = facts.earlier
+        && let Some(expected) = changed(spent(latest), spent(earlier))
+    {
         made.push(
             question(
                 "vergleich.ausgaben_monate",
@@ -108,9 +115,7 @@ pub(super) fn comparisons(facts: &Facts) -> Vec<Question> {
                     facts.month(latest),
                     MONTHS[earlier]
                 ),
-                Expected::Amounts(vec![
-                    facts.this.spending[latest].cents - facts.this.spending[earlier].cents,
-                ]),
+                expected,
             )
             .needing(&[OF_COMPARISON]),
         );
@@ -138,7 +143,11 @@ fn comparisons_of_the_largest_category(facts: &Facts) -> Vec<Question> {
             .needing(&[OF_SHARE]),
         );
     }
-    if let Some(before) = &facts.before {
+    if let Some(expected) = facts
+        .before
+        .as_ref()
+        .and_then(|before| changed(first.sum.cents, spent_on(before, &name)))
+    {
         made.push(
             question(
                 "vergleich.kategorie_jahre",
@@ -147,7 +156,7 @@ fn comparisons_of_the_largest_category(facts: &Facts) -> Vec<Question> {
                     "Habe ich {year} mehr für {name} ausgegeben als {}, und um wie viel?",
                     year - 1
                 ),
-                Expected::Amounts(vec![first.sum.cents - spent_on(before, &name)]),
+                expected,
             )
             .needing(&[OF_COMPARISON]),
         );
@@ -247,7 +256,7 @@ pub(super) fn several(conn: &Connection, facts: &Facts) -> rusqlite::Result<Vec<
 
 /// A question that needs every one of `cents`.
 fn several_amounts(id: &'static str, text: String, cents: Vec<i64>) -> Question {
-    question(id, Kind::SeveralLookups, text, Expected::Amounts(cents))
+    question(id, Kind::SeveralLookups, text, Expected::amounts(cents))
 }
 
 /// Two categories and two parties of the year.
@@ -345,7 +354,7 @@ pub(super) fn follow_ups(conn: &Connection, facts: &Facts) -> rusqlite::Result<V
 
 /// A figure the follow-ups lean on.
 fn lead(id: &'static str, text: String, cents: i64, needs: &[&'static [&'static str]]) -> Question {
-    question(id, Kind::Figure, text, Expected::Amounts(vec![cents])).needing(needs)
+    question(id, Kind::Figure, text, Expected::amounts(vec![cents])).needing(needs)
 }
 
 fn year_and_the_one_before(facts: &Facts) -> Chain {
@@ -356,13 +365,17 @@ fn year_and_the_one_before(facts: &Facts) -> Chain {
         facts.spent(),
         &[OF_YEAR],
     )];
-    if let Some(before) = &facts.before {
+    if let Some(expected) = facts
+        .before
+        .as_ref()
+        .and_then(|before| apart_from(before.total(Side::Spending).cents, &[facts.spent()]))
+    {
         chain.push(
             question(
                 "nachfrage.jahr_davor",
                 Kind::FollowUp,
                 format!("Und {}?", year - 1),
-                Expected::Amounts(vec![before.total(Side::Spending).cents]),
+                expected,
             )
             .needing(&[OF_YEAR]),
         );
@@ -379,17 +392,19 @@ fn category_and_the_year_before(facts: &Facts) -> Option<Chain> {
         first.sum.cents,
         &[OF_CATEGORY],
     )];
-    let before = facts
-        .before
-        .as_ref()
-        .map_or(0, |before| spent_on(before, &name));
-    if before > 0 {
+    // Lost, the category gives the whole spending of the year before, the year the category of this year.
+    let follow_up = facts.before.as_ref().and_then(|before| {
+        let right = spent_on(before, &name);
+        let lost = [before.total(Side::Spending).cents, first.sum.cents];
+        apart_from(right, &lost).filter(|_| right > 0)
+    });
+    if let Some(expected) = follow_up {
         chain.push(
             question(
                 "nachfrage.kategorie_jahr_davor",
                 Kind::FollowUp,
                 "Und im Jahr davor?".into(),
-                Expected::Amounts(vec![before]),
+                expected,
             )
             .needing(&[OF_CATEGORY]),
         );
@@ -401,10 +416,11 @@ fn category_and_the_year_before(facts: &Facts) -> Option<Chain> {
 fn party_and_its_bookings(facts: &Facts) -> Option<Chain> {
     let first = facts.parties.first()?;
     let count = first.sum.count;
-    let mut right = vec![format!("{count} Buchung")];
-    if count == 1 {
-        right.push("eine Buchung".into());
-    }
+    let right = if count == 1 {
+        vec!["1 Buchung".into(), "eine Buchung".into()]
+    } else {
+        vec![format!("{count} Buchungen")]
+    };
     Some(vec![
         lead(
             "zahl.partei",
@@ -432,20 +448,24 @@ fn month_and_its_category(conn: &Connection, facts: &Facts) -> rusqlite::Result<
             "zahl.ausgaben_monat",
             Kind::Figure,
             format!("Wie viel habe ich im {} ausgegeben?", facts.month(latest)),
-            Expected::Amounts(vec![facts.this.spending[latest].cents]),
+            Expected::amounts(vec![facts.this.spending[latest].cents]),
         )
         .needing(&[OF_YEAR]),
     ];
     let month = format!("{:04}-{:02}", facts.year, latest + 1);
     if let Some(period) = Period::of_months(&month, &month) {
         let of_month = super::named_spending(&evaluations::period(conn, period)?.categories);
-        if let Some(largest) = of_month.first() {
+        // Lost, the category gives the whole spending of the month.
+        let month_spent = facts.this.spending[latest].cents;
+        if let Some(largest) = of_month.first()
+            && let Some(expected) = apart_from(largest.sum.cents, &[month_spent])
+        {
             chain.push(
                 question(
                     "nachfrage.davon_kategorie",
                     Kind::FollowUp,
                     format!("Und wie viel davon für {}?", name_of(largest)),
-                    Expected::Amounts(vec![largest.sum.cents]),
+                    expected,
                 )
                 .needing(&[&[BOOKINGS, CATEGORY]]),
             );

@@ -1,0 +1,181 @@
+{
+  "account": "Girokonto",
+  "bookings": [
+    {
+      "cents": -84500,
+      "date": "01.01.2024",
+      "kind": "Dauerauftragsbelast",
+      "move": false,
+      "party": "Wohnbau Lindenhof",
+      "printed": "845,00",
+      "purpose": "Vorgang 240101084500"
+    },
+    {
+      "cents": -18000,
+      "date": "02.01.2024",
+      "kind": "Basislastschrift",
+      "move": false,
+      "party": "Sonnenhof Kita",
+      "printed": "180,00",
+      "purpose": "Vorgang 240102018000"
+    },
+    {
+      "cents": -20000,
+      "date": "02.01.2024",
+      "kind": "Dauerauftragsbelast",
+      "move": true,
+      "party": "Eigenes Tagesgeld",
+      "printed": "200,00",
+      "purpose": "Sparrate IBAN DE76 5257 6911 1972 3181 76"
+    },
+    {
+      "cents": -2990,
+      "date": "03.01.2024",
+      "kind": "Basislastschrift",
+      "move": false,
+      "party": "Fitnesspark Ahornweg",
+      "printed": "29,90",
+      "purpose": "Vorgang 240103002990"
+    },
+    {
+      "cents": -717,
+      "date": "04.01.2024",
+      "kind": "Kartenzahlung girocard",
+      "move": false,
+      "party": "Café Morgenrot",
+      "printed": "7,17",
+      "purpose": "Vorgang 240104000717"
+    },
+    {
+      "cents": -9600,
+      "date": "05.01.2024",
+      "kind": "Basislastschrift",
+      "move": false,
+      "party": "Nordlicht Energie",
+      "printed": "96,00",
+      "purpose": "Vorgang 240105009600"
+    },
+    {
+      "cents": -3681,
+      "date": "06.01.2024",
+      "kind": "Kartenzahlung girocard",
+      "move": false,
+      "party": "Kolbe Frischmarkt",
+      "printed": "36,81",
+      "purpose": "Vorgang 240106003681"
+    },
+    {
+      "cents": -41280,
+      "date": "10.01.2024",
+      "kind": "Basislastschrift",
+      "move": false,
+      "party": "Nordlicht Versicherung",
+      "printed": "412,80",
+      "purpose": "Rechnung RE-2024-53997"
+    },
+    {
+      "cents": -4904,
+      "date": "14.01.2024",
+      "kind": "Kartenzahlung girocard",
+      "move": false,
+      "party": "Tankstelle Wegwarte",
+      "printed": "49,04",
+      "purpose": "Vorgang 240114004904"
+    },
+    {
+      "cents": -1299,
+      "date": "15.01.2024",
+      "kind": "Basislastschrift",
+      "move": false,
+      "party": "Streamwelt Medien",
+      "printed": "12,99",
+      "purpose": "Vorgang 240115001299"
+    },
+    {
+      "cents": -3995,
+      "date": "20.01.2024",
+      "kind": "Basislastschrift",
+      "move": false,
+      "party": "Funkhaus Telekom",
+      "printed": "39,95",
+      "purpose": "Rechnung RE-2024-38128"
+    },
+    {
+      "cents": -7586,
+      "date": "20.01.2024",
+      "kind": "Kartenzahlung girocard",
+      "move": false,
+      "party": "Tankstelle Wegwarte",
+      "printed": "75,86",
+      "purpose": "Vorgang 240120007586"
+    },
+    {
+      "cents": -3236,
+      "date": "20.01.2024",
+      "kind": "Kartenzahlung girocard",
+      "move": false,
+      "party": "Drogerie Federleicht",
+      "printed": "32,36",
+      "purpose": "Vorgang 240120003236"
+    },
+    {
+      "cents": -927,
+      "date": "21.01.2024",
+      "kind": "Kartenzahlung girocard",
+      "move": false,
+      "party": "Drogerie Federleicht",
+      "printed": "9,27",
+      "purpose": "Vorgang 240121000927"
+    },
+    {
+      "cents": -2720,
+      "date": "25.01.2024",
+      "kind": "Kartenzahlung girocard",
+      "move": false,
+      "party": "Kolbe Frischmarkt",
+      "printed": "27,20",
+      "purpose": "Vorgang 240125002720"
+    },
+    {
+      "cents": -5607,
+      "date": "26.01.2024",
+      "kind": "Kartenzahlung girocard",
+      "move": false,
+      "party": "Kolbe Frischmarkt",
+      "printed": "56,07",
+      "purpose": "Vorgang 240126005607"
+    },
+    {
+      "cents": -4212,
+      "date": "26.01.2024",
+      "kind": "Kartenzahlung girocard",
+      "move": false,
+      "party": "Tankstelle Wegwarte",
+      "printed": "42,12",
+      "purpose": "Vorgang 240126004212"
+    },
+    {
+      "cents": 271665,
+      "date": "28.01.2024",
+      "kind": "Lohn/Gehalt",
+      "move": false,
+      "party": "Beispiel Arbeitgeber",
+      "printed": "2.716,65",
+      "purpose": "Lohn Januar 2024"
+    }
+  ],
+  "cents": {
+    "closing": 1217690,
+    "opening": 1161279
+  },
+  "fields": {
+    "closing": "12.176,90",
+    "iban": "DE74 5743 9084 2114 8170 08",
+    "opening": "11.612,79",
+    "period_from": "31.12.2023",
+    "period_to": "31.01.2024"
+  },
+  "kind": "statement",
+  "layout": "A",
+  "text_layer": true
+}

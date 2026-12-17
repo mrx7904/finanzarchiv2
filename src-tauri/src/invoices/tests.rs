@@ -154,9 +154,9 @@ fn an_invoice_is_paid_by_a_link_or_a_receipt_open_overdue_or_no_longer_expected(
     )
     .unwrap();
     assert!(!looked.empty);
-    assert_eq!(looked.lines.len(), 2);
-    assert!(looked.lines[0].contains("überfällig, fällig am 31.10.2026"));
-    assert!(looked.lines[1].contains("offen, fällig am 04.12.2026"));
+    assert!(looked.lines[0].starts_with("2 offene Rechnungen, zusammen 99,98 €, davon 1 "));
+    assert!(looked.lines[1].contains("überfällig, fällig am 31.10.2026"));
+    assert!(looked.lines[2].contains("offen, fällig am 04.12.2026"));
     assert!(looked.amounts.contains("49,99€"));
     assert_eq!(
         looked.sources,

@@ -1,0 +1,172 @@
+{
+  "account": "Girokonto",
+  "bookings": [
+    {
+      "cents": -84500,
+      "date": "01.12.2024",
+      "kind": "Dauerauftragsbelast",
+      "move": false,
+      "party": "Wohnbau Lindenhof",
+      "printed": "845,00",
+      "purpose": "Vorgang 241201084500"
+    },
+    {
+      "cents": -18000,
+      "date": "02.12.2024",
+      "kind": "Basislastschrift",
+      "move": false,
+      "party": "Sonnenhof Kita",
+      "printed": "180,00",
+      "purpose": "Vorgang 241202018000"
+    },
+    {
+      "cents": -20000,
+      "date": "02.12.2024",
+      "kind": "Dauerauftragsbelast",
+      "move": true,
+      "party": "Eigenes Tagesgeld",
+      "printed": "200,00",
+      "purpose": "Sparrate IBAN DE76 5257 6911 1972 3181 76"
+    },
+    {
+      "cents": -2990,
+      "date": "03.12.2024",
+      "kind": "Basislastschrift",
+      "move": false,
+      "party": "Fitnesspark Ahornweg",
+      "printed": "29,90",
+      "purpose": "Vorgang 241203002990"
+    },
+    {
+      "cents": -6815,
+      "date": "04.12.2024",
+      "kind": "Kartenzahlung girocard",
+      "move": false,
+      "party": "Tankstelle Wegwarte",
+      "printed": "68,15",
+      "purpose": "Vorgang 241204006815"
+    },
+    {
+      "cents": -9600,
+      "date": "05.12.2024",
+      "kind": "Basislastschrift",
+      "move": false,
+      "party": "Nordlicht Energie",
+      "printed": "96,00",
+      "purpose": "Vorgang 241205009600"
+    },
+    {
+      "cents": -4234,
+      "date": "10.12.2024",
+      "kind": "Kartenzahlung girocard",
+      "move": false,
+      "party": "Drogerie Federleicht",
+      "printed": "42,34",
+      "purpose": "Vorgang 241210004234"
+    },
+    {
+      "cents": -4245,
+      "date": "11.12.2024",
+      "kind": "Kartenzahlung girocard",
+      "move": false,
+      "party": "Drogerie Federleicht",
+      "printed": "42,45",
+      "purpose": "Vorgang 241211004245"
+    },
+    {
+      "cents": -2145,
+      "date": "14.12.2024",
+      "kind": "Kartenzahlung girocard",
+      "move": false,
+      "party": "Café Morgenrot",
+      "printed": "21,45",
+      "purpose": "Vorgang 241214002145"
+    },
+    {
+      "cents": -1499,
+      "date": "15.12.2024",
+      "kind": "Basislastschrift",
+      "move": false,
+      "party": "Streamwelt Medien",
+      "printed": "14,99",
+      "purpose": "Vorgang 241215001499"
+    },
+    {
+      "cents": -6470,
+      "date": "18.12.2024",
+      "kind": "Kartenzahlung girocard",
+      "move": false,
+      "party": "Kolbe Frischmarkt",
+      "printed": "64,70",
+      "purpose": "Vorgang 241218006470"
+    },
+    {
+      "cents": -3263,
+      "date": "19.12.2024",
+      "kind": "Kartenzahlung girocard",
+      "move": false,
+      "party": "Café Morgenrot",
+      "printed": "32,63",
+      "purpose": "Vorgang 241219003263"
+    },
+    {
+      "cents": -7398,
+      "date": "19.12.2024",
+      "kind": "Kartenzahlung girocard",
+      "move": false,
+      "party": "Tankstelle Wegwarte",
+      "printed": "73,98",
+      "purpose": "Vorgang 241219007398"
+    },
+    {
+      "cents": -7582,
+      "date": "19.12.2024",
+      "kind": "Kartenzahlung girocard",
+      "move": false,
+      "party": "Tankstelle Wegwarte",
+      "printed": "75,82",
+      "purpose": "Vorgang 241219007582"
+    },
+    {
+      "cents": -3995,
+      "date": "20.12.2024",
+      "kind": "Basislastschrift",
+      "move": false,
+      "party": "Funkhaus Telekom",
+      "printed": "39,95",
+      "purpose": "Rechnung RE-2024-20193"
+    },
+    {
+      "cents": -7584,
+      "date": "24.12.2024",
+      "kind": "Kartenzahlung girocard",
+      "move": false,
+      "party": "Kolbe Frischmarkt",
+      "printed": "75,84",
+      "purpose": "Vorgang 241224007584"
+    },
+    {
+      "cents": 281138,
+      "date": "28.12.2024",
+      "kind": "Lohn/Gehalt",
+      "move": false,
+      "party": "Beispiel Arbeitgeber",
+      "printed": "2.811,38",
+      "purpose": "Lohn Dezember 2024"
+    }
+  ],
+  "cents": {
+    "closing": 2106407,
+    "opening": 2015589
+  },
+  "fields": {
+    "closing": "21.064,07",
+    "iban": "DE74 5743 9084 2114 8170 08",
+    "opening": "20.155,89",
+    "period_from": "30.11.2024",
+    "period_to": "31.12.2024"
+  },
+  "kind": "statement",
+  "layout": "A",
+  "text_layer": true
+}

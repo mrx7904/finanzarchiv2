@@ -4,8 +4,7 @@
 use jiff::civil::Date;
 use rusqlite::Connection;
 
-use super::money::Span;
-use super::{FoundRow, LookedUp, amount_row, ids_of, written_in};
+use super::{FoundRow, LookedUp, Span, Step, amount_row, ids_of, none_within, written_in};
 use crate::bookings::{Filter, page};
 use crate::chat::Source;
 use crate::directions::BookingDirection;
@@ -15,14 +14,33 @@ const MAX_MOVES_SHOWN: usize = 10;
 pub(super) fn recurring(conn: &Connection, today: Date) -> rusqlite::Result<LookedUp> {
     let all = crate::recurring::found(conn, today)?;
     let running: Vec<_> = all.iter().filter(|payment| !payment.ended).collect();
-    let mut found = LookedUp {
-        empty: running.is_empty(),
-        ..LookedUp::default()
-    };
+    if running.is_empty() {
+        return Ok(LookedUp::none(
+            "Keine laufende regelmäßige Zahlung.".to_owned(),
+        ));
+    }
+    let mut found = LookedUp::default();
+    for (what, sums) in [
+        ("Laufende Ausgaben", crate::recurring::sums(&all)),
+        ("Laufende Eingänge", crate::recurring::incoming_sums(&all)),
+    ] {
+        if sums.running > 0 {
+            let (month, year) = (found.noted(sums.month), found.noted(sums.year));
+            let count = found.counted_as(sums.running, "Zahlung", "Zahlungen");
+            found.line(format!("{what}: {count}, im Monat {month}, im Jahr {year}"));
+        }
+    }
+    found.count_list(running.len(), running.len());
     for payment in &running {
-        let (amount, year_amount) = (found.noted(payment.cents), found.noted(payment.per_year));
+        let amount = found.noted(payment.cents.abs());
+        let year_amount = found.noted(payment.per_year.abs());
+        let side = if payment.incoming {
+            "Eingang"
+        } else {
+            "Ausgang"
+        };
         let mut line = format!(
-            "{}: {} {amount}, im Jahr {year_amount}",
+            "{} ({side}): {} {amount}, im Jahr {year_amount}",
             payment.name,
             payment.rhythm.name()
         );
@@ -44,33 +62,78 @@ pub(super) fn recurring(conn: &Connection, today: Date) -> rusqlite::Result<Look
     Ok(found)
 }
 
-pub(super) fn balances(conn: &Connection, today: Date) -> rusqlite::Result<LookedUp> {
+/// The balance of each account and of all at the end of the day the step names, else the last known. A day after
+/// the last known reads the last known, and the lines say so.
+pub(super) fn balances(conn: &Connection, step: &Step, today: Date) -> rusqlite::Result<LookedUp> {
     let crate::balances::Balances { accounts, total } = crate::balances::all(conn)?;
-    let mut found = LookedUp {
-        empty: accounts.is_empty(),
-        ..LookedUp::default()
+    let Some(known) = total.last().map(|last| last.day) else {
+        return Ok(LookedUp::nothing());
     };
+    let asked = balance_day(step, today);
+    let day = asked.map_or(known, |asked| asked.min(known));
+    let Some(sum) = crate::balances::total_on(&total, day) else {
+        return Ok(LookedUp::none(format!(
+            "{}: vor der ersten Eröffnung kein Kontostand",
+            crate::days::german(day)
+        )));
+    };
+    let mut found = LookedUp::default();
     let mut rows = Vec::new();
     for account in &accounts {
-        if let Some(last) = account.days.last() {
-            let amount = found.noted(last.shown().value());
-            found.line(format!("{} am {}: {amount}", account.name, last.day));
+        if let Some(on) = crate::balances::on(&account.days, day) {
+            let at = asked.map_or(on.day, |_| day);
+            let amount = found.noted(on.shown().value());
+            found.line(format!(
+                "{} am {}: {amount}",
+                account.name,
+                crate::days::german(at)
+            ));
             rows.push(FoundRow {
-                day: crate::days::german(last.day),
+                day: crate::days::german(at),
                 label: account.name.clone(),
                 amount,
                 ..FoundRow::default()
             });
         }
-        depot(conn, account, today, &mut found)?;
+        depot(conn, account, asked.map_or(today, |_| day), &mut found)?;
     }
-    if let Some(last) = total.last() {
-        let amount = found.noted(last.sum.value());
-        found.line(format!("Alle Konten am {}: {amount}", last.day));
+    let amount = found.noted(sum.value());
+    found.line(format!(
+        "Alle Konten am {}: {amount}",
+        crate::days::german(day)
+    ));
+    if asked.is_some_and(|asked| asked > known) {
+        found.line(format!(
+            "Nach dem {} ist kein Kontostand bekannt, genannt ist der letzte bekannte.",
+            crate::days::german(known)
+        ));
     }
     let count = rows.len();
     found.keep_rows(rows, count);
     Ok(found)
+}
+
+/// The day whose end a balance is asked for: a day of a month, the last day of a month, or 31 December of a year. A
+/// day or a month without a year is of the running year, and a day without a month of the running month, also in the
+/// year a chat is held to. None where the step names no time, or one the calendar does not hold.
+fn balance_day(step: &Step, today: Date) -> Option<Date> {
+    if step.year.is_none() && step.month.is_none() && step.day.is_none() {
+        return None;
+    }
+    let year = match step.year {
+        Some(year) => i16::try_from(year).ok()?,
+        None => today.year(),
+    };
+    let month = match (step.month, step.day) {
+        (Some(month), _) => month,
+        (None, Some(_)) => today.month(),
+        (None, None) => return Date::new(year, 12, 31).ok(),
+    };
+    let last = Date::new(year, month, 1).ok()?.last_of_month();
+    match step.day {
+        Some(day) => Date::new(year, month, day.min(last.day())).ok(),
+        None => Some(last),
+    }
 }
 
 /// What a depot is worth and what was paid into it, kept apart. Nothing for an account that is no depot.
@@ -105,10 +168,10 @@ fn depot(
 
 pub(super) fn hints(conn: &Connection, today: Date) -> rusqlite::Result<LookedUp> {
     let hints = crate::hints::found(conn, today)?;
-    let mut found = LookedUp {
-        empty: hints.is_empty(),
-        ..LookedUp::default()
-    };
+    if hints.is_empty() {
+        return Ok(LookedUp::none("Kein Sparhinweis.".to_owned()));
+    }
+    let mut found = LookedUp::default();
     found.keep_rows(
         hints
             .iter()
@@ -133,8 +196,7 @@ pub(super) fn hints(conn: &Connection, today: Date) -> rusqlite::Result<LookedUp
 }
 
 /// The moves between own accounts of a span: the halves that left an account, each with where it went, and their sum.
-pub(super) fn moves(conn: &Connection, year: i32, month: Option<i8>) -> rusqlite::Result<LookedUp> {
-    let span = Span { year, month };
+pub(super) fn moves(conn: &Connection, span: Span) -> rusqlite::Result<LookedUp> {
     let (from, to) = span.days();
     let filter = Filter {
         from: Some(from),
@@ -146,18 +208,17 @@ pub(super) fn moves(conn: &Connection, year: i32, month: Option<i8>) -> rusqlite
         .into_iter()
         .filter(|half| half.cents < 0)
         .collect();
-    let mut found = LookedUp {
-        empty: out.is_empty(),
-        ..LookedUp::default()
-    };
-    if !out.is_empty() {
-        let sum = found.noted(out.iter().map(|half| half.cents).sum());
-        found.line(format!(
-            "{}: {} Umbuchungen, zusammen {sum}",
-            span.label(),
-            out.len()
-        ));
+    if out.is_empty() {
+        return none_within(
+            conn,
+            Some(span),
+            format!("{}: keine Umbuchung", span.label()),
+        );
     }
+    let mut found = LookedUp::default();
+    let sum = found.noted(out.iter().map(|half| half.cents).sum());
+    let count = found.counted_as(out.len(), "Umbuchung", "Umbuchungen");
+    found.line(format!("{}: {count}, zusammen {sum}", span.label()));
     for half in out.iter().take(MAX_MOVES_SHOWN) {
         let amount = found.noted(half.cents);
         let to = half
@@ -171,7 +232,7 @@ pub(super) fn moves(conn: &Connection, year: i32, month: Option<i8>) -> rusqlite
         ));
         found.sources.push(Source::Booking(half.id));
     }
-    found.cut(out.len(), MAX_MOVES_SHOWN);
+    found.count_list(out.len(), MAX_MOVES_SHOWN);
     found.keep_bookings(conn, &out, ids_of(&out))?;
     Ok(found)
 }

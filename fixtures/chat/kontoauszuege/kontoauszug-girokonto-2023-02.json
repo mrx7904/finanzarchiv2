@@ -1,0 +1,181 @@
+{
+  "account": "Girokonto",
+  "bookings": [
+    {
+      "cents": -84500,
+      "date": "01.02.2023",
+      "kind": "Dauerauftragsbelast",
+      "move": false,
+      "party": "Wohnbau Lindenhof",
+      "printed": "845,00",
+      "purpose": "Vorgang 230201084500"
+    },
+    {
+      "cents": -18000,
+      "date": "02.02.2023",
+      "kind": "Basislastschrift",
+      "move": false,
+      "party": "Sonnenhof Kita",
+      "printed": "180,00",
+      "purpose": "Vorgang 230202018000"
+    },
+    {
+      "cents": -20000,
+      "date": "02.02.2023",
+      "kind": "Dauerauftragsbelast",
+      "move": true,
+      "party": "Eigenes Tagesgeld",
+      "printed": "200,00",
+      "purpose": "Sparrate IBAN DE76 5257 6911 1972 3181 76"
+    },
+    {
+      "cents": -2990,
+      "date": "03.02.2023",
+      "kind": "Basislastschrift",
+      "move": false,
+      "party": "Fitnesspark Ahornweg",
+      "printed": "29,90",
+      "purpose": "Vorgang 230203002990"
+    },
+    {
+      "cents": -9600,
+      "date": "05.02.2023",
+      "kind": "Basislastschrift",
+      "move": false,
+      "party": "Nordlicht Energie",
+      "printed": "96,00",
+      "purpose": "Vorgang 230205009600"
+    },
+    {
+      "cents": -3534,
+      "date": "05.02.2023",
+      "kind": "Kartenzahlung girocard",
+      "move": false,
+      "party": "Café Morgenrot",
+      "printed": "35,34",
+      "purpose": "Vorgang 230205003534"
+    },
+    {
+      "cents": -7164,
+      "date": "06.02.2023",
+      "kind": "Kartenzahlung girocard",
+      "move": false,
+      "party": "Tankstelle Wegwarte",
+      "printed": "71,64",
+      "purpose": "Vorgang 230206007164"
+    },
+    {
+      "cents": -1819,
+      "date": "07.02.2023",
+      "kind": "Kartenzahlung girocard",
+      "move": false,
+      "party": "Kolbe Frischmarkt",
+      "printed": "18,19",
+      "purpose": "Vorgang 230207001819"
+    },
+    {
+      "cents": -4401,
+      "date": "10.02.2023",
+      "kind": "Kartenzahlung girocard",
+      "move": false,
+      "party": "Café Morgenrot",
+      "printed": "44,01",
+      "purpose": "Vorgang 230210004401"
+    },
+    {
+      "cents": -8307,
+      "date": "11.02.2023",
+      "kind": "Kartenzahlung girocard",
+      "move": false,
+      "party": "Tankstelle Wegwarte",
+      "printed": "83,07",
+      "purpose": "Vorgang 230211008307"
+    },
+    {
+      "cents": -1687,
+      "date": "14.02.2023",
+      "kind": "Kartenzahlung girocard",
+      "move": false,
+      "party": "Kolbe Frischmarkt",
+      "printed": "16,87",
+      "purpose": "Vorgang 230214001687"
+    },
+    {
+      "cents": -1299,
+      "date": "15.02.2023",
+      "kind": "Basislastschrift",
+      "move": false,
+      "party": "Streamwelt Medien",
+      "printed": "12,99",
+      "purpose": "Vorgang 230215001299"
+    },
+    {
+      "cents": -1233,
+      "date": "15.02.2023",
+      "kind": "Kartenzahlung girocard",
+      "move": false,
+      "party": "Drogerie Federleicht",
+      "printed": "12,33",
+      "purpose": "Vorgang 230215001233"
+    },
+    {
+      "cents": -3537,
+      "date": "18.02.2023",
+      "kind": "Kartenzahlung girocard",
+      "move": false,
+      "party": "Café Morgenrot",
+      "printed": "35,37",
+      "purpose": "Vorgang 230218003537"
+    },
+    {
+      "cents": -3995,
+      "date": "20.02.2023",
+      "kind": "Basislastschrift",
+      "move": false,
+      "party": "Funkhaus Telekom",
+      "printed": "39,95",
+      "purpose": "Vorgang 230220003995"
+    },
+    {
+      "cents": -5844,
+      "date": "21.02.2023",
+      "kind": "Kartenzahlung girocard",
+      "move": false,
+      "party": "Kolbe Frischmarkt",
+      "printed": "58,44",
+      "purpose": "Vorgang 230221005844"
+    },
+    {
+      "cents": -1893,
+      "date": "24.02.2023",
+      "kind": "Kartenzahlung girocard",
+      "move": false,
+      "party": "Drogerie Federleicht",
+      "printed": "18,93",
+      "purpose": "Vorgang 230224001893"
+    },
+    {
+      "cents": 267892,
+      "date": "28.02.2023",
+      "kind": "Lohn/Gehalt",
+      "move": false,
+      "party": "Beispiel Arbeitgeber",
+      "printed": "2.678,92",
+      "purpose": "Lohn Februar 2023"
+    }
+  ],
+  "cents": {
+    "closing": 331655,
+    "opening": 243566
+  },
+  "fields": {
+    "closing": "3.316,55",
+    "iban": "DE74 5743 9084 2114 8170 08",
+    "opening": "2.435,66",
+    "period_from": "31.01.2023",
+    "period_to": "28.02.2023"
+  },
+  "kind": "statement",
+  "layout": "A",
+  "text_layer": true
+}

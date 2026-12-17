@@ -1,0 +1,21 @@
+{
+  "cents": {
+    "gross": 64900,
+    "net": 54538,
+    "vat": 10362
+  },
+  "e_invoice": false,
+  "fields": {
+    "due_date": "06.12.2024",
+    "gross": "649,00",
+    "iban": "DE51 7539 0506 4169 4941 10",
+    "invoice_date": "22.11.2024",
+    "invoice_number": "RE-2024-61293",
+    "net": "545,38",
+    "sender": "Elektro Blitzlicht",
+    "vat": "103,62",
+    "vat_rate": "19"
+  },
+  "kind": "invoice",
+  "text_layer": true
+}

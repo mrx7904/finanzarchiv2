@@ -1,0 +1,190 @@
+{
+  "account": "Girokonto",
+  "bookings": [
+    {
+      "cents": -84500,
+      "date": "01.06.2024",
+      "kind": "Dauerauftragsbelast",
+      "move": false,
+      "party": "Wohnbau Lindenhof",
+      "printed": "845,00",
+      "purpose": "Vorgang 240601084500"
+    },
+    {
+      "cents": -2061,
+      "date": "01.06.2024",
+      "kind": "Kartenzahlung girocard",
+      "move": false,
+      "party": "Drogerie Federleicht",
+      "printed": "20,61",
+      "purpose": "Vorgang 240601002061"
+    },
+    {
+      "cents": -18000,
+      "date": "02.06.2024",
+      "kind": "Basislastschrift",
+      "move": false,
+      "party": "Sonnenhof Kita",
+      "printed": "180,00",
+      "purpose": "Vorgang 240602018000"
+    },
+    {
+      "cents": -20000,
+      "date": "02.06.2024",
+      "kind": "Dauerauftragsbelast",
+      "move": true,
+      "party": "Eigenes Tagesgeld",
+      "printed": "200,00",
+      "purpose": "Sparrate IBAN DE76 5257 6911 1972 3181 76"
+    },
+    {
+      "cents": -2990,
+      "date": "03.06.2024",
+      "kind": "Basislastschrift",
+      "move": false,
+      "party": "Fitnesspark Ahornweg",
+      "printed": "29,90",
+      "purpose": "Vorgang 240603002990"
+    },
+    {
+      "cents": -5184,
+      "date": "03.06.2024",
+      "kind": "Kartenzahlung girocard",
+      "move": false,
+      "party": "Kolbe Frischmarkt",
+      "printed": "51,84",
+      "purpose": "Vorgang 240603005184"
+    },
+    {
+      "cents": -198016,
+      "date": "03.06.2024",
+      "kind": "Überweisungsauftrag",
+      "move": false,
+      "party": "Reisebüro Wolkenweit",
+      "printed": "1.980,16",
+      "purpose": "Rechnung RE-2024-30301"
+    },
+    {
+      "cents": -9600,
+      "date": "05.06.2024",
+      "kind": "Basislastschrift",
+      "move": false,
+      "party": "Nordlicht Energie",
+      "printed": "96,00",
+      "purpose": "Vorgang 240605009600"
+    },
+    {
+      "cents": -1299,
+      "date": "15.06.2024",
+      "kind": "Basislastschrift",
+      "move": false,
+      "party": "Streamwelt Medien",
+      "printed": "12,99",
+      "purpose": "Vorgang 240615001299"
+    },
+    {
+      "cents": -6868,
+      "date": "16.06.2024",
+      "kind": "Kartenzahlung girocard",
+      "move": false,
+      "party": "Kolbe Frischmarkt",
+      "printed": "68,68",
+      "purpose": "Vorgang 240616006868"
+    },
+    {
+      "cents": -6929,
+      "date": "16.06.2024",
+      "kind": "Kartenzahlung girocard",
+      "move": false,
+      "party": "Tankstelle Wegwarte",
+      "printed": "69,29",
+      "purpose": "Vorgang 240616006929"
+    },
+    {
+      "cents": -678,
+      "date": "19.06.2024",
+      "kind": "Kartenzahlung girocard",
+      "move": false,
+      "party": "Café Morgenrot",
+      "printed": "6,78",
+      "purpose": "Vorgang 240619000678"
+    },
+    {
+      "cents": -3995,
+      "date": "20.06.2024",
+      "kind": "Basislastschrift",
+      "move": false,
+      "party": "Funkhaus Telekom",
+      "printed": "39,95",
+      "purpose": "Rechnung RE-2024-13384"
+    },
+    {
+      "cents": -4170,
+      "date": "20.06.2024",
+      "kind": "Kartenzahlung girocard",
+      "move": false,
+      "party": "Café Morgenrot",
+      "printed": "41,70",
+      "purpose": "Vorgang 240620004170"
+    },
+    {
+      "cents": -2491,
+      "date": "20.06.2024",
+      "kind": "Kartenzahlung girocard",
+      "move": false,
+      "party": "Café Morgenrot",
+      "printed": "24,91",
+      "purpose": "Vorgang 240620002491"
+    },
+    {
+      "cents": -4425,
+      "date": "20.06.2024",
+      "kind": "Kartenzahlung girocard",
+      "move": false,
+      "party": "Tankstelle Wegwarte",
+      "printed": "44,25",
+      "purpose": "Vorgang 240620004425"
+    },
+    {
+      "cents": -6009,
+      "date": "26.06.2024",
+      "kind": "Kartenzahlung girocard",
+      "move": false,
+      "party": "Tankstelle Wegwarte",
+      "printed": "60,09",
+      "purpose": "Vorgang 240626006009"
+    },
+    {
+      "cents": -5632,
+      "date": "27.06.2024",
+      "kind": "Kartenzahlung girocard",
+      "move": false,
+      "party": "Kolbe Frischmarkt",
+      "printed": "56,32",
+      "purpose": "Vorgang 240627005632"
+    },
+    {
+      "cents": 285401,
+      "date": "28.06.2024",
+      "kind": "Lohn/Gehalt",
+      "move": false,
+      "party": "Beispiel Arbeitgeber",
+      "printed": "2.854,01",
+      "purpose": "Lohn Juni 2024"
+    }
+  ],
+  "cents": {
+    "closing": 1365237,
+    "opening": 1462683
+  },
+  "fields": {
+    "closing": "13.652,37",
+    "iban": "DE74 5743 9084 2114 8170 08",
+    "opening": "14.626,83",
+    "period_from": "31.05.2024",
+    "period_to": "30.06.2024"
+  },
+  "kind": "statement",
+  "layout": "A",
+  "text_layer": true
+}

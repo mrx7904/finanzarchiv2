@@ -1,6 +1,6 @@
 # Decision: a generated corpus in the repository, the owner's documents beside it, one measure command
 
-**Decided:** 2026-11-25 (#09) · applies to `src-tauri/examples/corpus/`, `src-tauri/examples/measure/`, `fixtures/synthetic/`, `measurements/`
+**Decided:** 2026-11-25 (#09) · applies to `src-tauri/examples/corpus/`, `src-tauri/examples/measure/`, `fixtures/synthetic/`, `fixtures/chat/`, `measurements/`
 
 ## Decision
 
@@ -23,3 +23,12 @@ On 2026-11-25, `text-layer` on the synthetic corpus: every field of the 25 invoi
 ## The corpus written anew (#195)
 
 On 2026-12-07 the invoices were drawn in every month, December too, where none fell in December, and the truth of a statement in the unknown layout names the period its PDF prints (from the first of the month). Of the 96 files 58 changed: 27 truth files and 28 PDFs of the invoices, and the truth files of the three statements of the unknown layout. One of the 28 is the scan `rechnung-29.pdf`, whose dates stayed: a scan is drawn by PDFium on the machine that writes the corpus, so its bytes differ between machines though the seed is the same. Taken again without a model: `text-layer`, `kind`, `code`, `e-invoice` and `statements`. Only `text-layer` moved, `statement.booking` from 32 of 32 to 77 of 77, since its file was older than the bookings of the statements. The measurements of the model and of the page images need a local model and were not taken again.
+
+## The corpus of the chat (#212)
+
+**Decided** on the owner's behalf in the plan of #212 (2026-12-17). The chat was measured on `fixtures/synthetic`, whose six statements of one year hold one booking of the year before: a follow-up that lost its category still gave the right amount, five lookups were needed by no question, and from 2027 the same corpus would have measured something else.
+
+- `npm run corpus:chat` (the example `corpus` with `--chat`, seed 2025) writes `fixtures/chat/`: one invented household from January 2023 to March 2025, asked on the fixed day 2025-04-14 (`corpus.json`). Two own accounts, "Girokonto" and "Tagesgeld", with 27 statements each in layout A, 27 payslips and 30 invoices in the layouts the code reads whole, so the intake reads all of it without a model. A table of payees replaces the ten senders: rent, energy, telephone, a subscription raised once, child care and a gym every month, an insurance and a chimney sweep once a year, groceries, a café, a pharmacy, fuel, clothes and a drugstore drawn a few times a month, the salary, interest each quarter, a standing order to the Tagesgeld and once money back. Built in: three spending categories or more in every month, a few payments over 500 €, a month in which a refund of the clothes exceeds what was spent on them, a month of 2024 without the café that has bookings in every other month, two pairs of parties whose names share the first word but not their category or rhythm, invoices paid by a booking that names their number, two open on the day and one overdue.
+- Beside the documents: `categories.json` (party to category), `accounts.json` (IBAN to name), `taxes.json` (two tax assignments) and the README with "Wie gezählt wird", the rules by which a value is reckoned from the truths. Every statement truth names its account, the purpose of each booking and whether it is a move.
+- The writers of layout A, the payslip and the invoice with a text layer take the year and their values from outside. `fixtures/synthetic` stays byte for byte what the generator wrote before: the code of `main` and the code of #212 write the same bytes on one machine, so no measurement of a reader is touched.
+- `fixtures/synthetic` stays for the readers. A reader is measured on its layouts and its scans, a chat on a household's years: one corpus for both would move the measurements of the readers with every question of the chat.

@@ -1,0 +1,21 @@
+{
+  "cents": {
+    "gross": 198016,
+    "net": 166400,
+    "vat": 31616
+  },
+  "e_invoice": false,
+  "fields": {
+    "due_date": "10.06.2024",
+    "gross": "1.980,16",
+    "iban": "DE04 5971 8365 4166 1231 13",
+    "invoice_date": "27.05.2024",
+    "invoice_number": "RE-2024-30301",
+    "net": "1.664,00",
+    "sender": "Reisebüro Wolkenweit",
+    "vat": "316,16",
+    "vat_rate": "19"
+  },
+  "kind": "invoice",
+  "text_layer": true
+}

@@ -49,11 +49,21 @@ fn reply_of(step: &Value) -> Reply {
             "query",
             "year",
             "month",
+            "quarter",
+            "from",
+            "to",
+            "all",
             "other_year",
             "other_month",
+            "other_quarter",
             "what",
             "count",
             "amounts",
+            "min_amount",
+            "max_amount",
+            "account",
+            "category",
+            "direction",
             "grund",
             "frage",
             "auswahl",
@@ -460,16 +470,6 @@ fn chats_keep_their_history_and_are_deleted_whole() {
 }
 
 #[test]
-fn the_amount_check_compares_without_sign() {
-    let amounts: BTreeSet<String> = ["1.234,56€".to_owned()].into();
-    assert!(unchecked("Es waren 1.234,56 € und -1.234,56 €.", &amounts).is_empty());
-    assert_eq!(
-        unchecked("Es waren 1.234,50 €.", &amounts),
-        vec!["1.234,50€".to_owned()]
-    );
-}
-
-#[test]
 fn every_amount_of_an_answer_has_its_lookup_and_no_mark_stands_for_a_source_not_returned() {
     let dir = tempfile::tempdir().unwrap();
     let (_ready, conn) = archive_with_bookings(dir.path());
@@ -693,7 +693,7 @@ fn the_line_of_steps_names_no_year_for_a_lookup_that_has_none() {
         .iter()
         .map(|step| step.asked.as_str())
         .collect();
-    assert_eq!(asked, ["Miete", "", "Miete, 2026, 03"]);
+    assert_eq!(asked, ["Miete", "", "Miete, März 2026"]);
 }
 
 #[test]
@@ -852,8 +852,10 @@ fn a_call_is_read_with_its_arguments_where_its_lookup_takes_them() {
         (read.query.as_deref(), read.year, read.month),
         (Some("Miete"), Some(2026), Some(3))
     );
-    let balance = calls::read(&call("kontostand", json!({ "year": 2026, "month": 3 }))).unwrap();
-    assert_eq!((balance.year, balance.month), (None, None));
+    let balance = calls::read(&call("kontostand", json!({ "year": 2026, "day": 3 }))).unwrap();
+    assert_eq!((balance.year, balance.day), (Some(2026), Some(3)));
+    let open = calls::read(&call("offene_rechnungen", json!({ "year": 2026 }))).unwrap();
+    assert_eq!(open.year, None);
     let text = calls::read(&call("gehalt", json!("{\"year\": 2025}"))).unwrap();
     assert_eq!(text.year, Some(2025));
     for (name, arguments, why) in [
@@ -874,39 +876,6 @@ fn a_call_is_read_with_its_arguments_where_its_lookup_takes_them() {
         let refused = calls::read(&call(name, arguments)).unwrap_err();
         assert!(refused.contains(why), "{refused}");
     }
-}
-
-#[test]
-fn each_lookup_is_a_tool_with_a_year_only_where_it_takes_one() {
-    let specs = calls::specs();
-    assert_eq!(
-        specs.len(),
-        18,
-        "the sixteen lookups, the refusal and the question back"
-    );
-    let parameters = |name: &str| {
-        let spec = specs.iter().find(|spec| spec.name == name).unwrap();
-        assert!(!spec.description.is_empty());
-        let mut names: Vec<String> = spec.parameters["properties"]
-            .as_object()
-            .unwrap()
-            .keys()
-            .cloned()
-            .collect();
-        names.sort();
-        names
-    };
-    assert_eq!(parameters("einnahmen_ausgaben"), ["month", "year"]);
-    assert_eq!(parameters("buchungen"), ["month", "query", "year"]);
-    assert_eq!(parameters("kategorie"), ["month", "query", "year"]);
-    assert_eq!(parameters("dokumente"), ["query"]);
-    assert_eq!(
-        parameters("vergleich"),
-        ["month", "other_month", "other_year", "query", "year"]
-    );
-    assert_eq!(parameters("verlauf"), ["query", "year"]);
-    assert_eq!(parameters("rechnen"), ["amounts", "what"]);
-    assert!(parameters("kontostand").is_empty());
 }
 
 #[test]
@@ -971,4 +940,9 @@ fn the_thinking_is_kept_with_its_answer() {
 }
 
 mod answers;
+mod counts;
+mod none;
+mod periods;
+mod tools;
 mod way;
+mod written;
