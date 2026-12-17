@@ -133,10 +133,10 @@ pub(in crate::chat) fn not_a_month(written: &str, name: &str) -> String {
     format!("„{written}“ ist kein Monat. Gib {name} als Jahr und Monat an, etwa 2026-03.")
 }
 
-/// A first month runs up to today's, a last starts at the first month of the archive. In a chat held to a year both
-/// stay in it. A month without a year is of the year the step names, else of the held or the running one; a first
-/// month after today's is then of the year before, and a last month before the first of the year after it. A first
-/// month without a year before a last with one is the last such month up to it.
+/// A first month runs up to today's, a last starts at the January of the year the step names, else at the first month
+/// of the archive. In a chat held to a year both stay in it. A month without a year is of the year the step names, else
+/// of the held or the running one; a first month after today's is then of the year before, and a last month before the
+/// first of the year after it. A first month without a year before a last with one is the last such month up to it.
 fn range(step: &Step, on: &On<'_>) -> Result<Span, String> {
     let yearless = Yearless {
         year: step.year.or(on.held).unwrap_or(on.today.year),
@@ -164,7 +164,7 @@ fn range(step: &Step, on: &On<'_>) -> Result<Span, String> {
         }
     };
     let last = last.unwrap_or_else(|| open_end(on));
-    let first = first.unwrap_or_else(|| open_start(on, last));
+    let first = first.unwrap_or_else(|| open_start(on, step.year, last));
     Span::months(first, last).ok_or_else(|| "from liegt nach to.".to_owned())
 }
 
@@ -175,8 +175,8 @@ fn open_end(on: &On<'_>) -> Month {
     }
 }
 
-fn open_start(on: &On<'_>, last: Month) -> Month {
-    let first = match (on.held, on.years.last()) {
+fn open_start(on: &On<'_>, named: Option<i32>, last: Month) -> Month {
+    let first = match (named.or(on.held), on.years.last()) {
         (Some(year), _) => Month::january(year),
         (None, Some(year)) => Month::january(*year),
         (None, None) => Month::january(last.year),
