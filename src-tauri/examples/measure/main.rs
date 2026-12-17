@@ -28,10 +28,15 @@
 //! `--reader chat` asks the chat the set of questions of `chat::set` on the corpus, read into an archive of its own,
 //! and writes questions, answers and counts to `measurements/`; with `--archive <copy>` it asks a copy of the owner's
 //! archive and writes the counts alone to `private/`. `--think on` or `--think off` sets the thinking of the model, by
-//! default the one the chat runs with, and a run with thinking writes its result beside the other. The questions are
+//! default the one the depth runs with, and a run with thinking writes its result beside the other. `--depth brief`,
+//! `detailed`, `thorough` or `fitting` asks at "Knapp", "Ausführlich", "Gründlich" or "Passend", by default "Knapp",
+//! and a run at another depth names it in its file. The questions are
 //! asked on the day of `--today`, else on the day the corpus names in `corpus.json`, else on the local day.
 //! `--part 1/2` asks every second chain from the first, a run of its own within the budget. `--set <file>` asks the
 //! held-out set of that file on the corpus in place of the set made of it, and keeps no question and no answer.
+//! `--questions <file>` asks the unseen questions of that file, one per line, on the copy of `--archive` alone, and
+//! keeps their answers in the repository's `measurements/private/`, which git ignores, to be judged by hand. Another
+//! `--out` is refused with it, and so is a file of questions in the repository outside that folder.
 
 #![expect(
     clippy::print_stdout,
@@ -53,6 +58,7 @@ mod timing;
 
 use std::path::{Path, PathBuf};
 
+use finanzarchiv2_lib::chat::DepthChosen;
 use finanzarchiv2_lib::pdf::{self, Pdfium};
 use finanzarchiv2_lib::readers;
 use serde_json::json;
@@ -195,11 +201,11 @@ const READERS: [Reader; 23] = [
 
 fn main() {
     let args = Args(std::env::args().collect());
-    if let Some(refused) = refusal(&args) {
+    let out = PathBuf::from(args.value("--out").unwrap_or_else(|| "measurements".into()));
+    if let Some(refused) = refusal(&args).or_else(|| refusal_of_unseen_places(&args, &out)) {
         eprintln!("{refused}");
         std::process::exit(1);
     }
-    let out = PathBuf::from(args.value("--out").unwrap_or_else(|| "measurements".into()));
     let reader = args.reader();
     if measure_without_pdf(&args, &reader, &out) {
         return;
@@ -251,9 +257,11 @@ fn refusal(args: &Args) -> Option<String> {
 /// for the corpus, is to ask a copy.
 fn refusal_of_chat_flags(args: &Args, name: &str) -> Option<String> {
     let given = |flag: &str| args.value(flag).is_some();
-    if name != "chat" && ["--set", "--part", "--today"].into_iter().any(given) {
+    let only_chat = ["--set", "--part", "--today", "--depth", "--questions"];
+    if name != "chat" && only_chat.into_iter().any(given) {
         return Some(format!(
-            "--set, --part und --today gelten nur für --reader chat, nicht für --reader {name}"
+            "{} gelten nur für --reader chat, nicht für --reader {name}",
+            only_chat.join(", ")
         ));
     }
     if given("--set") && given("--archive") {
@@ -261,7 +269,22 @@ fn refusal_of_chat_flags(args: &Args, name: &str) -> Option<String> {
             "Der zurückgehaltene Satz ist für den Korpus geschrieben, --archive gilt mit --set nicht".into(),
         );
     }
+    if given("--questions") && given("--set") {
+        return Some("--questions und --set sind zwei Sätze von Fragen, gefragt wird einer".into());
+    }
+    if given("--questions") && !given("--archive") {
+        return Some(
+            "Die ungesehenen Fragen werden auf einer Kopie des Archivs gefragt, --questions braucht --archive".into(),
+        );
+    }
     None
+}
+
+/// Why the unseen questions of `--questions` may not be asked where the flags put them (`chat::unseen`).
+fn refusal_of_unseen_places(args: &Args, out: &Path) -> Option<String> {
+    let questions = args.value("--questions")?;
+    let repository = Path::new(env!("CARGO_MANIFEST_DIR")).parent()?;
+    chat::unseen::refusal_of_places(Path::new(&questions), out, repository)
 }
 
 struct Args(Vec<String>);
@@ -293,18 +316,29 @@ impl Args {
         self.required("--archive", reader, "<Kopie der Datenbank>")
     }
 
-    /// The thinking of the chat by `--think on` or `--think off`, else the one the chat runs with.
-    fn think(&self) -> finanzarchiv2_lib::ollama::Think {
+    /// The thinking of the chat by `--think on` or `--think off`, none for the one the depth runs with.
+    fn think(&self) -> Option<finanzarchiv2_lib::ollama::Think> {
         use finanzarchiv2_lib::ollama::Think;
-        match self.value("--think").as_deref() {
-            Some("on") => Think::On,
-            Some("off") => Think::Off,
-            Some(level) => Think::Level(level.to_owned()),
-            None => finanzarchiv2_lib::chat::THINKING.clone(),
-        }
+        self.value("--think").map(|think| match think.as_str() {
+            "on" => Think::On,
+            "off" => Think::Off,
+            _ => Think::Level(think),
+        })
     }
 
-    /// What `--reader chat` asks of `source`. Ends the command where `--today` or `--part` cannot be read.
+    /// The depth of `--depth`, "Knapp" without it, so the gate runs at "Knapp". Ends the command for a word that
+    /// names no depth.
+    fn depth(&self) -> DepthChosen {
+        let Some(word) = self.value("--depth") else {
+            return DepthChosen::Brief;
+        };
+        serde_json::from_value(json!(word)).unwrap_or_else(|_| {
+            eprintln!("--depth braucht brief, detailed, thorough oder fitting, nicht {word}");
+            std::process::exit(1);
+        })
+    }
+
+    /// What `--reader chat` asks of `source`. Ends the command where `--today`, `--part` or `--depth` cannot be read.
     fn chat<'a>(&self, source: Source<'a>) -> chat::Measured<'a> {
         let today = self.value("--today").map(|day| {
             day.parse().unwrap_or_else(|_| {
@@ -322,9 +356,11 @@ impl Args {
             model_name: self.model_name(),
             source,
             think: self.think(),
+            depth: self.depth(),
             today,
             part,
             held_out: self.value("--set").map(PathBuf::from),
+            questions: self.value("--questions").map(PathBuf::from),
         }
     }
 
@@ -480,103 +516,4 @@ fn measure_text(pdfium: &Pdfium, reader: &str, corpus: &Path, out: &Path) {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    fn args(words: &[&str]) -> Args {
-        Args(
-            std::iter::once("measure")
-                .chain(words.iter().copied())
-                .map(String::from)
-                .collect(),
-        )
-    }
-
-    #[test]
-    fn an_unknown_reader_is_refused_with_the_list_of_readers() {
-        let refused = refusal(&args(&["--reader", "text-lyaer"])).unwrap_or_default();
-        assert!(
-            refused.contains("text-layer")
-                && refused.contains("statements")
-                && refused.contains("timing"),
-            "{refused}"
-        );
-    }
-
-    #[test]
-    fn a_copy_the_reader_has_no_measurement_of_is_refused() {
-        assert!(refusal(&args(&["--reader", "text-layer", "--archive", "copy.db"])).is_some());
-        assert!(refusal(&args(&["--reader", "e-invoice", "--archive", "copy.db"])).is_some());
-        assert!(refusal(&args(&["--reader", "code", "--files", "folder"])).is_some());
-        assert!(refusal(&args(&["--reader", "hints", "--files", "folder"])).is_some());
-    }
-
-    #[test]
-    fn the_flags_of_the_chat_are_refused_for_another_reader_and_the_held_out_set_for_a_copy() {
-        assert!(refusal(&args(&["--reader", "kind", "--part", "1/2"])).is_some());
-        assert!(refusal(&args(&["--reader", "text-layer", "--set", "satz.json"])).is_some());
-        assert_eq!(
-            refusal(&args(&[
-                "--reader",
-                "chat",
-                "--part",
-                "1/2",
-                "--set",
-                "satz.json"
-            ])),
-            None
-        );
-        let dir = tempfile::tempdir().unwrap();
-        let copy = dir.path().join("copy.db");
-        std::fs::write(&copy, b"").unwrap();
-        let copy = copy.to_str().unwrap();
-        assert!(
-            refusal(&args(&[
-                "--reader",
-                "chat",
-                "--archive",
-                copy,
-                "--set",
-                "satz.json"
-            ]))
-            .is_some()
-        );
-    }
-
-    #[test]
-    fn a_copy_that_is_not_there_is_named_and_refused() {
-        let refused = refusal(&args(&["--reader", "kind", "--archive", "fehlt/copy.db"]));
-        assert_eq!(
-            refused.as_deref(),
-            Some("Die Kopie des Archivs fehlt/copy.db gibt es nicht")
-        );
-    }
-
-    #[test]
-    fn a_copy_the_reader_measures_is_taken() {
-        let dir = tempfile::tempdir().unwrap();
-        let copy = dir.path().join("copy.db");
-        std::fs::write(&copy, b"").unwrap();
-        let copy = copy.to_str().unwrap();
-        assert_eq!(refusal(&args(&[])), None);
-        assert_eq!(
-            refusal(&args(&["--reader", "kind", "--archive", copy])),
-            None
-        );
-        assert_eq!(
-            refusal(&args(&["--reader", "e-invoice", "--files", "folder"])),
-            None
-        );
-        assert_eq!(
-            refusal(&args(&[
-                "--reader",
-                "commands",
-                "--archive",
-                copy,
-                "--files",
-                "folder"
-            ])),
-            None
-        );
-    }
-}
+mod tests;

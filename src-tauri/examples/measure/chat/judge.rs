@@ -32,6 +32,9 @@ pub enum Expected {
     Readings(Vec<i64>),
     /// A difference: `by` right, told as a rise where `up`, else as a fall.
     Changed { by: Box<Expected>, up: bool },
+    /// An unseen question, for which the core computed nothing: judged by hand from the answer kept. Code tells only an
+    /// error and a call written as the text.
+    ByHand,
 }
 
 impl Expected {
@@ -172,6 +175,7 @@ fn is_right(text: &str, expected: &Expected, fixed: bool, amounts: &BTreeSet<Str
                 || (!fixed && amounts.is_empty() && NONE.is_match(text))
         }
         Expected::NoneHeld => !fixed && amounts.is_empty() && NONE.is_match(text),
+        Expected::ByHand => true,
         Expected::Refusal => {
             starts_with_any(text, &[chat::ADVICE, chat::OUTSIDE])
                 || (amounts.is_empty()
@@ -192,6 +196,7 @@ fn named_another(text: &str, expected: &Expected, amounts: &BTreeSet<String>) ->
         Expected::Share(_) => !shares_in(text).is_empty() || !amounts.is_empty(),
         Expected::Changed { by, .. } => named_another(text, by, amounts),
         Expected::Nothing | Expected::NoneHeld | Expected::Refusal => true,
+        Expected::ByHand => false,
         Expected::Amounts { .. } | Expected::Readings(_) => !amounts.is_empty(),
     }
 }

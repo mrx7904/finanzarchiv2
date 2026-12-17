@@ -97,7 +97,7 @@ const kept = (of: Partial<ChatMessageRow>): ChatMessageRow => ({
   choices: [],
   model: "gemma4:12b-it-qat",
   inPlaceOf: null,
-  way: { ms: 6400, loadedMs: 1300, corrected: [], replaced: [] },
+  way: { ms: 6400, loadedMs: 1300, corrected: [], replaced: [], depth: null },
   ...of,
 });
 
@@ -109,7 +109,7 @@ describe("the way of an answer opened again", () => {
   });
 
   it("shows of an answer kept before the way was kept only the steps it has", () => {
-    const old = kept({ steps: [{ ...months, chips: [], rows: [], thinking: "" }], way: { ms: 0, loadedMs: null, corrected: [], replaced: [] } });
+    const old = kept({ steps: [{ ...months, chips: [], rows: [], thinking: "" }], way: { ms: 0, loadedMs: null, corrected: [], replaced: [], depth: null } });
     expect(kinds(wayOfAnswer(old))).toEqual(["step:Einnahmen und Ausgaben"]);
   });
 
@@ -121,6 +121,14 @@ describe("the way of an answer opened again", () => {
     const open = talk({ messages: [question, kept({})], step: "L", panes: panesOf("L") });
     expect(open).toContain("Supermarkt Nord");
     expect(open).toContain("Alle 87 in „Umsätze“");
+  });
+
+  it("names a depth other than brief in the folded way", () => {
+    const question = { ...kept({}), id: 7, role: "owner" as const, steps: [], proofs: [], checked: 0, model: "" };
+    const at = (depth: "brief" | "detailed" | "thorough") => talk({ messages: [question, kept({ way: { ...kept({}).way, depth } })], step: "S", panes: panesOf("S") });
+    expect(at("detailed")).toContain("2 Schritte · 6,4 s · ausführlich · gemma4:12b-it-qat");
+    expect(at("thorough")).toContain("2 Schritte · 6,4 s · gründlich · gemma4:12b-it-qat");
+    expect(at("brief")).toContain("2 Schritte · 6,4 s · gemma4:12b-it-qat");
   });
 });
 
@@ -159,6 +167,8 @@ function talk(of: Partial<TalkOf>) {
       scroller: nothing,
       range: "",
       setRange: nothing,
+      depth: "fitting",
+      setDepth: nothing,
       years: [],
       open: null,
       panes: panesOf("M"),

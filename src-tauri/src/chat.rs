@@ -19,17 +19,20 @@ mod amounts;
 pub mod breakdown;
 mod calls;
 mod counts;
+mod depth;
 mod instructions;
 mod kept;
 mod lookups;
 pub mod parts;
+mod percents;
 pub mod room;
 mod underway;
 
 pub use amounts::unchecked;
+pub use depth::{DETAILED_TEMPERATURE, Depth, DepthChosen};
 pub use kept::{
     Chat, ChatRole, Message, add_answer, add_question, asked_of, chats, delete, history, messages,
-    new_chat, rename, search, set_pinned, set_range,
+    new_chat, rename, search, set_depth, set_pinned, set_range,
 };
 pub use lookups::{
     BookingHit, BookingsWanted, FoundRow, LookedUp, ROWS_KEPT, Step, contains_all, lookup,
@@ -153,6 +156,9 @@ pub struct Way {
     /// thinking was kept with each step.
     #[serde(default)]
     pub closing: Option<String>,
+    /// The depth the question was answered at, none for an answer kept before an answer had one.
+    #[serde(default)]
+    pub depth: Option<Depth>,
 }
 
 /// What a lookup over bookings was asked, from which its "Aufstellung" is made anew whenever it is opened.
@@ -242,6 +248,8 @@ pub struct Turn {
     pub answer: String,
     /// What the lookups of the answer returned.
     pub found: Vec<Found>,
+    /// The depth the answer was given at, none for an answer kept before an answer had one.
+    pub depth: Option<Depth>,
 }
 
 impl Turn {
@@ -251,19 +259,22 @@ impl Turn {
             question: question.to_owned(),
             answer: kept::with_choices(&answer.text, &answer.choices),
             found: answer.found.clone(),
+            depth: answer.way.depth,
         }
     }
 }
 
-/// A question as the owner asks it: on a day, after the turns of its chat so far, and within a year where `range`
-/// names one, so a lookup of another year is refused before it runs.
+/// A question as the owner asks it: on a day, after the turns of its chat so far, within a year where `range`
+/// names one, so a lookup of another year is refused before it runs, and at a depth.
 #[derive(Debug, Clone, Copy)]
 pub struct Asking<'a> {
     pub question: &'a str,
     pub history: &'a [Turn],
     pub today: Date,
     pub range: Option<i32>,
-    pub think: &'a Think,
+    pub depth: Depth,
+    /// The thinking a measurement sets in place of the depth's, none in the app.
+    pub think: Option<&'a Think>,
 }
 
 /// What the chat tells while a question is answered, in the order it happens.
@@ -330,13 +341,15 @@ pub fn answer(
 }
 
 /// `answer`, telling what happens as it happens: the thinking, each call and its step, the text and the end. A
-/// question stopped keeps nothing and gives the model its short time again.
+/// question stopped keeps nothing and gives the model its short time again. On a model that cannot think, a question
+/// at "Gründlich" is answered "Ausführlich", which its way then names.
 pub fn answer_watched(
     conn: &Connection,
     model: &dyn LocalModel,
     asking: &Asking<'_>,
     heed: &Heed<'_>,
 ) -> Result<Answer, ChatError> {
+    let asking = &as_the_model_can(asking, model);
     let answered = talk(conn, model, asking, heed).map(|mut answer| {
         answer.model = model.name();
         answer
@@ -347,6 +360,18 @@ pub fn answer_watched(
     }
     (heed.on)(Told::End { stopped });
     answered
+}
+
+/// The question as the model can answer it: a model that cannot think answers "Gründlich" as "Ausführlich", since
+/// Ollama refuses thinking to it. A thinking a measurement set is sent as set.
+fn as_the_model_can<'a>(asking: &Asking<'a>, model: &dyn LocalModel) -> Asking<'a> {
+    if asking.depth == Depth::Thorough && asking.think.is_none() && !model.thinks() {
+        return Asking {
+            depth: Depth::Detailed,
+            ..*asking
+        };
+    }
+    *asking
 }
 
 /// The archive opened read-only for the lookups: SQLite refuses every write on it.
@@ -369,7 +394,7 @@ fn talk(
     asking: &Asking<'_>,
     heed: &Heed<'_>,
 ) -> Result<Answer, ChatError> {
-    let mut underway = underway::Underway::begin(instructions::on(asking.today), asking);
+    let mut underway = underway::Underway::begin(asking.depth.instructions(asking.today), asking);
     let mut loading = Loading::begun(model, heed);
     loop {
         heed.stopped()?;
@@ -379,7 +404,8 @@ fn talk(
             &Talk {
                 messages: &underway.messages,
                 tools: &tools,
-                think: asking.think,
+                think: asking.think.unwrap_or(asking.depth.think()),
+                sampling: underway.sampling(asking.depth),
                 context: room::CONTEXT,
                 stop: heed.stop,
             },

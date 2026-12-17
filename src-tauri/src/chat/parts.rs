@@ -110,7 +110,7 @@ pub fn without(parts: Vec<Part>, wrong: &dyn Fn(&str) -> bool) -> Vec<Part> {
 
 /// The sentences of a text with the space after each, so they join back as they stood. A sentence ends at a point,
 /// a question or an exclamation mark followed by a space or the end, never at the point inside "2.594,40 €".
-fn sentences(text: &str) -> Vec<&str> {
+pub fn sentences(text: &str) -> Vec<&str> {
     let mut found = Vec::new();
     let mut start = 0;
     let mut chars = text.char_indices().peekable();

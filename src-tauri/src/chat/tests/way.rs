@@ -188,6 +188,7 @@ fn the_way_is_kept_with_its_answer_and_an_answer_kept_before_has_none() {
         corrected: vec!["999,00€".into()],
         replaced: Vec::new(),
         closing: Some("Die Miete steht da.".into()),
+        depth: Some(Depth::Detailed),
     };
     add_answer(conn, chat, &kept, testing::t0()).unwrap();
     conn.execute("INSERT INTO chat_messages (chat_id, role, text, sources, asked_at) VALUES (?1, 'archive', 'Alt.', '[]', '')", [chat])

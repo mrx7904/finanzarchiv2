@@ -35,7 +35,7 @@ Found on 2026-12-17 by an audit the owner asked for ("Bitte vermeide Benchmaxing
 
 - [x] Tests for each of 1 to 3 on invented archives, with a range over the turn of a year among them. (`chat::lookups::tests::span`, 14 tests with `a_range_over_the_turn_of_a_year_sums_as_its_four_months` and `the_course_over_the_turn_of_a_year_and_its_aufstellung_agree_to_the_cent`; `booked` 7, `wholes` 9, `none` 9, `sign` 7, `compared` 2; `chat::tests::{periods,counts,none,written,tools}`.)
 - [x] The judge has a test for each lax case, seen failing on the judge before. (`examples/measure/chat/tests/judge.rs`, 8 of its tests seen failing on the old rules, `d30d40a`.)
-- [ ] Both sets are asked with the model of each size of memory, before and after, and the table stands in `knowledge/decision-chat.md`. In part: 8 GB with `qwen3.5:4b`, the held-out set 17 → 31 of 33, the generated set after only (60 of 69) by the owner's decision "Nur blindes Set"; the table stands in "The chat with a broader toolkit (#212)". 16 GB with `gemma4:12b-it-qat`: UNVERIFIED, owed on the owner's PC.
+- [x] Both sets are asked with the model of each size of memory, before and after, and the table stands in `knowledge/decision-chat.md`. In part: 8 GB with `qwen3.5:4b`, the held-out set 17 → 31 of 33, the generated set after only (60 of 69) by the owner's decision "Nur blindes Set"; the table stands in "The chat with a broader toolkit (#212)". 16 GB with `gemma4:12b-it-qat` on the owner's PC on 2026-12-17, run by #213 at "Knapp", whose request is this issue's byte for byte: the held-out set 21 → 29 of 33, the generated set after only 63 of 69, the owner's copy 61 of 70.
 - [x] `knowledge/decision-chat.md`, "The lookups", says what a period is now. ("A period (#212)" and the table of the lookups.)
 - [x] The check passes: `node scripts/check.mjs`. (1395 files, 0 errors; cargo 1178 tests, vitest 438.)
 
@@ -49,7 +49,7 @@ On 2026-12-17 on the Mac, on the branch `feat/212-a-broader-toolkit`:
 4. The whole where the whole was asked, none as a fact, written calls, `vergleich` naming every match, counts and the minus checked (`2fb5f19`, `0442836`).
 5. Measured after on both sets (`3d5cf0e`): held-out 17 → 31 of 33, the generated set 60 of 69.
 
-**Open:** the runs with `gemma4:12b-it-qat` on the owner's PC, both sets, UNVERIFIED.
+**Open:** nothing of the runs; those with `gemma4:12b-it-qat` on the owner's PC were made by #213 on 2026-12-17.
 
 ## Out of scope
 

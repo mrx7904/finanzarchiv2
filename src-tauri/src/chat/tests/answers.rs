@@ -9,6 +9,7 @@ fn turn_of(question: &str, answer: &Answer) -> Turn {
         question: question.to_owned(),
         answer: answer.text.clone(),
         found: answer.found.clone(),
+        depth: None,
     }
 }
 
@@ -235,6 +236,7 @@ fn a_turn_kept_with_its_lookups_goes_whole_when_the_talk_is_too_long() {
         question: "Was kostet die Miete?".into(),
         answer: "780,00 €.".into(),
         found: vec![found],
+        depth: None,
     }];
     let asking = Asking {
         history: &history,

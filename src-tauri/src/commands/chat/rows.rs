@@ -61,6 +61,7 @@ fn way_row(way: &Way) -> ChatWay {
         loaded_ms: way.loaded_ms.map(clamped),
         corrected: way.corrected.clone(),
         replaced: way.replaced.clone(),
+        depth: way.depth,
     }
 }
 

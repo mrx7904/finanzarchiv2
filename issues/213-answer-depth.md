@@ -31,13 +31,13 @@ Read in the code on 2026-12-17. No limit of length is set anywhere: the request 
 
 ## Done when
 
-- [ ] The owner chose the control on the drawing, and the choice stands with its date in `knowledge/decision-chat.md`.
-- [ ] Tests of the core with an invented talk: each depth sends its instructions, its temperature and its thinking, and "Knapp" sends the body of today unchanged.
-- [ ] A test on an invented archive: in an answer "Ausführlich" a sentence with an amount no lookup returned is removed, the others stay.
-- [ ] A test that "Passend" takes "Ausführlich" for an overview question and "Knapp" for a question after one value, on questions written for the test and not taken from the set.
-- [ ] Measured on at least 30 questions not seen while building (`knowledge/conventions.md`, "Breadth before scores"), each depth, on the Mac with the chat's model there and on the PC with `gemma4:12b-it-qat`: right, partly right, wrong, the seconds to an answer, and how many answers begin with the same three words. The table stands in `knowledge/decision-chat.md`.
-- [ ] The set passes its gate with "Knapp" (`knowledge/decision-chat.md`, "The gate").
-- [ ] `knowledge/decision-chat.md`, "The form" and "Thinking", say what each depth does.
+- [x] The owner chose the control on the drawing, and the choice stands with its date in `knowledge/decision-chat.md`. 2026-12-17, in the session: variant A, "Passend" the default, a follow-up keeps the depth before; the drawing `docs/entwurf-layout/ChatTiefe.html` records it.
+- [x] Tests of the core with an invented talk: each depth sends its instructions, its temperature and its thinking, and "Knapp" sends the body of today unchanged. `chat/tests/depth.rs` and the pinned body in `ollama/tests.rs`.
+- [x] A test on an invented archive: in an answer "Ausführlich" a sentence with an amount no lookup returned is removed, the others stay. The same for a percent.
+- [x] A test that "Passend" takes "Ausführlich" for an overview question and "Knapp" for a question after one value, on questions written for the test and not taken from the set.
+- [ ] Measured on at least 30 questions not seen while building (`knowledge/conventions.md`, "Breadth before scores"), each depth, on the Mac with the chat's model there and on the PC with `gemma4:12b-it-qat`: right, partly right, wrong, the seconds to an answer, and how many answers begin with the same three words. The table stands in `knowledge/decision-chat.md`. **The PC is done** on 2026-12-17 (`knowledge/decision-chat.md`, "Measured on thirty unseen questions"): at Knapp, Passend, Ausführlich and Gründlich 14, 15, 15 and 15 of 35 right, 3.4, 3.6, 4.5 and 24.4 s, same start 7, 7, 9 and 10. **The Mac is owed, UNVERIFIED.**
+- [x] The set passes its gate with "Knapp" (`knowledge/decision-chat.md`, "The gate"). On the PC on 2026-12-17: the generated set 63 of 69, the held-out set 29 of 33 and the owner's copy 61 of 70, each as on `c79e5db`, the answers of the generated set identical.
+- [x] `knowledge/decision-chat.md`, "The form" and "Thinking", say what each depth does.
 - [ ] The check passes: `node scripts/check.mjs`.
 
 ## Out of scope

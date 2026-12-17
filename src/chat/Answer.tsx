@@ -1,5 +1,5 @@
 import { Fragment, type ReactNode, useEffect, useState } from "react";
-import type { ChatMessageRow, ChatPart } from "../bindings";
+import type { ChatMessageRow, ChatPart, Depth } from "../bindings";
 import type { BookingJump } from "../navigation";
 import { AnimatePresence, Button, Icon, PlainList, PlainTable, type Step, cn, m, quick } from "../ui";
 import { BreakdownCard, openSource, useBreakdown } from "./Breakdown";
@@ -11,6 +11,9 @@ import { seconds, timeParts, wayOfAnswer, wholeMs, withAmounts } from "./wayLine
 const MARK_CLASS = "mx-0.5 inline-flex h-5 max-w-48 items-center gap-1 rounded-full bg-canvas px-1.5 align-middle text-[11px] text-fg-muted shadow-[inset_0_0_0_1px_var(--line)] transition-quick hover:text-fg";
 /** A question offered to click: a starter of an empty chat or a choice of an answer that asks back. */
 export const OFFERED_CLASS = "self-start rounded-full bg-surface px-3.5 py-1.5 text-left shadow-[inset_0_0_0_1px_var(--line)] transition-quick hover:bg-hover";
+
+/** The depth an answer was given at, as its folded way names it: "Knapp" is not named. */
+const DEPTH_WORDS: Record<Depth, string> = { brief: "", detailed: "ausführlich", thorough: "gründlich" };
 
 /** Where a click on an answer leads: a document, a booking, or bookings in "Umsätze". */
 export type Jumps = { onOpenDocument: (document: number) => void; onOpenBooking: (booking: number) => void; onBookings: (jump: BookingJump) => void };
@@ -146,7 +149,7 @@ function keptWay(props: AnswerProps, open: boolean, onToggle: () => void) {
   const model = message.steps.reduce((sum, one) => sum + one.modelMs, 0);
   const archive = message.steps.reduce((sum, one) => sum + one.ms, 0);
   const time = step === "S" || step === "M" ? seconds(wholeMs(message)) : `Modell ${seconds(wholeMs(message) - archive - (message.way.loadedMs ?? 0))} · Archiv ${seconds(archive)}`;
-  const words = [count > 0 ? `${count} ${count === 1 ? "Schritt" : "Schritte"}` : "Gedacht", model + archive > 0 || message.way.ms > 0 ? time : "", message.model ? writtenBy(message) : ""].filter(Boolean).join(" · ");
+  const words = [count > 0 ? `${count} ${count === 1 ? "Schritt" : "Schritte"}` : "Gedacht", model + archive > 0 || message.way.ms > 0 ? time : "", message.way.depth ? DEPTH_WORDS[message.way.depth] : "", message.model ? writtenBy(message) : ""].filter(Boolean).join(" · ");
   return (
     <div className="flex flex-col gap-2">
       {open && step === "XL" && <TimeStrip parts={timeParts(message.way.loadedMs ?? null, message.steps, wholeMs(message))} />}

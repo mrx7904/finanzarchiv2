@@ -6,18 +6,18 @@
 //! On the generated corpus, read into an archive of its own, the result goes to `measurements/` with the questions
 //! and the answers, which are all invented. On a copy of the owner's archive only the counts go to
 //! `measurements/private/`, never a question or an answer, which name the owner's parties and amounts. The held-out
-//! set keeps no question and no answer either, so the measurements do not spread it.
+//! set keeps no question and no answer either, so the measurements do not spread it. The one exception: the unseen
+//! questions of `--questions`, asked on the copy, keep their questions and answers in `measurements/private/`, which
+//! git ignores, since only a reader can judge them. Only their counts leave it.
 
-use std::cell::Cell;
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
-use std::sync::atomic::AtomicBool;
 use std::time::{Duration, Instant};
 
-use finanzarchiv2_lib::chat::{self, Turn};
+use finanzarchiv2_lib::chat::{self, DepthChosen, Turn};
 use finanzarchiv2_lib::ollama::{
-    self, Heard, LocalModel, ModelError, Question as Asked, Reply, Talk, Think, Tokens,
+    self, Heard, LocalModel, ModelError, Question as Asked, Reply, Sampling, Talk, Think, Tokens,
 };
 use jiff::civil::Date;
 use rusqlite::Connection;
@@ -31,16 +31,23 @@ mod corpus;
 mod held_out;
 pub mod judge;
 pub mod set;
+mod starts;
+mod timed;
+pub mod unseen;
 
 use judge::{Wrong, judged};
 use set::{Chain, Kind, Question};
+use timed::timed;
 
-/// One turn of the model while the chat asked it: the tokens it took and the lookups it called, as the model wrote
-/// them (its tool by `tool`, its arguments by `arguments`).
+/// One turn of the model while the chat asked it: the tokens it took, the lookups it called, as the model wrote
+/// them (its tool by `tool`, its arguments by `arguments`), the text it wrote before code judged it, and the
+/// temperature it was sent at.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Round {
     pub tokens: Tokens,
     pub calls: Vec<Value>,
+    pub text: String,
+    pub temperature: f64,
 }
 
 impl Round {
@@ -62,14 +69,22 @@ type Talking<'a> = dyn Fn(&Talk, &mut dyn FnMut(Heard)) -> Talked + Send + Sync 
 pub struct Counted<'a> {
     talk: Box<Talking<'a>>,
     rounds: Mutex<Vec<Round>>,
+    thinks: bool,
 }
 
 impl<'a> Counted<'a> {
+    /// A model that can think, as a runtime that cannot tell says.
     pub fn new(talk: impl Fn(&Talk, &mut dyn FnMut(Heard)) -> Talked + Send + Sync + 'a) -> Self {
         Self {
             talk: Box::new(talk),
             rounds: Mutex::new(Vec::new()),
+            thinks: true,
         }
+    }
+
+    /// The model as it says it can think, so "Gründlich" is asked of a model that cannot as the app asks it.
+    pub fn thinking(self, thinks: bool) -> Self {
+        Self { thinks, ..self }
     }
 
     /// The rounds since the last time they were taken.
@@ -90,9 +105,18 @@ impl LocalModel for Counted<'_> {
         Err(ModelError::BadAnswer("der Chat spricht".into()))
     }
 
+    fn thinks(&self) -> bool {
+        self.thinks
+    }
+
     fn talk(&self, talk: &Talk, on: &mut dyn FnMut(Heard)) -> Talked {
         let reply = (self.talk)(talk, on);
         let round = Round {
+            temperature: temperature_of(talk.sampling),
+            text: reply
+                .as_ref()
+                .map(|reply| reply.text.clone())
+                .unwrap_or_default(),
             tokens: reply.as_ref().map(|reply| reply.tokens).unwrap_or_default(),
             calls: reply
                 .as_ref()
@@ -110,6 +134,26 @@ impl LocalModel for Counted<'_> {
         }
         reply
     }
+}
+
+/// The temperature a talk is sent at: 0 where it is repeatable.
+fn temperature_of(sampling: Sampling) -> f64 {
+    match sampling {
+        Sampling::Repeatable => 0.0,
+        Sampling::Varied(temperature) => temperature,
+    }
+}
+
+/// The rounds of a run by the temperature each was sent at, written as "0" or "0.5": a depth that places its value
+/// varies its words only after a lookup returned, and "Passend" mixes the depths.
+fn rounds_by_temperature(records: &[Record]) -> BTreeMap<String, usize> {
+    let mut by_temperature = BTreeMap::new();
+    for round in records.iter().flat_map(|record| &record.rounds) {
+        *by_temperature
+            .entry(round.temperature.to_string())
+            .or_default() += 1;
+    }
+    by_temperature
 }
 
 /// What one question brought.
@@ -133,13 +177,17 @@ pub struct Record {
     pub choices: Vec<String>,
     /// The turn the answer makes for the questions after it in its chat, none after an error.
     pub turn: Option<Turn>,
+    /// The way of the answer, with the depth it was given at and the amounts code corrected or took out, none after an
+    /// error.
+    pub way: Option<chat::Way>,
 }
 
-/// How a run asks: within its budget, with the thinking it measures, on a fixed day so the same corpus measures the
-/// same in any year.
+/// How a run asks: within its budget, at a depth, with the thinking it measures or else the depth's, on a fixed day
+/// so the same corpus measures the same in any year.
 pub struct Run {
     pub budget: Duration,
-    pub think: Think,
+    pub think: Option<Think>,
+    pub depth: DepthChosen,
     pub today: Date,
 }
 
@@ -188,12 +236,16 @@ impl Part {
 pub struct Measured<'a> {
     pub model_name: String,
     pub source: Source<'a>,
-    pub think: Think,
+    /// The thinking of `--think`, none for the depth's.
+    pub think: Option<Think>,
+    pub depth: DepthChosen,
     /// The day of `--today`. Without it the corpus names its day in `corpus.json`, else it is the local day.
     pub today: Option<Date>,
     pub part: Part,
     /// The held-out set of `--set`, asked in place of the set made of the archive.
     pub held_out: Option<PathBuf>,
+    /// The unseen questions of `--questions`, asked on a copy in place of the set made of it.
+    pub questions: Option<PathBuf>,
 }
 
 /// Asks the chains of the set in order, each in a chat of its own, until the budget is spent. Gives back the
@@ -217,7 +269,8 @@ pub fn ask_all(
                 history: &history,
                 today: asked.today,
                 range: None,
-                think: &asked.think,
+                depth: asked.depth.resolved(&question.text, &history),
+                think: asked.think.as_ref(),
             };
             let record = ask_one(conn, model, question, &asking);
             history.extend(record.turn.clone());
@@ -234,25 +287,9 @@ fn ask_one(
     question: &Question,
     asking: &chat::Asking<'_>,
 ) -> Record {
-    let started = Instant::now();
-    let first_sign: Cell<Option<Duration>> = Cell::new(None);
-    // `Loading` is told by the chat before the model has said anything, so it is no sign of the model.
-    let on = |told: chat::Told<'_>| {
-        if first_sign.get().is_none()
-            && !matches!(told, chat::Told::End { .. } | chat::Told::Loading)
-        {
-            first_sign.set(Some(started.elapsed()));
-        }
-    };
-    let never = AtomicBool::new(false);
-    let heed = chat::Heed {
-        on: &on,
-        stop: &never,
-    };
-    let answer = chat::answer_watched(conn, model, asking, &heed);
-    let answered = started.elapsed();
-    let rounds = model.take();
-    let lookups: Vec<String> = rounds.iter().flat_map(Round::tools).collect();
+    let timed = timed(conn, model, asking);
+    let answer = timed.answer;
+    let lookups: Vec<String> = timed.rounds.iter().flat_map(Round::tools).collect();
     let text = answer.as_ref().ok().map(|answer| answer.text.as_str());
     let choices = answer
         .as_ref()
@@ -271,9 +308,9 @@ fn ask_one(
         },
         needed: holds_every_need(&lookups, &question.needs),
         lookups,
-        rounds,
-        first_sign: first_sign.get().unwrap_or(answered),
-        answered,
+        rounds: timed.rounds,
+        first_sign: timed.first_sign,
+        answered: timed.answered,
         question: question.text.clone(),
         answer: match &answer {
             Ok(answer) => answer.text.clone(),
@@ -283,6 +320,7 @@ fn ask_one(
             .as_ref()
             .ok()
             .map(|answer| Turn::of(&question.text, answer)),
+        way: answer.as_ref().ok().map(|answer| answer.way.clone()),
         choices,
     }
 }
@@ -314,10 +352,12 @@ pub fn measure_chat(measured: &Measured<'_>, out: &Path) {
     };
     let today = day_of(measured);
     let chains = measured.part.of_chains(chains_of(&conn, measured, today));
-    let counted = Counted::new(|talk, on| model.talk_keeping(talk, ollama::KEEP_AT_WORK, on));
+    let counted = Counted::new(|talk, on| model.talk_keeping(talk, ollama::KEEP_AT_WORK, on))
+        .thinking(model.thinks());
     let run = Run {
         budget: MODEL_BUDGET,
         think: measured.think.clone(),
+        depth: measured.depth,
         today,
     };
     let (records, out_of_time) = ask_all(&conn, &counted, &chains, &run);
@@ -325,12 +365,34 @@ pub fn measure_chat(measured: &Measured<'_>, out: &Path) {
     let memory = model.loaded_bytes();
     unload(&model, &measured.model_name);
     let made = chains.iter().map(Vec::len).sum();
-    let mut result = report(&records, made, context);
+    let mut result = if measured.questions.is_some() {
+        unseen::result(&records, made, context)
+    } else {
+        with_questions(report(&records, made, context), &records, measured, private)
+    };
     result["model"] = json!(measured.model_name);
     result["memory_bytes"] = json!(memory);
-    result["think"] = json!(format!("{:?}", run.think));
+    result["think"] = json!(run.think.as_ref().map(|think| format!("{think:?}")));
+    result["depth"] = json!(run.depth);
+    result["rounds_by_temperature"] = json!(rounds_by_temperature(&records));
+    result["same_start"] = json!(starts::same_starts(&answers_of(&records)));
     result["day"] = json!(today.to_string());
     result["stopped"] = json!(out_of_time.then_some(OUT_OF_TIME));
+    if measured.questions.is_some() {
+        unseen::print_summary(&result);
+    } else {
+        print_summary(&result);
+    }
+    write(&result_path(measured, private, out, &run), &result);
+}
+
+/// The result of the set with its questions, which keep their texts on the invented corpus alone.
+fn with_questions(
+    mut result: Value,
+    records: &[Record],
+    measured: &Measured<'_>,
+    private: bool,
+) -> Value {
     let with_texts = !private && measured.held_out.is_none();
     result["questions"] = json!(
         records
@@ -341,8 +403,16 @@ pub fn measure_chat(measured: &Measured<'_>, out: &Path) {
     if measured.held_out.is_some() {
         held_out::without_needs(&mut result);
     }
-    print_summary(&result);
-    write(&result_path(measured, private, out, &run), &result);
+    result
+}
+
+/// The answers the chat gave, without the errors in place of one.
+fn answers_of(records: &[Record]) -> Vec<&str> {
+    records
+        .iter()
+        .filter(|record| record.wrong != Some(Wrong::Error))
+        .map(|record| record.answer.as_str())
+        .collect()
 }
 
 /// The day the questions are asked on: `--today`, else the day the corpus names, else the local day.
@@ -357,9 +427,12 @@ fn day_of(measured: &Measured<'_>) -> Date {
         .unwrap_or_else(finanzarchiv2_lib::days::local_today)
 }
 
-/// The held-out set where it is asked, which must be written for the day of the run, else the set made of the
-/// archive.
+/// The unseen questions where they are asked, the held-out set where it is asked, which must be written for the day
+/// of the run, else the set made of the archive.
 fn chains_of(conn: &Connection, measured: &Measured<'_>, today: Date) -> Vec<Chain> {
+    if let Some(file) = &measured.questions {
+        return unseen::chains_or_exit(file);
+    }
     match &measured.held_out {
         Some(file) => held_out::chains_or_exit(file, today),
         None => set::questions(conn, today).unwrap_or_default(),
@@ -367,28 +440,36 @@ fn chains_of(conn: &Connection, measured: &Measured<'_>, today: Date) -> Vec<Cha
 }
 
 /// Where the result goes: the counts alone under `private/` for the owner's copy, else beside the other runs, with
-/// thinking, the held-out set and a part each named in the file.
+/// thinking, a depth other than "Knapp", the held-out set and a part each named in the file, so the gate keeps its
+/// files. The unseen questions go under `private/` with their depth always named.
 fn result_path(measured: &Measured<'_>, private: bool, out: &Path, run: &Run) -> PathBuf {
-    let thought = if run.think == Think::Off {
-        ""
-    } else {
-        "-think"
+    let thought = match &run.think {
+        Some(think) if *think != Think::Off => "-think",
+        _ => "",
     };
     let model_part = crate::model::file_part(&measured.model_name);
     let part = measured.part.suffix();
+    let depth = format!("-{}", json!(run.depth).as_str().unwrap_or_default());
+    if measured.questions.is_some() {
+        return out.join("private").join(format!(
+            "chat-unseen-{model_part}{thought}{depth}{part}.json"
+        ));
+    }
+    let depth = if run.depth == DepthChosen::Brief {
+        ""
+    } else {
+        depth.as_str()
+    };
+    let asked = format!("{model_part}{thought}{depth}{part}");
     if private {
-        return out
-            .join("private")
-            .join(format!("chat-{model_part}{thought}{part}.json"));
+        return out.join("private").join(format!("chat-{asked}.json"));
     }
     let set = if measured.held_out.is_some() {
         "-held-out"
     } else {
         ""
     };
-    out.join(format!(
-        "synthetic-chat{set}-{model_part}{thought}{part}.json"
-    ))
+    out.join(format!("synthetic-chat{set}-{asked}.json"))
 }
 
 /// The counts of a run: per kind asked and right, the wrong ones by why, the seconds, the rounds and the largest
@@ -467,8 +548,8 @@ fn record_json(record: &Record, with_texts: bool) -> Value {
 
 fn print_summary(result: &Value) {
     println!(
-        "  {} Fragen gemacht, {} gefragt, {} richtig",
-        result["made"], result["asked"], result["right"]
+        "  {} Fragen gemacht, {} gefragt, {} richtig, {} gleich beginnend",
+        result["made"], result["asked"], result["right"], result["same_start"]["sharing"]
     );
     if let Some(kinds) = result["by_kind"].as_object() {
         for (kind, counts) in kinds {

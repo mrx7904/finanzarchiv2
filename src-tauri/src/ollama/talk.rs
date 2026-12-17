@@ -127,12 +127,32 @@ impl Think {
     }
 }
 
-/// One turn of a talk: what was said so far, the tools the model may call, its thinking, the context length in
-/// tokens, and the flag that stops it.
+/// How the model picks its words: always the likeliest, so a run can be repeated, or at a temperature above 0, so like
+/// questions get unlike sentences. Both keep the fixed seed, so a run at a temperature repeats too.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum Sampling {
+    Repeatable,
+    Varied(f64),
+}
+
+impl Sampling {
+    fn options(self, context: u64) -> Value {
+        match self {
+            Sampling::Repeatable => json!({ "temperature": 0, "seed": 1, "num_ctx": context }),
+            Sampling::Varied(temperature) => {
+                json!({ "temperature": temperature, "seed": 1, "num_ctx": context })
+            }
+        }
+    }
+}
+
+/// One turn of a talk: what was said so far, the tools the model may call, its thinking, how it picks its words, the
+/// context length in tokens, and the flag that stops it.
 pub struct Talk<'a> {
     pub messages: &'a [Said],
     pub tools: &'a [ToolSpec],
     pub think: &'a Think,
+    pub sampling: Sampling,
     pub context: u32,
     pub stop: &'a AtomicBool,
 }
@@ -179,8 +199,7 @@ impl Reply {
     }
 }
 
-/// The body of `/api/chat` for one turn of a talk with `context` tokens, streamed, at temperature 0 with a fixed seed as
-/// `ask`.
+/// The body of `/api/chat` for one turn of a talk with `context` tokens, streamed, picking its words as the talk says.
 pub(super) fn body(model: &str, talk: &Talk, keep: &str, context: u64) -> Value {
     let mut body = json!({
         "model": model,
@@ -188,7 +207,7 @@ pub(super) fn body(model: &str, talk: &Talk, keep: &str, context: u64) -> Value 
         "stream": true,
         "think": talk.think.json(),
         "keep_alive": keep,
-        "options": { "temperature": 0, "seed": 1, "num_ctx": context },
+        "options": talk.sampling.options(context),
     });
     if !talk.tools.is_empty() {
         body["tools"] = talk.tools.iter().map(ToolSpec::json).collect();

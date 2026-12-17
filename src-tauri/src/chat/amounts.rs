@@ -17,6 +17,23 @@ static AMOUNT: LazyLock<Regex> = LazyLock::new(|| {
     )
 });
 
+/// The amounts of a text, without a number before "%" or "Prozent": "24,40 %" is a share, which `chat::percents` reads.
+fn found_in(text: &str) -> impl Iterator<Item = regex::Match<'_>> + '_ {
+    AMOUNT
+        .find_iter(text)
+        .filter(|found| !names_a_percent(&text[found.end()..]))
+}
+
+/// Whether the text after a number begins with "%" or the word "Prozent", after one space or none, as `chat::percents`
+/// reads a percent.
+fn names_a_percent(after: &str) -> bool {
+    let after = after.strip_prefix(char::is_whitespace).unwrap_or(after);
+    after.starts_with('%')
+        || after
+            .strip_prefix("Prozent")
+            .is_some_and(|rest| !rest.starts_with(char::is_alphanumeric))
+}
+
 /// The amounts an answer names that no lookup returned.
 pub fn unchecked(answer: &str, amounts: &BTreeSet<String>) -> Vec<String> {
     written_in(answer)
@@ -43,8 +60,7 @@ pub(super) fn wrong_amounts(
 /// The amounts a text writes with a minus directly before them, each as the lookups write theirs. A minus after a
 /// digit joins two amounts and is none.
 pub(super) fn negative_in(text: &str) -> impl Iterator<Item = String> + '_ {
-    AMOUNT
-        .find_iter(text)
+    found_in(text)
         .filter(|found| {
             let mut before = text[..found.start()].chars().rev();
             matches!(before.next(), Some('-' | '−'))
@@ -55,9 +71,7 @@ pub(super) fn negative_in(text: &str) -> impl Iterator<Item = String> + '_ {
 
 /// The amounts a text names, each as the lookups write theirs.
 pub(super) fn written_in(text: &str) -> impl Iterator<Item = String> + '_ {
-    AMOUNT
-        .find_iter(text)
-        .map(|found| canonical(found.as_str()))
+    found_in(text).map(|found| canonical(found.as_str()))
 }
 
 /// An amount as the check compares it: without sign and spaces.

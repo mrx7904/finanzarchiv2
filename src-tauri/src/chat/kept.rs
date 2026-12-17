@@ -6,7 +6,7 @@ use rusqlite::{Connection, OptionalExtension, params};
 use serde::Serialize;
 use serde_json::{Value, json};
 
-use super::{Answer, Asked, Found, Proof, Source, StepRun, Way, contains_all, words};
+use super::{Answer, Asked, DepthChosen, Found, Proof, Source, StepRun, Way, contains_all, words};
 
 /// Who wrote a message of a chat, spelled as `chat_messages.role` stores it and as the window gets it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, specta::Type)]
@@ -54,6 +54,8 @@ pub struct Chat {
     pub pinned: bool,
     /// The year the lookups of the chat are held to, none for the whole archive.
     pub range: Option<i32>,
+    /// How much its answers say, "Passend" for a chat kept before it was chosen.
+    pub depth: DepthChosen,
     /// When its last question was asked, which groups it by time.
     pub last_asked: String,
 }
@@ -150,6 +152,15 @@ pub fn set_range(conn: &Connection, chat: i64, range: Option<i32>) -> rusqlite::
     .map(|_| ())
 }
 
+/// The depth chosen for the answers of a chat.
+pub fn set_depth(conn: &Connection, chat: i64, depth: DepthChosen) -> rusqlite::Result<()> {
+    conn.execute(
+        "UPDATE chats SET depth = ?2 WHERE id = ?1",
+        params![chat, depth],
+    )
+    .map(|_| ())
+}
+
 pub fn set_pinned(conn: &Connection, chat: i64, pinned: bool) -> rusqlite::Result<()> {
     conn.execute(
         "UPDATE chats SET pinned = ?2 WHERE id = ?1",
@@ -194,7 +205,7 @@ pub fn search(conn: &Connection, text: &str) -> rusqlite::Result<Vec<i64>> {
 /// The chats, the last asked first.
 pub fn chats(conn: &Connection) -> rusqlite::Result<Vec<Chat>> {
     conn.prepare(
-        "SELECT c.id, c.title, c.created_at, c.pinned, c.range_year,
+        "SELECT c.id, c.title, c.created_at, c.pinned, c.range_year, c.depth,
             coalesce((SELECT max(m.asked_at) FROM chat_messages m WHERE m.chat_id = c.id AND m.role = 'owner'), c.created_at) AS last
          FROM chats c ORDER BY last DESC, c.id DESC",
     )?
@@ -205,7 +216,8 @@ pub fn chats(conn: &Connection) -> rusqlite::Result<Vec<Chat>> {
             created_at: row.get(2)?,
             pinned: row.get(3)?,
             range: row.get(4)?,
-            last_asked: row.get(5)?,
+            depth: row.get(5)?,
+            last_asked: row.get(6)?,
         })
     })?
     .collect()
@@ -247,6 +259,7 @@ pub fn history(conn: &Connection, chat: i64) -> rusqlite::Result<Vec<super::Turn
             question: pair[0].text.clone(),
             answer: with_choices(&pair[1].text, &pair[1].choices),
             found: pair[1].found.clone(),
+            depth: pair[1].way.depth,
         })
         .collect())
 }

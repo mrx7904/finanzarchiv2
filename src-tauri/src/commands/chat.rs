@@ -11,8 +11,6 @@ use tauri_specta::Event as _;
 
 use super::{CommandError, with_archive, with_ready};
 use crate::archive::Opened;
-#[cfg(test)]
-use crate::chat::Way;
 use crate::chat::{self, Answer, Told};
 use crate::commands::id32;
 use crate::evaluations::{Part, Side};
@@ -31,6 +29,8 @@ pub struct ChatRow {
     pub pinned: bool,
     /// The year its lookups are held to, none for the whole archive.
     pub range: Option<i32>,
+    /// How much its answers say.
+    pub depth: chat::DepthChosen,
     /// When its last question was asked, which groups it under "Heute", "Letzte 7 Tage" or "Früher".
     pub last_asked: String,
 }
@@ -86,6 +86,8 @@ pub struct ChatWay {
     pub corrected: Vec<String>,
     /// The amounts code took out of the answer.
     pub replaced: Vec<String>,
+    /// The depth the question was answered at, none for an answer kept before an answer had one.
+    pub depth: Option<chat::Depth>,
 }
 
 /// An amount of an answer, the step that returned it and the sources that prove it, as indexes into `sources`. The
@@ -237,6 +239,7 @@ pub fn list_chats(archive: State<'_, Arc<Mutex<Opened>>>) -> Result<Vec<ChatRow>
                     created_at: one.created_at,
                     pinned: one.pinned,
                     range: one.range,
+                    depth: one.depth,
                     last_asked: one.last_asked,
                 })
             })
@@ -281,6 +284,7 @@ pub async fn ask_chat(
         chat,
         question,
         range,
+        depth,
     } = asked;
     let question = question.trim().to_owned();
     if question.is_empty() {
@@ -308,6 +312,7 @@ pub async fn ask_chat(
         question,
         history,
         range,
+        depth,
     };
     STOP.store(false, Ordering::SeqCst);
     let (asked, answer) = tauri::async_runtime::spawn_blocking(move || {
@@ -425,12 +430,13 @@ fn largest(parts: &[Part], side: Side) -> Option<String> {
 }
 
 /// A question as the window asks it: in the chat `chat`, a new one where none, within the year `range` where one is
-/// named.
+/// named, answered at the depth chosen for the chat.
 #[derive(Debug, Clone, Deserialize, Type)]
 pub struct ChatQuestion {
     pub chat: Option<u32>,
     pub question: String,
     pub range: Option<i32>,
+    pub depth: chat::DepthChosen,
 }
 
 /// What a question is asked with, away from the archive.
@@ -439,6 +445,7 @@ struct ToAsk {
     question: String,
     history: Vec<chat::Turn>,
     range: Option<i32>,
+    depth: chat::DepthChosen,
 }
 
 fn answer_of(
@@ -453,7 +460,8 @@ fn answer_of(
         history: &asking.history,
         today: crate::days::local_today(),
         range: asking.range,
-        think: &chat::THINKING,
+        depth: asking.depth.resolved(&asking.question, &asking.history),
+        think: None,
     };
     chat::answer_watched(
         &conn,
@@ -530,6 +538,7 @@ fn keep_in(
         None => chat::new_chat(conn, question, now).map_err(|_| CommandError::internal())?,
     };
     chat::set_range(conn, kept_in, asked.range).map_err(|_| CommandError::internal())?;
+    chat::set_depth(conn, kept_in, asked.depth).map_err(|_| CommandError::internal())?;
     chat::add_question(conn, kept_in, question, now).map_err(|_| CommandError::internal())?;
     // Each "Aufstellung" keeps the day it was made and its sum then, so a changed archive is told later.
     for lookup in &mut answer.asked {
@@ -549,47 +558,4 @@ fn keep_in(
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn a_question_whose_answer_cannot_be_kept_is_not_kept_either() {
-        let (_dir, ready) = crate::testing::ready_archive();
-        let conn = ready.connection();
-        conn.execute_batch(
-            "CREATE TEMP TRIGGER no_answer BEFORE INSERT ON chat_messages WHEN NEW.role = 'archive'
-             BEGIN SELECT RAISE(ABORT, 'voll'); END;",
-        )
-        .unwrap();
-        let asking = ToAsk {
-            path: std::path::PathBuf::new(),
-            question: "Was kostet der Strom?".into(),
-            history: Vec::new(),
-            range: Some(2026),
-        };
-        let answer = Answer {
-            text: "Nichts gefunden.".into(),
-            sources: Vec::new(),
-            lookups: Vec::new(),
-            steps: Vec::new(),
-            proofs: Vec::new(),
-            checked: 0,
-            asked: Vec::new(),
-            thinking: String::new(),
-            found: Vec::new(),
-            choices: Vec::new(),
-            model: String::new(),
-            in_place_of: None,
-            way: Way::default(),
-        };
-        assert!(keep(conn, None, &asking, answer).is_err());
-        let kept: (i64, i64) = conn
-            .query_row(
-                "SELECT (SELECT count(*) FROM chats), (SELECT count(*) FROM chat_messages)",
-                [],
-                |row| Ok((row.get(0)?, row.get(1)?)),
-            )
-            .unwrap();
-        assert_eq!(kept, (0, 0));
-    }
-}
+mod tests;

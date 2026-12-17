@@ -16,6 +16,7 @@ pub(super) struct Scripted {
     prompts: Mutex<Vec<String>>,
     /// How many tools each turn offered.
     offered: Mutex<Vec<usize>>,
+    asked_with: Mutex<Vec<AskedWith>>,
     settled: std::sync::atomic::AtomicBool,
     /// The model is not in memory when the question is asked.
     cold: std::sync::atomic::AtomicBool,
@@ -27,6 +28,7 @@ impl Scripted {
             steps: Mutex::new(steps.iter().rev().cloned().collect()),
             prompts: Mutex::new(Vec::new()),
             offered: Mutex::new(Vec::new()),
+            asked_with: Mutex::new(Vec::new()),
             settled: std::sync::atomic::AtomicBool::new(false),
             cold: std::sync::atomic::AtomicBool::new(false),
         }
@@ -39,6 +41,18 @@ impl Scripted {
     fn offered(&self) -> Vec<usize> {
         self.offered.lock().unwrap().clone()
     }
+
+    pub(super) fn asked_with(&self) -> Vec<AskedWith> {
+        self.asked_with.lock().unwrap().clone()
+    }
+}
+
+/// How the model was asked in one turn: the instructions it was told, its thinking and how it picks its words.
+#[derive(Debug, Clone, PartialEq)]
+pub(super) struct AskedWith {
+    pub(super) system: String,
+    pub(super) think: Think,
+    pub(super) sampling: crate::ollama::Sampling,
 }
 
 /// The reply a played step stands for. A step of several lookups (`calls`) is one message with several calls.
@@ -125,6 +139,11 @@ impl LocalModel for Scripted {
 ",
         ));
         self.offered.lock().unwrap().push(talk.tools.len());
+        self.asked_with.lock().unwrap().push(AskedWith {
+            system: talk.messages[0].content.clone(),
+            think: talk.think.clone(),
+            sampling: talk.sampling,
+        });
         let step = self
             .steps
             .lock()
@@ -157,7 +176,8 @@ pub(super) fn asked(question: &str) -> Asking<'_> {
         history: &[],
         today: today(),
         range: None,
-        think: &THINKING,
+        depth: Depth::Brief,
+        think: None,
     }
 }
 
@@ -410,6 +430,7 @@ fn an_answer_on_taxes_carries_the_notice_and_the_history_goes_with_the_question(
         question: "Was kam im März herein?".to_owned(),
         answer: "2.594,40 €.".to_owned(),
         found: Vec::new(),
+        depth: None,
     }];
     let asking = Asking {
         history: &history,
@@ -526,7 +547,6 @@ fn a_lookup_outside_the_range_of_the_chat_is_refused_before_it_runs() {
     ]);
     let asking = Asking {
         range: Some(2026),
-        think: &THINKING,
         ..asked("Was kam 2025 herein?")
     };
     let answer = answer(&conn, &model, &asking).unwrap();
@@ -941,6 +961,7 @@ fn the_thinking_is_kept_with_its_answer() {
 
 mod answers;
 mod counts;
+mod depth;
 mod none;
 mod periods;
 mod tools;

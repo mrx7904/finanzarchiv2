@@ -10,16 +10,17 @@ use super::amounts;
 use super::calls::Ending;
 use super::lookups::{LookedUp, Span, Step, Tool, lookup_knowing};
 use super::{
-    Answer, Asked, Asking, ChatError, Found, Heed, LEFT_OUT, MAX_LOOKUPS, MAX_TURNS,
-    NO_SURE_NUMBERS, NO_TEXT, NOTHING_FOUND, Proof, Source, StepRun, Told, Turn, Way, calls, parts,
+    Answer, Asked, Asking, ChatError, Depth, Found, Heed, MAX_LOOKUPS, MAX_TURNS, NO_SURE_NUMBERS,
+    Proof, Source, StepRun, Told, Turn, Way, calls, parts,
 };
-use crate::ollama::{Call, Role, Said};
+use crate::ollama::{Call, Role, Said, Sampling};
 use asked::{Pinned, asked_in_chips, asked_in_words};
 use known::Known;
-use lines::{found_in_a_line, lookup_line, once};
+use lines::{found_in_a_line, lookup_line};
 use turns::told_again;
 
 mod asked;
+mod judging;
 mod known;
 mod lines;
 mod turns;
@@ -124,7 +125,11 @@ impl Underway {
                 signed: found.signed.iter().cloned().collect(),
             })
             .collect();
-        let known = Known::of(asking.question, turns.iter().flat_map(|turn| &turn.found));
+        let known = Known::of(
+            asking.question,
+            turns.iter().flat_map(|turn| &turn.found),
+            asking.depth,
+        );
         let question_at = messages.len();
         messages.push(Said::by(Role::User, asking.question));
         Self {
@@ -132,7 +137,10 @@ impl Underway {
             question_at,
             thinking: String::new(),
             pending_thinking: String::new(),
-            way: Way::default(),
+            way: Way {
+                depth: Some(asking.depth),
+                ..Way::default()
+            },
             begun: Instant::now(),
             known,
             sources: Vec::new(),
@@ -163,6 +171,16 @@ impl Underway {
         match closing {
             Closing::Ended(ending) => self.end(ending),
             Closing::Text(text) => self.finish(text),
+        }
+    }
+
+    /// How the model picks its words in the next turn: as at "Knapp" until a lookup returned, so the first lookup is
+    /// chosen alike at every depth, then as the depth says.
+    pub(super) fn sampling(&self, depth: Depth) -> Sampling {
+        if self.lookups.is_empty() {
+            Sampling::Repeatable
+        } else {
+            depth.sampling()
         }
     }
 
@@ -413,104 +431,6 @@ impl Underway {
             self.messages.push(Said::by(Role::Assistant, written));
         }
         self.messages.push(Said::by(Role::User, hint));
-    }
-
-    /// Holds the text of the model against what the lookups returned. Every answer after a lookup that touched
-    /// taxes carries the notice, whatever it says.
-    pub(super) fn judge(&mut self, text: String) -> Judged {
-        match self.weigh(text) {
-            Judged::Answered(text) => Judged::Answered(self.with_notice(text)),
-            judged => judged,
-        }
-    }
-
-    fn with_notice(&self, text: String) -> String {
-        if self.taxes {
-            format!("{text}\n\n{}", crate::taxes::CHECK_NOTICE)
-        } else {
-            text
-        }
-    }
-
-    /// Whether the text names an amount a lookup of an earlier turn returned.
-    fn names_earlier(&self, text: &str) -> bool {
-        amounts::written_in(text).any(|named| {
-            self.earlier
-                .iter()
-                .any(|returned| returned.amounts.contains(&named))
-        })
-    }
-
-    /// The text without each sentence, item and row that names an amount no lookup returned, and the note that
-    /// they were left out. None left: the sentence without numbers.
-    fn without_wrong(&self, text: &str) -> String {
-        let kept = parts::without(parts::of(text), &|said| {
-            !self.known.wrong_in(said).is_empty()
-        });
-        if kept.is_empty() {
-            return NO_SURE_NUMBERS.to_owned();
-        }
-        format!("{}\n\n{LEFT_OUT}", parts::written(&kept))
-    }
-
-    fn weigh(&mut self, text: String) -> Judged {
-        if text.is_empty() {
-            return once(
-                &mut self.pressed_for_a_text,
-                "Hinweis: Antworte jetzt mit einem Text.".to_owned(),
-                NO_TEXT,
-            );
-        }
-        let wrong = self.known.wrong_in(&text);
-        if self.lookups.is_empty() {
-            // A number without a lookup is refused.
-            if wrong.is_empty() {
-                if self.sent_to_look_up || self.unreadable || self.names_earlier(&text) {
-                    return Judged::Answered(text);
-                }
-                self.sent_to_look_up = true;
-                return Judged::LookUpFirst;
-            }
-            let judged = once(
-                &mut self.reminded_to_look_up,
-                "Hinweis: Schlage zuerst nach, bevor du Beträge nennst.".to_owned(),
-                NO_SURE_NUMBERS,
-            );
-            return match judged {
-                Judged::AskAgain { hint, .. } => {
-                    self.way.corrected.clone_from(&wrong);
-                    Judged::AskAgain {
-                        hint,
-                        amounts: wrong,
-                    }
-                }
-                answered => {
-                    self.way.replaced = wrong;
-                    answered
-                }
-            };
-        }
-        if self.all_empty && !self.names_earlier(&text) {
-            self.sources.clear();
-            return Judged::Answered(NOTHING_FOUND.to_owned());
-        }
-        if !wrong.is_empty() {
-            if self.corrected {
-                let answer = self.without_wrong(&text);
-                self.way.replaced = wrong;
-                return Judged::Answered(answer);
-            }
-            self.corrected = true;
-            self.way.corrected.clone_from(&wrong);
-            return Judged::AskAgain {
-                hint: format!(
-                    "Hinweis: Diese Zahlen stehen so in keinem Ergebnis: {}. Antworte noch einmal und übernimm Beträge, Vorzeichen und Anzahlen genau.",
-                    wrong.join(", ")
-                ),
-                amounts: wrong,
-            };
-        }
-        Judged::Answered(text)
     }
 
     /// The answer with what proves it, its text kept in its parts as code writes them.

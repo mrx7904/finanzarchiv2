@@ -338,7 +338,7 @@ fn month_name(year: i32, month: i8) -> String {
 }
 
 /// A folded text with an umlaut written out as its letter: a bank writes "Gebuehren", the owner asks for "Gebühren".
-fn without_written_umlauts(folded: &str) -> String {
+pub(super) fn without_written_umlauts(folded: &str) -> String {
     folded
         .replace("ae", "a")
         .replace("oe", "o")
