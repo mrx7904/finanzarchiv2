@@ -61,6 +61,45 @@ fn the_flags_of_the_chat_are_refused_for_another_reader_and_the_held_out_set_for
 }
 
 #[test]
+fn a_depth_is_for_the_chat_and_unseen_questions_for_a_copy_alone() {
+    assert!(refusal(&args(&["--reader", "kind", "--depth", "detailed"])).is_some());
+    assert!(refusal(&args(&["--reader", "model", "--questions", "fragen.txt"])).is_some());
+    assert_eq!(
+        refusal(&args(&["--reader", "chat", "--depth", "fitting"])),
+        None
+    );
+    assert!(
+        refusal(&args(&["--reader", "chat", "--questions", "fragen.txt"])).is_some(),
+        "unseen questions are asked on a copy of the owner's archive alone"
+    );
+    let dir = tempfile::tempdir().unwrap();
+    let copy = dir.path().join("copy.db");
+    std::fs::write(&copy, b"").unwrap();
+    let copy = copy.to_str().unwrap();
+    let unseen = [
+        "--reader",
+        "chat",
+        "--archive",
+        copy,
+        "--questions",
+        "fragen.txt",
+    ];
+    assert_eq!(refusal(&args(&unseen)), None);
+    assert!(refusal(&args(&[&unseen[..], &["--set", "satz.json"]].concat())).is_some());
+}
+
+#[test]
+fn the_depth_is_read_from_its_word_and_knapp_without_it() {
+    assert_eq!(args(&[]).depth(), DepthChosen::Brief);
+    assert_eq!(
+        args(&["--depth", "thorough"]).depth(),
+        DepthChosen::Thorough
+    );
+    assert_eq!(args(&["--depth", "fitting"]).depth(), DepthChosen::Fitting);
+    assert_eq!(args(&[]).think(), None);
+}
+
+#[test]
 fn a_copy_that_is_not_there_is_named_and_refused() {
     let refused = refusal(&args(&["--reader", "kind", "--archive", "fehlt/copy.db"]));
     assert_eq!(

@@ -1,7 +1,9 @@
 mod corpus;
+mod depth;
 mod full_archive;
 mod held_out;
 mod judge;
+mod unseen;
 
 use std::collections::VecDeque;
 use std::sync::Mutex;
@@ -167,11 +169,12 @@ const SET_DAY: jiff::civil::Date = date(2027, 1, 15);
 /// The fixed day the runs of the tests are asked on, after the invented bookings.
 const DAY: jiff::civil::Date = date(2026, 4, 14);
 
-/// A run within `budget`, the model not thinking.
+/// A run within `budget` at "Knapp", with its thinking.
 fn run(budget: Duration) -> Run {
     Run {
         budget,
-        think: Think::Off,
+        think: None,
+        depth: DepthChosen::Brief,
         today: DAY,
     }
 }
