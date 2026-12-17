@@ -62,6 +62,12 @@ Zuletzt kam der Weg zur Antwort im Chat (#203). Der Besitzer am 2026-12-08: „d
 | L | jeder Schritt offen mit 10 Zeilen, das ganze Denken, die geprüften Beträge offen | das Fenster in zwei Spalten, die Zeilen füllen ihre Spalte, der Streifen der Zeit |
 | XL | dazu Kategorie und Konto je Zeile und der Streifen der Zeit | drei Spalten, Entwurf und Prüfung in eigener Spalte |
 
+Danach kam, wie viel der Chat sagt (#213). Der Besitzer am 2026-12-17: „Quasi eine Art Aufwandsregler. Die Antworten klingen oft sehr monoton.“ `ChatTiefe.html` ist eine einzelne Seite ohne Stufen und zeigt das Feld des Chats mit zwei Varianten des Reglers, jede in der Spalte von S (640 px) und in der vollen Spalte (780 px), dazu eine Frage in drei Tiefen, wie „Passend“ entscheidet und wie ein Satz mit einem unbelegten Betrag wegfällt. Gewählt hat der Besitzer am selben Tag Variante A. Was gilt, steht in [`knowledge/decision-chat.md`](../../knowledge/decision-chat.md), „The depth of an answer (#213)“.
+
+| Datei | A „Antwort“ als Auswahl, gewählt | B vier Segmente, nicht gewählt |
+|---|---|---|
+| `ChatTiefe.html` | „Antwort“ neben „Bereich“ mit Passend, Knapp, Ausführlich und „Gründlich (langsam)“, Passend vorgewählt; das Wort über den Rechner bricht in S in zwei Zeilen um | dieselben vier als Segmente; das Wort über den Rechner rückt in beiden Breiten in eine eigene Zeile |
+
 ## Die Bilder ansehen
 
 Die 36 Dateien `*.dc.html` sind die Entwürfe, mit erfundenen Daten und ohne den Kern. `ansehen.html` zeigt eine davon:
@@ -76,6 +82,8 @@ Die 36 Dateien `*.dc.html` sind die Entwürfe, mit erfundenen Daten und ohne den
 | `Ausw1440`, `Ums1440`, `Dok1440`, `Start1440`, `Chat1440`, `ChatWeg1440`, `Konten1440`, `Steuern1440`, `Einst1440` | 2560 × 1440 |
 | `Ausw4K`, `Ums4K`, `Dok4K`, `Start4K`, `Chat4K`, `ChatWeg4K`, `Konten4K`, `Steuern4K`, `Einst4K` | 3840 × 2160 |
 | `Ausw5K`, `Ums5K`, `Dok5K`, `Start5K`, `Chat5K`, `ChatWeg5K`, `Konten5K`, `Steuern5K`, `Einst5K` | 5120 × 1440 |
+
+`ChatAgent.html` und `ChatTiefe.html` haben keine Stufen und öffnen sich direkt, etwa `http://localhost:1421/ChatTiefe.html`.
 
 ## Was die Bilder sind und was nicht
 

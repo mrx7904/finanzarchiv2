@@ -31,7 +31,7 @@ Read in the code on 2026-12-17. No limit of length is set anywhere: the request 
 
 ## Done when
 
-- [ ] The owner chose the control on the drawing, and the choice stands with its date in `knowledge/decision-chat.md`.
+- [x] The owner chose the control on the drawing, and the choice stands with its date in `knowledge/decision-chat.md`. 2026-12-17, in the session: variant A, "Passend" the default, a follow-up keeps the depth before; the drawing `docs/entwurf-layout/ChatTiefe.html` records it.
 - [ ] Tests of the core with an invented talk: each depth sends its instructions, its temperature and its thinking, and "Knapp" sends the body of today unchanged.
 - [ ] A test on an invented archive: in an answer "Ausführlich" a sentence with an amount no lookup returned is removed, the others stay.
 - [ ] A test that "Passend" takes "Ausführlich" for an overview question and "Knapp" for a question after one value, on questions written for the test and not taken from the set.

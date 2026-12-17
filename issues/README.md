@@ -436,7 +436,7 @@ Order of work: #198 first, since better can only be said against its baseline. T
 | [#210](210-models-downloaded-in-the-app.md) | A model is downloaded in the app, suggested by the graphics memory | FA-108 | #67, #76, #202 | open |
 | [#211](211-chat-as-an-agent.md) | The chat acts as an agent for the archive | FA-109 | #209 | decided in the talk with the owner, cut into #214 to #217, nothing built |
 | [#212](212-a-broader-toolkit.md) | The chat's toolkit becomes broader, and its set can tell | FA-101, FA-103 | #200, #209 | built, the runs on the PC UNVERIFIED |
-| [#213](213-answer-depth.md) | The chat answers at a depth the owner chooses | FA-110 | #209 | open, the control waits on the owner's choice on a drawing |
+| [#213](213-answer-depth.md) | The chat answers at a depth the owner chooses | FA-110 | #209 | the owner chose the control (2026-12-17), building |
 | [#214](214-questions-back.md) | The chat asks back where a guess matters, and names the reading it took | FA-111 | #209, #212 | open |
 | [#215](215-every-change-kept.md) | Every change is kept and can be taken back whole | FA-112 | none | built, the owner looks: "Warum?" with "Rückgängig" at a booking and a document |
 | [#216](216-changes-by-card.md) | The chat changes the archive by card, the whole first stage | FA-109 | #214, #215 | open |
