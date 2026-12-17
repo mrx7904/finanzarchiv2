@@ -1,7 +1,18 @@
-import { type Args } from "../mockArchive";
+import type { Args } from "../mockArchive";
 import { askChat, chosenIn, playedIn, stopChat } from "./chatPlay";
 
-type Row = { id: number; choices: unknown[]; chosen?: unknown };
+type Row = { id: number; role: string; choices: unknown[]; chosen?: unknown };
+/**
+ * What was sent to a question back, as the core keeps it: what the reply chose, else nothing picked once a message of
+ * the owner follows it, else none while it is open.
+ */
+function chosenOf(chat: number, card: Row, after: Row[]) {
+  const sent = chosenIn[`${chat}:${card.id}`];
+  if (sent) return sent;
+  if (card.chosen) return card.chosen;
+  return after.some((row) => row.role === "owner") ? { picked: [], other: "" } : null;
+}
+
 /** A choice of a question back the app wrote, with what it holds. */
 const choice = (label: string, detail: string, held: { count: number; amount: string }) => ({ label, detail, ...held, by: "app", preselected: false });
 
@@ -49,7 +60,7 @@ export const chatAnswers: Record<string, (args: Args) => unknown> = {
     ];
     const chat = Number(args?.chat);
     const kept: Row[] = [...(chat === 3 ? energy : talk), ...((playedIn[chat] ?? []) as Row[])];
-    return kept.map((row) => (row.choices.length > 0 && `${chat}:${row.id}` in chosenIn ? { ...row, chosen: chosenIn[`${chat}:${row.id}`] } : row));
+    return kept.map((row, at) => (row.choices.length > 0 ? { ...row, chosen: chosenOf(chat, row, kept.slice(at + 1)) } : row));
   },
   search_chats: (args) => (String(args?.text ?? "").toLowerCase().includes("miete") ? [1, 2] : []),
   pin_chat: () => null,

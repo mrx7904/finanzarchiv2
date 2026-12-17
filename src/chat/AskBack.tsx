@@ -34,7 +34,7 @@ export function AskBack({ message, busy, onReply }: AskBackProps) {
   const name = useId();
   const of: RowsOf = { choices: message.choices, choosing, shown, locked, name, change: setState };
   return (
-    <section aria-label="Rückfrage" data-asked-back={chosen ? "sent" : "open"} className={cn("flex min-w-0 flex-col overflow-hidden rounded-panel bg-surface", refused ? "shadow-[inset_0_0_0_1px_var(--danger)]" : "shadow-panel")}>
+    <section aria-label="Rückfrage" data-asked-back={chosen ? "sent" : "open"} className={cn("flex min-w-0 flex-col overflow-hidden rounded-panel bg-surface", refused && !chosen ? "shadow-[inset_0_0_0_1px_var(--danger)]" : "shadow-panel")}>
       <fieldset disabled={locked} className="flex min-w-0 flex-col">
         <legend className="px-4 pt-3 pb-2 text-small text-fg-muted">{choosing === "one" ? "Eine wählen" : "Mehrere wählen"}</legend>
         {message.choices.map((choice, at) => choiceRow(of, choice, at))}

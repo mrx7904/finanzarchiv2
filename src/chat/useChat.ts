@@ -273,7 +273,7 @@ export function useAsk(of: AskOf) {
     }
     // The failure of a stopped question may come before the core told the stop.
     if (stopping.current) of.live.hear({ kind: "stopped" });
-    else if (reply) of.live.setLive(null);
+    else if (reply) refusedReply(of, askedIn);
     else of.live.hear({ kind: "failed", failure: result.error.message });
     if (!reply) setQuestion(text);
     return reply && !stopping.current ? result.error.message : null;
@@ -292,12 +292,25 @@ export function useAsk(of: AskOf) {
 
 /** The kept answer is loaded before the way gives way to it, so nothing stands empty between. */
 async function showAnswer(of: AskOf, answered: ChatAnswer, askedIn: number | null) {
-  const listed = await commands.chatMessages(answered.chat);
-  if (listed.status === "ok") of.setTalk({ chat: answered.chat, rows: listed.data });
-  else of.setError(listed.error.message);
+  await loadTalk(of, answered.chat);
   if (askedIn !== answered.chat) of.setChosen(answered.chat);
   of.live.setLive(null);
   void of.loadChats();
+}
+
+/**
+ * A refused reply leaves no way. Its card may have been sent or closed meanwhile, as by a question in another window,
+ * so the talk is loaded anew and the card shows as the core keeps it.
+ */
+function refusedReply(of: AskOf, chat: number | null) {
+  of.live.setLive(null);
+  if (chat !== null) void loadTalk(of, chat);
+}
+
+async function loadTalk(of: AskOf, chat: number) {
+  const listed = await commands.chatMessages(chat);
+  if (listed.status === "ok") of.setTalk({ chat, rows: listed.data });
+  else of.setError(listed.error.message);
 }
 
 /** "Kopieren" of a text, and whether it was copied. */
