@@ -217,6 +217,7 @@ fn a_talk_carries_its_tools_its_thinking_and_its_context_and_each_chunk_is_heard
                 messages: &messages,
                 tools: &[spec()],
                 think: &Think::On,
+                sampling: Sampling::Repeatable,
                 context: 16_384,
                 stop: &never,
             },
@@ -268,6 +269,7 @@ fn a_call_and_its_result_go_back_to_the_model_by_role() {
             messages: &messages,
             tools: &[],
             think: &Think::Level("high".into()),
+            sampling: Sampling::Repeatable,
             context: 8_192,
             stop: &never,
         },
@@ -297,6 +299,7 @@ fn a_talk_at_temperature_zero_sends_the_whole_body_it_always_sent() {
             messages: &messages,
             tools: &[spec()],
             think: &Think::Off,
+            sampling: Sampling::Repeatable,
             context: 20_480,
             stop: &never,
         },
@@ -321,6 +324,29 @@ fn a_talk_at_temperature_zero_sends_the_whole_body_it_always_sent() {
 }
 
 #[test]
+fn a_varied_talk_sends_its_temperature_and_keeps_the_seed() {
+    let messages = [Said::by(Role::User, "Wie viel?")];
+    let never = AtomicBool::new(false);
+    let body = talk::body(
+        "beispiel:1b",
+        &Talk {
+            messages: &messages,
+            tools: &[],
+            think: &Think::Off,
+            sampling: Sampling::Varied(0.5),
+            context: 4_096,
+            stop: &never,
+        },
+        KEEP_ALIVE,
+        4_096,
+    );
+    assert_eq!(
+        body["options"],
+        json!({ "temperature": 0.5, "seed": 1, "num_ctx": 4_096 })
+    );
+}
+
+#[test]
 fn a_talk_stopped_is_cut_at_the_next_chunk() {
     let (address, _requests) =
         crate::testing::fake_server(crate::testing::http_response("200 OK", "", STREAMED));
@@ -333,6 +359,7 @@ fn a_talk_stopped_is_cut_at_the_next_chunk() {
             messages: &messages,
             tools: &[],
             think: &Think::Off,
+            sampling: Sampling::Repeatable,
             context: 4_096,
             stop: &stop,
         },
@@ -363,6 +390,7 @@ fn a_talk_never_follows_a_redirect_to_another_host() {
             messages: &messages,
             tools: &[spec()],
             think: &Think::Off,
+            sampling: Sampling::Repeatable,
             context: 4_096,
             stop: &never,
         },

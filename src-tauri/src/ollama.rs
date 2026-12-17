@@ -14,7 +14,7 @@ use serde_json::{Value, json};
 mod chat_model;
 mod talk;
 pub use chat_model::{Answering, answering, own_model};
-pub use talk::{Call, Heard, Reply, Role, Said, Talk, Think, ToolSpec};
+pub use talk::{Call, Heard, Reply, Role, Said, Sampling, Talk, Think, ToolSpec};
 
 pub const DEFAULT_HOST: &str = "127.0.0.1:11434";
 /// The port of `DEFAULT_HOST`, for a host that names none.

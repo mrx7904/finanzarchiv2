@@ -13,7 +13,7 @@ use rusqlite::params;
 use rusqlite::{Connection, OpenFlags};
 use serde::{Deserialize, Serialize};
 
-use crate::ollama::{Heard, LocalModel, ModelError, Talk, Think};
+use crate::ollama::{Heard, LocalModel, ModelError, Sampling, Talk, Think};
 
 mod amounts;
 pub mod breakdown;
@@ -380,6 +380,7 @@ fn talk(
                 messages: &underway.messages,
                 tools: &tools,
                 think: asking.think,
+                sampling: Sampling::Repeatable,
                 context: room::CONTEXT,
                 stop: heed.stop,
             },
