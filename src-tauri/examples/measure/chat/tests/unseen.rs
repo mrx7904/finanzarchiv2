@@ -83,6 +83,39 @@ fn a_reply_line_is_no_follow_up_and_stays_with_the_question_above_it() {
     );
 }
 
+#[test]
+fn a_line_that_begins_with_the_mark_of_a_reply_is_never_a_question() {
+    let text = "Wie viel ging an den Markt?\n\
+                >den im Norden\n\
+                >\n\
+                \x20 >   \n\
+                Was kostete die Miete?\n";
+    let read: Vec<Vec<(String, String, Option<String>)>> = unseen::chains(text)
+        .into_iter()
+        .map(|chain| {
+            chain
+                .into_iter()
+                .map(|question| (question.id, question.text, question.reply))
+                .collect()
+        })
+        .collect();
+    assert_eq!(
+        read,
+        [
+            vec![(
+                "ungesehen.1.1".to_owned(),
+                "Wie viel ging an den Markt?".to_owned(),
+                Some("den im Norden".to_owned())
+            )],
+            vec![(
+                "ungesehen.2.1".to_owned(),
+                "Was kostete die Miete?".to_owned(),
+                None
+            )],
+        ]
+    );
+}
+
 /// The question of the spending of 2026, with the owner's reply to a question back.
 fn spending_with_reply() -> Question {
     Question {

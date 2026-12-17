@@ -18,12 +18,12 @@ use super::{Record, mean};
 pub const KIND: &str = "ungesehen";
 
 /// What a line of the owner's reply begins with, after its indentation.
-const REPLY: &str = "> ";
+const REPLY: char = '>';
 
 /// The chains of a file of questions: one question per line, an indented line a follow-up in the chain of the line
-/// before it. A line whose text begins with "> ", indented or not, is no question: it is the owner's reply to a
-/// question back of the question above it, sent only where the chat asks back, the last such line of a question
-/// counting. Empty lines and lines that begin with `#` are skipped. A question's id names its chain and its place in it,
+/// before it. A line whose text begins with ">", indented or not, is never a question: it is the owner's reply to a
+/// question back of the question above it, sent only where the chat asks back, the last such line of a question that
+/// holds a text counting. Empty lines and lines that begin with `#` are skipped. A question's id names its chain and its place in it,
 /// counted from 1 in the file, so the parts of a run keep the ids of the whole.
 pub fn chains(text: &str) -> Vec<Chain> {
     let mut chains: Vec<Chain> = Vec::new();
@@ -33,8 +33,11 @@ pub fn chains(text: &str) -> Vec<Chain> {
             continue;
         }
         if let Some(reply) = question.strip_prefix(REPLY) {
-            if let Some(asked) = chains.last_mut().and_then(|chain| chain.last_mut()) {
-                asked.reply = Some(reply.trim().to_owned());
+            let reply = reply.trim();
+            if let Some(asked) = chains.last_mut().and_then(|chain| chain.last_mut())
+                && !reply.is_empty()
+            {
+                asked.reply = Some(reply.to_owned());
             }
             continue;
         }
