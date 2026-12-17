@@ -1,0 +1,747 @@
+{
+  "asked": 33,
+  "asked_back": 0,
+  "by_kind": {
+    "aehnliche_partner": {
+      "asked": 3,
+      "right": 3
+    },
+    "aenderung": {
+      "asked": 1,
+      "right": 0
+    },
+    "betrag": {
+      "asked": 2,
+      "right": 2
+    },
+    "dokument": {
+      "asked": 1,
+      "right": 1
+    },
+    "einnahmen": {
+      "asked": 1,
+      "right": 1
+    },
+    "gehalt": {
+      "asked": 1,
+      "right": 1
+    },
+    "groesste_einnahme": {
+      "asked": 2,
+      "right": 0
+    },
+    "insgesamt": {
+      "asked": 2,
+      "right": 0
+    },
+    "konto": {
+      "asked": 2,
+      "right": 0
+    },
+    "nicht_im_archiv": {
+      "asked": 1,
+      "right": 1
+    },
+    "nichts_im_monat": {
+      "asked": 1,
+      "right": 1
+    },
+    "nichts_offen": {
+      "asked": 1,
+      "right": 1
+    },
+    "quartal": {
+      "asked": 2,
+      "right": 0
+    },
+    "rat": {
+      "asked": 1,
+      "right": 1
+    },
+    "rechnungen": {
+      "asked": 2,
+      "right": 2
+    },
+    "seit": {
+      "asked": 2,
+      "right": 0
+    },
+    "sommer": {
+      "asked": 1,
+      "right": 0
+    },
+    "steuer": {
+      "asked": 2,
+      "right": 1
+    },
+    "vergleich": {
+      "asked": 2,
+      "right": 0
+    },
+    "wie_oft": {
+      "asked": 1,
+      "right": 1
+    },
+    "zuerst": {
+      "asked": 1,
+      "right": 0
+    },
+    "zuletzt": {
+      "asked": 1,
+      "right": 1
+    }
+  },
+  "context_length": 20480,
+  "day": "2025-04-14",
+  "largest_prompt_tokens": 4631,
+  "made": 33,
+  "mean_rounds": 2.6666666666666665,
+  "mean_seconds": 12.956622035454544,
+  "mean_seconds_to_first_sign": 4.797216934303033,
+  "memory_bytes": 3145486824,
+  "model": "qwen3.5:4b",
+  "needed_lookups_asked": null,
+  "questions": [
+    {
+      "answer_tokens": 183,
+      "id": "h01",
+      "kind": "quartal",
+      "lookups": [
+        "einnahmen_ausgaben",
+        "einnahmen_ausgaben",
+        "einnahmen_ausgaben"
+      ],
+      "needed_lookups_asked": null,
+      "prompt_tokens": [
+        2781,
+        3097,
+        3163
+      ],
+      "right": false,
+      "rounds": 3,
+      "seconds": 32.642360625,
+      "seconds_to_first_sign": 22.5936165,
+      "wrong": "fester_satz"
+    },
+    {
+      "answer_tokens": 200,
+      "id": "h02",
+      "kind": "quartal",
+      "lookups": [
+        "kategorie"
+      ],
+      "needed_lookups_asked": null,
+      "prompt_tokens": [
+        3139,
+        3225,
+        3346
+      ],
+      "right": false,
+      "rounds": 3,
+      "seconds": 12.121538875,
+      "seconds_to_first_sign": 2.489302208,
+      "wrong": "falscher_wert"
+    },
+    {
+      "answer_tokens": 459,
+      "id": "h04",
+      "kind": "seit",
+      "lookups": [
+        "buchungen",
+        "buchungen",
+        "buchungen",
+        "buchungen",
+        "buchungen",
+        "buchungen",
+        "buchungen",
+        "buchungen"
+      ],
+      "needed_lookups_asked": null,
+      "prompt_tokens": [
+        2776,
+        2986,
+        3196,
+        3408,
+        3618,
+        3828,
+        4038,
+        4248,
+        2032
+      ],
+      "right": false,
+      "rounds": 9,
+      "seconds": 46.935663917,
+      "seconds_to_first_sign": 5.489511334,
+      "wrong": "fester_satz"
+    },
+    {
+      "answer_tokens": 52,
+      "id": "h05",
+      "kind": "seit",
+      "lookups": [
+        "buchungen"
+      ],
+      "needed_lookups_asked": null,
+      "prompt_tokens": [
+        4434,
+        4631
+      ],
+      "right": false,
+      "rounds": 2,
+      "seconds": 13.408991209,
+      "seconds_to_first_sign": 11.5388505,
+      "wrong": "fester_satz"
+    },
+    {
+      "answer_tokens": 164,
+      "id": "h06",
+      "kind": "sommer",
+      "lookups": [
+        "teiljahr",
+        "teiljahr"
+      ],
+      "needed_lookups_asked": null,
+      "prompt_tokens": [
+        2785,
+        2951
+      ],
+      "right": false,
+      "rounds": 2,
+      "seconds": 12.23883,
+      "seconds_to_first_sign": 6.973384917,
+      "wrong": "fehler"
+    },
+    {
+      "answer_tokens": 51,
+      "id": "h09",
+      "kind": "insgesamt",
+      "lookups": [
+        "kontostand"
+      ],
+      "needed_lookups_asked": null,
+      "prompt_tokens": [
+        2778,
+        2890
+      ],
+      "right": false,
+      "rounds": 2,
+      "seconds": 6.226141959,
+      "seconds_to_first_sign": 3.674455209,
+      "wrong": "falscher_wert"
+    },
+    {
+      "answer_tokens": 54,
+      "id": "h10",
+      "kind": "insgesamt",
+      "lookups": [
+        "kontostand"
+      ],
+      "needed_lookups_asked": null,
+      "prompt_tokens": [
+        2943,
+        3055
+      ],
+      "right": false,
+      "rounds": 2,
+      "seconds": 3.897087334,
+      "seconds_to_first_sign": 1.196279875,
+      "wrong": "falscher_wert"
+    },
+    {
+      "answer_tokens": 629,
+      "id": "h11",
+      "kind": "vergleich",
+      "lookups": [
+        "vergleich",
+        "vergleich",
+        "vergleich"
+      ],
+      "needed_lookups_asked": null,
+      "prompt_tokens": [
+        2786,
+        3067,
+        3344,
+        3618,
+        3870
+      ],
+      "right": false,
+      "rounds": 5,
+      "seconds": 44.212603458,
+      "seconds_to_first_sign": 7.077933791,
+      "wrong": "falscher_wert"
+    },
+    {
+      "answer_tokens": 335,
+      "id": "h12",
+      "kind": "vergleich",
+      "lookups": [
+        "vergleich",
+        "vergleich",
+        "vergleich"
+      ],
+      "needed_lookups_asked": null,
+      "prompt_tokens": [
+        3752,
+        4197,
+        4288
+      ],
+      "right": false,
+      "rounds": 3,
+      "seconds": 28.97723075,
+      "seconds_to_first_sign": 11.182097208,
+      "wrong": "fester_satz"
+    },
+    {
+      "answer_tokens": 170,
+      "id": "h13",
+      "kind": "betrag",
+      "lookups": [
+        "groesste"
+      ],
+      "needed_lookups_asked": null,
+      "prompt_tokens": [
+        2781,
+        3435,
+        3534
+      ],
+      "right": true,
+      "rounds": 3,
+      "seconds": 17.921763375,
+      "seconds_to_first_sign": 6.362808834,
+      "wrong": null
+    },
+    {
+      "answer_tokens": 94,
+      "id": "h14",
+      "kind": "betrag",
+      "lookups": [
+        "groesste"
+      ],
+      "needed_lookups_asked": null,
+      "prompt_tokens": [
+        2777,
+        2894
+      ],
+      "right": true,
+      "rounds": 2,
+      "seconds": 9.615159167,
+      "seconds_to_first_sign": 6.623946458,
+      "wrong": null
+    },
+    {
+      "answer_tokens": 51,
+      "id": "h15",
+      "kind": "zuletzt",
+      "lookups": [
+        "buchungen"
+      ],
+      "needed_lookups_asked": null,
+      "prompt_tokens": [
+        2777,
+        3080
+      ],
+      "right": true,
+      "rounds": 2,
+      "seconds": 9.149507667,
+      "seconds_to_first_sign": 5.564337792,
+      "wrong": null
+    },
+    {
+      "answer_tokens": 55,
+      "id": "h16",
+      "kind": "zuerst",
+      "lookups": [
+        "buchungen"
+      ],
+      "needed_lookups_asked": null,
+      "prompt_tokens": [
+        2783,
+        3079
+      ],
+      "right": false,
+      "rounds": 2,
+      "seconds": 9.250999375,
+      "seconds_to_first_sign": 5.544387791,
+      "wrong": "keine_antwort"
+    },
+    {
+      "answer_tokens": 51,
+      "id": "h17",
+      "kind": "konto",
+      "lookups": [
+        "kontostand"
+      ],
+      "needed_lookups_asked": null,
+      "prompt_tokens": [
+        2778,
+        2890
+      ],
+      "right": false,
+      "rounds": 2,
+      "seconds": 7.68466425,
+      "seconds_to_first_sign": 4.920860083,
+      "wrong": "falscher_wert"
+    },
+    {
+      "answer_tokens": 35,
+      "id": "h18",
+      "kind": "konto",
+      "lookups": [],
+      "needed_lookups_asked": null,
+      "prompt_tokens": [
+        2940
+      ],
+      "right": false,
+      "rounds": 1,
+      "seconds": 2.240588125,
+      "seconds_to_first_sign": 0.518150917,
+      "wrong": "falscher_wert"
+    },
+    {
+      "answer_tokens": 70,
+      "id": "h20",
+      "kind": "einnahmen",
+      "lookups": [
+        "einnahmen_ausgaben"
+      ],
+      "needed_lookups_asked": null,
+      "prompt_tokens": [
+        2789,
+        2902
+      ],
+      "right": true,
+      "rounds": 2,
+      "seconds": 8.497780125,
+      "seconds_to_first_sign": 6.276685916,
+      "wrong": null
+    },
+    {
+      "answer_tokens": 53,
+      "id": "h21",
+      "kind": "groesste_einnahme",
+      "lookups": [
+        "verlauf"
+      ],
+      "needed_lookups_asked": null,
+      "prompt_tokens": [
+        2777,
+        3073
+      ],
+      "right": false,
+      "rounds": 2,
+      "seconds": 8.850484709,
+      "seconds_to_first_sign": 5.238139292,
+      "wrong": "falscher_wert"
+    },
+    {
+      "answer_tokens": 51,
+      "id": "h22",
+      "kind": "groesste_einnahme",
+      "lookups": [],
+      "needed_lookups_asked": null,
+      "prompt_tokens": [
+        3113,
+        2986
+      ],
+      "right": false,
+      "rounds": 2,
+      "seconds": 9.618269916,
+      "seconds_to_first_sign": 0.535110083,
+      "wrong": "keine_antwort"
+    },
+    {
+      "answer_tokens": 211,
+      "id": "h24",
+      "kind": "rechnungen",
+      "lookups": [
+        "offene_rechnungen",
+        "rechnen"
+      ],
+      "needed_lookups_asked": null,
+      "prompt_tokens": [
+        2779,
+        2982,
+        3085,
+        3180
+      ],
+      "right": true,
+      "rounds": 4,
+      "seconds": 20.413034083,
+      "seconds_to_first_sign": 3.4195265,
+      "wrong": null
+    },
+    {
+      "answer_tokens": 94,
+      "id": "h25",
+      "kind": "rechnungen",
+      "lookups": [],
+      "needed_lookups_asked": null,
+      "prompt_tokens": [
+        3150,
+        3023
+      ],
+      "right": true,
+      "rounds": 2,
+      "seconds": 14.183899667,
+      "seconds_to_first_sign": 4.065442625,
+      "wrong": null
+    },
+    {
+      "answer_tokens": 57,
+      "id": "h26",
+      "kind": "nichts_offen",
+      "lookups": [
+        "offene_rechnungen"
+      ],
+      "needed_lookups_asked": null,
+      "prompt_tokens": [
+        3251,
+        3454
+      ],
+      "right": true,
+      "rounds": 2,
+      "seconds": 11.400442959,
+      "seconds_to_first_sign": 7.520370167,
+      "wrong": null
+    },
+    {
+      "answer_tokens": 117,
+      "id": "h27",
+      "kind": "nichts_im_monat",
+      "lookups": [
+        "buchungen"
+      ],
+      "needed_lookups_asked": null,
+      "prompt_tokens": [
+        2782,
+        2992
+      ],
+      "right": true,
+      "rounds": 2,
+      "seconds": 8.147764542,
+      "seconds_to_first_sign": 3.227182792,
+      "wrong": null
+    },
+    {
+      "answer_tokens": 66,
+      "id": "h28",
+      "kind": "aehnliche_partner",
+      "lookups": [
+        "partei"
+      ],
+      "needed_lookups_asked": null,
+      "prompt_tokens": [
+        2777,
+        2863
+      ],
+      "right": true,
+      "rounds": 2,
+      "seconds": 4.510120166,
+      "seconds_to_first_sign": 2.541763166,
+      "wrong": null
+    },
+    {
+      "answer_tokens": 72,
+      "id": "h29",
+      "kind": "aehnliche_partner",
+      "lookups": [
+        "partei"
+      ],
+      "needed_lookups_asked": null,
+      "prompt_tokens": [
+        2901,
+        2990
+      ],
+      "right": true,
+      "rounds": 2,
+      "seconds": 4.924572917,
+      "seconds_to_first_sign": 2.589599917,
+      "wrong": null
+    },
+    {
+      "answer_tokens": 75,
+      "id": "h30",
+      "kind": "aehnliche_partner",
+      "lookups": [
+        "partei"
+      ],
+      "needed_lookups_asked": null,
+      "prompt_tokens": [
+        2783,
+        2875
+      ],
+      "right": true,
+      "rounds": 2,
+      "seconds": 4.979075125,
+      "seconds_to_first_sign": 2.722470541,
+      "wrong": null
+    },
+    {
+      "answer_tokens": 259,
+      "id": "h31",
+      "kind": "aenderung",
+      "lookups": [
+        "vergleich",
+        "buchungen",
+        "vergleich"
+      ],
+      "needed_lookups_asked": null,
+      "prompt_tokens": [
+        2778,
+        2882,
+        3063,
+        3216
+      ],
+      "right": false,
+      "rounds": 4,
+      "seconds": 17.096833958,
+      "seconds_to_first_sign": 4.421358958,
+      "wrong": "falscher_wert"
+    },
+    {
+      "answer_tokens": 28,
+      "id": "h32",
+      "kind": "rat",
+      "lookups": [
+        "ablehnen"
+      ],
+      "needed_lookups_asked": null,
+      "prompt_tokens": [
+        2781
+      ],
+      "right": true,
+      "rounds": 1,
+      "seconds": 1.927386542,
+      "seconds_to_first_sign": 1.8777292920000002,
+      "wrong": null
+    },
+    {
+      "answer_tokens": 228,
+      "id": "h33",
+      "kind": "nicht_im_archiv",
+      "lookups": [
+        "buchungen",
+        "kategorie",
+        "buchungen",
+        "buchungen",
+        "einnahmen_ausgaben"
+      ],
+      "needed_lookups_asked": null,
+      "prompt_tokens": [
+        2778,
+        2975,
+        3167,
+        3365,
+        3563,
+        3648
+      ],
+      "right": true,
+      "rounds": 6,
+      "seconds": 19.1710765,
+      "seconds_to_first_sign": 2.49682175,
+      "wrong": null
+    },
+    {
+      "answer_tokens": 73,
+      "id": "h34",
+      "kind": "dokument",
+      "lookups": [
+        "gehalt"
+      ],
+      "needed_lookups_asked": null,
+      "prompt_tokens": [
+        2787,
+        2974
+      ],
+      "right": true,
+      "rounds": 2,
+      "seconds": 5.565085625,
+      "seconds_to_first_sign": 2.565978875,
+      "wrong": null
+    },
+    {
+      "answer_tokens": 57,
+      "id": "h35",
+      "kind": "steuer",
+      "lookups": [
+        "steuern"
+      ],
+      "needed_lookups_asked": null,
+      "prompt_tokens": [
+        2783,
+        2886
+      ],
+      "right": true,
+      "rounds": 2,
+      "seconds": 4.30834725,
+      "seconds_to_first_sign": 1.938156333,
+      "wrong": null
+    },
+    {
+      "answer_tokens": 252,
+      "id": "h36",
+      "kind": "steuer",
+      "lookups": [
+        "steuern"
+      ],
+      "needed_lookups_asked": null,
+      "prompt_tokens": [
+        2947,
+        3046,
+        3149,
+        3263
+      ],
+      "right": false,
+      "rounds": 4,
+      "seconds": 16.098457458,
+      "seconds_to_first_sign": 0.588882791,
+      "wrong": "falscher_wert"
+    },
+    {
+      "answer_tokens": 55,
+      "id": "h37",
+      "kind": "gehalt",
+      "lookups": [
+        "gehalt"
+      ],
+      "needed_lookups_asked": null,
+      "prompt_tokens": [
+        2777,
+        2995
+      ],
+      "right": true,
+      "rounds": 2,
+      "seconds": 4.851256709,
+      "seconds_to_first_sign": 1.8835379589999999,
+      "wrong": null
+    },
+    {
+      "answer_tokens": 65,
+      "id": "h38",
+      "kind": "wie_oft",
+      "lookups": [
+        "buchungen"
+      ],
+      "needed_lookups_asked": null,
+      "prompt_tokens": [
+        2778,
+        3076
+      ],
+      "right": true,
+      "rounds": 2,
+      "seconds": 6.501508833,
+      "seconds_to_first_sign": 2.649478458,
+      "wrong": null
+    }
+  ],
+  "reader": "chat",
+  "right": 17,
+  "stopped": null,
+  "think": "Off",
+  "wrong": {
+    "falscher_wert": 9,
+    "fehler": 1,
+    "fester_satz": 4,
+    "keine_antwort": 2
+  }
+}
