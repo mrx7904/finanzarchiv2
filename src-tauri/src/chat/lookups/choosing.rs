@@ -37,11 +37,12 @@ fn clearly_apart(one: i64, other: i64) -> bool {
         && difference * 100 >= one.max(other) * CLEARLY_SHARE_PERCENT.unsigned_abs()
 }
 
-/// The indices of the sums that are clearly other against the largest and clearly apart from every other one kept,
-/// the largest first, at most `MAX_CHOICES`. Of sums alike the first in their order is kept and the others are not:
-/// things of one word that hold alike, such as monthly invoices of one amount, give the same value whichever is meant,
-/// so one of them stands for all. None where fewer than two are kept, for every kind of thing alike.
-pub(super) fn among(sums: &[i64]) -> Vec<usize> {
+/// The indices of the sums that are clearly other against the largest, the largest first and equal sums in their
+/// order, at most `MAX_CHOICES`, for a question back that takes one or several. Where one is taken, a choice is kept
+/// only clearly apart from every other kept: of things that hold alike, such as monthly invoices of one amount, the
+/// first stands for all, as whichever is meant gives the same value. Where several are taken their sums are added, so
+/// each thing stays and the set needs its largest and its smallest clearly apart. None where fewer than two are kept.
+pub(super) fn among(sums: &[i64], choosing: Choosing) -> Vec<usize> {
     let mut order: Vec<usize> = (0..sums.len()).collect();
     order.sort_by_key(|at| std::cmp::Reverse(sums[*at].unsigned_abs()));
     let Some(largest) = order.first().map(|at| sums[*at]) else {
@@ -49,14 +50,16 @@ pub(super) fn among(sums: &[i64]) -> Vec<usize> {
     };
     let mut kept: Vec<usize> = Vec::new();
     for at in order {
-        let apart = kept
-            .iter()
-            .all(|other| clearly_apart(sums[*other], sums[at]));
+        let apart = choosing == Choosing::Several
+            || kept
+                .iter()
+                .all(|other| clearly_apart(sums[*other], sums[at]));
         if kept.len() < MAX_CHOICES && clearly_other(largest, sums[at]) && apart {
             kept.push(at);
         }
     }
-    if kept.len() < 2 {
+    let smallest = kept.last().map(|at| sums[*at]);
+    if kept.len() < 2 || !smallest.is_some_and(|smallest| clearly_apart(largest, smallest)) {
         return Vec::new();
     }
     kept
@@ -123,7 +126,7 @@ pub(super) fn asked_back(
         .iter()
         .map(|choice| choice.cents.unwrap_or_default())
         .collect();
-    let choices: Vec<Choice> = self::among(&sums)
+    let choices: Vec<Choice> = self::among(&sums, among.choosing())
         .into_iter()
         .map(|at| candidates[at].clone())
         .collect();

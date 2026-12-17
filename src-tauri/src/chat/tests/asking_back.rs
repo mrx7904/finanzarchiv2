@@ -750,3 +750,45 @@ fn words_the_other_kind_finds_nothing_of_are_looked_up_in_the_bookings() {
         .collect();
     assert_eq!(tools, ["Kategorie", "Partner", "Buchungen"]);
 }
+
+#[test]
+fn categories_of_alike_sums_are_all_offered_where_several_may_be_chosen() {
+    let dir = tempfile::tempdir().unwrap();
+    let (_ready, conn, ids) = with_categories(
+        dir.path(),
+        &[
+            "Testkategorie Auto Versicherung",
+            "Testkategorie Auto Werkstatt",
+            "Testkategorie Auto Pflege",
+        ],
+        &[
+            (
+                "2026-01-10",
+                -30_000,
+                "Beispiel Versicherer",
+                "Test",
+                Some(0),
+            ),
+            ("2026-03-11", -29_000, "Beispiel Werkstatt", "Test", Some(1)),
+            (
+                "2026-05-12",
+                -6_000,
+                "Beispiel Waschanlage",
+                "Test",
+                Some(2),
+            ),
+        ],
+    );
+    let model = the_model_looks_up(
+        json!({ "action": "lookup", "tool": "kategorie", "query": "Testkategorie Auto", "year": 2026 }),
+    );
+    let back = answer(&conn, &model, &asked("Was kostet das Auto?")).unwrap();
+    let things: Vec<Option<Thing>> = back.choices.iter().map(|choice| choice.thing).collect();
+    assert_eq!(
+        things,
+        ids.iter()
+            .map(|id| Some(Thing::Category(*id)))
+            .collect::<Vec<_>>(),
+        "the picks are summed, so none stands for another"
+    );
+}
