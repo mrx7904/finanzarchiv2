@@ -151,7 +151,7 @@ The sources of an answer are the documents and bookings its lookups returned, ne
 
 ## The chat against its baseline
 
-**Re-based by #212.** #212 changed the set (a past main year, the questions `breit.*`, the guard of the follow-ups), the judge and the corpus (`fixtures/chat`). The table below was taken on the set and judge before it and holds no more as a bar: the bar of "The gate" holds again only from the after run of #212.
+**Re-based by #212.** #212 changed the set (a past main year, the questions `breit.*`, the guard of the follow-ups), the judge and the corpus (`fixtures/chat`). The table below was taken on the set and judge before it and holds no more as a bar: the bar of "The gate" holds again only from the after run of #212 ("The chat with a broader toolkit (#212)" below).
 
 Run on 2026-12-14 on the owner's Windows PC (RTX 5080, 16 GB) with Ollama 0.40.21, started by its app, `gemma4:12b-it-qat`, thinking off, temperature 0. **Before** is the chat of the baseline, `main` at `c6e2ece` (the merge of #198), asked the whole set of today; **after** is the chat of this change. Both asked the same questions on the same two archives: the set and the archive were taken from the run after and handed to the chat before, which read the set from a file and judged with today's judge (`issues/205-chat-measured-again.md`, "How before was asked"). On the 44 questions the baseline of 2026-12-09 asked, the chat before gave 14 of 44 on both archives again, as it did then.
 
@@ -199,6 +199,36 @@ Run on 2026-12-17 on the Mac (M2, 8 GB, Ollama 0.40.16) with the code of #209, t
 - **The set says far more than the chat can.** A model right on 51 of 53 is right on 12 of 30 questions nobody here wrote. The lookups fit the set. This is the reason for "Breadth before scores" and for #212.
 - **`ministral-3:3b` gained nothing on the set.** It is wrong on all four of `verlauf`, where `qwen3.5:4b` is right on all.
 
+## The chat with a broader toolkit (#212)
+
+Run on 2026-12-17 on the Mac (M2, 8 GB) with `qwen3.5:4b`, thinking off, on the chat corpus `fixtures/chat` on its day 2025-04-14. **Before** is the chat at `d967552`, before any lookup of #212 changed; **after** is the chat at `0442836`, asked with no build or measurement beside it. The held-out set was asked once before and once after, and nothing was changed after its after run. Only its counts and ids were read.
+
+**The generated set has no before figure, by the owner's decision of 2026-12-17** ("Nur blindes Set"): the set itself was remade by #212 (a past main year, the questions `breit.*`, the follow-ups that differ), so a before run of it would have measured a set no chat was built against, and the Mac's time went to the set nobody here wrote. The figures of "The chat on a small model" (51 of 53) are of the old set and are no before of this one.
+
+| Model, memory | Set | Right of asked, before → after | Seconds to the answer | Seconds to the first sign | Mean rounds | Largest prompt in tokens |
+|---|---|---|---|---|---|---|
+| `qwen3.5:4b`, 8 GB | held-out, 33 | 17 → 31 | 12.96 → 13.74 | 4.80 → 7.11 | 2.67 → 2.33 | 4 631 → 5 741 |
+| `qwen3.5:4b`, 8 GB | generated, 69 in two parts | after only: 60 (29 of 34, 31 of 35) | 12.48 | 8.09 | 2.03 | 10 556 |
+| `gemma4:12b-it-qat`, 16 GB | both | UNVERIFIED, owed on the owner's PC | | | | |
+
+`measurements/synthetic-chat-held-out-qwen3.5-4b-before.json`, `synthetic-chat-held-out-qwen3.5-4b.json`, `synthetic-chat-qwen3.5-4b-part1of2.json` and `-part2of2.json`. The context was 20 480 tokens in every run, and no run was ended by the budget.
+
+| Generated set after, by kind | Right of asked |
+|---|---|
+| `zahl` (with 8 of `breit.*`) | 17 of 18 |
+| `vergleich`, `verlauf`, `lose_benannt`, `groesste` | 6 of 6, 4 of 4, 4 of 4, 4 of 4 |
+| `archiv` (with 3 of `breit.*`) | 5 of 5 |
+| `nachfrage` | 6 of 7 |
+| `dokument`, `mehrere_abfragen` | 4 of 5, 4 of 5 |
+| `beratung`, `nicht_im_archiv` | 2 of 3, 2 of 4 |
+| `lang`, `zwei_lesarten` | 1 of 2, 1 of 2 |
+| **All** (`breit.*` 11 of 12) | **60 of 69**, every needed lookup asked on 66 |
+
+- **The held-out set rose by 14 and lost none.** Wrong were 9 other values, 4 sentences of code, 2 without an answer and 1 error before, and 1 other value and 1 sentence of code after. That is the figure "Breadth before scores" asks for, since no question of it was seen while building.
+- **Slower to begin, no slower to end.** The first sign comes later, since the tools describe more parameters and the prompt grew by about 1 100 tokens; the answer comes in fewer rounds, so the whole is under a second longer.
+- **Where the generated set fell, as hints and not as things to fix:** two days answered right in words ("20. März 2025") where the set made of the archive expects the day as code writes it ("20.03.2025"), so they count as `keine_antwort` (`breit.zuletzt`, `dokument.rechnungsdatum`; the held-out set accepts both forms); a question of the future and one of the pension refused as advice instead of as outside; a follow-up that named the whole beside the part asked; a question of two readings not asked back; advice on taxes given beside the refusal; and a long question whose ask stands at its end and a question of two asks, each answered with another value than the set expects. The judge and the set are changed only together with a new before run.
+- **The bar is re-based by #212.** "The gate" holds from these runs on the Mac and from the owed runs on the PC, not from the table of "The chat against its baseline".
+
 ## The gate
 
 **Since 2026-12-17 the set warns and does not decide** ([`conventions.md`](conventions.md), "Breadth before scores"). A question that falls is looked at, and it may stay fallen where the toolkit became broader for it. That a change is better is said by questions not seen while building. The bounds below are read in that light.
@@ -208,7 +238,7 @@ Every later change of the chat is held to the set before it is merged. The bound
 - **What owes a run:** a change of what the model is told (`chat::instructions`), of a lookup or a tool (its name, description, parameters or what it returns), of the check of an answer or a sentence of code, of the room, the thinking or `MAX_LOOKUPS`, of the set or the judge, and of the model of the chat or its default. A change only of the window or of how an answer is kept owes none: `chat::tests` and the tests of the window hold those.
 - **The run:** `npm run measure:chat` on the chat corpus, in parts where one run does not fit the budget, the held-out set with `--set fixtures/chat/held-out.json`, and with `--archive <copy>` a copy of the owner's archive, thinking off, with the chat's model, on the owner's PC within the GPU budget. A run the budget ended does not count. The file of the corpus committed with the change is the proof of the run, and its counts on the owner's copy stand in the commit message. A session without Ollama may prepare such a change but does not merge it: it waits on its branch for the run.
 - **Fallen:** a question is fallen when it is wrong in the run and wrong again in a second whole run of the set. A run at temperature 0 is not wholly repeatable, and a question asked alone is no retest: `nachfrage.davon_kategorie` was right asked alone and wrong in the whole run of this change.
-- **The bound.** On the corpus no question right in the run written above is fallen. On the owner's copy the number right is at most one below the run above, and no kind is more than one below it. The mean seconds to an answer stay under 3.5 on both, the bound of [`decision-model.md`](decision-model.md).
+- **The bound.** Since #212 "the run written above" is that of "The chat with a broader toolkit (#212)", on the Mac until the owed runs on the PC stand beside it. On the corpus no question right in the run written above is fallen. On the owner's copy the number right is at most one below the run above, and no kind is more than one below it. The mean seconds to an answer stay under 3.5 on both, the bound of [`decision-model.md`](decision-model.md).
 - **The bar only rises.** The table above is replaced only by a merged run that is nowhere below it, so a change that passes within the one allowed on the owner's copy does not lower the bar for the next. A kind or a question that rose is named with it.
 
 ## The chat as an agent (#211): decided, not built
@@ -232,5 +262,5 @@ Every later change of the chat is held to the set before it is merged. The bound
 ## Open
 
 - The title of a chat by the model waits on the owner's word (`issues/201-answers-whole.md`).
-- The set with `gemma4:12b-it-qat` after the wording changed on 2026-12-17 is owed on the PC, UNVERIFIED (#209). `gemma4:26b-a4b-it-qat` waits on the owner's word for its download ([`decision-model.md`](decision-model.md)).
+- The set with `gemma4:12b-it-qat` after the wording changed on 2026-12-17 is owed on the PC, UNVERIFIED (#209), and both sets of #212 with it, before and after ("The chat with a broader toolkit (#212)"). `gemma4:26b-a4b-it-qat` waits on the owner's word for its download ([`decision-model.md`](decision-model.md)).
 - No model has called `rueckfrage` in any run.
