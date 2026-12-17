@@ -1,4 +1,5 @@
-//! "Warum?" from the log: the last change of a booking or a document that still stands, when and by whom.
+//! "Warum?" from the log: the last change of a booking, a document or the values of a depot that still stands, when
+//! and by whom.
 
 use rusqlite::types::Type;
 use rusqlite::{Connection, OptionalExtension, Row, params};
@@ -10,6 +11,9 @@ use super::Action;
 pub enum Subject {
     Booking(i64),
     Document(i64),
+    /// The values of the depot of an account, which only the owner and the chat write, so the rows of the log name
+    /// each change of them.
+    DepotValues(i64),
 }
 
 /// Who made a change, as the log holds it.
@@ -35,10 +39,14 @@ pub struct LastChange {
 /// The last change of `subject` that was not taken back. A booking also shows the name and the category of its
 /// party, so a change of its party counts as its own.
 pub fn last_of(conn: &Connection, subject: Subject) -> rusqlite::Result<Option<LastChange>> {
-    let (kind, id) = match subject {
-        Subject::Booking(id) => ("booking", id),
-        Subject::Document(id) => ("document", id),
-    };
+    match subject {
+        Subject::Booking(id) => last_of_kind(conn, "booking", id),
+        Subject::Document(id) => last_of_kind(conn, "document", id),
+        Subject::DepotValues(account) => last_of_depot(conn, account),
+    }
+}
+
+fn last_of_kind(conn: &Connection, kind: &str, id: i64) -> rusqlite::Result<Option<LastChange>> {
     conn.query_row(
         "SELECT c.id, c.action, c.actor, c.rule, c.sentence, c.summary, c.made_at
          FROM change_subjects s JOIN changes c ON c.id = s.change_id
@@ -48,6 +56,19 @@ pub fn last_of(conn: &Connection, subject: Subject) -> rusqlite::Result<Option<L
                  AND s.subject = (SELECT party_id FROM bookings WHERE id = ?2)))
          ORDER BY c.id DESC LIMIT 1",
         params![kind, id, Action::Undo.code()],
+        last_change,
+    )
+    .optional()
+}
+
+fn last_of_depot(conn: &Connection, account: i64) -> rusqlite::Result<Option<LastChange>> {
+    conn.query_row(
+        "SELECT c.id, c.action, c.actor, c.rule, c.sentence, c.summary, c.made_at
+         FROM change_rows r JOIN changes c ON c.id = r.change_id
+         WHERE r.table_name = 'depot_values' AND c.action <> ?2 AND c.undone_by IS NULL
+           AND ?1 IN (json_extract(r.before, '$.account_id'), json_extract(r.after, '$.account_id'))
+         ORDER BY c.id DESC LIMIT 1",
+        params![account, Action::Undo.code()],
         last_change,
     )
     .optional()

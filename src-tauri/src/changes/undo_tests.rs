@@ -325,3 +325,33 @@ fn why_skips_a_change_that_was_undone() {
     let last = last_of(conn, Subject::Booking(row)).unwrap().unwrap();
     assert_eq!(last.change, first);
 }
+
+#[test]
+fn an_undo_is_refused_when_another_row_took_the_value_since() {
+    let (_dir, ready) = ready_archive();
+    let conn = ready.connection();
+    let add = |name: &str| {
+        conn.execute(
+            "INSERT INTO categories (name, direction, position) VALUES (?1, 'out', 99)",
+            [name],
+        )
+    };
+    add("Probe").unwrap();
+    let probe = conn.last_insert_rowid();
+    let rename = changed(keep(conn, made(Action::RenameCategory), |c| {
+        c.execute(
+            "UPDATE categories SET name = 'Anders' WHERE id = ?1",
+            [probe],
+        )
+    }));
+    changed(keep(conn, made(Action::AddCategory), |_| add("Probe")));
+    assert!(matches!(back(conn, rename), Err(UndoError::Taken)));
+    let name: String = conn
+        .query_row(
+            "SELECT name FROM categories WHERE id = ?1",
+            [probe],
+            |row| row.get(0),
+        )
+        .unwrap();
+    assert_eq!(name, "Anders");
+}

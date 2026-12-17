@@ -29,6 +29,11 @@ const SUBJECTS: &[(&str, &str)] = &[
     ("parties", "party"),
 ];
 
+/// The kinds that are a subject only through their own row. A booking shows the name and the category of its
+/// party, so a change of the party's row counts for every booking of it, but a booking or a document that merely
+/// names the party says nothing about the others that name it.
+const OWN_ROW_ONLY: &[&str] = &["party"];
+
 /// A column of a table as the schema has it now.
 #[derive(Debug, Clone)]
 pub(crate) struct Column {
@@ -119,7 +124,7 @@ pub(crate) fn key_of(columns: &[Column]) -> Vec<&Column> {
 }
 
 /// The row itself when it is a subject, each column that refers to a subject, and each column named for one,
-/// since some name a party without a foreign key.
+/// since some name a subject without a foreign key. A kind of [`OWN_ROW_ONLY`] counts only as the row itself.
 fn subjects_of(conn: &Connection, table: &str) -> rusqlite::Result<Vec<SubjectColumn>> {
     let mut found: Vec<SubjectColumn> = SUBJECTS
         .iter()
@@ -146,6 +151,9 @@ fn subjects_of(conn: &Connection, table: &str) -> rusqlite::Result<Vec<SubjectCo
 
 fn add_subject(found: &mut Vec<SubjectColumn>, kind: Option<&'static str>, column: String) {
     let Some(kind) = kind else { return };
+    if OWN_ROW_ONLY.contains(&kind) {
+        return;
+    }
     if !found.iter().any(|subject| subject.column == column) {
         found.push(SubjectColumn { kind, column });
     }

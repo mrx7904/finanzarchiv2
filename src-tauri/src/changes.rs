@@ -94,23 +94,6 @@ pub fn keep<T, E>(
     open.finish(ran).map_err(KeepError::Log)
 }
 
-/// Runs `change` as [`keep`] would and answers the rows it would write, then takes all of it back. `None` when the
-/// action reaches outside the archive, where taking back is not possible, so it is not run.
-pub fn preview<E>(
-    conn: &Connection,
-    made: Made<'_>,
-    change: impl FnOnce(&Connection) -> Result<(), E>,
-) -> Result<Option<Vec<RowChange>>, KeepError<E>> {
-    if !made.action.previewable() {
-        return Ok(None);
-    }
-    let open = Open::begin(conn, &made, Rows::Kept)?;
-    open.run(change)?;
-    let rows = rows_of(&open.atomic, open.change).map_err(KeepError::Log)?;
-    open.atomic.rollback().map_err(KeepError::Log)?;
-    Ok(Some(rows))
-}
-
 /// The rows a change wrote, in the order it wrote them.
 pub fn rows_of(conn: &Connection, change: i64) -> rusqlite::Result<Vec<RowChange>> {
     let mut statement = conn.prepare(

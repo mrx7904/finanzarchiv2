@@ -710,6 +710,6 @@ Issue: #214
 
 ### FA-112 Every change is kept and can be taken back
 
-Every change to the archive is kept with before, after, time and who made it, and the actions the chat may take can be taken back whole, from the window as well. A command says when it changed nothing. "Warum?" at a booking or a document names its last change, when and by whom.
+Every change to the content of the archive is kept with its time and who made it. A change of the owner or the chat keeps the rows before and after, a change of a rule of the app and an action that reaches outside the archive keep what they touched. The settings of the app itself are no content. The actions the chat may take can be taken back whole, from the window as well. A command says when it changed nothing. "Warum?" at a booking or a document names its last change, when and by whom.
 
 Issue: #215

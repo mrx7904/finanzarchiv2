@@ -6,7 +6,7 @@ use rusqlite::{Connection, params};
 use super::questions::{field_of, link_question, readings};
 use super::{DATE, HOLD, LINK, PAID_BY, PAIR, Reading, check_of, first_reason, is_implausible};
 use crate::checks::{self, ACCEPT, BALANCE, DUPLICATE, KIND, SUM, UNDONE};
-use crate::documents::kind_of;
+use crate::documents::{Gone, kind_of};
 use crate::kinds::Kind;
 use crate::money::Cents;
 use crate::readers::model::{Form, fields_of};
@@ -351,18 +351,19 @@ pub(crate) fn store_owner(
     Ok(())
 }
 
-/// "Nein, das ist ein Doppel": the document leaves the archive (its original goes to the `Papierkorb`), and the
-/// documents that waited as its duplicate are checked again.
+/// "Nein, das ist ein Doppel": the rows of the document leave the archive, and the documents that waited as its
+/// duplicate are checked again. Its original goes to the `Papierkorb` by [`Gone::to_trash`] once the caller's change
+/// holds, so a change taken back never leaves a document without its file.
 pub fn delete_duplicate(
     conn: &Connection,
     root: &std::path::Path,
     document: i64,
     now: Timestamp,
-) -> Result<Option<std::path::PathBuf>, AnswerError> {
+) -> Result<Gone, AnswerError> {
     if first_reason(conn, document)?.as_deref() != Some(DUPLICATE) {
         return Err(Refused::Mismatch.into());
     }
-    let moved = crate::documents::delete(conn, root, document)?;
+    let gone = crate::documents::delete_rows(conn, root, document)?;
     let twins: Vec<i64> = conn
         .prepare(
             "SELECT DISTINCT document_id FROM field_checks WHERE check_id = ?1 AND passed = 0",
@@ -372,5 +373,5 @@ pub fn delete_duplicate(
     for twin in twins {
         checks::decide(conn, twin, now)?;
     }
-    Ok(moved)
+    Ok(gone)
 }

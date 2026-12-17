@@ -193,12 +193,20 @@ pub fn can_always(conn: &Connection, booking: i64) -> Result<(), DepotError> {
     Payee::of(conn, booking).map(|_| ())
 }
 
+/// Whether a move holds for this booking alone or also for the later bookings to its payee ("Künftig immer").
+#[derive(Debug, Clone, Copy, serde::Deserialize, specta::Type, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub enum Moving {
+    Once,
+    Always,
+}
+
 /// "Umbuchung nach …" as the owner asked it: a booking into an account by hand, once or "Künftig immer".
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct MoveAsked {
     pub booking: i64,
     pub account: i64,
-    pub always: bool,
+    pub moving: Moving,
 }
 
 #[derive(Debug, thiserror::Error)]
@@ -219,15 +227,15 @@ pub fn move_by_owner(
     let MoveAsked {
         booking,
         account,
-        always: for_good,
+        moving,
     } = asked;
     let tx = crate::archive::atomic(conn).map_err(DepotError::from)?;
-    if for_good {
+    if moving == Moving::Always {
         // Asked first, so a booking without a payee is not moved without its rule.
         can_always(&tx, booking)?;
     }
     let pair = crate::hand::move_to(&tx, booking, account, now)?;
-    if for_good {
+    if moving == Moving::Always {
         let made = OwnersMove {
             booking,
             account,

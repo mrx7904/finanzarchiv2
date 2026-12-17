@@ -67,10 +67,17 @@ export function Values({ row, step, onMark, onPlaces, onChanged, onDeleted, onJu
       <Filing document={row.id} revision={revision} onChanged={onChanged} onQuestion={onQuestion ? () => void toQuestion(row.id, setFailure, onQuestion) : undefined} />
       {detail && <LastChange key={detail.lastChange?.change ?? 0} last={detail.lastChange ?? null} onUndone={changed} />}
       <KindDialog open={kind.kinding} current={row.kind} failure={kind.kindError} onClose={kind.close} onKind={(next) => void kind.changeKind(next)} />
-      <AssignTax open={opened === "tax"} document={row.id} onClose={close} />
+      <AssignTax
+        open={opened === "tax"}
+        document={row.id}
+        onClose={() => {
+          close();
+          changed();
+        }}
+      />
       <TaxRuleDialog open={opened === "taxRule"} document={row.id} onClose={close} onSaved={changed} />
       <PaidByDialog open={opened === "paidBy"} document={row.id} onClose={close} onDone={changed} />
-      <RenameDialog open={opened === "rename"} document={row.id} name={row.name} onClose={close} onRenamed={onChanged} />
+      <RenameDialog open={opened === "rename"} document={row.id} name={row.name} onClose={close} onRenamed={changed} />
       <DeleteDocumentDialog open={opened === "delete"} document={row.id} consequences={detail?.deleting ?? null} onClose={close} onDeleted={onDeleted} />
     </div>
   );

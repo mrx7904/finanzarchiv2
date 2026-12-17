@@ -25,6 +25,11 @@ pub enum UndoError {
     /// A rule of the app or a newer version changed a row since, outside the log.
     #[error("Seitdem hat die App das geändert, darum lässt es sich nicht mehr zurücknehmen.")]
     ChangedOutside,
+    /// Another row holds since the value the way back would give back, where only one row may hold it.
+    #[error(
+        "Inzwischen trägt ein anderer Eintrag denselben Wert, darum lässt es sich nicht zurücknehmen."
+    )]
+    Taken,
     #[error("Eine andere Änderung läuft noch.")]
     Nested,
     #[error("Archiv: Datenbank")]
@@ -108,7 +113,7 @@ fn take_back(conn: &Connection, change: i64, redone: Option<i64>) -> Result<(), 
         refuse_a_later_change(conn, change, row)?;
     }
     for row in &rows {
-        restore(conn, row)?;
+        restore(conn, row).map_err(refused_when_taken)?;
     }
     refuse_what_is_no_mirror(conn, &rows)?;
     mark(conn, change, redone)?;
@@ -362,6 +367,19 @@ fn mark(conn: &Connection, change: i64, redone: Option<i64>) -> rusqlite::Result
         )?;
     }
     Ok(())
+}
+
+/// A value given back that another row holds since, as a name of a category taken again, refuses the way back.
+fn refused_when_taken(error: UndoError) -> UndoError {
+    match error {
+        UndoError::Database(rusqlite::Error::SqliteFailure(failure, _))
+            if failure.extended_code == rusqlite::ffi::SQLITE_CONSTRAINT_UNIQUE
+                || failure.extended_code == rusqlite::ffi::SQLITE_CONSTRAINT_PRIMARYKEY =>
+        {
+            UndoError::Taken
+        }
+        other => other,
+    }
 }
 
 /// A row restored that names a row gone, or a row removed that another still names, fails the commit.

@@ -70,6 +70,7 @@ pub enum Action {
     RecheckDownloads,
     ReadDocument,
     NoteFiles,
+    NoteMail,
     CatchUp,
 }
 
@@ -456,6 +457,12 @@ const ACTIONS: &[Entry] = &[
         ByRule,
     ),
     entry(
+        Action::NoteMail,
+        "mail.kept",
+        "Mail gelesen und vorgemerkt",
+        ByRule,
+    ),
+    entry(
         Action::CatchUp,
         "catch-up",
         "Beim Start nachgeführt",
@@ -485,12 +492,6 @@ impl Action {
     /// Whether `changes::undo` may take it back from its rows.
     pub fn undoable(self) -> bool {
         self.entry().reach == Reach::Rows
-    }
-
-    /// Whether `changes::preview` may run it and roll it back: the owner asks for it, and its whole effect lies in the
-    /// archive.
-    pub fn previewable(self) -> bool {
-        matches!(self.entry().reach, Rows | Removal)
     }
 
     /// Whether it also changes files, folders or the credential store, which its rows do not show.
@@ -527,20 +528,23 @@ mod tests {
     }
 
     #[test]
-    fn what_reaches_outside_the_archive_is_neither_undone_nor_previewed() {
+    fn what_reaches_outside_the_archive_or_removes_is_not_undone() {
         assert!(!Action::DeleteDocument.undoable());
-        assert!(!Action::DeleteDocument.previewable());
+        assert!(Action::DeleteDocument.reaches_outside());
         assert!(!Action::RemoveHandAccount.undoable());
-        assert!(Action::RemoveHandAccount.previewable());
+        assert!(!Action::RemoveHandAccount.reaches_outside());
         assert!(Action::SetPartyCategory.undoable());
-        assert!(Action::SetPartyCategory.previewable());
     }
 
     #[test]
-    fn what_a_rule_does_in_the_background_is_neither_undone_nor_previewed() {
-        for action in [Action::ReadDocument, Action::NoteFiles, Action::CatchUp] {
+    fn what_a_rule_does_in_the_background_is_not_undone() {
+        for action in [
+            Action::ReadDocument,
+            Action::NoteFiles,
+            Action::NoteMail,
+            Action::CatchUp,
+        ] {
             assert!(!action.undoable(), "{}", action.code());
-            assert!(!action.previewable(), "{}", action.code());
             assert!(!action.reaches_outside(), "{}", action.code());
         }
     }

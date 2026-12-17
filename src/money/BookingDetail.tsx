@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { type AccountRow, type BookingDetail as Detail, type CategoryRow, type DocumentCard, commands } from "../bindings";
+import { type AccountRow, type BookingDetail as Detail, type BookingRow, type CategoryRow, type DocumentCard, commands } from "../bindings";
 import { LastChange } from "../changes/LastChange";
 import { MailMark } from "../documents/MailText";
 import { Together } from "../joined/Together";
@@ -15,6 +15,9 @@ import { cardLine, categoryOptions, FOLLOW_PARTY, formatIsoDay, partyYearLine, s
 
 type DetailProps = {
   booking: number;
+  /** Its row of the list, loaded anew after every change made there, such as its category: the detail loads anew with
+   * it, so its "Warum?" names that change. */
+  listed: BookingRow;
   categories: CategoryRow[];
   category: number | null;
   categoryByParty: boolean;
@@ -33,8 +36,8 @@ const CARD_PAGE_PX = 160;
 
 type Answer = Awaited<ReturnType<typeof commands.bookingDetail>>;
 
-export function BookingDetail({ booking, categories, category, categoryByParty, onCategory, onCategoryForParty, onChanged, onOpenDocument, onRemoved, failure: outside = null }: DetailProps) {
-  const loaded = useBookingDetail(booking);
+export function BookingDetail({ booking, listed, categories, category, categoryByParty, onCategory, onCategoryForParty, onChanged, onOpenDocument, onRemoved, failure: outside = null }: DetailProps) {
+  const loaded = useBookingDetail(booking, listed);
   const { detail, failure } = loaded;
   if (!detail || detail.id !== booking) return failure ? <Failure text={failure} /> : <div className="h-32 rounded-control bg-field" aria-busy="true" />;
   const actions = detailActions(booking, loaded, onChanged, onRemoved);
@@ -46,9 +49,9 @@ export function BookingDetail({ booking, categories, category, categoryByParty, 
       <Failure text={failure ?? outside} />
       {detail.purpose ? <p className="whitespace-pre-wrap break-words text-fg">{detail.purpose}</p> : null}
       <CategoryLine detail={detail} categories={categories} category={category} categoryByParty={categoryByParty} onCategory={onCategory} onCategoryForParty={onCategoryForParty} />
-      <DetailActions detail={detail} handAccounts={loaded.handAccounts} onMoved={() => void actions.reloadDetail()} />
+      <DetailActions detail={detail} handAccounts={loaded.handAccounts} onChanged={() => void actions.reloadDetail()} />
       <LastChange key={detail.lastChange?.change ?? 0} last={detail.lastChange ?? null} onUndone={() => void actions.reloadDetail()} />
-      <ByHand detail={detail} categories={categories} actions={actions} lastChange={loaded.lastChange} setLastChange={loaded.setLastChange} />
+      <ByHand detail={detail} categories={categories} actions={actions} handChange={loaded.handChange} setHandChange={loaded.setHandChange} />
       <Documents detail={detail} actions={actions} onOpenDocument={onOpenDocument} />
       {detail.movement ? <Move detail={detail} movement={detail.movement} onUndo={(pair) => void actions.undoMove(pair)} /> : null}
       {detail.partyYear ? <PartyYear year={detail.partyYear} /> : null}
@@ -60,7 +63,7 @@ export function BookingDetail({ booking, categories, category, categoryByParty, 
 
 /** What the owner does with the booking: each change shows the detail anew, or its failure where the owner acted. */
 function detailActions(booking: number, loaded: ReturnType<typeof useBookingDetail>, onChanged: () => void, onRemoved: (change: number) => void) {
-  const { setDetail, setFailure, lastChange, setLastChange } = loaded;
+  const { setDetail, setFailure, handChange, setHandChange } = loaded;
   const settle = (result: Answer) => {
     if (result.status === "ok") {
       setFailure(null);
@@ -80,10 +83,10 @@ function detailActions(booking: number, loaded: ReturnType<typeof useBookingDeta
     await reloadDetail();
   };
   const takeBack = async () => {
-    if (!lastChange) return;
-    const undone = await commands.undoHandChange(lastChange.id);
+    if (!handChange) return;
+    const undone = await commands.undoHandChange(handChange.id);
     if (undone.status === "error") return setFailure(undone.error.message);
-    setLastChange(null);
+    setHandChange(null);
     await reloadDetail();
   };
   const removeIt = async () => {
@@ -100,10 +103,10 @@ function detailActions(booking: number, loaded: ReturnType<typeof useBookingDeta
 type Actions = ReturnType<typeof detailActions>;
 
 /** The detail, the accounts without statements a booking of a statement can move money into, and the last change by hand. */
-function useBookingDetail(booking: number) {
+function useBookingDetail(booking: number, listed: BookingRow) {
   const [detail, setDetail] = useState<Detail | null>(null);
   const [failure, setFailure] = useState<string | null>(null);
-  const [lastChange, setLastChange] = useState<{ id: number; words: string } | null>(null);
+  const [handChange, setHandChange] = useState<{ id: number; words: string } | null>(null);
   const [handAccounts, setHandAccounts] = useState<AccountRow[]>([]);
   useEffect(() => {
     // failure: without the list no "Umbuchung nach …" is offered, the booking itself stands.
@@ -121,8 +124,8 @@ function useBookingDetail(booking: number) {
     return () => {
       current = false;
     };
-  }, [booking]);
-  return { detail, setDetail, failure, setFailure, lastChange, setLastChange, handAccounts };
+  }, [booking, listed]);
+  return { detail, setDetail, failure, setFailure, handChange, setHandChange, handAccounts };
 }
 
 function DetailHead({ detail }: { detail: Detail }) {
@@ -156,8 +159,11 @@ function CategoryLine({ detail, categories, category, categoryByParty, onCategor
   );
 }
 
-/** The actions of the booking stand on a line of their own, the text of the first flush with the labels above. */
-function DetailActions({ detail, handAccounts, onMoved }: { detail: Detail; handAccounts: AccountRow[]; onMoved: () => void }) {
+/**
+ * The actions of the booking stand on a line of their own, the text of the first flush with the labels above. After
+ * "Für die Steuer …" and "Umbuchung nach …" the detail loads anew, so its "Warum?" names the change.
+ */
+function DetailActions({ detail, handAccounts, onChanged }: { detail: Detail; handAccounts: AccountRow[]; onChanged: () => void }) {
   const [taxing, setTaxing] = useState(false);
   const [moving, setMoving] = useState(false);
   return (
@@ -165,7 +171,14 @@ function DetailActions({ detail, handAccounts, onMoved }: { detail: Detail; hand
       <Button size="small" kind="plain" onClick={() => setTaxing(true)}>
         Für die Steuer …
       </Button>
-      <AssignTax open={taxing} booking={detail.id} onClose={() => setTaxing(false)} />
+      <AssignTax
+        open={taxing}
+        booking={detail.id}
+        onClose={() => {
+          setTaxing(false);
+          onChanged();
+        }}
+      />
       {/* A move whose other account the archive does not know can still be moved into an account by hand. */}
       {detail.offersMove && handAccounts.length > 0 ? (
         <>
@@ -173,17 +186,17 @@ function DetailActions({ detail, handAccounts, onMoved }: { detail: Detail; hand
             Umbuchung nach …
           </Button>
           {/* "Künftig immer" may have moved other bookings of the list too, so the list loads again. */}
-          <MoveTo open={moving} booking={detail.id} accounts={handAccounts} onClose={() => setMoving(false)} onMoved={onMoved} />
+          <MoveTo open={moving} booking={detail.id} accounts={handAccounts} onClose={() => setMoving(false)} onMoved={onChanged} />
         </>
       ) : null}
     </div>
   );
 }
 
-type ByHandProps = { detail: Detail; categories: CategoryRow[]; actions: Actions; lastChange: { id: number; words: string } | null; setLastChange: (change: { id: number; words: string } | null) => void };
+type ByHandProps = { detail: Detail; categories: CategoryRow[]; actions: Actions; handChange: { id: number; words: string } | null; setHandChange: (change: { id: number; words: string } | null) => void };
 
 /** A booking by hand: its change, its removal and the "Rückgängig" of the last change. */
-function ByHand({ detail, categories, actions, lastChange, setLastChange }: ByHandProps) {
+function ByHand({ detail, categories, actions, handChange, setHandChange }: ByHandProps) {
   const [editing, setEditing] = useState(false);
   const start: HandBookingStart = { id: detail.id, day: detail.day, cents: detail.cents, party: detail.otherSide ?? "", purpose: detail.purpose, category: detail.category ?? null };
   return (
@@ -204,16 +217,16 @@ function ByHand({ detail, categories, actions, lastChange, setLastChange }: ByHa
             categories={categories}
             onClose={() => setEditing(false)}
             onSaved={(change) => {
-              if (change !== null) setLastChange({ id: change, words: "Buchung geändert." });
+              if (change !== null) setHandChange({ id: change, words: "Buchung geändert." });
               // failure: `settle` shows the failure where the owner acted.
               void commands.bookingDetail(detail.id).then(actions.settle);
             }}
           />
         </div>
       ) : null}
-      {lastChange ? (
+      {handChange ? (
         <div className="flex items-center gap-2">
-          <span>{lastChange.words}</span>
+          <span>{handChange.words}</span>
           <Button size="small" kind="plain" onClick={() => void actions.takeBack()}>
             Rückgängig
           </Button>

@@ -270,7 +270,7 @@ fn moving_to_an_account_by_hand_always_is_taken_back_whole() {
     let asked = crate::depot::MoveAsked {
         booking: first,
         account: depot(conn),
-        always: true,
+        moving: crate::depot::Moving::Always,
     };
     taken_back_whole(conn, Action::MoveToHandAccount, |c| {
         crate::depot::move_by_owner(c, asked, t0())

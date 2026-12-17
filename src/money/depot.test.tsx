@@ -4,7 +4,7 @@ import type { AccountRow } from "../bindings";
 import { ADD_VALUE, Figures, TakeBack } from "./Depot";
 
 type DepotFigures = NonNullable<AccountRow["depot"]>;
-const empty: DepotFigures = { paidIn: "0,00 €", values: [], deposits: [], gain: null, gainSince: null };
+const empty: DepotFigures = { paidIn: "0,00 €", values: [], deposits: [], gain: null, gainSince: null, lastChange: null };
 const valued: DepotFigures = { ...empty, paidIn: "300,00 €", values: [{ day: "2026-10-31", cents: 191430, text: "1.914,30 €" }] };
 
 describe("the figures of a depot", () => {

@@ -58,7 +58,7 @@ function gainOf(listed: Value[]) {
 /** The row of "Konten" of the depot. */
 export function depotAccount() {
   const listed = newestFirst();
-  return { id: 6, name: "Fondsdepot", iban: null, balance: listed[0]?.text ?? "1.800,00 €", bankBalance: null, bankDay: null, findings: [], missingStatement: false, byHand: true, openingFree: true, kind: "depot", expects: "none", depot: { paidIn: "1.800,00 €", values: listed, deposits: [...deposits], ...gainOf(listed) } };
+  return { id: 6, name: "Fondsdepot", iban: null, balance: listed[0]?.text ?? "1.800,00 €", bankBalance: null, bankDay: null, findings: [], missingStatement: false, byHand: true, openingFree: true, kind: "depot", expects: "none", depot: { paidIn: "1.800,00 €", values: listed, deposits: [...deposits], ...gainOf(listed), lastChange: null } };
 }
 
 export const depotAnswers: Record<string, (args: Args) => unknown> = {

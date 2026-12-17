@@ -3,9 +3,9 @@ import { type LastChangeRow, commands } from "../bindings";
 import { Button, Failure } from "../ui";
 
 /**
- * "Warum?" from the log of changes (#215): the last change of a booking or a document, when and by whom, with
- * "Rückgängig" where the log can take it back. `onUndone` loads the detail again. Give it the change as its key, so
- * a failure never stands under a later change.
+ * "Warum?" from the log of changes: the last change of a booking, a document or the values of a depot, when and by
+ * whom, with "Rückgängig" where the log can take it back. `onUndone` loads the detail again. Give it the change as its
+ * key, so a failure never stands under a later change.
  */
 export function LastChange({ last, onUndone }: { last: LastChangeRow | null; onUndone: () => void }) {
   const [busy, setBusy] = useState(false);

@@ -164,17 +164,18 @@ pub fn delete_duplicate(
 ) -> Result<(), CommandError> {
     with_archive(&archive, |ready| {
         let root = crate::documents::archive_root(ready.path());
-        change_on(
+        // The file goes to the Papierkorb only once the rows are gone for good.
+        let (_, gone) = change_on(
             ready.connection(),
             Actor::Window,
             Action::DeleteDuplicate,
             |conn| {
                 review::delete_duplicate(conn, &root, i64::from(document), jiff::Timestamp::now())
-                    .map(|_| ())
                     .map_err(refused_or_internal)
             },
-        )
-        .map(|_| ())
+        )?;
+        gone.to_trash(&root);
+        Ok(())
     })
 }
 

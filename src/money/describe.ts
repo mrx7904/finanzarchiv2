@@ -1,4 +1,4 @@
-import type { BookingDirection, BookingFilter, CategoryRow } from "../bindings";
+import { type BookingDirection, type BookingFilter, type CategoryRow, NOTHING_CHANGED } from "../bindings";
 
 /** "25.11.2026" from an ISO day, without the time zone moving it. */
 export function formatIsoDay(iso: string): string {
@@ -141,4 +141,10 @@ export function monthCount(width: number): number {
 /** "306 Buchungen in 13 Monaten". */
 export function monthsLine(total: number, months: number): string {
   return `${total.toLocaleString("de-DE")} ${bookingsWord(total)} in ${months} ${months === 1 ? "Monat" : "Monaten"}`;
+}
+
+/** What "Kategorie für alle" says: the refusals by their count, else that none changed, else nothing. */
+export function severalAnswer(refused: number, unchanged: number, picked: number) {
+  if (refused > 0) return `${refused} von ${picked} Buchungen blieben, wie sie waren`;
+  return unchanged === picked ? NOTHING_CHANGED : null;
 }

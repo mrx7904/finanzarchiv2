@@ -12,6 +12,7 @@ use super::{CommandError, with_change, with_ready};
 use crate::archive::Opened;
 use crate::changes::{Action, Actor};
 use crate::commands::id32;
+use crate::depot::Moving;
 use crate::hand::{self, HandError, HandKind};
 use crate::money::Cents;
 
@@ -200,14 +201,6 @@ pub fn undo_hand_change(
     })
 }
 
-/// Whether a move holds for this booking alone or also for the later bookings to its payee.
-#[derive(Debug, Clone, Copy, serde::Deserialize, specta::Type, PartialEq, Eq)]
-#[serde(rename_all = "camelCase")]
-pub enum Moving {
-    Once,
-    Always,
-}
-
 /// "Umbuchung nach …": a booking of a statement moved money into an account without statements. Returns the pair,
 /// which `undo_move` takes back. `Always` ("Künftig immer") moves later bookings to the same payee there by
 /// themselves, those already in the archive at once; taking the pair back ends that rule.
@@ -223,7 +216,7 @@ pub fn move_to_hand_account(
         let asked = crate::depot::MoveAsked {
             booking: i64::from(booking),
             account: i64::from(account),
-            always: moving == Moving::Always,
+            moving,
         };
         let pair =
             crate::depot::move_by_owner(conn, asked, jiff::Timestamp::now()).map_err(|error| {

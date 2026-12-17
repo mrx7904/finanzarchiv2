@@ -1485,6 +1485,8 @@ export type DepotRow_Deserialize = {
 	 */
 	gain?: string | null,
 	gainSince?: string | null,
+	/**  "Warum?" of its values: the last change of one of them, with "Rückgängig" where the log takes it back. */
+	lastChange?: LastChangeRow | null,
 };
 
 /**
@@ -1504,6 +1506,8 @@ export type DepotRow_Serialize = {
 	 */
 	gain: string | null,
 	gainSince: string | null,
+	/**  "Warum?" of its values: the last change of one of them, with "Rückgängig" where the log takes it back. */
+	lastChange: LastChangeRow | null,
 };
 
 /**  The value of a depot of the day `from` becomes `cents` on the day `on`, both ISO days. */
@@ -2458,7 +2462,7 @@ export type MoveOf_Serialize = {
 	made: boolean,
 };
 
-/**  Whether a move holds for this booking alone or also for the later bookings to its payee. */
+/**  Whether a move holds for this booking alone or also for the later bookings to its payee ("Künftig immer"). */
 export type Moving = "once" | "always";
 
 export type NameTemplate = {

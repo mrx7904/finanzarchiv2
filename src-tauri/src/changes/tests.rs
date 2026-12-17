@@ -349,35 +349,6 @@ fn a_real_column_of_a_removed_row_comes_back_exact() {
 }
 
 #[test]
-fn a_preview_names_the_rows_and_leaves_every_table_as_it_was() {
-    let (_dir, ready) = ready_archive();
-    let conn = ready.connection();
-    let probe = party(conn, "Probe Laden");
-    let category = first_category(conn);
-    let before = every_row(conn);
-    let rows = preview(conn, made(Action::SetPartyCategory), |c| {
-        overview::set_category(c, probe, Some(category), t0())
-    })
-    .unwrap()
-    .unwrap();
-    let tables: Vec<&str> = rows.iter().map(|row| row.table.as_str()).collect();
-    assert_eq!(tables, ["parties", "corrections"]);
-    assert_eq!(every_row(conn), before);
-    assert_eq!(count(conn, "SELECT count(*) FROM changes"), 0);
-    assert!(conn.is_autocommit());
-}
-
-#[test]
-fn an_action_reaching_outside_the_archive_is_not_previewed() {
-    let (_dir, ready) = ready_archive();
-    let conn = ready.connection();
-    let previewed = preview(conn, made(Action::DeleteDocument), |_| -> Result<(), ()> {
-        panic!("must not run")
-    });
-    assert_eq!(previewed.unwrap(), None);
-}
-
-#[test]
 fn why_names_the_last_change_of_a_booking_and_who_made_it() {
     let (_dir, ready) = ready_archive();
     let conn = ready.connection();
@@ -410,6 +381,38 @@ fn why_at_a_booking_names_a_change_of_its_party() {
     let last = last_of(conn, Subject::Booking(row)).unwrap().unwrap();
     assert_eq!(last.change, change);
     assert_eq!(last.action, Action::RenameParty);
+}
+
+#[test]
+fn why_at_a_booking_names_no_change_of_another_booking_of_its_party() {
+    let (_dir, ready) = ready_archive();
+    let conn = ready.connection();
+    let probe = party(conn, "Probe Laden");
+    let mine = booking(conn, probe);
+    let other = booking(conn, probe);
+    changed(keep(conn, made(Action::SetNeedsNoDocument), |c| {
+        c.execute(
+            "UPDATE bookings SET needs_no_document = 1 WHERE id = ?1",
+            [other],
+        )
+    }));
+    assert_eq!(last_of(conn, Subject::Booking(mine)).unwrap(), None);
+}
+
+#[test]
+fn why_at_a_booking_names_no_change_of_a_document_of_its_party() {
+    let (_dir, ready) = ready_archive();
+    let conn = ready.connection();
+    let probe = party(conn, "Probe Laden");
+    let row = booking(conn, probe);
+    let document = a_document(conn);
+    changed(keep(conn, made(Action::ChangeKind), |c| {
+        c.execute(
+            "UPDATE documents SET kind = 'invoice', party_id = ?2 WHERE id = ?1",
+            [document, probe],
+        )
+    }));
+    assert_eq!(last_of(conn, Subject::Booking(row)).unwrap(), None);
 }
 
 #[test]
@@ -463,4 +466,32 @@ fn why_names_the_chat_and_its_sentence() {
             sentence: "Diese Buchung braucht keinen Beleg".to_owned()
         }
     );
+}
+
+#[test]
+fn why_at_a_depot_names_the_last_change_of_its_values_and_none_of_another() {
+    use super::stage_rows::{day, depot};
+    let (_dir, ready) = ready_archive();
+    let conn = ready.connection();
+    let mine = depot(conn);
+    let other = crate::testing::account_by_hand(
+        conn,
+        "Anderes Probedepot",
+        crate::hand::HandKind::Depot,
+        day(1, 1),
+    );
+    let valued = |cents| crate::depot::Valued {
+        day: day(3, 31),
+        worth: crate::money::Cents::new(cents),
+    };
+    changed(keep(conn, made(Action::SetDepotValue), |c| {
+        crate::depot::set_value(c, mine, valued(100_000), t0())
+    }));
+    let overwritten = changed(keep(conn, made(Action::SetDepotValue), |c| {
+        crate::depot::set_value(c, mine, valued(120_000), t0())
+    }));
+    let last = last_of(conn, Subject::DepotValues(mine)).unwrap().unwrap();
+    assert_eq!(last.change, overwritten);
+    assert!(last.undoable);
+    assert_eq!(last_of(conn, Subject::DepotValues(other)).unwrap(), None);
 }

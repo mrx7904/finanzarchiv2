@@ -9,6 +9,7 @@ import { type Active, type Choice, type ChoiceOption, LIST_MOST, choices, edge, 
 import { ChooseField } from "./Choose";
 import { ValueRow } from "./Values";
 import { Failure } from "./Failure";
+import { TextField } from "./Field";
 import { NOTHING_CHANGED } from "../bindings";
 
 describe("the switch and the segmented choice", () => {
@@ -177,5 +178,17 @@ describe("the failure where the owner acted", () => {
     expect(refused).toContain('role="alert"');
     expect(refused).toContain("text-danger");
     expect(renderToStaticMarkup(<Failure text={null} />)).toBe("");
+  });
+});
+
+describe("the note under a field", () => {
+  it("says that nothing changed as a quiet notice, never as a fault of the value", () => {
+    const notice = renderToStaticMarkup(<TextField label="Name" value="Probe" onChange={() => undefined} error={NOTHING_CHANGED} />);
+    expect(notice).toContain('role="status"');
+    expect(notice).not.toContain("text-danger");
+    expect(notice).not.toContain("aria-invalid");
+    const refused = renderToStaticMarkup(<TextField label="Name" value="" onChange={() => undefined} error="Der Name fehlt." />);
+    expect(refused).toContain("text-danger");
+    expect(refused).toContain('aria-invalid="true"');
   });
 });
