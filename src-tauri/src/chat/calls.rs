@@ -44,6 +44,9 @@ pub(super) struct AskedBack {
     pub(super) words: Option<String>,
     pub(super) choosing: Choosing,
     pub(super) choices: Vec<Choice>,
+    /// Every thing of the archive the words named, those under the bound too, so a question that names one of them
+    /// by its whole name takes it. None for a question back of the model.
+    pub(super) candidates: Vec<Choice>,
 }
 
 /// The tools of a reply to a question back: every one but the question back, since a sentence is asked back once.
@@ -114,6 +117,7 @@ fn asked_back(arguments: &Map<String, Value>) -> Result<Ending, String> {
             words: None,
             choosing: Choosing::One,
             choices: choices.into_iter().map(Choice::by_the_model).collect(),
+            candidates: Vec::new(),
         })),
         _ => Err(format!(
             "{ASK_BACK} braucht frage und auswahl mit {} bis {} Antworten.",

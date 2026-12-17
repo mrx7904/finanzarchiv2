@@ -45,6 +45,39 @@ pub fn named_in(question: &str, choices: &[Choice]) -> Vec<String> {
         .collect()
 }
 
+/// The one thing the question names by its whole name, its words in their order: an occurrence of a name within that
+/// of a longer one, "Beispiel Laden" in "Beispiel Laden Süd", is the longer one's. None where the question names none
+/// or several, as "Beispiel Laden mit Beispiel Laden Nord" does.
+fn taken_by_the_question<'a>(question: &str, candidates: &'a [Choice]) -> Option<&'a Choice> {
+    let asked = words_of(question);
+    let found: Vec<(usize, usize, &Choice)> = candidates
+        .iter()
+        .flat_map(|choice| {
+            let label = words_of(&choice.label);
+            let length = label.len();
+            let asked = &asked;
+            (0..asked.len())
+                .filter(move |at| {
+                    length > 0 && asked.get(*at..at + length) == Some(label.as_slice())
+                })
+                .map(move |at| (at, at + length, choice))
+        })
+        .collect();
+    let mut named: Vec<&Choice> = Vec::new();
+    for (first, end, choice) in &found {
+        let within_a_longer = found.iter().any(|(other_first, other_end, _)| {
+            other_end - other_first > end - first && other_first <= first && end <= other_end
+        });
+        if !within_a_longer && !named.contains(choice) {
+            named.push(choice);
+        }
+    }
+    match named.as_slice() {
+        [one] => Some(*one),
+        _ => None,
+    }
+}
+
 /// The words of a text, folded as the search folds them.
 fn words_of(text: &str) -> Vec<String> {
     fold(text)
@@ -59,7 +92,19 @@ impl Underway {
     /// choice as returned by that lookup, so the answer and a turn after it may name them. In a reply no question back
     /// is kept, nor where the owner's question names a choice by its whole name: gives the lines that name its choices in
     /// full for the model instead.
-    pub(super) fn ask_back(&mut self, asked: AskedBack) -> Option<String> {
+    pub(super) fn ask_back(&mut self, mut asked: AskedBack) -> Option<String> {
+        let picked = match &self.replied {
+            Some(replied) => picked_by_things(&asked.choices, &replied.things),
+            None => {
+                let question = &self.messages[self.question_at].content;
+                let taken = taken_by_the_question(question, &asked.candidates).cloned();
+                let picked = taken.iter().map(|choice| choice.label.clone()).collect();
+                asked
+                    .choices
+                    .extend(taken.filter(|taken| !asked.choices.contains(taken)));
+                picked
+            }
+        };
         if let Some(returned) = self.returned.last_mut() {
             for choice in &asked.choices {
                 let sides = choice.sides.unwrap_or_default();
@@ -74,10 +119,6 @@ impl Underway {
                 returned.counts.extend(choice.count.map(u64::from));
             }
         }
-        let picked = match &self.replied {
-            Some(replied) => picked_by_things(&asked.choices, &replied.things),
-            None => named_in(&self.messages[self.question_at].content, &asked.choices),
-        };
         if self.replied.is_none() && picked.is_empty() {
             self.asking_back.get_or_insert(asked);
             return None;

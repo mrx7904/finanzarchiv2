@@ -313,8 +313,8 @@ impl Underway {
     }
 
     /// Runs the lookup of a step. A category or a party the archive does not have may be a thing of the other kind, so
-    /// it is looked up as that, else it may still be the words of bookings, so these are looked up: by code as a step
-    /// of its own, over the same months, as a small model does not try again by itself.
+    /// it is looked up as that; where that too finds nothing, the words may still stand in bookings, so these are looked
+    /// up: by code as a step of its own, over the same months, as a small model does not try again by itself.
     fn look_up_or_by_words(
         &mut self,
         around: &Around<'_>,
@@ -326,20 +326,22 @@ impl Underway {
             matches!(tool, Tool::Category | Tool::Party) && pinned.refusal.is_none()
         });
         let step = pinned.step.clone();
-        let content = self.look_up(around, pinned, model_ms)?;
-        let found_none = self.returned.last().is_some_and(Returned::is_nothing);
-        let Some(kind) = kind.filter(|_| found_none && self.may_look_up()) else {
+        let mut content = self.look_up(around, pinned, model_ms)?;
+        let Some(kind) = kind.filter(|_| self.found_none_and_may_look_up()) else {
             return Ok(content);
         };
         let query = step.query.clone().unwrap_or_default();
         if let Some(other) = the_other_kind(around.conn, kind, &query)? {
             let as_other = Step {
                 tool: Some(other.code().to_owned()),
-                ..step
+                ..step.clone()
             };
             let as_other = asked::pinned(around.conn, around.asking, as_other)?;
             let lines = self.look_up(around, as_other, 0)?;
-            return Ok(format!("{content}\nAls {}: {lines}", other.word()));
+            content = format!("{content}\nAls {}: {lines}", other.word());
+            if !self.found_none_and_may_look_up() {
+                return Ok(content);
+            }
         }
         let by_words = Step {
             tool: Some(Tool::Bookings.code().to_owned()),
@@ -356,6 +358,11 @@ impl Underway {
             format!("{content}\nBuchungen mit diesen Wörtern: {bookings}"),
             in_full,
         ))
+    }
+
+    /// Whether the last lookup returned nothing and another may still run.
+    fn found_none_and_may_look_up(&self) -> bool {
+        self.returned.last().is_some_and(Returned::is_nothing) && self.may_look_up()
     }
 
     /// Runs the lookup of a pinned step and keeps what it returned. Answers its lines for the model.

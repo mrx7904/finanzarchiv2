@@ -658,3 +658,95 @@ fn an_account_filled_only_by_moves_is_a_choice_by_them() {
         ]
     );
 }
+
+/// Three shops of one name: 500,00 €, 300,00 € and 8,00 €, the last under the bound of a choice.
+const SHOPS: [(&str, i64, &str, Option<i64>); 3] = [
+    ("2026-02-03", -50_000, "Beispiel Laden", None),
+    ("2026-03-03", -30_000, "Beispiel Laden Nord", None),
+    ("2026-04-03", -800, "Beispiel Laden Süd", None),
+];
+
+#[test]
+fn a_question_that_names_a_thing_under_the_bound_takes_that_thing() {
+    let dir = tempfile::tempdir().unwrap();
+    let (_ready, conn) = archive_of(dir.path(), &SHOPS);
+    let model = the_model_looks_up(
+        json!({ "action": "lookup", "tool": "partei", "query": "Beispiel Laden", "year": 2026 }),
+    );
+    let answered = answer(&conn, &model, &asked("Was ging an Beispiel Laden Süd?")).unwrap();
+    assert!(answered.choices.is_empty(), "{:?}", answered.choices);
+    assert!(
+        model.prompts()[1].contains("Gemeint ist: Beispiel Laden Süd"),
+        "{}",
+        model.prompts()[1]
+    );
+}
+
+#[test]
+fn a_question_that_names_two_things_in_full_is_asked_back() {
+    let dir = tempfile::tempdir().unwrap();
+    let (_ready, conn) = archive_of(dir.path(), &SHOPS);
+    let model = the_model_looks_up(
+        json!({ "action": "lookup", "tool": "partei", "query": "Beispiel Laden", "year": 2026 }),
+    );
+    let back = answer(
+        &conn,
+        &model,
+        &asked("Vergleiche Beispiel Laden mit Beispiel Laden Nord"),
+    )
+    .unwrap();
+    assert_eq!(model.prompts().len(), 1, "the card ends the question");
+    assert_eq!(back.choices.len(), 2);
+}
+
+#[test]
+fn a_category_without_a_booking_in_the_span_is_not_looked_up_as_a_party() {
+    let dir = tempfile::tempdir().unwrap();
+    let (_ready, conn, _) = with_categories(
+        dir.path(),
+        &["Testkategorie Markt", "Testkategorie Lebensmittel"],
+        &[
+            ("2025-02-10", -5_000, "Beispiel Händler", "Einkauf", Some(0)),
+            ("2026-02-10", -54_000, "Beispiel Markt", "Einkauf", Some(1)),
+        ],
+    );
+    let model = the_model_looks_up(
+        json!({ "action": "lookup", "tool": "kategorie", "query": "Markt", "year": 2026 }),
+    );
+    let answered = answer(&conn, &model, &asked("Was ging 2026 für Markt weg?")).unwrap();
+    let tools: Vec<&str> = answered
+        .steps
+        .iter()
+        .map(|step| step.tool.as_str())
+        .collect();
+    assert_eq!(tools, ["Kategorie", "Buchungen"]);
+}
+
+#[test]
+fn words_the_other_kind_finds_nothing_of_are_looked_up_in_the_bookings() {
+    let dir = tempfile::tempdir().unwrap();
+    let (_ready, conn, _) = with_categories(
+        dir.path(),
+        &["Testkategorie Lebensmittel"],
+        &[
+            ("2025-02-10", -5_000, "Beispiel Markt", "Einkauf", Some(0)),
+            (
+                "2026-03-10",
+                -2_000,
+                "Beispiel Bauer",
+                "Markt Gemüse",
+                Some(0),
+            ),
+        ],
+    );
+    let model = the_model_looks_up(
+        json!({ "action": "lookup", "tool": "kategorie", "query": "Markt", "year": 2026 }),
+    );
+    let answered = answer(&conn, &model, &asked("Was ging 2026 für Markt weg?")).unwrap();
+    let tools: Vec<&str> = answered
+        .steps
+        .iter()
+        .map(|step| step.tool.as_str())
+        .collect();
+    assert_eq!(tools, ["Kategorie", "Partner", "Buchungen"]);
+}

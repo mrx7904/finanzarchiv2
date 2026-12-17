@@ -261,29 +261,25 @@ fn a_category_holds(totals: &Totals, wanted: &[String]) -> bool {
     })
 }
 
-/// The other lookup of a category or a party, where the archive has a thing of that other kind whose name holds the
-/// words of `query`: a party for words no category bears, a category for words no party bears. The model may take
-/// one kind for the other.
+/// The other lookup of a category or a party, where no thing of the kind asked bears the words of `query` in the
+/// archive and a thing of the other kind does: a party for words no category bears, a category for words no party
+/// bears. The model may take one kind for the other. A thing of the kind asked without a booking in the span is that
+/// thing, and its lookup said so.
 pub(in crate::chat) fn the_other_kind(
     conn: &Connection,
     tool: Tool,
     query: &str,
 ) -> rusqlite::Result<Option<Tool>> {
     let wanted = words(Some(query));
-    let (other, held) = match tool {
-        Tool::Category => (
-            Tool::Party,
-            !party_names(conn, &Spellings::of(conn)?, &wanted)?.is_empty(),
-        ),
-        Tool::Party => (
-            Tool::Category,
-            category_names(conn)?
-                .iter()
-                .any(|name| names::named(name, &wanted)),
-        ),
-        _ => return Ok(None),
-    };
-    Ok(held.then_some(other))
+    let a_party = !party_names(conn, &Spellings::of(conn)?, &wanted)?.is_empty();
+    let a_category = category_names(conn)?
+        .iter()
+        .any(|name| names::named(name, &wanted));
+    Ok(match tool {
+        Tool::Category if !a_category && a_party => Some(Tool::Party),
+        Tool::Party if !a_party && a_category => Some(Tool::Category),
+        _ => None,
+    })
 }
 
 /// The parties of the archive the words name, in a name or a spelling.

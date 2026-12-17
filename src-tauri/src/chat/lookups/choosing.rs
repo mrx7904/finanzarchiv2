@@ -132,6 +132,7 @@ pub(super) fn asked_back(
         words: Some(asked.to_owned()),
         choosing: among.choosing(),
         choices,
+        candidates: candidates.to_vec(),
     })
 }
 
