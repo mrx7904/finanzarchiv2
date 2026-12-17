@@ -1,7 +1,8 @@
 // A question of the stand-in played through the states of the way to an answer (knowledge/decision-views.md, "The way
 // to an answer"), as the core tells them, with invented values. `&play=<state>` holds it at a state, so the check of
 // the views and a person see each without a model: asked, loading, thinking, call, step, second, writing, checked,
-// replaced, stopped, failed. Without it the question plays to its checked answer, and "Stoppen" stops it.
+// replaced, stopped, failed. Without it the question plays to its checked answer, and "Stoppen" stops it. A reply to a
+// question back plays the same way and is kept with its card, a second reply to it is refused as the core refuses it.
 import { emit } from "../events";
 import type { Args } from "../mockArchive";
 
@@ -73,6 +74,9 @@ let stopped = false;
 let halt: (() => void) | null = null;
 /** The questions asked in each chat with their answers, after the talk the stand-in keeps. */
 export const playedIn: Record<number, unknown[]> = {};
+type Reply = { message: number; chosen: number[]; other: string };
+/** What was sent to a question back, by "<chat>:<message>". */
+export const chosenIn: Record<string, { picked: number[]; other: string }> = {};
 
 export function stopChat() {
   stopped = true;
@@ -94,7 +98,9 @@ export async function askChat(args: Args) {
   stopped = false;
   halt = null;
   const play = new URLSearchParams(window.location.search).get("play");
-  const asked = args?.asked as { chat?: number | null; question: string } | undefined;
+  const asked = args?.asked as { chat?: number | null; question: string; reply?: Reply | null } | undefined;
+  const reply = asked?.reply ?? null;
+  if (reply && `${asked?.chat}:${reply.message}` in chosenIn) throw { kind: "refused", message: "Die Auswahl ist schon gesendet." };
   const wait = play ? PLAY_MS : SLOW_MS;
   const script = [...WAY, ...WRITTEN];
   if (play !== null && play in HOLD_AT) {
@@ -115,7 +121,8 @@ export async function askChat(args: Args) {
   if (!(await tell(told, wait))) return stop();
   emit("chat-ended", { stopped: false });
   const chat = asked?.chat ?? 1;
-  return { chat, answer: playedAnswer(chat, asked?.question ?? "", replaced) };
+  if (reply) chosenIn[`${chat}:${reply.message}`] = { picked: reply.chosen, other: reply.other };
+  return { chat, answer: playedAnswer(chat, reply ? replySentence(reply) : (asked?.question ?? ""), replaced, reply?.message ?? null) };
 }
 
 function stopError() {
@@ -127,8 +134,14 @@ function stop(): never {
   throw stopError();
 }
 
+/** The sentence a reply is kept as, with the place of a choice for its label. */
+function replySentence(reply: Reply): string {
+  const meant = reply.chosen.length > 0 ? `Gemeint: ${reply.chosen.map((at) => `Wahl ${at + 1}`).join(", ")}` : "";
+  return [meant, reply.other].filter(Boolean).join(". ");
+}
+
 /** The question and its checked answer, kept after the talk of `chat`, with what replaced it where the check did. */
-function playedAnswer(chat: number, question: string, replaced: boolean) {
+function playedAnswer(chat: number, question: string, replaced: boolean, replyTo: number | null) {
   const id = 100 + (playedIn[chat]?.length ?? 0);
   const text = replaced ? "Die Zahlen dazu kann ich nicht sicher wiedergeben. Die Quellen stehen unten." : TEXT;
   const answer = {
@@ -148,7 +161,7 @@ function playedAnswer(chat: number, question: string, replaced: boolean) {
     inPlaceOf: null,
     way: { ms: 6400, loadedMs: 1300, corrected: replaced ? [WRONG + "€"] : [], replaced: replaced ? [WRONG + "€"] : [], depth: "brief" },
   };
-  const asking = { ...answer, id, role: "owner", text: question, parts: [{ kind: "text", text: question }], sources: [], steps: [], proofs: [], checked: 0, model: "", way: { ms: 0, loadedMs: null, corrected: [], replaced: [], depth: null } };
+  const asking = { ...answer, id, role: "owner", replyTo, text: question, parts: [{ kind: "text", text: question }], sources: [], steps: [], proofs: [], checked: 0, model: "", way: { ms: 0, loadedMs: null, corrected: [], replaced: [], depth: null } };
   playedIn[chat] = [...(playedIn[chat] ?? []), asking, answer];
   return answer;
 }
