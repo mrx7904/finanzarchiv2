@@ -154,3 +154,104 @@ fn a_booking_follows_its_party_again_and_a_second_time_changes_nothing() {
     let refused = follow_party(conn, alone).unwrap_err();
     assert_eq!(refused.kind, ErrorKind::Refused);
 }
+
+fn a_document(conn: &Connection) -> i64 {
+    conn.execute(
+        "INSERT INTO documents (sha256, file_type, original_name, size_bytes, source, imported_at)
+         VALUES (?1, 'pdf', 'probe.pdf', 100, 'drop', 'x')",
+        ["b".repeat(64)],
+    )
+    .unwrap();
+    conn.last_insert_rowid()
+}
+
+#[test]
+fn warum_at_a_booking_names_its_last_change_until_it_is_taken_back() {
+    let (_dir, ready) = crate::testing::ready_archive();
+    let conn = ready.connection();
+    let probe = party(conn, "Probe Laden");
+    let paid = booking(conn, Some(probe));
+    let (change, ()) = change_on(conn, Actor::Window, Action::RenameParty, |conn| {
+        overview::rename(conn, probe, "Probe Markt").map_err(|_| CommandError::internal())
+    })
+    .unwrap();
+    let detail = crate::commands::money::detail::detail_of(conn, paid).unwrap();
+    let last = detail.last_change.unwrap();
+    assert_eq!(Some(i64::from(last.change)), change);
+    assert!(last.why.starts_with("Zuletzt geändert am "), "{}", last.why);
+    assert!(
+        last.why.ends_with(" von dir: Name des Partners."),
+        "{}",
+        last.why
+    );
+    assert!(last.undoable);
+    undo_on(conn, i64::from(last.change)).unwrap();
+    let detail = crate::commands::money::detail::detail_of(conn, paid).unwrap();
+    assert_eq!(
+        detail.last_change, None,
+        "an undone change and its undoing are skipped"
+    );
+}
+
+#[test]
+fn warum_at_a_document_names_a_rule_of_the_app_without_rueckgaengig() {
+    let (_dir, ready) = crate::testing::ready_archive();
+    let conn = ready.connection();
+    let document = a_document(conn);
+    changes::by_rule(conn, Action::CatchUp, "probe.rule", |conn| {
+        conn.execute(
+            "UPDATE documents SET kind = 'invoice' WHERE id = ?1",
+            [document],
+        )
+    })
+    .unwrap();
+    let detail = crate::commands::document_view::detail::detail(conn, document).unwrap();
+    let last = detail.last_change.unwrap();
+    assert!(
+        last.why.ends_with(" von der App: Beim Start nachgeführt."),
+        "{}",
+        last.why
+    );
+    assert!(!last.undoable);
+}
+
+#[test]
+fn warum_names_the_chat_with_the_owners_sentence() {
+    let (_dir, ready) = crate::testing::ready_archive();
+    let conn = ready.connection();
+    let paid = booking(conn, None);
+    let by_chat = Made {
+        action: Action::SetNeedsNoDocument,
+        actor: Actor::Chat {
+            sentence: "Diese Buchung braucht keinen Beleg",
+            message: None,
+        },
+        at: t0(),
+        summary: None,
+    };
+    changes::keep(conn, by_chat, |conn| {
+        conn.execute(
+            "UPDATE bookings SET needs_no_document = 1 WHERE id = ?1",
+            [paid],
+        )
+    })
+    .unwrap();
+    let last = last_change_of(conn, Subject::Booking(paid))
+        .unwrap()
+        .unwrap();
+    assert_eq!(
+        last.why,
+        "Zuletzt geändert am 25.11.2026 vom Chat auf deinen Satz „Diese Buchung braucht keinen Beleg“: Braucht keinen Beleg."
+    );
+}
+
+#[test]
+fn warum_says_nothing_where_the_log_holds_no_change() {
+    let (_dir, ready) = crate::testing::ready_archive();
+    let conn = ready.connection();
+    let document = a_document(conn);
+    assert_eq!(
+        last_change_of(conn, Subject::Document(document)).unwrap(),
+        None
+    );
+}

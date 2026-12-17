@@ -438,7 +438,7 @@ Order of work: #198 first, since better can only be said against its baseline. T
 | [#212](212-a-broader-toolkit.md) | The chat's toolkit becomes broader, and its set can tell | FA-101, FA-103 | #200, #209 | open |
 | [#213](213-answer-depth.md) | The chat answers at a depth the owner chooses | FA-110 | #209 | open, the control waits on the owner's choice on a drawing |
 | [#214](214-questions-back.md) | The chat asks back where a guess matters, and names the reading it took | FA-111 | #209, #212 | open |
-| [#215](215-every-change-kept.md) | Every change is kept and can be taken back whole | FA-112 | none | open |
+| [#215](215-every-change-kept.md) | Every change is kept and can be taken back whole | FA-112 | none | built, the owner looks: "Warum?" with "Rückgängig" at a booking and a document |
 | [#216](216-changes-by-card.md) | The chat changes the archive by card, the whole first stage | FA-109 | #214, #215 | open |
 | [#217](217-measured-leave-and-what-the-chat-changed.md) | The actions are measured, the chat proposes and opens views, and the owner sees what it changed | FA-109, FA-101 | #216 | open |
 

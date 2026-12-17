@@ -715,6 +715,8 @@ export type BookingDetail_Deserialize = {
 	byHand: boolean,
 	cents: number,
 	category?: number | null,
+	/**  "Warum?": the last change of the booking or of its party. */
+	lastChange?: LastChangeRow | null,
 };
 
 export type BookingDetail_Serialize = {
@@ -746,6 +748,8 @@ export type BookingDetail_Serialize = {
 	byHand: boolean,
 	cents: number,
 	category: number | null,
+	/**  "Warum?": the last change of the booking or of its party. */
+	lastChange: LastChangeRow | null,
 };
 
 /**
@@ -1597,6 +1601,8 @@ export type DocumentDetail_Deserialize = {
 	outside?: PaidOutside | null,
 	/**  What goes and what stays when it is deleted. */
 	deleting: Consequences,
+	/**  "Warum?": the last change of the document. */
+	lastChange?: LastChangeRow | null,
 };
 
 export type DocumentDetail_Serialize = {
@@ -1613,6 +1619,8 @@ export type DocumentDetail_Serialize = {
 	outside: PaidOutside | null,
 	/**  What goes and what stays when it is deleted. */
 	deleting: Consequences,
+	/**  "Warum?": the last change of the document. */
+	lastChange: LastChangeRow | null,
 };
 
 /**
@@ -2211,6 +2219,17 @@ export type KindCount = {
 export type KindOptions = {
 	kinds: KindChoice[],
 	rhythms: RhythmChoice[],
+};
+
+/**
+ *  "Warum?" at a booking or a document: its last change that still stands, and whether "Rückgängig" takes it back
+ *  with `undo_change`.
+ */
+export type LastChangeRow = {
+	change: number,
+	/**  "Zuletzt geändert am 03.03.2026 von dir: Kategorie des Partners." */
+	why: string,
+	undoable: boolean,
 };
 
 /**  A file a watched folder holds that made no job, with its reason. */

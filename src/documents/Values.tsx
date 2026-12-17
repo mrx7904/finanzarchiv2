@@ -1,6 +1,7 @@
 import { type ReactNode, useEffect, useState } from "react";
 import { type DocumentDetail, type DocumentKind, type DocumentRow_Serialize as DocumentRow, type FieldChoice, commands } from "../bindings";
 import type { ReviewAt } from "../review/Review";
+import { LastChange } from "../changes/LastChange";
 import { Together } from "../joined/Together";
 import { AssignTax } from "../taxes/AssignTax";
 import { TaxRuleDialog } from "../taxes/TaxRule";
@@ -64,6 +65,7 @@ export function Values({ row, step, onMark, onPlaces, onChanged, onDeleted, onJu
       {row.paired && <PairedLink paired={row.paired} onOpen={() => onJump(row.paired?.document ?? row.id)} />}
       {!atLeast(step, "M") && <Together of={{ document: row.id }} onChanged={onChanged} />}
       <Filing document={row.id} revision={revision} onChanged={onChanged} onQuestion={onQuestion ? () => void toQuestion(row.id, setFailure, onQuestion) : undefined} />
+      {detail && <LastChange key={detail.lastChange?.change ?? 0} last={detail.lastChange ?? null} onUndone={changed} />}
       <KindDialog open={kind.kinding} current={row.kind} failure={kind.kindError} onClose={kind.close} onKind={(next) => void kind.changeKind(next)} />
       <AssignTax open={opened === "tax"} document={row.id} onClose={close} />
       <TaxRuleDialog open={opened === "taxRule"} document={row.id} onClose={close} onSaved={changed} />

@@ -11,7 +11,8 @@ use super::page::MoveOf;
 use super::why_of;
 use crate::archive::Opened;
 use crate::bookings::detail;
-use crate::changes::{Action, Actor};
+use crate::changes::{Action, Actor, Subject};
+use crate::commands::change::{LastChangeRow, last_change_of};
 use crate::commands::{CommandError, Reading, read, with_change};
 use crate::commands::{OrInternal, id32};
 use crate::documents::FileType;
@@ -105,6 +106,8 @@ pub struct BookingDetail {
     pub by_hand: bool,
     pub cents: i32,
     pub category: Option<u32>,
+    /// "Warum?": the last change of the booking or of its party.
+    pub last_change: Option<LastChangeRow>,
 }
 
 const LATEST_OF_A_PARTY: u32 = 6;
@@ -221,6 +224,7 @@ pub fn detail_of(conn: &rusqlite::Connection, booking: i64) -> Result<BookingDet
         movement,
         counterpart,
         statement,
+        last_change: last_change_of(conn, Subject::Booking(booking))?,
     })
 }
 

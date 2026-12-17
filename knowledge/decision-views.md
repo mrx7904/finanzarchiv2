@@ -133,6 +133,8 @@ Turning pages and zooming closed a gap of the draft: it showed only the first pa
 
 **Decided:** by the owner's word of 2026-11-26. An opened booking shows the booking itself, the documents that paid it or might, its party over the year, the other half of a move, and the statement it was read from only as a reference. The core gives all of it in one answer (`booking_detail`, `src-tauri/src/commands/money/detail.rs`). Until #179 this stood only in a comment on `BookingDetail` in `src-tauri/src/commands/money.rs`.
 
+Since #215 (2026-12-17, decided on the owner's behalf, the owner looks) a booking and a document name their last change from the log in one muted line under their actions (`src/changes/LastChange.tsx`, under "Für die Steuer …" at a booking and under the filing at a document), with "Rückgängig" beside it when the log can take it back. A refusal stands under the line, where it was asked (rule 19).
+
 ## Dokumente in four steps (#88)
 
 **Decided:** 2026-12-01 from the drafts `Dok13` to `Dok5K`.

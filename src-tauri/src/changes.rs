@@ -3,6 +3,7 @@
 //! stand or neither does. [`undo`] takes a change back from its rows, and is a change of its own.
 
 mod action;
+mod rule;
 mod undo;
 mod watch;
 mod why;
@@ -13,6 +14,7 @@ use rusqlite::{Connection, params};
 use crate::archive::{self, Atomic};
 
 pub use action::Action;
+pub use rule::by_rule;
 pub use undo::{UndoError, undo};
 pub(crate) use watch::{Column, columns_of, key_of, literal, quoted};
 pub use watch::{NOT_KEPT, kept_tables, watch};
@@ -76,13 +78,13 @@ pub struct RowChange {
 
 /// Runs `change` as one change of the log: the rows it writes and its entry commit together or not at all. The
 /// connection must be the one [`watch`] ran on, or the log answers that it cannot be written. An action its rows
-/// cannot take back keeps only what it was about, since its rows would never be read.
+/// cannot take back, and any change of a rule, keeps only what it was about, since its rows would never be read.
 pub fn keep<T, E>(
     conn: &Connection,
     made: Made<'_>,
     change: impl FnOnce(&Connection) -> Result<T, E>,
 ) -> Result<Kept<T>, KeepError<E>> {
-    let rows = if made.action.undoable() {
+    let rows = if made.action.undoable() && !matches!(made.actor, Actor::Rule(_)) {
         Rows::Kept
     } else {
         Rows::SubjectsOnly
@@ -282,6 +284,8 @@ impl Drop for Watching<'_> {
 
 #[cfg(test)]
 mod first_stage_tests;
+#[cfg(test)]
+mod rule_tests;
 #[cfg(test)]
 mod stage_rows;
 #[cfg(test)]

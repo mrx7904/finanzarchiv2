@@ -30,6 +30,18 @@ In 1.0 provenance grew piece by piece into `proposals`, `auto_acceptances`, `acc
 - Every automatic decision writes a row of `decisions`: the rule id, the parameters it used, the inputs it saw, what it changed and how to undo it. The UI shows "Warum?" and "Rückgängig" from this row.
 - The owner's corrections are rows too, and a rule that learns from them (a category per sender, for example) reads them, never a copy.
 
+### The log of changes (#215, 2026-12-17)
+
+- **One log for every change of the archive** (migration 0049, FA-112). `changes` holds one row per change: its action (`changes::Action`, a closed set stored by its code, with the German label "Warum?" names), who made it (`window`; `rule` with the rule's code; `chat` with the owner's sentence and the message that answered it), the time, an optional German `summary` written by the code, and `undoes` / `undone_by` between a change and its way back. `change_rows` holds every row a change wrote: the table, the primary key as a JSON array, the row before and after as JSON of its columns (a REAL as text of 17 digits, so it comes back exact). `change_subjects` names the bookings, documents and parties a change touched, which "Warum?" asks.
+- **Captured by temporary triggers** that `changes::watch` builds from the schema at every open, on the writing connection only. They write only while a change is open, so no later migration has to keep them in step, and a column added later is kept by itself.
+- **Who writes it:**
+  - Every command of the window that changes the archive runs through `with_change`, which runs `changes::keep`: the change, its entry and its rows commit together or not at all. A change that touched no kept row leaves no entry, and the command answers "nothing changed".
+  - An action that reaches outside the archive (a delete with its file, the folders, the mailboxes) or the removal of an account by hand keeps its subjects without rows, since its rows would never be taken back.
+  - The rules of the app in the background (each stage of the intake, a watched folder noting its files, each step of the catch-up at start) run through `changes::by_rule` and are kept as `rule` with their code, with their subjects and no rows. Their own transactions stay as they were: a rule may commit piece by piece and move a file between two pieces. A rule run inside a change of the owner belongs to that change. The 20 KB measurement of the plan was dropped by the second opinion of 2026-12-17: a rule's change is never taken back from the log, so its rows would never be read.
+- **Not kept** (`changes::NOT_KEPT`): the log itself; `chats` and `chat_messages`, the chat's own history; `intake_jobs`, the queue, whose rows come and go with the work; `pages`, `page_lines`, `page_lines_mended` and `e_invoices`, what a file carries, written only when a file is read or deleted (the search triggers of the text would run twice on a restore, and the XML is a BLOB).
+- **No backfill.** Changes made before the log keep their own traces (`decisions`, `corrections`, the `undone_at` of a link), and "Warum?" of such a booking or document names nothing from the log.
+- "No extra table per feature" still holds: it is one log for all. `decisions` and `corrections` stay what a rule learns from and how a rule's decision is taken back.
+
 ### Parties
 
 - A **party** is a sender, an employer or a counterparty of a booking, with aliases (the name on the invoice, the text of the bank, the PayPal merchant). Matching and categories work on parties, not on strings.
@@ -41,7 +53,7 @@ In 1.0 provenance grew piece by piece into `proposals`, `auto_acceptances`, `acc
 
 ## Sketch of the tables
 
-`documents`, `intake_jobs`, `pages` (text with positions, rendered image cache), `field_values`, `field_checks`, `parties`, `party_aliases`, `accounts`, `statements`, `bookings`, `booking_pairs`, `links`, `categories`, `invoices`, `payslips`, `recurring`, `rules`, `decisions`, `corrections`, `settings`, later `tax_items`, `tax_assessments`, `chats`, `chat_messages`, `mail_accounts`, `mail_messages`. The columns are fixed in the issue that adds a table, this list is the frame.
+`documents`, `intake_jobs`, `pages` (text with positions, rendered image cache), `field_values`, `field_checks`, `parties`, `party_aliases`, `accounts`, `statements`, `bookings`, `booking_pairs`, `links`, `categories`, `invoices`, `payslips`, `recurring`, `rules`, `decisions`, `corrections`, `settings`, later `tax_items`, `tax_assessments`, `chats`, `chat_messages`, `mail_accounts`, `mail_messages`, and the log `changes`, `change_rows`, `change_subjects` (#215). The columns are fixed in the issue that adds a table, this list is the frame.
 
 ## Consequences
 

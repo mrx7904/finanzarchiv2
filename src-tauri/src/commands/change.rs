@@ -1,16 +1,32 @@
 //! A command that changes the archive runs as one change of the log, and says when nothing changed. Here too stand
-//! the generic "Rückgängig" of a change and a booking taking the category of its party again.
+//! the generic "Rückgängig" of a change, "Warum?" with the last change of a booking or a document, and a booking
+//! taking the category of its party again.
 
 use std::sync::{Arc, Mutex};
 
 use jiff::Timestamp;
 use rusqlite::Connection;
+use serde::Serialize;
+use specta::Type;
 use tauri::State;
 
-use super::{CommandError, with_ready};
+use super::{CommandError, OrInternal, id32, with_ready};
 use crate::archive::Opened;
-use crate::changes::{self, Action, Actor, KeepError, Kept, Made, UndoError};
+use crate::changes::{
+    self, Action, Actor, By, KeepError, Kept, LastChange, Made, Subject, UndoError,
+};
 use crate::parties::CategoryError;
+
+/// "Warum?" at a booking or a document: its last change that still stands, and whether "Rückgängig" takes it back
+/// with `undo_change`.
+#[derive(Debug, Clone, Serialize, Type, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct LastChangeRow {
+    pub change: u32,
+    /// "Zuletzt geändert am 03.03.2026 von dir: Kategorie des Partners."
+    pub why: String,
+    pub undoable: bool,
+}
 
 /// Runs `run` on the archive as one change `actor` made. That nothing changed is an answer of its own, never "ok",
 /// but for an action that reaches outside the archive, whose rows do not tell all it did.
@@ -70,6 +86,35 @@ pub fn booking_follows_party(
     with_change(&archive, Actor::Window, Action::FollowParty, |conn| {
         follow_party(conn, i64::from(booking))
     })
+}
+
+/// The last change of `subject` for its detail, `None` when the log holds none: what came before the log keeps its
+/// own "Warum?".
+pub(crate) fn last_change_of(
+    conn: &Connection,
+    subject: Subject,
+) -> Result<Option<LastChangeRow>, CommandError> {
+    let Some(last) = changes::last_of(conn, subject).or_internal()? else {
+        return Ok(None);
+    };
+    Ok(Some(LastChangeRow {
+        change: id32(last.change)?,
+        why: why_of(&last),
+        undoable: last.undoable,
+    }))
+}
+
+fn why_of(last: &LastChange) -> String {
+    let day = crate::days::local_day(&last.at)
+        .map(crate::days::german)
+        .unwrap_or_default();
+    let by = match &last.by {
+        By::Window => "von dir".to_owned(),
+        By::Rule { .. } => "von der App".to_owned(),
+        By::Chat { sentence } => format!("vom Chat auf deinen Satz „{sentence}“"),
+    };
+    let what = last.summary.as_deref().unwrap_or(last.action.label());
+    format!("Zuletzt geändert am {day} {by}: {what}.")
 }
 
 fn undo_on(conn: &Connection, change: i64) -> Result<(), CommandError> {

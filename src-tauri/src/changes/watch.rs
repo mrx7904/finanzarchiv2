@@ -76,7 +76,8 @@ pub fn watch(conn: &Connection) -> rusqlite::Result<()> {
         return Ok(());
     }
     conn.execute_batch(
-        "CREATE TEMP TABLE IF NOT EXISTS open_change (id INTEGER NOT NULL, with_rows INTEGER NOT NULL)",
+        // `kept` turns 1 with the first kept row the change writes, and back with a rollback of that write.
+        "CREATE TEMP TABLE IF NOT EXISTS open_change (id INTEGER NOT NULL, with_rows INTEGER NOT NULL, kept INTEGER NOT NULL DEFAULT 0)",
     )?;
     for table in kept_tables(conn)? {
         let columns = columns_of(conn, &table)?;
@@ -193,7 +194,8 @@ fn trigger_sql(
         "NULL".to_owned()
     };
     let mut body = format!(
-        "INSERT INTO change_rows (change_id, table_name, row_key, before, after) \
+        "UPDATE open_change SET kept = 1 WHERE kept = 0; \
+         INSERT INTO change_rows (change_id, table_name, row_key, before, after) \
          SELECT id, {name}, {key}, {before}, {after} FROM open_change WHERE with_rows = 1;",
         name = literal(table),
         key = key_json(keyed, columns),

@@ -1,6 +1,6 @@
 //! What a change of the log was: a closed set, stored by its code, named in German for "Warum?".
 
-use Reach::{Outside, Removal, Rows};
+use Reach::{ByRule, Outside, Removal, Rows};
 
 /// One action of the owner or of the app that changes the archive.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -68,6 +68,9 @@ pub enum Action {
     AddMailbox,
     RemoveMailbox,
     RecheckDownloads,
+    ReadDocument,
+    NoteFiles,
+    CatchUp,
 }
 
 /// How far the effect of an action reaches, which decides whether its rows can take it back.
@@ -79,6 +82,9 @@ enum Reach {
     Removal,
     /// Also files, folders or the credential store, which no row of the log restores.
     Outside,
+    /// Made by a rule of the app in the background, never by the owner. The rule would make it again, so its rows
+    /// are not kept and it is not offered back.
+    ByRule,
 }
 
 struct Entry {
@@ -437,6 +443,24 @@ const ACTIONS: &[Entry] = &[
         "Downloads erneut geprüft",
         Outside,
     ),
+    entry(
+        Action::ReadDocument,
+        "intake",
+        "Dokument gelesen und geprüft",
+        ByRule,
+    ),
+    entry(
+        Action::NoteFiles,
+        "folder.seen",
+        "Dateien eines Ordners vorgemerkt",
+        ByRule,
+    ),
+    entry(
+        Action::CatchUp,
+        "catch-up",
+        "Beim Start nachgeführt",
+        ByRule,
+    ),
 ];
 
 impl Action {
@@ -463,9 +487,10 @@ impl Action {
         self.entry().reach == Reach::Rows
     }
 
-    /// Whether `changes::preview` may run it and roll it back: its whole effect lies in the archive.
+    /// Whether `changes::preview` may run it and roll it back: the owner asks for it, and its whole effect lies in the
+    /// archive.
     pub fn previewable(self) -> bool {
-        !self.reaches_outside()
+        matches!(self.entry().reach, Rows | Removal)
     }
 
     /// Whether it also changes files, folders or the credential store, which its rows do not show.
@@ -490,7 +515,7 @@ mod tests {
             assert_eq!(entry.action as usize, place, "{}", entry.code);
             assert_eq!(Action::from_code(entry.code), Some(entry.action));
         }
-        assert_eq!(ACTIONS.len(), Action::RecheckDownloads as usize + 1);
+        assert_eq!(ACTIONS.len(), Action::CatchUp as usize + 1);
     }
 
     #[test]
@@ -509,5 +534,14 @@ mod tests {
         assert!(Action::RemoveHandAccount.previewable());
         assert!(Action::SetPartyCategory.undoable());
         assert!(Action::SetPartyCategory.previewable());
+    }
+
+    #[test]
+    fn what_a_rule_does_in_the_background_is_neither_undone_nor_previewed() {
+        for action in [Action::ReadDocument, Action::NoteFiles, Action::CatchUp] {
+            assert!(!action.undoable(), "{}", action.code());
+            assert!(!action.previewable(), "{}", action.code());
+            assert!(!action.reaches_outside(), "{}", action.code());
+        }
     }
 }

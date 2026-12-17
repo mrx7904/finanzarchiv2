@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { type AccountRow, type BookingDetail as Detail, type CategoryRow, type DocumentCard, commands } from "../bindings";
+import { LastChange } from "../changes/LastChange";
 import { MailMark } from "../documents/MailText";
 import { Together } from "../joined/Together";
 import { PageImage } from "../documents/PageImage";
@@ -46,6 +47,7 @@ export function BookingDetail({ booking, categories, category, categoryByParty, 
       {detail.purpose ? <p className="whitespace-pre-wrap break-words text-fg">{detail.purpose}</p> : null}
       <CategoryLine detail={detail} categories={categories} category={category} categoryByParty={categoryByParty} onCategory={onCategory} onCategoryForParty={onCategoryForParty} />
       <DetailActions detail={detail} handAccounts={loaded.handAccounts} onMoved={() => void actions.reloadDetail()} />
+      <LastChange key={detail.lastChange?.change ?? 0} last={detail.lastChange ?? null} onUndone={() => void actions.reloadDetail()} />
       <ByHand detail={detail} categories={categories} actions={actions} lastChange={loaded.lastChange} setLastChange={loaded.setLastChange} />
       <Documents detail={detail} actions={actions} onOpenDocument={onOpenDocument} />
       {detail.movement ? <Move detail={detail} movement={detail.movement} onUndo={(pair) => void actions.undoMove(pair)} /> : null}

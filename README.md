@@ -21,6 +21,8 @@ Version 0.10.2. Auf dem Mac gebaut, unter Windows steht der Bau dieser Version n
 
 Dokumente kommen per Dialog, durch Ziehen ins Fenster, aus beobachteten Ordnern und aus Gmail (nur lesend). Liegt eine Datei eines beobachteten Ordners nur in iCloud, lädt die App sie selbst und zeigt in **Einstellungen**, wie viele noch fehlen. Die App kann im Hintergrund weiterlaufen und sichert das Archiv täglich.
 
+Jede Änderung am Archiv wird mit vorher, nachher, Zeitpunkt und Urheber festgehalten: du im Fenster, eine Regel der App oder der Chat auf deinen Satz. Eine Buchung und ein Dokument nennen ihre letzte Änderung, mit „Rückgängig“, wo sie sich ganz zurücknehmen lässt. Ändert ein Klick nichts, sagt die App das, statt still „ok“ zu melden.
+
 Mehr dazu:
 
 - Konzept: [`spec/concept.md`](spec/concept.md)
