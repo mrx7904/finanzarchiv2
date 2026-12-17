@@ -97,3 +97,35 @@ fn several_calls_a_json_object_and_a_fenced_call_are_read_as_written() {
         assert!(written(prose).is_none(), "{prose}");
     }
 }
+
+#[test]
+fn a_fence_named_by_a_word_with_an_underscore_is_read_as_its_call() {
+    assert_eq!(
+        written("```tool_code\nbuchungen(min_amount=500, year=2024)\n```"),
+        Some(Written::Lookups(vec![crate::ollama::Call {
+            name: "buchungen".into(),
+            arguments: json!({ "min_amount": 500, "year": 2024 }),
+        }]))
+    );
+}
+
+#[test]
+fn a_call_written_past_the_last_lookup_is_never_the_answer() {
+    let dir = tempfile::tempdir().unwrap();
+    let (_ready, conn) = archive_with_bookings(dir.path());
+    let call = "buchungen(year=2026, month=3)";
+    let lookup = json!({ "action": "lookup", "tool": "buchungen", "query": "Miete" });
+    let mut replies = vec![lookup; crate::chat::MAX_LOOKUPS];
+    replies.push(json!({ "action": "answer", "text": call }));
+    replies.push(json!({ "action": "answer", "text": "Die Miete kostete 780,00 €." }));
+    let model = Scripted::new(&replies);
+    let answer = answer(&conn, &model, &asked("Was kostete die Miete?")).unwrap();
+    assert_eq!(answer.text, "Die Miete kostete 780,00 €.");
+    assert!(
+        model
+            .prompts()
+            .last()
+            .unwrap()
+            .contains("Nicht ausgeführt: höchstens")
+    );
+}

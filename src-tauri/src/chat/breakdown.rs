@@ -5,7 +5,7 @@
 use rusqlite::{Connection, OptionalExtension};
 
 use super::lookups::names::{self, Spellings};
-use super::lookups::{BookingsWanted, Span, bookings_found};
+use super::lookups::{BookingsWanted, Span, bookings_found, days_of};
 use super::{Asked, words};
 use crate::bookings::{Filter, PartyFilter, months};
 use crate::directions::{BookingDirection, Direction};
@@ -19,10 +19,7 @@ pub struct Range {
 impl Range {
     /// The months it was asked for, else its year or its month, else every day the archive could hold.
     pub fn of(asked: &Asked) -> Self {
-        let (from, to) = Span::of_asked(asked).map_or_else(
-            || ("0001-01-01".to_owned(), "9999-12-31".to_owned()),
-            Span::days,
-        );
+        let (from, to) = days_of(Span::of_asked(asked));
         Self { from, to }
     }
 }
@@ -160,11 +157,11 @@ impl Named {
 /// What a lookup over bookings named, found again by what it asked. None where it names nothing the archive holds.
 pub fn named(conn: &Connection, asked: &Asked, range: &Range) -> rusqlite::Result<Option<Named>> {
     Ok(match asked.tool.as_str() {
-        "kategorie" => match chosen_category(conn, asked.id)? {
+        "kategorie" => match chosen_category(conn, asked.chosen)? {
             Some(category) => Some(Named::Category(category)),
             None => category_named(conn, asked, range)?.map(Named::Category),
         },
-        "partei" => match chosen_party(conn, asked.id)? {
+        "partei" => match chosen_party(conn, asked.chosen)? {
             Some(party) => Some(Named::Party(party)),
             None => party_named(conn, asked, range)?.map(Named::Party),
         },

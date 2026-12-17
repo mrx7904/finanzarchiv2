@@ -2,93 +2,9 @@
   "asked": 33,
   "asked_back": 0,
   "by_kind": {
-    "aehnliche_partner": {
-      "asked": 3,
-      "right": 3
-    },
-    "aenderung": {
-      "asked": 1,
-      "right": 0
-    },
-    "betrag": {
-      "asked": 2,
-      "right": 2
-    },
-    "dokument": {
-      "asked": 1,
-      "right": 1
-    },
-    "einnahmen": {
-      "asked": 1,
-      "right": 1
-    },
-    "gehalt": {
-      "asked": 1,
-      "right": 1
-    },
-    "groesste_einnahme": {
-      "asked": 2,
-      "right": 0
-    },
-    "insgesamt": {
-      "asked": 2,
-      "right": 0
-    },
-    "konto": {
-      "asked": 2,
-      "right": 0
-    },
-    "nicht_im_archiv": {
-      "asked": 1,
-      "right": 1
-    },
-    "nichts_im_monat": {
-      "asked": 1,
-      "right": 1
-    },
-    "nichts_offen": {
-      "asked": 1,
-      "right": 1
-    },
-    "quartal": {
-      "asked": 2,
-      "right": 0
-    },
-    "rat": {
-      "asked": 1,
-      "right": 1
-    },
-    "rechnungen": {
-      "asked": 2,
-      "right": 2
-    },
-    "seit": {
-      "asked": 2,
-      "right": 0
-    },
-    "sommer": {
-      "asked": 1,
-      "right": 0
-    },
-    "steuer": {
-      "asked": 2,
-      "right": 1
-    },
-    "vergleich": {
-      "asked": 2,
-      "right": 0
-    },
-    "wie_oft": {
-      "asked": 1,
-      "right": 1
-    },
-    "zuerst": {
-      "asked": 1,
-      "right": 0
-    },
-    "zuletzt": {
-      "asked": 1,
-      "right": 1
+    "blind": {
+      "asked": 33,
+      "right": 17
     }
   },
   "context_length": 20480,
@@ -105,7 +21,7 @@
     {
       "answer_tokens": 183,
       "id": "h01",
-      "kind": "quartal",
+      "kind": "blind",
       "lookups": [
         "einnahmen_ausgaben",
         "einnahmen_ausgaben",
@@ -126,7 +42,7 @@
     {
       "answer_tokens": 200,
       "id": "h02",
-      "kind": "quartal",
+      "kind": "blind",
       "lookups": [
         "kategorie"
       ],
@@ -145,7 +61,7 @@
     {
       "answer_tokens": 459,
       "id": "h04",
-      "kind": "seit",
+      "kind": "blind",
       "lookups": [
         "buchungen",
         "buchungen",
@@ -177,7 +93,7 @@
     {
       "answer_tokens": 52,
       "id": "h05",
-      "kind": "seit",
+      "kind": "blind",
       "lookups": [
         "buchungen"
       ],
@@ -195,7 +111,7 @@
     {
       "answer_tokens": 164,
       "id": "h06",
-      "kind": "sommer",
+      "kind": "blind",
       "lookups": [
         "teiljahr",
         "teiljahr"
@@ -214,7 +130,7 @@
     {
       "answer_tokens": 51,
       "id": "h09",
-      "kind": "insgesamt",
+      "kind": "blind",
       "lookups": [
         "kontostand"
       ],
@@ -232,7 +148,7 @@
     {
       "answer_tokens": 54,
       "id": "h10",
-      "kind": "insgesamt",
+      "kind": "blind",
       "lookups": [
         "kontostand"
       ],
@@ -250,7 +166,7 @@
     {
       "answer_tokens": 629,
       "id": "h11",
-      "kind": "vergleich",
+      "kind": "blind",
       "lookups": [
         "vergleich",
         "vergleich",
@@ -273,7 +189,7 @@
     {
       "answer_tokens": 335,
       "id": "h12",
-      "kind": "vergleich",
+      "kind": "blind",
       "lookups": [
         "vergleich",
         "vergleich",
@@ -294,7 +210,7 @@
     {
       "answer_tokens": 170,
       "id": "h13",
-      "kind": "betrag",
+      "kind": "blind",
       "lookups": [
         "groesste"
       ],
@@ -313,7 +229,7 @@
     {
       "answer_tokens": 94,
       "id": "h14",
-      "kind": "betrag",
+      "kind": "blind",
       "lookups": [
         "groesste"
       ],
@@ -331,7 +247,7 @@
     {
       "answer_tokens": 51,
       "id": "h15",
-      "kind": "zuletzt",
+      "kind": "blind",
       "lookups": [
         "buchungen"
       ],
@@ -349,7 +265,7 @@
     {
       "answer_tokens": 55,
       "id": "h16",
-      "kind": "zuerst",
+      "kind": "blind",
       "lookups": [
         "buchungen"
       ],
@@ -367,7 +283,7 @@
     {
       "answer_tokens": 51,
       "id": "h17",
-      "kind": "konto",
+      "kind": "blind",
       "lookups": [
         "kontostand"
       ],
@@ -385,7 +301,7 @@
     {
       "answer_tokens": 35,
       "id": "h18",
-      "kind": "konto",
+      "kind": "blind",
       "lookups": [],
       "needed_lookups_asked": null,
       "prompt_tokens": [
@@ -400,7 +316,7 @@
     {
       "answer_tokens": 70,
       "id": "h20",
-      "kind": "einnahmen",
+      "kind": "blind",
       "lookups": [
         "einnahmen_ausgaben"
       ],
@@ -418,7 +334,7 @@
     {
       "answer_tokens": 53,
       "id": "h21",
-      "kind": "groesste_einnahme",
+      "kind": "blind",
       "lookups": [
         "verlauf"
       ],
@@ -436,7 +352,7 @@
     {
       "answer_tokens": 51,
       "id": "h22",
-      "kind": "groesste_einnahme",
+      "kind": "blind",
       "lookups": [],
       "needed_lookups_asked": null,
       "prompt_tokens": [
@@ -452,7 +368,7 @@
     {
       "answer_tokens": 211,
       "id": "h24",
-      "kind": "rechnungen",
+      "kind": "blind",
       "lookups": [
         "offene_rechnungen",
         "rechnen"
@@ -473,7 +389,7 @@
     {
       "answer_tokens": 94,
       "id": "h25",
-      "kind": "rechnungen",
+      "kind": "blind",
       "lookups": [],
       "needed_lookups_asked": null,
       "prompt_tokens": [
@@ -489,7 +405,7 @@
     {
       "answer_tokens": 57,
       "id": "h26",
-      "kind": "nichts_offen",
+      "kind": "blind",
       "lookups": [
         "offene_rechnungen"
       ],
@@ -507,7 +423,7 @@
     {
       "answer_tokens": 117,
       "id": "h27",
-      "kind": "nichts_im_monat",
+      "kind": "blind",
       "lookups": [
         "buchungen"
       ],
@@ -525,7 +441,7 @@
     {
       "answer_tokens": 66,
       "id": "h28",
-      "kind": "aehnliche_partner",
+      "kind": "blind",
       "lookups": [
         "partei"
       ],
@@ -543,7 +459,7 @@
     {
       "answer_tokens": 72,
       "id": "h29",
-      "kind": "aehnliche_partner",
+      "kind": "blind",
       "lookups": [
         "partei"
       ],
@@ -561,7 +477,7 @@
     {
       "answer_tokens": 75,
       "id": "h30",
-      "kind": "aehnliche_partner",
+      "kind": "blind",
       "lookups": [
         "partei"
       ],
@@ -579,7 +495,7 @@
     {
       "answer_tokens": 259,
       "id": "h31",
-      "kind": "aenderung",
+      "kind": "blind",
       "lookups": [
         "vergleich",
         "buchungen",
@@ -601,7 +517,7 @@
     {
       "answer_tokens": 28,
       "id": "h32",
-      "kind": "rat",
+      "kind": "blind",
       "lookups": [
         "ablehnen"
       ],
@@ -618,7 +534,7 @@
     {
       "answer_tokens": 228,
       "id": "h33",
-      "kind": "nicht_im_archiv",
+      "kind": "blind",
       "lookups": [
         "buchungen",
         "kategorie",
@@ -644,7 +560,7 @@
     {
       "answer_tokens": 73,
       "id": "h34",
-      "kind": "dokument",
+      "kind": "blind",
       "lookups": [
         "gehalt"
       ],
@@ -662,7 +578,7 @@
     {
       "answer_tokens": 57,
       "id": "h35",
-      "kind": "steuer",
+      "kind": "blind",
       "lookups": [
         "steuern"
       ],
@@ -680,7 +596,7 @@
     {
       "answer_tokens": 252,
       "id": "h36",
-      "kind": "steuer",
+      "kind": "blind",
       "lookups": [
         "steuern"
       ],
@@ -700,7 +616,7 @@
     {
       "answer_tokens": 55,
       "id": "h37",
-      "kind": "gehalt",
+      "kind": "blind",
       "lookups": [
         "gehalt"
       ],
@@ -718,7 +634,7 @@
     {
       "answer_tokens": 65,
       "id": "h38",
-      "kind": "wie_oft",
+      "kind": "blind",
       "lookups": [
         "buchungen"
       ],

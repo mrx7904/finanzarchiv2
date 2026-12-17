@@ -16,6 +16,8 @@ mod compared;
 mod held;
 /// What a model asks in other words than the archive has.
 mod loosely;
+/// "None" as a fact of the archive within the days it holds bookings of, and nothing found outside them.
+mod none;
 /// No figure with a minus that says the other side.
 mod sign;
 /// Periods from a month to a month.
@@ -317,7 +319,7 @@ fn a_category_of_one_month_names_its_share_of_the_month() {
     assert_eq!(
         found.lines,
         [format!(
-            "Februar 2026 Ausgaben {STROM}: 250,00 € in 1 Buchungen, 100,0 % aller Ausgaben"
+            "Februar 2026 Ausgaben {STROM}: 250,00 € in 1 Buchung, 100,0 % aller Ausgaben"
         )]
     );
 }

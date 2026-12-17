@@ -26,7 +26,7 @@ mod tool;
 
 pub use booked::{BookingHit, BookingsWanted, bookings_found};
 pub(super) use span::{Periods, Span};
-pub(super) use tool::{Narrow, Param, Tool};
+pub(super) use tool::{Narrow, Param, Tool, When};
 
 const MIN_LETTERS_OF_A_WORD: usize = 2;
 const MAX_WORDS_OF_A_QUERY: usize = 3;
@@ -124,6 +124,9 @@ pub struct LookedUp {
     pub none: bool,
     /// Every count its lines wrote, of bookings, months, invoices, payments or moves, the only ones an answer may name.
     pub counts: BTreeSet<u64>,
+    /// The amounts its lines wrote without a minus for a figure below nought, said in words: a balance spent beyond
+    /// what came in, a side its refunds outweigh, a fall. An answer may write them with a minus.
+    pub signed: BTreeSet<String>,
     /// The lookup touched taxes: the answer gets the notice.
     pub taxes: bool,
     /// What it looked up over bookings beyond its own step, each an "Aufstellung" of its own.
@@ -138,10 +141,27 @@ impl LookedUp {
         }
     }
 
+    /// A lookup whose answer is that the archive holds none of what was asked, said in its one line.
+    fn none(line: String) -> Self {
+        Self {
+            lines: vec![line],
+            none: true,
+            ..Self::nothing()
+        }
+    }
+
     /// The amount as a line writes it, noted as one the answer may name.
     fn noted(&mut self, cents: i64) -> String {
         let text = Cents::new(cents).to_string();
         self.amounts.insert(without_sign(&text));
+        text
+    }
+
+    /// The amount of a figure below nought as a line writes it, without its minus, noted as one the answer may name
+    /// with its minus or without.
+    fn noted_below_nought(&mut self, cents: i64) -> String {
+        let text = self.noted(cents.abs());
+        self.signed.insert(without_sign(&text));
         text
     }
 
@@ -157,8 +177,27 @@ impl LookedUp {
         self.lines.push(line);
     }
 
-    /// The last line of a list cut to `shown` of `all`, so the model never takes the part for the whole.
-    fn cut(&mut self, all: usize, shown: usize) {
+    /// A count with its noun as a line writes it, "1 Buchung", "3 Buchungen", noted as one the answer may name.
+    fn counted_as<N: TryInto<u64> + Copy + std::fmt::Display>(
+        &mut self,
+        count: N,
+        one: &str,
+        many: &str,
+    ) -> String {
+        let noun = if count.try_into().ok() == Some(1) {
+            one
+        } else {
+            many
+        };
+        format!("{} {noun}", self.counted(count))
+    }
+
+    /// Notes how many a list found and how many it shows, counts an answer may name as plainly as it may count the
+    /// lines, and ends a list cut to `shown` of `all` with how many more, so the model never takes the part for the
+    /// whole.
+    fn count_list(&mut self, all: usize, shown: usize) {
+        self.counted(all);
+        self.counted(shown.min(all));
         if all > shown {
             let more = self.counted(all - shown);
             self.line(format!("… und {more} weitere"));
@@ -171,10 +210,11 @@ impl LookedUp {
         self.count = count;
     }
 
-    /// Keeps for the window every month of a course as a row.
+    /// Keeps for the window the months of a course as rows, oldest first: the newest `MONTHS_KEPT` of a longer one.
     fn keep_months(&mut self, rows: Vec<FoundRow>) {
         self.count = rows.len();
-        self.rows = rows.into_iter().take(MONTHS_KEPT).collect();
+        let older = rows.len().saturating_sub(MONTHS_KEPT);
+        self.rows = rows.into_iter().skip(older).collect();
     }
 
     /// Keeps for the window the bookings found: the first `ROWS_KEPT` of `listed` as rows, and `all` for
@@ -195,6 +235,45 @@ impl LookedUp {
         self.bookings = all;
         Ok(())
     }
+}
+
+/// The first and the last day of a span as ISO days, of every day the archive could hold where there is none.
+pub(super) fn days_of(span: Option<Span>) -> (String, String) {
+    span.map_or_else(
+        || (EVERY_DAY.0.to_owned(), EVERY_DAY.1.to_owned()),
+        Span::days,
+    )
+}
+
+/// What the archive answers where it holds none of what was asked in `span`, `line` saying so: a fact where the span
+/// reaches into the days the archive holds bookings of, else nothing found, since of a time before its first or after
+/// its last booking it knows nothing. A span reaching beyond those days is told up to where the archive knows. No span
+/// is every year.
+fn none_within(conn: &Connection, span: Option<Span>, line: String) -> rusqlite::Result<LookedUp> {
+    let Some((first, last)) = crate::evaluations::days_held(conn)? else {
+        return Ok(LookedUp {
+            lines: vec!["Das Archiv hält noch keine Buchung.".to_owned()],
+            ..LookedUp::nothing()
+        });
+    };
+    let held = format!(
+        "Das Archiv hält Buchungen vom {} bis {}.",
+        crate::days::german_or_stored(&first),
+        crate::days::german_or_stored(&last)
+    );
+    let (asked_first, asked_last) = days_of(span);
+    if asked_last < first || last < asked_first {
+        return Ok(LookedUp {
+            lines: vec![held],
+            ..LookedUp::nothing()
+        });
+    }
+    let mut found = LookedUp::none(line);
+    let month = |day: &str| day.get(..7).unwrap_or(day).to_owned();
+    if month(&asked_first) < month(&first) || month(&last) < month(&asked_last) {
+        found.line(held);
+    }
+    Ok(found)
 }
 
 /// A row of a name and an amount, as code writes the amount.
@@ -290,7 +369,7 @@ pub fn contains_all(text: &str, words: &[String]) -> bool {
 }
 
 /// Runs one lookup on the read-only connection, knowing no amount before it. A period the step does not name is the
-/// running year, and a month without a year is of it.
+/// running year, and a month without a year is of it, or of the year before where it has not begun yet.
 pub fn lookup(conn: &Connection, step: &Step, today: Date) -> rusqlite::Result<LookedUp> {
     lookup_knowing(conn, step, today, &BTreeSet::new())
 }

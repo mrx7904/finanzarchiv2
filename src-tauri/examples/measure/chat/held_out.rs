@@ -6,6 +6,7 @@ use std::path::Path;
 
 use jiff::civil::Date;
 use serde::Deserialize;
+use serde::de::IgnoredAny;
 use serde_json::Value;
 
 use super::judge::Expected;
@@ -19,11 +20,16 @@ struct Written {
     chains: Vec<Vec<WrittenQuestion>>,
 }
 
+/// The kind every held-out question is kept under. Its topic stays unread: kept beside whether it was answered right,
+/// it would tell what the question asks, and a set seen so counts as known.
+pub const BLIND: &str = "blind";
+
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct WrittenQuestion {
     id: String,
-    topic: String,
+    #[serde(rename = "topic")]
+    _topic: IgnoredAny,
     text: String,
     expected: WrittenExpected,
 }
@@ -88,7 +94,7 @@ pub fn read(text: &str) -> Result<(Date, Vec<Chain>), String> {
 fn question_of(written: WrittenQuestion) -> Question {
     Question {
         id: written.id,
-        kind: written.topic,
+        kind: BLIND.to_owned(),
         text: written.text,
         expected: written.expected.into(),
         needs: Vec::new(),

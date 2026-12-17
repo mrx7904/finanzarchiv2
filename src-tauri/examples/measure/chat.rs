@@ -116,7 +116,7 @@ impl LocalModel for Counted<'_> {
 #[derive(Debug, Clone)]
 pub struct Record {
     pub id: String,
-    /// The code of the question's kind, or the topic of a held-out question.
+    /// The code of the question's kind, or `held_out::BLIND`.
     pub kind: String,
     pub wrong: Option<Wrong>,
     /// The lookups the model asked for, in their order.

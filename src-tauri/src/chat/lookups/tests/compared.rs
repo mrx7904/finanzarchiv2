@@ -54,7 +54,7 @@ fn the_aufstellung_of_a_comparison_opens_the_party_compared_and_not_its_namesake
     let of_2026 = &found.over_bookings[0];
     assert_eq!(of_2026.year, Some(2026));
     let by_words = Asked {
-        id: None,
+        chosen: None,
         ..of_2026.clone()
     };
     let named_by = |asked: &Asked| {

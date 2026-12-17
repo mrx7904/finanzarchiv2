@@ -90,7 +90,7 @@ fn bookings_without_words_over_an_amount_give_count_sides_first_and_last_day() {
     );
     assert_eq!(
         found.lines[0],
-        "5 Buchungen in allen Jahren ab 50,00 €: Ausgaben 729,90 € in 2 Buchungen, Einnahmen 2.500,00 € in 1 Buchungen, \
+        "5 Buchungen in allen Jahren ab 50,00 €: Ausgaben 729,90 € in 2 Buchungen, Einnahmen 2.500,00 € in 1 Buchung, \
          2 Umbuchungen zwischen eigenen Konten nicht mitgezählt, erste am 15.12.2025, letzte am 02.02.2026"
     );
     assert!(!found.empty && !found.none);
@@ -202,7 +202,7 @@ fn moves_among_the_bookings_found_are_counted_apart() {
     assert_eq!(found.count, 3);
     assert!(
         found.lines[0].starts_with(
-            "3 Buchungen Februar 2026: Ausgaben 31,20 € in 1 Buchungen, 2 Umbuchungen zwischen eigenen Konten nicht mitgezählt,"
+            "3 Buchungen Februar 2026: Ausgaben 31,20 € in 1 Buchung, 2 Umbuchungen zwischen eigenen Konten nicht mitgezählt,"
         ),
         "{}",
         found.lines[0]
@@ -223,10 +223,11 @@ fn no_booking_over_an_amount_is_a_fact_and_not_nothing_found() {
         Step {
             min_cents: Some(1_000_000),
             year: Some(2026),
+            month: Some(1),
             ..Step::default()
         },
     );
-    assert_eq!(over.lines, ["Keine Buchung 2026 ab 10.000,00 €."]);
+    assert_eq!(over.lines, ["Keine Buchung Januar 2026 ab 10.000,00 €."]);
     assert!(over.empty && over.none);
     assert!(holds(&over, 1_000_000), "the bound may be named");
     let by_words = bookings(

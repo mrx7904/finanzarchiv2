@@ -14,14 +14,7 @@ pub(in crate::chat) enum Param {
     },
     Year,
     Month,
-    /// A day of a month, 1 to 31.
-    Day,
-    Quarter,
-    /// The first and the last month of a period.
-    From,
-    To,
-    /// Every year of the archive.
-    All,
+    When(When),
     /// The second period of a comparison.
     OtherYear,
     OtherMonth,
@@ -32,6 +25,19 @@ pub(in crate::chat) enum Param {
     /// The amounts a reckoning is given.
     Amounts,
     Narrow(Narrow),
+}
+
+/// What names the time of a lookup besides its year and its month.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(in crate::chat) enum When {
+    /// A day of a month, 1 to 31.
+    Day,
+    Quarter,
+    /// The first and the last month of a period.
+    From,
+    To,
+    /// Every year of the archive.
+    All,
 }
 
 /// What narrows a search of bookings besides its words and its period.
@@ -50,15 +56,13 @@ pub(in crate::chat) enum Narrow {
 
 const QUERY: Param = Param::Query { required: true };
 const MAYBE_QUERY: Param = Param::Query { required: false };
+const DAY: Param = Param::When(When::Day);
+const QUARTER: Param = Param::When(When::Quarter);
+const FROM: Param = Param::When(When::From);
+const TO: Param = Param::When(When::To);
+const ALL: Param = Param::When(When::All);
 /// What a lookup over a period takes, `span::periods_of` reckons it.
-const SPAN: [Param; 6] = [
-    Param::Year,
-    Param::Month,
-    Param::Quarter,
-    Param::From,
-    Param::To,
-    Param::All,
-];
+const SPAN: [Param; 6] = [Param::Year, Param::Month, QUARTER, FROM, TO, ALL];
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(in crate::chat) enum Tool {
@@ -203,19 +207,18 @@ impl Tool {
 
     /// What it takes besides its name, in the order the model is told.
     pub(in crate::chat) fn params(self) -> &'static [Param] {
-        use Param::{All, Amounts, Count, Day, From, Month, OtherMonth, OtherQuarter, OtherYear};
-        use Param::{Quarter, To, What, Year};
+        use Param::{Amounts, Count, Month, OtherMonth, OtherQuarter, OtherYear, What, Year};
         match self {
             Tool::IncomeAndSpending | Tool::Moves => &SPAN,
-            Tool::Category | Tool::Party => &[QUERY, Year, Month, Quarter, From, To, All],
+            Tool::Category | Tool::Party => &[QUERY, Year, Month, QUARTER, FROM, TO, ALL],
             Tool::Bookings => &[
                 MAYBE_QUERY,
                 Year,
                 Month,
-                Quarter,
-                From,
-                To,
-                All,
+                QUARTER,
+                FROM,
+                TO,
+                ALL,
                 Param::Narrow(Narrow::MinAmount),
                 Param::Narrow(Narrow::MaxAmount),
                 Param::Narrow(Narrow::Account),
@@ -227,23 +230,23 @@ impl Tool {
                 MAYBE_QUERY,
                 Year,
                 Month,
-                Quarter,
-                From,
-                To,
-                All,
+                QUARTER,
+                FROM,
+                TO,
+                ALL,
                 OtherYear,
                 OtherMonth,
                 OtherQuarter,
             ],
-            Tool::Course => &[MAYBE_QUERY, Year, Month, Quarter, From, To, All],
+            Tool::Course => &[MAYBE_QUERY, Year, Month, QUARTER, FROM, TO, ALL],
             Tool::Largest => &[
                 What(&LARGEST),
                 Year,
                 Month,
-                Quarter,
-                From,
-                To,
-                All,
+                QUARTER,
+                FROM,
+                TO,
+                ALL,
                 Param::Narrow(Narrow::Direction),
                 Count,
             ],
@@ -251,7 +254,7 @@ impl Tool {
             Tool::Documents => &[QUERY],
             Tool::Salary => &[Year, Month],
             Tool::Taxes => &[Year],
-            Tool::Balances => &[Year, Month, Day],
+            Tool::Balances => &[Year, Month, DAY],
             Tool::Recurring | Tool::OpenInvoices | Tool::Hints => &[],
         }
     }
@@ -268,7 +271,7 @@ impl Tool {
     /// Whether it reads the months from a first to a last that `span::periods_of` reckons, more than a year or a
     /// month of it.
     pub(in crate::chat) fn takes_period(self) -> bool {
-        self.takes_param(Param::From)
+        self.takes_param(FROM)
     }
 
     /// Whether an "Aufstellung" of bookings can be made from its step alone. A search of bookings keeps its own, with

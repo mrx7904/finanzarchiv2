@@ -7,7 +7,7 @@ use rusqlite::Connection;
 use serde::{Deserialize, Serialize};
 
 use super::money::{Figure, direction_of, known_categories, name_of, side_in_words};
-use super::{EVERY_DAY, LookedUp, Span, Step, contains_all, names, words};
+use super::{LookedUp, Span, Step, contains_all, days_of, names, none_within, words};
 use crate::bookings::filter::{CONDITION, JOINED, values};
 use crate::bookings::{Filter, MOVED, page};
 use crate::chat::Source;
@@ -25,8 +25,8 @@ pub struct BookingsWanted {
     #[serde(default)]
     pub query: Option<String>,
     /// ISO days, both included.
-    pub from: String,
-    pub to: String,
+    pub first_day: String,
+    pub last_day: String,
     /// Bounds of the amount without its sign, both included.
     #[serde(default)]
     pub min_cents: Option<i64>,
@@ -45,11 +45,11 @@ pub struct BookingsWanted {
 impl BookingsWanted {
     /// The bookings of the words of a query in a span, or in every year where it is none.
     pub(in crate::chat) fn of_words(query: &str, span: Option<Span>) -> Self {
-        let (from, to) = days_of(span);
+        let (first_day, last_day) = days_of(span);
         Self {
             query: Some(query.to_owned()),
-            from,
-            to,
+            first_day,
+            last_day,
             ..Self::default()
         }
     }
@@ -152,8 +152,8 @@ pub fn bookings_found(
     wanted: &BookingsWanted,
 ) -> rusqlite::Result<Vec<BookingHit>> {
     let filter = Filter {
-        from: Some(wanted.from.clone()),
-        to: Some(wanted.to.clone()),
+        from: Some(wanted.first_day.clone()),
+        to: Some(wanted.last_day.clone()),
         direction: wanted.direction,
         ..Filter::default()
     };
@@ -203,7 +203,7 @@ pub(super) fn bookings(
     let hits = bookings_found(conn, &wanted)?;
     let asked = asked_in_words(conn, &wanted, span)?;
     if hits.is_empty() {
-        return none_found(conn, &wanted, &asked);
+        return none_found(conn, &wanted, span, &asked);
     }
     let mut found = LookedUp::default();
     for bound in [wanted.min_cents, wanted.max_cents].into_iter().flatten() {
@@ -218,7 +218,7 @@ pub(super) fn bookings(
         found.line(format!("{day} {}: {amount}{moved}", hit.party));
         found.sources.push(Source::Booking(hit.id));
     }
-    found.cut(hits.len(), listed);
+    found.count_list(hits.len(), listed);
     if wanted.only_words() {
         others_of_the_one_party(conn, span, &hits, &mut found)?;
     }
@@ -254,24 +254,17 @@ fn wanted_of(
             categories.known.join(", ")
         )));
     }
-    let (from, to) = days_of(span);
+    let (first_day, last_day) = days_of(span);
     Ok(Ok(BookingsWanted {
         query: step.query.clone(),
-        from,
-        to,
+        first_day,
+        last_day,
         min_cents: step.min_cents,
         max_cents: step.max_cents,
         accounts: accounts.ids,
         categories: categories.ids,
         direction: step.direction.map(direction_of),
     }))
-}
-
-fn days_of(span: Option<Span>) -> (String, String) {
-    span.map_or_else(
-        || (EVERY_DAY.0.to_owned(), EVERY_DAY.1.to_owned()),
-        Span::days,
-    )
 }
 
 /// The accounts, each read by its id, its name and its IBAN, which names it too.
@@ -344,24 +337,25 @@ fn asked_in_words(
         .join(" "))
 }
 
-/// No booking: without words a fact of the archive, with words a search that found nothing.
+/// No booking: without words a fact of the archive within the days it holds, with words a search that found nothing.
 fn none_found(
     conn: &Connection,
     wanted: &BookingsWanted,
+    span: Option<Span>,
     asked: &str,
 ) -> rusqlite::Result<LookedUp> {
-    let mut found = LookedUp::nothing();
     if wanted.has_words() {
-        found.line(format!(
-            "Keine Buchung {asked}. {}",
-            known_categories(conn)?
-        ));
-    } else {
-        found.none = true;
-        for bound in [wanted.min_cents, wanted.max_cents].into_iter().flatten() {
-            found.noted(bound);
-        }
-        found.line(format!("Keine Buchung {asked}."));
+        return Ok(LookedUp {
+            lines: vec![format!(
+                "Keine Buchung {asked}. {}",
+                known_categories(conn)?
+            )],
+            ..LookedUp::nothing()
+        });
+    }
+    let mut found = none_within(conn, span, format!("Keine Buchung {asked}."))?;
+    for bound in [wanted.min_cents, wanted.max_cents].into_iter().flatten() {
+        found.noted(bound);
     }
     Ok(found)
 }
@@ -380,15 +374,14 @@ fn headline(found: &mut LookedUp, hits: &[BookingHit], asked: &str) {
             .fold((0, 0), |(count, sum), (_, cents)| (count + 1, sum + cents));
         if count > 0 {
             let sum = side_in_words(found, Figure::Side(side), cents);
-            let count = found.counted(count);
-            parts.push(format!("{sum} in {count} Buchungen"));
+            let count = found.counted_as(count, "Buchung", "Buchungen");
+            parts.push(format!("{sum} in {count}"));
         }
     }
-    let moves = found.counted(hits.iter().filter(|hit| hit.moved).count());
+    let moves = hits.iter().filter(|hit| hit.moved).count();
     if moves > 0 {
-        parts.push(format!(
-            "{moves} Umbuchungen zwischen eigenen Konten nicht mitgezählt"
-        ));
+        let moves = found.counted_as(moves, "Umbuchung", "Umbuchungen");
+        parts.push(format!("{moves} zwischen eigenen Konten nicht mitgezählt"));
     }
     // Newest first, so the first booking stands last.
     if let (Some(newest), Some(oldest)) = (hits.first(), hits.last()) {
@@ -398,8 +391,8 @@ fn headline(found: &mut LookedUp, hits: &[BookingHit], asked: &str) {
             crate::days::german_or_stored(&newest.day)
         ));
     }
-    let all = found.counted(hits.len());
-    found.line(format!("{all} Buchungen {asked}: {}", parts.join(", ")));
+    let all = found.counted_as(hits.len(), "Buchung", "Buchungen");
+    found.line(format!("{all} {asked}: {}", parts.join(", ")));
 }
 
 /// Keeps for the window the bookings found, the first as "Umsätze" lists them.
@@ -456,13 +449,13 @@ fn others_of_the_one_party(
     let shown = u32::try_from(hits.len()).unwrap_or(u32::MAX);
     let others = part.sum.count.saturating_sub(shown);
     if others > 0 {
-        let others = found.counted(others);
+        let others = found.counted_as(others, "Buchung", "Buchungen");
         let (rest, whole) = (
             found.noted(part.sum.cents - of_the_words.abs()),
             found.noted(part.sum.cents),
         );
         found.line(format!(
-            "Dazu {others} Buchungen von {} ohne diese Wörter: {rest}, alle zusammen {whole}",
+            "Dazu {others} von {} ohne diese Wörter: {rest}, alle zusammen {whole}",
             name_of(part)
         ));
     }

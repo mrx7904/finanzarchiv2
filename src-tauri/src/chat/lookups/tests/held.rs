@@ -36,7 +36,7 @@ fn the_moves_between_own_accounts_are_listed_with_their_sum() {
         today(),
     )
     .unwrap();
-    assert_eq!(found.lines[0], "2026: 1 Umbuchungen, zusammen -500,00 €");
+    assert_eq!(found.lines[0], "2026: 1 Umbuchung, zusammen -500,00 €");
     assert_eq!(found.sources, [Source::Booking(halves[0])]);
     let spent = evaluations::year(&conn, 2026)
         .unwrap()

@@ -166,12 +166,12 @@ pub struct Asked {
     /// The first and the last month, `YYYY-MM`, which an "Aufstellung" reads before the year and the month. An answer
     /// kept before has none.
     #[serde(default)]
-    pub from: Option<String>,
+    pub first_month: Option<String>,
     #[serde(default)]
-    pub to: Option<String>,
-    /// The category or the party the lookup chose, where it chose one.
+    pub last_month: Option<String>,
+    /// The id of the category or the party the lookup chose, where it chose one.
     #[serde(default)]
-    pub id: Option<i64>,
+    pub chosen: Option<i64>,
     /// What a search of bookings asked, so its "Aufstellung" finds them without words too.
     #[serde(default)]
     pub wanted: Option<BookingsWanted>,
@@ -230,6 +230,9 @@ pub struct Found {
     /// The counts its lines wrote. A lookup kept before they were has none.
     #[serde(default)]
     pub counts: Vec<u64>,
+    /// The amounts its lines wrote in words for a figure below nought, which an answer may write with a minus.
+    #[serde(default)]
+    pub signed: Vec<String>,
 }
 
 /// A turn of a chat: the owner's question and the archive's answer after it.
@@ -460,6 +463,11 @@ fn written(
         Some(calls::Written::Lookups(calls)) if underway.may_look_up() => {
             let ending = underway.call(around, calls, model_ms)?;
             return Ok(ending.map(underway::Closing::Ended));
+        }
+        // Past the last lookup a call is no answer either: the model is told so once, as a call would be.
+        Some(calls::Written::Lookups(_)) => {
+            underway.unreadable()?;
+            (underway::no_more_lookups(), Vec::new())
         }
         _ => match underway.judge(text.trim().to_owned()) {
             underway::Judged::AskAgain { hint, amounts } => (hint, amounts),

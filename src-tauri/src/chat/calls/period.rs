@@ -1,5 +1,5 @@
-//! The parameters of a period as the model writes them: a quarter, a first or a last month in any usual German way,
-//! and the flag for every year.
+//! The parameters of a period as the model writes them: a day, a quarter, a first or a last month in any usual German
+//! way, and the flag for every year.
 
 use std::sync::LazyLock;
 
@@ -7,8 +7,8 @@ use regex::Regex;
 use serde_json::{Map, Value, json};
 
 use super::{MONTHS, YEARS, number};
-use crate::chat::lookups::Param;
-use crate::chat::lookups::span::QUARTERS;
+use crate::chat::lookups::span::{QUARTERS, not_a_month, not_a_quarter};
+use crate::chat::lookups::{Step, When};
 use crate::fixed;
 use crate::search::quick::fold;
 
@@ -32,30 +32,45 @@ pub(super) fn quarter(arguments: &Map<String, Value>, name: &str) -> Result<Opti
         .ok()
         .filter(|quarter| QUARTERS.contains(quarter))
         .map(Some)
-        .ok_or_else(|| format!("{quarter} ist kein Quartal. Gib {name} als Zahl von 1 bis 4 an."))
+        .ok_or_else(|| not_a_quarter(quarter, name))
 }
 
-/// The name of a parameter of a period and its schema, described in German: `param` is the day, the quarter, the
-/// first or the last month, else the flag of every year.
-pub(super) fn described(param: Param) -> (&'static str, Value) {
-    match param {
-        Param::Day => (
+/// Reads the parameter of a period into the step.
+pub(super) fn read(
+    step: &mut Step,
+    when: When,
+    arguments: &Map<String, Value>,
+) -> Result<(), String> {
+    match when {
+        When::Day => step.day = day(arguments, "day")?,
+        When::Quarter => step.quarter = quarter(arguments, "quarter")?,
+        When::From => step.from = month_text(arguments, "from")?,
+        When::To => step.to = month_text(arguments, "to")?,
+        When::All => step.all = flag(arguments, "all"),
+    }
+    Ok(())
+}
+
+/// The name of a parameter of a period and its schema, described in German.
+pub(super) fn described(when: When) -> (&'static str, Value) {
+    match when {
+        When::Day => (
             "day",
             json!({ "type": "integer", "description": "Der Tag im Monat, 1 bis 31" }),
         ),
-        Param::Quarter => (
+        When::Quarter => (
             "quarter",
             json!({ "type": "integer", "description": "Quartal 1 bis 4 im Jahr, geht month vor" }),
         ),
-        Param::From => (
+        When::From => (
             "from",
             json!({ "type": "string", "description": "Erster Monat des Zeitraums, etwa 2026-03. Ohne to bis heute. from und to gehen year, quarter und month vor" }),
         ),
-        Param::To => (
+        When::To => (
             "to",
             json!({ "type": "string", "description": "Letzter Monat des Zeitraums" }),
         ),
-        _ => (
+        When::All => (
             "all",
             json!({ "type": "boolean", "description": "true für alle Jahre des Archivs, geht allem anderen vor" }),
         ),
@@ -66,7 +81,7 @@ pub(super) fn described(param: Param) -> (&'static str, Value) {
 const DAYS: std::ops::RangeInclusive<i64> = 1..=31;
 
 /// A day of a month, 1 to 31. Whether the month has it is the lookup's to say.
-pub(super) fn day(arguments: &Map<String, Value>, name: &str) -> Result<Option<i8>, String> {
+fn day(arguments: &Map<String, Value>, name: &str) -> Result<Option<i8>, String> {
     let Some(day) = number(arguments, name)? else {
         return Ok(None);
     };
@@ -78,10 +93,7 @@ pub(super) fn day(arguments: &Map<String, Value>, name: &str) -> Result<Option<i
 }
 
 /// A first or a last month, kept as `YYYY-MM`, as `MM` without its year, or as `YYYY` for a whole year.
-pub(super) fn month_text(
-    arguments: &Map<String, Value>,
-    name: &str,
-) -> Result<Option<String>, String> {
+fn month_text(arguments: &Map<String, Value>, name: &str) -> Result<Option<String>, String> {
     let written = match arguments.get(name) {
         None | Some(Value::Null) => return Ok(None),
         Some(Value::String(text)) if text.trim().is_empty() => return Ok(None),
@@ -89,9 +101,9 @@ pub(super) fn month_text(
         Some(Value::Number(number)) => number.to_string(),
         Some(_) => String::new(),
     };
-    read_month(&written).map(Some).ok_or_else(|| {
-        format!("„{written}“ ist kein Monat. Gib {name} als Jahr und Monat an, etwa 2026-03.")
-    })
+    read_month(&written)
+        .map(Some)
+        .ok_or_else(|| not_a_month(&written, name))
 }
 
 fn read_month(text: &str) -> Option<String> {
@@ -134,7 +146,7 @@ fn month_named(word: &str) -> Option<usize> {
 }
 
 /// A yes: true, "true", "ja" or 1.
-pub(super) fn flag(arguments: &Map<String, Value>, name: &str) -> bool {
+fn flag(arguments: &Map<String, Value>, name: &str) -> bool {
     match arguments.get(name) {
         Some(Value::Bool(yes)) => *yes,
         Some(Value::Number(number)) => number.as_i64() == Some(1),

@@ -4,7 +4,7 @@
 use jiff::civil::Date;
 use rusqlite::Connection;
 
-use super::{FoundRow, LookedUp, Span, Step, amount_row, ids_of, written_in};
+use super::{FoundRow, LookedUp, Span, Step, amount_row, ids_of, none_within, written_in};
 use crate::bookings::{Filter, page};
 use crate::chat::Source;
 use crate::directions::BookingDirection;
@@ -15,7 +15,9 @@ pub(super) fn recurring(conn: &Connection, today: Date) -> rusqlite::Result<Look
     let all = crate::recurring::found(conn, today)?;
     let running: Vec<_> = all.iter().filter(|payment| !payment.ended).collect();
     if running.is_empty() {
-        return Ok(none("Keine laufende regelmäßige Zahlung.".to_owned()));
+        return Ok(LookedUp::none(
+            "Keine laufende regelmäßige Zahlung.".to_owned(),
+        ));
     }
     let mut found = LookedUp::default();
     for (what, sums) in [
@@ -24,12 +26,11 @@ pub(super) fn recurring(conn: &Connection, today: Date) -> rusqlite::Result<Look
     ] {
         if sums.running > 0 {
             let (month, year) = (found.noted(sums.month), found.noted(sums.year));
-            let count = found.counted(sums.running);
-            found.line(format!(
-                "{what}: {count} Zahlungen, im Monat {month}, im Jahr {year}"
-            ));
+            let count = found.counted_as(sums.running, "Zahlung", "Zahlungen");
+            found.line(format!("{what}: {count}, im Monat {month}, im Jahr {year}"));
         }
     }
+    found.count_list(running.len(), running.len());
     for payment in &running {
         let amount = found.noted(payment.cents.abs());
         let year_amount = found.noted(payment.per_year.abs());
@@ -61,15 +62,6 @@ pub(super) fn recurring(conn: &Connection, today: Date) -> rusqlite::Result<Look
     Ok(found)
 }
 
-/// A lookup whose answer is that the archive holds none of what was asked, said in its one line.
-fn none(line: String) -> LookedUp {
-    LookedUp {
-        lines: vec![line],
-        none: true,
-        ..LookedUp::nothing()
-    }
-}
-
 /// The balance of each account and of all at the end of the day the step names, else the last known. A day after
 /// the last known reads the last known, and the lines say so.
 pub(super) fn balances(conn: &Connection, step: &Step, today: Date) -> rusqlite::Result<LookedUp> {
@@ -80,7 +72,7 @@ pub(super) fn balances(conn: &Connection, step: &Step, today: Date) -> rusqlite:
     let asked = balance_day(step, today);
     let day = asked.map_or(known, |asked| asked.min(known));
     let Some(sum) = crate::balances::total_on(&total, day) else {
-        return Ok(none(format!(
+        return Ok(LookedUp::none(format!(
             "{}: vor der ersten Eröffnung kein Kontostand",
             crate::days::german(day)
         )));
@@ -122,8 +114,8 @@ pub(super) fn balances(conn: &Connection, step: &Step, today: Date) -> rusqlite:
 }
 
 /// The day whose end a balance is asked for: a day of a month, the last day of a month, or 31 December of a year. A
-/// day or a month without a year is of the running year, and a day without a month of the running month. None where
-/// the step names no time, or one the calendar does not hold.
+/// day or a month without a year is of the running year, and a day without a month of the running month, also in the
+/// year a chat is held to. None where the step names no time, or one the calendar does not hold.
 fn balance_day(step: &Step, today: Date) -> Option<Date> {
     if step.year.is_none() && step.month.is_none() && step.day.is_none() {
         return None;
@@ -132,10 +124,10 @@ fn balance_day(step: &Step, today: Date) -> Option<Date> {
         Some(year) => i16::try_from(year).ok()?,
         None => today.year(),
     };
-    let month = match (step.month, step.day, step.year) {
-        (Some(month), _, _) => month,
-        (None, Some(_), None) => today.month(),
-        (None, _, _) => return Date::new(year, 12, 31).ok(),
+    let month = match (step.month, step.day) {
+        (Some(month), _) => month,
+        (None, Some(_)) => today.month(),
+        (None, None) => return Date::new(year, 12, 31).ok(),
     };
     let last = Date::new(year, month, 1).ok()?.last_of_month();
     match step.day {
@@ -177,7 +169,7 @@ fn depot(
 pub(super) fn hints(conn: &Connection, today: Date) -> rusqlite::Result<LookedUp> {
     let hints = crate::hints::found(conn, today)?;
     if hints.is_empty() {
-        return Ok(none("Kein Sparhinweis.".to_owned()));
+        return Ok(LookedUp::none("Kein Sparhinweis.".to_owned()));
     }
     let mut found = LookedUp::default();
     found.keep_rows(
@@ -217,15 +209,16 @@ pub(super) fn moves(conn: &Connection, span: Span) -> rusqlite::Result<LookedUp>
         .filter(|half| half.cents < 0)
         .collect();
     if out.is_empty() {
-        return Ok(none(format!("{}: keine Umbuchung", span.label())));
+        return none_within(
+            conn,
+            Some(span),
+            format!("{}: keine Umbuchung", span.label()),
+        );
     }
     let mut found = LookedUp::default();
     let sum = found.noted(out.iter().map(|half| half.cents).sum());
-    let count = found.counted(out.len());
-    found.line(format!(
-        "{}: {count} Umbuchungen, zusammen {sum}",
-        span.label()
-    ));
+    let count = found.counted_as(out.len(), "Umbuchung", "Umbuchungen");
+    found.line(format!("{}: {count}, zusammen {sum}", span.label()));
     for half in out.iter().take(MAX_MOVES_SHOWN) {
         let amount = found.noted(half.cents);
         let to = half
@@ -239,7 +232,7 @@ pub(super) fn moves(conn: &Connection, span: Span) -> rusqlite::Result<LookedUp>
         ));
         found.sources.push(Source::Booking(half.id));
     }
-    found.cut(out.len(), MAX_MOVES_SHOWN);
+    found.count_list(out.len(), MAX_MOVES_SHOWN);
     found.keep_bookings(conn, &out, ids_of(&out))?;
     Ok(found)
 }

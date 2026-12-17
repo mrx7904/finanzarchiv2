@@ -72,9 +72,8 @@ fn the_same_seed_gives_the_same_chat_corpus() {
 }
 
 #[test]
-fn the_chat_corpus_has_bookings_in_every_month_of_the_two_years_before_its_day_and_none_after() {
-    let planned = plan(2025);
-    let booked: BTreeSet<Month> = planned
+fn the_chat_corpus_has_bookings_in_every_month_of_the_two_years_before_its_day() {
+    let booked: BTreeSet<Month> = plan(2025)
         .bookings
         .iter()
         .map(|planned| (planned.booking.on.year(), planned.booking.on.month()))
@@ -82,8 +81,12 @@ fn the_chat_corpus_has_bookings_in_every_month_of_the_two_years_before_its_day_a
     let every: BTreeSet<Month> = months().collect();
     assert_eq!(booked, every);
     assert!(every.contains(&(2023, 1)) && every.contains(&(2024, 12)));
+}
+
+#[test]
+fn the_chat_corpus_has_no_booking_on_or_after_its_day() {
     assert!(
-        planned
+        plan(2025)
             .bookings
             .iter()
             .all(|planned| planned.booking.on < CHAT_DAY)

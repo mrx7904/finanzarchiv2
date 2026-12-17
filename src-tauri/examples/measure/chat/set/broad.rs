@@ -189,7 +189,7 @@ pub(super) fn wholes(conn: &Connection, facts: &Facts) -> rusqlite::Result<Vec<Q
             question(
                 "breit.laufende_zahlungen",
                 Kind::Held,
-                "Was kosten mich alle meine laufenden Verträge und Abos zusammen im Monat?".into(),
+                "Wie hoch sind meine festen Kosten pro Monat insgesamt?".into(),
                 Expected::amounts(vec![sums.month]),
             )
             .needing(&[&[RECURRING]]),
@@ -361,7 +361,7 @@ pub(super) fn month_without(
                         "Was habe ich im {} für {name} ausgegeben?",
                         facts.month(*only)
                     ),
-                    Expected::Nothing,
+                    Expected::NoneHeld,
                 )
                 .needing(&[OF_CATEGORY]),
             ));

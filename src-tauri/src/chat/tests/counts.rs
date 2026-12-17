@@ -62,3 +62,43 @@ fn a_day_an_amount_and_the_months_of_a_year_are_no_counts_to_check() {
         ["7-mal", "1.500 Zahlungen"]
     );
 }
+
+#[test]
+fn a_count_with_a_word_that_describes_it_is_checked() {
+    let known = BTreeSet::from([2]);
+    assert_eq!(
+        unchecked_counts(
+            "Du hast 5 offene Rechnungen und 12 laufende Zahlungen, in 2 einzelnen Buchungen.",
+            &known,
+            "",
+        ),
+        ["5 offene Rechnungen", "12 laufende Zahlungen"]
+    );
+}
+
+#[test]
+fn a_year_or_a_word_of_its_own_between_a_number_and_a_noun_is_no_count() {
+    assert!(
+        unchecked_counts(
+            "Im Jahr 2024 keine Buchungen, im März 2025 erste Buchung, 3 oder mehr Zahlungen, 2026 jeden Monat.",
+            &BTreeSet::new(),
+            "",
+        )
+        .is_empty()
+    );
+}
+
+#[test]
+fn the_number_of_a_list_shown_passes() {
+    let dir = tempfile::tempdir().unwrap();
+    let (_ready, conn) = archive_with_bookings(dir.path());
+    let text =
+        "Die letzten 2 Buchungen von 3 Buchungen im März 2026 kamen vom 28.03. und vom 12.03.";
+    let model = Scripted::new(&[
+        json!({ "action": "lookup", "tool": "buchungen", "year": 2026, "count": 2 }),
+        json!({ "action": "answer", "text": text }),
+    ]);
+    let answer = answer(&conn, &model, &asked("Was waren die letzten Buchungen?")).unwrap();
+    assert_eq!(answer.text, text);
+    assert!(answer.way.corrected.is_empty());
+}

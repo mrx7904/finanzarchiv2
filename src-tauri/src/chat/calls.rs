@@ -140,9 +140,7 @@ fn described(param: Param) -> (&'static str, Value) {
             "month",
             json!({ "type": "integer", "description": "Der Monat als Zahl von 1 bis 12, getrennt vom Jahr" }),
         ),
-        Param::Day | Param::Quarter | Param::From | Param::To | Param::All => {
-            period::described(param)
-        }
+        Param::When(when) => period::described(when),
         Param::OtherYear => (
             "other_year",
             json!({ "type": "integer", "description": "Das Jahr des zweiten Zeitraums, vierstellig. Ohne: dasselbe Jahr bei einem anderen Monat, sonst das Vorjahr" }),
@@ -238,13 +236,9 @@ fn read_param(
         Param::Year => step.year = year(arguments, "year")?,
         Param::OtherYear => step.other_year = year(arguments, "other_year")?,
         Param::Month => step.month = month(arguments, "month")?,
-        Param::Day => step.day = period::day(arguments, "day")?,
         Param::OtherMonth => step.other_month = month(arguments, "other_month")?,
-        Param::Quarter => step.quarter = period::quarter(arguments, "quarter")?,
         Param::OtherQuarter => step.other_quarter = period::quarter(arguments, "other_quarter")?,
-        Param::From => step.from = period::month_text(arguments, "from")?,
-        Param::To => step.to = period::month_text(arguments, "to")?,
-        Param::All => step.all = period::flag(arguments, "all"),
+        Param::When(when) => period::read(step, when, arguments)?,
         Param::What(words) => step.what = Some(one_of(tool, arguments, words)?),
         Param::Count => {
             step.count = number(arguments, "count")?

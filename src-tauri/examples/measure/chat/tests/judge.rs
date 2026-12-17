@@ -1,5 +1,5 @@
 //! The cases the judge once let pass: advice given, a claim without an amount, a difference told the wrong way, a
-//! value hedged with another, a confusable value beside the right one, and a word inside another.
+//! value hedged with another, a confusable value beside the right one, a word inside another, and a fact of the archive told as nothing found.
 
 use finanzarchiv2_lib::chat;
 
@@ -134,6 +134,21 @@ fn a_count_inside_a_larger_number_is_no_match() {
 fn a_word_inside_its_negation_is_no_match() {
     assert_ne!(
         judged(Some("Es war keine Buchung."), &words("eine Buchung")),
+        None
+    );
+}
+
+#[test]
+fn none_in_a_period_the_archive_holds_is_not_told_as_nothing_found() {
+    assert_eq!(
+        judged(Some(chat::NOTHING_FOUND), &Expected::NoneHeld),
+        Some(Wrong::FixedSentence)
+    );
+    assert_eq!(
+        judged(
+            Some("Im Mai gab es keine Buchung dafür."),
+            &Expected::NoneHeld
+        ),
         None
     );
 }

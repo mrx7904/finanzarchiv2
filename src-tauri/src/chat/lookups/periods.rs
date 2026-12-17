@@ -71,7 +71,7 @@ pub(super) fn comparison(
     }
     for span in [first, other] {
         let mut asked = asked_of(tool, &name, span);
-        asked.id = part.id;
+        asked.chosen = part.id;
         found.over_bookings.push(asked);
     }
     Ok(found)
@@ -229,7 +229,11 @@ fn side_by_side(found: &mut LookedUp, figure: Figure, what: &str, both: [(Span, 
     let difference = this.cents - that.cents;
     let now = figure_in_words(found, figure, this.cents);
     let before = figure_in_words(found, figure, that.cents);
-    let apart = found.noted(difference.abs());
+    let apart = if difference < 0 {
+        found.noted_below_nought(difference)
+    } else {
+        found.noted(difference)
+    };
     let more = if difference >= 0 { "mehr" } else { "weniger" };
     let mut line = format!(
         "{what}: {} {now}, {} {before}, Unterschied {apart} ({} {more})",
@@ -334,11 +338,8 @@ fn course_lines(found: &mut LookedUp, title: &str, course: &Course) {
     let figure = figure_of(course);
     for month in &course.months {
         let cents = figure_in_words(found, figure, month.cents);
-        let count = found.counted(month.count);
-        found.line(format!(
-            "{}: {cents} ({count} Buchungen)",
-            label(&month.month)
-        ));
+        let count = found.counted_as(month.count, "Buchung", "Buchungen");
+        found.line(format!("{}: {cents} ({count})", label(&month.month)));
     }
     found.keep_months(month_rows(&course.months));
     summary(found, title, course);

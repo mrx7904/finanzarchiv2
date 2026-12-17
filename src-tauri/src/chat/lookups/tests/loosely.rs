@@ -40,7 +40,7 @@ fn bookings_are_found_with_an_umlaut_written_out_and_after_them_the_others_of_th
         );
         assert_eq!(
             found.lines.last().unwrap(),
-            "Dazu 1 Buchungen von Beispielhochschule ohne diese Wörter: 400,00 €, alle zusammen 1.200,00 €"
+            "Dazu 1 Buchung von Beispielhochschule ohne diese Wörter: 400,00 €, alle zusammen 1.200,00 €"
         );
     }
     let all = found("Beispielhochschule");

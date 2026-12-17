@@ -62,7 +62,13 @@ fn the_held_out_format_reads_every_expectation_the_judge_knows() {
         ]
     );
     assert_eq!(chains[0].len(), 2, "a chain is asked in one chat");
-    assert_eq!(chains[0][1].kind, "zeitraum");
+    assert!(
+        chains
+            .iter()
+            .flatten()
+            .all(|question| question.kind == crate::chat::held_out::BLIND),
+        "a topic would tell what a held-out question asks"
+    );
     assert!(
         chains
             .iter()
@@ -87,6 +93,15 @@ fn amounts_of(expected: &Expected) -> Vec<i64> {
     }
 }
 
+/// Every word of an expectation: days, months, names, numbers of invoices, counts.
+fn words_of(expected: &Expected) -> Vec<String> {
+    match expected {
+        Expected::Words { right, others } => right.iter().chain(others).cloned().collect(),
+        Expected::Changed { by, .. } => words_of(by),
+        _ => Vec::new(),
+    }
+}
+
 fn files_under(dir: &Path) -> Vec<PathBuf> {
     let mut found = Vec::new();
     for entry in std::fs::read_dir(dir).unwrap() {
@@ -100,42 +115,122 @@ fn files_under(dir: &Path) -> Vec<PathBuf> {
     found
 }
 
+/// The cents a literal of code must reach before it is taken for an amount and not for a year or a small number.
+const LEAST_CENTS_OF_A_LITERAL: i64 = 10_000;
+
+/// Every way code, a test or a sentence writes an amount, each matched whole: "845,00", "84_500" or "84500" as cents,
+/// and "845 €" or "845 Euro" for whole euros.
+fn ways_of_writing(cents: i64) -> Vec<regex::Regex> {
+    let cents = cents.abs();
+    let printed = Cents::new(cents).to_string();
+    let euros = printed.trim_end_matches('€').trim();
+    let mut ways = vec![format!(r"(?:^|[^\d.]){}(?:$|\D)", regex::escape(euros))];
+    if cents >= LEAST_CENTS_OF_A_LITERAL {
+        ways.push(format!(r"(?:^|[^\d_]){}(?:$|[^\d_])", grouped(cents)));
+    }
+    if cents % 100 == 0 {
+        let whole = euros.trim_end_matches(",00");
+        let plain = whole.replace('.', "");
+        for written in [whole, plain.as_str()] {
+            ways.push(format!(
+                r"(?:^|[^\d.,]){}\s?(?:€|Euro\b|EUR\b)",
+                regex::escape(written)
+            ));
+        }
+    }
+    ways.iter()
+        .map(|way| regex::Regex::new(way).unwrap())
+        .collect()
+}
+
+/// A number with an underscore allowed between its groups of three, as Rust writes a literal.
+fn grouped(number: i64) -> String {
+    let digits = number.to_string();
+    let first = digits.len() % 3;
+    let mut groups: Vec<&str> = Vec::new();
+    if first > 0 {
+        groups.push(&digits[..first]);
+    }
+    groups.extend(
+        (first..digits.len())
+            .step_by(3)
+            .map(|at| &digits[at..at + 3]),
+    );
+    groups.join("_?")
+}
+
+/// The files of the chat: its code, its instructions and its tests.
+fn files_of_the_chat(root: &Path) -> Vec<PathBuf> {
+    let mut files = files_under(&root.join("src/chat"));
+    files.push(root.join("src/chat.rs"));
+    files
+}
+
+/// The files of the set made of the archive, whose amounts the core computes.
+fn files_of_the_set(root: &Path) -> Vec<PathBuf> {
+    let mut files = files_under(&root.join("examples/measure/chat/set"));
+    files.push(root.join("examples/measure/chat/set.rs"));
+    files
+}
+
 /// The guard of knowledge/conventions.md, "Breadth before scores": the held-out set is asked once per change and never
-/// tuned to, so none of its amounts may stand in the code, the instructions or the tests of the chat.
+/// tuned to, so none of its amounts may stand in the code, the instructions or the tests of the chat or in the set made
+/// of the archive, and none of its words in the chat. A failure names the file and what stood there, never the value,
+/// so reading it does not open the set. The set's words may stand in the generated set, which asks of the same corpus.
 #[test]
-fn no_amount_of_the_held_out_set_stands_in_the_chat() {
+fn nothing_of_the_held_out_set_stands_in_the_chat_or_the_generated_set() {
     let root = Path::new(env!("CARGO_MANIFEST_DIR"));
-    let Ok(text) = std::fs::read_to_string(root.join("../fixtures/chat/held-out.json")) else {
-        return;
-    };
+    let text = std::fs::read_to_string(root.join("../fixtures/chat/held-out.json"))
+        .expect("the held-out set is in the repository, the guard runs on it");
     let (_, chains) = read(&text).unwrap();
-    let printed: Vec<String> = chains
+    let questions: Vec<&Expected> = chains
         .iter()
         .flatten()
-        .flat_map(|question| amounts_of(&question.expected))
-        .map(|cents| {
-            Cents::new(cents.abs())
-                .to_string()
-                .trim_end_matches('€')
-                .trim()
-                .to_owned()
-        })
+        .map(|question| &question.expected)
         .collect();
-    // An amount stands whole: "1,00" does not stand in "21,00".
-    let whole: Vec<regex::Regex> = printed
+    let amounts: Vec<regex::Regex> = questions
         .iter()
-        .map(|amount| {
-            regex::Regex::new(&format!(r"(?:^|[^\d.]){}(?:$|\D)", regex::escape(amount))).unwrap()
-        })
+        .flat_map(|expected| amounts_of(expected))
+        .flat_map(ways_of_writing)
         .collect();
-    for file in files_under(&root.join("src/chat")) {
-        let code = std::fs::read_to_string(&file).unwrap_or_default();
-        for (amount, whole) in printed.iter().zip(&whole) {
-            assert!(
-                !whole.is_match(&code),
-                "{amount} stands in {}",
-                file.display()
-            );
-        }
+    let words: Vec<String> = questions
+        .iter()
+        .flat_map(|expected| words_of(expected))
+        .collect();
+    for file in files_of_the_chat(root)
+        .into_iter()
+        .chain(files_of_the_set(root))
+    {
+        let code = std::fs::read_to_string(&file).unwrap();
+        assert!(
+            !amounts.iter().any(|way| way.is_match(&code)),
+            "an amount of the held-out set stands in {}",
+            file.display()
+        );
+    }
+    for file in files_of_the_chat(root) {
+        let code = std::fs::read_to_string(&file).unwrap();
+        assert!(
+            !words.iter().any(|word| code.contains(word.as_str())),
+            "a word of the held-out set stands in {}",
+            file.display()
+        );
+    }
+}
+
+#[test]
+fn an_amount_is_found_as_cents_as_whole_euros_and_as_printed() {
+    let ways = ways_of_writing(84_500);
+    for code in [
+        "Cents::new(84_500)",
+        "-84500,",
+        "über 845 €",
+        "845 Euro",
+        "845,00 €",
+    ] {
+        assert!(ways.iter().any(|way| way.is_match(code)), "{code}");
+    }
+    for code in ["184_500", "8450", "1.845 €", "845,01"] {
+        assert!(!ways.iter().any(|way| way.is_match(code)), "{code}");
     }
 }

@@ -45,7 +45,7 @@ fn incoming_recurring_payments_are_marked_and_not_in_the_sum_of_spending() {
     let found = lookup(&conn, &step("regelmaessig"), today()).unwrap();
     assert_eq!(
         found.lines[1],
-        "Laufende Eingänge: 1 Zahlungen, im Monat 50,00 €, im Jahr 600,00 €"
+        "Laufende Eingänge: 1 Zahlung, im Monat 50,00 €, im Jahr 600,00 €"
     );
     let line_of = |name: &str| {
         found
@@ -214,7 +214,7 @@ fn the_balance_at_a_day_is_the_total_on_that_day() {
 }
 
 #[test]
-fn a_month_alone_is_its_last_day_and_a_day_after_the_last_known_is_the_last_known() {
+fn a_month_alone_is_its_last_day() {
     let dir = tempfile::tempdir().unwrap();
     let (_ready, conn) = two_boxes(dir.path());
     let january = balance(&conn, 2026, Some(1), None);
@@ -225,6 +225,28 @@ fn a_month_alone_is_its_last_day_and_a_day_after_the_last_known_is_the_last_know
             "Alle Konten am 31.01.2026: 1.000,00 €"
         ]
     );
+}
+
+#[test]
+fn a_day_without_a_month_is_of_the_running_month_in_the_year_named() {
+    let dir = tempfile::tempdir().unwrap();
+    let (_ready, conn) = two_boxes(dir.path());
+    let asked = Step {
+        year: Some(2026),
+        day: Some(20),
+        ..step("kontostand")
+    };
+    let found = lookup(&conn, &asked, jiff::civil::date(2027, 2, 14)).unwrap();
+    assert_eq!(
+        found.lines.last().unwrap(),
+        "Alle Konten am 20.02.2026: 1.300,00 €"
+    );
+}
+
+#[test]
+fn a_day_after_the_last_known_is_the_last_known() {
+    let dir = tempfile::tempdir().unwrap();
+    let (_ready, conn) = two_boxes(dir.path());
     let october = balance(&conn, 2026, Some(10), None);
     assert_eq!(
         october.lines.last().unwrap(),

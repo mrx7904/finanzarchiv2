@@ -4,7 +4,7 @@
 use rusqlite::Connection;
 
 use super::names::{self, Spellings};
-use super::{LookedUp, Span, Step, amount_row, ids_of, percent, words};
+use super::{LookedUp, Span, Step, amount_row, ids_of, none_within, percent, words};
 use crate::bookings::page::Listed;
 use crate::bookings::{Filter, PartyFilter, page};
 use crate::chat::Source;
@@ -41,10 +41,10 @@ impl Figure {
 /// A figure as a line writes it, never with a minus, so a model never takes it for the other side: a side whose
 /// refunds or reversals outweigh it, and a balance spent beyond what came in, are said in words.
 pub(super) fn figure_in_words(found: &mut LookedUp, figure: Figure, cents: i64) -> String {
-    let amount = found.noted(cents.abs());
     if cents >= 0 {
-        return amount;
+        return found.noted(cents);
     }
+    let amount = found.noted_below_nought(cents);
     match figure {
         Figure::Side(Side::Spending) => format!("Erstattungen überwiegen um {amount}"),
         Figure::Side(Side::Income) => format!("Rückbuchungen überwiegen um {amount}"),
@@ -62,18 +62,16 @@ pub(super) fn side_in_words(found: &mut LookedUp, figure: Figure, cents: i64) ->
     }
 }
 
-/// A lookup of income and spending with their three figures noted, empty where neither has a booking.
+/// A lookup of income and spending with their three figures noted.
 fn in_and_out(span: Span, income: Sum, spending: Sum) -> LookedUp {
-    let mut found = LookedUp {
-        empty: income.count + spending.count == 0,
-        ..LookedUp::default()
-    };
+    let mut found = LookedUp::default();
     let earned = side_in_words(&mut found, Figure::Side(Side::Income), income.cents);
     let spent = side_in_words(&mut found, Figure::Side(Side::Spending), spending.cents);
     let left = side_in_words(&mut found, Figure::Balance, income.cents - spending.cents);
-    let (into, out) = (found.counted(income.count), found.counted(spending.count));
+    let into = found.counted_as(income.count, "Buchung", "Buchungen");
+    let out = found.counted_as(spending.count, "Buchung", "Buchungen");
     found.line(format!(
-        "{}: {earned} ({into} Buchungen), {spent} ({out} Buchungen), {left}",
+        "{}: {earned} ({into}), {spent} ({out}), {left}",
         span.label(),
     ));
     found
@@ -81,21 +79,18 @@ fn in_and_out(span: Span, income: Sum, spending: Sum) -> LookedUp {
 
 pub(super) fn income_and_spending(conn: &Connection, span: Span) -> rusqlite::Result<LookedUp> {
     let totals = span.totals(conn)?;
-    let mut found = in_and_out(
-        span,
-        totals.total(Side::Income),
-        totals.total(Side::Spending),
-    );
-    if found.empty {
-        return without_bookings(conn, span, found);
+    let (income, spending) = (totals.total(Side::Income), totals.total(Side::Spending));
+    if income.count + spending.count == 0 {
+        return none_within(conn, Some(span), format!("{}: keine Buchung", span.label()));
     }
+    let mut found = in_and_out(span, income, spending);
     if !span.is_one_month() {
         let spending = largest_first(&totals.categories, Side::Spending);
         for part in spending.iter().take(MAX_CATEGORIES_OF_A_YEAR) {
             let cents = figure_in_words(&mut found, Figure::Side(part.side), part.sum.cents);
             found.line(format!("Ausgaben {}: {cents}", name_of(part)));
         }
-        found.cut(spending.len(), MAX_CATEGORIES_OF_A_YEAR);
+        found.count_list(spending.len(), MAX_CATEGORIES_OF_A_YEAR);
         found.keep_rows(
             spending
                 .iter()
@@ -105,24 +100,6 @@ pub(super) fn income_and_spending(conn: &Connection, span: Span) -> rusqlite::Re
         );
     }
     Ok(found)
-}
-
-/// A span without a booking: a fact of the archive where it lies within the years the archive holds, else a period
-/// the archive knows nothing of.
-fn without_bookings(conn: &Connection, span: Span, empty: LookedUp) -> rusqlite::Result<LookedUp> {
-    let years = crate::evaluations::years(conn)?;
-    let held = match (years.last(), years.first()) {
-        (Some(first), Some(last)) => span.between(*first, *last),
-        _ => false,
-    };
-    if !held {
-        return Ok(empty);
-    }
-    Ok(LookedUp {
-        lines: vec![format!("{}: keine Buchung", span.label())],
-        none: true,
-        ..LookedUp::nothing()
-    })
 }
 
 pub(super) fn name_of(part: &Part) -> String {
@@ -164,21 +141,44 @@ pub(super) fn category(conn: &Connection, step: &Step, span: Span) -> rusqlite::
         ));
     }
     if found.empty {
+        let known = category_names(conn)?;
+        let named: Vec<&str> = known
+            .iter()
+            .map(String::as_str)
+            .filter(|name| names::named(name, &wanted))
+            .collect();
+        if !named.is_empty() {
+            return without_a_booking(conn, span, &named);
+        }
         found.line(format!(
-            "Keine passende Kategorie. {}",
-            known_categories(conn)?
+            "Keine passende Kategorie. Bekannte Kategorien: {}",
+            known.join(", ")
         ));
     }
     Ok(found)
 }
 
+/// A category or a party the archive knows that has no booking in the span: a fact within the days the archive holds.
+fn without_a_booking(conn: &Connection, span: Span, named: &[&str]) -> rusqlite::Result<LookedUp> {
+    none_within(
+        conn,
+        Some(span),
+        format!("{} {}: keine Buchung", span.label(), named.join(", ")),
+    )
+}
+
 /// The names the owner sees and the lookup matches, not the keys of the rules.
-pub(super) fn known_categories(conn: &Connection) -> rusqlite::Result<String> {
-    let known: Vec<String> = conn
-        .prepare("SELECT name FROM categories ORDER BY direction, position, id")?
+fn category_names(conn: &Connection) -> rusqlite::Result<Vec<String>> {
+    conn.prepare("SELECT name FROM categories ORDER BY direction, position, id")?
         .query_map([], |row| row.get(0))?
-        .collect::<rusqlite::Result<_>>()?;
-    Ok(format!("Bekannte Kategorien: {}", known.join(", ")))
+        .collect()
+}
+
+pub(super) fn known_categories(conn: &Connection) -> rusqlite::Result<String> {
+    Ok(format!(
+        "Bekannte Kategorien: {}",
+        category_names(conn)?.join(", ")
+    ))
 }
 
 /// The parties of the period whose name or spelling holds the words a category was asked by, so a word with two
@@ -218,6 +218,11 @@ pub(super) fn party(conn: &Connection, step: &Step, span: Span) -> rusqlite::Res
     })?;
     found.keep_bookings(conn, &listed, ids_of(&listed))?;
     if found.empty {
+        let known = party_names(conn, &spellings, &wanted)?;
+        if !known.is_empty() {
+            let named: Vec<&str> = known.iter().map(String::as_str).collect();
+            return without_a_booking(conn, span, &named);
+        }
         let near = names::nearest(
             largest_first(&totals.parties, Side::Spending)
                 .into_iter()
@@ -235,6 +240,23 @@ pub(super) fn party(conn: &Connection, step: &Step, span: Span) -> rusqlite::Res
     Ok(found)
 }
 
+/// The parties of the archive the words name, in a name or a spelling.
+fn party_names(
+    conn: &Connection,
+    spellings: &Spellings,
+    wanted: &[String],
+) -> rusqlite::Result<Vec<String>> {
+    let parties: Vec<(i64, String)> = conn
+        .prepare("SELECT id, name FROM parties ORDER BY name, id")?
+        .query_map([], |row| Ok((row.get(0)?, row.get(1)?)))?
+        .collect::<rusqlite::Result<_>>()?;
+    Ok(parties
+        .into_iter()
+        .filter(|(id, name)| spellings.names(*id, name, wanted))
+        .map(|(_, name)| name)
+        .collect())
+}
+
 /// The categories or the parties found, each with its sum and its share of its side in the span.
 fn parts_found(span: Span, totals: &Totals, matching: &[&Part]) -> LookedUp {
     let mut found = LookedUp {
@@ -244,9 +266,9 @@ fn parts_found(span: Span, totals: &Totals, matching: &[&Part]) -> LookedUp {
     for part in matching {
         let side = side_word(part.side);
         let cents = figure_in_words(&mut found, Figure::Side(part.side), part.sum.cents);
-        let count = found.counted(part.sum.count);
+        let count = found.counted_as(part.sum.count, "Buchung", "Buchungen");
         let mut line = format!(
-            "{} {side} {}: {cents} in {count} Buchungen",
+            "{} {side} {}: {cents} in {count}",
             span.label(),
             name_of(part),
         );
@@ -334,7 +356,7 @@ fn largest_parts(span: Span, parts: &[Part], wanted: (usize, Side), of: &str) ->
         let share = percent(part.sum.cents, whole).unwrap_or_default();
         found.line(format!("{}. {}: {cents}, {share}", at + 1, name_of(part)));
     }
-    found.cut(largest.len(), count);
+    found.count_list(largest.len(), count);
     found.keep_rows(
         largest
             .iter()
@@ -385,7 +407,7 @@ fn largest_bookings(
         found.line(format!("{}. {} {who}: {amount}", at + 1, booking.day));
         found.sources.push(Source::Booking(booking.id));
     }
-    found.cut(largest.len(), count);
+    found.count_list(largest.len(), count);
     largest.truncate(count);
     found.keep_bookings(conn, &largest, ids_of(&largest))?;
     Ok(found)

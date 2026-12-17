@@ -1,5 +1,5 @@
-//! What an answer may name: the amounts the lookups returned, those they wrote with a minus, the counts they wrote, and
-//! the numbers of the question (knowledge/decision-chat.md, "The check of the amounts").
+//! What an answer may name: the amounts the lookups returned, those they wrote with a minus or for a figure below
+//! nought, the counts they wrote, and the numbers of the question (knowledge/decision-chat.md, "The check of the amounts").
 
 use std::collections::BTreeSet;
 
@@ -25,6 +25,7 @@ impl Known {
         for found in earlier {
             known.amounts.extend(found.amounts.iter().cloned());
             known.signed.extend(negative_in(&found.result));
+            known.signed.extend(found.signed.iter().cloned());
             known.counts.extend(found.counts.iter().copied());
         }
         known
@@ -36,6 +37,7 @@ impl Known {
         for line in &found.lines {
             self.signed.extend(negative_in(line));
         }
+        self.signed.extend(found.signed.iter().cloned());
         self.counts.extend(found.counts.iter().copied());
     }
 

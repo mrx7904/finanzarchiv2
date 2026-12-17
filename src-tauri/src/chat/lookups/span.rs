@@ -9,7 +9,7 @@ use crate::evaluations::{self, Period, Totals};
 
 mod reckoned;
 
-pub(in crate::chat) use reckoned::{Periods, periods_of};
+pub(in crate::chat) use reckoned::{Periods, not_a_month, not_a_quarter, periods_of};
 
 const MONTHS_OF_A_YEAR: i32 = 12;
 const MONTHS_OF_A_QUARTER: i8 = 3;
@@ -180,11 +180,6 @@ impl Span {
         self.first.year == year && self.last.year == year
     }
 
-    /// Whether every month of the span lies in the years from `first` to `last`, both included.
-    pub(in crate::chat) fn between(self, first: i32, last: i32) -> bool {
-        first <= self.first.year && self.last.year <= last
-    }
-
     pub(in crate::chat) fn is_one_month(self) -> bool {
         self.first == self.last
     }
@@ -233,10 +228,10 @@ impl Span {
     /// every year.
     pub(in crate::chat) fn of_asked(asked: &Asked) -> Option<Self> {
         let months = asked
-            .from
+            .first_month
             .as_deref()
             .and_then(Month::of_text)
-            .zip(asked.to.as_deref().and_then(Month::of_text))
+            .zip(asked.last_month.as_deref().and_then(Month::of_text))
             .and_then(|(first, last)| Self::months(first, last));
         months.or_else(|| {
             let year = asked.year?;
@@ -264,8 +259,8 @@ impl Span {
         let Some(span) = span else {
             return asked;
         };
-        let (from, to) = span.to_asked();
-        (asked.from, asked.to) = (Some(from), Some(to));
+        let (first, last) = span.to_asked();
+        (asked.first_month, asked.last_month) = (Some(first), Some(last));
         if span.within(span.first.year) && (span.is_one_month() || span.count_months() == 12) {
             asked.year = Some(span.first.year);
             asked.month = span.is_one_month().then_some(span.first.month);

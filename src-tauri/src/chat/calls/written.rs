@@ -36,20 +36,28 @@ pub(in crate::chat) fn written(text: &str) -> Option<Written> {
     Some(Written::Lookups(calls))
 }
 
-/// The text without its back ticks and the fence of a block of code, with the word of its language.
+/// The text without its back ticks and the fence of a block of code, with the word of its language: "json",
+/// "tool_code", "c++".
 fn without_fences(text: &str) -> &str {
     let trimmed = text.trim();
     let inner = match trimmed.strip_prefix("```") {
         Some(rest) => {
             let rest = rest.strip_suffix("```").unwrap_or(rest);
             match rest.split_once('\n') {
-                Some((language, body)) if language.trim().chars().all(char::is_alphabetic) => body,
+                Some((language, body)) if is_a_language(language) => body,
                 _ => rest,
             }
         }
         None => trimmed,
     };
     inner.trim().trim_matches('`').trim()
+}
+
+/// Whether the first line of a fence is the word of a language, which a call never is: it holds no bracket.
+fn is_a_language(line: &str) -> bool {
+    line.trim()
+        .chars()
+        .all(|c| c.is_alphanumeric() || matches!(c, '_' | '-' | '+' | '.'))
 }
 
 /// Whether the model can call it: a lookup, the refusal or the question back.

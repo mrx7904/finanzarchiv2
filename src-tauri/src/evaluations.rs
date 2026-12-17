@@ -194,6 +194,19 @@ pub fn years(conn: &Connection) -> rusqlite::Result<Vec<i32>> {
     .collect()
 }
 
+/// The first and the last day of a booking that counts, as ISO days, none for an archive without any.
+pub fn days_held(conn: &Connection) -> rusqlite::Result<Option<(String, String)>> {
+    conn.query_row(
+        &format!("SELECT min(b.day), max(b.day) FROM {PIECES} b WHERE b.replaced_by IS NULL"),
+        [],
+        |row| {
+            let first: Option<String> = row.get(0)?;
+            let last: Option<String> = row.get(1)?;
+            Ok(first.zip(last))
+        },
+    )
+}
+
 pub fn text(cents: i64) -> String {
     Cents::new(cents).to_string()
 }

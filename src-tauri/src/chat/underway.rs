@@ -27,11 +27,17 @@ mod turns;
 /// What a step says where it names no lookup the app has.
 const SOME_LOOKUP: &str = "Nachschlagen";
 
+/// What a call past the last lookup of a question is answered with.
+pub(super) fn no_more_lookups() -> String {
+    format!("Nicht ausgeführt: höchstens {MAX_LOOKUPS} Abfragen je Frage. Antworte jetzt.")
+}
+
 /// What one lookup returned that an answer may rest on.
 struct Returned {
     amounts: BTreeSet<String>,
     sources: Vec<Source>,
     counts: BTreeSet<u64>,
+    signed: BTreeSet<String>,
 }
 
 impl Returned {
@@ -115,6 +121,7 @@ impl Underway {
                 amounts: found.amounts.iter().cloned().collect(),
                 sources: found.sources.clone(),
                 counts: found.counts.iter().copied().collect(),
+                signed: found.signed.iter().cloned().collect(),
             })
             .collect();
         let known = Known::of(asking.question, turns.iter().flat_map(|turn| &turn.found));
@@ -204,9 +211,7 @@ impl Underway {
                     }
                 }
             } else {
-                format!(
-                    "Nicht ausgeführt: höchstens {MAX_LOOKUPS} Abfragen je Frage. Antworte jetzt."
-                )
+                no_more_lookups()
             };
             self.messages.push(Said::result(&call.name, result));
         }
@@ -225,6 +230,7 @@ impl Underway {
             amounts: returned.amounts.iter().cloned().collect(),
             sources: returned.sources.clone(),
             counts: returned.counts.iter().copied().collect(),
+            signed: returned.signed.iter().cloned().collect(),
         });
     }
 
@@ -365,6 +371,7 @@ impl Underway {
             amounts: found.amounts.clone(),
             sources: found.sources.clone(),
             counts: found.counts.clone(),
+            signed: found.signed.clone(),
         });
         self.all_empty &= found.empty && !found.none;
         self.taxes |= found.taxes;

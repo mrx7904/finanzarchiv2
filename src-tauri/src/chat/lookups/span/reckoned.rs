@@ -94,13 +94,22 @@ fn asked(step: &Step, on: &On<'_>) -> Result<Span, String> {
         return range(step, on);
     }
     let year = step.year.or(on.held).unwrap_or(on.today.year);
-    if let Some(quarter) = step.quarter {
-        return Span::quarter(year, quarter).ok_or_else(|| not_a_quarter(quarter));
-    }
-    Ok(step
-        .month
-        .and_then(|month| Span::month(year, month))
-        .unwrap_or_else(|| Span::year(year)))
+    let span = match step.quarter {
+        Some(quarter) => {
+            Span::quarter(year, quarter).ok_or_else(|| not_a_quarter(quarter, "quarter"))?
+        }
+        None => step
+            .month
+            .and_then(|month| Span::month(year, month))
+            .unwrap_or_else(|| Span::year(year)),
+    };
+    // A quarter or a month named without a year that has not begun yet is the last one that has.
+    let yearless = step.year.is_none() && on.held.is_none();
+    Ok(if yearless && span.first > on.today {
+        span.a_year_before()
+    } else {
+        span
+    })
 }
 
 /// From the first to the last year of the archive, the running year for an archive without any.
@@ -114,26 +123,45 @@ fn every_year(on: &On<'_>) -> Span {
     }
 }
 
-fn not_a_quarter(quarter: u8) -> String {
-    format!("{quarter} ist kein Quartal. Gib quarter als Zahl von 1 bis 4 an.")
+/// Why a number is no quarter, `name` being the parameter it was given as.
+pub(in crate::chat) fn not_a_quarter(quarter: impl std::fmt::Display, name: &str) -> String {
+    format!("{quarter} ist kein Quartal. Gib {name} als Zahl von 1 bis 4 an.")
+}
+
+/// Why a text is no month, `name` being the parameter it was given as.
+pub(in crate::chat) fn not_a_month(written: &str, name: &str) -> String {
+    format!("„{written}“ ist kein Monat. Gib {name} als Jahr und Monat an, etwa 2026-03.")
 }
 
 /// A first month runs up to today's, a last starts at the first month of the archive. In a chat held to a year both
 /// stay in it. A month without a year is of the year the step names, else of the held or the running one; a first
-/// month after today's is then of the year before, and a last month before the first of the year after it.
+/// month after today's is then of the year before, and a last month before the first of the year after it. A first
+/// month without a year before a last with one is the last such month up to it.
 fn range(step: &Step, on: &On<'_>) -> Result<Span, String> {
     let yearless = Yearless {
         year: step.year.or(on.held).unwrap_or(on.today.year),
         may_go_back: step.year.is_none(),
         today: on.today,
     };
-    let first = match step.from.as_deref() {
-        Some(text) => Some(yearless.first(written(text)?)),
-        None => None,
-    };
-    let last = match step.to.as_deref() {
-        Some(text) => Some(yearless.last(written(text)?, first)),
-        None => None,
+    let from = step
+        .from
+        .as_deref()
+        .map(|text| written(text, "from"))
+        .transpose()?;
+    let to = step
+        .to
+        .as_deref()
+        .map(|text| written(text, "to"))
+        .transpose()?;
+    let (first, last) = match (from, to) {
+        (Some(Written::Alone(month)), Some(to)) if !matches!(to, Written::Alone(_)) => {
+            let last = yearless.last(to, None);
+            (Some(up_to(last, month)), Some(last))
+        }
+        (from, to) => {
+            let first = from.map(|from| yearless.first(from));
+            (first, to.map(|to| yearless.last(to, first)))
+        }
     };
     let last = last.unwrap_or_else(|| open_end(on));
     let first = first.unwrap_or_else(|| open_start(on, last));
@@ -163,7 +191,7 @@ enum Written {
     Year(i32),
 }
 
-fn written(text: &str) -> Result<Written, String> {
+fn written(text: &str, name: &str) -> Result<Written, String> {
     if let Some(month) = Month::of_text(text) {
         return Ok(Written::Month(month));
     }
@@ -173,9 +201,7 @@ fn written(text: &str) -> Result<Written, String> {
         (1 | 2, Some(month)) if (1..=12).contains(&month) => {
             Ok(Written::Alone(i8::try_from(month).unwrap_or(1)))
         }
-        _ => Err(format!(
-            "{text} ist kein Monat. Gib ihn als Jahr und Monat an, etwa 2026-03."
-        )),
+        _ => Err(not_a_month(text, name)),
     }
 }
 
@@ -223,6 +249,15 @@ impl Yearless {
     }
 }
 
+/// The month of the year of `last`, or of the year before where it would come after `last`.
+fn up_to(last: Month, month: i8) -> Month {
+    let first = Month {
+        year: last.year,
+        month,
+    };
+    if first > last { first.plus(-12) } else { first }
+}
+
 /// The second period of a comparison: a quarter, a month or a year of its own, else the same months a year before.
 /// A second quarter or month without its year is of the year the first begins in.
 fn other(step: &Step, first: Span) -> Result<Span, String> {
@@ -239,7 +274,7 @@ fn other(step: &Step, first: Span) -> Result<Span, String> {
     }
     let year = step.other_year.unwrap_or(first.first.year);
     if let Some(quarter) = step.other_quarter {
-        return Span::quarter(year, quarter).ok_or_else(|| not_a_quarter(quarter));
+        return Span::quarter(year, quarter).ok_or_else(|| not_a_quarter(quarter, "other_quarter"));
     }
     if let Some(month) = step.other_month.and_then(|month| Span::month(year, month)) {
         return Ok(month);

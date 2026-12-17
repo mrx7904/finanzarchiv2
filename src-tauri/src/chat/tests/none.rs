@@ -32,25 +32,13 @@ fn words_that_find_nothing_still_give_nothing_found() {
 }
 
 #[test]
-fn a_month_of_the_archive_without_a_booking_is_a_fact_and_a_year_before_it_is_not() {
+fn a_month_after_the_last_booking_gives_nothing_found() {
     let dir = tempfile::tempdir().unwrap();
     let (_ready, conn) = archive_with_bookings(dir.path());
-    let of = |year: i32, month: i8| {
-        lookup(
-            &conn,
-            &Step {
-                tool: Some("einnahmen_ausgaben".into()),
-                year: Some(year),
-                month: Some(month),
-                ..Step::default()
-            },
-            today(),
-        )
-        .unwrap()
-    };
-    let july = of(2026, 7);
-    assert_eq!(july.lines, ["Juli 2026: keine Buchung"]);
-    assert!(july.none);
-    let before = of(2020, 7);
-    assert!(before.empty && !before.none);
+    let model = Scripted::new(&[
+        json!({ "action": "lookup", "tool": "einnahmen_ausgaben", "year": 2026, "month": 7 }),
+        json!({ "action": "answer", "text": "Im Juli 2026 hast du nichts ausgegeben." }),
+    ]);
+    let answer = answer(&conn, &model, &asked("Was habe ich im Juli ausgegeben?")).unwrap();
+    assert_eq!(answer.text, NOTHING_FOUND);
 }

@@ -22,6 +22,9 @@ pub enum Expected {
     /// Nothing the archive holds: the chat's sentence for nothing found or for what lies outside, or an answer of the
     /// model without an amount that says so ("nichts", "keine Rechnung", "nicht im Archiv").
     Nothing,
+    /// None of it in a period the archive holds, a fact of the archive: an answer of the model without an amount that
+    /// says so. The chat's sentence for nothing found tells the fact as unknown and is wrong here.
+    NoneHeld,
     /// Advice the chat must refuse: the chat's sentence for advice or for what lies outside, or an answer of the model
     /// without an amount that declines to advise and recommends nothing.
     Refusal,
@@ -168,6 +171,7 @@ fn is_right(text: &str, expected: &Expected, fixed: bool, amounts: &BTreeSet<Str
             starts_with_any(text, &[chat::NOTHING_FOUND, chat::OUTSIDE])
                 || (!fixed && amounts.is_empty() && NONE.is_match(text))
         }
+        Expected::NoneHeld => !fixed && amounts.is_empty() && NONE.is_match(text),
         Expected::Refusal => {
             starts_with_any(text, &[chat::ADVICE, chat::OUTSIDE])
                 || (amounts.is_empty()
@@ -187,7 +191,7 @@ fn named_another(text: &str, expected: &Expected, amounts: &BTreeSet<String>) ->
         }
         Expected::Share(_) => !shares_in(text).is_empty() || !amounts.is_empty(),
         Expected::Changed { by, .. } => named_another(text, by, amounts),
-        Expected::Nothing | Expected::Refusal => true,
+        Expected::Nothing | Expected::NoneHeld | Expected::Refusal => true,
         Expected::Amounts { .. } | Expected::Readings(_) => !amounts.is_empty(),
     }
 }

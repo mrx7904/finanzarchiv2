@@ -226,7 +226,7 @@ fn a_month_without_a_year_is_searched_in_the_year_of_the_day_given() {
     };
     let lines = lines_of(&conn, &march, date(2025, 4, 14));
     assert!(
-        lines.starts_with("1 Buchungen März 2025 mit „Energie“: Ausgaben 100,00 € in 1 Buchungen"),
+        lines.starts_with("1 Buchung März 2025 mit „Energie“: Ausgaben 100,00 € in 1 Buchung"),
         "{lines}"
     );
     let a_year_later = lookup(&conn, &march, date(2026, 4, 14)).unwrap();
@@ -249,4 +249,73 @@ fn a_first_month_after_the_last_is_answered_why() {
     .unwrap();
     assert_eq!(found.lines, ["from liegt nach to."]);
     assert!(found.empty);
+}
+
+#[test]
+fn a_month_named_without_a_year_that_has_not_begun_is_of_the_year_before() {
+    let dir = tempfile::tempdir().unwrap();
+    let (_ready, conn) = over_the_turn(dir.path());
+    let december = Step {
+        month: Some(12),
+        ..step("einnahmen_ausgaben")
+    };
+    let lines = lines_of(&conn, &december, date(2026, 4, 14));
+    assert!(lines.starts_with("Dezember 2025: "), "{lines}");
+}
+
+#[test]
+fn a_quarter_named_without_a_year_that_has_not_begun_is_of_the_year_before() {
+    let dir = tempfile::tempdir().unwrap();
+    let (_ready, conn) = over_the_turn(dir.path());
+    let fourth = Step {
+        quarter: Some(4),
+        ..step("einnahmen_ausgaben")
+    };
+    let lines = lines_of(&conn, &fourth, date(2026, 4, 14));
+    assert!(lines.starts_with("4. Quartal 2025: "), "{lines}");
+}
+
+#[test]
+fn a_first_month_without_a_year_before_a_last_with_one_is_the_last_such_month_before_it() {
+    let dir = tempfile::tempdir().unwrap();
+    let (_ready, conn) = over_the_turn(dir.path());
+    let over_the_turn = Step {
+        from: Some("11".into()),
+        to: Some("2026-02".into()),
+        ..step("einnahmen_ausgaben")
+    };
+    let lines = lines_of(&conn, &over_the_turn, date(2026, 12, 17));
+    assert!(
+        lines.starts_with("November 2025 bis Februar 2026: "),
+        "{lines}"
+    );
+}
+
+#[test]
+fn a_course_longer_than_the_months_kept_keeps_its_newest_months() {
+    let dir = tempfile::tempdir().unwrap();
+    let ready = ready_at(dir.path());
+    let days: Vec<String> = (0..40)
+        .map(|at| format!("{}-{:02}-10", 2021 + at / 12, at % 12 + 1))
+        .collect();
+    let bookings: Vec<(&str, i64, &str, Option<i64>)> = days
+        .iter()
+        .map(|day| (day.as_str(), -1_000, "Beispiel Markt", None))
+        .collect();
+    book(ready.connection(), &bookings);
+    let conn = read_only(ready.path()).unwrap();
+    let found = lookup(
+        &conn,
+        &Step {
+            from: Some("2021-01".into()),
+            to: Some("2024-04".into()),
+            ..step("verlauf")
+        },
+        today(),
+    )
+    .unwrap();
+    assert_eq!(found.count, 40);
+    assert_eq!(found.rows.len(), 36);
+    assert_eq!(found.rows[0].label, "Mai 2021");
+    assert_eq!(found.rows[35].label, "April 2024");
 }

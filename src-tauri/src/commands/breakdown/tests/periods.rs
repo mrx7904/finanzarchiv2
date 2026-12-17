@@ -29,8 +29,8 @@ fn an_aufstellung_over_fifteen_months_keeps_every_month() {
     fifteen_months(conn);
     let asked = Asked {
         year: None,
-        from: Some("2025-01".into()),
-        to: Some("2026-03".into()),
+        first_month: Some("2025-01".into()),
+        last_month: Some("2026-03".into()),
         ..asked("kategorie", "Lebensmittel")
     };
     let made = of(conn, &asked).unwrap().unwrap();
@@ -54,7 +54,11 @@ fn an_answer_kept_before_periods_opens_its_aufstellung_as_before() {
     )
     .unwrap();
     assert_eq!(
-        (kept.from.as_deref(), kept.to.as_deref(), kept.id),
+        (
+            kept.first_month.as_deref(),
+            kept.last_month.as_deref(),
+            kept.chosen
+        ),
         (None, None, None)
     );
     let range = Range::of(&kept);
