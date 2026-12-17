@@ -7,8 +7,9 @@ use serde::Serialize;
 use specta::Type;
 use tauri::State;
 
-use super::{CommandError, with_ready};
+use super::{CommandError, with_change};
 use crate::archive::Opened;
+use crate::changes::{Action, Actor};
 use crate::commands::id32;
 use crate::money::Cents;
 use crate::paid_by::{self, MarkError};
@@ -69,7 +70,7 @@ pub fn mark_paid_by(
     bookings: Vec<u32>,
 ) -> Result<(), CommandError> {
     let bookings: Vec<i64> = bookings.into_iter().map(i64::from).collect();
-    with_ready(&archive, |conn| {
+    with_change(&archive, Actor::Window, Action::MarkPaidBy, |conn| {
         let who = paid_by::WhoPaid {
             party: i64::from(party),
             transfers_back: &bookings,
@@ -90,7 +91,7 @@ pub fn undo_paid_by(
     archive: State<'_, Arc<Mutex<Opened>>>,
     document: u32,
 ) -> Result<(), CommandError> {
-    with_ready(&archive, |conn| {
+    with_change(&archive, Actor::Window, Action::UndoPaidBy, |conn| {
         paid_by::undo(conn, i64::from(document), jiff::Timestamp::now())
             .map(|_| ())
             .map_err(|_| CommandError::internal())
@@ -105,7 +106,7 @@ pub fn mark_paid_outside(
     archive: State<'_, Arc<Mutex<Opened>>>,
     document: u32,
 ) -> Result<(), CommandError> {
-    with_ready(&archive, |conn| {
+    with_change(&archive, Actor::Window, Action::MarkPaidOutside, |conn| {
         crate::paid_outside::mark(conn, i64::from(document), jiff::Timestamp::now())
             .map(|_| ())
             .map_err(|error| match error {
@@ -124,7 +125,7 @@ pub fn undo_paid_outside(
     archive: State<'_, Arc<Mutex<Opened>>>,
     document: u32,
 ) -> Result<(), CommandError> {
-    with_ready(&archive, |conn| {
+    with_change(&archive, Actor::Window, Action::UndoPaidOutside, |conn| {
         crate::paid_outside::undo(conn, i64::from(document), jiff::Timestamp::now())
             .map(|_| ())
             .map_err(|_| CommandError::internal())

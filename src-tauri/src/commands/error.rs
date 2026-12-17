@@ -5,6 +5,10 @@ use specta::Type;
 
 pub(crate) const NO_DOCUMENT: &str = "Das Dokument gibt es nicht.";
 
+/// What a command answers when everything already stood as it was asked to make it. The window knows the sentence,
+/// so it shows it as a notice and not as a failure.
+pub const NOTHING_CHANGED: &str = "Es hat sich nichts geändert, es stand schon so.";
+
 /// For a command that takes a document or a booking and was given both or neither.
 pub(crate) const ONE_OF_THE_TWO: &str =
     "Es muss genau ein Dokument oder eine Buchung genannt sein.";
@@ -25,6 +29,8 @@ pub enum ErrorKind {
     NotFound,
     /// The owner's answer was not taken, the message says why.
     Refused,
+    /// Nothing was changed: it already stood so.
+    Unchanged,
 }
 
 impl CommandError {
@@ -52,6 +58,13 @@ impl CommandError {
         Self {
             kind: ErrorKind::NotFound,
             message: message.into(),
+        }
+    }
+
+    pub(crate) fn unchanged() -> Self {
+        Self {
+            kind: ErrorKind::Unchanged,
+            message: NOTHING_CHANGED.into(),
         }
     }
 

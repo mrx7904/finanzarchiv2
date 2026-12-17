@@ -6,8 +6,9 @@ use serde::Serialize;
 use specta::Type;
 use tauri::State;
 
-use super::{CommandError, with_ready};
+use super::{CommandError, with_change, with_ready};
 use crate::archive::Opened;
+use crate::changes::{Action, Actor};
 use crate::hints::{self, Hint};
 use crate::money::Cents;
 
@@ -46,7 +47,7 @@ pub fn undismiss_hint(
     archive: State<'_, Arc<Mutex<Opened>>>,
     key: String,
 ) -> Result<(), CommandError> {
-    with_ready(&archive, |conn| {
+    with_change(&archive, Actor::Window, Action::UndismissHint, |conn| {
         hints::undismiss(conn, &key).map_err(|_| CommandError::internal())
     })
 }
@@ -59,7 +60,7 @@ pub fn dismiss_hint(
     key: String,
     numbers: String,
 ) -> Result<(), CommandError> {
-    with_ready(&archive, |conn| {
+    with_change(&archive, Actor::Window, Action::DismissHint, |conn| {
         hints::dismiss(conn, &key, &numbers, jiff::Timestamp::now())
             .map_err(|_| CommandError::internal())
     })

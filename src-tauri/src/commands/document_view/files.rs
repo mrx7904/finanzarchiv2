@@ -5,8 +5,9 @@ use std::sync::{Arc, Mutex};
 use tauri::State;
 
 use crate::archive::Opened;
+use crate::changes::{Action, Actor};
 use crate::commands::OrInternal;
-use crate::commands::{CommandError, NO_DOCUMENT, with_archive, with_ready};
+use crate::commands::{CommandError, NO_DOCUMENT, change_on, with_archive, with_ready};
 
 /// "Löschen …": the document and every row about it go, a statement with its bookings. The file
 /// goes to the Papierkorb of the archive.
@@ -128,26 +129,40 @@ pub(crate) fn open_in_system(path: &std::path::Path) -> std::io::Result<()> {
 }
 
 pub(super) fn delete_all(archive: &Mutex<Opened>, documents: &[u32]) -> Result<(), CommandError> {
+    let action = if documents.len() == 1 {
+        Action::DeleteDocument
+    } else {
+        Action::DeleteDocuments
+    };
     with_archive(archive, |ready| {
-        let conn = ready.connection();
         let root = crate::documents::archive_root(ready.path());
-        // One change for all of them: a failure in the middle leaves every document as it was.
-        let gone = crate::documents::in_savepoint(conn, || {
-            let mut gone = Vec::new();
-            for document in documents {
-                let id = i64::from(*document);
-                crate::statements::forget(conn, id)?;
-                gone.push(crate::documents::delete_rows(conn, &root, id)?);
-            }
-            Ok(gone)
-        })
-        .or_internal()?;
+        // One change for all of them: a failure in the middle leaves every document as it was. The files go to the
+        // Papierkorb only once the rows are gone for good.
+        let (_, gone) = change_on(ready.connection(), Actor::Window, action, |conn| {
+            delete_rows_of(conn, &root, documents)
+        })?;
         for one in gone {
             one.to_trash(&root);
         }
-        // What the deleted bookings were half of or paid is looked for again.
-        crate::moves::find(conn, jiff::Timestamp::now()).or_internal()?;
-        crate::links::find(conn, jiff::Timestamp::now()).or_internal()?;
-        crate::documents::twins::judge_again(conn, jiff::Timestamp::now()).or_internal()
+        Ok(())
     })
+}
+
+fn delete_rows_of(
+    conn: &rusqlite::Connection,
+    root: &std::path::Path,
+    documents: &[u32],
+) -> Result<Vec<crate::documents::Gone>, CommandError> {
+    let mut gone = Vec::new();
+    for document in documents {
+        let id = i64::from(*document);
+        crate::statements::forget(conn, id).or_internal()?;
+        gone.push(crate::documents::delete_rows(conn, root, id).or_internal()?);
+    }
+    // What the deleted bookings were half of or paid is looked for again.
+    let now = jiff::Timestamp::now();
+    crate::moves::find(conn, now).or_internal()?;
+    crate::links::find(conn, now).or_internal()?;
+    crate::documents::twins::judge_again(conn, now).or_internal()?;
+    Ok(gone)
 }

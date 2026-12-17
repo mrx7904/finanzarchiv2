@@ -67,6 +67,7 @@ pub enum Action {
     SetDownloads,
     AddMailbox,
     RemoveMailbox,
+    RecheckDownloads,
 }
 
 /// How far the effect of an action reaches, which decides whether its rows can take it back.
@@ -430,6 +431,12 @@ const ACTIONS: &[Entry] = &[
         "Postfach entfernt",
         Outside,
     ),
+    entry(
+        Action::RecheckDownloads,
+        "folder.downloads-recheck",
+        "Downloads erneut geprüft",
+        Outside,
+    ),
 ];
 
 impl Action {
@@ -458,7 +465,12 @@ impl Action {
 
     /// Whether `changes::preview` may run it and roll it back: its whole effect lies in the archive.
     pub fn previewable(self) -> bool {
-        self.entry().reach != Reach::Outside
+        !self.reaches_outside()
+    }
+
+    /// Whether it also changes files, folders or the credential store, which its rows do not show.
+    pub fn reaches_outside(self) -> bool {
+        self.entry().reach == Reach::Outside
     }
 
     fn entry(self) -> &'static Entry {
@@ -478,7 +490,7 @@ mod tests {
             assert_eq!(entry.action as usize, place, "{}", entry.code);
             assert_eq!(Action::from_code(entry.code), Some(entry.action));
         }
-        assert_eq!(ACTIONS.len(), Action::RemoveMailbox as usize + 1);
+        assert_eq!(ACTIONS.len(), Action::RecheckDownloads as usize + 1);
     }
 
     #[test]

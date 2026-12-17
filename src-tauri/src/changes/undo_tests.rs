@@ -110,7 +110,7 @@ fn a_rule_change_is_not_undone() {
 }
 
 #[test]
-fn a_change_reaching_outside_the_archive_is_kept_but_not_undone() {
+fn a_change_reaching_outside_the_archive_keeps_what_it_was_about_but_no_rows_and_is_not_undone() {
     let (_dir, ready) = ready_archive();
     let conn = ready.connection();
     let probe = party(conn, "Probe Laden");
@@ -119,6 +119,25 @@ fn a_change_reaching_outside_the_archive_is_kept_but_not_undone() {
     }));
     assert!(matches!(back(conn, change), Err(UndoError::NotUndoable)));
     assert_eq!(count(conn, "SELECT count(*) FROM parties"), 0);
+    assert_eq!(count(conn, "SELECT count(*) FROM change_rows"), 0);
+    let about = count(
+        conn,
+        &format!(
+            "SELECT subject FROM change_subjects WHERE change_id = {change} AND kind = 'party'"
+        ),
+    );
+    assert_eq!(about, probe);
+}
+
+#[test]
+fn a_change_without_rows_that_wrote_nothing_is_not_kept() {
+    let (_dir, ready) = ready_archive();
+    let conn = ready.connection();
+    let kept = keep(conn, made(Action::RemoveFolder), |c| {
+        c.execute("DELETE FROM watched_folders WHERE id = -1", [])
+    });
+    assert_eq!(kept.unwrap(), Kept::Unchanged { value: 0 });
+    assert_eq!(count(conn, "SELECT count(*) FROM changes"), 0);
 }
 
 #[test]

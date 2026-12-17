@@ -255,7 +255,7 @@ fn a_failing_log_row_undoes_the_change() {
 fn a_change_to_the_queue_alone_is_committed_and_not_kept() {
     let (_dir, ready) = ready_archive();
     let conn = ready.connection();
-    let kept = keep(conn, made(Action::AddFolder), |c| {
+    let kept = keep(conn, made(Action::AnswerQuestion), |c| {
         c.execute(
             "INSERT INTO intake_jobs (source, path, name, stage, created_at, updated_at)
              VALUES ('drop', 'probe.pdf', 'probe.pdf', 'queued', 'x', 'x')",

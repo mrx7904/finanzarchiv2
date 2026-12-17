@@ -7,7 +7,8 @@ use specta::Type;
 use tauri::State;
 
 use crate::archive::Opened;
-use crate::commands::{CommandError, NO_DOCUMENT, Reading, read, with_ready};
+use crate::changes::{Action, Actor};
+use crate::commands::{CommandError, NO_DOCUMENT, Reading, read, with_change, with_ready};
 use crate::documents::DocumentState;
 
 /// A document found by the search of Dokumente, with the line of a page that matched.
@@ -121,7 +122,7 @@ pub fn undo_filing(
     archive: State<'_, Arc<Mutex<Opened>>>,
     document: u32,
 ) -> Result<DocumentChecks, CommandError> {
-    with_ready(&archive, |conn| {
+    with_change(&archive, Actor::Window, Action::UndoFiling, |conn| {
         crate::checks::undo(conn, i64::from(document), jiff::Timestamp::now())
             .map_err(|_| CommandError::internal())?;
         checks_of(conn, i64::from(document))

@@ -6,8 +6,9 @@ use serde::Serialize;
 use specta::Type;
 use tauri::State;
 
-use super::{CommandError, with_ready};
+use super::{CommandError, with_change, with_ready};
 use crate::archive::Opened;
+use crate::changes::{Action, Actor};
 use crate::kinds::Kind;
 use crate::naming;
 
@@ -50,13 +51,9 @@ pub fn set_name_template(
     kind: Kind,
     template: String,
 ) -> Result<NameTemplates, CommandError> {
-    with_ready(&archive, |conn| {
-        naming::set_template(conn, kind, &template)
+    with_change(&archive, Actor::Window, Action::SetNameTemplate, |conn| {
+        naming::apply_template(conn, kind, &template)
             .map_err(|error| CommandError::refused(error.to_string()))?;
-        let named = naming::filed_by_template(conn, kind).map_err(|_| CommandError::internal())?;
-        for document in named {
-            naming::name_document(conn, document).map_err(|_| CommandError::internal())?;
-        }
         templates(conn)
     })
 }
@@ -69,7 +66,7 @@ pub fn rename_document(
     document: u32,
     name: String,
 ) -> Result<Option<String>, CommandError> {
-    with_ready(&archive, |conn| {
+    with_change(&archive, Actor::Window, Action::RenameDocument, |conn| {
         naming::rename(conn, i64::from(document), &name).map_err(|_| CommandError::internal())
     })
 }

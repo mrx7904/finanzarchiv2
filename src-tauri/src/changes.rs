@@ -75,15 +75,21 @@ pub struct RowChange {
 }
 
 /// Runs `change` as one change of the log: the rows it writes and its entry commit together or not at all. The
-/// connection must be the one [`watch`] ran on, or the log answers that it cannot be written.
+/// connection must be the one [`watch`] ran on, or the log answers that it cannot be written. An action its rows
+/// cannot take back keeps only what it was about, since its rows would never be read.
 pub fn keep<T, E>(
     conn: &Connection,
     made: Made<'_>,
     change: impl FnOnce(&Connection) -> Result<T, E>,
 ) -> Result<Kept<T>, KeepError<E>> {
-    let open = Open::begin(conn, &made)?;
-    let value = open.run(change)?;
-    open.finish(value).map_err(KeepError::Log)
+    let rows = if made.action.undoable() {
+        Rows::Kept
+    } else {
+        Rows::SubjectsOnly
+    };
+    let open = Open::begin(conn, &made, rows)?;
+    let ran = open.run(change)?;
+    open.finish(ran).map_err(KeepError::Log)
 }
 
 /// Runs `change` as [`keep`] would and answers the rows it would write, then takes all of it back. `None` when the
@@ -96,7 +102,7 @@ pub fn preview<E>(
     if !made.action.previewable() {
         return Ok(None);
     }
-    let open = Open::begin(conn, &made)?;
+    let open = Open::begin(conn, &made, Rows::Kept)?;
     open.run(change)?;
     let rows = rows_of(&open.atomic, open.change).map_err(KeepError::Log)?;
     open.atomic.rollback().map_err(KeepError::Log)?;
@@ -134,14 +140,28 @@ impl Actor<'_> {
     }
 }
 
+/// Whether the triggers write the rows of a change or only what it was about.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Rows {
+    Kept,
+    SubjectsOnly,
+}
+
 /// A change begun: its transaction and its entry in the log.
 struct Open<'c> {
     atomic: Atomic<'c>,
     change: i64,
+    rows: Rows,
+}
+
+/// What the change of an [`Open`] answered, and whether it wrote anything at all.
+struct Ran<T> {
+    value: T,
+    wrote: bool,
 }
 
 impl<'c> Open<'c> {
-    fn begin<E>(conn: &'c Connection, made: &Made<'_>) -> Result<Self, KeepError<E>> {
+    fn begin<E>(conn: &'c Connection, made: &Made<'_>, rows: Rows) -> Result<Self, KeepError<E>> {
         // The table is missing on a connection `watch` never ran on: that fails here, before anything is written.
         let nested: bool = conn
             .query_row(
@@ -155,26 +175,40 @@ impl<'c> Open<'c> {
         }
         let atomic = archive::atomic(conn).map_err(KeepError::Log)?;
         let change = write_entry(&atomic, made).map_err(KeepError::Log)?;
-        Ok(Open { atomic, change })
+        Ok(Open {
+            atomic,
+            change,
+            rows,
+        })
     }
 
     fn run<T, E>(
         &self,
         change: impl FnOnce(&Connection) -> Result<T, E>,
-    ) -> Result<T, KeepError<E>> {
-        let watching = Watching::begin(&self.atomic, self.change).map_err(KeepError::Log)?;
+    ) -> Result<Ran<T>, KeepError<E>> {
+        let watching =
+            Watching::begin(&self.atomic, self.change, self.rows).map_err(KeepError::Log)?;
+        let written = self.atomic.total_changes();
         let result = change(&self.atomic);
+        let wrote = self.atomic.total_changes() != written;
         watching.end().map_err(KeepError::Log)?;
-        result.map_err(KeepError::Change)
+        result
+            .map(|value| Ran { value, wrote })
+            .map_err(KeepError::Change)
     }
 
-    fn finish<T>(self, value: T) -> rusqlite::Result<Kept<T>> {
-        let rows: i64 = self.atomic.query_row(
-            "SELECT count(*) FROM change_rows WHERE change_id = ?1",
-            [self.change],
-            |row| row.get(0),
-        )?;
-        if rows > 0 {
+    /// Without its rows, a change counts as one by any write: a row of the queue then counts as well.
+    fn finish<T>(self, ran: Ran<T>) -> rusqlite::Result<Kept<T>> {
+        let changed = match self.rows {
+            Rows::Kept => self.atomic.query_row(
+                "SELECT EXISTS (SELECT 1 FROM change_rows WHERE change_id = ?1)",
+                [self.change],
+                |row| row.get(0),
+            )?,
+            Rows::SubjectsOnly => ran.wrote,
+        };
+        let Ran { value, .. } = ran;
+        if changed {
             self.atomic.commit()?;
             return Ok(Kept::Changed {
                 change: self.change,
@@ -221,10 +255,10 @@ struct Watching<'c> {
 }
 
 impl<'c> Watching<'c> {
-    fn begin(conn: &'c Connection, change: i64) -> rusqlite::Result<Self> {
+    fn begin(conn: &'c Connection, change: i64, rows: Rows) -> rusqlite::Result<Self> {
         conn.execute(
-            "INSERT INTO temp.open_change (id, with_rows) VALUES (?1, 1)",
-            [change],
+            "INSERT INTO temp.open_change (id, with_rows) VALUES (?1, ?2)",
+            params![change, rows == Rows::Kept],
         )?;
         Ok(Watching { conn, open: true })
     }
@@ -247,6 +281,12 @@ impl Drop for Watching<'_> {
 }
 
 #[cfg(test)]
+mod first_stage_tests;
+#[cfg(test)]
+mod stage_rows;
+#[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod unchanged_tests;
 #[cfg(test)]
 mod undo_tests;

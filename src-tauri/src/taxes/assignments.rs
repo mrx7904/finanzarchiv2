@@ -150,7 +150,12 @@ pub fn assign(
              VALUES (?1, ?2, ?3, ?4, ?5, ?6)
              ON CONFLICT ({column}) DO UPDATE SET category = excluded.category, share_percent = excluded.share_percent,
                refunded_cents = excluded.refunded_cents, labour_cents = excluded.labour_cents, made_at = excluded.made_at,
-               rule_id = NULL"
+               rule_id = NULL
+             WHERE tax_assignments.category IS NOT excluded.category
+               OR tax_assignments.share_percent IS NOT excluded.share_percent
+               OR tax_assignments.refunded_cents IS NOT excluded.refunded_cents
+               OR tax_assignments.labour_cents IS NOT excluded.labour_cents
+               OR tax_assignments.rule_id IS NOT NULL"
         ),
         params![
             on.id(),

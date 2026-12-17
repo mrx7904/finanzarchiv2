@@ -60,7 +60,8 @@ pub fn set_value(
     }
     conn.execute(
         "INSERT INTO depot_values (account_id, day, cents, source, entered_at) VALUES (?1, ?2, ?3, 'owner', ?4)
-         ON CONFLICT (account_id, day) DO UPDATE SET cents = excluded.cents, entered_at = excluded.entered_at",
+         ON CONFLICT (account_id, day) DO UPDATE SET cents = excluded.cents, entered_at = excluded.entered_at
+         WHERE depot_values.cents IS NOT excluded.cents",
         params![account, day.to_string(), value.value(), now.to_string()],
     )?;
     Ok(())
@@ -190,6 +191,53 @@ pub fn of(conn: &Connection, account: i64, day: Date) -> rusqlite::Result<Option
 /// Whether "Künftig immer" can know the payee of a booking, asked before the move is made.
 pub fn can_always(conn: &Connection, booking: i64) -> Result<(), DepotError> {
     Payee::of(conn, booking).map(|_| ())
+}
+
+/// "Umbuchung nach …" as the owner asked it: a booking into an account by hand, once or "Künftig immer".
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct MoveAsked {
+    pub booking: i64,
+    pub account: i64,
+    pub always: bool,
+}
+
+#[derive(Debug, thiserror::Error)]
+pub enum MoveError {
+    #[error(transparent)]
+    Hand(#[from] crate::hand::HandError),
+    #[error(transparent)]
+    Depot(#[from] DepotError),
+}
+
+/// Moves the booking and, for "Künftig immer", makes the rule and moves at once what it takes already in the
+/// archive, all as one change. Returns the pair, whose "Rückgängig" also ends the rule.
+pub fn move_by_owner(
+    conn: &Connection,
+    asked: MoveAsked,
+    now: Timestamp,
+) -> Result<i64, MoveError> {
+    let MoveAsked {
+        booking,
+        account,
+        always: for_good,
+    } = asked;
+    let tx = crate::archive::atomic(conn).map_err(DepotError::from)?;
+    if for_good {
+        // Asked first, so a booking without a payee is not moved without its rule.
+        can_always(&tx, booking)?;
+    }
+    let pair = crate::hand::move_to(&tx, booking, account, now)?;
+    if for_good {
+        let made = OwnersMove {
+            booking,
+            account,
+            pair,
+        };
+        always(&tx, made, now)?;
+        apply_rules(&tx, now).map_err(DepotError::from)?;
+    }
+    tx.commit().map_err(DepotError::from)?;
+    Ok(pair)
 }
 
 /// The owner's move of a booking into an account by hand, as `hand::move_to` made it.

@@ -11,7 +11,8 @@ use super::page::MoveOf;
 use super::why_of;
 use crate::archive::Opened;
 use crate::bookings::detail;
-use crate::commands::{CommandError, Reading, read, with_ready};
+use crate::changes::{Action, Actor};
+use crate::commands::{CommandError, Reading, read, with_change};
 use crate::commands::{OrInternal, id32};
 use crate::documents::FileType;
 use crate::kinds::Kind;
@@ -128,7 +129,7 @@ pub fn link_to_booking(
     booking: u32,
     document: u32,
 ) -> Result<BookingDetail, CommandError> {
-    with_ready(&archive, |conn| {
+    with_change(&archive, Actor::Window, Action::LinkToBooking, |conn| {
         crate::links::answer(
             conn,
             i64::from(document),
@@ -150,14 +151,19 @@ pub fn set_needs_no_document(
     scope: Scope,
     needs: bool,
 ) -> Result<BookingDetail, CommandError> {
-    with_ready(&archive, |conn| {
-        let id = i64::from(booking);
-        match scope {
-            Scope::Booking => mark_needs_no_document(conn, id, needs)?,
-            Scope::Party => mark_party_needs_no_document(conn, id, needs)?,
-        }
-        detail_of(conn, id)
-    })
+    with_change(
+        &archive,
+        Actor::Window,
+        Action::SetNeedsNoDocument,
+        |conn| {
+            let id = i64::from(booking);
+            match scope {
+                Scope::Booking => mark_needs_no_document(conn, id, needs)?,
+                Scope::Party => mark_party_needs_no_document(conn, id, needs)?,
+            }
+            detail_of(conn, id)
+        },
+    )
 }
 
 pub fn detail_of(conn: &rusqlite::Connection, booking: i64) -> Result<BookingDetail, CommandError> {

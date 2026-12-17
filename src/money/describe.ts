@@ -69,6 +69,9 @@ export function bookingsWord(count: number): string {
   return count === 1 ? "Buchung" : "Buchungen";
 }
 
+/** The choice of a booking with its own category that takes the category of its party again. */
+export const FOLLOW_PARTY = "party";
+
 export function categoryOptions(categories: CategoryRow[]): { value: string; label: string }[] {
   return categories.map((row) => ({ value: String(row.id), label: row.name }));
 }

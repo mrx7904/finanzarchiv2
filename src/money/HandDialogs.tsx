@@ -60,7 +60,7 @@ export function CreateAccount({ open, onClose, onCreated }: { open: boolean; onC
         <TextField label={kind === "depot" ? "Wert" : "Startsaldo"} inputMode="decimal" suffix="€" value={opening} onChange={setOpening} />
         <TextField label="am" type="date" value={day} onChange={setDay} />
       </div>
-      {error && <p className="text-small text-danger">{error}</p>}
+      <Failure text={error} />
       {kind !== "depot" && <p className="text-small text-fg-muted">Es nimmt Buchungen von Hand und nie einen Kontoauszug. Geld von der Bank hierher ist eine Umbuchung an ihrer Buchung.</p>}
     </FormDialog>
   );
@@ -137,7 +137,7 @@ export function DepotValue({ open, account, start, last, onClose, onSaved }: { o
         <TextField label="Wert" inputMode="decimal" suffix="€" value={amount} onChange={setAmount} />
         <TextField label="am Ende des Tages" type="date" value={day} onChange={setDay} />
       </div>
-      {error && <p className="text-small text-danger">{error}</p>}
+      <Failure text={error} />
     </FormDialog>
   );
 }
@@ -233,7 +233,7 @@ export function OpeningBalance({ open, account, opening, byHand, onClose, onSave
         <TextField label="Betrag" inputMode="decimal" suffix="€" value={amount} onChange={setAmount} />
         <TextField label={byHand ? "am Beginn des Tages" : "am Ende des Tages"} type="date" value={day} onChange={setDay} />
       </div>
-      {error && <p className="text-small text-danger">{error}</p>}
+      <Failure text={error} />
       <p className="text-small text-fg-muted">{byHand ? "Ein Wert von dir. Buchungen ab diesem Tag zählen dazu." : "Ein Wert von dir. Der Stand gegen die Bank rechnet ab diesem Tag."}</p>
     </FormDialog>
   );
@@ -318,7 +318,7 @@ function HandBookingFields({ form, categories }: { form: ReturnType<typeof useHa
       <TextField label={incoming ? "Von wem" : "An wen"} value={party} onChange={setParty} />
       <TextField label="Wofür" value={purpose} onChange={setPurpose} />
       <SelectField label="Kategorie" value={category} onChange={setCategory} options={[{ value: "", label: "Keine" }, ...categoryOptions(ofDirection)]} />
-      {error && <p className="text-small text-danger">{error}</p>}
+      <Failure text={error} />
     </>
   );
 }

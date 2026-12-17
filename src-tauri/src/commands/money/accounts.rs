@@ -9,7 +9,8 @@ use tauri::State;
 use crate::accounts::kinds::{self, Expects, Kind};
 use crate::accounts::{ListedAccount, RenameError};
 use crate::archive::Opened;
-use crate::commands::{CommandError, Reading, read, with_ready};
+use crate::changes::{Action, Actor};
+use crate::commands::{CommandError, Reading, read, with_change};
 use crate::commands::{OrInternal, id32};
 use crate::depot::Depot;
 
@@ -130,7 +131,7 @@ pub fn rename_account(
     account: u32,
     name: String,
 ) -> Result<(), CommandError> {
-    with_ready(&archive, |conn| {
+    with_change(&archive, Actor::Window, Action::RenameAccount, |conn| {
         crate::accounts::rename(conn, i64::from(account), &name).map_err(|error| match error {
             RenameError::Database(_) => CommandError::internal(),
             other => CommandError::refused(other.to_string()),
@@ -153,13 +154,16 @@ pub fn set_account_kind(
     kind: Kind,
     expects: Expects,
 ) -> Result<(), CommandError> {
-    with_ready(&archive, |conn| {
-        match kinds::set(conn, i64::from(account), kind, expects) {
+    with_change(
+        &archive,
+        Actor::Window,
+        Action::SetAccountKind,
+        |conn| match kinds::set(conn, i64::from(account), kind, expects) {
             Ok(true) => Ok(()),
             Ok(false) => Err(CommandError::refused("Nicht gefunden.".to_owned())),
             Err(_) => Err(CommandError::internal()),
-        }
-    })
+        },
+    )
 }
 
 pub fn kind_options() -> KindOptions {

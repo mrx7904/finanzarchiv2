@@ -25,6 +25,7 @@ use tokio_rustls::rustls::pki_types::ServerName;
 use tokio_rustls::rustls::{ClientConfig, RootCertStore};
 
 use crate::archive::Opened;
+use crate::changes::{Action, Actor, Kept, Made};
 use guard::ReadOnly;
 use secrets::{SecretError, Secrets};
 
@@ -199,7 +200,7 @@ pub async fn add(
     }
     login(&mailbox, &password).await?;
     secrets.set(&mailbox, &password)?;
-    with_archive(archive, |conn| {
+    in_change(archive, made(Action::AddMailbox, now), |conn| {
         conn.execute(
             "INSERT INTO mailboxes (address, host, added_at, checked_at) VALUES (?1, ?2, ?3, ?3)",
             params![mailbox, GMAIL_HOST, now.to_string()],
@@ -239,9 +240,11 @@ pub async fn test(
 pub fn remove(archive: &Mutex<Opened>, secrets: &dyn Secrets, id: i64) -> Result<(), MailboxError> {
     let address = address_of(archive, id)?;
     secrets.delete(&address)?;
-    with_archive(archive, |conn| {
-        conn.execute("DELETE FROM mailboxes WHERE id = ?1", [id])
-    })?;
+    in_change(
+        archive,
+        made(Action::RemoveMailbox, Timestamp::now()),
+        |conn| conn.execute("DELETE FROM mailboxes WHERE id = ?1", [id]),
+    )?;
     Ok(())
 }
 
@@ -253,6 +256,32 @@ fn address_of(archive: &Mutex<Opened>, id: i64) -> Result<String, MailboxError> 
         .optional()
     })?
     .ok_or(MailboxError::NotFound)
+}
+
+/// As [`with_archive`], as one change of the log.
+fn in_change<T>(
+    archive: &Mutex<Opened>,
+    made: Made<'_>,
+    run: impl FnOnce(&Connection) -> rusqlite::Result<T>,
+) -> Result<T, MailboxError> {
+    let guard = crate::archive::lock(archive);
+    let Opened::Ready(ready) = &*guard else {
+        return Err(MailboxError::Database);
+    };
+    match crate::changes::keep(ready.connection(), made, run) {
+        Ok(Kept::Changed { value, .. } | Kept::Unchanged { value }) => Ok(value),
+        Err(_) => Err(MailboxError::Database),
+    }
+}
+
+/// A change of the mailboxes is the owner's, in the window.
+fn made(action: Action, at: Timestamp) -> Made<'static> {
+    Made {
+        action,
+        actor: Actor::Window,
+        at,
+        summary: None,
+    }
 }
 
 fn with_archive<T>(

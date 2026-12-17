@@ -8,8 +8,9 @@ use tauri::State;
 
 use super::detail::{DocumentDetail, FIELDS, detail};
 use crate::archive::Opened;
+use crate::changes::{Action, Actor};
 use crate::commands::OrInternal;
-use crate::commands::{CommandError, with_ready};
+use crate::commands::{CommandError, with_change, with_ready};
 
 #[derive(Debug, Clone, Serialize, Type, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
@@ -28,7 +29,7 @@ pub fn correct_value(
     field: String,
     text: String,
 ) -> Result<DocumentDetail, CommandError> {
-    with_ready(&archive, |conn| {
+    with_change(&archive, Actor::Window, Action::CorrectValue, |conn| {
         crate::corrections::correct(
             conn,
             i64::from(document),
@@ -49,7 +50,7 @@ pub fn undo_correction(
     document: u32,
     field: String,
 ) -> Result<DocumentDetail, CommandError> {
-    with_ready(&archive, |conn| {
+    with_change(&archive, Actor::Window, Action::UndoCorrection, |conn| {
         crate::corrections::undo(conn, i64::from(document), &field, jiff::Timestamp::now())
             .map_err(refused_or_internal)?;
         detail(conn, i64::from(document))
@@ -64,7 +65,7 @@ pub fn change_kind(
     document: u32,
     kind: crate::kinds::Kind,
 ) -> Result<(), CommandError> {
-    with_ready(&archive, |conn| {
+    with_change(&archive, Actor::Window, Action::ChangeKind, |conn| {
         crate::corrections::change_kind(conn, i64::from(document), kind, jiff::Timestamp::now())
             .map(|_| ())
             .map_err(refused_or_internal)
@@ -81,10 +82,15 @@ pub fn change_kinds(
     kind: crate::kinds::Kind,
 ) -> Result<Option<String>, CommandError> {
     let ids: Vec<i64> = documents.iter().copied().map(i64::from).collect();
-    with_ready(&archive, |conn| {
+    with_change(&archive, Actor::Window, Action::ChangeKinds, |conn| {
         let refused = crate::corrections::change_kinds(conn, &ids, kind, jiff::Timestamp::now())
             .map_err(refused_or_internal)?;
-        Ok(crate::corrections::kinds_unchanged(&refused, ids.len()))
+        let said = crate::corrections::kinds_unchanged(&refused, ids.len());
+        // When every one was refused, the reason is the answer, not that nothing changed.
+        match said {
+            Some(said) if refused.len() == ids.len() => Err(CommandError::refused(said)),
+            said => Ok(said),
+        }
     })
 }
 

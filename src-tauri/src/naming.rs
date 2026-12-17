@@ -105,6 +105,17 @@ pub enum TemplateError {
 }
 
 /// Stores the owner's template of a kind, an empty one restores the default.
+/// Stores the owner's template of a kind (empty restores the default) and names the filed documents of that kind
+/// again, those the owner named excepted.
+pub fn apply_template(conn: &Connection, kind: Kind, text: &str) -> Result<(), TemplateError> {
+    set_template(conn, kind, text)?;
+    let named = filed_by_template(conn, kind).map_err(|_| TemplateError::Database)?;
+    for document in named {
+        name_document(conn, document).map_err(|_| TemplateError::Database)?;
+    }
+    Ok(())
+}
+
 pub fn set_template(conn: &Connection, kind: Kind, text: &str) -> Result<(), TemplateError> {
     let text = text.trim();
     if text.is_empty() {

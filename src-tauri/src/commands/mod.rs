@@ -4,6 +4,7 @@
 pub mod background;
 pub mod balances;
 pub mod breakdown;
+pub mod change;
 pub mod chat;
 pub mod days;
 pub mod dialog;
@@ -36,7 +37,8 @@ use tauri::State;
 
 use crate::archive::{Archive, Opened, Snapshot};
 
-pub use error::{CommandError, ErrorKind};
+pub(crate) use change::{change_on, with_change};
+pub use error::{CommandError, ErrorKind, NOTHING_CHANGED};
 pub(crate) use error::{NO_DOCUMENT, ONE_OF_THE_TWO, OrInternal, cents32, id32};
 
 /// The reading connection of the window, `None` while the archive is not ready. Its own lock is held only by
@@ -58,7 +60,16 @@ pub fn read<T>(
     with_ready(archive, run)
 }
 
-/// Runs a command on the connection of the archive, which it holds until the command ends.
+/// Runs a command on the connection of the archive, which it holds until the command ends. A command that changes
+/// the archive runs through `with_change`, so the log keeps it. These stay here and are not kept, each for its reason:
+///
+/// - the commands that only read, also those that fill the text of the quick search on the way;
+/// - the settings of the app rather than its data: the model, the chat's model, the workers, "Ohne Modell lesen" and
+///   running with the window closed;
+/// - the chat's own history: asking, deleting, pinning and renaming a chat;
+/// - the queue of the intake: "Fehlgeschlagene entfernen";
+/// - the preview of a tax rule, which takes back all it wrote;
+/// - "Erneut testen" of a mailbox, which notes only when it was tried and what the server said.
 pub(crate) fn with_ready<T>(
     archive: &Mutex<Opened>,
     run: impl FnOnce(&rusqlite::Connection) -> Result<T, CommandError>,
@@ -165,6 +176,8 @@ pub fn builder() -> tauri_specta::Builder<tauri::Wry> {
     tauri_specta::Builder::<tauri::Wry>::new()
         .commands(tauri_specta::collect_commands![
             app_status,
+            change::undo_change,
+            change::booking_follows_party,
             documents::intake::import_files,
             documents::intake::import_folder,
             documents::intake::intake_overview,
@@ -341,6 +354,8 @@ pub fn builder() -> tauri_specta::Builder<tauri::Wry> {
         ])
         // The widths the core renders a page at, so the window asks only for those.
         .constant("PAGE_WIDTHS", crate::previews::WIDTHS)
+        // The sentence of "nothing changed", which the window shows as a notice and not as a failure.
+        .constant("NOTHING_CHANGED", NOTHING_CHANGED)
         .error_handling(tauri_specta::ErrorHandlingMode::Result)
 }
 

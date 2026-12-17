@@ -172,6 +172,14 @@ pub fn set_category(
     now: Timestamp,
 ) -> rusqlite::Result<()> {
     let tx = crate::archive::atomic(conn)?;
+    let chosen: bool = tx.query_row(
+        "SELECT EXISTS (SELECT 1 FROM parties WHERE id = ?1 AND category_id IS ?2 AND category_by = 'owner')",
+        params![party, category],
+        |row| row.get(0),
+    )?;
+    if chosen {
+        return Ok(());
+    }
     tx.execute(
         "UPDATE parties SET category_id = ?2, category_by = 'owner' WHERE id = ?1",
         params![party, category],

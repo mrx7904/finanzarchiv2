@@ -7,6 +7,10 @@ import * as __TAURI_EVENT from "@tauri-apps/api/event";
 /** Commands */
 export const commands = {
 	appStatus: (options?: InvokeOptions) => typedError<AppStatus, CommandError>(__TAURI_INVOKE("app_status", undefined, options)),
+	/**  "Rückgängig" of any change the log holds: every row it touched comes back as it stood, or nothing does. */
+	undoChange: (change: number, options?: InvokeOptions) => typedError<null, CommandError>(__TAURI_INVOKE("undo_change", { change }, options)),
+	/**  "Wie der Partner": the booking takes the category of its party again. */
+	bookingFollowsParty: (booking: number, options?: InvokeOptions) => typedError<null, CommandError>(__TAURI_INVOKE("booking_follows_party", { booking }, options)),
 	importFiles: (options?: InvokeOptions) => typedError<Queued, CommandError>(__TAURI_INVOKE("import_files", undefined, options)),
 	/**  Everything in the folder the owner picks goes into the queue. */
 	importFolder: (options?: InvokeOptions) => typedError<Queued, CommandError>(__TAURI_INVOKE("import_folder", undefined, options)),
@@ -334,6 +338,8 @@ export const events = {
 };
 
 /* Constants */
+export const NOTHING_CHANGED = "Es hat sich nichts geändert, es stand schon so." as const;
+
 export const PAGE_WIDTHS = [160,640,1280,1920,2560] as const;
 
 /* Types */
@@ -1800,7 +1806,9 @@ export type ErrorKind =
 /**  A fault of the app itself. Restarting it is the owner's way out. */
 "internal" | "archiveNotReady" | "notFound" | 
 /**  The owner's answer was not taken, the message says why. */
-"refused";
+"refused" | 
+/**  Nothing was changed: it already stood so. */
+"unchanged";
 
 /**  A day after the last known one: the balance expected at its end and the span it lies in. */
 export type ExpectedDayRow = {

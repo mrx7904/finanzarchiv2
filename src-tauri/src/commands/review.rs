@@ -6,8 +6,9 @@ use serde::{Deserialize, Serialize};
 use specta::Type;
 use tauri::State;
 
-use super::{CommandError, mark_on_page, with_archive, with_ready};
+use super::{CommandError, change_on, mark_on_page, with_archive, with_change};
 use crate::archive::Opened;
+use crate::changes::{Action, Actor};
 use crate::kinds::Kind;
 use crate::review::{self, Answer, AnswerError};
 
@@ -141,7 +142,7 @@ pub fn answer_question(
         ReviewAnswer::Typed { text } => Answer::Typed(text),
         ReviewAnswer::Kind { kind } => Answer::Kind(kind),
     };
-    with_ready(&archive, |conn| {
+    with_change(&archive, Actor::Window, Action::AnswerQuestion, |conn| {
         review::answer(
             conn,
             i64::from(document),
@@ -163,14 +164,17 @@ pub fn delete_duplicate(
 ) -> Result<(), CommandError> {
     with_archive(&archive, |ready| {
         let root = crate::documents::archive_root(ready.path());
-        review::delete_duplicate(
+        change_on(
             ready.connection(),
-            &root,
-            i64::from(document),
-            jiff::Timestamp::now(),
+            Actor::Window,
+            Action::DeleteDuplicate,
+            |conn| {
+                review::delete_duplicate(conn, &root, i64::from(document), jiff::Timestamp::now())
+                    .map(|_| ())
+                    .map_err(refused_or_internal)
+            },
         )
         .map(|_| ())
-        .map_err(refused_or_internal)
     })
 }
 

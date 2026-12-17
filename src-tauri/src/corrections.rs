@@ -216,7 +216,14 @@ fn change_kind_within(
 ) -> Result<String, AnswerError> {
     let before = kind_of(conn, document)?;
     if before == kind {
-        return state_after_checks(conn, document, now).map_err(Into::into);
+        // Nothing to read or check again, so nothing is written.
+        return conn
+            .query_row(
+                "SELECT state FROM documents WHERE id = ?1",
+                [document],
+                |row| row.get(0),
+            )
+            .map_err(Into::into);
     }
     if before == Kind::Statement && has_bookings(conn, document)? {
         return Err(Refused::Value(

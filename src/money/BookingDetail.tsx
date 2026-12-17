@@ -8,7 +8,7 @@ import { kindLabel } from "../documents/describe";
 import { AssignTax } from "../taxes/AssignTax";
 import { Button, Failure, SelectField } from "../ui";
 import { type HandBookingStart, HandBooking, MoveTo } from "./HandDialogs";
-import { cardLine, categoryOptions, formatIsoDay, partyYearLine, signedAmount } from "./describe";
+import { cardLine, categoryOptions, FOLLOW_PARTY, formatIsoDay, partyYearLine, signedAmount } from "./describe";
 
 // An opened booking of "Umsätze" (knowledge/decision-views.md, "What a booking shows when it is opened").
 
@@ -144,7 +144,7 @@ type CategoryProps = { detail: Detail; categories: CategoryRow[]; category: numb
 function CategoryLine({ detail, categories, category, categoryByParty, onCategory, onCategoryForParty }: CategoryProps) {
   return (
     <div className="flex flex-wrap items-end gap-2">
-      <SelectField label={categoryByParty ? "Kategorie (von der Partei)" : "Kategorie"} value={category === null ? "" : String(category)} onChange={onCategory} options={[{ value: "", label: "Keine" }, ...categoryOptions(categories)]} />
+      <SelectField label={categoryByParty ? "Kategorie (von der Partei)" : "Kategorie"} value={category === null ? "" : String(category)} onChange={onCategory} options={[{ value: "", label: "Keine" }, ...(detail.party && !categoryByParty ? [{ value: FOLLOW_PARTY, label: "Wie der Partner" }] : []), ...categoryOptions(categories)]} />
       {detail.party && category !== null ? (
         <Button size="small" kind="plain" onClick={() => onCategoryForParty(String(category))}>
           Für alle von {detail.party}

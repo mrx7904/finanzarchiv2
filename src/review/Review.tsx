@@ -107,7 +107,7 @@ function questionView({ question, questions, answering, focusing, onFocus }: Que
           {kind === "paidBy" ? <PaidByTransfers readings={question.readings} /> : null}
           {first && kind !== "link" && kind !== "pair" && kind !== "paidBy" && kind !== "missingDate" && kind !== "date" ? <p className="text-small text-fg-muted">Gelesen von {question.readings.map((reading) => `${reading.reader}: ${reading.shown}`).join(", ")}</p> : null}
           <AnswerControls kind={kind} question={question} answering={answering} onPoint={setPointed} />
-          {answering.answerFailure && !answering.denied ? <p className="text-small text-danger">{answering.answerFailure}</p> : null}
+          {answering.denied ? null : <Failure text={answering.answerFailure} />}
           <DeleteDouble name={question.name} document={question.document} answering={answering} />
           {/* The decision is stored by the dialog: the question is settled without another call. */}
           <PaidByDialog open={answering.paying} document={question.document} onClose={() => answering.setPaying(false)} onDone={() => void settle(async () => ({ status: "ok" as const }))} />
