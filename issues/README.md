@@ -432,11 +432,11 @@ Order of work: #198 first, since better can only be said against its baseline. T
 
 | # | Title | Requirements | Depends on | Status |
 |---|---|---|---|---|
-| [#209](209-chat-on-a-small-model.md) | The chat answers on a machine with little memory | FA-103, FA-105 | #199, #200, #201, #202 | built, the owner chooses the model, the run on the PC UNVERIFIED |
+| [#209](209-chat-on-a-small-model.md) | The chat answers on a machine with little memory | FA-103, FA-105 | #199, #200, #201, #202 | built, the owner chooses the model, the run on the PC made by #213 |
 | [#210](210-models-downloaded-in-the-app.md) | A model is downloaded in the app, suggested by the graphics memory | FA-108 | #67, #76, #202 | open |
 | [#211](211-chat-as-an-agent.md) | The chat acts as an agent for the archive | FA-109 | #209 | decided in the talk with the owner, cut into #214 to #217, nothing built |
-| [#212](212-a-broader-toolkit.md) | The chat's toolkit becomes broader, and its set can tell | FA-101, FA-103 | #200, #209 | built, the runs on the PC UNVERIFIED |
-| [#213](213-answer-depth.md) | The chat answers at a depth the owner chooses | FA-110 | #209 | the owner chose the control (2026-12-17), building |
+| [#212](212-a-broader-toolkit.md) | The chat's toolkit becomes broader, and its set can tell | FA-101, FA-103 | #200, #209 | done, the PC run by #213 |
+| [#213](213-answer-depth.md) | The chat answers at a depth the owner chooses | FA-110 | #209 | built and measured on the PC, the Mac UNVERIFIED |
 | [#214](214-questions-back.md) | The chat asks back where a guess matters, and names the reading it took | FA-111 | #209, #212 | open |
 | [#215](215-every-change-kept.md) | Every change is kept and can be taken back whole | FA-112 | none | built, the owner looks: "Warum?" with "Rückgängig" at a booking and a document |
 | [#216](216-changes-by-card.md) | The chat changes the archive by card, the whole first stage | FA-109 | #214, #215 | open |
@@ -446,11 +446,11 @@ Order of work: #198 first, since better can only be said against its baseline. T
 
 #209 was built on the same day on the Mac. The full check did not run at the owner's word, and the set with `gemma4:12b-it-qat` on the PC is owed, since the wording the model is told changed.
 
-#212 holds what the audit of the toolkit found and #209 did not change. It was built on the same day on the Mac: the held-out set, written blind, rose from 17 to 31 of 33 with `qwen3.5:4b`, the generated set gave 60 of 69 (`knowledge/decision-chat.md`, "The chat with a broader toolkit (#212)"). The runs with `gemma4:12b-it-qat` on the PC are owed, UNVERIFIED.
+#212 holds what the audit of the toolkit found and #209 did not change. It was built on the same day on the Mac: the held-out set, written blind, rose from 17 to 31 of 33 with `qwen3.5:4b`, the generated set gave 60 of 69 (`knowledge/decision-chat.md`, "The chat with a broader toolkit (#212)"). The runs with `gemma4:12b-it-qat` on the PC were made by #213 on 2026-12-17: the held-out set 21 → 29 of 33, the generated set 63 of 69.
 
 **#211 was talked through with the owner** on the same day. All eight questions are answered in `knowledge/decision-chat.md`, and the work is cut into four larger issues at the owner's word ("mach gerne weniger aber dafür größere Issues"): #214 and #215 can begin at once and apart, #215 pays off without the agent too, #216 is the first stage with its cards, #217 its measurement, the proposals and the list "Vom Chat geändert". Changing at once without a card has no issue yet: a later stage.
 
-#213 was cut in the same talk at the owner's word ("Nur das Issue"). Nothing of it is built or tried.
+#213 was cut in the same talk at the owner's word ("Nur das Issue"). The owner chose the control in the session (variant A, "Passend" the default). It was built on the Mac and measured on the PC on 2026-12-17: "Knapp" answers as before (the gate 63 of 69, 29 of 33, 61 of 70 on the copy, as on `c79e5db`), "Ausführlich" writes at temperature 0.3 and placed the value in 12 of 35 unseen answers against 1 at "Knapp", as often right; "Gründlich" is right more often over several steps at about seven times the time. The same runs paid #212's owed PC rows: the held-out set 21 → 29 of 33 with `gemma4:12b-it-qat`. The runs on the Mac with the chat's model there are owed, UNVERIFIED.
 
 ## Later stages
 

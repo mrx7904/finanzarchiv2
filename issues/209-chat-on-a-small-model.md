@@ -45,7 +45,7 @@ The known set stands in `knowledge/decision-chat.md`, "The chat on a small model
 - [x] No example of the set in an instruction or a tool, by the audit.
 - [x] The table above, and the decision in `knowledge/decision-model.md`.
 - [ ] The owner chose the model of the chat on the Mac, and the version is installed there.
-- [ ] The set with `gemma4:12b-it-qat` on the PC. **UNVERIFIED:** the model does not fit the Mac. The wording it is told changed, so this run is owed.
+- [x] The set with `gemma4:12b-it-qat` on the PC. Run by #213 on 2026-12-17 on the set as #212 remade it: 63 of 69 (`knowledge/decision-chat.md`, "The chat with a broader toolkit (#212)").
 - [ ] The check passes: `node scripts/check.mjs`. Not run whole at the owner's word ("keine volle Prüfung gerade, dauert zu lange"). Run apart: the tests of the core, clippy, the thresholds, the links, the traceability and the privacy.
 
 ## Out of scope

@@ -13,7 +13,8 @@ The owner asks the archive in German. The local model talks with the question an
 - **A call written as text is run (#212).** A text that is nothing but calls is read as them (`calls::written`): one or more `name(argument=value, …)` with `=` or `:`, quoted values, numbers, true or false, lists or a bare word; one JSON object of a name or tool and its arguments or parameters; `ablehnen` alone. Back ticks and a code fence go first, with the word of its language ("json", "tool_code"). Lookups among them run through the same limits as a call of a tool, a refusal or a question back ends the question. Prose that names a lookup is never read and stays the answer. Past the last lookup a written lookup is answered "Nicht ausgeführt" as a call would be, and is never the answer.
 - **How many lookups.** At most `MAX_LOOKUPS` (8) a question. Past them the model is offered no tool and must answer, and a call past them is answered "Nicht ausgeführt". The most any question of the set used is 4.
 - **The room of a talk** (`chat::room`). The chat runs with a context of `room::CONTEXT` (20 480 tokens), and with the context the model is loaded with where that is larger (`talk::context_to_ask`), so a question during the intake does not load the model anew ([`decision-model.md`](decision-model.md), "Two models in one memory"). Before each turn the core estimates the tokens on the safe side (three letters a token, eight a message) and shortens a talk that would not fit with room for the answer: the turns of the chat before the question first, the oldest first, each whole with its calls and results, then the results of the lookups of this question, the oldest first, each replaced by `room::SHORTENED`. The instructions and the question are never shortened, and a talk that does not fit even so is refused as too long (`ChatError::TooLong`) rather than cut by Ollama. The largest prompt of the set has 9 059 tokens.
-- **Thinking** is off (`chat::THINKING`). Measured on the set with thinking on, `gemma4:12b-it-qat` answered as many right at three to four times the time, and no model asked back with it ([`decision-model.md`](decision-model.md), "The model of the chat"). `npm run measure -- --reader chat --think on` measures it.
+- **Thinking** is off at "Knapp" and "Ausführlich" (`chat::THINKING`) and on at "Gründlich" (`Depth::think`), where a model that cannot think answers at "Ausführlich" ("The depth of an answer" below). Measured on the set with thinking on, `gemma4:12b-it-qat` answered as many right at three to four times the time, and no model asked back with it ([`decision-model.md`](decision-model.md), "The model of the chat"). `npm run measure:chat -- --think on` measures it; a thinking a measurement sets goes in place of the depth's.
+- **How the model picks its words** (`ollama::Sampling`). At "Knapp" a talk is sent at temperature 0 and seed 1 (`Sampling::Repeatable`), byte for byte the request of before #213. At "Ausführlich" and "Gründlich" it is sent the same until a lookup returned, and then at `DETAILED_TEMPERATURE` (0.3) with seed 1 (`Sampling::Varied`), so the lookups are chosen as at "Knapp" and only the words over what they returned vary. Seed 1 keeps a run repeatable at any temperature: a second whole run gave the same answers.
 - **A question can be stopped.** `stop_chat` sets a flag the talk reads at each piece and the chat before each turn and each call. The stream is dropped, which closes the connection, and Ollama stops writing. The question ends with `ModelError::Stopped`, nothing of it is kept, and the model is given its short time again (`LocalModel::settle`).
 - **The thinking never goes to the log.** The timing line `model.talk` names only the times, the context and whether an answer came.
 
@@ -30,7 +31,7 @@ Tried on 2026-12-09 on the owner's PC with Ollama 0.40.16 and `gemma4:12b-it-qat
 
 **Revised on 2026-12-17 (#209)** at the owner's word against tuning to the set ([`conventions.md`](conventions.md), "Breadth before scores"). Until then each line had to have a question of the set it was there for, and the examples in the lines and in `ablehnen` and `rueckfrage` were the questions of the set nearly word for word. An audit by an agent that did not know the change found it. The examples are gone, the line on savings hints with them, and a line stays only because it holds for any question.
 
-Nine lines in German (`chat::instructions::on`):
+Nine lines in German (`chat::instructions::on`), the form of the last lines as at "Knapp". At "Ausführlich" and "Gründlich" the line of the form is `FORM_DETAILED` (`instructions::detailed`): the first sentence names the value and its period, then up to four sentences or a short list place it, against the period or the year before, the largest items, what stands out, and what is missing for it is looked up first; amounts and shares as the results write them, no reason of a change no result shows, no advice, no word about the app.
 
 | Line | Why |
 |---|---|
@@ -101,6 +102,8 @@ Sixteen, in the order the model is told them (`chat::lookups::Tool::ALL`). `quer
 - **Taxes carry the notice.** Every answer after a lookup that touched taxes ends with `taxes::CHECK_NOTICE` by code, the sentences of code too.
 
 ### The form
+
+The form holds at every depth; "Ausführlich" and "Gründlich" add up to four sentences or a short list after the first that place the value ("The depth of an answer" below), and point 3 then means: no longer than placing it needs.
 
 1. The figure asked for stands in the first sentence.
 2. The period is always named.
@@ -210,9 +213,12 @@ Run on 2026-12-17 on the Mac (M2, 8 GB) with `qwen3.5:4b`, thinking off, on the 
 |---|---|---|---|---|---|---|
 | `qwen3.5:4b`, 8 GB | held-out, 33 | 17 → 31 | 12.96 → 13.74 | 4.80 → 7.11 | 2.67 → 2.33 | 4 631 → 5 741 |
 | `qwen3.5:4b`, 8 GB | generated, 69 in two parts | after only: 60 (29 of 34, 31 of 35) | 12.48 | 8.09 | 2.03 | 10 556 |
-| `gemma4:12b-it-qat`, 16 GB | both | UNVERIFIED, owed on the owner's PC | | | | |
+| `gemma4:12b-it-qat`, 16 GB (PC) | held-out, 33 | 21 → 29 | 3.13 → 2.02 | 0.84 → 0.73 | 3.45 → 2.39 | 4 411 → 6 904 |
+| `gemma4:12b-it-qat`, 16 GB (PC) | generated, 69 whole | after only: 63 | 2.09 | 0.81 | 2.46 | 10 495 |
+| `gemma4:12b-it-qat`, 16 GB (PC) | the owner's copy, 70, on 2026-12-17 | after only: 61 | 1.74 | 0.74 | | 10 515 |
+| `qwen3.5:4b` (PC) | generated, 69 whole | after only: 62 | 0.80 | 0.47 | | 10 550 |
 
-`measurements/synthetic-chat-held-out-qwen3.5-4b-before.json`, `synthetic-chat-held-out-qwen3.5-4b.json`, `synthetic-chat-qwen3.5-4b-part1of2.json` and `-part2of2.json`. The context was 20 480 tokens in every run, and no run was ended by the budget.
+`measurements/synthetic-chat-held-out-qwen3.5-4b-before.json`, `synthetic-chat-held-out-qwen3.5-4b.json`, `synthetic-chat-qwen3.5-4b-part1of2.json` and `-part2of2.json`. **The PC rows** were asked on 2026-12-17 on the owner's PC (RTX 5080, Ollama 0.40.21 started by its app) with #213's code, whose "Knapp" sends the request of #212 byte for byte: the same runs of `c79e5db` gave the same counts and, on the generated set, the same answers. Before is `d967552` as on the Mac; on the held-out set two questions fell and ten rose (ids only), and its before file is not committed, since the tool of then wrote the topics. `synthetic-chat-gemma4-12b-it-qat.json` and `synthetic-chat-held-out-gemma4-12b-it-qat.json`. `qwen3.5:4b` on the PC answered 62 where the Mac answered 60: `breit.monat_ohne` fell and three rose, on `c79e5db` alike, so it is the machine. The context was 20 480 tokens in every run, and no run was ended by the budget.
 
 | Generated set after, by kind | Right of asked |
 |---|---|
@@ -239,7 +245,7 @@ Every later change of the chat is held to the set before it is merged. The bound
 - **What owes a run:** a change of what the model is told (`chat::instructions`), of a lookup or a tool (its name, description, parameters or what it returns), of the check of an answer or a sentence of code, of the room, the thinking or `MAX_LOOKUPS`, of the set or the judge, and of the model of the chat or its default. A change only of the window or of how an answer is kept owes none: `chat::tests` and the tests of the window hold those.
 - **The run:** `npm run measure:chat` on the chat corpus, in parts where one run does not fit the budget, the held-out set with `--set fixtures/chat/held-out.json`, and with `--archive <copy>` a copy of the owner's archive, thinking off, with the chat's model, on the owner's PC within the GPU budget. A run the budget ended does not count. The file of the corpus committed with the change is the proof of the run, and its counts on the owner's copy stand in the commit message. A session without Ollama may prepare such a change but does not merge it: it waits on its branch for the run.
 - **Fallen:** a question is fallen when it is wrong in the run and wrong again in a second whole run of the set. A run at temperature 0 is not wholly repeatable, and a question asked alone is no retest: `nachfrage.davon_kategorie` was right asked alone and wrong in the whole run of this change.
-- **The bound.** Since #212 "the run written above" is that of "The chat with a broader toolkit (#212)", on the Mac until the owed runs on the PC stand beside it. On the corpus no question right in the run written above is fallen. On the owner's copy the number right is at most one below the run above, and no kind is more than one below it. The mean seconds to an answer stay under 3.5 on both, the bound of [`decision-model.md`](decision-model.md).
+- **The bound.** Since #212 "the run written above" is that of "The chat with a broader toolkit (#212)": on the PC its rows with `gemma4:12b-it-qat`, on the Mac those with `qwen3.5:4b`. The runs of the gate are at "Knapp" (`--depth brief`, the default), whose request is that of #212; a depth is measured on unseen questions ("The depth of an answer" below). On the corpus no question right in the run written above is fallen. On the owner's copy the number right is at most one below the run above, and no kind is more than one below it. The mean seconds to an answer stay under 3.5 on both, the bound of [`decision-model.md`](decision-model.md).
 - **The bar only rises.** The table above is replaced only by a merged run that is nowhere below it, so a change that passes within the one allowed on the owner's copy does not lower the bar for the next. A kind or a question that rose is named with it.
 
 ## The depth of an answer (#213)
@@ -254,6 +260,37 @@ Every later change of the chat is held to the set before it is merged. The bound
 - **"Gründlich (langsam)"** is "Ausführlich" with thinking on, for questions over several steps. A model that cannot think is asked at "Ausführlich" in its place (`as_the_model_can`): Ollama lists `thinking` among the capabilities of `/api/show` for qwen3.5:4b and not for ministral-3:3b, and answered a talk with `think: true` to ministral with HTTP 400 "does not support thinking". A runtime that cannot tell, or a failed `/api/show`, counts as able. A thinking a measurement sets goes in place of the depth's.
 - **Nothing invented to sound fuller,** at any depth: no advice, no guess at the reason of a change, no sentence about the app. A sentence with an amount code cannot prove is removed, as today.
 - **Measured on thirty questions nobody saw while building,** asked once at each depth on a copy of the owner's archive, not on the corpus. By the owner's word their answers stay in `measurements/private/`, which git ignores, beside the counts: an exception to "Where it goes" above, for these questions alone. Only counts go into this file and the commits. The copy is deleted after the run.
+
+### The temperature of "Ausführlich", chosen on the generated set
+
+Asked on 2026-12-17 on the owner's PC with `gemma4:12b-it-qat` at `--depth detailed`, the generated set whole, `DETAILED_TEMPERATURE` rebuilt for each value. The rule set before the runs was the lowest value that halves `same_start.sharing` against 0.0 and turns no question right at 0.0 wrong.
+
+| Temperature | Right of 69 | same_start sharing | Later sentences sharing their first three words, distinct starts | Fell against 0.0 |
+|---|---|---|---|---|
+| 0.0 | 53 | 37 | 92 of 168, 100 | |
+| **0.3** | **56** | **33** | **89 of 170, 104** | **none, 3 rose** |
+| 0.5 | 56 | 32 | 87 of 176, 112 | 1, 4 rose |
+| 0.7 | 58 | 34 | 95 of 182, 112 | 2, 7 rose |
+
+**0.3, decided on the owner's behalf with a second opinion.** No value halved `same_start`: the first sentence must name the value and its period, so about 15 answers begin "Du hast im" at every temperature. That clause was dropped openly, and 0.3 is the one value that keeps the other. A second whole run at 0.5 and at 0.7 repeated their falls answer for answer (seed 1). The temperature varies the words only a little; more variety would have to come from what the model is told. The right count at "Ausführlich" lies below that at "Knapp" (63) by design: the judge's rules since #212 take an answer that names the month before beside the value for a hedge, and runs are compared at one depth only. `measurements/synthetic-chat-gemma4-12b-it-qat-detailed.json`.
+
+### Measured on thirty unseen questions
+
+Thirty questions written blind on 2026-12-17 by an agent that saw neither the code nor the archive, ten after one value, ten after an overview or an explanation and ten over several steps with their follow-ups, 35 to answer. Asked on 2026-12-17 on a copy of the owner's archive (`--today 2026-12-17`), once at each depth, on the PC with `gemma4:12b-it-qat` and the temperature 0.3, after the code stood and nothing changed after. Judged right, partly right or wrong by a second agent that saw only the questions' labels, the answers and the copy, read-only; a question that failed counts wrong. Its verdicts stay in `measurements/private/`.
+
+| Depth (PC) | Right, partly, wrong of 35 | One value / overview / several steps right | Mean and longest seconds | same_start sharing, largest | Corrected, sentences removed, first sentence removed | Answers with useful context, with misleading context |
+|---|---|---|---|---|---|---|
+| Knapp | 14, 12, 9 | 6/10, 4/10, 4/15 | 3.41, 10.4 | 7, 5 | 1, 1, 1 | 1, 0 |
+| Passend | 15, 10, 10 | 6/10, 5/10, 4/15 | 3.59, 10.3 | 7, 5 | 2, 2, 2 | 2, 0 |
+| Ausführlich | 15, 10, 10 | 6/10, 4/10, 5/15 | 4.47, 11.3 | 9, 5 | 3, 3, 1 | 12, 4 |
+| Gründlich | 15, 8, 12 | 5/10, 3/10, 7/15 | 24.36, 207.4 | 10, 2 | 2, 0, 0 | 11, 6 |
+
+- **"Ausführlich" does what it is for** on one value: it places it in twelve answers where "Knapp" placed one, at about a second more, and is no less often right. Over several steps it sometimes answers another question with right figures of something else, and four of its placings mislead.
+- **"Gründlich"** is right more often over several steps (7 of 15 against 4 to 5) and less often elsewhere, at five to seven times the time. Two questions ended when one turn of the model reached `ollama::ANSWER_LIMIT` (180 s), after 180 and 207 s; without them the mean is 14.1 s and the longest 73.0 s. Its name says the cost.
+- **"Passend"** chose "Knapp" for 9 of 10 questions after one value and "Ausführlich" for 5 of 10 overviews and explanations, 14 of 20; over several steps it took "Knapp" 13 times. Its signs are grammatical words and stay so ("Breadth before scores"): an overview asked without one of them is answered "Knapp".
+- **Failed:** one follow-up ended with a fault of the chat at "Knapp" and "Passend" and not at the placing depths.
+- **What goes wrong most often** at every depth: the model names a figure a lookup returned right for another subject, period or account, or says nothing was found where it stands under another name. That is the toolkit and the model, not the depth.
+- **The Mac is owed, UNVERIFIED:** the four runs with the chat's model there (`ministral-3:3b` by the live archive, `qwen3.5:4b` as measured by #209 and #212).
 
 ## The chat as an agent (#211): decided, not built
 
@@ -276,5 +313,5 @@ Every later change of the chat is held to the set before it is merged. The bound
 ## Open
 
 - The title of a chat by the model waits on the owner's word (`issues/201-answers-whole.md`).
-- The set with `gemma4:12b-it-qat` after the wording changed on 2026-12-17 is owed on the PC, UNVERIFIED (#209), and both sets of #212 with it, before and after ("The chat with a broader toolkit (#212)"). `gemma4:26b-a4b-it-qat` waits on the owner's word for its download ([`decision-model.md`](decision-model.md)).
+- The generated set of #212 with `gemma4:12b-it-qat` has no before figure on the PC, as on the Mac. The runs of #213 with the chat's model on the Mac are owed, UNVERIFIED ("The depth of an answer"). `gemma4:26b-a4b-it-qat` waits on the owner's word for its download ([`decision-model.md`](decision-model.md)).
 - No model has called `rueckfrage` in any run.
