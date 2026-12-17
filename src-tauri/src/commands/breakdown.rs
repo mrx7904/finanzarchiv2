@@ -88,7 +88,7 @@ pub fn of(conn: &Connection, asked: &Asked) -> Result<Option<Breakdown>, Command
         .map(|month| breakdown_month(month, &found, course.sum))
         .collect::<Result<_, CommandError>>()?;
     let (first, last) = (month_at(months.first()), month_at(months.last()));
-    let title = named.title(asked);
+    let title = named.title();
     Ok(Some(Breakdown {
         title: match breakdown::span_label(asked) {
             Some(label) => format!("{title} {label}"),

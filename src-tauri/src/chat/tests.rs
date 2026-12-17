@@ -59,6 +59,11 @@ fn reply_of(step: &Value) -> Reply {
             "what",
             "count",
             "amounts",
+            "min_amount",
+            "max_amount",
+            "account",
+            "category",
+            "direction",
             "grund",
             "frage",
             "auswahl",
@@ -882,46 +887,6 @@ fn a_call_is_read_with_its_arguments_where_its_lookup_takes_them() {
 }
 
 #[test]
-fn each_lookup_is_a_tool_with_a_year_only_where_it_takes_one() {
-    let specs = calls::specs();
-    assert_eq!(
-        specs.len(),
-        18,
-        "the sixteen lookups, the refusal and the question back"
-    );
-    let parameters = |name: &str| {
-        let spec = specs.iter().find(|spec| spec.name == name).unwrap();
-        assert!(!spec.description.is_empty());
-        let mut names: Vec<String> = spec.parameters["properties"]
-            .as_object()
-            .unwrap()
-            .keys()
-            .cloned()
-            .collect();
-        names.sort();
-        names
-    };
-    const PERIOD: [&str; 6] = ["all", "from", "month", "quarter", "to", "year"];
-    let with = |others: &[&'static str]| {
-        let mut names: Vec<&str> = PERIOD.iter().chain(others).copied().collect();
-        names.sort_unstable();
-        names
-    };
-    assert_eq!(parameters("einnahmen_ausgaben"), PERIOD);
-    assert_eq!(parameters("buchungen"), with(&["query"]));
-    assert_eq!(parameters("kategorie"), with(&["query"]));
-    assert_eq!(parameters("dokumente"), ["query"]);
-    assert_eq!(
-        parameters("vergleich"),
-        with(&["other_month", "other_quarter", "other_year", "query"])
-    );
-    assert_eq!(parameters("verlauf"), with(&["query"]));
-    assert_eq!(parameters("gehalt"), ["month", "year"]);
-    assert_eq!(parameters("rechnen"), ["amounts", "what"]);
-    assert!(parameters("kontostand").is_empty());
-}
-
-#[test]
 fn a_talk_too_long_loses_its_oldest_turns_first_then_its_oldest_results() {
     let long = "x".repeat(3_000);
     let mut messages = vec![
@@ -984,4 +949,5 @@ fn the_thinking_is_kept_with_its_answer() {
 
 mod answers;
 mod periods;
+mod tools;
 mod way;

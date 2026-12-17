@@ -219,7 +219,7 @@ pub(super) fn course(conn: &Connection, step: &Step, span: Span) -> rusqlite::Re
                 empty: course.months.is_empty(),
                 ..LookedUp::default()
             };
-            let title = format!("{} {}", named.title(&asked), span.label());
+            let title = format!("{} {}", named.title(), span.label());
             course_lines(&mut found, &title, &course);
             found.over_bookings.push(asked);
             return Ok(found);

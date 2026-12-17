@@ -29,6 +29,21 @@ pub(in crate::chat) enum Param {
     Count,
     /// The amounts a reckoning is given.
     Amounts,
+    Narrow(Narrow),
+}
+
+/// What narrows a search of bookings besides its words and its period.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(in crate::chat) enum Narrow {
+    /// Bounds of the amount of a booking.
+    MinAmount,
+    MaxAmount,
+    /// The words of an account.
+    Account,
+    /// The words of categories, each one named kept.
+    Category,
+    /// Money in or money out.
+    Direction,
 }
 
 const QUERY: Param = Param::Query { required: true };
@@ -123,7 +138,7 @@ impl Tool {
                 "Was an einen Zahlungspartner ging oder von ihm kam (query), in einem Zeitraum"
             }
             Tool::Bookings => {
-                "Einzelne Buchungen mit Wörtern (query) in Partner oder Verwendungszweck, in einem Zeitraum, ohne Zeitraum in allen Jahren"
+                "Einzelne Buchungen eines Zeitraums, ohne Zeitraum aller Jahre: mit Wörtern (query) in Partner oder Verwendungszweck oder ohne, nach Betrag, Konto, Kategorie und Richtung. Nennt Anzahl, Summe je Seite, ersten und letzten Tag und die neuesten (count)"
             }
             Tool::Comparison => {
                 "Vergleicht zwei Zeiträume für Einnahmen und Ausgaben, eine Kategorie oder einen Partner (query): beide Beträge, den Unterschied und die Veränderung in Prozent. Der zweite ist other_year, other_month oder other_quarter, ohne sie dieselben Monate ein Jahr früher"
@@ -188,9 +203,22 @@ impl Tool {
         use Param::{Quarter, To, What, Year};
         match self {
             Tool::IncomeAndSpending | Tool::Moves => &SPAN,
-            Tool::Category | Tool::Party | Tool::Bookings => {
-                &[QUERY, Year, Month, Quarter, From, To, All]
-            }
+            Tool::Category | Tool::Party => &[QUERY, Year, Month, Quarter, From, To, All],
+            Tool::Bookings => &[
+                MAYBE_QUERY,
+                Year,
+                Month,
+                Quarter,
+                From,
+                To,
+                All,
+                Param::Narrow(Narrow::MinAmount),
+                Param::Narrow(Narrow::MaxAmount),
+                Param::Narrow(Narrow::Account),
+                Param::Narrow(Narrow::Category),
+                Param::Narrow(Narrow::Direction),
+                Count,
+            ],
             Tool::Comparison => &[
                 MAYBE_QUERY,
                 Year,
@@ -228,8 +256,9 @@ impl Tool {
         self.takes_param(Param::From)
     }
 
-    /// Whether an "Aufstellung" of bookings can be made from what it was asked.
+    /// Whether an "Aufstellung" of bookings can be made from its step alone. A search of bookings keeps its own, with
+    /// the accounts and categories it found.
     pub(in crate::chat) fn is_over_bookings(self) -> bool {
-        matches!(self, Tool::Category | Tool::Party | Tool::Bookings)
+        matches!(self, Tool::Category | Tool::Party)
     }
 }

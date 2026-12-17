@@ -6,11 +6,12 @@ use crate::chat::lookups::{LookedUp, Periods, Step};
 
 pub(super) const NOTHING: &str = "nichts";
 
-/// What a step found in one line: why it did not run, "nichts", or the first line of its lookup.
+/// What a step found in one line: why it did not run, "nichts", or the first line of its lookup, which says so where
+/// the archive holds none of what was asked.
 pub(super) fn found_in_a_line(outside: Option<String>, found: &LookedUp) -> String {
     match outside {
         Some(refusal) => refusal,
-        None if found.empty => NOTHING.to_owned(),
+        None if found.empty && !found.none => NOTHING.to_owned(),
         None => found.lines.first().cloned().unwrap_or_default(),
     }
 }

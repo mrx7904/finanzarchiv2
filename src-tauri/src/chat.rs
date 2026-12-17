@@ -14,7 +14,6 @@ use rusqlite::{Connection, OpenFlags};
 use serde::{Deserialize, Serialize};
 
 use crate::ollama::{Heard, LocalModel, ModelError, Talk, Think};
-use lookups::booking_hits;
 
 mod amounts;
 pub mod breakdown;
@@ -32,7 +31,8 @@ pub use kept::{
     new_chat, rename, search, set_pinned, set_range,
 };
 pub use lookups::{
-    BookingHit, FoundRow, LookedUp, ROWS_KEPT, Step, contains_all, lookup, lookup_knowing, words,
+    BookingHit, BookingsWanted, FoundRow, LookedUp, ROWS_KEPT, Step, contains_all, lookup,
+    lookup_knowing, words,
 };
 
 /// The answer when every lookup found nothing.
@@ -171,6 +171,9 @@ pub struct Asked {
     /// The category or the party the lookup chose, where it chose one.
     #[serde(default)]
     pub id: Option<i64>,
+    /// What a search of bookings asked, so its "Aufstellung" finds them without words too.
+    #[serde(default)]
+    pub wanted: Option<BookingsWanted>,
     /// When the "Aufstellung" was first made and the sum it had then, so a changed archive is told.
     #[serde(default)]
     pub made_at: String,

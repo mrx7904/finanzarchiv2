@@ -226,7 +226,7 @@ fn a_month_without_a_year_is_searched_in_the_year_of_the_day_given() {
     };
     let lines = lines_of(&conn, &march, date(2025, 4, 14));
     assert!(
-        lines.starts_with("1 Buchungen, zusammen -100,00 €"),
+        lines.starts_with("1 Buchungen März 2025 mit „Energie“: Ausgaben 100,00 € in 1 Buchungen"),
         "{lines}"
     );
     let a_year_later = lookup(&conn, &march, date(2026, 4, 14)).unwrap();

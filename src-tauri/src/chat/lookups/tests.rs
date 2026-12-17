@@ -8,6 +8,8 @@ use crate::evaluations::{self, Side};
 use crate::testing;
 use crate::testing::ready_at;
 
+/// Bookings by amount, account, category and direction, with words or without.
+mod booked;
 /// What a model asks in other words than the archive has.
 mod loosely;
 /// Periods from a month to a month.
@@ -386,7 +388,7 @@ fn a_list_of_bookings_cut_to_its_bound_says_how_many_more_there_are() {
     .unwrap();
     assert_eq!(
         found.lines.first().unwrap(),
-        "12 Buchungen, zusammen -12,00 €"
+        "12 Buchungen 2026 mit „Zeitung“: Ausgaben 12,00 € in 12 Buchungen, erste am 01.04.2026, letzte am 12.04.2026"
     );
     assert_eq!(found.lines.last().unwrap(), "… und 2 weitere");
     assert_eq!(found.sources.len(), 10);

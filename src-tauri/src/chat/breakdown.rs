@@ -4,9 +4,9 @@
 
 use rusqlite::Connection;
 
-use super::lookups::Span;
 use super::lookups::names::{self, Spellings};
-use super::{Asked, booking_hits, words};
+use super::lookups::{BookingsWanted, Span, bookings_found};
+use super::{Asked, words};
 use crate::bookings::{Filter, PartyFilter, months};
 use crate::directions::{BookingDirection, Direction};
 
@@ -101,25 +101,34 @@ pub fn party_named(
 pub enum Named {
     Category(Category),
     Party(Party),
-    Bookings(Vec<i64>),
+    Bookings(Found),
+}
+
+/// The bookings a search found, with its title and the side it was asked for, if any.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Found {
+    pub ids: Vec<i64>,
+    pub title: String,
+    pub direction: Option<BookingDirection>,
 }
 
 impl Named {
     /// What the "Aufstellung" is called.
-    pub fn title(&self, asked: &Asked) -> String {
+    pub fn title(&self) -> String {
         match self {
             Named::Category(category) => category.name.clone(),
             Named::Party(party) => party.name.clone(),
-            Named::Bookings(_) => format!("„{}“", asked.query.trim()),
+            Named::Bookings(found) => found.title.clone(),
         }
     }
 
-    /// The direction a category keeps, whatever its bookings hold. A party or a search counts on the side that holds
-    /// more money.
+    /// The direction a category keeps, whatever its bookings hold, and the one a search was asked for. A party or a
+    /// search of both sides counts on the side that holds more money.
     pub fn direction(&self) -> Option<BookingDirection> {
         match self {
             Named::Category(category) => Some(category.direction.into()),
-            Named::Party(_) | Named::Bookings(_) => None,
+            Named::Party(_) => None,
+            Named::Bookings(found) => found.direction,
         }
     }
 
@@ -140,8 +149,8 @@ impl Named {
                 party: Some(PartyFilter::Of(party.id)),
                 ..in_range
             },
-            Named::Bookings(ids) => Filter {
-                bookings: Some(ids.clone()),
+            Named::Bookings(found) => Filter {
+                bookings: Some(found.ids.clone()),
                 ..in_range
             },
         }
@@ -153,13 +162,31 @@ pub fn named(conn: &Connection, asked: &Asked, range: &Range) -> rusqlite::Resul
     Ok(match asked.tool.as_str() {
         "kategorie" => category_named(conn, asked, range)?.map(Named::Category),
         "partei" => party_named(conn, asked, range)?.map(Named::Party),
-        "buchungen" if !asked.query.trim().is_empty() => {
-            // Exactly the bookings the answer found: the whole query as one text would find others.
-            let hits = booking_hits(conn, Some(&asked.query), Span::of_asked(asked))?;
-            (!hits.is_empty()).then(|| Named::Bookings(hits.iter().map(|hit| hit.id).collect()))
-        }
+        "buchungen" => searched(conn, asked)?.map(Named::Bookings),
         _ => None,
     })
+}
+
+/// Exactly the bookings the answer found, the whole query as one text would find others. An answer kept before a
+/// search could go without words has only its words.
+fn searched(conn: &Connection, asked: &Asked) -> rusqlite::Result<Option<Found>> {
+    let wanted = match &asked.wanted {
+        Some(wanted) => wanted.clone(),
+        None if words(Some(&asked.query)).is_empty() => return Ok(None),
+        None => BookingsWanted::of_words(&asked.query, Span::of_asked(asked)),
+    };
+    let ids: Vec<i64> = bookings_found(conn, &wanted)?
+        .iter()
+        .map(|hit| hit.id)
+        .collect();
+    if ids.is_empty() {
+        return Ok(None);
+    }
+    Ok(Some(Found {
+        ids,
+        title: wanted.title(conn)?,
+        direction: wanted.direction,
+    }))
 }
 
 /// The money of one month under a filter, moves left out. Spending is a positive amount.

@@ -10,9 +10,11 @@ use serde::{Deserialize, Serialize};
 use super::amounts::{without_sign, written_in};
 use super::{Asked, Source};
 use crate::bookings::page::Listed;
+use crate::evaluations::Side;
 use crate::money::Cents;
 use crate::search::quick::fold;
 
+mod booked;
 mod held;
 mod money;
 pub(super) mod names;
@@ -22,8 +24,9 @@ mod reckon;
 pub(super) mod span;
 mod tool;
 
+pub use booked::{BookingHit, BookingsWanted, bookings_found};
 pub(super) use span::{Periods, Span};
-pub(super) use tool::{Param, Tool};
+pub(super) use tool::{Narrow, Param, Tool};
 
 const MIN_LETTERS_OF_A_WORD: usize = 2;
 const MAX_WORDS_OF_A_QUERY: usize = 3;
@@ -59,6 +62,14 @@ pub struct Step {
     pub count: Option<u8>,
     /// The amounts a reckoning is given, as the lookups wrote them.
     pub amounts: Vec<String>,
+    /// Bounds of the amount of a booking without its sign, both included.
+    pub min_cents: Option<i64>,
+    pub max_cents: Option<i64>,
+    /// The words of an account and of categories, as the model named them.
+    pub account: Option<String>,
+    pub category: Option<String>,
+    /// Only money in or only money out, as "Auswertungen" counts the sides.
+    pub direction: Option<Side>,
 }
 
 /// A month the model named that the calendar holds.
@@ -106,6 +117,9 @@ pub struct LookedUp {
     /// Every booking it found, so "Alle in „Umsätze“" opens exactly these.
     pub bookings: Vec<i64>,
     pub empty: bool,
+    /// The archive answers "none": what was asked by no words holds no booking or no paper. A fact, not a search
+    /// that found nothing.
+    pub none: bool,
     /// The lookup touched taxes: the answer gets the notice.
     pub taxes: bool,
     /// What it looked up over bookings beyond its own step, each an "Aufstellung" of its own.
@@ -235,16 +249,6 @@ fn without_written_umlauts(folded: &str) -> String {
         .replace("ue", "u")
 }
 
-pub struct BookingHit {
-    pub id: i64,
-    pub day: String,
-    pub cents: i64,
-    pub party: String,
-    pub party_id: Option<i64>,
-    /// A half of a move between own accounts.
-    pub moved: bool,
-}
-
 /// The words a query is searched by: folded as the quick search folds, without the signs around them,
 /// the first three of two letters or more.
 pub fn words(query: Option<&str>) -> Vec<String> {
@@ -266,47 +270,6 @@ pub fn contains_all(text: &str, words: &[String]) -> bool {
     words.iter().all(|word| {
         text.contains(word.as_str()) || written.contains(&without_written_umlauts(word))
     })
-}
-
-/// The bookings a search "buchungen" finds: every word of the query in party or purpose, in a span, or in every year
-/// where it is none. One function for the answer and its "Aufstellung".
-pub(super) fn booking_hits(
-    conn: &Connection,
-    query: Option<&str>,
-    span: Option<Span>,
-) -> rusqlite::Result<Vec<BookingHit>> {
-    let wanted = words(query);
-    if wanted.is_empty() {
-        return Ok(Vec::new());
-    }
-    let (from, to) = span.map_or_else(
-        || (EVERY_DAY.0.to_owned(), EVERY_DAY.1.to_owned()),
-        Span::days,
-    );
-    let mut statement = conn.prepare(
-        "SELECT b.id, b.day, b.amount_cents, coalesce(p.name, b.other_side, ''), b.purpose,
-                EXISTS (SELECT 1 FROM booking_pairs m WHERE (m.out_booking = b.id OR m.in_booking = b.id) AND m.undone_at IS NULL),
-                b.party_id
-             FROM bookings b LEFT JOIN parties p ON p.id = b.party_id
-             WHERE b.replaced_by IS NULL AND b.day >= ?1 AND b.day <= ?2 ORDER BY b.day DESC, b.id DESC",
-    )?;
-    let mut rows = statement.query([from, to])?;
-    let mut hits = Vec::new();
-    while let Some(row) = rows.next()? {
-        let hit = BookingHit {
-            id: row.get(0)?,
-            day: row.get(1)?,
-            cents: row.get(2)?,
-            party: row.get(3)?,
-            moved: row.get(5)?,
-            party_id: row.get(6)?,
-        };
-        let purpose: String = row.get(4)?;
-        if contains_all(&format!("{} {purpose}", hit.party), &wanted) {
-            hits.push(hit);
-        }
-    }
-    Ok(hits)
 }
 
 /// Runs one lookup on the read-only connection, knowing no amount before it. A period the step does not name is the
@@ -348,7 +311,7 @@ pub fn lookup_knowing(
         Tool::IncomeAndSpending => money::income_and_spending(conn, span),
         Tool::Category => money::category(conn, step, span),
         Tool::Party => money::party(conn, step, span),
-        Tool::Bookings => money::bookings(conn, step, reckoned.span),
+        Tool::Bookings => booked::bookings(conn, step, reckoned.span),
         Tool::Largest => money::largest(conn, step, span),
         Tool::Comparison => periods::comparison(conn, step, span, reckoned.other.unwrap_or(span)),
         Tool::Course => periods::course(conn, step, span),

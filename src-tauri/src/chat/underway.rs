@@ -361,7 +361,7 @@ impl Underway {
             amounts: found.amounts.clone(),
             sources: found.sources.clone(),
         });
-        self.all_empty &= found.empty;
+        self.all_empty &= found.empty && !found.none;
         self.taxes |= found.taxes;
         self.amounts.extend(found.amounts);
         for source in found.sources {

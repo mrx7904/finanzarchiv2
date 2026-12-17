@@ -32,7 +32,12 @@ fn bookings_are_found_with_an_umlaut_written_out_and_after_them_the_others_of_th
     };
     for query in ["Studiengebühren", "studiengebuehren"] {
         let found = found(query);
-        assert_eq!(found.lines[0], "2 Buchungen, zusammen -800,00 €");
+        assert_eq!(
+            found.lines[0],
+            format!(
+                "2 Buchungen 2026 mit „{query}“: Ausgaben 800,00 € in 2 Buchungen, erste am 01.04.2026, letzte am 01.05.2026"
+            )
+        );
         assert_eq!(
             found.lines.last().unwrap(),
             "Dazu 1 Buchungen von Beispielhochschule ohne diese Wörter: 400,00 €, alle zusammen 1.200,00 €"

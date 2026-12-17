@@ -11,6 +11,7 @@ use crate::fixed;
 use crate::money::Cents;
 use crate::ollama::{Call, ToolSpec};
 
+mod filters;
 mod period;
 
 /// The years a lookup can be asked for: a month written into the year, such as 202605, is none of them.
@@ -217,6 +218,7 @@ fn described(param: Param) -> (&'static str, Value) {
             "amounts",
             json!({ "type": "array", "items": { "type": "string" }, "description": "Die Beträge genau so, wie eine Abfrage sie geliefert hat, etwa \"1.234,56 €\"" }),
         ),
+        Param::Narrow(narrow) => filters::described(narrow),
     }
 }
 
@@ -300,6 +302,7 @@ fn read_param(
                 .and_then(|count| u8::try_from(count).ok());
         }
         Param::Amounts => step.amounts = amounts(tool, arguments)?,
+        Param::Narrow(narrow) => filters::read(step, narrow, arguments)?,
     }
     Ok(())
 }

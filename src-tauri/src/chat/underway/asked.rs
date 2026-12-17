@@ -5,6 +5,8 @@ use rusqlite::Connection;
 
 use crate::chat::Asking;
 use crate::chat::lookups::{Periods, Step, Tool, span};
+use crate::evaluations::Side;
+use crate::money::Cents;
 
 /// A step whose periods are reckoned and written into it, so the lookup reads them as they were reckoned here.
 pub(super) struct Pinned {
@@ -59,18 +61,19 @@ fn outside_range(range: Option<i32>, tool: Tool, periods: Periods) -> Option<Str
     (!inside).then(|| format!("außerhalb des Bereichs {held}"))
 }
 
-/// What a step asked, for the line of steps: its query and its period.
+/// What a step asked, for the line of steps: its query, its period and what narrows a search of bookings.
 pub(super) fn asked_in_words(step: &Step, periods: Periods) -> String {
     [step.query.clone(), periods.span.map(|span| span.label())]
         .into_iter()
         .flatten()
+        .chain(narrowed_by(step))
         .filter(|part| !part.trim().is_empty())
         .collect::<Vec<_>>()
         .join(", ")
 }
 
-/// What a step asked, each part apart for its chips: its query, its period in one, and the period it was compared
-/// with.
+/// What a step asked, each part apart for its chips: its query, its period in one, the period it was compared with,
+/// and what narrows a search of bookings.
 pub(super) fn asked_in_chips(step: &Step, periods: Periods) -> Vec<String> {
     [
         step.query.clone(),
@@ -79,6 +82,31 @@ pub(super) fn asked_in_chips(step: &Step, periods: Periods) -> Vec<String> {
     ]
     .into_iter()
     .flatten()
+    .chain(narrowed_by(step))
     .filter(|part| !part.trim().is_empty())
+    .collect()
+}
+
+/// The bounds of the amount, the account, the categories and the side a search of bookings was narrowed to, in words.
+fn narrowed_by(step: &Step) -> Vec<String> {
+    let side = step.direction.map(|side| match side {
+        Side::Income => "Einnahmen".to_owned(),
+        Side::Spending => "Ausgaben".to_owned(),
+    });
+    [
+        step.min_cents
+            .map(|cents| format!("ab {}", Cents::new(cents))),
+        step.max_cents
+            .map(|cents| format!("bis {}", Cents::new(cents))),
+        step.account
+            .as_ref()
+            .map(|account| format!("Konto {account}")),
+        step.category
+            .as_ref()
+            .map(|words| format!("Kategorie {words}")),
+        side,
+    ]
+    .into_iter()
+    .flatten()
     .collect()
 }
