@@ -7,8 +7,8 @@ use serde::Serialize;
 use serde_json::{Value, json};
 
 use super::{
-    Answer, Asked, Choice, Choosing, Chosen, DepthChosen, Found, Proof, Reading, Source, StepRun,
-    Way, contains_all, words,
+    Answer, Asked, Choice, ChoiceSides, Choosing, Chosen, DepthChosen, Found, Proof, Reading,
+    Source, StepRun, Way, contains_all, words,
 };
 
 /// Who wrote a message of a chat, spelled as `chat_messages.role` stores it and as the window gets it.
@@ -343,7 +343,8 @@ pub(super) fn with_choices(text: &str, choices: &[Choice]) -> String {
     format!("{}\n\n{}", text, super::parts::written(&[list]))
 }
 
-/// A choice as a turn and a lookup name it: its label, what tells it apart, and what it holds where that is known.
+/// A choice as a turn and a lookup name it: its label, what tells it apart, and what it holds where that is known,
+/// its count first where it holds both sides, so the count is not read as that of the last side.
 pub(super) fn choice_in_words(choice: &Choice) -> String {
     let mut said = choice.label.clone();
     if !choice.detail.is_empty() {
@@ -354,7 +355,9 @@ pub(super) fn choice_in_words(choice: &Choice) -> String {
         1 => "1 Buchung".to_owned(),
         _ => format!("{count} Buchungen"),
     });
+    let both_sides = choice.sides.is_some_and(ChoiceSides::both);
     match (amount, count) {
+        (Some(amount), Some(count)) if both_sides => format!("{said}: {count}, {amount}"),
         (Some(amount), Some(count)) => format!("{said}: {amount} in {count}"),
         (Some(only), None) | (None, Some(only)) => format!("{said}: {only}"),
         (None, None) => said,

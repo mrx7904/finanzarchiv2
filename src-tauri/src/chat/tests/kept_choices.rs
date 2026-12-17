@@ -255,3 +255,47 @@ fn a_reply_is_asked_as_what_was_meant_told_apart_where_two_choices_share_a_label
         "Gemeint: Beispiel Laden. nur 2026"
     );
 }
+
+#[test]
+fn a_side_whose_refunds_outweigh_it_is_told_as_refunds() {
+    let refunded = Choice {
+        sides: Some(ChoiceSides {
+            spending: Some(-200_000),
+            income: None,
+        }),
+        ..of_a_party("Beispiel Laden", "", -200_000, 2)
+    };
+    let told = Turn::of(
+        "Was?",
+        &Answer {
+            choices: vec![refunded],
+            ..answered("Welche?", &[])
+        },
+    );
+    assert_eq!(
+        told.answer,
+        "Welche?\n\n- Beispiel Laden: Erstattungen 2.000,00 € in 2 Buchungen"
+    );
+}
+
+#[test]
+fn a_choice_of_both_sides_names_its_count_before_them() {
+    let both = Choice {
+        sides: Some(ChoiceSides {
+            spending: Some(24_000),
+            income: Some(2_000),
+        }),
+        ..of_a_party("Beispiel Laden", "", 24_000, 4)
+    };
+    let told = Turn::of(
+        "Was?",
+        &Answer {
+            choices: vec![both],
+            ..answered("Welche?", &[])
+        },
+    );
+    assert_eq!(
+        told.answer,
+        "Welche?\n\n- Beispiel Laden: 4 Buchungen, Ausgaben 240,00 €, Einnahmen 20,00 €"
+    );
+}

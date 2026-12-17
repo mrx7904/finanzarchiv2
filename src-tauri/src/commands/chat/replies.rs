@@ -30,8 +30,8 @@ fn of_a_party(label: &str, id: i64, cents: i64) -> Choice {
 fn asked_back(conn: &rusqlite::Connection) -> (i64, i64) {
     let card = Answer {
         choices: vec![
-            of_a_party("Beispiel Laden Nord", 1, -24_000),
-            of_a_party("Beispiel Laden Süd", 2, -6_000),
+            of_a_party("Beispiel Laden Nord", 1, 24_000),
+            of_a_party("Beispiel Laden Süd", 2, 6_000),
         ],
         choosing: Some(Choosing::One),
         ..answer("„Laden“ passt auf mehrere Partner. Welchen Partner meinst du?")

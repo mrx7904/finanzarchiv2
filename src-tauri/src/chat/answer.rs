@@ -242,16 +242,25 @@ pub struct ChoiceSides {
 }
 
 impl ChoiceSides {
-    /// Each side with a booking by its word, the spending first. A side whose refunds outweigh it is written without
-    /// its minus, as a choice has room for no sentence.
+    /// Each side with a booking by its word, the spending first. A side whose refunds or reversals outweigh it is
+    /// named by them, never with a minus a reader may miss: "Erstattungen 2.000,00 €", "Rückbuchungen 50,00 €".
     fn in_words(self) -> String {
-        [("Ausgaben", self.spending), ("Einnahmen", self.income)]
-            .into_iter()
-            .filter_map(|(word, cents)| {
-                cents.map(|cents| format!("{word} {}", crate::money::Cents::new(cents.abs())))
-            })
-            .collect::<Vec<_>>()
-            .join(", ")
+        [
+            ("Ausgaben", "Erstattungen", self.spending),
+            ("Einnahmen", "Rückbuchungen", self.income),
+        ]
+        .into_iter()
+        .filter_map(|(word, outweighed, cents)| {
+            let word = if cents? < 0 { outweighed } else { word };
+            Some(format!("{word} {}", crate::money::Cents::new(cents?.abs())))
+        })
+        .collect::<Vec<_>>()
+        .join(", ")
+    }
+
+    /// Whether both sides hold a booking.
+    pub fn both(self) -> bool {
+        self.spending.is_some() && self.income.is_some()
     }
 }
 

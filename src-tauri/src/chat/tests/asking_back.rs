@@ -607,7 +607,7 @@ fn a_choice_counts_the_bookings_of_both_sides_and_names_each_side() {
     let told = Turn::of("Was ging an die Bäckerei?", &back).answer;
     assert!(
         told.contains(
-            "- Beispiel Bäckerei Nord: Ausgaben 240,00 €, Einnahmen 20,00 € in 4 Buchungen"
+            "- Beispiel Bäckerei Nord: 4 Buchungen, Ausgaben 240,00 €, Einnahmen 20,00 €"
         ),
         "{told}"
     );
