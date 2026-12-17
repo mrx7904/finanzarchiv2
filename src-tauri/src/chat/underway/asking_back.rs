@@ -206,27 +206,28 @@ impl Underway {
         Ok(Some(self.named_in_full(asked, &picked)))
     }
 
-    /// The choices of a question back that is not asked, each with what it holds, and the labels of those `picked`.
-    /// Where none is, its words stay unclear, and the answer says so.
+    /// A question back that is not asked: the things `picked` alone, each with what it holds, since the lookup's own
+    /// lines already name the others and a second list of every sum leads the model to the wrong one. Where none is
+    /// picked, every choice with what it holds, and its words stay unclear, which the answer says.
     fn named_in_full(&mut self, asked: AskedBack, picked: &[String]) -> String {
         let words = asked.words.unwrap_or_default();
-        let head = if picked.is_empty() {
-            format!("„{words}“ passt auf mehrere, nenne jeden mit seinem Betrag:")
-        } else {
-            format!("„{words}“ passt auf mehrere:")
-        };
-        let mut lines = vec![head];
+        let in_lines = |choice: &Choice| format!("- {}", choice_in_words(choice));
+        if picked.is_empty() {
+            let mut lines = vec![format!(
+                "„{words}“ passt auf mehrere, nenne jeden mit seinem Betrag:"
+            )];
+            lines.extend(asked.choices.iter().map(in_lines));
+            self.unclear.get_or_insert(words);
+            return lines.join("\n");
+        }
+        let mut lines = vec![format!("Gemeint ist: {}", picked.join(", "))];
         lines.extend(
             asked
                 .choices
                 .iter()
-                .map(|choice| format!("- {}", choice_in_words(choice))),
+                .filter(|choice| picked.contains(&choice.label))
+                .map(in_lines),
         );
-        if picked.is_empty() {
-            self.unclear.get_or_insert(words);
-        } else {
-            lines.push(format!("Gemeint ist: {}", picked.join(", ")));
-        }
         lines.join("\n")
     }
 

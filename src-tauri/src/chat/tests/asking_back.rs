@@ -531,6 +531,27 @@ fn a_question_that_names_a_choice_by_its_whole_name_takes_it_without_a_question_
 }
 
 #[test]
+fn a_thing_the_question_takes_is_told_alone_not_beside_every_choice_it_was_taken_from() {
+    let dir = tempfile::tempdir().unwrap();
+    let (_ready, conn) = archive_of(dir.path(), &BAKERIES);
+    let model = the_model_looks_up(
+        json!({ "action": "lookup", "tool": "partei", "query": "Bäckerei", "year": 2026 }),
+    );
+    answer(
+        &conn,
+        &model,
+        &asked("Was ging an die Beispiel Bäckerei Süd?"),
+    )
+    .unwrap();
+    let told = &model.prompts()[1];
+    assert!(!told.contains("passt auf mehrere"), "{told}");
+    assert!(
+        told.contains("Gemeint ist: Beispiel Bäckerei Süd\n- Beispiel Bäckerei Süd"),
+        "{told}"
+    );
+}
+
+#[test]
 fn a_word_in_bookings_of_several_parties_without_a_category_gives_a_choice_of_the_parties() {
     let dir = tempfile::tempdir().unwrap();
     let (_ready, conn, _) = with_categories(
