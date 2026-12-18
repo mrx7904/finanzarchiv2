@@ -133,7 +133,17 @@ The model writes Markdown and code reads it into parts (`chat::parts`): text, a 
 
 ### Measured on thirty unseen questions (#214)
 
-TABLE FOLLOWS
+Thirty questions written blind on 2026-12-17 by an agent that saw neither the code nor the archive, ten ambiguous, ten with one usual reading and ten plain, judged by the rules of the issue written before the before run (`issues/214-questions-back.md`, "How the unseen questions are judged"). Asked at "Passend" on the PC with `gemma4:12b-it-qat` (`--today 2026-12-17`), before #214 on a copy of 2026-12-17 and after it, once the code stood, on a copy of 2026-12-18; nothing in the code changed after an answer of the after run was seen. Judged blind: before by one agent, after by two that judged apart and a third that settled the five questions they disagreed on. The verdicts stay in `measurements/private/`.
+
+| Run (PC) | Right, partly, wrong of 30 | Ambiguous / usual reading / plain right | Questions back asked, needed, not needed | Readings named | Mean seconds |
+|---|---|---|---|---|---|
+| Before #214 | 12, 7, 11 | 1/10, 4/10, 7/10 | 0, 7, 0 | 8 of the 10 with a usual reading | 2.76 |
+| After #214 | 12, 7, 11 | 1/10, 5/10, 6/10 | 0, 8, 0 | 7 of the 10 with a usual reading; 2 by code (`readings_named`) | 2.40 |
+
+- **No question back came on any of the thirty.** The ambiguity of the unseen questions lies in what a word means, not in one word that names several parties, categories, accounts or documents of the archive, which is what code asks back for. The model called `rueckfrage` on none of them, before or after. On five invented questions of the corpus that do name several things (two parties of one word, a season, a month without a year) three cards came and two readings were named, so the card works where its case arises; the unseen questions did not hold that case.
+- **The reading named by code** came twice (a season, a missing year); the model named its reading in words in 17 of 30 answers.
+- **Gate (#214, PC, "Knapp")**: generated set 64/69 (main 63), two fallen and looked at, both wording of the model after the tool text of `rueckfrage` changed (`nicht_im_archiv.rente` refused as advice, `vergleich.prozent` "+9,3 % verändert" without a word for the direction); held-out 29/33, no id differs; owner's copy 66/70 against main 61/70 on the same copy. The gate found two faults the review had not: a thing the question takes was told beside every other choice, and a last month without a first ran from the first year of the archive where the step named a year or a quarter; both are fixed ("A period").
+- **Open:** a question whose word means several things the archive keeps apart under no common name is still answered with one guessed reading. Code cannot see that case; the model, told to ask back for it, does not.
 
 ### The sources and their marks
 
@@ -334,3 +344,4 @@ Thirty questions written blind on 2026-12-17 by an agent that saw neither the co
 - The generated set of #212 with `gemma4:12b-it-qat` has no before figure on the PC, as on the Mac. The runs of #213 with the chat's model on the Mac are owed, UNVERIFIED ("The depth of an answer"). `gemma4:26b-a4b-it-qat` waits on the owner's word for its download ([`decision-model.md`](decision-model.md)).
 - No model has called `rueckfrage` in any run; since #214 code asks back where things of the archive lie clearly apart, and `rueckfrage` is left to the meaning of a word.
 - The runs of #214 on the Mac with the chat's model are owed, UNVERIFIED ("Measured on thirty unseen questions (#214)").
+- An ambiguous word that names no thing of the archive is answered with one guessed reading: no question back came on the eight unseen questions that needed one ("Measured on thirty unseen questions (#214)").

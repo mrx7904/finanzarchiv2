@@ -27,10 +27,10 @@ Read in the code on 2026-12-17.
 
 - [x] Core tests on an invented archive: two parties of one name with different sums give a question back with both and their counts; one party gives none; a subject over three categories gives a choice of several; "im Sommer" gives the named reading with the others offered.
 - [x] Window tests: one choice, several, "Andere" with text, the sent state kept after the chat is opened anew, the card in the answer's column and never framed with the owner's message.
-- [ ] Measured on at least 30 questions not seen while building, a third of them ambiguous (`knowledge/conventions.md`, "Breadth before scores"), on the Mac with the chat's model and on the PC with `gemma4:12b-it-qat`: right, partly, wrong before and after, and the questions back that were not needed, judged against criteria written before the run. The table stands in `knowledge/decision-chat.md`.
-- [ ] The set passes its gate (`knowledge/decision-chat.md`, "The gate").
-- [ ] `knowledge/decision-chat.md`, "Asking back", says what this issue built.
-- [ ] The check passes: `node scripts/check.mjs`.
+- [ ] Measured on at least 30 questions not seen while building, a third of them ambiguous (`knowledge/conventions.md`, "Breadth before scores"), on the Mac with the chat's model and on the PC with `gemma4:12b-it-qat`: right, partly, wrong before and after, and the questions back that were not needed, judged against criteria written before the run. The table stands in `knowledge/decision-chat.md`. On the PC measured on 2026-12-18: 12, 7, 11 before and after, no question back asked, none not needed. On the Mac owed, UNVERIFIED.
+- [x] The set passes its gate (`knowledge/decision-chat.md`, "The gate").
+- [x] `knowledge/decision-chat.md`, "Asking back", says what this issue built.
+- [x] The check passes: `node scripts/check.mjs`.
 
 ## How the unseen questions are judged
 
