@@ -11,11 +11,11 @@ use jiff::civil::Date;
 #[cfg(test)]
 use rusqlite::params;
 use rusqlite::{Connection, OpenFlags};
-use serde::{Deserialize, Serialize};
 
 use crate::ollama::{Heard, LocalModel, ModelError, Talk, Think};
 
 mod amounts;
+mod answer;
 pub mod breakdown;
 mod calls;
 mod counts;
@@ -25,19 +25,27 @@ mod kept;
 mod lookups;
 pub mod parts;
 mod percents;
+mod readings;
+mod replies;
 pub mod room;
 mod underway;
 
 pub use amounts::unchecked;
+pub use answer::{
+    Asked, By, Choice, ChoiceSides, Choosing, Chosen, Found, Offer, Proof, Reading, Source,
+    StepRun, Thing, Way,
+};
 pub use depth::{DETAILED_TEMPERATURE, Depth, DepthChosen};
 pub use kept::{
-    Chat, ChatRole, Message, add_answer, add_question, asked_of, chats, delete, history, messages,
-    new_chat, rename, search, set_depth, set_pinned, set_range,
+    Chat, ChatRole, Message, add_answer, add_question, add_reply, asked_of, chats, choose, delete,
+    history, messages, new_chat, rename, search, set_depth, set_pinned, set_range,
 };
 pub use lookups::{
     BookingHit, BookingsWanted, FoundRow, LookedUp, ROWS_KEPT, Step, contains_all, lookup,
     lookup_knowing, words,
 };
+pub use replies::{CardReply, CheckedReply, Unfit, checked_reply};
+pub use underway::named_in;
 
 /// The answer when every lookup found nothing.
 pub const NOTHING_FOUND: &str = "Dazu habe ich im Archiv nichts gefunden.";
@@ -54,6 +62,11 @@ pub const LEFT_OUT: &str =
 /// The answer when the model wrote no text, also when asked again.
 pub const NO_TEXT: &str =
     "Darauf konnte ich keine Antwort schreiben. Frag gern noch einmal anders.";
+/// The answer that ends a reply where the chat still does not understand what the owner meant, by the words it does
+/// not understand: one question back per sentence, never a second.
+pub fn still_unclear(words: &str) -> String {
+    format!("Was genau du mit „{words}“ meinst, verstehe ich noch nicht.")
+}
 /// The lookups one question may run. Past them the model is offered no tool and must answer, so every question
 /// ends (knowledge/decision-chat.md, "How many lookups").
 pub const MAX_LOOKUPS: usize = 8;
@@ -76,127 +89,6 @@ pub enum ChatError {
     TooLong,
 }
 
-/// Kept in a proof as its kind, "document" or "booking", and its id.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
-#[serde(into = "(String, i64)", try_from = "(String, i64)")]
-pub enum Source {
-    Document(i64),
-    Booking(i64),
-}
-
-impl From<Source> for (String, i64) {
-    fn from(source: Source) -> Self {
-        match source {
-            Source::Document(id) => ("document".to_owned(), id),
-            Source::Booking(id) => ("booking".to_owned(), id),
-        }
-    }
-}
-
-impl TryFrom<(String, i64)> for Source {
-    type Error = &'static str;
-
-    fn try_from((kind, id): (String, i64)) -> Result<Self, Self::Error> {
-        match kind.as_str() {
-            "document" => Ok(Self::Document(id)),
-            "booking" => Ok(Self::Booking(id)),
-            _ => Err("no kind of a source"),
-        }
-    }
-}
-
-/// One lookup as it ran, for the way to an answer. A step kept before it had rows, chips or thinking has them empty.
-#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
-pub struct StepRun {
-    /// The lookup in words, such as "Kategorie".
-    pub tool: String,
-    /// What it was asked, such as "Lebensmittel, 2026".
-    pub asked: String,
-    /// What it was asked, each part apart, a month by its name: "Lebensmittel", "2026", "März".
-    #[serde(default)]
-    pub chips: Vec<String>,
-    /// What it found in one line, or "nichts".
-    pub found: String,
-    /// How long the lookup took.
-    pub ms: u64,
-    /// How long the model took to write the call before it, none for a later call of the same message.
-    #[serde(default)]
-    pub model_ms: u64,
-    /// What the model thought before it wrote the call, empty for a later call of the same message.
-    #[serde(default)]
-    pub thinking: String,
-    /// The first of what it found, a booking, a month, a document, as the window shows them under the step.
-    #[serde(default)]
-    pub rows: Vec<FoundRow>,
-    /// How many it found of the kind of its rows.
-    #[serde(default)]
-    pub count: usize,
-    /// Every booking it found.
-    #[serde(default)]
-    pub bookings: Vec<i64>,
-}
-
-/// What the way to an answer holds beyond its steps, kept with the answer so the chat opened again shows it as it
-/// stood. An answer kept before has none of it.
-#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
-pub struct Way {
-    /// How long the question took from its asking to its answer.
-    #[serde(default)]
-    pub ms: u64,
-    /// How long the model took to load, none where it was loaded.
-    #[serde(default)]
-    pub loaded_ms: Option<u64>,
-    /// The amounts of a text the model was asked to write again, since no lookup returned them.
-    #[serde(default)]
-    pub corrected: Vec<String>,
-    /// The amounts code took out of the answer, or for which it said the sentence without numbers.
-    #[serde(default)]
-    pub replaced: Vec<String>,
-    /// What the model thought after its last call, before it wrote its text. None for an answer kept before the
-    /// thinking was kept with each step.
-    #[serde(default)]
-    pub closing: Option<String>,
-    /// The depth the question was answered at, none for an answer kept before an answer had one.
-    #[serde(default)]
-    pub depth: Option<Depth>,
-}
-
-/// What a lookup over bookings was asked, from which its "Aufstellung" is made anew whenever it is opened.
-#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
-pub struct Asked {
-    pub tool: String,
-    pub query: String,
-    /// None for bookings searched in every year, and for a period that is no year and no month.
-    pub year: Option<i32>,
-    pub month: Option<i8>,
-    /// The first and the last month, `YYYY-MM`, which an "Aufstellung" reads before the year and the month. An answer
-    /// kept before has none.
-    #[serde(default)]
-    pub first_month: Option<String>,
-    #[serde(default)]
-    pub last_month: Option<String>,
-    /// The id of the category or the party the lookup chose, where it chose one.
-    #[serde(default)]
-    pub chosen: Option<i64>,
-    /// What a search of bookings asked, so its "Aufstellung" finds them without words too.
-    #[serde(default)]
-    pub wanted: Option<BookingsWanted>,
-    /// When the "Aufstellung" was first made and the sum it had then, so a changed archive is told.
-    #[serde(default)]
-    pub made_at: String,
-    #[serde(default)]
-    pub sum_then: Option<i64>,
-}
-
-/// An amount of the answer and the lookup that returned it, with the sources that lookup returned.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-pub struct Proof {
-    pub amount: String,
-    /// The index of the step in `Answer::steps`, none for a lookup of an earlier turn of the chat.
-    pub step: Option<usize>,
-    pub sources: Vec<Source>,
-}
-
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Answer {
     pub text: String,
@@ -216,29 +108,16 @@ pub struct Answer {
     /// What each lookup returned, so a follow-up sees what the talk found.
     pub found: Vec<Found>,
     /// The choices of an answer that asks back, empty for any other.
-    pub choices: Vec<String>,
+    pub choices: Vec<Choice>,
+    /// Whether one of its choices may be taken or several, none for an answer that does not ask back.
+    pub choosing: Option<Choosing>,
+    /// The usual reading the answer took, with the others it offers, none where it took no reading.
+    pub reading: Option<Reading>,
     /// The model that wrote the answer.
     pub model: String,
     /// The chat's own model, where the reader's answered in its place while the archive read (`ollama::ChatModels`).
     pub in_place_of: Option<String>,
     pub way: Way,
-}
-
-/// A lookup of an answer as the model called it and what it returned, kept for the turns after it.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-pub struct Found {
-    pub tool: String,
-    pub arguments: serde_json::Value,
-    /// The lines the model was given.
-    pub result: String,
-    pub amounts: Vec<String>,
-    pub sources: Vec<Source>,
-    /// The counts its lines wrote. A lookup kept before they were has none.
-    #[serde(default)]
-    pub counts: Vec<u64>,
-    /// The amounts its lines wrote in words for a figure below nought, which an answer may write with a minus.
-    #[serde(default)]
-    pub signed: Vec<String>,
 }
 
 /// A turn of a chat: the owner's question and the archive's answer after it.
@@ -275,6 +154,8 @@ pub struct Asking<'a> {
     pub depth: Depth,
     /// The thinking a measurement sets in place of the depth's, none in the app.
     pub think: Option<&'a Think>,
+    /// The question back this question replies to with what the owner chose, none for a question of the owner's own.
+    pub reply: Option<CardReply<'a>>,
 }
 
 /// What the chat tells while a question is answered, in the order it happens.
@@ -395,6 +276,7 @@ fn talk(
     heed: &Heed<'_>,
 ) -> Result<Answer, ChatError> {
     let mut underway = underway::Underway::begin(asking.depth.instructions(asking.today), asking);
+    underway.look_up_chosen(&underway::Around { conn, asking, heed })?;
     let mut loading = Loading::begun(model, heed);
     loop {
         heed.stopped()?;
@@ -438,17 +320,20 @@ fn talk(
             continue;
         }
         if let Some(closing) = written(&mut underway, reply.text, &around, model_ms)? {
-            return Ok(underway.close(closing));
+            return Ok(underway.close(closing, asking));
         }
     }
 }
 
-/// The tools the model is offered, none past the last lookup, with the talk cut to fit the context beside them.
+/// The tools the model is offered, none past the last lookup and no question back in a reply, with the talk cut to
+/// fit the context beside them.
 fn offered(underway: &mut underway::Underway) -> Result<Vec<crate::ollama::ToolSpec>, ChatError> {
-    let tools = if underway.may_look_up() {
-        calls::specs()
-    } else {
+    let tools = if !underway.may_look_up() {
         Vec::new()
+    } else if underway.replies() {
+        calls::specs_of_a_reply()
+    } else {
+        calls::specs()
     };
     if !room::fit(
         &mut underway.messages,

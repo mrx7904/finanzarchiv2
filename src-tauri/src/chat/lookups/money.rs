@@ -3,11 +3,12 @@
 
 use rusqlite::Connection;
 
+use super::choosing::{self, Among};
 use super::names::{self, Spellings};
-use super::{LookedUp, Span, Step, amount_row, ids_of, none_within, percent, words};
+use super::{LookedUp, Span, Step, Tool, amount_row, ids_of, none_within, percent, words};
 use crate::bookings::page::Listed;
 use crate::bookings::{Filter, PartyFilter, page};
-use crate::chat::Source;
+use crate::chat::{Source, Thing};
 use crate::directions::BookingDirection;
 use crate::evaluations::{Part, Side, Sum, Totals};
 
@@ -134,6 +135,11 @@ pub(super) fn category(conn: &Connection, step: &Step, span: Span) -> rusqlite::
     })?;
     found.keep_bookings(conn, &listed, ids_of(&listed))?;
     let parties = parties_also_named(conn, &totals, &wanted)?;
+    if parties.is_empty() {
+        let choices = choosing::of_parts(&matching, Thing::Category, span);
+        found.asking_back =
+            choosing::asked_back(step.query.as_deref(), Among::Categories, &choices);
+    }
     if !found.empty && !parties.is_empty() {
         found.line(format!(
             "Auch Partner heißen so: {}. Kann einer gemeint sein, schlage ihn mit partei nach und nenne beide.",
@@ -217,6 +223,11 @@ pub(super) fn party(conn: &Connection, step: &Step, span: Span) -> rusqlite::Res
         ..filter
     })?;
     found.keep_bookings(conn, &listed, ids_of(&listed))?;
+    if !a_category_holds(&totals, &wanted) {
+        let choices = choosing::of_parts(&matching, Thing::Party, span);
+        let choices = choosing::with_their_categories(conn, choices)?;
+        found.asking_back = choosing::asked_back(step.query.as_deref(), Among::Parties, &choices);
+    }
     if found.empty {
         let known = party_names(conn, &spellings, &wanted)?;
         if !known.is_empty() {
@@ -238,6 +249,37 @@ pub(super) fn party(conn: &Connection, step: &Step, span: Span) -> rusqlite::Res
         }
     }
     Ok(found)
+}
+
+/// Whether a category of the span holds the words too: then a question back of its parties would hide it, and the
+/// parties are all named, as a category names the parties of its words.
+fn a_category_holds(totals: &Totals, wanted: &[String]) -> bool {
+    totals.categories.iter().any(|part| {
+        part.name
+            .as_deref()
+            .is_some_and(|name| names::named(name, wanted))
+    })
+}
+
+/// The other lookup of a category or a party, where no thing of the kind asked bears the words of `query` in the
+/// archive and a thing of the other kind does: a party for words no category bears, a category for words no party
+/// bears. The model may take one kind for the other. A thing of the kind asked without a booking in the span is that
+/// thing, and its lookup said so.
+pub(in crate::chat) fn the_other_kind(
+    conn: &Connection,
+    tool: Tool,
+    query: &str,
+) -> rusqlite::Result<Option<Tool>> {
+    let wanted = words(Some(query));
+    let a_party = !party_names(conn, &Spellings::of(conn)?, &wanted)?.is_empty();
+    let a_category = category_names(conn)?
+        .iter()
+        .any(|name| names::named(name, &wanted));
+    Ok(match tool {
+        Tool::Category if !a_category && a_party => Some(Tool::Party),
+        Tool::Party if !a_party && a_category => Some(Tool::Category),
+        _ => None,
+    })
 }
 
 /// The parties of the archive the words name, in a name or a spelling.

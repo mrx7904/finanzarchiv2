@@ -1,6 +1,6 @@
 # Der Chat als Agent für das Archiv
 
-**Anhang zu [Issue #211](../issues/211-chat-as-an-agent.md), Stand nach dem Gespräch vom 17.12.2026.** Nichts davon ist gebaut. Die acht Fragen sind beantwortet, siehe [Die Fragen für das Gespräch](#die-fragen-für-das-gespräch). Was dort „Entschieden“ heißt, gilt. Was noch „Vorschlag“ heißt, ist offen.
+**Anhang zu [Issue #211](../issues/211-chat-as-an-agent.md), Stand nach dem Gespräch vom 17.12.2026.** Gebaut sind bisher nur die [Rückfragen](#rückfragen) (#214). Die acht Fragen sind beantwortet, siehe [Die Fragen für das Gespräch](#die-fragen-für-das-gespräch). Was dort „Entschieden“ heißt, gilt. Was noch „Vorschlag“ heißt, ist offen.
 
 Zum Ansehen gehört ein Bild der Karten dazu: [`entwurf-layout/ChatAgent.html`](entwurf-layout/ChatAgent.html), im Browser öffnen. Alle Namen und Beträge in beiden Dateien sind erfunden.
 
@@ -108,6 +108,8 @@ Was daraus folgt:
 ## Rückfragen
 
 Dein Wunsch aus dem Gespräch am 17.12.: Der Chat stellt bei bestimmten Anfragen Rückfragen. Du wählst eine oder mehrere Antworten oder schreibst unter „Andere“ selbst. Aber nur, wenn es nötig ist, nicht bei jeder Anfrage.
+
+**Gebaut mit #214 (17.12.)**, vorerst nur beim Antworten: Rückfragen mit Antworten aus dem Archiv und die genannte Lesart (Jahreszeiten, fehlendes Jahr), wie in `knowledge/decision-chat.md` unter „Asking back“ beschrieben.
 
 **Wann er fragt.** Nur wenn Raten zu einem deutlich anderen Ergebnis führen kann und es keine übliche Lesart gibt:
 

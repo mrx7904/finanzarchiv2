@@ -163,6 +163,28 @@ impl Span {
         self.shifted(-MONTHS_OF_A_YEAR)
     }
 
+    /// The same months a month later.
+    pub(in crate::chat) fn a_month_later(self) -> Self {
+        self.shifted(1)
+    }
+
+    /// The year of its last month.
+    pub(in crate::chat) fn last_year(self) -> i32 {
+        self.last.year
+    }
+
+    /// How many months it shares with `other`.
+    pub(in crate::chat) fn months_shared(self, other: Self) -> usize {
+        let first = self.first.max(other.first).number();
+        let last = self.last.min(other.last).number();
+        usize::try_from(last - first + 1).unwrap_or(0)
+    }
+
+    /// Whether it begins after the month of `today`.
+    pub(in crate::chat) fn begins_after(self, today: jiff::civil::Date) -> bool {
+        self.first > Month::of_day(today)
+    }
+
     /// The same months, beginning in another year.
     pub(in crate::chat) fn begun_in(self, year: i32) -> Self {
         self.shifted((year - self.first.year) * MONTHS_OF_A_YEAR)

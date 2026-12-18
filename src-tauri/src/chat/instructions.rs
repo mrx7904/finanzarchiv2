@@ -7,6 +7,15 @@ use crate::recurring::MONTHS;
 
 const MONTHS_OF_A_QUARTER: i8 = 3;
 
+/// The words of time the instructions reckon for the model: the day itself, and spans named by an adjective and a
+/// noun. Any of the adjectives with any of the nouns names a span the model is told, as "diesen Monat" or "letztes
+/// Jahr" does.
+pub(super) const TODAY: &str = "Heute";
+const LAST_MONTH: [&str; 2] = ["letzter", "Monat"];
+const THIS_QUARTER: [&str; 2] = ["dieses", "Quartal"];
+const LAST_YEAR: [&str; 2] = ["letztes", "Jahr"];
+pub(super) const RECKONED_SPANS: [[&str; 2]; 3] = [LAST_MONTH, THIS_QUARTER, LAST_YEAR];
+
 /// How an answer that names the value asked for is written, once the lookups returned.
 const FORM_BRIEF: &str = "Dann antworte mit Text. Der erste Satz nennt den gefragten Wert und seinen Zeitraum. Nenne nichts, wonach nicht gefragt ist.
 Schreibe Beträge genau so, wie sie im Ergebnis stehen, und rechne nicht selbst: für einen Unterschied, einen Anteil, eine Summe oder einen Mittelwert nimm vergleich oder rechnen.";
@@ -48,11 +57,14 @@ pub(super) fn to_look_up(today: Date) -> String {
     let first_of_quarter = (month - 1) / MONTHS_OF_A_QUARTER * MONTHS_OF_A_QUARTER + 1;
     format!(
         "Du beantwortest Fragen zum Finanzarchiv eines Privathaushalts auf Deutsch und sprichst den Besitzer mit du an.
-Heute ist der {today}. Ohne Jahr ist {year} gemeint, letzter Monat ist {last_month} {last_months_year}, dieses Quartal ist {first} bis {last} {year}, letztes Jahr ist {year_before}.
+{TODAY} ist der {today}. Ohne Jahr ist {year} gemeint, {last_month_words} ist {last_month} {last_months_year}, {quarter_words} ist {first} bis {last} {year}, {year_words} ist {year_before}.
 Will die Frage eine Empfehlung, was der Besitzer mit seinem Geld tun soll, rufe sofort ablehnen auf und schlage nichts nach. Was im Archiv steht, ist kein Rat.
 Sonst schlage zuerst mit den Werkzeugen nach. Findet ein Werkzeug nichts, versuche es einmal mit anderen Wörtern oder einem anderen Werkzeug.
 Bei einer Anschlussfrage gelten Zeitraum und Thema der Frage davor, und was frühere Abfragen geliefert haben, darfst du wieder nennen. Schlage nur nach, was noch fehlt.",
         today = crate::days::german(today),
+        last_month_words = LAST_MONTH.join(" "),
+        quarter_words = THIS_QUARTER.join(" "),
+        year_words = LAST_YEAR.join(" "),
         last_month = name_of(last_month),
         first = name_of(first_of_quarter),
         last = name_of(first_of_quarter + MONTHS_OF_A_QUARTER - 1),

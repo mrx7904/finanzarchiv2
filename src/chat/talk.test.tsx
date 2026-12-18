@@ -1,42 +1,14 @@
-import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import type { ChatMessageRow } from "../bindings";
-import { type TalkOf, talkOf } from "./Chat";
-import { panesOf } from "./panes";
+import type { TalkOf } from "./Chat";
+import { talkHtml } from "./talkHtml";
 import { keptChoice, messagesOf } from "./useChat";
 
-const nothing = () => undefined;
 const question: ChatMessageRow = { id: 7, role: "owner", text: "Wohin ging die Miete?", sources: [], askedAt: "2026-02-01T10:00:00Z", steps: [], proofs: [], checked: 0, breakdowns: 0, thinking: "", parts: [{ kind: "text", text: "Wohin ging die Miete?" }], choices: [], model: "", inPlaceOf: null, way: { ms: 0, loadedMs: null, corrected: [], replaced: [], depth: null } };
 const answer = (of: Partial<ChatMessageRow>): ChatMessageRow => ({ ...question, id: 8, role: "archive", ...of });
 const rowsOf = (html: string) => html.match(/<tr[^>]*>.*?<\/tr>/g) ?? [];
 
-const talk = (of: Partial<TalkOf>) =>
-  renderToStaticMarkup(
-    talkOf({
-      messages: [],
-      chosen: 2,
-      starters: ["Was kostet die Miete?"],
-      live: null,
-      ask: { question: "", setQuestion: nothing, pending: null, pendingIn: null, askText: async () => undefined, stop: nothing, fresh: null },
-      error: null,
-      onRetry: nothing,
-      modelMissing: null,
-      scroller: nothing,
-      range: "",
-      setRange: nothing,
-      depth: "fitting",
-      setDepth: nothing,
-      years: [],
-      open: null,
-      panes: panesOf("M"),
-      step: "M",
-      onBreakdown: nothing,
-      onOpenDocument: nothing,
-      onOpenBooking: nothing,
-      onBookings: nothing,
-      ...of,
-    }),
-  );
+const talk = (of: Partial<TalkOf>) => talkHtml({ starters: ["Was kostet die Miete?"], ...of });
 
 describe("the talk of a chat", () => {
   it("shows a talk only under the chat it was loaded for", () => {
@@ -97,17 +69,7 @@ describe("an answer in parts", () => {
     expect(stadtwerke).not.toContain("Rechnung Beispiel Reisen 2026-03");
     expect(reisen).toContain("Rechnung Beispiel Reisen 2026-03");
   });
-
-  it("offers each choice of an answer that asks back as a button", () => {
-    const html = talk({ messages: [question, answer({ ...partsOf("Meinst du die Kategorie Auto oder das Wort?"), choices: ["Die Kategorie Auto", "Das Wort Auto"] })] });
-    expect(html).toMatch(/<button[^>]*>Die Kategorie Auto<\/button>/);
-    expect(html).toMatch(/<button[^>]*>Das Wort Auto<\/button>/);
-  });
 });
-
-function partsOf(text: string): Pick<ChatMessageRow, "text" | "parts"> {
-  return { text, parts: [{ kind: "text", text }] };
-}
 
 describe("the model that wrote an answer", () => {
   const step = { tool: "Kategorie", asked: "Miete, 2026", chips: ["Miete", "2026"], found: "2026 Ausgaben Miete: 7.800,00 €", ms: 40, modelMs: 960, thinking: "", rows: [], count: 0, bookings: [] };

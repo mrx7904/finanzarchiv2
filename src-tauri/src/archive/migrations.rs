@@ -97,6 +97,7 @@ pub const MIGRATIONS: &[(u32, &str)] = &[
     (48, include_str!("../../migrations/0048_chat_way.sql")),
     (49, include_str!("../../migrations/0049_changes.sql")),
     (50, include_str!("../../migrations/0050_chat_depth.sql")),
+    (51, include_str!("../../migrations/0051_chat_choices.sql")),
 ];
 
 #[derive(Debug, thiserror::Error)]
@@ -383,5 +384,41 @@ mod tests {
             .collect::<rusqlite::Result<_>>()
             .unwrap();
         assert_eq!(values, [(1, "2026-03-01".to_owned(), 150_000)]);
+    }
+
+    #[test]
+    fn the_choices_of_before_become_choices_of_the_model_of_which_one_is_taken() {
+        let mut conn = before(51);
+        conn.execute_batch(
+            r#"INSERT INTO chats (id, title, created_at) VALUES (1, 'Musik', 't');
+             INSERT INTO chat_messages (id, chat_id, role, text, asked_at, choices)
+             VALUES (1, 1, 'owner', 'Was ging an Musik?', 't', '[]'),
+                    (2, 1, 'archive', 'Welche meinst du?', 't', '["A","B"]'),
+                    (3, 1, 'archive', 'Antwort.', 't', '[]');"#,
+        )
+        .unwrap();
+        apply(&mut conn, &only(51)).unwrap();
+        let kept: Vec<(String, Option<String>, Option<String>)> = conn
+            .prepare("SELECT choices, choosing, chosen FROM chat_messages ORDER BY id")
+            .unwrap()
+            .query_map([], |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)))
+            .unwrap()
+            .collect::<rusqlite::Result<_>>()
+            .unwrap();
+        let choices: Vec<crate::chat::Choice> = serde_json::from_str(&kept[1].0).unwrap();
+        assert_eq!(
+            choices,
+            [
+                crate::chat::Choice::by_the_model("A".into()),
+                crate::chat::Choice::by_the_model("B".into())
+            ]
+        );
+        assert_eq!(
+            (kept[1].1.as_deref(), kept[1].2.as_deref()),
+            (Some("one"), None)
+        );
+        for other in [&kept[0], &kept[2]] {
+            assert_eq!((other.0.as_str(), other.1.as_deref()), ("[]", None));
+        }
     }
 }

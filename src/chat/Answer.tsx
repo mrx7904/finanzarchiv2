@@ -1,16 +1,16 @@
 import { Fragment, type ReactNode, useEffect, useState } from "react";
-import type { ChatMessageRow, ChatPart, Depth } from "../bindings";
+import type { ChatMessageRow, ChatPart, ChatReply, Depth } from "../bindings";
 import type { BookingJump } from "../navigation";
 import { AnimatePresence, Button, Icon, PlainList, PlainTable, type Step, cn, m, quick } from "../ui";
+import { AskBack } from "./AskBack";
 import { BreakdownCard, openSource, useBreakdown } from "./Breakdown";
 import { type Mark, type MarkedPart, groupMarks, isProved, partsWithMarks } from "./panes";
+import { ReadingLine } from "./Reading";
 import { useCopy } from "./useChat";
 import { TimeStrip, Way, amountsWord } from "./Way";
 import { seconds, timeParts, wayOfAnswer, wholeMs, withAmounts } from "./wayLines";
 
 const MARK_CLASS = "mx-0.5 inline-flex h-5 max-w-48 items-center gap-1 rounded-full bg-canvas px-1.5 align-middle text-[11px] text-fg-muted shadow-[inset_0_0_0_1px_var(--line)] transition-quick hover:text-fg";
-/** A question offered to click: a starter of an empty chat or a choice of an answer that asks back. */
-export const OFFERED_CLASS = "self-start rounded-full bg-surface px-3.5 py-1.5 text-left shadow-[inset_0_0_0_1px_var(--line)] transition-quick hover:bg-hover";
 
 /** The depth an answer was given at, as its folded way names it: "Knapp" is not named. */
 const DEPTH_WORDS: Record<Depth, string> = { brief: "", detailed: "ausführlich", thorough: "gründlich" };
@@ -33,8 +33,12 @@ type AnswerProps = Jumps & {
   card: boolean;
   onBreakdown: (index: number) => void;
   onAgain: () => void;
-  /** Asks a choice of an answer that asks back as the next question. */
-  onChoose: (choice: string) => void;
+  /** A question of the chat runs: nothing is asked or sent meanwhile. */
+  busy: boolean;
+  /** Sends the reply to its question back, and gives back what the core refused. */
+  onReply: (reply: ChatReply) => Promise<string | null>;
+  /** Asks a reading the answer offers as the next question. */
+  onAsk: (question: string) => void;
 };
 
 export function Answer(props: AnswerProps) {
@@ -53,7 +57,8 @@ export function Answer(props: AnswerProps) {
       <m.div initial={props.fresh && message.way.replaced.length > 0 ? { opacity: 0 } : false} animate={{ opacity: 1 }} transition={quick} className="flex min-w-0 flex-col gap-2">
         {answerParts(message, props)}
       </m.div>
-      {message.choices.length > 0 && choiceButtons(message.choices, props.onChoose)}
+      {message.choices.length > 0 && <AskBack message={message} busy={props.busy} onReply={props.onReply} />}
+      {message.reading && <ReadingLine reading={message.reading} busy={props.busy} onAsk={props.onAsk} />}
       {message.breakdowns > 0 &&
         Array.from({ length: message.breakdowns }, (_, index) =>
           card ? <AnswerCard key={index} messageId={message.id} index={index} onOpen={() => onBreakdown(index)} /> : (
@@ -127,19 +132,6 @@ function partView(part: MarkedPart, at: number, marksOf: (marks: number[]) => Re
   }
   const marked = part.rows.some((row) => row.marks.length > 0);
   return <PlainTable key={at} columns={part.columns} rows={part.rows.map((row) => row.cells)} amounts={part.amounts} extra={marked ? { label: "Quellen", cells: part.rows.map((row) => marksOf(row.marks)) } : undefined} />;
-}
-
-/** The choices of an answer that asks back, each asked as the next question by a click. */
-function choiceButtons(choices: string[], onChoose: (choice: string) => void) {
-  return (
-    <div role="group" aria-label="Zur Auswahl" className="flex flex-col gap-2">
-      {choices.map((choice) => (
-        <button key={choice} type="button" onClick={() => onChoose(choice)} className={OFFERED_CLASS}>
-          {choice}
-        </button>
-      ))}
-    </div>
-  );
 }
 
 /** The way kept with an answer: one line with its steps and its time that unfolds it, the strip of the time above it at XL. */

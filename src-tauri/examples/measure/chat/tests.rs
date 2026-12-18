@@ -3,6 +3,7 @@ mod depth;
 mod full_archive;
 mod held_out;
 mod judge;
+mod replied;
 mod unseen;
 
 use std::collections::VecDeque;
@@ -122,7 +123,8 @@ impl Played {
     }
 
     /// The answer as the step of the forced schema wrote it before the chat talked with tools: a lookup is a call
-    /// of its tool, an answer the text, and a text that is no step a reply that cannot be read.
+    /// of its tool, an answer the text, and a text that is no step a reply that cannot be read. A step `call` is a
+    /// call of its tool with its arguments as written, such as a question back.
     fn answer(&self, talk: &Talk) -> Talked {
         let mut prompts = self.prompts.lock().unwrap();
         let said: Vec<&str> = talk
@@ -148,6 +150,14 @@ impl Played {
                 calls: vec![Call {
                     name: step["tool"].as_str().unwrap_or_default().to_owned(),
                     arguments: Value::Object(arguments),
+                }],
+                ..Reply::default()
+            }
+        } else if step["action"] == "call" {
+            Reply {
+                calls: vec![Call {
+                    name: step["tool"].as_str().unwrap_or_default().to_owned(),
+                    arguments: step["arguments"].clone(),
                 }],
                 ..Reply::default()
             }
@@ -194,6 +204,7 @@ fn spending_of_2026() -> Question {
         text: "Wie viel habe ich 2026 ausgegeben?".into(),
         expected: Expected::amounts(Vec::new()),
         needs: vec![&[IN_AND_OUT]],
+        reply: None,
     }
 }
 
@@ -319,6 +330,7 @@ fn a_follow_up_is_asked_after_the_answer_before_it() {
         text: "Und 2025?".into(),
         expected: Expected::Nothing,
         needs: Vec::new(),
+        reply: None,
     };
     let played = Played::new(&[
         &answer_saying("Eine erste Antwort."),

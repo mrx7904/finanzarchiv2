@@ -15,6 +15,8 @@ use crate::money::Cents;
 use crate::search::quick::fold;
 
 mod booked;
+mod choosing;
+pub(super) mod chosen;
 mod held;
 mod money;
 pub(super) mod names;
@@ -25,6 +27,8 @@ pub(super) mod span;
 mod tool;
 
 pub use booked::{BookingHit, BookingsWanted, bookings_found};
+pub(super) use choosing::spread;
+pub(super) use money::the_other_kind;
 pub(super) use span::{Periods, Span};
 pub(super) use tool::{Narrow, Param, Tool, When};
 
@@ -131,6 +135,8 @@ pub struct LookedUp {
     pub taxes: bool,
     /// What it looked up over bookings beyond its own step, each an "Aufstellung" of its own.
     pub over_bookings: Vec<Asked>,
+    /// The question back where its words name several things whose answers lie clearly apart.
+    pub(super) asking_back: Option<super::calls::AskedBack>,
 }
 
 impl LookedUp {
@@ -424,4 +430,4 @@ pub fn lookup_knowing(
 }
 
 #[cfg(test)]
-mod tests;
+pub(super) mod tests;

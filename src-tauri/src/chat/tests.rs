@@ -38,7 +38,7 @@ impl Scripted {
         self.prompts.lock().unwrap().clone()
     }
 
-    fn offered(&self) -> Vec<usize> {
+    pub(super) fn offered(&self) -> Vec<usize> {
         self.offered.lock().unwrap().clone()
     }
 
@@ -178,6 +178,7 @@ pub(super) fn asked(question: &str) -> Asking<'_> {
         range: None,
         depth: Depth::Brief,
         think: None,
+        reply: None,
     }
 }
 
@@ -261,6 +262,8 @@ pub(super) fn answered(text: &str, sources: &[Source]) -> Answer {
         thinking: String::new(),
         found: Vec::new(),
         choices: Vec::new(),
+        choosing: None,
+        reading: None,
         model: String::new(),
         in_place_of: None,
         way: Way::default(),
@@ -285,6 +288,8 @@ fn proved_answer() -> Answer {
         thinking: String::new(),
         found: Vec::new(),
         choices: Vec::new(),
+        choosing: None,
+        reading: None,
         model: String::new(),
         in_place_of: None,
         way: Way::default(),
@@ -960,10 +965,16 @@ fn the_thinking_is_kept_with_its_answer() {
 }
 
 mod answers;
+mod asking_back;
+mod chosen;
 mod counts;
 mod depth;
+mod documents;
+mod kept_choices;
 mod none;
 mod periods;
+mod readings;
+mod replies;
 mod tools;
 mod way;
 mod written;

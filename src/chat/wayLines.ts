@@ -1,11 +1,14 @@
 // The way to an answer as lines (knowledge/decision-views.md, "The way to an answer"): built from what the core tells
 // while a question runs and from what an answer keeps, so both read the same and one piece draws them.
-import type { ChatMessageRow, ChatStep } from "../bindings";
+import type { ChatMessageRow, ChatReply, ChatStep } from "../bindings";
 import { AMOUNT } from "./panes";
 
 /** What the core told while a question runs, kept for the chat it was asked in. Times are moments in ms. */
 export type Live = {
+  /** For a reply to a question back the owner's own text of it, empty for choices alone. */
   question: string;
+  /** The reply to a question back it runs, none for a question. */
+  reply?: ChatReply | null;
   /** The chat it was asked in, none for a new chat. */
   chat: number | null;
   since: number;

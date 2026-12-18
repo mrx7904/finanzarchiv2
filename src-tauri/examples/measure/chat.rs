@@ -8,14 +8,17 @@
 //! `measurements/private/`, never a question or an answer, which name the owner's parties and amounts. The held-out
 //! set keeps no question and no answer either, so the measurements do not spread it. The one exception: the unseen
 //! questions of `--questions`, asked on the copy, keep their questions and answers in `measurements/private/`, which
-//! git ignores, since only a reader can judge them. Only their counts leave it.
+//! git ignores, since only a reader can judge them. Only their counts leave it. An answer that asks back is followed
+//! by the owner's reply where its question holds one, sent through the card in the same chat as the window sends it
+//! (`replied`).
 
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
 
-use finanzarchiv2_lib::chat::{self, DepthChosen, Turn};
+use finanzarchiv2_lib::chat::{self, CheckedReply, Choice, Choosing, DepthChosen, Turn};
+
 use finanzarchiv2_lib::ollama::{
     self, Heard, LocalModel, ModelError, Question as Asked, Reply, Sampling, Talk, Think, Tokens,
 };
@@ -30,12 +33,15 @@ use crate::tally::write;
 mod corpus;
 mod held_out;
 pub mod judge;
+mod part;
+mod replied;
 pub mod set;
 mod starts;
 mod timed;
 pub mod unseen;
 
 use judge::{Wrong, judged};
+pub use part::Part;
 use set::{Chain, Kind, Question};
 use timed::timed;
 
@@ -148,7 +154,12 @@ fn temperature_of(sampling: Sampling) -> f64 {
 /// varies its words only after a lookup returned, and "Passend" mixes the depths.
 fn rounds_by_temperature(records: &[Record]) -> BTreeMap<String, usize> {
     let mut by_temperature = BTreeMap::new();
-    for round in records.iter().flat_map(|record| &record.rounds) {
+    let replies = records.iter().filter_map(|record| record.reply.as_deref());
+    for round in records
+        .iter()
+        .chain(replies)
+        .flat_map(|record| &record.rounds)
+    {
         *by_temperature
             .entry(round.temperature.to_string())
             .or_default() += 1;
@@ -173,13 +184,32 @@ pub struct Record {
     pub question: String,
     /// The text of the answer, or the error in its place.
     pub answer: String,
-    /// The choices of an answer that asked back.
-    pub choices: Vec<String>,
+    /// The choices of an answer that asked back, and whether one of them may be ticked or several.
+    pub choices: Vec<Choice>,
+    pub choosing: Option<Choosing>,
+    /// The reading the answer took of a word with several, in words, none where it took none.
+    pub reading: Option<String>,
     /// The turn the answer makes for the questions after it in its chat, none after an error.
     pub turn: Option<Turn>,
     /// The way of the answer, with the depth it was given at and the amounts code corrected or took out, none after an
     /// error.
     pub way: Option<chat::Way>,
+    /// The owner's reply to the question back, sent through its card as the next question of the chat: its
+    /// `question` is the sentence the window keeps of it, its `answer` the answer after it. None where the answer did
+    /// not ask back or the question holds no reply.
+    pub reply: Option<Box<Record>>,
+    /// How the record of a reply went through its card, none for a question of the owner's own.
+    pub sent: Option<replied::Sent>,
+}
+
+impl Record {
+    /// The labels of the choices of the question back.
+    pub fn labels(&self) -> Vec<&str> {
+        self.choices
+            .iter()
+            .map(|choice| choice.label.as_str())
+            .collect()
+    }
 }
 
 /// How a run asks: within its budget, at a depth, with the thinking it measures or else the depth's, on a fixed day
@@ -189,47 +219,6 @@ pub struct Run {
     pub think: Option<Think>,
     pub depth: DepthChosen,
     pub today: Date,
-}
-
-/// Which of the chains a run asks: every `of`th, starting with the `index`th, counted from 1. A long set is asked in
-/// parts, each a run within its own budget, and each part holds every kind, since the chains are interleaved by kind.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct Part {
-    pub index: usize,
-    pub of: usize,
-}
-
-impl Part {
-    pub const WHOLE: Part = Part { index: 1, of: 1 };
-
-    /// "2/3" as the second of three parts. `None` for anything else.
-    pub fn parsed(written: &str) -> Option<Part> {
-        let (index, of) = written.split_once('/')?;
-        let part = Part {
-            index: index.trim().parse().ok()?,
-            of: of.trim().parse().ok()?,
-        };
-        (1..=part.of).contains(&part.index).then_some(part)
-    }
-
-    /// The chains of this part, in their order.
-    pub fn of_chains(self, chains: Vec<Chain>) -> Vec<Chain> {
-        chains
-            .into_iter()
-            .enumerate()
-            .filter(|(at, _)| at % self.of == self.index - 1)
-            .map(|(_, chain)| chain)
-            .collect()
-    }
-
-    /// What the result file of the part carries behind its name, nothing for the whole set.
-    fn suffix(self) -> String {
-        if self.of == 1 {
-            String::new()
-        } else {
-            format!("-part{}of{}", self.index, self.of)
-        }
-    }
 }
 
 /// What a measurement of the chat asks, by the flags of the command.
@@ -248,8 +237,10 @@ pub struct Measured<'a> {
     pub questions: Option<PathBuf>,
 }
 
-/// Asks the chains of the set in order, each in a chat of its own, until the budget is spent. Gives back the
-/// records and whether the budget ended the run.
+/// Asks the chains of the set in order, each in a chat of its own, until the budget is spent. Where an answer asks
+/// back and its question holds the owner's reply, the reply is sent next in the same chat through the card, as the
+/// window sends it, and kept with the record of the question. Gives back the records and whether the budget ended the
+/// run.
 pub fn ask_all(
     conn: &Connection,
     model: &Counted<'_>,
@@ -263,7 +254,7 @@ pub fn ask_all(
             return (records, true);
         }
         let mut history: Vec<Turn> = Vec::new();
-        for question in chain {
+        let mut ask = |question: &Question, reply: Option<&CheckedReply>| {
             let asking = chat::Asking {
                 question: &question.text,
                 history: &history,
@@ -271,9 +262,19 @@ pub fn ask_all(
                 range: None,
                 depth: asked.depth.resolved(&question.text, &history),
                 think: asked.think.as_ref(),
+                reply: reply.map(CheckedReply::asking),
             };
             let record = ask_one(conn, model, question, &asking);
             history.extend(record.turn.clone());
+            record
+        };
+        for question in chain {
+            let mut record = ask(question, None);
+            if let Some(replying) = replied::reply_to(question, &record) {
+                let mut replied = ask(&replying.question, Some(&replying.card));
+                replied.sent = Some(replying.sent);
+                record.reply = Some(Box::new(replied));
+            }
             records.push(record);
         }
     }
@@ -291,7 +292,7 @@ fn ask_one(
     let answer = timed.answer;
     let lookups: Vec<String> = timed.rounds.iter().flat_map(Round::tools).collect();
     let text = answer.as_ref().ok().map(|answer| answer.text.as_str());
-    let choices = answer
+    let choices: Vec<Choice> = answer
         .as_ref()
         .map(|answer| answer.choices.clone())
         .unwrap_or_default();
@@ -321,7 +322,15 @@ fn ask_one(
             .ok()
             .map(|answer| Turn::of(&question.text, answer)),
         way: answer.as_ref().ok().map(|answer| answer.way.clone()),
+        choosing: answer.as_ref().ok().and_then(|answer| answer.choosing),
+        reading: answer
+            .as_ref()
+            .ok()
+            .and_then(|answer| answer.reading.as_ref())
+            .map(|reading| reading.taken.clone()),
         choices,
+        reply: None,
+        sent: None,
     }
 }
 
@@ -493,7 +502,7 @@ pub fn report(records: &[Record], made: usize, context: Option<u64>) -> Value {
     let prompts = records
         .iter()
         .flat_map(|record| record.rounds.iter().map(|round| round.tokens.prompt));
-    json!({
+    let counted = json!({
         "reader": "chat",
         "made": made,
         "asked": records.len(),
@@ -501,13 +510,13 @@ pub fn report(records: &[Record], made: usize, context: Option<u64>) -> Value {
         "by_kind": by_kind.iter().map(|(kind, (asked, right))| (*kind, json!({ "asked": asked, "right": right }))).collect::<BTreeMap<_, _>>(),
         "wrong": wrong,
         "needed_lookups_asked": records.iter().filter(|record| record.needed).count(),
-        "asked_back": records.iter().filter(|record| !record.choices.is_empty()).count(),
         "mean_seconds": seconds(&|record| record.answered),
         "mean_seconds_to_first_sign": seconds(&|record| record.first_sign),
         "mean_rounds": mean(records.iter().map(|record| record.rounds.len() as f64)),
         "largest_prompt_tokens": prompts.max(),
         "context_length": context,
-    })
+    });
+    replied::with_counts(counted, records)
 }
 
 fn mean(values: impl Iterator<Item = f64>) -> Option<f64> {
@@ -541,7 +550,8 @@ fn record_json(record: &Record, with_texts: bool) -> Value {
                 .collect::<Vec<_>>()
         );
         kept["answer"] = json!(record.answer);
-        kept["choices"] = json!(record.choices);
+        kept["choices"] = json!(record.labels());
+        kept["reading"] = json!(record.reading);
     }
     kept
 }

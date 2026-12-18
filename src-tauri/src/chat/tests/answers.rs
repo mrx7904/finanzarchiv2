@@ -142,7 +142,14 @@ fn a_question_back_with_its_choices_is_kept_as_a_turn_and_answered_by_the_next()
         back.text,
         "Meinst du die Kategorie Musik oder das Musikhaus?"
     );
-    assert_eq!(back.choices, ["Kategorie Musik", "Beispiel Musikhaus"]);
+    assert_eq!(
+        back.choices,
+        [
+            Choice::by_the_model("Kategorie Musik".into()),
+            Choice::by_the_model("Beispiel Musikhaus".into())
+        ]
+    );
+    assert_eq!(back.choosing, Some(Choosing::One));
     let kept = ready.connection();
     let chat = new_chat(kept, question, testing::t0()).unwrap();
     add_question(kept, chat, question, testing::t0()).unwrap();
@@ -272,7 +279,13 @@ fn a_refusal_or_a_question_back_written_as_the_text_is_read_as_its_call() {
     })]);
     let back = answer(&conn, &asking_back, &asked("Wie hoch war mein Gehalt?")).unwrap();
     assert_eq!(back.text, "Brutto oder Netto?");
-    assert_eq!(back.choices, ["Brutto", "Netto"]);
+    assert_eq!(
+        back.choices,
+        [
+            Choice::by_the_model("Brutto".into()),
+            Choice::by_the_model("Netto".into())
+        ]
+    );
 }
 
 #[test]

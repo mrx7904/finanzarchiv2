@@ -16,6 +16,10 @@ use crate::commands::id32;
 use crate::evaluations::{Part, Side};
 use crate::intake::Intake;
 use crate::ollama::LocalModel;
+pub use rows::{
+    ChatChoice, ChatChosen, ChatFoundRow, ChatMessageRow, ChatPart, ChatProof, ChatSource,
+    ChatStep, ChatWay,
+};
 use rows::{clamped, message_row, step_row};
 
 mod rows;
@@ -33,133 +37,6 @@ pub struct ChatRow {
     pub depth: chat::DepthChosen,
     /// When its last question was asked, which groups it under "Heute", "Letzte 7 Tage" or "Früher".
     pub last_asked: String,
-}
-
-/// A lookup of an answer as the way to it shows it: what it asked, what it found in one line and as rows, its times,
-/// and what the model thought before it called it.
-#[derive(Debug, Clone, Serialize, Deserialize, Type, PartialEq, Eq)]
-#[serde(rename_all = "camelCase")]
-pub struct ChatStep {
-    pub tool: String,
-    pub asked: String,
-    /// What it asked, each part apart.
-    pub chips: Vec<String>,
-    pub found: String,
-    /// How long the lookup took.
-    pub ms: u32,
-    /// How long the model took to write the call before it.
-    pub model_ms: u32,
-    /// Empty for a later call of the same turn of the model and where the model did not think.
-    pub thinking: String,
-    /// The first of what it found, empty for a step kept before rows were kept.
-    pub rows: Vec<ChatFoundRow>,
-    /// How many it found of the kind of its rows.
-    pub count: u32,
-    /// Every booking it found, which "Alle in „Umsätze“" opens.
-    pub bookings: Vec<u32>,
-}
-
-/// A thing a step found: a booking, a month, a document, an account, a category or a party. Empty where it has none.
-#[derive(Debug, Clone, Serialize, Deserialize, Type, PartialEq, Eq)]
-#[serde(rename_all = "camelCase")]
-pub struct ChatFoundRow {
-    pub day: String,
-    pub label: String,
-    pub category: String,
-    pub account: String,
-    pub amount: String,
-    /// The amount against the largest of the rows in percent, for a bar.
-    pub share: Option<u32>,
-    pub booking: Option<u32>,
-    pub document: Option<u32>,
-}
-
-/// What the way to an answer held beyond its steps.
-#[derive(Debug, Clone, Serialize, Type, PartialEq, Eq)]
-#[serde(rename_all = "camelCase")]
-pub struct ChatWay {
-    /// How long the question took, 0 for an answer kept before.
-    pub ms: u32,
-    /// How long the model took to load, none where it was loaded or for an answer kept before.
-    pub loaded_ms: Option<u32>,
-    /// The amounts the model was asked to write again, since no lookup returned them.
-    pub corrected: Vec<String>,
-    /// The amounts code took out of the answer.
-    pub replaced: Vec<String>,
-    /// The depth the question was answered at, none for an answer kept before an answer had one.
-    pub depth: Option<chat::Depth>,
-}
-
-/// An amount of an answer, the step that returned it and the sources that prove it, as indexes into `sources`. The
-/// step is none for an amount a lookup of an earlier question returned.
-#[derive(Debug, Clone, Serialize, Type, PartialEq, Eq)]
-#[serde(rename_all = "camelCase")]
-pub struct ChatProof {
-    pub amount: String,
-    pub step: Option<u32>,
-    pub sources: Vec<u32>,
-}
-
-/// A part of an answer as the window draws it: text, a list, or a table with named columns.
-#[derive(Debug, Clone, Serialize, Type, PartialEq, Eq)]
-#[serde(tag = "kind", rename_all = "camelCase")]
-pub enum ChatPart {
-    Text {
-        text: String,
-    },
-    List {
-        items: Vec<String>,
-    },
-    Table {
-        columns: Vec<String>,
-        rows: Vec<Vec<String>>,
-    },
-}
-
-impl From<chat::parts::Part> for ChatPart {
-    fn from(part: chat::parts::Part) -> Self {
-        match part {
-            chat::parts::Part::Text(text) => Self::Text { text },
-            chat::parts::Part::List(items) => Self::List { items },
-            chat::parts::Part::Table { columns, rows } => Self::Table { columns, rows },
-        }
-    }
-}
-
-#[derive(Debug, Clone, Serialize, Type, PartialEq, Eq)]
-#[serde(rename_all = "camelCase")]
-pub struct ChatSource {
-    pub document: Option<u32>,
-    pub booking: Option<u32>,
-    /// What it is: the name of the document, or the party and the day of the booking.
-    pub label: String,
-}
-
-#[derive(Debug, Clone, Serialize, Type, PartialEq, Eq)]
-#[serde(rename_all = "camelCase")]
-pub struct ChatMessageRow {
-    pub id: u32,
-    pub role: chat::ChatRole,
-    pub text: String,
-    pub sources: Vec<ChatSource>,
-    pub asked_at: String,
-    pub steps: Vec<ChatStep>,
-    pub proofs: Vec<ChatProof>,
-    pub checked: u32,
-    /// How many "Aufstellungen" the answer can open, each by its index.
-    pub breakdowns: u32,
-    /// What the model thought after its last call, before it wrote the answer, empty where it did not think. The
-    /// thinking before each call stands with its step. An answer kept before that has all of its thinking here.
-    pub thinking: String,
-    /// The text in its parts, as the window draws it.
-    pub parts: Vec<ChatPart>,
-    /// The choices of an answer that asks back, each asked as the next question when clicked.
-    pub choices: Vec<String>,
-    /// The model that wrote the answer, empty for a question and for an answer kept before the model was kept with it.
-    pub model: String,
-    /// The chat's own model the reader's answered in place of while the archive read.
-    pub in_place_of: Option<String>,
-    pub way: ChatWay,
 }
 
 #[derive(Debug, Clone, Serialize, Type, PartialEq, Eq)]
@@ -270,8 +147,9 @@ pub fn delete_chat(archive: State<'_, Arc<Mutex<Opened>>>, chat: u32) -> Result<
     })
 }
 
-/// Asks the archive, in a new chat or one that exists. The answer is checked before it is kept. Refused for an empty
-/// question and while the model is not ready.
+/// Asks the archive, in a new chat or one that exists, or sends the owner's reply to a question back of the chat. The
+/// answer is checked before it is kept, a reply with it and with what it chose, or nothing of them. Refused for an
+/// empty question, a reply that does not fit its question back, and while the model is not ready.
 #[tauri::command]
 #[specta::specta]
 pub async fn ask_chat(
@@ -285,15 +163,16 @@ pub async fn ask_chat(
         question,
         range,
         depth,
+        reply,
     } = asked;
     let question = question.trim().to_owned();
-    if question.is_empty() {
+    if question.is_empty() && reply.is_none() {
         return Err(CommandError::refused("Die Frage ist leer.".into()));
     }
     let reader = intake.model().ok_or_else(|| {
         CommandError::refused("Das Modell ist nicht bereit. Läuft Ollama?".into())
     })?;
-    let (path, history, own) = with_archive(&archive, |ready| {
+    let (path, history, own, reply) = with_archive(&archive, |ready| {
         let conn = ready.connection();
         let history = match chat {
             Some(chat) => {
@@ -301,18 +180,22 @@ pub async fn ask_chat(
             }
             None => Vec::new(),
         };
+        let reply = reply_of(conn, chat, reply)?;
         let own = crate::readers::model::chat_own(conn).map_err(|_| CommandError::internal())?;
-        Ok((ready.path().to_path_buf(), history, own))
+        Ok((ready.path().to_path_buf(), history, own, reply))
     })?;
     // A chat model chosen is read at each question, so a new choice counts from the next.
     let own =
         crate::ollama::own_model(own).map_err(|error| CommandError::refused(error.to_string()))?;
     let asking = ToAsk {
         path,
-        question,
+        question: reply
+            .as_ref()
+            .map_or(question, chat::CheckedReply::sentence),
         history,
         range,
         depth,
+        reply,
     };
     STOP.store(false, Ordering::SeqCst);
     let (asked, answer) = tauri::async_runtime::spawn_blocking(move || {
@@ -430,13 +313,24 @@ fn largest(parts: &[Part], side: Side) -> Option<String> {
 }
 
 /// A question as the window asks it: in the chat `chat`, a new one where none, within the year `range` where one is
-/// named, answered at the depth chosen for the chat.
+/// named, answered at the depth chosen for the chat. With `reply` it is the owner's reply to a question back of the
+/// chat, and `question` is not read: the reply is asked and kept as the sentence the core makes of it.
 #[derive(Debug, Clone, Deserialize, Type)]
 pub struct ChatQuestion {
     pub chat: Option<u32>,
     pub question: String,
     pub range: Option<i32>,
     pub depth: chat::DepthChosen,
+    pub reply: Option<ChatReply>,
+}
+
+/// What the owner sends to a question back: its message, the indices of the choices picked and the text of
+/// "Andere", empty where none was written.
+#[derive(Debug, Clone, Deserialize, Type)]
+pub struct ChatReply {
+    pub message: u32,
+    pub chosen: Vec<u32>,
+    pub other: String,
 }
 
 /// What a question is asked with, away from the archive.
@@ -446,6 +340,42 @@ struct ToAsk {
     history: Vec<chat::Turn>,
     range: Option<i32>,
     depth: chat::DepthChosen,
+    /// The reply checked against its question back, none for a question of the owner's own.
+    reply: Option<chat::CheckedReply>,
+}
+
+/// The reply checked against the question back it answers in `chat`, or refused with why. None where none was sent.
+fn reply_of(
+    conn: &rusqlite::Connection,
+    chat: Option<u32>,
+    reply: Option<ChatReply>,
+) -> Result<Option<chat::CheckedReply>, CommandError> {
+    let Some(reply) = reply else {
+        return Ok(None);
+    };
+    let Some(chat) = chat else {
+        return Err(CommandError::refused(
+            chat::Unfit::NoQuestionBack.to_string(),
+        ));
+    };
+    // An index beyond the core's type names no choice, as one beyond the choices does.
+    let picked: Vec<usize> = reply
+        .chosen
+        .iter()
+        .map(|at| usize::try_from(*at).unwrap_or(usize::MAX))
+        .collect();
+    chat::checked_reply(
+        conn,
+        i64::from(chat),
+        i64::from(reply.message),
+        chat::Chosen {
+            picked,
+            other: reply.other,
+        },
+    )
+    .map_err(|_| CommandError::internal())?
+    .map(Some)
+    .map_err(|unfit| CommandError::refused(unfit.to_string()))
 }
 
 fn answer_of(
@@ -462,6 +392,7 @@ fn answer_of(
         range: asking.range,
         depth: asking.depth.resolved(&asking.question, &asking.history),
         think: None,
+        reply: asking.reply.as_ref().map(chat::CheckedReply::asking),
     };
     chat::answer_watched(
         &conn,
@@ -525,6 +456,28 @@ fn keep(
     Ok(kept)
 }
 
+/// Keeps the owner's question, or the reply with what it chose on its question back. A question back that was sent
+/// since the reply was checked, by a second click, refuses the reply.
+fn keep_question(
+    conn: &rusqlite::Connection,
+    chat: i64,
+    asked: &ToAsk,
+    now: jiff::Timestamp,
+) -> Result<(), CommandError> {
+    let internal = |_| CommandError::internal();
+    let Some(reply) = &asked.reply else {
+        return chat::add_question(conn, chat, &asked.question, now)
+            .map(|_| ())
+            .map_err(internal);
+    };
+    if !chat::choose(conn, reply.card, &reply.chosen).map_err(internal)? {
+        return Err(CommandError::refused(chat::Unfit::Sent.to_string()));
+    }
+    chat::add_reply(conn, reply.card, &asked.question, now)
+        .map(|_| ())
+        .map_err(internal)
+}
+
 fn keep_in(
     conn: &rusqlite::Connection,
     chat: Option<i64>,
@@ -539,7 +492,7 @@ fn keep_in(
     };
     chat::set_range(conn, kept_in, asked.range).map_err(|_| CommandError::internal())?;
     chat::set_depth(conn, kept_in, asked.depth).map_err(|_| CommandError::internal())?;
-    chat::add_question(conn, kept_in, question, now).map_err(|_| CommandError::internal())?;
+    keep_question(conn, kept_in, asked, now)?;
     // Each "Aufstellung" keeps the day it was made and its sum then, so a changed archive is told later.
     for lookup in &mut answer.asked {
         lookup.made_at = now.to_string();
@@ -557,5 +510,7 @@ fn keep_in(
     })
 }
 
+#[cfg(test)]
+mod replies;
 #[cfg(test)]
 mod tests;

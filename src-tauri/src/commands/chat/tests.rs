@@ -1,17 +1,18 @@
 use super::*;
 use crate::chat::Way;
 
-fn asking(question: &str, depth: chat::DepthChosen) -> ToAsk {
+pub(super) fn asking(question: &str, depth: chat::DepthChosen) -> ToAsk {
     ToAsk {
         path: std::path::PathBuf::new(),
         question: question.into(),
         history: Vec::new(),
         range: Some(2026),
         depth,
+        reply: None,
     }
 }
 
-fn answer(text: &str) -> Answer {
+pub(super) fn answer(text: &str) -> Answer {
     Answer {
         text: text.into(),
         sources: Vec::new(),
@@ -23,6 +24,8 @@ fn answer(text: &str) -> Answer {
         thinking: String::new(),
         found: Vec::new(),
         choices: Vec::new(),
+        choosing: None,
+        reading: None,
         model: String::new(),
         in_place_of: None,
         way: Way::default(),

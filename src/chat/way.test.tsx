@@ -1,11 +1,9 @@
-import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import type { ChatMessageRow, ChatStep } from "../bindings";
-import { type TalkOf, talkOf } from "./Chat";
 import { panesOf } from "./panes";
+import { talkHtml as talk } from "./talkHtml";
 import { type Live, type Told, type WayLine, announced, asked, heard, wayOfAnswer, wayOfLive } from "./wayLines";
 
-const nothing = () => undefined;
 const rows = [
   { day: "28.10.2026", label: "Supermarkt Nord", category: "Lebensmittel", account: "Girokonto", amount: "-64,12 €", share: null, booking: 11, document: null },
   { day: "24.10.2026", label: "Bäckerei Korn", category: "Lebensmittel", account: "Girokonto", amount: "-8,40 €", share: null, booking: 12, document: null },
@@ -152,32 +150,3 @@ describe("a chat switched while its question runs", () => {
     expect(talk({ live, chosen: 2, messages: [] })).toContain("Kategorie");
   });
 });
-
-function talk(of: Partial<TalkOf>) {
-  return renderToStaticMarkup(
-    talkOf({
-      messages: [],
-      chosen: 2,
-      starters: [],
-      live: null,
-      ask: { question: "", setQuestion: nothing, pending: null, pendingIn: null, askText: async () => undefined, stop: nothing, fresh: null },
-      error: null,
-      onRetry: nothing,
-      modelMissing: null,
-      scroller: nothing,
-      range: "",
-      setRange: nothing,
-      depth: "fitting",
-      setDepth: nothing,
-      years: [],
-      open: null,
-      panes: panesOf("M"),
-      step: "M",
-      onBreakdown: nothing,
-      onOpenDocument: nothing,
-      onOpenBooking: nothing,
-      onBookings: nothing,
-      ...of,
-    }),
-  );
-}

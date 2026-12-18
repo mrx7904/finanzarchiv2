@@ -16,7 +16,7 @@ export function LiveAnswer({ live, step, onAgain, ...jumps }: LiveProps) {
   const now = useNow(live.end === null);
   return (
     <>
-      <Question text={live.question} />
+      {live.question && <Question text={live.question} />}
       <div className="flex min-w-0 flex-col gap-2">
         <Way lines={wayOfLive(live, now)} step={step} live {...jumps} />
         {live.text && !live.end && growing(live.text)}

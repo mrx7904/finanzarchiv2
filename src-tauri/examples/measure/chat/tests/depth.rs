@@ -12,6 +12,7 @@ fn asking(id: &str, text: &str) -> Question {
         text: text.into(),
         expected: Expected::Nothing,
         needs: Vec::new(),
+        reply: None,
     }
 }
 

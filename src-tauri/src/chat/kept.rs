@@ -6,7 +6,10 @@ use rusqlite::{Connection, OptionalExtension, params};
 use serde::Serialize;
 use serde_json::{Value, json};
 
-use super::{Answer, Asked, DepthChosen, Found, Proof, Source, StepRun, Way, contains_all, words};
+use super::{
+    Answer, Asked, Choice, ChoiceSides, Choosing, Chosen, DepthChosen, Found, Proof, Reading,
+    Source, StepRun, Way, contains_all, words,
+};
 
 /// Who wrote a message of a chat, spelled as `chat_messages.role` stores it and as the window gets it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, specta::Type)]
@@ -77,7 +80,16 @@ pub struct Message {
     /// What the lookups of an answer returned, for the turns after it.
     pub found: Vec<Found>,
     /// The choices of an answer that asks back.
-    pub choices: Vec<String>,
+    pub choices: Vec<Choice>,
+    /// Whether one of its choices may be taken or several, none for any other message.
+    pub choosing: Option<Choosing>,
+    /// What the owner sent to a question back, none while it is open. A question back an owner message followed before
+    /// its choice was kept is sent with nothing picked and no text.
+    pub chosen: Option<Chosen>,
+    /// The question back an owner's reply answers, none for any other message.
+    pub reply_to: Option<i64>,
+    /// The usual reading an answer took, with the others it offers.
+    pub reading: Option<Reading>,
     /// The model that wrote an answer, empty for a question and for an answer kept before the model was kept with it.
     pub model: String,
     /// The chat's own model the reader's answered in place of.
@@ -112,6 +124,50 @@ pub fn add_question(
     Ok(conn.last_insert_rowid())
 }
 
+/// Keeps the owner's reply to the question back `reply_to` in its chat, as a question of its own that `history` tells
+/// as any other. Its text is what the answer after it reads. A question back that is gone, a message that asks nothing
+/// back and a question back an owner message followed already, its reply too, are `QueryReturnedNoRows`.
+pub fn add_reply(
+    conn: &Connection,
+    reply_to: i64,
+    reply: &str,
+    now: Timestamp,
+) -> rusqlite::Result<i64> {
+    let added = conn.execute(
+        &format!(
+            "INSERT INTO chat_messages (chat_id, role, text, sources, asked_at, reply_to)
+         SELECT chat_id, ?2, ?3, ?4, ?5, id FROM chat_messages card WHERE card.id = ?1 AND {OPEN}",
+        ),
+        params![
+            reply_to,
+            ChatRole::Owner,
+            reply,
+            sources_json(&[]),
+            now.to_string()
+        ],
+    )?;
+    if added == 0 {
+        return Err(rusqlite::Error::QueryReturnedNoRows);
+    }
+    Ok(conn.last_insert_rowid())
+}
+
+/// Keeps what the owner sent to the question back `message`, once: false where the message asks nothing back, was
+/// answered already or an owner message followed it, and nothing is kept then. Whether `chosen` fits its choices is
+/// for the caller to check.
+pub fn choose(conn: &Connection, message: i64, chosen: &Chosen) -> rusqlite::Result<bool> {
+    let changed = conn.execute(
+        &format!("UPDATE chat_messages AS card SET chosen = ?2 WHERE card.id = ?1 AND {OPEN} AND card.chosen IS NULL"),
+        params![message, json_of(chosen)],
+    )?;
+    Ok(changed == 1)
+}
+
+/// A question back `card` is open while no owner message follows it in its chat: the next question or a reply closes
+/// it.
+const OPEN: &str = "card.role = 'archive' AND card.choosing IS NOT NULL AND NOT EXISTS (SELECT 1 FROM chat_messages later
+     WHERE later.chat_id = card.chat_id AND later.id > card.id AND later.role = 'owner')";
+
 /// Keeps an answer with what proves it, in one row, so none is kept without it.
 pub fn add_answer(
     conn: &Connection,
@@ -120,8 +176,8 @@ pub fn add_answer(
     now: Timestamp,
 ) -> rusqlite::Result<i64> {
     conn.execute(
-        "INSERT INTO chat_messages (chat_id, role, text, sources, asked_at, steps, proofs, checked, asked, thinking, looked_up, choices, model, in_place_of, way)
-         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15)",
+        "INSERT INTO chat_messages (chat_id, role, text, sources, asked_at, steps, proofs, checked, asked, thinking, looked_up, choices, model, in_place_of, way, choosing, reading)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17)",
         params![
             chat,
             ChatRole::Archive,
@@ -137,7 +193,9 @@ pub fn add_answer(
             json_list(&answer.choices),
             answer.model,
             answer.in_place_of.as_deref().unwrap_or_default(),
-            serde_json::to_string(&answer.way).unwrap_or_else(|_| "{}".to_owned())
+            serde_json::to_string(&answer.way).unwrap_or_else(|_| "{}".to_owned()),
+            answer.choosing.map(Choosing::code),
+            answer.reading.as_ref().map(json_of)
         ],
     )?;
     Ok(conn.last_insert_rowid())
@@ -224,7 +282,11 @@ pub fn chats(conn: &Connection) -> rusqlite::Result<Vec<Chat>> {
 }
 
 pub fn messages(conn: &Connection, chat: i64) -> rusqlite::Result<Vec<Message>> {
-    conn.prepare("SELECT id, role, text, sources, asked_at, steps, proofs, checked, asked, thinking, looked_up, choices, model, in_place_of, way FROM chat_messages WHERE chat_id = ?1 ORDER BY id")?
+    // A question back an owner message followed before its choice was kept, by a click that asked a choice as the next
+    // question or by a question of its own, is sent with nothing known of what.
+    conn.prepare(&format!("SELECT id, role, text, sources, asked_at, steps, proofs, checked, asked, thinking, looked_up, choices, model, in_place_of, way, choosing,
+            CASE WHEN chosen IS NULL AND choosing IS NOT NULL AND NOT ({OPEN}) THEN '{{}}' ELSE chosen END, reply_to, reading
+         FROM chat_messages card WHERE chat_id = ?1 ORDER BY id"))?
         .query_map([chat], |row| {
             Ok(Message {
                 id: row.get(0)?,
@@ -243,13 +305,20 @@ pub fn messages(conn: &Connection, chat: i64) -> rusqlite::Result<Vec<Message>> 
                 model: row.get(12)?,
                 in_place_of: Some(row.get::<_, String>(13)?).filter(|name| !name.is_empty()),
                 way: serde_json::from_str(&row.get::<_, String>(14)?).unwrap_or_default(),
+                choosing: row
+                    .get::<_, Option<String>>(15)?
+                    .as_deref()
+                    .and_then(Choosing::of_code),
+                chosen: read_json(row.get(16)?),
+                reply_to: row.get(17)?,
+                reading: read_json(row.get(18)?),
             })
         })?
         .collect()
 }
 
 /// The turns of a chat as `answer` takes them: each question with the answer after it, its choices as a list, and
-/// what its lookups returned.
+/// what its lookups returned. The owner's reply to a question back is a question like any other.
 pub fn history(conn: &Connection, chat: i64) -> rusqlite::Result<Vec<super::Turn>> {
     let kept = messages(conn, chat)?;
     Ok(kept
@@ -264,13 +333,36 @@ pub fn history(conn: &Connection, chat: i64) -> rusqlite::Result<Vec<super::Turn
         .collect())
 }
 
-/// The text of an answer as a turn tells it again, the choices of a question back as a list after it.
-pub(super) fn with_choices(text: &str, choices: &[String]) -> String {
+/// The text of an answer as a turn tells it again, the choices of a question back as a list after it, each with what
+/// it holds where that is known: "- Beispiel Laden (Lebensmittel): 240,00 € in 3 Buchungen".
+pub(super) fn with_choices(text: &str, choices: &[Choice]) -> String {
     if choices.is_empty() {
         return text.to_owned();
     }
-    let list = super::parts::Part::List(choices.to_vec());
+    let list = super::parts::Part::List(choices.iter().map(choice_in_words).collect());
     format!("{}\n\n{}", text, super::parts::written(&[list]))
+}
+
+/// A choice as a turn and a lookup name it: its label, what tells it apart, and what it holds where that is known,
+/// its count first where it holds both sides, so the count is not read as that of the last side.
+pub(super) fn choice_in_words(choice: &Choice) -> String {
+    let mut said = choice.label.clone();
+    if !choice.detail.is_empty() {
+        said.push_str(&format!(" ({})", choice.detail));
+    }
+    let amount = choice.amount();
+    let count = choice.count.map(|count| match count {
+        0 => "keine Buchung".to_owned(),
+        1 => "1 Buchung".to_owned(),
+        _ => format!("{count} Buchungen"),
+    });
+    let both_sides = choice.sides.is_some_and(ChoiceSides::both);
+    match (amount, count) {
+        (Some(amount), Some(count)) if both_sides => format!("{said}: {count}, {amount}"),
+        (Some(amount), Some(count)) => format!("{said}: {amount} in {count}"),
+        (Some(only), None) | (None, Some(only)) => format!("{said}: {only}"),
+        (None, None) => said,
+    }
 }
 
 /// What a kept answer asked over bookings, for its "Aufstellung". Empty for a message that is gone, and for a list
@@ -324,4 +416,14 @@ fn sources_of(text: &str) -> Vec<Source> {
 /// A list kept with an answer as JSON; one that cannot be written is kept empty.
 fn json_list<T: Serialize>(value: &[T]) -> String {
     serde_json::to_string(value).unwrap_or_else(|_| "[]".to_owned())
+}
+
+/// A value kept as JSON in a column that may be NULL; one that cannot be written is read back as none.
+fn json_of<T: Serialize>(value: &T) -> String {
+    serde_json::to_string(value).unwrap_or_else(|_| "null".to_owned())
+}
+
+/// A value of a column that may be NULL. One that cannot be read is shown as none, as an answer kept without it.
+fn read_json<T: serde::de::DeserializeOwned>(text: Option<String>) -> Option<T> {
+    text.and_then(|text| serde_json::from_str(&text).ok())
 }

@@ -5,14 +5,17 @@ import { useModelMissing } from "../intake/useModelMissing";
 import { type ChatMessageRow, type ChatRow, type DepthChosen, commands } from "../bindings";
 import type { BookingJump } from "../navigation";
 import { BarActions, Button, Dialog, EdgeHill, Failure, Menu, SelectField, type Step, TextField, cn, columnStyle, useColumn, useViewStep } from "../ui";
-import { Answer, type Jumps, OFFERED_CLASS, Question } from "./Answer";
+import { Answer, type Jumps, Question } from "./Answer";
 import { BreakdownWindow, SourcesWindow, useBreakdown } from "./Breakdown";
+import { ownTextOf } from "./askBackLogic";
 import { LiveAnswer } from "./Live";
 import { type BreakdownShape, chatGroups, panesOf } from "./panes";
 import { type BreakdownAt, initialChat, sameAt, useAsk, useAskedByAddress, useBeside, useChatList, useChatSearch, useChosenNow, useFollowEnd, useLeaveEnded, useLive, useDepth, useMessages, useRange } from "./useChat";
 import { type Live, announced } from "./wayLines";
 
 const TALK_WIDTH = "max-w-[780px]";
+/** A question offered to click: a starter of an empty chat. */
+const OFFERED_CLASS = "self-start rounded-full bg-surface px-3.5 py-1.5 text-left shadow-[inset_0_0_0_1px_var(--line)] transition-quick hover:bg-hover";
 const COLUMNS_ONE = "grid-cols-1";
 const COLUMNS_BESIDE = "grid-cols-[minmax(0,1fr)_minmax(380px,560px)]";
 const COLUMNS_SOURCES = "grid-cols-[minmax(0,1fr)_minmax(380px,560px)_minmax(280px,380px)]";
@@ -183,13 +186,13 @@ export function talkOf(of: TalkOf) {
   };
   return (
     <section aria-label="Unterhaltung" className="flex min-h-0 min-w-0 flex-1 flex-col">
-      <div ref={of.scroller} className="min-h-0 flex-1 overflow-y-auto">
+      <div ref={of.scroller} className="relative min-h-0 flex-1 overflow-y-auto">
         {/* The one column of the app that stands in the middle: a talk is read like a letter (decision-views.md). */}
         <div className={cn("mx-auto flex w-full", TALK_WIDTH, "flex-col gap-6 px-6 py-6")}>
           {of.messages?.length === 0 && !liveHere && starters(of)}
           {messages.map((message) =>
             message.role === "owner" ? (
-              <Question key={message.id} text={message.text} />
+              ownerMessage(message, messages)
             ) : (
               <Answer
                 key={message.id}
@@ -206,11 +209,13 @@ export function talkOf(of: TalkOf) {
                   const asked = questionOf(message);
                   if (asked) void ask.askText(asked);
                 }}
-                onChoose={(choice) => void ask.askText(choice)}
+                busy={ask.pending !== null}
+                onReply={ask.askReply}
+                onAsk={(asked) => void ask.askText(asked)}
               />
             ),
           )}
-          {of.live && liveHere && <LiveAnswer live={of.live} step={of.step} onAgain={() => void ask.askText(of.live?.question ?? "")} onOpenBooking={of.onOpenBooking} onOpenDocument={of.onOpenDocument} onBookings={of.onBookings} />}
+          {of.live && liveHere && <LiveAnswer live={of.live} step={of.step} onAgain={() => again(of.live, ask)} onOpenBooking={of.onOpenBooking} onOpenDocument={of.onOpenDocument} onBookings={of.onBookings} />}
           {of.messages === null && of.error ? loadFailed(of.error, of.onRetry) : <Failure text={of.error} />}
           {of.modelMissing && <p className="text-small text-fg-muted">Der Chat braucht das lokale Modell. {of.modelMissing}</p>}
         </div>
@@ -218,6 +223,18 @@ export function talkOf(of: TalkOf) {
       {askForm(of)}
     </section>
   );
+}
+
+/** The owner's message. A reply to a question back stands only with a text of its own, its choices stand in the card. */
+function ownerMessage(message: ChatMessageRow, messages: ChatMessageRow[]) {
+  const text = typeof message.replyTo === "number" ? ownTextOf(message, messages.find((one) => one.id === message.replyTo)) : message.text;
+  return text ? <Question key={message.id} text={text} /> : null;
+}
+
+/** "Erneut fragen" of a question or a reply that was stopped or failed. */
+function again(live: Live | null, ask: TalkOf["ask"]) {
+  if (live?.reply) void ask.askReply(live.reply);
+  else void ask.askText(live?.question ?? "");
 }
 
 /** A talk that could not be loaded, said where it would stand. */

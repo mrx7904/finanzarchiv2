@@ -40,7 +40,8 @@ export const BLOCKS = {
     L: ["strip", "list", "page", "values", "together", "sender", "text"],
     XL: ["list", "page", "values", "together", "sender", "text"],
   },
-  // A chat of five questions, one answered by asking back, two of which made an "Aufstellung": what stands open beside the talk.
+  // A chat of seven questions, two of which made an "Aufstellung", one asked back and answered, the last asked back
+  // with several choices: what stands open beside the talk.
   "view=chat&chat=1": {
     S: [],
     M: ["breakdown"],
@@ -125,6 +126,8 @@ export const VIEWS = [
   "view=taxes&rules=new",
   "view=chat",
   "view=chat&chat=1",
+  // A question back with one choice, open.
+  "view=chat&chat=3",
   // A question played through the way to its answer by the dev answers (src/dev/answers/chatPlay.ts), held at each
   // state: asked, the model loading, thinking, a call running, a step done, a step done while the next call runs, the
   // text growing, checked, replaced by code, stopped, failed.

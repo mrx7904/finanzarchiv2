@@ -3,11 +3,13 @@
 
 use rusqlite::Connection;
 
+use super::choosing::{self, Among, Sides};
 use super::money::{Figure, figure_in_words, name_of, side_in_words, side_word};
 use super::names::{self, Spellings};
 use super::{FoundRow, LookedUp, Span, Step, amount_row, month_name, percent, words};
-use crate::chat::Asked;
 use crate::chat::breakdown::{self, Course, MonthAmount, MonthMoney, Range};
+use crate::chat::calls::AskedBack;
+use crate::chat::{Asked, Thing};
 use crate::directions::{BookingDirection, Direction};
 use crate::evaluations::{Part, Side, Sum, Totals};
 
@@ -49,7 +51,8 @@ pub(super) fn comparison(
         from: from.min(other_from),
         to: to.max(other_to),
     };
-    let Some(chosen) = named_part(conn, &wanted, [&this, &that], &over_both)? else {
+    let namesakes = Namesakes::of(conn, &wanted, [&this, &that])?;
+    let Some(chosen) = named_part(conn, &namesakes, &over_both)? else {
         return Ok(nothing_named());
     };
     let Chosen { tool, part, others } = chosen;
@@ -74,6 +77,8 @@ pub(super) fn comparison(
         asked.chosen = part.id;
         found.over_bookings.push(asked);
     }
+    let query = step.query.as_deref();
+    found.asking_back = namesakes.asked_back(conn, query, &this, first)?;
     Ok(found)
 }
 
@@ -85,27 +90,95 @@ struct Chosen {
     others: Vec<String>,
 }
 
+/// The categories and the parties the words name in the totals of one span or of two, each once.
+struct Namesakes<'a> {
+    categories: Vec<&'a Part>,
+    parties: Vec<&'a Part>,
+}
+
+impl<'a> Namesakes<'a> {
+    fn of<const N: usize>(
+        conn: &Connection,
+        wanted: &[String],
+        totals: [&'a Totals; N],
+    ) -> rusqlite::Result<Self> {
+        let spellings = Spellings::of(conn)?;
+        let categories = each_once(totals.iter().flat_map(|of| &of.categories), |part| {
+            part.name
+                .as_deref()
+                .is_some_and(|name| names::named(name, wanted))
+        });
+        let parties = each_once(totals.iter().flat_map(|of| &of.parties), |part| {
+            match (part.id, part.name.as_deref()) {
+                (Some(id), Some(name)) => spellings.names(id, name, wanted),
+                _ => false,
+            }
+        });
+        Ok(Self {
+            categories,
+            parties,
+        })
+    }
+
+    /// The question back over the categories, else the parties, of the words, each with what it holds in `totals`,
+    /// those of `span`. A comparison asks by its later span alone, so the sums of a choice and the months "Auswahl"
+    /// reads after a pick are one span. None where a category and a party both hold the words: then both are named.
+    /// It has no candidates, so a question that names one of them by its whole name still gets the card: the figures
+    /// of the comparison or the course are those of the most booked thing, never of the one the question names.
+    fn asked_back(
+        &self,
+        conn: &Connection,
+        query: Option<&str>,
+        totals: &Totals,
+        span: Span,
+    ) -> rusqlite::Result<Option<AskedBack>> {
+        let (tool, pool, among) = match (self.categories.is_empty(), self.parties.is_empty()) {
+            (false, true) => ("kategorie", &self.categories, Among::Categories),
+            (true, false) => ("partei", &self.parties, Among::Parties),
+            _ => return Ok(None),
+        };
+        let candidates = pool
+            .iter()
+            .filter_map(|part| {
+                let thing = match among {
+                    Among::Categories => Thing::Category(part.id?),
+                    _ => Thing::Party(part.id?),
+                };
+                let sides = sides_of(totals, tool, part.id);
+                Some(choosing::choice_of(thing, name_of(part), sides, Some(span)))
+            })
+            .collect();
+        let candidates = choosing::with_their_categories(conn, candidates)?;
+        let asked = choosing::asked_back(query, among, &candidates);
+        Ok(asked.map(|asked| AskedBack {
+            candidates: Vec::new(),
+            ..asked
+        }))
+    }
+}
+
+/// What one category or party holds on both sides in the totals of a span.
+fn sides_of(totals: &Totals, tool: &str, id: Option<i64>) -> Sides {
+    parts_of(totals, tool)
+        .iter()
+        .filter(|part| part.id == id)
+        .fold(Sides::default(), |mut sides, part| {
+            sides.add(part.side, part.sum);
+            sides
+        })
+}
+
 /// Of every category the words name in either span, else of every party, the one with the most bookings over both
 /// spans, as the "Aufstellung" chooses.
 fn named_part(
     conn: &Connection,
-    wanted: &[String],
-    both: [&Totals; 2],
+    namesakes: &Namesakes<'_>,
     range: &Range,
 ) -> rusqlite::Result<Option<Chosen>> {
-    let spellings = Spellings::of(conn)?;
-    let categories = each_once(both.iter().flat_map(|totals| &totals.categories), |part| {
-        part.name
-            .as_deref()
-            .is_some_and(|name| names::named(name, wanted))
-    });
-    let parties = each_once(
-        both.iter().flat_map(|totals| &totals.parties),
-        |part| match (part.id, part.name.as_deref()) {
-            (Some(id), Some(name)) => spellings.names(id, name, wanted),
-            _ => false,
-        },
-    );
+    let Namesakes {
+        categories,
+        parties,
+    } = namesakes;
     let (tool, pool) = if categories.is_empty() {
         ("partei", &parties)
     } else {
@@ -148,15 +221,19 @@ fn each_once<'a>(
 
 /// The sum of one category or party in the totals of a span, nothing where the span has none of it.
 fn sum_of(totals: &Totals, tool: &str, part: &Part) -> Sum {
-    let parts = if tool == "kategorie" {
-        &totals.categories
-    } else {
-        &totals.parties
-    };
-    parts
+    parts_of(totals, tool)
         .iter()
         .find(|one| one.side == part.side && one.id == part.id)
         .map_or_else(Sum::default, |one| one.sum)
+}
+
+/// The categories or the parties of the totals of a span, as the lookup `tool` names them.
+fn parts_of<'a>(totals: &'a Totals, tool: &str) -> &'a [Part] {
+    if tool == "kategorie" {
+        &totals.categories
+    } else {
+        &totals.parties
+    }
 }
 
 fn nothing_named() -> LookedUp {
@@ -249,9 +326,13 @@ fn side_by_side(found: &mut LookedUp, figure: Figure, what: &str, both: [(Span, 
 }
 
 pub(super) fn course(conn: &Connection, step: &Step, span: Span) -> rusqlite::Result<LookedUp> {
-    if words_of_a_part(step.query.as_deref()).is_empty() {
-        return Ok(course_of(&span.totals(conn)?, span));
+    let totals = span.totals(conn)?;
+    let wanted = words_of_a_part(step.query.as_deref());
+    if wanted.is_empty() {
+        return Ok(course_of(&totals, span));
     }
+    let namesakes = Namesakes::of(conn, &wanted, [&totals])?;
+    let asking_back = namesakes.asked_back(conn, step.query.as_deref(), &totals, span)?;
     let query = step.query.clone().unwrap_or_default();
     for tool in ["kategorie", "partei"] {
         let asked = asked_of(tool, &query, span);
@@ -266,6 +347,7 @@ pub(super) fn course(conn: &Connection, step: &Step, span: Span) -> rusqlite::Re
             let title = format!("{} {}", named.title(), span.label());
             course_lines(&mut found, &title, &course);
             found.over_bookings.push(asked);
+            found.asking_back = asking_back;
             return Ok(found);
         }
     }

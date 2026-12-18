@@ -6,23 +6,27 @@ use std::time::Instant;
 
 use rusqlite::Connection;
 
-use super::amounts;
-use super::calls::Ending;
-use super::lookups::{LookedUp, Span, Step, Tool, lookup_knowing};
+use super::calls::{AskedBack, Ending};
+use super::depth::asks_one_value;
+use super::lookups::{LookedUp, Span, Step, Tool, lookup_knowing, the_other_kind};
 use super::{
-    Answer, Asked, Asking, ChatError, Depth, Found, Heed, MAX_LOOKUPS, MAX_TURNS, NO_SURE_NUMBERS,
-    Proof, Source, StepRun, Told, Turn, Way, calls, parts,
+    Answer, Asked, Asking, ChatError, Depth, Found, Heed, MAX_LOOKUPS, MAX_TURNS, Source, StepRun,
+    Thing, Told, Turn, Way, calls,
 };
 use crate::ollama::{Call, Role, Said, Sampling};
 use asked::{Pinned, asked_in_chips, asked_in_words};
+pub use asking_back::named_in;
 use known::Known;
 use lines::{found_in_a_line, lookup_line};
 use turns::told_again;
 
 mod asked;
+mod asking_back;
+mod ending;
 mod judging;
 mod known;
 mod lines;
+mod replying;
 mod turns;
 
 /// What a step says where it names no lookup the app has.
@@ -31,6 +35,24 @@ const SOME_LOOKUP: &str = "Nachschlagen";
 /// What a call past the last lookup of a question is answered with.
 pub(super) fn no_more_lookups() -> String {
     format!("Nicht ausgeführt: höchstens {MAX_LOOKUPS} Abfragen je Frage. Antworte jetzt.")
+}
+
+/// The lines of a lookup with the lines after them, where there are any.
+fn with_lines(lines: String, after: Option<String>) -> String {
+    match after {
+        Some(after) => format!("{lines}\n{after}"),
+        None => lines,
+    }
+}
+
+/// The question back a lookup of `tool` found for `question`. Documents of amounts far apart are asked back only where
+/// the question asks one value of them: "Zeige …" wants them all.
+fn asked_back_of(
+    tool: Option<Tool>,
+    question: &str,
+    found: Option<AskedBack>,
+) -> Option<AskedBack> {
+    found.filter(|_| tool != Some(Tool::Documents) || asks_one_value(question))
 }
 
 /// What one lookup returned that an answer may rest on.
@@ -106,6 +128,20 @@ pub(super) struct Underway {
     sent_to_look_up: bool,
     /// The whole instructions, while the talk holds those for looking up alone.
     put_aside: Option<String>,
+    /// The question back a lookup found, which ends the question.
+    asking_back: Option<AskedBack>,
+    /// What the owner's reply settled where this question is one, none for a question of the owner's own.
+    replied: Option<Replied>,
+    /// The words of a question back a lookup found again in a reply, which the reply did not settle.
+    unclear: Option<String>,
+    /// The months each lookup that read a period read, in their order, for the reading the answer names.
+    spans: Vec<Span>,
+}
+
+/// What a reply to a question back settled: what the owner meant in words, and the things picked.
+struct Replied {
+    words: String,
+    things: Vec<Thing>,
 }
 
 impl Underway {
@@ -158,6 +194,13 @@ impl Underway {
             unreadable: false,
             sent_to_look_up: false,
             put_aside: None,
+            asking_back: None,
+            replied: asking.reply.map(|reply| Replied {
+                words: reply.words(),
+                things: reply.picked().filter_map(|choice| choice.thing).collect(),
+            }),
+            unclear: None,
+            spans: Vec::new(),
         }
     }
 
@@ -167,10 +210,18 @@ impl Underway {
         self.pending_thinking.push_str(thinking);
     }
 
-    pub(super) fn close(self, closing: Closing) -> Answer {
+    /// The answer a question closes with. A text names the reading it took where a word of the question has a usual
+    /// one, a refusal and a question back name none.
+    pub(super) fn close(self, closing: Closing, asking: &Asking<'_>) -> Answer {
         match closing {
             Closing::Ended(ending) => self.end(ending),
-            Closing::Text(text) => self.finish(text),
+            Closing::Text(text) => {
+                let reading = super::readings::named(asking, &self.spans);
+                Answer {
+                    reading,
+                    ..self.finish(text)
+                }
+            }
         }
     }
 
@@ -188,9 +239,15 @@ impl Underway {
         self.lookups.len() < MAX_LOOKUPS
     }
 
+    /// Whether the question is the owner's reply to a question back, which is asked back no more.
+    pub(super) fn replies(&self) -> bool {
+        self.replied.is_some()
+    }
+
     /// Runs the calls of one message of the model in their order, each answered by its result. The first step
     /// keeps the time the model took to write them. A second call that cannot be read ends the question. A refusal
-    /// or a question back ends it at once, and the lookups of the same message are not run.
+    /// or a question back of the model ends it at once, and the lookups of the same message are not run. A question back
+    /// a lookup found ends it after that lookup.
     pub(super) fn call(
         &mut self,
         around: &Around<'_>,
@@ -232,6 +289,9 @@ impl Underway {
                 no_more_lookups()
             };
             self.messages.push(Said::result(&call.name, result));
+            if let Some(ending) = self.asked_back() {
+                return Ok(Some(ending));
+            }
         }
         Ok(None)
     }
@@ -252,32 +312,9 @@ impl Underway {
         });
     }
 
-    /// The answer a refusal or a question back gives. A question back that names an amount no lookup returned is
-    /// refused as any text would be, and a refusal after a lookup of taxes carries the notice.
-    pub(super) fn end(mut self, ending: Ending) -> Answer {
-        self.sources.clear();
-        match ending {
-            Ending::Refused(sentence) => {
-                let text = self.with_notice(sentence.to_owned());
-                self.finish(text)
-            }
-            Ending::AskBack { question, choices } => {
-                let said = format!("{question} {}", choices.join(" "));
-                let wrong = self.known.wrong_in(&said);
-                if !wrong.is_empty() {
-                    self.way.replaced = wrong;
-                    return self.finish(NO_SURE_NUMBERS.to_owned());
-                }
-                let mut answer = self.finish(question);
-                answer.choices = choices;
-                answer
-            }
-        }
-    }
-
-    /// Runs the lookup of a step. A category or a party the archive does not have may still be the words of bookings, so
-    /// these are looked up by code as a step of its own, over the same months: a small model does not try again by
-    /// itself.
+    /// Runs the lookup of a step. A category or a party the archive does not have may be a thing of the other kind, so
+    /// it is looked up as that; where that too finds nothing, the words may still stand in bookings, so these are
+    /// looked up: by code as a step of its own, over the same months, as a small model does not try again by itself.
     fn look_up_or_by_words(
         &mut self,
         around: &Around<'_>,
@@ -285,25 +322,47 @@ impl Underway {
         model_ms: u64,
     ) -> rusqlite::Result<String> {
         let pinned = asked::pinned(around.conn, around.asking, step)?;
-        let may_be_words =
-            matches!(pinned.tool, Some(Tool::Category | Tool::Party)) && pinned.refusal.is_none();
+        let kind = pinned.tool.filter(|tool| {
+            matches!(tool, Tool::Category | Tool::Party) && pinned.refusal.is_none()
+        });
+        let step = pinned.step.clone();
+        let mut content = self.look_up(around, pinned, model_ms)?;
+        let Some(kind) = kind.filter(|_| self.found_none_and_may_look_up()) else {
+            return Ok(content);
+        };
+        let query = step.query.clone().unwrap_or_default();
+        if let Some(other) = the_other_kind(around.conn, kind, &query)? {
+            let as_other = Step {
+                tool: Some(other.code().to_owned()),
+                ..step.clone()
+            };
+            let as_other = asked::pinned(around.conn, around.asking, as_other)?;
+            let lines = self.look_up(around, as_other, 0)?;
+            content = format!("{content}\nAls {}: {lines}", other.word());
+            if !self.found_none_and_may_look_up() {
+                return Ok(content);
+            }
+        }
         let by_words = Step {
             tool: Some(Tool::Bookings.code().to_owned()),
-            ..pinned.step.clone()
+            ..step
         };
-        let content = self.look_up(around, pinned, model_ms)?;
-        let found_none = self.returned.last().is_some_and(Returned::is_nothing);
-        if !may_be_words || !found_none || !self.may_look_up() {
+        let by_words = asked::pinned(around.conn, around.asking, by_words)?;
+        let (query, span) = (by_words.step.query.clone(), by_words.periods.span);
+        let bookings = self.look_up(around, by_words, 0)?;
+        if self.returned.last().is_none_or(Returned::is_nothing) {
             return Ok(content);
         }
-        let by_words = asked::pinned(around.conn, around.asking, by_words)?;
-        let bookings = self.look_up(around, by_words, 0)?;
-        let none = self.returned.last().is_none_or(Returned::is_nothing);
-        Ok(if none {
-            content
-        } else {
-            format!("{content}\nBuchungen mit diesen Wörtern: {bookings}")
-        })
+        let in_full = self.ask_back_where_spread(around.conn, query.as_deref(), span)?;
+        Ok(with_lines(
+            format!("{content}\nBuchungen mit diesen Wörtern: {bookings}"),
+            in_full,
+        ))
+    }
+
+    /// Whether the last lookup returned nothing and another may still run.
+    fn found_none_and_may_look_up(&self) -> bool {
+        self.returned.last().is_some_and(Returned::is_nothing) && self.may_look_up()
     }
 
     /// Runs the lookup of a pinned step and keeps what it returned. Answers its lines for the model.
@@ -329,6 +388,9 @@ impl Underway {
             asked: &asked,
             chips: &chips,
         });
+        if let (None, Some(span)) = (&refusal, periods.span) {
+            self.spans.push(span);
+        }
         let started = Instant::now();
         let mut found = match &refusal {
             Some(refusal) => LookedUp {
@@ -343,7 +405,7 @@ impl Underway {
                 "Nur im Jahr {held}: der Chat ist auf dieses Jahr begrenzt."
             ));
         }
-        self.steps.push(StepRun {
+        let run = StepRun {
             tool: word.to_owned(),
             asked,
             chips,
@@ -354,12 +416,21 @@ impl Underway {
             rows: found.rows.clone(),
             count: found.count,
             bookings: found.bookings.clone(),
-        });
-        (heed.on)(Told::StepDone(&self.steps[self.steps.len() - 1]));
+        };
+        self.add_step(heed, run);
         if !found.empty {
             self.keep_asked(tool, &step, periods.span, &found);
         }
-        Ok(self.keep(lookup_line(&step, periods), found))
+        let asking_back = asked_back_of(tool, asking.question, found.asking_back.take());
+        let lines = self.keep(lookup_line(&step, periods), found);
+        let in_full = self.ask_back(conn, asking_back)?;
+        Ok(with_lines(lines, in_full))
+    }
+
+    /// Keeps a step of the way and tells it.
+    fn add_step(&mut self, heed: &Heed<'_>, run: StepRun) {
+        self.steps.push(run);
+        (heed.on)(Told::StepDone(&self.steps[self.steps.len() - 1]));
     }
 
     /// Keeps what a lookup that found something asked over bookings, its own step and beyond it, each an
@@ -431,78 +502,5 @@ impl Underway {
             self.messages.push(Said::by(Role::Assistant, written));
         }
         self.messages.push(Said::by(Role::User, hint));
-    }
-
-    /// The answer with what proves it, its text kept in its parts as code writes them.
-    pub(super) fn finish(mut self, text: String) -> Answer {
-        let text = parts::written(&parts::of(&text));
-        self.way.closing = Some(std::mem::take(&mut self.pending_thinking));
-        self.way.ms = super::millis_since(self.begun);
-        let proofs = self.proofs_of(&text);
-        for proof in &proofs {
-            for source in &proof.sources {
-                if !self.sources.contains(source) {
-                    self.sources.push(*source);
-                }
-            }
-        }
-        Answer {
-            text,
-            // A count too large for its type is the largest.
-            checked: u32::try_from(proofs.len()).unwrap_or(u32::MAX),
-            sources: self.sources,
-            lookups: self.lookups,
-            steps: self.steps,
-            proofs,
-            asked: self.asked,
-            thinking: self.thinking,
-            found: self.found,
-            choices: Vec::new(),
-            model: String::new(),
-            in_place_of: None,
-            way: self.way,
-        }
-    }
-
-    /// Each amount the text names, once, with the lookup that returned it and the sources of that lookup the answer
-    /// shows. An amount only an earlier turn returned is proved by that lookup's sources.
-    fn proofs_of(&self, text: &str) -> Vec<Proof> {
-        let mut proofs: Vec<Proof> = Vec::new();
-        for named in amounts::written_in(text) {
-            if proofs.iter().any(|proof| proof.amount == named) {
-                continue;
-            }
-            let returning = self
-                .returned
-                .iter()
-                .enumerate()
-                .find(|(_, returned)| returned.amounts.contains(&named));
-            let proof = match returning {
-                Some((step, returned)) => Proof {
-                    amount: named,
-                    step: Some(step),
-                    sources: returned
-                        .sources
-                        .iter()
-                        .filter(|source| self.sources.contains(source))
-                        .copied()
-                        .collect(),
-                },
-                None => match self
-                    .earlier
-                    .iter()
-                    .find(|returned| returned.amounts.contains(&named))
-                {
-                    Some(returned) => Proof {
-                        amount: named,
-                        step: None,
-                        sources: returned.sources.clone(),
-                    },
-                    None => continue,
-                },
-            };
-            proofs.push(proof);
-        }
-        proofs
     }
 }

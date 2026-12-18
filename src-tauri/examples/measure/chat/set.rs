@@ -113,6 +113,9 @@ pub struct Question {
     pub expected: Expected,
     /// The lookups a right way to the answer asks, each as often as it stands here.
     pub needs: Vec<&'static [&'static str]>,
+    /// What the owner answers where the chat asks back, sent as the next question of the chat. None where the
+    /// question holds no reply, as every question made of the archive and of the held-out set.
+    pub reply: Option<String>,
 }
 
 /// Questions asked in one chat, each after the ones before it, so a follow-up leans on the answer before it.
@@ -395,6 +398,7 @@ fn question(id: &str, kind: Kind, text: String, expected: Expected) -> Question 
         text,
         expected,
         needs: Vec::new(),
+        reply: None,
     }
 }
 

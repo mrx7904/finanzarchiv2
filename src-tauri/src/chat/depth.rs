@@ -111,13 +111,24 @@ impl Depth {
     }
 }
 
-fn fitting(question: &str, history: &[Turn]) -> Depth {
+/// Whether the question asks after one value, by the signs of how a German question asks it: how much, how high, how
+/// often, how long, what it cost, when.
+pub(super) fn asks_one_value(question: &str) -> bool {
+    signed(question, &ONE_VALUE)
+}
+
+/// Whether a sign of `signs` stands in the words of the question.
+fn signed(question: &str, signs: &[Sign]) -> bool {
     let compared = compared(question);
     let words: Vec<&str> = compared
         .split(|c: char| !c.is_alphanumeric())
         .filter(|word| !word.is_empty())
         .collect();
-    let signed = |signs: &[Sign]| signs.iter().any(|sign| sign.in_words(&words));
+    signs.iter().any(|sign| sign.in_words(&words))
+}
+
+fn fitting(question: &str, history: &[Turn]) -> Depth {
+    let signed = |signs: &[Sign]| signed(question, signs);
     if signed(&EXPLAINING) {
         return Depth::Detailed;
     }

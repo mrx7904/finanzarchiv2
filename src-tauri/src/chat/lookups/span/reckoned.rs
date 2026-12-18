@@ -91,8 +91,18 @@ fn asked(step: &Step, on: &On<'_>) -> Result<Span, String> {
         return Ok(on.held.map_or_else(|| every_year(on), Span::year));
     }
     if step.from.is_some() || step.to.is_some() {
-        return range(step, on);
+        let names_a_part = step.year.is_some() || step.quarter.is_some() || step.month.is_some();
+        let start = names_a_part
+            .then(|| named_alone(step, on))
+            .transpose()?
+            .map(|span| span.first);
+        return range(step, on, start);
     }
+    named_alone(step, on)
+}
+
+/// The months a quarter, a month or a year names, without a first or a last month.
+fn named_alone(step: &Step, on: &On<'_>) -> Result<Span, String> {
     let year = step.year.or(on.held).unwrap_or(on.today.year);
     let span = match step.quarter {
         Some(quarter) => {
@@ -133,11 +143,12 @@ pub(in crate::chat) fn not_a_month(written: &str, name: &str) -> String {
     format!("„{written}“ ist kein Monat. Gib {name} als Jahr und Monat an, etwa 2026-03.")
 }
 
-/// A first month runs up to today's, a last starts at the first month of the archive. In a chat held to a year both
-/// stay in it. A month without a year is of the year the step names, else of the held or the running one; a first
-/// month after today's is then of the year before, and a last month before the first of the year after it. A first
-/// month without a year before a last with one is the last such month up to it.
-fn range(step: &Step, on: &On<'_>) -> Result<Span, String> {
+/// A first month runs up to today's, a last starts where the quarter, the month or the year the step names starts, if
+/// not after it, else at the first month of the archive. In a chat held to a year both stay in it. A month without a
+/// year is of the year the step names, else of the held or the running one; a first month after today's is then of the
+/// year before, and a last month before the first of the year after it. A first month without a year before a last
+/// with one is the last such month up to it.
+fn range(step: &Step, on: &On<'_>, start: Option<Month>) -> Result<Span, String> {
     let yearless = Yearless {
         year: step.year.or(on.held).unwrap_or(on.today.year),
         may_go_back: step.year.is_none(),
@@ -164,7 +175,9 @@ fn range(step: &Step, on: &On<'_>) -> Result<Span, String> {
         }
     };
     let last = last.unwrap_or_else(|| open_end(on));
-    let first = first.unwrap_or_else(|| open_start(on, last));
+    let first = first
+        .or(start.filter(|start| *start <= last))
+        .unwrap_or_else(|| open_start(on, last));
     Span::months(first, last).ok_or_else(|| "from liegt nach to.".to_owned())
 }
 
