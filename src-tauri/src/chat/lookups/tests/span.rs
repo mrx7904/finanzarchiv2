@@ -332,3 +332,17 @@ fn a_course_longer_than_the_months_kept_keeps_its_newest_months() {
     assert_eq!(found.rows[0].label, "Mai 2021");
     assert_eq!(found.rows[35].label, "April 2024");
 }
+
+#[test]
+fn a_last_month_without_a_first_starts_where_the_quarter_the_step_names_starts() {
+    let dir = tempfile::tempdir().unwrap();
+    let (_ready, conn) = over_the_turn(dir.path());
+    let fourth_to_december = Step {
+        year: Some(2025),
+        quarter: Some(4),
+        to: Some("2025-12".into()),
+        ..step("einnahmen_ausgaben")
+    };
+    let lines = lines_of(&conn, &fourth_to_december, date(2026, 12, 17));
+    assert!(lines.starts_with("4. Quartal 2025: "), "{lines}");
+}
