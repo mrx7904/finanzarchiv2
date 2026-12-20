@@ -1,7 +1,18 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024">
-  <!-- Placeholder until the owner picks the look in #07: a neutral archive box. -->
-  <rect x="64" y="64" width="896" height="896" rx="200" fill="#3A3A3C"/>
-  <rect x="232" y="300" width="560" height="120" rx="28" fill="#F2F2F7"/>
-  <rect x="264" y="440" width="496" height="300" rx="28" fill="#D1D1D6"/>
-  <rect x="432" y="500" width="160" height="44" rx="22" fill="#3A3A3C"/>
+  <!-- An archive box whose sheets rise like the bars of a chart, in the grays of Graphit. Source of every size but icon.icns. -->
+  <defs>
+    <linearGradient id="ground" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#2e2e33"/>
+      <stop offset="1" stop-color="#141416"/>
+    </linearGradient>
+  </defs>
+  <g>
+    <rect x="40" y="40" width="944" height="944" rx="212" fill="url(#ground)"/>
+    <rect x="46" y="46" width="932" height="932" rx="206" fill="none" stroke="#ffffff" stroke-opacity="0.14" stroke-width="12"/>
+    <path d="M256 540V466a30 30 0 0 1 30-30h92a30 30 0 0 1 30 30V540z" fill="#71717a"/>
+    <path d="M436 540V366a30 30 0 0 1 30-30h92a30 30 0 0 1 30 30V540z" fill="#a1a1aa"/>
+    <path d="M616 540V266a30 30 0 0 1 30-30h92a30 30 0 0 1 30 30V540z" fill="#d4d4d8"/>
+    <rect x="220" y="564" width="584" height="220" rx="48" fill="#fafafa"/>
+    <rect x="420" y="640" width="184" height="52" rx="26" fill="#18181b"/>
+  </g>
 </svg>

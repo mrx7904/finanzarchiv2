@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024">
+  <!-- The mark of icon.svg on the grid of macOS, 824 of 1024. Source of icon.icns. -->
+  <defs>
+    <linearGradient id="ground" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#2e2e33"/>
+      <stop offset="1" stop-color="#141416"/>
+    </linearGradient>
+  </defs>
+  <g transform="translate(65.08 65.08) scale(0.8729)">
+    <rect x="40" y="40" width="944" height="944" rx="212" fill="url(#ground)"/>
+    <rect x="46" y="46" width="932" height="932" rx="206" fill="none" stroke="#ffffff" stroke-opacity="0.14" stroke-width="12"/>
+    <path d="M256 540V466a30 30 0 0 1 30-30h92a30 30 0 0 1 30 30V540z" fill="#71717a"/>
+    <path d="M436 540V366a30 30 0 0 1 30-30h92a30 30 0 0 1 30 30V540z" fill="#a1a1aa"/>
+    <path d="M616 540V266a30 30 0 0 1 30-30h92a30 30 0 0 1 30 30V540z" fill="#d4d4d8"/>
+    <rect x="220" y="564" width="584" height="220" rx="48" fill="#fafafa"/>
+    <rect x="420" y="640" width="184" height="52" rx="26" fill="#18181b"/>
+  </g>
+</svg>

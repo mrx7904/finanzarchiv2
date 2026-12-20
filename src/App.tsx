@@ -103,7 +103,7 @@ export function searchEntries({ findings, go, openDocument, openBookings, openBo
   }
   if (openEvaluations) {
     for (const [page, label] of Object.entries(EVALUATION_PAGES) as [EvaluationsPage, string][]) {
-      entries.push({ id: `evaluations:${page}`, group: "Auswertungen", label, keywords: [page === "gehalt" ? "Lohn Brutto Netto Lohnabrechnung" : "Sparen Hinweise Tipps"], icon: "upDown", onSelect: () => openEvaluations(page) });
+      entries.push({ id: `evaluations:${page}`, group: "Auswertungen", label, keywords: [page === "gehalt" ? "Lohn Brutto Netto Lohnabrechnung" : "Sparen Hinweise Tipps"], icon: "chart", onSelect: () => openEvaluations(page) });
     }
   }
   if (back) entries.push({ id: "action:back", group: "Aktionen", label: "Zurück", icon: "back", onSelect: back });

@@ -290,7 +290,7 @@ function askForm(of: TalkOf) {
           placeholder="Frage an dein Archiv"
           className="max-h-40 min-h-(--control-height) flex-1 resize-none bg-transparent px-2 py-1.5 text-body text-fg outline-none field-sizing-content"
         />
-        {runsHere ? <Button kind="primary" icon="stop" label="Stoppen" title="Stoppen (Esc)" onClick={ask.stop} /> : <Button type="submit" kind="primary" icon="upload" label="Fragen" busy={ask.pending !== null} disabled={!ask.question.trim()} />}
+        {runsHere ? <Button kind="primary" icon="stop" label="Stoppen" title="Stoppen (Esc)" onClick={ask.stop} /> : <Button type="submit" kind="primary" icon="send" label="Fragen" busy={ask.pending !== null} disabled={!ask.question.trim()} />}
       </div>
       <div className="flex items-center gap-3 text-small text-fg-muted">
         <div className="w-44">

@@ -18,7 +18,7 @@ export function DocumentsBar({ busy, onImport, onOrders, onExport }: { busy: boo
       />
       <Menu
         align="end"
-        entries={[...(onOrders ? [{ label: "Bestellungen", icon: "receipt" as const, onSelect: onOrders }] : []), { label: "Als Tabelle exportieren …", icon: "upload", onSelect: onExport }]}
+        entries={[...(onOrders ? [{ label: "Bestellungen", icon: "receipt" as const, onSelect: onOrders }] : []), { label: "Als Tabelle exportieren …", icon: "download", onSelect: onExport }]}
         trigger={(props) => <Button {...props} kind="plain" icon="more" label="Mehr" />}
       />
     </BarActions>

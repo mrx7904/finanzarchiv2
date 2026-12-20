@@ -7,6 +7,7 @@
 
 use std::sync::{Arc, Mutex};
 
+use tauri::image::Image;
 use tauri::menu::{Menu, MenuItem, PredefinedMenuItem};
 use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
 use tauri::{AppHandle, Manager, Runtime};
@@ -105,11 +106,24 @@ fn build<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<()> {
                 open_window(tray.app_handle());
             }
         });
-    if let Some(icon) = app.default_window_icon() {
-        builder = builder.icon(icon.clone());
+    if let Some(icon) = tray_icon(app) {
+        builder = builder
+            .icon(icon)
+            .icon_as_template(cfg!(target_os = "macos"));
     }
     builder.build(app)?;
     Ok(())
+}
+
+/// The shape alone on the Mac, which colors it for a light or dark menu bar.
+#[cfg(target_os = "macos")]
+fn tray_icon<R: Runtime>(_app: &AppHandle<R>) -> Option<Image<'static>> {
+    Some(tauri::include_image!("icons/tray-mac.png"))
+}
+
+#[cfg(not(target_os = "macos"))]
+fn tray_icon<R: Runtime>(app: &AppHandle<R>) -> Option<Image<'_>> {
+    app.default_window_icon().cloned()
 }
 
 /// Says on the icon what waits in "Prüfen" and whether the intake is paused, and names the item of

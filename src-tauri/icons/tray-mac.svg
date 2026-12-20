@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 22 22">
+  <!-- The mark of icon.svg for the menu bar of macOS, which colors it itself: only its shape counts. Source of tray-mac.png. -->
+  <path d="M4 9.2a1 1 0 0 1 1-1h1.8a1 1 0 0 1 1 1V11H4zM9.1 6.2a1 1 0 0 1 1-1h1.8a1 1 0 0 1 1 1V11H9.1zM14.2 3.2a1 1 0 0 1 1-1H17a1 1 0 0 1 1 1V11h-3.8z"/>
+  <path fill-rule="evenodd" d="M4 12.5h14a1.5 1.5 0 0 1 1.5 1.5v4a1.5 1.5 0 0 1-1.5 1.5H4A1.5 1.5 0 0 1 2.5 18v-4A1.5 1.5 0 0 1 4 12.5zM9 15.1a.9.9 0 0 0 0 1.8h4a.9.9 0 0 0 0-1.8z"/>
+</svg>

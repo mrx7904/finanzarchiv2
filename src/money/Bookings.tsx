@@ -205,7 +205,7 @@ function AccountBar({ account, menu, onExport }: { account: { id: number; name: 
         <Menu
           align="end"
           entries={[
-            { label: "Als Tabelle exportieren …", icon: "upload", onSelect: onExport },
+            { label: "Als Tabelle exportieren …", icon: "download", onSelect: onExport },
             ...(account ? [{ label: "Konto umbenennen …", onSelect: () => menu.setRenaming(true) }] : []),
             ...(accountRow ? [{ label: "Kontoart …", onSelect: () => menu.setKindOpen(true) }] : []),
             ...(accountRow?.openingFree ? [{ label: "Startsaldo …", onSelect: () => menu.setOpening(true) }] : []),

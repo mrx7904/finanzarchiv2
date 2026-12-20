@@ -47,7 +47,7 @@ export function Taxes({ onOpenDocument, onOpenBooking }: Jumps) {
         <BarActions>
           <Segmented label="Steuerjahr" value={String(year)} onChange={(value) => setYear(Number(value))} options={years.map((one) => ({ value: String(one), label: String(one) }))} />
           <TaxRulesAction onChanged={reload} />
-          <Button kind="plain" icon="upload" busy={exporting.busy} onClick={() => void exportYear()}>
+          <Button kind="plain" icon="download" busy={exporting.busy} onClick={() => void exportYear()}>
             Exportieren …
           </Button>
         </BarActions>
