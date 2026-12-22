@@ -231,7 +231,9 @@ type BlockProps = { state: AccountsState; step: Step; wide: boolean; chosenAccou
 
 function AccountRows({ state, wide, props, rowsBox, queued }: BlockProps & { rowsBox: (element: HTMLElement | null) => void; queued: string | null }) {
   const { accounts, months, total, failure, listFailure, recurring } = state;
-  const agreeing = accounts?.filter((account) => account.mark.tone === "ok").length ?? 0;
+  // An account kept by hand has no bank to agree with, so it does not count.
+  const banked = accounts?.filter((account) => !account.byHand) ?? [];
+  const agreeing = banked.filter((account) => account.mark.tone === "ok").length;
   return (
     <section data-block="accounts" aria-label="Konten" className="flex min-h-0 flex-col gap-3 rounded-panel bg-surface p-4 shadow-panel">
       <div className="flex items-baseline justify-between gap-3">
@@ -241,8 +243,7 @@ function AccountRows({ state, wide, props, rowsBox, queued }: BlockProps & { row
           <span className="min-h-[37.5px] text-[30px] leading-tight font-semibold tracking-tight tabular-nums">{total && <RollingFigure value={total.text} />}</span>
         </div>
         <span className="text-small text-fg-muted">
-          {accounts ? `${agreeing} von ${accounts.length} ${accounts.length === 1 ? "stimmt" : "stimmen"} mit der Bank` : ""}
-          {queued ? ` · ${queued}` : ""}
+          {[banked.length > 0 ? `${agreeing} von ${banked.length} ${banked.length === 1 ? "stimmt" : "stimmen"} mit der Bank` : null, queued].filter(Boolean).join(" · ")}
         </span>
       </div>
       {failure && (
@@ -278,6 +279,7 @@ function AccountRowOf({ account, row, chosen, wide, onChoose, props }: RowProps)
   const missing = shown.filter((month) => month.state === "missing").length;
   const differs = shown.filter((month) => month.state === "differs").length;
   const state = account.mark;
+  const stateColor = state.tone === "ok" || state.tone === "neutral" ? "text-fg-muted" : "text-warn";
   const sentence = `${account.name}: ${account.balance ?? "ohne Startsaldo"}, ${state.label}${missing ? `, ${missing} ${missing === 1 ? "Monat fehlt" : "Monate fehlen"}` : ""}${differs ? `, ${differs} ${differs === 1 ? "Monat weicht ab" : "Monate weichen ab"}` : ""}`;
   return (
     <div
@@ -288,7 +290,7 @@ function AccountRowOf({ account, row, chosen, wide, onChoose, props }: RowProps)
       className={cn(
         "grid min-h-12 shrink-0 items-center gap-3 rounded-row px-2 py-1.5 transition-quick first:before:hidden data-chosen:before:hidden [[data-chosen]+&]:before:hidden",
         HAIRLINE,
-        wide ? "grid-cols-[minmax(0,11rem)_6.5rem_minmax(0,1fr)_7.5rem]" : "grid-cols-[minmax(0,8rem)_minmax(0,1fr)_6.5rem]",
+        wide ? "grid-cols-[minmax(0,11rem)_6.5rem_minmax(0,1fr)_7.5rem]" : "grid-cols-[minmax(0,clamp(8rem,22%,11rem))_minmax(0,1fr)_6.5rem]",
         chosen ? "bg-selected" : "hover:bg-hover",
       )}
     >
@@ -296,11 +298,11 @@ function AccountRowOf({ account, row, chosen, wide, onChoose, props }: RowProps)
         {/* At S one state: a dot where it agrees, the words only where it does not. */}
         {state.tone === "ok" ? <span aria-hidden className="size-2 shrink-0 rounded-full bg-ok" /> : null}
         <span className="truncate font-medium">{account.name}</span>
-        {state.tone !== "ok" && !wide && <span className="shrink-0 text-small text-warn">{state.label}</span>}
+        {state.tone !== "ok" && !wide && <span className={cn("shrink-0 text-small", stateColor)}>{state.label}</span>}
       </button>
       {wide && (
         <span className="flex flex-col text-small text-fg-muted">
-          <span className={state.tone === "ok" ? "text-fg-muted" : "text-warn"}>{state.label}</span>
+          <span className={stateColor}>{state.label}</span>
           <span>{row?.rhythm ?? "ohne Auszüge"}</span>
         </span>
       )}

@@ -140,4 +140,4 @@ export const STATES = ["empty", "error", "slow"];
 export const FITS = ["rail", "fold", "size=klein", "size=gross"];
 export const FITTED = ["view=documents", "view=accounts&bookings=all", "view=review", "view=evaluations", "view=chat"];
 /** The words of rule 11 of knowledge/decision-views.md. */
-export const WORDS = ["prüfen", "doppelt?", "fehlt", "bestätigt", "stimmt", "vollständig", "gelesen", "läuft", "beendet", "ohne Bank", "gestiegen", "bezahlt", "offen", "überfällig"];
+export const WORDS = ["prüfen", "doppelt?", "fehlt", "bestätigt", "stimmt", "vollständig", "gelesen", "läuft", "beendet", "ohne Bank", "von Hand", "gestiegen", "bezahlt", "offen", "überfällig"];

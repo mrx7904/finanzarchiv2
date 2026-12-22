@@ -223,7 +223,7 @@ fn account_row(
             .iter()
             .map(crate::accounts::Finding::sentence)
             .collect(),
-        by_hand: crate::hand::is_by_hand(conn, account.id).or_internal()?,
+        by_hand: account.by_hand,
         opening_free: opening.is_none_or(|opening| opening.by_owner),
         opening_day: by_owner.map(|opening| opening.day.to_string()),
         opening_cents: by_owner

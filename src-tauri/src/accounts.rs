@@ -269,6 +269,8 @@ pub struct ListedAccount {
     pub balance: Option<Cents>,
     pub bank_balance: Option<Printed>,
     pub findings: Vec<Finding>,
+    /// Kept by the owner, so no statement can ever reach it.
+    pub by_hand: bool,
 }
 
 /// A balance the bank printed at the close of a statement.
@@ -305,6 +307,7 @@ pub fn list(conn: &Connection, today: Date) -> rusqlite::Result<Vec<ListedAccoun
                     })
                 }),
                 findings: findings(conn, id)?,
+                by_hand: crate::hand::is_by_hand(conn, id)?,
             })
         })
         .collect()

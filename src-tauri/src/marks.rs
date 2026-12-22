@@ -68,11 +68,13 @@ pub fn asks_how_paid(state: DocumentState, payment: Option<&Payment>) -> bool {
     state == DocumentState::Filed && payment.is_some_and(Payment::is_unpaid)
 }
 
-/// An account against its bank: "prüfen" where something does not match, "ohne Bank" without a balance the bank
-/// printed, else "stimmt".
+/// An account against its bank: "prüfen" where something does not match, "von Hand" where the owner keeps it, "ohne
+/// Bank" without a balance the bank printed, else "stimmt".
 pub fn of_account(account: &ListedAccount) -> Mark {
     if !account.findings.is_empty() {
         mark(Tone::Warn, "prüfen")
+    } else if account.by_hand {
+        mark(Tone::Neutral, "von Hand")
     } else if account.bank_balance.is_none() {
         mark(Tone::Neutral, "ohne Bank")
     } else {
@@ -216,6 +218,7 @@ mod tests {
             balance: Some(Cents::new(100)),
             bank_balance,
             findings,
+            by_hand: false,
         };
         let differs = Finding::Differs {
             day: date(2026, 3, 1),
@@ -234,6 +237,11 @@ mod tests {
             of_account(&account(None, Vec::new())),
             mark(Tone::Neutral, "ohne Bank")
         );
+        let kept = ListedAccount {
+            by_hand: true,
+            ..account(None, Vec::new())
+        };
+        assert_eq!(of_account(&kept), mark(Tone::Neutral, "von Hand"));
     }
 
     #[test]
