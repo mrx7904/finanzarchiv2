@@ -30,6 +30,13 @@
 - Windows builds the NSIS installer only (`tauri.windows.conf.json`, `bundle.targets`), so the build needs neither WiX nor VBSCRIPT. On the first build `tauri-bundler` downloads NSIS 3.13 and `nsis_tauri_utils` 0.5.3 from the releases of `tauri-apps` on GitHub.
 - macOS builds the dmg, signed ad hoc (`bundle.macOS.signingIdentity: "-"`), for the chip of the Mac it runs on. A Mac with Apple silicon builds for arm64, which is the PDFium library `tauri.macos.conf.json` ships.
 
+## The app on the owner's Mac (2026-12-22)
+
+The owner had to type the Mac password again and again. An ad hoc signature names one build only (`designated => cdhash`), so after every update macOS takes the app for another one and the "Immer erlauben" of the keychain is void. Touch ID would not change that.
+
+- **Before it is installed, the app copied out of the dmg is signed again** with the free "Apple Development" certificate in the owner's keychain (`security find-identity -v -p codesigning`): `libpdfium.dylib` first, then the app with `--options runtime --timestamp=none --entitlements src-tauri/Entitlements.plist`. Its requirement names the identifier and the certificate and is the same for every build.
+- **The dmg of a release stays ad hoc.** The certificate carries the owner's mail address, which must not reach a public release. The identity never stands in the repository.
+
 ## Evidence
 
 On 2026-11-25 on Windows 11: `node scripts/release.mjs` passed the check (223 files), built `Finanzarchiv 2_0.1.0_x64-setup.exe` of 6.2 MB and `/S` installed it per user to `%LOCALAPPDATA%\Finanzarchiv 2` with `finanzarchiv2.exe` (13.2 MB) and `pdfium\pdfium.dll`. The installed app started, read an invented invoice with PDFium from its own resources (`text`, 7 lines) and marked a PDF without text as `scan`. Not run: the script on the Mac.
