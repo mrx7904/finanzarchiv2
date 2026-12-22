@@ -2,7 +2,7 @@ import { lazy, Suspense, useCallback, useEffect, useReducer, useState } from "re
 import { AppSidebar } from "./AppSidebar";
 import { type LoadedStatus, describeLoaded } from "./archive-status";
 import { type QuickHits, commands } from "./bindings";
-import { useHash, useKeysOfMenu, useLoadedStatus, useMenuActions, useQuickSearchAnswers, useRail, useWaitingCount } from "./frameHooks";
+import { useHash, useKeysOfMenu, useLoadedStatus, useMenuActions, useQuickSearchAnswers, useRail, useViewKeys, useWaitingCount } from "./frameHooks";
 import { useDrop, DropMark } from "./intake/DropMark";
 import { OpenJoined } from "./joined/Together";
 import { jumpsOf } from "./jumps";
@@ -36,6 +36,7 @@ export function App() {
   const drop = useDrop(import.meta.env.DEV && new URLSearchParams(window.location.search).has("drop"));
   const back = useCallback(() => dispatch({ type: "back" }), []);
   useKeysOfMenu(useMenuActions(dispatch, back, flipRail));
+  useViewKeys(useCallback((view: ViewId) => dispatch({ type: "go", view }), []));
   const search = useQuickSearchAnswers();
   const { forget } = search;
   const openSearch = useCallback(() => {

@@ -6,12 +6,12 @@ Gebaut mit **Rust** und **Tauri 2** für **Windows und macOS**. Der Vorgänger w
 
 ## Stand
 
-Version 0.10.2. Auf dem Mac gebaut, unter Windows steht der Bau dieser Version noch aus. Den Stand jedes Punkts nennt [`issues/README.md`](issues/README.md).
+Version 0.11.0. Auf dem Mac gebaut, unter Windows steht der Bau dieser Version noch aus. Den Stand jedes Punkts nennt [`issues/README.md`](issues/README.md).
 
 | Ansicht | Wofür |
 |---|---|
 | **Start** | Was wartet, die nächsten Schritte, und der Kontostand der Tage um heute: gebucht bis zum letzten Auszug, danach erwartet als Spanne, mit den fälligen Zahlungen und der nächsten Gehaltsabrechnung |
-| **Prüfen** | Die Fragen, die nur ein Mensch entscheiden kann, jede mit der markierten Stelle im Dokument. Alles Sichere legt das Archiv selbst ab, mit „Warum?“ und „Rückgängig“ |
+| **Prüfen** | Die Fragen, die nur ein Mensch entscheiden kann, jede mit der markierten Stelle im Dokument. Enter sagt Ja, N sagt Nein, und jede Antwort bekommt ihren Stempel. Alles Sichere legt das Archiv selbst ab, mit „Warum?“ und „Rückgängig“ |
 | **Dokumente** | Alle Dokumente mit Suche und Filtern, die Seiten wie in einem PDF-Leser, die gelesenen Werte zum Ändern, und was zusammengehört: Beleg, Rechnung, Buchung, Bestellung |
 | **Konten** | Jedes Konto gegen den Stand der Bank, Monat für Monat, dazu die Umsätze, die wiederkehrenden Zahlungen und die Umbuchungen zwischen eigenen Konten. Ein Depot ohne Auszüge schlägt die Buchungen vor, die hineingingen („Einzahlung?“), und führt seine Werte mit ihrem Tag, jeder änderbar, dazu die Wertänderung seit dem ersten Wert |
 | **Auswertungen** | Einnahmen und Ausgaben eines Jahres oder Zeitraums nach Kategorie und Empfänger, mit Vorjahr, Gehalt, Salden und Spartipps. Jede Zahl führt zu ihren Buchungen |

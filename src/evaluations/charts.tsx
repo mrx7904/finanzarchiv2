@@ -4,7 +4,7 @@
 // scaling), and every mark tells its value on hover. Colors come from the caller: Graphit's grays with the accent for
 // the chosen mark (rule 12 of knowledge/decision-views.md), or the validated palette of the dataviz skill.
 import type { ReactNode } from "react";
-import { cn, euros } from "../ui";
+import { RollingFigure, barAt, cn, euros } from "../ui";
 
 const MONTH_LETTERS = ["J", "F", "M", "A", "M", "J", "J", "A", "S", "O", "N", "D"];
 const MONTH_NAMES = ["Januar", "Februar", "März", "April", "Mai", "Juni", "Juli", "August", "September", "Oktober", "November", "Dezember"];
@@ -44,8 +44,8 @@ export function MonthBars({ series, chosen, onChoose, missing = false, height = 
                 series.map((one) => (
                   <span
                     key={one.name}
-                    className="w-full max-w-5 rounded-t-[4px]"
-                    style={{ height: `${(Math.abs(one.values[month] ?? 0) / top) * 100}%`, minHeight: one.values[month] ? 2 : 0, background: chosen === month && series.length === 1 ? "var(--accent)" : one.color }}
+                    className="fa-bar w-full max-w-5 rounded-t-[4px]"
+                    style={{ ...barAt(month), height: `${(Math.abs(one.values[month] ?? 0) / top) * 100}%`, minHeight: one.values[month] ? 2 : 0, background: chosen === month && series.length === 1 ? "var(--accent)" : one.color }}
                   />
                 ))
               )}
@@ -136,7 +136,7 @@ export function Figure({ label, value, detail, large = false }: { label: string;
   return (
     <div className="flex flex-col gap-0.5">
       <span className="text-small text-fg-muted">{label}</span>
-      <span className={cn("font-semibold tracking-tight tabular-nums", large ? "text-[34px] leading-tight" : "text-[22px] leading-snug")}>{value}</span>
+      <span className={cn("font-semibold tracking-tight tabular-nums", large ? "text-[34px] leading-tight" : "text-[22px] leading-snug")}><RollingFigure value={value} /></span>
       {detail && <span className="text-small text-fg-muted tabular-nums">{detail}</span>}
     </div>
   );

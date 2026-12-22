@@ -441,6 +441,7 @@ Order of work: #198 first, since better can only be said against its baseline. T
 | [#215](215-every-change-kept.md) | Every change is kept and can be taken back whole | FA-112 | none | built, the owner looks: "Warum?" with "Rückgängig" at a booking and a document |
 | [#216](216-changes-by-card.md) | The chat changes the archive by card, the whole first stage | FA-109 | #214, #215 | open |
 | [#217](217-measured-leave-and-what-the-chat-changed.md) | The actions are measured, the chat proposes and opens views, and the owner sees what it changed | FA-109, FA-101 | #216 | open |
+| [#218](218-the-app-answers-a-touch.md) | The app answers every touch: stamp, rolling figures, moving charts, gliding choice | FA-113 | #84, #89, #106 | built, the owner looks in the installed app |
 
 **Status:** #210 was cut on 2026-12-17 at the owner's word. Nothing of it is built.
 
@@ -451,6 +452,8 @@ Order of work: #198 first, since better can only be said against its baseline. T
 **#211 was talked through with the owner** on the same day. All eight questions are answered in `knowledge/decision-chat.md`, and the work is cut into four larger issues at the owner's word ("mach gerne weniger aber dafür größere Issues"): #214 and #215 can begin at once and apart, #215 pays off without the agent too, #216 is the first stage with its cards, #217 its measurement, the proposals and the list "Vom Chat geändert". Changing at once without a card has no issue yet: a later stage.
 
 #213 was cut in the same talk at the owner's word ("Nur das Issue"). The owner chose the control in the session (variant A, "Passend" the default). It was built on the Mac and measured on the PC on 2026-12-17: "Knapp" answers as before (the gate 63 of 69, 29 of 33, 61 of 70 on the copy, as on `c79e5db`), "Ausführlich" writes at temperature 0.3 and placed the value in 12 of 35 unseen answers against 1 at "Knapp", as often right; "Gründlich" is right more often over several steps at about seven times the time. The same runs paid #212's owed PC rows: the held-out set 21 → 29 of 33 with `gemma4:12b-it-qat`. The runs on the Mac with the chat's model there are owed, UNVERIFIED.
+
+#218 was asked for by the owner on 2026-12-22, apart from the chat. It was built on the Mac in the dev app with the stand-in of the core; the installed app on both systems is owed.
 
 ## Later stages
 

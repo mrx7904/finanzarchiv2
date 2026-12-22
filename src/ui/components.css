@@ -38,3 +38,196 @@
     opacity: 0;
   }
 }
+
+/* Leaving, a menu fades where it stood; the top layer keeps it until the fade ends. */
+.fa-menu {
+  transition-property: opacity, translate, overlay, display;
+  transition-behavior: allow-discrete;
+}
+.fa-menu:not(:popover-open) {
+  opacity: 0;
+  pointer-events: none;
+}
+
+/* The drum of a digit (Rolling.tsx): the digit of the text keeps its place unseen, the drum stands turned to it. */
+.fa-digit {
+  position: relative;
+  display: inline-block;
+  clip-path: inset(0);
+  -webkit-text-fill-color: transparent;
+}
+.fa-digit::before {
+  content: "0\A 1\A 2\A 3\A 4\A 5\A 6\A 7\A 8\A 9";
+  content: "0\A 1\A 2\A 3\A 4\A 5\A 6\A 7\A 8\A 9" / "";
+  position: absolute;
+  top: 0;
+  left: 0;
+  white-space: pre;
+  -webkit-text-fill-color: currentColor;
+  translate: 0 calc(var(--digit) * -1lh);
+  transition: translate var(--duration-tell) var(--ease-out) calc(var(--place) * var(--duration-stagger));
+}
+
+/* A figure that follows the pointer turns at once, all its digits together. */
+.fa-follow {
+  --duration-tell: var(--duration-move);
+  --duration-stagger: 0s;
+}
+
+/* The layer under the chosen one (Glide.tsx). Where it stands, the choice gives up the tint of its own. */
+.fa-glide {
+  opacity: 0;
+}
+[data-glides] > .fa-glide {
+  opacity: 1;
+  transition:
+    translate var(--duration-move) var(--ease-out),
+    width var(--duration-move) var(--ease-out),
+    height var(--duration-move) var(--ease-out);
+}
+[data-glides] :is([aria-selected="true"], [aria-current="page"], [role="radio"][aria-checked="true"], [cmdk-item][data-selected="true"]) {
+  background-color: transparent;
+  box-shadow: none;
+}
+
+/* A mark of a chart rises from the axis when the chart comes and moves to its new height when the figures change. */
+.fa-bar {
+  transition:
+    height var(--duration-tell) var(--ease-out),
+    bottom var(--duration-tell) var(--ease-out);
+  transition-delay: calc(var(--at, 0) * var(--duration-stagger));
+}
+/* A line is drawn from its first day to its last. The room around it keeps its stroke whole at the edges. */
+.fa-draw {
+  animation: fa-draw var(--duration-tell) var(--ease-out) backwards;
+}
+/* A line as wide as the window is uncovered instead: a frame comes in from the left while what it holds goes against it
+   by the same way, so the picture stands still. Only two layers move, where a clip would paint the whole line anew in
+   every frame. */
+.fa-uncover {
+  overflow-x: clip;
+  animation: fa-uncover var(--duration-tell) var(--ease-out) backwards;
+}
+.fa-uncover > * {
+  animation: fa-uncover-held var(--duration-tell) var(--ease-out) backwards;
+}
+@keyframes fa-uncover {
+  from {
+    translate: -100% 0;
+  }
+}
+@keyframes fa-uncover-held {
+  from {
+    translate: 100% 0;
+  }
+}
+/* What stands at the end of a line comes when the line has reached it. */
+.fa-arrive {
+  animation: fa-arrive var(--duration-move) var(--ease-land) var(--duration-tell) backwards;
+}
+/* The soft area under a line runs out towards the axis. */
+.fa-area {
+  mask-image: linear-gradient(to bottom, black, rgb(0 0 0 / 0.15));
+}
+@keyframes fa-draw {
+  from {
+    clip-path: inset(-20% 100% -20% -2%);
+  }
+  to {
+    clip-path: inset(-20% -2% -20% -2%);
+  }
+}
+@keyframes fa-arrive {
+  from {
+    opacity: 0;
+    scale: 0;
+  }
+}
+
+/* The stamp comes down on the page, gives a little and stands askew. */
+.fa-stamp {
+  rotate: -9deg;
+  mask: url("./stamp-ink.png") center / 100% 100%;
+  animation: fa-stamp var(--duration-move) ease-in backwards;
+}
+@keyframes fa-stamp {
+  from {
+    opacity: 0;
+    scale: 1.9;
+    rotate: -3deg;
+  }
+  60% {
+    opacity: 1;
+    scale: 0.95;
+    rotate: -9deg;
+  }
+}
+
+/* The key of a button, drawn beside its words and no part of its name. */
+[data-hint]::after {
+  content: attr(data-hint);
+  content: attr(data-hint) / "";
+  font-size: var(--size-small);
+  opacity: 0.55;
+}
+
+/* A view comes in once when the owner changes to it. */
+.fa-view {
+  animation: fa-view var(--duration-move) var(--ease-out) backwards;
+}
+@keyframes fa-view {
+  from {
+    opacity: 0;
+    translate: 0 6px;
+  }
+}
+
+/* Light and dark change as a circle that opens from where the owner chose them (settings/theme.ts). */
+::view-transition-old(root) {
+  animation: none;
+}
+::view-transition-new(root) {
+  animation: fa-reveal var(--duration-tell) var(--ease-out);
+  mix-blend-mode: normal;
+}
+@keyframes fa-reveal {
+  from {
+    clip-path: circle(0 at var(--reveal-x, 50%) var(--reveal-y, 50%));
+  }
+  to {
+    clip-path: circle(150% at var(--reveal-x, 50%) var(--reveal-y, 50%));
+  }
+}
+
+/* The mark of a drag comes up around the window, and the line after a drop rises to its place. */
+.fa-drop {
+  transition:
+    opacity var(--duration-move) var(--ease-out),
+    scale var(--duration-move) var(--ease-land),
+    translate var(--duration-move) var(--ease-land);
+}
+
+/* A count that changed is seen to have changed. */
+.fa-count {
+  animation: fa-count var(--duration-move) var(--ease-land);
+}
+@keyframes fa-count {
+  from {
+    scale: 0.6;
+  }
+}
+
+@starting-style {
+  .fa-digit::before {
+    translate: 0 0;
+  }
+  .fa-drop {
+    opacity: 0;
+    scale: 0.97;
+    translate: 0 8px;
+  }
+  .fa-bar {
+    height: 0;
+    bottom: var(--axis, 0%);
+  }
+}

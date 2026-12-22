@@ -43,7 +43,7 @@ What Graphit sets, all in [`src/ui/tokens.css`](../src/ui/tokens.css):
 - **Color:** zinc grays. The accent is black (`#18181b`) in light and near white (`#f4f4f5`) in dark, text on it inverts. Green, amber and red appear only for states.
 - **Surfaces:** window `#fafafa` / `#0f0f11`, sidebar `#f4f4f5` / `#141417`, panels white / `#18181b`, what floats above white / `#222226`. Depth reads by brightness in dark, as in 1.0.
 - **Radii:** control 8, row 10, panel 14, dialog 18 px. **Heights:** control 34, list row 56, sidebar 232 px.
-- **Motion:** 140 ms for a color or a pop, 240 ms for something that moves, one ease-out curve.
+- **Motion:** 140 ms for a color or a pop, 240 ms for something that moves, 620 ms for a figure or a chart that tells its value, one ease-out curve, and one that gives a little when something lands (#218).
 
 ### Why Graphit
 
@@ -80,6 +80,11 @@ The owner's words were "clean und elegant" in 1.0 and a dislike of "zu bunt". Gr
 | `Dialog.tsx`: `Consequences`, `focusFirst` (#45) | drawn for this app after rule 18 of `decision-views.md` | none | own |
 | `ChartTip.tsx`, `tipLogic.ts`: the tip of a chart mark (#104) | drawn for this app on the surface of `Menu`, so a tip reads like the menus. The tooltip RareUI lists was not taken, RareUI is idea only (below) | none | own |
 | `Table.tsx`: `PlainTable`, `PlainList` (#201) | drawn for this app in the tokens of Graphit: a table and a list of an answer of the chat to read, a hairline under the head, no zebra, amounts right in tabular digits | none | own |
+| `Rolling.tsx`: `RollingFigure` (#218) | after the idea of NumberFlow (number-flow.barvian.me) and Magic UI "Number Ticker", the drum of a digit drawn in CSS | both MIT, idea only | idea |
+| `Glide.tsx`: `Glide` (#218) | Beautiful UI "Glide Menu": the highlight that glides, here for the sidebar, lists, segments and the quick search | MIT | code adapted |
+| `Stamp.tsx`, `sound.ts`, `DrawnLine.tsx` (#218) | drawn for this app: the stamp after the date stamps of an office, the sounds made by the webview | none | own |
+| `src/review/PageStack.tsx`, `Progress.tsx`, `Finished.tsx` (#218) | drawn for this app. The sheets behind the finished one after the idea of Aceternity UI "Empty State With Stacked Cards" | Aceternity License (idea only) | own, idea |
+| `revealTheme` in `src/settings/theme.ts` (#218) | after the idea of Magic UI "Animated Theme Toggler": the other scheme opens as a circle | MIT, idea only | idea |
 | `src/chat/Way.tsx`, `src/chat/Live.tsx`: the way to an answer (#204) | Beautiful UI "Thinking State" and "Tool Chips": a line per state with its mark, its word and its chips, unfolded behind a thin line at its left. Beautiful UI "Streaming Text": the caret at the end of a growing text, here standing still. The spinner is the one of `Button.tsx`, the strip of the time drawn for this app in the grays of Graphit | MIT | code adapted, own |
 
 Drawn for this app outside `src/ui/`: the rows to tick of "Von jemand anderem bezahlt …" (`src/documents/PaidByDialog.tsx`, #166) are drawn in the tokens of Graphit after the row of `List`, no piece of a UI library, so they have no line under Einstellungen › Über. It stood in a comment of that file alone until #181.
@@ -110,7 +115,7 @@ Versions checked on 2026-11-25 at `registry.npmjs.org/<name>/latest`, pinned exa
 | `clsx` | 2.1.1 | 2024-04-23 | every piece (`cn`) |
 | `cmdk` | 1.1.1 | 2025-03-14 | `QuickSearch` |
 
-`@number-flow/react` 0.6.2 is not installed yet: no piece of #07 shows a figure that changes. It comes with the first view that does (rule 4 of the skill: a package only when a piece needs it).
+`@number-flow/react` was planned for the first view with a figure that changes. #218 has them and it stayed out: it wants a number and formats it itself, while every figure of this app comes from the core as finished text, so the money would be formatted in two places.
 
 ## Left out
 
@@ -127,3 +132,14 @@ Versions checked on 2026-11-25 at `registry.npmjs.org/<name>/latest`, pinned exa
 - Built on the native popover of `Menu.tsx`, no package: `ChooseField` (`src/ui/Choose.tsx`) with its logic in `chooseLogic.ts`. The opened list has the surface, the corners, the shadow, the type and the row height of the menu, a check mark in front of the chosen entry, the hover of a row under the pointer or the keys, counts in tabular figures at the right, a real dividing line and group titles.
 - It is a "Select-Only Combobox" of the ARIA Authoring Practices: the focus stays on the field, the list follows by `aria-activedescendant`. Enter, the space bar and the arrows open it, typed letters find the entry that begins with them, Esc closes without a change, Tab closes and moves on.
 - `SelectField` draws it for every call, so no call changed. `npm run check:views` fails on a native `select` and opens a filter of Dokumente and of "Umsätze" in light and dark.
+
+## Motion that answers (#218)
+
+**Decided:** 2026-12-22, after the owner asked for an app that is "cool und satisfying". Graphit stays: no color, no particles, no glow.
+
+- **Motion answers an act or shows a change,** it never decorates. The boldest piece is the stamp, everything around it is quiet.
+- **It never holds the owner back.** The next question is there at once and takes keys while the answered page still leaves. A page that leaves takes no click.
+- **The text is the truth, the motion is drawn beside it.** The digits of a rolling figure are real text made transparent, the drum is a `::before` with an empty alternative text.
+- **CSS before Motion.** What comes, changes a value or glides is a transition on the duration tokens, so reduced motion stops it with everything else. Motion is used only for the page that leaves the stack, since CSS cannot keep a removed element.
+- **A wide line is uncovered by two layers moved against each other,** not by an animated `clip-path`, which paints the line anew in every frame: the start of the app reached smooth frames about 0.3 to 0.7 s later with it (measured in Chrome for Testing). The stamp's worn ink is a still picture used as a mask, because an SVG filter stopped the picture for 367 ms.
+- `Glide` measures the chosen element and moves one layer under it. Where it stands, the chosen element gives up its own tint; without it the tint is there as before.

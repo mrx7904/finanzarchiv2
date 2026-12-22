@@ -16,7 +16,7 @@ export const settingsPages: { id: SettingsPageId; label: string; icon: IconName;
   { id: "partner", label: "Partner", icon: "person", words: "Zahlungspartner, Empfänger, Schreibweisen, Zusammenführen" },
   { id: "archiv", label: "Archiv", icon: "archive", words: "Archivordner, Sicherungen, Speicherort, Papierkorb, Protokoll" },
   { id: "hintergrund", label: "Hintergrund", icon: "power", words: "Autostart, mit dem Computer starten, weiterlaufen, Tray, Menüleiste" },
-  { id: "darstellung", label: "Darstellung", icon: "contrast", words: "Hell, Dunkel, Farbschema, Aussehen, Größe" },
+  { id: "darstellung", label: "Darstellung", icon: "contrast", words: "Hell, Dunkel, Farbschema, Aussehen, Größe, Töne, Klang" },
   { id: "ueber", label: "Über", icon: "info", words: "Version, Lizenzen, Tasten, Tastenkürzel" },
 ];
 
@@ -65,7 +65,7 @@ export const PAGE_SECTIONS = {
   namen: ["vorlagen", "platzhalter"],
   archiv: ["ort", "papierkorb", "sicherungen"],
   hintergrund: ["start", "schliessen"],
-  darstellung: ["farbschema", "groesse"],
+  darstellung: ["farbschema", "groesse", "toene"],
   ueber: ["finanzarchiv", "tasten", "lizenzen"],
 } as const satisfies Partial<Record<SettingsPageId, readonly string[]>>;
 

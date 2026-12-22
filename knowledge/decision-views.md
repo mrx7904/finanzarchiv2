@@ -451,3 +451,16 @@ Found in the bug hunt of the night: the count of "Prüfen" in the sidebar stayed
 ## Small fixes of the bug hunt (#141, 2026-12-02)
 
 The small defects of the night, each fixed where it was: "Sichern" of the names compares with what was saved last; Einstellungen › Darstellung follows ⌘+, ⌘− and ⌘0, and a problem's dot is looked at again when the owner comes back to the window; the tip of the back arrow names the keys of the system; the quick search opens without the hits or the failure of the search before; the search of Dokumente keeps the list until its first answer and searches again on an intake event; a filter of Dokumente whose value left its options is cleared; a chart, a strip or a line whose chosen place is not shown keeps its tab stop; the keys of rows are unique. In the core: a value day in January of a booking of December is of the next year; a line's later date is read when its first match is none, and a year of two digits from 70 on is of the last century; the quick search folds the same accents in SQL as in Rust; the tray names its pause by the state also when it was switched in the window; the export takes the date the list shows; a template the archive refused says so; a model not installed on this machine is refused; a booking that gave way to itself and then to a twin hands over, and handing back takes the latest values of the owner.
+
+## The app answers every touch (#218, 2026-12-22)
+
+The pieces and their sources stand in [`decision-ui-libraries.md`](decision-ui-libraries.md), "Motion that answers".
+
+- **Prüfen, a question:** once the core has taken the answer the page gets "GEPRÜFT" (or "GELÖSCHT") with the day and leaves the stack, and the next page lies under it. The stamp comes after the core, never before, so it cannot say what did not happen. A failed answer gets none.
+- **The marks at the top** count the questions of this visit, one mark each up to 24, one bar above that.
+- **Enter is "Ja", N is "Nein",** shown at the buttons. They press the button, so whatever guards it guards the key. A held key answers one question only, and a button reached by the keyboard keeps its own Enter.
+- **After the last question** stands "Alles geprüft" with the number of questions, the time and what is filed. The time is left out past an hour, since the owner was away then. Who opens Prüfen with nothing waiting sees "Nichts zu prüfen" as before.
+- **Start, the line of time** follows the pointer: the day and its balance are read anywhere on the line. At S they stand in a headline above it, so the least height of the chart at S grew from 144 to 204 px. From M on they stand at the pointer. A balance not known yet says "etwa".
+- **Strg or ⌘ with 1 to 7** opens the views in the order of the sidebar. The bare digits stay with the readings in Prüfen.
+- **Sounds** are off. The switch "Töne beim Prüfen" stands in Einstellungen › Darstellung and is kept on the computer.
+- **The mark of the read place** takes its color from the light scheme in both, since the page under it is white in both. In dark mode it was white on white before.

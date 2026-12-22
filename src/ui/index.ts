@@ -1,6 +1,8 @@
 // The design system. Views import its pieces from here, and plain helpers such as `day.ts` from their own file.
 export { Button, Spinner } from "./Button";
 export { Consequences, Dialog } from "./Dialog";
+export { Glide } from "./Glide";
+export { RollingFigure } from "./Rolling";
 export { Segmented, Switch, nextOption } from "./Toggle";
 export { LoadingRows, useDelayed } from "./Loading";
 export { ValueRow, type ValueSource } from "./Values";
@@ -13,7 +15,9 @@ export { Icon, type IconName } from "./icons";
 export { Capsule, DenseRow, FilterMark, GroupHead, List, ListRow, toneDot, type Tone } from "./List";
 export { Menu, type MenuEntry } from "./Menu";
 export { PlainList, PlainTable } from "./Table";
-export { AnimatePresence, MotionRoot, cn, m, quick, spring } from "./motion";
+export { Stamp, type StampKind } from "./Stamp";
+export { playFinished, playStamp, setSounds, soundsOn } from "./sound";
+export { AnimatePresence, MotionRoot, cn, m, quick, spring, useIsPresent, usePresenceData } from "./motion";
 export { AppShell, BarActions } from "./AppShell";
 export { columnStyle, useColumn } from "./Columns";
 export { applySize } from "./size";
@@ -28,4 +32,5 @@ export { useWindow } from "./virtual";
 export { STEPS, ViewStep, atLeast, stepOf, useStep, useViewStep, type Step } from "./step";
 export { euros, wholeEuros } from "./amount";
 export { axisTicks, rampColor, share } from "./chartGeometry";
-export { AreaLine, Axis, Bridge, CategoryGrid, ChangeMark, Course, DayStrip, FigureBand, MonthDots, MonthDotsLegend, PairedBars, StackedBars, type Change, type KeyFigure, type MonthState } from "./Charts";
+export { DrawnLine } from "./DrawnLine";
+export { AreaLine, Axis, Bridge, CategoryGrid, ChangeMark, Course, DayStrip, FigureBand, MonthDots, MonthDotsLegend, PairedBars, StackedBars, barAt, type Change, type KeyFigure, type MonthState } from "./Charts";

@@ -5,10 +5,10 @@
 // category. What is expected is dashed and named "erwartet" for the eye and the screen reader alike: a payment in the
 // window of days its run kept, a payslip that is due in the window around its salary. Every entry leads on, and the
 // days are walked by the keyboard.
-import { type KeyboardEvent, useEffect, useState } from "react";
+import { type KeyboardEvent, type PointerEvent, useEffect, useState } from "react";
 import type { StartDaysRow } from "../bindings";
 import { MONTH_NAMES } from "../money/describe";
-import { Axis, atLeast, axisTicks, cn, euros, rampColor, share, type Step, wholeEuros } from "../ui";
+import { Axis, DrawnLine, RollingFigure, atLeast, axisTicks, cn, euros, rampColor, share, type Step, wholeEuros } from "../ui";
 import { bandPath, placeRows, stepPath, windowWords } from "./line";
 
 /** A day of the line: its booked balance up to the last statement, after it the expected one and its span. */
@@ -38,6 +38,8 @@ const LANE_PX = { large: 108, small: 84 };
 const LANE_GAP_PX = 8;
 const MONTH_BAND_PX = 26;
 const DAY_ROW_PX = 24;
+/** The balance above the chart at S; from M on the figures of today stand in their own band. */
+const HEADLINE_PX = 60;
 const CHART_GUTTER_PX = 64;
 const ROW_PX = { large: 40, small: 26 };
 const BOX_PX = { large: 36, small: 22 };
@@ -51,8 +53,8 @@ const DAY_MS = 86_400_000;
 
 const lanesAt = (step: Step): (LaneName | "spending")[] => (atLeast(step, "M") ? (atLeast(step, "L") ? ["payments", "documents", "spending"] : ["payments", "documents"]) : []);
 const laneHeightAt = (step: Step) => (atLeast(step, "L") ? LANE_PX.large : LANE_PX.small);
-/** What the figure takes beside the chart: the lanes with their gaps, the band of the months and the row of the days. */
-const besideChart = (step: Step) => lanesAt(step).length * (laneHeightAt(step) + LANE_GAP_PX) + (atLeast(step, "M") ? MONTH_BAND_PX : 0) + DAY_ROW_PX;
+/** What the figure takes beside the chart: the balance above it at S, the lanes with their gaps, the band of the months and the row of the days. */
+const besideChart = (step: Step) => lanesAt(step).length * (laneHeightAt(step) + LANE_GAP_PX) + (atLeast(step, "M") ? MONTH_BAND_PX : HEADLINE_PX) + DAY_ROW_PX;
 
 /**
  * The chart at its least and all that stands beside it: Start keeps this room for the line, so a long list beside it
@@ -81,9 +83,10 @@ export function Timeline({ data, step, width, height, ...on }: TimelineProps) {
   }, [todayAt, days.length]);
   const y = (cents: number) => 100 - share(cents, axis) * 100;
   const words = wordsOf(days, todayAt, known, data);
+  const scrub = useScrub(count);
+  const read = days[scrub.at ?? -1];
   const onKeyDown = (event: KeyboardEvent<HTMLElement>) => {
-    const delta = ({ ArrowRight: 1, ArrowLeft: -1 } as Record<string, number>)[event.key];
-    const next = event.key === "Home" ? 0 : event.key === "End" ? count - 1 : delta === undefined ? null : focus + delta;
+    const next = dayByKey(event.key, focus, count);
     if (next === null) return;
     event.preventDefault();
     const at = Math.max(0, Math.min(count - 1, next));
@@ -94,7 +97,7 @@ export function Timeline({ data, step, width, height, ...on }: TimelineProps) {
   const lanes = lanesAt(step);
   return (
     <figure data-chart="timeline" data-days-back={todayAt} data-days-ahead={count - 1 - todayAt} aria-label={words.sentence} className="m-0 flex min-w-0 flex-col gap-2">
-      {wide && <MonthBand days={days} count={count} />}
+      {wide ? <MonthBand days={days} count={count} /> : <Headline day={read ?? days[todayAt]} today={data.today} balanceText={known >= todayAt ? (data.balanceText ?? null) : null} />}
       <div className="pt-2" style={{ height: Math.max(CHART_LEAST_PX, height - besideChart(step)) }}>
         <Axis axis={axis}>
           {days.map((day, at) =>
@@ -102,10 +105,9 @@ export function Timeline({ data, step, width, height, ...on }: TimelineProps) {
               <span key={day.day} aria-hidden className={cn("absolute inset-y-0", at === todayAt ? "bg-selected" : "bg-hover")} style={{ left: leftOf(at, count), width: `${100 / count}%` }} />
             ) : null,
           )}
-          <LinePaths days={days} known={known} count={count} y={y} />
-          {words.todayBalance !== null && words.todayWords && <Mark at={todayAt} count={count} y={y(words.todayBalance)} label={words.todayWords} strong={known >= todayAt} />}
-          {words.lowest && words.lowest.balance !== null && <Mark at={days.indexOf(words.lowest)} count={count} y={y(words.lowest.balance)} label={words.spanOf(words.lowest)} />}
-          <div className="absolute inset-0 flex" onKeyDown={onKeyDown}>
+          <LinePaths key={data.knownUntil} days={days} known={known} count={count} y={y} />
+          {read && scrub.at !== null ? <ScrubMark day={read} at={scrub.at} count={count} y={y} named={wide} /> : <RestingMarks days={days} words={words} todayAt={todayAt} known={known} y={y} named={wide} />}
+          <div className="absolute inset-0 flex" onKeyDown={onKeyDown} {...scrub.handlers}>
             {days.map((day, at) => (
               <button key={day.day} type="button" data-part aria-label={words.daySentence(day)} tabIndex={at === focus ? 0 : -1} onFocus={() => setFocus(at)} className="h-full min-w-0 flex-1 rounded-[3px] outline-offset-0" />
             ))}
@@ -126,6 +128,43 @@ export function Timeline({ data, step, width, height, ...on }: TimelineProps) {
       </div>
     </figure>
   );
+}
+
+/** The balance of a day: exact where it is booked, "etwa" where it is expected. */
+const balanceWords = (day: Day) => (day.balance === null ? "unbekannt" : day.span ? `etwa ${wholeEuros(day.balance)}` : euros(day.balance));
+
+/** The day under the pointer, read off the line as the owner moves along it. */
+function useScrub(count: number) {
+  const [at, setAt] = useState<number | null>(null);
+  const onPointerMove = (event: PointerEvent<HTMLElement>) => {
+    const box = event.currentTarget.getBoundingClientRect();
+    const day = Math.floor(((event.clientX - box.left) / Math.max(1, box.width)) * count);
+    setAt(Math.max(0, Math.min(count - 1, day)));
+  };
+  return { at: at !== null && at < count ? at : null, handlers: { onPointerMove, onPointerLeave: () => setAt(null) } };
+}
+
+/** The balance at S in large digits: of today, and of the day under the pointer while the owner moves along the line. */
+function Headline({ day, today, balanceText }: { day: Day | undefined; today: string; balanceText: string | null }) {
+  if (!day) return null;
+  const isToday = day.day === today;
+  return (
+    <div data-headline className="flex h-13 shrink-0 flex-col">
+      <span className="text-small text-fg-muted">
+        {isToday ? "Kontostand heute" : dayWords(day.day)}
+        {!isToday && day.span ? " · erwartet" : ""}
+      </span>
+      <RollingFigure value={isToday && balanceText ? balanceText : balanceWords(day)} className="fa-follow text-[28px] leading-9 font-semibold tracking-tight" />
+    </div>
+  );
+}
+
+/** The day a key leads to from `focus`, null for a key that leads nowhere. */
+function dayByKey(key: string, focus: number, count: number): number | null {
+  if (key === "Home") return 0;
+  if (key === "End") return count - 1;
+  const delta = ({ ArrowRight: 1, ArrowLeft: -1 } as Record<string, number>)[key];
+  return delta === undefined ? null : focus + delta;
 }
 
 type On = Omit<TimelineProps, "data" | "step" | "width" | "height">;
@@ -232,12 +271,11 @@ function LinePaths({ days, known, count, y }: { days: Day[]; known: number; coun
   const firstBalance = days.findIndex((day) => day.balance !== null);
   const area = bookedPath && firstBalance >= 0 && firstBalance <= known ? `${bookedPath} L${known + 1},100 L${firstBalance},100 Z` : "";
   return (
-    <svg aria-hidden viewBox={`0 0 ${count} 100`} preserveAspectRatio="none" className="absolute inset-0 size-full overflow-visible">
-      {area && <path d={area} fill="var(--cat-1)" fillOpacity={0.07} />}
+    <DrawnLine box={{ width: count, height: 100 }} area={area}>
       {band && <path data-band d={band} fill="var(--cat-3)" fillOpacity={0.16} />}
       {bookedPath && <path d={bookedPath} fill="none" stroke="var(--cat-1)" strokeWidth={1.75} vectorEffect="non-scaling-stroke" />}
       {expectedPath && <path d={expectedPath} fill="none" stroke="var(--cat-3)" strokeWidth={1.5} strokeDasharray="5 4" vectorEffect="non-scaling-stroke" />}
-    </svg>
+    </DrawnLine>
   );
 }
 
@@ -337,13 +375,43 @@ function SpendingLane({ days, height, onSpending }: { days: Day[]; height: numbe
 /** Near an end of the line its label stands inward, so it never runs out of the window. */
 const LABEL_INWARD = { start: 0.15, end: 0.75 };
 
+type MarkProps = { at: number; count: number; y: number; label: string | null; strong?: boolean };
+
+type RestingMarksProps = { days: Day[]; words: ReturnType<typeof wordsOf>; todayAt: number; known: number; y: (cents: number) => number; named: boolean };
+
+/** What the line marks while nobody moves along it: today, `named` where no headline says its balance, and the lowest day ahead. */
+function RestingMarks({ days, words, todayAt, known, y, named }: RestingMarksProps) {
+  const { lowest, todayBalance, todayWords } = words;
+  return (
+    <>
+      {todayBalance !== null && todayWords && <Mark at={todayAt} count={days.length} y={y(todayBalance)} label={named ? todayWords : null} strong={known >= todayAt} />}
+      {lowest && lowest.balance !== null && <Mark at={days.indexOf(lowest)} count={days.length} y={y(lowest.balance)} label={words.spanOf(lowest)} />}
+    </>
+  );
+}
+
+type ScrubMarkProps = { day: Day; at: number; count: number; y: (cents: number) => number; named: boolean };
+
+/**
+ * The day under the pointer: a hairline through the chart and a dot on the line, `named` with its day and balance where
+ * no headline says them.
+ */
+function ScrubMark({ day, at, count, y, named }: ScrubMarkProps) {
+  return (
+    <>
+      <span aria-hidden className="pointer-events-none absolute inset-y-0 w-px bg-line-strong" style={{ left: `${((at + 0.5) / count) * 100}%` }} />
+      {day.balance !== null && <Mark at={at} count={count} y={y(day.balance)} label={named ? `${dayWords(day.day)}: ${balanceWords(day)}` : null} strong />}
+    </>
+  );
+}
+
 /** The balance of today and the lowest expected one. */
-function Mark({ at, count, y, label, strong = false }: { at: number; count: number; y: number; label: string; strong?: boolean }) {
+function Mark({ at, count, y, label, strong = false }: MarkProps) {
   const shift = at < count * LABEL_INWARD.start ? "translate-x-0" : at > count * LABEL_INWARD.end ? "-translate-x-full" : "-translate-x-1/2";
   return (
     <span aria-hidden data-mark className="pointer-events-none absolute" style={{ left: `${((at + 0.5) / count) * 100}%`, top: `${y}%` }}>
       <span className={cn("absolute size-2 -translate-x-1/2 -translate-y-1/2 rounded-full ring-2 ring-surface", strong ? "bg-cat-1" : "bg-cat-3")} />
-      <span className={cn("absolute -translate-y-[calc(100%+8px)] rounded-[4px] bg-surface px-1 text-[11px] whitespace-nowrap tabular-nums", shift)}>{label}</span>
+      {label && <span className={cn("absolute -translate-y-[calc(100%+8px)] rounded-[4px] bg-surface px-1 text-[11px] whitespace-nowrap tabular-nums", shift)}>{label}</span>}
     </span>
   );
 }

@@ -63,7 +63,7 @@ describe("a crowded day", () => {
   });
 
   it("keeps for the line the least height its chart and lanes need at each step", () => {
-    expect(timelineLeast("S")).toBe(144);
+    expect(timelineLeast("S")).toBe(204);
     expect(timelineLeast("M")).toBe(354);
     expect(timelineLeast("L")).toBe(518);
     expect(timelineLeast("XL")).toBe(518);

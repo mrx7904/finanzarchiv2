@@ -6,6 +6,7 @@
 // the same a second time.
 import { useContext, useLayoutEffect, useRef, useState, type CSSProperties, type KeyboardEvent, type PointerEvent, type ReactNode } from "react";
 import { euros, wholeEuros } from "./amount";
+import { DrawnLine } from "./DrawnLine";
 import { TipContext, useChartTip } from "./ChartTip";
 import { BESIDE, bridgeTip, cellTip, dayTip, monthTip, pairedTip, pointTip, stackColumnTip, stackPartTip, tipText, type Tip } from "./tipLogic";
 import {
@@ -26,6 +27,7 @@ import {
   type Ticks,
 } from "./chartGeometry";
 import { cn } from "./motion";
+import { RollingFigure } from "./Rolling";
 import { atLeast, type Step } from "./step";
 
 /** Room at the left of a plot for the labels of its axis. */
@@ -47,6 +49,11 @@ function moveFocus(event: KeyboardEvent<HTMLElement>, rowLength?: number) {
   if (next === null) return;
   event.preventDefault();
   parts[Math.min(parts.length - 1, Math.max(0, next))]?.focus();
+}
+
+/** What a rising bar (`fa-bar`) is told: its place in the row, which sets when it starts, and the height it rises from. */
+export function barAt(place: number, from = 0): CSSProperties {
+  return { "--at": place, "--axis": pct(from) } as CSSProperties;
 }
 
 /** A part that leads nowhere is a quiet box the screen reader skips. `tip` is the key of its tip. */
@@ -176,8 +183,8 @@ export function StackedBars({ title, categories, columns, chosen = null, onChoos
               <Part key={`${column.label}-${at}`} label={describe(column, at)} tip={`c:${at}`} column chosen={chosen === at} onChoose={onChoosePart ? undefined : onChoose && (() => onChoose(at))} holdsParts={Boolean(onChoosePart)} stop={at === (chosen ?? 0)} className="relative block h-full min-w-0 flex-1">
                 <span className="absolute inset-y-0 left-1/2 w-[60%] max-w-10 -translate-x-1/2">
                   {stack(column.parts, axis).map((part, order, parts) => {
-                    const style = { bottom: order === 0 ? pct(part.bottom) : `calc(${pct(part.bottom)} + 2px)`, height: order === 0 ? pct(part.height) : `max(1px, calc(${pct(part.height)} - 2px))`, background: rampColor(part.index) };
-                    const shape = cn("absolute inset-x-0", order === 0 && "rounded-b-[2px]", order === parts.length - 1 ? "rounded-t-[5px]" : "rounded-t-[2px]");
+                    const style = { ...barAt(at), bottom: order === 0 ? pct(part.bottom) : `calc(${pct(part.bottom)} + 2px)`, height: order === 0 ? pct(part.height) : `max(1px, calc(${pct(part.height)} - 2px))`, background: rampColor(part.index) };
+                    const shape = cn("fa-bar absolute inset-x-0", order === 0 && "rounded-b-[2px]", order === parts.length - 1 ? "rounded-t-[5px]" : "rounded-t-[2px]");
                     const words = `${column.label}, ${categories[part.index] ?? ""}: ${amountText(column.parts[part.index] ?? 0)}`;
                     return onChoosePart ? (
                       <button key={part.index} type="button" data-part data-tip={`s:${at}:${part.index}`} aria-label={words} tabIndex={at === (chosen ?? 0) && order === 0 ? 0 : -1} onClick={() => onChoosePart(at, part.index)} className={cn(shape, "outline-offset-1 hover:brightness-125")} style={style} />
@@ -185,7 +192,7 @@ export function StackedBars({ title, categories, columns, chosen = null, onChoos
                       <span key={part.index} className={shape} style={style} />
                     );
                   })}
-                  {(column.income ?? 0) > 0 && <span className="absolute -inset-x-1.5 h-[3px] translate-y-1/2 rounded-full bg-ok" style={{ bottom: pct(share(column.income ?? 0, axis)) }} />}
+                  {(column.income ?? 0) > 0 && <span className="fa-bar absolute -inset-x-1.5 h-[3px] translate-y-1/2 rounded-full bg-ok" style={{ ...barAt(at), bottom: pct(share(column.income ?? 0, axis)) }} />}
                 </span>
               </Part>
             ))}
@@ -201,9 +208,9 @@ export function StackedBars({ title, categories, columns, chosen = null, onChoos
 export function PairedBars({ title, names, columns, chosen = null, onChoose, height = 200, legend = true }: { title: string; names: [string, string]; columns: { label: string; full?: string; a: number; b: number }[]; chosen?: number | null; onChoose?: (column: number) => void; height?: number; legend?: boolean }) {
   const axis = axisTicks(columns.flatMap((column) => [column.a, column.b]));
   const zero = share(0, axis);
-  const bar = (cents: number, color: string) => {
+  const bar = (cents: number, color: string, column: number) => {
     const at = share(cents, axis);
-    return <span className="relative block h-full w-[30%] max-w-3.5"><span className={cn("absolute inset-x-0", cents >= 0 ? "rounded-t-[4px] rounded-b-[1px]" : "rounded-b-[4px] rounded-t-[1px]")} style={{ bottom: pct(Math.min(zero, at)), height: pct(Math.abs(at - zero)), background: color }} /></span>;
+    return <span className="relative block h-full w-[30%] max-w-3.5"><span className={cn("fa-bar absolute inset-x-0", cents >= 0 ? "rounded-t-[4px] rounded-b-[1px]" : "rounded-b-[4px] rounded-t-[1px]")} style={{ ...barAt(column, zero), bottom: pct(Math.min(zero, at)), height: pct(Math.abs(at - zero)), background: color }} /></span>;
   };
   return (
     <Chart
@@ -222,8 +229,8 @@ export function PairedBars({ title, names, columns, chosen = null, onChoose, hei
           <div className="flex h-full">
             {columns.map((column, at) => (
               <Part key={`${column.label}-${at}`} label={`${column.label}: ${names[0]} ${euros(column.a)}, ${names[1]} ${euros(column.b)}`} tip={String(at)} chosen={chosen === at} onChoose={onChoose && (() => onChoose(at))} stop={at === (chosen ?? 0)} className="flex h-full min-w-0 flex-1 justify-center gap-[3px]">
-                {bar(column.a, rampColor(0))}
-                {bar(column.b, rampColor(3))}
+                {bar(column.a, rampColor(0), at)}
+                {bar(column.b, rampColor(3), at)}
               </Part>
             ))}
           </div>
@@ -245,12 +252,11 @@ export function AreaLine({ title, points, height = 200, every, name = "Stand" }:
     <Chart kind="line" sentence={courseSentence(title, points)} tipOf={(key) => pointTip(named, Number(key), name)}>
       <div className="pt-2" style={{ height }}>
         <Axis axis={axis}>
-          <svg aria-hidden viewBox={`0 0 ${COURSE_BOX.width} ${COURSE_BOX.height}`} preserveAspectRatio="none" className="absolute inset-0 size-full overflow-visible">
-            <path d={area} fill="var(--cat-1)" fillOpacity={0.07} />
+          <DrawnLine key={line} box={COURSE_BOX} area={area}>
             <path d={line} fill="none" stroke="var(--cat-1)" strokeWidth={1.5} strokeLinejoin="round" vectorEffect="non-scaling-stroke" />
-          </svg>
+          </DrawnLine>
           {/* A line of one value has its point in the middle, and its dot stands on it. */}
-          {last && <span aria-hidden className="absolute size-2 -translate-x-1/2 translate-y-1/2 rounded-full bg-cat-1 ring-2 ring-surface" style={{ left: points.length > 1 ? "100%" : "50%", bottom: pct(share(last.cents, axis)) }} />}
+          {last && <span key={`end ${line}`} aria-hidden className="fa-arrive absolute size-2 -translate-x-1/2 translate-y-1/2 rounded-full bg-cat-1 ring-2 ring-surface" style={{ left: points.length > 1 ? "100%" : "50%", bottom: pct(share(last.cents, axis)) }} />}
           {points.length > 0 && <LinePoints title={title} points={named} axis={axis} name={name} />}
         </Axis>
       </div>
@@ -323,7 +329,7 @@ export function Course({ title, values, labels, width = 96, height = 34, hidden 
   const { line, area } = coursePath(values, width, height - 4);
   const sentence = courseSentence(title, values.map((cents, at) => ({ label: labels?.[at] ?? String(at + 1), cents })));
   return (
-    <svg data-chart="course" role={hidden ? undefined : "img"} aria-hidden={hidden || undefined} aria-label={hidden ? undefined : sentence} width={width} height={height} viewBox={`0 -2 ${width} ${height}`} className="flex-none overflow-visible">
+    <svg data-chart="course" role={hidden ? undefined : "img"} aria-hidden={hidden || undefined} aria-label={hidden ? undefined : sentence} width={width} height={height} viewBox={`0 -2 ${width} ${height}`} className="fa-draw flex-none overflow-visible">
       <path d={area} fill="var(--cat-3)" fillOpacity={0.14} />
       <path d={line} fill="none" stroke="var(--cat-3)" strokeWidth={1.5} strokeLinejoin="round" strokeLinecap="round" />
     </svg>
@@ -356,7 +362,7 @@ export function FigureBand({ figures, step, onChoose }: { figures: KeyFigure[]; 
         <Box key={figure.label} {...(choosable ? { type: "button" as const, onClick: () => onChoose(at) } : {})} className={cn("flex min-w-0 items-end justify-between gap-4 text-left", wide ? "px-6 py-[18px]" : "px-4 py-3.5", at > 0 && "border-l border-line", choosable && "transition-quick hover:bg-hover")}>
           <div className="min-w-0">
             <div className="truncate text-small text-fg-muted">{figure.label}</div>
-            <div className={cn("font-semibold tracking-tight whitespace-nowrap tabular-nums", wide ? "my-0.5 text-[30px] leading-9" : "text-[22px] leading-[30px]")}>{figure.value}</div>
+            <div className={cn("font-semibold tracking-tight whitespace-nowrap tabular-nums", wide ? "my-0.5 text-[30px] leading-9" : "text-[22px] leading-[30px]")}><RollingFigure value={figure.value} /></div>
             {(figure.change || figure.note) && (
               <div className="flex min-w-0 items-center gap-1.5">
                 {figure.change && <ChangeMark change={figure.change} />}
@@ -460,7 +466,7 @@ export function Bridge({ title, start, steps, end, height = 240, onChoose, chose
               const label = `${column.label}: ${column.step === null ? euros(column.cents) : euros(column.cents, true)}`;
               const inner = (
                 <>
-                  <span className="absolute left-1/2 w-[64%] max-w-16 -translate-x-1/2 rounded-[3px]" style={{ bottom: pct(low), height: `max(2px, ${pct(high - low)})`, background: column.color }} />
+                  <span className="fa-bar absolute left-1/2 w-[64%] max-w-16 -translate-x-1/2 rounded-[3px]" style={{ ...barAt(at, low), bottom: pct(low), height: `max(2px, ${pct(high - low)})`, background: column.color }} />
                   {at < columns.length - 1 && <span className="absolute right-0 left-[82%] border-t border-dashed border-line-strong" style={{ bottom: pct(share(span.to, axis)) }} />}
                 </>
               );
@@ -566,7 +572,7 @@ export function DayStrip({ title, days, height = 72, onChoose, chosen = null }: 
                 className="relative block h-full min-w-0 flex-1 rounded-[1px]"
               >
                 {day.income > 0 && <span className="absolute inset-x-[10%] inset-y-0 rounded-[1px] bg-ok opacity-30" />}
-                {day.out > 0 && <span className="absolute bottom-0 left-1/2 w-[70%] max-w-2 -translate-x-1/2 rounded-t-[1px] bg-cat-3" style={{ height: `max(1px, ${pct(share(day.out, axis))})` }} />}
+                {day.out > 0 && <span className="fa-bar absolute bottom-0 left-1/2 w-[70%] max-w-2 -translate-x-1/2 rounded-t-[1px] bg-cat-3" style={{ height: `max(1px, ${pct(share(day.out, axis))})` }} />}
               </Part>
             ))}
           </div>

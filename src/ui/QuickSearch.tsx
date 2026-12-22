@@ -5,6 +5,7 @@
 // (github.com/slev12397/beautiful-ui, MIT, Copyright (c) 2026 Shane Levine).
 import { Command } from "cmdk";
 import { useEffect, useId, useRef, useState, type RefObject } from "react";
+import { Glide } from "./Glide";
 import { Icon, type IconName } from "./icons";
 import { Kbd } from "./Kbd";
 import { cn } from "./motion";
@@ -87,7 +88,8 @@ export function QuickSearch({ open, onClose, entries, onQuery, failure = null }:
             <Kbd>Esc</Kbd>
           </div>
           {failure && <p className="px-4 pt-2 text-small text-danger">{failure}</p>}
-          <Command.List className="max-h-[min(60vh,26rem)] overflow-y-auto p-1.5">
+          <Command.List className="max-h-[min(60vh,26rem)] overflow-y-auto p-1.5 [&>[cmdk-list-sizer]]:relative">
+            <Glide of="data-selected=true" />
             <NothingFound />
             {groups.map((group) => (
               <SearchGroup key={group} group={group} entries={entries.filter((entry) => entry.group === group)} query={query} onClose={onClose} />
@@ -141,7 +143,7 @@ function SearchGroup({ group, entries, query, onClose }: { group: string; entrie
             entry.onSelect();
           }}
           className={cn(
-            "flex h-10 cursor-default items-center gap-3 rounded-row px-2.5 text-body text-fg select-none transition-quick",
+            "relative flex h-10 cursor-default items-center gap-3 rounded-row px-2.5 text-body text-fg select-none transition-quick",
             "data-[selected=true]:bg-selected",
           )}
         >

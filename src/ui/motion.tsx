@@ -1,4 +1,4 @@
-// The one gate to Motion: every piece imports `m`, `AnimatePresence` and the timings from here, never from
+// The one gate to Motion: every piece imports `m`, `AnimatePresence`, its hooks and the timings from here, never from
 // "motion/react" itself, so reduced motion is decided in one place (checked by motion.test.ts).
 // Motion's own `reducedMotion="user"` stops transforms and layout only, a fade or a height would still run. So under
 // reduced motion of the system the gate sets `MotionGlobalConfig.skipAnimations`, which makes every animation of
@@ -6,7 +6,7 @@
 import { LazyMotion, MotionConfig, MotionGlobalConfig, domMax, type Transition } from "motion/react";
 import { useEffect, type ReactNode } from "react";
 
-export { AnimatePresence, m } from "motion/react";
+export { AnimatePresence, m, useIsPresent, usePresenceData } from "motion/react";
 export { clsx as cn } from "clsx";
 
 const REDUCED_MOTION_QUERY = "(prefers-reduced-motion: reduce)";

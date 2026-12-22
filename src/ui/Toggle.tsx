@@ -3,6 +3,7 @@
 // arrow keys, and each carries its name for a screen reader. The knob and the chosen segment move with the duration
 // tokens.
 import { useId, useRef, type KeyboardEvent } from "react";
+import { Glide } from "./Glide";
 import { cn } from "./motion";
 
 type SwitchProps = {
@@ -26,15 +27,15 @@ export function Switch({ label, checked, onChange, disabled = false, hideLabel =
         disabled={disabled}
         onClick={() => onChange(!checked)}
         className={cn(
-          "relative inline-flex h-5 w-9 shrink-0 items-center rounded-full p-0.5 transition-quick disabled:opacity-50",
+          "group/switch relative inline-flex h-5 w-9 shrink-0 items-center rounded-full p-0.5 transition-quick disabled:opacity-50",
           checked ? "bg-accent" : "bg-line-strong",
         )}
       >
         <span
           aria-hidden
           className={cn(
-            "size-4 rounded-full bg-surface shadow-panel transition-[translate] duration-(--duration-move) ease-(--ease-out)",
-            checked ? "translate-x-4" : "translate-x-0",
+            "h-4 w-4 rounded-full bg-surface shadow-panel transition-[translate,width] group-active/switch:w-5 duration-(--duration-move) ease-(--ease-out)",
+            checked ? "translate-x-4 group-active/switch:translate-x-3" : "translate-x-0",
           )}
         />
       </button>
@@ -75,8 +76,9 @@ export function Segmented<T extends string>({ label, value, options, onChange }:
       role="radiogroup"
       aria-label={label}
       onKeyDown={onKeyDown}
-      className="inline-flex self-start rounded-control bg-canvas p-0.5 shadow-[inset_0_0_0_1px_var(--line)]"
+      className="relative inline-flex self-start rounded-control bg-canvas p-0.5 shadow-[inset_0_0_0_1px_var(--line)]"
     >
+      <Glide of="aria-checked=true" className="rounded-[calc(var(--r-control)-2px)] bg-surface shadow-panel" />
       {options.map((option) => (
         <button
           key={option.value}
@@ -87,7 +89,7 @@ export function Segmented<T extends string>({ label, value, options, onChange }:
           tabIndex={option.value === value ? 0 : -1}
           onClick={() => onChange(option.value)}
           className={cn(
-            "h-6 rounded-[calc(var(--r-control)-2px)] px-3 text-small font-medium transition-quick",
+            "relative h-6 rounded-[calc(var(--r-control)-2px)] px-3 text-small font-medium transition-quick",
             option.value === value ? "bg-surface text-fg shadow-panel" : "text-fg-muted hover:text-fg",
           )}
         >

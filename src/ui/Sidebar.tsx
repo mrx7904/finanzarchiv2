@@ -13,7 +13,7 @@ export function SidebarRow({ label, icon, count, selected, onSelect, rail = fals
         className={cn("relative flex size-8 items-center justify-center rounded-row transition-quick", selected ? "bg-selected" : "hover:bg-hover")}
       >
         <Icon name={icon} size={16} className={selected ? "text-fg-accent" : "text-fg-muted"} />
-        {count !== undefined && count > 0 && <span className="absolute -top-0.5 -right-1 rounded-full bg-accent px-1 text-[10px] leading-[14px] font-semibold text-on-accent tabular-nums">{count}</span>}
+        {count !== undefined && count > 0 && <span key={count} className="fa-count absolute -top-0.5 -right-1 rounded-full bg-accent px-1 text-[10px] leading-[14px] font-semibold text-on-accent tabular-nums">{count}</span>}
       </button>
     );
   }
@@ -27,7 +27,7 @@ export function SidebarRow({ label, icon, count, selected, onSelect, rail = fals
       {selected && <span aria-hidden className="absolute top-1/2 left-0 h-4 w-[3px] -translate-y-1/2 rounded-full bg-mark" />}
       <Icon name={icon} size={16} className={selected ? "text-fg-accent" : "text-fg-muted"} />
       <span className="flex-1">{label}</span>
-      {count !== undefined && count > 0 && <span className="rounded-full bg-accent px-1.5 text-small font-semibold text-on-accent tabular-nums">{count}</span>}
+      {count !== undefined && count > 0 && <span key={count} className="fa-count rounded-full bg-accent px-1.5 text-small font-semibold text-on-accent tabular-nums">{count}</span>}
     </button>
   );
 }
