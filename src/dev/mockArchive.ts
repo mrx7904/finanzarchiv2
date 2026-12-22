@@ -111,8 +111,8 @@ export function withMarks<T extends { state: string; payment?: string | null }>(
 
 /** The mark the core gives an order (`marks::of_order`). */
 /** How an account stands against its bank, as `marks::of_account` of the core says it. */
-export function withAccountMark<T extends { findings: string[]; bankBalance: string | null }>(account: T) {
-  const mark = account.findings.length > 0 ? { tone: "warn", label: "prüfen" } : account.bankBalance === null ? { tone: "neutral", label: "ohne Bank" } : { tone: "ok", label: "stimmt" };
+export function withAccountMark<T extends { findings: string[]; bankBalance: string | null; byHand: boolean }>(account: T) {
+  const mark = account.findings.length > 0 ? { tone: "warn", label: "prüfen" } : account.byHand ? { tone: "neutral", label: "von Hand" } : account.bankBalance === null ? { tone: "neutral", label: "ohne Bank" } : { tone: "ok", label: "stimmt" };
   return { ...account, mark };
 }
 
