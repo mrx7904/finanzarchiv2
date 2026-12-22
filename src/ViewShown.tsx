@@ -87,7 +87,6 @@ function StartShown({ jumps }: { jumps: Jumps }) {
     <Start
       onOpenDocument={jumps.openDocument}
       onBooking={jumps.openBooking}
-      onBookings={jumps.openFiltered}
       onRecurring={jumps.openRecurring}
       onSalary={() => jumps.openEvaluations("gehalt")}
       onTarget={(target) => {

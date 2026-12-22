@@ -17,31 +17,13 @@ const monthColumnRule = ({ columns }) => `  if (${JSON.stringify(columns)} !== n
     if (counted !== ${JSON.stringify(columns)}) out.push(counted + " months side by side, the table of #87 gives ${columns}");
   }`;
 
-/** The line of time of Start: its lanes, today at about a third, a calm S, no two entries over each other. */
-const timelineRules = ({ expected, reference, lanes }) => `  const line = content && content.querySelector("figure[data-chart=timeline]");
-  if (line) {
-    for (const lane of line.querySelectorAll("[data-lane]")) {
-      const boxes = [...lane.querySelectorAll("[data-entry]")].map((e) => e.getBoundingClientRect()).filter((r) => r.width > 10);
-      const over = boxes.some((a, i) => boxes.some((b, j) => j > i && a.left < b.right - 1 && b.left < a.right - 1 && a.top < b.bottom - 1 && b.top < a.bottom - 1));
-      if (over) out.push("two entries of the lane " + lane.dataset.lane + " lie over each other");
-    }
-    const back = Number(line.dataset.daysBack), ahead = Number(line.dataset.daysAhead);
-    const third = back / (back + ahead + 1);
-    if (${reference} && (third < 0.03 || third > 0.45)) out.push("today stands at " + Math.round(third * 100) + " % of the line, about a third expected");
-    if (${JSON.stringify(lanes)} !== null) {
-      const shown = [...line.querySelectorAll("[data-lane]")].map((l) => l.dataset.lane).join(" ");
-      if (shown !== ${JSON.stringify((lanes ?? []).join(" "))}) out.push("the lanes are [" + shown + "], the table of #89 gives [" + ${JSON.stringify((lanes ?? []).join(" "))} + "]");
-      if (${JSON.stringify(expected)} === "S") {
-        const lines = line.querySelectorAll("[data-axis] > div").length, marks = line.querySelectorAll("[data-mark]").length;
-        if (lines !== 3 || marks > 2) out.push("S is not calm: " + lines + " lines and " + marks + " marks, 3 and at most 2 drawn");
-      }
-    }
-  }`;
-
-const linePanelRule = () => `  for (const panel of content ? content.querySelectorAll("[data-block=line]") : []) {
-    const bottom = panel.getBoundingClientRect().bottom;
-    const lowest = Math.max(bottom, ...[...panel.querySelectorAll("*")].map((e) => e.getBoundingClientRect()).filter((r) => r.width > 0 && r.height > 0).map((r) => r.bottom));
-    if (lowest > bottom + 1) { out.push("the line runs out of its panel by " + Math.round(lowest - bottom) + " px"); break; }
+/** The river of Start: no two of its tags lie over each other and none runs out of its panel. */
+const riverRules = () => `  const water = content && content.querySelector("figure[data-chart=river]");
+  if (water) {
+    const boxes = [...water.querySelectorAll("[data-entry]")].map((e) => e.getBoundingClientRect());
+    if (boxes.some((a, i) => boxes.some((b, j) => j > i && a.left < b.right - 1 && b.left < a.right - 1 && a.top < b.bottom - 1 && b.top < a.bottom - 1))) out.push("two tags of the river lie over each other");
+    const frame = water.getBoundingClientRect();
+    if (boxes.some((r) => r.right > frame.right + 1 || r.left < frame.left - 1 || r.bottom > frame.bottom + 1)) out.push("a tag runs out of the river");
   }`;
 
 /** Konten: no gap at the bottom, the months of each step, one line per account at S. */
@@ -184,11 +166,11 @@ const stateWordRule = () => `  const words = ${JSON.stringify(WORDS)};
     if (!words.includes(word)) out.push("a state word outside rule 11: " + word);
   }`;
 
-const RULES = [stepRule, rowWidthRules, monthColumnRule, timelineRules, linePanelRule, accountRules, taxNoticeRule, scrollRule, blockRule, emptyRightRule, chartRules, sidewaysRule, coveredRule, lateContentRule, readValueRule, topBarRule, nativeSelectRule, stateWordRule];
+const RULES = [stepRule, rowWidthRules, monthColumnRule, riverRules, accountRules, taxNoticeRule, scrollRule, blockRule, emptyRightRule, chartRules, sidewaysRule, coveredRule, lateContentRule, readValueRule, topBarRule, nativeSelectRule, stateWordRule];
 
 /** The script of every rule. `expected` is the step the size gives, `reference` whether it is the size of a draft. */
-export const rulesFor = ({ expected = null, reference = false, blocks = null, columns = null, lanes = null, months = null } = {}) => {
-  const options = { expected, reference, blocks, columns, lanes, months };
+export const rulesFor = ({ expected = null, reference = false, blocks = null, columns = null, months = null } = {}) => {
+  const options = { expected, reference, blocks, columns, months };
   return `(() => {
   const out = [];
   const W = innerWidth, H = innerHeight;

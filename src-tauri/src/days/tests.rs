@@ -70,122 +70,393 @@ fn generated(conn: &Connection) -> Parties {
     }
 }
 
+fn ahead_on(conn: &Connection, today: Date) -> Ahead {
+    ahead(conn, today).unwrap().expect("a current account")
+}
+
+fn day_of(shown: &Ahead, day: Date) -> ExpectedDay {
+    shown
+        .days
+        .iter()
+        .find(|one| one.day == day)
+        .unwrap()
+        .clone()
+}
+
+/// The median of the thirteen weeks up to 31 October, counted by hand from the purchases on the 6th, 13th and 19th:
+/// five weeks without one, three with 31,02 €, two with 32,21 €, two with 33,23 € and one with two of them.
+const USUAL_WEEK: i64 = 3_102;
+
 #[test]
-fn the_balance_expected_on_the_next_salary_is_todays_plus_the_recurring_payments_less_the_everyday_spending()
- {
+fn what_is_available_is_the_balance_less_the_payments_and_the_everyday_spending_until_the_salary() {
     let dir = tempfile::tempdir().unwrap();
     let ready = ready(dir.path());
     let conn = ready.connection();
     let parties = generated(conn);
     let today = date(2026, 10, 31);
-    let shown = days(conn, today, 14, 45).unwrap();
-    assert_eq!(shown.booked.len(), 15);
-    assert_eq!(shown.expected.len(), 45);
-    let salary = shown.next_salary.expect("a salary ahead");
-    assert_eq!(salary, date(2026, 11, 28));
-    let between: i64 = shown
-        .expected
-        .iter()
-        .filter(|day| day.day <= salary)
-        .flat_map(|day| &day.payments)
-        .map(|payment| payment.cents)
-        .sum();
-    let on_salary = shown.expected.iter().find(|day| day.day == salary).unwrap();
-    // The purchases are no payment of their own: they count as the usual week they make.
-    let week = shown.everyday.expect("ten months of purchases").usual;
-    assert!(week > 0);
-    let passed = i64::from((salary - today).get_days());
+    let shown = ahead_on(conn, today);
+    // 5.000,00 and ten months of 2.594,40 less the rent, the subscription and the three purchases of each month.
+    let booked = 500_000 + 10 * (259_440 - 78_000 - 1_199 - 3_102 - 3_221 - 3_323);
+    assert_eq!((shown.balance, shown.known), (booked, today));
+    assert_eq!(shown.salaries, [date(2026, 11, 28)]);
+    assert_eq!(shown.days.first().unwrap().day, today);
+    assert_eq!(shown.days.last().unwrap().day, date(2026, 11, 28));
+    // 27 days to the 27 November, with the rent and the subscription.
+    let out = 78_000 + 1_199 + USUAL_WEEK * 27 / 7;
+    assert_eq!(shown.out, out);
+    assert_eq!(shown.lowest.day, date(2026, 11, 27));
+    assert_eq!(shown.lowest.balance, booked - out);
     assert_eq!(
-        on_salary.balance,
-        shown.balance.unwrap() + between - week * passed / 7
+        shown.days.last().unwrap().balance,
+        booked - 78_000 - 1_199 - USUAL_WEEK * 28 / 7 + 259_440
     );
-    let expected: HashSet<i64> = shown
-        .expected
+    let expected: Vec<Option<i64>> = shown
+        .days
         .iter()
         .flat_map(|day| &day.payments)
         .map(|payment| payment.party)
         .collect();
     assert_eq!(
         expected,
-        HashSet::from([parties.employer, parties.landlord, parties.music])
+        [
+            Some(parties.landlord),
+            Some(parties.music),
+            Some(parties.employer)
+        ]
     );
-    assert!(!expected.contains(&parties.shop));
-    let series = balances::all(conn).unwrap().total;
-    assert_eq!(shown.balance, series.last().map(|known| known.sum.value()));
+    assert!(!expected.contains(&Some(parties.shop)));
+    assert!(shown.due.is_empty());
+}
+
+/// An account kept by hand with what lies on it, of another kind than the owner's current account.
+fn beside(conn: &Connection, name: &str, kind: &str, cents: i64) -> i64 {
+    let account = crate::hand::create_account(
+        conn,
+        &crate::hand::account(
+            name,
+            crate::hand::HandKind::Cash,
+            crate::money::Cents::new(cents),
+            date(2025, 12, 31),
+        ),
+        testing::t0(),
+    )
+    .unwrap();
+    conn.execute(
+        "UPDATE accounts SET kind = ?2 WHERE id = ?1",
+        params![account, kind],
+    )
+    .unwrap();
+    account
 }
 
 #[test]
-fn nothing_expected_enters_the_archive_or_an_evaluation() {
+fn only_current_accounts_and_cash_are_available() {
     let dir = tempfile::tempdir().unwrap();
     let ready = ready(dir.path());
     let conn = ready.connection();
     generated(conn);
-    let count = |conn: &Connection| -> i64 {
-        conn.query_row("SELECT count(*) FROM bookings", [], |row| row.get(0))
+    let today = date(2026, 10, 31);
+    let alone = ahead_on(conn, today);
+    for (name, kind) in [
+        ("Tagesgeld", "savings"),
+        ("Fonds", "depot"),
+        ("Anteile", "shares"),
+        ("Karte", "card"),
+        ("Anderes", "other"),
+    ] {
+        beside(conn, name, kind, 1_000_000);
+    }
+    assert_eq!(ahead_on(conn, today), alone);
+    beside(conn, "Geldbörse", "cash", 4_000);
+    let with_cash = ahead_on(conn, today);
+    assert_eq!(with_cash.balance, alone.balance + 4_000);
+    assert_eq!(with_cash.lowest.balance, alone.lowest.balance + 4_000);
+}
+
+#[test]
+fn without_a_current_account_or_cash_nothing_is_available() {
+    let dir = tempfile::tempdir().unwrap();
+    let ready = ready(dir.path());
+    let conn = ready.connection();
+    beside(conn, "Tagesgeld", "savings", 1_000_000);
+    assert_eq!(ahead(conn, date(2026, 10, 31)).unwrap(), None);
+}
+
+/// A move of the current account on a day to `to`, as the statement printed it.
+fn moved(conn: &Connection, day: Date, cents: i64, to: i64) {
+    let (account, statement): (i64, i64) = conn
+        .query_row("SELECT account_id, id FROM statements", [], |row| {
+            Ok((row.get(0)?, row.get(1)?))
+        })
+        .unwrap();
+    conn.execute(
+        "INSERT INTO bookings (account_id, statement_id, position, day, amount_cents, kind, purpose) VALUES (?1, ?2, 800, ?3, ?4, 'Umbuchung', '')",
+        params![account, statement, day.to_string(), -cents],
+    )
+    .unwrap();
+    crate::hand::move_to(conn, conn.last_insert_rowid(), to, testing::t0()).unwrap();
+}
+
+#[test]
+fn a_regular_move_to_the_savings_goes_out_and_one_into_the_cash_does_not() {
+    let dir = tempfile::tempdir().unwrap();
+    let ready = ready(dir.path());
+    let conn = ready.connection();
+    generated(conn);
+    let savings = beside(conn, "Tagesgeld", "savings", 0);
+    let cash = beside(conn, "Geldbörse", "cash", 0);
+    for month in 6..=10 {
+        moved(conn, date(2026, month, 5), 20_000, savings);
+        moved(conn, date(2026, month, 7), 5_000, cash);
+    }
+    let shown = ahead_on(conn, date(2026, 10, 31));
+    let saving = &day_of(&shown, date(2026, 11, 5)).payments;
+    assert_eq!(saving.len(), 1);
+    assert_eq!(
+        (
+            saving[0].party,
+            saving[0].name.as_str(),
+            saving[0].cents,
+            saving[0].incoming
+        ),
+        (None, "Tagesgeld", -20_000, false)
+    );
+    assert!(day_of(&shown, date(2026, 11, 7)).payments.is_empty());
+    assert_eq!(
+        shown.out,
+        78_000 + 1_199 + 20_000 + USUAL_WEEK * 27 / 7,
+        "a move counts as a payment and never as everyday spending"
+    );
+}
+
+#[test]
+fn money_moved_every_week_is_no_everyday_spending() {
+    let dir = tempfile::tempdir().unwrap();
+    let ready = ready(dir.path());
+    let conn = ready.connection();
+    generated(conn);
+    let today = date(2026, 10, 31);
+    let before = ahead_on(conn, today);
+    let savings = beside(conn, "Tagesgeld", "savings", 0);
+    for week in 0..13 {
+        moved(
+            conn,
+            plus_days(today, -7 * week),
+            9_000 + week * 3_000,
+            savings,
+        );
+    }
+    assert_eq!(ahead_on(conn, today).out, before.out);
+}
+
+#[test]
+fn nothing_expected_enters_the_archive() {
+    let dir = tempfile::tempdir().unwrap();
+    let ready = ready(dir.path());
+    let conn = ready.connection();
+    generated(conn);
+    let before = testing::every_row(conn);
+    let shown = ahead_on(conn, date(2026, 10, 31));
+    assert!(shown.days.iter().any(|day| !day.payments.is_empty()));
+    assert_eq!(testing::every_row(conn), before);
+}
+
+#[test]
+fn a_payment_due_after_the_last_statement_counts_and_is_named_as_due() {
+    let dir = tempfile::tempdir().unwrap();
+    let ready = ready(dir.path());
+    let conn = ready.connection();
+    generated(conn);
+    // The statements end on 31 October, today is 5 December.
+    let today = date(2026, 12, 5);
+    let shown = ahead_on(conn, today);
+    assert_eq!(shown.known, date(2026, 10, 31));
+    assert_eq!(shown.salaries, [date(2026, 12, 28)]);
+    let due: Vec<(Date, i64)> = shown
+        .due
+        .iter()
+        .flat_map(|day| day.payments.iter().map(|one| (day.day, one.cents)))
+        .collect();
+    assert_eq!(
+        due,
+        [
+            (date(2026, 11, 3), -78_000),
+            (date(2026, 11, 21), -1_199),
+            (date(2026, 11, 28), 259_440),
+            (date(2026, 12, 3), -78_000),
+        ]
+    );
+    assert_eq!(
+        shown.days[0].balance,
+        shown.balance - 2 * 78_000 - 1_199 + 259_440 - USUAL_WEEK * 35 / 7
+    );
+    // From 1 November to 27 December: two rents, two subscriptions and 57 days.
+    assert_eq!(shown.out, 2 * 78_000 + 2 * 1_199 + USUAL_WEEK * 57 / 7);
+}
+
+#[test]
+fn an_account_left_at_nothing_and_one_long_silent_spend_no_more() {
+    let dir = tempfile::tempdir().unwrap();
+    let ready = ready(dir.path());
+    let conn = ready.connection();
+    generated(conn);
+    // 100 days after the last statement a week still counts, a day later it does not.
+    let everyday_out = |today: Date| {
+        let shown = ahead_on(conn, today);
+        let end = shown.days[shown.days.len() - 2].day;
+        let paid: i64 = shown
+            .due
+            .iter()
+            .chain(&shown.days)
+            .filter(|day| day.day <= end)
+            .flat_map(|day| &day.payments)
+            .filter(|one| !one.incoming)
+            .map(|one| one.cents)
+            .sum();
+        shown.out + paid
+    };
+    let last = date(2026, 10, 31);
+    // The runs end after two months without a payment only by a later statement, so they are here still.
+    assert!(everyday_out(plus_days(last, 100)) > 0);
+    assert_eq!(everyday_out(plus_days(last, 101)), 0);
+    conn.execute(
+        "UPDATE statements SET opening_cents = opening_cents - closing_cents, closing_cents = 0",
+        [],
+    )
+    .unwrap();
+    let account: i64 = conn
+        .query_row("SELECT id FROM accounts", [], |row| row.get(0))
+        .unwrap();
+    crate::accounts::refresh_opening(conn, account).unwrap();
+    assert_eq!(ahead_on(conn, last).balance, 0);
+    assert_eq!(everyday_out(last), 0);
+}
+
+#[test]
+fn a_salary_that_is_near_lets_the_way_go_on_to_the_one_after_it() {
+    let dir = tempfile::tempdir().unwrap();
+    let ready = ready(dir.path());
+    let conn = ready.connection();
+    generated(conn);
+    // Ten days before the 28 November the way ends there, nine days before it goes on.
+    let far = ahead_on(conn, date(2026, 11, 18));
+    assert_eq!(far.salaries, [date(2026, 11, 28)]);
+    let near = ahead_on(conn, date(2026, 11, 19));
+    assert_eq!(near.salaries, [date(2026, 11, 28), date(2026, 12, 28)]);
+    assert_eq!(near.days.last().unwrap().day, date(2026, 12, 28));
+    // What is available stays until the next one.
+    assert_eq!(near.lowest, far.lowest);
+    assert_eq!(near.out, far.out);
+}
+
+#[test]
+fn a_salary_that_may_come_early_is_not_available_early() {
+    let dir = tempfile::tempdir().unwrap();
+    let ready = ready(dir.path());
+    let conn = ready.connection();
+    generated(conn);
+    // Paid between the 24th and the 30th, the salary has a window of days and no day.
+    for (month, day) in [(6, 24), (8, 30)] {
+        conn.execute(
+            "UPDATE bookings SET day = ?1 WHERE day = ?2 AND amount_cents = 259440",
+            params![
+                date(2026, month, day).to_string(),
+                date(2026, month, 28).to_string()
+            ],
+        )
+        .unwrap();
+    }
+    let shown = ahead_on(conn, date(2026, 10, 31));
+    let salary = shown.days.last().unwrap().payments[0].clone();
+    assert!(salary.incoming && !salary.exact && salary.earliest < date(2026, 11, 28));
+    assert!(shown.lowest.high < shown.balance, "{:?}", shown.lowest);
+}
+
+#[test]
+fn without_a_salary_the_way_is_thirty_days() {
+    let dir = tempfile::tempdir().unwrap();
+    let ready = ready(dir.path());
+    let conn = ready.connection();
+    beside(conn, "Geldbörse", "cash", 4_000);
+    let shown = ahead_on(conn, date(2026, 10, 31));
+    assert_eq!((shown.salaries.len(), shown.days.len()), (0, 31));
+    assert_eq!(shown.lowest.balance, 4_000);
+}
+
+#[test]
+fn the_expected_balance_lies_in_a_span_that_widens() {
+    let dir = tempfile::tempdir().unwrap();
+    let ready = ready(dir.path());
+    let conn = ready.connection();
+    generated(conn);
+    let shown = ahead_on(conn, date(2026, 10, 31));
+    for day in &shown.days {
+        assert!(day.low <= day.balance && day.balance <= day.high, "{day:?}");
+    }
+    let (first, last) = (&shown.days[0], shown.days.last().unwrap());
+    assert!(last.high - last.low > first.high - first.low);
+}
+
+#[test]
+fn a_subscription_is_expected_on_its_day_and_a_bill_that_wanders_in_its_window() {
+    let dir = tempfile::tempdir().unwrap();
+    let ready = ready(dir.path());
+    let conn = ready.connection();
+    let parties = generated(conn);
+    let power = crate::parties::party_of(conn, "Stadtwerke Musterstadt", None, testing::t0())
+        .unwrap()
+        .unwrap();
+    let account: i64 = conn
+        .query_row("SELECT id FROM accounts", [], |row| row.get(0))
+        .unwrap();
+    for (month, day, cents) in [
+        (5, 10, -8_500),
+        (6, 8, -9_100),
+        (7, 12, -8_500),
+        (8, 9, -7_900),
+        (9, 12, -8_800),
+        (10, 10, -8_500),
+    ] {
+        conn.execute(
+            "INSERT INTO bookings (account_id, position, day, amount_cents, kind, purpose, party_id) VALUES (?1, 900, ?2, ?3, 'Lastschrift', '', ?4)",
+            params![account, date(2026, month, day).to_string(), cents, power],
+        )
+        .unwrap();
+    }
+    let shown = ahead_on(conn, date(2026, 10, 31));
+    let payment = |party: i64| {
+        shown
+            .days
+            .iter()
+            .find_map(|day| {
+                day.payments
+                    .iter()
+                    .find(|one| one.party == Some(party))
+                    .map(|one| (day.day, one.clone()))
+            })
             .unwrap()
     };
-    let before = (count(conn), crate::evaluations::year(conn, 2026).unwrap());
-    let shown = days(conn, date(2026, 10, 31), 31, 66).unwrap();
-    assert!(shown.expected.iter().any(|day| !day.payments.is_empty()));
+    let (day, music) = payment(parties.music);
+    assert_eq!(day, date(2026, 11, 21));
+    assert!(music.exact);
+    assert_eq!((music.earliest, music.latest), (day, day));
+    assert_eq!((music.least, music.most), (-1_199, -1_199));
+    let (day, bill) = payment(power);
+    assert_eq!(day, date(2026, 11, 10));
+    assert!(!bill.exact);
     assert_eq!(
-        (count(conn), crate::evaluations::year(conn, 2026).unwrap()),
-        before
+        (bill.earliest, bill.latest),
+        (date(2026, 11, 7), date(2026, 11, 14))
     );
-}
-
-#[test]
-fn a_day_back_names_income_and_recurring_payments_and_sums_its_spending() {
-    let dir = tempfile::tempdir().unwrap();
-    let ready = ready(dir.path());
-    let conn = ready.connection();
-    generated(conn);
-    let shown = days(conn, date(2026, 10, 31), 30, 0).unwrap();
-    let rent = shown
-        .booked
-        .iter()
-        .find(|day| day.day == date(2026, 10, 3))
-        .unwrap();
-    assert_eq!(
-        rent.booked
-            .iter()
-            .map(|one| (one.cents, one.recurring))
-            .collect::<Vec<_>>(),
-        [(-78_000, true)]
+    assert_eq!((bill.least, bill.most), (-9_100, -7_900));
+    let (before, early) = (
+        day_of(&shown, date(2026, 11, 6)),
+        day_of(&shown, date(2026, 11, 7)),
     );
-    let purchase = shown
-        .booked
-        .iter()
-        .find(|day| day.day == date(2026, 10, 6))
-        .unwrap();
+    assert!(early.low - before.low <= -9_100, "the worst comes early");
     assert!(
-        purchase.booked.is_empty(),
-        "a purchase is no entry of its own"
-    );
-    assert_eq!(purchase.spending.iter().sum::<i64>(), 3_102);
-    let all: i64 = shown.booked.iter().flat_map(|day| &day.spending).sum();
-    assert_eq!(all, 78_000 + 1_199 + 3_102 + 3_221 + 3_323);
-}
-
-#[test]
-fn the_figures_until_the_salary_reach_it_and_start_where_the_statements_end() {
-    let dir = tempfile::tempdir().unwrap();
-    let ready = ready(dir.path());
-    let conn = ready.connection();
-    generated(conn);
-    // The statements end on 31 October; today is 5 December and the line of days reaches only two days ahead.
-    let today = date(2026, 12, 5);
-    let shown = days(conn, today, 7, 2).unwrap();
-    assert_eq!(shown.next_salary, Some(date(2026, 12, 28)));
-    let until = shown.until_salary.expect("a balance and a salary");
-    // From 1 November to 27 December: the rents of November and December and the subscriptions of both months go
-    // out; the salary of November comes in.
-    // And the everyday spending of the 57 days between.
-    let week = shown.everyday.unwrap().usual;
-    assert_eq!(until.out, 2 * 78_000 + 2 * 1_199 + week * 57 / 7);
-    let balance = shown.balance.unwrap();
-    assert!(
-        until.lowest < balance,
-        "the payments due since the last statement count"
+        early.balance - before.balance > -7_900,
+        "not yet on the day it is most likely"
     );
 }
 
@@ -235,197 +506,6 @@ fn names(awaited: &[Awaited]) -> Vec<&str> {
 }
 
 #[test]
-fn the_expected_balance_lies_in_a_span_that_widens() {
-    let dir = tempfile::tempdir().unwrap();
-    let ready = ready(dir.path());
-    let conn = ready.connection();
-    generated(conn);
-    let shown = days(conn, date(2026, 10, 31), 14, 45).unwrap();
-    let week = shown.everyday.unwrap();
-    assert!(week.thrifty <= week.usual && week.usual <= week.dear);
-    assert!(week.thrifty < week.dear, "the weeks differ");
-    for day in &shown.expected {
-        assert!(day.low <= day.balance && day.balance <= day.high, "{day:?}");
-    }
-    let (first, last) = (&shown.expected[0], shown.expected.last().unwrap());
-    assert!(last.high - last.low > first.high - first.low);
-}
-
-#[test]
-fn what_is_expected_starts_the_day_after_the_last_statement() {
-    let dir = tempfile::tempdir().unwrap();
-    let ready = ready(dir.path());
-    let conn = ready.connection();
-    let parties = generated(conn);
-    // The statements end on 31 October, today is 5 December.
-    let shown = days(conn, date(2026, 12, 5), 40, 10).unwrap();
-    assert_eq!(shown.known, date(2026, 10, 31));
-    assert_eq!(shown.booked.len(), 41);
-    assert_eq!(shown.expected[0].day, date(2026, 11, 1));
-    assert_eq!(shown.expected.last().unwrap().day, date(2026, 12, 15));
-    let rent = shown
-        .expected
-        .iter()
-        .find(|day| day.day == date(2026, 11, 3))
-        .unwrap();
-    assert_eq!(
-        rent.payments
-            .iter()
-            .map(|one| one.party)
-            .collect::<Vec<_>>(),
-        [parties.landlord]
-    );
-    let narrow = days(conn, date(2026, 12, 5), 7, 10).unwrap();
-    assert_eq!(narrow.expected[0].day, date(2026, 11, 28));
-    let same = shown
-        .expected
-        .iter()
-        .find(|day| day.day == date(2026, 11, 28))
-        .unwrap();
-    assert_eq!(&narrow.expected[0], same);
-}
-
-#[test]
-fn a_subscription_is_expected_on_its_day_and_a_bill_that_wanders_in_its_window() {
-    let dir = tempfile::tempdir().unwrap();
-    let ready = ready(dir.path());
-    let conn = ready.connection();
-    let parties = generated(conn);
-    let power = crate::parties::party_of(conn, "Stadtwerke Musterstadt", None, testing::t0())
-        .unwrap()
-        .unwrap();
-    let account: i64 = conn
-        .query_row("SELECT id FROM accounts", [], |row| row.get(0))
-        .unwrap();
-    for (month, day, cents) in [
-        (5, 10, -8_500),
-        (6, 8, -9_100),
-        (7, 12, -8_500),
-        (8, 9, -7_900),
-        (9, 12, -8_800),
-        (10, 10, -8_500),
-    ] {
-        conn.execute(
-            "INSERT INTO bookings (account_id, position, day, amount_cents, kind, purpose, party_id) VALUES (?1, 900, ?2, ?3, 'Lastschrift', '', ?4)",
-            params![account, date(2026, month, day).to_string(), cents, power],
-        )
-        .unwrap();
-    }
-    let shown = days(conn, date(2026, 10, 31), 7, 30).unwrap();
-    let payment = |party: i64| {
-        shown
-            .expected
-            .iter()
-            .find_map(|day| {
-                day.payments
-                    .iter()
-                    .find(|one| one.party == party)
-                    .map(|one| (day.day, one.clone()))
-            })
-            .unwrap()
-    };
-    let (day, music) = payment(parties.music);
-    assert_eq!(day, date(2026, 11, 21));
-    assert!(music.exact);
-    assert_eq!((music.earliest, music.latest), (day, day));
-    assert_eq!((music.least, music.most), (-1_199, -1_199));
-    let (day, bill) = payment(power);
-    assert_eq!(day, date(2026, 11, 10));
-    assert!(!bill.exact);
-    assert_eq!(
-        (bill.earliest, bill.latest),
-        (date(2026, 11, 7), date(2026, 11, 14))
-    );
-    assert_eq!((bill.least, bill.most), (-9_100, -7_900));
-    let on = |day: Date| {
-        shown
-            .expected
-            .iter()
-            .find(|one| one.day == day)
-            .unwrap()
-            .clone()
-    };
-    let (before, early) = (on(date(2026, 11, 6)), on(date(2026, 11, 7)));
-    let week = shown.everyday.unwrap();
-    assert_eq!(
-        early.low - before.low,
-        -9_100 - (week.dear * 7 / 7 - week.dear * 6 / 7)
-    );
-    assert_eq!(
-        early.balance - before.balance,
-        -(week.usual * 7 / 7 - week.usual * 6 / 7),
-        "not yet on the day it is most likely"
-    );
-}
-
-#[test]
-fn a_document_of_the_past_does_not_stand_on_the_day_it_came() {
-    let dir = tempfile::tempdir().unwrap();
-    let ready = ready(dir.path());
-    let conn = ready.connection();
-    generated(conn);
-    let today = "2026-10-31";
-    document(
-        conn,
-        1,
-        "payslip",
-        "Abrechnung von früher",
-        today,
-        &[("period", "2024-08")],
-    );
-    document(
-        conn,
-        2,
-        "payslip",
-        "Abrechnung September",
-        today,
-        &[("period", "2026-09")],
-    );
-    document(
-        conn,
-        3,
-        "invoice",
-        "Rechnung von früher",
-        today,
-        &[("invoice_date", "2025-03-02")],
-    );
-    document(
-        conn,
-        4,
-        "invoice",
-        "Rechnung der Woche",
-        today,
-        &[("invoice_date", "2026-10-27")],
-    );
-    document(conn, 5, "other", "Schreiben ohne Datum", today, &[]);
-    document(
-        conn,
-        6,
-        "statement",
-        "Auszug von früher",
-        today,
-        &[("period_from", "2025-01-01"), ("period_to", "2025-01-31")],
-    );
-    let shown = days(conn, date(2026, 10, 31), 3, 3).unwrap();
-    let came: Vec<&str> = shown
-        .booked
-        .last()
-        .unwrap()
-        .documents
-        .iter()
-        .map(|one| one.name.as_str())
-        .collect();
-    assert_eq!(
-        came,
-        [
-            "Abrechnung September",
-            "Rechnung der Woche",
-            "Schreiben ohne Datum"
-        ]
-    );
-}
-
-#[test]
 fn the_payslips_that_are_due_are_awaited_around_the_days_the_last_were_paid() {
     let dir = tempfile::tempdir().unwrap();
     let ready = ready(dir.path());
@@ -433,7 +513,7 @@ fn the_payslips_that_are_due_are_awaited_around_the_days_the_last_were_paid() {
     let parties = generated(conn);
     let today = date(2026, 10, 31);
     // Without a filed payslip the archive awaits none: it does not know the owner files them.
-    assert!(days(conn, today, 14, 45).unwrap().awaited.is_empty());
+    assert!(ahead_on(conn, today).awaited.is_empty());
     for (number, period, paid) in [(1, "2026-08", "2026-08-28"), (2, "2026-09", "2026-09-28")] {
         let payslip = document(
             conn,
@@ -447,7 +527,7 @@ fn the_payslips_that_are_due_are_awaited_around_the_days_the_last_were_paid() {
     }
     // The payslips so far were paid on the 28th of their month: October's and November's are due, December's lies
     // past the days shown.
-    let shown = days(conn, today, 14, 45).unwrap();
+    let shown = ahead_on(conn, today);
     assert_eq!(
         names(&shown.awaited),
         ["Gehaltsabrechnung Oktober", "Gehaltsabrechnung November"]
@@ -465,7 +545,7 @@ fn the_payslips_that_are_due_are_awaited_around_the_days_the_last_were_paid() {
         &[("period", "2026-10")],
     );
     assert_eq!(
-        names(&days(conn, today, 14, 45).unwrap().awaited),
+        names(&ahead_on(conn, today).awaited),
         ["Gehaltsabrechnung November"]
     );
 }
@@ -488,7 +568,7 @@ fn a_salary_paid_the_month_after_awaits_its_payslip_there() {
         );
         link(conn, payslip, parties.employer, paid);
     }
-    let shown = days(conn, date(2026, 10, 31), 14, 45).unwrap();
+    let shown = ahead_on(conn, date(2026, 10, 31));
     assert_eq!(names(&shown.awaited), ["Gehaltsabrechnung Oktober"]);
     assert_eq!(
         (shown.awaited[0].earliest, shown.awaited[0].latest),
@@ -509,58 +589,17 @@ fn a_payslip_no_booking_paid_awaits_the_next_at_the_end_of_its_month() {
         "2026-10-01",
         &[("period", "2026-09")],
     );
-    let shown = days(conn, date(2026, 10, 31), 14, 20).unwrap();
-    assert_eq!(names(&shown.awaited), ["Gehaltsabrechnung Oktober"]);
+    beside(conn, "Geldbörse", "cash", 4_000);
+    let shown = ahead_on(conn, date(2026, 10, 31));
+    assert_eq!(
+        names(&shown.awaited),
+        ["Gehaltsabrechnung Oktober", "Gehaltsabrechnung November"]
+    );
     assert_eq!(
         (shown.awaited[0].earliest, shown.awaited[0].latest),
         (date(2026, 10, 25), date(2026, 11, 10))
     );
-    assert!(
-        days(conn, date(2027, 3, 1), 14, 20)
-            .unwrap()
-            .awaited
-            .is_empty()
-    );
-}
-
-fn expected_day(day: Date, balance: i64) -> ExpectedDay {
-    ExpectedDay {
-        day,
-        payments: Vec::new(),
-        balance,
-        low: balance,
-        high: balance,
-    }
-}
-
-#[test]
-fn the_lowest_day_ahead_is_the_first_of_the_lowest_balances_after_today() {
-    let today = date(2026, 11, 10);
-    let shown = StartDays {
-        today,
-        balance: Some(50_000),
-        groups: Vec::new(),
-        booked: Vec::new(),
-        known: date(2026, 11, 8),
-        expected: vec![
-            expected_day(date(2026, 11, 9), 10_000),
-            expected_day(today, 12_000),
-            expected_day(date(2026, 11, 11), 40_000),
-            expected_day(date(2026, 11, 12), 31_200),
-            expected_day(date(2026, 11, 13), 31_200),
-            expected_day(date(2026, 11, 14), 45_000),
-        ],
-        everyday: None,
-        awaited: Vec::new(),
-        next_salary: None,
-        until_salary: None,
-    };
-    assert_eq!(shown.lowest_ahead(), Some(date(2026, 11, 12)));
-    let nothing_ahead = StartDays {
-        expected: shown.expected[..2].to_vec(),
-        ..shown
-    };
-    assert_eq!(nothing_ahead.lowest_ahead(), None);
+    assert!(ahead_on(conn, date(2027, 3, 1)).awaited.is_empty());
 }
 
 #[test]

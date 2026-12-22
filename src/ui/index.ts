@@ -16,6 +16,7 @@ export { Capsule, DenseRow, FilterMark, GroupHead, List, ListRow, toneDot, type 
 export { Menu, type MenuEntry } from "./Menu";
 export { PlainList, PlainTable } from "./Table";
 export { Stamp, type StampKind } from "./Stamp";
+export { StampedSheets } from "./StampedSheets";
 export { playFinished, playStamp, setSounds, soundsOn } from "./sound";
 export { AnimatePresence, MotionRoot, cn, m, quick, spring, useIsPresent, usePresenceData } from "./motion";
 export { AppShell, BarActions } from "./AppShell";

@@ -6,11 +6,12 @@ import { chatAnswers } from "./answers/chat";
 import { keepCallback, listen, unlisten } from "./events";
 import { documentsAnswers } from "./answers/documents";
 import { evaluationsAnswers } from "./answers/evaluations";
+import { calmAnswer, startAnswers } from "./answers/start";
 import { moneyAnswers } from "./answers/money";
 import { SETTINGS_ANSWERS, SETTINGS_LISTS, SETTINGS_READS, settingsAnswers, settingsView } from "./answers/settings";
 import { taxesAnswers } from "./answers/taxes";
 
-const answers: Record<string, (args: Args) => unknown> = { ...documentsAnswers, ...moneyAnswers, ...evaluationsAnswers, ...taxesAnswers, ...chatAnswers, ...settingsAnswers };
+const answers: Record<string, (args: Args) => unknown> = { ...documentsAnswers, ...moneyAnswers, ...evaluationsAnswers, ...startAnswers, ...taxesAnswers, ...chatAnswers, ...settingsAnswers };
 
 /** `?mock=empty`, `?mock=error` or `?mock=slow`: the lists answer empty, with an error, or after 1.5 s. `?mock=nopage` renders no page. */
 const mode = new URLSearchParams(window.location.search).get("mock") ?? "";
@@ -45,7 +46,7 @@ const internals = {
     if (settled) return settled(args);
     const answer = answers[command];
     if (!answer) throw { kind: "internal", message: `Im Mock gibt es ${command} nicht.` };
-    return answer(args);
+    return calmAnswer(command, answer(args));
   },
   transformCallback: keepCallback,
   unregisterCallback: () => undefined,

@@ -148,6 +148,8 @@ Since #215 (2026-12-17, decided on the owner's behalf, the owner looks) a bookin
 
 ## Start in four steps (#89)
 
+**Replaced on 2026-12-22 by "Start looks ahead" below (#219):** the line of time, its lanes and the days back are gone. What Start is for still holds, except that "what comes next" now leads.
+
 **Decided:** 2026-12-01 from the drafts `Start13` to `Start5K`.
 
 **What Start is for.** It answers three questions in the present tense: what was since the last look, what waits now, what comes next. It leads into the other views and repeats none of them.
@@ -289,7 +291,7 @@ Since #90 it opens a chat of four questions, two of which made an "Aufstellung",
 
 Since #104 it moves the pointer onto the first and the last mark of every chart with an amount in "Auswertungen" at the reference sizes of S, M and L and in "Umsätze" at M, and fails when no tip with an amount in euros appears, the tip runs out of the window, covers its mark, two tips stand at once, or the tip stays after the pointer left. Its self-test plants a tip pushed out of the window and a tip that never shows.
 
-Since #89 it compares the lanes of the line of time of Start at the reference sizes, holds today at about a third of the line, counts at S the three lines and the two marks, and fails on two entries of a lane that lie over each other. Since #95 it fails on a line whose drawing reaches more than 1 px below its panel, and opens Start also with 60 invented documents more on today (`view=start&busy`).
+Since #219 it fails on two tags of the river of Start that lie over each other and on a tag that runs out of it, and opens Start also with 60 documents at once (`view=start&busy`), a salary in two days (`&near`), money that does not last (`&short`) and nothing that waits (`&calm`). The lanes and the line of time of #89 and #95 are no longer compared, they left Start.
 
 Since #88 it opens Dokumente with an invoice, a statement and a waiting document chosen (`&focus=`), compares the blocks of the invoice at the reference sizes with the table of #88, and counts the calls of `page_image` at XL for a statement of three pages: two pages side by side, asked once each, besides one call per small image of the list.
 
@@ -423,9 +425,13 @@ Found in the bug hunt of the night: a month counted as covered when only the day
 
 ## Start reckons to the salary from what is known (#133, 2026-12-02)
 
+**Replaced on 2026-12-22 by "Start looks ahead" below (#219):** the rule to reckon from the last known day stays, now for each account apart.
+
 Found in the bug hunt of the night: "Geht raus bis zum Gehalt" and "Tiefster Stand bis dahin" were summed in the window from the days of the line, which reached only as far as its width, so both stopped days before the salary; and the expected payments began tomorrow while the balance was the one of the last statement, so a payment due since then was lost. The core now reckons both up to the day before the next salary, from the day after the last known day (`recurring::known_until`), and gives none without a balance (`days::UntilSalary`). The line of days and "Kontostand heute" reload on an intake event.
 
 ## Start expects in spans (#172, 2026-12-02)
+
+**Replaced on 2026-12-22 by "Start looks ahead" below (#219) in part:** the span, the everyday spending, the windows of the runs and the awaited payslip stay. The balance counts only giro and cash, and what is said below of the line, its boxes and its bands in the window is gone.
 
 **Decided:** 2026-12-02 by the owner, who approved the plan: "bessere Prognosen", "besser Zeiträume statt genaue Daten (außer bei Abos), man kann ja nie 100% genau sein", and of the payslips of past years that stood on today "wenn dann möchte ich die anstehenden sehen". Applies to `src-tauri/src/days.rs`, `src-tauri/src/recurring.rs`, `src/start/`.
 
@@ -464,3 +470,17 @@ The pieces and their sources stand in [`decision-ui-libraries.md`](decision-ui-l
 - **Strg or ⌘ with 1 to 7** opens the views in the order of the sidebar. The bare digits stay with the readings in Prüfen.
 - **Sounds** are off. The switch "Töne beim Prüfen" stands in Einstellungen › Darstellung and is kept on the computer.
 - **The mark of the read place** takes its color from the light scheme in both, since the page under it is white in both. In dark mode it was white on white before.
+
+## Start looks ahead (#219, 2026-12-22)
+
+**Decided:** 2026-12-22 by the owner: Start is not to repeat "Auswertungen" and is to be "ein cool aussehender, nützlicher Startpunkt, der mir eine gute Übersicht bietet"; what is available counts "Nur Giro und Bargeld". Applies to `src-tauri/src/days.rs`, `src-tauri/src/pots.rs`, `src-tauri/src/news.rs`, `src/start/`.
+
+- **Start looks ahead, "Auswertungen" looks back.** No booked day stands on Start, so the two never show the same thing.
+- **What is available** (`days::ahead`) is the lowest expected balance before the next salary, not the balance of today: money that is due to go out is not available. Only giro and cash hold it. What is spent by card counts as everyday spending, the open balance of the card does not. A regular move to savings or shares (`recurring/moves.rs`) goes out like a payment, since the owner means to make it.
+- **Each account is reckoned from its own last known day** (`days/purses.rs`), so an account with an older statement does not hold the others back. An account at 0 or silent for more than 100 days spends nothing by itself.
+- **A salary fewer than 10 days away** lets the way go on to the one after it, because two days say little. The figure stays the one until the next salary.
+- **A salary with a window** counts on its day at best, never earlier: money that may come early is not available early.
+- **The river** (`Available.tsx`, `river.ts`): its width is the money left. The middle gray is what is left after dear weeks, the light gray what a thrifty week adds, a tint of green is a salary, and a red line stands where nothing is left. The owner found the first drawing in the strongest gray too loud ("etwas dezenter in der Farbgebung"), so a wide area takes no `--cat-1` and no full state color. It is a picture of an amount without an axis, so the figure above it says the amount of the day under the pointer or the arrow keys. A payment that finds no room for its name is a dot that says it on hover.
+- **Known limits:** money the owner moves in from savings when needed is not foreseen, so the lower end of the span can fall below zero although it never will. The everyday spending is the usual week of 13, a holiday is not known.
+- **New since the last visit** (`lastVisit.ts`): a visit lasts 3 hours, so the news do not vanish on the second look of a morning. The time is kept in the window's storage and not in the archive, since it says nothing of the owner's money. Without anything new the last documents stand there.
+- **With nothing waiting** the sheets with the stamp of "Prüfen" (#218) stand small in the panel (`StampedSheets.tsx`), the one place besides Prüfen that uses them.
