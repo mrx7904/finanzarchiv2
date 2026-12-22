@@ -1,15 +1,15 @@
-//! The days ahead: the payments the recurring runs make expected, what a week costs beside them,
-//! and the balance that follows as a span from low to high.
+//! The days ahead: the payments the runs make expected, what a week costs beside them, and the balance that follows as
+//! a span from low to high.
 
 use std::collections::{BTreeMap, HashSet};
 
 use jiff::civil::Date;
-use rusqlite::Connection;
+use rusqlite::{Connection, params};
 
-use super::booked::bookings_between;
-use super::{Everyday, ExpectedDay, ExpectedPayment, UntilSalary, plus_days};
+use super::purses::{PurseRun, Purses};
+use super::{Everyday, ExpectedDay, ExpectedPayment, plus_days};
 use crate::evaluations::{Side, side_of};
-use crate::recurring::{Recurring, Rhythm};
+use crate::recurring::Rhythm;
 
 /// The weeks the everyday spending is taken from, a quarter of a year.
 const EVERYDAY_WEEKS: i64 = 13;
@@ -19,30 +19,27 @@ const MIN_EVERYDAY_WEEKS: i64 = 4;
 const MAX_PAYMENTS_OF_A_RUN: i64 = 400;
 const SALARY_WITHIN_DAYS: i64 = 400;
 
-/// The payments of the running recurring runs between two days, both included, each on the days its rhythm gives.
-pub(super) fn expected_payments(
-    runs: &[Recurring],
-    from: Date,
-    to: Date,
-) -> BTreeMap<Date, Vec<ExpectedPayment>> {
-    let mut out: BTreeMap<Date, Vec<ExpectedPayment>> = BTreeMap::new();
-    for run in runs.iter().filter(|run| !run.ended) {
-        let Some(first) = run.next else {
+pub(super) type Payments = BTreeMap<Date, Vec<ExpectedPayment>>;
+
+/// The payments of the running runs up to `to`, included, each on the days its rhythm gives and none before the day
+/// its account is known to.
+pub(super) fn expected_payments(runs: &[PurseRun], to: Date) -> Payments {
+    let mut out = Payments::new();
+    for one in runs.iter().filter(|one| !one.run.ended) {
+        let Some(first) = one.run.next else {
             continue;
         };
         let mut next = first;
         let mut times = 0;
         while next <= to && times < MAX_PAYMENTS_OF_A_RUN {
-            if next >= from {
-                out.entry(next)
-                    .or_default()
-                    .push(payment_on(run, next, from));
+            if next >= one.from {
+                out.entry(next).or_default().push(payment_on(one, next));
             }
             times += 1;
             // Counted from the first, so a short month does not move the day for good. Past the
             // end of the calendar the day stays, and the count of payments ends the run.
             next = first
-                .checked_add(jiff::Span::new().months(run.rhythm.months() * times))
+                .checked_add(jiff::Span::new().months(one.run.rhythm.months() * times))
                 .unwrap_or(next);
         }
     }
@@ -51,19 +48,20 @@ pub(super) fn expected_payments(
 
 /// A payment that has its day is expected on it: the day or two a weekend moves it would let a
 /// whole salary swing through the span. Any other in the window of days its run kept, and never
-/// before `from`, where it would be booked already.
-fn payment_on(run: &Recurring, day: Date, from: Date) -> ExpectedPayment {
+/// before its account is known to, where it would be booked already.
+fn payment_on(one: &PurseRun, day: Date) -> ExpectedPayment {
+    let run = &one.run;
     let exact = run.exact();
     let (earliest, latest) = if exact {
         (day, day)
     } else {
         (
-            plus_days(day, -run.early).max(from),
+            plus_days(day, -run.early).max(one.from),
             plus_days(day, run.late),
         )
     };
     ExpectedPayment {
-        party: run.party,
+        party: (!one.moved).then_some(run.party),
         name: run.name.clone(),
         cents: run.cents,
         incoming: run.incoming,
@@ -75,33 +73,37 @@ fn payment_on(run: &Recurring, day: Date, from: Date) -> ExpectedPayment {
     }
 }
 
-/// The day the next salary is expected. The salary is the largest income that comes every month,
+/// The days the next salaries are expected, the nearest first. The salary is the largest income that comes every month,
 /// a refund of every summer is none.
-pub(super) fn next_salary(runs: &[Recurring], today: Date) -> Option<Date> {
-    let salary = runs
+pub(super) fn next_salaries(runs: &[PurseRun], today: Date) -> Vec<Date> {
+    let Some(salary) = runs
         .iter()
-        .filter(|run| run.incoming && !run.ended)
-        .max_by_key(|run| (run.rhythm == Rhythm::Monthly, run.cents.abs()))?;
+        .filter(|one| one.run.incoming && !one.run.ended)
+        .max_by_key(|one| (one.run.rhythm == Rhythm::Monthly, one.run.cents.abs()))
+    else {
+        return Vec::new();
+    };
     expected_payments(
         std::slice::from_ref(salary),
-        plus_days(today, 1),
         plus_days(today, SALARY_WITHIN_DAYS),
     )
     .into_keys()
-    .next()
+    .filter(|day| *day > today)
+    .collect()
 }
 
-/// The everyday spending of a week: what was spent in each of the last weeks up to `known` beside the recurring
-/// payments and the moves between own accounts. The quarters of the weeks, so one large purchase moves nothing.
-/// `None` with too few weeks of bookings.
+/// The everyday spending of a week of an account: what was spent in each of the last weeks up to `known` beside the
+/// recurring payments and the moves between own accounts. The quarters of the weeks, so one large purchase moves
+/// nothing. `None` with too few weeks of bookings.
 pub(super) fn everyday(
     conn: &Connection,
+    account: i64,
     known: Date,
     recurring_bookings: &HashSet<i64>,
 ) -> rusqlite::Result<Option<Everyday>> {
     let first: Option<String> = conn.query_row(
-        "SELECT min(day) FROM bookings WHERE replaced_by IS NULL",
-        [],
+        "SELECT min(day) FROM bookings WHERE replaced_by IS NULL AND account_id = ?1",
+        [account],
         |row| row.get(0),
     )?;
     // A first day that is none is no first day.
@@ -114,13 +116,25 @@ pub(super) fn everyday(
     }
     // The count of weeks is at least the fewest and at most a quarter of a year, so it fits.
     let mut spent = vec![0_i64; usize::try_from(weeks).unwrap_or(0)];
-    for booking in bookings_between(conn, plus_days(known, 1 - weeks * 7), known)? {
-        let (side, amount) = side_of(booking.cents, booking.direction.as_deref());
-        if booking.moved || side != Side::Spending || recurring_bookings.contains(&booking.id) {
+    let mut statement = conn.prepare(
+        "SELECT b.id, b.day, b.amount_cents, c.direction
+         FROM bookings b LEFT JOIN parties p ON p.id = b.party_id LEFT JOIN categories c ON c.id = iif(b.no_category, NULL, coalesce(b.category_id, p.category_id))
+         WHERE b.replaced_by IS NULL AND b.account_id = ?1 AND b.day >= ?2 AND b.day <= ?3
+           AND NOT EXISTS (SELECT 1 FROM booking_pairs m WHERE (m.out_booking = b.id OR m.in_booking = b.id) AND m.undone_at IS NULL)",
+    )?;
+    let mut rows = statement.query(params![
+        account,
+        plus_days(known, 1 - weeks * 7).to_string(),
+        known.to_string()
+    ])?;
+    while let Some(row) = rows.next()? {
+        let direction: Option<String> = row.get(3)?;
+        let (side, amount) = side_of(row.get(2)?, direction.as_deref());
+        if side != Side::Spending || recurring_bookings.contains(&row.get(0)?) {
             continue;
         }
         // A booking whose day is none, or lies outside the weeks, is of no week.
-        let Ok(day) = booking.day.parse::<Date>() else {
+        let Ok(day) = row.get::<_, String>(1)?.parse::<Date>() else {
             continue;
         };
         let week = usize::try_from(i64::from((known - day).get_days()) / 7).unwrap_or(usize::MAX);
@@ -139,81 +153,80 @@ pub(super) fn everyday(
     }))
 }
 
-/// What a forecast starts from: the balance at the end of the last day the statements reach, and
-/// what a week costs beside the recurring payments.
-pub(super) struct Outlook {
-    pub(super) balance: i64,
-    pub(super) known: Date,
-    pub(super) everyday: Option<Everyday>,
+/// The everyday spending up to the end of `day`, each account from its own last known day. The share of the week by the
+/// days passed, so no cent drifts over the weeks.
+fn spent_until(purses: &Purses, day: Date, of_week: fn(Everyday) -> i64) -> i64 {
+    purses
+        .purses
+        .iter()
+        .filter_map(|purse| {
+            let passed = i64::from((day - purse.known).get_days()).max(0);
+            purse.everyday.map(|week| of_week(week) * passed / 7)
+        })
+        .sum()
 }
 
-impl Outlook {
-    /// The balance expected at the end of each day after `known` up to `to`, with its span.
-    pub(super) fn forecast(
-        &self,
-        to: Date,
-        payments: &BTreeMap<Date, Vec<ExpectedPayment>>,
-    ) -> Vec<ExpectedDay> {
-        let mut low_on: BTreeMap<Date, i64> = BTreeMap::new();
-        let mut high_on: BTreeMap<Date, i64> = BTreeMap::new();
-        for payment in payments.values().flatten() {
-            let (worst, best) = if payment.incoming {
-                (payment.latest, payment.earliest)
-            } else {
-                (payment.earliest, payment.latest)
-            };
-            *low_on.entry(worst).or_default() += payment.least;
-            *high_on.entry(best).or_default() += payment.most;
-        }
-        let week = self.everyday.unwrap_or(Everyday {
-            thrifty: 0,
-            usual: 0,
-            dear: 0,
-        });
-        let (mut paid, mut low, mut high) = (0, 0, 0);
-        let mut out = Vec::new();
-        let mut day = plus_days(self.known, 1);
-        let mut passed = 1;
-        while day <= to {
-            let on_day = payments.get(&day).cloned().unwrap_or_default();
-            paid += on_day.iter().map(|payment| payment.cents).sum::<i64>();
-            low += low_on.get(&day).copied().unwrap_or(0);
-            high += high_on.get(&day).copied().unwrap_or(0);
-            // The share of the week by the days passed, so no cent drifts over the weeks.
-            out.push(ExpectedDay {
-                day,
-                payments: on_day,
-                balance: self.balance + paid - week.usual * passed / 7,
-                low: self.balance + low - week.dear * passed / 7,
-                high: self.balance + high - week.thrifty * passed / 7,
-            });
-            day = plus_days(day, 1);
-            passed += 1;
-        }
-        out
-    }
+/// What goes out up to `end`: the payments and the moves out, and the everyday spending.
+pub(super) fn out_until(purses: &Purses, end: Date, payments: &Payments) -> i64 {
+    let paid: i64 = payments
+        .range(..=end)
+        .flat_map(|(_, of_day)| of_day)
+        .filter(|payment| !payment.incoming)
+        .map(|payment| payment.cents)
+        .sum();
+    spent_until(purses, end, |week| week.usual) - paid
+}
 
-    /// What goes out up to `end`, the day before the next salary, and the lowest balance on the
-    /// way with its day.
-    pub(super) fn until_salary(&self, forecast: &[ExpectedDay], end: Date) -> UntilSalary {
-        let until = || forecast.iter().filter(|day| day.day <= end);
-        let recurring_out: i64 = until()
-            .flat_map(|day| &day.payments)
-            .filter(|payment| !payment.incoming)
-            .map(|payment| payment.cents)
-            .sum();
-        let days_until = i64::from((end - self.known).get_days()).max(0);
-        let mut lowest = UntilSalary {
-            out: self.everyday.map_or(0, |week| week.usual * days_until / 7) - recurring_out,
-            lowest: self.balance,
-            lowest_day: self.known,
+/// The balance expected at the end of each day up to `last`, with its span: from the first day a payment is expected on
+/// or today, whichever is earlier, so a payment due after the last statement is not lost.
+pub(super) fn forecast(
+    purses: &Purses,
+    (today, last): (Date, Date),
+    payments: &Payments,
+) -> Vec<ExpectedDay> {
+    let mut low_on: BTreeMap<Date, i64> = BTreeMap::new();
+    let mut high_on: BTreeMap<Date, i64> = BTreeMap::new();
+    for (day, payment) in payments
+        .iter()
+        .flat_map(|(day, of_day)| of_day.iter().map(move |one| (*day, one)))
+    {
+        // Money that may come early is not available early: at best it comes on its day.
+        let (worst, best) = if payment.incoming {
+            (payment.latest, day)
+        } else {
+            (payment.earliest, payment.latest)
         };
-        for day in until() {
-            if day.balance < lowest.lowest {
-                lowest.lowest = day.balance;
-                lowest.lowest_day = day.day;
-            }
-        }
-        lowest
+        *low_on.entry(worst).or_default() += payment.least;
+        *high_on.entry(best).or_default() += payment.most;
     }
+    // A window may open before the day its payment is most likely on.
+    let first = low_on
+        .keys()
+        .chain(high_on.keys())
+        .chain(payments.keys())
+        .copied()
+        .fold(today, Date::min);
+    let (mut paid, mut low, mut high) = (0, 0, 0);
+    let mut out = Vec::new();
+    let mut day = first;
+    while day <= last {
+        let on_day = payments.get(&day).cloned().unwrap_or_default();
+        paid += on_day.iter().map(|payment| payment.cents).sum::<i64>();
+        low += low_on.get(&day).copied().unwrap_or(0);
+        high += high_on.get(&day).copied().unwrap_or(0);
+        out.push(ExpectedDay {
+            day,
+            payments: on_day,
+            balance: purses.balance + paid - spent_until(purses, day, |week| week.usual),
+            low: purses.balance + low - spent_until(purses, day, |week| week.dear),
+            high: purses.balance + high - spent_until(purses, day, |week| week.thrifty),
+        });
+        // The last day of the calendar has none after it.
+        let next = plus_days(day, 1);
+        if next == day {
+            break;
+        }
+        day = next;
+    }
+    out
 }

@@ -308,21 +308,6 @@ fn a_moved_booking_with_the_savings_category_of_its_party_counts_in_no_category(
 }
 
 #[test]
-fn no_day_of_start_counts_a_value_or_a_deposit_as_spending() {
-    let dir = tempfile::tempdir().unwrap();
-    let ready = ready(dir.path());
-    let conn = ready.connection();
-    valued(conn);
-    let start = crate::days::days(conn, date(2026, 12, 31), 400, 0).unwrap();
-    let spent: i64 = start
-        .booked
-        .iter()
-        .flat_map(|day| day.spending.iter())
-        .sum();
-    assert_eq!(spent, SHOP);
-}
-
-#[test]
 fn no_recurring_payment_and_no_savings_hint_holds_a_deposit() {
     let dir = tempfile::tempdir().unwrap();
     let ready = ready(dir.path());

@@ -719,3 +719,9 @@ Issue: #215
 What the owner does is seen to happen: an answered question is stamped and leaves, a figure rolls to its new value, a chart moves from one state to the next, a choice glides to the chosen one. "Prüfen" can be answered by keys alone and ends with what was done. Motion is short, adds no color, never holds an action back and stops under reduced motion of the system. Sounds are off until the owner turns them on.
 
 Issue: #218
+
+### FA-114 Start looks ahead
+
+Start opens with what is available until the next salary: the lowest the giro accounts and the cash are expected to reach before it, after the recurring payments, the regular moves to other own accounts and the usual everyday spending, with the span it may lie in. Savings, shares and the open balance of a credit card do not count as available. The way there is drawn day by day and readable for every day. Beside it Start shows what the owner has by its purpose, what waits, and what came since the last visit. It looks ahead and repeats no evaluation of the past.
+
+Issue: #219

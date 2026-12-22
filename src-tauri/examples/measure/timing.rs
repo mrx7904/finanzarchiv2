@@ -23,9 +23,6 @@ const LIST_RUNS: usize = 5;
 const COMMAND_RUNS: usize = 3;
 /// The rows of bookings a view asks for at once.
 const BOOKINGS_PAGE: u32 = 200;
-/// The days of the line of time of Start before and after today: 112 days with today.
-const DAYS_BACK: u32 = 45;
-const DAYS_AHEAD: u32 = 66;
 /// How long an import is watched at most, how often the lock and the list are probed, and every how many probes the
 /// end of the import is asked.
 const IMPORT_MOST: Duration = Duration::from_secs(1200);
@@ -220,8 +217,8 @@ fn command_times(
         }),
     );
     times.insert(
-        "start_days",
-        best_time(&|| c::days::start_days_row(reader, utc_today(), DAYS_BACK, DAYS_AHEAD).is_ok()),
+        "start_ahead",
+        best_time(&|| c::days::start_ahead_row(reader, utc_today()).is_ok()),
     );
     times.insert(
         "evaluation_steps",

@@ -71,10 +71,10 @@ export const BLOCKS = {
     XL: ["sections", "notes", "year", "byday", "beside", "document", "profile", "months"],
   },
   "view=start": {
-    S: ["waits", "line", "days"],
-    M: ["figures", "waits", "line"],
-    L: ["figures", "waits", "line"],
-    XL: ["figures", "waits", "line"],
+    S: ["ahead", "pots", "waits", "news"],
+    M: ["ahead", "pots", "waits", "news"],
+    L: ["ahead", "pots", "waits", "news"],
+    XL: ["ahead", "pots", "waits", "news"],
   },
   "view=evaluations": {
     S: ["figures", "months", "wofuer", "balance", "recurring", "notable"],
@@ -84,8 +84,6 @@ export const BLOCKS = {
   },
 };
 export const ACCOUNT_MONTHS = { "view=accounts": { S: 12, M: 24, L: 60, XL: 60 }, "view=accounts&account=6": { S: 12, M: 24, L: 60, XL: 60 } };
-/** The lanes of the line of time of Start at the reference size of each step. */
-export const LANES = { "view=start": { S: [], M: ["payments", "documents"], L: ["payments", "documents", "spending"], XL: ["payments", "documents", "spending"] } };
 /**
  * The months side by side of "Umsätze" at the reference size of each step, and the greatest width of the rows of a
  * month that stands as a column. The one list of S holds its rows to `--row-most` as every list does.
@@ -117,8 +115,11 @@ export const VIEWS = [
   "view=evaluations&page=gehalt",
   "view=evaluations&page=spartipps",
   "view=start",
-  // Today crowded by a large import: the list at S folds the day, the line keeps its room.
+  // 60 documents at once, a salary in two days, money that does not last, and a day where nothing waits.
   "view=start&busy",
+  "view=start&near",
+  "view=start&short",
+  "view=start&calm",
   "view=taxes",
   "view=taxes&year=2024",
   // The rules by sender and period, and the dialog of a new one with what it takes.

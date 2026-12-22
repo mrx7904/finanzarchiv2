@@ -5,10 +5,11 @@
 import { localDay } from "./day";
 import { cn } from "./motion";
 
-export type StampKind = "checked" | "deleted";
+export type StampKind = "checked" | "deleted" | "done";
 
 const STAMPS: Record<StampKind, { word: string; ink: string }> = {
   checked: { word: "GEPRÜFT", ink: "text-stamp-ok" },
+  done: { word: "ERLEDIGT", ink: "text-stamp-ok" },
   deleted: { word: "GELÖSCHT", ink: "text-stamp-danger" },
 };
 

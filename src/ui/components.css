@@ -129,6 +129,15 @@
 .fa-area {
   mask-image: linear-gradient(to bottom, black, rgb(0 0 0 / 0.15));
 }
+/* What hangs on a line fades in as the line passes it. */
+.fa-settle {
+  animation: fa-settle var(--duration-move) var(--ease-out) backwards;
+}
+@keyframes fa-settle {
+  from {
+    opacity: 0;
+  }
+}
 @keyframes fa-draw {
   from {
     clip-path: inset(-20% 100% -20% -2%);

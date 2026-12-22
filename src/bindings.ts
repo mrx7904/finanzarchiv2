@@ -126,8 +126,12 @@ export const commands = {
 	evaluationYears: (options?: InvokeOptions) => typedError<number[], CommandError>(__TAURI_INVOKE("evaluation_years", undefined, options)),
 	evaluationPeriod: (from: string, to: string, options?: InvokeOptions) => typedError<PeriodRow_Serialize, CommandError>(__TAURI_INVOKE("evaluation_period", { from, to }, options)),
 	evaluationSteps: (from: string, to: string, options?: InvokeOptions) => typedError<StepsRow_Serialize, CommandError>(__TAURI_INVOKE("evaluation_steps", { from, to }, options)),
-	/**  The days around today: `back` days as booked, `ahead` days as expected, each at most 400. */
-	startDays: (back: number, ahead: number, options?: InvokeOptions) => typedError<StartDaysRow_Serialize, CommandError>(__TAURI_INVOKE("start_days", { back, ahead }, options)),
+	/**  What is available until the next salary. `null` without a balance of a current account or of cash. */
+	startAhead: (options?: InvokeOptions) => typedError<AheadRow | null, CommandError>(__TAURI_INVOKE("start_ahead", undefined, options)),
+	/**  The accounts by what they are for, and their sum. */
+	startPots: (options?: InvokeOptions) => typedError<PotsRow, CommandError>(__TAURI_INVOKE("start_pots", undefined, options)),
+	/**  What came since the owner looked last, a moment as ISO text, or `null` when the computer remembers none. */
+	startNews: (since: string | null, most: number, options?: InvokeOptions) => typedError<NewsRow_Serialize, CommandError>(__TAURI_INVOKE("start_news", { since, most }, options)),
 	/**  The last `count` months up to the running one. */
 	accountMonths: (count: number, options?: InvokeOptions) => typedError<AccountMonthsRow_Serialize[], CommandError>(__TAURI_INVOKE("account_months", { count }, options)),
 	/**  The newest first. */
@@ -528,6 +532,24 @@ export type AddedFolder_Serialize = {
 	ask: FolderCount | null,
 };
 
+/**  The way from today to the next salary, counted over the current accounts and the cash alone. */
+export type AheadRow = {
+	today: string,
+	balance: number,
+	/**  The last day the balance is booked to. */
+	known: string,
+	/**  The days of a salary among `days`, the next one first: what is available is until it. Empty when none is known. */
+	salaries: string[],
+	/**  What goes out after `known` and before the next salary, as positive cents. */
+	out: number,
+	/**  The lowest day until then: its balance is what is available. */
+	lowest: ExpectedDayRow,
+	/**  Expected after `known` and before today, only days with a payment. */
+	due: ExpectedDayRow[],
+	days: ExpectedDayRow[],
+	awaited: AwaitedRow[],
+};
+
 /**
  *  How the owner answers a question, read from its key: a button per kind, the bookings of a payment picked by their
  *  number or none, a receipt and an invoice of another gross, a person who may have paid, a date asked for, a date
@@ -643,38 +665,6 @@ export type BalancesRow_Deserialize = {
 export type BalancesRow_Serialize = {
 	accounts: AccountBalances_Serialize[],
 	total: BalancePoint_Serialize[],
-};
-
-/**  A day back or today, as booked. `spending` holds one amount per group of `StartDaysRow.groups`. */
-export type BookedDayRow = BookedDayRow_Serialize | BookedDayRow_Deserialize;
-
-/**  A day back or today, as booked. `spending` holds one amount per group of `StartDaysRow.groups`. */
-export type BookedDayRow_Deserialize = {
-	/**  ISO day. */
-	day: string,
-	balance?: number | null,
-	booked: BookedRow[],
-	documents: CameInRow[],
-	spending: number[],
-};
-
-/**  A day back or today, as booked. `spending` holds one amount per group of `StartDaysRow.groups`. */
-export type BookedDayRow_Serialize = {
-	/**  ISO day. */
-	day: string,
-	balance: number | null,
-	booked: BookedRow[],
-	documents: CameInRow[],
-	spending: number[],
-};
-
-/**  A booking a day names: money in or a payment of a recurring run. */
-export type BookedRow = {
-	booking: number,
-	name: string,
-	cents: number,
-	text: string,
-	recurring: boolean,
 };
 
 export type BookingBrief = {
@@ -1031,11 +1021,24 @@ export type BridgeStep_Serialize = {
  */
 export type By = "app" | "model";
 
-export type CameInRow = {
+export type CameInRow = CameInRow_Serialize | CameInRow_Deserialize;
+
+export type CameInRow_Deserialize = {
 	document: number,
 	name: string,
 	state: DocumentState,
 	line: string,
+	/**  The owner's day it came, ISO. */
+	day?: string | null,
+};
+
+export type CameInRow_Serialize = {
+	document: number,
+	name: string,
+	state: DocumentState,
+	line: string,
+	/**  The owner's day it came, ISO. */
+	day: string | null,
 };
 
 /**  Who chose the category of a party, spelled as `parties.category_by` holds it. */
@@ -1559,6 +1562,12 @@ export type DayMoney = {
 	spending: number,
 };
 
+export type DearerRow = {
+	booking: number,
+	name: string,
+	line: string,
+};
+
 export type DepositRow = {
 	booking: number,
 	/**  ISO day. */
@@ -1937,22 +1946,24 @@ export type ErrorKind =
 /**  Nothing was changed: it already stood so. */
 "unchanged";
 
-/**  A day after the last known one: the balance expected at its end and the span it lies in. */
+/**  A day ahead: the balance expected at its end and the span it lies in. */
 export type ExpectedDayRow = {
+	/**  ISO day. */
 	day: string,
 	payments: ExpectedPaymentRow[],
-	expectedBalance: number,
+	balance: number,
 	low: number,
 	high: number,
 };
 
-/**  A payment a recurring run makes expected. Not a booking: the window draws it dashed and names it "erwartet". */
+/**  A payment a recurring run or a regular move makes expected. Not a booking: the window names it as expected. */
 export type ExpectedPaymentRow = {
-	party: number,
 	name: string,
 	cents: number,
 	text: string,
 	incoming: boolean,
+	/**  Money that moves to another own account. */
+	moved: boolean,
 	/**  The window of days the run kept so far, ISO days; the same day twice for a payment that has its day. */
 	earliest: string,
 	latest: string,
@@ -2591,6 +2602,22 @@ export type NameTemplates = {
 	placeholders: Placeholder[],
 };
 
+export type NewsRow = NewsRow_Serialize | NewsRow_Deserialize;
+
+export type NewsRow_Deserialize = {
+	/**  How many documents came since. At zero `documents` are the last ones before. */
+	came: number,
+	documents: CameInRow_Deserialize[],
+	dearer: DearerRow[],
+};
+
+export type NewsRow_Serialize = {
+	/**  How many documents came since. At zero `documents` are the last ones before. */
+	came: number,
+	documents: CameInRow_Serialize[],
+	dearer: DearerRow[],
+};
+
 /**  A found payment as `list_recurring` named it. */
 export type NotRecurring = {
 	party: number,
@@ -2880,6 +2907,23 @@ export type PeriodRow_Serialize = {
 export type Placeholder = {
 	name: string,
 	meaning: string,
+};
+
+export type PotCode = "giro" | "cash" | "card" | "savings" | "invested" | "other";
+
+export type PotRow = {
+	kind: PotCode,
+	name: string,
+	cents: number,
+	text: string,
+	/**  The last day it knows, ISO. */
+	known: string,
+};
+
+export type PotsRow = {
+	pots: PotRow[],
+	/**  The sum of all accounts. */
+	total: string,
 };
 
 export type Queued = {
@@ -3290,60 +3334,6 @@ export type SpellingRow = {
 	spelling: string,
 	bookings: number,
 	documents: number,
-};
-
-export type SpendingGroup = SpendingGroup_Serialize | SpendingGroup_Deserialize;
-
-export type SpendingGroup_Deserialize = {
-	id?: number | null,
-	name: string,
-	rest: boolean,
-};
-
-export type SpendingGroup_Serialize = {
-	id: number | null,
-	name: string,
-	rest: boolean,
-};
-
-export type StartDaysRow = StartDaysRow_Serialize | StartDaysRow_Deserialize;
-
-export type StartDaysRow_Deserialize = {
-	today: string,
-	balance?: number | null,
-	balanceText?: string | null,
-	groups: SpendingGroup_Deserialize[],
-	booked: BookedDayRow_Deserialize[],
-	/**  The last day the statements reach: the balance is booked up to it and expected after it. */
-	knownUntil: string,
-	expected: ExpectedDayRow[],
-	awaited: AwaitedRow[],
-	nextSalary?: string | null,
-	/**  What goes out until the next salary and the lowest balance until then, reckoned by the core. */
-	outUntilSalary?: string | null,
-	lowestUntilSalary?: string | null,
-	lowestDay?: string | null,
-	/**  The day of the lowest balance expected among the days ahead shown, which the line marks beside today. */
-	lowestAheadDay?: string | null,
-};
-
-export type StartDaysRow_Serialize = {
-	today: string,
-	balance: number | null,
-	balanceText: string | null,
-	groups: SpendingGroup_Serialize[],
-	booked: BookedDayRow_Serialize[],
-	/**  The last day the statements reach: the balance is booked up to it and expected after it. */
-	knownUntil: string,
-	expected: ExpectedDayRow[],
-	awaited: AwaitedRow[],
-	nextSalary: string | null,
-	/**  What goes out until the next salary and the lowest balance until then, reckoned by the core. */
-	outUntilSalary: string | null,
-	lowestUntilSalary: string | null,
-	lowestDay: string | null,
-	/**  The day of the lowest balance expected among the days ahead shown, which the line marks beside today. */
-	lowestAheadDay: string | null,
 };
 
 /**  A statement in place of a sender: its account, its period and its balance against what its bookings sum. */

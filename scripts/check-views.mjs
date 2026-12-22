@@ -6,8 +6,8 @@
 // table of the sizes gives, a row of a list or a table grows beyond its greatest width (`--row-most`,
 // `--table-row-most` of tokens.css), a view built in steps leaves more than a third of its width empty at its reference
 // size, a chart with an amount has no axis, a chart shows a color outside the ramp, the three states and the lines of
-// the panel, a read value is cut beside its mark and its buttons, the line of time of Start runs out of its panel, or a
-// mark of a chart in "Auswertungen" shows no tip with its amount on hover, or a tip that runs out of the window, covers
+// the panel, a read value is cut beside its mark and its buttons, a tag of the river of Start runs out of it or lies
+// over another, or a mark of a chart in "Auswertungen" shows no tip with its amount on hover, or a tip that runs out of the window, covers
 // its mark or stays. It drags the window from 1,280 to 5,120 px and back in steps of 40 px and fails when a view loses
 // what was chosen or runs out sideways on the way. `--self-test` plants one fault per rule and fails unless each is
 // found. The browser is found and driven by `check-views/browser.mjs`. A script that fails in the page fails the probe
@@ -25,7 +25,7 @@ import { browserPath, connect, launchArguments, pageValue, sleep } from "./check
 import { FLICKER, JUMP, VALUE_STAYS, PLANT_BLOCKS, PLANT_COLUMNS, PLANT_SIZE, PLANTS, SCROLLS_INSIDE, TIP_GONE, TIP_OUT, TWICE } from "./check-views/plants.mjs";
 import { busyMonth, categoryListKeepsItsPlace, depotValues, DOCUMENT_ROWS, drag, endless, fluid, pageAskedOnce, pagesAskedWhileScrolling, tips, twoPages } from "./check-views/probes.mjs";
 import { rulesFor } from "./check-views/rules.mjs";
-import { ACCOUNT_MONTHS, BLOCKS, COLUMNS, FITS, FITTED, LANES, LISTS, MISSING_TOKENS, REFERENCES, SIZES, STATES, THEMES, VIEWS } from "./check-views/tables.mjs";
+import { ACCOUNT_MONTHS, BLOCKS, COLUMNS, FITS, FITTED, LISTS, MISSING_TOKENS, REFERENCES, SIZES, STATES, THEMES, VIEWS } from "./check-views/tables.mjs";
 
 const VITE_PORT = 1431;
 const DEVTOOLS_PORT = 9333;
@@ -185,7 +185,7 @@ async function checkViews(session) {
 function tablesAt(view, [width, height], expected) {
   const reference = REFERENCES.includes(`${width}×${height}`);
   const at = (table) => (reference ? (table[view]?.[expected] ?? null) : null);
-  return { reference, blocks: at(BLOCKS), columns: at(COLUMNS), lanes: at(LANES), months: at(ACCOUNT_MONTHS) };
+  return { reference, blocks: at(BLOCKS), columns: at(COLUMNS), months: at(ACCOUNT_MONTHS) };
 }
 
 async function checkFits(session) {

@@ -60,3 +60,8 @@ export function readChoice<T extends string>(key: string, allowed: readonly T[],
   const value = store?.getItem(PREFIX + key);
   return allowed.find((one) => one === value) ?? fallback;
 }
+
+/** A text as it was written, or null when none is stored. */
+export function readText(key: string, store: Store | null = storage()): string | null {
+  return store?.getItem(PREFIX + key) ?? null;
+}
