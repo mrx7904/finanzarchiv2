@@ -28,7 +28,7 @@ export const ROW_MOST = Object.fromEntries(Object.entries(ROW_TOKENS).map(([row,
 /** The tokens of the row width that tokens.css lacks: the rules of the row width cannot run without them. */
 export const MISSING_TOKENS = Object.values(ROW_TOKENS).filter((token) => tokenPixels(tokensCss, token) === null);
 /** The kinds of chart that draw an amount and so need an axis (src/ui/Charts.tsx). */
-export const AMOUNT_CHARTS = ["stacked", "paired", "line", "grid", "bridge", "days"];
+export const AMOUNT_CHARTS = ["stacked", "paired", "line", "grid", "bridge", "days", "ahead"];
 /** The colors a chart may show: the ramp, the three states, and the panel with its lines, its hover and its choice. */
 export const CHART_COLORS = ["--cat-1", "--cat-2", "--cat-3", "--cat-4", "--cat-5", "--cat-6", "--ok", "--warn", "--danger", "--surface", "--line", "--line-strong", "--hover", "--selected"];
 /** The blocks a view built in steps shows at the reference size of each step, as knowledge/decision-views.md gives them. */

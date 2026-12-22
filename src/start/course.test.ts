@@ -1,47 +1,88 @@
 import { describe, expect, it } from "vitest";
 import type { AheadRow, ExpectedDayRow, ExpectedPaymentRow } from "../bindings";
-import { aboutEuros, availableTitle, dueSentence, outSentence, placeTags, placesOf, river, shortPath, spanSentence, stretches, tagOf, windowWords } from "./river";
+import { aboutEuros, availableTitle, corners, course, dayOfWeek, dueSentence, mondays, partsOf, placeTags, placeValues, placesOf, spanSentence, tagOf, windowWords } from "./course";
 
 const payment = (over: Partial<ExpectedPaymentRow> = {}): ExpectedPaymentRow => ({ name: "Beispiel Musik", cents: -1_199, text: "-11,99 €", incoming: false, moved: false, earliest: "2026-11-21", latest: "2026-11-21", exact: true, about: false, ...over });
 const day = (iso: string, balance: number, payments: ExpectedPaymentRow[] = [], spread = 0): ExpectedDayRow => ({ day: iso, payments, balance, low: balance - spread, high: balance + spread });
 const ahead = (over: Partial<AheadRow> = {}): AheadRow => ({ today: "2026-10-31", balance: 241_230, known: "2026-10-28", salaries: ["2026-11-28"], out: 209_100, lowest: day("2026-11-27", 32_130, [], 25_000), due: [], days: [], awaited: [], ...over });
 
-describe("the river of the money that is left", () => {
-  it("is as wide as what is left and bends only at a payment", () => {
-    const days = [day("2026-10-31", 100_00), day("2026-11-01", 100_00), day("2026-11-02", 50_00, [payment()])];
-    expect(river(days, [0, 10, 20], 100, 100_00).expected).toBe("M0,0 L10,0 C15,0 15,25 20,25 L20,75 C15,75 15,100 10,100 L0,100 Z");
+describe("the course of the money that is left", () => {
+  const y = (cents: number) => 100 - cents / 100;
+
+  it("runs down to a payment and steps down at it", () => {
+    const days = [day("2026-10-31", 100_00), day("2026-11-01", 80_00, [payment({ cents: -10_00 })])];
+    expect(corners(days, [0, 10], [])).toEqual([{ x: 0, cents: 100_00, rises: false }, { x: 10, cents: 90_00, rises: false }, { x: 10, cents: 80_00, rises: false }]);
   });
 
-  it("is a thread where nothing is left, and nothing for a single day", () => {
-    const days = [day("2026-10-31", -5_00), day("2026-11-01", -9_00)];
-    expect(river(days, [0, 10], 100, 100_00).expected).toBe("M0,49.3 L10,49.3 L10,50.8 L0,50.8 Z");
-    expect(river(days.slice(0, 1), [0], 100, 100_00)).toEqual({ expected: "", thrifty: "" });
+  it("rises at a salary, in its own tone, and runs on after it", () => {
+    const salary = payment({ name: "Beispiel Software GmbH", cents: 50_00, incoming: true });
+    const days = [day("2026-11-27", 20_00), day("2026-11-28", 70_00, [salary]), day("2026-11-29", 60_00)];
+    const drawn = course(corners(days, [0, 10, 20], ["2026-11-28"]), y);
+    expect(drawn.lines).toEqual([{ tone: "left", path: "M0,80 L10,80" }, { tone: "salary", path: "M10,80 L10,30" }, { tone: "left", path: "M10,30 L20,40" }]);
+    expect(corners(days, [0, 10, 20], []).some((one) => one.rises)).toBe(false);
   });
 
-  it("opens at each salary and runs on after it", () => {
-    const days = ["2026-11-26", "2026-11-27", "2026-11-28", "2026-11-29", "2026-11-30"].map((iso) => day(iso, 0));
-    expect(stretches(days, ["2026-11-28"])).toEqual([{ from: 0, to: 1, opens: false }, { from: 1, to: 2, opens: true }, { from: 2, to: 4, opens: false }]);
-    expect(stretches(days, ["2026-11-27", "2026-11-30"])).toEqual([{ from: 0, to: 1, opens: true }, { from: 1, to: 3, opens: false }, { from: 3, to: 4, opens: true }]);
-    expect(stretches(days, [])).toEqual([{ from: 0, to: 4, opens: false }]);
+  it("is short from exactly where it passes zero", () => {
+    const points = corners([day("2026-10-31", 10_00), day("2026-11-01", -10_00)], [0, 10], []);
+    expect(points[1]).toEqual({ x: 5, cents: 0, rises: false });
+    expect(course(points, y)).toEqual({
+      lines: [{ tone: "left", path: "M0,90 L5,100" }, { tone: "short", path: "M5,100 L10,110" }],
+      left: "M0,100 L0,90 L5,100 L10,100 L10,100 Z",
+      missing: "M0,100 L0,100 L5,100 L10,110 L10,100 Z",
+    });
   });
 
-  it("is as wide as the figure above it says, not as a dear week would leave", () => {
-    const days = [day("2026-10-31", 80_00, [], 20_00), day("2026-11-01", 80_00, [], 20_00)];
-    expect(river(days, [0, 10], 100, 100_00)).toEqual({ expected: "M0,10 L10,10 L10,90 L0,90 Z", thrifty: "M0,0 L10,0 L10,100 L0,100 Z" });
+  it("has no area of what is missing where it lasts, and nothing for no day", () => {
+    expect(course(corners([day("2026-10-31", 10_00), day("2026-11-01", 5_00)], [0, 10], []), y).missing).toBe("");
+    expect(course([], y)).toEqual({ lines: [], left: "", missing: "" });
   });
 
-  it("is drawn short where less than nothing is left", () => {
-    const days = [day("2026-10-31", 5), day("2026-11-01", -5), day("2026-11-02", -9), day("2026-11-03", 7)];
-    expect(shortPath(days, [0, 10, 20, 30], 50)).toBe("M10,50 H20");
-  });
-
-  it("spreads its days over the width", () => {
-    expect(placesOf(3, 100)).toEqual([0, 50, 100]);
-    expect(placesOf(1, 100)).toEqual([0]);
+  it("spreads its days over the plot and names its Mondays away from the ends", () => {
+    expect(placesOf(3, 60, 160)).toEqual([60, 110, 160]);
+    expect(placesOf(1, 60, 160)).toEqual([60]);
+    const days = Array.from({ length: 17 }, (_, at) => day(new Date(Date.UTC(2026, 9, 31 + at)).toISOString().slice(0, 10), 0));
+    expect(mondays(days, placesOf(17, 0, 160), 30)).toEqual([{ day: "2026-11-09", x: 90 }]);
+    expect(dayOfWeek("2026-11-09")).toBe("Mo 09.11.");
   });
 });
 
-describe("the tags under the river", () => {
+describe("what a day's balance is made of", () => {
+  it("adds up to the balance to the cent, what was due before today included", () => {
+    const salary = payment({ cents: 100_00, incoming: true });
+    const days = [day("2026-10-31", 180_00), day("2026-11-01", 140_00, [payment({ cents: -30_00 })]), day("2026-11-02", 235_50, [salary])];
+    const way = ahead({ balance: 200_00, due: [day("2026-10-30", 0, [payment({ cents: -15_00 })])], days });
+    expect(partsOf(way, 0)).toEqual({ incoming: 0, paid: 15_00, payments: 1, everyday: 5_00 });
+    expect(partsOf(way, 1)).toEqual({ incoming: 0, paid: 45_00, payments: 2, everyday: 15_00 });
+    const last = partsOf(way, 2);
+    expect(last).toEqual({ incoming: 100_00, paid: 45_00, payments: 2, everyday: 19_50 });
+    expect(way.balance + last.incoming - last.paid - last.everyday).toBe(235_50);
+  });
+});
+
+describe("the amounts on the course", () => {
+  const room = { width: 50, height: 16, left: 60, right: 400 };
+
+  it("stand above it where it falls away, and below it where money is missing", () => {
+    const line = [{ x: 60, y: 50 }, { x: 400, y: 60 }];
+    expect(placeValues([{ x: 100, y: 51, below: false }], line, room)).toEqual([{ left: 105, top: 30 }]);
+    expect(placeValues([{ x: 100, y: 51, below: true }], line, room)).toEqual([{ left: 105, top: 56 }]);
+  });
+
+  it("stand left of their point before a salary and at the end, never on the axis", () => {
+    const line = [{ x: 60, y: 80 }, { x: 200, y: 80 }, { x: 200, y: 10 }, { x: 400, y: 10 }];
+    expect(placeValues([{ x: 190, y: 80, below: false }], line, room)).toEqual([{ left: 145, top: 59 }]);
+    expect(placeValues([{ x: 70, y: 80, below: false }], [{ x: 60, y: 80 }, { x: 80, y: 80 }, { x: 80, y: 10 }], room)).toEqual([null]);
+  });
+
+  it("give way to those named before them", () => {
+    const line = [{ x: 60, y: 80 }, { x: 400, y: 80 }];
+    const placed = placeValues(Array.from({ length: 8 }, () => ({ x: 200, y: 80, below: false })), line, room);
+    expect(placed[0]).toEqual({ left: 205, top: 59 });
+    expect(placed.at(-1)).toBeNull();
+  });
+});
+
+describe("the tags under the course", () => {
   const isFree = (entries: { x: number; weight: number }[], rows: number, tag: number, width: number) => {
     const placed = placeTags(entries, { rows, tag, width }).filter((one) => one.row !== null);
     for (const one of placed) {
@@ -100,9 +141,7 @@ describe("the words of what is available", () => {
     expect(availableTitle(ahead({ lowest: day("2026-11-27", -1_00) }))).toBe("Es fehlen bis zum Gehalt am 28.11.");
   });
 
-  it("say what lay on the accounts, what goes out and how sure that is", () => {
-    expect(outSentence(ahead(), "2.412 €")).toBe("Am 28.10. waren es 2.412 €. Davon gehen bis dahin etwa 2.090 € raus.");
-    expect(outSentence(ahead({ known: "2026-10-31", out: 0 }), "2.412 €")).toBe("Heute sind es 2.412 €, und bis dahin geht nichts mehr raus.");
+  it("say how sure it is and what is already taken off", () => {
     expect(spanSentence(ahead().lowest)).toBe("Je nach Ausgaben zwischen 71 € und 570 €.");
     expect(spanSentence(day("2026-11-27", 32_130))).toBeNull();
     expect(spanSentence(day("2026-11-27", -111_000, [], 30_000))).toBe("Je nach Ausgaben zwischen 810 € und 1.410 €.");
