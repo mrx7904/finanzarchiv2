@@ -6,7 +6,10 @@ import { PageView } from "../documents/PageView";
 import { PaidByDialog } from "../documents/PaidByDialog";
 import { BarActions, Button, Dialog, EmptyState, Failure, List, ListRow, columnStyle, useColumn } from "../ui";
 import { AnswerControls, PaidByTransfers } from "./Answers";
+import { Finished } from "./Finished";
 import { SEQUENCE, questionLine } from "./keys";
+import { PageStack } from "./PageStack";
+import { Progress } from "./Progress";
 import { type Answering, type Lists, useAnswering, useReviewKeys, useReviewLists } from "./useReview";
 
 /** Where "Prüfen" stands: the group chosen and the question open, both lifted into the app for the path. */
@@ -54,7 +57,7 @@ export function Review({ at, onAt, onAnswered, focusing = false, onFocus }: Revi
       </section>
     );
   }
-  return groupsOverview({ lists, onAt });
+  return groupsOverview({ lists, onAt, run: answering.run });
 }
 
 /** The marked line as CSS: left, top, width and height as fractions of the page. */
@@ -66,7 +69,7 @@ function markStyle(mark: (number | null)[]) {
 type QuestionProps = { question: ReviewQuestion; questions: ReviewQuestion[]; answering: Answering; focusing: boolean; onFocus?: (on: boolean) => void };
 
 function questionView({ question, questions, answering, focusing, onFocus }: QuestionProps) {
-  const { pointed, setPointed, settle } = answering;
+  const { pointed, setPointed, settle, run } = answering;
   const kind = question.answer;
   const first = question.readings[0];
   const shownReading = question.readings[pointed] ?? first;
@@ -76,7 +79,7 @@ function questionView({ question, questions, answering, focusing, onFocus }: Que
   return (
     <>
       <BarActions>
-        {position >= 0 && <span className="text-small text-fg-muted tabular-nums">{questionLine(position, questions.length)}</span>}
+        {position >= 0 && <span className="text-small text-fg-muted tabular-nums">{questionLine(run.ofGroup + position, run.ofGroup + questions.length)}</span>}
         <Button kind="plain" disabled={!nextQuestion} onClick={() => answering.openQuestion(nextQuestion ?? undefined)}>
           Überspringen
         </Button>
@@ -84,22 +87,22 @@ function questionView({ question, questions, answering, focusing, onFocus }: Que
           {focusing ? "Fokus beenden" : "Fokus"}
         </Button>
       </BarActions>
-      <section className="grid min-h-0 w-full flex-1 grid-cols-[minmax(0,1fr)_minmax(320px,440px)] gap-4 px-6 pt-4 pb-6">
-        <div className="flex min-h-0 flex-col rounded-panel bg-surface p-3 shadow-panel">
+      <section className="isolate grid min-h-0 w-full flex-1 grid-cols-[minmax(0,1fr)_minmax(320px,440px)] grid-rows-[auto_minmax(0,1fr)] gap-4 px-6 pb-3">
+        <Progress answered={run.ofGroup} total={run.ofGroup + questions.length} className="col-span-2" />
+        <PageStack question={`${question.document}-${question.key}`} waiting={Math.max(0, questions.length - position - 1)} stamp={run.stamp}>
           {question.mail ? (
             <MailText key={question.document} document={question.document} className="max-h-none min-h-0 flex-1" />
           ) : (
             <PageView
-              key={`${question.document}-${question.key}`}
               document={question.document}
               name={question.name}
               pages={Math.max(question.pages, question.page, 1)}
               page={shownPage}
               startZoom={100}
-              overlay={(page) => (shownReading?.mark && page === shownPage ? <span aria-hidden data-mark className="absolute rounded-[2px] bg-accent/20 shadow-[0_0_0_2px_var(--accent)]" style={markStyle(shownReading.mark)} /> : null)}
+              overlay={(page) => (shownReading?.mark && page === shownPage ? <span aria-hidden data-mark data-theme="light" className="absolute rounded-[2px] bg-accent/20 shadow-[0_0_0_2px_var(--accent)]" style={markStyle(shownReading.mark)} /> : null)}
             />
           )}
-        </div>
+        </PageStack>
         <div className="flex min-h-0 flex-col gap-4 overflow-y-auto rounded-panel bg-surface p-5 shadow-panel">
           <span className="truncate text-small text-fg-muted">{question.name}</span>
           <p className="text-[22px] leading-snug font-semibold">{question.text}</p>
@@ -130,7 +133,7 @@ function DeleteDouble({ name, document, answering }: { name: string; document: n
           <Button kind="plain" onClick={() => answering.setDeleting(false)}>
             Abbrechen
           </Button>
-          <Button kind="danger" busy={answering.busy} onClick={() => void answering.settle(() => commands.deleteDuplicate(document))}>
+          <Button kind="danger" busy={answering.busy} onClick={() => void answering.settle(() => commands.deleteDuplicate(document), "deleted")}>
             Löschen
           </Button>
         </>
@@ -139,8 +142,9 @@ function DeleteDouble({ name, document, answering }: { name: string; document: n
   );
 }
 
-function groupsOverview({ lists, onAt }: { lists: Lists; onAt: (at: ReviewAt) => void }) {
+function groupsOverview({ lists, onAt, run }: { lists: Lists; onAt: (at: ReviewAt) => void; run: Answering["run"] }) {
   const { groups, waiting, loadFailure, filed, index } = lists;
+  const filedLine = filed === null ? "" : filed === 1 ? "1 Dokument ist abgelegt." : `${filed.toLocaleString("de-DE")} Dokumente sind abgelegt.`;
   const startSequence = async () => {
     const all = await lists.loadQuestions(SEQUENCE);
     const sequence: ReviewGroup = { key: SEQUENCE, label: "Der Reihe nach", count: all.length };
@@ -157,7 +161,7 @@ function groupsOverview({ lists, onAt }: { lists: Lists; onAt: (at: ReviewAt) =>
         <Failure text={loadFailure} />
         {loadFailure && groups.length === 0 ? null : groups.length === 0 ? (
           <div className="flex flex-1 items-center justify-center py-16">
-            <EmptyState icon="check" title="Nichts zu prüfen" hint={filed !== null ? (filed === 1 ? "1 Dokument ist abgelegt." : `${filed.toLocaleString("de-DE")} Dokumente sind abgelegt.`) : ""} />
+            {run.answered > 0 ? <Finished answered={run.answered} minutes={run.minutes} filed={filedLine} /> : <EmptyState icon="check" title="Nichts zu prüfen" hint={filedLine} />}
           </div>
         ) : (
           <>

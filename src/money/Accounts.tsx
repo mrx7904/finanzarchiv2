@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import { type AccountMonthState, type AccountMonthsRow, type AccountRow, type PairRow, type StatementRow, commands } from "../bindings";
 import { useIntakeChanged } from "../intake/useIntakeChanged";
 import type { BookingJump } from "../navigation";
-import { BarActions, Button, EmptyState, Failure, LoadingRows, atLeast, cn, useViewStep, type Step } from "../ui";
+import { BarActions, Button, EmptyState, Failure, LoadingRows, RollingFigure, atLeast, cn, useViewStep, type Step } from "../ui";
 import { MONTH_NAMES, amountText, formatIsoDay } from "./describe";
 import { Depot } from "./Depot";
 import { CreateAccount, RemoveAccount } from "./HandDialogs";
@@ -238,7 +238,7 @@ function AccountRows({ state, wide, props, rowsBox, queued }: BlockProps & { row
         <div className="flex flex-col">
           <span className="text-small text-fg-muted">Alle Konten{total ? ` · ${formatIsoDay(total.day)}` : ""}</span>
           {/* While the sum loads its place stays, so the rows below do not jump when it comes. */}
-          <span className="min-h-[37.5px] text-[30px] leading-tight font-semibold tracking-tight tabular-nums">{total?.text}</span>
+          <span className="min-h-[37.5px] text-[30px] leading-tight font-semibold tracking-tight tabular-nums">{total && <RollingFigure value={total.text} />}</span>
         </div>
         <span className="text-small text-fg-muted">
           {accounts ? `${agreeing} von ${accounts.length} ${accounts.length === 1 ? "stimmt" : "stimmen"} mit der Bank` : ""}

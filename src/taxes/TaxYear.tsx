@@ -1,6 +1,6 @@
 import type { TaxYearRow_Serialize as TaxYearRow } from "../bindings";
 import { MONTH_NAMES, formatIsoDay } from "../money/describe";
-import { Button, cn, rampColor } from "../ui";
+import { Button, RollingFigure, cn, rampColor } from "../ui";
 import { commuteLine, homeofficeLine, reckoningLine, monthOf } from "./steuern";
 import { Block, Heading, type TaxView, assignButton } from "./TaxBlock";
 import { entryLine, sectionLabel, sectionsOfGroup } from "./TaxSections";
@@ -70,7 +70,7 @@ export function PauschBar({ row, year }: { row: TaxYearRow; year: number }) {
     <figure data-chart="pausch" aria-label={sentence} className="m-0 flex flex-col gap-1.5">
       <div className="flex items-baseline justify-between gap-3">
         <span>
-          <span className="text-[22px] leading-tight font-semibold tabular-nums">{row.werbungskosten.text}</span> <span className="text-small text-fg-muted">Werbungskosten {year}</span>
+          <span className="text-[22px] leading-tight font-semibold tabular-nums"><RollingFigure value={row.werbungskosten.text} /></span> <span className="text-small text-fg-muted">Werbungskosten {year}</span>
         </span>
         <span className={cn("text-small", row.pausch.above ? "font-medium" : "text-fg-muted")}>{words}</span>
       </div>

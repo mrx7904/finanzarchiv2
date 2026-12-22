@@ -1,12 +1,13 @@
 // "Darstellung": the color scheme and the size of the view. Both belong to the computer, not to the archive.
 import { useEffect, useState, type KeyboardEvent, type ReactNode } from "react";
-import { Kbd, applySize, cn, isMac, nextOption, readSize, writeLayout, type Size } from "../ui";
-import { Page, Panel, Section } from "./Page";
-import { chooseTheme, storedTheme, type Theme } from "./theme";
+import { Kbd, Switch, applySize, cn, isMac, nextOption, playStamp, readSize, setSounds, soundsOn, writeLayout, type Size } from "../ui";
+import { Page, Panel, Row, Section } from "./Page";
+import { revealTheme, storedTheme, type Theme } from "./theme";
 
 export function LookPage() {
   const [theme, setTheme] = useState<Theme>(storedTheme());
   const [size, setSize] = useState<Size>(readSize());
+  const [sounds, setSoundsHere] = useState(soundsOn());
   useEffect(() => {
     const follow = () => setSize(readSize());
     window.addEventListener("finanzarchiv:size", follow);
@@ -16,21 +17,28 @@ export function LookPage() {
     <Page
       id="darstellung"
       sections={{
-        farbschema: themeSection(theme, (value) => {
+        farbschema: themeSection(theme, (value, origin) => {
           setTheme(value);
-          chooseTheme(value);
+          revealTheme(value, origin);
         }),
         groesse: sizeSection(size, (value) => {
           setSize(value);
           writeLayout("size", value === "mittel" ? null : value);
           void applySize(value);
         }),
+        toene: soundSection(sounds, (on) => {
+          setSoundsHere(on);
+          setSounds(on);
+          playStamp();
+        }),
       }}
     />
   );
 }
 
-function themeSection(theme: Theme, onChange: (theme: Theme) => void) {
+type Origin = { x: number; y: number };
+
+function themeSection(theme: Theme, onChange: (theme: Theme, origin: Origin) => void) {
   return (
     <Section title="Farbschema">
       <Panel>
@@ -87,16 +95,34 @@ function sizeSection(size: Size, onChange: (size: Size) => void) {
   );
 }
 
+function soundSection(on: boolean, onChange: (on: boolean) => void) {
+  return (
+    <Section title="Töne">
+      <Panel>
+        <Row name="Töne beim Prüfen" info="Der Stempel und das Ende, wenn nichts mehr wartet">
+          <Switch label="Töne beim Prüfen" hideLabel checked={on} onChange={onChange} />
+        </Row>
+      </Panel>
+    </Section>
+  );
+}
+
 type Tile<T extends string> = { value: T; label: string; picture: ReactNode };
 
+function middleOf(element: HTMLElement): Origin {
+  const box = element.getBoundingClientRect();
+  return { x: box.left + box.width / 2, y: box.top + box.height / 2 };
+}
+
 /** A choice of one as tiles with a small picture of what each gives, the arrow keys moving the choice as in the segments. */
-function Tiles<T extends string>({ label, value, onChange, options }: { label: string; value: T; onChange: (value: T) => void; options: Tile<T>[] }) {
+function Tiles<T extends string>({ label, value, onChange, options }: { label: string; value: T; /** `origin` is the middle of the tile chosen, in the window. */ onChange: (value: T, origin: Origin) => void; options: Tile<T>[] }) {
   const onKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
     const next = nextOption(options, value, event.key);
     if (!next) return;
     event.preventDefault();
-    onChange(next.value);
-    event.currentTarget.querySelectorAll<HTMLElement>("[role='radio']")[options.findIndex((option) => option.value === next.value)]?.focus();
+    const tile = event.currentTarget.querySelectorAll<HTMLElement>("[role='radio']")[options.findIndex((option) => option.value === next.value)];
+    if (tile) onChange(next.value, middleOf(tile));
+    tile?.focus();
   };
   return (
     <div role="radiogroup" aria-label={label} onKeyDown={onKeyDown} className="flex gap-5 py-5">
@@ -109,7 +135,7 @@ function Tiles<T extends string>({ label, value, onChange, options }: { label: s
             role="radio"
             aria-checked={on}
             tabIndex={on ? 0 : -1}
-            onClick={() => onChange(option.value)}
+            onClick={(event) => onChange(option.value, middleOf(event.currentTarget))}
             className={cn("flex max-w-50 min-w-0 flex-1 flex-col items-center gap-2.5 rounded-control text-small outline-offset-4 transition-quick", on ? "text-fg" : "text-fg-muted hover:text-fg")}
           >
             <span className={cn("relative block w-full overflow-hidden rounded-control", on ? "shadow-[0_0_0_2px_var(--fg)]" : "shadow-[0_0_0_1px_var(--line-strong)]")}>{option.picture}</span>

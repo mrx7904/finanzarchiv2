@@ -5,7 +5,8 @@ import { newest } from "../answers";
 import { type ReviewGroup, type ReviewQuestion, commands } from "../bindings";
 import { useIntakeChanged } from "../intake/useIntakeChanged";
 import { isKey } from "../keys";
-import { SEQUENCE, picksByNumber, reviewKey } from "./keys";
+import { playStamp, type StampKind } from "../ui";
+import { SEQUENCE, minutesSince, picksByNumber, reviewKey } from "./keys";
 import type { ReviewAt } from "./Review";
 
 type Answered = { status: "ok" } | { status: "error"; error: { message: string } };
@@ -84,6 +85,8 @@ export function useAnswering({ at, onAt, onAnswered, lists }: { at: ReviewAt; on
   const [paying, setPaying] = useState(false);
   /** The reading whose mark and page are shown: the first, or the one pointed at. */
   const [pointed, setPointed] = useState(0);
+  const run = useRun(at.group);
+  const { setStamp } = run;
   useEffect(() => {
     setDenied(false);
     setPaying(false);
@@ -92,31 +95,62 @@ export function useAnswering({ at, onAt, onAnswered, lists }: { at: ReviewAt; on
     setPointed(0);
   }, [at.question]);
   const openQuestion = (question: ReviewQuestion | undefined) => {
-    if (question) onAt({ group: at.group, question });
+    if (!question) return;
+    setStamp(null);
+    onAt({ group: at.group, question });
   };
-  /** Runs an answer and moves on to the next document of the group, or back to the groups when none is left. */
-  const settle = async (run: () => Promise<Answered>) => {
+  /**
+   * Runs an answer, stamps the page and moves on to the next document of the group, or back to the groups when none is
+   * left.
+   */
+  const settle = async (answer: () => Promise<Answered>, stamp: StampKind = "checked") => {
     const question = at.question;
-    if (!question || !at.group) return;
+    if (!question || !at.group || busy) return;
     setBusy(true);
-    const result = await run();
-    setBusy(false);
+    const result = await answer();
     setDeleting(false);
     if (result.status === "error") {
+      setBusy(false);
       setAnswerFailure(result.error.message);
       return;
     }
+    playStamp();
     onAnswered();
-    void lists.loadGroups();
-    const left = await lists.loadQuestions(at.group.key);
+    const [left] = await Promise.all([lists.loadQuestions(at.group.key), lists.loadGroups()]);
+    run.count(stamp);
     const next = left.find((other) => other.document !== question.document) ?? null;
     onAt({ group: left.length > 0 ? at.group : null, question: next });
+    // Busy until the next question stands, so a second Enter never answers the same one again.
+    setBusy(false);
   };
   const send = (answer: Parameters<typeof commands.answerQuestion>[2]) => {
     const question = at.question;
     if (question) void settle(() => commands.answerQuestion(question.document, question.key, answer));
   };
-  return { denied, setDenied, typed, setTyped, answerFailure, busy, deleting, setDeleting, paying, setPaying, pointed, setPointed, openQuestion, send, settle };
+  return { denied, setDenied, typed, setTyped, answerFailure, busy, deleting, setDeleting, paying, setPaying, pointed, setPointed, openQuestion, send, settle, run };
+}
+
+/**
+ * What the owner got done since Prüfen was opened: the answers of the group being worked for its progress, all of them
+ * with the time they took for the end, and the stamp of the last one.
+ */
+function useRun(group: ReviewGroup | null) {
+  const [ofGroup, setOfGroup] = useState(0);
+  const [answered, setAnswered] = useState(0);
+  const [stamp, setStamp] = useState<StampKind | null>(null);
+  const [startedAt, setStartedAt] = useState<number | null>(null);
+  const [lastAt, setLastAt] = useState(0);
+  useEffect(() => {
+    setOfGroup(0);
+    if (group) setStartedAt((before) => before ?? Date.now());
+  }, [group]);
+  const count = (stamped: StampKind) => {
+    setStamp(stamped);
+    setLastAt(Date.now());
+    setOfGroup((before) => before + 1);
+    setAnswered((before) => before + 1);
+  };
+  return { ofGroup, answered, minutes: minutesSince(startedAt ?? lastAt, lastAt), stamp, setStamp, count };
 }
 
 export type Answering = ReturnType<typeof useAnswering>;
@@ -126,6 +160,7 @@ type KeysOf = { at: ReviewAt; onAt: (at: ReviewAt) => void; lists: Lists; answer
 /** The keys of Prüfen, registered anew in every render, so they read what it shows. */
 export function useReviewKeys({ at, onAt, lists, answering, focusing, onFocus }: KeysOf) {
   const { groups, questions, index, setIndex } = lists;
+  const clickedLast = useClickedLast();
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
       if (event.target instanceof HTMLInputElement) return;
@@ -145,11 +180,37 @@ export function useReviewKeys({ at, onAt, lists, answering, focusing, onFocus }:
         if (focusing) onFocus?.(false);
         else onAt(at.question ? { group: at.group, question: null } : { group: null, question: null });
       } else if (isKey("focus", event) && at.question && !(event.target instanceof HTMLTextAreaElement)) onFocus?.(!focusing);
-      else if (action.kind === "pick") answering.send({ answer: "reading", index: action.reading });
+      else if (action.kind === "press") {
+        // A button reached by the keyboard takes Enter itself; one that only kept the focus of a click does not. A key
+        // held down answers once.
+        const onButton = event.target instanceof HTMLButtonElement && !clickedLast.current;
+        if (event.repeat || (onButton && action.answer === "yes")) return;
+        document.querySelector<HTMLButtonElement>(`[data-answer="${action.answer}"]`)?.click();
+      } else if (action.kind === "pick") answering.send({ answer: "reading", index: action.reading });
       else return;
       event.preventDefault();
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   });
+}
+
+/** Whether the focus came by a click and not by Tab. `:focus-visible` cannot tell, it turns true with any key. */
+function useClickedLast() {
+  const clicked = useRef(false);
+  useEffect(() => {
+    const onPointer = () => {
+      clicked.current = true;
+    };
+    const onTab = (event: KeyboardEvent) => {
+      if (event.key === "Tab") clicked.current = false;
+    };
+    window.addEventListener("pointerdown", onPointer);
+    window.addEventListener("keydown", onTab);
+    return () => {
+      window.removeEventListener("pointerdown", onPointer);
+      window.removeEventListener("keydown", onTab);
+    };
+  }, []);
+  return clicked;
 }

@@ -2,10 +2,15 @@
 // number keys pick a reading where the readings stand as numbered buttons.
 import type { AnswerKind, ReviewQuestion } from "../bindings";
 import { KINDS, kindLabel } from "../documents/describe";
+import { KEYS, isMac, keyLabel } from "../keys";
 import { Button, TextField } from "../ui";
 import type { Answering } from "./useReview";
 
 type Reading = ReviewQuestion["readings"][number];
+
+/** The buttons Enter and N press (`useReviewKeys`), with their key drawn on them. */
+const YES = { "data-answer": "yes", hint: keyLabel(KEYS.yes, isMac) };
+const NO = { "data-answer": "no", hint: keyLabel(KEYS.no, isMac) };
 
 export function PaidByTransfers({ readings }: { readings: Reading[] }) {
   return (
@@ -39,10 +44,10 @@ export function AnswerControls({ kind, question, answering, onPoint }: ControlsP
   if (kind === "paidBy") {
     return (
       <div className="flex gap-2">
-        <Button kind="primary" busy={busy} onClick={() => answering.setPaying(true)}>
+        <Button kind="primary" {...YES} busy={busy} onClick={() => answering.setPaying(true)}>
           {`Von ${question.readings[0]?.reader ?? "jemand anderem"} bezahlt …`}
         </Button>
-        <Button busy={busy} onClick={() => send({ answer: "no" })}>
+        <Button {...NO} busy={busy} onClick={() => send({ answer: "no" })}>
           Nein
         </Button>
       </div>
@@ -52,10 +57,10 @@ export function AnswerControls({ kind, question, answering, onPoint }: ControlsP
   if (kind === "duplicate") {
     return (
       <div className="flex gap-2">
-        <Button kind="primary" busy={busy} onClick={() => send({ answer: "yes" })}>
+        <Button kind="primary" {...YES} busy={busy} onClick={() => send({ answer: "yes" })}>
           Ja, eigenes Dokument
         </Button>
-        <Button kind="danger" onClick={() => answering.setDeleting(true)}>
+        <Button kind="danger" {...NO} onClick={() => answering.setDeleting(true)}>
           Nein, Doppel löschen …
         </Button>
       </div>
@@ -65,10 +70,12 @@ export function AnswerControls({ kind, question, answering, onPoint }: ControlsP
   if (!answering.denied) {
     return (
       <div className="flex gap-2">
-        <Button kind="primary" busy={busy} onClick={() => send({ answer: "yes" })}>
+        <Button kind="primary" {...YES} busy={busy} onClick={() => send({ answer: "yes" })}>
           Ja
         </Button>
-        <Button onClick={() => answering.setDenied(true)}>Nein</Button>
+        <Button {...NO} onClick={() => answering.setDenied(true)}>
+          Nein
+        </Button>
       </div>
     );
   }
@@ -78,10 +85,10 @@ export function AnswerControls({ kind, question, answering, onPoint }: ControlsP
 function YesNo({ busy, yes, no, onYes, onNo }: { busy: boolean; yes: string; no: string; onYes: () => void; onNo: () => void }) {
   return (
     <div className="flex gap-2">
-      <Button kind="primary" busy={busy} onClick={onYes}>
+      <Button kind="primary" {...YES} busy={busy} onClick={onYes}>
         {yes}
       </Button>
-      <Button busy={busy} onClick={onNo}>
+      <Button {...NO} busy={busy} onClick={onNo}>
         {no}
       </Button>
     </div>

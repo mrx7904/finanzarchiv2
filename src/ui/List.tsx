@@ -5,6 +5,7 @@
 // Adapted from Beautiful UI "Task Rows" (github.com/slev12397/beautiful-ui, components/primitives/TaskRows.tsx, MIT,
 // Copyright (c) 2026 Shane Levine): the row of badge, label, amount and capsule.
 import { useRef, type KeyboardEvent, type ReactNode } from "react";
+import { Glide } from "./Glide";
 import { cn } from "./motion";
 
 export type Tone = "ok" | "warn" | "danger" | "neutral";
@@ -45,7 +46,8 @@ export function List({ label, children, className }: { label: string; children: 
     row?.click();
   };
   return (
-    <div ref={ref} role="listbox" aria-label={label} onKeyDown={onKeyDown} className={cn("flex flex-col gap-px p-1", className)}>
+    <div ref={ref} role="listbox" aria-label={label} onKeyDown={onKeyDown} className={cn("relative flex flex-col gap-px p-1", className)}>
+      <Glide of="aria-selected=true" />
       {children}
     </div>
   );

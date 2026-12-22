@@ -6,9 +6,10 @@ import type { LoadedStatus } from "./archive-status";
 import { commands, events, type QuickHits } from "./bindings";
 import { type KeyId, isKey } from "./keys";
 import { type MenuActions, handlersOfKeys } from "./menu";
-import type { NavAction } from "./navigation";
+import type { NavAction, ViewId } from "./navigation";
 import { applySize, readFlag, readSize, sizeStep, writeLayout } from "./ui";
 import { useIntakeChanged } from "./intake/useIntakeChanged";
+import { VIEW_GROUPS } from "./views";
 
 /** The core answers the text this long after the last key. */
 const QUICK_SEARCH_REST_MS = 150;
@@ -88,6 +89,21 @@ export function useMenuActions(dispatch: Dispatch<NavAction>, back: () => void, 
       normal: () => resize("0"),
     };
   }, [dispatch, back, flipRail]);
+}
+
+/** Strg+1 to Strg+7 lead to the views of the sidebar, counted from its top. */
+export function useViewKeys(go: (view: ViewId) => void) {
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      if (!isKey("view", event) || document.querySelector("dialog[open]")) return;
+      const entry = VIEW_GROUPS.flat()[Number(event.key) - 1];
+      if (!entry) return;
+      event.preventDefault();
+      go(entry.id);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [go]);
 }
 
 export function useKeysOfMenu(menuActions: MenuActions) {

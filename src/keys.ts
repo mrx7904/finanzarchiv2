@@ -17,6 +17,7 @@ export type KeyEntry = {
 export const KEYS = {
   quickSearch: { keys: ["k"], mods: ["mod"], what: "Schnellsuche", where: "Überall" },
   find: { keys: ["f"], mods: ["mod"], what: "In die Suche der Ansicht", where: "Dokumente, Umsätze, Partner" },
+  view: { keys: ["1", "2", "3", "4", "5", "6", "7"], mods: ["mod"], what: "Ansicht der Seitenleiste, von oben gezählt", where: "Überall" },
   sidebar: { keys: ["b"], mods: ["mod"], what: "Seitenleiste ein- und ausklappen", where: "Überall" },
   larger: { keys: ["+", "="], mods: ["mod"], what: "Größer", where: "Überall" },
   smaller: { keys: ["-"], mods: ["mod"], what: "Kleiner", where: "Überall" },
@@ -34,6 +35,8 @@ export const KEYS = {
   next: { keys: ["j"], what: "Nächste Frage", where: "Prüfen" },
   previous: { keys: ["k"], what: "Vorige Frage", where: "Prüfen" },
   answer: { keys: ["1", "2", "3", "4", "5", "6", "7", "8", "9"], what: "Lesart wählen", where: "Prüfen" },
+  yes: { keys: ["Enter"], what: "Ja", where: "Prüfen" },
+  no: { keys: ["n"], what: "Nein", where: "Prüfen" },
   focus: { keys: ["f"], what: "Fokus ein und aus", where: "Prüfen" },
   close: { keys: ["Escape"], what: "Schließen oder zurück", where: "Prüfen, Groß lesen, Dialoge" },
 } satisfies Record<string, KeyEntry>;
@@ -89,5 +92,6 @@ const NAMES: Record<string, string> = {
   Delete: "Entf",
   Backspace: "⌫",
   Escape: "Esc",
+  Enter: "↵",
   " ": "Leertaste",
 };

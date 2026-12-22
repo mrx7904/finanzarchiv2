@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { events } from "../bindings";
+import { Icon } from "../ui";
 
 // "Hier ablegen" while files are dragged over the window, and one line after the drop with how many the intake took.
 // The core hears the drag (`lib.rs`), the window only draws. The mark covers nothing a click could need: it lets every
@@ -39,12 +40,13 @@ export function DropMark({ over, taken }: { over: boolean; taken: number | null 
   return (
     <>
       {over && (
-        <div aria-hidden className="pointer-events-none fixed inset-3 z-50 flex items-center justify-center rounded-panel border-2 border-dashed border-line-strong bg-canvas/70">
+        <div aria-hidden className="fa-drop pointer-events-none fixed inset-3 z-50 flex items-center justify-center rounded-panel border-2 border-dashed border-line-strong bg-canvas/70">
           <span className="rounded-panel bg-surface px-5 py-3 text-heading font-semibold shadow-panel">Hier ablegen</span>
         </div>
       )}
       {taken !== null && !over && (
-        <div role="status" className="pointer-events-none fixed bottom-6 left-1/2 z-50 -translate-x-1/2 rounded-panel bg-surface px-4 py-2 text-small shadow-panel">
+        <div role="status" className="fa-drop pointer-events-none fixed inset-x-0 bottom-6 z-50 mx-auto flex w-fit items-center gap-2 rounded-panel bg-raised px-4 py-2 text-small shadow-raised">
+          {taken > 0 && <Icon name="check" size={14} className="text-ok" />}
           {droppedLine(taken)}
         </div>
       )}

@@ -21,8 +21,17 @@ type ViewShownProps = {
   onFocus: (on: boolean) => void;
 };
 
-/** The view of the sidebar the navigation stands on, at its place. */
-export function ViewShown({ nav, jumps, version, onWaitingChanged, focusing, onFocus }: ViewShownProps) {
+/** The view of the sidebar the navigation stands on. It comes in once when the owner changes to it. */
+export function ViewShown(props: ViewShownProps) {
+  return (
+    <div key={props.nav.view} className="fa-view flex min-h-0 flex-1 flex-col">
+      <ViewAt {...props} />
+    </div>
+  );
+}
+
+/** The view at its place. */
+function ViewAt({ nav, jumps, version, onWaitingChanged, focusing, onFocus }: ViewShownProps) {
   const { review, documents, accounts, evaluations, settings } = nav.places;
   const { openDocument, openBooking, openFiltered, openRecurring, openSettings, openEvaluations } = jumps;
   switch (nav.view) {

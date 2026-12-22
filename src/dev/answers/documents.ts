@@ -17,6 +17,10 @@ export const documentsAnswers: Record<string, (args: Args) => unknown> = {
       });
   },
   review_questions: (args) => reviewQuestions(args?.key),
+  answer_question: (args) => {
+    answered.add(`${String(args?.document)}:${String(args?.key)}`);
+    return null;
+  },
   intake_overview: () => ({ paused: false, open: 2, running: [{ id: 9, name: "Rechnung_Nov.pdf", stage: "text", error: null }, { id: 10, name: "Scan_0032.pdf", stage: "queued", error: null }], failed: [], addedToday: 3, pdfMissing: null, waitingForModel: 0, reading: 2 }),
   list_documents: () => documents.map(withPayer).map(withMarks),
   paid_by_offer: () => ({ gross: "1.200,00 €", persons: mockPayers, suggested: 21 }),
@@ -133,8 +137,18 @@ export const documentsAnswers: Record<string, (args: Args) => unknown> = {
   export_documents: (args) => ({ status: "written", line: `Dokumente.csv mit ${(args?.documents as number[] | undefined)?.length ?? 0} Zeilen geschrieben` }),
 };
 
+/** The questions answered since the page was opened, as "document:key". */
+const answered = new Set<string>();
+
 function reviewGroups(): { key: string; label: string; count: number }[] {
-  return [{ key: "check:agree", label: "Werte stimmen nicht überein", count: 1 }, { key: "check:kind", label: "Art unklar", count: 1 }, ...(paid.by[4] ? [] : [{ key: "link:paid-by", label: "Von jemand anderem bezahlt?", count: 1 }])];
+  return [
+    { key: "check:agree", label: "Werte stimmen nicht überein" },
+    { key: "check:kind", label: "Art unklar" },
+    { key: "link:paid-by", label: "Von jemand anderem bezahlt?" },
+  ].flatMap((group) => {
+    const count = reviewQuestions(group.key).length;
+    return count > 0 ? [{ ...group, count }] : [];
+  });
 }
 
 /** A question of the dev answers: its document, and the fields of `ReviewQuestion` as each answer has them. */
@@ -149,7 +163,7 @@ function reviewQuestions(key: unknown): MockQuestion[] {
       : key === "check:kind"
       ? [{ document: 5, key: "check:kind", answer: "kind", name: "Gehaltsabrechnung 2026-02", text: "Was ist das für ein Dokument?", page: 1, pages: 1, readings: [] }]
       : [{ document: 2, key: "check:agree", answer: "check", name: "Quittung Beispiel Markt 2026-03-11", text: "Ist das Brutto 34,12 €?", page: 1, pages: 2, readings: [{ reader: "Code", printed: "34,12", shown: "34,12 €", page: 1, mark: [0.08, 0.46, 0.5, 0.03] }, { reader: "Modell", printed: "34,21", shown: "34,21 €", page: 2, mark: [0.08, 0.2, 0.5, 0.03] }] }];
-  return asked;
+  return asked.filter((question) => !answered.has(`${question.document}:${String(question.key)}`));
 }
 
 const isStatement = (document: number) => documents.some((row) => row.id === document && row.kind === "statement");

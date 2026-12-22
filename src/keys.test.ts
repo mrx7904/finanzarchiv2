@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { KEYS, isKey, keyLabel } from "./keys";
+import { VIEW_GROUPS } from "./views";
 
 const press = (key: string, mods: { ctrl?: boolean; meta?: boolean; alt?: boolean; shift?: boolean } = {}) => ({
   key,
@@ -42,6 +43,17 @@ describe("the table of the keys", () => {
     const search = { tagName: "INPUT" } as unknown as EventTarget;
     expect(isKey("back", { ...press("ArrowLeft", { alt: true }), target: search }, false)).toBe(false);
     expect(isKey("find", { ...press("f", { ctrl: true }), target: search }, false)).toBe(true);
+  });
+
+  it("opens a view with Strg or ⌘ and its number, the bare number stays with the readings", () => {
+    expect(isKey("view", press("1", { ctrl: true }))).toBe(true);
+    expect(isKey("view", press("7", { meta: true }))).toBe(true);
+    expect(isKey("view", press("8", { meta: true }))).toBe(false);
+    expect(isKey("view", press("1"))).toBe(false);
+  });
+
+  it("has a number for every view of the sidebar", () => {
+    expect(KEYS.view.keys).toHaveLength(VIEW_GROUPS.flat().length);
   });
 
   it("gives every entry what it does and where", () => {

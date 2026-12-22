@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import { type RecurringList_Serialize as RecurringList, type RecurringRow_Serialize as RecurringRow, commands } from "../bindings";
-import { Button, EdgeHill, EmptyState, Failure, List, ListRow, LoadingRows, cn, columnStyle, readFlag, useColumn, writeLayout } from "../ui";
+import { Button, EdgeHill, EmptyState, Failure, List, ListRow, LoadingRows, RollingFigure, cn, columnStyle, readFlag, useColumn, writeLayout } from "../ui";
 import { amountText, formatIsoDay } from "./describe";
 
 // "Konten › Wiederkehrend": the sum of the running payments in the month and in the year, every payment with its rhythm,
@@ -83,7 +83,7 @@ function PaymentList({ list, failure, chosen, onChoose, onRetry }: ListProps) {
       {/* The sum never breaks before its "€"; the words beside it wrap under it on a narrow list. Nothing is summed
           before the payments came. */}
       <div className={cn("flex flex-wrap items-baseline gap-x-4 gap-y-1 border-b border-line px-3.5 py-4", rows === null && "invisible")}>
-        <span className="text-[26px] leading-tight font-semibold whitespace-nowrap tabular-nums">{amountText(list?.monthCents ?? 0, false)}</span>
+        <span className="text-[26px] leading-tight font-semibold whitespace-nowrap tabular-nums"><RollingFigure value={amountText(list?.monthCents ?? 0, false)} /></span>
         <span className="text-small text-fg-muted tabular-nums">
           im Monat · {amountText(list?.yearCents ?? 0, false)} im Jahr · {list?.running ?? 0} laufend
         </span>

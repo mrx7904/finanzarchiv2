@@ -21,23 +21,26 @@ type ButtonProps = Omit<ButtonHTMLAttributes<HTMLButtonElement>, "children"> & {
   busy?: boolean;
   /** An icon-only button needs its name for a screen reader. */
   label?: string;
+  /** The key that presses it, drawn after its words. */
+  hint?: string;
   children?: ReactNode;
   /** So a button can be the trigger of a `Menu`. */
   ref?: Ref<HTMLButtonElement>;
 };
 
-export function Button({ kind = "secondary", size = "regular", icon, busy = false, label, className, disabled, children, type, ref, ...props }: ButtonProps) {
+export function Button({ kind = "secondary", size = "regular", icon, busy = false, label, hint, className, disabled, children, type, ref, ...props }: ButtonProps) {
   return (
     <button
       ref={ref}
       data-kind={kind}
+      data-hint={hint}
       type={type ?? "button"}
       aria-label={label}
       aria-busy={busy || undefined}
       disabled={disabled || busy}
       className={cn(
         "inline-flex shrink-0 items-center justify-center gap-1.5 rounded-control font-medium whitespace-nowrap select-none transition-quick",
-        "active:scale-[0.98] disabled:cursor-default disabled:opacity-50 disabled:active:scale-100",
+        "active:scale-[0.96] disabled:cursor-default disabled:opacity-50 disabled:active:scale-100",
         size === "regular" ? "h-(--control-height) text-body" : "h-6 text-small",
         children ? (size === "regular" ? "px-3" : "px-2") : size === "regular" ? "w-(--control-height)" : "w-6",
         kinds[kind],

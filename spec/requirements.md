@@ -713,3 +713,9 @@ Issue: #214
 Every change to the content of the archive is kept with its time and who made it. A change of the owner or the chat keeps the rows before and after, a change of a rule of the app and an action that reaches outside the archive keep what they touched. The settings of the app itself are no content. The actions the chat may take can be taken back whole, from the window as well. A command says when it changed nothing. "Warum?" at a booking or a document names its last change, when and by whom.
 
 Issue: #215
+
+### FA-113 The app answers every touch
+
+What the owner does is seen to happen: an answered question is stamped and leaves, a figure rolls to its new value, a chart moves from one state to the next, a choice glides to the chosen one. "Prüfen" can be answered by keys alone and ends with what was done. Motion is short, adds no color, never holds an action back and stops under reduced motion of the system. Sounds are off until the owner turns them on.
+
+Issue: #218

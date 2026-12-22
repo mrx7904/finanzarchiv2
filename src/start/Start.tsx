@@ -4,7 +4,7 @@ import { useIntakeChanged } from "../intake/useIntakeChanged";
 import { formatIsoDay } from "../money/describe";
 import { useBox } from "../money/useBox";
 import type { BookingJump } from "../navigation";
-import { Button, Icon, LoadingRows, atLeast, cn, useViewStep, type Step as ViewStep } from "../ui";
+import { Button, Icon, LoadingRows, RollingFigure, atLeast, cn, useViewStep, type Step as ViewStep } from "../ui";
 import { foldDay, moreDocuments, reach, windowWords } from "./line";
 import { type Step, type StepTarget, nextSteps, startSentence } from "./steps";
 import { Timeline, daysBetween, timelineLeast } from "./Timeline";
@@ -222,7 +222,7 @@ function todayBand({ line: { days }, facts: { filed, intake }, step, onTarget, o
       {figures.map((figure, at) => (
         <button key={figure.label} type="button" onClick={figure.open} className={cn("flex flex-col px-5 py-3.5 text-left transition-quick hover:bg-hover", at > 0 && (step === "XL" ? "border-t border-line" : "border-l border-line"))}>
           <span className="text-small text-fg-muted">{figure.label}</span>
-          <span className="text-[22px] leading-[30px] font-semibold tabular-nums">{figure.value}</span>
+          <span className="text-[22px] leading-[30px] font-semibold tabular-nums"><RollingFigure value={figure.value} /></span>
           {figure.note && <span className="text-small text-fg-muted">{figure.note}</span>}
         </button>
       ))}

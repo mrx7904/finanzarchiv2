@@ -11,6 +11,7 @@
 @theme inline {
   --font-sans: var(--font-body);
   --font-display: var(--font-title);
+  --font-stamp: var(--font-of-stamp);
 
   --color-canvas: var(--canvas);
   --color-sidebar: var(--sidebar);
@@ -40,6 +41,10 @@
   --color-cat-5: var(--cat-5);
   --color-cat-6: var(--cat-6);
   --color-backdrop: var(--backdrop);
+  --color-stamp-ok: var(--stamp-ok);
+  --color-stamp-danger: var(--stamp-danger);
+  --color-paper: var(--paper);
+  --color-paper-line: var(--paper-line);
   --color-window-close: var(--window-close);
   --color-on-window-close: var(--on-window-close);
 
@@ -76,6 +81,8 @@
   /* Type: the system font (SF Pro on the Mac, Segoe UI on Windows), titles semibold and tight. */
   --font-body: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
   --font-title: -apple-system, BlinkMacSystemFont, "SF Pro Display", "Segoe UI Variable Display", "Segoe UI", system-ui, sans-serif;
+  /* The stamp of Prüfen: DIN, the letters of German forms, on both systems. */
+  --font-of-stamp: "DIN Condensed", "Bahnschrift SemiBold Condensed", "Bahnschrift", "Arial Narrow", sans-serif;
   --size-small: 12px;
   --leading-small: 16px;
   --size-body: 14px;
@@ -155,6 +162,12 @@
   --cat-5: light-dark(#a8a8b0, #57575f);
   --cat-6: light-dark(#cfcfd5, #41414a);
 
+  /* The ink of the stamp in Prüfen. It lands on the white page of a document, so it is the same in light and dark. */
+  --stamp-ok: light-dark(#15803d, #15803d);
+  --stamp-danger: light-dark(#b91c1c, #b91c1c);
+  --paper: light-dark(#ffffff, #e9e9ec);
+  --paper-line: light-dark(#d9d9de, #c3c3c9);
+
   /* The close button of the window on Windows turns the red of Windows under the pointer, in light and dark. */
   --window-close: light-dark(#c42b1c, #c42b1c);
   --on-window-close: light-dark(#ffffff, #ffffff);
@@ -162,7 +175,13 @@
   /* Motion: short, and zero under reduced motion (below). */
   --duration-quick: 140ms;
   --duration-move: 240ms;
+  /* What tells a figure or a chart once: the digits that roll, the bars that rise, the line that is drawn. */
+  --duration-tell: 620ms;
+  /* From one digit, bar or sheet to the next. */
+  --duration-stagger: 22ms;
   --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+  /* Lands a hair past its place and settles, for what a hand puts down: the stamp, a pressed knob. */
+  --ease-land: cubic-bezier(0.3, 1.5, 0.5, 1);
 }
 
 /* A choice of light or dark in the app beats the system's (the showcase offers both). */
@@ -182,6 +201,8 @@
   :root {
     --duration-quick: 0s;
     --duration-move: 0s;
+    --duration-tell: 0s;
+    --duration-stagger: 0s;
   }
   *,
   *::before,

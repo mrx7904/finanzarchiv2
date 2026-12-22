@@ -155,7 +155,7 @@ function TableRow({ row, columns, template, statesShown, selected, onSelect }: {
           onSelect();
         }
       }}
-      className={cn("grid h-11 cursor-default items-center gap-3 rounded-row px-2.5 text-body outline-offset-[-2px] transition-quick select-none", selected ? "bg-selected" : "hover:bg-hover")}
+      className={cn("relative grid h-11 cursor-default items-center gap-3 rounded-row px-2.5 text-body outline-offset-[-2px] transition-quick select-none", selected ? "bg-selected" : "hover:bg-hover")}
       style={template}
     >
       <span className="truncate font-medium">{row.name}</span>
