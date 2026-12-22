@@ -6,7 +6,7 @@ Gebaut mit **Rust** und **Tauri 2** für **Windows und macOS**. Der Vorgänger w
 
 ## Stand
 
-Version 0.10.2. Auf dem Mac gebaut, unter Windows steht der Bau dieser Version noch aus. Den Stand jedes Punkts nennt [`issues/README.md`](issues/README.md).
+Version 0.11.0. Auf dem Mac gebaut, unter Windows steht der Bau dieser Version noch aus. Den Stand jedes Punkts nennt [`issues/README.md`](issues/README.md).
 
 | Ansicht | Wofür |
 |---|---|
