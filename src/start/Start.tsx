@@ -7,7 +7,7 @@ import { useIntakeChanged } from "../intake/useIntakeChanged";
 import { Button, Icon, LoadingRows, RollingFigure, StampedSheets, cn, useViewStep, type IconName, type Step as ViewStep } from "../ui";
 import { Available } from "./Available";
 import { lookNow, moreDocuments, newsTitle } from "./lastVisit";
-import { windowWords } from "./river";
+import { windowWords } from "./course";
 import { type Step, type StepTarget, type StepTone, nextSteps, startSentence } from "./steps";
 
 /** The documents Start names before the rest is one row that opens Dokumente. */
@@ -26,7 +26,8 @@ export function Start({ onTarget, onOpenDocument, onBooking, onRecurring, onSala
     <div data-steps className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto px-6 pt-4 pb-6">
       <AheadShown ahead={ahead} onRecurring={onRecurring} onAccounts={toAccounts} onSalary={onSalary} />
       <Pots pots={pots} onOpen={toAccounts} />
-      <div className="grid flex-1 grid-cols-2 gap-4 max-[1100px]:grid-cols-1">
+      {/* Side by side the two share the height that is left, and a long list scrolls inside its panel. */}
+      <div className="grid flex-1 gap-4 min-[1101px]:min-h-42 min-[1101px]:grid-cols-2 min-[1101px]:grid-rows-[minmax(0,1fr)]">
         <Waiting steps={steps} onTarget={onTarget} />
         <News news={news} since={since} awaited={ahead && "data" in ahead ? (ahead.data?.awaited ?? []) : []} onSalary={onSalary} onTarget={onTarget} onOpenDocument={onOpenDocument} onBooking={onBooking} />
       </div>
@@ -131,7 +132,8 @@ function Pots({ pots, onOpen }: { pots: Asked<PotsRow>; onOpen: () => void }) {
       {figures.map((figure, at) => (
         <button key={figure.name} type="button" onClick={onOpen} className={cn("flex min-w-40 flex-1 flex-col justify-center px-6 py-3.5 text-left transition-quick first:rounded-l-panel last:rounded-r-panel hover:bg-hover", at > 0 && "border-l border-line")}>
           <span className="text-small text-fg-muted">{figure.name}</span>
-          <span className="text-[22px] leading-[30px] font-semibold">
+          {/* Clipped: the unseen part of the rolling digits would else count as height to scroll. */}
+          <span className="overflow-clip text-[22px] leading-[30px] font-semibold">
             <RollingFigure value={figure.text} />
           </span>
           <span className="text-small text-fg-muted">{figure.note}</span>
@@ -148,9 +150,9 @@ function potDay(iso: string): string {
 
 function Panel({ block, title, children }: { block: string; title: string; children: ReactNode }) {
   return (
-    <section data-block={block} aria-label={title} className="flex min-w-0 flex-col rounded-panel bg-surface pt-4 pb-2 shadow-panel">
+    <section data-block={block} aria-label={title} className="flex min-h-0 min-w-0 flex-col overflow-hidden rounded-panel bg-surface pt-4 shadow-panel">
       <h2 className="px-6 pb-2 text-heading font-semibold">{title}</h2>
-      {children}
+      <div className="min-h-0 max-w-(--row-most) flex-1 overflow-y-auto pb-2">{children}</div>
     </section>
   );
 }

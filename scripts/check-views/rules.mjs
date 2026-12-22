@@ -17,13 +17,13 @@ const monthColumnRule = ({ columns }) => `  if (${JSON.stringify(columns)} !== n
     if (counted !== ${JSON.stringify(columns)}) out.push(counted + " months side by side, the table of #87 gives ${columns}");
   }`;
 
-/** The river of Start: no two of its tags lie over each other and none runs out of its panel. */
-const riverRules = () => `  const water = content && content.querySelector("figure[data-chart=river]");
-  if (water) {
-    const boxes = [...water.querySelectorAll("[data-entry]")].map((e) => e.getBoundingClientRect());
-    if (boxes.some((a, i) => boxes.some((b, j) => j > i && a.left < b.right - 1 && b.left < a.right - 1 && a.top < b.bottom - 1 && b.top < a.bottom - 1))) out.push("two tags of the river lie over each other");
-    const frame = water.getBoundingClientRect();
-    if (boxes.some((r) => r.right > frame.right + 1 || r.left < frame.left - 1 || r.bottom > frame.bottom + 1)) out.push("a tag runs out of the river");
+/** The days ahead on Start: no two of its tags lie over each other and none runs out of its panel. */
+const aheadRules = () => `  const way = content && content.querySelector("figure[data-chart=ahead]");
+  if (way) {
+    const boxes = [...way.querySelectorAll("[data-entry]")].map((e) => e.getBoundingClientRect());
+    if (boxes.some((a, i) => boxes.some((b, j) => j > i && a.left < b.right - 1 && b.left < a.right - 1 && a.top < b.bottom - 1 && b.top < a.bottom - 1))) out.push("two payments of the days ahead lie over each other");
+    const frame = way.getBoundingClientRect();
+    if (boxes.some((r) => r.right > frame.right + 1 || r.left < frame.left - 1 || r.bottom > frame.bottom + 1)) out.push("a payment runs out of the days ahead");
   }`;
 
 /** Konten: no gap at the bottom, the months of each step, one line per account at S. */
@@ -166,7 +166,7 @@ const stateWordRule = () => `  const words = ${JSON.stringify(WORDS)};
     if (!words.includes(word)) out.push("a state word outside rule 11: " + word);
   }`;
 
-const RULES = [stepRule, rowWidthRules, monthColumnRule, riverRules, accountRules, taxNoticeRule, scrollRule, blockRule, emptyRightRule, chartRules, sidewaysRule, coveredRule, lateContentRule, readValueRule, topBarRule, nativeSelectRule, stateWordRule];
+const RULES = [stepRule, rowWidthRules, monthColumnRule, aheadRules, accountRules, taxNoticeRule, scrollRule, blockRule, emptyRightRule, chartRules, sidewaysRule, coveredRule, lateContentRule, readValueRule, topBarRule, nativeSelectRule, stateWordRule];
 
 /** The script of every rule. `expected` is the step the size gives, `reference` whether it is the size of a draft. */
 export const rulesFor = ({ expected = null, reference = false, blocks = null, columns = null, months = null } = {}) => {

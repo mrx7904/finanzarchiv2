@@ -6,7 +6,7 @@
 // table of the sizes gives, a row of a list or a table grows beyond its greatest width (`--row-most`,
 // `--table-row-most` of tokens.css), a view built in steps leaves more than a third of its width empty at its reference
 // size, a chart with an amount has no axis, a chart shows a color outside the ramp, the three states and the lines of
-// the panel, a read value is cut beside its mark and its buttons, a tag of the river of Start runs out of it or lies
+// the panel, a read value is cut beside its mark and its buttons, a payment of the days ahead on Start runs out of them or lies
 // over another, or a mark of a chart in "Auswertungen" shows no tip with its amount on hover, or a tip that runs out of the window, covers
 // its mark or stays. It drags the window from 1,280 to 5,120 px and back in steps of 40 px and fails when a view loses
 // what was chosen or runs out sideways on the way. `--self-test` plants one fault per rule and fails unless each is
