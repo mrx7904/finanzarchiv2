@@ -9,13 +9,13 @@ const ahead = (over: Partial<AheadRow> = {}): AheadRow => ({ today: "2026-10-31"
 describe("the river of the money that is left", () => {
   it("is as wide as what is left and bends only at a payment", () => {
     const days = [day("2026-10-31", 100_00), day("2026-11-01", 100_00), day("2026-11-02", 50_00, [payment()])];
-    expect(river(days, [0, 10, 20], 100, 100_00).sure).toBe("M0,0 L10,0 C15,0 15,25 20,25 L20,75 C15,75 15,100 10,100 L0,100 Z");
+    expect(river(days, [0, 10, 20], 100, 100_00).expected).toBe("M0,0 L10,0 C15,0 15,25 20,25 L20,75 C15,75 15,100 10,100 L0,100 Z");
   });
 
   it("is a thread where nothing is left, and nothing for a single day", () => {
     const days = [day("2026-10-31", -5_00), day("2026-11-01", -9_00)];
-    expect(river(days, [0, 10], 100, 100_00).sure).toBe("M0,49.3 L10,49.3 L10,50.8 L0,50.8 Z");
-    expect(river(days.slice(0, 1), [0], 100, 100_00)).toEqual({ sure: "", hoped: "" });
+    expect(river(days, [0, 10], 100, 100_00).expected).toBe("M0,49.3 L10,49.3 L10,50.8 L0,50.8 Z");
+    expect(river(days.slice(0, 1), [0], 100, 100_00)).toEqual({ expected: "", thrifty: "" });
   });
 
   it("opens at each salary and runs on after it", () => {
@@ -23,6 +23,11 @@ describe("the river of the money that is left", () => {
     expect(stretches(days, ["2026-11-28"])).toEqual([{ from: 0, to: 1, opens: false }, { from: 1, to: 2, opens: true }, { from: 2, to: 4, opens: false }]);
     expect(stretches(days, ["2026-11-27", "2026-11-30"])).toEqual([{ from: 0, to: 1, opens: true }, { from: 1, to: 3, opens: false }, { from: 3, to: 4, opens: true }]);
     expect(stretches(days, [])).toEqual([{ from: 0, to: 4, opens: false }]);
+  });
+
+  it("is as wide as the figure above it says, not as a dear week would leave", () => {
+    const days = [day("2026-10-31", 80_00, [], 20_00), day("2026-11-01", 80_00, [], 20_00)];
+    expect(river(days, [0, 10], 100, 100_00)).toEqual({ expected: "M0,10 L10,10 L10,90 L0,90 Z", thrifty: "M0,0 L10,0 L10,100 L0,100 Z" });
   });
 
   it("is drawn short where less than nothing is left", () => {

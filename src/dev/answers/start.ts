@@ -12,6 +12,8 @@ const KNOWN = -3;
 const SALARY = 28;
 /** A usual week costs 180 €, a thrifty one 120 € and a dear one 260 €. */
 const WEEK = { usual: 18_000, thrifty: 12_000, dear: 26_000 };
+/** Weeks that differ much, shown with `&near`: the low end is soon below nothing. */
+const UNEVEN_WEEK = { usual: 24_000, thrifty: 4_000, dear: 110_000 };
 
 type Payment = { at: number; name: string; cents: number; moved?: boolean; about?: [number, number] };
 const PAYMENTS: Payment[] = [
@@ -38,13 +40,14 @@ const MONTH = 30;
 function ahead(): AheadRow {
   const booked = asked("short") ? 98_350 : 241_230;
   const near = asked("near");
+  const week = near ? UNEVEN_WEEK : WEEK;
   const next = near ? 2 : SALARY;
   const last = near ? next + MONTH : SALARY;
   const due = near ? PAYMENTS.flatMap((one) => (one.at === SALARY ? [{ ...one, at: next }, { ...one, at: last }] : [one])) : PAYMENTS;
   const spent = (week: number, at: number) => Math.floor((week * (at - KNOWN)) / 7);
   const day = (at: number): ExpectedDayRow => {
     const paid = due.filter((one) => one.at <= at).reduce((sum, one) => sum + one.cents, 0);
-    return { day: iso(at), payments: due.filter((one) => one.at === at).map(paymentRow), balance: booked + paid - spent(WEEK.usual, at), low: booked + paid - spent(WEEK.dear, at), high: booked + paid - spent(WEEK.thrifty, at) };
+    return { day: iso(at), payments: due.filter((one) => one.at === at).map(paymentRow), balance: booked + paid - spent(week.usual, at), low: booked + paid - spent(week.dear, at), high: booked + paid - spent(week.thrifty, at) };
   };
   const days = Array.from({ length: last + 1 }, (_, at) => day(at));
   const lowest = days.slice(0, next).reduce((least, one) => (one.balance < least.balance ? one : least));

@@ -3,7 +3,7 @@
 // out, nothing drawn here.
 import type { AheadRow, ExpectedDayRow, ExpectedPaymentRow } from "../bindings";
 
-type Point = { x: number; low: number; high: number; steep: boolean };
+type Point = { x: number; expected: number; thrifty: number; steep: boolean };
 
 /** One bank through its points in their order: where `bends` says so it runs as a bend from one to the next, else straight. */
 function bank(points: Point[], y: (point: Point) => number, bends: (from: Point, to: Point) => boolean): string {
@@ -21,10 +21,10 @@ function bank(points: Point[], y: (point: Point) => number, bends: (from: Point,
 const round = (value: number) => Math.round(value * 10) / 10;
 
 export type River = {
-  /** What is left even in a dear week, the certain part. */
-  sure: string;
-  /** What is left in a thrifty week, around it. */
-  hoped: string;
+  /** What is expected to be left, the figure above the river. */
+  expected: string;
+  /** What thrifty weeks leave, around it. */
+  thrifty: string;
 };
 
 const LEAST_HALF_PX = 0.75;
@@ -32,15 +32,15 @@ const LEAST_HALF_PX = 0.75;
 /** The river of the days, `height` px at `most` cents. A day with nothing left is a thread. */
 export function river(days: ExpectedDayRow[], xs: number[], height: number, most: number): River {
   const wide = (cents: number) => Math.max(LEAST_HALF_PX, (Math.max(0, cents) / Math.max(1, most)) * (height / 2));
-  const points = days.map((day, at) => ({ x: xs[at] ?? 0, low: wide(day.low), high: wide(day.high), steep: day.payments.length > 0 }));
-  if (points.length < 2) return { sure: "", hoped: "" };
+  const points = days.map((day, at) => ({ x: xs[at] ?? 0, expected: wide(day.balance), thrifty: wide(day.high), steep: day.payments.length > 0 }));
+  if (points.length < 2) return { expected: "", thrifty: "" };
   // A day with a payment narrows in a bend towards it: on the way back that is the bend out of it.
   const shape = (half: (point: Point) => number) => {
     const upper = bank(points, (point) => height / 2 - half(point), (_, to) => to.steep).replace(/^L/, "M");
     const lower = bank([...points].reverse(), (point) => height / 2 + half(point), (from) => from.steep);
     return `${upper} ${lower} Z`;
   };
-  return { sure: shape((point) => point.low), hoped: shape((point) => point.high) };
+  return { expected: shape((point) => point.expected), thrifty: shape((point) => point.thrifty) };
 }
 
 /**

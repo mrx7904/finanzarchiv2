@@ -133,8 +133,8 @@ function Water({ drawn, width, height }: { drawn: Drawn; width: number; height: 
         <svg width={width} height={height} className="absolute inset-0 overflow-visible">
           {drawn.stretches.map((one) => (
             <g key={one.from}>
-              <path d={one.hoped} fill={one.opens ? "var(--ok)" : "var(--selected)"} fillOpacity={one.opens ? SALARY_OPACITY : 1} />
-              {!one.opens && <path d={one.sure} fill="var(--cat-5)" />}
+              <path d={one.thrifty} fill={one.opens ? "var(--ok)" : "var(--selected)"} fillOpacity={one.opens ? SALARY_OPACITY : 1} />
+              {!one.opens && <path d={one.expected} fill="var(--cat-5)" />}
             </g>
           ))}
           <path d={drawn.short} stroke="var(--danger)" strokeWidth={2} fill="none" />
