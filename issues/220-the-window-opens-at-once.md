@@ -25,7 +25,7 @@ The owner on 2026-12-27, after the update to 0.11.0 on the PC: "das Programm lä
 - [x] On two copies of the owner's archive, counts only: the old way and the new one leave the same rows in all 41 tables outside the log, 53,491 rows, with 464 documents read again. One row changed on purpose was found.
 - [x] A second thread that asks for the archive like the window waited 28 ms in the median and 319 ms at most, over 465 asks.
 - [x] The app itself, a release build on a copy of that archive beside other work on the PC: the window stood after 0.4 s, killed after 10 s the next start went on with the 362 documents left and was done after 30 s. The window answered at each of 349 asks. One document held the archive for 586 ms at most.
-- [ ] The check passes: `node scripts/check.mjs`, with its counts in the commit message.
+- [x] The check passes: `node scripts/check.mjs`, with its counts in the commit message.
 - [ ] Seen by the owner in the installed app.
 
 ## Out of scope
