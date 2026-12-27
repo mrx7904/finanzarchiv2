@@ -25,7 +25,10 @@ use crate::money::Cents;
 pub(crate) use head::{
     could_be_a_name, head_line, mail_head, mail_sender, names_in, recipient_lines,
 };
-pub use run::{E_INVOICE_CHECK, for_kind, known_names, own_names, read_document, read_outdated};
+pub use run::{
+    E_INVOICE_CHECK, for_kind, known_names, own_names, read_document, read_next_outdated,
+    read_outdated,
+};
 
 /// Raised when a reader reads differently, so older documents are read again at the next start.
 pub const READERS_VERSION: i64 = 20;

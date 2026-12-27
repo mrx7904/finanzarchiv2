@@ -236,14 +236,11 @@ fn set_up(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
         log::problem("Der Ordner der Vorschau ließ sich nicht freigeben");
     }
     let settings = match &opened {
-        Opened::Ready(ready) => {
-            catch_up::catch_up(ready, pdfium);
-            Settings::of(ready)
-        }
+        Opened::Ready(ready) => Settings::of(ready),
         _ => Settings::IDLE,
     };
     let archive = Arc::new(Mutex::new(opened));
-    let parts = start_parts(app, &archive, pdfium, &settings);
+    let parts = make_parts(app, &archive, pdfium, &settings);
     // The window reads on a connection of its own, beside the writers of the intake.
     let ready = archive
         .lock()
@@ -255,14 +252,41 @@ fn set_up(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
     };
     run_in_background(app, &archive, &parts.intake)?;
     app.manage(commands::Reading(Mutex::new(reader)));
-    app.manage(archive);
-    app.manage(parts.intake);
-    app.manage(commands::settings::ModelChoice(parts.chosen));
+    app.manage(Arc::clone(&archive));
+    app.manage(Arc::clone(&parts.intake));
+    app.manage(commands::settings::ModelChoice(parts.chosen.clone()));
     app.manage(commands::export::Exports::default());
     app.manage(commands::folders::PendingFolder::default());
-    app.manage(parts.watcher);
-    app.manage(parts.mail_reader);
+    app.manage(Arc::clone(&parts.watcher));
+    app.manage(Arc::clone(&parts.mail_reader));
+    // Last, so nothing of the start waits for the archive while it is brought up to date.
+    std::thread::spawn(move || catch_up_and_work(&archive, &parts, pdfium, settings.workers));
     Ok(())
+}
+
+/// Brings the archive up to date and then lets the parts of the core work on it. It runs beside the window: read by
+/// a new version of the readers, a full archive takes longer than a system waits for a window that does not answer.
+fn catch_up_and_work(
+    archive: &Arc<Mutex<Opened>>,
+    parts: &Parts,
+    pdfium: Option<&'static pdf::Pdfium>,
+    workers: usize,
+) {
+    // A panic ends the catching up and not the work after it. It is logged by the hook.
+    let _ = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+        catch_up::catch_up(archive, pdfium);
+    }));
+    // The window shows what was read again.
+    parts.intake.wake();
+    if workers == 0 {
+        return;
+    }
+    parts.intake.start(workers, pdfium);
+    parts.watcher.start();
+    parts.mail_reader.start();
+    if let Some(model) = parts.intake.model() {
+        categorize::start(Arc::clone(archive), model);
+    }
 }
 
 fn bound_pdfium(app: &tauri::AppHandle) -> Option<&'static pdf::Pdfium> {
@@ -340,15 +364,13 @@ struct Parts {
     mail_reader: Arc<mail::reader::Reader>,
 }
 
-/// Makes the intake, the watcher of the folders and the reader of the mailboxes, and starts them where the archive
-/// is open.
-fn start_parts(
+/// Makes the intake, the watcher of the folders and the reader of the mailboxes. `catch_up_and_work` starts them.
+fn make_parts(
     app: &tauri::App,
     archive: &Arc<Mutex<Opened>>,
     pdfium: Option<&'static pdf::Pdfium>,
     settings: &Settings,
 ) -> Parts {
-    let workers = settings.workers;
     let handle = app.handle().clone();
     let intake = Intake::new(
         Arc::clone(archive),
@@ -358,9 +380,6 @@ fn start_parts(
         }),
     );
     let chosen = chosen_model(&intake, &settings.model_name);
-    if workers > 0 {
-        intake.start(workers, pdfium);
-    }
     make_inbox(app, archive);
     let watcher = folders::Watcher::new(
         Arc::clone(archive),
@@ -374,15 +393,6 @@ fn start_parts(
         intake.model(),
         Box::new(mail::secrets::Keychain),
     );
-    if workers > 0 {
-        watcher.start();
-        mail_reader.start();
-    }
-    if workers > 0
-        && let Some(model) = intake.model()
-    {
-        categorize::start(Arc::clone(archive), model);
-    }
     Parts {
         intake,
         chosen,

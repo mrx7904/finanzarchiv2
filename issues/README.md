@@ -458,6 +458,14 @@ Order of work: #198 first, since better can only be said against its baseline. T
 
 #219 was asked for by the owner on 2026-12-22. It replaces the line of time of #89 on Start (`knowledge/decision-views.md`, "Start looks ahead").
 
+## Asked by the owner on 2026-12-27
+
+| # | Title | Requirements | Depends on | Status |
+|---|---|---|---|---|
+| [#220](220-the-window-opens-at-once.md) | The window opens at once, the archive is brought up to date beside it | FA-115 | #11, #175, #215 | built, the owner looks in the installed app |
+
+**Status:** #220 was found at the update to 0.11.0 on the PC and built on the same day (`knowledge/decision-reading.md`, "Read again beside the window").
+
 ## Later stages
 
 Stage 6 of `spec/concept.md` is cut into issues when its turn comes.
