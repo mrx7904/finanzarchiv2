@@ -2,7 +2,7 @@
 //! readers read.
 
 use jiff::Timestamp;
-use rusqlite::{Connection, params};
+use rusqlite::{Connection, OptionalExtension, params};
 
 use super::{
     Input, READERS_VERSION, ReadBy, Reader, e_invoice, invoice, lines_of, model, name, paper,
@@ -216,31 +216,54 @@ struct Outdated {
 
 /// Reads again every document an older version of the readers read. Returns how many.
 pub fn read_outdated(conn: &Connection, now: Timestamp) -> rusqlite::Result<usize> {
-    let documents: Vec<Outdated> = conn
-        .prepare("SELECT id, kind, kind_signals FROM documents WHERE text_state IS NOT NULL AND kind_signals IS NOT NULL AND read_version < ?1")?
-        .query_map([READERS_VERSION], |row| {
+    let mut read = 0;
+    let mut after = 0;
+    while let Some(document) = read_next_outdated(conn, after, now)? {
+        after = document;
+        read += 1;
+    }
+    Ok(read)
+}
+
+/// Reads again the first document after the id `after` that an older version of the readers read, as one change that
+/// stands or falls whole. Returns its id, `None` when none is left. Each call looks at the archive as it is now, so
+/// between two calls the owner may delete a document or choose its kind.
+pub fn read_next_outdated(
+    conn: &Connection,
+    after: i64,
+    now: Timestamp,
+) -> rusqlite::Result<Option<i64>> {
+    let Some(document) = next_outdated(conn, after)? else {
+        return Ok(None);
+    };
+    let tx = crate::archive::atomic(conn)?;
+    let mut kind = document.kind;
+    if !document.chosen_by_owner {
+        kind = receipt_of_paypal(&tx, document.id, kind)?;
+        kind = kind_of_the_mended_text(&tx, document.id, kind)?;
+    }
+    if read_again(&tx, document.id, kind, now)? {
+        crate::parties::assign(&tx, now)?;
+    }
+    tx.commit()?;
+    Ok(Some(document.id))
+}
+
+fn next_outdated(conn: &Connection, after: i64) -> rusqlite::Result<Option<Outdated>> {
+    conn.query_row(
+        "SELECT id, kind, kind_signals FROM documents
+         WHERE id > ?1 AND text_state IS NOT NULL AND kind_signals IS NOT NULL AND read_version < ?2
+         ORDER BY id LIMIT 1",
+        [after, READERS_VERSION],
+        |row| {
             Ok(Outdated {
                 id: row.get(0)?,
                 kind: Kind::from_code(&row.get::<_, String>(1)?),
                 chosen_by_owner: row.get::<_, String>(2)? == CHOSEN_BY_OWNER,
             })
-        })?
-        .collect::<rusqlite::Result<_>>()?;
-    let tx = crate::archive::atomic(conn)?;
-    let mut senders_changed = false;
-    for document in &documents {
-        let mut kind = document.kind;
-        if !document.chosen_by_owner {
-            kind = receipt_of_paypal(&tx, document.id, kind)?;
-            kind = kind_of_the_mended_text(&tx, document.id, kind)?;
-        }
-        senders_changed |= read_again(&tx, document.id, kind, now)?;
-    }
-    if senders_changed {
-        crate::parties::assign(&tx, now)?;
-    }
-    tx.commit()?;
-    Ok(documents.len())
+        },
+    )
+    .optional()
 }
 
 /// A payment mail of PayPal is a receipt by code, whatever kind the model gave its mail. Returns the

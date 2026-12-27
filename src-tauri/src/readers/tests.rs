@@ -4,9 +4,13 @@ use crate::documents::{self, Outcome, Source};
 use crate::testing::{self, ready_at as ready};
 
 fn invoice(ready: &archive::Archive, root: &std::path::Path) -> i64 {
+    invoice_numbered(ready, root, "R-7")
+}
+
+fn invoice_numbered(ready: &archive::Archive, root: &std::path::Path, number: &str) -> i64 {
     let bytes = testing::pdf(&[
         "Beispiel Stadtwerke GmbH",
-        "Rechnungsnummer R-7",
+        &format!("Rechnungsnummer {number}"),
         "Umsatzsteuer 19 % 1,90",
         "Rechnungsbetrag 11,90",
     ]);
@@ -144,6 +148,36 @@ fn documents_of_an_older_reader_are_read_again_once() {
         )
         .unwrap();
     assert!(values >= 4);
+}
+
+#[test]
+fn a_kind_the_owner_chooses_between_two_documents_stays() {
+    let dir = tempfile::tempdir().unwrap();
+    let ready = ready(dir.path());
+    let conn = ready.connection();
+    let root = dir.path().join("Archiv");
+    let first = invoice_numbered(&ready, &root, "R-1");
+    let second = invoice_numbered(&ready, &root, "R-2");
+    for id in [first, second] {
+        documents::set_kind(conn, id, crate::kinds::Kind::Invoice, &["rechnungsnummer"]).unwrap();
+    }
+    assert_eq!(
+        read_next_outdated(conn, 0, testing::t0()).unwrap(),
+        Some(first)
+    );
+    documents::set_kind(conn, second, crate::kinds::Kind::Contract, &["owner"]).unwrap();
+    assert_eq!(
+        read_next_outdated(conn, first, testing::t0()).unwrap(),
+        Some(second)
+    );
+    let kind: String = conn
+        .query_row(
+            "SELECT kind FROM documents WHERE id = ?1",
+            [second],
+            |row| row.get(0),
+        )
+        .unwrap();
+    assert_eq!(kind, "contract");
 }
 
 #[test]

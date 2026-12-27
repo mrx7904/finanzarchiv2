@@ -725,3 +725,9 @@ Issue: #218
 Start opens with what is available until the next salary: the lowest the giro accounts and the cash are expected to reach before it, after the recurring payments, the regular moves to other own accounts and the usual everyday spending, with the span it may lie in. Savings, shares and the open balance of a credit card do not count as available. The way there is drawn day by day and readable for every day. Beside it Start shows what the owner has by its purpose, what waits, and what came since the last visit. It looks ahead and repeats no evaluation of the past.
 
 Issue: #219
+
+### FA-115 The window opens at once
+
+The window answers right after the start, whatever an update has to bring up to date in the archive. That work runs beside the window, a document at a time, and an app that ends meanwhile goes on with it at the next start.
+
+Issue: #220

@@ -23,7 +23,7 @@ On the owner's word four kinds beside the five: `payroll` (a certificate of the 
 
 - A value is a row of `field_values` (migration 0006): document, field, the value as printed, the normalized value (whole cents, an ISO date, a percent, text), the reader, the page and the box of its line, the time. The reader is never empty, the table refuses it. Checks get `field_checks`. The values of the owner are rows with the reader `owner` and are never replaced by a reader.
 - Readers implement one trait (`readers::Reader`, `name` and `read`) and get the kind, the lines of every page with their boxes and the XML of an e-invoice. A reader is named with the version of the readers (`code:3`); reading again replaces the values of every version of the same reader. `readers::for_kind` names the readers of a kind. The stage `read` of the intake runs them and replaces only their own earlier values, in one transaction with the stage.
-- `READERS_VERSION` (now 3) is stored per document (`documents.read_version`). At start the app reads again every document an older version read (`readers::read_outdated`), so a better reader reaches the documents already filed.
+- `READERS_VERSION` (now 3) is stored per document (`documents.read_version`). At start the app reads again every document an older version read (`readers::read_next_outdated`), so a better reader reaches the documents already filed. How stands under "Read again beside the window".
 - The code reader of invoices (`readers::invoice`) reads number, invoice date, due date, net, VAT rate and amount, gross, IBAN and sender from labelled lines. Labels are lower case and count only at the start of a word. The amount of a labelled line is its last one, a date its first one, an IBAN only with a valid check sum. The weak labels of the gross ("gesamt", "summe", "total") skip a line that names the net or the tax. The sender is the first line of page 1 that is neither a label, a date nor an amount. Amounts go through `Cents::parse_de`, dates through code, never a model. The lesson of 1.0 behind it, which until #174 stood only at the top of `readers/parse.rs`: a model wrote 1234 for "1.234,56". So a reader keeps what is printed and code turns it into the number.
 
 ### Measured on 2026-11-25
@@ -202,3 +202,14 @@ Some shops print a table of one line: "Rechnungsdatum Bestellnummer Bestelldatum
 - **The title is the label** of the number after it, and a date alone on the line above it is the date of the invoice.
 - **The firm that signs** is the sender when neither the head, a seller nor the bank details name a firm: the line under "Mit freundlichen Grüßen", only with a legal form. Never in a mail, whose "Von:" line names the sender: tried on a copy of the owner's archive, two mails closed with "Ihre … AG" and would have taken that for the name.
 - On that copy, counts only: the 3 invoices got kind, number, date, gross and sender, and no other document changed a kind, a value, a name or a party.
+
+## Read again beside the window (#220)
+
+**Decided:** 2026-12-27, the owner: "Einlesen läuft im Hintergrund, das Fenster geht sofort auf". Before, the start read every outdated document on the main thread and in one transaction: 31 s for 464 documents, in which the window did not answer, and an app closed meanwhile began anew.
+
+- `archive::open` checks and migrates the file before the window, which takes milliseconds. Everything after it (`catch_up`) runs on a thread of its own, begun as the last step of `set_up`.
+- `readers::read_next_outdated` reads one document in one transaction and looks for the next one anew each time, by its id. So nothing read is lost when the app ends, and what the owner did in between counts.
+- The archive is let go between two documents for a millisecond. The lock of the standard library is not fair: taken again at once, it would keep the window waiting to the end. One document holds it for about 30 ms, a statement for about 150 ms.
+- One change of the log stays within one hold of the archive. A change left open while the archive is free would take the owner's next change for a part of it.
+- The workers of the intake, the watcher, the mailboxes and the categories start after the catch-up, since its steps rest on an archive no one else reads documents into. A file dropped meanwhile waits in the queue.
+- Not chosen: a second connection that writes. The triggers of the log stand on the one writing connection (`decision-data-model.md`).
