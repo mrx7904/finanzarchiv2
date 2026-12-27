@@ -181,6 +181,23 @@ fn a_kind_the_owner_chooses_between_two_documents_stays() {
 }
 
 #[test]
+fn a_document_the_owner_deletes_between_two_documents_is_passed_over() {
+    let dir = tempfile::tempdir().unwrap();
+    let ready = ready(dir.path());
+    let conn = ready.connection();
+    let root = dir.path().join("Archiv");
+    let ids = ["R-1", "R-2", "R-3"].map(|number| invoice_numbered(&ready, &root, number));
+    for id in ids {
+        documents::set_kind(conn, id, crate::kinds::Kind::Invoice, &["rechnungsnummer"]).unwrap();
+    }
+    let next = |after| read_next_outdated(conn, after, testing::t0()).unwrap();
+    assert_eq!(next(0), Some(ids[0]));
+    documents::delete(conn, &root, ids[1]).unwrap();
+    assert_eq!(next(ids[0]), Some(ids[2]));
+    assert_eq!(next(ids[2]), None);
+}
+
+#[test]
 fn a_payment_mail_of_paypal_read_again_is_a_receipt_whatever_its_mail_was_called() {
     let dir = tempfile::tempdir().unwrap();
     let ready = ready(dir.path());

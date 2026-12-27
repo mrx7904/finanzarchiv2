@@ -209,7 +209,7 @@ Some shops print a table of one line: "Rechnungsdatum Bestellnummer Bestelldatum
 
 - `archive::open` checks and migrates the file before the window, which takes milliseconds. Everything after it (`catch_up`) runs on a thread of its own, begun as the last step of `set_up`.
 - `readers::read_next_outdated` reads one document in one transaction and looks for the next one anew each time, by its id. So nothing read is lost when the app ends, and what the owner did in between counts.
-- The archive is let go between two documents for a millisecond. The lock of the standard library is not fair: taken again at once, it would keep the window waiting to the end. One document holds it for about 30 ms, a statement for about 150 ms.
+- The archive is let go between two documents for a millisecond. The lock of the standard library is not fair: taken again at once, it would keep the window waiting to the end. One document holds it for about 80 ms on average, and for up to 0.6 s while the PC does other work.
 - One change of the log stays within one hold of the archive. A change left open while the archive is free would take the owner's next change for a part of it.
 - The workers of the intake, the watcher, the mailboxes and the categories start after the catch-up, since its steps rest on an archive no one else reads documents into. A file dropped meanwhile waits in the queue.
 - Not chosen: a second connection that writes. The triggers of the log stand on the one writing connection (`decision-data-model.md`).
